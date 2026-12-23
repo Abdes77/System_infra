@@ -1,0 +1,147 @@
+# Spec of track TUP5: the ground of the personal layer
+
+Part 47 (`docs/design/part-47.md`, sections 3, 4, 6 to 9, 11). Whose rows are whose, the member `personal` of `config.resolved`, the switches, the daily sweep. The other tracks of the part each fill one place prepared here. No user notices anything yet.
+
+Step ids are `TUP5S01` and so on; requirement ids `Q47.<n>`. Branch `claude/final-build-tup5`.
+Needs: nothing. Migrations `4700` (tenant), `4701` (platform); 4700 to 4709 are this track's. This page quotes what the track needs from other documents; read besides it `CLAUDE.md`, the named
+sections of the design and the files a step names (`autobuild/COORDINATION.md` section 14).
+
+## What the owner wants (`docs/REQUIREMENTS.md` section 21, the lines that bind this track)
+
+"An ordinary user can change their own app to display information in the order that is most relevant and remove what is not relevant to
+them, change their own navigation, they can add fields if they want but only them will see them." A personal change never changes what a
+colleague sees, and can only show less or arrange differently what the user's roles already allow; it never widens access.
+
+## Where the track starts
+
+- `config.resolved` (`packages/server/src/procedures/config.ts`) answers `{ version, config }`. `config` is the shared, frozen answer kept per role
+  set (`resolvedKey` in `packages/config/src/server/loader.ts`, no user in the key). In a builder's preview it is `drawn`; in the billing stage
+  `restricted` a read-only view. None of this changes.
+- The session: `context.user.id`, `actor.staffId` and `session.supportStaffId` (set in a support session, where `actor.userId` is the member).
+- Tenant settings: `defineModule`, `defineSetting` (`@erp/settings-registry`); pattern `packages/server/src/shell/settings.ts`; written by
+  `settings.module.set` (grant `customize`), audited.
+- A stop for all: pattern `platform.assistant_switch`, `platform_api.assistant_mode()` and its 5 s cache on branch `claude/final-build-tas8`
+  (`4601_assistant_switch.sql`, `packages/server/src/assistant/mode.ts`). Copy the shape of our own code; do not wait for the branch.
+- `recipientAccess(db, tenantId, userId, requestId)` (`packages/server/src/notifications/recipient.ts`) gives a member's present access and
+  store in a job, or null when they are no member. `members.remove` cleans by hand, leaving by oneself cleans nothing.
+- `tenant_fn.protect` makes one policy, by tenant. `getTenantDb` sets `app.tenant_id` at the start of each transaction.
+- The isolation suite (`packages/server/test/isolation/tables.test.ts`) seeds rows of tenants A and B as the migrator and reads them as `erp_client`.
+
+## Rules that hold for every step
+
+- **Whose rows**: the user is the session's (`personalCaller(ctx, 'read' | 'change')` of TUP5, first line of every handler). No input
+  names a user unless this spec says so. A thing of somebody else answers exactly like a thing that does not exist.
+- Tenant rows only through `getTenantDb(tenantId)`; writes only through `commitChange(db, { actor, action, object, authorize, validate,
+  apply, audit, events })`; ids from `newId()`; records only through the record store; times in UTC; money in minor units with a currency.
+- **What a change leaves behind** (design D11): action `personal.changed`, object `{ kind: 'personal', id: <user id> }`, detail `{}`, event
+  topic `personal.changed` with payload `{ userId }` and `feed: { subject: 'personal', userId }`. No record, type, field, page, label or
+  value in the audit row, the event, a log line or an error.
+- A new tenant table: primary key starting with `tenant_id`, `select tenant_fn.protect('tenant.<name>')`, an entry in `TENANT_TABLES`
+  (`packages/db/src/tenant-tables.ts`, restore kind `restore`), a Drizzle definition, a row factory (`packages/db/test/tenant-rows.ts`),
+  its line in `client-role.extras.json`. A table with a user's content also gets, word for word:
+  `create policy personal_owner on tenant.<name> as restrictive for all to erp_client using (user_id = nullif(current_setting('app.personal_user', true), '')::pg_catalog.uuid) with check (user_id = nullif(current_setting('app.personal_user', true), '')::pg_catalog.uuid);`
+  and is read and written only after `asPersonalUser(tx, userId)`. Migrations are additive and use this track's numbers only.
+- `config` of `config.resolved`, `permissionsVersion`, `configVersion` and `accessDigest` never change by a personal change. No code that
+  decides access imports personal code.
+- No procedure of this part is `publicApi`. Each names its feature key. Every procedure gets its rows in the matrix
+  (`packages/server/test/personal/matrix.test.ts`) and, when TAS8 is in `main`, its row in `packages/server/src/assistant/rules/personal.ts`.
+- Jobs: `defineJob`, `defineSchedule`; a job may be killed at any point and may run twice.
+- Built-in text comes from the catalog. A list several tracks add to gets one line, in the order of the key.
+- No code is copied from the projects `CLAUDE.md` forbids; no package is added.
+- The gates are those of `autobuild/COORDINATION.md` section 7; each builder report carries `Verify: exit 0`.
+- Closing: `pnpm verify`, `pnpm test:e2e`, the KPIs below, K1 and K2, on the branch with the current `main` merged in.
+
+## Requirements
+
+- **Q47.1 Whose rows.** `asPersonalUser(tx, userId)` in `packages/db/src/personal.ts`: `select set_config('app.personal_user', $1, true)`; a value that is no
+  UUID is refused. It ends with the transaction. A catalog test (`packages/db/test/personal-tables.test.ts`) holds every table
+  `tenant.personal_*` except those on its short list without content (`personal_users`, `personal_page_shares`) to the policy
+  `personal_owner`, word for word, restrictive, for `erp_client`. Proven on a table made in the test: without the setting 0 rows are read,
+  changed, deleted or inserted; with A's id only A's; after commit nothing.
+- **Q47.2 The isolation suite with a second policy.** If a case of the suite needs a row to be visible to its own tenant, the harness gains an additive hook
+  that names the user of the row, used only for tables with the policy. No case is removed or loosened.
+- **Q47.3 `tenant.personal_users`** (4700): `(tenant_id, user_id)`, `has_layout`, `has_fields`, `has_pages` boolean default false, `gone_since`, `swept_at`
+  timestamptz null. `markPersonal(tx, userId, part, on)` is called in the change of the part.
+- **Q47.4 The parts.** `packages/server/src/personal/parts.ts`: `PERSONAL_PARTS`, one entry a part:
+  `{ key: 'layout' | 'fields' | 'pages'; feature: FeatureKey; load(tx, ctx): Promise<unknown>; forget(tx, userId): Promise<void>; sweep?(input: { db, tenantId, userId, access: Recipient, now }): Promise<void> }`.
+  This track ships the three keys with empty parts; TUP1, TUP2 and TUP3 replace one each.
+- **Q47.5 The answer.** `config.resolved` gains the optional member `personal`, the whole shape at once in `packages/api-contract/src/schemas/personal.ts`:
+  `can: { layout, fields, pages: boolean; share: 'off' | 'users' | 'users_and_teams' }`, `layouts: Record<string, Record<string, { order: string[]; hidden: string[] }>>`,
+  `keep: string[]`, `fields: { id, typeId, label, type, options, position }[]`, `pages: { id, title, position }[]`. Absent: every feature off, a builder's preview, a
+  portal visitor. `loadPersonal(ctx)`: with every feature off no statement; else `personal_users` by key and nothing more without a row; else the
+  parts it names, in one read transaction. An error in it answers the app without `personal` and is reported: the app never fails to open because of it.
+- **Q47.6 The caller.** `personalCaller(ctx, kind, part)`: refuses a preview; in a support session lets `read` pass and refuses `change` (`FORBIDDEN`); refuses when the
+  tenant's setting, `offFor` or the stop switches the part off (`NOT_FOUND`); returns `{ userId, tenantId }`.
+- **Q47.7 The tenant's settings**: module `personal`: `layout`, `fields`, `pages` (default true), `share` (`off`, `users`, `users_and_teams`; default the last), `keepVisible`
+  (at most 200 ids), `offFor` (at most 500 member ids). Off means not answered, not changeable, kept.
+- **Q47.8 The stop for all**: `platform.personal_switch` (4701; one row, `layout`, `fields`, `pages`, `share` boolean, `reason`, `set_by`, `set_at`; seeded all true),
+  `platform_api.personal_switch()` as `security definer`, no row means all off; read at most every 5 s by a process, and an error keeps the last answer for 60 s, then
+  off. Staff procedures `personalSwitch.get`, `personalSwitch.set({ …, reason })` in the admin API with an audit row, behind the staff right that part 46's
+  switch uses, else the one for tenant features.
+- **Q47.9 The sweep.** Job `personal.sweep`, daily per tenant by `defineSchedule`: users by oldest `swept_at`, at most 200 and 60 s a run (a run that stops early enqueues
+  the next). No member any more: `gone_since` is set, cleared when they are back, and after 30 days `forgetPersonal`. A member: each part's `sweep`. One transaction a
+  user, ended with `swept_at`. When membership or access cannot be read, nothing is marked or deleted.
+- **Q47.10 Forgetting.** `forgetPersonal(tenantId, userId)`: every part's `forget` and the row, in batches, safe to run again. Exported for T12I.
+- **Q47.11 Features** `personal.layout`, `personal.fields`, `personal.pages`, `personal.share` in `packages/config/src/features.ts`, off.
+- **Q47.12 The wall in the code.** `tools/checks/personal-tables.mjs` with fixtures and an entry in `index.json`: a file outside `packages/records/src/personal/`,
+  `packages/server/src/personal/`, `packages/db/src/personal.ts`, the table lists, migrations and tests that names a table `tenant.personal_*` fails; so does an import of
+  personal code from `packages/permissions`, `packages/config/src/resolve.ts`, `packages/records/src/store`, `packages/server/src/context.ts`, and the folders `workflows`,
+  `reports`, `print`, `ai`, `feed`, `imports`, `jobs` (its own job file aside) and `procedures/search.ts`, `procedures/csv.ts`.
+- **Q47.13 The matrix.** `packages/server/test/personal/matrix.test.ts` walks every procedure of the group `personal`: other tenant, colleague, support session, preview, part off,
+  member in `offFor`, stop. A procedure without rows fails.
+
+## KPIs of this track
+
+| KPI | Target | How it is measured |
+| --- | --- | --- |
+| KUP3 who may not | 100 % refused as designed | `pnpm test packages/server/test/personal/matrix.test.ts` |
+| KUP4 cost, first half | features off: 0 statements and 0 requests more; on, user without a layer: `config.resolved` ≤ 3 ms more at p95; `me.get` unchanged | `node tools/kpi/personal.mjs --only KUP4 --gate` |
+| KUP7 the sweep, first half | killed at each point and run twice: same end; 200 users ≤ 1 s | `… --only KUP7 --gate` |
+| KUP8 off | ≤ 30 s one tenant, ≤ 10 s all | `… --only KUP8 --gate` |
+| K1, K2 | pass, with the cases this track adds | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
+
+## What changes for people using the app
+
+Nothing.
+
+## Independent review
+
+Reads: the policy and `asPersonalUser`, that no pooled connection keeps the setting, `personalCaller`, the check, the sweep's deletions. It is a change to permissions (`docs/REQUIREMENTS.md` section 12): Fable, high, before the merge
+(`autobuild/COORDINATION.md` section 13, point 1); if the account has no Fable left, Opus at high and a line in `autobuild/FABLE_OWED.md`.
+
+## Frozen clauses changed
+
+`docs/contracts/configuration.md` section 5 (`config.resolved` may carry `personal`; `config` unchanged); `docs/contracts/permissions.md`, a clause at the end of section 5 (design section 10); `docs/contracts/tenancy.md` section 2 (a restrictive policy may stand beside `tenant_isolation`). Reason in `docs/DECISIONS.md`.
+
+## Owns
+
+`packages/db/src/personal.ts`, `packages/server/src/personal/` (`caller.ts`, `load.ts`, `parts.ts`, `settings.ts`, `switch.ts`, `sweep.ts`, `forget.ts`, `limits.ts`), `packages/api-contract/src/schemas/personal.ts`, the job `personal.sweep`, the check `personal-tables`, `tools/kpi/personal.mjs` (one file per KPI in `tools/kpi/personal/`), the staff procedures of the switch.
+
+## Out of scope
+
+Any layout, field or page. A per-user policy for other tables. The erasure of a person as a whole (T12I).
+
+## Decisions taken by default
+
+- A restrictive policy rather than a check in code alone: a query of a later part that forgets the user gets no rows.
+- 30 days before anything lost is deleted (design D10).
+- An admin never sees whether a colleague has a personal layer.
+
+## Screens for later
+
+None of its own. The tenant's settings appear in the generic settings page of the registry; the staff switch is listed in `autobuild/UI_DEFERRED.md`, "Part 47".
+
+## Step outline
+
+Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an agent that did not see the work.
+
+| Step | Title | Kind | Produces | Build | Review | Covers |
+| --- | --- | --- | --- | --- | --- | --- |
+| TUP5S01 | Whose rows | build | `asPersonalUser`, the catalog test, the suite's hook | opus, high | opus, high | Q47.1, Q47.2 |
+| TUP5S02 | Table, features, limits | build | 4700, `markPersonal`, features | sonnet, medium | opus, high | Q47.3, Q47.11 |
+| TUP5S03 | Switches | build | 4701, settings, staff procedures | opus, high | opus, high | Q47.7, Q47.8 |
+| TUP5S04 | The caller and the matrix | build | `personalCaller`, matrix test | opus, high | opus, high | Q47.6, Q47.13 |
+| TUP5S05 | The answer | build | schema, `loadPersonal`, parts | opus, high | opus, high | Q47.4, Q47.5 |
+| TUP5S06 | Sweep and forgetting | build | job, `forgetPersonal` | opus, high | opus, high | Q47.9, Q47.10 |
+| TUP5S07 | The check; measuring | test | `personal-tables.mjs`, KUP4, KUP7, KUP8 | sonnet, medium | opus, high | Q47.12, KPIs |
+| TUP5S08 | Independent review, hardening, acceptance | accept | findings repaired with a case each; contracts, documents | opus, high | opus, high | all |

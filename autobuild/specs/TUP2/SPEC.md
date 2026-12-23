@@ -1,0 +1,132 @@
+# Spec of track TUP2: own fields and their values
+
+Part 47 (`docs/design/part-47.md`, sections 3, 4, 6, 7, 9). A user adds a field to customers, orders or any record type they can read, and writes values on records. Nobody else ever sees field or value.
+
+Step ids are `TUP2S01` and so on; requirement ids `Q47.<n>`. Branch `claude/final-build-tup2`.
+Needs: TUP5. Steps S01 to S03 are pure and can start before TUP5 is in `main` (`--early`). It does not need TUP1. Migrations `4720`, `4721` (tenant); 4720 to 4729 are this track's. This page quotes what the track needs from other documents; read besides it `CLAUDE.md`, the named
+sections of the design and the files a step names (`autobuild/COORDINATION.md` section 14).
+
+## What the owner wants (`docs/REQUIREMENTS.md` section 21, the lines that bind this track)
+
+"An ordinary user can change their own app to display information in the order that is most relevant and remove what is not relevant to
+them, change their own navigation, they can add fields if they want but only them will see them." A personal change never changes what a
+colleague sees, and can only show less or arrange differently what the user's roles already allow; it never widens access.
+
+## Where the track starts
+
+- Section 21: "A personal field and its values are visible to that user alone, and to nobody else in the tenant through lists, exports, reports, search, automations, webhooks, the API, the assistant or
+  the audit log as the tenant's admins see it. Default: only the tenant's full export and deletion, and recorded staff access (section 9), reach them; a user who loses access to a record loses their personal
+  fields on it."
+- `RecordStore.getMany(typeId, ids)` (`packages/records/src/store/get.ts`): the records of at most 200 ids the caller may read now; `[]` for a type they cannot read. It is the re-check `CLAUDE.md`
+  demands for data beside the record tables. The request's store is `ctx.store`; a job's comes from `recipientAccess`.
+- `normalizeValue(field: FieldDef, input: unknown): NormalizeResult` (`packages/records/src/model/values.ts`) checks and normalises one value by type; `FIELD_TYPES` in `packages/records/src/contract.ts`.
+- `validateValues` refuses ids that are not of the type (`unknown_field`), so an own field can enter neither `records.update` nor an import. That stays.
+- Ways out of record data today, all through the ordinary store or the record tables, none of which names another table: `procedures/records.ts`, `csv.ts`, `search.ts`, `device.ts`, `print.ts`; `jobs/reports-export.ts`,
+  `reports/`, `print/`, `feed/filter.ts`, `workflows/`, `ai/`, `comments/`, `imports/`, `records/src/store/history.ts`, `audit-detail.ts`; outbox events carry `{ typeId, id, version }` only.
+- Records are deleted by a mark; `getMany` no longer answers them. There is no undelete of one record.
+- From TUP5: `personalCaller`, `asPersonalUser`, `markPersonal`, `PERSONAL_PARTS`, limits, the sweep, the check that only `packages/records/src/personal/` and `packages/server/src/personal/` name the tables.
+
+## Rules that hold for every step
+
+- **Whose rows**: the user is the session's (`personalCaller(ctx, 'read' | 'change')` of TUP5, first line of every handler). No input
+  names a user unless this spec says so. A thing of somebody else answers exactly like a thing that does not exist.
+- Tenant rows only through `getTenantDb(tenantId)`; writes only through `commitChange(db, { actor, action, object, authorize, validate,
+  apply, audit, events })`; ids from `newId()`; records only through the record store; times in UTC; money in minor units with a currency.
+- **What a change leaves behind** (design D11): action `personal.changed`, object `{ kind: 'personal', id: <user id> }`, detail `{}`, event
+  topic `personal.changed` with payload `{ userId }` and `feed: { subject: 'personal', userId }`. No record, type, field, page, label or
+  value in the audit row, the event, a log line or an error.
+- A new tenant table: primary key starting with `tenant_id`, `select tenant_fn.protect('tenant.<name>')`, an entry in `TENANT_TABLES`
+  (`packages/db/src/tenant-tables.ts`, restore kind `restore`), a Drizzle definition, a row factory (`packages/db/test/tenant-rows.ts`),
+  its line in `client-role.extras.json`. A table with a user's content also gets, word for word:
+  `create policy personal_owner on tenant.<name> as restrictive for all to erp_client using (user_id = nullif(current_setting('app.personal_user', true), '')::pg_catalog.uuid) with check (user_id = nullif(current_setting('app.personal_user', true), '')::pg_catalog.uuid);`
+  and is read and written only after `asPersonalUser(tx, userId)`. Migrations are additive and use this track's numbers only.
+- `config` of `config.resolved`, `permissionsVersion`, `configVersion` and `accessDigest` never change by a personal change. No code that
+  decides access imports personal code.
+- No procedure of this part is `publicApi`. Each names its feature key. Every procedure gets its rows in the matrix
+  (`packages/server/test/personal/matrix.test.ts`) and, when TAS8 is in `main`, its row in `packages/server/src/assistant/rules/personal.ts`.
+- Jobs: `defineJob`, `defineSchedule`; a job may be killed at any point and may run twice.
+- Built-in text comes from the catalog. A list several tracks add to gets one line, in the order of the key.
+- No code is copied from the projects `CLAUDE.md` forbids; no package is added.
+- The gates are those of `autobuild/COORDINATION.md` section 7; each builder report carries `Verify: exit 0`.
+- Closing: `pnpm verify`, `pnpm test:e2e`, the KPIs below, K1 and K2, on the branch with the current `main` merged in.
+
+## Requirements
+
+- **Q47.201 What an own field is.** `packages/records/src/personal/field.ts`: `PERSONAL_FIELD_TYPES` = `text`, `longText`, `number`, `money`, `date`, `dateTime`, `boolean`, `choice`, `multiChoice`, `email`, `phone`,
+  `url`. `toFieldDef(field)` makes the `FieldDef` that `normalizeValue` takes: never required, indexed, unique, computed or with a column. Label 1 to 80 characters, one language (the user's own words); at most
+  50 options with ids of ours. The type of a field never changes. At most 30 a record type, 100 a user.
+- **Q47.202 Tables.** `tenant.personal_fields` (4720): `(tenant_id, id)`, `user_id`, `type_id`, `label`, `field_type`, `options`, `position`, `removed_at` null, `command_id`, `created_at`; unique `(tenant_id, user_id, command_id)`; index
+  `(tenant_id, user_id, type_id)`. `tenant.personal_values` (4721): `(tenant_id, type_id, record_id, user_id)`, `data` jsonb (field id → value), `lost_since` null, `updated_at`; index `(tenant_id, user_id, type_id, record_id)`. Both with
+  the user policy.
+- **Q47.203 The store of own values.** `createPersonalValues({ db, store, userId, actor })` in `packages/records/src/personal/values.ts`, the only code that reads or writes the table. `get(typeId, recordIds)`: `store.getMany` first,
+  then the rows of what it answered, then only fields that exist and are not removed. `set(typeId, recordId, values)`: `store.getMany` first, in the same request; not answered: `NOT_FOUND`, the same as for an id that does not
+  exist; then each value through `normalizeValue`; `null` removes one; one upsert with the row locked; a row without values is deleted. At most 16 kB a record and 20,000 records a user.
+- **Q47.204 Procedures**, feature `personal.fields`, `packages/api-contract/src/contract/personal/fields.ts`: `personal.fields.list({ typeId?, removed? })`, `.create({ typeId, label, type, options?, commandId })` (the type must be readable; else
+  as unknown), `.update({ id, label?, options?, position? })`, `.remove({ id })`, `.restore({ id })` (30 days); `personal.values.get({ typeId, recordIds })`, `personal.values.set({ typeId, recordId, values })`. A `commandId` again answers
+  the first field. An option that is taken away leaves its values unshown.
+- **Q47.205 The part `fields`** of `PERSONAL_PARTS`: `load` answers `personal.fields` for types the user can read now; `forget`; `sweep`: values in batches of 200 against the member's present store, `lost_since` set or cleared, deleted when 30
+  days old and still out of reach; fields removed 30 days ago deleted with their values.
+- **Q47.206 `isPersonalField(ctx, fieldId)`** in `packages/server/src/personal/fields.ts`: true only for the caller's own.
+- **Q47.207 The canary.** `packages/server/test/personal/canary.test.ts`: a user with own fields of every type and values that hold marks found nowhere else, on records colleagues also read. Then every way out is run and its whole answer
+  searched, by a colleague of the same role, an admin with every grant, another tenant and an API key where it exists: list, get, labels, totals, history, search, CSV, report export, print and PDF, change feed,
+  outbox rows, audit list, comments and notices, device copy, record export for import, workflow (as the owner too), script, AI chat's context and tools, `config.resolved`, error reports and logs. At least 20 ways; the list is held against the router, so that a new
+  procedure that answers records without a line in the test fails. The owner's own exports hold nothing either.
+- **Q47.208 In the full export.** `exportTenant` contains both tables, `purge_tenant` empties them, a restore brings them back: one case each, so that the owner's default is a tested fact.
+- **Q47.209 For the client.** `usePersonalValues(typeId, recordIds)` in `packages/runtime/src/personal/values.ts`: no request unless `personal.fields` has a field of that type; batches of 200; kept in memory only, never in the device copy.
+
+## KPIs of this track
+
+| KPI | Target | How it is measured |
+| --- | --- | --- |
+| KUP2 nothing leaks | 0 marks found, at least 20 ways out, 4 kinds of caller | `pnpm test packages/server/test/personal/canary.test.ts` |
+| KUP6 scale | 5,000 tenants, 5,000,000 rows: the statement of `values.get` for 200 records p95 ≤ 15 ms, index scans only | `node tools/kpi/personal.mjs --only KUP6 --gate` |
+| KUP7 the sweep, second half | access lost and returned, killed at each point, twice: 0 values deleted that a sweep of the last 30 days found in reach; 0 left over; ≤ 1 s for 200 users with 2,000 rows | `… --only KUP7 --gate` |
+| K1, K2 | pass, with the cases this track adds | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
+
+## What changes for people using the app
+
+With `personal.fields` on, a user can have fields of their own by asking the assistant (TAS6); they are drawn with TUP6. Nobody else learns that they exist. The company's full export contains them, and the text beside "new field of my own" will say so.
+
+## Independent review
+
+Reads: every line that names the two tables; the order "re-check, then read"; that the canary's list of ways out is complete; attack cases 2, 3, 6, 12, 13, 15 of design section 9. It is a change to permissions (`docs/REQUIREMENTS.md` section 12): Fable, high, before the merge
+(`autobuild/COORDINATION.md` section 13, point 1); if the account has no Fable left, Opus at high and a line in `autobuild/FABLE_OWED.md`.
+
+## Frozen clauses changed
+
+`docs/contracts/records.md`: own values are kept beside the record tables, answered after `getMany`, unknown to the ordinary store. Reason in `docs/DECISIONS.md`.
+
+## Owns
+
+`packages/records/src/personal/`, `packages/server/src/personal/fields.ts`, `packages/server/src/procedures/personal/fields.ts`, `packages/api-contract/src/contract/personal/fields.ts`, `packages/runtime/src/personal/values.ts`.
+
+## Out of scope
+
+Showing own fields in lists and records (TUP6). Sharing an own field (never, D8). Sorting, filtering, totals, search or export by own fields (D9). Fields that point to records, people or files. Giving own values to a model (D12).
+
+## Decisions taken by default
+
+- Values are not in the audit log, not even for the user; the user's undo is to write the old value again.
+- Out of reach hides at once, 30 days later deletes (D10).
+- The label is one text, not a language map: only its author reads it.
+
+## Screens for later
+
+"Add a field only I see" on a record type, with a plain line about the company's full export; the list of own fields, order, options, remove, put back; entering a value on a record. Rows in `autobuild/UI_DEFERRED.md`, "Part 47".
+
+## Step outline
+
+Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an agent that did not see the work.
+
+| Step | Title | Kind | Produces | Build | Review | Covers |
+| --- | --- | --- | --- | --- | --- | --- |
+| TUP2S01 | Types, labels, options | build | `PERSONAL_FIELD_TYPES`, `toFieldDef` | sonnet, medium | opus, high | Q47.201 |
+| TUP2S02 | Values by type | build | normalising through `normalizeValue`, one case per type | sonnet, medium | opus, high | Q47.201 |
+| TUP2S03 | Input and answer shapes | build | contract files, limits | sonnet, medium | opus, high | Q47.204 |
+| TUP2S04 | Tables | build | 4720, 4721 | opus, high | opus, high | Q47.202 |
+| TUP2S05 | The store of own values | build | `createPersonalValues` | opus, high | opus, high | Q47.203 |
+| TUP2S06 | Procedures and part | build | fields, values, `load`, `forget`; matrix rows | opus, high | opus, high | Q47.204 to Q47.206 |
+| TUP2S07 | The sweep | build | lost, returned, removed; KUP7 | opus, high | opus, high | Q47.205 |
+| TUP2S08 | The canary; full export | test | KUP2, Q47.208 | opus, high | opus, high | Q47.207, Q47.208 |
+| TUP2S09 | Client hook; scale | build | `usePersonalValues`, KUP6 | sonnet, medium | opus, high | Q47.209, KPIs |
+| TUP2S10 | Independent review, hardening, acceptance | accept | findings repaired with a case each; documents | opus, high | opus, high | all |

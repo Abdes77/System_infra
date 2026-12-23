@@ -86,16 +86,15 @@ All tables are tenant tables: key starting with `tenant_id`, `tenant_fn.protect`
 | --- | --- | --- | --- |
 | 4700 | `tenant.personal_users` | `(tenant_id, user_id)`; `has_layout`, `has_fields`, `has_pages` boolean; `gone_since`, `swept_at` null | TUP5 |
 | 4701 | `platform.personal_switch` (platform) | one row: `layout`, `fields`, `pages`, `share` boolean, `reason`, `set_by`, `set_at`; read by `platform_api.personal_switch()`; no row means all off | TUP5 |
-| 4702 | function `tenant_guard.protect_personal(regclass)` | adds the policy of D5; owned and run by the migrator only | TUP5 |
 | 4710 | `tenant.personal_layouts` | `(tenant_id, user_id, target)`; `target` text: `navigation` or a page id; `layout`, `previous` jsonb; `version`, `updated_at` | TUP1 |
 | 4720 | `tenant.personal_fields` | `(tenant_id, id)`; `user_id`, `type_id`, `label` ≤ 80, `field_type`, `options` jsonb, `position`, `removed_at` null, `command_id`; unique `(tenant_id, user_id, command_id)`; index `(tenant_id, user_id, type_id)` | TUP2 |
 | 4721 | `tenant.personal_values` | `(tenant_id, type_id, record_id, user_id)`; `data` jsonb by field id; `lost_since` null, `updated_at`; index `(tenant_id, user_id, type_id, record_id)` | TUP2 |
 | 4730 | `tenant.personal_pages` | `(tenant_id, id)`; `user_id`, `title` ≤ 120, `screen` jsonb, `position`, `version`, `command_id`; unique `(tenant_id, user_id, command_id)` | TUP3 |
 | 4740 | `tenant.personal_page_shares` | `(tenant_id, page_id, grantee_kind, grantee_id)`; `owner_id`, `title`, `created_at`; `grantee_kind` `user`, `group`, `unit`; index by grantee | TUP4 |
 
-4711 to 4719, 4722 to 4729, 4731 to 4739 and 4741 to 4749 are reserved for the same tracks, 4750 to 4759 for TUP6. **Why this block is free**: `docs/HOWTO.md` gives a part the block of its number; no migration file and no reservation between 4700 and 4799 exists in `main` or on any of the 266 branches of the other chains (looked up on 23 December 2026; parts 40 to 46 hold 4000 to 4699).
+4702 to 4709, 4711 to 4719, 4722 to 4729, 4731 to 4739 and 4741 to 4749 are reserved for the same tracks, 4750 to 4759 for TUP6. **Why this block is free**: `docs/HOWTO.md` gives a part the block of its number; no migration file and no reservation between 4700 and 4799 exists in `main` or on any of the 266 branches of the other chains (looked up on 23 December 2026; parts 40 to 46 hold 4000 to 4699).
 
-The policy of D5, made by `protect_personal` for `personal_layouts`, `personal_fields`, `personal_values` and `personal_pages`:
+The policy of D5, written out in the migration of `personal_layouts`, `personal_fields`, `personal_values` and `personal_pages`, right after `tenant_fn.protect`. A test of TUP5 reads the catalog and fails when a table `tenant.personal_*` with a column of content lacks it or words it differently:
 
 ```sql
 create policy personal_owner on <table> as restrictive for all to erp_client
@@ -103,7 +102,7 @@ create policy personal_owner on <table> as restrictive for all to erp_client
   with check (user_id = nullif(current_setting('app.personal_user', true), '')::pg_catalog.uuid);
 ```
 
-`asPersonalUser(tx, userId)` sets it with `set_config('app.personal_user', $1, true)`, so it ends with the transaction. `personal_users` and `personal_page_shares` have no such policy: they hold no content, and the sweep and the grantee must find them. The staff role, the tenant's full export and `purge_tenant` do not run as `erp_client` and are not limited. The name of the schema for the function is the first step's to settle (`docs/contracts/tenancy.md` 1.5 forbids the app's role `tenant_fn`; only the migrator runs this one, so `tenant_fn` itself is the likely home).
+`asPersonalUser(tx, userId)` sets it with `set_config('app.personal_user', $1, true)`, so it ends with the transaction. `personal_users` and `personal_page_shares` have no such policy: they hold no content, and the sweep and the grantee must find them. The staff role, the tenant's full export and `purge_tenant` do not run as `erp_client` and are not limited.
 
 **Limits**, as data in `packages/server/src/personal/limits.ts`: 200 targets a user and 64 kB of layout in all; 30 own fields a record type and 100 in all; 16 kB of own values a record and 20,000 records a user; 30 own pages of 32 kB; 50 grantees a page.
 
@@ -222,7 +221,7 @@ None is marked `publicApi`, so none exists for an API key. Each writes with `com
 | Erasure of a person (T12I) | `forgetPersonal(tenantId, userId)`: everything, now | |
 | Company closed | `purge_tenant` | |
 
-**The sweep** (`personal.sweep`, daily per tenant with `defineSchedule`, TUP5): walks `personal_users` by oldest `swept_at`, at most 200 users and 60 seconds a run; compares with the members; calls each part's `sweep`, which for values asks `recipientAccess(...)`'s store in batches of 200 and sets or clears `lost_since`, then deletes what is 30 days old. Each user is one transaction that ends with `swept_at`, so a killed run goes on where it stopped and a second run finds nothing to do. When a person's access cannot be read, nothing is marked: an error is never "lost". A tenant that is not `active` is left out, and time spent so does not count: on return `lost_since` and `gone_since` older than the last sweep are set to now.
+**The sweep** (`personal.sweep`, daily per tenant with `defineSchedule`, TUP5): walks `personal_users` by oldest `swept_at`, at most 200 users and 60 seconds a run; compares with the members; calls each part's `sweep`, which for values asks `recipientAccess(...)`'s store in batches of 200 and sets or clears `lost_since`, then deletes what is 30 days old. Each user is one transaction that ends with `swept_at`, so a killed run goes on where it stopped and a second run finds nothing to do. When a person's access cannot be read, nothing is marked: an error is never "lost". A tenant that is not `active` is left out. Reach is judged again right before anything is deleted, so an old mark alone deletes nothing.
 
 ## 8. What an admin and staff can switch
 
@@ -277,7 +276,7 @@ What remains: a colleague at the user's unlocked screen; the company's full expo
 | KUP4 | Cost at the start: statements and requests with features off; p95 added to `config.resolved` for a user without a layer, and with the largest | 0 and 0; ≤ 3 ms; ≤ 15 ms. `me.get` unchanged; shell ≤ 2 kB gzip more; K3, K5, K6 at their gates | TUP5, TUP1 | `node tools/kpi/personal.mjs --only KUP4 --gate` |
 | KUP5 | Drawing the largest page (2,000 blocks) and menu with a layer | ≤ 10 ms p95 | TUP1 | `… --only KUP5 --gate` |
 | KUP6 | 5,000 tenants, 5,000,000 rows of own values: `values.get` of 200 records, the part's own statement | p95 ≤ 15 ms, index scans only | TUP2 | `… --only KUP6 --gate` |
-| KUP7 | Sweep killed at each point and run twice, access lost and returned | 0 values deleted that were in reach within 30 days, 0 left over; ≤ 1 s for a tenant of 200 users with 2,000 rows | TUP5, TUP2 | `… --only KUP7 --gate` |
+| KUP7 | Sweep killed at each point and run twice, access lost and returned | 0 values deleted that any sweep of the last 30 days found in reach, 0 left over; ≤ 1 s for a tenant of 200 users with 2,000 rows | TUP5, TUP2 | `… --only KUP7 --gate` |
 | KUP8 | Time until off | ≤ 30 s one tenant, ≤ 10 s all | TUP5 | `… --only KUP8 --gate` |
 | KUP9 | 5,000 generated pairs of an app before and after an admin's change: new things visible, the user's relative order kept | 100 % | TUP1 | `pnpm test packages/config/test/personal-follows.test.ts` |
 | KUP10 | Opening an own page after a right was taken away; server's share of the time | 0 parts outside present rights; ≤ 150 ms p95 | TUP3 | `… --only KUP10 --gate` |
