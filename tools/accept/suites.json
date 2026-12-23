@@ -223,19 +223,19 @@
       "id": "findings:schema",
       "command": "node tools/checks/findings.mjs --schema",
       "step": "S087",
-      "timeout": 60
+      "timeout": 10
     },
     {
       "id": "findings:closed:S089",
       "command": "node tools/checks/findings.mjs --closed S089",
       "step": "S089",
-      "timeout": 60
+      "timeout": 10
     },
     {
       "id": "findings:closed:S090",
       "command": "node tools/checks/findings.mjs --closed S090",
       "step": "S090",
-      "timeout": 60
+      "timeout": 10
     },
     {
       "id": "live:email",
@@ -637,6 +637,24 @@
       "command": "pnpm rehearse:standby --gate",
       "step": "TS7AS10",
       "timeout": 130
+    },
+    {
+      "id": "sso:takeover",
+      "command": "pnpm test packages/server/test/sso/sso-takeover.test.ts packages/server/test/sso/mix-up.test.ts",
+      "step": "T12ES10",
+      "timeout": 45
+    },
+    {
+      "id": "sso:library-facts",
+      "command": "pnpm test packages/server/test/sso/sso-library-facts.test.ts",
+      "step": "T12ES01",
+      "timeout": 30
+    },
+    {
+      "id": "scim:server",
+      "command": "pnpm test packages/server/test/scim",
+      "step": "T12ES13",
+      "timeout": 80
     }
   ]
 }
