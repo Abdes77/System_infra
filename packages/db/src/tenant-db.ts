@@ -155,7 +155,10 @@ interface Pool {
 const pools = new Map<string, Pool>();
 /** A sealed URL's pool while its first connection is being proven, so it is opened once. */
 const openings = new Map<string, Promise<Sql>>();
-/** The URL of every pool of a sealed URL, also once it left the map (a concurrent caller's refusal). */
+/**
+ * The URL of every pool a sealed credential was served by, also once it left the map (a concurrent
+ * caller's refusal), and also when the reporting copy at the same URL opened it first.
+ */
 const sealedUrls = new WeakMap<Sql, string>();
 
 /** Ends a pool that left the map: running queries get 5 s, then its connections are closed. */
@@ -163,10 +166,11 @@ function endPool(sql: Sql): void {
   sql.end({ timeout: 5 }).catch(() => {});
 }
 
-/** The pool of `url` if it is open, marked as the most recently used. */
-function usePool(url: string): Sql | undefined {
+/** The pool of `url` if it is open, marked as the most recently used, and as `sealed` if it is now. */
+function usePool(url: string, sealed: boolean): Sql | undefined {
   const pool = pools.get(url);
   if (!pool) return undefined;
+  if (sealed) sealedUrls.set(pool.sql, url);
   pools.delete(url);
   pools.set(url, pool);
   return pool.sql;
@@ -227,7 +231,9 @@ function newPool(url: string, kind: DatabaseKind): Sql {
 
 /** The pool of one URL, opened on first use with the size of `kind`. */
 function poolOfUrl(url: string, kind: DatabaseKind, sealed: boolean): Sql {
-  return usePool(url) ?? keepPool(url, { sql: newPool(url, kind), sealed, proven: !sealed });
+  return (
+    usePool(url, sealed) ?? keepPool(url, { sql: newPool(url, kind), sealed, proven: !sealed })
+  );
 }
 
 /** The kind of `databaseId` as far as it is known without waiting; else shared. */
@@ -321,7 +327,7 @@ async function provenPool(url: string, kind: DatabaseKind): Promise<Sql> {
     // This pool, or one `tenantPool` opened for the URL meanwhile: the URL authenticates.
     if (open.sql !== sql && !existing) endPool(sql);
     open.proven = true;
-    return usePool(url) as Sql;
+    return usePool(url, true) as Sql;
   }
   // The pool `tenantPool` opened was evicted meanwhile, and so ended: a new one is opened.
   return keepPool(url, { sql: existing ? newPool(url, kind) : sql, sealed: true, proven: true });
@@ -344,7 +350,7 @@ async function sealedPool(
   refetch: boolean,
 ): Promise<Sql> {
   const url = await databaseUrl(databaseId, role, env);
-  if (pools.get(url)?.proven) return usePool(url) as Sql;
+  if (pools.get(url)?.proven) return usePool(url, true) as Sql;
   let opening = openings.get(url);
   if (!opening) {
     const started = kindOf(databaseId, role, env).then((kind) => provenPool(url, kind));

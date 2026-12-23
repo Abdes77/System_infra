@@ -20,6 +20,7 @@ import { credentialAad, loadSecretKeys, type RingKey, sealSecret } from '../../s
 import {
   endTenantPools,
   openTenantPool,
+  reportingPool,
   type Sql,
   tenantDbFor,
   tenantPool,
@@ -391,10 +392,22 @@ async function rotTenant(): Promise<string> {
   return tenantId;
 }
 
-/** A warm, proven pool of ROT whose password then rotates; its connections close (as when idle). */
-async function rotatedWarmPool(): Promise<Sql> {
+/**
+ * A warm, proven pool of ROT whose password then rotates; its connections close (as when idle).
+ * With `reportingFirst` the reporting copy, configured at the very same URL, opened the pool.
+ */
+async function rotatedWarmPool(reportingFirst = false): Promise<Sql> {
   await rotateTo(secret());
+  let first: Sql | undefined;
+  if (reportingFirst) {
+    const url = await databaseUrl(ROT, 'client', env);
+    first = reportingPool(ROT, {
+      ...env,
+      [`REPORTING_TENANT_DATABASE_URL_${ROT.toUpperCase()}`]: url,
+    });
+  }
   const warm = await openTenantPool(ROT, 'client', env);
+  if (first) expect(warm).toBe(first);
   expect(await one(warm)).toBe(1);
   await rotateTo(secret());
   await warm.close();
@@ -475,5 +488,17 @@ describe('a rotated password of a warm sealed pool (review)', () => {
     const now = await openTenantPool(ROT, 'client', env);
     expect(now).not.toBe(warm);
     expect(await one(now)).toBe(1);
+  });
+
+  // The merge of TS7C and TS9A: pools are kept by URL, so a reporting copy and a sealed credential
+  // that name the same URL share one pool, whichever opened it.
+  it('refetches for a pool the reporting copy at the same URL opened first', async () => {
+    const before = await rotatedWarmPool(true);
+    const { outcome, lines } = await refetches(() =>
+      tenantStatement(before, ROT, 'client', env, 'select $1::int as one', [1]),
+    );
+    expect(outcome).toEqual({ status: 'fulfilled', value: [{ one: 1 }] });
+    expect(lines).toHaveLength(1);
+    expect(await openTenantPool(ROT, 'client', env)).not.toBe(before);
   });
 });
