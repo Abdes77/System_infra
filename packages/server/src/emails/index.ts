@@ -21,6 +21,11 @@ import {
   type DomainNoticeScope,
   domainNoticeSubject,
 } from './domain-notice.tsx';
+import {
+  HostingMoveNoticeEmail,
+  type HostingMoveNoticeEmailProps,
+  hostingMoveNoticeSubject,
+} from './hosting-move-notice.tsx';
 import { InvitationEmail, type InvitationEmailProps, invitationSubject } from './invitation.tsx';
 import {
   NotificationEmail,
@@ -75,6 +80,7 @@ export type {
   DomainNoticeEmailProps,
   DomainNoticeKind,
   DomainNoticeScope,
+  HostingMoveNoticeEmailProps,
   InvitationEmailProps,
   NotificationEmailProps,
   PasswordCodeEmailProps,
@@ -191,6 +197,14 @@ export function domainNoticeMessage(
   props: DomainNoticeEmailProps,
 ): Promise<EmailContent> {
   return message(to, domainNoticeSubject(props), createElement(DomainNoticeEmail, props));
+}
+
+/** The email that announces a move of the workspace (planned maintenance), ready for `sendEmail`. */
+export function hostingMoveNoticeMessage(
+  to: string,
+  props: HostingMoveNoticeEmailProps,
+): Promise<EmailContent> {
+  return message(to, hostingMoveNoticeSubject(props), createElement(HostingMoveNoticeEmail, props));
 }
 
 /** The platform's billing reminder of one kind (docs/design/part-06.md 4.3), ready for `sendEmail`. */

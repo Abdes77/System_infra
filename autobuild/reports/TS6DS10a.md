@@ -1,7 +1,7 @@
-STATUS: BLOCKED
+STATUS: DONE
 
-The step is built and its own tests pass. It is blocked for one reason: `pnpm verify` is red twice, so there is no
-`Verify: exit 0` line. The tests that stayed red are in code this step does not touch (see Findings).
+The patch of the first build (`autobuild/failed/TS6DS10a.patch`) applied cleanly and was checked against "Outcome" and
+"Done when". The patch and its note are left where they are.
 
 ## Built
 
@@ -9,52 +9,43 @@ The step is built and its own tests pass. It is blocked for one reason: `pnpm ve
   `outboxHandlers['hosting.move_scheduled']` in `packages/server/src/cron.ts`.
 - `packages/server/src/emails/hosting-move-notice.tsx`, `hostingMoveNoticeMessage` in `emails/index.ts`, namespace
   `hostingMove` in `emails/locales/en.json`.
-- `packages/server/test/hosting/move-notice.test.ts` (7 cases), `packages/server/test/isolation-jobs/hosting.ts`.
+- `packages/server/test/hosting/move-notice.test.ts` (9 cases), `packages/server/test/isolation-jobs/hosting.ts`.
 - `packages/server/test/email/union.test.ts`: one added entry in its list of `sendEmail` callers.
+
+Changed against the patch:
+
+- A second event for the same window with another text. `sendEmail` does not hide Resend's 409: it throws
+  `EmailSendError` with code `provider_409`, so the handler failed and the outbox would have repeated the event until
+  its attempts ran out. The test was written first and failed with `EmailSendError: email: Resend answered 409`
+  (1 failed, 8 passed). The handler now counts exactly this code as already sent. `sendEmail` is unchanged.
+- A second new case: another refusal (422) still fails the event.
+- In `union.test.ts` the added entry is moved above the billing comment, which it had separated from its entry.
 
 Searched and used (rule 14): nothing to search; the existing `sendEmail`, `react-email` layout and `tenantAdmins`.
 
 ## Done when
 
-1. `pnpm test packages/server/test/hosting/move-notice.test.ts`: passes. In the second full run:
-   `✓ |node| packages/server/test/hosting/move-notice.test.ts (7 tests) 1039ms`.
-2. `pnpm test packages/server/test/isolation/jobs.test.ts`: passes. Run with the file above:
-   `Test Files 2 passed (2), Tests 60 passed (60)`; in the second full run
-   `✓ tenant job on.hosting.move_scheduled: runs for A while B and C hold marked rows; ...`.
-3. typecheck, lint, check: ok in both full runs (second run: `pnpm typecheck ok in 75.3 s`,
-   `pnpm lint ok in 10.3 s`, `pnpm check ok in 135.0 s`). The line `Verify: exit 0` is NOT given: see below.
+1. `pnpm test packages/server/test/hosting/move-notice.test.ts`: `Test Files 1 passed (1)`, `Tests 9 passed (9)`.
+2. `pnpm test packages/server/test/isolation/jobs.test.ts`: `Tests 53 passed (53)`, with
+   `✓ ... tenant job on.hosting.move_scheduled: runs for A while B and C hold marked rows; ...`.
+3. typecheck, lint and check, in the one full `pnpm verify` after the last change: `pnpm typecheck ok in 49.2 s`,
+   `pnpm lint ok in 8.2 s`, `pnpm check ok in 93.4 s`; `Test Files 1507 passed | 26 skipped (1533)`,
+   `Tests 57768 passed | 48 skipped (57816)`.
 
-`ps -ef | grep -c "[v]itest"` prints 0; no process of this step is left running.
+Verify: exit 0
+Verify time: 1492 s
+
+Before this report `ps -ef | grep -c "[v]itest"` printed 0.
 
 ## Findings:
 
-- Verify run 1: exit 1 after 1974 s; 7 failed, 57759 passed, 48 skipped.
-  - `packages/server/test/email/union.test.ts` "names platform: true or a tenant ..." was caused by this step (the
-    new caller was not in its list). Fixed by adding the entry, as the test's comment asks; 18 of 18 pass.
-  - `packages/db/test/contract/sql-isolation.test.ts`, four cases "... only rows of that tenant are reached
-    (§2.4, R29)": 5,000 ms timeout.
-  - `packages/server/test/request-path/request-path.test.ts` "a locked tenant answers 402 on every procedure ...":
-    5,000 ms timeout.
-  - `packages/server/test/inbox/ai/kpi.test.ts` "KINB9 ...": p95 8,178 ms, target 8,000 ms.
-- Verify run 2 (with the union fix): exit 1 after 2286 s; 5 failed, 57761 passed, 48 skipped.
-  - the same four `sql-isolation.test.ts` cases (timeout);
-  - `packages/records/test/scope-index-review/implies.test.ts` "over 4,000 generated rules ...": 5,000 ms timeout.
-- The failing files run on their own afterwards (not a third verify): still 5 failed, 29 passed. Three
-  `sql-isolation` cases at 5,001 to 5,006 ms (the fourth passed at 3,982 ms), `request-path` 402 at 5,005 ms, KINB9
-  failed. `implies.test.ts` passed at 3,581 ms.
-- Likely cause (an inference, not proven): the local test database has grown. `erp_test` is 1,101 MB while
-  `erp_dev` is 25 MB, and the global setup closed about 2,400 test tenants. `sql-isolation` reads the tenant tables
-  of that database, so it gets slower as rows pile up. I did not drop or recreate the database, and changed no
-  test limit. Suggested for whoever retries: recreate the local test databases, or start on a fresh machine, then
-  run `pnpm verify` once. These cases were not run against the commit without this step.
-- A wait in this session first read an old `verify.exit` (`exit 0`) that an earlier run had left in the shared
-  scratchpad folder. It was not this step's result and is not used here. A later agent should use its own file
-  names there.
-- Once per window rests on the email provider's idempotency keys, which Resend (and the fake) keep for 24 hours.
-  A repeat more than 24 hours after the first send would mail again; platform mail has no log row of its own.
-- From Resend's documented behaviour, not tried here: a second event with the same key but a different message
-  (the workspace renamed, or another `expectedMinutes`) is answered 409. The handler would count that as a failed
-  send and the outbox would repeat the event until its attempts run out, although the first mail did go out.
+- Once per window rests on the email provider's idempotency keys, which Resend (and the fake) keep for 24 hours. A
+  repeat more than 24 hours after the first send would mail again; platform mail has no log row of its own.
+- Resend also answers 409 while another request with the same key is still in progress, and the provider adapter drops
+  the body that tells the two apart, so both are counted as sent. If that other request then fails, its own delivery
+  fails and is repeated, so the mail is still tried. Resend's behaviour is as documented; it was not tried here.
+- The fake provider never answers 409 (it answers `repeated` for any message under a held key), so the case is proven
+  with a stubbed `fetch` behind the Resend driver.
 
 ## For TS6DS10b
 
@@ -67,11 +58,12 @@ idempotency key, so one instant is one window however it is written.
 DECISIONS: TS6DS10a: an expected length of 1 is written "about 1 minute".
 DECISIONS: TS6DS10a: added the new platform-mail caller to the list in `test/email/union.test.ts` (outside "Owns"),
 because that test requires every `sendEmail` caller to be listed there.
+DECISIONS: TS6DS10a: the provider's 409 for a held idempotency key counts as already sent in this handler only, so a
+second event for a window with another text (workspace renamed, another expected length) does not fail.
 
 Deviations: the one added entry in `packages/server/test/email/union.test.ts` (above). No file that the unmerged
 tracks change was touched; no doc was edited.
 
 Skipped: none. No live check: no email account is used.
 
-Plan changes needed: none from this step. The items the coordinator already holds in the plan's notes from group 1
-reports (for TS6DS07a to TS6DS10c) stand as they are.
+Plan changes needed: none

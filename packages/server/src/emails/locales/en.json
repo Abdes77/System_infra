@@ -228,5 +228,16 @@
   },
   "platformNotice": {
     "linkHint": "Or open this link: {{link}}"
+  },
+  "hostingMove": {
+    "subject": "Planned maintenance of {{workspace}} on {{at}}",
+    "preview": "{{workspace}} will be read-only for a short time from {{at}}",
+    "heading": "Planned maintenance",
+    "intro": "We have planned maintenance for the workspace {{workspace}}. It starts on {{at}}.",
+    "duration": "The workspace will be read-only for about {{minutes}} minutes.",
+    "durationOne": "The workspace will be read-only for about 1 minute.",
+    "durationUnknown": "The workspace will be read-only for a few minutes.",
+    "meanwhile": "You can read everything in the meantime; saving is paused. Nobody is signed out, and you do not have to do anything.",
+    "note": "You get this email because you are an administrator of this workspace."
   }
 }

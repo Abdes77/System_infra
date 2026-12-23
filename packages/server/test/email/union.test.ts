@@ -420,6 +420,8 @@ describe('every caller chooses (T09CS13, design 2.23)', () => {
     'packages/server/src/email/daily.ts': ['platform:domainFailedMessage'],
     'packages/server/src/email/reputation.ts': ['platform:sendingPausedMessage'],
     'packages/server/src/email/settings.ts': ['tenant:member'],
+    // TS6DS10a's notice of a scheduled move to the tenant's admins: the platform's own maintenance.
+    'packages/server/src/hosting/move-notice.ts': ['platform:hostingMoveNoticeMessage'],
     // T06BS09's billing reminders: the owner's billing mail to the person responsible for
     // payment or the admins (docs/HOWTO.md "Send email"), platform mail counted for the tenant.
     'packages/server/src/jobs/billing-notice.ts': ['platform:billingNoticeMessage'],

@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T21:49:25Z",
   "runner": "016VpDmjsVmsr71SQ5n9LZEM",
-  "lean": false,
-  "current": null,
+  "lean": true,
+  "current": {
+    "id": "TS6DS10a",
+    "phase": "review",
+    "attempt": 1,
+    "base": "3f647808f013ca1bc02de3e3607dc011491d2699",
+    "issued": false,
+    "issued_at": "2026-12-23T14:13:16Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TS6DS02": {
       "status": "done",
@@ -58,7 +67,7 @@
     },
     "TS6DS10a": {
       "status": "todo",
-      "attempts": 0,
+      "attempts": 1,
       "rescued": true
     },
     "TS6DS01a": {
@@ -174,7 +183,6 @@
   "watchdog": "trig_01HTR5JaW3JU9pAEcdXsVohY",
   "runner_started_at": "2026-12-22T21:49:30Z",
   "taken_over_at": "2026-12-23T13:46:30Z",
-  "reason": "TS6DS10a: this container became half as fast at about 12:00 UTC; resume when it is fast again or in another container",
   "last_failure": {
     "id": "TS6DS10a",
     "phase": "build",
