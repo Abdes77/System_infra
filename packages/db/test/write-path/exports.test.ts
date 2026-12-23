@@ -33,6 +33,13 @@ const opensTransactions = /\.begin\(|\.unsafe\(|\bpostgres\(|\.reserve\(/;
 // Every function the entry point exports today.
 const ENTRY_FUNCTIONS = [
   'assertSafeDbRole',
+  // T12GS03b (design part 12, 2.28): pure checks and builders of the audit log reader (a date
+  // filter, the statement of a page); they reach no database.
+  'auditDateOf',
+  'auditListQuery',
+  // T12GS03b: one fixed read of the given transaction's tenant (audit log and staff access);
+  // opens nothing.
+  'auditStaffNames',
   'authDb',
   // T06AS03 (part 6, 2.2): raises a tenant's feed epoch through one commitChange as the migrator.
   'bumpFeedEpoch',
@@ -51,6 +58,8 @@ const ENTRY_FUNCTIONS = [
   'datedPartsReport',
   // T11AS02a (part 11, 4.1): one fixed read-only definer call on the admin pool, no transaction.
   'datedPartsStatus',
+  // T12GS03b: a pure reading of an opaque cursor of the audit log reader.
+  'decodeAuditCursor',
   // T06AS03 (part 6, 2.4): one fixed call of `feed.expire()` on a tenant database's client pool.
   'expireFeed',
   'failEvent',
@@ -77,6 +86,9 @@ const ENTRY_FUNCTIONS = [
   'purgeTenantData',
   // T06AS03 (part 6, 2.2, 2.3): the feed's reader runs in the caller's read transaction; the
   // heads are two fixed reads of `feed.ticks` (no tenant data) on the client pool.
+  // T12GS03b (design part 12, 2.28): one fixed read of the given transaction's tenant on the
+  // audit log (both tables); opens nothing.
+  'readAuditPage',
   'readChanges',
   'readFeedHeads',
   'recordEventDone',
@@ -106,6 +118,8 @@ const ENTRY_FUNCTIONS = [
   // its own, sessions with `default_transaction_read_only`); no writable transaction.
   'snapshotPlatformDb',
   'snapshotTenantDb',
+  // T12GS06b: the limit of a wait on the lock of staff changes, a number; reaches no database.
+  'staffChangeWaitMs',
   'sweepCommands',
   // T11AS08 (design 2.8): fixed deletes (or, with `look`, counts) of the given transaction's
   // tenant on the old outbox and jobs_done; opens nothing.
@@ -123,6 +137,8 @@ const ENTRY_FUNCTIONS = [
   // T12D repair: one more audit row (one fixed insert) in the given transaction of a commitChange,
   // for a change recorded with that one or not at all; opens nothing.
   'writeAuditEntry',
+  // T12GS03b: the UUID version 7 floor of a time, as `tenant_fn.uuid7_floor`; reaches no database.
+  'uuid7Floor',
   'writeEvent',
   'writePointer',
 ];

@@ -183,6 +183,13 @@ export const functions: PlatformInputs = {
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
     ],
   },
+  // Whether the staff member of a support hand-off may still sign in (migration 1204, T12GS01):
+  // an id of another kind, A's or B's, names no hand-off and answers false; it changes nothing.
+  handoff_staff_allowed: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
   usage_add: {
     args: [
       {

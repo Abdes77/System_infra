@@ -48,11 +48,19 @@ export {
 export {
   AUDIT_LOG_SOURCE,
   AUDIT_TABLES,
+  type AuditCursor,
+  type AuditLogRow,
+  type AuditPage,
+  type AuditPageFilter,
   type AuditTable,
+  auditDateOf,
+  auditListQuery,
+  auditStaffNames,
   type DatedPartsReport,
   type DatedPartsTableReport,
   type DatedPartsWarning,
   datedPartsReport,
+  decodeAuditCursor,
   LOG_FLAG_CACHE_MS,
   type LogFlag,
   type LogSweepCounts,
@@ -66,12 +74,14 @@ export {
   type OutboxRowSet,
   type OutboxTable,
   outboxRow,
+  readAuditPage,
   resetLogFlagCache,
   SWEEP_JOBS_DONE_DAYS,
   SWEEP_OUTBOX_DAYS,
   settleOutboxRows,
   sweepOldLogs,
   updateOutboxRow,
+  uuid7Floor,
 } from './logs.ts';
 export { processOutbox } from './outbox.ts';
 export {
@@ -81,6 +91,7 @@ export {
   noteHostChange,
   pingDb,
   platformApi,
+  staffChangeWaitMs,
 } from './platform-api.ts';
 export { isReservedSubdomain, RESERVED_SUBDOMAINS } from './reserved-subdomains.ts';
 export { normaliseHost, resolvableHost, resolveTenant } from './resolve-tenant.ts';

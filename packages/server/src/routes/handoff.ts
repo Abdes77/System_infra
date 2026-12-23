@@ -14,7 +14,9 @@
 // session exists, the tenant's own database gets its row of `tenant.staff_access` (docs/design/
 // part-01.md 2.10): no row, no session. On the staff workspace's host (design part 19, 2.36) no
 // hand-off is redeemed: they go to the tenant's own host, so the answer is 404 and the token is
-// not spent.
+// not spent. A `support` hand-off is redeemed only while its staff member is still allowed
+// (`handoff_staff_allowed`: not disabled, still holding `support.signin`), asked before the tenant's
+// row is written and again once the session exists (T12GS01).
 import { createHash } from 'node:crypto';
 import { commitChange, getTenantDb, type Handoff, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -25,6 +27,7 @@ import {
   createAuth,
   createHandoffSession,
   createSupportSession,
+  deleteHandoffSession,
   handoffPolicy,
   handoffRefusal,
   invitedHere,
@@ -61,6 +64,17 @@ const sha256 = (text: string): string => createHash('sha256').update(text, 'utf8
 
 /** An email address anywhere in a text; a staff name that holds one is never written for a tenant. */
 const EMAIL = /[^\s@]+@[^\s@]+\.[^\s@]+/;
+
+/** Runs between the support redeem's first check of the staff member and its session; tests only. */
+let beforeSupportSession: (() => Promise<void>) | null = null;
+
+/**
+ * Sets (or with `null` removes) a hook the support redeem awaits after its first check of the staff
+ * member and before it creates the session: the seam of the race test of T12GS01.
+ */
+export function setSupportRedeemHookForTests(hook: (() => Promise<void>) | null): void {
+  beforeSupportSession = hook;
+}
 
 /** The browser follows this and arrives signed in; the cookie belongs to this host only. */
 function signedIn(setCookie: string, requestId: string, location = '/'): Response {
@@ -203,6 +217,9 @@ async function redeemSupport(
   if (!staff || staff.staffId !== handoff.staffId || staffName === '' || EMAIL.test(staffName)) {
     return fail(c, 'NOT_FOUND');
   }
+  // The staff member was disabled, or their role lost `support.signin`, since the hand-off was
+  // made: no row, no session.
+  if (!(await platformApi().handoff_staff_allowed(handoff.id))) return fail(c, 'NOT_FOUND');
   const startedAt = new Date();
   const expiresAt = supportSessionEnd(startedAt.getTime());
   // A failure here rejects: the request ends with the error answer and no session is made.
@@ -218,6 +235,7 @@ async function redeemSupport(
     },
     c.get('requestId'),
   );
+  if (beforeSupportSession) await beforeSupportSession();
   const session = await createSupportSession(
     handoff.userId,
     tenant.id,
@@ -227,6 +245,15 @@ async function redeemSupport(
     expiresAt,
     tenant.host,
   );
+  // The token is spent, so a disable that committed after the first check would leave this
+  // session: asked again, and on a refusal the session goes and no cookie is sent. The row of
+  // `tenant.staff_access` stays: the sign-in was attempted. The question waits for a staff change
+  // that is still running (the wrapper takes the lock of staff changes shared first), so a change
+  // that deleted the staff member's sessions before this one existed is seen once it commits.
+  if (!(await platformApi().handoff_staff_allowed(handoff.id))) {
+    await deleteHandoffSession(session);
+    return fail(c, 'NOT_FOUND');
+  }
   return signedIn(session.setCookie, c.get('requestId'));
 }
 

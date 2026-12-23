@@ -128,7 +128,7 @@
   "SELECT, INSERT, UPDATE, DELETE on tenant.computed_fields",
   "SELECT, INSERT, UPDATE, DELETE on tenant.formula_links",
   "SELECT, INSERT, UPDATE, DELETE on tenant.record_counter_scopes",
-  "INSERT on tenant.audit_log_v2",
+  "SELECT, INSERT on tenant.audit_log_v2",
   "SELECT, INSERT, UPDATE, DELETE on tenant.outbox_v2",
   "USAGE on schema lifecycle",
   "SELECT on lifecycle.settings",

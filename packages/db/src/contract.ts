@@ -362,6 +362,11 @@ export interface PlatformApi {
   handoff_redeem(tokenHash: string): Promise<Handoff | null>;
   /** The staff member of a `support` hand-off; null for a `self` one or an unknown id. */
   handoff_staff(handoffId: string): Promise<HandoffStaff | null>;
+  /**
+   * True only when the `support` hand-off's staff member is not banned and holds `support.signin`
+   * now (`owner` always); false for anything else, never another detail.
+   */
+  handoff_staff_allowed(handoffId: string): Promise<boolean>;
   // The sign-in functions of migration 0501 (docs/design/part-05.md 3.2).
   /**
    * Extends the session of the token by its idle limit, never past its total limit, when less

@@ -77,7 +77,24 @@ async function sessionFor(
     'SameSite=Lax',
   ];
   if (cookie.attributes.secure) parts.push('Secure');
-  return { sessionId: session.id, setCookie: parts.join('; ') };
+  const made: HandoffSession = { sessionId: session.id, setCookie: parts.join('; ') };
+  tokens.set(made, session.token);
+  return made;
+}
+
+/** The token of each session this module made, for `deleteHandoffSession`; never handed out. */
+const tokens = new WeakMap<HandoffSession, string>();
+
+/**
+ * Deletes a session `createHandoffSession` or `createSupportSession` made, through the sign-in
+ * library (the redeem's late refusal, T12GS01: the cookie of it is then never sent).
+ */
+export async function deleteHandoffSession(made: HandoffSession, auth?: ClientAuth): Promise<void> {
+  const token = tokens.get(made);
+  if (token === undefined) throw new Error('deleteHandoffSession: not a session of this module');
+  const context = await instanceOf(auth ?? createAuth()).$context;
+  await context.internalAdapter.deleteSession(token);
+  tokens.delete(made);
 }
 
 /**

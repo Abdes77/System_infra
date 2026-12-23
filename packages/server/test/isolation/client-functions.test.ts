@@ -139,6 +139,7 @@ const SURFACE: Record<string, Surface> = {
   template_version: at('CF-8'),
   latest_template: at('CF-8'),
   handoff_staff: at('CF-8'),
+  handoff_staff_allowed: at('CF-8'),
   fx_rates_put: at('CF-8'),
   fx_rates_on: at('CF-8'),
   // CF-8 too: the tenant mail of track T09C (migrations 0910 to 0915; pg_temp last since 0914),

@@ -5,6 +5,7 @@ import { access } from './access.ts';
 import { ai } from './ai.ts';
 import { aiBuilder } from './ai-builder.ts';
 import { approvals } from './approvals.ts';
+import { audit } from './audit.ts';
 import { billing } from './billing.ts';
 import { branding } from './branding.ts';
 import { builder } from './builder.ts';
@@ -69,6 +70,7 @@ export const contract = {
   emailLog,
   emailSuppressions,
   staffAccess,
+  audit,
   connections,
   workflows,
   formulas,

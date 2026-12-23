@@ -36,6 +36,7 @@ export {
   carriedSignin,
   createHandoffSession,
   createSupportSession,
+  deleteHandoffSession,
   founderProof,
   HANDOFF_SECONDS,
   type HandoffRefusal,

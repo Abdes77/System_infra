@@ -73,6 +73,12 @@
       "timeout": 30
     },
     {
+      "id": "staff-access-log",
+      "command": "pnpm test packages/server-admin/test/support packages/server/test/support packages/server-admin/test/tenant-access packages/server/test/procedures/audit.test.ts packages/server/test/procedures/audit-export.test.ts packages/server/test/isolation/audit-log.test.ts",
+      "step": "T12GS05",
+      "timeout": 40
+    },
+    {
       "id": "test:org-closure",
       "command": "pnpm test packages/permissions/test/org/units.test.ts",
       "step": "T12BS02",
@@ -479,7 +485,7 @@
       "id": "records:slow",
       "command": "ERP_SLOW_TESTS=1 pnpm test packages/records/test/guard packages/server/test/background/records-index-fill-volume.slow.test.ts",
       "step": "T02BS14",
-      "timeout": 150
+      "timeout": 100
     },
     {
       "id": "workflow-permissions",

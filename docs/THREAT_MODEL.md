@@ -390,6 +390,7 @@ production (`probeIsolation`, tenancy §1.5).
 | The owner-side part maintenance (track T11A) | the maintenance (`maintainDatedParts` in `pnpm db:migrate` and `pnpm db:parts`, and in the switch) runs DDL and turns forced security off on a default part or an expired outbox day: an error, a refused lock or a kept day could leave a part unforced or a row under another tenant; an app process runs it | it runs on an `erp_migrator` connection only and refuses (`owner_required`) one that does not own the registry and the parents, before any DDL; the security switch is inside one savepoint of one transaction and forced again before it ends; any other error rolls the whole run back; it takes no table name (only `lifecycle.dated_tables`, which only the migrator writes); no function in `pg_proc` creates, attaches or drops a part; the function is not exported from `@erp/db` | `packages/server/test/isolation/logs.test.ts` (cases 7, 8), `packages/db/test/dated/isolation.slow.test.ts`, `packages/db/test/dated-parts.slow.test.ts` |
 | `tenant_fn.dated_parts_status` (track T11A) | a definer function gives an app role a view of tenant rows or a way to change parts | it reads only the catalog and the registry (bounds and the planner's row estimate, never a row), `search_path` fixed, `lock_timeout` 500 ms, no DDL; `EXECUTE` to `erp_admin` only, `erp_client` is refused (42501) | `packages/server/test/isolation/logs.test.ts` (cases 4, 8), `packages/db/test/dated/parts.test.ts` |
 | The new log tables and the flag (track T11A) | the client reads or rewrites the audit log through `audit_log_v2`; an app role flips `lifecycle.settings` `logs` or edits the registry; the probe misses a wrong grant on them | `erp_client`: `INSERT` only on `audit_log_v2`, `SELECT` only on `lifecycle.settings`, nothing on `lifecycle.dated_tables`; `erp_admin`: `SELECT, INSERT` on `audit_log_v2`, `SELECT` on both `lifecycle` tables; `probeIsolation` reports more than `INSERT` on `tenant.audit_log_v2`, anything in `tenant_time` and anything but `SELECT` on `lifecycle.settings` for the client role (T11AS09) | `packages/server/test/isolation/logs.test.ts` (cases 4, 5), `packages/server/test/isolation/tables.test.ts` (`tenant table audit_log_v2: …`, `tenant table outbox_v2: …`), `packages/db/test/isolation-probe.test.ts` |
+| The client reads the audit log (track T12G, T12GS03a) | `erp_client` with tenant A set reads B's rows of `audit_log` or `audit_log_v2`, or changes or empties the log; the probe accepts a wider grant | migration `1220` grants `SELECT` only; row-level security binds every read to the tenant of the transaction; `UPDATE`, `DELETE` and `TRUNCATE` stay refused (42501, tenancy §5.3); `probeIsolation` reports anything but `SELECT` and `INSERT` on both tables for the client role | `packages/db/test/contract/write-path.test.ts` (§5.3), `packages/db/test/contract/client-role.test.ts`, `packages/server/test/isolation/logs.test.ts` (case 4), `packages/db/test/dated/tables.test.ts`, `packages/db/test/isolation-probe.test.ts` |
 | The switch run by the migrator (track T11A) | the online step `1150_logs_switch` copies and deletes audit rows as `erp_migrator`, the one role the tenant setting does not keep out by grants: it copies or deletes a row of another tenant, or writes a row with another tenant id | every statement names the tenant (`tenant_id = $1`) and runs with that tenant set, so the forced policy binds the migrator too; a row is deleted only with an equal twin of the same tenant and id; a stop leaves every row in at least one table | `packages/db/test/dated/isolation.slow.test.ts`, `packages/db/test/logs-switch.slow.test.ts` |
 | The sweep (track T11A) | the daily job `lifecycle.sweep` of tenant A deletes B's outbox or `jobs_done` rows | it runs per tenant through `ctx.commit` (tenant set, audit row), every statement of `sweepOldLogs` names the tenant | `packages/server/test/isolation/jobs.test.ts` (`tenant job lifecycle.sweep: …`), `packages/server/test/background/lifecycle-sweep.test.ts` |
 | The staff audit list (track T11A) | `audit.list` of tenant A shows a row of B from either table, also one that shares an id with a row of A | it reads through `getTenantDb(A, 'admin')` with the tenant named in every branch; the twin test of `AUDIT_LOG_SOURCE` compares tenant and id | `packages/server/test/isolation/logs.test.ts` (case 9), `packages/server-admin/test/logs/logs.test.ts` |
@@ -501,6 +502,60 @@ of them gives one tenant's data to another tenant. Two of them were named by the
   removing it again answers `NOT_FOUND`, and the removal has no audit row and the hosting was not
   asked. The workspace's `domains.remove` has the same order.
 
+## Staff access and the tenant's audit log (track T12G)
+
+Added by track T12G (design `docs/design/part-12.md`, 2.28 and 5.4, without the grants the owner
+dropped; tenancy.md §1.4, §1.5, §3, §5.3). What is new: the redeem of a support link asks whether
+its staff member may still sign in; every staff request that opens a tenant database first writes
+a row in that tenant's own audit log; the tenant's admins (feature `audit.log`, grant
+`manageMembers`) read and export that log. So asset 5 above, the audit log "readable by staff
+only", and the client role's "`INSERT` only on `audit_log_v2`" in the track T11A table describe the
+time before this track. Actors: a staff member who was disabled or lost `support.signin`, a staff
+member who looks at a tenant unseen, a tenant admin whose role hides fields, another tenant, code
+running as `erp_client`.
+
+| Boundary | Threat | Control | Proof |
+| --- | --- | --- | --- |
+| Support link to tenant session (track T12G) | a staff member is disabled, or loses `support.signin`, and still enters by a link made just before, or by a redeem or a start already running | the shared staff-change lock and the fresh rights in `support.start`; `endSupportAccess` in the commit of the change; `handoff_staff_allowed` twice in the redeem, each time behind the shared lock. What remains is in "What is accepted" | `packages/server/test/support/staff-access-flow.test.ts`, `packages/server/test/support/redeem-staff-check.test.ts`, `packages/server-admin/test/support/start-lock.test.ts` |
+| `platform_api.handoff_staff_allowed` (track T12G) | the client role, which may call this definer function, learns about staff or about another tenant's support sign-ins | it answers one boolean and never null, changes nothing and has no tenant argument: true only for a `support` hand-off whose staff member may sign in now; false alike for an unknown id, a tenant's or user's id, a `self` hand-off and a refused staff member. The caller must already know the hand-off's id, a version 7 UUID, mostly random. A tenant's own rows name only its own hand-offs; code running as `erp_client` that walks every tenant's members can also read the ids kept on stored sessions, with the staff member's id beside them (`auth_session_by_user`, accepted in tenancy.md §1.3). Either way the function adds one bit about that staff member, no name, tenant or user. The redeem asks only after it compared the hand-off's tenant with the host's | `packages/server/test/isolation/audit-log.test.ts`, `packages/server/test/support/redeem-staff-check.test.ts`, `packages/server/test/isolation/client-functions.test.ts` |
+| Staff API to tenant database (track T12G) | a staff member exports a tenant, reads its configuration, log or storage, changes its configuration, upgrades it or handles its jobs, and the tenant never knows | `staffTenantDb` is the way a staff request opens a tenant database: it commits the row `staff_access.<access>` (the staff member's id and display name, never an email; the procedure) in the tenant's log, then hands the database out. Fail closed: without the row the call throws and nothing was read. One row per request and tenant. `tenantRestore.*` logs through its own change before it reads. A source guard fails on any other place that opens a tenant database | `packages/server-admin/test/tenant-access/logged.test.ts`, `packages/server/test/support/staff-access-flow.test.ts`, `packages/server/test/isolation/audit-log.test.ts` |
+| Client role to the audit log (track T12G) | a request of tenant A reads B's rows, by a filter, a cursor of B or the export; code of the client app changes the log | `erp_client` holds `SELECT` and `INSERT` on both log tables and nothing more; forced row-level security binds each read to the tenant of the transaction, and the reader names the tenant too; staff names come from the tenant's own rows, never from staff tables | `packages/server/test/isolation/audit-log.test.ts`, `packages/db/test/logs/reader.test.ts`, `packages/db/test/contract/write-path.test.ts` (§5.3) |
+| Record details in the log (track T12G) | an admin whose role hides a field, or who cannot read a record, finds its values in the log or the export | every row of a record, and of a booking's hold, passes the record store's re-check with the reader's access now: hidden fields are cut, a record or type they cannot read gives `{}`. A row of a legal entity or a manual rate shows a reader without `customize` only what every member reads of it: no tax number, address or note. `audit.list` and the export share the code | `packages/server/test/procedures/audit.test.ts`, `packages/server/test/procedures/audit-export.test.ts`, `packages/server/test/isolation/audit-log.test.ts` |
+| The export (track T12G) | the whole log leaves the workspace unseen; another site makes an admin's browser start exports in their name; a cell runs as a formula | the checks of `audit.list`; the row `audit.export` (who, window, format, filters) is committed before the first byte, and without it nothing is sent; at most 366 days; a request another hostname started is refused; a `HEAD` request reads and records nothing; cells are neutralised | `packages/server/test/procedures/audit-export.test.ts` |
+
+Added with the repairs of T12GS06b (23 December 2026):
+
+| Boundary | Threat | Control | Proof |
+| --- | --- | --- | --- |
+| File names, setting values and counts in the log (track T12G) | an admin reads in the log or the export the name of a file in a field hidden from them, a module setting that needs `customize`, the filter of an offline working set that names a field hidden from them since it was stored, or how many records there are of a type they cannot read | the name of an uploaded file is cut for every reader; without `customize` the rows of module settings and of offline working sets lose their `before` and `after`; a row that counts records gives `{}` without read access to the type and loses its counts under a read rule or when it names a hidden field | `packages/server/test/procedures/audit.test.ts` |
+| Waits on the staff-change lock (track T12G) | a staff change that does not end, or other code that holds the lock, ties up the pooled connections of the redeem and of `support.start` | both waits are limited to 3 s; the redeem then answers its `404`, `support.start` the internal error, and nothing is opened | `packages/server/test/support/redeem-staff-check.test.ts`, `packages/server-admin/test/support/start-lock.test.ts` |
+
+Staff reads of a tenant database that write no row, and why:
+
+- `tenants.get`, the template usage of `templates.*` and `upgrades.candidates` read the published
+  version and its template pins only, no record and no log row; so does the fleet health tick,
+  which no staff member starts.
+- `tenants.delete` deletes the log with the tenant; `platform.staff_audit` keeps the record.
+- The phases of a tenant restore run in the worker; the request that started them is logged.
+- `isolation.run` checks grants and policies and reads no tenant's rows.
+- The rollout tick (track T11E) plans and applies a rollout in the worker or the cron route: it reads
+  published versions and pins, and each upgrade it writes is in the tenant's log with the staff id
+  that started the rollout. `rollouts.rollback` runs in the request, so it logs each tenant first.
+
+Track T12H takes the staff API's reach into tenant databases away.
+
+Residual risks, accepted:
+
+- A row whose detail is `{}` still shows who did what to which record id and when.
+- Inside a support session the tenant's log holds the start and every change, with both identities;
+  what the staff member only reads there leaves no row of its own.
+- Any database role may take an advisory lock, so code that runs as `erp_client` could hold the
+  staff-change lock and make staff changes, support starts and redeems wait. It gains no access.
+  Since T12GS06b a redeem or a start gives up after 3 s; a staff change still waits.
+- Under a read rule, the lists of record ids in a sweep's row stay, so their length is a count.
+- A reader without `customize` still sees configuration other writers record (offline settings,
+  inbox channel accounts): no record value, file name or count.
+
 ## What is accepted
 
 - F-01: the owner decided on 7 December 2026 to fix it before launch, changing the frozen
@@ -514,7 +569,22 @@ of them gives one tenant's data to another tenant. Two of them were named by the
 - Custom domains (R61) are built (S097), but three safety rules of the design (a pending request
   holds a name, an hourly check, deactivation after about 48 hours of failure) are not; they are
   added before launch (`docs/HUMAN_TODO.md` item 1.10).
-- `support.start` takes no staff lock, so a request already in flight when a disable commits can still create one support hand-off (valid 60 s). Accepted until track T12G replaces the flow with its grant flow.
+- Support sign-in and a staff member who loses the right to it (T12GS01): `support.start` takes the
+  staff-change lock in its shared form and re-reads the caller's rights inside it, so a start
+  waits for a running staff change and is then refused, and a change waits for a running start and
+  then deletes its hand-off (`endSupportAccess`). The redeem asks `handoff_staff_allowed` before it
+  writes the `staff_access` row, and again after it created the session; on false it deletes the
+  session and sends no cookie. Each question first takes the same lock, shared, so it waits for a
+  change that is still running and sees what that change committed. What remains, accepted:
+  - A disable (or a role change that takes `support.signin` away) that commits after the second
+    check finds a support session. Its deletion is `endSupportAccess`'s, in that same commit: no
+    session survives the change's commit. Until that commit the session works, and a request that
+    read it just before may still finish.
+  - When the second check refuses, the `staff_access` row, its audit row and the email to the admins
+    stay: the tenant is told of a sign-in that was attempted and got no session.
+  - A staff user or role changed outside the staff API (SQL by hand, or `ensureStaffUser`, which the
+    seed uses) takes no lock and calls no `endSupportAccess`: the redeem still refuses their
+    unused links, but a session that is already open lasts until its one-hour end.
 - Reference exchange rates (track T14R, design part 14 section 5 item 1): code running as the
   client role can still insert plausible wrong rates (within 50 % of the day before) into
   `platform.fx_rates` for a weekday not stored yet, plant a row for a weekday the ECB did not

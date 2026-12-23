@@ -75,6 +75,40 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'OAUTH_STATE_LIMIT',
 ]);
 
+/**
+ * The key of the lock of staff changes: the same bigint as `STAFF_CHANGE_LOCK_KEY` of
+ * packages/server-admin/src/auth/managers.ts (every staff change holds it exclusively until it
+ * commits). `handoff_staff_allowed` takes it shared before it asks.
+ */
+const STAFF_CHANGE_LOCK_KEY = '7310028786351826534';
+
+/**
+ * The longest a support sign-in waits for a running staff change, in milliseconds: both shared
+ * waits on the lock of staff changes (the redeem's question below and `support.start`'s
+ * `lockStaffChangesShared`). A change holds the lock for the time of one short transaction; one
+ * that does not end must not keep the few connections of the pool, which serves every request.
+ */
+const STAFF_CHANGE_WAIT_MS = 3000;
+let staffChangeWait = STAFF_CHANGE_WAIT_MS;
+
+/** The limit in force for a shared wait on the lock of staff changes, in milliseconds. */
+export function staffChangeWaitMs(): number {
+  return staffChangeWait;
+}
+
+/**
+ * Sets (or with `null` restores) that limit and returns the one it replaces; tests only: they hold
+ * the lock past the limit, and with a short one the staff changes of other test files go on.
+ */
+export function setStaffChangeWaitForTests(ms: number | null): number {
+  const before = staffChangeWait;
+  staffChangeWait = ms ?? STAFF_CHANGE_WAIT_MS;
+  return before;
+}
+
+/** The code of a statement PostgreSQL ended because its `lock_timeout` ran out. */
+const LOCK_NOT_AVAILABLE = '55P03';
+
 type Sql = ReturnType<typeof postgres>;
 const pools = new Map<string, Sql>();
 
@@ -511,6 +545,36 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         staffName: r.staff_name as string | null,
       };
       return staff;
+    },
+    async handoff_staff_allowed(handoffId) {
+      // The question waits for a staff change that is still running: it takes the lock of staff
+      // changes in its shared form first, in a read committed transaction, and asks in the next
+      // statement, whose snapshot then holds the ban or the role the change committed. Without
+      // the wait, a change that deleted the staff member's support sessions just before the
+      // redeem made its own would leave that session, as the old row still answers true.
+      // Shared holders do not wait for each other. The wait has a limit (`staffChangeWaitMs`); a
+      // question that could not be asked in time is answered `false`, so the redeem fails closed.
+      // The limit is for the lock alone: the question runs with the connection's own setting.
+      try {
+        return await poolOf(role ?? currentDbRole(), env).begin(
+          'isolation level read committed',
+          async (tx) => {
+            await tx.unsafe(`set local lock_timeout = ${Math.trunc(staffChangeWaitMs())}`);
+            await tx.unsafe('select pg_advisory_xact_lock_shared($1::bigint)', [
+              STAFF_CHANGE_LOCK_KEY,
+            ]);
+            await tx.unsafe('set local lock_timeout to default');
+            const [r] = await tx.unsafe(
+              'select platform_api.handoff_staff_allowed($1::uuid) as allowed',
+              [handoffId],
+            );
+            return r?.allowed === true;
+          },
+        );
+      } catch (error) {
+        if ((error as { code?: unknown } | null)?.code === LOCK_NOT_AVAILABLE) return false;
+        throw toPlatformError(error);
+      }
     },
     async signin_session_touch(token) {
       const r = await first('select platform_api.signin_session_touch($1::text) as expires_at', [

@@ -72,20 +72,18 @@ describe('the database role erp_admin in a tenant database', () => {
     ADMIN_READ_ONLY.some((t) => privilege.endsWith(` on tenant.${t}`)) &&
     !privilege.startsWith('SELECT ');
 
-  it('holds on tenant tables what erp_client holds, plus SELECT on audit_log, minus writes to the record index (§1.7)', async () => {
+  it('holds on tenant tables what erp_client holds, minus writes to the record index (§1.7)', async () => {
     for (const db of tenantDatabases()) {
       const rows = await withConn('migrator', db.target, (c) => c.query(HELD));
       const of = (role: string) =>
         rows.filter((r) => r.role === role).map((r) => String(r.privilege));
       const client = of('erp_client');
       expect(client, db.id).toContain('INSERT on tenant.audit_log');
+      expect(client, db.id).toContain('SELECT on tenant.audit_log');
+      expect(client, db.id).toContain('SELECT on tenant.audit_log_v2');
       expect(client, db.id).toContain('INSERT on tenant.record_index');
       expect(of('erp_admin').sort(), db.id).toEqual(
-        [
-          ...client.filter((p) => !readOnlyForAdmin(p)),
-          'SELECT on tenant.audit_log',
-          'SELECT on tenant.audit_log_v2',
-        ].sort(),
+        client.filter((p) => !readOnlyForAdmin(p)).sort(),
       );
       expect(
         of('erp_admin')
@@ -116,10 +114,10 @@ describe('the database role erp_admin in a tenant database', () => {
           .sort(),
         db.id,
       ).toEqual(['INSERT on tenant.audit_log_v2', 'SELECT on tenant.audit_log_v2']);
-      expect(
-        client.filter((p) => p.endsWith(' on tenant.audit_log_v2')),
-        db.id,
-      ).toEqual(['INSERT on tenant.audit_log_v2']);
+      expect(client.filter((p) => p.endsWith(' on tenant.audit_log_v2')).sort(), db.id).toEqual([
+        'INSERT on tenant.audit_log_v2',
+        'SELECT on tenant.audit_log_v2',
+      ]);
     }
   });
 

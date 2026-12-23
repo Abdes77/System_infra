@@ -39,7 +39,7 @@ import {
   type OpenRouteLimit,
   routeLimiter,
 } from './middleware/route-limiter.ts';
-import { RPC_PREFIX, rpcStage } from './middleware/rpc.ts';
+import { type AuthorizeDeps, RPC_PREFIX, rpcStage } from './middleware/rpc.ts';
 import { type RuntimeReader, runtimeReader } from './middleware/tenant-state.ts';
 import { usageStage } from './middleware/usage.ts';
 import {
@@ -51,6 +51,7 @@ import {
   workspaceAlias,
 } from './middleware/workspace.ts';
 import { procedures } from './procedures/index.ts';
+import { mountAuditExport } from './routes/audit-export.ts';
 import { type RouteModule, routes } from './routes/index.ts';
 import { defaultUsageWriter, type UsageWriter } from './usage.ts';
 
@@ -248,17 +249,22 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   }
   app.all('/api/auth/*', (c) => authRouter(auth).fetch(c.req.raw));
 
-  // 5 to 7. session, membership, tenant state, feature, the oRPC router.
+  // 5 to 7. session, membership, tenant state, feature: one set of checks
+  // (`authorizeProcedure`) for the oRPC router and the signed-in routes outside it.
+  const checks: AuthorizeDeps = {
+    auth,
+    runtime,
+    holdsGrant: deps.holdsGrant,
+    roles: deps.roles,
+    attributes: deps.attributes,
+    report,
+  };
+  mountAuditExport(app, '/api/audit/export', checks);
   app.all(
     '/api/rpc/*',
     rpcStage({
+      ...checks,
       router: deps.router ?? (procedures as unknown as Router<never, RequestContext>),
-      auth,
-      runtime,
-      holdsGrant: deps.holdsGrant,
-      roles: deps.roles,
-      attributes: deps.attributes,
-      report,
     }),
   );
   app.all('/api/*', (c) => fail(c, 'NOT_FOUND'));

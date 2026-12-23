@@ -88,6 +88,8 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | test:e2e | `pnpm test:e2e` | pass | 587.4 | the browser suite of the client and admin apps, extras included: 96 passed, 0 failed, 0 flaky, 0 skipped |
 | test:a11y | `pnpm test:a11y` | pass | 77.1 | accessibility scan of the main screens (R27): 13 passed, 0 failed, 0 flaky, 0 skipped (the search box was repaired in track T00) |
 | test:pwa | `pnpm test:pwa` | pass | 20 | installability, offline shell, service worker rules (R25, R45) |
+| test:split | `pnpm test:split` | fail | 960.1 | track T12G (2026-12-22): timed out at the 960 s limit; run to its end it took 1,468 s and exited 1 with 10 failures in 6 files, nine of them the same on main b72034c57; with the keeper of main (chain B); the limit was not raised |
+| kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | the AI measurement of track T13C (reading of `docs/acceptance/suites.json` of 2026-12-22; row added by T12G) |
 | test:split | `pnpm test:split` | pass | 93.9 | the test suite with platform, tenant and one tenant in three databases (R30) |
 | test:legacy | `pnpm test:legacy` | pass | 135.2 | the record, permission-contract and isolation tests in the old records layout (T02B; reading of `docs/acceptance/suites.json`; row added at the TK3 closing merge, where `pnpm test:legacy` again passed 3719 of 3719) |
 | records:slow | `ERP_SLOW_TESTS=1 pnpm test packages/records/test/guard packages/server/test/background/records-index-fill-volume.slow.test.ts` | pass | 73.1 | KS3, the guard's timing and the index fill at volume (T02B; reading of `docs/acceptance/suites.json`, row added at the TK3 closing merge) |
@@ -4373,6 +4375,26 @@ shell 319.67 kB, target met; higher than main's last recorded reading, but nothi
 
 Not verified: GitHub's checks, which are the other machine for the golden file. No real advertising figures
 were used.
+
+## Final build, track T12G
+
+Track T12G makes every staff request that opens a tenant database write a row in that tenant's own audit log, and re-checks the staff member when a support link is started and redeemed. It lets the tenant's admins (feature `audit.log`, grant `manageMembers`) read and export that log through `audit.list` and `GET /api/audit/export`, masked to what each reader may see (`docs/ARCHITECTURE.md` sections 11 and 13; `docs/THREAT_MODEL.md`).
+
+Readings are from the gate's strict run of T12GS06a on 23 December 2026 (`docs/acceptance/suites.json`, `autobuild/kpi.json`).
+
+| KPI | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| K1 | 0 leaks over at least 40 cases | 0 leaks, 2,527 cases; tenant tables 96 of 96, tenant procedures 226 of 226, tenant jobs 49 of 49; suite `kpi:k1` 196.8 s | pass |
+| K2 | 100 % of at least 500 cases | 13,003 of 13,003; suite `kpi:k2` 55 s | pass |
+| K4 | 0 failed of at least 5,000; 0 jobs lost or run twice | 0 failed of 5,101 requests (p50 36 ms, p95 2,183 ms); 0 lost, 0 run twice; `1204_handoff_staff_allowed` and `1220_audit_client_read` applied under load; suite `kpi:k4` 195.5 s | pass |
+| KA | 100 % of the existing browser suite | 190 passed, 0 failed, 0 flaky; suite `test:e2e` 2,060.8 s | pass |
+| staff-access-log | the track's support, staff-access, audit and isolation tests pass | 25.6 s | pass |
+
+Not in the strict run: `verify`, whose limit of 1,000 s was not changed. A separate full `pnpm verify` of T12GS06 exited 0 in 1,357 s; after the repairs of T12GS06b it exited 0 in 1,474 s. `test:split` is recorded `fail`: timed out at its 960 s limit; run to its end it took 1,468 s and exited 1, with the same failures on main b72034c57 (nine of its ten); it is with the keeper of main.
+
+Deferred: the audit log page (filters, paging, export) and its browser and accessibility tests (rows T12G of `autobuild/UI_DEFERRED.md`; owner, 9 December 2026). Dropped with the grants (owner, 9 December 2026: staff need no customer permission): Q12.74 to Q12.76 and Q12.79 to Q12.83.
+
+Closing, on the tree with `main` 869ea4c4d merged in (23 December 2026): full `pnpm verify` exit 0 in 1,555 s; K1 0 leaks in 2,527 cases (216.9 s); K2 13,003 of 13,003; K4 0 failed of 5,113 requests, 0 jobs lost or run twice; browser suite passed (2,064.2 s); `staff-access-log` passed (25.7 s).
 
 ## Final build, track TADL
 
