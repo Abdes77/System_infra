@@ -49,9 +49,11 @@ export function parseInline(
   return out;
 }
 
-const HEADING = /^(#{1,3})\s+(.*)$/;
-const BULLET = /^[-*]\s+(.*)$/;
-const NUMBERED = /^\d+\.\s+(.*)$/;
+// For trimmed lines. `\S` after the spaces keeps them linear: with `.*` alone, a line of many spaces
+// that holds a U+2028 is tried again from each space.
+const HEADING = /^(#{1,3})\s+(\S.*)$/;
+const BULLET = /^[-*]\s+(\S.*)$/;
+const NUMBERED = /^\d+\.\s+(\S.*)$/;
 
 /** The blocks of a Markdown text; `follow` as in `parseInline`. */
 export function parseMarkdown(

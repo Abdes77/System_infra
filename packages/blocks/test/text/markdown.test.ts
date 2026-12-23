@@ -69,6 +69,21 @@ describe('parseMarkdown', () => {
   });
 });
 
+describe('a line of many spaces', () => {
+  const LS = String.fromCharCode(0x2028);
+
+  it.each(['#', '-', '1.'])('"%s" is read as before, and in linear time', (mark) => {
+    const spaces = ' '.repeat(100_000);
+    const [block] = parseMarkdown(`${mark}${spaces}x`);
+    expect(block?.kind).toBe(mark === '#' ? 'heading' : 'list');
+    // A line separator inside the text: no heading and no list, as before.
+    const start = performance.now();
+    expect(parseMarkdown(`${mark}${spaces}x${LS}y`)[0]?.kind).toBe('paragraph');
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect(parseMarkdown(mark)[0]?.kind).toBe('paragraph');
+  });
+});
+
 describe('parseInline', () => {
   it('takes the same `follow`', () => {
     expect(parseInline('[a](tel:1)')).toEqual([{ kind: 'text', text: 'a' }]);

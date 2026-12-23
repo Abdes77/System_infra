@@ -34,17 +34,33 @@ const isBrowserPlace = (file: string) =>
   file === 'src/parts/chat/browser.ts' ||
   file.startsWith('src/parts/chat/browser/');
 
-/** The source without its comments; strings stay as they are, `//` inside them too. */
+/** Whether a `/` after this code opens a regular expression, and is no division or closing tag. */
+const opensRegExp = (before: string) =>
+  /(?:^|[(,=:[!&|?{;>\n]|\breturn)\s*$/.test(before.slice(-80));
+
+/**
+ * The source without its comments; strings and regular expressions stay as they are, `//` and
+ * `/*` inside them too: taken for a comment, `/[/*]/` would hide the rest of its file.
+ */
 export function withoutComments(source: string): string {
   let out = '';
   let quote = '';
+  // In a regular expression, and there in a class, where `/` does not end it.
+  let regExp = false;
+  let inClass = false;
   for (let i = 0; i < source.length; i++) {
     const c = source[i] as string;
     if (quote !== '') {
       out += c;
       if (c === '\\') out += source[++i] ?? '';
-      // A quote inside a regular expression opens no string: such a one ends with its line.
+      // A quote in the text of an element opens no string: such a one ends with its line.
       else if (c === quote || (c === '\n' && quote !== '`')) quote = '';
+    } else if (regExp) {
+      out += c;
+      if (c === '\\') out += source[++i] ?? '';
+      else if (c === '[') inClass = true;
+      else if (c === ']') inClass = false;
+      else if ((c === '/' && !inClass) || c === '\n') regExp = false;
     } else if (c === '/' && source[i + 1] === '/') {
       while (i + 1 < source.length && source[i + 1] !== '\n') i++;
     } else if (c === '/' && source[i + 1] === '*') {
@@ -53,6 +69,10 @@ export function withoutComments(source: string): string {
       out += ' ';
     } else {
       if (c === "'" || c === '"' || c === '`') quote = c;
+      else if (c === '/' && opensRegExp(out)) {
+        regExp = true;
+        inClass = false;
+      }
       out += c;
     }
   }
@@ -187,6 +207,21 @@ describe('the test itself', () => {
   ];
   it.each(refused)('refuses %s', (line) => {
     expect(violations({ [PURE]: line })).toHaveLength(1);
+  });
+
+  it.each([
+    String.raw`const r = /https?:\/\//; fetch(x);`,
+    'const r = /[/*]/;\nfetch(x);',
+    String.raw`const r = x.replace(/\/*$/, ''); fetch(x);`,
+    'if (/["/*]/.test(x)) fetch(x);',
+    'const half = a / 2; /* b */ fetch(x);',
+    'const tag = <b>a</b>; // b\nfetch(x);',
+  ])('sees what stands behind a regular expression or a slash: %s', (code) => {
+    expect(violations({ [PURE]: code })).toEqual(['src/a.ts holds the network']);
+  });
+
+  it('still drops a comment behind a regular expression', () => {
+    expect(violations({ [PURE]: 'const r = /[/*]/; // fetch(x)\n/* fetch(x) */' })).toEqual([]);
   });
 
   const sinks = [
