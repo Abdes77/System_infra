@@ -260,6 +260,42 @@
       ],
       "why": "No campaign is active, but one may appear: with the account closed nobody would find it, and it would stand in an account that T2 owns by then. The hold of a released route is 120 seconds.",
       "step": "TADSS11b"
+    },
+    {
+      "id": "A1-21",
+      "title": "A Page lost and taken back by the same tenant",
+      "given": "T1 held the route (meta, page, 700001) since 3 days, also through an earlier release and a second put. It lost the Page an hour ago: ads_route_remove with p_lost true under its own claim id (all times moved back as the migrator). Leads came to the Page from 30 minutes ago on, while somebody else ran it.",
+      "attempt": "T2 calls ads_route_put 119 seconds after the loss. T1 calls ads_route_put again now, and once more under a new claim id.",
+      "expect": [
+        "T2 gets taken",
+        "T1 gets new, and held_since is the time of this put, not the 3 days: later than the leads from between",
+        "lost is false and released_at is null afterwards",
+        "the second put of T1 answers held and leaves this held_since as it is"
+      ],
+      "why": "Leads are given out from held_since on. The tenant did not give the Page back, it no longer controlled it: what came in the 60 minutes between may belong to the one who did.",
+      "step": "TADSS05c"
+    },
+    {
+      "id": "A1-22",
+      "title": "A release and a claim by servers whose clocks differ by minutes",
+      "given": "T1 holds the route (meta, page, 700001) since 3 days. The clocks of the two servers are 4 minutes slow, right or 4 minutes fast, in all nine pairs: ads_checked_now lets each of them pass.",
+      "attempt": "T1 calls ads_route_remove with the time of the first server. T2 calls ads_route_put with the time of the second one at 0, 119 and 121 seconds after the release (the stored times moved back as the migrator).",
+      "expect": [
+        "0 and 119 seconds: taken, in all nine pairs",
+        "121 seconds: new, and held_since is the real time of this put, not that of either server",
+        "released_at is the real time of the release"
+      ],
+      "why": "With the callers' times a release of a slow server would look 4 minutes old: T2 would get the Page at once, and with a slow clock of its own a held_since from before the release, so leads of T1.",
+      "step": "TADSS05c"
+    },
+    {
+      "id": "A1-23",
+      "title": "A claim that waits for the deletion of the tenant that holds the route",
+      "given": "T1 holds the route (google, account, 1000000001). Its deletion has removed the route and is not committed.",
+      "attempt": "T2 calls ads_route_put, which waits. Then the deletion commits.",
+      "expect": ["T2 gets new", "held_since is not before the end of the deletion"],
+      "why": "The row with released_at is gone, so nothing else shows when the hold of T1 ended. Counted from when T2 asked, its hold would begin while the route was still that of T1.",
+      "step": "TADSS05c"
     }
   ]
 }

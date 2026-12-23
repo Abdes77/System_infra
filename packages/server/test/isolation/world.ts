@@ -889,6 +889,14 @@ async function buildTenant(
        values ('google', $1::uuid, now() - interval '1 hour')`,
       [seeded.tenantId],
     );
+    // A route of advertising (TADSS05c), named after the tenant id, held for an account and under a
+    // claim id that are both the id of its record.
+    await c.query(
+      `insert into platform.ads_routes
+         (platform, kind, external_id, tenant_id, account_id, claim_id, claimed_at, held_since)
+       values ('google', 'account', $1, $2::uuid, $3::uuid, $3::uuid, now(), now())`,
+      [`k1-ads-${seeded.tenantId}`, seeded.tenantId, recordId],
+    );
     return String(row?.id);
   });
   // The keys of the sign-in functions (migration 0100): a session token of the owner on the
@@ -1791,6 +1799,7 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
     'platform.ads_due': ['x::text', 'platform.ads_due x where x.tenant_id = $1::uuid'],
     'platform.ads_exposure': ['x::text', 'platform.ads_exposure x where x.tenant_id = $1::uuid'],
     'platform.ads_failures': ['x::text', 'platform.ads_failures x where x.tenant_id = $1::uuid'],
+    'platform.ads_routes': ['x::text', 'platform.ads_routes x where x.tenant_id = $1::uuid'],
   };
   // One statement for all entries, each with its own parameters: an entry's `$1` and `$2` are
   // renumbered to its place in the list.

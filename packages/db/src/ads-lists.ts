@@ -39,3 +39,11 @@ export type AdsPlatformKey = (typeof ADS_PLATFORM_KEYS)[number];
  */
 export const ADS_BREAKER_REASONS = ['failures', 'over_limit'] as const;
 export type AdsBreakerReason = (typeof ADS_BREAKER_REASONS)[number];
+
+/**
+ * What a tenant can hold a route for (`platform.ads_routes`, migration 4119). `hook` belongs to TADI,
+ * `target` (a result target such as a Meta dataset) to TADC. Compared with its check by
+ * `packages/db/test/ads-routes.test.ts`.
+ */
+export const ADS_ROUTE_KINDS = ['account', 'page', 'form', 'hook', 'target'] as const;
+export type AdsRouteKind = (typeof ADS_ROUTE_KINDS)[number];

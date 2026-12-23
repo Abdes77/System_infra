@@ -223,6 +223,13 @@ const SURFACE: Record<string, Surface> = {
   ads_budget_note: at('CF-8'),
   ads_failure_note: at('CF-8'),
   ads_breaker_open: at('CF-8'),
+  // CF-8 too: the routes of advertising of track TADS (migration 4119; pg_temp last): claimed,
+  // released, listed and cleared by the tenant id the server passes; found by the platform's id.
+  ads_route_put: at('CF-8'),
+  ads_route_remove: at('CF-8'),
+  ads_route_find: at('CF-8'),
+  ads_routes_of: at('CF-8'),
+  ads_routes_clear: at('CF-8'),
   // CF-8 too: the portal names of track T20E (migration 2002; pg_temp last), keyed by the tenant
   // id the server passes like the custom domains; a hostname is a workspace or a portal name.
   portal_domain_request: at('CF-8'),
@@ -1253,6 +1260,95 @@ describe('the chain, as erp_client, from no id at all', () => {
       );
       expect(code, role).toBe('42501');
     }
+  });
+
+  it('CF-8 admitted (TADSS05c): with B’s id its routes are listed, claimed and given back; A gets no route B holds, not at once after a release either; a false time and the table stay closed (rolled back)', async () => {
+    const [a, b] = [w.a.ids.tenantId, w.b.ids.tenantId];
+    const route = ['google', 'account', `k1-ads-${b}`];
+    const free = ['google', 'account', `cf-ads-${newId()}`];
+    const putTypes = ['text', 'text', 'text', 'uuid', 'uuid', 'uuid', 'timestamptz'];
+    const removeTypes = ['text', 'text', 'text', 'uuid', 'uuid', 'timestamptz', 'bool', 'bool'];
+    const findTypes = ['text', 'text', 'text', 'timestamptz'];
+    await rolledBack(async (q) => {
+      const put = async (key: string[], tenantId: string) =>
+        (await rowsOf(q, 'ads_route_put', putTypes, [...key, tenantId, newId(), newId(), null]))[0]
+          ?.ads_route_put;
+      const remove = async (tenantId: string, claimId: unknown, keep: boolean, lost: boolean) =>
+        (
+          await rowsOf(q, 'ads_route_remove', removeTypes, [
+            ...route,
+            tenantId,
+            claimId,
+            null,
+            keep,
+            lost,
+          ])
+        )[0]?.ads_route_remove;
+      // Found by the platform's id: tenant and account id, nothing else.
+      expect(await rowsOf(q, 'ads_route_find', findTypes, [...route, null])).toEqual([
+        { tenant_id: b, account_id: w.b.ids.recordId },
+      ]);
+      expect(await put(route, a)).toBe('taken');
+      const [listed, ...more] = await rowsOf(q, 'ads_routes_of', ['uuid'], [b]);
+      expect(more).toEqual([]);
+      expect(Object.keys(listed ?? {}).sort()).toEqual([
+        'account_id',
+        'claim_id',
+        'claimed_at',
+        'external_id',
+        'held_since',
+        'kept_closed',
+        'kind',
+        'platform',
+      ]);
+      // B's claim id does not help A; with B's own tenant id it does.
+      for (const [keep, lost] of [
+        [false, false],
+        [true, false],
+        [false, true],
+      ] as const) {
+        expect(await remove(a, listed?.claim_id, keep, lost)).toBe(false);
+      }
+      expect(await remove(b, newId(), false, false)).toBe(false);
+      expect(await remove(b, listed?.claim_id, false, false)).toBe(true);
+      expect(await rowsOf(q, 'ads_route_find', findTypes, [...route, null])).toEqual([]);
+      expect(await put(route, a)).toBe('taken');
+      expect(await put(route, b)).toBe('new');
+      const [again] = await rowsOf(q, 'ads_routes_of', ['uuid'], [b]);
+      expect(again?.held_since).toEqual(listed?.held_since);
+      expect(await rowsOf(q, 'ads_routes_clear', ['uuid', 'timestamptz'], [b, null])).toEqual([
+        { ads_routes_clear: 0 },
+      ]);
+      expect(await put(free, b)).toBe('new');
+      expect(await put(free, a)).toBe('taken');
+
+      const ids = [b, newId(), newId()];
+      expect(
+        await refusalOf(q, 'ads_route_put', putTypes, [...free, newId(), newId(), newId(), null]),
+      ).toBe('TENANT_NOT_FOUND');
+      // Two minutes, or 100 days, cannot be jumped by naming a later time.
+      for (const now of ['2100-01-01T00:00:00Z', '2000-01-01T00:00:00Z', 'infinity']) {
+        for (const [name, types, args] of [
+          ['ads_route_put', putTypes, [...free, ...ids, now]],
+          ['ads_route_remove', removeTypes, [...free, b, newId(), now, false, false]],
+          ['ads_route_find', findTypes, [...free, now]],
+          ['ads_routes_clear', ['uuid', 'timestamptz'], [b, now]],
+        ] as const) {
+          expect(await refusalOf(q, name, [...types], [...args]), `${name} ${now}`).toBe(
+            'ADS_CLOCK',
+          );
+        }
+      }
+      for (const text of [
+        'select platform.ads_route_now(null)',
+        'select * from platform.ads_routes',
+        'update platform.ads_routes set released_at = null',
+        'delete from platform.ads_routes',
+      ]) {
+        expect((await q(text)).code, text).toBe('42501');
+      }
+    });
+    expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
   });
 
   it('CF-10 admitted: with B’s owner id, its devices are read without a token, a passkey and a password hash are inserted and its sessions ended; a policy dry run on B changes nothing (rolled back)', async () => {

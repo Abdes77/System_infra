@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { gunzipSync } from 'node:zlib';
-import { type DbTarget, platformApi } from '@erp/db';
+import { type DbTarget, platformApi, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { setRecordStorage } from '@erp/db/storage';
 import { withConn } from '@erp/db/testing';
@@ -95,6 +95,33 @@ const platformCount = async (sql: string, tenantId: string): Promise<number> =>
       c.query<{ n: number }>(`select count(*)::int as n from ${sql}`, [tenantId]),
     )
   )[0]?.n ?? -1;
+
+/** The process id of a connection's backend. */
+const backendOf = async (c: SqlRunner): Promise<number> =>
+  Number((await c.query('select pg_backend_pid() as pid'))[0]?.pid);
+/** How many backends wait for a lock that `pid` holds, directly or behind one that waits for it. */
+const waitingBehind = (pid: number): Promise<number> =>
+  platformCount(
+    `(with recursive w (pid) as (
+        select $1::int
+        union
+        select l.pid from w, (select distinct pid from pg_locks where not granted) l
+         where w.pid = any(pg_blocking_pids(l.pid))
+      ) select pid from w) x where x.pid <> $1::int`,
+    String(pid),
+  );
+/** Waits until one other backend waits for a lock that `pid` holds. */
+const untilOneWaitsFor = (pid: number) =>
+  expect
+    .poll(
+      () =>
+        platformCount(
+          '(select distinct pid from pg_locks where not granted) l where $1::int = any(pg_blocking_pids(l.pid))',
+          String(pid),
+        ),
+      { interval: 20, timeout: 4000 },
+    )
+    .toBe(1);
 
 /** The tenant's rows of the three email tables of the platform, as `table:row` text. */
 const mailRows = async (tenantId: string): Promise<string[]> =>
@@ -932,5 +959,341 @@ describe('tenant export and deletion', () => {
     expect(await held(tenantId)).toEqual([]);
     expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
     expect(await held(b.tenantId)).toEqual(before);
+  });
+
+  describe('the routes of advertising of the tenant (TADSS05c)', () => {
+    const put = (key: string, tenantId: string) =>
+      `select platform_api.ads_route_put('google', 'account', '${key}', '${tenantId}', '${newId()}',
+         '${newId()}', null) as answer`;
+    const routesOf = (tenantId: string) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          'select external_id, x::text as r from platform.ads_routes x where tenant_id = $1::uuid order by 1',
+          [tenantId],
+        ),
+      );
+    const rowsOfKey = (key: string) =>
+      platformCount('platform.ads_routes where external_id = $1', key);
+    const fresh = () =>
+      seedTenant({
+        subdomain: unique('xr'),
+        plan: 'standard',
+        users: [`${unique('r')}@example.test`],
+      });
+    it('go with it, held, released and kept; those of B stay', async () => {
+      const { tenantId } = await fresh();
+      const [held, gone, kept] = [unique('held'), unique('gone'), unique('kept')];
+      const claim = newId();
+      const api = platformApi('client');
+      for (const key of [held, gone, kept]) {
+        await api.ads_route_put('google', 'account', key, tenantId, newId(), claim, null);
+      }
+      await api.ads_route_remove('google', 'account', gone, tenantId, claim, null);
+      await api.ads_route_remove('google', 'account', kept, tenantId, claim, null, { keep: true });
+      await api.ads_route_put('google', 'account', unique('b'), b.tenantId, newId(), claim, null);
+      const before = await routesOf(b.tenantId);
+      expect([(await routesOf(tenantId)).length, before.length]).toEqual([3, 1]);
+      await deleteTenant(tenantId);
+      expect(await routesOf(tenantId)).toEqual([]);
+      expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+      expect(await routesOf(b.tenantId)).toEqual(before);
+    });
+
+    it('a claim open when the deletion comes is waited for, and its route goes too', async () => {
+      const { tenantId } = await fresh();
+      const key = unique('first');
+      let deleting: Promise<unknown> | undefined;
+      await withConn('client', 'platform', async (c) => {
+        const pid = await backendOf(c);
+        await c.query('begin');
+        expect(await c.query(put(key, tenantId))).toEqual([{ answer: 'new' }]);
+        deleting = deleteTenant(tenantId);
+        await untilOneWaitsFor(pid);
+        await c.query('commit');
+      });
+      await deleting;
+      expect(await rowsOfKey(key)).toBe(0);
+      expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+    });
+
+    it('a claim that comes during the deletion waits and finds no tenant', async () => {
+      const { tenantId } = await fresh();
+      const key = unique('second');
+      let claiming: Promise<string> | undefined;
+      await deleteTenant(tenantId, async (tx) => {
+        claiming = withConn('client', 'platform', (c) =>
+          c.query(put(key, tenantId)).then(
+            () => 'claimed',
+            (e: Error) => e.message,
+          ),
+        );
+        await untilOneWaitsFor(await backendOf(tx));
+      });
+      expect(await claiming).toBe('TENANT_NOT_FOUND');
+      expect(await rowsOfKey(key)).toBe(0);
+    });
+  });
+
+  describe('what advertising writes beside the deletion of its tenant (TADSS05c)', () => {
+    /** A tenant with a row in `platform.tenants` alone: no sign-in row makes two deletions wait. */
+    async function bareTenant(): Promise<string> {
+      const id = newId();
+      await withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.tenants (id, name, subdomain, status, region, database_id, plan_key)
+           select $1::uuid, 'Beside', $2, 'active', region, database_id, plan_key
+             from platform.tenants where id = $3::uuid`,
+          [id, unique('xb'), b.tenantId],
+        ),
+      );
+      return id;
+    }
+    const due = (kind: string) =>
+      `select platform_api.ads_due_put($1::uuid, '${kind}', '2100-01-01T00:00:00Z')::text as answer`;
+    // Exactly 0 needs no ceiling, which the shared database must not have.
+    const exposure = 'select platform_api.ads_exposure_put($1::uuid, 0, true)::text as answer';
+    const budget = 'select platform_api.ads_budget_note($1::uuid, 5)::text as answer';
+    const failure = `select platform_api.ads_failure_note('google', $1::uuid, null)::text as answer`;
+    // The oldest of the shared database, so that the next note is sure to clear it away.
+    const oldFailure = `insert into platform.ads_failures (platform, tenant_id, at)
+                        values ('meta', $1::uuid, '2000-01-01T00:00:00Z')`;
+    const run = (name: string) =>
+      `select platform_api.ads_due_${name}($1::uuid, 'watch'${name === 'done' ? ", '2100-01-01T00:00:00Z'" : ''})::text as answer`;
+    const ROUTE = `'google', 'account', 'beside-' || $1::uuid::text`;
+    const route = `select platform_api.ads_route_put(${ROUTE}, $1::uuid, $1::uuid, $1::uuid, null) as answer`;
+    const release = `select platform_api.ads_route_remove(${ROUTE}, $1::uuid, $1::uuid, null)::text as answer`;
+    const oldRoute = `insert into platform.ads_routes
+        (platform, kind, external_id, tenant_id, account_id, claim_id, claimed_at, held_since, released_at)
+      values (${ROUTE}, $1::uuid, $1::uuid, $1::uuid, now() - interval '200 days',
+              now() - interval '200 days', now() - interval '101 days')`;
+    const clearing = 'select platform_api.ads_routes_clear($1::uuid, null)::text as answer';
+    /** What the call answers; the message when it is refused. */
+    const answerOf = (c: SqlRunner, text: string, tenantId: string): Promise<string> =>
+      c.query(text, [tenantId]).then(
+        (rows) => String(rows[0]?.answer),
+        (e: Error) => e.message,
+      );
+    const leftOf = (tenantId: string) =>
+      platformCount(
+        `(select tenant_id from platform.ads_due union all select tenant_id from platform.ads_exposure
+          union all select tenant_id from platform.ads_failures
+          union all select tenant_id from platform.ads_routes
+          union all select id from platform.tenants) x where x.tenant_id = $1::uuid`,
+        tenantId,
+      );
+
+    interface Beside {
+      /** What is there before, committed. */
+      before?: string;
+      call: string;
+      answer: string;
+      /** What it answers when the tenant is gone. */
+      gone: string;
+      /** It needs only a row that is there, not the tenant: it need not wait for the deletion. */
+      rowOnly?: true;
+    }
+    const NO_TENANT = 'TENANT_NOT_FOUND';
+    // Every function of advertising that writes a row the deletion deletes; `ads_due_tenants` has
+    // no place here, because it claims rows of other tenants of the shared database.
+    const CALLS: Record<string, Beside> = {
+      'a wake-up': { call: due('watch'), answer: '', gone: NO_TENANT },
+      'a wake-up of a row that is there': {
+        before: due('watch'),
+        call: due('watch'),
+        answer: '',
+        gone: NO_TENANT,
+        rowOnly: true,
+      },
+      'the begin of a run': {
+        before: due('watch'),
+        call: run('begin'),
+        answer: '',
+        gone: '',
+        rowOnly: true,
+      },
+      'the end of a run': { call: run('done'), answer: '', gone: NO_TENANT },
+      'the end of a run of a row that is there': {
+        before: due('watch'),
+        call: run('done'),
+        answer: '',
+        gone: NO_TENANT,
+        rowOnly: true,
+      },
+      'an exposure': { call: exposure, answer: 'true', gone: 'false' },
+      'an exposure of a row that is there': {
+        before: exposure,
+        call: exposure,
+        answer: 'true',
+        gone: 'false',
+        rowOnly: true,
+      },
+      'a budget': { call: budget, answer: '', gone: '' },
+      'a budget of a row that is there': {
+        before: exposure,
+        call: budget,
+        answer: '',
+        gone: '',
+        rowOnly: true,
+      },
+      'a failure': { call: failure, answer: 'false', gone: 'false' },
+      'a failure of a tenant with one older than a day (TADS-F4)': {
+        before: oldFailure,
+        call: failure,
+        answer: 'false',
+        gone: 'false',
+      },
+      'a claim of a route': { call: route, answer: 'new', gone: NO_TENANT },
+      'a claim of a route the tenant holds': {
+        before: route,
+        call: route,
+        answer: 'held',
+        gone: NO_TENANT,
+      },
+      'a release of a route': {
+        before: route,
+        call: release,
+        answer: 'true',
+        gone: 'false',
+        rowOnly: true,
+      },
+      'a clearing of old routes': {
+        before: oldRoute,
+        call: clearing,
+        answer: '1',
+        gone: '0',
+        rowOnly: true,
+      },
+    };
+    const asOwner = (text: string, tenantId: string) =>
+      withConn('migrator', 'platform', (c) => c.query(text, [tenantId]));
+    const deletionOf = (tenantId: string): Promise<string> =>
+      deleteTenant(tenantId).then(
+        () => 'deleted',
+        (e: Error) => e.message,
+      );
+
+    it.each(Object.entries(CALLS))(
+      '%s, open when the deletion comes, is waited for and goes too',
+      async (_name, { before, call, answer }) => {
+        const tenantId = await bareTenant();
+        if (before) await asOwner(before, tenantId);
+        let deleting: Promise<string> | undefined;
+        await withConn('client', 'platform', async (c) => {
+          const pid = await backendOf(c);
+          await c.query('begin');
+          expect(await answerOf(c, call, tenantId)).toBe(answer);
+          deleting = deletionOf(tenantId);
+          await untilOneWaitsFor(pid);
+          await c.query('commit');
+        });
+        expect(await deleting).toBe('deleted');
+        expect(await leftOf(tenantId)).toBe(0);
+      },
+    );
+
+    it.each(Object.entries(CALLS))(
+      '%s, asked for when the deletion has locked the tenant and not yet deleted the rows: both end',
+      async (_name, { before, call, answer, gone, rowOnly }) => {
+        const tenantId = await bareTenant();
+        let deleting: Promise<string> | undefined;
+        let calling: Promise<string> | undefined;
+        let ended = 0;
+        await withConn('migrator', 'platform', async (holder) => {
+          // The first row the deletion comes to is held, so it stands there.
+          await holder.query(due('leads'), [tenantId]);
+          if (before) await holder.query(before, [tenantId]);
+          const pid = await backendOf(holder);
+          await holder.query('begin');
+          await holder.query(
+            `select 1 from platform.ads_due where tenant_id = $1::uuid and kind = 'leads' for update`,
+            [tenantId],
+          );
+          deleting = deletionOf(tenantId);
+          await untilOneWaitsFor(pid);
+          calling = withConn('client', 'platform', (c) => answerOf(c, call, tenantId)).finally(
+            () => {
+              ended += 1;
+            },
+          );
+          await expect
+            .poll(async () => (await waitingBehind(pid)) + ended, { interval: 20, timeout: 4000 })
+            .toBe(2);
+          await holder.query('commit');
+        });
+        expect([await deleting, await calling]).toEqual(['deleted', rowOnly ? answer : gone]);
+        expect(await leftOf(tenantId)).toBe(0);
+      },
+    );
+
+    it.each(Object.entries(CALLS))(
+      '%s, asked for when the rows are deleted, leaves nothing',
+      async (_name, { before, call, gone }) => {
+        const tenantId = await bareTenant();
+        if (before) await asOwner(before, tenantId);
+        let calling: Promise<string> | undefined;
+        let ended = 0;
+        await deleteTenant(tenantId, async (tx) => {
+          const pid = await backendOf(tx);
+          calling = withConn('client', 'platform', (c) => answerOf(c, call, tenantId)).finally(
+            () => {
+              ended += 1;
+            },
+          );
+          await expect
+            .poll(async () => (await waitingBehind(pid)) + ended, { interval: 20, timeout: 4000 })
+            .toBe(1);
+        });
+        expect(await calling).toBe(gone);
+        expect(await leftOf(tenantId)).toBe(0);
+      },
+    );
+
+    it('two deletions of one tenant at once, with a wake-up between them, both end', async () => {
+      const tenantId = await bareTenant();
+      const settled: string[] = [];
+      const watched = (name: string, work: Promise<unknown>) =>
+        work.then(
+          () => settled.push(name),
+          (e: Error) => settled.push(`${name}: ${e.message}`),
+        );
+      const works: Promise<unknown>[] = [];
+      await withConn('migrator', 'platform', async (holder) => {
+        // Holds the first deletion in the middle, at the tenant's exposure.
+        await holder.query('insert into platform.ads_exposure values ($1::uuid, 0, 0)', [tenantId]);
+        const pid = await backendOf(holder);
+        await holder.query('begin');
+        await holder.query(
+          'select 1 from platform.ads_exposure where tenant_id = $1::uuid for update',
+          [tenantId],
+        );
+        /** Waits until every work but those that ended waits, directly or not, for the holder. */
+        const untilAllWait = () =>
+          expect
+            .poll(async () => (await waitingBehind(pid)) + settled.length, {
+              interval: 20,
+              timeout: 4000,
+            })
+            .toBe(works.length);
+        works.push(watched('first deletion', deleteTenant(tenantId)));
+        await untilAllWait();
+        works.push(
+          watched(
+            'wake-up',
+            withConn('client', 'platform', (c) => c.query(due('figures'), [tenantId])),
+          ),
+        );
+        await untilAllWait();
+        works.push(watched('second deletion', deleteTenant(tenantId)));
+        await untilAllWait();
+        await holder.query('commit');
+      });
+      await Promise.all(works);
+      expect([...settled].sort()).toEqual([
+        'first deletion',
+        'second deletion',
+        'wake-up: TENANT_NOT_FOUND',
+      ]);
+      expect(await leftOf(tenantId)).toBe(0);
+    });
   });
 });

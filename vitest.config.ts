@@ -571,7 +571,8 @@ export function globMatches(file: string, glob: string): boolean {
  * of its own at the end). Only files measured near their 5 s limit even with nothing else
  * running, pure CPU cases that the load of a full run on GitHub's 4-vCPU runner pushes over it,
  * or a measurement of the product's speed whose target it meets alone and misses only under that
- * load; and a file that opens so many connections that the local server has none left for others.
+ * load; and a file that opens so many connections that the local server has none left for others,
+ * or a file that needs so many connections at once that the others would get none.
  */
 export const ALONE_FILES: Record<string, string> = {
   // A fresh connection per table, role and tenant database in every test: 3.7 to 4.1 s a test
@@ -598,6 +599,11 @@ export const ALONE_FILES: Record<string, string> = {
   // the driver waits and tries again in silence: this file and tests of other files then ran over
   // 5 s (one of three runs of `packages/db`). Alone the case takes 0.3 s, the file 8 s.
   'packages/db/test/ads-platform-state.test.ts': 'opens fifty connections at once',
+  // Fifty connections at once, one for each tenant that claims the same route (attack case A1-1):
+  // half of the 100 the server has. Beside `packages/db` alone 98 were open in 1 of 2 runs (ordinary
+  // roles get 97); connections kept to the end of the file starved two other files of
+  // theirs in 2 of 2 runs (23 December 2026, TADSS05c). The file takes about 7 s.
+  'packages/db/test/ads-routes.test.ts': 'opens half of the connections the server has',
 };
 const aloneGlobs = Object.keys(ALONE_FILES).map(literalGlob);
 

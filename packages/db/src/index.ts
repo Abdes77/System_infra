@@ -5,9 +5,11 @@ export {
   ADS_BREAKER_REASONS,
   ADS_DUE_KINDS,
   ADS_PLATFORM_KEYS,
+  ADS_ROUTE_KINDS,
   type AdsBreakerReason,
   type AdsDueKind,
   type AdsPlatformKey,
+  type AdsRouteKind,
 } from './ads-lists.ts';
 export {
   bumpFeedEpoch,

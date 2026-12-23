@@ -85,6 +85,7 @@ const MUST_TRY: Readonly<Record<string, readonly string[]>> = {
   'a budget raised at the platform': ['A6-16'],
   'an account that changes its zone or currency': ['A6-13', 'A6-17'],
   'a day corrected after it was booked': ['A6-18'],
+  'a Page lost and taken back by the same tenant': ['A1-21'],
 };
 
 describe('the attack cases', () => {

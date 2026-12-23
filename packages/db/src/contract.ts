@@ -1,7 +1,7 @@
 // Types and error classes of docs/contracts/tenancy.md. The document is the specification; this
 // file is its TypeScript form. Implementing steps may add members, never rename or remove one.
 
-import type { AdsDueKind, AdsPlatformKey } from './ads-lists.ts';
+import type { AdsDueKind, AdsPlatformKey, AdsRouteKind } from './ads-lists.ts';
 
 export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 export type JsonObject = { [key: string]: Json };
@@ -695,6 +695,51 @@ export interface PlatformApi {
     reason: 'over_limit',
     now: string | null,
   ): Promise<boolean>;
+  // Which tenant holds an account, a Page or a form of an advertising platform, and since when
+  // (`platform.ads_routes`, migration 4119). `now` is `adsNow()` or null; more than 5 minutes from
+  // the real time is `ADS_CLOCK` outside a test database. It is only checked: what is stored and
+  // compared is the database's own time (a test database with the test clock takes `now`).
+  /**
+   * Claims a route for the tenant's account `accountId` under `claimId`, a `newId()` made for this
+   * call. `held`: the tenant held it already, account and claim id are replaced. `new`: it holds it
+   * from now on. `taken`: another tenant holds it, or gave it back less than 2 minutes ago; nothing
+   * is written. `TENANT_NOT_FOUND` for an unknown or closed tenant.
+   */
+  ads_route_put(
+    platform: string,
+    kind: AdsRouteKind,
+    externalId: string,
+    tenantId: string,
+    accountId: string,
+    claimId: string,
+    now: string | null,
+  ): Promise<AdsRoutePut>;
+  /**
+   * Gives a route back, only while the tenant holds it under exactly `claimId`; false when it does
+   * not. `keep` does not release: it marks the route of a closed managed account as kept, and
+   * everybody else still gets `taken`. `lost` releases a route whose thing the tenant no longer
+   * controls: its next claim starts a new hold, also for the same tenant. Both: `INVALID_RELEASE`.
+   */
+  ads_route_remove(
+    platform: string,
+    kind: AdsRouteKind,
+    externalId: string,
+    tenantId: string,
+    claimId: string,
+    now: string | null,
+    how?: { keep?: boolean; lost?: boolean },
+  ): Promise<boolean>;
+  /** The tenant and account holding a route now; null when nobody does. */
+  ads_route_find(
+    platform: string,
+    kind: AdsRouteKind,
+    externalId: string,
+    now: string | null,
+  ): Promise<AdsRouteTarget | null>;
+  /** The routes a tenant holds, the kept ones included, by platform, kind and external id. */
+  ads_routes_of(tenantId: string): Promise<AdsRoute[]>;
+  /** Deletes the tenant's routes released over 100 days ago, at most 1,000; answers how many. */
+  ads_routes_clear(tenantId: string, now: string | null): Promise<number>;
 }
 
 /** What `ads_platform_state` answers. */
@@ -763,6 +808,30 @@ export interface ModuleSettingPresetRow {
 export interface ScheduleRouteTarget {
   tenantId: string;
   connectionId: string;
+}
+
+/** What a claim of a route of advertising answers (`ads_route_put`). */
+export type AdsRoutePut = 'new' | 'held' | 'taken';
+
+/** What `ads_route_find` answers: the tenant and account holding a route, nothing else. */
+export interface AdsRouteTarget {
+  tenantId: string;
+  accountId: string;
+}
+
+/** A route of one tenant (`platform.ads_routes`), as `ads_routes_of` answers it. Times: ISO, UTC. */
+export interface AdsRoute {
+  platform: string;
+  kind: AdsRouteKind;
+  externalId: string;
+  accountId: string;
+  /** What `ads_route_remove` wants. */
+  claimId: string;
+  claimedAt: string;
+  /** Nothing that reached the platform before this instant is this tenant's by right. */
+  heldSince: string;
+  /** Kept after a managed account was closed: held, but not live. */
+  keptClosed: boolean;
 }
 
 /** What `inbox_route_find` answers: the tenant and channel of an account id, nothing else. */
@@ -896,7 +965,8 @@ export type PlatformErrorCode =
   | 'ADS_CLOCK'
   | 'UNKNOWN_PLATFORM'
   | 'INVALID_AMOUNT'
-  | 'INVALID_REASON';
+  | 'INVALID_REASON'
+  | 'INVALID_RELEASE';
 
 // ---------- write path (tenancy.md §5) ----------
 

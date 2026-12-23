@@ -161,5 +161,10 @@
   "EXECUTE on platform_api.ads_exposure_put",
   "EXECUTE on platform_api.ads_budget_note",
   "EXECUTE on platform_api.ads_failure_note",
-  "EXECUTE on platform_api.ads_breaker_open"
+  "EXECUTE on platform_api.ads_breaker_open",
+  "EXECUTE on platform_api.ads_route_put",
+  "EXECUTE on platform_api.ads_route_remove",
+  "EXECUTE on platform_api.ads_route_find",
+  "EXECUTE on platform_api.ads_routes_of",
+  "EXECUTE on platform_api.ads_routes_clear"
 ]

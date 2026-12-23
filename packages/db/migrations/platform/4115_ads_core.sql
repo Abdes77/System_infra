@@ -63,7 +63,9 @@ $fn$;
 
 -- The wake-up: the earlier of the old and the new time, and `woken`. `TENANT_NOT_FOUND` for an
 -- unknown tenant. The row of a tenant that is not active is kept: it is named once it is active.
--- No lock on the tenant before the row's: `tenants.delete` takes them in the order row, tenant.
+-- `tenants.delete` locks the tenant, then the rows. No lock on the tenant is needed here for that: a
+-- row that is there is changed without the tenant, and a new one, whose foreign key waits for the
+-- tenant, is not seen by the deletion yet.
 create function platform_api.ads_due_put(
   p_tenant_id pg_catalog.uuid,
   p_kind pg_catalog.text,

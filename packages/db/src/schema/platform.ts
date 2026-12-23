@@ -635,3 +635,44 @@ export const adsFailures = platformSchema.table(
     index('ads_failures_tenant_id_idx').on(t.tenantId),
   ],
 );
+
+/**
+ * Which tenant holds an account, Page, form, hook or result target of an advertising platform, and
+ * since when (track TADS, migration 4119): reached by erp_client only through
+ * `platform_api.ads_route*`. `kind` is one of `ADS_ROUTE_KINDS`.
+ */
+export const adsRoutes = platformSchema.table(
+  'ads_routes',
+  {
+    platform: text('platform').notNull(),
+    kind: text('kind').notNull(),
+    externalId: text('external_id').notNull(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    accountId: uuid('account_id').notNull(),
+    claimId: uuid('claim_id').notNull(),
+    claimedAt: at('claimed_at').notNull(),
+    heldSince: at('held_since').notNull(),
+    releasedAt: at('released_at'),
+    keptClosed: boolean('kept_closed').notNull().default(false),
+    lost: boolean('lost').notNull().default(false),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ name: 'ads_routes_pkey', columns: [t.platform, t.kind, t.externalId] }),
+    check(
+      'ads_routes_platform_check',
+      sql`${t.platform} in ('google', 'meta', 'microsoft', 'tiktok', 'linkedin', 'amazon')`,
+    ),
+    check('ads_routes_kind_check', sql`${t.kind} in ('account', 'page', 'form', 'hook', 'target')`),
+    check('ads_routes_external_id_length', sql`char_length(${t.externalId}) between 1 and 500`),
+    check(
+      'ads_routes_external_id_control',
+      sql`${t.externalId} !~ '[\\u0001-\\u001f\\u007f-\\u009f]'`,
+    ),
+    check('ads_routes_kept_closed_held', sql`not ${t.keptClosed} or ${t.releasedAt} is null`),
+    check('ads_routes_lost_released', sql`not ${t.lost} or ${t.releasedAt} is not null`),
+    index('ads_routes_tenant_id_idx').on(t.tenantId),
+  ],
+);

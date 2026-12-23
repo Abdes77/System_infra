@@ -7,9 +7,11 @@
 -- `pnpm ads:switch` need them). The functions trust the caller with the tenant id
 -- (docs/contracts/tenancy.md §3); a closed or unknown tenant writes nothing.
 --
--- Order of locks: a row of `ads_platforms` first, then the tenant's own row. The tenant itself is
--- read without a lock and locked by the foreign key only, after the row: `tenants.delete` takes
--- them in the order row, tenant, and never a row of `ads_platforms`.
+-- Order of locks: a row of `ads_platforms`, then the tenant, then rows of `ads_exposure` and
+-- `ads_failures`; `tenants.delete` takes the tenant, then the rows, and never a row of
+-- `ads_platforms`. `ads_failure_note` locks the tenant itself, because it deletes rows that are
+-- there before it writes a new one. The others read the tenant without a lock: they touch one row,
+-- and only a new one needs the tenant (its foreign key), which the deletion does not see yet.
 
 -- One row for each platform and one, `all`, that counts for every platform.
 create table platform.ads_platforms (
@@ -227,7 +229,10 @@ begin
   if not found then
     raise exception 'UNKNOWN_PLATFORM';
   end if;
-  perform 1 from platform.tenants t where t.id = p_tenant_id and t.status = 'active';
+  -- Before the old rows: some may be this tenant's, and a deletion that has the tenant wants them.
+  perform 1 from platform.tenants t
+    where t.id = p_tenant_id and t.status = 'active'
+      for key share;
   if not found then
     return false;
   end if;
@@ -254,9 +259,6 @@ begin
      set breaker_until = v_until, breaker_reason = 'failures', updated_at = v_now
    where p.platform = p_platform;
   return v_was is null or v_was <= v_now;
-exception when foreign_key_violation then
-  -- The tenant was deleted in between.
-  return false;
 end
 $fn$;
 

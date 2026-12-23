@@ -2,7 +2,9 @@
 // (docs/contracts/tenancy.md §3). This is the only way the client role reaches platform data.
 // An error the function raises (`raise exception '<CODE>'`) becomes a PlatformApiError.
 import postgres from 'postgres';
+import type { AdsRouteKind } from './ads-lists.ts';
 import type {
+  AdsRoutePut,
   BillingAdvance,
   BillingNotice,
   BillingNoticeKind,
@@ -77,6 +79,7 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'UNKNOWN_PLATFORM',
   'INVALID_AMOUNT',
   'INVALID_REASON',
+  'INVALID_RELEASE',
 ]);
 
 type Sql = ReturnType<typeof postgres>;
@@ -969,6 +972,51 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         [platform, tenantId, reason, now],
       );
       return (r as Row).opened as boolean;
+    },
+    async ads_route_put(platform, kind, externalId, tenantId, accountId, claimId, now) {
+      const r = await first(
+        `select platform_api.ads_route_put(
+           $1::text, $2::text, $3::text, $4::uuid, $5::uuid, $6::uuid, $7::timestamptz) as answer`,
+        [platform, kind, externalId, tenantId, accountId, claimId, now],
+      );
+      return r?.answer as AdsRoutePut;
+    },
+    async ads_route_remove(platform, kind, externalId, tenantId, claimId, now, how = {}) {
+      const r = await first(
+        `select platform_api.ads_route_remove(
+           $1::text, $2::text, $3::text, $4::uuid, $5::uuid, $6::timestamptz, $7::bool, $8::bool)
+           as released`,
+        [platform, kind, externalId, tenantId, claimId, now, how.keep ?? false, how.lost ?? false],
+      );
+      return r?.released === true;
+    },
+    async ads_route_find(platform, kind, externalId, now) {
+      const r = await first(
+        'select * from platform_api.ads_route_find($1::text, $2::text, $3::text, $4::timestamptz)',
+        [platform, kind, externalId, now],
+      );
+      if (!r) return null;
+      return { tenantId: r.tenant_id as string, accountId: r.account_id as string };
+    },
+    async ads_routes_of(tenantId) {
+      const held = await rows('select * from platform_api.ads_routes_of($1::uuid)', [tenantId]);
+      return held.map((r) => ({
+        platform: r.platform as string,
+        kind: r.kind as AdsRouteKind,
+        externalId: r.external_id as string,
+        accountId: r.account_id as string,
+        claimId: r.claim_id as string,
+        claimedAt: iso(r.claimed_at as Date),
+        heldSince: iso(r.held_since as Date),
+        keptClosed: r.kept_closed as boolean,
+      }));
+    },
+    async ads_routes_clear(tenantId, now) {
+      const r = await first(
+        'select platform_api.ads_routes_clear($1::uuid, $2::timestamptz) as cleared',
+        [tenantId, now],
+      );
+      return Number(r?.cleared ?? 0);
     },
     async email_send_find(providerId) {
       const r = await first('select * from platform_api.email_send_find($1::text)', [providerId]);

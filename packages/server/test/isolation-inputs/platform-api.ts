@@ -1229,6 +1229,74 @@ export const functions: PlatformInputs = {
       { type: 'timestamptz', value: () => null },
     ],
   },
+  // The routes of advertising (TADSS05c, migration 4119). The world plants for each tenant the held
+  // route google / account / `k1-ads-<tenant id>`; account and claim id are the id of its record.
+  // With B's tenant id and A's key a put is `taken` and a release finds no row of B's; with A's
+  // tenant id and B's key the same, also under B's claim id. An id of B that names no tenant is
+  // TENANT_NOT_FOUND, or names a key nobody holds (A may claim it as its own).
+  ads_route_put: {
+    args: [
+      { type: 'text', value: () => 'google' },
+      { type: 'text', value: () => 'account' },
+      {
+        type: 'text',
+        value: (t) => `k1-ads-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'uuid', value: (t) => t.recordId },
+      { type: 'uuid', value: (t) => t.recordId },
+      { type: 'timestamptz', value: () => null },
+    ],
+  },
+  ads_route_remove: {
+    args: [
+      { type: 'text', value: () => 'google' },
+      { type: 'text', value: () => 'account' },
+      {
+        type: 'text',
+        value: (t) => `k1-ads-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'uuid', value: (t) => t.recordId, id: 'recordId', swap: ['recordId'] },
+      { type: 'timestamptz', value: () => null },
+      { type: 'boolean', value: () => false },
+      { type: 'boolean', value: () => true },
+    ],
+  },
+  // Found by the platform's id alone, like `schedule_route_find`: B's key answers B's tenant and
+  // account id, nothing else.
+  ads_route_find: {
+    args: [
+      { type: 'text', value: () => 'google' },
+      { type: 'text', value: () => 'account' },
+      {
+        type: 'text',
+        value: (t) => `k1-ads-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'timestamptz', value: () => null },
+    ],
+    trusted: ['tenantId'],
+  },
+  // B's own id answers B's routes (CF-8, TADSS05c), and its old released rows would go, as with
+  // every function that trusts the tenant id the server passes; B's one route is held and stays.
+  ads_routes_of: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  ads_routes_clear: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'timestamptz', value: () => null },
+    ],
+  },
   // The reference rates take no tenant id and store public data only. A's tenant id rides in the
   // provider argument, which both refuse for anything but `ecb` (fx_rates_put: INVALID_BATCH,
   // fx_rates_on: UNKNOWN_PROVIDER), so each swap proves a call carrying B's id changes and
