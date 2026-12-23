@@ -1204,6 +1204,8 @@ export const functions: PlatformInputs = {
       },
       { type: 'text', value: () => 'closed' },
       { type: 'timestamptz', value: () => later(0) },
+    ],
+  },
   // The door's own table (TWS18S09, migration 4578) names no tenant: its keys are hashes of
   // counters and ids of used tickets. B's id inside a counter's key, or as a ticket's id, reaches
   // only that counter or mark and answers a number, a time or a yes.
