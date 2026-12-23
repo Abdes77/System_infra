@@ -18,6 +18,8 @@ import { onTestFinished } from 'vitest';
 import { startCalendlyFake } from '../schedule/calendly-support.ts';
 import type { PrepareCall, ProcedureInputs } from './types.ts';
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 /** The meeting rules of the world: 30-minute meetings every 30 minutes, every day, in UTC. */
 export const SCHEDULE_WORLD_RULES: schemas.ScheduleRulesInput = {
   timeZone: 'UTC',
@@ -52,14 +54,13 @@ async function calendlyFakeForThisTest(): Promise<void> {
  * slot free. Days 3 to 6 are those of the cases of isolation/schedule.test.ts. Another day each
  * time because of the self-test's `policy` leak: every tenant then sees the meetings of all, and
  * with all of them on one day there was no slot left, the world failed, and the cases of its file
- * were skipped instead of naming the leak.
+ * were skipped instead of naming the leak. From midnight: a search of one day ends with the day of
+ * its `from`, so one from this time of day found hardly a slot in the evening.
  */
-export const slotsAhead = () => ({
-  from: new Date(
-    Date.now() + (7 + Math.floor(Math.random() * 7)) * 24 * 60 * 60 * 1000,
-  ).toISOString(),
-  days: 1,
-});
+export function slotsAhead(now = Date.now()): { from: string; days: number } {
+  const day = Math.floor(now / DAY_MS) + 7 + Math.floor(Math.random() * 7);
+  return { from: new Date(day * DAY_MS).toISOString(), days: 1 };
+}
 
 /** One of the slots offered and the one after it, picked at random for the same reason. */
 export function pickSlots<S>(slots: readonly S[]): [S | undefined, S | undefined] {
