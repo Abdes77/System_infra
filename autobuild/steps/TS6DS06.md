@@ -2,6 +2,20 @@
 
 Group 1 (before the merge of `main`): this step needs nothing of tracks TS6A or T11F.
 
+## What the earlier steps found (added 23 December 2026; it changes no requirement)
+
+- `writeRows` and `copyTable` take a `CatalogTable` from `copiedTables(...)` (`bulk.ts`), not a table name, so that no batch
+  reads the catalog. `bulk.ts` also exports what a reader needs and must not be written twice: `readTable`,
+  `cursorBatches`, `batchLimit`, `paceOf`, `textColumns`, `typedRows`, `keysetRead`, `tableSql`, `laneOf`. `kit.ts` has
+  `copyPair`, `seedEveryTable`, `rowsByTable`, `sameRows`, `sameTenant`, `withOneCatalog`, `horizonPassed`.
+- Changes the rounds cannot see are left to this step: "For the later steps" in `autobuild/reports/TS6DS02.md`, and an
+  `append` row whose transaction stayed open for over two minutes across the start of a round.
+- The target's statistics can be missing or older than the tenant; two statements of `bulk.ts` ran for minutes because of
+  it ("Fixed" in `autobuild/reports/TS6DS04.review.md`, "Deviations" in `autobuild/reports/TS6DS05.md`). Check the
+  statements of the repair for the same trap.
+- Test files that kill or repeat work got near 30 s under the load of a full verify (`autobuild/reports/TS6DS05.md`,
+  Findings). Plan the two files of this step well below it.
+
 ## Outcome
 
 `packages/db/src/copy/verify.ts` proves that both databases hold the same rows of a tenant, every row, never a
