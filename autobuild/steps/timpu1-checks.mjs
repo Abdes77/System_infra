@@ -48,7 +48,7 @@ const STEPS = {
   TIMPU1S09: { files: ['pictures'], lines: ['drawing'], report: ['Rule 14:', 'Design gaps:'], dec: 3, full: true },
   TIMPU1S10: { files: ['exact', 'places'], lines: ['kimp31'], report: ['KIMP31:', 'Repairs:', 'under-load:'] },
   TIMPU1S11: { files: ['hostile', 'limits'], lines: ['attacks'], report: ['KIMP32 attacks:', 'Repairs:', 'Rule 14:'], full: true },
-  TIMPU1S11B: { files: ['damaged'], lines: ['damaged'], report: ['KIMP32 damaged:', 'Repairs:', 'Read again alone:', 'under-load:'] },
+  TIMPU1S11Ba: { files: ['damaged'], lines: ['damaged'], report: ['KIMP32 damaged:', 'Repairs:', 'Read again alone:', 'under-load:', 'Race:'] },
   TIMPU1S14: { files: ['host'], lines: ['doors'], report: ['Rule 14:', 'Design gaps:', 'Checks changed:', 'Doors:', 'Guaranteed by the runtime:', 'Closed in JavaScript only:', 'Open:', 'Smallest example:', 'For the chain session:'], dec: 2, full: true },
   TIMPU1S12: { report: ['Attacks listed before any report:', 'Open: 0 high, 0 medium', 'Design gaps:', 'KIMP31:', 'KIMP32 attacks:', 'KIMP32 damaged:'] },
   TIMPU1S13: { report: ['KIMP31:', 'KIMP32 attacks:', 'KIMP32 damaged:', 'Speed:', 'Test time:', 'Deploy: nothing', 'Deleted files:', 'Checks changed:', 'Doors:', 'For the chain session:'], dec: 1, full: true },

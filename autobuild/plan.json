@@ -2187,8 +2187,8 @@
       ]
     },
     {
-      "id": "TIMPU1S11B",
-      "title": "1,000 damaged files (KIMP32, second half)",
+      "id": "TIMPU1S11Ba",
+      "title": "1,000 damaged files (KIMP32, second half), and the race in the test of the network trap",
       "milestone": "M7",
       "kind": "test",
       "model": "opus",
@@ -2202,15 +2202,15 @@
       ],
       "checks": [
         {
-          "cmd": "node autobuild/steps/timpu1-checks.mjs guard TIMPU1S11B",
+          "cmd": "node autobuild/steps/timpu1-checks.mjs guard TIMPU1S11Ba",
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/timpu1-checks.mjs tests TIMPU1S11B",
+          "cmd": "node autobuild/steps/timpu1-checks.mjs tests TIMPU1S11Ba",
           "timeout_s": 600
         },
         {
-          "cmd": "node autobuild/steps/timpu1-checks.mjs report TIMPU1S11B",
+          "cmd": "node autobuild/steps/timpu1-checks.mjs report TIMPU1S11Ba",
           "timeout_s": 120
         },
         {
@@ -2327,7 +2327,7 @@
       "effort": "high",
       "why": "A security step: production code starts a process on bytes a stranger made, and two checks get one named exception each; the option the owner chose (D12, a) comes with an independent review.",
       "depends_on": [
-        "TIMPU1S11B"
+        "TIMPU1S11Ba"
       ],
       "covers": [
         "Q40.401",

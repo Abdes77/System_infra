@@ -1,0 +1,1480 @@
+diff --git a/packages/intake-docs/src/email.ts b/packages/intake-docs/src/email.ts
+index 28597b3a2..19e6a835e 100644
+--- a/packages/intake-docs/src/email.ts
++++ b/packages/intake-docs/src/email.ts
+@@ -116,7 +116,7 @@ async function parse(bytes: Uint8Array): Promise<{ email: Email; bodies: Body[]
+ }
+ 
+ /**
+- * The message as the parser needs it: in single bytes, with the first header at its start. After a
++ * The message as the parser needs it: in single bytes and in lines, with the first header at its start. After a
+  * byte order mark or a blank line it takes the headers, and the HTML source with what is hidden in
+  * it, for a plain body, while `kindOf` looks past both.
+  */
+@@ -126,6 +126,8 @@ async function fromFirstHeader(bytes: Uint8Array): Promise<Uint8Array> {
+   if ((a === 0xff && b === 0xfe) || (a === 0xfe && b === 0xff)) {
+     message = new TextEncoder().encode(decodeText(bytes).text);
+   } else if (a === 0xef && b === 0xbb && c === 0xbf) message = bytes.subarray(3);
++  // Lines that end with a carriage return alone are none to the parser, and `kindOf` knows them.
++  if (!message.includes(10)) message = message.map((byte) => (byte === 13 ? 10 : byte));
+   const start = message.findIndex((byte) => byte !== 32 && (byte < 9 || byte > 13));
+   if (start <= 0) return message;
+   // Without headers the blank line is the one before the body.
+diff --git a/packages/intake-docs/src/pdf/glyphs.ts b/packages/intake-docs/src/pdf/glyphs.ts
+index 51f1a7463..25ae5c6f9 100644
+--- a/packages/intake-docs/src/pdf/glyphs.ts
++++ b/packages/intake-docs/src/pdf/glyphs.ts
+@@ -209,7 +209,7 @@ interface State {
+   scale: number;
+   leading: number;
+   rise: number;
+-  font: PageFont | undefined;
++  font: PageFont | 'failed' | undefined;
+   size: number;
+ }
+ 
+@@ -227,6 +227,8 @@ export interface Drawn {
+   ink: Box | null;
+   /** A colour is set. */
+   colored: boolean;
++  /** Text is shown in a font that pdf.js could not load: it gives no glyph of it. */
++  lost: boolean;
+ }
+ 
+ /**
+@@ -245,11 +247,12 @@ export function walk(
+     OPS: Ops;
+     base: Matrix;
+     page: Box;
+-    fontOf: (id: string) => PageFont | undefined;
++    /** `failed`: pdf.js could not load it. */
++    fontOf: (id: string) => PageFont | 'failed' | undefined;
+     layerOn: (layer: unknown) => boolean;
+   },
+ ): Drawn {
+-  const out: Drawn = { glyphs: [], pictures: [], ink: null, colored: false };
++  const out: Drawn = { glyphs: [], pictures: [], ink: null, colored: false, lost: false };
+   const begin = (ctm: Matrix): State => ({
+     ctm,
+     text: IDENTITY,
+@@ -330,6 +333,11 @@ export function walk(
+ 
+   const show = (items: unknown, order: number) => {
+     const { font, scale, size } = s;
++    if (font === 'failed') {
++      // Not when it is neither filled nor outlined, as what a scanner read is.
++      out.lost ||= s.mode % 4 !== 3;
++      return;
++    }
+     const vertical = font?.vertical === true;
+     const type3 = font?.isType3Font ? type3Of(font, OPS) : null;
+     const unit = Math.abs(number(font?.fontMatrix?.[0], 0.001)) || 0.001;
+diff --git a/packages/intake-docs/src/pdf/runs.ts b/packages/intake-docs/src/pdf/runs.ts
+index 5edf858c4..eb7fe46c3 100644
+--- a/packages/intake-docs/src/pdf/runs.ts
++++ b/packages/intake-docs/src/pdf/runs.ts
+@@ -28,6 +28,8 @@ export interface PageRead {
+   hidden: number;
+   /** Pictures on the page, those that cannot be shown included. */
+   pictures: number;
++  /** Text on the page could not be read, because its font is damaged. */
++  unread?: true;
+ }
+ 
+ export const RUN_RULES = Object.freeze({
+@@ -45,6 +47,9 @@ export const RUN_RULES = Object.freeze({
+   /** How far letters reach over and under the baseline. */
+   above: 0.82,
+   below: 0.24,
++  /** The least width of a run, in text heights. A font can say that its letters take no room: they
++   * are drawn on each other, and their box would have nothing in it. */
++  wide: 0.1,
+   /** Fewer visible characters on a page with pictures over this part of it: a picture page. */
+   pictureChars: 20,
+   pictureShare: 0.5,
+@@ -200,7 +205,10 @@ export function joinGlyphs(glyphs: readonly Glyph[]): TextRun[] {
+       const { letters } = joined;
+       const { b, size } = letters.reduce((most, one) => (one.size > most.size ? one : most));
+       const start = (letters[0] as Letter).a0;
+-      const end = letters.reduce((last, { a1 }) => Math.max(last, a1), start);
++      const end = letters.reduce(
++        (last, { a1 }) => Math.max(last, a1),
++        start + RUN_RULES.wide * size,
++      );
+       const corners = [start, end].flatMap((a) =>
+         [b - above * size, b + below * size].map((down) => [
+           a * cos - down * sin,
+@@ -239,7 +247,11 @@ export async function lookAtPage(
+       OPS,
+       base: transform as Matrix,
+       page: { x0: 0, y0: 0, x1: width, y1: height },
+-      fontOf: (id) => (page.commonObjs.has(id) ? (page.commonObjs.get(id) as PageFont) : undefined),
++      fontOf: (id) => {
++        const font: unknown = page.commonObjs.has(id) ? page.commonObjs.get(id) : undefined;
++        // In place of a font that it could not load, pdf.js has the words of the error.
++        return typeof font === 'string' ? 'failed' : (font as PageFont | undefined);
++      },
+       layerOn: (layer) => layers.isVisible(layer),
+     });
+     const pixels = await decoded(page, drawn.pictures);
+@@ -254,10 +266,12 @@ export async function lookAtPage(
+     const few = seen < RUN_RULES.pictureChars;
+     const picture = few && pictureShare(shown, { width, height }) >= RUN_RULES.pictureShare;
+     // Only a page with next to nothing on it is worth a second look for a picture that is too large.
+-    const lost = few && !picture && (await pdf.leftOut(number, operators.fnArray.length));
++    const unread = drawn.lost && { unread: true as const };
++    const lost =
++      few && !picture && !unread && (await pdf.leftOut(number, operators.fnArray.length));
+     const kind = picture ? 'picture' : seen + shown.length > 0 ? 'text' : 'empty';
+     const pictures = onPage.length + (lost ? 1 : 0);
+-    return { width, height, kind, runs, hidden, pictures, why };
++    return { width, height, kind, runs, hidden, pictures, ...unread, why };
+   } finally {
+     page.cleanup();
+   }
+@@ -271,8 +285,9 @@ export async function readPage(pdf: OpenPdf, page: number): Promise<PageRead> {
+ 
+ /** What the reader of a document says about a page: what was not given and how much, never what. */
+ export function pageNotices(page: number, read: PageRead): DocNotice[] {
+-  const { hidden, kind, pictures } = read;
++  const { hidden, kind, pictures, unread } = read;
+   return [
++    ...(unread ? [{ code: 'page_unread' as const, page }] : []),
+     ...(hidden > 0 ? [{ code: 'hidden_text' as const, page, count: hidden }] : []),
+     // The pictures of a picture page are read; those of other pages, and one too large, are not.
+     ...(pictures > 0 && kind !== 'picture'
+diff --git a/packages/intake-docs/src/pictures/pdf-pictures.ts b/packages/intake-docs/src/pictures/pdf-pictures.ts
+index 56a35d59e..85a9b6bf4 100644
+--- a/packages/intake-docs/src/pictures/pdf-pictures.ts
++++ b/packages/intake-docs/src/pictures/pdf-pictures.ts
+@@ -211,12 +211,13 @@ class End {
+   other: End | null = null;
+   readonly #listeners = new Set<Listener>();
+ 
+-  postMessage(message: Message, transfer: Transferable[] = []): void {
++  /** `transfer` is null for a picture that pdf.js could not decode. */
++  postMessage(message: Message, transfer?: Transferable[] | null): void {
+     const from = holders(message);
+     const carried = from.map((holder) => holder.bitmap);
+     for (const holder of from) holder.bitmap = null;
+     const data: Message = structuredClone(message, {
+-      transfer: transfer.filter((one) => !bitmaps.has(one)),
++      transfer: transfer?.filter((one) => !bitmaps.has(one)) ?? [],
+     });
+     holders(data).forEach((holder, i) => {
+       holder.bitmap = carried[i];
+diff --git a/packages/intake-docs/src/pictures/picture.ts b/packages/intake-docs/src/pictures/picture.ts
+index e7fdedcce..41328b90b 100644
+--- a/packages/intake-docs/src/pictures/picture.ts
++++ b/packages/intake-docs/src/pictures/picture.ts
+@@ -125,6 +125,30 @@ function hasAllPixels(bytes: Uint8Array): boolean {
+   return missing <= 0;
+ }
+ 
++/** The most pixels a frame of a GIF states. The canvas makes room for all of them before it looks at
++ * the size of the picture, which is another number in the file: 2 GB for one of 886 bytes. */
++function mostInFrame(bytes: Uint8Array): number {
++  const at = (place: number) => bytes[place] ?? 0;
++  const short = (place: number) => at(place) + at(place + 1) * 256;
++  // Three bytes for each colour of a table; bit 128 says that there is one.
++  const colours = (flags: number) => (flags & 128 ? 3 * 2 ** ((flags & 7) + 1) : 0);
++  /** Behind pieces that begin with their length; the last one has none. */
++  const behind = (place: number) => {
++    let next = place;
++    while (at(next) > 0) next += 1 + at(next);
++    return next + 1;
++  };
++  let most = 0;
++  let place = 13 + colours(at(10));
++  for (;;) {
++    if (at(place) === 0x21) place = behind(place + 2);
++    else if (at(place) === 0x2c) {
++      most = Math.max(most, short(place + 5) * short(place + 7));
++      place = behind(place + 11 + colours(at(place + 9)));
++    } else return most; // its end, or nothing a GIF has
++  }
++}
++
+ /** Whether the file goes on to its end. The canvas leaves the rows that are missing empty and says
+  * nothing; it refuses a WebP cut off by itself. */
+ function isWhole(bytes: Uint8Array, image: Image): boolean {
+@@ -154,6 +178,7 @@ export async function openPicture(
+     isCut,
+   } = startsWith(bytes, JPEG) ? unmarked(bytes) : { plain: bytes, mark: 1, isCut: false };
+   if (isCut) return 'corrupt';
++  if (startsWith(bytes, GIF) && mostInFrame(bytes) > maxPixels) return 'picture_too_large';
+   const image = pictureOf(plain);
+   if (!image) return 'corrupt';
+   if (image.width * image.height > maxPixels) return 'picture_too_large';
+diff --git a/packages/intake-docs/src/process/entry.ts b/packages/intake-docs/src/process/entry.ts
+index d29e5c9bd..422a4fa1e 100644
+--- a/packages/intake-docs/src/process/entry.ts
++++ b/packages/intake-docs/src/process/entry.ts
+@@ -60,6 +60,9 @@ function close(): void {
+ /** Runs `tasks` until standard input closes. */
+ export async function serve(tasks: Tasks): Promise<void> {
+   close();
++  // When two things in a font are wrong, pdf.js goes on after the first and lets a promise fail that
++  // nobody waits for any more. A browser only notes that; Node would end, and the page with it.
++  process.on('unhandledRejection', () => {});
+   const send = (head: object, bytes?: Uint8Array): Promise<void> =>
+     new Promise((sent, failed) => {
+       const pieces = writeFrame(head, bytes);
+diff --git a/packages/intake-docs/test/damage.ts b/packages/intake-docs/test/damage.ts
+new file mode 100644
+index 000000000..763c8d865
+--- /dev/null
++++ b/packages/intake-docs/test/damage.ts
+@@ -0,0 +1,606 @@
++// Damaged documents for KIMP32 (design 10.1): 1,000 files in `PARTS`, each made from a
++// small document by the numbers that a fixed seed gives. Nothing damaged stands in the repository.
++import { readFileSync } from 'node:fs';
++import { crc32, deflateSync, inflateSync } from 'node:zlib';
++import { createCanvas } from '@napi-rs/canvas';
++import { strToU8, unzipSync, type Zippable, zipSync } from 'fflate';
++import type { DocFormat } from '../src/types.ts';
++import { png } from './attacks.ts';
++import { PdfWriter, write } from './pdf-write.ts';
++
++export const SEED = 20_261_223;
++/** Files of each format, 1,000 in all, and how many of them are a part: one process reads those. The
++ * start of a process costs as much as many small files, but not as many PDFs. */
++const SHARES: { format: DocFormat; files: number; each: number }[] = [
++  { format: 'pdf', files: 375, each: 25 },
++  { format: 'docx', files: 125, each: 125 },
++  { format: 'eml', files: 125, each: 125 },
++  { format: 'html', files: 125, each: 125 },
++  { format: 'text', files: 125, each: 125 },
++  { format: 'image', files: 125, each: 125 },
++];
++export const PARTS = SHARES.flatMap(({ format, files, each }) =>
++  Array.from({ length: files / each }, (_, i) => ({
++    name: `${format} part ${String(i + 1).padStart(2, '0')}`,
++    format,
++    from: i * each,
++    files: each,
++  })),
++);
++const MAX_BYTES = 200_000;
++
++export type Damage = 'changed' | 'cut' | 'repeated' | 'swapped' | 'numbers' | 'inside';
++
++export interface Damaged {
++  /** From 0 through all parts. */
++  number: number;
++  /** The document it was, and what was done to it. */
++  name: string;
++  format: DocFormat;
++  damage: Damage;
++  hint?: 'text' | 'html' | 'eml';
++  bytes: Uint8Array;
++}
++
++// ---------- chance ----------
++
++/** mulberry32, as in packages/tax/test/calc-generate.ts: numbers from 0 to under 1. */
++export function mulberry32(seed: number): () => number {
++  let state = seed >>> 0;
++  return () => {
++    state = (state + 0x6d2b79f5) >>> 0;
++    let t = state;
++    t = Math.imul(t ^ (t >>> 15), t | 1);
++    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
++    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
++  };
++}
++
++class Chance {
++  readonly #next: () => number;
++  constructor(seed: number) {
++    this.#next = mulberry32(seed);
++  }
++  below(count: number): number {
++    return Math.floor(this.#next() * count);
++  }
++  pick<T>(list: readonly T[]): T {
++    return list[this.below(list.length)] as T;
++  }
++}
++
++// ---------- damage to bytes ----------
++
++const latin1 = (text: string) => Buffer.from(text, 'latin1');
++
++/** `count` places, the smallest first: half of the time any, else where a line, a tag, a name or a
++ * text begins. */
++function placesIn(bytes: Buffer, count: number, chance: Chance): number[] {
++  const marks: number[] = [];
++  if (chance.below(2) === 0) {
++    for (const [i, byte] of bytes.entries()) {
++      if (byte === 0x3c || byte === 0x2f || byte === 0x28) marks.push(i);
++      else if (byte === 0x0a) marks.push(i + 1);
++    }
++  }
++  const place = () => (marks.length > 0 ? chance.pick(marks) : chance.below(bytes.length + 1));
++  return Array.from({ length: count }, place).sort((a, b) => a - b);
++}
++
++function changed(bytes: Buffer, chance: Chance): Buffer {
++  const out = Buffer.from(bytes);
++  for (let i = chance.pick([1, 2, 4, 8, 16, 32]); i > 0; i--) {
++    const at = chance.below(out.length);
++    // One bit, or any other byte.
++    out[at] = chance.below(2) ? (out[at] as number) ^ (1 << chance.below(8)) : chance.below(256);
++  }
++  return out;
++}
++
++const cut = (bytes: Buffer, chance: Chance): Buffer =>
++  bytes.subarray(0, chance.below(bytes.length));
++
++function repeated(bytes: Buffer, chance: Chance): Buffer {
++  const [from, to] = placesIn(bytes, 2, chance) as [number, number];
++  const [into] = placesIn(bytes, 1, chance) as [number];
++  const part = bytes.subarray(from, to);
++  const room = Math.floor((MAX_BYTES - bytes.length) / Math.max(1, part.length));
++  const times = Math.min(chance.pick([1, 2, 10, 100, 1_000]), room);
++  const parts = Array<Buffer>(Math.max(0, times)).fill(part);
++  return Buffer.concat([bytes.subarray(0, into), ...parts, bytes.subarray(into)]);
++}
++
++function swapped(bytes: Buffer, chance: Chance): Buffer {
++  const [a, b, c, d] = placesIn(bytes, 4, chance) as [number, number, number, number];
++  const part = (from: number, to?: number) => bytes.subarray(from, to);
++  return Buffer.concat([part(0, a), part(c, d), part(b, c), part(a, b), part(d)]);
++}
++
++/** A number in place of `value`: a little off, or at one of the ends of what is counted. */
++const another = (value: number, chance: Chance): number =>
++  chance.pick([
++    0,
++    1,
++    value + 1,
++    Math.max(0, value - 1),
++    2 * value,
++    chance.below(1_000),
++    0xffff,
++    0x7fff_ffff,
++    0xffff_ffff,
++  ]);
++
++/** Numbers written in digits. In a PDF only those behind a name, and those that say where its
++ * objects stand: the others are what is drawn. */
++function digits(bytes: Buffer, format: DocFormat, chance: Chance): Buffer {
++  const text = bytes.toString('latin1');
++  const found = [
++    ...text.matchAll(
++      format === 'pdf'
++        ? /(?<=\/[A-Z]\w*[ [])\d+|(?<=\n)\d{10}(?= \d{5} [nf])|(?<=startxref\n)\d+/g
++        : /\d+/g,
++    ),
++  ];
++  if (found.length === 0) return changed(bytes, chance);
++  let out = text;
++  for (let i = chance.pick([1, 1, 2, 5]); i > 0; i--) {
++    const { index, 0: old } = chance.pick(found);
++    // Those behind it have moved when it is longer: then some other place is hit.
++    const value = chance.below(8) ? another(Number(old), chance) : `-${old}`;
++    out = out.slice(0, index) + value + out.slice(index + old.length);
++  }
++  return latin1(out);
++}
++
++interface Field {
++  at: number;
++  size: 1 | 2 | 4;
++  little?: true;
++}
++
++/** Lengths, counts and sizes in the headers of a zip or a picture. */
++function fieldsOf(bytes: Buffer, format: DocFormat): Field[] {
++  const fields: Field[] = [];
++  if (format === 'docx') {
++    const lists: [string, number[], number[]][] = [
++      ['PK\x03\x04', [8, 26, 28], [14, 18, 22]],
++      ['PK\x01\x02', [10, 28, 30, 32], [16, 20, 24, 42]],
++      ['PK\x05\x06', [8, 10, 20], [12, 16]],
++    ];
++    for (const [mark, short, long] of lists) {
++      for (let at = bytes.indexOf(mark, 0, 'latin1'); at >= 0; ) {
++        for (const place of short) fields.push({ at: at + place, size: 2, little: true });
++        for (const place of long) fields.push({ at: at + place, size: 4, little: true });
++        at = bytes.indexOf(mark, at + 1, 'latin1');
++      }
++    }
++  } else if (bytes[0] === 0x89) {
++    // PNG: the size and the kind of its pixels, then the length of each block.
++    for (const at of [16, 20]) fields.push({ at, size: 4 });
++    for (const at of [24, 25, 26, 27, 28]) fields.push({ at, size: 1 });
++    for (let at = 8; at + 12 <= bytes.length; at += 12 + bytes.readUInt32BE(at)) {
++      fields.push({ at, size: 4 });
++    }
++  } else if (bytes[0] === 0xff) {
++    // JPEG: the length of each block up to the pixels, and the height and width in one of them.
++    for (let at = 2; at + 9 < bytes.length && bytes[at] === 0xff; ) {
++      fields.push({ at: at + 2, size: 2 });
++      const kind = bytes[at + 1] as number;
++      if (kind === 0xc0 || kind === 0xc2) {
++        fields.push({ at: at + 5, size: 2 }, { at: at + 7, size: 2 }, { at: at + 9, size: 1 });
++      }
++      if (kind === 0xda) break;
++      at += 2 + bytes.readUInt16BE(at + 2);
++    }
++  } else if (bytes[0] === 0x47) {
++    for (const at of [6, 8]) fields.push({ at, size: 2, little: true }); // GIF
++    fields.push({ at: 10, size: 1 });
++  } else {
++    // WebP: the length of the file and of its first block, then the sizes in that.
++    for (const at of [4, 16]) fields.push({ at, size: 4, little: true });
++    for (const at of [24, 26, 28]) fields.push({ at, size: 2, little: true });
++  }
++  return fields.filter(({ at, size }) => at + size <= bytes.length);
++}
++
++/** Lengths and counts in the headers of a file. */
++function numbers(bytes: Buffer, format: DocFormat, chance: Chance): Buffer {
++  if (format !== 'docx' && format !== 'image') return digits(bytes, format, chance);
++  const out = Buffer.from(bytes);
++  const fields = fieldsOf(out, format);
++  for (let i = chance.pick([1, 1, 2, 5]); i > 0; i--) {
++    const { at, size, little } = chance.pick(fields);
++    const old = little ? out.readUIntLE(at, size) : out.readUIntBE(at, size);
++    const value = another(old, chance) % 2 ** (8 * size);
++    if (little) out.writeUIntLE(value, at, size);
++    else out.writeUIntBE(value, at, size);
++  }
++  // Else its check sum alone would tell of the change.
++  if (out[0] === 0x89 && chance.below(4) > 0) out.writeUInt32BE(crc32(out.subarray(12, 29)), 29);
++  return out;
++}
++
++const ANY: Exclude<Damage, 'inside'>[] = ['changed', 'cut', 'repeated', 'swapped', 'numbers'];
++
++function damaged(
++  bytes: Buffer,
++  damage: Exclude<Damage, 'inside'>,
++  format: DocFormat,
++  chance: Chance,
++): Buffer {
++  if (damage === 'numbers') return numbers(bytes, format, chance);
++  return { changed, cut, repeated, swapped }[damage](bytes, chance);
++}
++
++// ---------- damage inside of what is packed ----------
++
++/** An element taken out, set somewhere else or repeated there: what is left is still whole XML. */
++function moved(bytes: Buffer, chance: Chance): Buffer {
++  const text = bytes.toString('latin1');
++  const { index: from, 1: name } = chance.pick([...text.matchAll(/<(\w[\w:]*)/g)]);
++  let to = from;
++  let depth = 0;
++  for (const tag of text
++    .slice(from)
++    .matchAll(new RegExp(`<(/?)${name}(?![\\w:])[^>]*?(/?)>`, 'g'))) {
++    if (tag[1]) depth--;
++    else if (!tag[2]) depth++;
++    to = from + tag.index + tag[0].length;
++    if (depth === 0) break;
++  }
++  const element = text.slice(from, to);
++  const how = chance.pick(['out', 'moved', 'repeated'] as const);
++  const rest = how === 'repeated' ? text : text.slice(0, from) + text.slice(to);
++  const starts = [...rest.matchAll(/<\w/g)].map(({ index }) => index);
++  if (how === 'out' || starts.length === 0) return latin1(rest);
++  const room = Math.floor((MAX_BYTES - text.length) / element.length);
++  const times = how === 'moved' ? 1 : Math.min(chance.pick([1, 2, 30, 1_000]), Math.max(0, room));
++  const into = chance.pick(starts);
++  return latin1(rest.slice(0, into) + element.repeat(times) + rest.slice(into));
++}
++
++/** A part of a Word file, mostly its text, damaged as a text or by whole elements, and zipped
++ * again. */
++function insideWord(bytes: Buffer, chance: Chance): Buffer {
++  const parts: Zippable = unzipSync(bytes);
++  const name = chance.below(3)
++    ? 'word/document.xml'
++    : chance.pick(Object.keys(parts).filter((one) => /\.(?:xml|rels)$/.test(one)));
++  const part = Buffer.from(parts[name] as Uint8Array);
++  parts[name] = chance.below(2)
++    ? moved(part, chance)
++    : damaged(part, chance.pick(ANY), 'html', chance);
++  // The same bytes at any time.
++  return Buffer.from(zipSync(parts, { mtime: '1980-01-01T00:00:00' }));
++}
++
++/** An object of a PDF, its stream unpacked, damaged as a text. The places of the objects behind it
++ * are right again after that. */
++function insidePdf(bytes: Buffer, chance: Chance): Buffer {
++  const text = bytes.toString('latin1');
++  const { index, 0: whole } = chance.pick([
++    ...text.matchAll(/(?<=\n\d+ 0 obj\n)[\s\S]*?(?=\nendobj)/g),
++  ]);
++  const [dict = '', data] = whole.split(/\nstream\r?\n([\s\S]*)\n?endstream/);
++  let object = '';
++  if (data === undefined || chance.below(4) === 0) {
++    object = damaged(latin1(dict), chance.pick(ANY), 'html', chance).toString('latin1');
++    if (data !== undefined) object += `\nstream\n${data}\nendstream`;
++  } else {
++    const isPacked = /\/FlateDecode/.test(dict);
++    const stream = isPacked ? inflateSync(latin1(data)) : latin1(data);
++    const other = damaged(stream, chance.pick(ANY), 'html', chance);
++    const packed = isPacked ? deflateSync(other) : other;
++    const says = dict.replace(/\/Length \d+(?: 0 R)?/, `/Length ${packed.length}`);
++    object = `${says}\nstream\n${packed.toString('latin1')}\nendstream`;
++  }
++  const longer = object.length - whole.length;
++  const rest = text
++    .slice(index + whole.length)
++    .replace(/(?<=\n)\d{10}(?= \d{5} n)|(?<=startxref\n)\d+/g, (place) =>
++      Number(place) > index ? String(Number(place) + longer).padStart(place.length, '0') : place,
++    );
++  return latin1(text.slice(0, index) + object + rest);
++}
++
++// ---------- the documents ----------
++
++const read = (path: string) => readFileSync(new URL(path, import.meta.url));
++const madeUp = (id: string) => read(`../documents/files/${id}`);
++
++function table(): string {
++  const rows = [
++    ['Article', 'Size', 'Price'],
++    ...Array.from({ length: 8 }, (_, i) => [`Lamp ${i + 1}`, `${i + 2} cm`, `${i + 3}.50`]),
++  ];
++  const cells = rows.flatMap((row, r) =>
++    row.map((cell, c) => write(cell, 20 + 110 * c, 240 - 18 * r)),
++  );
++  return write('Price list', 20, 275, '', 18) + cells.join('');
++}
++
++/** Text of an own font, a turned page, a picture with a mask, text under it, a form, a shape. */
++function drawing(): Uint8Array {
++  const writer = new PdfWriter();
++  const glyphs = writer.type3({ A: '600 0 d0 0 0 500 700 re f', B: '600 0 d0 0 0 m 9 9 l S' });
++  const picture = writer.picture([200, 30, 30], { width: 8, height: 8, mask: writer.mask(128) });
++  const form = writer.stream(
++    '/Type /XObject /Subtype /Form /BBox [0 0 200 100] /Matrix [1 0 0 1 10 10]',
++    '0.5 g 0 0 m 50 90 l 90 9 l f q 2 0 0 2 0 0 cm 1 0 0 RG 5 5 20 20 re S Q',
++  );
++  const letters = writer.font({ x: 'fi', y: 'å' }, 'Times-Roman');
++  const content =
++    `${write('See xy here', 20, 200)}BT /T 20 Tf 20 150 Td (AABA) Tj ET\n` +
++    'q 80 0 0 80 200 100 cm /P Do Q /L Do 0 1 0 rg 300 20 50 40 re f\n' +
++    `${write('seen', 210, 120, '1 0 0 rg')}q 0 0 90 90 re W n ${write('Part', 30, 30)}Q`;
++  return writer
++    .page(content, {
++      rotate: 90,
++      crop: [10, 10, 390, 290],
++      fonts: { F: letters, T: glyphs },
++      resources: `/XObject << /P ${picture} /L ${form} >>`,
++    })
++    .bytes();
++}
++
++/** A PDF whose objects are packed into one, with its table of objects packed too. */
++function packed(): Uint8Array {
++  const objects = [
++    '<< /Type /Catalog /Pages 2 0 R >>',
++    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
++    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 400 300] /Contents 5 0 R /Resources << /Font << /F 4 0 R >> >> >>',
++    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
++  ];
++  const flate = '/Filter /FlateDecode';
++  let [head, body] = ['', ''];
++  objects.forEach((object, i) => {
++    head += `${i + 1} ${body.length} `;
++    body += `${object} `;
++  });
++  let out = '%PDF-1.7\n%\xe2\xe3\xcf\xd3\n';
++  // Kind, place and place in it, of each object.
++  const rows = [[0, 0, 0], ...objects.map((_, i) => [2, 6, i])];
++  const add = (entries: string, data: Buffer) => {
++    const stream = deflateSync(data);
++    const number = rows.length;
++    rows.push([1, out.length, 0]);
++    out += `${number} 0 obj\n<< ${entries} ${flate} /Length ${stream.length} >>\nstream\n${stream.toString('latin1')}\nendstream\nendobj\n`;
++  };
++  add('', latin1(table()));
++  add(`/Type /ObjStm /N 4 /First ${head.length}`, latin1(head + body));
++  const start = out.length;
++  const list = [...rows, [1, start, 0]];
++  add(
++    '/Type /XRef /Size 8 /W [1 2 1] /Root 1 0 R',
++    Buffer.from(list.flatMap(([kind = 0, at = 0, i = 0]) => [kind, at >> 8, at & 255, i])),
++  );
++  return new Uint8Array(latin1(`${out}startxref\n${start}\n%%EOF\n`));
++}
++
++const NAMES =
++  'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" ' +
++  'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
++const LEADS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
++
++/** A Word file with what the made-up ones lack: headers, notes, comments, merged cells, a table in a
++ * table, lists, hidden and deleted text. */
++function word(): Uint8Array {
++  const run = (text: string, how = '') => `<w:r><w:rPr>${how}</w:rPr><w:t>${text}</w:t></w:r>`;
++  const para = (inner: string, how = '') => `<w:p><w:pPr>${how}</w:pPr>${inner}</w:p>`;
++  const cell = (inner: string, how = '') => `<w:tc><w:tcPr>${how}</w:tcPr>${inner}</w:tc>`;
++  const row = (...cells: string[]) => `<w:tr>${cells.join('')}</w:tr>`;
++  const part = (name: string, inner: string) => strToU8(`<w:${name} ${NAMES}>${inner}</w:${name}>`);
++  const leads = (list: [type: string, target: string][]) =>
++    strToU8(
++      `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${list
++        .map(([type, to]) => `<Relationship Id="${type}" Type="${LEADS}/${type}" Target="${to}"/>`)
++        .join('')}</Relationships>`,
++    );
++  const texts = (list: string[]) => list.map((text) => cell(para(run(text))));
++  const inner = `<w:tbl>${row(...texts(['a', 'b']))}${row(...texts(['c', 'd']))}</w:tbl>`;
++  const grid =
++    row(...texts(['Kind', 'Size', 'Price'])) +
++    row(cell(para(run('Lamp')), '<w:vMerge w:val="restart"/>'), ...texts(['5', '10'])) +
++    row(cell('<w:p/>', '<w:vMerge/>'), cell(para(run('by hand')), '<w:gridSpan w:val="2"/>')) +
++    row(...texts(['Chair', '7', '12']));
++  const body =
++    para(run('Prices'), '<w:pStyle w:val="Heading1"/>') +
++    para(run('first'), '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>') +
++    para(
++      `${run('seen')}${run('SECRET', '<w:vanish/>')}<w:del><w:r><w:delText>gone</w:delText></w:r></w:del>`,
++    ) +
++    para(`${run('note')}<w:r><w:footnoteReference w:id="2"/></w:r><w:r><w:br/><w:tab/></w:r>`) +
++    `<w:tbl>${grid}</w:tbl>${para('')}<w:tbl>${row(cell(inner + para('')), ...texts(['x']))}</w:tbl>` +
++    '<w:sectPr><w:headerReference w:type="default" r:id="header"/></w:sectPr>';
++  const style = (id: string, how: string) =>
++    `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${id}"/>${how}</w:style>`;
++  const parts: Zippable = {
++    '[Content_Types].xml': unzipSync(madeUp('clean-08.docx'))['[Content_Types].xml'] as Uint8Array,
++    '_rels/.rels': leads([['officeDocument', 'word/document.xml']]),
++    'word/document.xml': part('document', `<w:body>${body}</w:body>`),
++    'word/_rels/document.xml.rels': leads([
++      ['header', 'header1.xml'],
++      ['footnotes', 'footnotes.xml'],
++      ['comments', 'comments.xml'],
++      ['styles', 'styles.xml'],
++    ]),
++    'word/header1.xml': part('hdr', para(run('Head'))),
++    'word/footnotes.xml': part(
++      'footnotes',
++      `<w:footnote w:id="2">${para(run('Foot'))}</w:footnote>`,
++    ),
++    'word/comments.xml': part('comments', `<w:comment w:id="1">${para(run('SECRET'))}</w:comment>`),
++    'word/styles.xml': part(
++      'styles',
++      style('Base', '<w:rPr><w:sz w:val="22"/></w:rPr>') +
++        style('Heading1', '<w:basedOn w:val="Base"/><w:rPr><w:vanish w:val="0"/></w:rPr>'),
++    ),
++  };
++  return zipSync(parts, { mtime: '1980-01-01T00:00:00' });
++}
++
++const PAGE = `<!doctype html><html><head><title>Prices</title><style>.no{display:none} td{color:#333;font-size:12px}</style></head><body>
++<h1>Prices &amp; sizes</h1><p>Seen <b>bold<i>both</b>only</i> <span class="no">SECRET</span><p style="opacity:0;width:120px">SECRET
++<ul><li>One<li>Two<ol start="3"><li>Three</ol></ul><!-- a remark --><script>let a = '<p>';</script>
++<table border="1"><thead><tr><th rowspan="2">Kind<th colspan="2">Price<tr><th>new<th>old</thead>
++<tr><td>Lamp<td>10.50<td>12<tr><td>Chair<td colspan="2">by hand<tr><td>Bed<td>7<td><table><tr><td>in<td>side</table></table>
++<select><option>A<option selected>B</select><textarea>typed</textarea><svg width="10"><text>drawn</text></svg><pre>a
++  b</pre></body></html>`;
++
++/** An e-mail with parts in parts, a picture in its body, a file and another message in it. */
++function mail(): Buffer {
++  const base64 = (bytes: Uint8Array | string) => Buffer.from(bytes).toString('base64');
++  const part = (boundary: string, parts: string[]) =>
++    `boundary="${boundary}"\r\n\r\n${parts.map((one) => `--${boundary}\r\n${one}\r\n`).join('')}--${boundary}--`;
++  const type = (value: string, more = '') => `Content-Type: ${value}\r\n${more}`;
++  const packing = 'Content-Transfer-Encoding: base64\r\n';
++  const texts = part('two', [
++    `${type('text/plain; charset=iso-8859-1', 'Content-Transfer-Encoding: quoted-printable\r\n')}\r\nK=F6p nu: 3 =\r\nlampor`,
++    `${type('text/html; charset=utf-8', packing)}\r\n${base64(PAGE)}`,
++  ]);
++  const file = 'Content-Disposition: attachment; filename="prices.csv"\r\n';
++  const all = part('one', [
++    `Content-Type: multipart/alternative; ${texts}`,
++    `${type('image/png; name="a.png"', `Content-ID: <a>\r\n${packing}`)}\r\n${base64(png(2, 2, deflateSync(Buffer.alloc(14))))}`,
++    `${type('text/csv', file + packing)}\r\n${base64('Kind;Price\nLamp;10\n')}`,
++    `${type('message/rfc822')}\r\nFrom: b@example.com\r\nSubject: Inner\r\n\r\nSECRET`,
++  ]);
++  return Buffer.from(
++    `From: Ann <ann@example.com>\r\nTo: b@example.com\r\nSubject: =?utf-8?Q?Pris=C3=A5?=\r\n =?utf-8?B?${base64('lista')}?=\r\n` +
++      `Date: Mon, 16 Feb 2026 13:40:00 +0100\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; ${all}\r\n`,
++  );
++}
++
++function pictures(): Record<string, Uint8Array> {
++  const canvas = createCanvas(160, 120);
++  const context = canvas.getContext('2d');
++  context.fillStyle = '#fff';
++  context.fillRect(0, 0, 160, 120);
++  for (let i = 0; i < 12; i++) {
++    context.fillStyle = `hsl(${30 * i} 80% 40%)`;
++    context.fillRect(12 * i, 9 * i, 30, 20);
++  }
++  const jpeg = canvas.encodeSync('jpeg', 85);
++  // The mark that it lies on its side.
++  const exif = Buffer.from(
++    'ffe100224578696600004d4d002a000000080001011200030000000100060000000000000000',
++    'hex',
++  );
++  exif.writeUInt16BE(exif.length - 2, 2);
++  const greys = Buffer.from(Array.from({ length: 41 * 40 }, (_, i) => (i % 41 ? i % 251 : 0)));
++  const passes = deflateSync(Buffer.alloc(15 * 61, 1).fill(0, 0));
++  return {
++    'made.jpg': jpeg,
++    'turned.jpg': Buffer.concat([jpeg.subarray(0, 2), exif, jpeg.subarray(2)]),
++    'progressive.jpg': read('./fixtures/progressive.jpg'),
++    'made.png': canvas.encodeSync('png'),
++    'greys.png': png(40, 40, deflateSync(greys), { kind: 0 }),
++    'passes.png': png(16, 16, passes, { inPasses: true }),
++    'made.gif': canvas.encodeSync('gif'),
++    'made.webp': canvas.encodeSync('webp', 85),
++    'photo-02.webp': madeUp('photo-02.webp'),
++  };
++}
++
++const TABS =
++  'Kind\tSize\tPrice\nLamp\t5 cm\t10.50\nChair\t7 cm\t12\nBed\t2 m\t399\n\nCall 070-174 06 41\n';
++
++/** By their names; the first ones come most often. */
++const DOCUMENTS: Record<DocFormat, () => Record<string, Uint8Array>> = {
++  pdf: () => ({
++    'table.pdf': new PdfWriter().page(table()).bytes(),
++    'drawing.pdf': drawing(),
++    'packed.pdf': packed(),
++    'locked.pdf': new PdfWriter().page(table()).bytes({ owner: 'own' }),
++    'text-04.pdf': madeUp('text-04.pdf'),
++    'picture-ccitt.pdf': read('./fixtures/picture-ccitt.pdf'),
++    'text-07.pdf': madeUp('text-07.pdf'),
++    'picture-jbig2.pdf': read('./fixtures/picture-jbig2.pdf'),
++    'text-10.pdf': madeUp('text-10.pdf'),
++    'picture-jpx.pdf': read('./fixtures/picture-jpx.pdf'),
++  }),
++  docx: () => ({
++    'made.docx': word(),
++    'clean-08.docx': madeUp('clean-08.docx'),
++    'text-14.docx': madeUp('text-14.docx'),
++    'by-libreoffice.docx': read('./fixtures/clean-07-saved-by-libreoffice.docx'),
++  }),
++  eml: () => ({
++    'made.eml': mail(),
++    'text-16.eml': madeUp('text-16.eml'),
++    'text-17.eml': madeUp('text-17.eml'),
++    'text-19.eml': madeUp('text-19.eml'),
++  }),
++  html: () => ({
++    'made.html': Buffer.from(PAGE),
++    'clean-10.html': madeUp('clean-10.html'),
++    'text-24.html': madeUp('text-24.html'),
++  }),
++  text: () => ({
++    'tabs.txt': Buffer.from(TABS),
++    'text-21.txt': madeUp('text-21.txt'),
++    'text-22.txt': madeUp('text-22.txt'),
++    'utf-16.txt': Buffer.from(`\ufeff${TABS}`, 'utf16le'),
++    'latin1.txt': latin1('Art;Pris\nLåda;10,50\nBänk;7\nSäng;399\nK\xf6p nu!\n'),
++  }),
++  image: pictures,
++};
++
++// ---------- the files ----------
++
++const made = new Map<string, Damaged[]>();
++
++/** The files of a part, by its place in `PARTS`. Those of its format are made together, because no
++ * two of them may be equal. */
++export function damagedFiles(part: number, seed = SEED): Damaged[] {
++  const { format, from, files } = PARTS[part] as (typeof PARTS)[number];
++  const key = `${format} ${seed}`;
++  const all = made.get(key) ?? damagedOf(format, seed);
++  made.set(key, all);
++  return all.slice(from, from + files);
++}
++
++/** What is packed inside comes more often than the rest: other damage to a zip is found at once. */
++const INSIDE = {
++  pdf: { times: 2, damage: insidePdf },
++  docx: { times: 3, damage: insideWord },
++};
++
++function damagedOf(format: DocFormat, seed: number): Damaged[] {
++  const share = SHARES.findIndex((one) => one.format === format);
++  const first = SHARES.slice(0, share).reduce((sum, { files }) => sum + files, 0);
++  const documents = Object.entries(DOCUMENTS[format]()).map(
++    ([name, bytes]) => [name, Buffer.from(bytes)] as const,
++  );
++  const inside = format === 'pdf' || format === 'docx' ? INSIDE[format] : null;
++  const kinds: Damage[] = [...ANY, ...Array<Damage>(inside?.times ?? 0).fill('inside')];
++  const known = new Set(documents.map(([, bytes]) => bytes.toString('latin1')));
++  return Array.from({ length: SHARES[share]?.files ?? 0 }, (_, i) => {
++    const number = first + i;
++    const chance = new Chance(seed + number);
++    const damage = kinds[i % kinds.length] as Damage;
++    // The first ones more often.
++    const most = Math.min(chance.below(documents.length), chance.below(2 * documents.length));
++    const [name, whole] = documents[most] as (typeof documents)[number];
++    let bytes: Buffer = Buffer.alloc(0);
++    let text = '';
++    do {
++      bytes =
++        damage === 'inside'
++          ? (inside as typeof INSIDE.pdf).damage(whole, chance)
++          : damaged(whole, damage, format, chance);
++      text = bytes.toString('latin1');
++    } while (known.has(text) || bytes.length === 0 || bytes.length > MAX_BYTES);
++    known.add(text);
++    const isText = format === 'text' || format === 'html' || format === 'eml';
++    return {
++      number,
++      name: `${number} (${name}, ${damage})`,
++      format,
++      damage,
++      // Half of them by their bytes alone, which can make another format of them.
++      ...(isText && chance.below(2) === 0 && { hint: format }),
++      bytes: new Uint8Array(bytes),
++    };
++  });
++}
+diff --git a/packages/intake-docs/test/damaged-tasks.ts b/packages/intake-docs/test/damaged-tasks.ts
+new file mode 100644
+index 000000000..5a2083d5e
+--- /dev/null
++++ b/packages/intake-docs/test/damaged-tasks.ts
+@@ -0,0 +1,27 @@
++// The entry of the reading process of damaged.test.ts: the package's own tasks, but an error that no
++// reader expected, which the package's entry turns into `corrupt` and keeps to itself, is told in
++// `detail`, by its class and the place in the package that it came through.
++import { serve } from '../src/process/entry.ts';
++
++/** Before the class of the error. */
++const UNEXPECTED = 'unexpected ';
++
++function told(error: unknown): string {
++  const { name, stack = '' } = error instanceof Error ? error : new Error(String(error));
++  const place = /intake-docs\/src\/([\w./-]+:\d+)/.exec(stack)?.[1] ?? 'a package';
++  return `${UNEXPECTED}${name} in ${place}`;
++}
++
++await serve({
++  read: async () => {
++    const { readHere } = await import('../src/core.ts');
++    return async (input, emit) => {
++      try {
++        return await readHere(input, emit);
++      } catch (error) {
++        return { code: 'corrupt', detail: told(error) };
++      }
++    };
++  },
++  draw: async () => (await import('../src/pictures/page.ts')).drawHere,
++});
+diff --git a/packages/intake-docs/test/damaged.test.ts b/packages/intake-docs/test/damaged.test.ts
+new file mode 100644
+index 000000000..6ed68fe49
+--- /dev/null
++++ b/packages/intake-docs/test/damaged.test.ts
+@@ -0,0 +1,428 @@
++// @vitest-environment node
++// 1,000 damaged files (KIMP32, design 10.1), made by damage.ts from a fixed seed: each ends with a
++// document that keeps its rules or with an error code; none throws, goes out or passes a limit.
++import { createHash } from 'node:crypto';
++import { isDeepStrictEqual } from 'node:util';
++import { afterAll, beforeAll, beforeEach, describe, expect, it, type RunnerTask } from 'vitest';
++import { DOC_LIMITS } from '../src/limits.ts';
++import { checkImage } from '../src/pictures/bands.ts';
++import { NO_SUCH_PAGE } from '../src/pictures/errors.ts';
++import { type DrawResult, openReader } from '../src/process/parent.ts';
++import { readDocument } from '../src/read.ts';
++import type { Box, DocResult, FoundTable, ReadDocument, ReaderRunner } from '../src/types.ts';
++import { type Damaged, damagedFiles, mulberry32, PARTS, SEED } from './damage.ts';
++import { isAlive, type Watched, watchedRunner } from './watch.ts';
++
++/** docs/DECISIONS.md, "Tests that start an entry": the machine may be slow to start a process. */
++const SPAWN_TIMEOUT = 70_000;
++/** Processes at one time. */
++const LANES = 3;
++const TICK_MS = 20;
++/** What takes longer is read again alone. */
++const SLOW_MS = 2_000;
++const CHOSEN = 40;
++/** Of the PDFs and pictures that are read, every third is drawn. Most files have no pages to
++ * draw, and one in ten of all that are read must be. */
++const DRAWN_EACH = 3;
++
++// ---------- the rules of a document ----------
++
++const oneTo = (count: number) => Array.from({ length: count }, (_, i) => i + 1);
++const isOneTo = (numbers: number[]) => numbers.every((number, i) => number === i + 1);
++const isBox = ({ x0, y0, x1, y1 }: Box) =>
++  0 <= x0 && x0 < x1 && x1 <= 1 && 0 <= y0 && y0 < y1 && y1 <= 1;
++
++function tableFaults({ number, table, places, page }: FoundTable, isPdf: boolean): string[] {
++  const { name, columns, rows } = table;
++  const faults: string[] = [];
++  const no = (what: string) => faults.push(`table ${number}: ${what}`);
++  if (name.trim() === '' || columns.some((column) => column.trim() === '')) no('no name');
++  if (columns.length < 2 || new Set(columns).size < columns.length) no('columns');
++  if (rows.length < 1 || rows.length !== places.length) no('rows');
++  if (places.flat().find((place) => place)?.page !== page) no('page');
++  rows.forEach((row, r) => {
++    if (row.length !== columns.length || places[r]?.length !== columns.length) no(`row ${r}`);
++    row.forEach((value, c) => {
++      const place = places[r]?.[c] ?? null;
++      const at = `row ${r} column ${c}`;
++      if ((value === null) !== (place === null)) no(`${at}: a place without a value, or none`);
++      if (value === null || place === null) return;
++      const { box, cell, line, from = 0, to = 0 } = place;
++      // The cells of a table in a text are kept as they stand, spaces included (TIMPU1S04).
++      if (line === undefined && value.trim() === '') no(`${at}: blank`);
++      const leads = isPdf
++        ? box && isBox(box)
++        : cell
++          ? isDeepStrictEqual(cell, { table: number, row: r, column: c })
++          : line && from < to;
++      if (!leads) no(`${at}: its place`);
++    });
++  });
++  return faults;
++}
++
++function documentFaults({ format, pages, lines, tables, notices }: ReadDocument): string[] {
++  const faults: string[] = [];
++  const isPdf = format === 'pdf';
++  const isThere = ({ page = 1 }: { page?: number }) => page >= 1 && page <= pages.length;
++  if (pages.length === 0 || !isOneTo(pages.map(({ page }) => page))) faults.push('pages');
++  if (!pages.every(({ width, height }) => width >= 0 && height >= 0)) faults.push('sizes');
++
++  const places = tables.flatMap((found) => found.places.flat().flatMap((place) => place ?? []));
++  // The lines of a table in a text count, but are not given: only then a number is missing.
++  const inTables = new Set(places.flatMap(({ line }) => line ?? []));
++  const numbers = lines.map(({ line }) => line);
++  if (inTables.size === 0 && !isOneTo(numbers)) faults.push('numbers of lines');
++  if (numbers.some((number, i) => inTables.has(number) || number <= (numbers[i - 1] ?? 0))) {
++    faults.push('lines in a wrong order');
++  }
++  for (const line of lines) {
++    if (line.text.trim() === '') faults.push(`line ${line.line}: blank`);
++    if (isPdf !== (line.box !== undefined)) faults.push(`line ${line.line}: a box or none`);
++    if (line.box && !isBox(line.box)) faults.push(`line ${line.line}: its box`);
++  }
++  if (![...lines, ...tables, ...places, ...notices].every(isThere)) faults.push('no such page');
++
++  if (!isOneTo(tables.map(({ number }) => number))) faults.push('numbers of tables');
++  const cells = places.map(({ page, box, cell, line, from }) =>
++    JSON.stringify([page, box ?? cell ?? [line, from]]),
++  );
++  if (new Set(cells).size < cells.length) faults.push('two values in one place');
++  if (!notices.every(({ count = 1 }) => count >= 1)) faults.push('a notice of nothing');
++  return [...faults, ...tables.flatMap((table) => tableFaults(table, isPdf))];
++}
++
++/** What a result says against the rules of design 10.1; a code is always an answer, because the
++ * parent takes no other than those there are. */
++const faultsOf = (result: DocResult): string[] =>
++  result.ok
++    ? [...documentFaults(result.document), ...(result.resume ? ['not read to its end'] : [])]
++    : [];
++
++/** A code, or `read` and the notices. */
++const answerOf = (result: DocResult): string =>
++  result.ok
++    ? ['read', ...new Set(result.document.notices.map(({ code }) => code).sort())].join(' ')
++    : result.code;
++
++// ---------- reading ----------
++
++interface Read {
++  file: Damaged;
++  /** Also of the start of the process, when it needed one. */
++  ms: number;
++  /** A process ended while it was read: for a clock, for memory or by itself. */
++  wasEnded: boolean;
++  /** Without what damaged-tasks.ts adds. */
++  result: DocResult;
++  /** The class and place of an error that its reader did not expect. */
++  unexpected?: string;
++}
++
++const exceptions: string[] = [];
++/** Processes that ended while a page was drawn. */
++let endedDrawing = 0;
++const watched: Watched[] = [];
++const pids: number[] = [];
++
++let running = 0;
++const waiting: (() => void)[] = [];
++/** Runs `work` when fewer than LANES others do. */
++async function inTurn<T>(work: () => Promise<T>): Promise<T> {
++  if (running >= LANES) await new Promise<void>((go) => waiting.push(go));
++  else running++;
++  try {
++    return await work();
++  } finally {
++    const next = waiting.shift();
++    if (next) next();
++    else running--;
++  }
++}
++
++/** Runs `work` with the package's own entry, or with `entry` in its place. */
++async function withRunner<T>(
++  work: (runner: ReaderRunner, ended: () => number) => Promise<T>,
++  entry?: URL,
++): Promise<T> {
++  // Node starts the first file it is given; the package's entry is then only an argument of it.
++  const runner = watchedRunner(entry ? [entry.pathname] : []);
++  let ended = 0;
++  const counting: ReaderRunner = {
++    start(input) {
++      const process = runner.start(input);
++      let isOver = false;
++      const over = () => {
++        if (!isOver) ended++;
++        isOver = true;
++      };
++      return {
++        ...process,
++        kill() {
++          over();
++          process.kill();
++        },
++        onEnd: (listener) =>
++          process.onEnd((end) => {
++            over();
++            listener(end);
++          }),
++      };
++    },
++  };
++  try {
++    return await work(counting, () => ended);
++  } finally {
++    watched.push(...runner.watched);
++    pids.push(...runner.pids);
++  }
++}
++
++/** The files of a part one after another in one process, as `readMany` does it, which tells neither
++ * the time of each nor whether it ended the process. */
++async function readPart(part: number): Promise<Read[]> {
++  const reads: Read[] = [];
++  await withRunner(
++    async (runner, ended) => {
++      const reader = openReader(runner, DOC_LIMITS);
++      for (const file of damagedFiles(part)) {
++        const { bytes, hint, name } = file;
++        const before = ended();
++        const since = performance.now();
++        try {
++          const answer = await reader.run({
++            task: 'read',
++            input: { bytes, ...(hint && { hint }) },
++          });
++          const ms = performance.now() - since;
++          const one = { file, ms, wasEnded: ended() > before };
++          if (answer.ok || answer.detail === undefined) reads.push({ ...one, result: answer });
++          else {
++            const { detail: unexpected, ...result } = answer;
++            reads.push({ ...one, result, unexpected });
++          }
++        } catch (error) {
++          exceptions.push(`${name}: ${error}`);
++        }
++      }
++      await reader.close();
++    },
++    new URL('./damaged-tasks.ts', import.meta.url),
++  );
++  return reads;
++}
++
++const readings: (() => Promise<unknown>)[] = [];
++/** A reading, done once, that a test awaits. */
++function later<T>(read: () => Promise<T>): () => Promise<T> {
++  let begun: Promise<T> | undefined;
++  const begin = (): Promise<T> => {
++    if (!begun) {
++      begun = read();
++      begun.catch(() => {}); // it fails in the test that awaits it
++    }
++    return begun;
++  };
++  readings.push(begin);
++  return begin;
++}
++
++/** In a run of the whole file all parts begin at once, a few at a time, so none waits for a test. A
++ * test that is run by itself (the others are skipped then) reads nothing but its own part. */
++beforeEach(({ task: { file } }) => {
++  const isWhole = (task: RunnerTask): boolean =>
++    task.mode === 'run' && (task.type === 'test' || task.tasks.every(isWhole));
++  if (file.tasks.every(isWhole)) for (const begin of readings) begin();
++});
++
++const parts = PARTS.map(({ name, files }, part) => ({
++  name,
++  files,
++  read: later(() => inTurn(() => readPart(part))),
++}));
++
++const readAll = async (): Promise<Read[]> =>
++  (await Promise.all(parts.map(({ read }) => read()))).flat();
++
++interface DrawnFile {
++  file: Damaged;
++  result: DrawResult;
++}
++
++/** The first pages of files one after another in one process, which is none that has read: pdf.js
++ * draws only when it was loaded for that. */
++const drawSome = (files: Damaged[]): Promise<DrawnFile[]> =>
++  withRunner(async (runner, ended) => {
++    const drawn: DrawnFile[] = [];
++    const reader = openReader(runner, DOC_LIMITS);
++    for (const file of files) {
++      try {
++        const input = { bytes: file.bytes, page: 1 };
++        const result = await reader.run({ task: 'draw', input });
++        if (result.ok) checkImage(result.image);
++        drawn.push({ file, result });
++      } catch (error) {
++        exceptions.push(`${file.name}, drawn: ${error}`);
++      }
++    }
++    endedDrawing += ended();
++    await reader.close();
++    return drawn;
++  });
++
++const drawings = later(async (): Promise<DrawnFile[]> => {
++  const files = (await readAll())
++    .filter(({ result }) => result.ok && ['pdf', 'image'].includes(result.document.format))
++    .map(({ file }) => file)
++    .filter((_, i) => i % DRAWN_EACH === 0);
++  const lanes = oneTo(LANES).map((lane) => files.filter((_, i) => i % LANES === lane - 1));
++  return (await Promise.all(lanes.map((some) => inTurn(() => drawSome(some))))).flat();
++});
++
++interface Again {
++  read: Read;
++  result: DocResult;
++  isChosen: boolean;
++}
++
++/** Read again, each in a process of its own through the public entry: those that were slow or ended
++ * a process, and some chosen by the seed. */
++const again = later(async (): Promise<Again[]> => {
++  const all = await readAll();
++  const chance = mulberry32(SEED);
++  const rest = [...all];
++  const chosen = new Set(
++    oneTo(CHOSEN).flatMap(() => rest.splice(Math.floor(chance() * rest.length), 1)),
++  );
++  const wanted = all.filter((read) => chosen.has(read) || read.wasEnded || read.ms > SLOW_MS);
++  const results = wanted.map((read) =>
++    inTurn(async () => {
++      const { bytes, hint, name } = read.file;
++      try {
++        const result = await withRunner((runner) =>
++          readDocument({ bytes, ...(hint && { hint }) }, runner),
++        );
++        return [{ read, result, isChosen: chosen.has(read) }];
++      } catch (error) {
++        exceptions.push(`${name}, alone: ${error}`);
++        return [];
++      }
++    }),
++  );
++  return (await Promise.all(results)).flat();
++});
++
++// ---------- how long this process is held ----------
++
++let held = 0;
++let last = 0;
++let timer: ReturnType<typeof setInterval>;
++function tick(): void {
++  const now = performance.now();
++  held = Math.max(held, now - last - TICK_MS);
++  last = now;
++}
++beforeAll(() => {
++  // Made before the clock runs: what holds this process then is the package, and the test's looks
++  // at the results.
++  PARTS.forEach((_, part) => {
++    damagedFiles(part);
++  });
++  last = performance.now();
++  timer = setInterval(tick, TICK_MS);
++});
++afterAll(() => {
++  clearInterval(timer);
++  expect(pids.filter(isAlive)).toEqual([]);
++});
++
++// ---------- the tests ----------
++
++/** `<count> <name>` of each name, the most first. */
++function counted(names: string[]): string {
++  const counts = new Map<string, number>();
++  for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
++  return [...counts]
++    .sort(([a, one], [b, two]) => two - one || (a < b ? -1 : 1))
++    .map(([name, count]) => `${count} ${name}`)
++    .join(', ');
++}
++
++describe('damaged files', { timeout: SPAWN_TIMEOUT }, () => {
++  it.each(parts)('$name: each is a document or a code', async ({ read, files }) => {
++    const reads = await read();
++    expect(
++      reads.flatMap(({ file, result }) => faultsOf(result).map((f) => `${file.name}: ${f}`)),
++    ).toEqual([]);
++    expect(reads).toHaveLength(files);
++  });
++
++  it('that are read are drawn too, or have a code', async () => {
++    const drawn = await drawings();
++    expect(drawn.length).toBeGreaterThan(0);
++    // A file that was read has a first page.
++    const none = drawn.filter(({ result }) => !result.ok && result.detail === NO_SUCH_PAGE);
++    expect(none.map(({ file }) => file.name)).toEqual([]);
++  });
++
++  it('give the same when they are read again alone', async () => {
++    const all = await again();
++    const slow = all.filter(({ read }) => read.wasEnded || read.ms > SLOW_MS);
++    const chosen = all.filter(({ isChosen }) => isChosen);
++    const different = chosen.filter(({ read, result }) => !isDeepStrictEqual(read.result, result));
++    for (const { read, result } of slow) {
++      const how = `${Math.ceil(read.ms)} ms${read.wasEnded ? ', ended' : ''}`;
++      console.log(
++        `${read.file.name}: ${answerOf(read.result)} (${how}), alone ${answerOf(result)}`,
++      );
++    }
++    console.log(
++      `Read again alone: ${slow.length} slow or ended, ${chosen.length} chosen, ${different.length} different`,
++    );
++    expect(
++      all.flatMap(({ read, result }) => faultsOf(result).map((f) => `${read.file.name}: ${f}`)),
++    ).toEqual([]);
++    expect(chosen).toHaveLength(CHOSEN);
++    expect(different.map(({ read }) => read.file.name)).toEqual([]);
++  });
++});
++
++it('KIMP32', { timeout: SPAWN_TIMEOUT }, async () => {
++  const reads = await readAll();
++  const drawn = (await drawings()).map(({ result }) => result);
++  const alone = new Map((await again()).map(({ read, result }) => [read, result]));
++  tick();
++  // The result of a file that was read alone is the one that counts.
++  const results = reads.map((read) => alone.get(read) ?? read.result);
++  const files = reads.map(({ file }) => file);
++  const right = results.filter((result) => faultsOf(result).length === 0).length;
++  const isRead = results.filter(({ ok }) => ok).length;
++  const most = (of: (one: Watched) => number[]) => Math.ceil(Math.max(0, ...watched.flatMap(of)));
++  const answers = JSON.stringify(results.map((result) => [answerOf(result), result]));
++
++  console.log(
++    [
++      `Seed ${SEED}. Damaged: ${counted(files.map(({ format, damage }) => `${format} ${damage}`))}`,
++      ...[...new Set(files.map(({ format }) => format))].map((format) => {
++        const some = results.filter((_, i) => files[i]?.format === format);
++        return `${format}: ${some.length} files, ${counted(some.map(answerOf))}`;
++      }),
++      `Drawn: ${drawn.length} of ${isRead} read, ${counted(drawn.map((one) => (one.ok ? 'drawn' : one.code)))}; ` +
++        `${endedDrawing} processes ended`,
++      `Not expected by a reader: ${counted(reads.flatMap(({ unexpected }) => unexpected ?? [])) || 'none'}`,
++      `All answers: ${createHash('sha256').update(answers).digest('hex').slice(0, 16)}`,
++      `KIMP32 damaged: ${right} of ${files.length} damaged files end as expected; ` +
++        `${exceptions.length} exceptions; slowest page read ${most((one) => one.stretches)} ms; ` +
++        `peak ${most(({ peak }) => (peak === null ? [] : [peak]))} MB; ` +
++        `host held at most ${Math.ceil(held)} ms`,
++    ].join('\n'),
++  );
++
++  expect(exceptions).toEqual([]);
++  expect(right).toBe(1_000);
++  expect(
++    new Set(files.map(({ bytes }) => createHash('sha256').update(bytes).digest('hex'))).size,
++  ).toBe(1_000);
++  expect(drawn.length * 10).toBeGreaterThanOrEqual(isRead);
++  expect(watched.flatMap(({ calls }) => calls)).toEqual([]);
++});
+diff --git a/packages/intake-docs/test/email.test.ts b/packages/intake-docs/test/email.test.ts
+index 051617db2..528172345 100644
+--- a/packages/intake-docs/test/email.test.ts
++++ b/packages/intake-docs/test/email.test.ts
+@@ -237,6 +237,10 @@ const MAILS: Record<string, string> = {
+   'a byte order mark': `\uFEFF${mail(typed('text/plain'), 'Hello')}`,
+   'a blank line before the headers': `\r\n \n${htmlOnly(`<p>seen</p>${HIDDEN}`)}`,
+   'a blank line and no headers': '\nHose: 5\n',
++  'lines that end with a carriage return alone': mail(typed('text/plain'), 'Hello\nBye').replaceAll(
++    '\n',
++    '\r',
++  ),
+   'nested too deep': mail(...multi('mixed', [nested(60)])),
+   'headers too large': mail([`X-Long: ${'a'.repeat(1_100_000)}`], 'Hello'),
+   'HTML of too many elements': whole('alternative', [plain('x'), html('<p>a'.repeat(6_000))]),
+@@ -396,6 +400,9 @@ describe('an e-mail', () => {
+     expect(document('in UTF-16').format).toBe('eml');
+     expect(got('in UTF-16')).toEqual(gave(['Prices', SWEDISH], { notices }));
+     expect(got('a blank line and no headers')).toEqual(gave(['Hose: 5']));
++    expect(got('lines that end with a carriage return alone')).toEqual(
++      gave(['Prices', 'Hello', 'Bye']),
++    );
+   });
+ 
+   it.each(ENCODINGS)('reads $name', ({ name, word }) => {
+diff --git a/packages/intake-docs/test/pdf-runs.test.ts b/packages/intake-docs/test/pdf-runs.test.ts
+index 6bc12acdc..13dbc2726 100644
+--- a/packages/intake-docs/test/pdf-runs.test.ts
++++ b/packages/intake-docs/test/pdf-runs.test.ts
+@@ -243,6 +243,22 @@ describe('text a person cannot see', () => {
+     expect([...new Set(tried)].sort()).toEqual([...HIDDEN_FORMS].sort());
+   });
+ 
++  it('is not the same as text in a damaged font, of which nothing is known', async () => {
++    const writer = new PdfWriter();
++    const type = '/Type /Font /Subtype /Type1 /BaseFont /Helvetica';
++    const fonts = { F: writer.font(), Bad: writer.add(`<< ${type} /ToUnicode /Unknown >>`) };
++    const bad = 'BT /Bad 12 Tf 20 150 Td (Total) Tj ET';
++    const read = await look(SEEN + bad, { fonts }, writer);
++    expect([read.texts, read.hidden]).toEqual([['Seen'], 0]);
++    expect(pageNotices(3, read)).toEqual([{ code: 'page_unread', page: 3 }]);
++    // What a scanner read, which nobody sees anyway.
++    const page = new PdfWriter();
++    const other = { F: page.font(), Bad: page.add(`<< ${type} /ToUnicode /Unknown >>`) };
++    expect(pageNotices(3, await look(`${SEEN}q 3 Tr ${bad} Q`, { fonts: other }, page))).toEqual(
++      expect.not.arrayContaining([expect.objectContaining({ code: 'page_unread' })]),
++    );
++  });
++
+   it('is told by page and count, never by its words', async () => {
+     const { runs: _, ...read } = await look(SEEN + write('Planted text', 100, 100, '3 Tr'));
+     const notices = pageNotices(4, { runs: [], ...read });
+@@ -356,6 +372,18 @@ describe('runs', () => {
+     ]);
+   });
+ 
++  it('whose font says that its letters take no room have a box around them', async () => {
++    const writer = new PdfWriter();
++    const font = writer.type3({ A: '0 0 0 0 500 700 d1 0 0 500 700 re f' }, { width: 0 });
++    const content = 'BT /F 20 Tf 60 100 Td (A) Tj 0 1 -1 0 200 100 Tm (AA) Tj ET';
++    const read = await look(content, { fonts: { F: font } }, writer);
++    expect(read.texts).toEqual(['A', 'A']);
++    expect(read.runs.map(({ box }) => rounded(box))).toEqual([
++      [60, 184, 62, 205],
++      [184, 198, 205, 200],
++    ]);
++  });
++
+   it('of text written from top to bottom are its columns', async () => {
+     const writer = new PdfWriter();
+     const cid = writer.add(
+diff --git a/packages/intake-docs/test/pictures.test.ts b/packages/intake-docs/test/pictures.test.ts
+index 25c839275..0f14ebbd3 100644
+--- a/packages/intake-docs/test/pictures.test.ts
++++ b/packages/intake-docs/test/pictures.test.ts
+@@ -376,10 +376,15 @@ for (const format of ['jpeg', 'png'] as const) {
+   drawn.add(`60,000 by 60,000, ${format}`, { bytes, page: 1 });
+   read.add(`60,000 by 60,000, ${format}`, { bytes });
+ }
+-drawn.add('a picture that is none', {
+-  bytes: scan(latin1('no JPEG'), sized(300, 200, JPEG)),
+-  page: 1,
++const NO_PICTURE = sized(300, 200, JPEG);
++drawn.add('a picture that is none', { bytes: scan(latin1('no JPEG'), NO_PICTURE), page: 1 });
++const beside = new PdfWriter();
++const none = beside.stream(`/Type /XObject /Subtype /Image ${NO_PICTURE}`, 'no JPEG');
++beside.page('q 100 0 0 50 0 0 cm /P Do Q 0 0 1 rg 200 0 100 50 re f', {
++  box: [0, 0, 300, 100],
++  resources: `/XObject << /P ${none} >>`,
+ });
++drawn.add('one beside a blue shape', { bytes: beside.bytes(), page: 1, width: 300 });
+ 
+ const whole = encode(600, 800, [[0, 600, 600, 100, BLACK]]);
+ const progressive = fixture('progressive.jpg');
+@@ -397,6 +402,29 @@ for (const [name, bytes] of Object.entries(CUT)) {
+   read.add(name, { bytes });
+ }
+ 
++/** A GIF that says it has 40 by 40 pixels, with frames of other sizes, each with its own colours. */
++function gif(...frames: [width: number, height: number][]): Uint8Array {
++  const sizes = (...all: number[]) => all.flatMap((n) => [n & 255, n >> 8]);
++  const colours = [255, 255, 255, 0, 0, 0];
++  // A remark, then the frame with one pixel in it.
++  const parts = frames.flatMap(([width, height]) => [
++    ...[0x21, 0xfe, 2, 0x2c, 0x2c, 0],
++    ...[0x2c, ...sizes(0, 0, width, height), 0x80, ...colours, 2, 2, 0x44, 1, 0],
++  ]);
++  const head = [...latin1('GIF89a'), ...sizes(40, 40), 0x80, 0, 0, ...colours];
++  return new Uint8Array([...head, ...parts, 0x3b]);
++}
++const GIFS: Record<string, [bytes: Uint8Array, code: string]> = {
++  'a GIF': [gif([40, 40], [20, 20]), 'ok'],
++  'a GIF with a frame of 480 megapixels': [gif([24_000, 20_000]), 'picture_too_large'],
++  'a GIF whose second frame has them': [gif([40, 40], [24_000, 20_000]), 'picture_too_large'],
++  'a GIF without an end': [gif([40, 40]).subarray(0, 25), 'corrupt'],
++};
++for (const [name, [bytes]] of Object.entries(GIFS)) {
++  drawn.add(name, { bytes, page: 1 });
++  read.add(name, { bytes });
++}
++
+ // One pixel of 40 is black and the rest lets the paper through.
+ const glass = createCanvas(400, 100);
+ glass.getContext('2d').fillRect(0, 0, 10, 100);
+@@ -662,6 +690,9 @@ describe('pictures in a PDF', () => {
+ 
+   it('that cannot be decoded is no white page', () => {
+     expect(code(drawn.get('a picture that is none'))).toBe('corrupt');
++    // The rest of a page is drawn.
++    const pixels = look(image(drawn.get('one beside a blue shape')).jpeg);
++    expect(has(pixels, 250, 75, BLUE) && has(pixels, 50, 75, WHITE)).toBe(true);
+   });
+ });
+ 
+@@ -718,6 +749,10 @@ describe('a photo', () => {
+     }
+   });
+ 
++  it.each(Object.entries(GIFS))('%s is told by its frames', (name, [, wanted]) => {
++    expect([code(read.get(name)), code(drawn.get(name))]).toEqual([wanted, wanted]);
++  });
++
+   it('that comes in passes is drawn when it is whole', () => {
+     const pixels = look(image(drawn.get('a JPEG in passes')).jpeg);
+     expect(size(pixels)).toEqual([800, 400]);
+diff --git a/packages/intake-docs/test/process.test.ts b/packages/intake-docs/test/process.test.ts
+index 981cc5804..77fb31090 100644
+--- a/packages/intake-docs/test/process.test.ts
++++ b/packages/intake-docs/test/process.test.ts
+@@ -9,6 +9,7 @@ import type { DocLimits } from '../src/limits.ts';
+ import { documentBytes, madeUpDocuments } from '../src/testing/index.ts';
+ import type { DocResult } from '../src/types.ts';
+ import { nodeRunner } from './node-runner.ts';
++import { PdfWriter, write } from './pdf-write.ts';
+ import { readMany } from './read-many.ts';
+ 
+ /** docs/DECISIONS.md, "Tests that start an entry": the machine may be slow to start a process. */
+@@ -134,6 +135,21 @@ describe('the entry of the package', { timeout: SPAWN_TIMEOUT }, () => {
+     one.kill();
+     await expect(ended).resolves.toEqual({ reason: 'ended' });
+   });
++
++  it('goes on when a promise fails that pdf.js no longer waits for', async () => {
++    // Of a font whose list of letters is none, and whose table of texts nobody knows.
++    const writer = new PdfWriter();
++    const how = '/ToUnicode /Unknown /Encoding << /Differences [65 (A)] >>';
++    const bad = writer.add(`<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica ${how} >>`);
++    const content = `${write('seen', 20, 100)}BT /Bad 12 Tf 20 150 Td (Total) Tj ET`;
++    writer.page(content, { fonts: { F: writer.font(), Bad: bad } });
++    const runner = nodeRunner();
++    const inputs = [{ bytes: writer.bytes() }, { bytes: bytes('after') }];
++    const [pdf, after] = await readMany(inputs, { runner, limits: PATIENT });
++    expect([texts(pdf), texts(after)]).toEqual([['seen'], ['after']]);
++    expect(pdf).toMatchObject({ document: { notices: [{ code: 'page_unread', page: 1 }] } });
++    expect(runner.pids).toHaveLength(1);
++  });
+ });
+ 
+ describe('no process stays', { timeout: SPAWN_TIMEOUT }, () => {

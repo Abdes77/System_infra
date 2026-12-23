@@ -125,7 +125,8 @@
     },
     "TIMPU1S11B": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "rescued": true
     },
     "TIMPU1S12": {
       "status": "todo",
@@ -147,6 +148,11 @@
     "TIMPU1S14": {
       "status": "todo",
       "attempts": 0
+    },
+    "TIMPU1S11Ba": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -165,7 +171,7 @@
     "TIMPU1S09",
     "TIMPU1S10",
     "TIMPU1S11",
-    "TIMPU1S11B",
+    "TIMPU1S11Ba",
     "TIMPU1S14",
     "TIMPU1S12",
     "TIMPU1S13"
@@ -173,11 +179,11 @@
   "watchdog": "trig_01BBzwoeAh7p89Uy32MhC1Fq",
   "runner_started_at": "2026-12-22T02:23:27Z",
   "last_failure": {
-    "id": "TIMPU1S02",
+    "id": "TIMPU1S11B",
     "phase": "build",
     "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TIMPU1S02.md) says:\nEverything the step owns is built and passes. One gate command cannot pass: `timpu1-checks.mjs tests TIMPU1S02` exits 1 because of one assertion in a file outside \"Owns\", which the brief freezes (\"Do not change: everything outside the paths of Owns\").\n\n**What is wrong with the frozen file.** `packages/intake-docs/test/shapes.test.ts`, line 62, written by TIMPU1S01 when the testing entry held types only:\n\n    expect(Object.keys(await import('@erp/intake-docs/testing'))).toEqual([]); // types only\n\nThe brief of this step says \"The testing entry gains `madeUpDocuments()` and `documentBytes()`\". Any function exported there makes this line fail, so the two cannot both hold. I did not edit the file. The correction needed, for whoever may change it:\n\n    expect(Object.keys(await import('@erp/intake-docs/testing')).sort()).toEqual([\n      'borderDocuments',\n      'documentBytes',\n      'madeUpDocuments',\n    ]);\n\nIt is the last assertion of its test, and the other 76 tests of the package pass. TIMPU1S03 adds `scoreExtraction` to the same entry and will meet the same line, so its brief should own the file too (or the assertion should name only what must be there).\n\n## Done when\n\n1. `node pa",
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TIMPU1S11B.md) says:\nThe step itself is built and all its own items hold. What blocks it: the gate command `timpu1-checks.mjs tests` fails in about half of its runs, because of one test of TIMPU1S11 in files this step may not change. It fails as often on the last commit's code.\n\n## What blocks: `hostile.test.ts`, \"would be seen going out, also by a reader that catches the error\"\n\n- **What is wrong.** `test/fixtures/goes-out.ts` makes three calls one after another (`dns.lookup`, `connect`, `send`), and `test/no-network.ts` writes a frame `network` to the answer for each. That is no message of the protocol, so the parent ends the process at the first one, as it should. Whether the other two frames were written before that is chance. The test wants all three: `expected [ [ 'dns.lookup' ] ] to deeply equal [ [ 'dns.lookup', 'net.Socket.connect', 'dgram.Socket.send' ] ]`.\n- **Not caused here.** `hostile.test.ts` alone, 14 runs each with one worker: 7 failed with `src` of the last commit, 5 with mine. The gate command on my final code: 1 of 4 runs exited 0; that test was the only one that failed in the other three.\n- **What it does not touch.** The first call was seen in every one of 1,440 processes I starte",
     "log": null,
-    "at": "2026-12-22T03:40:32Z"
+    "at": "2026-12-23T22:03:52Z"
   }
 }
