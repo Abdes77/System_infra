@@ -2,8 +2,8 @@
 // Q11.83; docs/DECISIONS.md "T11F plan"): the copy side, which runs in the lifecycle tick as
 // `erp_admin` and never drops anything. Three parts:
 //
-//   archiveRuns     hourly (LIFECYCLE_HOURLY): for each id of `platform.databases` with a
-//                   configured admin connection, one `platform.archive_runs` row (`queued`) per
+//   archiveRuns     hourly (LIFECYCLE_HOURLY): for each database in use with a configured
+//                   admin connection, one `platform.archive_runs` row (`queued`) per
 //                   month part of the audit log that ended more than ARCHIVE_AFTER_MONTHS ago.
 //   archiveSlice    every tick (LIFECYCLE_PER_TICK): one slice of one open run. It copies the
 //                   part's rows of every tenant of that database (any status, in id order) to
@@ -78,7 +78,7 @@ const AUDIT_PARENT = AUDIT_TABLES[0];
 
 /** Test seams; every one defaults to the real thing. */
 export interface ArchiveSeams {
-  /** The ids of `platform.databases`. */
+  /** The databases in use; default `platformDatabaseIds` (`servedDatabaseIds`). */
   databaseIds?: () => Promise<readonly string[]>;
   /** The tenant database ids with an admin connection; default `datedPartsDatabaseIds()`. */
   configuredIds?: () => readonly string[] | Promise<readonly string[]>;

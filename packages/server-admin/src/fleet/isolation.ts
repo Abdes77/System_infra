@@ -1,7 +1,7 @@
 // The hourly isolation check (track T11D, docs/design/part-11.md section 2.22, Q11.46,
 // autobuild/steps/T11D-contract.md section 6): `probeIsolation` of `@erp/db` (T11B) as `erp_admin`
-// over every database of `platform.databases`, one row of `platform.isolation_checks` per run, and
-// `isolation_defect` evaluated for those databases at once, so a defect opens its alert in the
+// over every database in use (`servedDatabaseIds`), one row of `platform.isolation_checks` per run,
+// and `isolation_defect` evaluated for those databases at once, so a defect opens its alert in the
 // same run.
 //
 // The check only reads tenant databases: the probe's transactions are read only and its tenant
@@ -17,6 +17,7 @@ import { newId } from '@erp/db/id';
 import { ISOLATION_DEFECT_RULE } from './alert-rules.ts';
 import { type AlertDeps, evaluateRules } from './alerts.ts';
 import { claimSlot, readCursor, releaseLease, takeLease } from './cursors.ts';
+import { servedDatabaseIds } from './databases.ts';
 import {
   type FleetPart,
   type FleetPartReport,
@@ -57,7 +58,7 @@ export interface IsolationCheck {
 
 export interface RunIsolationCheckOptions {
   now: Date;
-  /** Default: every id of `platform.databases`. */
+  /** Default: the databases in use (`servedDatabaseIds`). */
   databaseIds?: string[];
   /** Default `fleet`. */
   cursorPrefix?: string;
@@ -110,12 +111,7 @@ export async function runIsolationCheck(opts: RunIsolationCheckOptions): Promise
   }
   try {
     const db = authDb('admin');
-    const ids =
-      opts.databaseIds ??
-      seam?.databaseIds ??
-      (await db.query<{ id: string }>('select id from platform.databases order by id')).map(
-        (r) => r.id,
-      );
+    const ids = opts.databaseIds ?? seam?.databaseIds ?? (await servedDatabaseIds(db));
     const started = Date.now();
     const databases: IsolationCheckDatabase[] = [];
     for (const id of ids) databases.push(await probeOne(probe, id));

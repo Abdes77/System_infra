@@ -28,6 +28,7 @@ import {
   defineAlertRule,
   fitsParamKind,
 } from '../fleet/alerts.ts';
+import { servedDatabaseIds } from '../fleet/databases.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DAY_MS = 86_400_000;
@@ -136,13 +137,9 @@ export const ARCHIVE_REFUSED_RULE: AlertRule = defineAlertRule({
   },
 });
 
-/** The databases the parts rules read: the restriction, else `platform.databases`. */
+/** The databases the parts rules read: the restriction, else those in use. */
 async function partsDatabasesOf(ctx: AlertRuleContext): Promise<string[]> {
-  const ids =
-    ctx.databaseIds ??
-    (
-      await authDb('admin').query<{ id: string }>('select id from platform.databases order by id')
-    ).map((r) => r.id);
+  const ids = ctx.databaseIds ?? (await servedDatabaseIds());
   const configured = new Set(await datedPartsDatabaseIds());
   return ids.filter((id) => fitsParamKind('databaseId', id) && configured.has(id.toLowerCase()));
 }

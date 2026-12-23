@@ -12,13 +12,19 @@
 // `erp_dispatch`), the heartbeats (`liveWorker`) and the grouped count of open failures
 // (`failures.openCounts`) of each tenant database. No record and no tenant row is read, and every
 // param is a number, a code of a closed list, an id, a month or a time. Without the dispatch URL
-// (and no `queueOf` seam) the two queue rules return no condition.
+// (and no `queueOf` seam) the two queue rules return no condition. A database-wide rule without a
+// restriction looks at the databases in use only (`servedDatabaseIds`).
 //
 // The `rules` part evaluates each rule whose interval is due, one rule per unit: the claim of
 // `<prefix>.rule.<code>` moves its cursor to the start of the rule's current interval (one
 // statement), so of two ticks at once only one evaluates the rule in that interval.
 import { authDb } from '@erp/db';
-import { dispatchConfigured, type Queue, type WorkerKind } from '@erp/db/queue';
+import {
+  dispatchConfigured,
+  dispatchDatabaseIds,
+  type Queue,
+  type WorkerKind,
+} from '@erp/db/queue';
 import { pendingCreditMonths } from '../credits/run.ts';
 import { jobsQueueOf } from '../procedures/jobs.ts';
 import {
@@ -31,6 +37,7 @@ import {
   fitsParamKind,
 } from './alerts.ts';
 import { claimSlot } from './cursors.ts';
+import { servedDatabaseIds } from './databases.ts';
 import { HEALTH_RULES, type HealthReason, type HealthReasonCode } from './rules.ts';
 import {
   FLEET_STOP_MARGIN_MS,
@@ -67,13 +74,32 @@ function queueOpener(ctx: AlertRuleContext): ((databaseId: string) => Promise<Qu
   return dispatchConfigured() ? jobsQueueOf : null;
 }
 
-/** The databases a database-wide rule looks at: the restriction, else `platform.databases`. */
+/** The databases a database-wide rule looks at: the restriction, else those in use. */
 async function databasesOf(ctx: AlertRuleContext): Promise<string[]> {
-  if (ctx.databaseIds !== undefined) return [...ctx.databaseIds];
-  const rows = await authDb('admin').query<{ id: string }>(
-    'select id from platform.databases order by id',
-  );
-  return rows.map((r) => r.id);
+  return ctx.databaseIds !== undefined ? [...ctx.databaseIds] : servedDatabaseIds();
+}
+
+/** `<rule>:<id>` of the databases this process has already named in its log. */
+const loggedWithoutQueue = new Set<string>();
+
+/**
+ * The databases a queue rule asks. Without a restriction and without a `queueOf` seam, a database
+ * the dispatch role has no URL for is left out with one log line per process: opening its queue
+ * throws, which would stop the rule for every other database.
+ */
+async function queueDatabasesOf(ctx: AlertRuleContext, rule: string): Promise<string[]> {
+  const ids = await databasesOf(ctx);
+  if (ctx.databaseIds !== undefined || ctx.queueOf) return ids;
+  const reachable = new Set(dispatchDatabaseIds());
+  return ids.filter((id) => {
+    if (reachable.has(id.toLowerCase())) return true;
+    const key = `${rule}:${id}`;
+    if (!loggedWithoutQueue.has(key)) {
+      loggedWithoutQueue.add(key);
+      console.warn(`fleet: ${rule}.no_dispatch_url ${JSON.stringify({ database: id })}`);
+    }
+    return false;
+  });
 }
 
 const fitsDatabaseId = (id: string): boolean => fitsParamKind('databaseId', id);
@@ -144,7 +170,7 @@ export const WORKER_DOWN_RULE: AlertRule = defineAlertRule({
       now: ctx.now,
       ...(ctx.workerIds !== undefined ? { ids: ctx.workerIds } : {}),
     };
-    for (const databaseId of await databasesOf(ctx)) {
+    for (const databaseId of await queueDatabasesOf(ctx, 'worker_down')) {
       if (!fitsDatabaseId(databaseId)) continue;
       const queue = await queueOf(databaseId);
       for (const kind of WATCHED_WORKER_KINDS) {
@@ -172,7 +198,7 @@ export const JOBS_FAILING_RULE: AlertRule = defineAlertRule({
     const queueOf = queueOpener(ctx);
     if (!queueOf) return [];
     let open = 0;
-    for (const databaseId of await databasesOf(ctx)) {
+    for (const databaseId of await queueDatabasesOf(ctx, 'jobs_failing')) {
       const queue = await queueOf(databaseId);
       open += (await queue.failures.openCounts(ctx.tenantIds)).total;
     }
@@ -196,8 +222,9 @@ export const ISOLATION_DEFECT_RULE: AlertRule = defineAlertRule({
   everySeconds: 300,
   params: { databaseId: 'databaseId', defects: 'count', checkId: 'uuid' },
   async evaluate(ctx) {
-    const only = ctx.databaseIds !== undefined ? [...ctx.databaseIds] : null;
-    if (only !== null && only.length === 0) return [];
+    // Without a restriction, the databases in use: the last check of a retired one counts no more.
+    const only = await databasesOf(ctx);
+    if (only.length === 0) return [];
     // For each database, the newest check that names it.
     const rows = await authDb('admin').query<{
       database_id: string;
@@ -209,7 +236,7 @@ export const ISOLATION_DEFECT_RULE: AlertRule = defineAlertRule({
          from platform.isolation_checks c
         cross join lateral jsonb_array_elements(
           case when jsonb_typeof(c.databases) = 'array' then c.databases else '[]'::jsonb end) d
-        where ($1::text[] is null or d.value->>'id' = any($1::text[]))
+        where d.value->>'id' = any($1::text[])
         order by d.value->>'id', c.checked_at desc, c.id desc`,
       [only],
     );

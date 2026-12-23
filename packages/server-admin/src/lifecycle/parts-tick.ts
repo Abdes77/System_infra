@@ -1,7 +1,7 @@
 // The hourly look at the dated parts from the admin cron route (docs/design/part-11.md 4.1,
 // T11AS08; docs/DECISIONS.md "T11A (orchestrator, rescue of T11AS02)"). Parts are made and old
 // outbox days dropped only by the database owner (`pnpm db:migrate`, `pnpm db:parts`); the route
-// only watches them. After its drain, once per hour per id of `platform.databases` (job cursor
+// only watches them. After its drain, once per hour per database in use (job cursor
 // `lifecycle.parts:<id>` holding the UTC hour), it reads `datedPartsStatus` as `erp_admin` (read
 // only: no DDL, no definer function of its own), writes one log line `lifecycle.parts` (the
 // database id, the ends, the estimates, the warnings; no tenant data) and reports each warning
@@ -11,7 +11,6 @@
 // environment are looked at: any other id is skipped with that reason and keeps its cursor, so the
 // next call looks at it again. It stops when the route's time is spent; the next call goes on.
 import {
-  authDb,
   type DatedPartStatus,
   type DatedPartsWarning,
   datedPartsDatabaseIds,
@@ -20,6 +19,7 @@ import {
   platformApi,
 } from '@erp/db';
 import { reportableError, throttledReport } from '@erp/jobs';
+import { servedDatabaseIds } from '../fleet/databases.ts';
 
 /** The command a warning names. */
 export const PARTS_COMMAND =
@@ -27,7 +27,7 @@ export const PARTS_COMMAND =
 
 /** Test seams of the hourly look; every one defaults to the real thing. */
 export interface CronPartsSeams {
-  /** The ids of `platform.databases`; default: read as `erp_admin`. */
+  /** The databases to look at; default: `platformDatabaseIds`. */
   databaseIds?: () => Promise<readonly string[]>;
   /** The tenant database ids with an admin connection; default: `datedPartsDatabaseIds()`. */
   configuredIds?: () => readonly string[] | Promise<readonly string[]>;
@@ -65,13 +65,8 @@ export const hourOf = (t: Date): string => t.toISOString().slice(0, 13);
 /** The job cursor of one database. */
 export const partsCursor = (databaseId: string): string => `lifecycle.parts:${databaseId}`;
 
-/** The ids of `platform.databases`, read as `erp_admin` (also the archive runs', `archive.ts`). */
-export async function platformDatabaseIds(): Promise<string[]> {
-  const rows = await authDb('admin').query<{ id: string }>(
-    'select id from platform.databases order by id',
-  );
-  return rows.map((r) => String(r.id));
-}
+/** The databases in use: the list of the hourly look and of the archive runs (`archive.ts`). */
+export const platformDatabaseIds = (): Promise<string[]> => servedDatabaseIds();
 
 const describeWarning = (databaseId: string, w: DatedPartsWarning): string => {
   const what =

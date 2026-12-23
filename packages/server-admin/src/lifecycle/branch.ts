@@ -1,14 +1,18 @@
 // Exports from a Neon branch (track T11F, docs/design/part-11.md 2.13; T11FS08): with
-// `NEON_API_KEY` and the Neon project of the tenant's database set, an export reads the tenant's
-// rows from a branch of the database made for it, so a long export neither holds back vacuum nor
-// meets the live transaction limits; otherwise it reads the live database in pages and the
-// manifest says `snapshot: 'live'`.
+// `NEON_API_KEY` and the Neon project of the tenant's database set, and the database's admin
+// connection in the environment, an export reads the tenant's rows from a branch of the database
+// made for it, so a long export neither holds back vacuum nor meets the live transaction limits;
+// otherwise it reads the live database in pages and the manifest says `snapshot: 'live'`.
 //
 // It reuses TRST1's Neon client (`neonSource` of `../restore/neon.ts`, with `branchPrefix`
 // `erp-export-`, so it never touches a restore branch) and TRST1's snapshot reads
 // (`snapshotTenantDb`, `closeSnapshot` of `@erp/db`); it has no Neon client of its own.
 //
-//   exportSourceFor   `'branch'` when the key and the Neon projects are set, else `'live'`.
+//   exportSourceFor   `'branch'` when the key and the Neon projects are set, else `'live'`: what
+//                     the Neon variables allow. `sourceOf` is the decision of an export: it also
+//                     asks that the environment names the database, because a snapshot read
+//                     reaches no other (TS6BS09a). A database that only the registry knows is
+//                     read live, through its sealed credential.
 //   exportSource      the export runner's source (`export.ts`, phase `source`): per operation it
 //                     opens the branch `erp-export-<operation id>` (from the head, one read-only
 //                     endpoint) waiting at most what is left of the slice minus
@@ -24,12 +28,15 @@
 //   exportBranches    hourly part (LIFECYCLE_HOURLY): `sweep` of `erp-export-*` branches older
 //                     than EXPORT_BRANCH_MAX_AGE_MS that a dead export left.
 //
-// `NEON_PROJECT_ID_<DATABASE ID>` names the project of a tenant database, falling back to
-// `NEON_PROJECT_ID` (the platform's). The key goes only to `neonSource`, which sends it in the
-// `Authorization` header to Neon's API and nowhere else; nothing here logs or keeps it.
+// `NEON_PROJECT_ID_<DATABASE ID>` names the project of a tenant database, `NEON_PROJECT_ID` that of
+// the platform and of `main` and of nothing else (`neonProjectIdFromEnv`): a database without a
+// project of its own is never looked for in the platform's. The key goes only to `neonSource`,
+// which sends it in the `Authorization` header to Neon's API and nowhere else; nothing here logs or
+// keeps it.
 import {
   authDb,
   closeSnapshot,
+  datedPartsDatabaseIds,
   getTenantDb,
   type SnapshotOverride,
   snapshotTenantDb,
@@ -68,24 +75,27 @@ const SWEEP_RESERVE_MS = 2_000;
 
 const DATABASE_ID = /^[a-z0-9_]{1,63}$/;
 
-/** The Neon project of a database id: `NEON_PROJECT_ID_<ID>`, falling back to `NEON_PROJECT_ID`. */
-export function exportProjectIdFor(env: Env): (databaseId: string) => string | undefined {
-  const own = neonProjectIdFromEnv(env);
-  return (databaseId) => {
-    if (!DATABASE_ID.test(databaseId)) return undefined;
-    return own(databaseId) ?? (env.NEON_PROJECT_ID?.trim() || undefined);
-  };
-}
-
 /**
- * `'branch'` when `NEON_API_KEY` is set and the database's Neon project is known (its own
- * `NEON_PROJECT_ID_<ID>`, else `NEON_PROJECT_ID`) together with the platform's (the branch holds
- * both); else `'live'`. TS6 gives it a registry entry later.
+ * `'branch'` when `NEON_API_KEY` is set and the database's Neon project is known
+ * (`NEON_PROJECT_ID_<ID>`; for `main` `NEON_PROJECT_ID`) together with the platform's (the branch
+ * holds both); else `'live'`. It reads the Neon variables only: an export asks `sourceOf`. TS6E
+ * gives it a registry entry.
  */
 export function exportSourceFor(databaseId: string, env: Env = process.env): ExportSourceKind {
   if (!env.NEON_API_KEY?.trim()) return 'live';
-  const projectOf = exportProjectIdFor(env);
+  const projectOf = neonProjectIdFromEnv(env);
   return projectOf(databaseId) && projectOf(PLATFORM_DATABASE) ? 'branch' : 'live';
+}
+
+/**
+ * Where an export reads the rows of a tenant of `databaseId`, the one decision of `open`: from a
+ * branch when `exportSourceFor` allows it and the environment names the database's admin
+ * connection, else live. No database is opened to tell.
+ */
+async function sourceOf(databaseId: string, env: Env): Promise<ExportSourceKind> {
+  if (exportSourceFor(databaseId, env) === 'live') return 'live';
+  const named = await datedPartsDatabaseIds({ env, registry: false });
+  return named.includes(databaseId) ? 'branch' : 'live';
 }
 
 /** Test seams of the export source and the sweep; each defaults to the real thing. */
@@ -104,7 +114,7 @@ function exportNeon(env: Env, options: ExportBranchOptions): NeonSource {
   return neonSource({
     apiUrl: env.NEON_API_URL,
     apiKey: env.NEON_API_KEY ?? '',
-    projectIdFor: exportProjectIdFor(env),
+    projectIdFor: neonProjectIdFromEnv(env),
     projectIds: () => neonProjectIdsFromEnv(env),
     branchPrefix: EXPORT_BRANCH_PREFIX,
     callTimeoutMs: EXPORT_CALL_TIMEOUT_MS,
@@ -149,7 +159,7 @@ async function databaseIdOfTenant(tenantId: string): Promise<string | null> {
 }
 
 /**
- * The export source that chooses per operation (`exportSourceFor` of the tenant's database):
+ * The export source that chooses per operation (`sourceOf` the tenant's database):
  * a Neon branch, or the live database in pages.
  */
 export function createExportSource(options: ExportBranchOptions = {}): ExportSource {
@@ -186,7 +196,7 @@ export function createExportSource(options: ExportBranchOptions = {}): ExportSou
       } else {
         if (state.kind === 'live') return { ready: { kind: 'live' }, snapshot: 'live' };
         const found = await databaseIdOfTenant(operation.tenantId);
-        if (!found || !DATABASE_ID.test(found) || exportSourceFor(found, envOf()) === 'live') {
+        if (!found || !DATABASE_ID.test(found) || (await sourceOf(found, envOf())) === 'live') {
           return { ready: { kind: 'live' }, snapshot: 'live' };
         }
         databaseId = found;

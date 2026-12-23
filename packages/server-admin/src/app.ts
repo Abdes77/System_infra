@@ -114,7 +114,7 @@ export interface AdminDeps {
   /**
    * Test seams of the cron route's hourly look at the dated parts: the database list, the status
    * call, the clock. Without a database list the ids of `cronDrainSeams.databaseIds` are looked
-   * at when given, else every id of `platform.databases`.
+   * at when given, else the databases in use (`platformDatabaseIds`).
    */
   cronPartsSeams?: CronPartsSeams;
   /**
