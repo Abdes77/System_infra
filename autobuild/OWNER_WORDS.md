@@ -256,3 +256,8 @@ My reading (mine): the user can ask for a post and approve it, and there is also
 Order 75 of the board, the owner's words in his coordinating conversation: "this is the new priority order: Missing screens / getting customers / AI / dealership and industries / money / the rest. if you think it is better not to interupt taks that are running let them finish first and only apply the new order to the parts of the build that are started not those already running, find the optimal way that doesn't create uncecessary friction". The coordinator also reported, from Anthropic's support page: the doubled allowance runs from 21 December 2026 19:00 UTC to 4 January 2027 00:00 UTC for all paid plans (usage counts half).
 What this conversation did with it: `priority` of every track set to the group (screens 1; parts 41, 45, 39, 58: 2; 46, 43, 44, 13: 3; 48 to 57: 4; 14 to 18: 5; the rest 6); COORDINATION.md section 12 rewritten; the postponed screens are being cut into a new part 59, to be posted when he says his screen questions are enough.
 
+
+## Message 31 (verbatim)
+"starts showing me the screens, so I confirm them."
+
+My reading (mine): instead of answering questions in words, he wants to see the missing screens drawn in his mock-up design and confirm or correct each. Start now, the most important first; where a screen had an open question (round 1), show the alternatives side by side.
