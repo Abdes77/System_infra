@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-21T22:51:17Z",
   "runner": "01Mqro96LU1pncyS8EdtS1j8",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPRS10",
+    "phase": "review",
+    "attempt": 1,
+    "base": "41eb0876357fedf60d083170f8ee86539c54d6ed",
+    "issued": false,
+    "issued_at": "2026-12-23T17:43:24Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TIMPRS01": {
       "status": "done",
@@ -99,6 +108,10 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "TIMPRS10": {
+      "status": "todo",
+      "attempts": 1
     }
   },
   "known": [
@@ -124,6 +137,5 @@
     "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TIMPRS03b.md) says:\nEvery \"Done when\" item holds, but the gate also wants `Verify: exit 0`, and no full `pnpm verify` ended so: four runs on the final code, four failures,\neach a test of `packages/server` that ran 3 to 9 ms over the limit of 5,000 ms. The brief forbids that package and `docs/HOWTO.md` forbids raising the limit.\n\nVerify: exit 1 (four full runs; no code changed between them)\n\n| Run | Time | Tests passed | Failed |\n|---|---|---|---|\n| 1 | 1,601.0 s | 50,632 of 50,679 | `request-path/request-path.test.ts`, \"a locked tenant answers 402 on every procedure ...\": 5,008 ms |\n| 2 | 1,670.1 s | 50,631 of 50,679 | `isolation/print.test.ts`, \"T10A case 8 ... print.render\": 5,009 ms, and the next case, \"print.outputs.cleanup\" |\n| 3 | 1,719.9 s | 50,631 of 50,679 | the same two of `print.test.ts` (`print.render` 5,003 ms) |\n| 4 | 1,586.5 s | 50,632 of 50,679 | `print.test.ts`, \"print.render\" alone: 5,003 ms |\n\n46 tests are skipped in each run, none of this package. Typecheck, lint and check passed in all four, and so did all tests of this package.\n\n**What is missing:** a repair of `print.test.ts` \"T10A case 8: tenant job print.render\" by whoever may change `packages/server`, or a decision to accept ",
     "log": null,
     "at": "2026-12-22T11:10:06Z"
-  },
-  "reason": "one small step to add after TIMPRS09: attribute cases that prove their protection"
+  }
 }
