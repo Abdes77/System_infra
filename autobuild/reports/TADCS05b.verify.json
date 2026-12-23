@@ -1,0 +1,20 @@
+{
+ "step": "TADCS05b",
+ "joined": [
+  "TADCS05b"
+ ],
+ "at": "2026-12-23T16:05:54.684Z",
+ "head": "19ff03d8528980d5a195456cb95b29a3548a2ab5",
+ "exit": 0,
+ "seconds": 1741,
+ "files": 1681,
+ "tests": 70215,
+ "failedTests": 0,
+ "failedFiles": [],
+ "hash": "f853a034e97b0b3413d6b737ef5b9d57b5e3224a84d22728566afe019b4230c6",
+ "code": {
+  "packages/server/src/advertising/results/answers.ts": "d47457692b379ccba501b708a38e70a5b82923bbb55047b0c1094c8422a7dcb2",
+  "packages/server/test/advertising/results/answers-expected.json": "b4ac0d13a33200af2a3996987086577f52e97b86f3060d1c2dcd0c618693bd1c",
+  "packages/server/test/advertising/results/answers.test.ts": "28dcb4130c8298330ddff8dc27e8223cae91a135e64a0828585f285ab972713d"
+ }
+}

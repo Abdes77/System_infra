@@ -485,7 +485,46 @@ describe('the fixtures of the wires', () => {
   ) as Record<string, Expected>;
   const found: string[] = [];
 
-  for (const platform of ['meta', 'linkedin', 'tiktok'] as const) {
+  /** Each wire writes what it expects of its parser under a name of its own. */
+  interface Fixture {
+    input: { results: Sent[] } | Sent[];
+    value?: SendResultsOutput;
+    error?: WireError;
+    expected?: Answered;
+    result?: Answered;
+    answer?: Answered;
+  }
+  type Sent = { key: string; clickIds?: { msclkid?: string | null } };
+  type Answered = { value?: SendResultsOutput; error?: WireError };
+  const fixtureOf = (platform: ResultPlatform, name: string): Fixture =>
+    JSON.parse(
+      readFileSync(
+        new URL(
+          `../../../../ads-wire-${platform}/test/fixtures/sendResults/${name}`,
+          import.meta.url,
+        ),
+        'utf8',
+      ),
+    );
+  /** The answer of a fixture for rows as its input has them; Q41.1717 says which may go twice. */
+  const readFixture = (platform: ResultPlatform, name: string, more: Partial<SentRow> = {}) => {
+    const fixture = fixtureOf(platform, name);
+    const answered = fixture.expected ?? fixture.answer ?? fixture.result ?? fixture;
+    const outcome: SendOutcome = answered.value
+      ? { kind: 'ok', value: answered.value }
+      : { kind: 'error', error: answered.error as WireError };
+    const results = Array.isArray(fixture.input) ? fixture.input : fixture.input.results;
+    const rows = results.map(({ key, clickIds }) =>
+      row(key, {
+        repeatAllowed:
+          platform === 'microsoft' ? Boolean(clickIds?.msclkid) : platform !== 'linkedin',
+        ...more,
+      }),
+    );
+    return read(platform, rows, outcome);
+  };
+
+  for (const platform of PLATFORMS) {
     const folder = fileURLToPath(
       new URL(`../../../../ads-wire-${platform}/test/fixtures/sendResults/`, import.meta.url),
     );
@@ -493,15 +532,7 @@ describe('the fixtures of the wires', () => {
       const id = `${platform}/${name}`;
       found.push(id);
       it(id, () => {
-        const fixture = JSON.parse(readFileSync(`${folder}${name}`, 'utf8'));
-        const answered = fixture.expected ?? fixture;
-        const outcome: SendOutcome = answered.value
-          ? { kind: 'ok', value: answered.value }
-          : { kind: 'error', error: answered.error };
-        const rows = (fixture.input.results as { key: string }[]).map(({ key }) =>
-          row(key, { repeatAllowed: platform !== 'linkedin' }),
-        );
-        const answer = read(platform, rows, outcome);
+        const answer = readFixture(platform, name);
         expect({
           askTarget: answer.askTarget,
           rows: answer.rows.map((one) =>
@@ -515,6 +546,126 @@ describe('the fixtures of the wires', () => {
 
   it('has an entry for every fixture and no other', () => {
     expect(Object.keys(expected).sort()).toEqual(found.sort());
+  });
+
+  const was = { attempt: 2, maybeTakenBefore: BEFORE };
+  const hashesOnly = { repeatAllowed: false };
+  const told = (answer: BatchAnswer) =>
+    answer.rows.map((one) => [one.state, one.reason].filter(Boolean).join(' '));
+
+  it('Google too new, with an event named or not: 6 hours, not counted, no rate to note', () => {
+    for (const name of ['error-too-new.json', 'error-too-new-event.json']) {
+      const answer = readFixture('google', name);
+      expect(answer.noteRateMs).toBeNull();
+      for (const one of answer.rows) {
+        expect(one).toMatchObject({ state: 'ready', readyAt: at(6 * 60), counted: false });
+      }
+    }
+    // A real rate is noted.
+    expect(readFixture('google', 'error-rate-minute.json').noteRateMs).toBe(60_000);
+  });
+
+  it('Google names destination and event: the request is wrong, no row is blamed', () => {
+    const answer = readFixture('google', 'error-destination-and-event.json');
+    for (const one of answer.rows) {
+      expect(one).toMatchObject({ state: 'ready', readyAt: NOW, counted: false, batchSize: 1 });
+    }
+  });
+
+  it('Google 409 ABORTED may be sent again: it waits like a platform that is down', () => {
+    const { answer } = JSON.parse(
+      readFileSync(
+        new URL(
+          '../../../../ads-wire-google/test/fixtures/errors/error-409-without-failure.json',
+          import.meta.url,
+        ),
+        'utf8',
+      ),
+    ) as { answer: { error: WireError } };
+    expect(answer.error).toMatchObject({ class: 'conflict', code: 'ABORTED' });
+    for (const size of [1, 2]) {
+      const never = read('google', rowsOf(size), request(answer.error));
+      expect([never.askTarget, never.alarms]).toEqual([false, []]);
+      expect(first(never)).toMatchObject({
+        state: 'ready',
+        readyAt: at(60),
+        counted: false,
+        looks: 1,
+        batchSize: null,
+        takenCleared: true,
+      });
+      const before = read('google', rowsOf(size, was), request(answer.error));
+      expect(first(before)).toMatchObject({ state: 'doubt', takenCleared: false });
+    }
+    // Any other conflict stays one.
+    const other = read('google', rowsOf(1), request(error('conflict', 'ALREADY_EXISTS')));
+    expect(other.askTarget).toBe(true);
+  });
+
+  it('Google terms on one entry: that row waits, the other is ready, in doubt when in question', () => {
+    for (const repeat of [{}, hashesOnly]) {
+      const never = readFixture('google', 'answer-terms.json', repeat);
+      expect(told(never)).toEqual(['waiting account', 'ready']);
+      expect(never.rows[1]).toMatchObject({ readyAt: NOW, counted: false });
+      const before = readFixture('google', 'answer-terms.json', { ...was, ...repeat });
+      expect(told(before)).toEqual(['waiting account', 'doubt']);
+      expect(before.rows.map((one) => one.takenCleared)).toEqual([false, false]);
+      expect(never.noteRateMs).toBeNull();
+    }
+  });
+
+  it('Microsoft 5615 without a named entry: 2 hours in doubt with a msclkid, else unsure', () => {
+    const name = 'answer-error-without-index.json';
+    for (const more of [{}, was]) {
+      const answer = readFixture('microsoft', name, more);
+      expect(told(answer)).toEqual([
+        'doubt',
+        more === was ? 'unsure no_consent' : 'refused no_consent',
+        'doubt',
+      ]);
+      expect(answer.rows[0]).toMatchObject({
+        readyAt: at(120),
+        counted: false,
+        takenCleared: false,
+      });
+      const hashed = readFixture('microsoft', name, { ...more, ...hashesOnly });
+      expect(told(hashed)).toEqual([
+        'unsure unknown_answer',
+        more === was ? 'unsure no_consent' : 'refused no_consent',
+        'unsure unknown_answer',
+      ]);
+    }
+  });
+
+  it('a fault of the whole request beside a refusal of the wire: the account waits', () => {
+    for (const repeat of [{}, hashesOnly]) {
+      const never = readFixture('microsoft', 'error-fault-for-all.json', repeat);
+      expect(told(never)).toEqual(['waiting account', 'refused no_consent', 'waiting account']);
+      const before = readFixture('microsoft', 'error-fault-for-all.json', { ...was, ...repeat });
+      expect(told(before)).toEqual(['waiting account', 'unsure no_consent', 'waiting account']);
+      expect(before.rows[0]?.takenCleared).toBe(false);
+    }
+  });
+
+  it('knows every code with which the wires of Google and Microsoft refuse a result', () => {
+    for (const [platform, count] of [
+      ['google', 7],
+      ['microsoft', 8],
+    ] as const) {
+      const source = readFileSync(
+        new URL(`../../../../ads-wire-${platform}/src/results.ts`, import.meta.url),
+        'utf8',
+      );
+      const codes = new Set(
+        [...source.matchAll(/\brefus(?:al|ed)\(\s*'(\w+)'/g)].map((match) => match[1] as string),
+      );
+      expect(codes.size).toBe(count);
+      for (const code of codes) {
+        // Only a refusal that the table knows as the wire's own is not an attempt.
+        const answer = read(platform, rowsOf(1), ok(error('invalid', code)));
+        expect([code, answer.rows[0]?.counted]).toEqual([code, false]);
+      }
+    }
   });
 });
 

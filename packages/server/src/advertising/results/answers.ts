@@ -109,6 +109,14 @@ const TOO_NEW: Readonly<Partial<Record<ResultPlatform, ReadonlyMap<string, numbe
   microsoft: new Map([['5615', 2 * HOUR]]),
 };
 
+/**
+ * Certain refusals the platform itself says may be sent again unchanged, whatever their class: read
+ * as a platform that is down. Google's 409 `ABORTED` is class `conflict` like a real one.
+ */
+const SEND_AGAIN: Readonly<Partial<Record<ResultPlatform, readonly string[]>>> = {
+  google: ['ABORTED'],
+};
+
 /** Codes by which a platform may mean that the target is gone. */
 const TARGET_CODES: Readonly<Partial<Record<ResultPlatform, readonly string[]>>> = {
   microsoft: ['5314', '5606'],
@@ -277,9 +285,14 @@ function platformError(
   const certain = error.outcome === 'not_applied';
   const done = (said: Verdict) => settle(batch, row, said, certain, 'unknown_answer', error);
   const doubt = () => verdict('doubt', doubtUntil(row.attempt, now), true);
+  const downForNow = (): Verdict => ({
+    ...verdict('ready', nextLook('transient', row.looks, now), false),
+    look: true,
+  });
 
   const tooNew = TOO_NEW[platform]?.get(error.code);
   if (tooNew !== undefined) return done(verdict('ready', later(now, tooNew), false));
+  if (certain && SEND_AGAIN[platform]?.includes(error.code)) return done(downForNow());
 
   if (targetMayBeGone) {
     if (batch.targetThere === undefined) {
@@ -330,12 +343,7 @@ function platformError(
   }
   if (!certain) return done(doubt());
   // A platform that is down, or a class the table does not know: wait until the result is too old.
-  if (error.class === 'transient' || error.class === 'unknown') {
-    return done({
-      ...verdict('ready', nextLook('transient', row.looks, now), false),
-      look: true,
-    });
-  }
+  if (error.class === 'transient' || error.class === 'unknown') return done(downForNow());
   const skipped = SKIPPED.get(error.code);
   return done(
     skipped === undefined

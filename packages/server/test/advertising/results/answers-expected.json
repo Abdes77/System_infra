@@ -106,5 +106,219 @@
   "tiktok/error-too-many-requests.json": {
     "askTarget": false,
     "rows": ["evt10000000000000000000000000000 ready"]
+  },
+  "google/answer-none-sent-status.json": {
+    "askTarget": false,
+    "rows": ["result-0001 refused not_supported", "result-0002 refused click_id_too_long"]
+  },
+  "google/answer-none-sent.json": {
+    "askTarget": false,
+    "rows": ["result-0001 refused not_supported", "result-0002 refused click_id_too_long"]
+  },
+  "google/answer-refused-and-failed.json": {
+    "askTarget": false,
+    "rows": [
+      "result-0001 refused not_supported",
+      "result-0002 ready",
+      "result-0003 refused INVALID_AD_IDENTIFIER_FOR_ACCOUNT"
+    ]
+  },
+  "google/answer-refused-click_id_too_long.json": {
+    "askTarget": false,
+    "rows": ["result-0001 refused click_id_too_long", "result-0002 sent"]
+  },
+  "google/answer-refused-currency_not_valid.json": {
+    "askTarget": false,
+    "rows": ["result-0001 refused currency_not_valid", "result-0002 sent"]
+  },
+  "google/answer-refused-in_future.json": {
+    "askTarget": false,
+    "rows": ["result-0001 skipped in_future", "result-0002 sent"]
+  },
+  "google/answer-refused-key_too_long.json": {
+    "askTarget": false,
+    "rows": [
+      "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk refused key_too_long",
+      "result-0002 sent"
+    ]
+  },
+  "google/answer-refused-no_match_key.json": {
+    "askTarget": false,
+    "rows": ["result-0001 skipped no_id", "result-0002 sent"]
+  },
+  "google/answer-refused-not_supported.json": {
+    "askTarget": false,
+    "rows": ["result-0001 refused not_supported", "result-0002 sent"]
+  },
+  "google/answer-refused-too_old.json": {
+    "askTarget": false,
+    "rows": ["result-0001 skipped too_old", "result-0002 sent"]
+  },
+  "google/answer-second-failed.json": {
+    "askTarget": false,
+    "rows": ["result-0001 ready", "result-0002 refused INVALID_CURRENCY_CODE", "result-0003 ready"]
+  },
+  "google/answer-several-failed.json": {
+    "askTarget": false,
+    "rows": [
+      "result-0001 refused EVENT_TIME_INVALID",
+      "result-0002 ready",
+      "result-0003 refused INVALID_AD_IDENTIFIER_FOR_ACCOUNT"
+    ]
+  },
+  "google/answer-short-path.json": {
+    "askTarget": false,
+    "rows": ["result-0001 refused INVALID_AD_IDENTIFIER_FOR_ACCOUNT", "result-0002 ready"]
+  },
+  "google/answer-terms.json": {
+    "askTarget": false,
+    "rows": ["result-0001 waiting account", "result-0002 ready"]
+  },
+  "google/answer-warnings.json": {
+    "askTarget": false,
+    "rows": ["result-0001 sent"]
+  },
+  "google/answer.json": {
+    "askTarget": false,
+    "rows": ["result-0001 sent", "result-0002 sent"]
+  },
+  "google/error-destination-and-event.json": {
+    "askTarget": false,
+    "rows": ["result-0001 ready", "result-0002 ready"]
+  },
+  "google/error-number-past-end.json": {
+    "askTarget": false,
+    "rows": ["result-0001 ready", "result-0002 ready"]
+  },
+  "google/error-quota-day.json": {
+    "askTarget": false,
+    "rows": ["result-0001 ready"]
+  },
+  "google/error-rate-minute.json": {
+    "askTarget": false,
+    "rows": ["result-0001 ready"]
+  },
+  "google/error-terms.json": {
+    "askTarget": false,
+    "rows": ["result-0001 waiting account"]
+  },
+  "google/error-too-new-event.json": {
+    "askTarget": false,
+    "rows": ["result-0001 ready", "result-0002 ready"]
+  },
+  "google/error-too-new.json": {
+    "askTarget": false,
+    "rows": ["result-0001 ready", "result-0002 ready"]
+  },
+  "google/error-transient.json": {
+    "askTarget": false,
+    "rows": ["result-0001 doubt"]
+  },
+  "google/error.json": {
+    "askTarget": false,
+    "rows": ["result-0001 ready", "result-0002 ready"]
+  },
+  "microsoft/answer-error-without-index.json": {
+    "askTarget": false,
+    "rows": ["result-1 doubt", "result-2 refused no_consent", "result-3 doubt"]
+  },
+  "microsoft/answer-errors-null.json": {
+    "askTarget": false,
+    "rows": ["result-1 sent", "result-2 sent"]
+  },
+  "microsoft/answer-refused-bad-time.json": {
+    "askTarget": false,
+    "rows": [
+      "result-1 refused bad_time",
+      "result-2 refused bad_time",
+      "result-3 refused bad_time",
+      "result-4 refused bad_time",
+      "result-5 refused bad_time"
+    ]
+  },
+  "microsoft/answer-refused-bad-value.json": {
+    "askTarget": false,
+    "rows": [
+      "result-1 refused bad_value",
+      "result-2 refused bad_value",
+      "result-3 refused bad_value"
+    ]
+  },
+  "microsoft/answer-refused-consent.json": {
+    "askTarget": false,
+    "rows": ["result-1 refused no_consent"]
+  },
+  "microsoft/answer-refused-for-two-reasons.json": {
+    "askTarget": false,
+    "rows": [
+      "result-1 refused no_consent",
+      "result-2 refused not_supported",
+      "result-3 skipped too_old",
+      "result-4 skipped in_future",
+      "result-5 refused bad_value",
+      "result-6 refused currency_mismatch"
+    ]
+  },
+  "microsoft/answer-refused-in-future.json": {
+    "askTarget": false,
+    "rows": ["result-1 skipped in_future"]
+  },
+  "microsoft/answer-refused-lost.json": {
+    "askTarget": false,
+    "rows": ["result-1 refused not_supported"]
+  },
+  "microsoft/answer-refused-no-match-key.json": {
+    "askTarget": false,
+    "rows": [
+      "result-1 skipped no_id",
+      "result-2 skipped no_id",
+      "result-3 skipped no_id",
+      "result-4 skipped no_id",
+      "result-5 skipped no_id"
+    ]
+  },
+  "microsoft/answer-refused-other-currency.json": {
+    "askTarget": false,
+    "rows": ["result-1 refused currency_mismatch", "result-2 refused currency_mismatch"]
+  },
+  "microsoft/answer-refused-too-old.json": {
+    "askTarget": false,
+    "rows": ["result-1 skipped too_old"]
+  },
+  "microsoft/answer-some-refused.json": {
+    "askTarget": false,
+    "rows": [
+      "result-1 refused no_consent",
+      "result-2 sent",
+      "result-3 refused not_supported",
+      "result-4 sent",
+      "result-5 skipped too_old",
+      "result-6 refused 5604",
+      "result-7 sent"
+    ]
+  },
+  "microsoft/answer.json": {
+    "askTarget": false,
+    "rows": ["result-1 sent", "result-2 sent"]
+  },
+  "microsoft/error-cut-body.json": {
+    "askTarget": false,
+    "rows": ["result-1 doubt", "result-2 refused no_consent", "result-3 doubt"]
+  },
+  "microsoft/error-empty-object.json": {
+    "askTarget": false,
+    "rows": ["result-1 doubt", "result-2 refused no_consent", "result-3 doubt"]
+  },
+  "microsoft/error-fault-for-all.json": {
+    "askTarget": false,
+    "rows": ["result-1 waiting account", "result-2 refused no_consent", "result-3 waiting account"]
+  },
+  "microsoft/error-fault-internal.json": {
+    "askTarget": false,
+    "rows": ["result-1 doubt", "result-2 refused no_consent", "result-3 doubt"]
+  },
+  "microsoft/error-front-server.json": {
+    "askTarget": false,
+    "rows": ["result-1 doubt", "result-2 refused no_consent", "result-3 doubt"]
   }
 }
