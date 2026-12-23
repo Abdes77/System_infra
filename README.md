@@ -39,25 +39,25 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Lane into main
 
-1. Pull request 124, TADG, chain e. Deploy: nothing
-2. Pull request 127, TIMPD1, chain d. Deploy: nothing
-3. Pull request 132, TADB, chain e. Deploy: nothing
-4. Pull request 134, T12D, chain a. Deploy: nothing
-5. Pull request 135, TLFR, chain e. Deploy: nothing
-6. Pull request 136, T14K, chain c. Deploy: tenant migration 1420_money_country_packs.sql (additive, run by CI's migrate job); no new variable, no start-up check, no online step
-7. Pull request 137, TINB2, chain a. Deploy: tenant migrations 3610 to 3617 and platform migration 3610, all additive; new variables META_APP_ID, META_APP_SECRET, META_WEBHOOK_VERIFY_TOKEN: the app starts without them and refuses Meta's webhooks; no start-up check; CORS of the file bucket for uploads (HUMAN_TODO 2.11)
-8. Pull request 128, chain E: records of 23 December (accepted specs of part 41, tracks TADR and TADQ in the catalog; documents only), chain e. Deploy: nothing
-9. Pull request 138, T20C, chain e. Deploy: nothing
-10. Pull request 139, TADW, chain e. Deploy: nothing
-11. Pull request 122, chain D: CHAIN_D.md tidied by order 13, part 40 catalog corrected (documents only), chain d. Deploy: nothing
-12. Pull request 140, TS6A, chain a. Deploy: platform migrations 3000 and 3002 and tenant migration 3001 (additive), applied before the new code serves; no new variable needed to start (DATABASE_SECRET_KEYS and TENANT_POOL_MAX optional); no start-up check
-13. Pull request 141, T12G, chain a. Deploy: platform migration 1204_handoff_staff_allowed.sql and tenant migration 1220_audit_client_read.sql, both additive, run by CI's migrate job; no new variable, no start-up check
-14. Pull request 142, T12F, chain a. Deploy: tenant migration 1215_network_policy.sql, additive, run by CI's migrate job; no new variable, no start-up check
-15. Pull request 143, TS7A, chain a. Deploy: platform migration 3100 and tenant migration 3101, additive (schema standby), run by CI's migrate job, which now calls pnpm standby:migrate (same as db:migrate without standby secrets); no new variable, no start-up check
-16. Pull request 144, TWEM, chain a. Deploy: nothing (no variable, no start-up check, no migration of its own); must land after 137, whose commits it holds
-17. Pull request 145, T13D, chain a. Deploy: tenant migration 1320_ai_conversations.sql, additive, run by CI's migrate job; no new variable, no start-up check, no online step
-18. Pull request 146, TAB7, chain a. Deploy: nothing
-19. Pull request 147, TS9A, chain a. Deploy: nothing (no migration, no online step, no start-up check; the REPORTING_* variables are optional)
+1. Pull request 127, TIMPD1, chain d. Deploy: nothing
+2. Pull request 132, TADB, chain e. Deploy: nothing
+3. Pull request 134, T12D, chain a. Deploy: nothing
+4. Pull request 135, TLFR, chain e. Deploy: nothing
+5. Pull request 136, T14K, chain c. Deploy: tenant migration 1420_money_country_packs.sql (additive, run by CI's migrate job); no new variable, no start-up check, no online step
+6. Pull request 137, TINB2, chain a. Deploy: tenant migrations 3610 to 3617 and platform migration 3610, all additive; new variables META_APP_ID, META_APP_SECRET, META_WEBHOOK_VERIFY_TOKEN: the app starts without them and refuses Meta's webhooks; no start-up check; CORS of the file bucket for uploads (HUMAN_TODO 2.11)
+7. Pull request 128, chain E: records of 23 December (accepted specs of part 41, tracks TADR and TADQ in the catalog; documents only), chain e. Deploy: nothing
+8. Pull request 138, T20C, chain e. Deploy: nothing
+9. Pull request 139, TADW, chain e. Deploy: nothing
+10. Pull request 122, chain D: CHAIN_D.md tidied by order 13, part 40 catalog corrected (documents only), chain d. Deploy: nothing
+11. Pull request 140, TS6A, chain a. Deploy: platform migrations 3000 and 3002 and tenant migration 3001 (additive), applied before the new code serves; no new variable needed to start (DATABASE_SECRET_KEYS and TENANT_POOL_MAX optional); no start-up check
+12. Pull request 141, T12G, chain a. Deploy: platform migration 1204_handoff_staff_allowed.sql and tenant migration 1220_audit_client_read.sql, both additive, run by CI's migrate job; no new variable, no start-up check
+13. Pull request 142, T12F, chain a. Deploy: tenant migration 1215_network_policy.sql, additive, run by CI's migrate job; no new variable, no start-up check
+14. Pull request 143, TS7A, chain a. Deploy: platform migration 3100 and tenant migration 3101, additive (schema standby), run by CI's migrate job, which now calls pnpm standby:migrate (same as db:migrate without standby secrets); no new variable, no start-up check
+15. Pull request 144, TWEM, chain a. Deploy: nothing (no variable, no start-up check, no migration of its own); must land after 137, whose commits it holds
+16. Pull request 145, T13D, chain a. Deploy: tenant migration 1320_ai_conversations.sql, additive, run by CI's migrate job; no new variable, no start-up check, no online step
+17. Pull request 146, TAB7, chain a. Deploy: nothing
+18. Pull request 147, TS9A, chain a. Deploy: nothing (no migration, no online step, no start-up check; the REPORTING_* variables are optional)
+19. Pull request 124, TADG, chain e. Deploy: nothing
 
 ## Who builds what
 

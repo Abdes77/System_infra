@@ -27,7 +27,7 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-23T08:47:36.260Z",
+   "beat": "2026-12-23T08:47:48.473Z",
    "slots": 16,
    "read": 32
   }
@@ -625,14 +625,6 @@
  },
  "lane": [
   {
-   "pr": 124,
-   "track": "TADG",
-   "branch": "claude/final-build-tadg",
-   "chain": "e",
-   "deploy": "nothing",
-   "at": "2026-12-22T21:45:17.855Z"
-  },
-  {
    "pr": 127,
    "track": "TIMPD1",
    "branch": "claude/final-build-timpd1",
@@ -775,9 +767,17 @@
    "chain": "a",
    "deploy": "nothing (no migration, no online step, no start-up check; the REPORTING_* variables are optional)",
    "at": "2026-12-23T07:56:03.103Z"
+  },
+  {
+   "pr": 124,
+   "track": "TADG",
+   "branch": "claude/final-build-tadg",
+   "chain": "e",
+   "deploy": "nothing",
+   "at": "2026-12-22T21:45:17.855Z"
   }
  ],
- "laneHeadSince": "2026-12-23T05:47:33.027Z",
+ "laneHeadSince": "2026-12-23T08:47:48.473Z",
  "orders": [
   {
    "n": 1,
