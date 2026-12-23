@@ -77,6 +77,7 @@ date-time type) holding an ISO instant with `Z` or an offset.
 - `usePageScope().recordTypes` holds only what the user may see: a field missing there is
   hidden, so leave it out; a missing type shows a short notice, not an error.
 - Show values with `FieldValue` and edit them with `FieldInput` (`packages/blocks/src/fields`).
+  `choiceAs="badge"` shows a `choice` as a badge; only `detail` and `list` pass it.
 - Built-in text comes from the catalog (`useTranslation('records')`), labels from the language
   maps of the configuration (`text(map, lang)`). Use `start/end` classes, never `left/right`.
 - Keep only UI state in the component (sort chosen, filter open, a form's unsaved edits);

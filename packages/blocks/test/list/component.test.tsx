@@ -96,6 +96,13 @@ describe('list block', () => {
     expect(q(`th[data-column="${QTY}"]`)?.getAttribute('aria-sort')).toBe('ascending');
   });
 
+  it('shows a choice as a badge, and no other value', async () => {
+    await show();
+    const badges = all('tbody [data-variant="secondary"]');
+    expect(badges.map((b) => b.textContent)).toEqual(['Open', 'Closed', 'Open']);
+    expect(badges.every((b) => b.closest('td')?.getAttribute('data-column') === STATUS)).toBe(true);
+  });
+
   it('asks without a stored sort on a field the type does not have', async () => {
     // `created_at` is no field (the system field is `createdAt`) and `secret` is hidden from the
     // user: the record store would refuse either.

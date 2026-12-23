@@ -7871,3 +7871,5 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - TUI09S01: The "long text, rich and list fields" that span both columns are `longText` and `multiChoice`: there is no rich or list field type today.
 - TUI09S01: Inputs and selects in a form are at least 36 px high by a class on the section (mock-up 25, QU09.20); `FieldInput` itself is not changed.
 - TUI09S01: "Saved." stays in the footer, at its start side, so that Cancel and Save are the last two at the end side.
+- TUI09S02: A section of the details is the `Card` of `@erp/ui` without its shadow (the mock-up has none), so its corner is the card's `rounded-xl`; 24 px inside from 640 px of the window, 16 px below.
+- TUI09S02: A badge in the details may wrap a long label (classes on the `dd`); in a list it stays on one line, as the badge of `@erp/ui` is.

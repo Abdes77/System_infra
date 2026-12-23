@@ -134,7 +134,11 @@ function ListView({
             );
           },
           cell: ({ row }) => (
-            <FieldValue field={field.field} value={cellValue(row.original, field)} />
+            <FieldValue
+              field={field.field}
+              value={cellValue(row.original, field)}
+              choiceAs="badge"
+            />
           ),
         }),
       ),
