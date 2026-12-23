@@ -647,6 +647,9 @@ feature). The run has no event; `ctx.idempotencyKey` is `<job>:<tenant id>:<sche
 4. Test the handler as in "Add a job", and the schedule as `packages/jobs/test/schedules.test.ts`
    does: `syncSchedules` and `runSchedules` on a scratch queue. Prove it: `pnpm test
    packages/jobs/test/schedules.test.ts`, `pnpm kpi:k1 --gate`, `pnpm verify`.
+5. Few tenants due at a time: add `due: (limit, databaseId) => Promise<string[]>`, the tenants of
+   that database to run for (`dueLimit`: 1 to 1,000, default 200); all tenants are not walked then.
+   A send is dropped while the tenant's last run waits or runs: keep the wake-up in your own table.
 
 ## How to add a definer function
 

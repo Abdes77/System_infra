@@ -6026,3 +6026,5 @@ Choices of the step:
 - TADSS02a (review): a proposal older than 14 days is refused when staff approve it, also before the clean-up of Q41.1159 has cancelled it (A3-24): the age decides, not the next run of a job.
 - TADSS02a (review): an account whose time zone changed at the platform is treated like one whose currency changed (A6-17): the row keeps the old zone and the reading fails, because days and months already stored are those of the old zone.
 - TADSS02a (review): when a cut of the budget overtakes a raise that the port still answers, the budget wanted last is the one in force (A3-29).
+- TADSS06: `dueLimit` counts the tenants a run keeps, not the names: a closed, foreign, featureless, malformed or repeated id takes no place. Ids are compared in lower case, because the queue's exclusive key holds them as text.
+- TADSS06: when the platform cannot be read for a tenant that `due` named, that schedule's list ends there with one log line (name and code): the tenants before it keep their job, since `due` may have taken their hint, and the other schedules go on.

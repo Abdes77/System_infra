@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TADSS06",
-    "phase": "build",
-    "attempt": 1,
+    "phase": "review",
+    "attempt": 2,
     "base": "0732824a41f406823341991cac161de8eacfe401",
-    "issued": true,
-    "issued_at": "2026-12-23T00:08:04Z"
+    "issued": false,
+    "issued_at": "2026-12-23T00:54:27Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TADSS07a": {
@@ -31,7 +33,7 @@
     },
     "TADSS06": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 2
     },
     "TADSS03a": {
       "status": "todo",
@@ -315,5 +317,13 @@
     "TADSS32"
   ],
   "watchdog": "trig_01MrnKEy4BWpDcd6heyVHyfK",
-  "runner_started_at": "2026-12-22T22:24:17Z"
+  "runner_started_at": "2026-12-22T22:24:17Z",
+  "last_failure": {
+    "id": "TADSS06",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The agent changed files it must not touch: autobuild/plan.json; autobuild/steps/TADS-contract.md; autobuild/steps/TADSS01.md; autobuild/steps/TADSS03a.md; autobuild/steps/TADSS05a.md; autobuild/steps/TADSS05c.md; autobuild/steps/TADSS05d.md; autobuild/steps/TADSS06.md; autobuild/steps/TADSS11a.md; autobuild/steps/TADSS11b.md; autobuild/steps/TADSS12a.md; autobuild/steps/TADSS12b.md; autobuild/steps/TADSS13.md; autobuild/steps/TADSS14.md; autobuild/steps/TADSS15b.md; autobuild/steps/TADSS15c.md; autobuild/steps/TADSS16.md; autobuild/steps/TADSS17.md; autobuild/steps/TADSS18a.md; autobuild/steps/TADSS18b.md; autobuild/steps/TADSS19b.md; autobuild/steps/TADSS19c.md; autobuild/steps/TADSS19d.md; autobuild/steps/TADSS21.md; autobuild/steps/TADSS22a.md; autobuild/steps/TADSS22b.md; autobuild/steps/TADSS22c.md; autobuild/steps/TADSS23.md; autobuild/steps/TADSS24a.md; autobuild/steps/TADSS25b.md; autobuild/steps/TADSS25c.md; autobuild/steps/TADSS26a.md; autobuild/steps/TADSS33.md; autobuild/steps/tads-checks.mjs (protected for this step: make the code satisfy these files instead of changing them); autobuild/specs (protected for this step: make the code satisfy these files instead of changing them). They were restored. Do the work without editing them.",
+    "log": null,
+    "at": "2026-12-23T00:54:27Z"
+  }
 }

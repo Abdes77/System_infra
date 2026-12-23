@@ -40,6 +40,13 @@ export interface ScheduleDef {
   name: string;
   job: JobDef;
   everySeconds: number;
+  /**
+   * The tenants that are due, at most `limit`, for the queue of tenant database `databaseId`
+   * (each database has its own run). With it a run sends jobs only to these tenants, never to all.
+   */
+  due?: (limit: number, databaseId: string) => Promise<string[]>;
+  /** The `limit` that `due` gets: 1 to `MAX_DUE_LIMIT`, default `DEFAULT_DUE_LIMIT`. */
+  dueLimit?: number;
 }
 
 /** The queues a job may name, in the order of `WORK_QUEUES` of `@erp/db/queue`. */
@@ -55,6 +62,9 @@ export const JOB_NAME = /^[a-z0-9][a-z0-9_.-]*$/;
 export const STAFF_PREFIX = 'staff.';
 const OUTBOX_PREFIX = 'on.';
 const MIN_SCHEDULE_SECONDS = 60;
+/** How many tenants a schedule with `due` takes in one run, when it names no `dueLimit`. */
+export const DEFAULT_DUE_LIMIT = 200;
+const MAX_DUE_LIMIT = 1_000;
 const WITHHELD = 'error message withheld';
 
 const jobs = new Map<string, JobDef>();
@@ -181,8 +191,11 @@ export function onEvent(topic: string, job: JobDef): void {
   subscribe(topic, job);
 }
 
-/** Runs `job` once per active tenant every `everySeconds` (60 or more). */
-export function defineSchedule(def: { name: string; job: JobDef; everySeconds: number }): void {
+/**
+ * Runs `job` once per active tenant every `everySeconds` (60 or more); with `due`, only for the
+ * tenants it names, at most `dueLimit` (default 200).
+ */
+export function defineSchedule(def: ScheduleDef): void {
   const name = def?.name;
   if (typeof name !== 'string' || !JOB_NAME.test(name)) {
     throw new Error(`schedule "${String(name)}": the name must match ${JOB_NAME}`);
@@ -198,8 +211,26 @@ export function defineSchedule(def: { name: string; job: JobDef; everySeconds: n
   if (def.job.name.startsWith(STAFF_PREFIX)) {
     throw new Error(`schedule "${name}": a staff job cannot be scheduled`);
   }
+  const { due, dueLimit } = def;
+  if (due !== undefined && typeof due !== 'function') {
+    throw new Error(`schedule "${name}": due must be a function`);
+  }
+  if (dueLimit !== undefined) {
+    if (due === undefined) throw new Error(`schedule "${name}": dueLimit needs due`);
+    if (!Number.isInteger(dueLimit) || dueLimit < 1 || dueLimit > MAX_DUE_LIMIT) {
+      throw new Error(
+        `schedule "${name}": dueLimit must be a whole number from 1 to ${MAX_DUE_LIMIT}`,
+      );
+    }
+  }
   if (schedules.has(name)) throw new Error(`schedule "${name}" is already defined`);
-  schedules.set(name, { name, job: def.job, everySeconds: def.everySeconds });
+  schedules.set(name, {
+    name,
+    job: def.job,
+    everySeconds: def.everySeconds,
+    ...(due === undefined ? {} : { due }),
+    ...(dueLimit === undefined ? {} : { dueLimit }),
+  });
 }
 
 export const registeredJobs = (): JobDef[] => [...jobs.values()];
