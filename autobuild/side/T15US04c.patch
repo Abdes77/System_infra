@@ -1,0 +1,653 @@
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 320e2e4e9..1c5cd2f1d 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -7945,3 +7945,8 @@ Reason: `autobuild/COORDINATION.md`, section 7 (in force since 22 December 2026)
+ - T15U second merge of T15P (23 December 2026): `origin/claude/final-build-t15p` (29184e453, with main b97228fce) is merged for its repair: without `STRIPE_TAX_API_KEY` the apps start and the tax provider is off. The manifest `packages/db/src/tenant-tables.ts` holds the tables of main, T14K, T15K and T15U: 59 `restore`, 44 `keep`, two counters, three transient, three guard.
+ - CONTRACT 2026-12-23 | file: `docs/contracts/tenancy.md` | sha256: c376e2d0df33445d87d2319d693a22a06b4b8550dd32be5a0305443ba4461eb8 | clause: tenancy.md §1.4, one sentence with the exceptions of both sides: main's (6ace32de…: `SELECT, INSERT` on `audit_log` and `audit_log_v2`, and `hosting`) and this branch's (64caa1bc…: `tenant.country_pack_entities`, `tenant.tax_vat_checks`, `tenant.invoicing_tax_waits`); §1.5 and every other clause as main has them | reason: T15U merged main b97228fce (with T15P 29184e453) and both sides had changed the same sentence; no exception of either side is changed or dropped. It is recorded as a change with a review and not as `merge of:`, so that both hashes stay free as merge parents for the later merges of main (docs/HOWTO.md, "How to change a frozen contract", 3) | review: autobuild/reports/T15Umerge2.review.md
+ - T15U second merge of T15K (23 December 2026): `origin/claude/final-build-t15k` (a8ac39167, with main b97228fce) brings T15KS08 and T15K's repairs after its merge of main (the audit log's VAT rows, the source guard for pack appliers). `docs/contracts/tenancy.md` keeps the text recorded above, which holds every exception of T15K's text and `tenant.invoicing_tax_waits`.
++- T15US04c: the job's wait is the event's age, from 300 s up to 6 hours (the wait doubles), and from an age of 10 days on there is no next wait and `again` becomes `fail` (outbox rows are kept 14 days); the call itself is still made once after 10 days.
++- T15US04c: the code of a rejection is the word of the detail before a `:` or before ` (` when it is `[a-z][a-z0-9_]*` of at most 100 characters, else `provider_rejected`; ` (` was added to the brief's `:` because the Stripe driver writes `reference_reused (type/code)` without a colon. Nothing else of a detail leaves `followTransaction`.
++- T15US04c: known limit: the same reference gives the same transaction for about a day (docs/ARCHITECTURE.md, T15P), so a crash between the provider's answer and our write that is repeated later may end as `rejected`.
++- T15US04c: known limit: the provider may round a partial reversal one minor unit differently from the credit that closes a line; the invoice's figures are ours.
++- T15US04c: a credit note of an invoice whose provider lines all have net 0 makes no call (`done`): every credit note would count as a full reversal there, and the second one would be refused.
+diff --git a/packages/server/src/invoicing/tax-transaction.ts b/packages/server/src/invoicing/tax-transaction.ts
+new file mode 100644
+index 000000000..6ec4795ac
+--- /dev/null
++++ b/packages/server/src/invoicing/tax-transaction.ts
+@@ -0,0 +1,142 @@
++// Recording a posted invoice at the tax provider, and reversing it for a credit note (T15US04c,
++// Q15.135): from plain facts, at most one call of the adapter and what the job has to do next.
++// No database, no clock of its own, no writing: the job (T15US10) reads the facts, stores the
++// reference and waits.
++//
++// A repeat must ask for exactly the same as the first try, or the provider answers
++// `reference_reused`: the reference is the document's own id, and the lines of a reversal depend on
++// the credit note's parts alone, in the order of their ids.
++import type { TaxProvider, TaxProviderFailure } from '../adapters/tax-provider.ts';
++import type { UsTaxCode } from './us-tax/answer.ts';
++import { reversalOf } from './us-tax/credit.ts';
++
++export type TransactionFacts =
++  | {
++      kind: 'invoice';
++      id: string;
++      accountRef: string | null;
++      calculationRef: string | null;
++      transactionRef: string | null;
++    }
++  | {
++      kind: 'credit_note';
++      id: string;
++      transactionRef: string | null;
++      /** what this credit note takes, by the invoice's line id */
++      parts: readonly { lineId: string; amount: number }[];
++      invoice: {
++        accountRef: string | null;
++        calculationRef: string | null;
++        transactionRef: string | null;
++        /** `credited` is what the invoice's other posted credit notes took of the line */
++        lines: readonly {
++          lineId: string;
++          taxCode: UsTaxCode;
++          net: number;
++          credited: number;
++        }[];
++      };
++    };
++
++export type TransactionOutcome =
++  | { kind: 'done' }
++  | { kind: 'store'; transactionRef: string }
++  | { kind: 'again'; afterSeconds: number; reason: WaitReason }
++  | { kind: 'fail'; code: string };
++
++type WaitReason = 'unavailable' | 'invoice_not_recorded';
++
++/** The code of a job that gave up waiting, by what it waited for. */
++const GIVEN_UP: Record<WaitReason, string> = {
++  unavailable: 'provider_unavailable',
++  invoice_not_recorded: 'invoice_not_recorded',
++};
++
++const MIN_DELAY_SECONDS = 300;
++const MAX_DELAY_SECONDS = 6 * 60 * 60;
++/** Outbox rows are kept 14 days (`SWEEP_OUTBOX_DAYS`), so the job must end before that. */
++const GIVE_UP_SECONDS = 10 * 24 * 60 * 60;
++
++/**
++ * How long to wait before the next try: the event's age, so the wait doubles, from 5 minutes up to
++ * 6 hours. Null from an age of 10 days on: no further try.
++ */
++export function retryDelaySeconds(eventAt: Date, now: Date): number | null {
++  const age = Math.max(0, Math.floor((now.getTime() - eventAt.getTime()) / 1000));
++  if (age >= GIVE_UP_SECONDS) return null;
++  return Math.min(Math.max(age, MIN_DELAY_SECONDS), MAX_DELAY_SECONDS);
++}
++
++const REJECTION_CODE = /^[a-z][a-z0-9_]{0,99}$/;
++
++/**
++ * The stable word of a rejection's detail: what stands before a `:` (the input checks and the fake)
++ * or before ` (` (Stripe's error type and code). Nothing else of the detail leaves this module.
++ */
++function rejectionCode(detail: string): string {
++  const word = detail.split(/:| \(/, 1)[0] ?? '';
++  return REJECTION_CODE.test(word) ? word : 'provider_rejected';
++}
++
++type Times = { eventAt: Date; now: Date };
++
++function again(reason: WaitReason, { eventAt, now }: Times): TransactionOutcome {
++  const afterSeconds = retryDelaySeconds(eventAt, now);
++  return afterSeconds === null
++    ? { kind: 'fail', code: GIVEN_UP[reason] }
++    : { kind: 'again', afterSeconds, reason };
++}
++
++function outcomeOf(
++  answer: { ok: true; transactionId: string } | TaxProviderFailure,
++  times: Times,
++): TransactionOutcome {
++  if (answer.ok) return { kind: 'store', transactionRef: answer.transactionId };
++  if (answer.kind === 'unavailable') return again('unavailable', times);
++  if (answer.kind === 'rejected') return { kind: 'fail', code: rejectionCode(answer.detail) };
++  return { kind: 'fail', code: answer.kind };
++}
++
++/**
++ * The next step of one document at the provider; the first case that applies decides. The call is
++ * made however old the event is; only the next wait ends. An adapter that throws is a fault of the
++ * program, and the error goes through.
++ */
++export async function followTransaction(
++  provider: TaxProvider,
++  facts: TransactionFacts,
++  times: Times,
++): Promise<TransactionOutcome> {
++  if (facts.transactionRef) return { kind: 'done' };
++
++  if (facts.kind === 'invoice') {
++    const { id, accountRef, calculationRef } = facts;
++    if (!calculationRef) return { kind: 'done' };
++    if (!accountRef) return { kind: 'fail', code: 'account_missing' };
++    const answer = await provider.recordTransaction(accountRef, {
++      calculationId: calculationRef,
++      reference: id,
++    });
++    return outcomeOf(answer, times);
++  }
++
++  const { id, parts, invoice } = facts;
++  if (!invoice.calculationRef) return { kind: 'done' };
++  // The provider was not asked about `US_NT` lines.
++  const asked = invoice.lines.filter((l) => l.taxCode === 'US_ST' || l.taxCode === 'US_EX');
++  // Lines of nothing are credited whole by every credit note: there is nothing to reverse, and a
++  // second full reversal would be refused.
++  if (asked.every((l) => l.net === 0)) return { kind: 'done' };
++  const lines = reversalOf(parts, asked);
++  if (lines?.length === 0) return { kind: 'done' };
++  if (!invoice.transactionRef) return again('invoice_not_recorded', times);
++  if (!invoice.accountRef) return { kind: 'fail', code: 'account_missing' };
++  const answer = await provider.reverseTransaction(invoice.accountRef, {
++    transactionId: invoice.transactionRef,
++    reference: id,
++    ...(lines === null
++      ? {}
++      : { lines: lines.sort((a, b) => (a.reference < b.reference ? -1 : 1)) }),
++  });
++  return outcomeOf(answer, times);
++}
+diff --git a/packages/server/test/invoicing/us-tax/tax-transaction.test.ts b/packages/server/test/invoicing/us-tax/tax-transaction.test.ts
+new file mode 100644
+index 000000000..b61f9bb5d
+--- /dev/null
++++ b/packages/server/test/invoicing/us-tax/tax-transaction.test.ts
+@@ -0,0 +1,486 @@
++// Recording and reversing at the provider (T15US04c): every case of the table of outcomes and every
++// column of the table of delays, against the fake provider in a folder of this file's own, behind a
++// wrapper that keeps the calls. No database; every case makes its own account and ids.
++import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { newId } from '@erp/db/id';
++import { afterAll, describe, expect, it } from 'vitest';
++import type { TaxProvider, TaxProviderFailure } from '../../../src/adapters/tax-provider.ts';
++import { fakeTaxProvider } from '../../../src/adapters/tax-provider-fake.ts';
++import {
++  followTransaction,
++  retryDelaySeconds,
++  type TransactionFacts,
++} from '../../../src/invoicing/tax-transaction.ts';
++import type { UsTaxCode } from '../../../src/invoicing/us-tax/answer.ts';
++
++const dir = mkdtempSync(join(tmpdir(), 'erp-tax-transaction-'));
++afterAll(() => rmSync(dir, { recursive: true, force: true }));
++
++const NOW = new Date('2026-03-02T10:00:00.000Z');
++const later = (seconds: number): Date => new Date(NOW.getTime() + seconds * 1000);
++const HOUR = 3600;
++const DAY = 24 * HOUR;
++/** The times of a try `age` seconds after the event at `NOW`. */
++const at = (age: number) => ({ eventAt: NOW, now: later(age) });
++
++type Call =
++  | { method: 'record'; account: string; request: Parameters<TaxProvider['recordTransaction']>[1] }
++  | {
++      method: 'reverse';
++      account: string;
++      request: Parameters<TaxProvider['reverseTransaction']>[1];
++    };
++
++/** The fake, with every call of a transaction kept. */
++function counted() {
++  const fake = fakeTaxProvider({ dir, now: () => NOW });
++  const calls: Call[] = [];
++  const provider: TaxProvider = {
++    provider: fake.provider,
++    calculate: (account, req) => fake.calculate(account, req),
++    recordTransaction(account, request) {
++      calls.push({ method: 'record', account, request });
++      return fake.recordTransaction(account, request);
++    },
++    reverseTransaction(account, request) {
++      calls.push({ method: 'reverse', account, request });
++      return fake.reverseTransaction(account, request);
++    },
++  };
++  return { fake, provider, calls };
++}
++
++/** A provider whose transaction calls answer `failure`; the calls are counted. */
++function failing(failure: TaxProviderFailure) {
++  const calls: string[] = [];
++  const answer = async (account: string) => {
++    calls.push(account);
++    return failure;
++  };
++  const provider: TaxProvider = {
++    provider: 'fake',
++    calculate: async () => failure,
++    recordTransaction: answer,
++    reverseTransaction: answer,
++  };
++  return { provider, calls };
++}
++
++/** How many transactions the fake's store holds for the account. */
++function stored(account: string): number {
++  return readdirSync(join(dir, account, 'tx')).filter((name) => name.endsWith('.json')).length;
++}
++
++type Line = { lineId: string; taxCode: UsTaxCode; net: number; credited: number };
++const line = (taxCode: UsTaxCode, net: number, lineId: string = newId()): Line => ({
++  lineId,
++  taxCode,
++  net,
++  credited: 0,
++});
++
++/** A new account, its calculation of the provider lines and the invoice's facts. */
++async function calculated(lines: Line[] = [line('US_ST', 1000)]) {
++  const account = `acct_${newId().replaceAll('-', '')}`;
++  const { fake, provider, calls } = counted();
++  const answer = await fake.calculate(account, {
++    currency: 'USD',
++    taxDate: '2026-03-02',
++    customer: {
++      line1: '1 Test Street',
++      city: 'Bayside',
++      region: 'CA',
++      postalCode: '94105',
++      country: 'US',
++      exempt: false,
++    },
++    lines: lines
++      .filter((l) => l.taxCode !== 'US_NT')
++      .map((l) => ({
++        reference: l.lineId,
++        amount: l.net,
++        quantity: '1',
++        taxCode: l.taxCode === 'US_EX' ? 'txcd_90000001' : 'txcd_99999999',
++      })),
++  });
++  if (!answer.ok) throw new Error(answer.detail);
++  const facts: Extract<TransactionFacts, { kind: 'invoice' }> = {
++    kind: 'invoice',
++    id: newId(),
++    accountRef: account,
++    calculationRef: answer.calculationId,
++    transactionRef: null,
++  };
++  return { account, fake, provider, calls, facts, lines };
++}
++
++/** An invoice recorded at the fake; `credit` makes the facts of a credit note of it. */
++async function recorded(lines?: Line[]) {
++  const invoice = await calculated(lines);
++  const outcome = await followTransaction(invoice.provider, invoice.facts, at(0));
++  if (outcome.kind !== 'store') throw new Error(outcome.kind);
++  invoice.calls.length = 0;
++  const credit = (
++    parts: { lineId: string; amount: number }[],
++    credited: Record<string, number> = {},
++  ): Extract<TransactionFacts, { kind: 'credit_note' }> => ({
++    kind: 'credit_note',
++    id: newId(),
++    transactionRef: null,
++    parts,
++    invoice: {
++      accountRef: invoice.account,
++      calculationRef: invoice.facts.calculationRef,
++      transactionRef: outcome.transactionRef,
++      lines: invoice.lines.map((l) => ({ ...l, credited: credited[l.lineId] ?? 0 })),
++    },
++  });
++  return { ...invoice, transactionRef: outcome.transactionRef, credit };
++}
++
++const requestOf = (call: Call | undefined) => {
++  if (call?.method !== 'reverse') throw new Error('no reversal');
++  return call.request;
++};
++
++describe('the table of outcomes', () => {
++  it('own transaction reference set: done, no call (invoice)', async () => {
++    const { provider, calls, facts } = await calculated();
++    const outcome = await followTransaction(
++      provider,
++      { ...facts, transactionRef: 'tax_1', accountRef: null },
++      at(0),
++    );
++    expect(outcome).toEqual({ kind: 'done' });
++    expect(calls).toHaveLength(0);
++  });
++
++  it('own transaction reference set: done, no call (credit note)', async () => {
++    const { provider, calls, credit, lines } = await recorded();
++    const facts = credit([{ lineId: lines[0]?.lineId ?? '', amount: 100 }]);
++    const outcome = await followTransaction(provider, { ...facts, transactionRef: 'tax_1' }, at(0));
++    expect(outcome).toEqual({ kind: 'done' });
++    expect(calls).toHaveLength(0);
++  });
++
++  it('no calculation reference: done, no call (invoice)', async () => {
++    const { provider, calls, facts } = await calculated();
++    const outcome = await followTransaction(
++      provider,
++      { ...facts, calculationRef: null, accountRef: null },
++      at(0),
++    );
++    expect(outcome).toEqual({ kind: 'done' });
++    expect(calls).toHaveLength(0);
++  });
++
++  it('no calculation reference of the invoice: done, no call (credit note)', async () => {
++    const { provider, calls, credit, lines } = await recorded();
++    const facts = credit([{ lineId: lines[0]?.lineId ?? '', amount: 100 }]);
++    facts.invoice.calculationRef = null;
++    facts.invoice.transactionRef = null;
++    expect(await followTransaction(provider, facts, at(0))).toEqual({ kind: 'done' });
++    expect(calls).toHaveLength(0);
++  });
++
++  it('nothing to reverse: done, no call, also before the invoice is recorded', async () => {
++    const lines = [line('US_ST', 1000), line('US_NT', 500)];
++    const { provider, calls, credit } = await recorded(lines);
++    const facts = credit([{ lineId: lines[1]?.lineId ?? '', amount: 500 }]);
++    facts.invoice.transactionRef = null;
++    facts.invoice.accountRef = null;
++    expect(await followTransaction(provider, facts, at(0))).toEqual({ kind: 'done' });
++    expect(calls).toHaveLength(0);
++  });
++
++  it('nothing to reverse: provider lines of nothing only, done, no call', async () => {
++    const lines = [line('US_ST', 0), line('US_NT', 500)];
++    const { provider, calls, credit } = await recorded(lines);
++    const facts = credit([{ lineId: lines[1]?.lineId ?? '', amount: 500 }]);
++    expect(await followTransaction(provider, facts, at(0))).toEqual({ kind: 'done' });
++    expect(calls).toHaveLength(0);
++  });
++
++  it('invoice not recorded yet: again, invoice_not_recorded, no call; at 10 days fail', async () => {
++    const { provider, calls, credit, lines } = await recorded();
++    const facts = credit([{ lineId: lines[0]?.lineId ?? '', amount: 100 }]);
++    facts.invoice.transactionRef = null;
++    facts.invoice.accountRef = null;
++    expect(await followTransaction(provider, facts, at(600))).toEqual({
++      kind: 'again',
++      afterSeconds: 600,
++      reason: 'invoice_not_recorded',
++    });
++    expect(await followTransaction(provider, facts, at(10 * DAY))).toEqual({
++      kind: 'fail',
++      code: 'invoice_not_recorded',
++    });
++    expect(calls).toHaveLength(0);
++  });
++
++  it('no account: fail account_missing, no call (invoice)', async () => {
++    const { provider, calls, facts } = await calculated();
++    const outcome = await followTransaction(provider, { ...facts, accountRef: null }, at(0));
++    expect(outcome).toEqual({ kind: 'fail', code: 'account_missing' });
++    expect(calls).toHaveLength(0);
++  });
++
++  it('no account: fail account_missing, no call (credit note)', async () => {
++    const { provider, calls, credit, lines } = await recorded();
++    const facts = credit([{ lineId: lines[0]?.lineId ?? '', amount: 100 }]);
++    facts.invoice.accountRef = null;
++    expect(await followTransaction(provider, facts, at(0))).toEqual({
++      kind: 'fail',
++      code: 'account_missing',
++    });
++    expect(calls).toHaveLength(0);
++  });
++
++  it('ok: store, with the invoice id as reference', async () => {
++    const { account, provider, calls, facts } = await calculated();
++    const outcome = await followTransaction(provider, facts, at(0));
++    expect(outcome).toEqual({ kind: 'store', transactionRef: expect.stringMatching(/^tax_fake_/) });
++    expect(calls).toEqual([
++      {
++        method: 'record',
++        account,
++        request: { calculationId: facts.calculationRef, reference: facts.id },
++      },
++    ]);
++  });
++
++  it('unavailable: again after the delay; 9 hours later stored', async () => {
++    const { fake, provider, calls, facts } = await calculated();
++    fake.switches.unavailable = true;
++    expect(await followTransaction(provider, facts, at(0))).toEqual({
++      kind: 'again',
++      afterSeconds: 300,
++      reason: 'unavailable',
++    });
++    expect(await followTransaction(provider, facts, at(9 * HOUR - 1))).toEqual({
++      kind: 'again',
++      afterSeconds: 21_600,
++      reason: 'unavailable',
++    });
++    fake.switches.unavailable = false;
++    expect(await followTransaction(provider, facts, at(9 * HOUR))).toMatchObject({
++      kind: 'store',
++    });
++    expect(calls).toHaveLength(3);
++  });
++
++  it('unavailable at 10 days: fail; the call is still made at 11 days and stores', async () => {
++    const { fake, provider, calls, facts } = await calculated();
++    fake.switches.unavailable = true;
++    expect(await followTransaction(provider, facts, at(10 * DAY))).toEqual({
++      kind: 'fail',
++      code: 'provider_unavailable',
++    });
++    expect(calls).toHaveLength(1);
++    fake.switches.unavailable = false;
++    expect(await followTransaction(provider, facts, at(11 * DAY))).toMatchObject({
++      kind: 'store',
++    });
++    expect(calls).toHaveLength(2);
++  });
++
++  it('rejected: fail with the code only, without the account or the address of the detail', async () => {
++    const { facts } = await calculated();
++    const detail = `calculation_expired: ${facts.accountRef} at 1 Test Street, Bayside`;
++    const { provider, calls } = failing({ ok: false, kind: 'rejected', detail });
++    const outcome = await followTransaction(provider, facts, at(0));
++    expect(outcome).toEqual({ kind: 'fail', code: 'calculation_expired' });
++    expect(JSON.stringify(outcome)).not.toContain(facts.accountRef);
++    expect(JSON.stringify(outcome)).not.toContain('Test Street');
++    expect(calls).toHaveLength(1);
++  });
++
++  it.each([
++    ['reference_reused (idempotency_error/idempotency_key_in_use)', 'reference_reused'],
++    ['http_400 (invalid_request_error/parameter_invalid)', 'http_400'],
++    ['unreadable_answer', 'unreadable_answer'],
++    ['Account acct_12345678 is closed', 'provider_rejected'],
++    ['acct_1AbCdEfG: closed', 'provider_rejected'],
++    [`${'a'.repeat(101)}: too long`, 'provider_rejected'],
++    [`${'a'.repeat(100)}: the longest`, 'a'.repeat(100)],
++    ['', 'provider_rejected'],
++  ])('rejected: the code of %j', async (detail, code) => {
++    const { facts } = await calculated();
++    const { provider } = failing({ ok: false, kind: 'rejected', detail });
++    expect(await followTransaction(provider, facts, at(0))).toEqual({ kind: 'fail', code });
++  });
++
++  it.each(['invalid_address', 'not_registered'] as const)(
++    '%s: fail with that kind',
++    async (kind) => {
++      const { facts } = await calculated();
++      const { provider } = failing({ ok: false, kind, detail: 'word: 1 Test Street' });
++      expect(await followTransaction(provider, facts, at(0))).toEqual({ kind: 'fail', code: kind });
++    },
++  );
++
++  it('an adapter that throws: the error goes through', async () => {
++    const { facts } = await calculated();
++    const fault = new Error('fault of the program');
++    const { provider } = failing({ ok: false, kind: 'unavailable', detail: '' });
++    provider.recordTransaction = () => Promise.reject(fault);
++    await expect(followTransaction(provider, facts, at(0))).rejects.toBe(fault);
++  });
++});
++
++describe('a repeat before the reference is written', () => {
++  it('records once: the same transaction, one in the store', async () => {
++    const { account, provider, facts } = await calculated();
++    const first = await followTransaction(provider, facts, at(0));
++    const second = await followTransaction(provider, facts, at(600));
++    expect(first).toMatchObject({ kind: 'store' });
++    expect(second).toEqual(first);
++    expect(stored(account)).toBe(1);
++  });
++
++  it('reverses once: the same transaction, one reversal in the store', async () => {
++    const { account, provider, calls, credit, lines } = await recorded();
++    const facts = credit([{ lineId: lines[0]?.lineId ?? '', amount: 400 }]);
++    const first = await followTransaction(provider, facts, at(0));
++    const second = await followTransaction(provider, facts, at(600));
++    expect(first).toMatchObject({ kind: 'store' });
++    expect(second).toEqual(first);
++    expect(calls[1]).toEqual(calls[0]);
++    expect(stored(account)).toBe(2);
++  });
++});
++
++describe('reversals', () => {
++  it('three credit notes, the last closes the invoice: three reversals by lines', async () => {
++    const lines = [line('US_ST', 1000, 'line-b'), line('US_EX', 300, 'line-a')];
++    const { account, transactionRef, provider, calls, credit } = await recorded(lines);
++    const first = credit([{ lineId: 'line-b', amount: 400 }]);
++    const second = credit(
++      [
++        { lineId: 'line-b', amount: 100 },
++        { lineId: 'line-a', amount: 300 },
++      ],
++      { 'line-b': 400 },
++    );
++    const third = credit([{ lineId: 'line-b', amount: 500 }], { 'line-b': 500, 'line-a': 300 });
++    for (const facts of [first, second, third]) {
++      expect(await followTransaction(provider, facts, at(0))).toMatchObject({ kind: 'store' });
++    }
++    expect(calls.map((c) => c.account)).toEqual([account, account, account]);
++    expect(calls.map((c) => c.request)).toEqual([
++      {
++        transactionId: transactionRef,
++        reference: first.id,
++        lines: [{ reference: 'line-b', amount: 400 }],
++      },
++      {
++        transactionId: transactionRef,
++        reference: second.id,
++        lines: [
++          { reference: 'line-a', amount: 300 },
++          { reference: 'line-b', amount: 100 },
++        ],
++      },
++      {
++        transactionId: transactionRef,
++        reference: third.id,
++        lines: [{ reference: 'line-b', amount: 500 }],
++      },
++    ]);
++    expect(stored(account)).toBe(4);
++  });
++
++  it('one full credit: a request without lines', async () => {
++    const lines = [line('US_ST', 1000), line('US_EX', 300)];
++    const { provider, calls, credit } = await recorded(lines);
++    const facts = credit(lines.map((l) => ({ lineId: l.lineId, amount: l.net })));
++    expect(await followTransaction(provider, facts, at(0))).toMatchObject({ kind: 'store' });
++    expect(calls).toHaveLength(1);
++    expect(requestOf(calls[0])).not.toHaveProperty('lines');
++  });
++
++  it('the first partial repeated after the second is posted: the same transaction', async () => {
++    const { account, provider, calls, credit } = await recorded([line('US_ST', 1000, 'line-a')]);
++    const first = credit([{ lineId: 'line-a', amount: 400 }]);
++    const one = await followTransaction(provider, first, at(0));
++    const second = credit([{ lineId: 'line-a', amount: 600 }], { 'line-a': 400 });
++    await followTransaction(provider, second, at(0));
++    const repeated = {
++      ...first,
++      invoice: {
++        ...first.invoice,
++        lines: first.invoice.lines.map((l) => ({ ...l, credited: 600 })),
++      },
++    };
++    expect(await followTransaction(provider, repeated, at(600))).toEqual(one);
++    expect(calls[2]).toEqual(calls[0]);
++    expect(stored(account)).toBe(3);
++  });
++
++  it('the same parts in another order: the same request', async () => {
++    const lines = [line('US_ST', 100, 'b'), line('US_ST', 100, 'a'), line('US_ST', 100, 'B')];
++    const { provider, calls, credit } = await recorded(lines);
++    const parts = [
++      { lineId: 'b', amount: 10 },
++      { lineId: 'B', amount: 20 },
++      { lineId: 'a', amount: 30 },
++    ];
++    const facts = credit(parts);
++    const first = await followTransaction(provider, facts, at(0));
++    const turned = {
++      ...facts,
++      parts: [...parts].reverse(),
++      invoice: { ...facts.invoice, lines: [...facts.invoice.lines].reverse() },
++    };
++    expect(await followTransaction(provider, turned, at(0))).toEqual(first);
++    expect(calls[1]).toEqual(calls[0]);
++    expect(requestOf(calls[0]).lines?.map((l) => l.reference)).toEqual(['B', 'a', 'b']);
++  });
++
++  it('all provider lines credited and the US_NT line not: a full reversal', async () => {
++    const lines = [line('US_ST', 1000), line('US_NT', 500)];
++    const { provider, calls, credit } = await recorded(lines);
++    const facts = credit([{ lineId: lines[0]?.lineId ?? '', amount: 1000 }]);
++    expect(await followTransaction(provider, facts, at(0))).toMatchObject({ kind: 'store' });
++    expect(calls).toHaveLength(1);
++    expect(requestOf(calls[0])).not.toHaveProperty('lines');
++  });
++});
++
++describe('the table of delays', () => {
++  it.each([
++    [0, 300],
++    [299, 300],
++    [300, 300],
++    [600, 600],
++    [9600, 9600],
++    [21_600, 21_600],
++    [60_000, 21_600],
++    [863_999, 21_600],
++    [864_000, null],
++  ])('at the age of %i s: %s', (age, delay) => {
++    expect(retryDelaySeconds(NOW, later(age))).toBe(delay);
++  });
++
++  it('counts whole seconds, and an event in the future as age 0', () => {
++    expect(retryDelaySeconds(NOW, later(600.9))).toBe(600);
++    expect(retryDelaySeconds(later(HOUR), NOW)).toBe(300);
++  });
++
++  it('tried on time: the ages double, then come every 6 hours, and end', () => {
++    const ages = [0];
++    for (;;) {
++      const age = ages.at(-1) ?? 0;
++      const delay = retryDelaySeconds(NOW, later(age));
++      if (delay === null) break;
++      ages.push(age + delay);
++    }
++    expect(ages.slice(0, 11)).toEqual([
++      0, 300, 600, 1200, 2400, 4800, 9600, 19_200, 38_400, 60_000, 81_600,
++    ]);
++    expect(ages.at(-1)).toBeGreaterThanOrEqual(10 * DAY);
++    expect(ages.at(-2)).toBeLessThan(10 * DAY);
++  });
++});

@@ -319,6 +319,29 @@ describe('nextDueWait', () => {
     await end(f.db, newest.id, { state: 'failed', issue: 'not_allowed' });
     expect((await due(DAY))?.id).toBe(oldest.id);
   });
+
+  it('passes over the waits in skipWaits, alone and together with skip', async () => {
+    const f = await fresh();
+    const [down, up] = [newId(), newId()];
+    const first = await open(f.db, { legalEntityId: up });
+    const second = await open(f.db, { legalEntityId: down, now: after(SECOND) });
+    const third = await open(f.db, { legalEntityId: up, now: after(2 * SECOND) });
+    const due = (skipWaits?: Iterable<string>, skip: Iterable<string> = []) =>
+      nextDueWait(f.db, { now: after(DAY), skip, ...(skipWaits && { skipWaits }) });
+
+    expect(await due([first.id])).toEqual(second);
+    expect(await due(new Set([first.id, second.id]))).toEqual(third);
+    expect(await due([second.id])).toEqual(first);
+    // Together: the company takes the second, the id the first; neither list widens the other.
+    expect(await due([first.id], [down])).toEqual(third);
+    expect(await due([first.id, third.id], [down])).toBeNull();
+    expect(await due([second.id], [up])).toBeNull();
+    expect(await due([first.id, second.id, third.id])).toBeNull();
+    // Left out or empty: as before.
+    expect(await due()).toEqual(first);
+    expect(await due([])).toEqual(first);
+    expect(await due(undefined, [up])).toEqual(second);
+  });
 });
 
 describe('the delays and the end of the attempts', () => {

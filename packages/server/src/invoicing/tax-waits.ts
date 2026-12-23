@@ -208,22 +208,27 @@ export async function lockWait(
 }
 
 /**
- * The oldest due wait whose legal entity is not in `skip`, or null. One at a time: a company whose
- * account fails cannot fill a list and starve the others. Takes no lock (see `lockWait`).
+ * The oldest due wait whose legal entity is not in `skip` and whose id is not in `skipWaits`, or
+ * null. One at a time: a company whose account fails cannot fill a list and starve the others.
+ * Takes no lock (see `lockWait`).
  */
 export function nextDueWait(
   db: TenantDb,
-  { now, skip }: { now: Date; skip: Iterable<string> },
+  {
+    now,
+    skip,
+    skipWaits = [],
+  }: { now: Date; skip: Iterable<string>; skipWaits?: Iterable<string> },
 ): Promise<TaxWait | null> {
   return db.read(async (tx) =>
     firstOf(
       await tx.query<WaitRow>(
         `select ${COLUMNS} from tenant.invoicing_tax_waits
           where tenant_id = $1::uuid and state = 'waiting' and next_attempt_at <= $2::timestamptz
-            and legal_entity_id <> all($3::uuid[])
+            and legal_entity_id <> all($3::uuid[]) and id <> all($4::uuid[])
           order by next_attempt_at, id
           limit 1`,
-        [tx.tenantId, now.toISOString(), [...skip]],
+        [tx.tenantId, now.toISOString(), [...skip], [...skipWaits]],
       ),
     ),
   );
