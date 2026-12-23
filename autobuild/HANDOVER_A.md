@@ -61,8 +61,15 @@ Notes to give at waking: in CHAIN_LOG.md, 16:07 UTC (TS9C).
 
 ## Keeper's work
 
-- K1 near its 240 s limit: branch `claude/final-build-k1-split-a`, unfinished at the time of writing;
-  needs an independent review and a pull request.
+- K1 near its 240 s limit: NOT solved. `claude/final-build-k1-split-a` (902673d9d, pushed, no pull
+  request): 309 to 293 s on this slow container, one run each; 2,791 cases, 0 leaks in the
+  self-test's fault-free run. `procedures.test.ts` in three files, attack 10 books a day ahead,
+  config-conversion loads two steps, the test:split record says `fail` again (T12G's true reading).
+  Not proven: a green `pnpm kpi:k1` (its one run had 2 failures, repaired since), full verify,
+  attack 10 across a half hour, the gain against plain main. Needs: merge of main (new table
+  tenant.country_pack_entities), K1 twice, an independent review. Half of the time is each file's own
+  import and world (54 files, about 30 worlds of 5 to 6 s): next lever, fewer worlds; a fourth
+  worker is against the recorded rule and unmeasured here. TS7A-F1 not done.
 - KINB9 and the slow test phase: TVSP2.
 - Everything else open is in FINDINGS.md. Not to be switched on before their findings are closed:
   AI replies (TKNW2-08-1 to -3, F-TINB4-S06d-4 and -5), any `workflows.*` key (trigger_user).
