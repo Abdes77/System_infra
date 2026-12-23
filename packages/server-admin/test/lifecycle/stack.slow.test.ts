@@ -65,7 +65,7 @@ import {
   stubStores,
   unique,
 } from './delete-support.ts';
-import { checkTables, readArchive } from './export-support.ts';
+import { checkTables, exportedCounts, readArchive } from './export-support.ts';
 
 const { INLINE_MS } = vi.hoisted(() => ({ INLINE_MS: 2_100 }));
 // The seam of the request's budget: only `runOperationInline` gets less time, it stays the real one.
@@ -337,6 +337,8 @@ describe.each([
       tenantId: a.tenantId,
     });
     await until('the export of A', async () => (await stateOf(operationId)) === 'done');
+    // Before the link, which adds its own row to the tenant's audit log.
+    const held = await exportedCounts(a.tenantId);
     const link = await call<{ url: string; bytes: number; fileName: string }>(
       'lifecycle.exportLink',
       { operationId },
@@ -352,7 +354,7 @@ describe.each([
     const row = await operationRow(operationId);
     expect(row?.result?.sha256).toBe(createHash('sha256').update(bytes).digest('hex'));
     const archive = readArchive(bytes);
-    const counts = await checkTables(archive, a.tenantId, EXPORT_ENTRY_ROWS, 'branch');
+    const counts = await checkTables(archive, a.tenantId, EXPORT_ENTRY_ROWS, 'branch', held);
     expect(Object.values(counts).filter((n) => n > 0).length).toBeGreaterThan(20);
     expect(archive.entries.size).toBeGreaterThan(20);
 

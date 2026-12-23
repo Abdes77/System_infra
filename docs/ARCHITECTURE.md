@@ -3156,8 +3156,8 @@ was read.
 
 | Access | Procedures |
 | --- | --- |
-| `export` | `tenants.export` |
-| `audit_read` | `audit.list` (staff) |
+| `export` | `tenants.export`; `lifecycle.exportLink`, each time a link is made |
+| `audit_read` | `audit.list` (staff); `lifecycle.archiveLink`, each time a link is made |
 | `config_read` | `tenantConfig.draftGet`, `versions` |
 | `config_write` | `tenantConfig.draftApply`, `draftDiscard`, `publish`, `rollback` |
 | `upgrade` | `upgrades.plan`, `apply`, `rollback`; `rollouts.rollback` |
@@ -3176,6 +3176,13 @@ that opens a tenant database. These write no such row, and why:
 - `isolation.run` checks grants and policies and reads no tenant's rows.
 - The rollout tick (track T11E) runs in the worker or the cron route with no staff request; each
   upgrade it writes is in the tenant's log with the staff id that started the rollout.
+- The operations of track T11F run without a staff request: an export after `tenants.export` wrote
+  its row, a deletion takes the log with it (`platform.staff_audit` keeps the record), and the
+  monthly archive copies the log itself into the tenant's retained files.
+
+The two links open no tenant database, but the file behind them is the tenant's data, so the row is
+written before the link is made (`logLink` of `procedures/lifecycle.ts`) and there is no link
+without it. The retained file of a deleted tenant is linked without a row: its log is gone.
 
 Track T12H takes the staff API's reach into tenant databases away.
 

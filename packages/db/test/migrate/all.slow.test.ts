@@ -13,6 +13,7 @@ import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { main as versionsCommand } from '../../../../tools/db/versions.mjs';
 import type { Env } from '../../src/env.ts';
+import { newId } from '../../src/id.ts';
 import {
   defaultMigrationsDir,
   filesDigest,
@@ -74,11 +75,11 @@ function database(id: string): string {
   return name;
 }
 
-/** Runs `migrate` in this process; every line and the result hold no secret. */
 /** What the generated-migrations phase (part 33) answers and logs where no type moves. */
 const NO_MOVES = { applied: [], failed: [] };
 const PHASE_OK = 'migrate: generated ok, 0 applied, 0 failed';
 
+/** Runs `migrate` in this process; every line and the result hold no secret. */
 async function run(options: MigrateOptions): Promise<{ result: MigrateResult; lines: string[] }> {
   const lines: string[] = [];
   const result = await migrate({
@@ -363,6 +364,48 @@ describe('KDB3: pnpm db:migrate --all over 12 databases of the registry', () => 
       expect(result).toEqual({ applied: [], retries: 0, failed: [], generated: NO_MOVES });
       expect(lines.slice(-2)).toEqual(['migrate: ok, 0 file(s) applied', PHASE_OK]);
       expect(await versions()).toEqual(before);
+    },
+    RUN_MS,
+  );
+
+  it(
+    'names the pending type move of a tenant in a registry database, which stays pending',
+    async () => {
+      const [tenantId, typeId] = [newId(), newId()];
+      await sql().unsafe(
+        `insert into platform.plans (key, name) values ('standard', 'Standard') on conflict do nothing`,
+      );
+      const accept = (yes: boolean) =>
+        sql().unsafe(`update platform.databases set accepts_new = $1 where id = 'kdb01'`, [yes]);
+      await accept(true);
+      try {
+        // Without `accepts_new` the placement trigger would put the tenant on `main`.
+        await sql().unsafe(
+          `insert into platform.tenants (id, name, subdomain, status, database_id, plan_key, created_at)
+           values ($1, 'Move', $2, 'active', 'kdb01', 'standard', now())`,
+          [tenantId, `ts6b-${tenantId.slice(-12)}`],
+        );
+        await sql().unsafe(
+          `insert into platform.record_type_moves (tenant_id, type_id, state, ddl_pending)
+           values ($1, $2, 'planned', true)`,
+          [tenantId, typeId],
+        );
+        const { result, lines } = await run({ all: true });
+        expect(result).toEqual({ applied: [], retries: 0, failed: [], generated: NO_MOVES });
+        expect(lines).toEqual([
+          'migrate: ok, 0 file(s) applied',
+          `migrate: generated ${tenantId}/${typeId} skipped: database kdb01 is not among the tenant URLs`,
+          PHASE_OK,
+        ]);
+        const [row] = await sql().unsafe(
+          'select ddl_pending, state from platform.record_type_moves where tenant_id = $1',
+          [tenantId],
+        );
+        expect(row).toEqual({ ddl_pending: true, state: 'planned' });
+      } finally {
+        await sql().unsafe('delete from platform.tenants where id = $1', [tenantId]);
+        await accept(false);
+      }
     },
     RUN_MS,
   );
