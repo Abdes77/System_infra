@@ -13,9 +13,9 @@
 // Regions (docs/design/part-31.md 2.17): every region with a deployment of its own has its own two
 // projects, HOSTING_PROJECT_ID_<REGION> and HOSTING_PORTAL_PROJECT_ID_<REGION>; `hostingFor` reaches
 // them. The names without a region stand for this deployment's region (`appRegion`) only, never for
-// another one: a region without its own id is unavailable there, as above. `addDomain`,
-// `checkDomain`, `removeDomain` and `hostingAvailable` mean this deployment's region. A request to
-// the provider ends after 10 s.
+// another one: a region without its own id, or with the id of one of this deployment's own projects,
+// is unavailable there, as above. `addDomain`, `checkDomain`, `removeDomain` and `hostingAvailable`
+// mean this deployment's region. A request to the provider ends after 10 s.
 //
 // `checkDomain` says which DNS record the tenant must create and whether the domain verifies
 // now; the caller activates the domain in `platform.tenant_domains` (or `portal_domains`) only
@@ -78,16 +78,28 @@ export interface ProjectHosting {
 }
 
 /**
- * The project's id at the provider: the region's own variable; when that is empty and the region is
- * this deployment's, the variable without a region. Empty: none.
+ * The id the variables give: the region's own variable; when that is empty and the region is this
+ * deployment's, the variable without a region. Empty: none.
  */
-function projectId(region: string, project: HostingProject): string {
+function namedProjectId(region: string, project: HostingProject): string {
   const name = project === 'portal' ? 'HOSTING_PORTAL_PROJECT_ID' : 'HOSTING_PROJECT_ID';
   const own = (process.env[`${name}_${region.toUpperCase()}`] ?? '').trim();
   if (own !== '' || region !== appRegion()) return own;
   const plain =
     project === 'portal' ? process.env.HOSTING_PORTAL_PROJECT_ID : process.env.HOSTING_PROJECT_ID;
   return (plain ?? '').trim();
+}
+
+/**
+ * The project's id at the provider. Empty: none. An id given for another region that is one of this
+ * deployment's own two projects is a mistake in the settings and counts as none: that region's names
+ * would land on, and be removed from, this region's project.
+ */
+function projectId(region: string, project: HostingProject): string {
+  const id = namedProjectId(region, project);
+  const here = appRegion();
+  if (region === here) return id;
+  return id === namedProjectId(here, 'client') || id === namedProjectId(here, 'portal') ? '' : id;
 }
 
 /**

@@ -108,23 +108,24 @@ describe('attachWorkspaceHost with the mock', () => {
   });
 });
 
-describe('custom domains in the North American deployment', () => {
-  async function naTenant(): Promise<string> {
-    const { tenantId } = await createTestTenant({ status: 'active' });
-    await withConn('migrator', 'platform', async (c) => {
-      await c.query(`update platform.tenants set region = 'na' where id = $1`, [tenantId]);
-      await c.query(
-        `insert into platform.features (key) values ('domains.custom') on conflict do nothing`,
-      );
-      await c.query(
-        `insert into platform.tenant_overrides (tenant_id, features)
-         values ($1, '{"domains.custom": true}'::jsonb)`,
-        [tenantId],
-      );
-    });
-    return tenantId;
-  }
+/** An active tenant of the region `na` with the feature of custom domains. */
+async function naTenant(): Promise<string> {
+  const { tenantId } = await createTestTenant({ status: 'active' });
+  await withConn('migrator', 'platform', async (c) => {
+    await c.query(`update platform.tenants set region = 'na' where id = $1`, [tenantId]);
+    await c.query(
+      `insert into platform.features (key) values ('domains.custom') on conflict do nothing`,
+    );
+    await c.query(
+      `insert into platform.tenant_overrides (tenant_id, features)
+       values ($1, '{"domains.custom": true}'::jsonb)`,
+      [tenantId],
+    );
+  });
+  return tenantId;
+}
 
+describe('custom domains in the North American deployment', () => {
   it('requests, re-checks and removes a name on the na project', async () => {
     vi.stubEnv('APP_REGION', 'na');
     const tenantId = await naTenant();
@@ -220,6 +221,45 @@ describe('the provider', () => {
     }
     expect(requests).toEqual([]);
     expect(hostingAvailable()).toBe(true);
+  });
+
+  it.each(['HOSTING_PROJECT_ID', 'HOSTING_PROJECT_ID_EU', 'HOSTING_PORTAL_PROJECT_ID'])(
+    'is unavailable for another region given the id of this deployment (%s)',
+    async (variable) => {
+      vi.stubEnv(variable, 'prj_pasted');
+      vi.stubEnv('HOSTING_PROJECT_ID_NA', ' prj_pasted ');
+      vi.stubEnv('HOSTING_PORTAL_PROJECT_ID_NA', 'prj_pasted');
+      const requests = provider(ok);
+      const name = host();
+      await expect(attachWorkspaceHost(name, 'ca')).rejects.toBeInstanceOf(HostingUnavailableError);
+      for (const project of ['client', 'portal'] as const) {
+        const hosting = hostingFor('na', project);
+        expect(hosting.available()).toBe(false);
+        await expect(hosting.remove(name)).rejects.toBeInstanceOf(HostingUnavailableError);
+      }
+      expect(requests).toEqual([]);
+      // This deployment's own projects keep working.
+      await hostingFor('eu').remove(name);
+      expect(requests).toHaveLength(1);
+    },
+  );
+
+  it('asks only the na project for a custom domain of the na deployment', async () => {
+    vi.stubEnv('APP_REGION', 'na');
+    vi.stubEnv('HOSTING_PROJECT_ID_EU', 'prj_eu');
+    const tenantId = await naTenant();
+    const actor = { userId: null, staffId: null, requestId: 'ts7bs05' };
+    const name = host('shop');
+    const requests = provider(ok);
+    // The mock's re-check does not say which project it asked; the URLs do.
+    const asked = () => projectsAsked(requests.splice(0));
+
+    await requestDomain(tenantId, actor, name);
+    expect(asked()).toEqual(['prj_here']);
+    expect(await recheckPendingDomains(tenantId)).toEqual([name]);
+    expect(asked()).toEqual(['prj_here']);
+    expect(await removeCustomDomain(tenantId, actor, name)).toBe(true);
+    expect(asked()).toEqual(['prj_here']);
   });
 
   it('is unavailable for another region in production without its id or without a token', async () => {
