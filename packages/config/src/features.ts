@@ -360,6 +360,10 @@ export const FEATURES = [
     description:
       'Scheduled imports: rows of an outside system written as records on a schedule; off unless granted',
   },
+  {
+    key: 'money.packs',
+    description: 'Country packs of the legal entities; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

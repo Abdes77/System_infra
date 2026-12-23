@@ -769,7 +769,7 @@ Each needs an account from item 2. The commands run from a computer with the rep
    - Confirm: each rate and start day matches the Commission's table.
 9.T14S-6 (from T14SS09, track T14S) **BAS terms of use.** Read BAS-kontogruppen's terms of use for the BAS numbering used in `packs/se/chart.json`; they were not read in the build (`from memory`, source `BAS chart of accounts`). The chart's names are written for this platform; only numbers and groups are BAS's.
    - Confirm: the terms allow the numbering in the pack, or the owner records what BAS requires.
-9.T14S-7 (from T14SS09, track T14S) **Temporary food VAT cut.** Food products are re-coded from `S12` to `S6` on 2026-04-01 and back on 2028-01-01 (by part 15 and T14K; until they exist, by hand). No rate row of the pack changes. The dates are `from memory`.
+9.T14S-7 (from T14SS09, track T14S) **Temporary food VAT cut.** Food products are re-coded from `S12` to `S6` on 2026-04-01 and back on 2028-01-01 (by part 15; until it exists, by hand). No rate row of the pack changes. The dates are `from memory`.
    - Confirm: the dates match Skatteverket, and the re-coding is built or done by hand on both days.
 9.T14S-8 (from T14SS09, track T14S) **Company forms.** The Swedish pack serves limited companies (aktiebolag): the SRU codes are those of the INK2 return and any fiscal-year start month is allowed. A Swedish accountant confirms this before another company form (a sole trader, a partnership) uses the pack.
    - Confirm: the accountant confirms the pack for limited companies, or a new pack version covers the other form.
@@ -870,7 +870,7 @@ the hosted database (`docs/RUNBOOK.md`, "Release a new build and require clients
 runs no online steps.
 
 10.1 The workflow is already in its final place, `.github/workflows/ci.yml`; nothing has to be
-   moved from `docs/ci/`. It runs `pnpm verify` and the browser suite
+   moved from `docs/ci/`. It runs `pnpm verify` (split over four machines, gathered by the job `verify`) and the browser suite
    on pull requests and on pushes to `main`; a push to any other branch starts nothing.
 10.2 (from S085) Put the direct `erp_migrator` URL (item 3.2) into the GitHub secret
    `MIGRATOR_PLATFORM_DATABASE_URL` (Repository, Settings, Secrets and variables, Actions). The
@@ -1353,3 +1353,23 @@ From `docs/design/part-13.md`, section 8.
 
 - **TS6A-1** Before the first database with stored credentials: generate 32 random bytes (`openssl rand -base64 32`), set `DATABASE_SECRET_KEYS=k1:<value>` in both Vercel projects and as a GitHub Actions secret. Keep a copy in the password manager: without it the stored credentials cannot be opened. The portal project and the two job workers need it too: docs/HOWTO.md, "Register a database and its credentials", names every place.
 - **TS6A-2** Run `pnpm db:databases set --id main --host neon --provider-ref '{"projectId":"<id>"}'` once (branches for exports and restores).
+
+## Parts 48 to 57: industry modules (the owner's plan of 23 December 2026)
+
+Each of these is built behind an adapter with a stand-in and stays off until its contract and key exist (`docs/plan/OWNER_PLAN_2026-12-23.md`, rule 5). None blocks the build; each design says which supplier it proposes per country and how to confirm the step.
+
+- Registers of units (ownership, technical data, risk and history data) and ownership reporting, per country.
+- Market price data and trade statistics.
+- Trade systems, and parts and technical data.
+- Marketplaces where listings are published.
+- Picture editing and photo suppliers.
+- E-signature and electronic identity; credit checks.
+- Lenders, insurers, guarantee suppliers and manufacturers.
+- Local payment and payout providers.
+- Accounting systems and bank statements, where a company keeps its books elsewhere.
+- Transport, and tracked phone numbers.
+
+## Part 58: posting on a company's channels (the owner's plan of 23 December 2026)
+
+Each platform must approve the owner's company's app for publishing posts and reading comments on behalf of its customers: Meta (Facebook Pages and Instagram), LinkedIn (company pages), Google (Business Profile), then TikTok, X and YouTube. Where advertising (part 41) already asks the same platform, the two requests are made together. Until an approval exists the channel is built against a stand-in and stays off; the design of part 58 lists the exact permissions to ask for.
+

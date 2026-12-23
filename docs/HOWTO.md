@@ -418,7 +418,7 @@ than `['pwa/**', 'perf/**']`, and a script that runs `playwright test` with `--r
    that is not in the file, and a form the file does not hold (a stale entry).
 4. The report is written after the step's gate, so `pnpm verify` cannot ask for it:
    `node tools/checks/e2e-gate.mjs --reviewed` does, at the track's acceptance (suite
-   `e2e-gate:reviewed`) and on every pull request into `main` (job `verify` of the workflow). When the track closes, its reports move to
+   `e2e-gate:reviewed`) and on every pull request into `main` (job `static` of the workflow). When the track closes, its reports move to
    `autobuild/archive/<track id>/reports/`; the check finds them in either place.
 
 ## Add a connector
@@ -1058,6 +1058,8 @@ The block binds its own filter first (`bindScope`, `page.<name>` and `vars.<name
 Track TVSP brought `pnpm verify` from about 1,310 s to about 700 s on 4 CPUs. The limit is 1,000 s: it is the `verify` entry of `tools/accept/suites.json` (and the gate of every step that runs verify). Never raise it; repair the slow test instead.
 
 - **One phase alone:** `node tools/verify.mjs --only <ensure|typecheck|lint|check|test>` (runs `ensure` and that phase). The test phase writes `.tmp/verify/vitest.json`.
+- **On GitHub** the same gate runs on four machines at once (`.github/workflows/ci.yml`): job `static` runs typecheck, lint and check, job `tests` runs the test phase in three shards, and job `verify` is green only when all of them are. Run one shard here with `node tools/verify.mjs --only test --shard 2/3`; the shard that failed is in the job's name (`tests (2)`). `pnpm verify` without arguments is always the whole gate, and the limit of 1,000 s is for that: the split changes neither the limit nor the time limits of single tests. A shard has a limit of its own, 30 minutes for the whole job.
+- **Another number of shards:** change the matrix of job `tests` and the number in its command together (check `ci-workflow` refuses one without the other). A new phase of verify needs a step in job `static` (the same check asks for it). The check compares the jobs `static`, `tests` and `verify` line by line with its own text (`gateJobs` in `tools/checks/ci-workflow.mjs`), so every wanted change of them, a new version of an action too, is made in both files.
 - **The slowest files:** `node tools/test/count.mjs --slowest 20 .tmp/verify`.
 - **Prove that no test was lost:** `node tools/test/count.mjs --compare tools/test/count-baseline.json .tmp/verify` lists every added test and fails for a baseline test that is missing, renamed, newly skipped or failed. When you moved tests between files, pass `--moves <json>` with the listed moves; prefer repairing a file to splitting it.
 - **A test under load:** `node tools/test/under-load.mjs --runs 20 --file <test file> --name '<test name>'` runs it 20 times with typecheck, lint, check and the whole vitest suite beside it; every run must pass in under 5 s.
@@ -1610,6 +1612,22 @@ countries for `isEuCountry` of `@erp/tax`, so a test of EU rules (reverse charge
 goods) needs the real `se` pack (T14S) or a test registry of its own.
 
 Worked example: `packages/country-packs/packs/se/` (the Sweden pack over the `eu` layer) and `packages/country-packs/test/packs/se.test.ts`.
+
+**In a workspace** (track T14K, `docs/ARCHITECTURE.md` section "Country packs in a workspace (track T14K)").
+A company gets the pack of its country only when `money.packs.apply` runs for it.
+
+- A new pack makes the companies of its country `not_applied`. A changed `version` makes applied companies
+  `outdated`. In both cases apply again, one company at a time. A newer version alone never stops invoicing.
+- `outdated` reads only the pack's own `version`. If you raise the version of a layer (such as `eu`), raise the
+  version of every pack that `extends` it too. No check notices if you forget.
+- To add an applier, write a module in `packages/server/src/packs/` that calls `definePackApplier` of
+  `./apply.ts`, and add its line to `packs/appliers.ts` (`import './tax.ts';`). Never import `./index.ts` there.
+  It writes only through `tx` and takes record types from `publishedSchemaIn(tx)` of `./schema.ts`. Set `areas`
+  if work must wait for the part: companies applied earlier are then refused until applied again.
+- Before work for a company, call `requirePack(ctx, entityId, area)` from `@erp/server`, before `commitChange`.
+- In server tests use `usePackRegistryForTests` with the fixture packs (`FIXTURE_PACKS` of
+  `@erp/country-packs/testing`; `useXa` of `packages/server/test/packs/support.ts` changes `XA`) and
+  `usePackAppliersForTests`. Put the real ones back with `null`.
 
 ## Read an exchange rate or a legal entity
 

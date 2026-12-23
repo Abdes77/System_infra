@@ -2334,6 +2334,25 @@ export const exchangeRates = tenantSchema.table(
   ],
 );
 
+export const countryPackEntities = tenantSchema.table(
+  'country_pack_entities',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    legalEntityId: uuid('legal_entity_id').notNull(),
+    packId: text('pack_id').notNull(),
+    packVersion: text('pack_version').notNull(),
+    parts: jsonb('parts').notNull().default(sql`'{}'::jsonb`),
+    appliedAt: at('applied_at').notNull().defaultNow(),
+    appliedBy: uuid('applied_by'),
+    version: integer('version').notNull().default(1),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.legalEntityId] }),
+    check('country_pack_entities_pack_id_check', sql`${t.packId} ~ '^[a-z]{2}$'`),
+    check('country_pack_entities_parts_check', sql`jsonb_typeof(${t.parts}) = 'object'`),
+  ],
+);
+
 // Sign-in by company (track T12E, docs/design/part-12.md 3.2; migration 1210). `signin_policy`
 // itself is not described here; its two new columns (`sso_required`, `break_glass_user_id`) are
 // read and written by SQL in T12ES05 onward.

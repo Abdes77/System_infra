@@ -1,0 +1,1 @@
+job verify must have "if: always()" where it has "runs-on: ubuntu-24.04"

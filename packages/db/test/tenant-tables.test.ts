@@ -114,8 +114,8 @@ describe('the kinds of design part 38, 2.4', () => {
     expect(of('keep')).toHaveLength(53);
   });
 
-  it('has 54 restore, 51 keep, two counters, three transient and three guard', () => {
-    expect(of('restore')).toHaveLength(54);
+  it('has 55 restore, 51 keep, two counters, three transient and three guard', () => {
+    expect(of('restore')).toHaveLength(55);
     // T06A's two tables are counted by the case before this one.
     expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(51);
     expect(TENANT_TABLES.signin_policy?.restore).toBe('keep');

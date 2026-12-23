@@ -4521,6 +4521,41 @@ constant `Message`; no instant for when an `fbclid` was first seen, so a bare cl
 result; and `WireAccount` says what was spent only beside a cap, so `getAccount` cannot give the `spentMinor` that the
 first `setAccountCap` of an account needs.
 
+## Final build, track T14K
+
+Track T14K put country packs into a workspace: the table `tenant.country_pack_entities` (`1420`), the server module `packages/server/src/packs/`, the gate `requirePack`, four procedures `money.packs.*`, two entity rules and the feature key `money.packs` (off). No screen. Described in `docs/ARCHITECTURE.md` section "Country packs in a workspace (track T14K)", runbook section "Country packs of a workspace (track T14K)" and how-to "Add a country pack".
+
+**Steps built.**
+
+- T14KS01: the table, its lists, `docs/contracts/tenancy.md` §1.4 and the start readings of K4 and K6.
+- T14KS02: the server module: registry, `entityPack`, `requirePack`, appliers, `applyPack`.
+- T14KS03: the feature key, the four procedures, isolation inputs and K1 cases.
+- T14KS04: the country and start-month rules of an applied company, and the K2 rows.
+- T14KS05: hardening. Repaired: twenty applies at once could all fail when an applier read the schema on a second connection (now `publishedSchemaIn`), and an applier could change who the audit row names.
+- T14KS06: integration through the API; no product code changed.
+- T14KS07: acceptance run, replaced by T14KS07a because one of its gate checks matched its own shell.
+- T14KS08: these documents.
+
+The acceptance run's full `pnpm verify` exited 0 in 1524 s (1,434 test files, 51,998 tests passed, 48 skipped). The gate of T14KS07a then ran `check:selftest`, `frozen:reviewed`, `e2e-gate:reviewed`, `kpi:k1` (217.4 s), `kpi:k2`, `kpi:k4`, `kpi:k6`, `test:a11y` (29 passed) and `test:e2e`; all passed (readings recorded at commit e174d698b; `docs/acceptance/suites.json` now holds those of the closing run). `kpi:k1` took 211 to 247 s during this track, close to or above its 240 s limit in `accept:run`.
+
+| KPI | Start | End (T14KS07a) | Verdict |
+| --- | --- | --- | --- |
+| K1 isolation | 0 leaks, 2504 cases; tables 96/96, procedures 224/224, jobs 49/49 | 0 leaks, 2526 cases; tables 97/97, procedures 228/228, jobs 49/49 | pass |
+| K2 permissions | 13003 of 13003 | 13015 of 13015 | pass |
+| K4 upgrade | 0 failed of 5109 (T14KS01) | 0 failed of 5109; jobs 0 lost, 0 twice; migration 1420 applied under load | pass |
+| K6 feel | shell 319.03 kB, navigation p95 84.2 ms (T14KS01) | shell 319.03 kB, navigation p95 58.6 ms | pass |
+| KA browser suite | 190 passed, 0 failed | 190 passed, 0 failed, 0 flaky, 0 skipped | pass |
+
+**Closing run** (after the merge of main 7cdb25467, commit bf1f6c610): `pnpm verify` exit 0 in 1565 s (59,352 tests passed, 48 skipped); K1 0 leaks in 2532 cases (tables 97/97, procedures 229/229, jobs 49/49; 235.4 s); K2 13015 of 13015; K4 0 failed of 5115, latency p50 2714 ms and p95 5967 ms (a repeat on the same code: 0 failed of 5114, p50 132 ms, p95 3167 ms; p50 was 37 ms at T14KS07a, and `docs/KPI_LOG.md` holds the same spread, 20 to 6561 ms, for runs of 18 to 22 December with no failed request; latency has no target in K4 and the cause of the spread is not known); K6 navigation p95 76.7 ms, shell 319.73 kB; `test:a11y` 29 passed; `test:e2e` 190 passed, 0 failed. The hosted deployment was not tested.
+
+**Frozen clause changed:** `docs/contracts/tenancy.md` §1.4 (`tenant.country_pack_entities` without `DELETE`; record line in `docs/DECISIONS.md`; review `autobuild/reports/T14KS01.review.md`).
+
+**Independent reviews** (rows T14K of `autobuild/FABLE_OWED.md`, for T14KS01 to T14KS04) were done on Opus at `high`. The review reports of T14KS01 to T14KS06 are `autobuild/reports/T14KS0*.review.md`.
+
+**Not verified:** `kpi:k3`, `kpi:k5` and `kpi:k7` were not run by this track. The `verify` suite of `accept:run` was not run; `pnpm verify` was run directly. `node tools/accept/run.mjs --check` fails on four `signin:*` suites of another track that have no entry. Nothing was run against a hosted deployment or GitHub's workflow.
+
+**Deploy:** a merge to `main` applies tenant migration `1420_money_country_packs.sql` to the hosted database (the `migrate` job of `.github/workflows/ci.yml`, when the migrator URL secret is set) before the `deploy` job. No new variable, no online step and no start-up check.
+
 ## Final build, track TADT
 
 `@erp/ads-wire-tiktok` was built: the requests and answer readers of TikTok's advertising API v1.3 for 23
