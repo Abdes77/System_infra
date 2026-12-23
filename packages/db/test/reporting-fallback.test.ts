@@ -46,10 +46,29 @@ async function closedPort(): Promise<number> {
   return address.port;
 }
 
-/** A TCP relay to the stand-in's server on a local port; `close` makes that port refuse. */
-async function relay(to: URL): Promise<{ port: number; close(): Promise<void> }> {
+/** The refusal of a password as a proxy in front of a server may write it: severity `ERROR`. */
+const PASSWORD_REFUSED = (() => {
+  const fields = Buffer.from('SERROR\0C28P01\0Mpassword authentication failed\0\0');
+  const head = Buffer.alloc(5, 'E');
+  head.writeInt32BE(fields.length + 4, 1);
+  return Buffer.concat([head, fields]);
+})();
+
+/**
+ * A TCP relay to the stand-in's server on a local port; `close` makes that port refuse, and after
+ * `refusePassword` it ends its connections and answers every new one with `PASSWORD_REFUSED`.
+ */
+async function relay(
+  to: URL,
+): Promise<{ port: number; refusePassword(): void; close(): Promise<void> }> {
   const sockets = new Set<Socket>();
+  let refusing = false;
   const server: Server = createServer((client) => {
+    if (refusing) {
+      client.on('error', () => {});
+      client.once('data', () => client.end(PASSWORD_REFUSED));
+      return;
+    }
     const upstream = tcpConnect(Number(to.port || 5432), to.hostname);
     for (const s of [client, upstream]) {
       sockets.add(s);
@@ -63,6 +82,10 @@ async function relay(to: URL): Promise<{ port: number; close(): Promise<void> }>
   if (!address || typeof address === 'string') throw new Error('no port');
   return {
     port: address.port,
+    refusePassword: () => {
+      refusing = true;
+      for (const s of sockets) s.destroy();
+    },
     close: async () => {
       const closed = new Promise<void>((resolve) => server.close(() => resolve()));
       for (const s of sockets) s.destroy();
@@ -252,6 +275,30 @@ describe('TS9AS02: fallback line, recovery-conflict rerun and connection rerun o
     expect(probed).toBe(1);
     expect(await reportingState(tenant.databaseId)).toMatchObject({ usable: true });
     expect(probed).toBe(2);
+  });
+
+  it('a copy that refuses the password with severity ERROR, as a proxy may: the read runs once on the database itself, and the kept state is an error at once', async () => {
+    const target = standInUrl();
+    const { port, refusePassword, close } = await relay(target);
+    const url = new URL(target.toString());
+    url.hostname = '127.0.0.1';
+    url.port = String(port);
+    vi.stubEnv(MAIN_VAR, url.toString());
+    try {
+      expect((await read()).source).toBe('reporting');
+      refusePassword();
+      await endReportingPools();
+      expectMain(await read());
+      expect(lines).toEqual([line('error')]);
+      expect(await reportingState(tenant.databaseId)).toMatchObject({
+        usable: false,
+        reason: 'error',
+      });
+      expectNoSecret();
+    } finally {
+      await close();
+      await endReportingPools();
+    }
   });
 
   it('a recovery conflict on the copy reruns fn once on the database itself, which says source "main"', async () => {

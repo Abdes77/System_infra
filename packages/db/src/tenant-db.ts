@@ -770,8 +770,9 @@ const CONNECTION_CODES = new Set([
  * Why a read that failed on the reporting copy runs once more on the database itself: `conflict`
  * for SQLSTATE 40001 with "conflict with recovery", or 40P01 with that text (PostgreSQL's code when
  * the read's buffer pin deadlocks with replay), `connection` for a lost or refused connection,
- * `denied` when the copy's server would not have the role (any other error of severity `FATAL`
- * before the transaction had `started`: a fenced copy, 42501; a rotated password, 28P01); null for
+ * `denied` when the copy's server would not have the role: before the transaction had `started`, any
+ * other error of severity `FATAL` (a fenced copy, 42501), and a refused password (28P01) by its code
+ * alone, since a proxy in front of the server may write another severity (`isAuthFailure`); null for
  * anything else (`TenantBusyError` of the tenant's cap included), which is passed on unchanged.
  */
 function rerunCause(
@@ -791,7 +792,7 @@ function rerunCause(
       : null;
   }
   if (CONNECTION_CODES.has(code) || /^08[0-9A-Z]{3}$/.test(code)) return 'connection';
-  return !started && severity === 'FATAL' ? 'denied' : null;
+  return !started && (severity === 'FATAL' || isAuthFailure(failure)) ? 'denied' : null;
 }
 
 /** How a `TenantDb` was made, for `runWriteTransaction`; nothing else can reach it. */
