@@ -131,6 +131,12 @@ const PLACEHOLDER_DOMAINS = new Set([
   'wixpress.com',
   'sentry.wixpress.com',
 ]);
+/** Sites stand under these hosts; the host itself is the maker's of the shop or site, not theirs. */
+const SITE_HOSTS = new Set(
+  'myshopify.com wixsite.com wordpress.com squarespace.com webflow.io weebly.com jimdosite.com blogspot.com github.io netlify.app vercel.app business.site godaddysites.com mystrikingly.com webnode.se webnode.com'.split(
+    ' ',
+  ),
+);
 const ROLES = new Set(
   'info kontakt hello hej office order orders sales support booking bokning admin mail post shop butik reception service kundtjanst kundservice offert enquiries inquiries team welcome faktura ekonomi'.split(
     ' ',
@@ -164,7 +170,10 @@ function mailOf(raw: string, host: string): Mail | null {
   }
   if (/\.(?:png|jpe?g|gif|webp|svg|avif|ico)$/.test(domain)) return null;
   const bare = domain.replace(/^www\./, '');
-  const ours = bare === host || host.endsWith(`.${bare}`) || bare.endsWith(`.${host}`);
+  const ours =
+    bare === host ||
+    (host.endsWith(`.${bare}`) && !SITE_HOSTS.has(bare)) ||
+    bare.endsWith(`.${host}`);
   if (PLACEHOLDER_DOMAINS.has(domain) && domain !== host) return null;
   const role = ROLES.has(local);
   const person = !role && /^\p{L}{2,}[._-]\p{L}{2,}$/u.test(local);
@@ -179,16 +188,26 @@ const isPersonal = (text: string): boolean =>
 interface Phone {
   readonly value: string;
   readonly key: string;
+  /** False when only its length is right. */
+  readonly valid: boolean;
 }
+
+const TIME = '(?:[01]?\\d|2[0-4])(?:[.]?[0-5]\\d)';
+/** Opening hours ("08.00-17.00", "0900 - 1600") and dates, which can have the form of a number. */
+const HOURS_OR_DATE = new RegExp(
+  `^(?:${TIME} ?- ?${TIME}|(?:19|20)\\d\\d[-./]\\d\\d[-./]\\d\\d|\\d\\d[-./]\\d\\d[-./](?:19|20)\\d\\d)$`,
+);
 
 /** Reads phone numbers, each written text once and no more than a fixed number of them. */
 function phoneReader(guess: Guess): (candidate: string) => Phone | null {
   const seen = new Map<string, Phone | null>();
   return (candidate) => {
-    const text = candidate.trim();
+    const text = plainDashes(candidate).trim();
     if (text.length > 40 || (text.match(/\d/g)?.length ?? 0) < 6) return null;
     // A Swedish phone number starts with 0 or +; what else has the form of a person's number is one.
     if (!/^[+(0]/.test(text) && isPersonal(text)) return null;
+    if (HOURS_OR_DATE.test(text)) return null;
+    if (guess.country === 'SE' && companyNumber(text, 'SE') !== null) return null;
     const known = seen.get(text);
     if (known !== undefined) return known;
     if (seen.size >= MAX_CANDIDATES * 2) return null;
@@ -199,10 +218,14 @@ function phoneReader(guess: Guess): (candidate: string) => Phone | null {
       // A country only the language names is not enough for a number that is merely possible.
       const enough =
         number !== undefined &&
-        (number.isValid() || (number.isPossible() && (text.startsWith('+') || !guess.weak)));
+        (number.isValid() ||
+          // A zero left at the start is a sign of more than one number in the text.
+          (number.isPossible() &&
+            !number.nationalNumber.startsWith('0') &&
+            (text.startsWith('+') || !guess.weak)));
       if (number !== undefined && enough) {
         const value = number.formatInternational();
-        if (value.length <= 40) phone = { value, key: number.number };
+        if (value.length <= 40) phone = { value, key: number.number, valid: number.isValid() };
       }
     } catch {
       // A country the library does not know: no number.
@@ -212,15 +235,45 @@ function phoneReader(guess: Guess): (candidate: string) => Phone | null {
   };
 }
 
+const plainDashes = (text: string): string => text.replace(/[\p{Pd}\u2212]/gu, '-');
+const digitCount = (text: string): number => text.match(/\d/g)?.length ?? 0;
+
+/**
+ * The number a run of digits starts with. Hours ("08-465 004 12 (8-17)") or the end of a second
+ * number ("08-465 004 12/13") behind it are no part of it.
+ */
+function phoneIn(run: string, read: (candidate: string) => Phone | null): Phone | null {
+  const text = run.replace(/[^\d)]{1,45}$/, '');
+  for (const sign of ['(', '/']) {
+    const at = text.lastIndexOf(sign);
+    if (at > 0 && digitCount(text.slice(0, at)) >= 7) {
+      return phoneIn(text.slice(0, at), read);
+    }
+  }
+  if (HOURS_OR_DATE.test(text)) return null;
+  const valid = (match: RegExpExecArray | null): Phone | null => {
+    const head = match === null ? null : read(match[1] as string);
+    return head?.valid === true ? head : null;
+  };
+  const range = valid(/^(.{6,40}\d) ?- ?\d{1,2}$/.exec(text));
+  const tail = /^(.{6,40}) (\d{1,2})(?:\.\d\d)? ?- ?(\d{1,2})(?:\.\d\d)?$/.exec(text);
+  if (tail !== null && Number(tail[2]) < Number(tail[3]) && Number(tail[3]) <= 24) {
+    const head = valid(tail);
+    // "… 12 - 14" can be hours and can be the last digits of two numbers.
+    if (head !== null) return range !== null && tail[2]?.length === 2 ? null : head;
+  }
+  const whole = read(text);
+  return whole?.valid === true ? whole : (range ?? whole);
+}
+
 /** The numbers a labelled value starts with. */
 function phonesAt(value: string, read: (candidate: string) => Phone | null): Phone[] {
   const out: Phone[] = [];
-  for (const piece of value
-    .slice(0, 120)
+  for (const piece of plainDashes(value.slice(0, 120))
     .split(/,| \/ | or | eller /)
     .slice(0, 3)) {
     const run = /^ ?(\+?[\d(][\d ()./-]{3,45})/.exec(piece)?.[1];
-    const phone = run === undefined ? null : read(run.replace(/[^\d)]{1,45}$/, ''));
+    const phone = run === undefined ? null : phoneIn(run, read);
     if (phone === null) break;
     out.push(phone);
   }
@@ -300,6 +353,9 @@ function registerCountries(kind: Labelled['kind'], page: string | null): string[
       return page === 'US' ? ['US'] : [];
     case 'bn':
       return ['CA'];
+    case 'regno':
+      // An EIN has no check digit and is taken only next to its own label, not next to a licence's.
+      return page === null || page === 'US' ? [''] : [page];
     default:
       return page === null ? [''] : [page];
   }
@@ -391,16 +447,19 @@ export function contactFrom(
   for (const { address, labelled: named } of written) {
     addresses.add(addressKey(address), address, named ? 2 : 1);
   }
-  const countries = new Set(
-    (structured.length > 0 ? structured : written)
-      .map((entry) => entry.address.country)
-      .filter((country) => country !== null),
-  );
-  const guess = countryOf(
-    host,
-    page.lang,
-    countries.size === 1 ? ([...countries][0] ?? null) : null,
-  );
+  // An address that is only a guess can be a partner's: it says less than the host's ending, and
+  // no more than the language does.
+  const only = (list: readonly FoundAddress[]): string | null => {
+    const all = new Set(list.map((entry) => entry.country).filter((country) => country !== null));
+    return all.size === 1 ? ([...all][0] ?? null) : null;
+  };
+  const ownData = structured.filter((entry) => entry.sure > 1).map((entry) => entry.address);
+  const named = written.filter((entry) => entry.labelled).map((entry) => entry.address);
+  let guess = countryOf(host, page.lang, only(ownData.length > 0 ? ownData : named));
+  if (guess.weak) {
+    const guessed = only([...structured, ...written].map((entry) => entry.address));
+    if (guessed !== null) guess = { country: guessed, weak: true };
+  }
   const readPhone = phoneReader(guess);
 
   // What the page shows as somebody else's: a fax, or what stands under staff, reviews or others.
@@ -411,8 +470,8 @@ export function contactFrom(
   let elsewhere = 0;
   for (const line of lines) {
     if (isOwn(line.section) || elsewhere >= MAX_CANDIDATES) continue;
-    for (const run of line.text.match(RUN)?.slice(0, 4) ?? []) {
-      const phone = readPhone(run);
+    for (const run of plainDashes(line.text).match(RUN)?.slice(0, 4) ?? []) {
+      const phone = phoneIn(run, readPhone);
       elsewhere += 1;
       if (phone !== null) notPhones.add(phone.key);
     }
@@ -424,13 +483,17 @@ export function contactFrom(
     }
   }
 
+  const faxes = new Set<string>();
+  /** The same as digits, for a page whose country, and with it the number, is not known. */
+  let faxDigits = '';
   let numbers = 0;
   let phoneLabels = 0;
   let mailLabels = 0;
   for (const entry of labelled) {
     const { kind, value, section } = entry;
     if (kind === 'fax') {
-      for (const phone of phonesAt(value, readPhone)) notPhones.add(phone.key);
+      for (const phone of phonesAt(value, readPhone)) faxes.add(phone.key);
+      if (faxDigits.length < 2_000) faxDigits += `x${value.slice(0, 40).replace(/\D/g, '')}`;
       continue;
     }
     if (!isOwn(section) || kind === 'address') continue;
@@ -466,7 +529,12 @@ export function contactFrom(
     }
   }
 
-  const faxes = new Set<string>();
+  const links = page.contacts.slice(0, MAX_LINKS_READ);
+  for (const link of links) {
+    if (link.kind !== 'phone' || !/fax|faks|فاكس/i.test((link.label ?? '').slice(0, 200))) continue;
+    const fax = link.value.length <= 40 ? readPhone(link.value) : null;
+    if (fax !== null) faxes.add(fax.key);
+  }
   for (const business of found.list) {
     fromBusiness(business);
   }
@@ -474,6 +542,7 @@ export function contactFrom(
   function fromBusiness(business: Business): void {
     const { sure } = business;
     const all = (key: Parameters<Business['values']['get']>[0]) => business.values.get(key) ?? [];
+    const american = guess.country === 'US';
     for (const value of all('faxNumber')) {
       const text = string(value, 40);
       const fax = text === null ? null : readPhone(text);
@@ -494,7 +563,9 @@ export function contactFrom(
           // Any other identifier (a shop's own id, a DUNS number) is not a register number.
           if (
             key === 'identifier' &&
-            !/vat|org|cvr|y-tunnus|moms|registration|ein\b/i.test(label)
+            !(
+              american ? /\bein\b|\btax|employer/i : /vat|org|cvr|y-tunnus|moms|registration/i
+            ).test(label)
           ) {
             continue;
           }
@@ -511,10 +582,14 @@ export function contactFrom(
     for (const value of all('telephone')) {
       const text = string(value, 40);
       const phone = text === null ? null : readPhone(text);
-      if (phone !== null) {
-        ourPhones.add(phone.key);
-        phones.add(phone.key, phone.value, sure);
+      if (phone === null) continue;
+      if (faxes.has(phone.key) && !ourPhones.has(phone.key)) {
+        // The page calls the same number its fax: one of the two is wrong.
+        phones.add(phone.key, phone.value, 1);
+        continue;
       }
+      ourPhones.add(phone.key);
+      phones.add(phone.key, phone.value, sure);
     }
     for (const value of all('email')) {
       const text = string(value, 262);
@@ -525,29 +600,45 @@ export function contactFrom(
     }
   }
 
-  const links = page.contacts.slice(0, MAX_LINKS_READ);
-  for (const link of links) {
-    if (link.kind !== 'phone' || !/fax|faks|فاكس/i.test((link.label ?? '').slice(0, 200))) continue;
-    const fax = link.value.length <= 40 ? readPhone(link.value) : null;
-    if (fax !== null) faxes.add(fax.key);
-  }
+  // Where the words of a link stand: a link "Call Anna" shows no number, but its heading does tell.
+  const ownText = lines.filter((line) => isOwn(line.section)).map((line) => line.text);
+  const otherText = lines.filter((line) => !isOwn(line.section)).map((line) => line.text);
+  const [ownWords, otherWords] = [ownText.join('\n'), otherText.join('\n')];
+  const digitsOf = (list: readonly string[]) => list.map((t) => t.replace(/\D/g, '')).join('x');
+  const [ownDigits, otherDigits] = [digitsOf(ownText), digitsOf(otherText)];
+  /** The page shows this number only as a fax or only under somebody else's heading. */
+  const isOther = (key: string): boolean => {
+    const end = key.slice(-8);
+    return faxDigits.includes(end) || (otherDigits.includes(end) && !ownDigits.includes(end));
+  };
+  const placeOf = (raw: string | null): 'own' | 'elsewhere' | 'both' => {
+    const label = raw === null || raw.length > 200 ? '' : clean(raw);
+    if (label.length < 2 || !otherWords.includes(label)) return 'own';
+    return ownWords.includes(label) ? 'both' : 'elsewhere';
+  };
   const linked: Mail[] = [];
   for (const link of links) {
+    const place = placeOf(link.label);
     if (link.kind === 'phone') {
       const phone = link.value.length <= 40 ? readPhone(link.value) : null;
-      if (phone === null || faxes.has(phone.key)) continue;
-      if (notPhones.has(phone.key) && !ourPhones.has(phone.key)) continue;
-      phones.add(phone.key, phone.value, 3);
+      if (phone === null) continue;
+      const known = ourPhones.has(phone.key);
+      if (faxes.has(phone.key) && !known) continue;
+      const others = notPhones.has(phone.key) || isOther(phone.key) || place === 'elsewhere';
+      if (others && !known) continue;
+      phones.add(phone.key, phone.value, place === 'both' && !known ? 1 : 3);
     } else {
       for (const address of link.value.slice(0, 600).split(',').slice(0, 3)) {
         const mail = mailOf(address, host);
         if (mail === null) continue;
-        if (notMails.has(mail.value) && !ourMails.has(mail.value)) {
+        const known = ourMails.has(mail.value);
+        if ((notMails.has(mail.value) || place === 'elsewhere') && !known) {
           if (!mail.role) continue;
           mails.add(mail.value, mail.value, 1);
           continue;
         }
-        linked.push(mail);
+        const guessed = place === 'both' && !known && !(mail.ours && mail.role);
+        linked.push(guessed ? { ...mail, sure: 1 } : mail);
       }
     }
   }

@@ -542,6 +542,205 @@ const CASES: readonly (readonly [string, Partial<ProfilePage>, Expected])[] = [
   ],
 ];
 
+/** A Swedish site; the answer without the language, which says nothing here. */
+const swedish = (part: Partial<ProfilePage>): Expected => {
+  const { languages: _, ...rest } = short(
+    page({ url: 'https://bageriet.example.se/', lang: 'sv', ...part }),
+  );
+  return rest;
+};
+const PHONE_12: Expected = { phone: [['+46 8 465 004 12', 2]] };
+
+describe('what only looks like a phone number', () => {
+  it.each([
+    'Telefon: 08.00-17.00',
+    'Telefon 0900-1600',
+    'Ring oss 09.00 – 16.00',
+    'Ring oss 2024-05-01',
+    'Telefon: 556123-4567',
+    // Hours, or the ends of two numbers.
+    'Tel: 08-465 004 12 - 14',
+  ])('%s gives none', (text) => {
+    expect(swedish({ text })).toEqual({});
+  });
+
+  it.each([
+    'Telefon: 08-465 004 12 (8-17)',
+    'Telefon: 08-465 004 12 8-17',
+    'Tel: 08-465 004 12 08.00-17.00',
+    'Tel: 08-465 004 12/13',
+    'Tel: +46 (0)8 465 004 12',
+    'Tel: 08–465 004 12',
+  ])('%s gives the number without what follows', (text) => {
+    expect(swedish({ text })).toEqual(PHONE_12);
+  });
+
+  it('gives nothing for two numbers in one JSON-LD value', () => {
+    const structured = [{ '@type': 'Store', telephone: '08-465 004 12/13' }];
+    expect(swedish({ structured })).toEqual({});
+  });
+});
+
+describe("somebody else's details", () => {
+  it.each([
+    'Team',
+    'Personalen',
+    'Styrelsen',
+    'Meet our team!',
+    'Our people',
+    'Vi som jobbar här',
+    'Vad våra kunder säger',
+    'Client testimonials',
+    'Webbyrå: Example Agency',
+    'Made by Example Agency',
+    'Webbplatsen är skapad av Example Agency',
+  ])('under "%s" no phone is given', (heading) => {
+    const text = `Kontakt\n${heading}\nAnna Exempel\nMobil: 070-174 06 11`;
+    expect(swedish({ text, contacts: [tel('070-174 06 11')] })).toEqual({});
+  });
+
+  it('"made by" before no name is no credit', () => {
+    expect(swedish({ text: 'Made by hand\nTelefon: 08-465 004 12' })).toEqual(PHONE_12);
+  });
+
+  it('a staff link whose words show no number is not given', () => {
+    const contacts = [
+      tel('070-174 06 11', 'Ring Anna'),
+      mail('anna@bageriet.example.se', 'Mejla Anna'),
+    ];
+    const text = 'Telefon: 08-465 004 12\nVåra medarbetare\nRing Anna\nMejla Anna';
+    expect(swedish({ text, contacts })).toEqual(PHONE_12);
+  });
+
+  it('a link whose words stand in both places is a guess', () => {
+    const text = 'Kontakt\nRing oss\nPersonal\nRing oss';
+    expect(swedish({ text, contacts: [tel('08-465 004 12', 'Ring oss')] })).toEqual({
+      phone: [['+46 8 465 004 12', 1]],
+    });
+  });
+
+  it('a fax and a staff number are known without a country too', () => {
+    const contacts = [tel('+442079460030'), tel('+442079460031'), tel('+442079460012')];
+    const text = 'F: 020 7946 0030\nOur team\nAnna 020 7946 0031';
+    expect(short(page({ text, contacts }))).toEqual({ phone: [['+44 20 7946 0012', 3]] });
+  });
+
+  it('a JSON-LD number the page calls its fax is a guess', () => {
+    const structured = [{ '@type': 'Store', telephone: '08-465 004 30' }];
+    expect(swedish({ text: 'Fax: 08-465 004 30', structured })).toEqual({
+      phone: [['+46 8 465 004 30', 1]],
+    });
+  });
+
+  it('the copyright of a picture and the group behind a business are no legal name', () => {
+    const text =
+      'Foto: © Exempelbild AB\nMap data © 2024 Example Maps LLC\n© 2024 Bageriet, part of Example Group AB';
+    expect(swedish({ text })).toEqual({});
+  });
+
+  it("a photographer's own copyright line gives the legal name", () => {
+    expect(swedish({ text: '© 2024 Exempel Foto AB' })).toEqual({
+      legalName: [['Exempel Foto AB', 2]],
+    });
+  });
+
+  it("the country of another business does not say how the page's numbers are read", () => {
+    const foreign = {
+      '@type': 'Organization',
+      url: 'https://agency.example.net/',
+      address: { streetAddress: '1 Main St', addressLocality: 'Springfield', addressCountry: 'US' },
+    };
+    const text = 'Telefon: 08-465 004 12';
+    expect(swedish({ text, structured: [foreign] }).phone).toEqual(PHONE_12.phone);
+    const partner = `Hauptstraße 5, 10115 Berlin, Germany\n${text}`;
+    expect(swedish({ text: partner }).phone).toEqual(PHONE_12.phone);
+  });
+
+  it('of several businesses on the site the one of the start page is it', () => {
+    const at = (path: string, name: string) => ({
+      '@type': 'Store',
+      name,
+      url: `https://bageriet.example.se/${path}`,
+    });
+    expect(swedish({ structured: [at('', 'Bageriet'), at('norr', 'Norr')] })).toEqual({
+      names: [
+        ['Bageriet', 3],
+        ['Norr', 1],
+      ],
+    });
+    expect(swedish({ structured: [at('syd', 'Syd'), at('norr', 'Norr')] })).toEqual({
+      names: [
+        ['Syd', 1],
+        ['Norr', 1],
+      ],
+    });
+  });
+
+  it('a doctor and the shopping centre around a shop are not the business', () => {
+    const shopNode = {
+      '@type': 'Store',
+      name: 'Bageriet',
+      containedInPlace: { '@type': 'ShoppingCenter', name: 'Centrum', telephone: '08-465 004 77' },
+    };
+    const doctor = {
+      '@type': 'Physician',
+      name: 'Anna Exempel',
+      url: 'https://bageriet.example.se/anna',
+      telephone: '070-174 06 11',
+    };
+    expect(swedish({ structured: [shopNode, doctor] })).toEqual({ names: [['Bageriet', 3]] });
+  });
+
+  it('the mail of the maker of the shop system is a guess', () => {
+    const url = 'https://bageriet.myshopify.com/';
+    expect(short(page({ url, contacts: [mail('support@myshopify.com')] }))).toEqual({
+      email: [['support@myshopify.com', 1]],
+    });
+  });
+
+  it("a licence's number is no EIN", () => {
+    const input = page({
+      url: 'https://roofing.example.us/',
+      text: 'Registration number: 12-3456789',
+      structured: [
+        {
+          '@type': 'RoofingContractor',
+          identifier: { propertyID: 'Contractor registration', value: '12-3456789' },
+        },
+      ],
+    });
+    expect(short(input)).toEqual({});
+  });
+});
+
+describe('address lines', () => {
+  it.each([
+    'Bageri sedan 1998\nStorgatan 12\n123 45 Exempelstad',
+    '3 bröd för 2\nStorgatan 12\n123 45 Exempelstad',
+    'Anna Exempel, Storgatan 12, 123 45 Exempelstad',
+    'Storgatan 12, 08-465 004 12, 123 45 Exempelstad',
+  ])('%j gives the street only', (text) => {
+    expect(swedish({ text })).toEqual({ address: [[STORGATAN, 1]] });
+  });
+
+  it('a headline with a year is no street', () => {
+    expect(swedish({ text: 'Nyheter 2024\n123 45 Exempelstad' })).toEqual({});
+  });
+
+  it('keeps a unit above the street, and a box that looks like a year', () => {
+    const unit = page({
+      url: 'https://bakery.example.co.uk/',
+      text: 'Unit 4\n12 Mill Lane\nLondon SW1A 1AA',
+    });
+    expect(short(unit)).toEqual({
+      address: [[address(['Unit 4', '12 Mill Lane'], 'SW1A 1AA', 'London', 'GB'), 1]],
+    });
+    expect(swedish({ text: 'Box 1998, 123 45 Exempelstad' })).toEqual({
+      address: [[address(['Box 1998'], '123 45', 'Exempelstad', 'SE'), 1]],
+    });
+  });
+});
+
 describe('contactFrom', () => {
   it.each(CASES)('%s', (_name, part, expected) => {
     expect(short(page(part))).toEqual(expected);

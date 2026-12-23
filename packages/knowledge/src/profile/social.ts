@@ -10,6 +10,13 @@ const MAX_LINKS_READ = 400;
 const MAX_LENGTH = 300;
 const MAX_FOUND = 20;
 
+/** Profiles of site builders, which stand in their templates until the owner puts in his own. */
+const TEMPLATE = new Set(
+  'wix wixcom shopify squarespace wordpress wordpressdotcom webflow elementor weebly godaddy yourpage yourprofile yourusername username'.split(
+    ' ',
+  ),
+);
+
 const SEGMENT = /^[\p{L}\p{N}._%-]{1,120}$/u;
 
 /** A path of one part that is a name and none of the network's own pages. */
@@ -22,16 +29,16 @@ const handle = (reserved: string) => {
 };
 
 const facebook = handle(
-  'share sharer dialog plugins tr watch groups events pages help policies privacy business marketplace gaming public hashtag people reg recover legal ads login',
+  'share sharer dialog plugins tr watch groups events pages help policies privacy business marketplace gaming public hashtag people reg recover legal ads login home me photo photos story stories messages settings friends',
 );
 const instagram = handle(
   'p reel reels tv stories explore accounts about developer legal direct share',
 );
 const x = handle(
-  'intent share home search login signup i hashtag explore settings privacy tos about',
+  'intent share home search login signup i hashtag explore settings privacy tos about compose messages notifications',
 );
 const vimeo = handle(
-  'login log_in join watch upload channels about help features pricing blog share',
+  'login log_in join watch upload channels about help features pricing blog share ondemand categories stock create solutions enterprise upgrade settings',
 );
 const pinterest = handle('pin search login ideas about today discover share');
 const at = (parts: readonly string[]) => parts.length === 1 && /^@.{2,}/.test(parts[0] ?? '');
@@ -77,6 +84,7 @@ function profileOf(raw: unknown): { value: string; network: string; key: string 
   const parts = url.pathname.split('/').filter((part) => part !== '');
   const fits = parts.every((part, i) => SEGMENT.test(i === 0 ? part.replace(/^@/, '') : part));
   if (parts.length === 0 || !fits || !network[2](parts)) return null;
+  if (TEMPLATE.has((parts.at(-1) ?? '').toLowerCase().replace(/^@/, ''))) return null;
   const value = `https://${host}/${parts.join('/')}`;
   if (value.length > MAX_LENGTH) return null;
   return { value, network: network[0], key: `${network[0]}/${parts.join('/').toLowerCase()}` };

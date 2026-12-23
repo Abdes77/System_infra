@@ -171,6 +171,20 @@ const CASES: readonly (readonly [string, Partial<ProfilePage>, ReturnType<typeof
     [found('https://x.com/examplebakery', 3)],
   ],
   [
+    'the profiles of the site builder in its template, and pages of the network itself',
+    {
+      links: [
+        'https://www.facebook.com/wix',
+        'https://twitter.com/Shopify',
+        'https://www.tiktok.com/@squarespace',
+        'https://www.facebook.com/home',
+        'https://x.com/compose',
+        'https://vimeo.com/ondemand',
+      ],
+    },
+    [],
+  ],
+  [
     'an Arabic page',
     { lang: 'ar', text: 'تابعونا', links: ['https://www.instagram.com/examplebakery'] },
     [found('https://www.instagram.com/examplebakery', 2)],

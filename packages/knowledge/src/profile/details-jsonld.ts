@@ -2,8 +2,9 @@
 // most 8 objects deep and 2,000 values, whatever the page sends. Nodes that describe somebody else
 // (the author, a review, a brand, a sponsor, a parent or member organisation, the maker of the
 // site) are not taken. When several businesses stand on a page, the one whose `url` or `@id` is on
-// the page's own site is it; without such a one none of them is surer than 1.
-import { sameSite } from '../frontier.ts';
+// the page's own site is it; without such a one none of them is surer than 1. Of several on the
+// site (branches with a page each) it is the one of the start page, else the one of this page.
+import { pageKey, sameSite } from '../frontier.ts';
 import { comparable } from '../text.ts';
 import type { Sure } from './found.ts';
 
@@ -12,6 +13,7 @@ const MAX_NODES = 2_000;
 /** At most this many values of one property are read. */
 const MAX_VALUES = 50;
 
+/** `Physician` and `Attorney` are left out: sites describe single persons with them. */
 const KINDS = new Set(
   `Organization Corporation LocalBusiness NGO OnlineBusiness OnlineStore AnimalShelter
   AutomotiveBusiness AutoBodyShop AutoDealer AutoPartsStore AutoRental AutoRepair AutoWash GasStation
@@ -21,9 +23,9 @@ const KINDS = new Set(
   IceCreamShop Restaurant Winery GovernmentOffice HealthAndBeautyBusiness BeautySalon DaySpa
   HairSalon HealthClub NailSalon TattooParlor HomeAndConstructionBusiness Electrician
   GeneralContractor HVACBusiness HousePainter Locksmith MovingCompany Plumber RoofingContractor
-  InternetCafe LegalService Attorney Notary Library LodgingBusiness BedAndBreakfast Campground
+  InternetCafe LegalService Notary Library LodgingBusiness BedAndBreakfast Campground
   Hostel Hotel Motel Resort MedicalBusiness MedicalClinic MedicalOrganization Optician Pharmacy
-  Physician VeterinaryCare ProfessionalService RadioStation RealEstateAgent RecyclingCenter
+  VeterinaryCare ProfessionalService RadioStation RealEstateAgent RecyclingCenter
   SelfStorage ShoppingCenter SportsActivityLocation Store BikeStore BookStore ClothingStore
   ComputerStore ConvenienceStore ElectronicsStore Florist FurnitureStore GardenStore GroceryStore
   HardwareStore HobbyShop HomeGoodsStore JewelryStore LiquorStore MensClothingStore MobilePhoneStore
@@ -36,7 +38,8 @@ const OTHERS = new Set(
   `author review reviews brand sponsor itemReviewed memberOf parentOrganization subOrganization
   creator contributor funder organizer performer manufacturer seller offeredBy employee member
   founder competitor mentions citation comment department location itemListElement worksFor
-  affiliation alumniOf`.split(/\s+/),
+  affiliation alumniOf containedInPlace containsPlace branchOf broker customer issuedBy
+  recognizedBy`.split(/\s+/),
 );
 /** Keys under which a `provider` is the seller of an offer. */
 const OFFERS = new Set(['offers', 'makesOffer', 'hasOfferCatalog']);
@@ -141,10 +144,16 @@ export function businessesIn(structured: readonly unknown[], pageUrl: string): B
   }
 
   // The nodes of one business (same `@id`, else same name) are read together.
-  const groups = new Map<
-    string,
-    { values: Map<Property, unknown[]>; own: boolean; foreign: boolean }
-  >();
+  interface Group {
+    readonly values: Map<Property, unknown[]>;
+    own: boolean;
+    foreign: boolean;
+    /** Its address is the start page of the site; this very page. */
+    start: boolean;
+    here: boolean;
+  }
+  const groups = new Map<string, Group>();
+  const pageAddress = pageKey(pageUrl);
   let unnamed = 0;
   for (const node of found) {
     const id = own(node, '@id');
@@ -159,11 +168,14 @@ export function businessesIn(structured: readonly unknown[], pageUrl: string): B
     }
     let group = groups.get(key);
     if (group === undefined) {
-      group = { values: new Map(), own: false, foreign: false };
+      group = { values: new Map(), own: false, foreign: false, start: false, here: false };
       groups.set(key, group);
     }
     const addresses = [absolute(own(node, 'url')), absolute(id)].filter((a) => a !== null);
-    if (addresses.some((a) => sameSite(a, pageUrl))) group.own = true;
+    const onSite = addresses.filter((a) => sameSite(a, pageUrl)).map(pageKey);
+    if (onSite.some((key) => key !== null && !/[/?]/.test(key))) group.start = true;
+    if (onSite.includes(pageAddress)) group.here = true;
+    if (onSite.length > 0) group.own = true;
     else if (addresses.length > 0) group.foreign = true;
     for (const property of READ) {
       const list = group.values.get(property) ?? [];
@@ -174,8 +186,11 @@ export function businessesIn(structured: readonly unknown[], pageUrl: string): B
 
   const all = [...groups.values()];
   const ours = all.filter((group) => group.own);
+  const start = ours.some((group) => group.start);
+  const isIt = (group: Group) =>
+    group.own && (ours.length === 1 || (start ? group.start : group.here));
   const list = (ours.length > 0 ? ours : all).map((group): Business => {
-    const sure = group.own || (all.length === 1 && !group.foreign) ? 3 : 1;
+    const sure = isIt(group) || (all.length === 1 && !group.foreign) ? 3 : 1;
     return { values: group.values, sure };
   });
   return { list, byId };

@@ -20,11 +20,11 @@ export interface Line {
 const HEADINGS: readonly (readonly [Section, RegExp])[] = [
   [
     'staff',
-    /^(?:our team|meet (?:the|our) team|the team|our staff|staff|personal|vår personal|medarbetare|våra medarbetare|teamet|vårt team|kontaktpersoner|säljare|sales team|فريقنا|فريق العمل|طاقم العمل):?$/i,
+    /^(?:team|our team|our people|(?:our )?team members|meet (?:the|our) (?:team|staff)|the team|our staff|staff|employees|management|leadership|personal|personalen|vår personal|medarbetare|medarbetarna|våra medarbetare|anställda|teamet|vårt team|möt (?:teamet|vårt team)|vi som jobbar här|ledning|ledningsgrupp|styrelsen?|kontaktpersoner|säljare|våra säljare|sales team|فريقنا|فريق العمل|طاقم العمل)[:!]?$/i,
   ],
   [
     'reviews',
-    /^(?:reviews?|testimonials?|customer reviews|what our (?:customers|clients) say|omdömen|recensioner|kundomdömen|våra kunder säger|آراء العملاء):?$/i,
+    /^(?:reviews?|(?:client |customer )?testimonials?|(?:customer|google) reviews|what (?:our )?(?:customers|clients|people) say(?: about us)?|omdömen(?: från (?:våra )?kunder)?|recensioner|kundrecensioner|kundomdömen|(?:vad )?våra kunder säger(?: om oss)?|referenser|references|آراء العملاء)[:!]?$/i,
   ],
   [
     'others',
@@ -42,7 +42,10 @@ const HEADINGS: readonly (readonly [Section, RegExp])[] = [
 
 /** The maker of the website names himself: that line and the three after it. */
 const CREDIT =
-  /(?:web(?:b)?design|design|hemsidan?|website|site|webbplats|produktion|powered|created|developed|produced|designed) ?(?::|by\b|av\b)|^web(?:b)?design\b|تصميم الموقع/i;
+  /(?:web(?:b)?design|design|hemsidan?|website|site|webbplats|produktion|powered|created|developed|produced|designed) ?(?::|by\b|av\b)|^web(?:b)?design\b|^(?:webbyrå|webbutveckling|web development|web agency|webb) ?(?::|by |av )|تصميم الموقع/i;
+/** "Made by" and the like only before a name: "made by hand" is no credit. */
+const MADE_BY =
+  /(?<!\p{L})(?:[Mm]ade|[Bb]uilt|[Bb]ygg[dt]|[Ss]kapa[dt]|[Uu]tveckla[dt]) (?:by|av) \p{Lu}/u;
 
 const EASTERN = /[\u0660-\u0669\u06f0-\u06f9]/g;
 
@@ -66,7 +69,7 @@ export function linesOf(text: string): Line[] {
       const heading = HEADINGS.find(([, pattern]) => pattern.test(line));
       if (heading !== undefined) section = heading[0];
     }
-    if (CREDIT.test(line)) credit = 4;
+    if (CREDIT.test(line) || MADE_BY.test(line)) credit = 4;
     out.push({ text: line, section: credit > 0 ? 'credit' : section });
     if (credit > 0) credit -= 1;
   }
@@ -90,7 +93,7 @@ export type LabelKind =
   | 'address';
 
 const LABELS: Readonly<Record<LabelKind, string>> = {
-  fax: 'tel/fax|telefax|fax|faks|فاكس',
+  fax: 'tel/fax|telefax|fax|faks|f(?=:)|فاكس',
   phone:
     'telefonnummer|telefon|tel\\.|tel|phone number|phone|växel|mobile|mobil|call us|ring oss|رقم الهاتف|الهاتف|هاتف|تلفون|الجوال|جوال',
   mail: 'e-postadress|e-post|epost|e-mail|email|mail|البريد الإلكتروني',
@@ -299,12 +302,29 @@ function placeOf(part: string, hint: string | null): Place | null {
 const STREET_WORD =
   /(?:gatan|vägen|gata|gränd|torget|vej|gade|strasse|straße|str\.|weg|platz)(?![\p{L}])|(?<![\p{L}])(?:road|street|avenue|ave|lane|drive|boulevard|blvd|way|box|suite|rue|via|calle|court|place|square|st|rd)(?![\p{L}])/iu;
 
+const digitsIn = (text: string): number => text.match(/\d/g)?.length ?? 0;
+
 function isStreet(text: string): boolean {
   if (text.length > MAX_ADDRESS_LINE || /[@©:]/.test(text)) return false;
-  if (!/\p{L}/u.test(text)) return false;
+  // More digits are a phone or a register number.
+  if (!/\p{L}/u.test(text) || digitsIn(text) > 7) return false;
+  // "Bakery since 1998" ends with a year, not with a house number.
+  if (/ (?:19|20)\d\d$/.test(text) && !/box \d{4}$/i.test(text)) return false;
   const numbered =
-    /\p{L}{2} ?\d{1,4}[A-Za-z]?$/u.test(text) || /^\d{1,5}[A-Za-z]? \p{L}/u.test(text);
+    /\p{L}{2} ?\d{1,4}[A-Za-z]?$/u.test(text) || /^\d{1,5}[A-Za-z]? \p{Lu}/u.test(text);
   return numbered || (/\d/.test(text) && STREET_WORD.test(text));
+}
+
+/** A line that may stand above the street: another street line, or a part of the building. */
+const isUpperLine = (text: string): boolean =>
+  isStreet(text) &&
+  (STREET_WORD.test(text) ||
+    /^(?:unit|floor|level|våning|vån|plan|hus|lokal)(?!\p{L})/iu.test(text));
+
+/** The street lines: from the street on (a name before it can be a person's), without a phone number. */
+function streetsOf(list: readonly string[]): string[] {
+  const start = list.findIndex(isStreet);
+  return start < 0 ? [] : list.slice(start).filter((part) => digitsIn(part) <= 7);
 }
 
 export interface TextAddress {
@@ -363,13 +383,13 @@ export function addressesIn(lines: readonly Line[], hint: string | null): TextAd
         for (let back = 1; back <= 2; back += 1) {
           const above = flat[at - back];
           if (above === undefined || !isOwn(above.section)) break;
-          const found = parts(above.text);
-          if (found.length === 0 || !found.some(isStreet)) break;
+          const found = streetsOf(parts(above.text));
+          if (found.length === 0 || (back === 2 && !found.some(isUpperLine))) break;
           streets = [...found, ...streets];
           labelled ||= above.labelled;
         }
-      } else if (!streets.some(isStreet)) {
-        streets = [];
+      } else {
+        streets = streetsOf(streets);
       }
       if (streets.length > 3 || place.city === null) break;
       if (streets.length === 0 && !labelled && said === null) break;
@@ -394,7 +414,15 @@ const FORM =
   /^(?:AB|HB|KB|GmbH|Ltd\.?|Limited|LLC|L\.L\.C\.|Inc\.?|Oy|A\/S|ApS|AS|B\.V\.|S\.A\.|SARL|S\.r\.l\.)$/;
 const COPYRIGHT = /©|\(c\)|(?<![\p{L}])copyright(?![\p{L}])/iu;
 
-export const isCopyright = (line: string): boolean => COPYRIGHT.test(line);
+/** The copyright of a picture or a map is somebody else's; a photographer's own name is not meant. */
+const OF_PICTURE =
+  /^(?:foto|fotograf|photos?|bild|bilder|images?|map|maps|karta|kartdata)(?!\p{L})|(?<!\p{L})(?:foto|photos?|bild|bilder|images?) ?(?::|by |av )/iu;
+/** What follows is the group a business belongs to. */
+const PART_OF =
+  /(?<!\p{L})(?:(?:a )?(?:part|member|subsidiary) of|(?:en )?del av|dotterbolag till)(?!\p{L})/iu;
+
+export const isCopyright = (line: string): boolean =>
+  COPYRIGHT.test(line) && !OF_PICTURE.test(line);
 
 /** The words of one name up to its legal form, or from "Aktiebolag" on. */
 function nameIn(part: string): string | null {
@@ -440,7 +468,7 @@ export function legalNamesIn(lines: readonly Line[]): string[] {
     const near = numbered(line) || numbered(lines[at + 1]) || numbered(lines[at - 1]);
     if (!near && !isCopyright(line.text)) continue;
     for (const part of line.text.split(/[|•·;]| [–—-] |(?<=\.) (?=\p{Lu})/u)) {
-      const name = nameIn(part.trim());
+      const name = nameIn((part.split(PART_OF)[0] as string).trim());
       if (name !== null && name.length <= 200 && comparable(name) !== '') out.push(name);
     }
   }
