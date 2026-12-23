@@ -27,6 +27,7 @@ You did not see this work. You compare each profile with what is known of the ve
 - Look at: columns the notes know and the list forgot; standard columns you know and the notes lack; aliases that mean two things; a column mapped to a field of another meaning (a form of address as a job title, a mobile number as the main one); a stage word mapped by guess; a sale that could end in won or lost wrongly; an owner column without `ownerId`; private data mapped without need, or not left
   out; opt-outs lost without a word; a group without a field whose reason is not true; tables of the export that would come in as people or companies (users, vendors, campaign members) and are not left out; dates whose usual form the vendor takes from the user's settings; required groups an ordinary export lacks, or that another CRM's file has too (test it in your head with systems we have no
   profile for).
+- **Open point of the review of TIMPPS07a:** the new field `notes` has the label `Description` in every profile, because `salesforce.json` and `zoho-crm.json` set it first; Jobber, Google and Outlook call the column `Note` or `Notes`. You own all profiles: choose one label that is right for all of them, change them together (one key has one label: TIMPP-DETAILS D) and give the choice a line in docs/DECISIONS.md.
 - Table `profile | missing | wrong | done` in the report, a line for every profile, also when nothing was found. A finding that needs a change of the plan format or of a fixture is not repaired: `For the chain session:` or `Fixture findings:`.
 
 ## Done when
