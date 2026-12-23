@@ -14,8 +14,8 @@ const MIN_PLACES = 200;
 const KEY = /^[a-z][a-z0-9_]{0,39}$/;
 const COUNTRY = /^[A-Z]{2}$/;
 const TAG = /^[A-Za-z]{2}(?:-[A-Za-z0-9]{1,8})*$/;
-/** Written in full, without the spaces and backslashes that a URL reader would mend. */
-const HTTPS = /^https:\/\/[^\s\p{Cc}\\]+$/iu;
+/** Written in full, without what a URL reader would mend: spaces, unseen characters, `\`, a third `/`. */
+const HTTPS = /^https:\/\/(?!\/)[^\s\p{Cc}\p{Cf}\\]+$/iu;
 
 /** Words cut at apostrophes too, so `l'âge` and `owner's` are found by their parts. */
 const cut = (list: string[]): string[] => list.flatMap((word) => word.split("'"));
@@ -26,9 +26,13 @@ const phrasesOf = (topics: Record<string, Record<string, string>>): string[][] =
 
 const PERSONAL = phrasesOf(words.personal);
 const REFUSED_TRADES = phrasesOf(words.trades);
+/** Ordinary phrases that hold a refused one; the longer phrase wins ("children's clothes"). */
+const HARMLESS = phrasesOf(words.harmless);
 
 const says = (text: string, phrases: string[][]): boolean =>
-  findPhrases(cut(wordsOf(text)), { phrases }).length > 0;
+  findPhrases(cut(wordsOf(text)), { phrases, harmless: HARMLESS }).some(
+    ({ list }) => list === 'phrases',
+  );
 
 /**
  * A copy of plain JSON data: every getter is read once, here. Undefined for what JSON cannot
@@ -43,6 +47,8 @@ function copyOf(value: unknown): unknown {
       if (!list && ['undefined', 'function', 'symbol'].includes(typeof item)) return item;
       least += (list ? 0 : key.length) + (typeof item === 'string' ? item.length : 1);
       if (least > MAX_BYTES) throw new RangeError('too long');
+      // JSON would write `null`, which some members allow; no member allows an empty object.
+      if (typeof item === 'number' && !Number.isFinite(item)) return {};
       return item;
     });
     if (text === undefined || new TextEncoder().encode(text).length > MAX_BYTES) return undefined;

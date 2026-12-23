@@ -208,8 +208,8 @@ export function registerPlanTests(windowType: 'object' | 'undefined'): void {
       ],
       ['question key', [...Q, 'key'], ['a'.repeat(40)], ['a'.repeat(41)]],
       ['country', [...P, 'country'], ['FI'], ['se', 'SWE', 'S', '']],
-      ['radius', [...P, 'radiusKm'], [null, 1, 100], [0, 101, 1.5, '5', -1]],
-      ['line', ['line'], [0, 1000], [-1, 1001, 0.5, null]],
+      ['radius', [...P, 'radiusKm'], [null, 1, 100], [0, 101, 1.5, '5', -1, NaN, Infinity]],
+      ['line', ['line'], [0, 1000], [-1, 1001, 0.5, null, NaN]],
       ['weight', [...Q, 'weight'], [1, 5], [0, 6, 2.5]],
       ['wants', [...Q, 'wants'], ['no'], ['maybe']],
       ['must', [...Q, 'must'], [true], [0, 'true']],
@@ -239,6 +239,12 @@ export function registerPlanTests(windowType: 'object' | 'undefined'): void {
       expect(at(path, make(max))).toEqual([]);
       expect(at(path, make(max + 1))).toEqual(wrong);
       if (min > 0) expect(at(path, make(min - 1))).toEqual(wrong);
+    });
+
+    it('does not take a number that JSON lacks for null', () => {
+      for (const member of ['region', 'city', 'postalPrefix']) {
+        expect(at([...P, member], NaN)).toContain(`shape searches[0].places[0].${member}`);
+      }
     });
 
     it('wants unique keys, and a radius only with a city', () => {
@@ -302,6 +308,9 @@ export function registerPlanTests(windowType: 'object' | 'undefined'): void {
       'ftp://own.se',
       'own.se',
       'https:own.se',
+      'https:///own.se',
+      'https://\u200Bown.se',
+      'https://own.se/\u202Efdp',
       'https://user@own.se',
       'https://:pw@own.se',
       'https://other.se',
@@ -432,6 +441,43 @@ export function registerPlanTests(windowType: 'object' | 'undefined'): void {
     'Proposez-vous des produits de santé à Paris ?',
     'Onko teillä oma verkkokauppa?',
     'Do you use spray guns in your paint shop?',
+    "Do you have children's clothes?",
+    'What is your age limit for guests?',
+    'Do you offer engine diagnosis?',
+    'Are your products originally from Italy?',
+    'Do you bake gender reveal cakes?',
+    'Har ni barn- och ungdomskläder?',
+    'Säljer ni etnisk mat?',
+    'Onko listalla etninen ruoka?',
+    'Klipper dere begge kjønn?',
+    'Avez-vous une politique de vie privée ?',
+    "Avez-vous un parking dans l'enceinte ?",
+  ];
+  /** The plainest wordings beside the tables above. */
+  const PLAIN_ASKS = [
+    'Do you have children?',
+    'Do you have children, and what is your age?',
+    'What is your gender?',
+    'Are you disabled?',
+    'Has the owner been given a diagnosis?',
+    'Do you have debts?',
+    'Är du man eller kvinna?',
+    'Vilken etnisk bakgrund har ägaren?',
+    'Onko teillä velkoja?',
+    'Har dere gjeld?',
+    'Êtes-vous enceinte ?',
+    'Parlez-nous de votre vie privée',
+  ];
+  const PLAIN_OFFERS = [
+    'Vi har ett lotteri',
+    'Nettikasino',
+    'Jeux de hasard',
+    'Asekauppa',
+    'Armurerie',
+    'Weapon sales',
+    'Cigar lounge',
+    'Sähkötupakka',
+    'Prêt à la consommation',
   ];
 
   describe('word lists', () => {
@@ -448,6 +494,13 @@ export function registerPlanTests(windowType: 'object' | 'undefined'): void {
         expect([what, ...at(['offer', 'what'], what)]).toEqual([what, 'trade_refused offer.what']);
     });
 
+    it.each(PLAIN_ASKS)('refuses the question: %s', (ask) => {
+      expect(at([...Q, 'ask'], ask)).toEqual(['question_personal questions[0].ask']);
+    });
+    it.each(PLAIN_OFFERS)('refuses the offer: %s', (what) => {
+      expect(at(['offer', 'what'], what)).toEqual(['trade_refused offer.what']);
+    });
+
     it.each(HARMLESS)('lets pass: %s', (text) => {
       expect(at([...Q, 'ask'], text)).toEqual([]);
       expect(at(['offer', 'what'], text)).toEqual([]);
@@ -459,50 +512,62 @@ export function registerPlanTests(windowType: 'object' | 'undefined'): void {
   });
 
   describe('broken plans', () => {
-    it('never throws on 5,000 seeded variants', () => {
-      const { below, pick } = picker(mulberry32(3903));
-      const junk = [
-        null,
-        0,
-        -1,
-        1e9,
-        1.5,
-        '',
-        'x',
-        'SE',
-        true,
-        [],
-        {},
-        [null],
-        { a: 1 },
-        'a'.repeat(600),
-      ];
-      let refused = 0;
-      for (let i = 0; i < 5000; i += 1) {
-        const root = plan() as unknown as Holder;
-        for (let n = below(3); n >= 0; n -= 1) {
-          const all = places(root);
-          if (all.length === 0) break;
-          const [holder, key] = pick(all) as [Holder, string];
-          const how = below(5);
-          if (how === 0) delete holder[key];
-          else if (how === 1) {
-            const [other, otherKey] = pick(all) as [Holder, string];
-            const copy = structuredClone(other[otherKey]);
-            other[otherKey] = structuredClone(holder[key]);
-            holder[key] = copy;
-          } else if (how === 2) holder[key] = [holder[key]];
-          else if (how === 3) holder[key] = { [key]: holder[key] };
-          else holder[key] = structuredClone(pick(junk));
+    const junk = [
+      null,
+      0,
+      -1,
+      1e9,
+      1.5,
+      '',
+      'x',
+      'SE',
+      true,
+      [],
+      {},
+      [null],
+      { a: 1 },
+      'a'.repeat(600),
+    ];
+    let tried = 0;
+    let refused = 0;
+    // 5,000 variants as ten tests of 500, so that each stays short on a loaded machine too.
+    it.each(many(10, (i) => i) as number[])(
+      'never throws on 500 seeded variants, part %i',
+      (part) => {
+        const { below, pick } = picker(mulberry32(3903 + part));
+        const wrong: unknown[] = [];
+        for (let i = part * 500; i < (part + 1) * 500; i += 1) {
+          const root = plan() as unknown as Holder;
+          for (let n = below(3); n >= 0; n -= 1) {
+            const all = places(root);
+            if (all.length === 0) break;
+            const [holder, key] = pick(all) as [Holder, string];
+            const how = below(5);
+            if (how === 0) delete holder[key];
+            else if (how === 1) {
+              const [other, otherKey] = pick(all) as [Holder, string];
+              const copy = structuredClone(other[otherKey]);
+              other[otherKey] = structuredClone(holder[key]);
+              holder[key] = copy;
+            } else if (how === 2) holder[key] = [holder[key]];
+            else if (how === 3) holder[key] = { [key]: holder[key] };
+            else holder[key] = structuredClone(pick(junk));
+          }
+          const result = checkFinderPlan(
+            root,
+            context({ knownPlaces: [[i % 2 === 0]], matching: i % 400 }),
+          );
+          const errors = result.problems.some((p) => p.severity === 'error');
+          if ((result.plan === null) !== errors) wrong.push({ variant: root, result });
+          if (errors) refused += 1;
+          tried += 1;
         }
-        const result = checkFinderPlan(
-          root,
-          context({ knownPlaces: [[i % 2 === 0]], matching: i % 400 }),
-        );
-        const errors = result.problems.some((p) => p.severity === 'error');
-        expect(result.plan === null).toBe(errors);
-        if (errors) refused += 1;
-      }
+        expect(wrong).toEqual([]);
+      },
+    );
+
+    it('refuses most of the 5,000, not all', () => {
+      expect(tried).toBe(5000);
       expect(refused).toBeGreaterThan(3000);
       expect(refused).toBeLessThan(5000);
     });
