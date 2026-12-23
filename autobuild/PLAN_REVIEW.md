@@ -183,3 +183,9 @@ Eleven full `pnpm verify` runs of this track took 1,287 to 1,691 s here, so `acc
 only end on time. Its place is taken by the stand-in `main` already has, `autobuild/verify-split.mjs` (track T20E): the gate
 runs every phase and every test file, each part under the unchanged limit. The builder also runs one full `pnpm verify` to
 its end. No limit was raised and no test left out. GitHub's `verify` decides before the merge (COORDINATION.md section 3).
+
+## TKNW2S09, the first review gate, 23 December 2026
+
+The one strict accept run of seven suites failed twice in a row on two different suites (K4 one lost request, then K1 on its
+240 s limit). It is split into one check per suite, and K1 runs as `pnpm kpi:k1 --gate` as in the earlier gates of this track. Same
+suites, same targets, no limit raised. The review was issued again as its first try, because no reviewer had failed.

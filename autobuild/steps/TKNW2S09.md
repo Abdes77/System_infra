@@ -79,6 +79,21 @@ one row in `autobuild/FINDINGS.md` (id `TKNW2-<step>-<n>`) and a line in your re
 - the report has the readings of K1, K2, K3–K7, K4, KK4, KK5, the browser-suite line and the
   requirement lines, and `docs/KPI_LOG.md` has their rows
 
+## The first review gate, 23 December 2026 (orchestrator)
+
+It failed twice on different suites, no leak and no failed test in either: run 1 `kpi:k4` lost 1 request of 5,115 (`kpi:k1`
+passed in 227.5 s); run 2 `kpi:k1` was ended by the runner's 240 s limit (`timedOut` in `docs/acceptance/suites.json`), `kpi:k4`
+lost 0 of 5,105. K1 run alone afterwards on a compacted database: 0 leaks, 2,548 cases, 0 failed, in 233 s. K1 had 1,560
+cases on `main` on 18 December and 2,200 on 19 December; this track adds one table and three procedures. The limit is not
+raised. The gate now runs each suite of item 4 as a check of its own, and K1 as `pnpm kpi:k1 --gate` (same cases, same
+target 0), as the gates of TKNW2S02, S07 and S08 did.
+
+The first review is lost with that try, its records are in the working tree (K3 row, `TKNW2-09-3`, `TKNW2-09-4`): K3 missed
+its absolute target in the gate run of 08:10 UTC (grouped total 1,033.9 ms, target 1,000 ms) and is not worse than the merge
+base 6befe96f (medians 855.7 and 821.4 ms, ratio 1.042, limit 1.05). Check those records, do not measure K3 again, write the
+review again, and add one row `TKNW2-09-5` to `autobuild/FINDINGS.md`: K1 has no room left under 240 s, for the keeper; and K4's one
+lost request, seen here for the second time (first: `TKNW2-02-1`).
+
 ## For the reviewer
 
 Do not run `pnpm accept:run`, `pnpm test:e2e` or `pnpm verify` again: the gate has. Compare the

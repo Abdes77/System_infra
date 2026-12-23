@@ -836,8 +836,20 @@
         "node tools/checks/frozen.mjs --reviewed",
         "pnpm test packages/server/test/inbox/ai/knowledge.test.ts packages/server/test/knowledge/look-up.test.ts packages/server-admin/test/playbooks.test.ts",
         {
-          "cmd": "K4_STEP=TKNW2S09 pnpm accept:run --only test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict",
-          "timeout_s": 5400
+          "cmd": "pnpm accept:run --only test:e2e --strict",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k2 --strict",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "K4_STEP=TKNW2S09 pnpm accept:run --only kpi:k4 --strict",
+          "timeout_s": 900
         },
         {
           "cmd": "K3_STEP=TKNW2S09 K5_STEP=TKNW2S09 K6_STEP=TKNW2S09 pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7",
