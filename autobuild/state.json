@@ -1,17 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T21:52:18Z",
   "runner": "01Mqro97cTUNLqFfVnnfpAmy",
   "lean": true,
-  "current": {
-    "id": "T15KS09a",
-    "phase": "build",
-    "attempt": 1,
-    "base": "f13cd64757227e18eccdf56e5e7fd60d066b7599",
-    "issued": false,
-    "issued_at": "2026-12-23T18:02:11Z"
-  },
+  "current": null,
   "steps": {
     "T15KS01": {
       "status": "done",
@@ -94,8 +87,9 @@
     },
     "T15KS09a": {
       "status": "todo",
-      "attempts": 1,
-      "rescue_child": true
+      "attempts": 0,
+      "rescue_child": true,
+      "corrected": 1
     }
   },
   "known": [
@@ -114,11 +108,12 @@
   "runner_started_at": "2026-12-22T21:52:20Z",
   "taken_over_at": "2026-12-23T18:02:20Z",
   "last_failure": {
-    "id": "T15KS09",
+    "id": "T15KS09a",
     "phase": "build",
     "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T15KS09.md) says:\nNo full `pnpm verify` passed in three runs; each failed on a different test outside this track, and each of those passes alone. No code was changed (the step repairs nothing).\n\n## The three full runs (`t15k-checks.mjs verify T15KS09`, each alone on the 4-CPU container)\n\n| Run | Result | Failed | Lone run afterwards |\n| --- | --- | --- | --- |\n| 1 (`.tmp/T15KS09-verify.run1.log`) | `exit 1 in 2503 s`; 1 failed, 72532 passed, 50 skipped | `tools/db/prune-test-tenants.test.ts` \"touches no tenant inside a cutoff ... (d)\": `Test timed out in 120000ms` | `pnpm test <file>`: 41 passed, 30.9 s |\n| 2 (`.tmp/T15KS09-verify.run2.log`) | `exit 1 in 2063 s`; 1 test and 2 files failed, 72521 passed, 61 skipped | `packages/db/test/snapshot.test.ts` (suite): `pg_dump ... schema \"pgboss_t_1798045679_641f85d9\" does not exist` | 11 passed, 14.3 s |\n|  |  | `packages/server-admin/test/plans/billing-policies.test.ts` \"edits default with the values it has ...\": the list of plans differed by `nostafffc09ae6b73e0` | 9 passed, 10.1 s |\n| 3 (`.tmp/T15KS09-verify.log`, same as `.run3.log`) | `exit 1 in 2044 s`; 1 file failed, 72476 passed, 107 skipped | `packages/server/test/isolation/jobs.test.ts` (world se",
-    "log": null,
-    "at": "2026-12-23T17:59:40Z"
-  }
+    "summary": "\"for p in $(pgrep -f 'tools/dev/[s]tack.mjs'); do [ \"$(readlink /proc/$p/cwd)\" != \"$PWD\" ] || { echo \"tools/dev/stack.mjs still runs here (process $p)\"; exit 1; }; done\" exited with code 1 (twice in a row). Last output:\ntools/dev/stack.mjs still runs here (process 6248)",
+    "log": "autobuild/logs/T15KS09a.build.1.log",
+    "at": "2026-12-23T18:39:29Z"
+  },
+  "reason": "gate check of T15KS09a matches its own shell"
 }

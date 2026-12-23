@@ -1054,7 +1054,7 @@
         "node autobuild/steps/t15k-checks.mjs ready",
         "node autobuild/steps/t15k-checks.mjs verified T15KS09a",
         "for l in 'Start readings:' 'Not verified:' 'Deploy:' 'Servers left running: none'; do grep -qF \"$l\" autobuild/reports/T15KS09a.md || { echo \"autobuild/reports/T15KS09a.md lacks the line $l\"; exit 1; }; done",
-        "for p in $(pgrep -f 'tools/dev/[s]tack.mjs'); do [ \"$(readlink /proc/$p/cwd)\" != \"$PWD\" ] || { echo \"tools/dev/stack.mjs still runs here (process $p)\"; exit 1; }; done",
+        "for p in $(pgrep -f 'tools/dev/[s]tack.mjs'); do [ \"$(readlink /proc/$p/cwd)\" != \"$PWD\" ] || { echo \"tools/dev/[s]tack.mjs still runs here (process $p)\"; exit 1; }; done",
         {
           "cmd": "node autobuild/steps/t15k-checks.mjs beside packages/server/test/isolation/part-15.test.ts packages/permissions/test/matrix/part-15.test.ts packages/server/test/finance",
           "timeout_s": 1800
