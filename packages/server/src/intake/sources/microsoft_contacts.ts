@@ -225,8 +225,9 @@ const notice = (code: string, count = 1): SourceNotice => ({ code, object: CONTA
 /** The mark a read of changes starts from; `null`: a whole read. */
 type Since = Extract<Mark, { token: string }> | null;
 
+/** Whether the mark was made with this folder, the default one included. */
 const inMark = (since: Since, folder: string): boolean =>
-  since?.folders.some(([id]) => id === folder) ?? false;
+  since !== null && (since.home === folder || since.folders.some(([id]) => id === folder));
 
 /** The folder's token in the mark. */
 const tokenIn = (since: Since, folder: string): string | undefined =>

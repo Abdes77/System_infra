@@ -855,6 +855,19 @@ describe('changes', () => {
     },
   );
 
+  it('a default folder filled later is asked for before the walk, which then finds its folders', async () => {
+    const t = await start({ defaultListed: false, root: 'gone' });
+    t.world.emptyDefault();
+    const table = new Map<string, string>();
+    const whole = await read(t, { table });
+    expect(table.has(PRIVAT_PERSON_ID(1))).toBe(false);
+    t.world.movePerson(KUNDER_PERSON_ID(1), HOME_ID);
+    const r = await read(t, { table, mark: whole.mark });
+    expect(r).toMatchObject({ code: null, notices: [] });
+    expect(table.get(PRIVAT_PERSON_ID(1))).toBe('Privat');
+    expect(markOfRead(r).folders.map(([id]: [string]) => id)).toContain(PRIVAT_ID);
+  });
+
   it('says too_many_folders', async () => {
     const t = await start();
     t.world.longTokens(40);
@@ -911,6 +924,32 @@ describe('lookups', () => {
     expect(r.deleted).toEqual([]);
     expect(rowsOfRead(r)).toEqual({ [KUNDER_PERSON_ID(1)]: 'Kunder', [NORR_PERSON_ID(1)]: 'Norr' });
     expect(calls).toEqual([2, 2]);
+  });
+
+  it('a second person who needs the name of a folder waits for the next page', async () => {
+    const t = await start();
+    const whole = await read(t);
+    // Kunder itself says nothing of its person, so a lookup that is lost is a person that is lost.
+    t.s.fault = reports('gone', KUNDER_PERSON_ID(1), DEFAULT_ID(1), NORR_PERSON_ID(1));
+    const r = await read(t, { mark: whole.mark });
+    expect(r.code).toBeNull();
+    expect(r.deleted).toEqual(['gone']);
+    expect(rowsOfRead(r)).toEqual({
+      [KUNDER_PERSON_ID(1)]: 'Kunder',
+      [DEFAULT_ID(1)]: null,
+      [NORR_PERSON_ID(1)]: 'Norr',
+    });
+  });
+
+  it('a name that is gone, of a folder of the mark, is cursor_expired and deletes nobody', async () => {
+    const t = await start();
+    const whole = await read(t);
+    t.s.fault = both(
+      reports(KUNDER_PERSON_ID(1)),
+      only(`/me/contactFolders/${KUNDER_ID}`, faults.status(404)),
+    );
+    const r = await read(t, { mark: whole.mark });
+    expect(r).toMatchObject({ code: 'cursor_expired', rows: [], deleted: [], notices: [] });
   });
 
   it('an answer that is not whole, or has another id, is bad_answer', async () => {
@@ -1074,26 +1113,39 @@ describe('lost state', () => {
     'a folder gone at any stage after that (still listed: %s)',
     async (listed) => {
       const t = await start();
+      const world = async () => {
+        const made = microsoftWorld();
+        (t.s as { world: FakeWorld }).world = made;
+        trim(made);
+        const whole = await read(t, { size: 2 });
+        // Someone to look up in one folder, and people whose folder's name is asked for in three.
+        made.movePerson(DEFAULT_ID(1), KUNDER_ID);
+        made.movePerson(DEFAULT_ID(2), NORR_ID);
+        made.movePerson(DEFAULT_ID(3), LEVERANTORER_ID);
+        return { made, mark: whole.mark };
+      };
+      const calm = await read(t, { size: 2, mark: (await world()).mark });
+      expect(calm.code).toBeNull();
       for (const folder of [KUNDER_ID, NORR_ID, LEVERANTORER_ID]) {
-        let pages = 1;
-        for (let stage = 1; stage <= pages; stage += 1) {
-          const world = microsoftWorld();
-          (t.s as { world: FakeWorld }).world = world;
-          trim(world);
-          const whole = await read(t, { size: 2 });
+        const during: (string | null)[] = [];
+        // After the last page nothing is left to go wrong in this read.
+        for (let stage = 1; stage < calm.pages; stage += 1) {
+          const { made, mark } = await world();
           const r = await read(t, {
             size: 2,
-            mark: whole.mark,
+            mark,
             after: (n) => {
-              if (n === stage) world.removeFolder(folder, { listed });
+              if (n === stage) made.removeFolder(folder, { listed });
             },
           });
-          pages = r.pages + (r.code === null ? 0 : 1);
+          during.push(r.code);
           expect(codes(r).map(([code]) => code)).not.toContain('folder_gone');
+          // Gone after its people were read: the next read of changes says so.
           const code = r.code ?? (await read(t, { mark: r.mark })).code;
           expect({ folder, stage, code }).toEqual({ folder, stage, code: 'cursor_expired' });
-          if (r.code !== null) break;
         }
+        // The folder was lost at more than one stage of the read itself.
+        expect(during.filter((code) => code !== null).length).toBeGreaterThan(3);
       }
     },
     600_000,
@@ -1111,6 +1163,26 @@ describe('lost state', () => {
       t.s.fault = only(path, faults.status(404));
       expect((await read(t, { mark: whole.mark })).code).toBe('cursor_expired');
     }
+  });
+
+  it('a 404 for the default folder of the mark: its children or its people', async () => {
+    const t = await start();
+    const whole = await read(t);
+    for (const path of ['childFolders', 'contacts/delta']) {
+      t.s.fault = only(`/me/contactFolders/${HOME_ID}/${path}`, faults.status(404));
+      nothingHanded(await read(t, { mark: whole.mark }));
+    }
+  });
+
+  it('a 404 for the name when a page of its people has rows', async () => {
+    const t = await start();
+    const whole = await read(t);
+    // Someone new in Norr is a row there and nobody to look up.
+    t.world.change('contacts');
+    t.s.fault = only(`/me/contactFolders/${NORR_ID}`, faults.status(404));
+    const r = await read(t, { mark: whole.mark });
+    expect(r.code).toBe('cursor_expired');
+    expect(codes(r)).toEqual([]);
   });
 
   it('a mark of another version, no start for changes, or no mark at all', async () => {

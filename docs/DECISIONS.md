@@ -7946,3 +7946,4 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - TIMPVMS06: known limit: people who did not change keep the old name of a renamed folder in `folder` until the next whole read.
 - TIMPVMS06: known limit: a person moved during a read into a folder made after its walk is `deleted` until the next read of changes.
 - TIMPVMS06: known limit: while the default folder is unknown, a person moved to Deleted Items stays.
+- TIMPVMS06 (review): a 404 for the children of the mark's default folder in a read of changes is `cursor_expired`, as for every other folder of the mark, not `not_found`: a mailbox that was moved or restored may have a default folder with another id, and then every read of changes would stop for good. In a whole read it stays `not_found`.
