@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T02:33:40Z",
   "runner": "016VpDmoPcLXQkwXa8rtF9zw",
   "lean": true,
-  "current": {
-    "id": "TAS10S02b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "55abbab0b841fef1d40a4c645b60853a968afd66",
-    "issued": false,
-    "issued_at": "2026-12-23T04:38:06Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAS10S01": {
       "status": "done",
@@ -32,8 +23,12 @@
       "review": "applied"
     },
     "TAS10S02b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T05:29:10Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TAS10S03": {
       "status": "todo",
