@@ -99,7 +99,8 @@ async function databaseOfNa(as: { state: string; acceptsNew: boolean } | null): 
   }
   await db.sql(
     `insert into platform.databases (id, region, state, accepts_new) values ('na1', 'na', $1, $2)
-     on conflict (id) do update set state = excluded.state, accepts_new = excluded.accepts_new`,
+     on conflict (id) do update
+       set kind = 'shared', state = excluded.state, accepts_new = excluded.accepts_new`,
     [as.state, as.acceptsNew],
   );
 }
@@ -197,7 +198,7 @@ describe('an open region without a hosting project', () => {
 });
 
 describe('an open region without a database that takes new tenants', () => {
-  it('none, closed, draining or an unreadable registry: closed in both calls and logged once; eu stays; with one it is back', async () => {
+  it('none, closed, draining, dedicated or an unreadable registry: closed in both calls and logged once; eu stays; with one it is back', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const readable = (yes: boolean) =>
       db.sql(
@@ -219,6 +220,10 @@ describe('an open region without a database that takes new tenants', () => {
         await databaseOfNa(as);
         await left();
       }
+      // One customer's own database takes no other workspace.
+      await databaseOfNa({ state: 'active', acceptsNew: true });
+      await db.sql(`update platform.databases set kind = 'dedicated' where id = 'na1'`);
+      await left();
       await databaseOfNa({ state: 'active', acceptsNew: true });
       await readable(false);
       await left();

@@ -1805,3 +1805,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | S066 | K5 | signup 4.72 s; provisioning 0.99 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-23 | S081 | K6 | navigation p95 71 ms; shell 319.75 kB gzip | target met; visited p95 71 ms, hovered p95 32.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-23 | TS7BS09 | K4 | 0 failed of 5112; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 17 ms, p95 103 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-23 | TS7BS09 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 16 ms, p95 268 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
