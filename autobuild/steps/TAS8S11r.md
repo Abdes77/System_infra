@@ -23,7 +23,7 @@ A repaired finding is recorded in `docs/security/findings.json` and `findings.lo
 
 ## Read
 
-- `docs/design/part-46.md` D3 to D6, 4.1, 5.1 to 5.4; `docs/contracts/permissions.md` clause 5.6, and `Open:` in `autobuild/reports/TAS8S10br.review.md` (after your own reading)
+- `docs/design/part-46.md` D3 to D6, 4.1, 5.1 to 5.4; `docs/contracts/permissions.md` clause 5.7, and `Open:` in `autobuild/reports/TAS8S10br.review.md` (after your own reading)
 - the files of points 1 to 7; not `autobuild/reports/**` before your own findings are formed
 
 ## Rules
@@ -51,6 +51,15 @@ A repaired finding is recorded in `docs/security/findings.json` and `findings.lo
   in the background with its output in `.tmp/verify-TAS8S11r.log`, wait with single commands of at most 9 minutes, print only its
   last lines. The report holds, at the start of a line, `Verify: exit 0 in <seconds> s`; the gate reads that line and runs
   the three phases, not the full command
+
+## Points earlier reviews left open
+
+Judge each, repair it if it is a fault, and say so in the report:
+
+- `assistantMode()` (`packages/server/src/assistant/mode.ts`): a read that timed out is given up, not cancelled, so while reads hang up to four of them can hold the whole platform pool (`pingDb` in `packages/db/src/platform-api.ts` cancels its query for this reason). A stop for all must not be able to hurt the rest of the server.
+- Link fields: their ids are not named in `grounds` because the output does not say the linked type (`grounds.test.ts`, the known case). Can a stored answer be shown again with the id or the name of a linked record the user may no longer read?
+- `forModel` when two keys become equal, and the ranking of `findActions` (`reports/TAS8S06r.review.md`).
+- An update that names no type (`assistant/permit.ts`): is the reading of design D6, rule 1, safe?
 
 ## For the reviewer
 

@@ -1,12 +1,12 @@
-# TAS8S10br · Contract clause 5.6
+# TAS8S10br · Contract clause 5.7
 
 ## Outcome
 
-`docs/contracts/permissions.md` says how the assistant may run procedures. The new clause stands after 5.4 (5.5 belongs to track T13D and is not merged; the number stays 5.6), as a list item like its neighbours, word for word:
+`docs/contracts/permissions.md` says how the assistant may run procedures. The new clause stands after 5.4 (5.5 belongs to track T13D and 5.6 to T21C, neither is in this branch; the number stays 5.7), as a list item like its neighbours, word for word:
 
-"**5.6** The assistant. The assistant runs a procedure only through the gate of the request path and with the context of the signed-in user. Each procedure has one class. A procedure of class `never`, or without a class, is not run. A procedure that deletes, sends, publishes, or changes access, money or what others use is run only after the user confirmed exactly the stored input. A change of class `write` is run without a confirmation only when the user switched asking off, nothing reacts to it, and it is either literally in the user's own message or one record taken from a file sent without words. Conversations and turns keep references, calls and proposed inputs, never results or cards."
+"**5.7** The assistant. The assistant runs a procedure only through the gate of the request path and with the context of the signed-in user. Each procedure has one class. A procedure of class `never`, or without a class, is not run. A procedure that deletes, sends, publishes, or changes access, money or what others use is run only after the user confirmed exactly the stored input. A change of class `write` is run without a confirmation only when the user switched asking off, nothing reacts to it, and it is either literally in the user's own message or one record taken from a file sent without words. Conversations and turns keep references, calls and proposed inputs, never results or cards."
 
-Then `pnpm contract:record`; its line goes to the end of `docs/DECISIONS.md` in the form it prints, with `clause: permissions.md §5.6`, the reason (design part 46, section 6: the assistant is a second door to the procedures) and `review: autobuild/reports/TAS8S10br.review.md`. Nothing else changes.
+Then `pnpm contract:record`; its line goes to the end of `docs/DECISIONS.md` in the form it prints, with `clause: permissions.md §5.7`, the reason (design part 46, section 6: the assistant is a second door to the procedures) and `review: autobuild/reports/TAS8S10br.review.md`. Nothing else changes.
 
 The report has a table: each sentence of the clause, and the file of this track that keeps it now, or "track TAS1" / "track TAS2" when it is not built yet (the stored input, the file sent without words, what conversations keep). A sentence that the code of this track **breaks** is reported, not smoothed over.
 

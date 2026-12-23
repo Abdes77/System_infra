@@ -67,4 +67,4 @@ Does the parity test compare two doors, or one with itself; can the stub hide a 
 
 ## Out of scope
 
-- Planted orders with a model (cases 5 to 9, 11, 15, 16: TAS1); new acceptance suites (none is added; `tools/accept/suites.json` stays); clause 5.6.
+- Planted orders with a model (cases 5 to 9, 11, 15, 16: TAS1); new acceptance suites (none is added; `tools/accept/suites.json` stays); clause 5.7.

@@ -78,7 +78,7 @@ Step S11, on Fable at high effort when the account's Fable usage of the week is 
 
 ## Frozen clauses changed
 
-`docs/contracts/permissions.md`, new clause 5.6, wording in design section 6 (5.5 is T13D's; if T13D is not merged the number stays 5.6). With a `- CONTRACT` line and the review of its step, TAS8S10br (refined at planning).
+`docs/contracts/permissions.md`, new clause 5.7, wording in design section 6 (5.5 is T13D's, 5.6 is T21C's; the number stays 5.7 whether they are merged or not). With a `- CONTRACT` line and the review of its step, TAS8S10br (refined at planning).
 
 ## Out of scope
 
@@ -117,7 +117,7 @@ the database or on concurrency; every review by an agent that did not see the wo
 | TAS8S08cr | The permit | build | `readPermit`, `namesIn`, `resolveName`, `resolvePerson` | opus, high | opus, high | Q46.8 |
 | TAS8S08dr | Reactions | build | The registry, its entries, its part of the check | opus, high | opus, high | Q46.3, Q46.14 |
 | TAS8S10ar | Both doors compared | test | KAS1, attack cases | opus, high | opus, high | Q46.12 |
-| TAS8S10br | Clause 5.6 | docs | The clause and its record line; its reviewer only reports | sonnet, medium | opus, high | Q46.12, Q46.13 |
+| TAS8S10br | Clause 5.7 | docs | The clause and its record line; its reviewer only reports | sonnet, medium | opus, high | Q46.12, Q46.13 |
 | TAS8S11r | Independent review | review | What design 5.4 lists for TAS8; findings repaired, each with a case | opus, high | **fable, high** (hand-over) | all |
 | TAS8S12r | Acceptance and documents | accept | One full `pnpm verify`; `pnpm accept:run --only test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; K6 compared; Q46.13 | sonnet, medium | opus, high | Q46.13 |
 
