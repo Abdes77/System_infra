@@ -98,7 +98,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | check:selftest | `pnpm check:selftest` | pass | 7 | every check goes red on a planted fault |
 | rehearse:restore | `pnpm rehearse:restore` | pass | 7.1 | dump, restore as a copy, compare row counts, export and delete one tenant (R52) |
 | rehearse:recovery | `pnpm rehearse:recovery` | pass | 12.7 | track T01C, run again after merging `main` with T00: nightly copy to the `file` store, restore into a second database, row counts of all 42 tables equal, the API answers from the copy, health turns 503 once the database is gone |
-| kpi:k1 | `pnpm kpi:k1` | pass | 12.3 | K1 |
+| kpi:k1 | `pnpm kpi:k1` | fail | 240.1 | K1: the acceptance run of T15P (2026-12-23) stopped at the 240 s limit on time only; the same command run directly right after passed in 222 s: 0 leaks, 2776 cases, 0 failed |
 | kpi:k2 | `pnpm kpi:k2` | pass | 5.5 | K2 |
 | kpi:k3 | `pnpm kpi:k3` | pass | 32 | K3: exits 0 and records a reading (list p95 26.9 ms, grouped total 722.2 ms); both targets are met since track T01B |
 | kpi:k4 | `pnpm kpi:k4` | pass | 92.9 | K4 (upgrade rehearsal, R51): 0 failed of 5104 requests, 1531 job events, 0 lost, 0 run twice (track TK4) |
@@ -5179,6 +5179,8 @@ Acceptance suites of this track, as recorded in `docs/acceptance/suites.json` (T
 | verify | fail | 1001.1 s: timed out at the 1,000 s limit, time only; every test line in its tail is a pass (see `docs/DECISIONS.md`, "T15P verify time"); the gate ran the same phases separately (typecheck, lint, check, the tests in two shards) at every step |
 
 `pnpm test:e2e` passed on the final code: 190 passed (34.7 min), 0 failed. Its entry in `docs/acceptance/suites.json` still reads the earlier run of 18 December 2026 (184 passed); the 190 is the reading of `autobuild/reports/T15PS07a.md`.
+
+After the merge of main b97228fc on 23 December 2026 (this replaces the readings above): `pnpm verify` exit 0 in 1,936.8 s (72,588 tests passed, 51 skipped, 0 failed); `pnpm test:e2e` 190 passed, 0 failed (2,135.8 s); KTP1 17 shared cases on both drivers and 113 driver tests, 0 failed; `check:selftest` pass (45.1 s); `kpi:k1` stopped at its 240 s limit in the acceptance run and passed run directly (222 s, 0 leaks, 2776 cases). Since that day a missing `STRIPE_TAX_API_KEY` no longer stops a start: the provider is off and says so (`docs/DECISIONS.md`, "T15P: without its key the tax provider is off, the start is not refused").
 
 Not verified:
 

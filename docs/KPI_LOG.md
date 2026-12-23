@@ -2005,3 +2005,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | TINB2S13b | K6 | navigation p95 92.2 ms; shell 319.84 kB gzip | target met; visited p95 92.2 ms, hovered p95 56.6 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-23 | TWEMS07 | KW1 | 459 of 459 cases | target met; node autobuild/archive/TWEM/steps/twem-checks.mjs code TWEMS06: 459 tests in 11 files (fake and real routes; the count includes the bundle test) |
 | 2026-12-23 | TWEMS07 | KW2 | 5638 bytes gzip | target met; limit 15360; pnpm build:widget |
+| 2026-12-23 | T15P-merge | KTP1 | 100 % of the shared cases on both drivers: fake 17 cases, stripe_tax 17 cases, 113 driver tests, 0 failed | target met; node autobuild/archive/T15P/steps/t15p-cases.mjs ktp1 |
+| 2026-12-23 | T15P-merge | K1 | 0 leaks (2776 cases, 0 failed; tenant tables covered 105 of 105; tenant procedures covered 246 of 246; tenant jobs covered 54 of 54) | target met; pnpm kpi:k1 --gate, 222 s; the suite kpi:k1 stopped at its 240 s limit twice before |
