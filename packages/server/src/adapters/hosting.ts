@@ -10,9 +10,17 @@
 // (`refusalApplies`) or HOSTING_API_TOKEN is set: every call for it then throws
 // `HostingUnavailableError`, never an answer such as "not verified" (`hostingAvailable`).
 //
+// Regions (docs/design/part-31.md 2.17): every region with a deployment of its own has its own two
+// projects, HOSTING_PROJECT_ID_<REGION> and HOSTING_PORTAL_PROJECT_ID_<REGION>; `hostingFor` reaches
+// them. The names without a region stand for this deployment's region (`appRegion`) only, never for
+// another one: a region without its own id is unavailable there, as above. `addDomain`,
+// `checkDomain`, `removeDomain` and `hostingAvailable` mean this deployment's region. A request to
+// the provider ends after 10 s.
+//
 // `checkDomain` says which DNS record the tenant must create and whether the domain verifies
 // now; the caller activates the domain in `platform.tenant_domains` (or `portal_domains`) only
 // when it does.
+import { appRegion } from '@erp/db';
 import { refusalApplies } from '../domain.ts';
 
 /** The hosting project a name is added to: the workspaces' (`client`) or the portals' (`portal`). */
@@ -42,28 +50,65 @@ export class HostingConflictError extends Error {
 }
 
 /**
- * The project cannot be used with these settings (the portal project without
- * HOSTING_PORTAL_PROJECT_ID, see `hostingAvailable`): nothing was asked.
+ * The project of a region cannot be used with these settings (no project id for it, see
+ * `ProjectHosting.available`): nothing was asked.
  */
 export class HostingUnavailableError extends Error {
-  constructor(readonly project: HostingProject) {
-    super(`hosting: the ${project} project is not configured`);
+  constructor(
+    readonly project: HostingProject,
+    readonly region: string = appRegion(),
+  ) {
+    super(`hosting: the ${project} project of region ${region} is not configured`);
     this.name = 'HostingUnavailableError';
   }
 }
 
-const portalProjectId = (): string => (process.env.HOSTING_PORTAL_PROJECT_ID ?? '').trim();
+/** The hosting project of one region, as `hostingFor` gives it. */
+export interface ProjectHosting {
+  /** Whether the project can be used; when not, every other call throws `HostingUnavailableError`. */
+  available(): boolean;
+  /** Registers the hostname with the project; returns the record to create. */
+  add(hostname: string): Promise<DomainCheck>;
+  /** The record to create and whether the domain verifies now. */
+  check(hostname: string): Promise<DomainCheck>;
+  /** Takes the hostname off the project; a hostname it does not hold is not an error. */
+  remove(hostname: string): Promise<void>;
+  /** Whether this project itself holds the name. */
+  holds(hostname: string): Promise<boolean>;
+}
 
 /**
- * Whether the project can be used. The client project always can (without a token the mock
- * answers). The portal project cannot while HOSTING_PORTAL_PROJECT_ID is unset and either
- * production applies (`refusalApplies`: APP_ENV or VERCEL_ENV is production) or HOSTING_API_TOKEN
- * is set: the portals' names are never added to the client project, nor to a mock in production.
+ * The project's id at the provider: the region's own variable; when that is empty and the region is
+ * this deployment's, the variable without a region. Empty: none.
  */
+function projectId(region: string, project: HostingProject): string {
+  const name = project === 'portal' ? 'HOSTING_PORTAL_PROJECT_ID' : 'HOSTING_PROJECT_ID';
+  const own = (process.env[`${name}_${region.toUpperCase()}`] ?? '').trim();
+  if (own !== '' || region !== appRegion()) return own;
+  const plain =
+    project === 'portal' ? process.env.HOSTING_PORTAL_PROJECT_ID : process.env.HOSTING_PROJECT_ID;
+  return (plain ?? '').trim();
+}
+
+/**
+ * This deployment's client project always can be used (without a token the mock answers); its
+ * portal project cannot without an id while production applies (`refusalApplies`: APP_ENV or
+ * VERCEL_ENV is production) or HOSTING_API_TOKEN is set: the portals' names are never added to the
+ * client project, nor to a mock in production. A project of another region needs its id as soon as
+ * a token is set or production applies, and in production a token too: a mock there would report a
+ * name as added to a project nothing asked.
+ */
+function projectAvailable(region: string, project: HostingProject): boolean {
+  const here = region === appRegion();
+  if (here && project === 'client') return true;
+  const token = Boolean(process.env.HOSTING_API_TOKEN);
+  if (projectId(region, project) === '') return !(refusalApplies() || token);
+  return here || token || !refusalApplies();
+}
+
+/** Whether this deployment's own project can be used (`projectAvailable`). */
 export function hostingAvailable(project: HostingProject = 'client'): boolean {
-  if (project === 'client') return true;
-  if (portalProjectId() !== '') return true;
-  return !(refusalApplies() || Boolean(process.env.HOSTING_API_TOKEN));
+  return projectAvailable(appRegion(), project);
 }
 
 // ---------- mock ----------
@@ -87,24 +132,30 @@ const MOCK_TARGET = 'cname.mock-hosting.test';
 
 let fixtures: MockDomains = {};
 /**
- * What the mock hosting has been given with `addDomain` and not yet `removeDomain`, per project. A
- * name one project holds is refused to the other, as the provider answers 409.
+ * What the mock hosting has been given with `addDomain` and not yet `removeDomain`, per project of
+ * a region. A name one of them holds is refused to every other, as the provider answers 409.
  */
-const added: Record<HostingProject, Set<string>> = { client: new Set(), portal: new Set() };
+const added = new Map<string, Set<string>>();
+
+function heldBy(project: HostingProject, region: string): Set<string> {
+  const key = `${project}:${region}`;
+  const names = added.get(key) ?? new Set<string>();
+  added.set(key, names);
+  return names;
+}
 
 /** Replaces the fixtures of the mock and forgets the domains it has been given (tests). */
 export function setMockDomains(next: MockDomains): void {
   fixtures = next;
-  added.client.clear();
-  added.portal.clear();
+  added.clear();
 }
-/** The hostnames the mock hosting currently holds in the project (tests). */
-export function mockHostedDomains(project: HostingProject = 'client'): string[] {
-  return [...added[project]].sort();
+/** The hostnames the mock hosting currently holds in the project of the region (tests). */
+export function mockHostedDomains(
+  project: HostingProject = 'client',
+  region: string = appRegion(),
+): string[] {
+  return [...heldBy(project, region)].sort();
 }
-
-const otherProject = (project: HostingProject): HostingProject =>
-  project === 'client' ? 'portal' : 'client';
 
 function mockCheck(hostname: string): DomainCheck {
   const fixture = fixtures[hostname];
@@ -119,6 +170,8 @@ function mockCheck(hostname: string): DomainCheck {
 
 const API = 'https://api.vercel.com';
 const DEFAULT_CNAME_TARGET = 'cname.vercel-dns.com';
+/** A request to the provider that has not answered by then has failed. */
+const PROVIDER_TIMEOUT_MS = 10_000;
 
 interface ProviderConfig {
   token: string;
@@ -147,14 +200,14 @@ export function hostingSettingsProblem(): string | null {
 }
 
 /**
- * The provider's settings for the project, or null when the mock answers (no token). Throws
- * `HostingUnavailableError` for a project that cannot be used (`hostingAvailable`).
+ * The provider's settings for the project of the region, or null when the mock answers (no token).
+ * Throws `HostingUnavailableError` for a project that cannot be used (`projectAvailable`).
  */
-function providerConfig(which: HostingProject): ProviderConfig | null {
-  if (!hostingAvailable(which)) throw new HostingUnavailableError(which);
+function providerConfig(region: string, which: HostingProject): ProviderConfig | null {
+  if (!projectAvailable(region, which)) throw new HostingUnavailableError(which, region);
   const token = process.env.HOSTING_API_TOKEN;
   if (!token) return null;
-  const project = which === 'portal' ? portalProjectId() : process.env.HOSTING_PROJECT_ID;
+  const project = projectId(region, which);
   if (!project) throw new Error('hosting: HOSTING_PROJECT_ID is required with HOSTING_API_TOKEN');
   const pinned = (process.env.HOSTING_CNAME_TARGET ?? '').trim().replace(/\.$/, '');
   return {
@@ -174,16 +227,25 @@ async function call(
 ): Promise<{ status: number; json: Record<string, unknown> }> {
   const url = new URL(path, API);
   if (cfg.team) url.searchParams.set('teamId', cfg.team);
-  const response = await fetch(url, {
-    method,
-    headers: {
-      authorization: `Bearer ${cfg.token}`,
-      ...(body === undefined ? {} : { 'content-type': 'application/json' }),
-    },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
-  const json = (await response.json().catch(() => ({}))) as Record<string, unknown>;
-  return { status: response.status, json };
+  const signal = AbortSignal.timeout(PROVIDER_TIMEOUT_MS);
+  const timedOut = () => new Error('hosting: the provider did not answer in time');
+  try {
+    const response = await fetch(url, {
+      method,
+      signal,
+      headers: {
+        authorization: `Bearer ${cfg.token}`,
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    const json = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+    // A body cut off by the timeout is no empty answer.
+    if (signal.aborted) throw timedOut();
+    return { status: response.status, json };
+  } catch (error) {
+    throw signal.aborted ? timedOut() : error;
+  }
 }
 
 const projectPath = (cfg: ProviderConfig, hostname: string, version = 'v9'): string =>
@@ -227,30 +289,72 @@ async function providerCheck(cfg: ProviderConfig, hostname: string): Promise<Dom
 
 // ---------- the adapter ----------
 
-/** Registers the hostname with the hosting project; returns the record the tenant must create. */
+/**
+ * The hosting project of a serving region (`client` by default): the one implementation of every
+ * call to the hosting. The settings are read at each call, not here.
+ */
+export function hostingFor(region: string, project: HostingProject = 'client'): ProjectHosting {
+  return {
+    available: () => projectAvailable(region, project),
+
+    async add(hostname) {
+      const cfg = providerConfig(region, project);
+      if (!cfg) {
+        const own = heldBy(project, region);
+        const elsewhere = [...added.values()].some((set) => set !== own && set.has(hostname));
+        if (fixtures[hostname]?.taken === true || elsewhere) {
+          throw new HostingConflictError(hostname);
+        }
+        own.add(hostname);
+        return mockCheck(hostname);
+      }
+      const result = await call(
+        cfg,
+        'POST',
+        `/v10/projects/${encodeURIComponent(cfg.project)}/domains`,
+        { name: hostname },
+      );
+      // 409: the provider already has the name (another project, or a name the platform itself
+      // serves from this project). Taking it as success would let a tenant claim and later remove it.
+      if (result.status === 409) throw new HostingConflictError(hostname);
+      if (result.status >= 400) throw new Error(`hosting: the provider answered ${result.status}`);
+      return providerCheck(cfg, hostname);
+    },
+
+    async check(hostname) {
+      const cfg = providerConfig(region, project);
+      return cfg ? providerCheck(cfg, hostname) : mockCheck(hostname);
+    },
+
+    async remove(hostname) {
+      const cfg = providerConfig(region, project);
+      if (!cfg) {
+        heldBy(project, region).delete(hostname);
+        return;
+      }
+      const result = await call(cfg, 'DELETE', projectPath(cfg, hostname));
+      if (result.status >= 400 && result.status !== 404) {
+        throw new Error(`hosting: the provider answered ${result.status}`);
+      }
+    },
+
+    async holds(hostname) {
+      const cfg = providerConfig(region, project);
+      if (!cfg) return heldBy(project, region).has(hostname);
+      const result = await call(cfg, 'GET', projectPath(cfg, hostname));
+      if (result.status === 200) return true;
+      if (result.status === 404) return false;
+      throw new Error(`hosting: the provider answered ${result.status}`);
+    },
+  };
+}
+
+/** Registers the hostname with this deployment's project; returns the record the tenant must create. */
 export async function addDomain(
   hostname: string,
   project: HostingProject = 'client',
 ): Promise<DomainCheck> {
-  const cfg = providerConfig(project);
-  if (!cfg) {
-    if (fixtures[hostname]?.taken === true || added[otherProject(project)].has(hostname)) {
-      throw new HostingConflictError(hostname);
-    }
-    added[project].add(hostname);
-    return mockCheck(hostname);
-  }
-  const result = await call(
-    cfg,
-    'POST',
-    `/v10/projects/${encodeURIComponent(cfg.project)}/domains`,
-    { name: hostname },
-  );
-  // 409: the provider already has the name (another project, or a name the platform itself
-  // serves from this project). Taking it as success would let a tenant claim and later remove it.
-  if (result.status === 409) throw new HostingConflictError(hostname);
-  if (result.status >= 400) throw new Error(`hosting: the provider answered ${result.status}`);
-  return providerCheck(cfg, hostname);
+  return hostingFor(appRegion(), project).add(hostname);
 }
 
 /** The record to create and whether the domain verifies now. */
@@ -258,22 +362,13 @@ export async function checkDomain(
   hostname: string,
   project: HostingProject = 'client',
 ): Promise<DomainCheck> {
-  const cfg = providerConfig(project);
-  return cfg ? providerCheck(cfg, hostname) : mockCheck(hostname);
+  return hostingFor(appRegion(), project).check(hostname);
 }
 
-/** Takes the hostname off the hosting project; a hostname it does not hold is not an error. */
+/** Takes the hostname off this deployment's project; a hostname it does not hold is not an error. */
 export async function removeDomain(
   hostname: string,
   project: HostingProject = 'client',
 ): Promise<void> {
-  const cfg = providerConfig(project);
-  if (!cfg) {
-    added[project].delete(hostname);
-    return;
-  }
-  const result = await call(cfg, 'DELETE', projectPath(cfg, hostname));
-  if (result.status >= 400 && result.status !== 404) {
-    throw new Error(`hosting: the provider answered ${result.status}`);
-  }
+  return hostingFor(appRegion(), project).remove(hostname);
 }
