@@ -10,6 +10,13 @@ at any point goes on where it was (Q30.52, Q30.53, Q30.54; design 2.17 to 2.20).
 rows, `setHosting`), TS6DS06d (`setState` waits for the owner tools) and TS6DS01c (`replayGenerated`). The window
 comes with TS6DS07b.
 
+- **What the run starts with** (reports of TS6DS06b): the platform connection that holds `erp:move:<id>` is a
+  `reserve()`d one, since a pooled one reconnects by itself and loses the lock without a word; when it is lost the
+  run ends, writes nothing more, and the next run takes the lock and loads the move again (`setState` may have been
+  written). `reportingCopySees` needs the client's platform and tenant URLs in `env` and answers `behind` for ever
+  without them: where a reporting copy is configured and they are missing, the run refuses at its start with a line
+  that names the variables, never their values. `openCopySide` keeps a sealed credential for 5 minutes: on `28P01`
+  read it again once, as `openTenantPool` does.
 - **One runner per move**: a session advisory lock `erp:move:<id>` on the platform database; a second runner
   ends at once with one line. A lane whose connection was lost is not used again: the run opens new lanes and
   goes on from its cursor.
@@ -88,6 +95,9 @@ comes with TS6DS07b.
   copy anew; an online pass past its limit; a tenant with a generated table reaches `ready` with it;
   the phase's lock held by another session: `copying` with `lock_busy`, and after its release the next run copies
   (the wait shortened through a parameter of the test, not by changing the limit)
+- the platform connection cut during a copy: this run writes nothing more, a second runner takes over; a copy
+  configured without the client's URLs: refused at the start; a password rotated while its old credential is cached:
+  the lanes open
 - no error, log line or `error` column holds a URL or a password (a case with a wrong password)
 - `pnpm test packages/db/test/copy packages/db/test/write-path` passes; no case over 5 s
 - typecheck, lint and check pass, and the report has the line `Verify: exit 0`
