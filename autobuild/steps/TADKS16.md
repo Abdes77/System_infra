@@ -11,7 +11,7 @@ follows design 4.4 to 4.7 and uses the real kernel. TADKS17 adds what must hold.
 - autobuild/steps/TADK-common.md
 - autobuild/SPEC.md lines 657 to 677 (Q41.127, Q41.128), 678 to 724 (what TADKS17 will check), 225 to 247
   and 302 to 352 (what the caller owes the guard)
-- docs/DECISIONS.md, the lines of the steps whose cases judge this one: `grep -n "^- TADKS0[79]\|^- TADKS13[AC]" docs/DECISIONS.md`.
+- docs/DECISIONS.md, the lines of the steps whose cases judge this one: `grep -n "^- TADKS0[79]\|^- TADKS13[AC]\|^- TADKS14" docs/DECISIONS.md`.
   Some answers go beyond the spec's words; those lines say how and why
 - docs/design/part-41.md lines 228 to 294 (4.4 to 4.7)
 - packages/ads/src/index.ts and the comments of src/item.ts, src/guard.ts, src/watch.ts, src/budget.ts;
@@ -56,6 +56,13 @@ follows design 4.4 to 4.7 and uses the real kernel. TADKS17 adds what must hold.
   person's campaign seen for the first time gets rows for the days it may have run; a connected account is read once before
   anything is raised (`no_figures` until then). Histories hold people's campaigns without an end day at Microsoft, Amazon and
   Meta over the turns to a 31-day month, and a connected account added in the middle.
+- **What the caller owes** (reviews of TADKS13C and TADKS14, `docs/DECISIONS.md`):
+  - where `from` is the wider one of Q41.128, it reaches back to the first day of the platform's week in which the month begins,
+    at Meta as well as at LinkedIn. With the contract's day, a raise there can be refused and the watchdog say `near` on the 1st to
+    the 7th although nothing is overspent: that is a refusal like any other, no violation;
+  - the day of `fundedUntil` is for all campaigns together: moves to an earlier day are sent first and the later ones only when
+    those are confirmed. When it is the end day a campaign already has, nothing is sent (at Google it would start the month anew);
+  - `largestBudget` with `endDay` holds once the budget is confirmed, not in one list with it: the end day is sent after it.
 - `history.ts`: a `fast-check` arbitrary of a history as plain JSON (so that a failing one can be shrunk,
   printed and kept as a case), and the statistics TADKS17 needs for the shares of Q41.130.
 - `pipeline.ts`: `playHistory(history, options)` plays it and gives TADKS17 a call after every event and
