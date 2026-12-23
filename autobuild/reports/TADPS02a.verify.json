@@ -1,0 +1,18 @@
+{
+ "step": "TADPS02a",
+ "at": "2026-12-23T00:31:40.344Z",
+ "exit": 0,
+ "seconds": 1476,
+ "files": 1551,
+ "tests": 59277,
+ "code": {
+  "packages/server/src/advertising/policies/types.ts": "72fc64d4031bff635e074431d5f00a3b2febd7a5e65292033d293bab549865d6",
+  "packages/server/test/advertising/policies/cases.test.ts": "5d7e78d98666c3a7c92e7d3f5f3707c18d615128011d5f1f54ff2f95d28196a0",
+  "packages/server/test/advertising/policies/cases/cases.ts": "5a553d07423a17f243c46229a1a51af6521313847d055e15a22e4650dce292ad",
+  "packages/server/test/advertising/policies/cases/pace-launch.json": "eeaf26d90d5b7e6d3d1551ae29828206be0b9a9307fe416ac65632503f1be29e",
+  "packages/server/test/advertising/policies/cases/pace-state.json": "5a105eb003721bdd4716ffc17a4ef940d0358b8b06394f49e2b0915b26077d1a",
+  "packages/server/test/advertising/policies/cases/pace-sums.json": "5860d4c2619c0be2dace2fbd05b26fe69d0d92587aebdb731b927e40ee82ce4a",
+  "packages/server/test/advertising/policies/cases/pace-verdict.json": "32e2566189635ec0341f540429a40ed74ffbd777376feeb658efe27754a6c109",
+  "packages/server/test/advertising/policies/cases/pace.json": "bc6234206c744999bd0e072cf2629bf7a7ae193318585f06735ca24f408976b1"
+ }
+}

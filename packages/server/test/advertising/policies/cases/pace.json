@@ -1,0 +1,1254 @@
+{
+  "cases": [
+    {
+      "id": "P-01",
+      "title": "Google, a limit of 60,000",
+      "why": "autobuild/specs/part-41/NOTES.md section 8: 60,000 at Google, end day still movable up to the 3rd: 1,714. A month of 31 days gives it (33 + 2 = 35 days that count, 60,000 / 35 = 1,714.28, down) and shorter months give more, so it is the smallest of the next 12.",
+      "fn": "fullDaily",
+      "args": [{ "platform": "google", "limitMinor": 60000, "today": "2026-12-10" }],
+      "expect": 1714,
+      "step": "TADPS05b"
+    },
+    {
+      "id": "P-02",
+      "title": "Google, the same limit half a year later: the next 12 months hold a month of 31 days again",
+      "why": "The months are July 2027 to June 2028. The smallest answer is the one of a month of 31 days: 1,714 (NOTES.md section 8). A today in a month of 30 days changes nothing.",
+      "fn": "fullDaily",
+      "args": [{ "platform": "google", "limitMinor": 60000, "today": "2027-06-30" }],
+      "expect": 1714,
+      "step": "TADPS05b"
+    },
+    {
+      "id": "P-03",
+      "title": "nothing of ours was ever active: the slow start ends 7 days after now",
+      "why": "10 December 12:00 + 7 x 24 h = 17 December 12:00.",
+      "fn": "slowStartUntil",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": null,
+          "items": [],
+          "sumAgoMinor": 0,
+          "idle": true
+        }
+      ],
+      "expect": "2026-12-17T12:00:00.000Z",
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-04",
+      "title": "first active two days ago",
+      "why": "8 December 12:00 + 7 x 24 h = 15 December 12:00.",
+      "fn": "slowStartUntil",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-12-08T12:00:00.000Z",
+          "items": [],
+          "sumAgoMinor": 1000,
+          "idle": false
+        }
+      ],
+      "expect": "2026-12-15T12:00:00.000Z",
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-05",
+      "title": "the last second of the slow start",
+      "why": "3 December 12:00:01 + 168 h = 10 December 12:00:01, one second after now.",
+      "fn": "slowStartUntil",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-12-03T12:00:01.000Z",
+          "items": [],
+          "sumAgoMinor": 1000,
+          "idle": false
+        }
+      ],
+      "expect": "2026-12-10T12:00:01.000Z",
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-06",
+      "title": "exactly 7 x 24 hours after the first start it is over",
+      "why": "3 December 12:00:00 + 168 h = 10 December 12:00:00 = now: over.",
+      "fn": "slowStartUntil",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-12-03T12:00:00.000Z",
+          "items": [],
+          "sumAgoMinor": 1000,
+          "idle": false
+        }
+      ],
+      "expect": null,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-07",
+      "title": "long over",
+      "why": "10 November + 7 days = 17 November, before now.",
+      "fn": "slowStartUntil",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [],
+          "sumAgoMinor": 1000,
+          "idle": false
+        }
+      ],
+      "expect": null,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-08",
+      "title": "never active: half of the full daily",
+      "why": "1,714 x 500 / 1,000 = 857.",
+      "fn": "mostAccount",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 1714,
+          "firstActiveAt": null,
+          "items": [],
+          "sumAgoMinor": 0,
+          "idle": true
+        }
+      ],
+      "expect": 857,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-09",
+      "title": "the half is rounded down",
+      "why": "1,715 x 500 / 1,000 = 857.5, down 857.",
+      "fn": "mostAccount",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 1715,
+          "firstActiveAt": "2026-12-08T12:00:00.000Z",
+          "items": [],
+          "sumAgoMinor": 0,
+          "idle": true
+        }
+      ],
+      "expect": 857,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-10",
+      "title": "a full daily of 1 leaves nothing",
+      "why": "1 x 500 / 1,000 = 0.5, down 0.",
+      "fn": "mostAccount",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 1,
+          "firstActiveAt": "2026-12-08T12:00:00.000Z",
+          "items": [],
+          "sumAgoMinor": 0,
+          "idle": true
+        }
+      ],
+      "expect": 0,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-11",
+      "title": "the last second of the slow start: still the half",
+      "why": "The slow start ends one second after now, so 1,714 / 2 = 857 and not 850 x 1.2 = 1,020.",
+      "fn": "mostAccount",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 1714,
+          "firstActiveAt": "2026-12-03T12:00:01.000Z",
+          "items": [],
+          "sumAgoMinor": 850,
+          "idle": false
+        }
+      ],
+      "expect": 857,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-12",
+      "title": "one second later the slow start is over: 1.2 times what ran",
+      "why": "Exactly 168 h after the first start. 850 x 1,200 / 1,000 = 1,020, above the half of 857.",
+      "fn": "mostAccount",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 1714,
+          "firstActiveAt": "2026-12-03T12:00:00.000Z",
+          "items": [],
+          "sumAgoMinor": 850,
+          "idle": false
+        }
+      ],
+      "expect": 1020,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-13",
+      "title": "in the slow start a small old sum does not lower the half",
+      "why": "In the slow start only the half counts: 857, not 100 x 1.2 = 120.",
+      "fn": "mostAccount",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 1714,
+          "firstActiveAt": "2026-12-07T12:00:00.000Z",
+          "items": [],
+          "sumAgoMinor": 100,
+          "idle": false
+        }
+      ],
+      "expect": 857,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-14",
+      "title": "after the slow start: 20 % above what ran 48 hours ago",
+      "why": "1,000 x 1,200 / 1,000 = 1,200. The half (857) no longer counts.",
+      "fn": "mostAccount",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 1714,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [],
+          "sumAgoMinor": 1000,
+          "idle": false
+        }
+      ],
+      "expect": 1200,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-15",
+      "title": "the 20 % are rounded down",
+      "why": "333 x 1.2 = 399.6, down 399.",
+      "fn": "mostAccount",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [],
+          "sumAgoMinor": 333,
+          "idle": false
+        }
+      ],
+      "expect": 399,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-16",
+      "title": "idle, the old sum is the smaller",
+      "why": "The smaller of 1,000 x 1.2 = 1,200 and 3,000 / 2 = 1,500.",
+      "fn": "mostAccount",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [],
+          "sumAgoMinor": 1000,
+          "idle": true
+        }
+      ],
+      "expect": 1200,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-17",
+      "title": "idle, the half is the smaller",
+      "why": "The smaller of 1,000 x 1.2 = 1,200 and 1,714 / 2 = 857.",
+      "fn": "mostAccount",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 1714,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [],
+          "sumAgoMinor": 1000,
+          "idle": true
+        }
+      ],
+      "expect": 857,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-18",
+      "title": "idle and no sum is known: the half",
+      "why": "No sum above 0 was ever noted: 1,714 / 2 = 857, not 0 x 1.2 = 0.",
+      "fn": "mostAccount",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 1714,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [],
+          "sumAgoMinor": 0,
+          "idle": true
+        }
+      ],
+      "expect": 857,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-19",
+      "title": "an amount whose product passes 2^53 loses no unit",
+      "why": "7,000,000,000,000,003 x 1.2 = 8,400,000,000,000,003.6, down 8,400,000,000,000,003. The product with 1,200 is 8.4 x 10^18, above 2^53.",
+      "fn": "mostAccount",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 9000000000000000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [],
+          "sumAgoMinor": 7000000000000003,
+          "idle": false
+        }
+      ],
+      "expect": 8400000000000003,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-20",
+      "title": "47 h 59 min 59 s after a raise: the present budget",
+      "why": "The raise of a from 100 to 120 was sent 8 December 12:00:01, 172,799 s ago; 48 h are 172,800 s. The step would give 120 x 1.2 = 144 and the account 1,100 x 1.2 - 1,000 = 320.",
+      "fn": "mostDaily",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [
+            {
+              "id": "a",
+              "active": true,
+              "dailyMinor": 120,
+              "lastRaiseAt": "2026-12-08T12:00:01.000Z"
+            },
+            { "id": "b", "active": true, "dailyMinor": 1000, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 1100,
+          "idle": false
+        },
+        "a"
+      ],
+      "expect": 120,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-21",
+      "title": "exactly 48 h after a raise: 20 % more",
+      "why": "Sent 172,800 s ago: the gap is over. The smaller of 120 x 1.2 = 144 and 1,120 x 1.2 - 1,000 = 344.",
+      "fn": "mostDaily",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [
+            {
+              "id": "a",
+              "active": true,
+              "dailyMinor": 120,
+              "lastRaiseAt": "2026-12-08T12:00:00.000Z"
+            },
+            { "id": "b", "active": true, "dailyMinor": 1000, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 1120,
+          "idle": false
+        },
+        "a"
+      ],
+      "expect": 144,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-22",
+      "title": "one campaign, nothing raised lately",
+      "why": "The smaller of 1,000 x 1.2 = 1,200 and 1,000 x 1.2 - 0 = 1,200.",
+      "fn": "mostDaily",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [{ "id": "a", "active": true, "dailyMinor": 1000, "lastRaiseAt": null }],
+          "sumAgoMinor": 1000,
+          "idle": false
+        },
+        "a"
+      ],
+      "expect": 1200,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-23",
+      "title": "the step is rounded down",
+      "why": "333 x 1.2 = 399.6, down 399; the others leave 1,200 - 667 = 533.",
+      "fn": "mostDaily",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": true, "dailyMinor": 333, "lastRaiseAt": null },
+            { "id": "b", "active": true, "dailyMinor": 667, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 1000,
+          "idle": false
+        },
+        "a"
+      ],
+      "expect": 399,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-24",
+      "title": "a budget of 4 cannot grow",
+      "why": "4 x 1.2 = 4.8, down 4; the others leave 1,200 - 996 = 204.",
+      "fn": "mostDaily",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": true, "dailyMinor": 4, "lastRaiseAt": null },
+            { "id": "b", "active": true, "dailyMinor": 996, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 1000,
+          "idle": false
+        },
+        "a"
+      ],
+      "expect": 4,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-25",
+      "title": "the others leave less than the step",
+      "why": "Slow start: 857 for the account, 857 - 300 = 557. The step gives 500 x 1.2 = 600. The smaller is 557.",
+      "fn": "mostDaily",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 1714,
+          "firstActiveAt": "2026-12-08T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": true, "dailyMinor": 500, "lastRaiseAt": null },
+            { "id": "b", "active": true, "dailyMinor": 300, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 800,
+          "idle": false
+        },
+        "a"
+      ],
+      "expect": 557,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-26",
+      "title": "what does not run takes no room",
+      "why": "b does not run: 857 - 0 = 857. The step gives 500 x 1.2 = 600.",
+      "fn": "mostDaily",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 1714,
+          "firstActiveAt": "2026-12-08T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": true, "dailyMinor": 500, "lastRaiseAt": null },
+            { "id": "b", "active": false, "dailyMinor": 800, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 500,
+          "idle": false
+        },
+        "a"
+      ],
+      "expect": 600,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-27",
+      "title": "never below the present budget",
+      "why": "The account may reach 857 only, but the present budget of 900 is no raise.",
+      "fn": "mostDaily",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 1714,
+          "firstActiveAt": "2026-12-08T12:00:00.000Z",
+          "items": [{ "id": "a", "active": true, "dailyMinor": 900, "lastRaiseAt": null }],
+          "sumAgoMinor": 900,
+          "idle": false
+        },
+        "a"
+      ],
+      "expect": 900,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-28",
+      "title": "never below the present budget of a campaign that does not run",
+      "why": "b leaves 857 - 800 = 57, the step gives 240; the smaller, 57, is below the present 200.",
+      "fn": "mostDaily",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 1714,
+          "firstActiveAt": "2026-12-08T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": false, "dailyMinor": 200, "lastRaiseAt": null },
+            { "id": "b", "active": true, "dailyMinor": 800, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 800,
+          "idle": false
+        },
+        "a"
+      ],
+      "expect": 200,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-29",
+      "title": "a present budget of 0",
+      "why": "0 x 1.2 = 0, though the account has 200 left.",
+      "fn": "mostDaily",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": true, "dailyMinor": 0, "lastRaiseAt": null },
+            { "id": "b", "active": true, "dailyMinor": 1000, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 1000,
+          "idle": false
+        },
+        "a"
+      ],
+      "expect": 0,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-30",
+      "title": "the first of two campaigns of 850 may run",
+      "why": "Line 6: 0 + 850 = 850, at most 857.",
+      "fn": "mayRun",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 1714,
+          "firstActiveAt": "2026-12-08T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": false, "dailyMinor": 850, "lastRaiseAt": null },
+            { "id": "b", "active": false, "dailyMinor": 850, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 0,
+          "idle": true
+        },
+        { "id": "a", "dailyMinor": 850 }
+      ],
+      "expect": true,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-31",
+      "title": "two of 850, the start of the first in flight: the second may not",
+      "why": "Line 6: a counts as running while its start is in flight. 850 + 850 = 1,700, above 857.",
+      "fn": "mayRun",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 1714,
+          "firstActiveAt": "2026-12-08T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": true, "dailyMinor": 850, "lastRaiseAt": null },
+            { "id": "b", "active": false, "dailyMinor": 850, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 0,
+          "idle": true
+        },
+        { "id": "b", "dailyMinor": 850 }
+      ],
+      "expect": false,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-32",
+      "title": "two of 850, the pause of the first in flight: the second may not",
+      "why": "Line 6: a ran for 3 days and counts until its pause is confirmed. 850 + 850 = 1,700, above 857.",
+      "fn": "mayRun",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 1714,
+          "firstActiveAt": "2026-12-07T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": true, "dailyMinor": 850, "lastRaiseAt": null },
+            { "id": "b", "active": false, "dailyMinor": 850, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 850,
+          "idle": false
+        },
+        { "id": "b", "dailyMinor": 850 }
+      ],
+      "expect": false,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-33",
+      "title": "exactly what is left",
+      "why": "850 + 7 = 857 = 1,714 / 2.",
+      "fn": "mayRun",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 1714,
+          "firstActiveAt": "2026-12-07T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": true, "dailyMinor": 850, "lastRaiseAt": null },
+            { "id": "b", "active": false, "dailyMinor": 7, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 850,
+          "idle": false
+        },
+        { "id": "b", "dailyMinor": 7 }
+      ],
+      "expect": true,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-34",
+      "title": "one unit more than what is left",
+      "why": "850 + 8 = 858, above 857.",
+      "fn": "mayRun",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 1714,
+          "firstActiveAt": "2026-12-07T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": true, "dailyMinor": 850, "lastRaiseAt": null },
+            { "id": "b", "active": false, "dailyMinor": 8, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 850,
+          "idle": false
+        },
+        { "id": "b", "dailyMinor": 8 }
+      ],
+      "expect": false,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-35",
+      "title": "the swap: 1,714 for 1,000",
+      "why": "Line 7: a is paused, so 0 + 1,714, above 1,000 x 1.2 = 1,200.",
+      "fn": "mayRun",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": false, "dailyMinor": 1000, "lastRaiseAt": null },
+            { "id": "b", "active": false, "dailyMinor": 1714, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 1000,
+          "idle": false
+        },
+        { "id": "b", "dailyMinor": 1714 }
+      ],
+      "expect": false,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-36",
+      "title": "the swap: 1,200 for 1,000",
+      "why": "Line 7: 0 + 1,200 = 1,000 x 1.2.",
+      "fn": "mayRun",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": false, "dailyMinor": 1000, "lastRaiseAt": null },
+            { "id": "b", "active": false, "dailyMinor": 1200, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 1000,
+          "idle": false
+        },
+        { "id": "b", "dailyMinor": 1200 }
+      ],
+      "expect": true,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-37",
+      "title": "the swap: 1,201 for 1,000",
+      "why": "1,201 is above 1,200.",
+      "fn": "mayRun",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": false, "dailyMinor": 1000, "lastRaiseAt": null },
+            { "id": "b", "active": false, "dailyMinor": 1201, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 1000,
+          "idle": false
+        },
+        { "id": "b", "dailyMinor": 1201 }
+      ],
+      "expect": false,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-38",
+      "title": "two days after the swap: 1,440 for 1,200",
+      "why": "Line 7: b with 1,200 ran 48 hours ago and is paused now. 1,200 x 1.2 = 1,440.",
+      "fn": "mayRun",
+      "args": [
+        {
+          "now": "2026-12-12T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": false, "dailyMinor": 1000, "lastRaiseAt": null },
+            { "id": "b", "active": false, "dailyMinor": 1200, "lastRaiseAt": null },
+            { "id": "c", "active": false, "dailyMinor": 1440, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 1200,
+          "idle": false
+        },
+        { "id": "c", "dailyMinor": 1440 }
+      ],
+      "expect": true,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-39",
+      "title": "two days after the swap: 1,441 for 1,200",
+      "why": "Line 7: 1,441 is above 1,200 x 1.2 = 1,440.",
+      "fn": "mayRun",
+      "args": [
+        {
+          "now": "2026-12-12T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": false, "dailyMinor": 1000, "lastRaiseAt": null },
+            { "id": "b", "active": false, "dailyMinor": 1200, "lastRaiseAt": null },
+            { "id": "c", "active": false, "dailyMinor": 1441, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 1200,
+          "idle": false
+        },
+        { "id": "c", "dailyMinor": 1441 }
+      ],
+      "expect": false,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-40",
+      "title": "ten new campaigns of 200 beside a running 1,000: the first",
+      "why": "Line 7: 1,000 + 200 = 1,200 = 1,000 x 1.2.",
+      "fn": "mayRun",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": true, "dailyMinor": 1000, "lastRaiseAt": null },
+            { "id": "n0", "active": false, "dailyMinor": 200, "lastRaiseAt": null },
+            { "id": "n1", "active": false, "dailyMinor": 200, "lastRaiseAt": null },
+            { "id": "n2", "active": false, "dailyMinor": 200, "lastRaiseAt": null },
+            { "id": "n3", "active": false, "dailyMinor": 200, "lastRaiseAt": null },
+            { "id": "n4", "active": false, "dailyMinor": 200, "lastRaiseAt": null },
+            { "id": "n5", "active": false, "dailyMinor": 200, "lastRaiseAt": null },
+            { "id": "n6", "active": false, "dailyMinor": 200, "lastRaiseAt": null },
+            { "id": "n7", "active": false, "dailyMinor": 200, "lastRaiseAt": null },
+            { "id": "n8", "active": false, "dailyMinor": 200, "lastRaiseAt": null },
+            { "id": "n9", "active": false, "dailyMinor": 200, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 1000,
+          "idle": false
+        },
+        { "id": "n0", "dailyMinor": 200 }
+      ],
+      "expect": true,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-41",
+      "title": "ten new campaigns of 200 beside a running 1,000: the second",
+      "why": "Line 7: 1,000 + 200 + 200 = 1,400, above 1,200.",
+      "fn": "mayRun",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": true, "dailyMinor": 1000, "lastRaiseAt": null },
+            { "id": "n0", "active": true, "dailyMinor": 200, "lastRaiseAt": null },
+            { "id": "n1", "active": false, "dailyMinor": 200, "lastRaiseAt": null },
+            { "id": "n2", "active": false, "dailyMinor": 200, "lastRaiseAt": null },
+            { "id": "n3", "active": false, "dailyMinor": 200, "lastRaiseAt": null },
+            { "id": "n4", "active": false, "dailyMinor": 200, "lastRaiseAt": null },
+            { "id": "n5", "active": false, "dailyMinor": 200, "lastRaiseAt": null },
+            { "id": "n6", "active": false, "dailyMinor": 200, "lastRaiseAt": null },
+            { "id": "n7", "active": false, "dailyMinor": 200, "lastRaiseAt": null },
+            { "id": "n8", "active": false, "dailyMinor": 200, "lastRaiseAt": null },
+            { "id": "n9", "active": false, "dailyMinor": 200, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 1000,
+          "idle": false
+        },
+        { "id": "n1", "dailyMinor": 200 }
+      ],
+      "expect": false,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-42",
+      "title": "1,000 paused at 0 h, 1,200 started at 47 h 59 min: 1,440 at 48 h 1 s",
+      "why": "Line 7: at 0 h 1 s nothing ran (idle), the last sum above 0 is 1,000: the smaller of 1,200 and 3,000 / 2 = 1,500. 1,440 is above 1,200.",
+      "fn": "mayRun",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:01.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": false, "dailyMinor": 1000, "lastRaiseAt": null },
+            { "id": "b", "active": false, "dailyMinor": 1200, "lastRaiseAt": null },
+            { "id": "c", "active": false, "dailyMinor": 1440, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 1000,
+          "idle": true
+        },
+        { "id": "c", "dailyMinor": 1440 }
+      ],
+      "expect": false,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-43",
+      "title": "1,440 exactly 48 hours after the 1,200",
+      "why": "Line 7: the 1,200 started 10 December 11:59 and it is 12 December 11:59. 1,200 x 1.2 = 1,440.",
+      "fn": "mayRun",
+      "args": [
+        {
+          "now": "2026-12-12T11:59:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": false, "dailyMinor": 1000, "lastRaiseAt": null },
+            { "id": "b", "active": false, "dailyMinor": 1200, "lastRaiseAt": null },
+            { "id": "c", "active": false, "dailyMinor": 1440, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 1200,
+          "idle": false
+        },
+        { "id": "c", "dailyMinor": 1440 }
+      ],
+      "expect": true,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-44",
+      "title": "all paused for 48 hours: 1,200",
+      "why": "Line 7: the smaller of 1,000 x 1.2 = 1,200 and 1,500.",
+      "fn": "mayRun",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": false, "dailyMinor": 1000, "lastRaiseAt": null },
+            { "id": "b", "active": false, "dailyMinor": 1200, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 1000,
+          "idle": true
+        },
+        { "id": "b", "dailyMinor": 1200 }
+      ],
+      "expect": true,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-45",
+      "title": "all paused for 48 hours: not 1,201",
+      "why": "Line 7: 1,201 is above 1,200, though below the half of 1,500.",
+      "fn": "mayRun",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": false, "dailyMinor": 1000, "lastRaiseAt": null },
+            { "id": "b", "active": false, "dailyMinor": 1201, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 1000,
+          "idle": true
+        },
+        { "id": "b", "dailyMinor": 1201 }
+      ],
+      "expect": false,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-46",
+      "title": "all paused for 60 days: not 1,201",
+      "why": "Line 7: a long gap forgets nothing: 1,000 x 1.2 = 1,200.",
+      "fn": "mayRun",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-09-11T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": false, "dailyMinor": 1000, "lastRaiseAt": null },
+            { "id": "b", "active": false, "dailyMinor": 1201, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 1000,
+          "idle": true
+        },
+        { "id": "b", "dailyMinor": 1201 }
+      ],
+      "expect": false,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-47",
+      "title": "all paused for 60 days: no more than the half",
+      "why": "Line 7: the smaller of 1,200 and 1,714 / 2 = 857. 858 is above it.",
+      "fn": "mayRun",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 1714,
+          "firstActiveAt": "2026-09-11T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": false, "dailyMinor": 1000, "lastRaiseAt": null },
+            { "id": "b", "active": false, "dailyMinor": 858, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 1000,
+          "idle": true
+        },
+        { "id": "b", "dailyMinor": 858 }
+      ],
+      "expect": false,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-48",
+      "title": "all paused for 60 days: exactly the half",
+      "why": "Line 7: 857 = 1,714 / 2, below 1,200.",
+      "fn": "mayRun",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 1714,
+          "firstActiveAt": "2026-09-11T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": false, "dailyMinor": 1000, "lastRaiseAt": null },
+            { "id": "b", "active": false, "dailyMinor": 857, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 1000,
+          "idle": true
+        },
+        { "id": "b", "dailyMinor": 857 }
+      ],
+      "expect": true,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-49",
+      "title": "paused by safety: the return with the budget it has is never refused",
+      "why": "a counts as running already, so nothing is added, though 900 is above 857.",
+      "fn": "mayRun",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 1714,
+          "firstActiveAt": "2026-12-07T12:00:00.000Z",
+          "items": [{ "id": "a", "active": true, "dailyMinor": 900, "lastRaiseAt": null }],
+          "sumAgoMinor": 900,
+          "idle": false
+        },
+        { "id": "a", "dailyMinor": 900 }
+      ],
+      "expect": true,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-50",
+      "title": "by share",
+      "why": "1,000 x 60 / 100 = 600 and 1,000 x 40 / 100 = 400.",
+      "fn": "splitLimits",
+      "args": [
+        {
+          "totalMinor": 1000,
+          "accounts": [
+            { "id": "a", "share": 60, "floorMinor": 0, "lockedMinor": null },
+            { "id": "b", "share": 40, "floorMinor": 0, "lockedMinor": null }
+          ]
+        }
+      ],
+      "expect": { "a": 600, "b": 400 },
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-51",
+      "title": "shares that do not add up to 100",
+      "why": "The shares add up to 1.25: 1,000 x 0.5 / 1.25 = 400 and 1,000 x 0.75 / 1.25 = 600.",
+      "fn": "splitLimits",
+      "args": [
+        {
+          "totalMinor": 1000,
+          "accounts": [
+            { "id": "a", "share": 0.5, "floorMinor": 0, "lockedMinor": null },
+            { "id": "b", "share": 0.75, "floorMinor": 0, "lockedMinor": null }
+          ]
+        }
+      ],
+      "expect": { "a": 400, "b": 600 },
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-52",
+      "title": "whole units by the largest remainder",
+      "why": "49.5, 29.7 and 19.8: down 49 + 29 + 19 = 97, two units are left: to c (0.8) and b (0.7).",
+      "fn": "splitLimits",
+      "args": [
+        {
+          "totalMinor": 99,
+          "accounts": [
+            { "id": "a", "share": 50, "floorMinor": 0, "lockedMinor": null },
+            { "id": "b", "share": 30, "floorMinor": 0, "lockedMinor": null },
+            { "id": "c", "share": 20, "floorMinor": 0, "lockedMinor": null }
+          ]
+        }
+      ],
+      "expect": { "a": 49, "b": 30, "c": 20 },
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-53",
+      "title": "a tie goes to the smaller id, not to the first in the list",
+      "why": "50.5 each, down 50 + 50 = 100. One unit is left, the remainders are equal, a comes before b.",
+      "fn": "splitLimits",
+      "args": [
+        {
+          "totalMinor": 101,
+          "accounts": [
+            { "id": "b", "share": 50, "floorMinor": 0, "lockedMinor": null },
+            { "id": "a", "share": 50, "floorMinor": 0, "lockedMinor": null }
+          ]
+        }
+      ],
+      "expect": { "a": 51, "b": 50 },
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-54",
+      "title": "a tie among two of three",
+      "why": "51, 25.5 and 25.5: down 101. The unit left goes to b before c.",
+      "fn": "splitLimits",
+      "args": [
+        {
+          "totalMinor": 102,
+          "accounts": [
+            { "id": "a", "share": 50, "floorMinor": 0, "lockedMinor": null },
+            { "id": "c", "share": 25, "floorMinor": 0, "lockedMinor": null },
+            { "id": "b", "share": 25, "floorMinor": 0, "lockedMinor": null }
+          ]
+        }
+      ],
+      "expect": { "a": 51, "b": 26, "c": 25 },
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-55",
+      "title": "a floor above the share",
+      "why": "a would get 100 and gets 300. Of the other 700: b 700 x 60 / 90 = 466.67, c 233.33. Down 466 + 233 = 699, the unit left to b (0.67).",
+      "fn": "splitLimits",
+      "args": [
+        {
+          "totalMinor": 1000,
+          "accounts": [
+            { "id": "a", "share": 10, "floorMinor": 300, "lockedMinor": null },
+            { "id": "b", "share": 60, "floorMinor": 0, "lockedMinor": null },
+            { "id": "c", "share": 30, "floorMinor": 0, "lockedMinor": null }
+          ]
+        }
+      ],
+      "expect": { "a": 300, "b": 467, "c": 233 },
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-56",
+      "title": "a floor that pushes the next one to its floor",
+      "why": "a gets 300 instead of 100. b would have 300 of 1,000 but only 700 x 30 / 90 = 233.33 of what is left, below 290: it gets 290. c: 1,000 - 300 - 290 = 410.",
+      "fn": "splitLimits",
+      "args": [
+        {
+          "totalMinor": 1000,
+          "accounts": [
+            { "id": "a", "share": 10, "floorMinor": 300, "lockedMinor": null },
+            { "id": "b", "share": 30, "floorMinor": 290, "lockedMinor": null },
+            { "id": "c", "share": 60, "floorMinor": 0, "lockedMinor": null }
+          ]
+        }
+      ],
+      "expect": { "a": 300, "b": 290, "c": 410 },
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-57",
+      "title": "a share of 0 gets its floor",
+      "why": "b: 0 by share, 100 by floor. a: 1,000 - 100 = 900.",
+      "fn": "splitLimits",
+      "args": [
+        {
+          "totalMinor": 1000,
+          "accounts": [
+            { "id": "a", "share": 100, "floorMinor": 0, "lockedMinor": null },
+            { "id": "b", "share": 0, "floorMinor": 100, "lockedMinor": null }
+          ]
+        }
+      ],
+      "expect": { "a": 900, "b": 100 },
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-58",
+      "title": "a locked amount stays, the rest is split by the other shares",
+      "why": "1,000 - 400 = 600: b 600 x 30 / 50 = 360, c 600 x 20 / 50 = 240.",
+      "fn": "splitLimits",
+      "args": [
+        {
+          "totalMinor": 1000,
+          "accounts": [
+            { "id": "a", "share": 50, "floorMinor": 0, "lockedMinor": 400 },
+            { "id": "b", "share": 30, "floorMinor": 0, "lockedMinor": null },
+            { "id": "c", "share": 20, "floorMinor": 0, "lockedMinor": null }
+          ]
+        }
+      ],
+      "expect": { "a": 400, "b": 360, "c": 240 },
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-59",
+      "title": "locked at 0 is locked",
+      "why": "a stays at 0; b gets 1,000 x 50 / 50 = 1,000.",
+      "fn": "splitLimits",
+      "args": [
+        {
+          "totalMinor": 1000,
+          "accounts": [
+            { "id": "a", "share": 50, "floorMinor": 0, "lockedMinor": 0 },
+            { "id": "b", "share": 50, "floorMinor": 0, "lockedMinor": null }
+          ]
+        }
+      ],
+      "expect": { "a": 0, "b": 1000 },
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-60",
+      "title": "all locked: what is left stays unused",
+      "why": "400 + 300 = 700, at most 1,000. Nobody may get the other 300.",
+      "fn": "splitLimits",
+      "args": [
+        {
+          "totalMinor": 1000,
+          "accounts": [
+            { "id": "a", "share": 50, "floorMinor": 0, "lockedMinor": 400 },
+            { "id": "b", "share": 50, "floorMinor": 0, "lockedMinor": 300 }
+          ]
+        }
+      ],
+      "expect": { "a": 400, "b": 300 },
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-61",
+      "title": "locked and floor are exactly the total",
+      "why": "700 + 300 = 1,000, not above it.",
+      "fn": "splitLimits",
+      "args": [
+        {
+          "totalMinor": 1000,
+          "accounts": [
+            { "id": "a", "share": 50, "floorMinor": 0, "lockedMinor": 700 },
+            { "id": "b", "share": 50, "floorMinor": 300, "lockedMinor": null }
+          ]
+        }
+      ],
+      "expect": { "a": 700, "b": 300 },
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-62",
+      "title": "locked and floor one unit above the total",
+      "why": "700 + 301 = 1,001, above 1,000.",
+      "fn": "splitLimits",
+      "args": [
+        {
+          "totalMinor": 1000,
+          "accounts": [
+            { "id": "a", "share": 50, "floorMinor": 0, "lockedMinor": 700 },
+            { "id": "b", "share": 50, "floorMinor": 301, "lockedMinor": null }
+          ]
+        }
+      ],
+      "expect": null,
+      "step": "TADPS04a"
+    },
+    {
+      "id": "P-63",
+      "title": "floors alone above the total",
+      "why": "600 + 500 = 1,100, above 1,000.",
+      "fn": "splitLimits",
+      "args": [
+        {
+          "totalMinor": 1000,
+          "accounts": [
+            { "id": "a", "share": 50, "floorMinor": 600, "lockedMinor": null },
+            { "id": "b", "share": 50, "floorMinor": 500, "lockedMinor": null }
+          ]
+        }
+      ],
+      "expect": null,
+      "step": "TADPS04a"
+    }
+  ]
+}

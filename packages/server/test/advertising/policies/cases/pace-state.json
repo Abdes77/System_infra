@@ -1,0 +1,1748 @@
+{
+  "cases": [
+    {
+      "id": "PS-01",
+      "title": "an account of which nothing ever ran",
+      "why": "No campaign, no entry: nothing runs, the sum is 0 and the account is idle.",
+      "rows": {
+        "now": "2026-12-10T12:00:00.000Z",
+        "today": "2026-12-10",
+        "fullDailyMinor": 3000,
+        "firstActiveAt": null,
+        "campaigns": [],
+        "changes": [],
+        "sums": []
+      },
+      "expect": {
+        "known": true,
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": null,
+          "items": [],
+          "sumAgoMinor": 0,
+          "idle": true
+        },
+        "settled": [],
+        "runningMinor": 0
+      }
+    },
+    {
+      "id": "PS-02",
+      "title": "two campaigns run",
+      "why": "600 + 400 = 1,000 run now, and 1,000 ran 48 hours ago.",
+      "rows": {
+        "now": "2026-12-10T12:00:00.000Z",
+        "today": "2026-12-10",
+        "fullDailyMinor": 3000,
+        "firstActiveAt": "2026-11-10T12:00:00.000Z",
+        "campaigns": [
+          {
+            "id": "a",
+            "ours": true,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": 600,
+            "endDay": null
+          },
+          {
+            "id": "b",
+            "ours": true,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": 400,
+            "endDay": null
+          }
+        ],
+        "changes": [],
+        "sums": [{ "at": "2026-11-20T12:00:00.000Z", "minor": 1000 }]
+      },
+      "expect": {
+        "known": true,
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": true, "dailyMinor": 600, "lastRaiseAt": null },
+            { "id": "b", "active": true, "dailyMinor": 400, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 1000,
+          "idle": false
+        },
+        "settled": [
+          { "id": "a", "active": true, "dailyMinor": 600, "lastRaiseAt": null },
+          { "id": "b", "active": true, "dailyMinor": 400, "lastRaiseAt": null }
+        ],
+        "runningMinor": 1000
+      }
+    },
+    {
+      "id": "PS-03",
+      "title": "a paused campaign",
+      "why": "b is listed and does not count: 600.",
+      "rows": {
+        "now": "2026-12-10T12:00:00.000Z",
+        "today": "2026-12-10",
+        "fullDailyMinor": 3000,
+        "firstActiveAt": "2026-11-10T12:00:00.000Z",
+        "campaigns": [
+          {
+            "id": "a",
+            "ours": true,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": 600,
+            "endDay": null
+          },
+          {
+            "id": "b",
+            "ours": true,
+            "active": false,
+            "heldBySafety": false,
+            "dailyMinor": 400,
+            "endDay": null
+          }
+        ],
+        "changes": [],
+        "sums": [{ "at": "2026-11-20T12:00:00.000Z", "minor": 600 }]
+      },
+      "expect": {
+        "known": true,
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": true, "dailyMinor": 600, "lastRaiseAt": null },
+            { "id": "b", "active": false, "dailyMinor": 400, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 600,
+          "idle": false
+        },
+        "settled": [
+          { "id": "a", "active": true, "dailyMinor": 600, "lastRaiseAt": null },
+          { "id": "b", "active": false, "dailyMinor": 400, "lastRaiseAt": null }
+        ],
+        "runningMinor": 600
+      }
+    },
+    {
+      "id": "PS-04",
+      "title": "a start in flight",
+      "why": "b counts already (500 + 300 = 800 for the pace), is off when the start fails, and is not noted: 500.",
+      "rows": {
+        "now": "2026-12-10T12:00:00.000Z",
+        "today": "2026-12-10",
+        "fullDailyMinor": 3000,
+        "firstActiveAt": "2026-11-10T12:00:00.000Z",
+        "campaigns": [
+          {
+            "id": "a",
+            "ours": true,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": 500,
+            "endDay": null
+          },
+          {
+            "id": "b",
+            "ours": true,
+            "active": false,
+            "heldBySafety": false,
+            "dailyMinor": 300,
+            "endDay": null
+          }
+        ],
+        "changes": [
+          {
+            "campaignId": "b",
+            "to": { "active": true },
+            "state": "in_flight",
+            "sentAt": "2026-12-10T11:55:00.000Z",
+            "raise": false
+          }
+        ],
+        "sums": [{ "at": "2026-11-20T12:00:00.000Z", "minor": 500 }]
+      },
+      "expect": {
+        "known": true,
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": true, "dailyMinor": 500, "lastRaiseAt": null },
+            { "id": "b", "active": true, "dailyMinor": 300, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 500,
+          "idle": false
+        },
+        "settled": [
+          { "id": "a", "active": true, "dailyMinor": 500, "lastRaiseAt": null },
+          { "id": "b", "active": false, "dailyMinor": 300, "lastRaiseAt": null }
+        ],
+        "runningMinor": 500
+      }
+    },
+    {
+      "id": "PS-05",
+      "title": "a pause in flight",
+      "why": "b counts until the pause is confirmed (800), and it still runs: 800 stays noted. Once the pause is done 500 run.",
+      "rows": {
+        "now": "2026-12-10T12:00:00.000Z",
+        "today": "2026-12-10",
+        "fullDailyMinor": 3000,
+        "firstActiveAt": "2026-11-10T12:00:00.000Z",
+        "campaigns": [
+          {
+            "id": "a",
+            "ours": true,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": 500,
+            "endDay": null
+          },
+          {
+            "id": "b",
+            "ours": true,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": 300,
+            "endDay": null
+          }
+        ],
+        "changes": [
+          {
+            "campaignId": "b",
+            "to": { "active": false },
+            "state": "in_flight",
+            "sentAt": "2026-12-10T11:55:00.000Z",
+            "raise": false
+          }
+        ],
+        "sums": [{ "at": "2026-11-20T12:00:00.000Z", "minor": 800 }]
+      },
+      "expect": {
+        "known": true,
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": true, "dailyMinor": 500, "lastRaiseAt": null },
+            { "id": "b", "active": true, "dailyMinor": 300, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 800,
+          "idle": false
+        },
+        "settled": [
+          { "id": "a", "active": true, "dailyMinor": 500, "lastRaiseAt": null },
+          { "id": "b", "active": false, "dailyMinor": 300, "lastRaiseAt": null }
+        ],
+        "runningMinor": 800
+      }
+    },
+    {
+      "id": "PS-06",
+      "title": "a cut in flight",
+      "why": "The higher of 500 and 300 for the pace, the lower one afterwards; 500 is confirmed.",
+      "rows": {
+        "now": "2026-12-10T12:00:00.000Z",
+        "today": "2026-12-10",
+        "fullDailyMinor": 3000,
+        "firstActiveAt": "2026-11-10T12:00:00.000Z",
+        "campaigns": [
+          {
+            "id": "a",
+            "ours": true,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": 500,
+            "endDay": null
+          }
+        ],
+        "changes": [
+          {
+            "campaignId": "a",
+            "to": { "dailyMinor": 300 },
+            "state": "in_flight",
+            "sentAt": "2026-12-10T11:55:00.000Z",
+            "raise": false
+          }
+        ],
+        "sums": [{ "at": "2026-11-20T12:00:00.000Z", "minor": 500 }]
+      },
+      "expect": {
+        "known": true,
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [{ "id": "a", "active": true, "dailyMinor": 500, "lastRaiseAt": null }],
+          "sumAgoMinor": 500,
+          "idle": false
+        },
+        "settled": [{ "id": "a", "active": true, "dailyMinor": 300, "lastRaiseAt": null }],
+        "runningMinor": 500
+      }
+    },
+    {
+      "id": "PS-07",
+      "title": "a raise in flight",
+      "why": "The higher of 500 and 600 for the pace, sent an hour ago. When it fails the budget is 500 and there was no raise. 500 is confirmed.",
+      "rows": {
+        "now": "2026-12-10T12:00:00.000Z",
+        "today": "2026-12-10",
+        "fullDailyMinor": 3000,
+        "firstActiveAt": "2026-11-10T12:00:00.000Z",
+        "campaigns": [
+          {
+            "id": "a",
+            "ours": true,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": 500,
+            "endDay": null
+          }
+        ],
+        "changes": [
+          {
+            "campaignId": "a",
+            "to": { "dailyMinor": 600 },
+            "state": "in_flight",
+            "sentAt": "2026-12-10T11:00:00.000Z",
+            "raise": true
+          }
+        ],
+        "sums": [{ "at": "2026-11-20T12:00:00.000Z", "minor": 500 }]
+      },
+      "expect": {
+        "known": true,
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [
+            {
+              "id": "a",
+              "active": true,
+              "dailyMinor": 600,
+              "lastRaiseAt": "2026-12-10T11:00:00.000Z"
+            }
+          ],
+          "sumAgoMinor": 500,
+          "idle": false
+        },
+        "settled": [{ "id": "a", "active": true, "dailyMinor": 500, "lastRaiseAt": null }],
+        "runningMinor": 500
+      }
+    },
+    {
+      "id": "PS-08",
+      "title": "a raise that was applied ten hours ago",
+      "why": "The mirror holds 600, and it was raised 10 hours ago whatever else happens. 48 hours ago 500 ran.",
+      "rows": {
+        "now": "2026-12-10T12:00:00.000Z",
+        "today": "2026-12-10",
+        "fullDailyMinor": 3000,
+        "firstActiveAt": "2026-11-10T12:00:00.000Z",
+        "campaigns": [
+          {
+            "id": "a",
+            "ours": true,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": 600,
+            "endDay": null
+          }
+        ],
+        "changes": [
+          {
+            "campaignId": "a",
+            "to": { "dailyMinor": 600 },
+            "state": "applied",
+            "sentAt": "2026-12-10T02:00:00.000Z",
+            "raise": true
+          }
+        ],
+        "sums": [
+          { "at": "2026-11-20T12:00:00.000Z", "minor": 500 },
+          { "at": "2026-12-10T02:00:00.000Z", "minor": 600 }
+        ]
+      },
+      "expect": {
+        "known": true,
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [
+            {
+              "id": "a",
+              "active": true,
+              "dailyMinor": 600,
+              "lastRaiseAt": "2026-12-10T02:00:00.000Z"
+            }
+          ],
+          "sumAgoMinor": 500,
+          "idle": false
+        },
+        "settled": [
+          {
+            "id": "a",
+            "active": true,
+            "dailyMinor": 600,
+            "lastRaiseAt": "2026-12-10T02:00:00.000Z"
+          }
+        ],
+        "runningMinor": 600
+      }
+    },
+    {
+      "id": "PS-09",
+      "title": "a raise and its undo of a later cut: the last one counts",
+      "why": "Raised to 600 40 hours ago, cut to 400 20 hours ago, put back 2 hours ago: the undo is a raise too. 500 ran 48 hours ago.",
+      "rows": {
+        "now": "2026-12-10T12:00:00.000Z",
+        "today": "2026-12-10",
+        "fullDailyMinor": 3000,
+        "firstActiveAt": "2026-11-10T12:00:00.000Z",
+        "campaigns": [
+          {
+            "id": "a",
+            "ours": true,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": 600,
+            "endDay": null
+          }
+        ],
+        "changes": [
+          {
+            "campaignId": "a",
+            "to": { "dailyMinor": 600 },
+            "state": "applied",
+            "sentAt": "2026-12-08T20:00:00.000Z",
+            "raise": true
+          },
+          {
+            "campaignId": "a",
+            "to": { "dailyMinor": 600 },
+            "state": "applied",
+            "sentAt": "2026-12-10T10:00:00.000Z",
+            "raise": true
+          }
+        ],
+        "sums": [
+          { "at": "2026-11-20T12:00:00.000Z", "minor": 500 },
+          { "at": "2026-12-08T20:00:00.000Z", "minor": 600 },
+          { "at": "2026-12-09T16:00:00.000Z", "minor": 400 },
+          { "at": "2026-12-10T10:00:00.000Z", "minor": 600 }
+        ]
+      },
+      "expect": {
+        "known": true,
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [
+            {
+              "id": "a",
+              "active": true,
+              "dailyMinor": 600,
+              "lastRaiseAt": "2026-12-10T10:00:00.000Z"
+            }
+          ],
+          "sumAgoMinor": 500,
+          "idle": false
+        },
+        "settled": [
+          {
+            "id": "a",
+            "active": true,
+            "dailyMinor": 600,
+            "lastRaiseAt": "2026-12-10T10:00:00.000Z"
+          }
+        ],
+        "runningMinor": 600
+      }
+    },
+    {
+      "id": "PS-10",
+      "title": "a raise whose end is unknown for 50 hours",
+      "why": "It still counts with 600, but it was sent more than 48 hours ago, so `lastRaiseAt` is null.",
+      "rows": {
+        "now": "2026-12-10T12:00:00.000Z",
+        "today": "2026-12-10",
+        "fullDailyMinor": 3000,
+        "firstActiveAt": "2026-11-10T12:00:00.000Z",
+        "campaigns": [
+          {
+            "id": "a",
+            "ours": true,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": 500,
+            "endDay": null
+          }
+        ],
+        "changes": [
+          {
+            "campaignId": "a",
+            "to": { "dailyMinor": 600 },
+            "state": "in_flight",
+            "sentAt": "2026-12-08T10:00:00.000Z",
+            "raise": true
+          }
+        ],
+        "sums": [{ "at": "2026-11-20T12:00:00.000Z", "minor": 500 }]
+      },
+      "expect": {
+        "known": true,
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [{ "id": "a", "active": true, "dailyMinor": 600, "lastRaiseAt": null }],
+          "sumAgoMinor": 500,
+          "idle": false
+        },
+        "settled": [{ "id": "a", "active": true, "dailyMinor": 500, "lastRaiseAt": null }],
+        "runningMinor": 500
+      }
+    },
+    {
+      "id": "PS-11",
+      "title": "a start and a raise of one campaign in flight",
+      "why": "Both at the higher amount: b runs with 360. Both failed: b is off with 300. Confirmed is a alone: 500.",
+      "rows": {
+        "now": "2026-12-10T12:00:00.000Z",
+        "today": "2026-12-10",
+        "fullDailyMinor": 3000,
+        "firstActiveAt": "2026-11-10T12:00:00.000Z",
+        "campaigns": [
+          {
+            "id": "a",
+            "ours": true,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": 500,
+            "endDay": null
+          },
+          {
+            "id": "b",
+            "ours": true,
+            "active": false,
+            "heldBySafety": false,
+            "dailyMinor": 300,
+            "endDay": null
+          }
+        ],
+        "changes": [
+          {
+            "campaignId": "b",
+            "to": { "active": true },
+            "state": "in_flight",
+            "sentAt": "2026-12-10T11:51:00.000Z",
+            "raise": false
+          },
+          {
+            "campaignId": "b",
+            "to": { "dailyMinor": 360 },
+            "state": "in_flight",
+            "sentAt": "2026-12-10T11:56:00.000Z",
+            "raise": true
+          }
+        ],
+        "sums": [{ "at": "2026-11-20T12:00:00.000Z", "minor": 500 }]
+      },
+      "expect": {
+        "known": true,
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": true, "dailyMinor": 500, "lastRaiseAt": null },
+            {
+              "id": "b",
+              "active": true,
+              "dailyMinor": 360,
+              "lastRaiseAt": "2026-12-10T11:56:00.000Z"
+            }
+          ],
+          "sumAgoMinor": 500,
+          "idle": false
+        },
+        "settled": [
+          { "id": "a", "active": true, "dailyMinor": 500, "lastRaiseAt": null },
+          { "id": "b", "active": false, "dailyMinor": 300, "lastRaiseAt": null }
+        ],
+        "runningMinor": 500
+      }
+    },
+    {
+      "id": "PS-12",
+      "title": "a cut of one and a raise of another in flight",
+      "why": "The higher amounts 600 + 480 = 1,080, the lower ones 520 + 400 = 920, confirmed 600 + 400 = 1,000.",
+      "rows": {
+        "now": "2026-12-10T12:00:00.000Z",
+        "today": "2026-12-10",
+        "fullDailyMinor": 3000,
+        "firstActiveAt": "2026-11-10T12:00:00.000Z",
+        "campaigns": [
+          {
+            "id": "a",
+            "ours": true,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": 600,
+            "endDay": null
+          },
+          {
+            "id": "b",
+            "ours": true,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": 400,
+            "endDay": null
+          }
+        ],
+        "changes": [
+          {
+            "campaignId": "a",
+            "to": { "dailyMinor": 520 },
+            "state": "in_flight",
+            "sentAt": "2026-12-10T11:55:00.000Z",
+            "raise": false
+          },
+          {
+            "campaignId": "b",
+            "to": { "dailyMinor": 480 },
+            "state": "in_flight",
+            "sentAt": "2026-12-10T11:55:00.000Z",
+            "raise": true
+          }
+        ],
+        "sums": [{ "at": "2026-11-20T12:00:00.000Z", "minor": 1000 }]
+      },
+      "expect": {
+        "known": true,
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": true, "dailyMinor": 600, "lastRaiseAt": null },
+            {
+              "id": "b",
+              "active": true,
+              "dailyMinor": 480,
+              "lastRaiseAt": "2026-12-10T11:55:00.000Z"
+            }
+          ],
+          "sumAgoMinor": 1000,
+          "idle": false
+        },
+        "settled": [
+          { "id": "a", "active": true, "dailyMinor": 520, "lastRaiseAt": null },
+          { "id": "b", "active": true, "dailyMinor": 400, "lastRaiseAt": null }
+        ],
+        "runningMinor": 1000
+      }
+    },
+    {
+      "id": "PS-13",
+      "title": "start A of 200 is confirmed while start B of 800 is unknown",
+      "why": "The pace counts 200 + 800 = 1,000. To note is what is confirmed: 200, because 800 may never have run.",
+      "rows": {
+        "now": "2026-12-10T12:00:00.000Z",
+        "today": "2026-12-10",
+        "fullDailyMinor": 3000,
+        "firstActiveAt": "2026-12-10T11:00:00.000Z",
+        "campaigns": [
+          {
+            "id": "a",
+            "ours": true,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": 200,
+            "endDay": null
+          },
+          {
+            "id": "b",
+            "ours": true,
+            "active": false,
+            "heldBySafety": false,
+            "dailyMinor": 800,
+            "endDay": null
+          }
+        ],
+        "changes": [
+          {
+            "campaignId": "b",
+            "to": { "active": true },
+            "state": "in_flight",
+            "sentAt": "2026-12-10T11:00:00.000Z",
+            "raise": false
+          }
+        ],
+        "sums": []
+      },
+      "expect": {
+        "known": true,
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-12-10T11:00:00.000Z",
+          "items": [
+            { "id": "a", "active": true, "dailyMinor": 200, "lastRaiseAt": null },
+            { "id": "b", "active": true, "dailyMinor": 800, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 0,
+          "idle": true
+        },
+        "settled": [
+          { "id": "a", "active": true, "dailyMinor": 200, "lastRaiseAt": null },
+          { "id": "b", "active": false, "dailyMinor": 800, "lastRaiseAt": null }
+        ],
+        "runningMinor": 200
+      }
+    },
+    {
+      "id": "PS-14",
+      "title": "start B of 800 failed",
+      "why": "Only 200 ever ran, and only 200 is noted. The entry is an hour old: the lowest sum above 0 is 200, and 48 hours ago nothing ran.",
+      "rows": {
+        "now": "2026-12-10T12:00:00.000Z",
+        "today": "2026-12-10",
+        "fullDailyMinor": 3000,
+        "firstActiveAt": "2026-12-10T11:00:00.000Z",
+        "campaigns": [
+          {
+            "id": "a",
+            "ours": true,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": 200,
+            "endDay": null
+          },
+          {
+            "id": "b",
+            "ours": true,
+            "active": false,
+            "heldBySafety": false,
+            "dailyMinor": 800,
+            "endDay": null
+          }
+        ],
+        "changes": [],
+        "sums": [{ "at": "2026-12-10T11:00:00.000Z", "minor": 200 }]
+      },
+      "expect": {
+        "known": true,
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-12-10T11:00:00.000Z",
+          "items": [
+            { "id": "a", "active": true, "dailyMinor": 200, "lastRaiseAt": null },
+            { "id": "b", "active": false, "dailyMinor": 800, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 200,
+          "idle": true
+        },
+        "settled": [
+          { "id": "a", "active": true, "dailyMinor": 200, "lastRaiseAt": null },
+          { "id": "b", "active": false, "dailyMinor": 800, "lastRaiseAt": null }
+        ],
+        "runningMinor": 200
+      }
+    },
+    {
+      "id": "PS-15",
+      "title": "an end day in flight lets a campaign run again",
+      "why": "The end day of b was yesterday. With the later one b counts (800); when the change fails it does not (500). Confirmed: 500. 48 hours ago both ran: 800.",
+      "rows": {
+        "now": "2026-12-10T12:00:00.000Z",
+        "today": "2026-12-10",
+        "fullDailyMinor": 3000,
+        "firstActiveAt": "2026-11-10T12:00:00.000Z",
+        "campaigns": [
+          {
+            "id": "a",
+            "ours": true,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": 500,
+            "endDay": null
+          },
+          {
+            "id": "b",
+            "ours": true,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": 300,
+            "endDay": "2026-12-09"
+          }
+        ],
+        "changes": [
+          {
+            "campaignId": "b",
+            "to": { "endDay": "2026-12-31" },
+            "state": "in_flight",
+            "sentAt": "2026-12-10T11:55:00.000Z",
+            "raise": false
+          }
+        ],
+        "sums": [
+          { "at": "2026-11-20T12:00:00.000Z", "minor": 800 },
+          { "at": "2026-12-10T00:00:00.000Z", "minor": 500 }
+        ]
+      },
+      "expect": {
+        "known": true,
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": true, "dailyMinor": 500, "lastRaiseAt": null },
+            { "id": "b", "active": true, "dailyMinor": 300, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 800,
+          "idle": false
+        },
+        "settled": [
+          { "id": "a", "active": true, "dailyMinor": 500, "lastRaiseAt": null },
+          { "id": "b", "active": false, "dailyMinor": 300, "lastRaiseAt": null }
+        ],
+        "runningMinor": 500
+      }
+    },
+    {
+      "id": "PS-16",
+      "title": "an end day in flight that takes the end away",
+      "why": "No end is later than every day: a counts with 300, and with 0 when the change fails. Confirmed: 0.",
+      "rows": {
+        "now": "2026-12-10T12:00:00.000Z",
+        "today": "2026-12-10",
+        "fullDailyMinor": 3000,
+        "firstActiveAt": "2026-11-10T12:00:00.000Z",
+        "campaigns": [
+          {
+            "id": "a",
+            "ours": true,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": 300,
+            "endDay": "2026-12-09"
+          }
+        ],
+        "changes": [
+          {
+            "campaignId": "a",
+            "to": { "endDay": null },
+            "state": "in_flight",
+            "sentAt": "2026-12-10T11:55:00.000Z",
+            "raise": false
+          }
+        ],
+        "sums": [
+          { "at": "2026-11-20T12:00:00.000Z", "minor": 300 },
+          { "at": "2026-12-10T00:00:00.000Z", "minor": 0 }
+        ]
+      },
+      "expect": {
+        "known": true,
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [{ "id": "a", "active": true, "dailyMinor": 300, "lastRaiseAt": null }],
+          "sumAgoMinor": 300,
+          "idle": false
+        },
+        "settled": [{ "id": "a", "active": false, "dailyMinor": 300, "lastRaiseAt": null }],
+        "runningMinor": 0
+      }
+    },
+    {
+      "id": "PS-17",
+      "title": "an end day in flight that is nearer and not past",
+      "why": "a runs today with either end day: 300 in all three.",
+      "rows": {
+        "now": "2026-12-10T12:00:00.000Z",
+        "today": "2026-12-10",
+        "fullDailyMinor": 3000,
+        "firstActiveAt": "2026-11-10T12:00:00.000Z",
+        "campaigns": [
+          {
+            "id": "a",
+            "ours": true,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": 300,
+            "endDay": "2026-12-31"
+          }
+        ],
+        "changes": [
+          {
+            "campaignId": "a",
+            "to": { "endDay": "2026-12-12" },
+            "state": "in_flight",
+            "sentAt": "2026-12-10T11:55:00.000Z",
+            "raise": false
+          }
+        ],
+        "sums": [{ "at": "2026-11-20T12:00:00.000Z", "minor": 300 }]
+      },
+      "expect": {
+        "known": true,
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [{ "id": "a", "active": true, "dailyMinor": 300, "lastRaiseAt": null }],
+          "sumAgoMinor": 300,
+          "idle": false
+        },
+        "settled": [{ "id": "a", "active": true, "dailyMinor": 300, "lastRaiseAt": null }],
+        "runningMinor": 300
+      }
+    },
+    {
+      "id": "PS-18",
+      "title": "two of 850 with past end days, nothing in flight",
+      "why": "Both are active on the platform, both end days are past: nothing runs. 48 hours ago, 8 December 12:00, b ran with 850.",
+      "rows": {
+        "now": "2026-12-10T12:00:00.000Z",
+        "today": "2026-12-10",
+        "fullDailyMinor": 1714,
+        "firstActiveAt": "2026-12-05T12:00:00.000Z",
+        "campaigns": [
+          {
+            "id": "a",
+            "ours": true,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": 850,
+            "endDay": "2026-12-06"
+          },
+          {
+            "id": "b",
+            "ours": true,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": 850,
+            "endDay": "2026-12-09"
+          }
+        ],
+        "changes": [],
+        "sums": [
+          { "at": "2026-12-05T12:00:00.000Z", "minor": 850 },
+          { "at": "2026-12-07T00:00:00.000Z", "minor": 0 },
+          { "at": "2026-12-07T09:00:00.000Z", "minor": 850 },
+          { "at": "2026-12-10T00:00:00.000Z", "minor": 0 }
+        ]
+      },
+      "expect": {
+        "known": true,
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 1714,
+          "firstActiveAt": "2026-12-05T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": false, "dailyMinor": 850, "lastRaiseAt": null },
+            { "id": "b", "active": false, "dailyMinor": 850, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 850,
+          "idle": false
+        },
+        "settled": [
+          { "id": "a", "active": false, "dailyMinor": 850, "lastRaiseAt": null },
+          { "id": "b", "active": false, "dailyMinor": 850, "lastRaiseAt": null }
+        ],
+        "runningMinor": 0
+      }
+    },
+    {
+      "id": "PS-19",
+      "title": "two of 850 with past end days, the end day of the first in flight",
+      "why": "a counts like a campaign whose start is in flight: 850 for the pace, beside a half of 857. When it fails nothing runs. Confirmed: 0.",
+      "rows": {
+        "now": "2026-12-10T12:00:00.000Z",
+        "today": "2026-12-10",
+        "fullDailyMinor": 1714,
+        "firstActiveAt": "2026-12-05T12:00:00.000Z",
+        "campaigns": [
+          {
+            "id": "a",
+            "ours": true,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": 850,
+            "endDay": "2026-12-06"
+          },
+          {
+            "id": "b",
+            "ours": true,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": 850,
+            "endDay": "2026-12-09"
+          }
+        ],
+        "changes": [
+          {
+            "campaignId": "a",
+            "to": { "endDay": "2026-12-31" },
+            "state": "in_flight",
+            "sentAt": "2026-12-10T11:55:00.000Z",
+            "raise": false
+          }
+        ],
+        "sums": [
+          { "at": "2026-12-05T12:00:00.000Z", "minor": 850 },
+          { "at": "2026-12-07T00:00:00.000Z", "minor": 0 },
+          { "at": "2026-12-07T09:00:00.000Z", "minor": 850 },
+          { "at": "2026-12-10T00:00:00.000Z", "minor": 0 }
+        ]
+      },
+      "expect": {
+        "known": true,
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 1714,
+          "firstActiveAt": "2026-12-05T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": true, "dailyMinor": 850, "lastRaiseAt": null },
+            { "id": "b", "active": false, "dailyMinor": 850, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 850,
+          "idle": false
+        },
+        "settled": [
+          { "id": "a", "active": false, "dailyMinor": 850, "lastRaiseAt": null },
+          { "id": "b", "active": false, "dailyMinor": 850, "lastRaiseAt": null }
+        ],
+        "runningMinor": 0
+      }
+    },
+    {
+      "id": "PS-20",
+      "title": "the end day passed yesterday",
+      "why": "9 December is before today, 10 December: b does not run. 500.",
+      "rows": {
+        "now": "2026-12-10T12:00:00.000Z",
+        "today": "2026-12-10",
+        "fullDailyMinor": 3000,
+        "firstActiveAt": "2026-11-10T12:00:00.000Z",
+        "campaigns": [
+          {
+            "id": "a",
+            "ours": true,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": 500,
+            "endDay": null
+          },
+          {
+            "id": "b",
+            "ours": true,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": 300,
+            "endDay": "2026-12-09"
+          }
+        ],
+        "changes": [],
+        "sums": [
+          { "at": "2026-11-20T12:00:00.000Z", "minor": 800 },
+          { "at": "2026-12-10T00:00:00.000Z", "minor": 500 }
+        ]
+      },
+      "expect": {
+        "known": true,
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": true, "dailyMinor": 500, "lastRaiseAt": null },
+            { "id": "b", "active": false, "dailyMinor": 300, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 800,
+          "idle": false
+        },
+        "settled": [
+          { "id": "a", "active": true, "dailyMinor": 500, "lastRaiseAt": null },
+          { "id": "b", "active": false, "dailyMinor": 300, "lastRaiseAt": null }
+        ],
+        "runningMinor": 500
+      }
+    },
+    {
+      "id": "PS-21",
+      "title": "the end day is today",
+      "why": "The end day itself is still paid for: 500 + 300 = 800.",
+      "rows": {
+        "now": "2026-12-10T12:00:00.000Z",
+        "today": "2026-12-10",
+        "fullDailyMinor": 3000,
+        "firstActiveAt": "2026-11-10T12:00:00.000Z",
+        "campaigns": [
+          {
+            "id": "a",
+            "ours": true,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": 500,
+            "endDay": null
+          },
+          {
+            "id": "b",
+            "ours": true,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": 300,
+            "endDay": "2026-12-10"
+          }
+        ],
+        "changes": [],
+        "sums": [{ "at": "2026-11-20T12:00:00.000Z", "minor": 800 }]
+      },
+      "expect": {
+        "known": true,
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": true, "dailyMinor": 500, "lastRaiseAt": null },
+            { "id": "b", "active": true, "dailyMinor": 300, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 800,
+          "idle": false
+        },
+        "settled": [
+          { "id": "a", "active": true, "dailyMinor": 500, "lastRaiseAt": null },
+          { "id": "b", "active": true, "dailyMinor": 300, "lastRaiseAt": null }
+        ],
+        "runningMinor": 800
+      }
+    },
+    {
+      "id": "PS-22",
+      "title": "the end day is tomorrow",
+      "why": "11 December is not past: 500 + 300 = 800.",
+      "rows": {
+        "now": "2026-12-10T12:00:00.000Z",
+        "today": "2026-12-10",
+        "fullDailyMinor": 3000,
+        "firstActiveAt": "2026-11-10T12:00:00.000Z",
+        "campaigns": [
+          {
+            "id": "a",
+            "ours": true,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": 500,
+            "endDay": null
+          },
+          {
+            "id": "b",
+            "ours": true,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": 300,
+            "endDay": "2026-12-11"
+          }
+        ],
+        "changes": [],
+        "sums": [{ "at": "2026-11-20T12:00:00.000Z", "minor": 800 }]
+      },
+      "expect": {
+        "known": true,
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": true, "dailyMinor": 500, "lastRaiseAt": null },
+            { "id": "b", "active": true, "dailyMinor": 300, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 800,
+          "idle": false
+        },
+        "settled": [
+          { "id": "a", "active": true, "dailyMinor": 500, "lastRaiseAt": null },
+          { "id": "b", "active": true, "dailyMinor": 300, "lastRaiseAt": null }
+        ],
+        "runningMinor": 800
+      }
+    },
+    {
+      "id": "PS-23",
+      "title": "paused by safety, the running plan names it",
+      "why": "b counts as running, so its return is no raise: 500 + 300 = 800.",
+      "rows": {
+        "now": "2026-12-10T12:00:00.000Z",
+        "today": "2026-12-10",
+        "fullDailyMinor": 3000,
+        "firstActiveAt": "2026-11-10T12:00:00.000Z",
+        "campaigns": [
+          {
+            "id": "a",
+            "ours": true,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": 500,
+            "endDay": null
+          },
+          {
+            "id": "b",
+            "ours": true,
+            "active": false,
+            "heldBySafety": true,
+            "dailyMinor": 300,
+            "endDay": null
+          }
+        ],
+        "changes": [],
+        "sums": [{ "at": "2026-11-20T12:00:00.000Z", "minor": 800 }]
+      },
+      "expect": {
+        "known": true,
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": true, "dailyMinor": 500, "lastRaiseAt": null },
+            { "id": "b", "active": true, "dailyMinor": 300, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 800,
+          "idle": false
+        },
+        "settled": [
+          { "id": "a", "active": true, "dailyMinor": 500, "lastRaiseAt": null },
+          { "id": "b", "active": true, "dailyMinor": 300, "lastRaiseAt": null }
+        ],
+        "runningMinor": 800
+      }
+    },
+    {
+      "id": "PS-24",
+      "title": "paused by safety, the plan does not name it any more",
+      "why": "Nobody will start b again, so `heldBySafety` is false and it does not count: 500.",
+      "rows": {
+        "now": "2026-12-10T12:00:00.000Z",
+        "today": "2026-12-10",
+        "fullDailyMinor": 3000,
+        "firstActiveAt": "2026-11-10T12:00:00.000Z",
+        "campaigns": [
+          {
+            "id": "a",
+            "ours": true,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": 500,
+            "endDay": null
+          },
+          {
+            "id": "b",
+            "ours": true,
+            "active": false,
+            "heldBySafety": false,
+            "dailyMinor": 300,
+            "endDay": null
+          }
+        ],
+        "changes": [],
+        "sums": [
+          { "at": "2026-11-20T12:00:00.000Z", "minor": 800 },
+          { "at": "2026-12-10T09:00:00.000Z", "minor": 500 }
+        ]
+      },
+      "expect": {
+        "known": true,
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": true, "dailyMinor": 500, "lastRaiseAt": null },
+            { "id": "b", "active": false, "dailyMinor": 300, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 800,
+          "idle": false
+        },
+        "settled": [
+          { "id": "a", "active": true, "dailyMinor": 500, "lastRaiseAt": null },
+          { "id": "b", "active": false, "dailyMinor": 300, "lastRaiseAt": null }
+        ],
+        "runningMinor": 500
+      }
+    },
+    {
+      "id": "PS-25",
+      "title": "the return after a safety pause in flight",
+      "why": "b counts with and without the start: 800 in all three.",
+      "rows": {
+        "now": "2026-12-10T12:00:00.000Z",
+        "today": "2026-12-10",
+        "fullDailyMinor": 3000,
+        "firstActiveAt": "2026-11-10T12:00:00.000Z",
+        "campaigns": [
+          {
+            "id": "a",
+            "ours": true,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": 500,
+            "endDay": null
+          },
+          {
+            "id": "b",
+            "ours": true,
+            "active": false,
+            "heldBySafety": true,
+            "dailyMinor": 300,
+            "endDay": null
+          }
+        ],
+        "changes": [
+          {
+            "campaignId": "b",
+            "to": { "active": true },
+            "state": "in_flight",
+            "sentAt": "2026-12-10T11:55:00.000Z",
+            "raise": false
+          }
+        ],
+        "sums": [{ "at": "2026-11-20T12:00:00.000Z", "minor": 800 }]
+      },
+      "expect": {
+        "known": true,
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": true, "dailyMinor": 500, "lastRaiseAt": null },
+            { "id": "b", "active": true, "dailyMinor": 300, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 800,
+          "idle": false
+        },
+        "settled": [
+          { "id": "a", "active": true, "dailyMinor": 500, "lastRaiseAt": null },
+          { "id": "b", "active": true, "dailyMinor": 300, "lastRaiseAt": null }
+        ],
+        "runningMinor": 800
+      }
+    },
+    {
+      "id": "PS-26",
+      "title": "paused by safety, and its end day is past",
+      "why": "A past end day ends it in each case: 500.",
+      "rows": {
+        "now": "2026-12-10T12:00:00.000Z",
+        "today": "2026-12-10",
+        "fullDailyMinor": 3000,
+        "firstActiveAt": "2026-11-10T12:00:00.000Z",
+        "campaigns": [
+          {
+            "id": "a",
+            "ours": true,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": 500,
+            "endDay": null
+          },
+          {
+            "id": "b",
+            "ours": true,
+            "active": false,
+            "heldBySafety": true,
+            "dailyMinor": 300,
+            "endDay": "2026-12-09"
+          }
+        ],
+        "changes": [],
+        "sums": [
+          { "at": "2026-11-20T12:00:00.000Z", "minor": 800 },
+          { "at": "2026-12-10T00:00:00.000Z", "minor": 500 }
+        ]
+      },
+      "expect": {
+        "known": true,
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": true, "dailyMinor": 500, "lastRaiseAt": null },
+            { "id": "b", "active": false, "dailyMinor": 300, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 800,
+          "idle": false
+        },
+        "settled": [
+          { "id": "a", "active": true, "dailyMinor": 500, "lastRaiseAt": null },
+          { "id": "b", "active": false, "dailyMinor": 300, "lastRaiseAt": null }
+        ],
+        "runningMinor": 500
+      }
+    },
+    {
+      "id": "PS-27",
+      "title": "a person's campaign",
+      "why": "The pace knows our campaigns only: 500, and p is not listed.",
+      "rows": {
+        "now": "2026-12-10T12:00:00.000Z",
+        "today": "2026-12-10",
+        "fullDailyMinor": 3000,
+        "firstActiveAt": "2026-11-10T12:00:00.000Z",
+        "campaigns": [
+          {
+            "id": "a",
+            "ours": true,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": 500,
+            "endDay": null
+          },
+          {
+            "id": "p",
+            "ours": false,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": 900,
+            "endDay": null
+          }
+        ],
+        "changes": [],
+        "sums": [{ "at": "2026-11-20T12:00:00.000Z", "minor": 500 }]
+      },
+      "expect": {
+        "known": true,
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [{ "id": "a", "active": true, "dailyMinor": 500, "lastRaiseAt": null }],
+          "sumAgoMinor": 500,
+          "idle": false
+        },
+        "settled": [{ "id": "a", "active": true, "dailyMinor": 500, "lastRaiseAt": null }],
+        "runningMinor": 500
+      }
+    },
+    {
+      "id": "PS-28",
+      "title": "a person's campaign with an unknown budget",
+      "why": "Its budget is not needed: known, 500.",
+      "rows": {
+        "now": "2026-12-10T12:00:00.000Z",
+        "today": "2026-12-10",
+        "fullDailyMinor": 3000,
+        "firstActiveAt": "2026-11-10T12:00:00.000Z",
+        "campaigns": [
+          {
+            "id": "a",
+            "ours": true,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": 500,
+            "endDay": null
+          },
+          {
+            "id": "p",
+            "ours": false,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": null,
+            "endDay": null
+          }
+        ],
+        "changes": [],
+        "sums": [{ "at": "2026-11-20T12:00:00.000Z", "minor": 500 }]
+      },
+      "expect": {
+        "known": true,
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [{ "id": "a", "active": true, "dailyMinor": 500, "lastRaiseAt": null }],
+          "sumAgoMinor": 500,
+          "idle": false
+        },
+        "settled": [{ "id": "a", "active": true, "dailyMinor": 500, "lastRaiseAt": null }],
+        "runningMinor": 500
+      }
+    },
+    {
+      "id": "PS-29",
+      "title": "a running campaign with an unknown budget",
+      "why": "Not known: no raise passes and no sum is noted. The unknown amount stands as 0: 500 + 0 = 500.",
+      "rows": {
+        "now": "2026-12-10T12:00:00.000Z",
+        "today": "2026-12-10",
+        "fullDailyMinor": 3000,
+        "firstActiveAt": "2026-11-10T12:00:00.000Z",
+        "campaigns": [
+          {
+            "id": "a",
+            "ours": true,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": 500,
+            "endDay": null
+          },
+          {
+            "id": "b",
+            "ours": true,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": null,
+            "endDay": null
+          }
+        ],
+        "changes": [],
+        "sums": [{ "at": "2026-11-20T12:00:00.000Z", "minor": 500 }]
+      },
+      "expect": {
+        "known": false,
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": true, "dailyMinor": 500, "lastRaiseAt": null },
+            { "id": "b", "active": true, "dailyMinor": 0, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 500,
+          "idle": false
+        },
+        "settled": [
+          { "id": "a", "active": true, "dailyMinor": 500, "lastRaiseAt": null },
+          { "id": "b", "active": true, "dailyMinor": 0, "lastRaiseAt": null }
+        ],
+        "runningMinor": 500
+      }
+    },
+    {
+      "id": "PS-30",
+      "title": "a paused campaign with an unknown budget",
+      "why": "b does not run, so the sum is known: 500. Its unknown amount stands as 0.",
+      "rows": {
+        "now": "2026-12-10T12:00:00.000Z",
+        "today": "2026-12-10",
+        "fullDailyMinor": 3000,
+        "firstActiveAt": "2026-11-10T12:00:00.000Z",
+        "campaigns": [
+          {
+            "id": "a",
+            "ours": true,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": 500,
+            "endDay": null
+          },
+          {
+            "id": "b",
+            "ours": true,
+            "active": false,
+            "heldBySafety": false,
+            "dailyMinor": null,
+            "endDay": null
+          }
+        ],
+        "changes": [],
+        "sums": [{ "at": "2026-11-20T12:00:00.000Z", "minor": 500 }]
+      },
+      "expect": {
+        "known": true,
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": true, "dailyMinor": 500, "lastRaiseAt": null },
+            { "id": "b", "active": false, "dailyMinor": 0, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 500,
+          "idle": false
+        },
+        "settled": [
+          { "id": "a", "active": true, "dailyMinor": 500, "lastRaiseAt": null },
+          { "id": "b", "active": false, "dailyMinor": 0, "lastRaiseAt": null }
+        ],
+        "runningMinor": 500
+      }
+    },
+    {
+      "id": "PS-31",
+      "title": "the start of a campaign with an unknown budget in flight",
+      "why": "b counts as running while its start is in flight, with an amount nobody knows: not known.",
+      "rows": {
+        "now": "2026-12-10T12:00:00.000Z",
+        "today": "2026-12-10",
+        "fullDailyMinor": 3000,
+        "firstActiveAt": "2026-11-10T12:00:00.000Z",
+        "campaigns": [
+          {
+            "id": "a",
+            "ours": true,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": 500,
+            "endDay": null
+          },
+          {
+            "id": "b",
+            "ours": true,
+            "active": false,
+            "heldBySafety": false,
+            "dailyMinor": null,
+            "endDay": null
+          }
+        ],
+        "changes": [
+          {
+            "campaignId": "b",
+            "to": { "active": true },
+            "state": "in_flight",
+            "sentAt": "2026-12-10T11:55:00.000Z",
+            "raise": false
+          }
+        ],
+        "sums": [{ "at": "2026-11-20T12:00:00.000Z", "minor": 500 }]
+      },
+      "expect": {
+        "known": false,
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": true, "dailyMinor": 500, "lastRaiseAt": null },
+            { "id": "b", "active": true, "dailyMinor": 0, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 500,
+          "idle": false
+        },
+        "settled": [
+          { "id": "a", "active": true, "dailyMinor": 500, "lastRaiseAt": null },
+          { "id": "b", "active": false, "dailyMinor": 0, "lastRaiseAt": null }
+        ],
+        "runningMinor": 500
+      }
+    },
+    {
+      "id": "PS-32",
+      "title": "everything was paused three days ago",
+      "why": "48 hours ago the entry in force was 0 (idle), and the last sum above 0 was 1,000.",
+      "rows": {
+        "now": "2026-12-10T12:00:00.000Z",
+        "today": "2026-12-10",
+        "fullDailyMinor": 3000,
+        "firstActiveAt": "2026-11-10T12:00:00.000Z",
+        "campaigns": [
+          {
+            "id": "a",
+            "ours": true,
+            "active": false,
+            "heldBySafety": false,
+            "dailyMinor": 1000,
+            "endDay": null
+          }
+        ],
+        "changes": [],
+        "sums": [
+          { "at": "2026-11-20T12:00:00.000Z", "minor": 1000 },
+          { "at": "2026-12-07T12:00:00.000Z", "minor": 0 }
+        ]
+      },
+      "expect": {
+        "known": true,
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [{ "id": "a", "active": false, "dailyMinor": 1000, "lastRaiseAt": null }],
+          "sumAgoMinor": 1000,
+          "idle": true
+        },
+        "settled": [{ "id": "a", "active": false, "dailyMinor": 1000, "lastRaiseAt": null }],
+        "runningMinor": 0
+      }
+    },
+    {
+      "id": "PS-33",
+      "title": "a sum that is younger than 48 hours does not count",
+      "why": "The 1,200 began 24 hours ago; 48 hours ago 1,000 ran.",
+      "rows": {
+        "now": "2026-12-10T12:00:00.000Z",
+        "today": "2026-12-10",
+        "fullDailyMinor": 3000,
+        "firstActiveAt": "2026-11-10T12:00:00.000Z",
+        "campaigns": [
+          {
+            "id": "a",
+            "ours": true,
+            "active": true,
+            "heldBySafety": false,
+            "dailyMinor": 1200,
+            "endDay": null
+          }
+        ],
+        "changes": [
+          {
+            "campaignId": "a",
+            "to": { "dailyMinor": 1200 },
+            "state": "applied",
+            "sentAt": "2026-12-09T12:00:00.000Z",
+            "raise": true
+          }
+        ],
+        "sums": [
+          { "at": "2026-11-20T12:00:00.000Z", "minor": 1000 },
+          { "at": "2026-12-09T12:00:00.000Z", "minor": 1200 }
+        ]
+      },
+      "expect": {
+        "known": true,
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [
+            {
+              "id": "a",
+              "active": true,
+              "dailyMinor": 1200,
+              "lastRaiseAt": "2026-12-09T12:00:00.000Z"
+            }
+          ],
+          "sumAgoMinor": 1000,
+          "idle": false
+        },
+        "settled": [
+          {
+            "id": "a",
+            "active": true,
+            "dailyMinor": 1200,
+            "lastRaiseAt": "2026-12-09T12:00:00.000Z"
+          }
+        ],
+        "runningMinor": 1200
+      }
+    }
+  ]
+}

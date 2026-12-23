@@ -5981,3 +5981,16 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADFS15: the full `pnpm verify` ran to its end in this step, twice, by the builder: run 1 exit 1 after 1933.2 s (three 5 s timeouts in two files outside the package, both pass alone, findings TADF-15-1 and TADF-15-2), run 2 exit 0 in 1735.4 s; the gate checks the record of run 2 and does not repeat it.
 - TADFS16: ARCHITECTURE "Wire: Meta" also lists what `build` refuses and the reasons a result is refused, so that TADF2 can use the package without reading it; the lines TADF-1 and TADF-2 carry no usual time, because no source says how long the check takes.
 - TADFS16 (review): ARCHITECTURE tells the binding never to take `cap: null` for "nothing spent": `getAccount` names the spending only beside a cap, so the `spentMinor` of an account's first cap comes from elsewhere (0 for a new account of ours, else the account's figures); recorded as a third gap in the contract, which stays as it is.
+
+## Final build, track TADP
+
+- TADPS02a: an end day in flight counts like a start in flight, with the later end day. This corrects Q41.1306, which names only starts and pauses: two campaigns of 850 with past end days would both pass beside a half of 857.
+- TADPS02a: the noted sum (`runningMinor`, `pace_sums`) holds confirmed state only: a start, raise or end day in flight may fail, and a sum that never ran must not open room 48 hours later; a pause or cut in flight still runs as before.
+- TADPS02a: an unknown budget (`dailyMinor` null) stands as 0 in `pace.items`, `settled` and `runningMinor`; `known` is false when that campaign counts as running, also when only its start is in flight. `known` is the word that stops raises and notes, never the 0.
+- TADPS02a: in `settled` the member `lastRaiseAt` counts applied raises only: a raise in flight that ends at the lower amount has failed, and Q41.1305 counts no failed raise.
+- TADPS02a: `items` and `settled` keep the order of `campaigns`; the cases give campaigns in the order of their ids.
+- TADPS02a: above 200 entries `withSum` drops, from the oldest on, the first entry that is higher than the one before it. "Of two neighbours the higher" is the safe side only then: without a lower one the higher one before it would seem to have run longer. A list of cuts only has no such entry; TADPS05a chooses there and may never go above 200.
+- TADPS02a: two changes of the sum in one instant leave two entries in the order they came; the later one is in force.
+- TADPS02a: an instant that is not after `now` is never answered as `until`. A raise that the account's sum blocks and for which neither instant of "would fit later" is ahead (an undo of a large cut a month later) waits 48 hours from `now`, the time in which the sum can grow once; else it would be asked again without a pause.
+- TADPS02a: `largestMinor` of a refused raise is `mostDaily` (the smaller of the step and what the others leave), of a refused start what `mostAccount` leaves beside the items in flight at the higher amount, never below 0.
+- TADPS02a: `pace_too_large` lists every campaign of `after` in its order, lowered and unchanged ones too, because the budgets it names must fit together.
