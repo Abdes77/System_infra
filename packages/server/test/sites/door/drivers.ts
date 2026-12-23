@@ -7,6 +7,7 @@
 // `usedBy`.
 import { isDeepStrictEqual } from 'node:util';
 import {
+  AUDIT_LOG_SOURCE,
   type Change,
   claimCommand,
   commitChange,
@@ -98,13 +99,13 @@ export async function noteOnce(site: SiteRef, rule: DoorRule, ticket: Ticket): P
   }
 }
 
-/** How many sendings `noteOnce` noted for this rule at this site: its audit rows. */
+/** How many sendings `noteOnce` noted for this rule at this site: its audit rows, in either log table. */
 export function notedAt(site: SiteRef, rule: DoorRule): Promise<number> {
   return withConn('admin', 'tenant', async (c) => {
     await c.query('begin');
     await c.query(`select set_config('app.tenant_id', $1, true)`, [site.tenantId]);
     const [row] = await c.query<{ n: number }>(
-      `select count(*)::int as n from tenant.audit_log a
+      `select count(*)::int as n from ${AUDIT_LOG_SOURCE} a
         join tenant.command_log l on l.tenant_id = a.tenant_id
          and l.result->>'id' = a.object_id
        where a.action = $1 and l.result->>'typeId' = $2`,

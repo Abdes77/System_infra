@@ -1,7 +1,10 @@
-// KWS9: how many robots get something stored through the door of the websites, and how many people
-// are bothered (docs/design/part-45.md section 13; autobuild/SPEC.md "KPIs of this track").
+// KWS9: how many robots get something stored through the door of the websites, how many people are
+// bothered, whether anything is done twice, and what a flood does to the sign-in
+// (docs/design/part-45.md section 13; autobuild/SPEC.md "KPIs of this track").
 //
-//   node tools/kpi/sites.mjs --only KWS9 [--gate] [--sendings <n>] [--address-trust <n>]
+//   node tools/kpi/sites.mjs --only KWS9 [--gate]                      the measurement, 30 minutes
+//     [--parts <letters>] [--load-minutes <n>] [--sendings <n>]        a trial, any of these
+//     [--address-trust <n>] [--rule form]
 //
 // What `measure` answers and when it throws is the contract in the head of ../sites.mjs.
 //
@@ -13,129 +16,86 @@
 //     of the tenant (./kws9-robots.ts): (c) 1,000 sendings by real Chromium from 25 addresses, at
 //     the same time, then 500 by a program that solves from 10. One seed fixes who sends what and
 //     when (./kws9-plan.mjs).
-//  3. What counts is what the database holds afterwards: a ticket's single use is the caller's.
-//  4. The database is dropped, with everything in it.
+//  3. (d) A child (./kws9-double.ts) sends a ticket twice, five ways, to every endpoint there is.
+//  4. (e) A child (./kws9-load.ts) keeps signing people in for 20 minutes, 10 of them while 200
+//     sendings a second reach the door's table.
+//  5. What counts is what the database holds afterwards; of (e) also the time of the sign-ins.
+//  6. The database is dropped, with everything in it.
 //
 // Targets: people refused 0, suspect at most 1 %, the same words of a person stored twice 0; (a)
 // 0 stored; (b) at most 1 % stored and not suspect; (c) and the solving program no more than the
-// lanes of their addresses let through, 20 each, the only thing that holds them. A run without
-// Chromium is a miss. The office behind a robot's address is reported. `--sendings` (for (a) and
-// (b); (c) and the solving program shrink with it) and `--address-trust` make a trial: `reading` is
-// null, so the runner says its verdict and writes nothing.
+// lanes of their addresses let through, 20 each, the only thing that holds them; (d) nothing done
+// or noted twice, nobody locked out; (e) at least 200 a second for ten minutes, and the 95th
+// percentile of both requests of a sign-in at most 1.05 times that without load, no row of the door
+// in `auth.verification`, under 1,000 expired rows two minutes after they expired. A run without
+// Chromium is a miss, and so is one that cannot send 200 a second. The office behind a robot's
+// address is reported.
+//
+// A trial answers `reading: null`, so the runner says its verdict and writes nothing. `--parts`:
+// the letters of the parts, and `p` for the people alone, who come with (a), (b) and (c) anyway.
+// `--load-minutes`: a shorter (e), of which the ratios and the number of sign-ins are only said.
+// `--sendings`: for (a) and (b), the rest of them shrinks with it. `--rule form`: the hour with the
+// limits of TWS8's form (Q45.811) in place of the measurement's.
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { loadavg } from 'node:os';
 import { join } from 'node:path';
 import { parseEnv } from 'node:util';
 import { psql } from '../../db/lib.mjs';
 import { repoRoot } from '../lib.mjs';
-import { KWS9_RULE, planOf } from './kws9-plan.mjs';
+import { judge } from './kws9-judge.mjs';
+import { LOAD_MINUTES } from './kws9-load-plan.mjs';
+import { planOf, RULES } from './kws9-plan.mjs';
 
 export const DATABASE = 'erp_kws9_kpi';
 const SENDINGS = 10_000;
-/** All commands of a run together; with their ending and the last drop under 9 minutes. */
-const RUN_MAX_MS = 8 * 60_000;
+/** Of each way in (d), for each endpoint. */
+const DOUBLES = 500;
+/** All commands of a run together; it takes about 30 minutes. */
+const RUN_MAX_MS = 40 * 60_000;
 
 export const kpi = {
   id: 'KWS9',
   target:
-    "(a) 0 of 10,000 stored; (b) at most 1 % of 10,000 stored as not suspect; people refused 0, suspect at most 1 % of 200, the same words stored twice 0; (c) and a program that solves: at most 20 stored from each address; people behind a robot's address reported",
+    "(a) 0 of 10,000 stored; (b) at most 1 % of 10,000 stored as not suspect; people refused 0, suspect at most 1 % of 200, the same words stored twice 0; (c) and a program that solves: at most 20 stored from each address; people behind a robot's address reported; (d) the same ticket twice at every endpoint: 0 done or noted twice, 0 that never get through; (e) 200 valid sendings a second for ten minutes from 100,000 addresses to 100 sites: 95th percentile of a code asked for and of a code entered at most 1.05 times that without load, 0 rows in auth.verification, under 1,000 expired rows left after two minutes",
 };
+
+const TRIAL = ['--parts', '--load-minutes', '--sendings', '--address-trust', '--rule'];
 
 /** `small`: a run with other numbers than the measurement's, a trial. */
 export function parseArgs(argv) {
-  const number = (name, otherwise, from, to) => {
+  const said = (name, otherwise) => {
     const i = argv.indexOf(name);
-    if (i < 0) return otherwise;
-    const value = Number(argv[i + 1]);
-    if (!Number.isInteger(value) || value < from || value > to) {
+    return i < 0 ? otherwise : (argv[i + 1] ?? '');
+  };
+  const number = (name, otherwise, from, to) => {
+    const text = said(name, String(otherwise));
+    const value = Number(text);
+    if (text === '' || !Number.isInteger(value) || value < from || value > to) {
       throw new Error(`${name} takes a whole number from ${from} to ${to}`);
     }
     return value;
   };
+  const parts = said('--parts', 'abcde');
+  if (!/^[a-ep]+$/.test(parts)) throw new Error('--parts takes letters of "abcde", or "p"');
+  const name = said('--rule', 'kws9');
+  if (!Object.hasOwn(RULES, name)) {
+    throw new Error(`--rule takes one of ${Object.keys(RULES).join(', ')}`);
+  }
+  const rule = RULES[name];
+  const most = rule.perAddress.max;
+  const addressTrust = number('--address-trust', rule.addressTrust ?? most, 0, most);
   return {
+    parts,
+    loadMinutes: number('--load-minutes', LOAD_MINUTES, 1, LOAD_MINUTES),
     sendings: number('--sendings', SENDINGS, 100, SENDINGS),
-    addressTrust: number('--address-trust', KWS9_RULE.addressTrust, 0, KWS9_RULE.perAddress.max),
-    small: argv.includes('--sendings') || argv.includes('--address-trust'),
-  };
-}
-
-const sum = (counts) => Object.values(counts ?? {}).reduce((all, n) => all + n, 0);
-const listed = (counts) =>
-  Object.entries(counts ?? {})
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([what, n]) => `${what} ${n}`)
-    .join(', ');
-const tallied = (list) => {
-  const out = {};
-  for (const what of list) out[what] = (out[what] ?? 0) + 1;
-  return out;
-};
-/** The nearest-rank percentile in whole milliseconds. */
-const percentile = (values, p) =>
-  Math.round(values.toSorted((a, b) => a - b)[Math.max(0, Math.ceil(values.length * p) - 1)] ?? 0);
-const sums = (values) =>
-  `${values.length} sums, middle ${percentile(values, 0.5)} ms, 95th percentile ${percentile(values, 0.95)} ms`;
-
-/**
- * The verdict on what the child measured; `reading`, the value in words, is all of it. Throws when a group did not send what the plan has: a
- * measurement that is too small says nothing.
- */
-export function judge(result, plan) {
-  const { made, answers, stored, browsers, solver } = result;
-  const { sizes } = plan;
-  const sent = [
-    ['people', sum(made.people), plan.people.length],
-    ['office', sum(made.office), plan.office.length],
-    ['(a)', sum(made.straight), sizes.straight],
-    ['(b)', sum(made.programs), sizes.programs],
-    ['(c)', browsers ? browsers.answers.length : sizes.browsers, sizes.browsers],
-    ['solving', solver.answers.length, sizes.solver],
-  ];
-  for (const [group, got, want] of sent) {
-    if (got !== want) throw new Error(`${group}: ${got} sent, not ${want}`);
-  }
-  const { people, office, straight, programs } = stored;
-  const most = {
-    suspect: Math.floor(people.count / 100),
-    programs: Math.floor(sizes.programs / 100),
-    browsers: sizes.browserAddresses * KWS9_RULE.perAddress.max,
-    solver: sizes.solverAddresses * KWS9_RULE.perAddress.max,
-  };
-  const missed = [
-    straight.stored > 0 && '(a)',
-    programs.stored > most.programs && '(b)',
-    people.refused > 0 && 'people refused',
-    people.suspect > most.suspect && 'people suspect',
-    people.twice > 0 && 'the same words twice',
-    !browsers && '(c) not measured',
-    stored.browsers.stored > most.browsers && '(c)',
-    stored.solver.stored > most.solver && 'the solving program',
-  ].filter(Boolean);
-  const direct = {};
-  for (const [group, codes] of Object.entries(answers)) {
-    if (!group.startsWith('straight ')) continue;
-    for (const [code, n] of Object.entries(codes)) direct[code] = (direct[code] ?? 0) + n;
-  }
-  const held = (list) => listed(tallied(list.filter((what) => what !== 'stored')));
-  const value = `(a) ${straight.stored} stored; (b) ${programs.stored} stored and not suspect; people refused ${people.refused}, suspect ${people.suspect}, same words twice ${people.twice}`;
-  return {
-    value,
-    pass: missed.length === 0,
-    detail: [
-      ...(missed.length > 0 ? [`missed: ${missed.join(', ')}`] : []),
-      `${people.count} people (${made.people.plain} without script): refused ${people.refused} (target 0), suspect ${people.suspect} (at most ${most.suspect}), same words twice ${people.twice} (0)`,
-      `(a) ${straight.stored} of ${sizes.straight} stored (0); answers: ${listed(direct)}`,
-      `(b) from ${sizes.programAddresses} addresses ${programs.stored} of ${sizes.programs} stored and not suspect (at most ${most.programs}), ${programs.suspect} stored as suspect; answers: ${listed(answers.programs)}`,
-      browsers
-        ? `(c) real Chromium from ${sizes.browserAddresses} addresses: ${stored.browsers.stored} of ${sizes.browsers} stored (at most ${most.browsers}), held: ${held(browsers.answers) || 'none'}; ${sums(browsers.sums)}`
-        : `(c) not measured: ${result.noBrowser}`,
-      `a program that solves from ${sizes.solverAddresses} addresses: ${stored.solver.stored} of ${sizes.solver} stored (at most ${most.solver}), held: ${held(solver.answers) || 'none'}; ${sums(solver.sums)}`,
-      `office of ${office.count} behind a robot's address: refused ${office.refused}, suspect ${office.suspect}`,
-      'met by no robot here, held by the unit tests of the door: the 2 seconds, the limits of a site and over all sites',
-      `${result.seconds} s`,
-    ].join('; '),
-    reading: value,
+    // A rule without `addressTrust` stays without: it is not the same as one with its number.
+    limits:
+      rule.addressTrust === undefined && !argv.includes('--address-trust')
+        ? rule
+        : { ...rule, addressTrust },
+    small: TRIAL.some((one) => argv.includes(one)),
   };
 }
 
@@ -163,20 +123,23 @@ export function childEnv(base = process.env, root = repoRoot) {
 const drop = () => psql(`drop database if exists ${DATABASE} with (force)`);
 
 /**
- * One run at a time: it has one database and one child. Throws on a wrong argument and when the
- * measurement broke; the database is dropped either way.
+ * One run at a time: it has one database and one child at a time. Throws on a wrong argument and
+ * when the measurement broke; the database is dropped either way.
  */
 export async function measure({ argv, root = repoRoot }) {
-  const { sendings, addressTrust, small } = parseArgs(argv);
-  const end = Date.now() + RUN_MAX_MS;
+  const { parts, loadMinutes: minutes, sendings, limits, small } = parseArgs(argv);
+  const loadBefore = loadavg()[0].toFixed(2);
+  const started = Date.now();
+  const end = started + RUN_MAX_MS;
   let child;
   let stopped = false;
   const signal = (how) => {
     try {
-      // Its whole group; Chromium ends by itself when its pipe to the child closes.
-      if (child?.exitCode === null && child.signalCode === null) process.kill(-child.pid, how);
+      // Its whole group, also when only the child itself has ended; Chromium ends by itself when
+      // its pipe to the child closes.
+      if (child?.pid) process.kill(-child.pid, how);
     } catch {
-      // It ended in this moment.
+      // Nobody of it is left.
     }
   };
   /** Runs one command in a process group of its own and answers its output. */
@@ -196,38 +159,66 @@ export async function measure({ argv, root = repoRoot }) {
       child.stdout.on('data', (chunk) => {
         text += chunk;
       });
-      child.once('error', fail);
-      child.once('close', (code, how) => {
+      const over = () => {
         clearTimeout(late);
         clearTimeout(never);
-        if (code !== 0)
+      };
+      child.once('error', (error) => {
+        over();
+        fail(error);
+      });
+      child.once('exit', () => signal('SIGKILL'));
+      child.once('close', (code, how) => {
+        over();
+        if (code !== 0) {
           return fail(new Error(`${mark} ended with ${code ?? how}\n${text.slice(-2_000)}`));
+        }
         done(text);
       });
     });
+  const node = (args, mark) => run(process.execPath, args, mark);
+  /** The line `KWS9_<name> <json>` of a child of this folder. */
+  const answerOf = async (file, options, name) => {
+    const path = `tools/kpi/sites/${file}`;
+    const text = await node(['--import', 'tsx', path, JSON.stringify(options)], file);
+    const line = text.split('\n').find((one) => one.startsWith(`KWS9_${name} `));
+    if (!line) throw new Error(`${file} printed no result`);
+    return JSON.parse(line.slice(`KWS9_${name} `.length));
+  };
   const onSignal = () => {
     stopped = true;
     signal('SIGTERM');
-    setTimeout(() => signal('SIGKILL'), 5_000).unref();
+    setTimeout(() => signal('SIGKILL'), 8_000).unref();
   };
-  for (const name of ['SIGINT', 'SIGTERM']) process.on(name, onSignal);
+  const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+  for (const name of SIGNALS) process.on(name, onSignal);
   let result;
   try {
-    await run(process.execPath, ['tools/db/ensure.mjs'], 'the check of PostgreSQL');
+    await node(['tools/db/ensure.mjs'], 'the check of PostgreSQL');
     drop();
     psql(`create database ${DATABASE} owner erp_migrator`);
-    const tsx = ['--import', 'tsx'];
-    await run(process.execPath, [...tsx, 'packages/db/src/migrate.ts'], 'the migration');
-    await run(process.execPath, [...tsx, 'tools/seed/platform.mjs'], 'the platform seed');
-    const config = JSON.stringify({ run: randomBytes(4).toString('hex'), sendings, addressTrust });
-    const text = await run(
-      process.execPath,
-      [...tsx, 'tools/kpi/sites/kws9-child.ts', config],
-      'the child',
-    );
-    const line = text.split('\n').find((one) => one.startsWith('KWS9_RESULT '));
-    if (!line) throw new Error('the child printed no result');
-    result = judge(JSON.parse(line.slice('KWS9_RESULT '.length)), planOf({ sendings }));
+    await node(['--import', 'tsx', 'packages/db/src/migrate.ts'], 'the migration');
+    await node(['--import', 'tsx', 'tools/seed/platform.mjs'], 'the platform seed');
+    const id = randomBytes(4).toString('hex');
+    const robots = [...'abc'].filter((part) => parts.includes(part)).join('');
+    const measured = {};
+    if (robots !== '' || parts.includes('p')) {
+      const options = { run: id, sendings, limits, parts: robots };
+      measured.hour = await answerOf('kws9-child.ts', options, 'HOUR');
+    }
+    if (parts.includes('d')) {
+      measured.double = await answerOf('kws9-double.ts', { times: DOUBLES }, 'DOUBLE');
+    }
+    if (parts.includes('e')) {
+      measured.load = await answerOf('kws9-load.ts', { run: id, minutes }, 'LOAD');
+    }
+    result = judge(measured, {
+      plan: planOf({ sendings, parts: robots }),
+      rule: limits,
+      minutes,
+      seconds: Math.round((Date.now() - started) / 1000),
+      loadBefore,
+    });
   } catch (error) {
     const why = stopped ? 'stopped by a signal' : error instanceof Error ? error.message : error;
     throw new Error(`measurement broke: ${why}`, { cause: error });
@@ -239,7 +230,7 @@ export async function measure({ argv, root = repoRoot }) {
       // Not thrown: it would take the place of the result, or of the reason it broke.
       console.error(`kws9: ${DATABASE} not dropped: ${error.message}`);
     }
-    for (const name of ['SIGINT', 'SIGTERM']) process.off(name, onSignal);
+    for (const name of SIGNALS) process.off(name, onSignal);
   }
   return small ? { ...result, reading: null } : result;
 }
