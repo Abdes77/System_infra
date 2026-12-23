@@ -182,11 +182,23 @@ export async function requireMigrated(
 /** The roles whose stored credential must log in as a safe role before a database is opened. */
 const CHECKED_ROLES = ['client', 'admin'] as const;
 
+/** Whether `url` logs in as `erp_<role>`, the user `pnpm db:databases set-credential` asks for. */
+function logsInAs(role: string, url: string): boolean {
+  try {
+    return decodeURIComponent(new URL(url).username) === `erp_${role}`;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The other half of the gate (finding TS6A-F1): the stored `client` and `admin` credentials of
  * `id` log in, as roles that pass `assertSafeDbRoleAt`. The start-up check reads the environment's
  * URLs only, so nothing else looks at a role that only a sealed credential names. A role without a
  * stored credential is not looked at: no process reaches the database through the registry with it.
+ *
+ * The user must also be `erp_<role>`: `assertSafeDbRoleAt` tells `erp_admin` from `erp_client` by
+ * its rights on `platform` and `staff`, which a database that holds tenant data only does not have.
  */
 export async function requireSafeRoles(
   sql: Queryable,
@@ -205,6 +217,11 @@ export async function requireSafeRoles(
         e instanceof UnsafeDbRoleError
           ? `the ${role} credential of ${id} logs in as a role that is not safe (${e.reason})`
           : `the ${role} credential of ${id} could not be checked`,
+      );
+    }
+    if (!logsInAs(role, url)) {
+      throw new DatabasesError(
+        `the ${role} credential of ${id} logs in as a role that is not safe (not erp_${role})`,
       );
     }
   }

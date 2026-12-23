@@ -16,6 +16,7 @@ import {
   setCredential,
   setDatabase,
 } from '../../src/registry-write.ts';
+import { assertSafeDbRoleAt } from '../../src/role-safety.ts';
 import { loadSecretKeys, type RingKey } from '../../src/seal.ts';
 import {
   createScratch,
@@ -163,6 +164,39 @@ describe('a database is opened only when its stored client and admin credentials
       await expectRefused(
         `the admin credential of ${ID} logs in as a role that is not safe (owns-tenant-table)`,
       );
+    },
+    CASE_MS,
+  );
+
+  it(
+    'refuses the credential of another app role where no schema "platform" or "staff" tells them apart',
+    async () => {
+      // A dedicated database has neither schema. The scratch database is the platform
+      // database too, so the credentials name `erp_multi_b`, which holds tenant data only.
+      const tenantOnly = (role: 'client' | 'admin'): string =>
+        platformUrlFor(role, 'erp_multi_b').toString();
+      await expect(assertSafeDbRoleAt('client', [tenantOnly('admin')])).resolves.toBeUndefined();
+      await store('client', tenantOnly('admin'));
+      await store('admin', tenantOnly('admin'));
+      await expectRefused(
+        `the client credential of ${ID} logs in as a role that is not safe (not erp_client)`,
+      );
+      await store('client', tenantOnly('client'));
+      await store('admin', tenantOnly('client'));
+      await expectRefused(
+        `the admin credential of ${ID} logs in as a role that is not safe (not erp_admin)`,
+      );
+    },
+    CASE_MS,
+  );
+
+  it(
+    'refuses a client credential whose server cannot be reached',
+    async () => {
+      const url = platformUrlFor('client', scratch);
+      url.port = '1';
+      await store('client', url.toString());
+      await expectRefused(`the client credential of ${ID} could not be checked`);
     },
     CASE_MS,
   );
