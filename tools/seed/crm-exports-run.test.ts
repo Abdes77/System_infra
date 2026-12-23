@@ -154,7 +154,11 @@ const field = (
   transform,
   onError: 'skip_value',
 });
-const isNew = (key: string, type: 'choice' | 'number', label: string): PlanField['to'] => ({
+const isNew = (
+  key: string,
+  type: 'choice' | 'number' | 'dateTime',
+  label: string,
+): PlanField['to'] => ({
   newField: { key, type, label },
 });
 const linkTo = (object: string): Transform => ({ kind: 'reference', object, by: 'sourceId' });
@@ -173,6 +177,7 @@ const SMALL: ProfileTable[] = [
         'phone number',
         'lifecycle stage',
         'contact owner',
+        'last contacted',
         'associated company ids',
       ),
     },
@@ -193,6 +198,12 @@ const SMALL: ProfileTable[] = [
         }),
         field('owner', 'contact owner', byEmail),
         field({ system: 'ownerId' }, 'contact owner', byEmail),
+        // Wall time without a zone: only the workspace's makes it right.
+        field(isNew('last_contacted', 'dateTime', 'Last contacted'), 'last contacted', {
+          kind: 'dateTime',
+          format: 'yyyy-MM-dd HH:mm',
+          zone: '',
+        }),
         field('company', 'associated company ids', linkTo('companies')),
       ],
     },
@@ -285,6 +296,7 @@ const FILLED: Record<string, Record<string, string[]>> = {
     'Phone number': ['phone'],
     'Lifecycle stage': ['lifecycle_stage'],
     'Contact owner': ['owner', 'ownerId'],
+    'Last contacted': ['last_contacted'],
     'Associated Company IDs': ['company'],
   },
   companies: {
