@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T04:38:33Z",
   "runner": "016VpDmmBrqnrxWmiYARHWgR",
   "lean": true,
-  "current": {
-    "id": "TWS9S08",
-    "phase": "review",
-    "attempt": 1,
-    "base": "aa0837f3ae537e727683d710780dcb947fcb3da9",
-    "issued": false,
-    "issued_at": "2026-12-23T11:25:50Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS9S01": {
       "status": "done",
@@ -97,8 +88,12 @@
       "review": "applied"
     },
     "TWS9S08": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T13:16:33Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TWS9S08b": {
       "status": "todo",
@@ -134,5 +129,6 @@
     "TWS9S10b"
   ],
   "watchdog": "trig_014XBdgebZYRDrkdcGoPenNi",
-  "runner_started_at": "2026-12-23T04:38:35Z"
+  "runner_started_at": "2026-12-23T04:38:35Z",
+  "reason": "the repaired design of part 45 (board order 41, PR 150) needs a new plan before the next step"
 }

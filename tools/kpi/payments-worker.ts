@@ -160,7 +160,7 @@ async function standin(): Promise<void> {
   });
   const { connect } = mock;
   const asked: Asked[] = [];
-  const hands: { intent: string; amountMinor: number; at: number }[] = [];
+  const hands: { id: string; intent: string; amountMinor: number; at: number }[] = [];
   let arms: Arm[] = [];
 
   // Which child is at the other end of a connection: its door joins the two and knows both.
@@ -289,8 +289,8 @@ async function standin(): Promise<void> {
       connect.forgetKeys();
     },
     hand: async (intent: string, amountMinor: number) => {
-      await connect.refundByHand(intent, amountMinor);
-      hands.push({ intent, amountMinor, at: Date.now() });
+      const { id } = await connect.refundByHand(intent, amountMinor);
+      hands.push({ id, intent, amountMinor, at: Date.now() });
     },
     /** The owner of another account makes a session there that names our payment, and it is paid. */
     decoy: async (d: {

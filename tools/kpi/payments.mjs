@@ -242,12 +242,13 @@ function stateOfBooks({ payment, session, intent, money, refunds, disputes }) {
  * Compares the books with the rows. `run`:
  * - `accounts`: `{ [tenantId]: accountId }`, as the harness gave them;
  * - `books`: the objects of the stand-in; `asked`: the requests of our processes; `hands`: the
- *   refunds by hand, with their time;
- * - `calls`: our calls of `payments.refund`: `{ commandId, paymentId, pid, from }`;
+ *   refunds by hand, with their id and time; every other refund in the books is ours;
+ * - `calls`: our calls of `payments.refund`: `{ commandId, paymentId, pid, from, until }`;
  * - `foreign`: what was sent in the name of another tenant: `events` (ids), `lookups`
  *   (`<account> <intent>` of the events that name an intent), `decoys` (ids of sessions and intents
  *   made to look like ours), `refunds` (`{ commandId, status }`);
- * - `rows`: `payments`, `refunds`, `events`, `effects`, `audits`, `tries`, from the database.
+ * - `rows`: `payments`, `refunds` (with `reservedAt`), `events`, `effects`, `audits`, `tries`, from
+ *   the database.
  *
  * Answers `value` (the five counts), `found` (what was counted, by count) and `shown` (what is
  * told and not judged).
@@ -276,6 +277,7 @@ export function readingOf(run) {
   const lookups = new Set(foreign.lookups);
   const foreignEvents = new Set(foreign.events);
   const foreignCommands = new Set(foreign.refunds.map((r) => r.commandId));
+  const madeByHand = new Set(hands.map((h) => h.id));
 
   // ---- each payment ----
 
@@ -386,7 +388,7 @@ export function readingOf(run) {
     // ---- never more than was paid ----
 
     const all = own.flatMap((s) => refundsOfIntent.get(s.payment_intent) ?? []).filter(isLive);
-    const ours = all.filter((r) => r.metadata.erp_refund);
+    const ours = all.filter((r) => !madeByHand.has(r.id));
     for (const [ref, same] of by(ours, (r) => r.metadata.erp_refund)) {
       if (same.length > 1) add('wrongState', `${same.length} refunds at the stand-in for one`, id);
       if (!stored.some((r) => r.id === ref))
@@ -401,7 +403,10 @@ export function readingOf(run) {
     for (const refund of [...ours].sort((a, b) => placeOf(a) - placeOf(b))) {
       taken += refund.amount;
       const row = stored.find((r) => r.id === refund.metadata.erp_refund);
-      byHand = Math.max(byHand, handBefore(row?.commandId, intent?.id));
+      if (row !== undefined && callsOf(row).length === 0) {
+        add('wrongState', 'a refund reserved while no call for it was under way', id);
+      }
+      byHand = Math.max(byHand, handBefore(row, intent?.id));
       if (taken + byHand > (money ? amountMinor : 0)) {
         beyond = true;
         add('refundedBeyond', `${taken} of ours and ${byHand} by hand of ${amountMinor}`, id);
@@ -412,30 +417,40 @@ export function readingOf(run) {
     }
   }
 
+  /** The calls of a refund that were under way when it was reserved. */
+  function callsOf({ commandId, reservedAt }) {
+    return calls.filter(
+      (c) => c.commandId === commandId && c.from <= reservedAt && c.until >= reservedAt,
+    );
+  }
+
   /**
-   * What had been given back by hand when the look before the reservation was answered. The look is
-   * the first answer the called process got after the call came in. Another request of the same
-   * process may have asked at the same moment; then this is the earlier one, which counts less by
-   * hand. A call without a look has no excuse: what was there when it came in counts.
+   * What had been given back by hand when the look before the reservation was answered. The call
+   * that reserved is the one that was under way then: an earlier one of the same command was
+   * refused, and what it saw excuses nothing. Its look is the first answer the called process got
+   * between the start of the call and the reservation. Another request of the same process may have
+   * asked at the same moment; then this is the earlier one, which counts less by hand. A call
+   * without a look has no excuse: what was there when it came in counts.
    */
-  function handBefore(commandId, intentId) {
-    const amounts = calls
-      .filter((c) => c.commandId === commandId)
-      .map((c) => {
-        const looks = asked.filter(
-          (a) =>
-            a.op === 'refunds.list' &&
-            a.pid === c.pid &&
-            a.intent === intentId &&
-            a.at >= c.from &&
-            a.doneAt !== null,
-        );
-        if (looks.length === 0) {
-          const before = hands.filter((h) => h.intent === intentId && h.at < c.from);
-          return sumOf(before, (h) => h.amountMinor);
-        }
-        return looks.reduce((first, a) => (a.doneAt < first.doneAt ? a : first)).handMinor;
-      });
+  function handBefore(row, intentId) {
+    if (row === undefined) return 0;
+    const { reservedAt } = row;
+    const amounts = callsOf(row).map((c) => {
+      const looks = asked.filter(
+        (a) =>
+          a.op === 'refunds.list' &&
+          a.pid === c.pid &&
+          a.intent === intentId &&
+          a.at >= c.from &&
+          a.doneAt !== null &&
+          a.doneAt <= reservedAt,
+      );
+      if (looks.length === 0) {
+        const before = hands.filter((h) => h.intent === intentId && h.at < c.from);
+        return sumOf(before, (h) => h.amountMinor);
+      }
+      return looks.reduce((first, a) => (a.doneAt < first.doneAt ? a : first)).handMinor;
+    });
     return amounts.length === 0 ? 0 : Math.min(...amounts);
   }
 
@@ -538,7 +553,8 @@ function detailOf(done, shown) {
   return (
     `${done.histories} histories (seed ${done.seed}), ${sumOf(Object.values(done.kills), (n) => n)} ` +
     `kills with SIGKILL (${kills}), ${done.lost} lost events, ${done.foreign} foreign ones, ` +
-    `${done.races} races for refunds; not judged: ${shown.handAfterTheLook} payments given back ` +
+    `${done.races} races for refunds; not judged: ${done.givenUp} events our hook did not take in ` +
+    `six deliveries, ${shown.handAfterTheLook} payments given back ` +
     `beyond the amount by hand after our look, ${shown.lookupsForForeignEvents} lookups an event of ` +
     'another account caused on its own account'
   );
@@ -685,7 +701,13 @@ class Child {
     return new Promise((resolve, reject) => {
       if (this.ended) return reject(new Error(`${this.mode} ${this.pid} has ended`));
       this.waiting.set(id, { resolve, reject });
-      this.proc.send({ id, name, args });
+      // It may be dying. Without the callback the error would be thrown at the harness, which would
+      // leave its database and processes behind.
+      this.proc.send({ id, name, args }, (error) => {
+        if (!error) return;
+        this.waiting.delete(id);
+        reject(error);
+      });
     });
   }
 
@@ -891,6 +913,8 @@ class Histories {
     Object.assign(this, { seed, tenants, standin, fleet, keys });
     this.seen = Object.fromEntries(HAPPENINGS.map((name) => [name, 0]));
     this.lost = 0;
+    /** Events that six deliveries in a row did not bring in. */
+    this.givenUp = 0;
     this.races = 0;
     this.foreignAnswered = 0;
     this.calls = [];
@@ -1011,8 +1035,11 @@ class Histories {
         for (let n = 0; n < plan.opens; n += 1) await one((await this.fleet.apps(1))[0]);
       }
       // No page yet: the process was killed, or the first of two openings was still at it.
-      for (let n = 0; n < 5 && h.session === null && !tenant.isOff; n += 1) {
+      for (let n = 0; h.session === null && !tenant.isOff; n += 1) {
         if (this.landed(h) && !plan.comesBack) break;
+        // Else a product that opens no page would pass as payers who left theirs alone.
+        if (n === 10) throw new Error(`history ${h.index}: no page after ten more openings`);
+        if (n > 0) await sleep(100);
         await one((await this.fleet.apps(1))[0]);
       }
     });
@@ -1276,10 +1303,11 @@ class Histories {
       const child = n === 0 && first ? first : (await this.fleet.apps(1))[0];
       const status = await this.post(h, child, event, kills);
       if (status === 200) return;
-      if (status === null && !h.plan.comesBack) break;
+      if (status === null && !h.plan.comesBack) return this.lose();
       await sleep(50 + Math.random() * 200);
     }
-    this.lose();
+    // Not one of the lost events a run has to have: the hook did not take it.
+    this.givenUp += 1;
   }
 
   /** The event again under an id of its own, with an account or a payment of another tenant. */
@@ -1564,6 +1592,8 @@ async function rowsOf() {
                             where j.data->>'ref' = o.id::text
                               and j.state in ('created', 'retry', 'active')))`,
   ]);
+  // `newId` begins with the time in milliseconds, and it is made under the lock of the payment.
+  for (const r of refunds) r.reservedAt = Number.parseInt(r.id.replace('-', '').slice(0, 12), 16);
   return { payments, refunds, events, effects, audits, tries: tries.map((t) => t.id) };
 }
 
@@ -1653,7 +1683,7 @@ async function measure({ seed, histories: count }) {
   }
   await fleet.stop();
   const accounts = Object.fromEntries(tenants.map((t) => [t.tenantId, t.accountId]));
-  const { calls, foreign, seen, lost, races } = histories;
+  const { calls, foreign, seen, lost, givenUp, races } = histories;
   const reading = readingOf({ accounts, books, asked, hands, calls, foreign, rows });
   const kills = Object.fromEntries(
     KILLS.map((kind) => [kind, fleet.kills.filter((k) => k.kind === kind).length]),
@@ -1664,7 +1694,15 @@ async function measure({ seed, histories: count }) {
     seen,
     requests: asked.length,
     historyOf: (paymentId) => index.get(paymentId) ?? null,
-    done: { seed, histories: count, kills, lost, foreign: histories.foreignAnswered, races },
+    done: {
+      seed,
+      histories: count,
+      kills,
+      lost,
+      givenUp,
+      races,
+      foreign: histories.foreignAnswered,
+    },
   };
 }
 

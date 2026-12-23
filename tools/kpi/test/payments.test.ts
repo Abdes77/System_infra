@@ -116,14 +116,15 @@ function refund(
   run.rows.refunds.push({
     ...{ id, tenantId: TENANT, paymentId: 'p1', amountMinor: amount, state: 'succeeded' },
     ...{ commandId: ours ? `c${n}` : null, providerRefundId: `re_${n}` },
+    reservedAt: ours ? n * 1_000 + 30 : how.byHand,
   });
   run.rows.effects.push(effect(`f${n}`, 'refunded', amount));
   if (ours) {
     const from = n * 1_000;
-    run.calls.push({ commandId: `c${n}`, paymentId: 'p1', pid: 1, from });
+    run.calls.push({ commandId: `c${n}`, paymentId: 'p1', pid: 1, from, until: from + 50 });
     const look = { intent: 'pi_1', at: from + 10, doneAt: from + 20, handMinor: how.looked ?? 0 };
     run.asked.push(request('refunds.list', look));
-  } else run.hands.push({ intent: 'pi_1', amountMinor: amount, at: how.byHand });
+  } else run.hands.push({ id: `re_${n}`, intent: 'pi_1', amountMinor: amount, at: how.byHand });
   const [payment] = run.rows.payments as [Row];
   const back = run.books.refunds.reduce((sum, r) => sum + (r.object.amount as number), 0);
   payment.refundedMinor = Math.min(back, 10_000);
@@ -357,6 +358,33 @@ describe('refundedBeyond', () => {
     run.asked.push(request('refunds.list', { ...none, pid: 2, at: 2_001, doneAt: 2_002 }));
     expect(countsOf(run)).toEqual({ refundedBeyond: 1 });
   });
+
+  it('what a refused call of the same command saw is no excuse for the one that reserved', () => {
+    const run = paidRun();
+    refund(run, 1, 6_000, { byHand: 1_500 });
+    refund(run, 2, 6_000, { looked: 6_000 });
+    run.calls.push({ commandId: 'c2', paymentId: 'p1', pid: 3, from: 1_000, until: 1_100 });
+    const early = { intent: 'pi_1', pid: 3, at: 1_010, doneAt: 1_020, handMinor: 0 };
+    run.asked.push(request('refunds.list', early));
+    expect(countsOf(run)).toEqual({ refundedBeyond: 1 });
+  });
+
+  it('a look after the reservation is not the look before it', () => {
+    const run = paidRun();
+    refund(run, 1, 6_000, { byHand: 2_032 });
+    refund(run, 2, 6_000, { looked: 6_000 });
+    Object.assign(run.asked.at(-1) as Row, { at: 2_035, doneAt: 2_040 });
+    expect(countsOf(run)).toEqual({});
+    expect(readingOf(run).shown.handAfterTheLook).toBe(1);
+  });
+
+  it('a refund of ours that does not say so is not taken for one by hand', () => {
+    const run = paidRun();
+    refund(run, 1, 6_000);
+    refund(run, 2, 6_000);
+    for (const { object } of run.books.refunds) object.metadata = {};
+    expect(countsOf(run)).toMatchObject({ refundedBeyond: 1 });
+  });
 });
 
 describe('wrongState', () => {
@@ -366,6 +394,13 @@ describe('wrongState', () => {
     expect(countsOf(run)).toEqual({ wrongState: 1 });
     paymentOf(run).state = 'started';
     run.rows.tries = ['p1'];
+    expect(countsOf(run)).toEqual({ wrongState: 1 });
+  });
+
+  it('a refund that was reserved when nobody asked for it', () => {
+    const run = paidRun();
+    refund(run, 1, 1_000);
+    (run.calls[0] as Row).until = 1_029;
     expect(countsOf(run)).toEqual({ wrongState: 1 });
   });
 
@@ -427,7 +462,7 @@ describe('wrongState', () => {
 const value = Object.fromEntries(COUNTS.map((count) => [count, 0]));
 const shown = { handAfterTheLook: 3, lookupsForForeignEvents: 4 };
 const enough = () => ({
-  ...{ seed: 7, histories: 1_000, lost: 200, foreign: 100, races: 100 },
+  ...{ seed: 7, histories: 1_000, lost: 200, givenUp: 0, foreign: 100, races: 100 },
   kills: Object.fromEntries(KILLS.map((kind) => [kind, 20])) as Record<string, number>,
 });
 
