@@ -95,7 +95,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | check:selftest | `pnpm check:selftest` | pass | 7 | every check goes red on a planted fault |
 | rehearse:restore | `pnpm rehearse:restore` | pass | 7.1 | dump, restore as a copy, compare row counts, export and delete one tenant (R52) |
 | rehearse:recovery | `pnpm rehearse:recovery` | pass | 12.7 | track T01C, run again after merging `main` with T00: nightly copy to the `file` store, restore into a second database, row counts of all 42 tables equal, the API answers from the copy, health turns 503 once the database is gone |
-| kpi:k1 | `pnpm kpi:k1` | fail | 240 | reading of `docs/acceptance/suites.json` of 2026-12-23T10:15:20Z (row added by TKNW2S10): ended by the runner's 240 s limit before it printed a reading; run directly afterwards with `--gate` it passed, 0 leaks of 2,548 cases (TKNW2-09-5; "Final build, track TKNW2") |
+| kpi:k1 | `pnpm kpi:k1` | fail | 240 | reading of `docs/acceptance/suites.json` of 2026-12-23T12:41:19Z, the closing of TKNW2 (row added by TKNW2S10): ended by the runner's 240 s limit before it printed a reading; run directly afterwards with `--gate` it passed, 0 leaks of 2,548 cases (TKNW2-09-5; "Final build, track TKNW2") |
 | kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | KX1 and KX2 (track T13C), the stand-in: reading of `docs/acceptance/suites.json` of 2026-12-22T06:30:20Z (main's entry, which had no row; added by TKNW2S10) |
 | kpi:k1 | `pnpm kpi:k1` | pass | 12.3 | K1 |
 | kpi:k2 | `pnpm kpi:k2` | pass | 5.5 | K2 |
@@ -4461,6 +4461,8 @@ Readings of TKNW2S09, taken from `docs/KPI_LOG.md`, `autobuild/kpi.json` and `au
 | KK4 | the needed fact reaches the prompt in 24 of 24 (scripted model) | at least 90 % | met |
 | KK5 | 3 of 3 fixture documents pass; 0 money figures outside price norms (scripted model) | all, 0 | met |
 | Browser suite | 190 passed, no new browser test; 2,103.6 s in the last run, over the 2,100 s planning cap of `autobuild/CHAIN.md` and under the runner's 2,400 s (TKNW2-09-4) | 0 new tests | met; over the planning cap |
+
+Closing checks (23 December 2026, before `main` is merged in again): `pnpm verify` exit 0 in 1,556 s (57,813 tests passed); browser suite 190 passed in 2,095.7 s; K2 13,003 of 13,003; K4 0 lost of 5,117; K1 was ended by the accept runner's 240 s limit a second time, without a reading, and passed when run directly in 224 s (0 leaks of 2,548 cases).
 
 Open notes (`autobuild/FINDINGS.md`):
 

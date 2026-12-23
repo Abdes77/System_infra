@@ -1756,3 +1756,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | TKNW2S09 | K3 | list p95 62 ms; total 781.2 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-23 | TKNW2S09 | K5 | signup 6.7 s; provisioning 3.34 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-23 | TKNW2S09 | K6 | navigation p95 73.7 ms; shell 319.76 kB gzip | target met; visited p95 73.7 ms, hovered p95 45.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | TKNW2 closing | K4 | 0 failed of 5117; old session worked; jobs 1536 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 923 ms, p95 4158 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-23 | TKNW2 closing | K1 | 0 leaks of 2548 cases; tenant tables 97 of 97, tenant procedures 228 of 228, tenant jobs 49 of 49; 224 s | target met; `pnpm kpi:k1 --gate` run directly, after the accept runner had ended the suite at its 240 s limit again (no reading); autobuild/FINDINGS.md TKNW2-09-5 |
+| 2026-12-23 | TKNW2 closing | K2 | 13003 of 13003 matrix cases | target met |
+| 2026-12-23 | TKNW2 closing | Browser suite | 190 passed, 0 failed in 2095.7 s; 0 new browser tests | target met |
