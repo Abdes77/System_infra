@@ -561,6 +561,74 @@ the daily sweep). Migration `platform/1205_fleet_staff_permissions.sql` adds the
 `fleet.read` and `alerts.manage` to the `owner` and `support` rows of `staff.roles` (idempotent,
 bumps `version`). Details in the section "The fleet tick, health and alerts (track T11D)" at the end.
 
+### The registry of tenant databases and schema `hosting` (track TS6A)
+
+Design `docs/design/part-30.md`. `platform.databases` is the registry of tenant databases. The
+names in `docs/plan/DATA_MODEL.md` differ: its `tenant_database` and `tenant_placement` are built
+as `platform.databases` (extended) and `platform.tenants.database_id` (design part 30, section
+11). The platform database itself is not a registry row; it is reached by
+`PLATFORM_DATABASE_URL`.
+
+Columns added by platform migration `3000_database_registry.sql` to `id`, `region` and `note`
+(the columns `docs/contracts/tenancy.md` §3 refers to). Each has a default, so `main` reads
+`shared`, `postgres`, `active`, accepting.
+
+| Column | Meaning (default; allowed values) |
+| --- | --- |
+| `kind` | `shared` (many tenants; default), `dedicated` (one tenant), `restore` (a restored copy, never served as a tenant database) |
+| `host` | `neon`, `postgres` (any other PostgreSQL host; default), `local` (stand-in) |
+| `state` | `preparing`, `active` (default), `draining` (serves its tenants, takes no new one), `disabled`, `retired` (not listed by `databases_list`) |
+| `accepts_new` | whether a `shared` database takes new tenants (default true); placement ignores it for `dedicated` |
+| `max_tenants`, `max_bytes` | size limits (2000; 1 TiB); recorded only, placement does not read them |
+| `provider_ref` | a JSON object with the host's ids, for example a Neon project id (`{}`) |
+| `size_bytes`, `size_measured_at`, `touched_at` | measured size and last use (null); nothing in TS6A writes them |
+| `created_at`, `updated_at` | times of the row (`pnpm db:databases set` moves `updated_at`) |
+
+`platform.database_credentials` (`database_id`, `role`, `sealed`, `key_id`, `updated_at`; key
+(`database_id`, `role`)) holds one connection URL per database and role, sealed with AES-256-GCM
+(`packages/db/src/seal.ts`; text `v1.<key id>.<iv>.<ciphertext>.<tag>`, additional data
+`erp-db-credential:v1:<database id>:<role>`). `erp_migrator` owns and reads it; `erp_admin`'s
+default privileges are revoked and `erp_client` has none. The app roles read through two
+definer functions of `platform_api`, granted to `erp_client`, `erp_admin` and, where they exist,
+`erp_ops` and `erp_backup`, never `erp_dispatch`:
+
+- `databases_list()`: every database that is not retired (id, kind, host, region, state,
+  `accepts_new`, `touched_at`), no credential;
+- `database_endpoint(database_id)`: the sealed value of the row whose `role` is `session_user`
+  (never `current_user`) without `erp_`, or null.
+
+Placement (platform `3002_database_placement.sql`): the trigger `platform.tenants_place`
+(before insert on `platform.tenants`) sets `database_id` and `region`, with `r` the tenant's
+region or else that of the named database: (1) the named database when it is `shared`, `active`,
+accepting and in `r`; (2) when it is `dedicated`, `active`, in `r` and holds no tenant row; (3)
+else the `shared`, `active`, accepting database of `r` with the fewest active tenants, ties by
+id; (4) else `NO_DATABASE`. Signup names `main` and `main`'s region, so another shared database
+gets signups only when it is in that region and `main` is not accepting. The trigger
+`platform.databases_state_guard` refuses `disabled` and `retired` while a tenant row points at
+the database (`DATABASE_IN_USE`); `platform.tenants_route_guard` refuses repointing a tenant at
+a database that is not `active` (`DATABASE_NOT_ACTIVE`) or at an occupied dedicated one
+(`DATABASE_IN_USE`).
+
+Schema `hosting`, in every tenant database (tenant migration `3001_hosting.sql`), outside
+`tenant` so that `tenant_fn.purge_tenant` leaves it:
+
+- `hosting.settings` (`key`, `value`): the database's own id under `database_id`;
+- `hosting.tenants` (`tenant_id`, `state`, `moved_to`, `changed_at`; forced row-level security):
+  `active`, `read_only`, `incoming`, `moved` (with `moved_to`), `restored`;
+- `hosting.enter(tenant, database_id, write)`: sets `app.tenant_id`, then refuses
+  `DATABASE_MISMATCH` (before any row is read) when the own id is known and differs; a write
+  takes the shared advisory lock `erp:hosting:<tenant>`; then the tenant's row: none, a write
+  inserts `active` once the own id is known; `read_only` refuses writes (`TENANT_MOVING`);
+  `incoming` and `restored` refuse (`TENANT_NOT_HOSTED`); `moved` refuses (`TENANT_MOVED`, detail
+  `moved_to`);
+- `hosting.set_state(tenant, state, moved_to)`: sets the row, or deletes it for a null state;
+  no grant, owner only.
+
+The app roles hold `USAGE` on `hosting` and `EXECUTE` on `enter`, nothing else. `pnpm
+db:migrate` writes the own id after the tenant migrations of each database, under the id it
+knows the URL by, and stops with `DatabaseIdentityError` when a different id is stored or two
+ids name one host, port and database name.
+
 ## 4. Tenant context and request path
 
 ```ts
@@ -706,6 +774,49 @@ of 50 (`OUTBOX_BATCH`) per workspace, batch after batch, while a batch comes bac
 call's budget lasts. Since track T02A merged it is no longer in `jobs`: the job queue delivers
 events (§20), and running both would deliver twice; it is kept for its tests. The cron route runs
 `domainRecheckJob` (custom domains, §5) among its jobs.
+
+### Which database, and the hosting check (track TS6A)
+
+`databaseIdOf` reads `platform.tenants.database_id` through `tenant_runtime` (cached 60 s). The
+URL of that database for the role is the environment's (`TENANT_DATABASE_URL`,
+`TENANT_DATABASE_URL_<ID>` and the role-prefixed forms) and otherwise the role's sealed
+credential; else `UnknownDatabaseError`. `dispatch` reads the environment only.
+
+`packages/db/src/registry.ts`: `listDatabases` (the list, cached 60 s) and `tenantDatabaseIds`
+(every id of the environment plus each registry database, shared or dedicated and active or
+draining by default, that has a credential of the role; the others are named in one
+`db.registry_skipped` line) are exported from `@erp/db`; `databaseUrl` is internal. An opened
+credential is cached 5 minutes, keyed also by a digest of `DATABASE_SECRET_KEYS` (never the
+text), so it is never answered under another key ring.
+
+`packages/db/src/tenant-db.ts`: `openTenantPool(databaseId, role, env?)` (internal) opens the
+pool, proving a sealed URL with `select 1`; on a refused password (SQLSTATE `28P01`) the pool
+and the credential are dropped and the credential is read once more. `tenantPool` stays
+synchronous and answers from the environment or the warm credential cache. At most
+`TENANT_POOL_MAX` pools (default 50) are open; the least recently used one is ended with 5 s for
+its running queries. A pool has 10 connections for `shared`, 3 for `dedicated`, 2 for `restore`.
+
+Every transaction of `client` and `admin` calls `hosting.enter(tenant, routed database id,
+write)` without an extra round trip; the migrator skips it. A read calls it in its first
+statement, `select set_config('app.tenant_id', $1, true), hosting.enter($1::uuid, $2, false)`.
+A write sets the tenant and its limits first and calls it in the second statement, `select
+hosting.enter($1::uuid, $2, true), pg_advisory_xact_lock_shared(...)`, so the wait for the lock
+of a move is under the statement timeout. The refusals are `TenantMovedError`,
+`TenantNotHostedError`, `TenantMovingError` and `DatabaseMismatchError`. On the first two the
+cached database id is dropped, read again, and the whole transaction runs once more if the id
+changed, never a third time; the caller's function never runs on a refused attempt. On
+`DatabaseMismatchError` the cached credential of the routed id is dropped, and the transaction
+is not retried.
+
+`purgeTenantData(tenantId, env?)`, the change feed's reads of one whole database and its
+`feed.expire()`, and the statements of the dated parts go through `openTenantPool` and
+`tenantStatement`; they set no tenant and make no `hosting.enter` call. `probeIsolation` without a list probes `tenantDatabaseIds` of its role.
+
+In the client, staff and portal APIs the first three refusals answer `TENANT_MOVING` (503, data
+`{ retryAfterSeconds: 30 }`, header `Retry-After: 30`; not reported).
+`DatabaseMismatchError` is the internal error, is reported and writes one line
+`db.mismatch {"routed":"<id>","own":"<id>"}` (database ids only). `records.exportCsv` is a read
+that writes one audit row, so it answers `TENANT_MOVING` in a read-only window.
 
 ## 5. Write path, audit, outbox
 
@@ -3312,6 +3423,12 @@ critical alert; empty means alerts are only shown in the app) and `FLEET_TICKS` 
 staff worker runs fleet ticks unless it is `off`, read once at start; `.env.e2e` sets `off`).
 
 Track T15V (section "VIES and Peppol adapters (track T15V)"): `VIES_SOURCE`, `VIES_URL`, `EINVOICE_SOURCE`, `STORECOVE_URL` and the secret `STORECOVE_API_KEY` (client and the worker; `APP_ENV` decides the defaults: fixture in development and test, otherwise VIES live and the access point off), and for the live checks only `VIES_LIVE_REQUESTER` and `EINVOICE_LIVE_PARTICIPANT`.
+
+Track TS6A (sections 3 and 4): `DATABASE_SECRET_KEYS` (secret; the client, staff and portal API
+projects, both job workers and the operator's machine for `pnpm db:databases`; `<key id>:<base64 of 32 bytes>`,
+comma-separated, the first seals and all open; empty means no sealed credential can be written
+or opened) and `TENANT_POOL_MAX` (the same projects and the workers; tenant database pools per
+process, default 50).
 
 ## Outgoing calls and connectors (track T08A)
 

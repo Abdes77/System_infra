@@ -1,15 +1,18 @@
 // pnpm db:migrate [--target dev|test|split|e2e|perf|rehearsal] [--extra <kind>=<file>]: applies
 // packages/db/migrations/platform to the platform database and packages/db/migrations/tenant to
 // every tenant database, as erp_migrator, in file order, each file in one transaction. See
-// docs/ARCHITECTURE.md §15. After the files of a tenant database it tops up the parts of the
-// dated tables as their owner (`maintainDatedPartsOn`, part 11). `--extra tenant=<file>`
-// (repeatable) adds one more file of that kind after the folder's files: the rehearsal migration
-// of `pnpm rehearse:upgrade`, which never belongs in packages/db/migrations.
+// docs/ARCHITECTURE.md §15. After the files of a tenant database the run writes that database's
+// own id (`hosting.settings`, design part 30, 2.5), stops with DatabaseIdentityError when the
+// database already holds another one, and then tops up the parts of the dated tables as their
+// owner (`maintainDatedPartsOn`, part 11). `--extra tenant=<file>` (repeatable) adds one more file
+// of that kind after the folder's files: the rehearsal migration of `pnpm rehearse:upgrade`,
+// which never belongs in packages/db/migrations.
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
+import { DatabaseIdentityError } from './contract.ts';
 import { formatDatedPartAction, maintainDatedPartsOn } from './dated-parts.ts';
 import { commandEnv, type Env, loadDbEnv, targetFromArgs } from './env.ts';
 
@@ -18,7 +21,7 @@ export type MigrationKind = 'platform' | 'tenant';
 export interface MigrateOptions {
   /** Variables to read the URLs from; default: the process environment, else target `dev`. */
   env?: Env;
-  /** `dev`, `test`, `split`, `e2e` or `perf`: the local databases of that target. */
+  /** A target of `dbTargets` (env.ts): the local databases of that target. */
   target?: string;
   /** Folder holding `platform/` and `tenant/`; default `packages/db/migrations`. */
   migrationsDir?: string;
@@ -235,6 +238,85 @@ async function applyFile(sql: postgres.Sql, file: MigrationFile, s: Settings): P
   });
 }
 
+/** `<host>/<database name>` of a URL: never its user or password. */
+function whereIs(url: string): string {
+  const parsed = new URL(url);
+  return `${parsed.host}/${databaseName(url)}`;
+}
+
+/** The own id a database holds in `hosting.settings`, or null (no row, or no such table). */
+async function ownDatabaseId(sql: postgres.Sql): Promise<string | null> {
+  const [table] = await sql.unsafe(`select to_regclass('hosting.settings') is not null as present`);
+  if (!table?.present) return null;
+  const [row] = await sql.unsafe(`select value from hosting.settings where key = 'database_id'`);
+  return row ? String(row.value) : null;
+}
+
+/**
+ * Writes the database's own id once (design part 30, 2.5) and reads it back: a database that
+ * already holds another id stops the run. The row is never changed here; a database without
+ * `hosting.settings` (the fixture folders of the migration tests) is left alone.
+ */
+async function writeDatabaseIdentity(
+  sql: postgres.Sql,
+  url: string,
+  databaseId: string,
+): Promise<void> {
+  const [table] = await sql.unsafe(`select to_regclass('hosting.settings') is not null as present`);
+  if (!table?.present) return;
+  await sql.unsafe(
+    `insert into hosting.settings (key, value) values ('database_id', $1) on conflict do nothing`,
+    [databaseId],
+  );
+  const stored = await ownDatabaseId(sql);
+  if (stored !== databaseId) {
+    throw new DatabaseIdentityError(
+      `the database at ${whereIs(url)} says it is ${stored}; this run calls it ${databaseId}`,
+    );
+  }
+}
+
+export interface DatabaseIdentity {
+  /** The own id of `hosting.settings`, or null when the database holds none yet. */
+  databaseId: string | null;
+  /** The tenant files of this build (folder order) not yet recorded as applied there. */
+  pendingTenantMigrations: string[];
+}
+
+/**
+ * What a tenant database says about itself, read on a connection of the caller: its own id and
+ * the tenant migrations of this build it lacks. Reads only; a database never migrated (no
+ * bookkeeping table) lacks every file.
+ */
+export async function readDatabaseIdentity(
+  sql: postgres.Sql,
+  options: { migrationsDir?: string; schema?: string } = {},
+): Promise<DatabaseIdentity> {
+  const schema = options.schema ?? 'meta';
+  const files = readMigrationFiles(options.migrationsDir ?? defaultMigrationsDir, 'tenant');
+  const databaseId = await ownDatabaseId(sql);
+  const [table] = await sql.unsafe(`select to_regclass($1) is not null as present`, [
+    `${quoteIdent(schema)}.schema_migrations`,
+  ]);
+  const applied = new Set<string>();
+  if (table?.present) {
+    const rows = await sql.unsafe(
+      `select name from ${quoteIdent(schema)}.schema_migrations where kind = 'tenant'`,
+    );
+    for (const row of rows) applied.add(String(row.name));
+  }
+  return {
+    databaseId,
+    pendingTenantMigrations: files.map((f) => f.name).filter((name) => !applied.has(name)),
+  };
+}
+
+interface PlannedDatabase {
+  groups: { kind: MigrationKind; files: MigrationFile[] }[];
+  /** The tenant database id the run gives this URL; undefined for a platform database alone. */
+  databaseId?: string;
+}
+
 /**
  * The owner run of the dated parts (docs/design/part-11.md 2.5; T11AS02a) on the runner's own
  * connection, after the files of a tenant database and inside its advisory lock, when the
@@ -261,7 +343,7 @@ async function maintainParts(sql: postgres.Sql, database: string, s: Settings): 
 
 async function migrateDatabase(
   url: string,
-  groups: { kind: MigrationKind; files: MigrationFile[] }[],
+  { groups, databaseId }: PlannedDatabase,
   s: Settings,
   result: MigrateResult,
 ): Promise<void> {
@@ -299,12 +381,37 @@ async function migrateDatabase(
           s.log(`migrate: applied ${key} to ${database}`);
         }
       }
+      // After the tenant files, still under the lock: the database's own id.
+      if (databaseId !== undefined) await writeDatabaseIdentity(sql, url, databaseId);
       if (groups.some((g) => g.kind === 'tenant' && g.files.length > 0)) {
         await maintainParts(sql, database, s);
       }
     });
   } finally {
     await sql.end({ timeout: 5 });
+  }
+}
+
+/**
+ * Throws DatabaseIdentityError when two tenant database ids name one database by its URL: the
+ * same host (any case), port (5432 when left out) and database name, whatever user, password or
+ * parameters each URL carries; one database cannot be two. Two forms of one database (`localhost`
+ * and `127.0.0.1`) pass here and are stopped by the own id the first one writes.
+ */
+export function assertOneIdPerUrl(tenantUrls: Record<string, string>): void {
+  const seen = new Map<string, string>();
+  for (const [databaseId, url] of Object.entries(tenantUrls)) {
+    const parsed = new URL(url);
+    // A URL without a database name connects to the database named like its user.
+    const name = databaseName(url) || parsed.username;
+    const key = `${parsed.hostname.toLowerCase()}:${parsed.port || '5432'}/${name}`;
+    const other = seen.get(key);
+    if (other !== undefined) {
+      throw new DatabaseIdentityError(
+        `the database ids ${other} and ${databaseId} both name the database at ${whereIs(url)}`,
+      );
+    }
+    seen.set(key, databaseId);
   }
 }
 
@@ -321,6 +428,7 @@ export async function migrate(options: MigrateOptions = {}): Promise<MigrateResu
   };
   // Refuse before any connection is made.
   for (const url of [platformUrl, ...Object.values(tenantUrls)]) assertDirectUrl(url);
+  assertOneIdPerUrl(tenantUrls);
 
   const platform = readMigrationFiles(dir, 'platform');
   const tenant = readMigrationFiles(dir, 'tenant');
@@ -333,15 +441,16 @@ export async function migrate(options: MigrateOptions = {}): Promise<MigrateResu
     list.push(file);
   }
   // One database may serve several targets (the default); it is then migrated once, platform first.
-  const plan = new Map<string, { kind: MigrationKind; files: MigrationFile[] }[]>();
-  plan.set(platformUrl, [{ kind: 'platform', files: platform }]);
-  for (const url of Object.values(tenantUrls)) {
-    const groups = plan.get(url) ?? [];
-    if (!groups.some((g) => g.kind === 'tenant')) groups.push({ kind: 'tenant', files: tenant });
-    plan.set(url, groups);
+  const plan = new Map<string, PlannedDatabase>();
+  plan.set(platformUrl, { groups: [{ kind: 'platform', files: platform }] });
+  for (const [databaseId, url] of Object.entries(tenantUrls)) {
+    const planned = plan.get(url) ?? { groups: [] };
+    planned.groups.push({ kind: 'tenant', files: tenant });
+    planned.databaseId = databaseId;
+    plan.set(url, planned);
   }
   const result: MigrateResult = { applied: [], retries: 0 };
-  for (const [url, groups] of plan) await migrateDatabase(url, groups, s, result);
+  for (const [url, planned] of plan) await migrateDatabase(url, planned, s, result);
   s.log(`migrate: ok, ${result.applied.length} file(s) applied`);
   return result;
 }

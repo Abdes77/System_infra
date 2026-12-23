@@ -27,8 +27,12 @@ const source = (file: string) => readFileSync(join(SRC, file), 'utf8');
 const files = readdirSync(SRC, { recursive: true, encoding: 'utf8' }).filter((f) =>
   f.endsWith('.ts'),
 );
-// Code that opens a transaction or reaches the connection pools directly.
-const opensTransactions = /\.begin\(|\.unsafe\(|\bpostgres\(|\.reserve\(/;
+// Code that opens a transaction or reaches the connection pools directly, also through the pool
+// seams of tenant-db.ts (track TS6A: `openTenantPool`, `tenantPool`, `tenantAdminPool` and
+// `tenantStatement`, one statement on a role's pool outside any tenant transaction and so without
+// `hosting.enter`): a file that reaches a pool through them stays on the list below.
+const opensTransactions =
+  /\.begin\(|\.unsafe\(|\bpostgres\(|\.reserve\(|\b(?:openTenantPool|tenantPool|tenantAdminPool|tenantStatement)\(/;
 
 // Every function the entry point exports today.
 const ENTRY_FUNCTIONS = [
@@ -43,14 +47,22 @@ const ENTRY_FUNCTIONS = [
   'closeSnapshot',
   'commitChange',
   'completeCommand',
+  // T06AS03: the ids of the tenant databases of the environment; it reaches no database.
+  'configuredDatabaseIds',
+  // TS6AS03 (part 30, 2.2): pure functions of sealed database credentials (key ring, AES-256-GCM
+  // with node:crypto, the additional data); they reach no database.
+  'credentialAad',
   'currentDbRole',
   'currentTenantStorage',
-  // T11AS08: the tenant database ids with an admin URL, from the environment; reaches no database.
+  // T11AS08: the tenant database ids with an admin connection, from the environment and the
+  // registry (`tenantDatabaseIds`); opens no tenant database.
   'datedPartsDatabaseIds',
   // T11AS08: a pure reading of the rows of `datedPartsStatus` (ends, estimates, warnings).
   'datedPartsReport',
   // T11AS02a (part 11, 4.1): one fixed read-only definer call on the admin pool, no transaction.
   'datedPartsStatus',
+  // TS6AS03: the strict base64 decoder of the key rings; pure.
+  'decodeBase64Strict',
   // T06AS03 (part 6, 2.4): one fixed call of `feed.expire()` on a tenant database's client pool.
   'expireFeed',
   'failEvent',
@@ -60,6 +72,11 @@ const ENTRY_FUNCTIONS = [
   'hostChanges',
   // T01AS06: a pure check of a name against the reserved list; it reaches no database.
   'isReservedSubdomain',
+  // TS6AS04a (part 30, 4.1): the registry list through `platform_api.databases_list`, read only;
+  // it opens no tenant connection and no transaction.
+  'listDatabases',
+  // TS6AS03: pure (see credentialAad).
+  'loadSecretKeys',
   // T11AS03 (part 11, 4.1): the tables of the flag, read with one fixed select inside the given
   // transaction; opens nothing.
   'logTables',
@@ -68,8 +85,11 @@ const ENTRY_FUNCTIONS = [
   // `resolveTenant` uses; the session host is stored with it. It reaches no database.
   'normaliseHost',
   'noteHostChange',
+  // TS6AS03: pure (see credentialAad).
+  'openSecret',
   // T11AS03: one fixed select of the given transaction's tenant on both outbox tables.
   'outboxRow',
+  'parseKeyRing',
   'pingDb',
   'platformApi',
   'probeIsolation',
@@ -93,6 +113,8 @@ const ENTRY_FUNCTIONS = [
   // any transaction, as `purgeTenantData`; the functions check the table and the tenant.
   'restoreStageClear',
   'restoreStagePut',
+  // TS6AS03: pure (see credentialAad).
+  'sealSecret',
   'setDbRole',
   // T06CS03 (part 6, 2.9): the cap on database work per tenant. The setter of a tenant's cap and
   // the two readers of its counters change numbers in memory only; the pure helper reads limits.
@@ -111,7 +133,8 @@ const ENTRY_FUNCTIONS = [
   // tenant on the old outbox and jobs_done; opens nothing.
   'sweepOldLogs',
   'takeTenantWorkOver',
-  // T06AS03: the ids of the configured tenant databases; it reaches no database.
+  // TS6AS04a: the ids of the tenant databases the role can reach (environment and registry); it
+  // reads the registry and the role's own credentials through platformApi, opens no tenant pool.
   'tenantDatabaseIds',
   // TRST1S02 (part 38, 2.4): a pure comparison of catalog table names with the restore manifest;
   // it reaches no database.
@@ -254,7 +277,7 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
     expect(opening).toEqual(
       [
         // T06AS03: the feed's heads (two reads of `feed.ticks`) and `feed.expire()`, outside
-        // any transaction on the client pool of one tenant database.
+        // any transaction on the client pool of one tenant database (`tenantStatement`).
         'change-feed.ts',
         // T11AS02a: the status read on the admin pool, and the owner run of the dated parts (one
         // transaction on a migrator connection; not exported from the entry).
@@ -280,7 +303,8 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         // TRST1S03: the snapshot reads (read only) and the fake source's superuser connection.
         'snapshot-fake.ts',
         'snapshot.ts',
-        // The default of one tenant database (`storage.defaults`), as the migrator (T02BS01).
+        // The default of one tenant database (`storage.defaults`), as the migrator (T02BS01),
+        // through `tenantStatement`.
         'storage.ts',
         'tenant-db.ts',
         'testing.ts',

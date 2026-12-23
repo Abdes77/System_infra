@@ -3,9 +3,10 @@
 // and §2 is broken where. It only reads: every transaction is read only, every tenant setting
 // is local to its transaction, and a live read only asks whether a row exists, never for one.
 import type { DbRole } from './contract.ts';
-import { commandEnv, type Env, loadDbEnv } from './env.ts';
+import type { Env } from './env.ts';
 import { newId } from './id.ts';
-import { type Sql, tenantPool } from './tenant-db.ts';
+import { tenantDatabaseIds } from './registry.ts';
+import { openTenantPool, type Sql } from './tenant-db.ts';
 
 export type IsolationDefectCode =
   | 'not_table'
@@ -36,7 +37,10 @@ export interface IsolationReport {
 export interface IsolationProbeOptions {
   /** The role the probe connects as; default `admin`. */
   role?: DbRole;
-  /** The tenant databases to probe; default every one configured for the role. */
+  /**
+   * The tenant databases to probe; default every one the role reaches: the environment's and the
+   * registry's with a credential of the role (`tenantDatabaseIds`).
+   */
   databaseIds?: string[];
   /** The schemas whose relations are examined; default every `tenant*` schema but `tenant_fn`. */
   schemas?: string[];
@@ -410,11 +414,11 @@ export async function probeIsolation(opts: IsolationProbeOptions = {}): Promise<
   const started = Date.now();
   const role = opts.role ?? 'admin';
   if (!ROLES.includes(role)) throw new Error(`unknown role "${String(role)}"`);
-  const databaseIds =
-    opts.databaseIds ?? Object.keys(loadDbEnv(role, commandEnv(undefined, opts.env)).tenantUrls);
+  // Default: every database the role reaches, the environment's and the registry's (TS6AS11).
+  const databaseIds = opts.databaseIds ?? (await tenantDatabaseIds({ role, env: opts.env }));
   const databases: IsolationReport['databases'] = [];
   for (const id of databaseIds) {
-    const result = await probeDatabase(tenantPool(id, role, opts.env), opts);
+    const result = await probeDatabase(await openTenantPool(id, role, opts.env), opts);
     databases.push({ id, ...result });
   }
   return {

@@ -1,4 +1,5 @@
-// Vitest global setup: database check, then migrations of the test target (`split` under pnpm test:split).
+// Vitest global setup: database check, then migrations of the test target (`split` under pnpm test:split)
+// and of target `multi`.
 // Every node project of vitest.config.ts names this file; the work runs once per vitest process,
 // whichever project asks first, and every project is given the same counts.
 import { spawnSync } from 'node:child_process';
@@ -289,6 +290,9 @@ async function prepare() {
   run('node', ['tools/db/ensure.mjs']);
   const target = process.env.ERP_TEST_ENV === 'split' ? 'split' : 'test';
   run('pnpm', ['db:migrate', '--target', target]);
+  // Target `multi` (two tenant databases, design part 30, 2.8) is migrated here once per run,
+  // so no test file migrates it (docs/DECISIONS.md, TS6AS05a).
+  run('pnpm', ['db:migrate', '--target', 'multi']);
   setTestRecordDefaults(target);
   setTestLogsFlag(target);
   pruneTestPointers(target);
