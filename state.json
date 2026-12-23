@@ -37,7 +37,7 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-23T19:16:43.867Z",
+   "beat": "2026-12-23T19:18:11.656Z",
    "slots": 14,
    "read": 95
   }
@@ -575,7 +575,7 @@
   "TUI09": {
    "chain": "d",
    "at": "2026-12-23T19:09:22.109Z",
-   "session": "session_01Mqro97sGCZXuH9nmeSKiAw",
+   "session": "session_01Mqro976GX6bw2K7HWqg7i7",
    "order": 80
   },
   "TUI05": {
