@@ -4,7 +4,8 @@ Part 59, priority 1, chain C, branch `claude/final-build-tui18`. Written 23 Dece
 `docs/design/part-59-screens-first-cut.md` (section TUI18), `docs/REQUIREMENTS.md` section 23, the rows of
 `autobuild/UI_DEFERRED.md` in section 2 and the code of main 84d043c3. It wins over the first cut where they
 differ (section 9). Step ids `TUI18S01` onwards. No migration, no online step, no new feature key, no new
-procedure, no new environment variable.
+procedure (one read answers one more field, QU18.7), no new environment variable. Reviewed on 23 December 2026 by an agent that did
+not see it being written; its ten "must" and ten "should" findings are worked in.
 
 For whom: an administrator of a company (grant `customize`) who sets up once how customers reach the company
 and how they are answered; and a visitor of that company's own website, who is anonymous.
@@ -51,13 +52,14 @@ Fifteen rows; each is marked "built by TUI18" in the table's own wording when it
 
 1. Every page needs `customize`. Features: channels `inbox.core`, and per kind `inbox.email`, `inbox.test`, `inbox.whatsapp`,
    `inbox.meta` (Messenger and Instagram), `inbox.widget`; AI `inbox.ai.reply`; knowledge `knowledge.core`, its website
-   source `knowledge.crawl`. A kind whose key is off is not offered. A member who may not open a page gets the not-found page,
+   source `knowledge.crawl`. A kind whose key is off is not offered; a channel that exists although its kind is off is still listed by the
+   server, which refuses every action on it (`feature_off`): it shows as "not in your plan", without actions. At most 20 channels (`inbox_channel_limit`). A member who may not open a page gets the not-found page,
    as on every settings page. A read-only workspace (`stage` `restricted`) sees everything and can change nothing.
 2. `channels.create` refuses `inbox_not_bound`: with an unbound inbox the page offers "Connect the inbox" first and no "Add".
    The issues of `inbox.settings.get` come by key (`inbox_message.conversation`): the page names the type and field in words.
-3. A test channel's and a mailbox's secrets are write-only (`secretNames`). A changed IMAP or SMTP host, port or user needs its password
-   again (`secret_required`); the form asks for it as soon as one of them is changed.
-4. A mailbox is `unverified` until its proof was found; it takes no `status`, and changing its IMAP host or user sends it
+3. A test channel's and a mailbox's secrets are write-only (`secretNames`). A changed IMAP or SMTP **host** needs its password
+   again (`secret_required`); the form asks for it as soon as the host is changed. A changed port or user does not.
+4. A mailbox is `unverified` until its proof was found; it takes no `status` (no pause, no switching off), and changing its IMAP host or user sends it
    back to `unverified`: the form says so before saving. IMAP port is 993; SMTP 465 or 587.
    `verify` answers `verified`, `sent`, `pending`, `taken`, `suppressed`; refusals `rate_limited`, `send_failed`.
    The mailbox address itself (`externalId`) cannot be changed: another address is another channel.
@@ -68,7 +70,9 @@ Fifteen rows; each is marked "built by TUI18" in the table's own wording when it
    never gives a connection's settings back, so the page cannot show the business account id later. Adding is two calls: the
    connection, then the channel. If the second is refused, the connection exists: the form keeps it, says what failed, and a
    retry updates that connection and does not make a second one; cancelling removes it. One Page connection may serve Messenger and
-   Instagram: when a `meta_messaging` connection exists it can be chosen.
+   Instagram: an existing `meta_messaging` connection can be chosen, but its settings are not readable, so the account id is asked for all the same
+   (prefilled from a channel that uses that connection). The form for a new Page always offers the optional Instagram id. To add an Instagram id
+   later the form asks for both ids and sends the full `settings` to `connections.update` first.
 7. `channels.test`: 10 an hour; `whatsapp.templates.sync` 10 an hour and only **queues**; the list is read again after it.
 8. `widget.rotateKey` changes the signing secret and ends every running conversation; the **public key and the snippet stay the
    same**. The button is called "End all running chats and renew the secret", not "new key".
@@ -76,21 +80,32 @@ Fifteen rows; each is marked "built by TUI18" in the table's own wording when it
    `https://www.example.com`: the form offers to add the other of the two. The greeting has at most 500 characters.
 10. `inbox.ai.settings.set` replaces **all** settings at a version that `inbox.settings.bind` also moves. On `CONFLICT` the form
     keeps what was typed, reads the new settings and says so. Issues come with paths (`settings.hours.weekly.monday.0.close`).
-    At most 16,384 bytes in all (`too_large`). `get` with `issues` means the stored value was unreadable and the AI is off:
-    the page says it.
+    At most 16,384 bytes in all (`too_large`). `get` with `issues` means the stored value was unreadable, the AI is off and the form
+    holds the defaults: the page says it, and says before saving that saving replaces the stored value.
 11. `aiMode` of a channel is changed through `channels.update` with the channel's own `expectedVersion`; `enabled` in the
     AI settings is the main switch: a channel set to `auto` sends nothing while it is off. Both are said beside each other.
 12. Moving a fact (`knowledge.items.update` with `position`) marks a website fact as **edited**, so the site's next reading leaves it alone.
     `position` counts inside a category, and in every category hand-written facts stand before website facts whatever
-    their position. So "up" and "down" move a fact only among facts of the same category and kind, and the page says what moving does to a website fact.
+    their position. So "up" and "down" move a fact only among facts of the same category and kind. A move is two separate writes: equal positions
+    are first told apart by giving the moved fact the free place beside its neighbour, a second write that fails (`CONFLICT`) reloads the list and says so, and
+    the page says that moving a website fact also marks its neighbour as edited when both change.
 13. Reading the site: `knowledge_crawl_running`, `knowledge_crawl_limit` (3 a day), one source only. `add` and `crawl` have the
-    effect `spend`. While `queued` or `crawling` the page asks again every 5 seconds, only while it is visible, and stops at the end.
+    effect `spend`. While `queued` or `crawling` the page asks again every 5 seconds, only while it is visible, and stops at the end
+    or 30 minutes after the source's `updatedAt` (`CRAWL_STALE_MINUTES`): then the reading counts as dead and "Read the site now" is offered again.
 14. A visitor's list of messages has a body, an author and a time, and **no sign of a file**. A message that is only a file has
     an empty body.
-15. A page on another site cannot read why it was refused (F-TWEM-1): "not available" and "offline" look alike until the
-    client says `refused`.
-16. The stand-in object store (`packages/server/src/routes/files-local.ts`, never in production) answers no CORS and signs
-    relative addresses; the real bucket allows `PUT` from any origin (`docs/HUMAN_TODO.md` 2.11).
+15. A page on another site can never read why it was refused (F-TWEM-1): no refusal has CORS headers, so refused, ended and offline
+    look alike and the status `refused` does not occur there. The chat has one text for all of them.
+16. The stand-in object store (never in production) signs relative addresses, and the app's origin guard refuses a `PUT` from another
+    site. Neither is changed: the guard is security code. The real bucket allows `PUT` from any origin (`docs/HUMAN_TODO.md` 2.11). So a cross-site
+    upload does not work by hand in local development; the browser test stands in for the bucket (QU18.11).
+17. Every refusal of an upload start (type, name, size, a fourth unfinished file) is the one unreadable refusal. A session holds at most 3 unfinished
+    uploads; only a sent message or a failed content check frees a place. A `fileId` that was sent cannot be sent again.
+18. `inbox.test.receive` answers the id of the **message record**; the test lead has the catalog's name for an unknown sender, and no read gives the sender's id.
+    The member procedures follow the caller's record rights, not `customize`.
+19. Resuming goes through `POST session`; with an ended token the server starts a **new** session, without a name, counted against 10 an hour per address. The client keeps
+    the token only, not the start form, and polls every 3 seconds while "visible".
+20. Vite answers CORS preflights itself, for localhost origins only, before the proxy to the API: in development and the browser tests a call from another site never arrives.
 
 ## 4. Requirements
 
@@ -105,36 +120,41 @@ Fifteen rows; each is marked "built by TUI18" in the table's own wording when it
 - **QU18.3 Mailbox.** Form in a drawer (board 25): name, address, sender name, IMAP and SMTP host, port, user, two passwords. After
   saving, the state of the proof in words with "Check now" and "Send again" (one procedure, `verify`).
 - **QU18.4 Test channel and its console.** Create with a secret the page makes (`crypto.getRandomValues`), shown once with a copy button.
-  Console: "from" and a text, sent with `inbox.test.receive`; below it that customer's conversation from
-  `inbox.leads.timeline` or `inbox.messages.list` (the lead found through `inbox.leads.list` filtered by `channel: 'test'`),
-  asked again every 3 seconds while visible, with the answers. It says that the messages create real leads in the workspace.
+  Console: "from" and a text, sent with `inbox.test.receive`. The answered `messageId` is read with `records.get` (type and field ids from the
+  `bindings` of `inbox.settings.get`) until the record is there, for at most 60 seconds; its conversation is then listed with `inbox.messages.list`, asked again every
+  3 seconds while visible. It says that the messages create real leads, and has a sentence of its own for an administrator whose role may not read leads or messages.
 - **QU18.5 WhatsApp, Messenger, Instagram.** One drawer per kind: account ids, token write-only, then fact 6. "New token"
   updates the connection only. Without `connectors.core` the kinds are listed as not available with one sentence why.
 - **QU18.6 WhatsApp templates.** On the channel: name, language, status, category, rejection reason, text; "Sync now".
 - **QU18.7 Website chat channel.** Allowed sites as a list, greeting, fact 8's button, and the snippet with a copy button:
   `<script async src="<origin>/widget/v1/chat.js" data-key="wpk_..." data-title="<company>" data-color="#rrggbb"></script>`.
-  `<origin>` is the origin the settings page is opened on; when that is not the workspace's platform address the page says that
-  the snippet stops working if that domain is given up, and offers the platform address. Title and colour are attributes of the snippet, never read
+  `<origin>` is the workspace's platform address: `inbox.settings.get` answers one more field, `origin`, filled by `tenantOrigin(tenantId)` of
+  `packages/server/src/domain.ts` (the client cannot work it out on a custom domain). It is the caller's own workspace address, for `customize` only;
+  the isolation and matrix cases of that procedure cover it. Beside the snippet stands what to look at when the chat does not connect: the allowed sites, with and without
+  `www.`, and that the site's own content policy must allow this address for scripts and connections. Title and colour are attributes of the snippet, never read
   from the server. Every value is escaped for an HTML attribute by one tested function.
-- **QU18.12 AI replies** at `/settings/ai-replies`, tabs: *On and off* (main switch, mode per channel with what each mode means),
+- **QU18.12 AI replies** at `/settings/ai-replies`, tabs: *On and off* (main switch; mode per channel with what each mode means, saved at once on its own row, outside the page's "Save"),
   *Your business* (name, description, languages, time zone, trade, price norms, prices), *Manner* (persona, disclosure).
 - **QU18.13** the same page, tabs *Opening hours* (week, up to 4 intervals a day, holidays, what happens after hours), *Limits* (topics to avoid, competitors,
   advice, unknown answers, link domains, extra rules), *Hand-over* (triggers, high value, message, automatic return), *More*
   (waits, number of replies, stop and start words, the remaining keys). Every key of `inboxAiSettingsSchema` can be edited or is kept unchanged; a test
-  compares the form's keys with the schema's. One "Save" for the page, a sign of unsaved changes, an issue shown at its field and its tab.
+  compares the form's keys with the schema's. One "Save" for everything of `inbox.ai.settings.set`, a sign of unsaved changes, an issue shown at its field and its tab.
 - **QU18.14 Knowledge** at `/settings/knowledge`: facts by category; add, edit, archive, restore, pin, up and down; a website
   fact shows its quote and a link to its page (`https:` only, `rel="noopener noreferrer"`); "edited by a person" where it is.
 - **QU18.15** *Website*: address, "Read the site now", state, last run, pages, error in words, remove with what it archives.
-  *Try a question*: up to 500 characters, the facts the AI would get, best first; nothing found says so. Without `knowledge.crawl` the website part is left out.
+  *Try a question*: up to 500 characters, "Facts found for this question", best first, with the sentence that pinned and basic facts are always given to the AI as well;
+  "nothing found" is worded so that it does not read as "the AI knows nothing". Without `knowledge.crawl` the website part is left out.
 
 ### The chat on the company's website
 
 - **QU18.8 The chat.** A new package `@erp/inbox-widget-chat` (browser code, no framework) that depends on `@erp/inbox-widget-client`
   only. Bubble; panel with the title; start form (name required, e-mail and phone offered as optional "so that we can answer you
   if you leave"); greeting; messages with time and who wrote (you, the team, the assistant); a field that sends with Enter and makes a new line with
-  Shift and Enter; "sending", "not sent" with retry and discard; reconnecting, refused, limited with the wait. **Nothing is
-  sent and no session is made before the visitor starts**; only when a token is already stored does it resume on load, to show an
-  unread mark. The assistant is named as an assistant. "By Vanyre" is not shown (first cut, question 8: only the customer's name).
+  Shift and Enter; "sending", "not sent" with retry and discard; reconnecting, one text for "we cannot connect right now" (fact 15), limited with the wait. **No session is
+  made before the visitor presses start.** For this `@erp/inbox-widget-client` gains `hasStoredSession()` and a `peek()` that only does `GET messages` with the stored
+  token and never `POST session`: on load, and only with a stored token, one peek shows an unread mark (the last seen message id is kept in the client's own storage entry);
+  if it fails there is no mark. Whenever a start or a recovery answers a session that was not resumed and no name is in memory, the form is shown before the next message goes out.
+  The client counts as visible only while the panel is open **and** the document is visible; a test counts the calls of a closed chat (none after the peek). The assistant is named as an assistant. "By Vanyre" is not shown (first cut, question 8: only the customer's name).
   - It lives in a shadow root, takes nothing from the page's styles and changes nothing of the page outside its own element; its
     styles use `adoptedStyleSheets`, so a page with a strict style policy still shows it. Text enters only as `textContent`:
     no `innerHTML`, no link made out of a message.
@@ -143,15 +163,19 @@ Fifteen rows; each is marked "built by TUI18" in the table's own wording when it
   - Texts in a catalog of its own (`locales/en.json` in the package, inside the script); its default colours are taken from the
     design pack at build time by `tools/build`, not written by hand and not by a runtime import.
 - **QU18.9 Files.** `@erp/inbox-widget-client` gains `sendFile`: hash, `uploadStart`, `PUT` to the signed address with exactly the given headers and
-  without credentials, then the message with `fileId`; same rules for retry and lost answers as a text. The shared contract
+  without credentials (the address resolved against `baseUrl`), then the message with `fileId`. Type, extension and size are checked **before** any call against a copy of the server's
+  `ATTACHMENT_TYPES` and limit (`packages/server/src/files/detect.ts`), which the shared contract test compares with the server's. Rules of its own: a retry uses the same `fileId` and link until
+  `expiresAt` and asks for a new one only after that; a file whose message answer was lost shows "not known whether it was sent" and is never matched by an empty body;
+  the `PUT` has its own time limit (2 minutes) and can be stopped; after three unfinished uploads the chat says that no more files can be sent in this conversation. The shared contract
   cases run on the fake server and on the real routes. The chat: pick or paste one file, up to the server's size, its name while
-  it is sent, "File sent" where a listed message has an empty body (fact 14). A refused type is told as refused.
+  it is sent, "File sent" where a listed message has an empty body (fact 14). A type that is not taken is said at once; every refusal of the server is "could not be sent".
 - **QU18.10 The served script.** `/widget/v1/chat.js` is a **static file** of the client app (emitted by its build, served by the
   development server too), no route of the server: it holds the same bytes for every host and reads no cookie. Cache one hour, `X-Content-Type-Options: nosniff`,
   `Cross-Origin-Resource-Policy: cross-origin`. `v1` changes only when an embedded page would break. It is left out of the
   service worker's list, so nobody who signs in downloads it. Limit KW3: at most 15,360 bytes gzipped, client included.
 - **QU18.11 On a second site.** The built script on a page of another origin in a real browser: start, send, the team's reply,
-  a file, an ended session, 429. The stand-in store answers the bucket's CORS rule and absolute addresses for it (fact 16), in development and tests only.
+  a file, an ended session, 429. For it the development server leaves CORS to the API (`server.cors: false` in `tools/dev/vite-app.mjs`, with a test that a preflight from another
+  site gets the API's own answer). The one `PUT` is taken by Playwright, forwarded without `Origin` and answered with the bucket's CORS headers. No guard of the server is changed.
 
 ### Everywhere
 
@@ -161,17 +185,16 @@ Fifteen rows; each is marked "built by TUI18" in the table's own wording when it
 
 ## 5. Anonymous visitors (point C of the task)
 
-What a visitor can call stays exactly TINB2's three calls; their bodies, answers and limits do not change. New for the public are only a static
-script and, outside production, CORS on the stand-in store. Both are one step (`TUI18` "served script") with its own
+What a visitor can call stays exactly TINB2's three calls; their bodies, answers and limits do not change. New for the public is only a static
+script. It is a step of its own (`TUI18` "served script"), followed by a step with its
 isolation test and an independent review that did not see the work:
 
 - the import graph of the built script (esbuild's metafile) holds only `packages/inbox-widget-chat` and `packages/inbox-widget-client`;
 - the bytes hold no session cookie name, no `/api/rpc`, no source map, no environment value; they are equal on two workspaces' hosts;
-- the script sends no credentials (`credentials: 'omit'`) and reads no storage key but the client's own;
-- a visitor of workspace A with A's token gets nothing from B's key, and an origin that is not on the list gets the one refusal: TINB2's attack cases, run again through the built script;
-- the stand-in's CORS does not exist when a bucket is configured or in production.
+- the script sends no credentials (`credentials: 'omit'`), and none to the signed upload address either, and reads no storage key but the client's own;
+- a visitor of workspace A with A's token gets nothing from B's key, and an origin that is not on the list gets the one refusal: TINB2's attack cases, run again through the built script.
 
-The review of this step is on Fable by COORDINATION section 13 (permissions); if its usage cannot be read, on Opus at `high`, with a line in `autobuild/FABLE_OWED.md`.
+The review of these two steps is on Fable by COORDINATION section 13 (permissions); if its usage cannot be read, on Opus at `high`, with a line in `autobuild/FABLE_OWED.md`.
 
 ## 6. Files this track owns
 
@@ -181,8 +204,9 @@ The review of this step is on Fable by COORDINATION section 13 (permissions); if
 
 One small entry each, nothing else: `apps/client/src/router.tsx` (the routes of `routes.tsx`), `packages/i18n/src/init.ts` and `locales/*.json`
 (namespace `channels`), `apps/client/vite.config.ts` (emit and serve the script, leave it out of the precache list),
-`apps/client/vercel.json` (headers of `/widget/`), `packages/server/src/routes/files-local.ts` and `adapters/object-store.ts` (stand-in),
-`.dependency-cruiser.cjs`, `tools/checks/literal-text.mjs` (the new package), `tools/seed/index.mjs` (features of one test workspace; TUI06, TUI09 and TUI17 add there too: keep all sides).
+`apps/client/vercel.json` (headers of `/widget/`), `tools/dev/vite-app.mjs` (CORS left to the API), `packages/api-contract/src/contract/inbox.ts` (the field `origin`),
+`packages/server/src/procedures/inbox.ts` (that field, the shell entries; TUI17 adds there too) and `knowledge.ts` (the shell entry), `packages/i18n/test/i18n.test.ts` (the namespace),
+`.dependency-cruiser.cjs` (folder list and `allowed`), `tools/checks/layout.mjs` and `tools/checks/literal-text.mjs` (the new package), `pnpm-lock.yaml`, `tools/seed/index.mjs` (features of one test workspace; TUI06, TUI09 and TUI17 add there too: keep all sides).
 
 Never touched: `packages/ui/**`, `apps/client/src/views/shell.tsx`, `packages/ui/src/styles.css`, `packages/blocks/**`,
 `packages/runtime/**`, `connections.tsx` (TUI06), the conversation's blocks and `/settings/scheduling` (TUI17).
@@ -214,7 +238,7 @@ Never touched: `packages/ui/**`, `apps/client/src/views/shell.tsx`, `packages/ui
   showing it would give a platform secret to every admin.
 - "Key rotation" renews the secret, not the public key (fact 8).
 - "Reorder" is up and down inside a category and kind (fact 12).
-- 13 steps become more: the shared parts, the client's upload, the stand-in store, browser tests, review and acceptance were not counted.
+- 13 steps become more: the shared parts, the client's upload and peek, the development server, browser tests, review and acceptance were not counted.
 - A file a visitor sent earlier shows as "File sent" without its name after a reload: a name would change what an anonymous visitor
   can read. Not built; recorded in `docs/DECISIONS.md`.
 
@@ -229,16 +253,17 @@ Never touched: `packages/ui/**`, `apps/client/src/views/shell.tsx`, `packages/ui
 
 `e2e/channels.spec.ts`: one journey, one sign-in: connect the inbox, a test channel, a message in the console, a website chat channel with its snippet, an AI setting, a fact and a question.
 `e2e/website-chat.spec.ts`: the script on a second origin (QU18.11); the ended session, 429 and refusals by answers the test controls, so nothing waits for a clock.
-`e2e/a11y/channels.spec.ts`: one scan per page and drawer and of the open chat. No fixed waits. Everything else (each error code, the mailbox, Meta) is tested on the component
-with the API faked. The stack runs with `APP_ENV=development`, where only `https://` origins are allowed: the second site is an `https://` page answered by Playwright, if the browser lets
-such a page call the local address; the step proves this first.
+`e2e/a11y/channels.spec.ts`: five scans in one signed-in journey: the channels list, one drawer, one tab of the AI page, the knowledge page, the open chat. No fixed waits. Everything else (each error code, the mailbox, Meta) is tested on the component
+with the API faked. The stack runs with `APP_ENV=development`, where only `https://` origins are allowed: the second site is an `https://` page answered by Playwright. **The first step of the track proves that such a page can load a script from and call the local stack** (the installed Chromium may
+ask for the permission `local-network-access`: grant it in the test; if that is not enough, route the API's host through Playwright).
 
 ## 12. Step outline (the plan decides)
 
-1 shared parts, namespace, routes, readiness and list; 2 mailbox; 3 test channel and console; 4 Meta channels; 5 templates; 6 client `sendFile`;
-7 the chat's look and behaviour; 8 files in the chat; 9 served script and stand-in store, isolation test, independent review; 10 website channel and snippet; 11 AI replies, first half;
-12 second half; 13 knowledge facts; 14 website source and question; 15 browser tests and accessibility; 16 hardening of the public code by an agent that did not build it; 17 acceptance; 18 documents.
+1 the second-site proof and the development server's CORS; 2 shared parts, namespace, routes, readiness and list; 3 mailbox; 4 test channel and console; 5 Meta channels; 6 templates;
+7 client: peek and stored session; 8 client: `sendFile`; 9 the chat: package, panel, form, messages; 10 the chat: keyboard, screen reader, colour, direction, phone; 11 files in the chat; 12 the served script;
+13 its isolation test and independent review; 14 the field `origin`, website channel and snippet; 15 AI replies: on and off, business, manner; 16 opening hours; 17 limits, hand-over, the rest; 18 knowledge facts;
+19 website source and question; 20 browser tests and accessibility; 21 hardening of the public code by an agent that did not build it; 22 acceptance; 23 documents.
 
 ## 13. Out of scope
 
-The conversation itself, a reply with a file, scheduling, notifications, push instead of polling, more languages of the chat, Embedded Signup of Meta, one website source more than one.
+The conversation itself, a reply with a file, scheduling, notifications, push instead of polling, more languages of the chat, Embedded Signup of Meta, more than one website source.
