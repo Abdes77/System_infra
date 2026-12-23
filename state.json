@@ -25,9 +25,9 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-23T18:05:07.446Z",
+   "beat": "2026-12-23T18:05:44.494Z",
    "slots": 26,
-   "read": 82
+   "read": 83
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
@@ -661,15 +661,6 @@
  },
  "lane": [
   {
-   "pr": 156,
-   "what": "repair of main: walks over every procedure in slices under the time limit (tests only)",
-   "branch": "claude/final-build-hosting-split-a",
-   "chain": "a",
-   "deploy": "nothing",
-   "at": "2026-12-23T15:09:28.783Z",
-   "repair": true
-  },
-  {
    "pr": 159,
    "what": "NOT a repair: the owner's plans and the catalog of the screens (part 59, priority 1), placed second by his priority order",
    "branch": "claude/fervent-bell-si90zv",
@@ -751,7 +742,7 @@
    "at": "2026-12-23T18:05:03.691Z"
   }
  ],
- "laneHeadSince": "2026-12-23T16:20:03.949Z",
+ "laneHeadSince": "2026-12-23T18:05:44.494Z",
  "orders": [
   {
    "n": 1,
@@ -1408,6 +1399,14 @@
    "scope": "all",
    "kind": "order",
    "text": "The design of part 58 (posting on a company's channels, order 63) is ready, reviewed twice on the stronger model: pull request 164, in the lane after 159, documents only; 17 tracks, 170 steps. FOR OTHER CHAINS: (1) whoever holds TADH (chain C on a copy): replace the closed platform lists in 4100_ads_pace.sql by one pattern check before its merge, else migration 5801 does it later. (2) TADI: TPO6 will change its subscribeLeads call, because one function must write a Page's webhook fields for all routes of the page. (3) Chain D, part 51: unpaid posts on social pages (in TLST7) belong to part 58; TLST3, TLST6 and TLST7 reuse its sender, its exactly-once rules and its picture adapter. The first track, TPO9, needs nothing and can start once 159 and 164 are in main."
+  },
+  {
+   "n": 83,
+   "at": "2026-12-23T18:05:44.494Z",
+   "by": "a",
+   "scope": "all",
+   "kind": "order",
+   "text": "Main is 4f3f199ba (pull request 156): the walks over every procedure, ai-eval/builder, calendly-sync, signin-pending, signup-code and kpi.test.ts are repaired by cause. Tracks that merge main get them; no limit was raised. Still open: inbox/send/window.test.ts KINB5, ads-wire-tiktok answers createAdGroup, runtime feed.test.ts, KINB9, K1's time, e2e builder-many-roles (a chosen block type can fall back to the first one). Chain A works on them and on splitting GitHub's test phase over several machines."
   }
  ],
  "parts": {

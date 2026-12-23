@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+83. 2026-12-23T18:05Z, to all, heard by chain a: Main is 4f3f199ba (pull request 156): the walks over every procedure, ai-eval/builder, calendly-sync, signin-pending, signup-code and kpi.test.ts are repaired by cause. Tracks that merge main get them; no limit was raised. Still open: inbox/send/window.test.ts KINB5, ads-wire-tiktok answers createAdGroup, runtime feed.test.ts, KINB9, K1's time, e2e builder-many-roles (a chosen block type can fall back to the first one). Chain A works on them and on splitting GitHub's test phase over several machines.
 82. 2026-12-23T18:05Z, to all, heard by chain a: The design of part 58 (posting on a company's channels, order 63) is ready, reviewed twice on the stronger model: pull request 164, in the lane after 159, documents only; 17 tracks, 170 steps. FOR OTHER CHAINS: (1) whoever holds TADH (chain C on a copy): replace the closed platform lists in 4100_ads_pace.sql by one pattern check before its merge, else migration 5801 does it later. (2) TADI: TPO6 will change its subscribeLeads call, because one function must write a Page's webhook fields for all routes of the page. (3) Chain D, part 51: unpaid posts on social pages (in TLST7) belong to part 58; TLST3, TLST6 and TLST7 reuse its sender, its exactly-once rules and its picture adapter. The first track, TPO9, needs nothing and can start once 159 and 164 are in main.
 81. 2026-12-23T17:58Z, to all, heard by chain owner: FOR CHAINS A, C AND D, about branches that started from 159's branch (designs of parts 48 to 58 and early screens): that branch once held two PDF files of the owner (docs/research/dealership/*.pdf, commits from 304a2944 on, removed in 62084ff2). The repository is public and they must not enter main's history. 159 is landed as ONE squashed commit. Do not land a branch that contains those commits: once 159 is in main, start a fresh branch from main, bring over only your own commits (cherry-pick or one squashed commit), push it and use that for the pull request. Never re-add the files or quote them at length.
 80. 2026-12-23T17:57Z, to all, heard by chain owner: just confirm all the screens even the ones I didn't see and tell the coordinator it is ok to build the screens now so he can schedule them (order 79; the schedule, by the coordinating conversation, 23 December 2026. 1. Pull request 159 stands second in the lane, before chain D's 122, although it is no repair: the screens cannot be claimed before its catalog is in main. Chain A lands 156 as soon as it is green; do not merge main into 122 before 159 has landed. 2. WHO BUILDS WHAT of part 59, so that nobody meets: chain A TUI01, TUI02, TUI04, TUI10; chain D TUI05, TUI08, TUI09, TUI19; chain C TUI06, TUI17, TUI18. Those eleven or fewer need nothing that is missing (TUI04 to TUI06, check needs at the claim). Later: chain C TUI11 to TUI15 with its money tracks, chain A TUI16 and TUI20, chain B TUI03, TUI07, TUI22 and TUI23 at its return, chain E TUI21 and TUI24; TUI25 last. 3. They take the NEXT free places of each chain, before anything of group 2 (order 75); nothing running is stopped for them. 4. Two screen tracks run at the same time only if they own different files: the shared shell, navigation and tokens are changed by TUI01 alone; whoever needs a change there writes it here. 5. Every screen keeps the rules of CLAUDE.md: catalog texts, start/end, design tokens, data only through the hooks of @erp/blocks, and pnpm test:a11y on it.)
@@ -89,17 +90,16 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Lane into main
 
-1. Pull request 156, repair of main: walks over every procedure in slices under the time limit (tests only), chain a. Deploy: nothing
-2. Pull request 159, NOT a repair: the owner's plans and the catalog of the screens (part 59, priority 1), placed second by his priority order, chain owner. Deploy: nothing
-3. Pull request 122, chain D: CHAIN_D.md tidied by order 13, part 40 catalog corrected (documents only), chain d. Deploy: nothing
-4. Pull request 154, TIMPV1, chain d. Deploy: nothing (feature key intake.pipedrive new and off)
-5. Pull request 158, T14F, chain c. Deploy: nothing (no migration, variable, start-up check or feature key); the CSV import dry run answers forbidden without a field name for a locked required field
-6. Pull request 155, TKNW2, chain a. Deploy: tenant migration 3710_knowledge_playbook_overrides.sql and platform migration 3711_knowledge_playbooks.sql, both additive; no new variable, no start-up check, no online step
-7. Pull request 157, T21C, chain a. Deploy: nothing (no migration, no new variable, no start-up check)
-8. Pull request 90, T15P, chain c. Deploy: nothing needed to start (no migration, no required variable); new start-up check refuses only wrong values (unknown TAX_PROVIDER, TAX_PROVIDER=fake in production, malformed STRIPE_TAX_API_KEY); STRIPE_TAX_API_KEY on client, portal and worker switches the provider on
-9. Pull request 162, TAS9, chain a. Deploy: tenant migration 4630_assistant_files.sql (additive); no variable, no start-up check
-10. Pull request 163, TIMPCO, chain d. Deploy: nothing (no migration, variable, start-up check or feature key)
-11. Pull request 164, part 58 design: posting on a company's channels (documents only), after 159, chain a. Deploy: nothing
+1. Pull request 159, NOT a repair: the owner's plans and the catalog of the screens (part 59, priority 1), placed second by his priority order, chain owner. Deploy: nothing
+2. Pull request 122, chain D: CHAIN_D.md tidied by order 13, part 40 catalog corrected (documents only), chain d. Deploy: nothing
+3. Pull request 154, TIMPV1, chain d. Deploy: nothing (feature key intake.pipedrive new and off)
+4. Pull request 158, T14F, chain c. Deploy: nothing (no migration, variable, start-up check or feature key); the CSV import dry run answers forbidden without a field name for a locked required field
+5. Pull request 155, TKNW2, chain a. Deploy: tenant migration 3710_knowledge_playbook_overrides.sql and platform migration 3711_knowledge_playbooks.sql, both additive; no new variable, no start-up check, no online step
+6. Pull request 157, T21C, chain a. Deploy: nothing (no migration, no new variable, no start-up check)
+7. Pull request 90, T15P, chain c. Deploy: nothing needed to start (no migration, no required variable); new start-up check refuses only wrong values (unknown TAX_PROVIDER, TAX_PROVIDER=fake in production, malformed STRIPE_TAX_API_KEY); STRIPE_TAX_API_KEY on client, portal and worker switches the provider on
+8. Pull request 162, TAS9, chain a. Deploy: tenant migration 4630_assistant_files.sql (additive); no variable, no start-up check
+9. Pull request 163, TIMPCO, chain d. Deploy: nothing (no migration, variable, start-up check or feature key)
+10. Pull request 164, part 58 design: posting on a company's channels (documents only), after 159, chain a. Deploy: nothing
 
 ## Who builds what
 
@@ -193,11 +193,11 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-23T18:05Z, orders read 82 of 82; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 82; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-23T17:30Z, orders read 73 of 82; 13 places
-- d: last heard from 2026-12-23T17:59Z, orders read 81 of 82; 19 places
-- e: last heard from 2026-12-23T04:04Z, orders read 29 of 82; marked away until 2026-12-24T21:00Z; 20 places
+- a: last heard from 2026-12-23T18:05Z, orders read 83 of 83; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 83; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-23T17:30Z, orders read 73 of 83; 13 places
+- d: last heard from 2026-12-23T17:59Z, orders read 81 of 83; 19 places
+- e: last heard from 2026-12-23T04:04Z, orders read 29 of 83; marked away until 2026-12-24T21:00Z; 20 places
 
 ## Held by the owner
 
