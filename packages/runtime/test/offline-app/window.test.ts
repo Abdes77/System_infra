@@ -216,4 +216,23 @@ describe('the window with the clock set back', () => {
     vi.setSystemTime(NOW + 2 * DAY + MINUTE);
     expect(await shown(page)).toEqual(EVERYTHING);
   });
+
+  it('T21C 8: a time the open page saw counts before it is written to the device', async () => {
+    await visited();
+    const page = await openPage();
+    // The device writes the guard at most once a minute.
+    const last = NOW + MINUTE - 1;
+    vi.setSystemTime(last);
+    expect(await shown(page)).toEqual(EVERYTHING);
+    expect(await seenAt()).toBe(NOW);
+    const told = vi.fn();
+    page.subscribe(told);
+    vi.setSystemTime(last - 10 * MINUTE - 1);
+    expect(await shown(page)).toEqual(NOTHING);
+    // The grant was read from the device again, with the earlier time in it: the window stays closed.
+    await until(() => told.mock.calls.length > 0, 'the page was told', 0);
+    await idle();
+    expect(await shown(page)).toEqual(NOTHING);
+    expect(await seenAt()).toBe(NOW);
+  });
 });
