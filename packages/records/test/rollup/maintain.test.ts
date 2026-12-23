@@ -49,6 +49,7 @@ import {
   testTenants,
   trace,
   underLock,
+  watchingJit,
   withTexts,
 } from './support.ts';
 
@@ -306,6 +307,22 @@ describe.each(STORAGES)('applying records, %s storage', (storage) => {
     expect(read).toBeGreaterThanOrEqual(ids.length);
     expect(read).toBeLessThanOrEqual(ids.length * 2);
     expect(await faults(db, id)).toEqual(SOUND);
+  });
+
+  it('is never compiled by the database, whatever its plan is thought to cost, and puts the setting back', async () => {
+    const db = await tenantDb();
+    const records = mixed(20);
+    await putRecords(db, type, records);
+    const id = await startRollup(db, def);
+    const compiled: boolean[] = [];
+    await underLock(db, id, async (tx, r) => {
+      const watched = watchingJit(tx, compiled);
+      await tx.query(`select set_config('jit', 'on', true)`);
+      expect(await applyRecords(watched, r, type, ids(records))).toEqual({ applied: 20 });
+      // What the watcher sees of a statement that may be compiled: it was not blind before.
+      await watched.query('with x as materialized (select 1 as a) select a from x where a > 0');
+    });
+    expect(compiled).toEqual([false, true]);
   });
 
   it('build-stop: a build stopped after every batch, with records applied between, ends as an uninterrupted one', async () => {

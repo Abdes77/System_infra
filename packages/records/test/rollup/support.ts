@@ -181,6 +181,22 @@ export async function buildAll(db: TenantDb, id: string, type: RecordTypeDef) {
   return batches;
 }
 
+/**
+ * `tx` whose statements that start with `with` are explained first, with the cost from which
+ * PostgreSQL compiles a statement (JIT) at 0; whether each would be compiled goes to `compiled`.
+ */
+export const watchingJit = (tx: TenantWriteTx, compiled: boolean[]): TenantWriteTx => ({
+  ...tx,
+  query: async (text, params) => {
+    if (/^\s*with\b/.test(text)) {
+      await tx.query(`select set_config('jit_above_cost', '0', true)`);
+      const plan = await tx.query<{ 'QUERY PLAN': string }>(`explain ${text}`, params);
+      compiled.push(plan.some((line) => line['QUERY PLAN'].startsWith('JIT')));
+    }
+    return tx.query(text, params);
+  },
+});
+
 // ---------- what is stored ----------
 
 export interface TotalsRow {

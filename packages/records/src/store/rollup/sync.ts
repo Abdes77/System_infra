@@ -15,7 +15,7 @@ import {
 } from '../../rollup/constants.ts';
 import { defHash, definitionAllowed } from '../../rollup/match.ts';
 import type { PlannedRollup } from '../../rollup/types.ts';
-import { tableOf } from '../get.ts';
+import { readSettings, tableOf } from '../get.ts';
 import {
   ACTIVE,
   applyRecords,
@@ -125,6 +125,14 @@ export async function syncBatch(
 }
 
 /**
+ * SQL condition: the change log holds a change of a type from a cursor on. The tenant is `$1`; the
+ * type and the cursor are SQL expressions. For this folder only.
+ */
+export const pendingSql = (typeId: string, cursor: string): string =>
+  `exists (select 1 from tenant.change_log c
+            where c.tenant_id = $1::uuid and c.type_id = ${typeId} and c.txid >= ${cursor})`;
+
+/**
  * Whether a pass has anything to write for this rollup: a change of its type from the cursor on, or
  * no completed pass for `TOTALS_IDLE_MINUTES`. An idle tenant so writes about six times an hour.
  */
@@ -132,9 +140,7 @@ export async function syncNeeded(tx: TenantReadTx, rollup: StoredRollup): Promis
   const [row] = await tx.query<{ needed: boolean }>(
     `select $4::timestamptz is null
          or $4::timestamptz < clock_timestamp() - make_interval(mins => $5::int)
-         or exists (select 1 from tenant.change_log c
-                     where c.tenant_id = $1::uuid and c.type_id = $2::uuid
-                       and c.txid >= $3::bigint) as needed`,
+         or ${pendingSql('$2::uuid', '$3::bigint')} as needed`,
     [
       tx.tenantId,
       rollup.typeId,
@@ -216,13 +222,15 @@ export interface CheckRowsLimits {
  * members' sum for that field and currency (`a`). A record has at most one currency per field, so
  * an amount the stored row lacks shows in the number of members with the field (`with_field`).
  * Unfolding the values of every member instead takes about three times as long. `offset 0` keeps
- * the planner from looking up each amount twice.
+ * the planner from looking up each amount twice. Never compiled (JIT, `readSettings`): see
+ * `applyRecords`.
  */
 export async function checkRows(
   tx: TenantReadTx,
   rollup: StoredRollup,
   limits: CheckRowsLimits = { keys: TOTALS_CHECK_KEYS, members: TOTALS_CHECK_MEMBERS },
 ): Promise<{ ok: boolean; next: StoredRollup['checkRow'] }> {
+  await readSettings(tx);
   const mine = 'm.tenant_id = $1::uuid and m.rollup_id = $2::uuid';
   const ofKey = `${mine} and m.bucket = p.bucket and m.kh = p.kh`;
   const firstAfter = (from: string) => `
@@ -316,7 +324,7 @@ export async function checkRows(
  * Only a `live` rollup is compared: one being built lacks members, one switched off is deleted.
  *
  * One statement, so records, members, the change log and the cursor are of one moment. A value the
- * database refuses throws (`isDataError`).
+ * database refuses throws (`isDataError`). Never compiled, as `checkRows`.
  */
 export async function checkMembers(
   tx: TenantReadTx,
@@ -324,6 +332,7 @@ export async function checkMembers(
   type: RecordTypeDef,
   limit: number = TOTALS_CHECK_RECORDS,
 ): Promise<{ ok: boolean; next: string | null }> {
+  await readSettings(tx);
   // Each side alone holds every id of the first `limit + 1` of both together that it has at all.
   const [r] = await tx.query<{ ok: boolean; next: string | null }>(
     `with live as materialized (

@@ -80,7 +80,12 @@ export async function lockTotals(tx: TenantWriteTx, mode: 'wait' | 'try' = 'wait
   if (row?.got !== true) throw new TotalsBusy();
 }
 
-interface RawRollup extends Record<string, unknown> {
+/** The columns of `RollupDef`, for a select list over `tenant.totals_rollups`. For this folder only. */
+export const DEFINITION_COLUMNS = `id::text, type_id::text, date_field, grain, dims, measures,
+  def_hash, state, row_count::text, member_count::text`;
+
+/** A row of `DEFINITION_COLUMNS`. */
+export interface RawDefinition extends Record<string, unknown> {
   id: string;
   type_id: string;
   date_field: string | null;
@@ -88,15 +93,31 @@ interface RawRollup extends Record<string, unknown> {
   dims: string[];
   measures: string[];
   def_hash: string;
-  source: StoredRollup['source'];
   state: RollupDef['state'];
+  row_count: string;
+  member_count: string;
+}
+
+export const definitionOf = (r: RawDefinition): RollupDef => ({
+  id: r.id,
+  typeId: r.type_id,
+  dateField: r.date_field,
+  grain: r.grain,
+  dims: r.dims,
+  measures: r.measures,
+  defHash: r.def_hash,
+  state: r.state,
+  rowCount: Number(r.row_count),
+  memberCount: Number(r.member_count),
+});
+
+interface RawRollup extends RawDefinition {
+  source: StoredRollup['source'];
   reason: string | null;
   epoch: number;
   cursor_txid: string;
   synced_at: Date | null;
   backfill_after: string | null;
-  row_count: string;
-  member_count: string;
   unneeded_since: Date | null;
   checked_at: Date | null;
   check_after: string | null;
@@ -120,9 +141,8 @@ export async function storedRollups(
   if (sel.typeId !== undefined) where.push(`type_id = $${params.push(sel.typeId)}::uuid`);
   if (sel.states) where.push(`state = any($${params.push([...sel.states])}::text[])`);
   const rows = await tx.query<RawRollup>(
-    `select id::text, type_id::text, date_field, grain, dims, measures, def_hash, source, state,
-            reason, epoch, cursor_txid::text, synced_at, backfill_after::text, row_count::text,
-            member_count::text, unneeded_since, checked_at, check_after::text,
+    `select ${DEFINITION_COLUMNS}, source, reason, epoch, cursor_txid::text, synced_at,
+            backfill_after::text, unneeded_since, checked_at, check_after::text,
             check_bucket::text, encode(check_kh, 'hex') as check_kh, created_at
        from tenant.totals_rollups
       where ${where.join(' and ')}
@@ -130,16 +150,7 @@ export async function storedRollups(
     params,
   );
   return rows.map((r) => ({
-    id: r.id,
-    typeId: r.type_id,
-    dateField: r.date_field,
-    grain: r.grain,
-    dims: r.dims,
-    measures: r.measures,
-    defHash: r.def_hash,
-    state: r.state,
-    rowCount: Number(r.row_count),
-    memberCount: Number(r.member_count),
+    ...definitionOf(r),
     source: r.source,
     reason: r.reason,
     epoch: Number(r.epoch),
@@ -318,19 +329,21 @@ export function contributionSql(rollup: RollupDefinition, type: RecordTypeDef): 
 }
 
 /**
- * Runs one statement planned without a sort wherever another plan exists; the transaction's setting
- * is put back after it. A statement that fails ends the transaction, and the setting with it.
+ * Runs one statement planned without a sort wherever another plan exists, and never compiled (JIT);
+ * the transaction's two settings are put back after it. A statement that fails ends the
+ * transaction, and the settings with it.
  */
-async function withoutSort<T>(tx: TenantWriteTx, run: () => Promise<T>): Promise<T> {
-  const set = (value: string) =>
-    tx.query<{ was: string }>(
-      `select s.was, set_config('enable_sort', $1, true)
-         from (select current_setting('enable_sort') as was offset 0) s`,
-      [value],
+async function forLookups<T>(tx: TenantWriteTx, run: () => Promise<T>): Promise<T> {
+  const set = (sort: string, jit: string) =>
+    tx.query<{ sort: string; jit: string }>(
+      `select s.sort, s.jit, set_config('enable_sort', $1, true), set_config('jit', $2, true)
+         from (select current_setting('enable_sort') as sort,
+                      current_setting('jit') as jit offset 0) s`,
+      [sort, jit],
     );
-  const [before] = await set('off');
+  const [before] = await set('off', 'off');
   const result = await run();
-  await set(before?.was ?? 'on');
+  await set(before?.sort ?? 'on', before?.jit ?? 'on');
   return result;
 }
 
@@ -350,8 +363,11 @@ async function withoutSort<T>(tx: TenantWriteTx, run: () => Promise<T>): Promise
  * order of its primary key: its other index looks as good to such a plan and is not), and deleted
  * by their address (`ctid`, which nobody else moves under the lock) only when there is one to go.
  * The order alone does not decide it: a rollup the statistics do not know counts as one member, and
- * then reading it whole and sorting looks cheaper, for every single record. `withoutSort` excludes
- * that plan; nothing else in the statement needs a sort.
+ * then reading it whole and sorting looks cheaper, for every single record. `forLookups` excludes
+ * that plan; nothing else in the statement needs a sort. The same missing statistics, with an index
+ * that kept the size it had before a large rollup was deleted, price each lookup at thousands of
+ * times its cost: PostgreSQL then compiled the statement for up to seconds to run it for a
+ * millisecond, so it is never compiled.
  */
 export async function applyRecords(
   tx: TenantWriteTx,
@@ -363,7 +379,7 @@ export async function applyRecords(
     throw new RangeError(`applyRecords: at most ${TOTALS_BATCH} ids per call`);
   }
   if (ids.length === 0) return { applied: 0 };
-  const [r] = await withoutSort(tx, () =>
+  const [r] = await forLookups(tx, () =>
     tx.query<{
       changed: number;
       members: number;

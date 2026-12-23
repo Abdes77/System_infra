@@ -63,6 +63,7 @@ import {
   testTenants,
   trace,
   underLock,
+  watchingJit,
 } from './support.ts';
 
 const tenantDb = testTenants();
@@ -536,6 +537,22 @@ describe.each(STORAGES)('stored totals follow the change log, %s storage', (stor
     await spoil(db, id, `delete from tenant.totals_rollup_rows where ${MINE}`);
     expect(await rowSlices(db, id)).toEqual([true]);
     expect(await memberSlices(db, id, type)).toEqual([true]);
+  });
+
+  it('check-row: check-member: neither comparison is ever compiled by the database', async () => {
+    const db = await tenantDb();
+    const id = await built(db, type, def, mixed(20));
+    for (const check of [checkRows, checkMembers]) {
+      const compiled: boolean[] = [];
+      await underLock(db, id, async (tx, r) => {
+        await tx.query(`select set_config('jit', 'on', true)`);
+        const watched = watchingJit(tx, compiled);
+        expect(
+          check === checkRows ? await checkRows(watched, r) : await checkMembers(watched, r, type),
+        ).toEqual({ ok: true, next: null });
+      });
+      expect(compiled, check.name).toEqual([false]);
+    }
   });
 
   it('check-member: a changed, a missing and a surplus member are each found, one that upkeep will repair is not', async () => {
