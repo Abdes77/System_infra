@@ -16,7 +16,8 @@
     "./print": "./src/print/index.ts",
     "./domain": "./src/domain.ts",
     "./portal": "./src/portal/index.ts",
-    "./shutdown": "./src/shutdown.ts"
+    "./shutdown": "./src/shutdown.ts",
+    "./sites/door": "./src/sites/door/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
