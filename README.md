@@ -50,6 +50,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 11. Pull request 122, chain D: CHAIN_D.md tidied by order 13, part 40 catalog corrected (documents only), chain d. Deploy: nothing
 12. Pull request 140, TS6A, chain a. Deploy: platform migrations 3000 and 3002 and tenant migration 3001 (additive), applied before the new code serves; no new variable needed to start (DATABASE_SECRET_KEYS and TENANT_POOL_MAX optional); no start-up check
 13. Pull request 141, T12G, chain a. Deploy: platform migration 1204_handoff_staff_allowed.sql and tenant migration 1220_audit_client_read.sql, both additive, run by CI's migrate job; no new variable, no start-up check
+14. Pull request 142, T12F, chain a. Deploy: tenant migration 1215_network_policy.sql, additive, run by CI's migrate job; no new variable, no start-up check
 
 ## Who builds what
 
@@ -151,7 +152,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-23T06:18Z, orders read 30 of 30; 27 places
+- a: last heard from 2026-12-23T06:19Z, orders read 30 of 30; 27 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 30; 10 places
 - c: last heard from 2026-12-23T02:52Z, orders read 29 of 30; 13 places
 - d: last heard from 2026-12-23T02:21Z, orders read 26 of 30; 15 places
