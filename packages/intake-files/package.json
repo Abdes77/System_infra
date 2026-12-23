@@ -20,13 +20,11 @@
     "papaparse": "catalog:",
     "read-excel-file": "catalog:",
     "saxen": "catalog:",
-    "vcf": "catalog:",
     "yauzl": "catalog:"
   },
   "devDependencies": {
     "@types/node": "catalog:",
     "@types/papaparse": "catalog:",
-    "@types/vcf": "catalog:",
     "@types/yauzl": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

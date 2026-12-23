@@ -11,7 +11,6 @@ import { isDateFormat, TOKEN_DURATION, tokenize } from 'numfmt';
 import Papa from 'papaparse';
 import readWorkbook from 'read-excel-file/universal-single-thread';
 import { Parser } from 'saxen';
-import VCard from 'vcf';
 import yauzl from 'yauzl';
 
 const SHEET_XML =
@@ -127,21 +126,6 @@ export const trials: Record<string, () => void | Promise<void>> = {
     });
     raw.parse('<row r="&#51;0"/>');
     assert.deepEqual(rows, [['&#51;0', '30']]);
-  },
-  vcf: () => {
-    const lines = {
-      '2.1': 'TEL;HOME;VOICE:+49 30 1',
-      '3.0': 'item1.TEL;TYPE=HOME;TYPE=VOICE:+49 30 1',
-      '4.0': 'TEL;TYPE="home,voice":+49 30 1',
-    };
-    for (const [version, tel] of Object.entries(lines)) {
-      const text = `BEGIN:VCARD\r\nVERSION:${version}\r\nORG:A\\; B;C\r\n${tel}\r\nEND:VCARD\r\n`;
-      const { org, tel: phone } = new VCard().parse(text).data;
-      assert.ok(org && phone && !Array.isArray(org) && !Array.isArray(phone));
-      assert.equal(org.valueOf(), 'A\\; B;C');
-      assert.equal(phone.valueOf(), '+49 30 1');
-      assert.ok(phone.is('home') && phone.is('voice'));
-    }
   },
   yauzl: async () => {
     const entries = await unpack(WORKBOOK);

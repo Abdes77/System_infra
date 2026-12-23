@@ -1,17 +1,19 @@
 import { EntryFault } from './archive.ts';
 import { readCsv } from './csv.ts';
 import { detect } from './detect.ts';
+import { readJson } from './json.ts';
 import { Budget, effectiveLimits, ReadStop } from './limits.ts';
 import { nameTables } from './names.ts';
 import { Notices } from './notices.ts';
 import type { ReadLimits, ReadResult } from './result.ts';
 import type { SourceTable } from './table.ts';
+import { readVcard } from './vcard.ts';
 import { readWorkbook } from './xlsx.ts';
 
 /**
  * Reads a file into tables of text cells. Never throws for bad input: every failure is a
- * `ReadErrorCode`. A vCard, a JSON file and an archive are recognised but have no reader before
- * TIMPRS05 and TIMPRS06: until then they are `unknown_format`.
+ * `ReadErrorCode`. An archive that is no workbook is recognised but has no reader before TIMPRS06:
+ * until then it is `unknown_format`.
  */
 export async function readSource(input: {
   bytes: Uint8Array;
@@ -29,6 +31,11 @@ export async function readSource(input: {
     if (found.kind === 'csv') {
       const table = readCsv(found.text, tableName(fileName), budget, notices);
       tables = table ? [table] : [];
+    } else if (found.kind === 'vcard') {
+      tables = [readVcard(bytes, found.text, budget, notices)];
+    } else if (found.kind === 'json') {
+      if (!found.json) return { ok: false, code: 'corrupt' };
+      tables = readJson(found.json.value, tableName(fileName), found.text, budget, notices);
     } else if (found.kind === 'xlsx') tables = await readWorkbook(found.archive, budget, notices);
     else return { ok: false, code: 'unknown_format' };
     if (!tables.length) return { ok: false, code: 'empty' };

@@ -24,9 +24,6 @@ describe('readSource', () => {
       'unknown_format',
     ],
     ['the start of a zip', Uint8Array.of(0x50, 0x4b, 3, 4), 'corrupt'],
-    // Known, but without a reader before TIMPRS05.
-    ['a JSON file', text('[{"a":1}]'), 'unknown_format'],
-    ['a vCard', text('BEGIN:VCARD\r\nVERSION:3.0\r\nFN:A\r\nEND:VCARD\r\n'), 'unknown_format'],
   ])('refuses %s, whatever the name', async (_what, bytes, code) => {
     for (const fileName of [undefined, 'a.csv', 'a.xlsx'])
       expect(await readSource({ bytes, fileName })).toEqual({ ok: false, code });
