@@ -10,7 +10,7 @@ one step, as the spec has them: the documents only repeat this run's readings. (
 
 - autobuild/SPEC.md: "KPIs of this track", Q40.11, "Decisions taken by default"
 - packages/intake/src/index.ts and the head comment of each file of packages/intake/src
-- of the reports only: `grep -hE '^(- )?(STATUS|KIMP|O1 outcome|Wrong types|Wrong fields|Fresh set|Foreign tables|Headers removed|Used|Repaired|Rule finding|Rule changed|Test findings|Deviations|For the chain session)' -A3 autobuild/reports/TIMPKS*.md`
+- of the reports only: `grep -hE '^(- )?(STATUS|KIMP|O1 outcome|Wrong types|Wrong fields|Fresh set|Foreign tables|Headers removed|Used|Repaired|Figures lowered|Rule finding|Rule changed|Test findings|Deviations|For the chain session)' -A3 autobuild/reports/TIMPKS*.md`
 - docs/ARCHITECTURE.md: the package table and the code block of section 2 (lines 1 to 140) and `## 6h.` (the shape of a
   library section); docs/BUILD_REPORT.md from `## Final build, track T17P` (the shape); docs/HOWTO.md "Add a country pack"
 
@@ -58,7 +58,9 @@ stored plans of version 1 must stay valid).
 **docs/BUILD_REPORT.md**: a section `## Final build, track TIMPK` at the very end like T17P's: what was built, that nothing changes
 for people using the app, the step table, the commands with results, KIMP2a, KIMP2b (all, held-out and fresh tables, each figure met or `missed`; that O1's
 limits 0.45 and 0.05 were chosen with the held-out figures in view, so that only the fresh tables are an independent proof; both fresh readings, sentence S
-and the two wrong fields as autobuild/reports/TIMPKS09E.md has them, beside the limit of 2 %), KIMP9 and K6 against their targets, K1 to
+and the two wrong fields as autobuild/reports/TIMPKS09E.md has them, beside the limit of 2 %; then that the review of TIMPKS10 stopped the rule behind both
+(H7 now fills a field by kind alone only for a column without a header), which lowered right fields and types on all and on the fresh tables, and why: autobuild/reports/TIMPKS10.review.md. This run's own
+figures are the ones that count; the 49.2 / 1.6 / 66.6 inside the detail of KIMP2b are TIMPKS09E's reading of the limits, not this run's), KIMP9 and K6 against their targets, K1 to
 K5 and K7 "not run: no tenant table, procedure, migration, online step or importer", what is not verified. No table row starts
 with a bare suite or KPI id of another track.
 
@@ -67,7 +69,8 @@ no line yet; the acceptance arrangement of point 6.
 
 The report also has: `KIMP2a:`, `KIMP2b:`, `KIMP2b fresh:` (`missed on the fresh set` where it is), `KIMP9:`, `K6:` (start and now), `Deploy: nothing` (no variable, start-up check or
 migration), and `For the chain session:` (full names in one column stay open for TIMPP or TIMPA; every missed figure of KIMP2b;
-the `Foreign tables:` that got a type; whatever else a later track needs).
+the `Foreign tables:` that got a type; the sentences of docs/design/part-40.md 14.3 that no longer fit the code and that no step may edit: "compared after `normalizeHeader`" (signs such as `+` and `#` count too) and
+the kind as a reason for a match (only for a column without a header); that nobody may log the `path` of a `planSchema` error, which holds a cell's text; whatever else a later track needs).
 
 ## Working on this machine
 
