@@ -131,7 +131,6 @@ staff role), T19W (the staff workspace app). Their specs keep their steps for th
 | T17I | T17IS19 (part) | Template pages "Supplier invoices", "Supplier invoice", "To pay" and the invoice button on the order page | records procedures, the `purchasing` hook |
 | T17I | T17IS21 | `e2e/purchasing-invoices.spec.ts` (invoice from a received order posted; above the order's price posted, blocked, payment refused, released, paid; a credit note); accessibility scans | as above |
 | T17S | T17SS06 (part), T17SS07 | Block `purchasing.suggestions` and the template page "Reorder suggestions", `docs/BLOCKS.md`; `e2e/purchasing-stock.spec.ts` (a receipt raises the stock level, its reversal lowers it, a suggestion becomes a draft order); accessibility scan | `purchasing.suggestions.list` and the suggestion-to-order procedure through the `purchasing` hook |
-| T17V | T17VS02 (part) | The VAT report block shows each row's purchase kind (`ledger:vat.kind.<kind>`) | `ledger.vat.report` |
 | T17W | T17WS01 (part) | Workflow editor form of the step `purchasing.post` (target: trigger or variable) | builder draft source, `workflows.check` |
 | T17E | T17ES04 (part) | "Send" button with a recipient field in the `purchasing.summary` block (itself deferred with T17O) | `purchasing.send` through the purchasing hook |
 | T18L | T18LS12 (part) | Client `/settings/ledger` (account roles, accounts of an allowed kind, `autopost_from`; chart install), route and menu line | `ledger.settings.get`, `ledger.settings.set`, `ledger.chart.starters`, `ledger.chart.install` |
@@ -201,7 +200,7 @@ Country packs re-cut (9 December 2026, autobuild/designs/recut-country-packs.md)
 | Track | Step | What the screen must do | API procedures |
 | --- | --- | --- | --- |
 | Track | Step | What the screen must do | API procedures |
-| T14K | (new) | Settings, Company: each company's pack (name, version, status), "Apply" with what it installs, the notice for a country without a pack; the company form pre-filled with the pack's currency, time zone and fiscal-year default | `money.packs.list`, `money.packs.status`, `money.packs.defaults`, `money.packs.apply` |
+| T14K | (new) | Settings, Company: each company's pack (name, version, status), "Apply" with what it installs, the notice for a country without a pack; the company form pre-filled with the pack's currency, time zone and fiscal-year default; once a pack is applied the country is fixed (`locked`) and only the pack's start months are allowed (`not_in_pack`) | `money.packs.list`, `money.packs.status`, `money.packs.defaults`, `money.packs.apply` |
 | T15U | (new) | Invoice page: the "waiting for sales tax" state with the next attempt; the jurisdiction breakdown of a posted US invoice; ship-to fields on invoice and company forms; tax class on the product form | records procedures, `invoicing.documents.calculate` (`quote`), `invoicing.documents.post` |
 | T15U | (new) | Settings, Tax: the company's Stripe account id and its status (Connect onboarding later) | `finance.taxProvider.get`, `finance.taxProvider.set` |
 | T15N | (new) | Per US company: states with sales, threshold, progress, registered or not; alerts to acknowledge | `finance.nexus.list`, `finance.nexus.acknowledge` |

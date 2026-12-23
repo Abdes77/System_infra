@@ -1,0 +1,16 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1700000000000000",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "Made up for the tests."
+  },
+  "bodyText": "{\"id\": 7300000000000000001, \"advertiser_id\": 7000000000000000001}",
+  "value": [
+    {
+      "routeKind": "account",
+      "routeId": "7000000000000000001",
+      "leadIds": ["7300000000000000001"]
+    }
+  ]
+}

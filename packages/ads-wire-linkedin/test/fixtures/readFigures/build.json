@@ -1,0 +1,24 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/ads-reporting?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The account, its first window of 31 days. Start and end are both inclusive, in UTC.",
+  "ctx": {},
+  "input": {
+    "cursor": null,
+    "level": "account",
+    "from": "2026-11-15",
+    "to": "2026-12-20"
+  },
+  "request": {
+    "method": "GET",
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=analytics&pivot=ACCOUNT&timeGranularity=DAILY&dateRange=(start:(year:2026,month:11,day:15),end:(year:2026,month:12,day:15))&accounts=List(urn%3Ali%3AsponsoredAccount%3A510000001)&fields=dateRange,pivotValues,costInLocalCurrency,impressions,clicks,oneClickLeads,conversionValueInLocalCurrency",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "LinkedIn-Version": "202611",
+      "X-Restli-Protocol-Version": "2.0.0"
+    },
+    "secrets": ["oauthAccessToken"],
+    "maxResponseBytes": 8388608
+  }
+}

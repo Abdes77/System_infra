@@ -1,0 +1,43 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1737172488964097",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "A code for the whole request."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T15:00:00Z"
+  },
+  "input": {
+    "kind": "campaign",
+    "id": "7300000000000000001",
+    "parentId": null,
+    "status": "paused"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 40105,
+      "message": "Access token is incorrect or has been revoked.",
+      "request_id": "r",
+      "data": {}
+    }
+  },
+  "error": {
+    "class": "auth",
+    "code": "40105",
+    "message": "Access token is incorrect or has been revoked.",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "not_applied"
+  }
+}

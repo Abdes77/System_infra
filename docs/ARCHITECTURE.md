@@ -29,9 +29,11 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/regions` | signed messages between the control plane and the regions (track TS7D, design part 31, 2.21): `signEnvelope` and `verifyEnvelope` (with `expectFrom`), `sendEnvelope`, `readLimited`, `MemorySeenStore`, `generateKeyPair`, `loadPrivateKey`, `loadPublicKeys`, `pnpm regions:keygen`; `tenantId` is null for a region-wide message | server (nothing imports it until TS7E) |
 | `packages/ledger` | the ledger vocabulary, entry checks, posting rules, report arithmetic, VAT figures and SIE 4 (track T18P, section 6g) | pure (browser and server) |
 | `packages/ads-wire-meta` | requests to Meta's Marketing API v27.0 and the reading of its answers and lead notifications; opens no connection (track TADF, "Wire: Meta" below) | pure (no app or package imports it yet) |
+| `packages/ads-wire-tiktok` | the wire of TikTok's advertising API v1.3: pure request builders, answer readers and the lead notification; it sends nothing (track TADT, section "The TikTok wire") | pure (browser and server) |
 | `apps/worker` | the client job worker, `pnpm worker`; the staff worker is `apps/admin/server/worker.ts` (track T02A, section 20.7) | a long-running Node process |
 | `packages/script-sdk`, `packages/script-sandbox` | the types a staff script is written against and the runtime files that run it (`script-sdk`); the script compiler, the run limits and the sandboxes, local and Cloudflare (`script-sandbox`) (track T19A, "Staff scripts" below) | types: both; `script-sdk/runtime` and `script-sandbox`: server only |
 | `tools/`, `e2e/`, `templates/`, `contracts/` | check, KPI, database, performance and rehearsal scripts; Playwright tests; template data; stored API exports | development only |
+| `packages/ads-wire-linkedin` | LinkedIn's Marketing API as the shared ad wire contract: builds requests and reads answers, sends nothing (track TADL, section "LinkedIn ads wire") | pure (browser and server) |
 
 ## 2. Dependency rules
 
@@ -46,7 +48,9 @@ tax           -> (none)
 country-packs -> money, tax
 stock         -> (none)
 ads-signals   -> (none)
+ads-wire-linkedin -> (none)
 ads-wire-meta -> (none)
+ads-wire-tiktok -> (none)
 ledger        -> (none)
 purchasing    -> (none)
 einvoice      -> (none)
@@ -113,8 +117,8 @@ Further rules, each enforced by a check in `pnpm verify`:
   imports it yet (tracks T15K and T15I are the first).
 - `packages/country-packs` imports only `@erp/money` and `@erp/tax`; `server`, `blocks`, `runtime` and
   `builder` may import it (any part of it), no other package (`.dependency-cruiser.cjs`, track T14C); its
-  data files are JSON (the form `with { type: 'json' }`, no fallback to `.ts` files was needed); no package
-  imports it yet (track T14K is the first).
+  data files are JSON (the form `with { type: 'json' }`, no fallback to `.ts` files was needed); of these,
+  `server` imports it (track T14K).
 - `packages/ledger` imports nothing and has no dependency; `server`, `blocks`, `runtime` and `builder` may
   import it (any part of it), no other package (`.dependency-cruiser.cjs`, track T18P); no package
   imports it yet (track T18L is the first).
@@ -133,6 +137,10 @@ Further rules, each enforced by a check in `pnpm verify`:
   `apps/client` and `apps/admin` through the loops of `.dependency-cruiser.cjs` (track TADN); like
   purchasing it may import `@erp/script-sdk` types through the loop, and
   `packages/ads-signals/test/imports.test.ts` keeps `src` free of it; TADP lets `server` import it.
+- `packages/ads-wire-tiktok` imports no workspace package; its runtime packages are `@noble/hashes`, `csv-parse`,
+  `fflate` and `libphonenumber-js`. No package may import it yet, only `apps/client` and `apps/admin` through the
+  loops of `.dependency-cruiser.cjs` (track TADT); `packages/ads-wire-tiktok/test/imports.test.ts` keeps `src` to
+  relative paths and those four.
 - `@erp/script-sdk` imports no workspace package; any folder may import its types (`import type ... from
   '@erp/script-sdk'`); only `packages/script-sandbox` imports its runtime (`@erp/script-sdk/runtime` and the
   files of `packages/script-sdk/runtime/`; the named rule `script-sdk-runtime-only-sandbox`). Only `packages/server`
@@ -1301,8 +1309,8 @@ need (starter chart of accounts, tax codes with dated rates, tax returns, invoic
 e-invoice formats, exports, fiscal-year, date, number and currency defaults). Packs are reviewed data that
 ship with the code and change by a commit with its tests, never from the database; the tax regimes they
 choose (`eu_vat`, `us_sales_tax`) are code in `@erp/tax`. There is no fallback pack: a country without a pack
-answers `no_pack`. The package is not used by the app yet and holds no real country (T14S adds Sweden and the
-EU layer, T14U the United States, T14K the tenant side). `packages/country-packs` (`@erp/country-packs`) is
+answers `no_pack`. The server uses the package (section "Country packs in a workspace (track T14K)" at the end);
+it holds Sweden with the EU layer (T14S) and the United States (T14U). `packages/country-packs` (`@erp/country-packs`) is
 pure and browser-safe (no clock, no random number, no I/O, no Node module), has `"sideEffects": false`, two
 entries (`exports` has `"."`, file `src/index.ts`, and `"./testing"`, file `src/testing.ts`) and the workspace
 dependencies `@erp/money` and `@erp/tax` only. What it answers is deeply frozen data. Money is whole minor
@@ -1407,7 +1415,7 @@ Files: `packs/eu/pack.json` and `tax.json` (the layer); `packs/se/pack.json`, `t
 pack in the `PACKS` line (deep-frozen); the registry then merges `eu` into `se`.
 
 - `eu` is a layer, not a country pack: `se` has `extends: ['eu']`, so `listPacks()` answers `['se']` and the layer's mentions and reports (`ec-sales-list`) come with it. Its `tax.json` is `{ regime, foreign }`: the foreign member states' dated rates, with rate classes `standard`, `reduced`, `reduced2` and `super_reduced`. It holds no codes of its own; `findTaxCode` synthesizes the one-stop-shop codes `OSS_<CC>_<ABBR>` from `foreign`.
-- Codes of `se`: sales `S25`, `S12`, `S6`, `Z`, `E`, `AE`, `K`, `G`, `O`; fourteen purchase codes such as `PEG25` (kind `eu_goods`), with the kinds `eu_goods`, `eu_services`, `non_eu_services`, `domestic_reverse_goods`, `domestic_reverse_services` and `import`. Each has one row from 2000-01-01. The temporary food VAT cut is a re-coding of products by part 15 and T14K, not a rate row.
+- Codes of `se`: sales `S25`, `S12`, `S6`, `Z`, `E`, `AE`, `K`, `G`, `O`; fourteen purchase codes such as `PEG25` (kind `eu_goods`), with the kinds `eu_goods`, `eu_services`, `non_eu_services`, `domestic_reverse_goods`, `domestic_reverse_services` and `import`. Each has one row from 2000-01-01. The temporary food VAT cut is a re-coding of products by part 15, not a rate row.
 - `se-bas`: 96 accounts for limited companies, roles, tax accounts, the OSS accounts (2619 output VAT, 3106 sales) and the class report lines. Names are ours; numbers and groups are BAS's.
 - `se-vat-return`: the 23 boxes of SKV 4700, `whole_units_toward_zero`, box 49 a formula. OSS figures are outside it; T18V leaves `OSS_*` out. `ec-sales-list` comes from the layer.
 - Mentions: the layer's `eu-reverse-charge`, `eu-intra-goods` and two more, then `se-f-skatt` and `se-reverse-charge`.
@@ -4520,7 +4528,7 @@ rehearsal (`pnpm kpi:k4`) runs them under load (130 and 218 rows). Tests:
 ## Part 4 (track T04): one app per role
 
 Built by steps T04S01 to T04S24 of track T04 (design `docs/design/part-04.md`, spec
-`autobuild/specs/T04/SPEC.md`, Q4.1 to Q4.22); the frozen clauses are in
+`autobuild/archive/T04/SPEC.md`, Q4.1 to Q4.22); the frozen clauses are in
 `docs/contracts/configuration.md` and `docs/contracts/permissions.md`. This section states what
 the code does; where it differs from the design, the code is described and the line in
 `docs/DECISIONS.md` names the difference.
@@ -7530,6 +7538,118 @@ Track T14E (design `docs/design/part-14.md`; sections 3.2, 3.3, 4.2, 4.3, 4.4, 1
 
 **Screens are deferred.** By the owner's rule of 9 December 2026 (no new UI until the mockups) the Company and Currencies pages, the currency select and converted amounts in the money input and the `convertMoney` setting of the blocks are not built; the data and procedures they call are, and `autobuild/UI_DEFERRED.md` lists the four rows. `docs/BLOCKS.md` is unchanged for the same reason.
 
+## LinkedIn ads wire (track TADL)
+
+Design `docs/design/part-41.md` sections 14.1, 14.2 and 11. The vendor's shapes, as read on 22 December
+2026, are in `docs/research/advertising-wire-linkedin.md`.
+
+**What it is.** `packages/ads-wire-linkedin` (`@erp/ads-wire-linkedin`) is LinkedIn's Marketing API,
+version 202611 (it ends on 16 November 2027), in the form of the shared wire contract of the advertising
+module: 23 operations, 5 manager operations and the reader of lead notifications. No app and no other
+package imports it yet; TADL2 binds it.
+
+**Its rule: it builds and reads, and sends nothing.** `build(ctx, input)` makes one request,
+`parse(ctx, input, response)` reads one answer. It is pure: no network, clock, randomness, database or
+Node module (`test/imports.test.ts`). A credential stands in a request only as
+`{{secret:oauthAccessToken}}`. `build` throws `TypeError` for an input that breaks the contract, and for
+one that asks what LinkedIn cannot do (below); `parse` never throws. It has one dependency, `@noble/hashes` (MIT), for SHA-256 and HMAC, and
+`"sideEffects": false`.
+
+**`wire.ts` is the shared copy** of design 14.1 and 14.2 after the repository's formatter (SHA-256
+`c8a2010cc9f43ae96cf7d0761c33f1a683dbcd4ac89e49c36532fb1b07d764b3`, held by `test/contract-copy.test.ts`).
+Every wire holds the same bytes, so no wire changes it: a mistake in it goes back to the design.
+
+**Public surface.** `src/index.ts` exports `wire: AdsWire`, `WIRE_NOTES` and the types of `wire.ts`
+(`test/surface.test.ts`). `WIRE_NOTES` has 29 entries, by operation name (manager operations as
+`manager.<name>`, the hook as `leadHook`), each `{ page, read, confirmed, note }`. Read the note of an
+operation before using it. 11 entries are `confirmed: false`: no page of LinkedIn shows the shape whole.
+
+**Where a helper lives** (all in `src`):
+
+| Files | Hold |
+| --- | --- |
+| `constants.ts`, `notes.ts`, `adapter.ts` | platform, version, hosts, `maxResults`; `WIRE_NOTES`; the object `wire` |
+| `restli.ts`, `request.ts` | the only code that writes an address (`value`, `list`, `record`, `fields`, `literal`); `restRequest`, the path of an account, paging and size limits |
+| `ids.ts`, `json.ts`, `errors.ts` | URNs and id forms; reading a body without rounding large numbers, both kinds of paging; `readError`, `parsing`, `unreadable`, `createdId` |
+| `account-of.ts`, `amounts.ts`, `names.ts`, `days.ts` | `accountOf`; money as decimal text; the marker in a name; UTC days |
+| `accounts.ts`, `identities.ts`, `objects.ts`, `manager.ts` | accounts, pages and page roles, campaigns, ad groups and ads, manager operations |
+| `targeting.ts`, `bids.ts`, `create.ts`, `ads.ts`, `images.ts`, `changes.ts` | the writes and `findTargets` |
+| `figures.ts`, `leads.ts`, `lead-hook.ts`, `results.ts`, `hash.ts` | figures; lead forms, leads and the notification; results and the hashing of e-mail address and phone number |
+| `vendor/*.json` | LinkedIn's words the CRM-word check would refuse, its locales, the fixed English texts of a lead form |
+
+Fixtures (a build, an answer and an error per operation, each naming page and day) are in
+`test/fixtures/<operation>/`; `test/conformance.test.ts` runs them and prints "KAD14 28 of 28".
+
+**What a caller must know** (TADL2, TADH, TADM, TADC, TADS, TADI):
+
+- **Ids** go in and come out as bare numbers (`'123'`); the wire adds and removes the URN prefix. A member's,
+  a lead's and an image's id also have letters. An id of the wrong form throws.
+- **Accounts.** LinkedIn has no manager account: for manager operations `ctx.accountId` is the id of our
+  member who signed in, and `managerId` is null everywhere. `identityId` is the number of the organization
+  page. An account's time zone is always `'UTC'` (budget days and figures) and its `cap` is null.
+  `listIdentities` gives no page names: `name` is the id.
+- **What LinkedIn cannot do throws, also where the contract allows the input:** a campaign kind other than
+  `feed`, `localServices`, a budget on a campaign, keywords; an ad group without a page or a place, a place
+  by radius, a language or region outside `src/vendor/locales.json`, an age or gender limit for housing,
+  employment or credit; an ad with a video, a landing page over 500 characters, or without an image, primary
+  text or headline; a lead form with `notify`; an account in a currency LinkedIn does not take.
+- **Not everything is sent:** negative keywords and `requestId`; of an ad only the first image, primary text
+  and headline (no long headlines, logos, descriptions, `businessName`, paths, phone or `productIds`); of a new account only
+  name, currency and the page. `WIRE_NOTES` says it per operation.
+- **`accountOf`** reads the account back from a finished request. It is null for the operations that name
+  none: `listAccounts`, `listIdentities`, `findTargets`, `uploadImage`, `sendResults`,
+  `manager.createAccount`, `manager.findAccounts`, `manager.requestIdentity`, `manager.identityState`. It
+  throws when a request names two accounts or one it cannot read; take a throw as "do not send".
+- **Names.** The contract's campaign is LinkedIn's campaign group, its ad group a LinkedIn campaign, its ad a
+  creative. Budget, end, bid and targeting stand on the ad group; `setBudget` of a campaign throws.
+- **Drafts and the order to start.** A campaign is created `DRAFT`, and so is a `paused` ad group, because
+  LinkedIn allows only drafts inside a draft campaign. Both read back as `paused` and cannot spend. To start:
+  `setStatus` active for the campaign, then for its ad groups, then for the ads.
+- **A draft cannot be deleted through the contract.** `removed` sends `PENDING_DELETION`; LinkedIn asks for
+  `DELETE` on a draft and on an ad in a draft ad group, and the input does not say which it is. The request
+  is refused and the draft, which spends nothing, stays. An ad that LinkedIn still reviews cannot be paused:
+  pause its ad group.
+- **408** is `transient` with `outcome: 'unknown'`: look with `findByMarker` (accounts: `findAccounts`)
+  before creating again.
+- **Targeting.** Job functions, seniorities and firm sizes have no search at LinkedIn: the whole list is asked
+  for and the wire filters it. `country` of `findTargets` is not sent. A place is only `urn:li:geo:<id>`; the
+  older place URNs throw, because LinkedIn refuses them.
+- **Lead form** is sent as `PUBLISHED`, which is unconfirmed. If LinkedIn refuses it, nothing was created;
+  a draft followed by a publish would need an operation the contract does not have.
+- **Conversions.** `listConversions` leaves out disabled rules (LinkedIn refuses results for them), website
+  tag rules and rules another account shares. `createConversion` covers only the LinkedIn campaigns that
+  exist at that moment (at most 200): results for later ones are accepted but not counted.
+- **Results and `maxResults`.** `wire.maxResults` is 300. Measured: a result of the greatest length takes
+  826 bytes, 317 fit in the 262,144 bytes the gate sends, and 300 is the largest multiple of 50 among them
+  (`test/max-results.test.ts`; LinkedIn itself takes 5,000). E-mail address and phone number leave as
+  SHA-256 only. `key`, click ids and lead id leave as they are: never build one from an address or a number.
+  LinkedIn has no field for consent, so the caller decides first. One bad entry refuses the whole batch: it
+  is `invalid`, the others `conflict` with code `batch_rejected`, to be sent again without it. When LinkedIn
+  names no entry, the whole call is one error.
+- **A batch with nothing to send** (every result refused by the wire) has an empty `elements`: do not send
+  it; give `parse` an empty 200 answer to read each reason.
+- **`setBid` guesses the goal**, which the input lacks. A wrong guess is a 400 that changes nothing; replacing
+  the ad group is the safer way.
+- **`setEndDay`** sends one request over all ad groups (a batch for more than one) with a nested patch of the
+  end alone, unconfirmed. If
+  LinkedIn refuses it, the contract needs the start day as an input. After a failure in part (`outcome:
+  'unknown'`, `field` the ad group) read the ad groups back. It does not start a `COMPLETED` ad group again,
+  and about 400 ad groups do not fit in one request.
+- **Days times daily budget is not a promised limit:** LinkedIn may charge up to 150 % of the daily budget on
+  a day, and the wire sends no `pacingStrategy`.
+- **Empty pages with a cursor** can come from `findByMarker`, `listIdentities`, `manager.findAccounts` and
+  `listLeads`, which filter in `parse`: read to the end before "not there". `parse` sees only a token that
+  repeats at once, so whoever walks the pages needs a limit of its own.
+- **Leads.** LinkedIn uses a lead's id again when the same person sends the same form again, so know a lead by
+  its id and time together. `leadHook.read` gives no time and no lead content; read with `listLeads`.
+- **401** is `permission` when the message says that the member is not authorized or lacks lead access, else
+  `auth`. The page-role endpoint also answers 401 for wrong fields, so `auth` there need not mean a bad token.
+- **`truncated`.** A full, unfinished answer is class `unknown`, code `truncated`, never an empty or short
+  result (`readFigures` at 15,000 rows, `manager.identityState`).
+- **TADL2 adds `src/group-budget.ts` beside `wire`** for the total budget of a campaign group (design section
+  11), which the shared contract has no operation for; `test/surface.test.ts` holds the public surface and
+  changes with that export.
+
 ## Wire: Meta (track TADF)
 
 `packages/ads-wire-meta` (`@erp/ads-wire-meta`) writes each request to Meta's Marketing API (`v27.0`,
@@ -7671,3 +7791,116 @@ ad set ends.
 also prints KAD14 (31 of 31 operations); test files named after the modules, `test/harden.test.ts` for broken and hostile
 input, `test/imports.test.ts` for what `src` may import. The reading of Meta's pages is
 `docs/research/advertising-wire-meta.md`.
+
+## The TikTok wire (track TADT)
+
+`@erp/ads-wire-tiktok` (`packages/ads-wire-tiktok`) is a **wire**: the part that knows one advertising platform's
+API and does no input or output. For each operation `build(ctx, input)` gives a `WireRequest` and
+`parse(ctx, input, response)` gives a `WireAnswer` (a value, or a `WireError` with a class and an `outcome`). The
+server sends the request through the gate, which fills the credential placeholder; the package never sees a
+token and opens no connection. The one object is `wire` of `src/index.ts` (contract copy `src/wire.ts`), v1.3 of
+`business-api.tiktok.com`. Its shapes come from TikTok's documentation
+(`docs/research/advertising-wire-tiktok.md`); nothing was tried against TikTok. `WIRE_NOTES` (`src/notes.ts`) names
+page, day and open points of each member. Nothing imports the package yet.
+
+**Files** (`src/`). Common: `request.ts`, `answer.ts`, `errors.ts`, `refuse.ts`, `cursor.ts`, `paging.ts`, `amount.ts`,
+`days.ts`, `ids.ts`, `same.ts`, `operation.ts`, `request-id.ts`, `marker.ts`, `names.ts`, `hash.ts`, `csv.ts`,
+`account-of.ts`. Operations: `accounts.ts`, `bc-accounts.ts`, `identities.ts`, `objects.ts`, `find.ts`,
+`find-targets.ts`, `targeting.ts`, `bid.ts`, `figures.ts`, `create-campaign.ts`, `create-ad-group.ts`, `create-ad.ts`,
+`change.ts`, `media.ts`, `lead-forms.ts`, `leads.ts`, `lead-region.ts`, `lead-hook.ts`, `conversions.ts`, `results.ts`,
+`manager.ts`. Tables: `vendor/`. Tests: `test/conformance.test.ts` (KAD14, fixtures in `test/fixtures/`) and
+`test/harden/`.
+
+**What a caller must know.**
+
+- A list may bring an **empty page with a cursor**: read until `nextCursor` is null. When `listLeads` gives back the
+  cursor it was given, TikTok is still making the file: wait at least 5 seconds.
+- A **refusal** (what TikTok cannot do) throws a `TypeError` from `build`, before any request; its `cause` is a whole
+  `WireError` (class `invalid`, `outcome: 'not_applied'`, a `code` of `REFUSALS` in `src/refuse.ts`).
+- **`accountOf(request)`** gives the advertiser, or the Business Center for `/bc/*` and the balance list, and throws
+  for a request that could be read in two ways. It gives null for the two paths that name no account, `/bc/get/`
+  and `/event/track/`. For a transfer it gives the Business Center: the caller must compare the credited account
+  with the tenant.
+- The text of an **identity id** is `<type>:<id>`, and `BC_AUTH_TT:<id>:<bc id>` (`src/identities.ts`).
+- **`listLeads` reads three regions** (United States, Europe, the rest), one after the other, the likely one first,
+  because TikTok keeps a lead where the ad was shown. After any error on a cursor that begins with `ask` or `file`
+  the task is spent: start again with `cursor: null`, and drop repeats by lead id.
+- The lead notification is verified by the header **`X-Open-Signature`** alone (HMAC-SHA256 of the raw body,
+  lower-case hex). The other header TikTok's pages name, `Tiktok-Signature`, is not read.
+- **`setBudget` for an ad group never answers success**: TikTok's answer names no ad group. Read the value back with
+  `getObject`. After any other change with the outcome `unknown`, look before anything is sent again (`getObject`,
+  `findByMarker`, `manager.findAccounts`; for a transfer the balance and TikTok's transaction list), with two
+  exceptions: send a **stop** again at once, for it does no harm twice, and `sendResults` cannot be read back (TikTok
+  drops a repeated event within 48 hours).
+- **`wire.maxResults` is 650**: the gate takes a body of 262,144 bytes, and `test/max-results.test.ts` measures it.
+
+**Absent.** `submitReport`, `pollReport`, `downloadReport`, `readSearchTerms`, `createKeywords`,
+`addNegativeKeywords`, `setAccountCap`, `startImageUpload`, `createLeadForm`, `subscribeLeads`, `getLead`,
+`requestIdentity`, `identityState`, `closeAccount`. No sending, sign-in, token or pacing (track TADH).
+
+**What TADT2 adds:** its extra operations in files of their own beside these (`src/identity.ts` among them; nothing is
+added to `AdsWire`), the two calls that make a call-to-action portfolio (`/creative/cta/recommend/`,
+`/creative/portfolio/create/`) with a way to hand its id to `createAd`, and the live tool
+`tools/ads/live-tiktok.mjs`.
+
+## Country packs in a workspace (track T14K)
+
+The design is `docs/design/part-14.md`, P10 to P12; the package `@erp/country-packs` is section 6f. This section says what the code does. A company here is a legal entity. Its pack is the pack of its country; there is no separate choice and no fallback. The server code is `packages/server/src/packs/`.
+
+**Table** `tenant.country_pack_entities` (migration `1420_money_country_packs`): one row per legal entity, key `(tenant_id, legal_entity_id)`, protected with `tenant_fn.protect`. It holds `pack_id`, `pack_version`, `parts` (part name to the pack version the part was last applied at), `applied_at`, `applied_by` and `version` (the row's own, raised by every apply that writes). The app roles have no `DELETE` (`docs/contracts/tenancy.md` §1.4): an applied pack is never taken back. There is no foreign key to the entity; code checks it. Its restore kind is `restore`, as for the entities.
+
+**Registry** (`packs/registry.ts`). `packRegistry()` is the registry of the shipped packs, created on first use and the same for every tenant. `usePackRegistryForTests` replaces it in a test; `@erp/server` does not export it. Rates and all other pack data are read live from this registry. The table records only which version was applied.
+
+**Reads** (`packs/index.ts`). `entityPack(db, entityId)` answers `{ ok: true, pack, applied }`, where `applied` is null when nothing, or another pack, was applied; or `{ ok: false, reason }` with `unknown_entity`, `no_country` or `no_pack`. `appliedPacks(db)` answers every row of the tenant, archived companies too.
+
+**The gate.** `requirePack(ctx, entityId, area)` is the one check before a document or entry of a company. The second argument is the entity's id. It answers `{ entity, pack, applied }`, or throws `NOT_FOUND` for an unknown id, or `VALIDATION` at `legalEntityId`, in this order:
+
+| Code | When |
+| --- | --- |
+| `entity_country_missing` | the company has no country |
+| `no_country_pack` | no pack for its country |
+| `not_in_pack` | the pack lacks a section the area needs: `invoicing` needs `tax` and `invoice`, `accounting` needs `chart`, `purchasing` needs `tax` |
+| `pack_not_applied` | no row of this pack, or a registered part of the area is not in `parts` |
+
+An older applied version passes, so an update never stops invoicing. The gate checks no feature key. It does not refuse an archived company; that is the caller's rule. It hands out the entity as stored, so the `name` of a default company nobody named is empty. Call it before `commitChange`, not inside it: it reads on a connection of its own. Inside a transaction use `appliedPackIn(tx, entityId)` of `packs/applied.ts`.
+
+**Appliers.** A part of a pack is installed by an applier: `definePackApplier({ part, areas?, apply })`. `packAppliers()` lists them in the order they run. `packs/appliers.ts` is the one file that imports every applier module, and `packs/index.ts` imports it, so every process knows the same list. The list is empty today: part 15 adds `tax` (T15K), part 18 `chart` (T18L). `areas` names the areas that need the part.
+
+The contract of `apply(tx, ctx, entity, pack)`:
+
+- It writes only through `tx`, so a throw leaves nothing behind. This is a rule and not a run-time barrier. `packages/server/test/packs/hardening.test.ts` reads every file that registers an applier and refuses names such as `getTenantDb`, `commitChange`, `publishedSchema` and a statement that ends the transaction. It does not read the modules such a file calls.
+- `ctx` has the actor, the tenant's id and name, the limits and `appliedVersion` (the pack version this part was last applied at to this company, or null). It has no database handle. `actor`, `limits` and `entity` are copies.
+- It changes nothing when `ctx.appliedVersion` equals `pack.version`. It is called all the same.
+- It answers nothing, or the events of what it wrote. A record written here reaches the change feed only through its event.
+- It answers `'skipped'`, having written nothing, when it cannot install now. Its part stays as it was and the company stays `outdated`.
+- It takes the tenant's record types from `publishedSchemaIn(tx)` (`packs/schema.ts`), never from `publishedSchema`, which takes a second connection while the apply holds the entity lock.
+
+**Apply** (`applyPack`, `packs/apply.ts`) is one `commitChange`:
+
+1. Take the tenant's entity lock and lock the entity row.
+2. Refuse `entity_country_missing` or `no_country_pack`.
+3. Refuse `CONFLICT` (reason `version`) when `expectedVersion` is given and is not the row's `version` (0 without a row).
+4. A company that is up to date is answered as stored; nothing is written.
+5. At the first apply of a pack, refuse a `fiscalYearStartMonth` the pack does not allow (`not_in_pack`).
+6. Run every applier in order, then write the row. `packVersion` is the shipped one; each part that was not skipped gets it in `parts`.
+   Nothing is written (no row change, audit row or event) when the stored row already has the shipped version and every applier either skipped or had its part at that version. The stored row is answered.
+
+The audit row and the event are `money.pack.applied`. The audit row holds the pack, the old and new version and the parts. The event holds the entity's id, the pack and the version; the appliers' events follow it.
+
+**Status.** `ready`, `not_applied`, `outdated`, `no_pack` or `no_country`. A company is `outdated` when its `packVersion` is older than the pack's `version`, or when a registered part is missing from `parts` or has another version. Versions compare by day, then by the suffix as a number. A stored version newer than the shipped one (an older build during a rollout) is `ready`, and apply writes nothing: applying never removes anything and never goes back to an older version.
+The rule on parts holds only at the shipped version: a row with a newer stored version is `ready` even when a registered part is missing from it.
+
+**Procedures** (`money.packs.*`, feature `money.packs`, in no plan and off everywhere; a feature off answers `NOT_FOUND`).
+
+| Procedure | Grant | Effect |
+| --- | --- | --- |
+| `money.packs.list` | none | read: the shipped packs |
+| `money.packs.status` | none | read: one company (without an id the default one): `country`, `packId`, `status`, `applied`, `latestVersion` and `rowVersion`, the `expectedVersion` of an apply |
+| `money.packs.defaults` | none | read: what a company of a country starts from (currency, time zone, fiscal-year start, allowed months, locale) |
+| `money.packs.apply` | `customize` | change: apply the pack of the company's country |
+
+**Entity rules.** Once a company has a row, `money.entities.update` refuses another `country` (`locked`) and a `fiscalYearStartMonth` the pack of its country does not allow (`not_in_pack`). The rules hold whether `money.packs` is on or not.
+
+**Additions to design P10** (lines `T14KS02` to `T14KS05` of `docs/DECISIONS.md`): applier events, `areas`, `'skipped'`, `appliedVersion`, the version order, `rowVersion`, `appliedPacks`, `packs/appliers.ts`, `publishedSchemaIn` and the copies for appliers.
+
+**Screens are deferred.** No screen was built; row T14K of `autobuild/UI_DEFERRED.md` lists it.
