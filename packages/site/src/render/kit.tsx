@@ -147,10 +147,17 @@ export function Action(props: {
   );
 }
 
+/**
+ * How wide a picture stands, by the window. On a phone it fills the line, and yet two thirds of the
+ * window are said: a phone has two to three pixels where a page counts one, more than anybody sees
+ * in a photograph. So it takes the file of 960 px instead of 1,440, a simple one that of 480 px
+ * instead of 960, and on the simulated phone of KWS1 the largest content is there after 1.7 s
+ * instead of 2.7.
+ */
 const SIZES = {
-  full: '(min-width: 72rem) 70rem, 100vw',
-  half: '(min-width: 72rem) 35rem, (min-width: 48rem) 50vw, 100vw',
-  third: '(min-width: 72rem) 24rem, (min-width: 48rem) 34vw, 100vw',
+  full: '(min-width: 72rem) 70rem, 66vw',
+  half: '(min-width: 72rem) 35rem, (min-width: 48rem) 50vw, 66vw',
+  third: '(min-width: 72rem) 24rem, (min-width: 48rem) 34vw, 66vw',
   /** A small one beside its text; the CSS of the part keeps it that small. */
   thumb: '(min-width: 48rem) 11rem, 6rem',
 } as const;

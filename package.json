@@ -132,6 +132,7 @@
     "dependency-cruiser": "catalog:",
     "esbuild": "catalog:",
     "happy-dom": "catalog:",
+    "htmlparser2": "catalog:",
     "license-checker-rseidelsohn": "catalog:",
     "lighthouse": "catalog:",
     "pdfjs-dist": "catalog:",

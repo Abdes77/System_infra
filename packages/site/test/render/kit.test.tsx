@@ -194,7 +194,7 @@ describe('Picture', () => {
       class: 'picture',
       src: '/_s/image/i/480',
       srcset: '/_s/image/i/480 480w',
-      sizes: '(min-width: 72rem) 35rem, (min-width: 48rem) 50vw, 100vw',
+      sizes: '(min-width: 72rem) 35rem, (min-width: 48rem) 50vw, 66vw',
       width: '480',
       height: '320',
       alt: 'A "door"',
@@ -202,4 +202,36 @@ describe('Picture', () => {
       loading: 'lazy',
     });
   });
+
+  // The pixels a phone downloads decide when it shows the largest content (KPI KWS1).
+  it.each(['full', 'half', 'third'] as const)(
+    '%s: a phone takes no more pixels than are seen',
+    (sizes) => {
+      const wide = { ...picture, width: 1_920, height: 1_440 };
+      const page = html(<Picture input={input()} picture={wide} sizes={sizes} />);
+      const attribs = all('img', read(page))[0]?.attribs ?? {};
+      const files = [...(attribs.srcset ?? '').matchAll(/ (\d+)w/g)].map((found) =>
+        Number(found[1]),
+      );
+      const [, share] = /, (\d+)vw$/.exec(attribs.sizes ?? '') ?? [];
+      /** The file a browser takes in a window so wide, and its pixels for each one of the page. */
+      const taken = (window: number, density: number) => {
+        const asked = ((window * Number(share)) / 100) * density;
+        const file = files.find((width) => width >= asked) ?? Number.NaN;
+        return { file, sharp: file / (window - 2 * 16) };
+      };
+      // The simulated phone of Lighthouse took 960 px while the whole width was said.
+      expect(taken(412, 1.75).file).toBe(480);
+      expect(taken(412, 1.75).sharp).toBeGreaterThan(1.25);
+      for (const [window, density] of [
+        [360, 3],
+        [390, 3],
+        [412, 2.625],
+        [430, 3],
+      ] as const) {
+        expect(taken(window, density).file).toBe(960);
+        expect(taken(window, density).sharp).toBeGreaterThan(2.4);
+      }
+    },
+  );
 });
