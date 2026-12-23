@@ -1,6 +1,7 @@
 // K1, track TS7B: the regions. This file is the track's isolation file; each case's title starts
 // `regions:`. The shared test database has only `eu` open. Signups and tenants of this file only.
-// The cases of the pool guard (TS7BS12) have two regions of their own (`twoRegions`).
+// The cases of the pool guard (TS7BS12) and of the scheduled call (TS7BS13) have two regions of their
+// own (`twoRegions`); the clients of the database driver and the queues are recorded.
 import {
   getTenantDb,
   type PlatformApi,
@@ -20,6 +21,7 @@ import { mockHostedDomains } from '../../src/adapters/hosting.ts';
 import { findOrCreateUser } from '../../src/auth/index.ts';
 import { provision } from '../../src/provision.ts';
 import { signInAs, testApp } from '../../src/testing.ts';
+import { NOTHING, runCron, touched } from '../regions/cron-run.ts';
 import {
   clientSessions,
   deployWithMockHosting,
@@ -28,6 +30,17 @@ import {
 } from '../regions/support.ts';
 import { APP_HOST, unique } from '../request-path/support.ts';
 import { ensureCrmTemplate, ensureStandardPlan, startSignup } from '../signup/support.ts';
+
+vi.mock('postgres', async (importOriginal) =>
+  (await import('../../../db/test/regions/recording.ts')).recordPostgres(
+    await importOriginal<{ default: unknown }>(),
+  ),
+);
+vi.mock('@erp/db/queue', async (importOriginal) =>
+  (await import('../../../db/test/regions/recording.ts')).recordQueues(
+    await importOriginal<typeof import('@erp/db/queue')>(),
+  ),
+);
 
 const api: PlatformApi = platformApi('client');
 const DENIED = '42501';
@@ -231,5 +244,59 @@ describe('the databases of another region, as erp_client in an eu process', () =
     expect(tablesNaming(regions.euDatabase, tenantId)).toEqual([]);
     // The probe sees what is there.
     expect(tablesNaming(regions.naDatabase, tenantId)).toContain('tenant.config_state');
+  });
+
+  it('regions: a sweep names no tenant of the other region, and one whole cron run of either touches neither its database nor its cursors and notices', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const ids = { eu: [] as string[], na: [] as string[] };
+    for (const region of ['eu', 'na'] as const) {
+      for (let i = 0; i < 2; i += 1) {
+        const { tenantId } = await regions.createTenant(region);
+        // Past due: the next billing sweep that serves it hands on a notice.
+        await regions.sql(
+          'platform',
+          'insert into platform.tenant_billing (tenant_id, past_due_since) values ($1::uuid, now())',
+          [tenantId],
+        );
+      }
+      const rows = await regions.sql<{ id: string }>(
+        'platform',
+        `select id::text as id from platform.tenants
+          where region = $1 and status = 'active' order by id`,
+        [region],
+      );
+      ids[region] = rows.map((row) => row.id);
+    }
+    for (const region of ['eu', 'na'] as const) {
+      expect(await platformApi().sweep_region_tenants(region, null, 500)).toEqual(ids[region]);
+    }
+
+    const cursors = async (region: 'eu' | 'na') =>
+      regions.sql(
+        'platform',
+        `select name, cursor from platform.job_cursors
+          where name !~ ':' and (name like '%.na') = $1 order by name`,
+        [region === 'na'],
+      );
+    const noticed = async (region: 'eu' | 'na') =>
+      regions.sql(
+        'platform',
+        `select tenant_id::text as tenant, attempts, claimed_at from platform.billing_notices
+          where tenant_id = any($1::uuid[]) order by 1`,
+        [ids[region]],
+      );
+    for (const [here, there] of [
+      ['eu', 'na'],
+      ['na', 'eu'],
+    ] as const) {
+      deployWithMockHosting(regions, here);
+      const before = [await cursors(there), await noticed(there)];
+      const run = await runCron();
+      expect(run).toMatchObject({ done: true, visits: ids[here], drain: { ran: true } });
+      expect(touched(regions, there), here).toEqual(NOTHING);
+      expect([await cursors(there), await noticed(there)]).toEqual(before);
+      expect(await cursors(here)).not.toEqual([]);
+      expect(await noticed(here)).toHaveLength(2);
+    }
   });
 });

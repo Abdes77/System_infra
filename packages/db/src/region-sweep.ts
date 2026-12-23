@@ -1,12 +1,24 @@
-// The one way client code walks the active tenants (docs/design/part-31.md 2.19, Q31.44): a
-// deployment visits only the tenants its region serves, so the scheduled work of one region never
-// touches a tenant of another. Staff code (role `admin`) is not split by region and visits all.
-// `tools/checks/region-sweeps.mjs` keeps `sweep_tenants` out of the client's code.
-import type { PlatformApi } from './contract.ts';
+// The one way client code walks the active tenants and the tenant databases
+// (docs/design/part-31.md 2.19, Q31.44): a deployment visits only the tenants and the databases its
+// region serves, so the scheduled work of one region never touches another. Staff code (role
+// `admin`) is not split by region and visits all. `tools/checks/region-sweeps.mjs` keeps
+// `sweep_tenants` and the lists of every region's databases out of the client's code. The list of
+// the job queues, `localDispatchIds`, is in queue.ts: this file never loads pg-boss.
+import { configuredDatabaseIds } from './change-feed.ts';
+import type { DbRole, PlatformApi } from './contract.ts';
+import { UnknownDatabaseError } from './contract.ts';
 import { currentDbRole } from './db-role.ts';
 import type { Env } from './env.ts';
 import { platformApi } from './platform-api.ts';
-import { appRegion, isRegionalDeployment } from './regions.ts';
+import {
+  appRegion,
+  appRegionProblem,
+  isRegionalDeployment,
+  servedDatabaseRegions,
+  servingRegion,
+} from './regions.ts';
+import { databaseRegion, listDatabases, tenantDatabaseIds } from './registry.ts';
+import { scrubUrlText } from './url-scrub.ts';
 
 export interface SweepLocalTenantsOptions {
   /** Default: the process role; every role but `admin` visits only its region's tenants. */
@@ -51,5 +63,110 @@ export async function sweepLocalTenants(
       );
     }
     return api.sweep_tenants(after, limit);
+  }
+}
+
+/** The code and the first line of an error for a log line, without a database URL. */
+export function errorFields(error: unknown): { code?: string; message: string } {
+  const code = (error as { code?: unknown } | null | undefined)?.code;
+  const text = error instanceof Error ? error.message : String(error);
+  const message = scrubUrlText(text.split('\n')[0] ?? '', []).slice(0, 200);
+  return typeof code === 'string' ? { code, message } : { message };
+}
+
+/** Whether `APP_REGION` is unfit: such a process serves no database, and one line says why. */
+function servesNone(env?: Env): boolean {
+  const problem = appRegionProblem(env);
+  if (problem !== null) console.error(`regions.unfit ${problem}: no tenant database is served`);
+  return problem !== null;
+}
+
+/**
+ * The one line of a list that cannot be read. The ids the environment names are used then: they are
+ * this deployment's own by configuration, and the guard of tenant-db.ts still refuses the client a
+ * database of another region.
+ */
+function listFailed(role: DbRole, error: unknown): void {
+  console.error(`regions.list_failed ${JSON.stringify({ role, ...errorFields(error) })}`);
+}
+
+/** Whether this deployment serves `databaseId`, which its environment names. */
+async function isServed(databaseId: string, role: DbRole, env?: Env): Promise<boolean> {
+  try {
+    return servingRegion(await databaseRegion(databaseId, role, env)) === appRegion(env);
+  } catch (error) {
+    // Without a row it belongs to the control plane's deployment (TS7BS12).
+    if (error instanceof UnknownDatabaseError) return !isRegionalDeployment(env);
+    throw error;
+  }
+}
+
+/** `ids` without those of a region that is not served here; rejects when the list is unreadable. */
+async function keepServed(ids: readonly string[], role: DbRole, env?: Env): Promise<string[]> {
+  // `main` is the control plane's own database: its deployment asks nothing for it.
+  const own = isRegionalDeployment(env) ? undefined : 'main';
+  if (ids.every((id) => id === own)) return [...ids];
+  // `dispatch` reaches no platform database: the client's list tells the regions of its ids.
+  const reader = role === 'dispatch' ? 'client' : role;
+  // Also when every region is remembered: a list that cannot be read has one answer.
+  await listDatabases({ role: reader, env });
+  const served: string[] = [];
+  for (const id of ids) if (await isServed(id, reader, env)) served.push(id);
+  return served;
+}
+
+/**
+ * Those of `ids`, database ids the environment names, that this deployment's region serves, in
+ * their order; all of them when the list of `role` cannot be read (`listFailed`), none when
+ * `APP_REGION` is unfit. For the lists of this package (queue.ts, role-safety.ts).
+ */
+export async function servedIds(
+  ids: readonly string[],
+  role: DbRole,
+  env?: Env,
+): Promise<string[]> {
+  if (servesNone(env)) return [];
+  try {
+    return await keepServed(ids, role, env);
+  } catch (error) {
+    listFailed(role, error);
+    return [...ids];
+  }
+}
+
+export interface LocalDatabaseIdsOptions {
+  /** Default: the process role; every role but `admin` gets only the databases of its region. */
+  role?: DbRole;
+  env?: Env;
+}
+
+/**
+ * The ids of the tenant databases this deployment's region serves, sorted: those of the registry
+ * `role` has a credential for (`tenantDatabaseIds`, asked per served region, so no credential of
+ * another region is opened) and those of the environment, without the ones whose listed region is
+ * served elsewhere. As `admin`: `tenantDatabaseIds`, every region.
+ *
+ * When the list or a credential of a served region cannot be read: one line `regions.list_failed`
+ * and the ids the environment names. With an unfit `APP_REGION`: one line and no id. It rejects only
+ * when the environment lacks a URL the role needs.
+ */
+export async function localDatabaseIds(opts: LocalDatabaseIdsOptions = {}): Promise<string[]> {
+  const role = opts.role ?? currentDbRole();
+  const { env } = opts;
+  if (role === 'admin') return tenantDatabaseIds({ role, env });
+  if (servesNone(env)) return [];
+  const own = configuredDatabaseIds(env, role);
+  try {
+    const ids = new Set<string>();
+    for (const region of servedDatabaseRegions(appRegion(env))) {
+      for (const id of await tenantDatabaseIds({ role, env, region })) ids.add(id);
+    }
+    // `tenantDatabaseIds` names the environment's ids whatever the region.
+    for (const id of own) ids.delete(id);
+    for (const id of await keepServed(own, role, env)) ids.add(id);
+    return [...ids].sort();
+  } catch (error) {
+    listFailed(role, error);
+    return own.sort();
   }
 }

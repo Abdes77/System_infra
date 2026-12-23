@@ -85,6 +85,9 @@ const ENTRY_FUNCTIONS = [
   'listDatabases',
   // TS6AS03: pure (see credentialAad).
   'loadSecretKeys',
+  // TS7BS13 (part 31, 2.19): the ids of the databases this region serves, from the registry's list
+  // and the environment; it opens no tenant connection and no transaction.
+  'localDatabaseIds',
   // T11AS03 (part 11, 4.1): the tables of the flag, read with one fixed select inside the given
   // transaction; opens nothing.
   'logTables',

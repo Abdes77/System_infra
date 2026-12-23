@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T23:48:04Z",
   "runner": "016VpDmmBeCBQD5TaSc61Yuo",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS7BS13",
+    "phase": "review",
+    "attempt": 1,
+    "base": "3054e813172212587c69b6763ccf4445276c01f4",
+    "issued": false,
+    "issued_at": "2026-12-23T14:06:36Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TS7BS01": {
       "status": "done",
@@ -108,7 +117,7 @@
     },
     "TS7BS13": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TS7BS14": {
       "status": "todo",
@@ -168,6 +177,5 @@
     "TS7BS19"
   ],
   "watchdog": "trig_01T88bUZ62KCQbLyocXMRxro",
-  "runner_started_at": "2026-12-22T23:48:11Z",
-  "reason": "between steps: cherry-pick 43b7ef9c (kpi.test.ts), correct autobuild/steps/TS7BS13.md for the role check, then resume"
+  "runner_started_at": "2026-12-22T23:48:11Z"
 }

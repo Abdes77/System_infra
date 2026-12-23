@@ -6,7 +6,11 @@
 import postgres, { type ISql } from 'postgres';
 import type { UnsafeDbRoleReason } from './contract.ts';
 import { UnsafeDbRoleError } from './contract.ts';
-import { commandEnv, loadDbEnv } from './env.ts';
+import { commandEnv, type DbEnv, type Env, loadDbEnv } from './env.ts';
+import { errorFields, localDatabaseIds, servedIds } from './region-sweep.ts';
+import { appRegionProblem, isRegionalDeployment } from './regions.ts';
+import { databaseUrl } from './registry.ts';
+import { scrubUrlError } from './url-scrub.ts';
 
 // `$1` is the role to check; null checks the connection's own role (`current_user`).
 const CHECK = `
@@ -62,8 +66,13 @@ export function unsafeRoleReason(
 async function unsafeReason(
   url: string,
   kind: 'client' | 'admin',
+  connectSeconds?: number,
 ): Promise<UnsafeDbRoleReason | null> {
-  const sql = postgres(url, { max: 1, onnotice: () => {} });
+  const sql = postgres(url, {
+    max: 1,
+    onnotice: () => {},
+    ...(connectSeconds === undefined ? {} : { connect_timeout: connectSeconds }),
+  });
   try {
     return await reasonOver(sql, null, kind);
   } finally {
@@ -75,10 +84,15 @@ async function unsafeReason(
 // share it, so a burst of health requests opens one set of connections, not one per request.
 const running = new Map<string, Promise<void>>();
 
-async function check(kind: 'client' | 'admin', urls: string[]): Promise<void> {
+/** `connectSeconds`: how long one connection may take to open; default the driver's 30. */
+async function check(
+  kind: 'client' | 'admin',
+  urls: string[],
+  connectSeconds?: number,
+): Promise<void> {
   const found = new Set<UnsafeDbRoleReason>();
   for (const url of urls) {
-    const reason = await unsafeReason(url, kind);
+    const reason = await unsafeReason(url, kind, connectSeconds);
     if (reason) found.add(reason);
   }
   // The same reason whichever database is checked first: the most serious one wins.
@@ -87,23 +101,65 @@ async function check(kind: 'client' | 'admin', urls: string[]): Promise<void> {
 }
 
 /**
+ * How long a database of the registry may take to answer the check: one that does not answer stops
+ * no app, so it must not hold the readiness route (5 s in all) either.
+ */
+const REGISTRY_CONNECT_SECONDS = 3;
+
+/**
+ * The check of the client: the platform connection and each tenant database the environment names,
+ * except one whose listed region another deployment serves, which the guard of tenant-db.ts refuses
+ * to the client anyway. An `APP_REGION` that is unfit leaves none out: nothing tells whose they are.
+ * A regional deployment names no tenant URL, so there the client's sealed credential of each
+ * database it serves is checked too; one that cannot be reached is logged only.
+ */
+async function checkClient({ platformUrl, tenantUrls }: DbEnv, env: Env): Promise<void> {
+  const named = Object.keys(tenantUrls);
+  const local = isRegionalDeployment(env)
+    ? await localDatabaseIds({ role: 'client', env })
+    : await servedIds(named, 'client', env);
+  const own = Object.entries(tenantUrls)
+    .filter(([id]) => local.includes(id) || appRegionProblem(env) !== null)
+    .map(([, url]) => url);
+  await check('client', [...new Set([platformUrl, ...own])]);
+  for (const id of local) {
+    if (named.includes(id)) continue;
+    let url = '';
+    try {
+      url = await databaseUrl(id, 'client', env);
+      await check('client', [url], REGISTRY_CONNECT_SECONDS);
+    } catch (error) {
+      if (error instanceof UnsafeDbRoleError) throw error;
+      console.error(
+        `db.role_unchecked ${JSON.stringify({ id, ...errorFields(scrubUrlError(error, url)) })}`,
+      );
+    }
+  }
+}
+
+/**
  * Rejects with UnsafeDbRoleError when the role of `kind` connects as a superuser, has
  * `BYPASSRLS`, owns a table of schema `tenant`, or (client) holds a privilege on a table of
- * `platform` or `staff`. Checks the platform connection and every tenant connection; the
- * environment is read at call time. Nothing is remembered once a check has finished.
+ * `platform` or `staff`. Checks the platform connection and every tenant connection of the
+ * environment; for the client those its region serves, and in a regional deployment also the
+ * registry's (`checkClient`). The environment is read at call time. Nothing is remembered once a
+ * check has finished.
  */
 export function assertSafeDbRole(kind: 'client' | 'admin'): Promise<void> {
-  let urls: string[];
+  // A copy: the check of the client reads it again after its first wait.
+  const env: Env = { ...process.env };
+  let urls: DbEnv;
   try {
-    const { platformUrl, tenantUrls } = loadDbEnv(kind, commandEnv(undefined));
-    urls = [...new Set([platformUrl, ...Object.values(tenantUrls)])];
+    urls = loadDbEnv(kind, commandEnv(undefined, env));
   } catch (error) {
     return Promise.reject(error);
   }
-  const key = [kind, ...urls].join('\n');
+  const all = [...new Set([urls.platformUrl, ...Object.values(urls.tenantUrls)])];
+  const key = [kind, env.APP_REGION, env.DATABASE_SECRET_KEYS, ...all].join('\n');
   let pending = running.get(key);
   if (!pending) {
-    const started = check(kind, urls).finally(() => {
+    const work = kind === 'client' ? checkClient(urls, env) : check(kind, all);
+    const started = work.finally(() => {
       if (running.get(key) === started) running.delete(key);
     });
     running.set(key, started);

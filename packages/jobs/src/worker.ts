@@ -12,9 +12,9 @@ import type { DbRole } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
   assertDispatchConfigured,
-  dispatchDatabaseIds,
   JobFailure,
   type JobFailureInfo,
+  localDispatchIds,
   MAX_CLAIM,
   openQueue,
   type Queue,
@@ -77,8 +77,9 @@ export interface StartWorkerOptions {
   /** Sync and claim only these of the registered schedules (with `dispatch`, client only). */
   scheduleNames?: readonly string[];
   /**
-   * Test seam: the tenant databases to open (default: every one with a dispatch URL). A scratch
-   * `schema` exists in one database only, so a test that passes `schema` names that database.
+   * Test seam: the tenant databases to open (default: `localDispatchIds`, those with a dispatch URL
+   * the deployment's region serves; for the role `admin` of every region). A scratch `schema`
+   * exists in one database only, so a test that passes `schema` names that database.
    */
   databaseIds?: readonly string[];
 }
@@ -191,9 +192,12 @@ function workHandler(
 }
 
 /**
- * Starts the worker loop in this process. Resolves once every configured tenant database was
- * tried once; a database that could not be reached is tried again every 5 seconds. Throws
- * `DbEnvError` (from `assertDispatchConfigured`) when the queue's connection URL is not set.
+ * Starts the worker loop in this process, on the tenant databases with a dispatch URL that the
+ * deployment's region serves (as `admin`: on all), read once at the start; without one it waits,
+ * and a database added later needs a restart. Resolves once every one of them was tried once; a
+ * database that could not be reached is tried again every 5 seconds. Throws `DbEnvError` (from
+ * `assertDispatchConfigured`: never in a regional deployment) when the queue's connection URL is
+ * not set.
  */
 export async function startWorker(options: StartWorkerOptions): Promise<WorkerHandle> {
   const { role, kind, dispatch } = options;
@@ -202,10 +206,11 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
   const graceMs = options.stopGraceMs ?? STOP_GRACE_MS;
   // The error names the variable.
   assertDispatchConfigured();
-  const configured = dispatchDatabaseIds();
-  const databaseIds = options.databaseIds ? [...options.databaseIds] : configured;
+  // Given databases stay as given, whatever their region; each needs a dispatch URL.
+  const reachable = await localDispatchIds(undefined, options.databaseIds ? 'admin' : role);
+  const databaseIds = options.databaseIds ? [...options.databaseIds] : reachable;
   for (const databaseId of databaseIds) {
-    if (!configured.includes(databaseId)) {
+    if (!reachable.includes(databaseId)) {
       throw new TypeError(`startWorker: no dispatch URL for tenant database "${databaseId}"`);
     }
   }

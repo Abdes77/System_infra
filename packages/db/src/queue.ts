@@ -12,9 +12,13 @@
 //                                   `commandEnv`: an environment with no database URL at all is the
 //                                   local `dev` target, which has it), or, in a regional deployment
 //                                   (`APP_REGION`), any `DISPATCH_TENANT_DATABASE_URL_<ID>`.
-//   assertDispatchConfigured(env?)  throws `DbEnvError` naming the variable when it is not.
+//   assertDispatchConfigured(env?)  throws `DbEnvError` naming the variable when it is not; never in
+//                                   a regional deployment, which may have no tenant database yet.
 //   dispatchDatabaseIds(env?)       the tenant database ids with a dispatch URL (`main`, `b`, ...);
 //                                   [] when not configured.
+//   localDispatchIds(env?, role?)   those of them the deployment's region serves (design part-31
+//                                   2.19); every one for the role `admin`. What the client's loops
+//                                   over the queues use.
 //
 // Opening
 //   openQueue(options?: OpenQueueOptions): Promise<Queue>
@@ -112,7 +116,10 @@
 
 import type { JobWithMetadata, WorkOptions } from 'pg-boss';
 import { PgBoss } from 'pg-boss';
+import type { DbRole } from './contract.ts';
+import { currentDbRole } from './db-role.ts';
 import { commandEnv, DbEnvError, type Env, loadDbEnv } from './env.ts';
+import { servedIds } from './region-sweep.ts';
 import { isRegionalDeployment } from './regions.ts';
 
 export { DbEnvError } from './env.ts';
@@ -613,9 +620,13 @@ export function dispatchConfigured(env: Env = process.env): boolean {
   );
 }
 
-/** Throws `DbEnvError` naming `DISPATCH_TENANT_DATABASE_URL` when it is not set. */
+/**
+ * Throws `DbEnvError` naming `DISPATCH_TENANT_DATABASE_URL` when it is not set. A regional
+ * deployment passes without one: it may have no tenant database yet, and its worker waits.
+ */
 export function assertDispatchConfigured(env: Env = process.env): void {
-  if (!dispatchConfigured(env)) throw new DbEnvError(`${DISPATCH_URL} is not set`);
+  if (!isRegionalDeployment(env) && !dispatchConfigured(env))
+    throw new DbEnvError(`${DISPATCH_URL} is not set`);
 }
 
 /**
@@ -625,6 +636,20 @@ export function assertDispatchConfigured(env: Env = process.env): void {
 export function dispatchDatabaseIds(env: Env = process.env): string[] {
   if (!dispatchConfigured(env)) return [];
   return Object.keys(loadDbEnv('dispatch', commandEnv(undefined, env)).tenantUrls);
+}
+
+/**
+ * The ids of `dispatchDatabaseIds` this deployment's region serves (docs/design/part-31.md 2.19), in
+ * its order; as `admin` (default: the process role) all of them. The registry is read as `client`:
+ * `erp_dispatch` reaches no platform database. When it cannot be read: one line
+ * `regions.list_failed` and every id; with an unfit `APP_REGION`: one line and none.
+ */
+export async function localDispatchIds(
+  env: Env = process.env,
+  role: DbRole = currentDbRole(),
+): Promise<string[]> {
+  const ids = dispatchDatabaseIds(env);
+  return role === 'admin' ? ids : servedIds(ids, 'client', env);
 }
 
 /** The options `ensureQueues` passes to pg-boss for `name`. */
