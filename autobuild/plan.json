@@ -1,0 +1,1835 @@
+{
+  "version": 1,
+  "project": "erp-final-TUI06",
+  "branch": "claude/final-build-tui06",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus",
+    "fable"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro9796BervUwNWzyvAFH",
+  "requirements": {
+    "QU06.1": "Shared parts: one form drawer for the settings pages over Sheet with the unsaved question; one progress bar in @erp/ui (role progressbar, value and text) from tokens; nothing else added to @erp/ui",
+    "QU06.2": "Company page /settings/company (money.entities, customize): table of legal entities, add and edit in the drawer with expectedVersion and the version conflict, make default, archive, restore, locked base currency, first-company state, too_many",
+    "QU06.3": "Country pack (money.packs): state per entity, apply and update dialog that says only what the API answers, prefill of a new entity from packs.defaults, country fixed and start months limited once applied",
+    "QU06.4": "Currencies page /settings/currencies (money.currencies, customize): currencies in use in order, today's rates with source and age, rates entered by hand with filter, load more, add and remove; a rate is a string, never a float",
+    "QU06.5": "Amount field with a currency select over the usable currencies, and the converted value beside a money value in form and detail through FieldValue, switched off in list and board cells",
+    "QU06.6": "No cost without use: no more reading requests on a page without a money value or in a workspace without money.currencies, proven by a test that counts calls",
+    "QU06.7": "Optional setting convertMoney in figure, chart, board and list: one amount in the base currency, currencies without a rate beside it, the day of an old rate, and that it is converted; BLOCKS.md and the block catalogue follow",
+    "QU06.8": "Import dialog: file, mode, check with counts, row errors and left-out columns, direct run up to 200 rows, above that a job with progress, cancel and result; every refusal in words",
+    "QU06.9": "Closing the dialog does not stop an import; the running import is kept with the runtime's client for this tenant and user only, emptied on sign-out and change of user or tenant; lists refresh when it ends; CsvTransfer gains jobs, notices, asOf",
+    "QU06.10": "Export: rows of the download and \"Data as of\" beside the note that more exist",
+    "QU06.11": "Block datasource.table (datasources.core) with settings, typed accessible table, pages over the rows here, refresh, fetched time, truncated note and all states; source and parameters picked in the builder",
+    "QU06.12": "Editor for data sources as a builder section (dataSources): list, add, edit, delete, restore, all fields, mistakes at their field, delete names the pages that use it, typed key without connections",
+    "QU06.13": "\"Try it\": saves the draft, reads through the preview client, shows rows or the reason; only with config.publish, a sentence for others, hidden for staff; no contract change (D1)",
+    "QU06.14": "Imports page /settings/imports (imports.scheduled, config.edit.workflows): schedules, last five runs, errors for the owner, edit, run now, pause, resume, delete",
+    "QU06.15": "Why it stopped: every lastCode in words with what to do next from one tested file; take over for another's schedule; what the reader cannot see is named as such and blocks saving and taking over",
+    "QU06.16": "Editor of a schedule: connection, operation, inputs, format, record type, mapping with the currency part, match field, time and zone, preview of 20 rows; server issues at their field",
+    "QU06.17": "limits:quota.datasources.calls_month exists; a refused dataSources.rows or importSchedules.preview raises no general message, decided by the procedure path; every other call as today",
+    "QU06.18": "Connected accounts: state of each OAuth connection, connect and connect again, lost connection with its reason, no button for client_credentials, statuses read side by side",
+    "QU06.19": "Coming back from the vendor: oauth and code leave the address, statuses are read again, \"Connected\" only when a status proves it, a text for each of our codes and a general one for others",
+    "QU06.20": "Staff: the plan tab lists datasources.calls_month and imports.schedules with defaults, name and unit and offers the known keys; the usage tab names datasource_calls"
+  },
+  "kpis": [
+    {
+      "id": "K1",
+      "name": "Isolation leaks",
+      "target": "0 leaks, full coverage",
+      "how": "pnpm kpi:k1 through pnpm accept:run --strict, then node tools/kpi/validate.mjs --pass K1",
+      "step": "TUI06S16"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 % of the matrix",
+      "how": "pnpm kpi:k2 through pnpm accept:run --strict, then node tools/kpi/validate.mjs --pass K2",
+      "step": "TUI06S16"
+    },
+    {
+      "id": "K6",
+      "name": "Shell size and navigation",
+      "target": "at most 350 kB gzip, the track adds at most 1 kB to the first load (319.73 kB before it); navigation p95 at most 150 ms",
+      "how": "pnpm kpi:k6 at TUI06S15 (line \"Shell gzip:\" with before and after) and again through accept:run",
+      "step": "TUI06S16"
+    },
+    {
+      "id": "A11Y",
+      "name": "Accessibility",
+      "target": "0 serious or critical findings on every new page, drawer and state, en and ar-XB, 1280 and 390 px",
+      "how": "e2e/a11y/data-in.spec.ts, and pnpm test:a11y through accept:run",
+      "step": "TUI06S16"
+    },
+    {
+      "id": "BROWSER",
+      "name": "Browser suite time",
+      "target": "whole suite inside 2,400 s; the track adds at most 120 s, accessibility included",
+      "how": "report lines \"Browser seconds:\" of each step, their sum in TUI06S15, and the seconds of test:e2e in docs/acceptance/suites.json",
+      "step": "TUI06S15"
+    },
+    {
+      "id": "IMPORT",
+      "name": "Import of 1,000 rows",
+      "target": "first progress within 3 s of \"Import\"; the list shows the rows within 5 s of the end",
+      "how": "e2e/extras/csv.spec.ts waits with these two limits and prints the two times; report line \"Import timing:\"",
+      "step": "TUI06S08"
+    },
+    {
+      "id": "QUIET",
+      "name": "Requests without use",
+      "target": "0 more requests on a page without a money value and in a workspace without money.currencies",
+      "how": "packages/runtime/test/money/requests.test.tsx counts the calls",
+      "step": "TUI06S05"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Foundations and money: company, country pack, currencies, amounts, converted totals"
+    },
+    {
+      "id": "M2",
+      "title": "Data in: file import, outside tables, scheduled imports, connected accounts, staff limits, integration"
+    },
+    {
+      "id": "M3",
+      "title": "Acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TUI06S01",
+      "title": "Foundations: catalog namespaces, form drawer, page frame, progress bar, country list, hook types, limits text, seeded features",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Small shared pieces in seven packages that every later step builds on, with additive hook types two packages must agree on, so opus at high; an independent opus-high review because a wrong shared shape costs every later step.",
+      "depends_on": [],
+      "covers": [
+        "QU06.1",
+        "QU06.17"
+      ],
+      "skip_verify": true,
+      "checks": [
+        {
+          "cmd": "pnpm test packages/i18n packages/ui/test packages/blocks/test/money packages/runtime/test/money apps/client/test/settings-parts.test.tsx apps/client/test/countries.test.ts apps/client/test/api-limits.test.ts tools/seed",
+          "timeout_s": 1200
+        },
+        "test -f packages/ui/src/components/ui/progress.tsx && test -f apps/client/src/views/settings/parts/FormDrawer.tsx && test -f apps/client/src/views/settings/parts/countries.ts",
+        "node -e \"const c=require('./packages/i18n/locales/en.json'),x=require('./packages/i18n/locales/ar-XB.json');const g=(o,k)=>k.split('.').reduce((a,b)=>a==null?a:a[b],o);const bad=['money.company.menu','money.currencies.menu','imports.menu','limits.quota.datasources.calls_month'].filter((k)=>typeof g(c,k)!=='string'||typeof g(x,k)!=='string');if(bad.length){console.error('no text:',bad.join(' '));process.exit(1)}\"",
+        "for w in 'money.entities' 'money.currencies' 'money.packs' 'datasources.core' 'imports.scheduled' 'connectors.core' 'connectors.http' 'records.csv'; do grep -q -e \"$w\" tools/seed/index.mjs || { echo \"index.mjs misses $w\"; exit 1; }; done",
+        "for w in 'hasMoneyRates' 'CsvImportJobs' 'notices' 'asOf'; do grep -q -e \"$w\" packages/blocks/src/hooks.ts || { echo \"hooks.ts misses $w\"; exit 1; }; done",
+        "grep -q '\"@erp/money\"' apps/client/package.json",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -q '^- TUI06S01' docs/DECISIONS.md",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TUI06S01.md"
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/accept/suites.json",
+        "tools/contract-pending.json",
+        "tools/contract-frozen.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/build",
+        "tools/dev",
+        "tools/e2e",
+        ".env.e2e",
+        ".env.test",
+        ".env.example",
+        ".dependency-cruiser.cjs",
+        "docs/HUMAN_TODO.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/config/src",
+        "packages/permissions/src",
+        "packages/records/src",
+        "packages/server-admin/src",
+        "packages/server/src",
+        "packages/blocks/src/blocks/form",
+        "packages/blocks/src/blocks/detail",
+        "apps/client/src/views/shell.tsx",
+        "packages/ui/src/layout",
+        "packages/ui/src/styles.css"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TUI06S02",
+      "title": "Company page: legal entities (list, add, edit, default, archive, restore)",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One page in one package after a written spec, an exemplar page and named tests, so sonnet at medium; an independent opus-high review of states, texts and the version conflict.",
+      "depends_on": [
+        "TUI06S01"
+      ],
+      "covers": [
+        "QU06.2"
+      ],
+      "skip_verify": true,
+      "checks": [
+        {
+          "cmd": "pnpm test apps/client/test/company.test.tsx apps/client/test/page-data-settings.test.tsx apps/client/test/page-data-chunks.test.tsx packages/i18n",
+          "timeout_s": 900
+        },
+        "test -f apps/client/src/views/settings/company.tsx && grep -q \"/settings/company\" apps/client/src/router.tsx",
+        "for w in 'currencyLockedAt' 'code_taken' 'too_many' 'is_default' 'expectedVersion' 'Try again'; do grep -q -e \"$w\" apps/client/test/company.test.tsx || { echo \"company.test.tsx misses $w\"; exit 1; }; done",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -q '^- TUI06S02' docs/DECISIONS.md",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TUI06S02.md"
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/accept/suites.json",
+        "tools/contract-pending.json",
+        "tools/contract-frozen.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/build",
+        "tools/dev",
+        "tools/e2e",
+        ".env.e2e",
+        ".env.test",
+        ".env.example",
+        ".dependency-cruiser.cjs",
+        "docs/HUMAN_TODO.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/config/src",
+        "packages/permissions/src",
+        "packages/records/src",
+        "packages/server-admin/src",
+        "packages/server/src",
+        "packages/blocks/src/blocks/form",
+        "packages/blocks/src/blocks/detail",
+        "apps/client/src/views/shell.tsx",
+        "packages/ui/src/layout",
+        "packages/ui/src/styles.css",
+        "tools/seed"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TUI06S03",
+      "title": "Company page: the country pack of each entity",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Adds one state column, one dialog and the prefill to the page of the step before, in one package with the API facts and tests written out, so sonnet at medium; an independent opus-high review (the texts must not promise what is not installed).",
+      "depends_on": [
+        "TUI06S02"
+      ],
+      "covers": [
+        "QU06.3"
+      ],
+      "skip_verify": true,
+      "checks": [
+        {
+          "cmd": "pnpm test apps/client/test/company-pack.test.tsx apps/client/test/company.test.tsx packages/i18n",
+          "timeout_s": 900
+        },
+        "for w in 'not_applied' 'outdated' 'no_pack' 'no_country' 'allowedStartMonths' 'not_in_pack' 'money.packs'; do grep -q -e \"$w\" apps/client/test/company-pack.test.tsx || { echo \"company-pack.test.tsx misses $w\"; exit 1; }; done",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -q '^- TUI06S03' docs/DECISIONS.md",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TUI06S03.md"
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/accept/suites.json",
+        "tools/contract-pending.json",
+        "tools/contract-frozen.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/build",
+        "tools/dev",
+        "tools/e2e",
+        ".env.e2e",
+        ".env.test",
+        ".env.example",
+        ".dependency-cruiser.cjs",
+        "docs/HUMAN_TODO.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/config/src",
+        "packages/permissions/src",
+        "packages/records/src",
+        "packages/server-admin/src",
+        "packages/server/src",
+        "packages/blocks/src/blocks/form",
+        "packages/blocks/src/blocks/detail",
+        "apps/client/src/views/shell.tsx",
+        "packages/ui/src/layout",
+        "packages/ui/src/styles.css",
+        "tools/seed"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TUI06S04",
+      "title": "Currencies page: currencies in use, today's rates, rates entered by hand",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One page in one package after a written spec with named tests; the decimal-string rule is spelled out in the brief, so sonnet at medium; an independent opus-high review.",
+      "depends_on": [
+        "TUI06S01"
+      ],
+      "covers": [
+        "QU06.4"
+      ],
+      "skip_verify": true,
+      "checks": [
+        {
+          "cmd": "pnpm test apps/client/test/currencies.test.tsx apps/client/test/rate-input.test.ts apps/client/test/page-data-settings.test.tsx packages/i18n",
+          "timeout_s": 900
+        },
+        "test -f apps/client/src/views/settings/currencies.tsx && grep -q \"/settings/currencies\" apps/client/src/router.tsx",
+        "! grep -rnE \"parseFloat|Number\\(|toFixed\" apps/client/src/views/settings/currencies/rate-input.ts",
+        "for w in 'nextCursor' 'stale' 'missing' 'duplicate' 'same_currency' 'invalid_rate'; do grep -q -e \"$w\" apps/client/test/currencies.test.tsx || { echo \"currencies.test.tsx misses $w\"; exit 1; }; done",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -q '^- TUI06S04' docs/DECISIONS.md",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TUI06S04.md"
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/accept/suites.json",
+        "tools/contract-pending.json",
+        "tools/contract-frozen.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/build",
+        "tools/dev",
+        "tools/e2e",
+        ".env.e2e",
+        ".env.test",
+        ".env.example",
+        ".dependency-cruiser.cjs",
+        "docs/HUMAN_TODO.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/config/src",
+        "packages/permissions/src",
+        "packages/records/src",
+        "packages/server-admin/src",
+        "packages/server/src",
+        "packages/blocks/src/blocks/form",
+        "packages/blocks/src/blocks/detail",
+        "apps/client/src/views/shell.tsx",
+        "packages/ui/src/layout",
+        "packages/ui/src/styles.css",
+        "tools/seed"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TUI06S05",
+      "title": "Amounts: the currency select and the converted value beside a money value",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Changes how every money value of the app is drawn and typed, across blocks and the runtime, with a proof that nothing more is requested without use, so opus at high; an independent opus-high review.",
+      "depends_on": [
+        "TUI06S01"
+      ],
+      "covers": [
+        "QU06.5",
+        "QU06.6"
+      ],
+      "skip_verify": true,
+      "checks": [
+        {
+          "cmd": "pnpm test packages/blocks/test/fields packages/blocks/test/money packages/blocks/test/list packages/blocks/test/board packages/blocks/test/standard.test.ts packages/runtime/test/money packages/runtime/test/print",
+          "timeout_s": 1200
+        },
+        "test -f packages/blocks/src/fields/MoneyControl.tsx && test -f packages/blocks/src/fields/MoneyValue.tsx",
+        "for w in 'money.context' 'rates.table' 'toBe(0)'; do grep -q -e \"$w\" packages/runtime/test/money/requests.test.tsx || { echo \"requests.test.tsx misses $w\"; exit 1; }; done",
+        "for w in 'defaultEntityId' 'stale' 'usable'; do grep -q -e \"$w\" packages/blocks/test/fields/money.test.tsx || { echo \"money.test.tsx misses $w\"; exit 1; }; done",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -q '^- TUI06S05' docs/DECISIONS.md",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TUI06S05.md"
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/accept/suites.json",
+        "tools/contract-pending.json",
+        "tools/contract-frozen.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/build",
+        "tools/dev",
+        "tools/e2e",
+        ".env.e2e",
+        ".env.test",
+        ".env.example",
+        ".dependency-cruiser.cjs",
+        "docs/HUMAN_TODO.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/config/src",
+        "packages/permissions/src",
+        "packages/records/src",
+        "packages/server-admin/src",
+        "packages/server/src",
+        "packages/blocks/src/blocks/form",
+        "packages/blocks/src/blocks/detail",
+        "apps/client/src/views/shell.tsx",
+        "packages/ui/src/layout",
+        "packages/ui/src/styles.css",
+        "tools/seed"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TUI06S06",
+      "title": "Converted totals in figure, chart, board and list, and the money flow end to end",
+      "milestone": "M1",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "One setting in four blocks plus the browser flow that joins company, pack, currency, rate, field and figure and closes the money part, so opus at high; the independent opus-high review also reads the seams of TUI06S01 to TUI06S05.",
+      "depends_on": [
+        "TUI06S02",
+        "TUI06S03",
+        "TUI06S04",
+        "TUI06S05"
+      ],
+      "covers": [
+        "QU06.7",
+        "QU06.2",
+        "QU06.3",
+        "QU06.4",
+        "QU06.5"
+      ],
+      "skip_verify": true,
+      "checks": [
+        {
+          "cmd": "pnpm test packages/blocks/test/figures packages/blocks/test/board packages/blocks/test/list packages/blocks/test/money packages/blocks/test/standard.test.ts tools/ai/test tools/seed/gallery.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/money-settings.spec.ts",
+          "timeout_s": 600
+        },
+        "for b in figure chart board list; do grep -q convertMoney packages/blocks/src/blocks/$b/settings.ts || { echo \"$b has no convertMoney\"; exit 1; }; done && grep -q convertMoney docs/BLOCKS.md && grep -q convertMoney packages/server/src/ai/block-catalogue.json",
+        "node -e \"const m=/^Browser seconds: ([0-9.]+)/m.exec(require('fs').readFileSync('autobuild/reports/TUI06S06.md','utf8'));if(!m||Number(m[1])>20){console.error('Browser seconds missing or over 20');process.exit(1)}\"",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -q '^- TUI06S06' docs/DECISIONS.md",
+        "grep -q '^Plan changes needed:' autobuild/reports/TUI06S06.md",
+        "grep -q '^Browser seconds:' autobuild/reports/TUI06S06.md",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TUI06S06.md"
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/accept/suites.json",
+        "tools/contract-pending.json",
+        "tools/contract-frozen.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/build",
+        "tools/dev",
+        "tools/e2e",
+        ".env.e2e",
+        ".env.test",
+        ".env.example",
+        ".dependency-cruiser.cjs",
+        "docs/HUMAN_TODO.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/config/src",
+        "packages/permissions/src",
+        "packages/records/src",
+        "packages/server-admin/src",
+        "packages/blocks/src/blocks/form",
+        "packages/blocks/src/blocks/detail",
+        "apps/client/src/views/shell.tsx",
+        "packages/ui/src/layout",
+        "packages/ui/src/styles.css",
+        "tools/seed",
+        "packages/server/src/procedures",
+        "packages/server/src/money",
+        "packages/server/src/packs",
+        "packages/server/src/datasources",
+        "packages/server/src/import-schedules",
+        "packages/server/src/connectors",
+        "packages/server/src/jobs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TUI06S07",
+      "title": "The running import in the runtime: start, progress, cancel, refresh at the end",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Polling that survives a closed dialog, stops in a hidden tab, and is emptied on sign-out and on a change of user or tenant is concurrency and tenant data in memory, so opus at high; an independent opus-high review.",
+      "depends_on": [
+        "TUI06S01"
+      ],
+      "covers": [
+        "QU06.9"
+      ],
+      "skip_verify": true,
+      "checks": [
+        {
+          "cmd": "pnpm test packages/runtime/test/data packages/runtime/test/offline packages/runtime/test/device",
+          "timeout_s": 1200
+        },
+        "test -f packages/runtime/src/data/import-jobs.ts",
+        "for w in 'clearRuntimeCache' 'visibilityState' 'permissionsVersion' 'cancelled' 'localStorage' 'indexedDB'; do grep -q -e \"$w\" packages/runtime/test/data/import-jobs.test.tsx || { echo \"import-jobs.test.tsx misses $w\"; exit 1; }; done",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -q '^- TUI06S07' docs/DECISIONS.md",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TUI06S07.md"
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/accept/suites.json",
+        "tools/contract-pending.json",
+        "tools/contract-frozen.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/build",
+        "tools/dev",
+        "tools/e2e",
+        ".env.e2e",
+        ".env.test",
+        ".env.example",
+        ".dependency-cruiser.cjs",
+        "docs/HUMAN_TODO.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/config/src",
+        "packages/permissions/src",
+        "packages/records/src",
+        "packages/server-admin/src",
+        "packages/server/src",
+        "packages/blocks/src/blocks/form",
+        "packages/blocks/src/blocks/detail",
+        "apps/client/src/views/shell.tsx",
+        "packages/ui/src/layout",
+        "packages/ui/src/styles.css",
+        "tools/seed"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TUI06S08",
+      "title": "Import dialog with progress and cancel, and the export's row count and \"Data as of\"",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One component family in one package on hooks that stand, with every state, text and test written out, so sonnet at medium; an independent opus-high review.",
+      "depends_on": [
+        "TUI06S07"
+      ],
+      "covers": [
+        "QU06.8",
+        "QU06.9",
+        "QU06.10"
+      ],
+      "skip_verify": true,
+      "checks": [
+        {
+          "cmd": "pnpm test packages/blocks/test/list packages/blocks/test/standard.test.ts packages/i18n",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/extras/csv.spec.ts",
+          "timeout_s": 165
+        },
+        "for w in 'too_large' 'too_many_rows' 'duplicate_column' 'unknown_column' 'QUOTA_EXCEEDED' 'cancelled' 'progressbar' 'notices'; do grep -q -e \"$w\" packages/blocks/test/list/import-dialog.test.tsx || { echo \"import-dialog.test.tsx misses $w\"; exit 1; }; done",
+        "node -e \"const m=/^Browser seconds: ([0-9.]+)/m.exec(require('fs').readFileSync('autobuild/reports/TUI06S08.md','utf8'));if(!m||Number(m[1])>15){console.error('Browser seconds missing or over 15');process.exit(1)}\"",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -q '^- TUI06S08' docs/DECISIONS.md",
+        "grep -q '^Browser seconds:' autobuild/reports/TUI06S08.md",
+        "grep -q '^Import timing:' autobuild/reports/TUI06S08.md",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TUI06S08.md"
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/accept/suites.json",
+        "tools/contract-pending.json",
+        "tools/contract-frozen.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/build",
+        "tools/dev",
+        "tools/e2e",
+        ".env.e2e",
+        ".env.test",
+        ".env.example",
+        ".dependency-cruiser.cjs",
+        "docs/HUMAN_TODO.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/config/src",
+        "packages/permissions/src",
+        "packages/records/src",
+        "packages/server-admin/src",
+        "packages/server/src",
+        "packages/blocks/src/blocks/form",
+        "packages/blocks/src/blocks/detail",
+        "apps/client/src/views/shell.tsx",
+        "packages/ui/src/layout",
+        "packages/ui/src/styles.css",
+        "tools/seed"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TUI06S09",
+      "title": "Block datasource.table, and its source and parameters in the builder",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A new block type with its registration, catalogue, fixture and a new settings widget crosses blocks, builder and catalog, so opus at high; an independent opus-high review.",
+      "depends_on": [
+        "TUI06S01",
+        "TUI06S06"
+      ],
+      "covers": [
+        "QU06.11",
+        "QU06.17"
+      ],
+      "skip_verify": true,
+      "checks": [
+        {
+          "cmd": "pnpm test packages/blocks/test/datasource packages/blocks/test/standard.test.ts packages/builder/test/forms packages/builder/test/page-editor tools/ai/test packages/i18n",
+          "timeout_s": 1200
+        },
+        "test -f packages/blocks/src/blocks/datasource.table/definition.ts && test -f packages/blocks/src/blocks/datasource.table/settings.ts && test -f packages/blocks/src/blocks/datasource.table/Component.tsx",
+        "grep -q 'datasource.table' packages/server/src/ai/block-catalogue.json && ! grep -q 'is not built' docs/BLOCKS.md",
+        "for w in 'truncated' 'fetchedAt' 'QUOTA_EXCEEDED' 'NOT_FOUND' 'pageSize' 'not set up'; do grep -q -e \"$w\" packages/blocks/test/datasource/table.test.tsx || { echo \"table.test.tsx misses $w\"; exit 1; }; done",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -q '^- TUI06S09' docs/DECISIONS.md",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TUI06S09.md"
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/accept/suites.json",
+        "tools/contract-pending.json",
+        "tools/contract-frozen.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/build",
+        "tools/dev",
+        "tools/e2e",
+        ".env.e2e",
+        ".env.test",
+        ".env.example",
+        ".dependency-cruiser.cjs",
+        "docs/HUMAN_TODO.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/config/src",
+        "packages/permissions/src",
+        "packages/records/src",
+        "packages/server-admin/src",
+        "packages/blocks/src/blocks/form",
+        "packages/blocks/src/blocks/detail",
+        "apps/client/src/views/shell.tsx",
+        "packages/ui/src/layout",
+        "packages/ui/src/styles.css",
+        "tools/seed",
+        "packages/server/src/procedures",
+        "packages/server/src/money",
+        "packages/server/src/packs",
+        "packages/server/src/datasources",
+        "packages/server/src/import-schedules",
+        "packages/server/src/connectors",
+        "packages/server/src/jobs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TUI06S10",
+      "title": "Editor for data sources in the builder",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A new builder section over the draft store with an inputs form that the client also uses and mistakes placed at their field by the config package's own rules, so opus at high; an independent opus-high review.",
+      "depends_on": [
+        "TUI06S09"
+      ],
+      "covers": [
+        "QU06.12"
+      ],
+      "skip_verify": true,
+      "checks": [
+        {
+          "cmd": "pnpm test packages/builder/test/datasource-editor packages/builder/test/access packages/builder/test/store packages/builder/test/schema-editor packages/i18n",
+          "timeout_s": 1200
+        },
+        "grep -q \"dataSources\" packages/builder/src/sections.ts && grep -q '\"./operation-inputs\"' packages/builder/package.json",
+        "for w in 'param_unknown' 'pointer_invalid' 'duplicate_column' 'invalid_data_source' 'connectors.core' 'Insert parameter'; do grep -q -e \"$w\" packages/builder/test/datasource-editor/editor.test.tsx || { echo \"editor.test.tsx misses $w\"; exit 1; }; done",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -q '^- TUI06S10' docs/DECISIONS.md",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TUI06S10.md"
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/accept/suites.json",
+        "tools/contract-pending.json",
+        "tools/contract-frozen.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/build",
+        "tools/dev",
+        "tools/e2e",
+        ".env.e2e",
+        ".env.test",
+        ".env.example",
+        ".dependency-cruiser.cjs",
+        "docs/HUMAN_TODO.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/config/src",
+        "packages/permissions/src",
+        "packages/records/src",
+        "packages/server-admin/src",
+        "packages/server/src",
+        "packages/blocks/src/blocks/form",
+        "packages/blocks/src/blocks/detail",
+        "apps/client/src/views/shell.tsx",
+        "packages/ui/src/layout",
+        "packages/ui/src/styles.css",
+        "tools/seed"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TUI06S11",
+      "title": "\"Try it\" for a data source, and the way from source to published page in the browser",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One panel in the builder on a client that stands, with its states and one browser flow written out, so sonnet at medium; an independent opus-high review.",
+      "depends_on": [
+        "TUI06S10"
+      ],
+      "covers": [
+        "QU06.13",
+        "QU06.11",
+        "QU06.12"
+      ],
+      "skip_verify": true,
+      "checks": [
+        {
+          "cmd": "pnpm test packages/builder/test/datasource-editor packages/builder/test/preview packages/builder/test/access",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/data-sources.spec.ts",
+          "timeout_s": 600
+        },
+        "for w in 'config.publish' 'NOT_FOUND' 'QUOTA_EXCEEDED' 'flush'; do grep -q -e \"$w\" packages/builder/test/datasource-editor/try.test.tsx || { echo \"try.test.tsx misses $w\"; exit 1; }; done",
+        "node -e \"const m=/^Browser seconds: ([0-9.]+)/m.exec(require('fs').readFileSync('autobuild/reports/TUI06S11.md','utf8'));if(!m||Number(m[1])>15){console.error('Browser seconds missing or over 15');process.exit(1)}\"",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -q '^- TUI06S11' docs/DECISIONS.md",
+        "grep -q '^Browser seconds:' autobuild/reports/TUI06S11.md",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TUI06S11.md"
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/accept/suites.json",
+        "tools/contract-pending.json",
+        "tools/contract-frozen.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/build",
+        "tools/dev",
+        "tools/e2e",
+        ".env.e2e",
+        ".env.test",
+        ".env.example",
+        ".dependency-cruiser.cjs",
+        "docs/HUMAN_TODO.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/config/src",
+        "packages/permissions/src",
+        "packages/records/src",
+        "packages/server-admin/src",
+        "packages/server/src",
+        "packages/blocks/src/blocks/form",
+        "packages/blocks/src/blocks/detail",
+        "apps/client/src/views/shell.tsx",
+        "packages/ui/src/layout",
+        "packages/ui/src/styles.css",
+        "tools/seed"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TUI06S12",
+      "title": "Imports page: schedules, last runs, why it stopped, take over",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One page in one package after a written spec, a list of codes to put in words and named tests, so sonnet at medium; an independent opus-high review.",
+      "depends_on": [
+        "TUI06S02"
+      ],
+      "covers": [
+        "QU06.14",
+        "QU06.15"
+      ],
+      "skip_verify": true,
+      "checks": [
+        {
+          "cmd": "pnpm test apps/client/test/imports.test.tsx apps/client/test/import-reasons.test.ts apps/client/test/page-data-settings.test.tsx packages/i18n",
+          "timeout_s": 900
+        },
+        "test -f apps/client/src/views/settings/imports.tsx && test -f apps/client/src/views/settings/imports/reasons.ts && grep -q \"/settings/imports\" apps/client/src/router.tsx",
+        "for w in 'workspace_read_only' 'owner_gone' 'owner_no_grant' 'connection_changed' 'unknown_field' 'match_not_indexed' 'still_running' 'upstream_invalid' 'quota_exceeded' 'invalid_schedule' 'secrets_unavailable'; do grep -q -e \"$w\" apps/client/src/views/settings/imports/reasons.ts || { echo \"reasons.ts misses $w\"; exit 1; }; done",
+        "for w in 'rate_limited' 'resume' 'connectors.core' 'cannot see' 'NOT_FOUND'; do grep -q -e \"$w\" apps/client/test/imports.test.tsx || { echo \"imports.test.tsx misses $w\"; exit 1; }; done",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -q '^- TUI06S12' docs/DECISIONS.md",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TUI06S12.md"
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/accept/suites.json",
+        "tools/contract-pending.json",
+        "tools/contract-frozen.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/build",
+        "tools/dev",
+        "tools/e2e",
+        ".env.e2e",
+        ".env.test",
+        ".env.example",
+        ".dependency-cruiser.cjs",
+        "docs/HUMAN_TODO.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/config/src",
+        "packages/permissions/src",
+        "packages/records/src",
+        "packages/server-admin/src",
+        "packages/server/src",
+        "packages/blocks/src/blocks/form",
+        "packages/blocks/src/blocks/detail",
+        "apps/client/src/views/shell.tsx",
+        "packages/ui/src/layout",
+        "packages/ui/src/styles.css",
+        "tools/seed"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TUI06S13",
+      "title": "Editor of an import schedule with its preview",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Joins the builder's inputs form, the reader's own record types, the schedule and server issues at their field, across packages, with a browser flow, so opus at high; an independent opus-high review.",
+      "depends_on": [
+        "TUI06S10",
+        "TUI06S12"
+      ],
+      "covers": [
+        "QU06.16",
+        "QU06.14",
+        "QU06.15",
+        "QU06.17"
+      ],
+      "skip_verify": true,
+      "checks": [
+        {
+          "cmd": "pnpm test apps/client/test/import-editor.test.tsx apps/client/test/imports.test.tsx packages/builder/test/datasource-editor packages/i18n",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/import-schedules.spec.ts",
+          "timeout_s": 600
+        },
+        "for w in 'part_mismatch' 'match_not_indexed' 'invalid_schedule' 'limit_reached' 'connection' 'preview' 'mapping.'; do grep -q -e \"$w\" apps/client/test/import-editor.test.tsx || { echo \"import-editor.test.tsx misses $w\"; exit 1; }; done",
+        "node -e \"const m=/^Browser seconds: ([0-9.]+)/m.exec(require('fs').readFileSync('autobuild/reports/TUI06S13.md','utf8'));if(!m||Number(m[1])>15){console.error('Browser seconds missing or over 15');process.exit(1)}\"",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -q '^- TUI06S13' docs/DECISIONS.md",
+        "grep -q '^Browser seconds:' autobuild/reports/TUI06S13.md",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TUI06S13.md"
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/accept/suites.json",
+        "tools/contract-pending.json",
+        "tools/contract-frozen.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/build",
+        "tools/dev",
+        "tools/e2e",
+        ".env.e2e",
+        ".env.test",
+        ".env.example",
+        ".dependency-cruiser.cjs",
+        "docs/HUMAN_TODO.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/config/src",
+        "packages/permissions/src",
+        "packages/records/src",
+        "packages/server-admin/src",
+        "packages/server/src",
+        "packages/blocks/src/blocks/form",
+        "packages/blocks/src/blocks/detail",
+        "apps/client/src/views/shell.tsx",
+        "packages/ui/src/layout",
+        "packages/ui/src/styles.css",
+        "tools/seed"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TUI06S14",
+      "title": "Connected accounts on the Connections page, and the two staff limits",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Two small additions to existing pages with every code, text and test listed in the brief and no change to a sign-in or permission rule, so sonnet at medium; an independent opus-high review.",
+      "depends_on": [
+        "TUI06S01"
+      ],
+      "covers": [
+        "QU06.18",
+        "QU06.19",
+        "QU06.20"
+      ],
+      "skip_verify": true,
+      "checks": [
+        {
+          "cmd": "pnpm test apps/client/test/connections.test.tsx apps/client/test/oauth-accounts.test.tsx apps/admin/test packages/i18n",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/connections.spec.ts e2e/admin/overrides.spec.ts",
+          "timeout_s": 900
+        },
+        "for w in 'oauth_access_denied' 'oauth_wrong_user' 'oauth_state_limit' 'client_credentials' 'refreshFailedAt' 'connectedAt' 'oauth_not_configured'; do grep -q -e \"$w\" apps/client/test/oauth-accounts.test.tsx || { echo \"oauth-accounts.test.tsx misses $w\"; exit 1; }; done",
+        "for w in 'FAIR_USE'; do grep -q -e \"$w\" apps/admin/src/views/tenants/plan.tsx || { echo \"plan.tsx misses $w\"; exit 1; }; done",
+        "node -e \"const m=/^Browser seconds: ([0-9.]+)/m.exec(require('fs').readFileSync('autobuild/reports/TUI06S14.md','utf8'));if(!m||Number(m[1])>8){console.error('Browser seconds missing or over 8');process.exit(1)}\"",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -q '^- TUI06S14' docs/DECISIONS.md",
+        "grep -q '^Browser seconds:' autobuild/reports/TUI06S14.md",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TUI06S14.md"
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/accept/suites.json",
+        "tools/contract-pending.json",
+        "tools/contract-frozen.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/build",
+        "tools/dev",
+        "tools/e2e",
+        ".env.e2e",
+        ".env.test",
+        ".env.example",
+        ".dependency-cruiser.cjs",
+        "docs/HUMAN_TODO.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/config/src",
+        "packages/permissions/src",
+        "packages/records/src",
+        "packages/server-admin/src",
+        "packages/server/src",
+        "packages/blocks/src/blocks/form",
+        "packages/blocks/src/blocks/detail",
+        "apps/client/src/views/shell.tsx",
+        "packages/ui/src/layout",
+        "packages/ui/src/styles.css",
+        "tools/seed"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TUI06S15",
+      "title": "Integrate: menu entries, accessibility of every new screen, pictures against the mock-ups, seams and open findings",
+      "milestone": "M2",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Walks every new screen in both languages and widths, compares them with the boards, repairs what the reviews left open and settles the menu entries, which needs judgment across the track, so opus at high; an independent opus-high review of the whole track's diff.",
+      "depends_on": [
+        "TUI06S06",
+        "TUI06S08",
+        "TUI06S11",
+        "TUI06S13",
+        "TUI06S14"
+      ],
+      "covers": [
+        "QU06.1",
+        "QU06.2",
+        "QU06.3",
+        "QU06.4",
+        "QU06.5",
+        "QU06.6",
+        "QU06.7",
+        "QU06.8",
+        "QU06.9",
+        "QU06.10",
+        "QU06.11",
+        "QU06.12",
+        "QU06.13",
+        "QU06.14",
+        "QU06.15",
+        "QU06.16",
+        "QU06.17",
+        "QU06.18",
+        "QU06.19",
+        "QU06.20"
+      ],
+      "skip_verify": true,
+      "checks": [
+        {
+          "cmd": "pnpm test packages/blocks packages/runtime/test/money packages/runtime/test/data packages/builder apps/client/test apps/admin/test packages/i18n packages/ui/test",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/a11y/data-in.spec.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm kpi:k6 --gate",
+          "timeout_s": 900
+        },
+        "node -e \"const m=/^Browser seconds: ([0-9.]+)/m.exec(require('fs').readFileSync('autobuild/reports/TUI06S15.md','utf8'));if(!m||Number(m[1])>120){console.error('Browser seconds missing or over 120');process.exit(1)}\"",
+        "bash -c 'n=$(ls autobuild/reports/TUI06S15-*.jpg | wc -l); [ $n -ge 16 ] || { echo \"only $n pictures\"; exit 1; }; big=$(find autobuild/reports -name \"TUI06S15-*\" -size +150k); [ -z \"$big\" ] || { echo \"over 150 kB: $big\"; exit 1; }'",
+        "node tools/checks/frozen.mjs --reviewed",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -q '^- TUI06S15' docs/DECISIONS.md",
+        "grep -q '^Plan changes needed:' autobuild/reports/TUI06S15.md",
+        "grep -q '^Menu entries:' autobuild/reports/TUI06S15.md",
+        "grep -q '^Pictures:' autobuild/reports/TUI06S15.md",
+        "grep -q '^Shell gzip:' autobuild/reports/TUI06S15.md",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TUI06S15.md"
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/accept/suites.json",
+        "tools/contract-pending.json",
+        "tools/contract-frozen.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/build",
+        "tools/dev",
+        "tools/e2e",
+        ".env.e2e",
+        ".env.test",
+        ".env.example",
+        ".dependency-cruiser.cjs",
+        "docs/HUMAN_TODO.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/config/src",
+        "packages/permissions/src",
+        "packages/records/src",
+        "packages/server-admin/src",
+        "packages/blocks/src/blocks/form",
+        "packages/blocks/src/blocks/detail",
+        "apps/client/src/views/shell.tsx",
+        "packages/ui/src/layout",
+        "packages/ui/src/styles.css",
+        "packages/server/src/money",
+        "packages/server/src/packs",
+        "packages/server/src/datasources",
+        "packages/server/src/import-schedules",
+        "packages/server/src/connectors",
+        "packages/server/src/jobs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TUI06S16",
+      "title": "Acceptance: full verify, browser suite, accessibility, K1, K2, K6, frozen and e2e gates",
+      "milestone": "M3",
+      "kind": "accept",
+      "model": "haiku",
+      "effort": "medium",
+      "why": "The builder runs given commands and copies readings; the gate runs every acceptance command once with every product file protected, so a failure ends BLOCKED; haiku at medium and no review. The suite \"verify\" is not in the strict run because it stops at 1,000 s and a full run takes longer here: the builder runs it once to its end and the gate reads the line.",
+      "depends_on": [
+        "TUI06S15"
+      ],
+      "covers": [
+        "QU06.1",
+        "QU06.6"
+      ],
+      "review": null,
+      "skip_verify": true,
+      "checks": [
+        {
+          "cmd": "pnpm accept:run --only test:e2e,test:a11y,kpi:k1,kpi:k2,kpi:k6,S095:test:e2e-e2e/extras/csv.spec.ts,frozen:reviewed,e2e-gate:reviewed --strict",
+          "timeout_s": 7200
+        },
+        "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K6",
+        "node tools/accept/run.mjs --floor --raise && node tools/accept/run.mjs --floor",
+        "node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed",
+        "node -e \"const l=require('./docs/acceptance/suites.json');const s=l.find((x)=>x.id==='test:e2e');if(!s||s.result!=='pass'||s.seconds>2400)process.exit(1)\"",
+        "grep -q '^- TUI06S16' docs/DECISIONS.md",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TUI06S16.md"
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract-pending.json",
+        "tools/contract-frozen.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/build",
+        "tools/dev",
+        "tools/e2e",
+        ".env.e2e",
+        ".env.test",
+        ".env.example",
+        ".dependency-cruiser.cjs",
+        "docs/HUMAN_TODO.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/config/src",
+        "packages/permissions/src",
+        "packages/records/src",
+        "packages/server-admin/src",
+        "packages/server/src",
+        "packages/blocks/src/blocks/form",
+        "packages/blocks/src/blocks/detail",
+        "apps/client/src/views/shell.tsx",
+        "packages/ui/src/layout",
+        "packages/ui/src/styles.css",
+        "tools/seed",
+        "packages",
+        "apps",
+        "e2e",
+        "templates",
+        "tools/ai",
+        "tools/contract",
+        "docs/ARCHITECTURE.md",
+        "docs/BLOCKS.md",
+        "docs/HOWTO.md",
+        "docs/THREAT_MODEL.md",
+        "docs/BUILD_REPORT.md"
+      ]
+    },
+    {
+      "id": "TUI06S17",
+      "title": "Documents: architecture section, decisions D1 to D6, owner's list, block guide, and the lines the track session writes",
+      "milestone": "M3",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Added lines in named places with every fact taken from the code, the reports and the readings; the checks prove that each is there and that no other track's line went, so sonnet at medium with no review.",
+      "depends_on": [
+        "TUI06S16"
+      ],
+      "covers": [
+        "QU06.7",
+        "QU06.13",
+        "QU06.18"
+      ],
+      "review": null,
+      "skip_verify": true,
+      "checks": [
+        {
+          "cmd": "pnpm check",
+          "timeout_s": 900
+        },
+        "bash -c 'base=$(git merge-base HEAD origin/main); git diff --numstat ${base:-HEAD} -- docs/ARCHITECTURE.md docs/DECISIONS.md docs/HUMAN_TODO.md docs/BUILD_REPORT.md | awk \"\\$2 > 4 { print \\\"lines removed: \\\" \\$3; bad = 1 } END { exit bad }\"'",
+        "node tools/checks/report.mjs --extras && node tools/checks/owner-docs.mjs && node tools/checks/findings.mjs --schema",
+        "grep -q '^## Setting up the company and bringing data in (track TUI06)' docs/ARCHITECTURE.md && for w in 'import-jobs.ts' 'hasMoneyRates' 'datasource.table' 'operation-inputs' 'reasons.ts' 'FormDrawer'; do grep -q -e \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE.md misses $w\"; exit 1; }; done",
+        "for d in D1 D2 D3 D4 D5 D6; do grep -q \"^- TUI06 $d\" docs/DECISIONS.md || { echo \"DECISIONS misses $d\"; exit 1; }; done",
+        "grep -q 'TUI06' docs/HUMAN_TODO.md && grep -q '^## Final build, track TUI06' docs/BUILD_REPORT.md && grep -q 'convertMoney' docs/BLOCKS.md && grep -q 'datasource.table' docs/BLOCKS.md",
+        "node -e \"const t=require('fs').readFileSync('autobuild/reports/TUI06S17.md','utf8');const n=(p)=>t.split('\\n').filter((l)=>l.startsWith(p)).length;const want={'UI_DEFERRED:':14,'FINDINGS:':4,'OPEN_QUESTIONS:':1,'For the track session:':1};const bad=Object.entries(want).filter(([p,k])=>n(p)<k);if(bad.length){console.error('report misses',JSON.stringify(bad));process.exit(1)}\"",
+        "grep -q '^- TUI06S17' docs/DECISIONS.md"
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/accept/suites.json",
+        "tools/contract-pending.json",
+        "tools/contract-frozen.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/build",
+        "tools/dev",
+        "tools/e2e",
+        ".env.e2e",
+        ".env.test",
+        ".env.example",
+        ".dependency-cruiser.cjs",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/db/test/contract",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/config/src",
+        "packages/permissions/src",
+        "packages/records/src",
+        "packages/server-admin/src",
+        "packages/server/src",
+        "packages/blocks/src/blocks/form",
+        "packages/blocks/src/blocks/detail",
+        "apps/client/src/views/shell.tsx",
+        "packages/ui/src/layout",
+        "packages/ui/src/styles.css",
+        "tools/seed",
+        "packages",
+        "apps",
+        "e2e",
+        "tools",
+        "templates",
+        "docs/acceptance",
+        "autobuild/kpi.json"
+      ]
+    }
+  ]
+}
