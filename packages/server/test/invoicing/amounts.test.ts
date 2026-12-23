@@ -381,6 +381,55 @@ describe('creditAmounts', () => {
     });
   });
 
+  it('refuses credits that together pass the total of an invoice with a discount row', () => {
+    const exceeds = {
+      ok: false,
+      issues: [{ category: null, rate: null, code: 'credit_exceeds' }],
+    };
+    // 1,250.00 at 25 % less 448.00 at 12 %: the invoice's total is 802.00.
+    const goods = row('S', '25', 100_000, 25_000);
+    const discount = row('S', '12', -40_000, -4_800);
+    const original = [same(goods), same(discount)];
+    expect(creditAmounts({ original, earlier: [], credit: [goods] })).toEqual(exceeds);
+    // Exactly the total passes, a cent more does not.
+    const exact = row('S', '25', 64_160, 16_040);
+    expect(creditAmounts({ original, earlier: [], credit: [exact] })).toMatchObject({ ok: true });
+    const above = row('S', '25', 64_161, 16_040);
+    expect(creditAmounts({ original, earlier: [], credit: [above] })).toEqual(exceeds);
+    // Several credits count together, and the rest with the discount still completes the invoice.
+    const half = row('S', '25', 50_000, 12_500);
+    const earlier = [same(half)];
+    expect(creditAmounts({ original, earlier, credit: [half] })).toEqual(exceeds);
+    expect(creditAmounts({ original, earlier, credit: [half, discount] })).toMatchObject({
+      ok: true,
+      complete: true,
+    });
+    // An invoice of 0 takes no credit of its positive row alone.
+    const nil = [same(row('S', '25', 10_000, 2_500)), same(row('Z', '0', -12_500, 0))];
+    expect(
+      creditAmounts({ original: nil, earlier: [], credit: [row('S', '25', 10_000, 2_500)] }),
+    ).toEqual(exceeds);
+    expect(creditAmounts({ original: nil, earlier: [], credit: nil })).toMatchObject({
+      ok: true,
+      complete: true,
+    });
+  });
+
+  it('takes no more tax than remains from a part of a negative row', () => {
+    const original = [same(row('S', '12', 1_000, 120)), same(row('S', '25', -6, -2))];
+    const earlier = [
+      same(row('S', '12', 100, 12)),
+      same(row('S', '25', -2, -1)),
+      same(row('S', '25', -2, -1)),
+    ];
+    const credit = [row('S', '12', 100, 12), row('S', '25', -1, -1)];
+    expect(creditAmounts({ original, earlier, credit })).toEqual({
+      ok: true,
+      rows: [row('S', '12', 100, 12), row('S', '25', -1, 0)],
+      complete: false,
+    });
+  });
+
   it('asks for a total above 0, or 0 for an invoice of 0', () => {
     const notPositive = {
       ok: false,

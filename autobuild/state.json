@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T02:54:13Z",
   "runner": "01Mqro98Md2TF28HbUgSMA4t",
   "lean": true,
-  "current": {
-    "id": "T15IS06a",
-    "phase": "review",
-    "attempt": 2,
-    "base": "cd93b4d124e3c1e956a4f52ec0c5365540078e47",
-    "issued": false,
-    "issued_at": "2026-12-23T12:45:33Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T15IS05a": {
       "status": "done",
@@ -32,8 +23,12 @@
       "review": "applied"
     },
     "T15IS06a": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-23T13:28:04Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "T15IS01a": {
       "status": "todo",
@@ -157,13 +152,5 @@
     "T15IS20"
   ],
   "watchdog": "trig_015sKHNgfFDnvTqz1tY7p7sq",
-  "runner_started_at": "2026-12-23T02:54:16Z",
-  "last_failure": {
-    "id": "T15IS06a",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"node autobuild/steps/t15i-checks.mjs verified T15IS06a\" exited with code 1 (twice in a row). Last output:\nt15i verified: autobuild/reports/T15IS06a.md lacks the line \"Verify: exit 0 in 1644 s\"; .tmp/T15IS06a-review-verify.log is missing",
-    "log": "autobuild/logs/T15IS06a.build.1.log",
-    "at": "2026-12-23T12:45:33Z"
-  }
+  "runner_started_at": "2026-12-23T02:54:16Z"
 }

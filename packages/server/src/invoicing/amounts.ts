@@ -128,7 +128,11 @@ export function openAmount(input: { total: number; credited: number; paid: numbe
 
 export type PaymentState = 'open' | 'partial' | 'paid';
 
-/** A negative `open` is money owed back to the buyer and counts as `'paid'`. */
+/**
+ * The payment state of a posted invoice. `total` is what was owed before any payment: the invoice's
+ * total minus its credits, so a credit alone does not make an invoice `'partial'`. A negative `open`
+ * is money owed back to the buyer and counts as `'paid'`.
+ */
 export function paymentStateOf(total: number, open: number): PaymentState {
   if (open <= 0) return 'paid';
   if (open >= total) return 'open';
@@ -166,7 +170,7 @@ export interface CreditedRow extends CreditRow {
 }
 
 export interface CreditIssue {
-  /** `null` with `rate` for `credit_not_positive`, which is about the whole credit. */
+  /** `null`, as `rate`, for an issue of the whole credit: its total is not positive or too high. */
   category: string | null;
   rate: string | null;
   code: 'credit_exceeds' | 'credit_not_positive';
@@ -186,6 +190,8 @@ export type CreditAmounts =
  * The tax rows of a credit of an invoice. VAT is rounded per tax row, so credits rounded each for
  * itself could miss the invoice's amounts by a cent: the credit that uses up a row takes the row's
  * remaining tax and base amounts, and an earlier part takes its own tax, at most what remains.
+ * All credits together are at most the invoice's total: a row can hold more than that when another
+ * row is a discount, and its credit alone would give back money and VAT that were never charged.
  * `original` holds the invoice's rows, `earlier` the rows of all earlier credits (several per
  * category and rate are added up), `credit` the freshly calculated rows of this one. All three use
  * the same signs: a credit of a positive row is positive.
@@ -250,6 +256,10 @@ export function creditAmounts(input: {
   const invoiceTotal = sum(input.original.flatMap((row) => [row.taxable, row.tax]));
   if (!(creditTotal > 0n || (creditTotal === 0n && invoiceTotal === 0n))) {
     return { ok: false, issues: [{ category: null, rate: null, code: 'credit_not_positive' }] };
+  }
+  const creditedBefore = sum(input.earlier.flatMap((row) => [row.taxable, row.tax]));
+  if (creditedBefore + creditTotal > invoiceTotal) {
+    return { ok: false, issues: [{ category: null, rate: null, code: 'credit_exceeds' }] };
   }
   const complete = [...original].every(
     ([key, row]) =>
