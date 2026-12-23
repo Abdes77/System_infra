@@ -47,6 +47,7 @@ import {
   STAGE,
   type Workspace,
 } from '../procedures/support.ts';
+import { removeSupportStaff } from '../support/staff-member.ts';
 import { fixture, insert, MARK, markers, photos } from './hostile.ts';
 import {
   BOTH_FEATURES,
@@ -58,6 +59,8 @@ import {
   upload as uploadTo,
   written,
 } from './support.ts';
+
+afterAll(removeSupportStaff);
 
 /** What was read from the store, and what happens before a read goes on. */
 const probe = vi.hoisted(() => ({

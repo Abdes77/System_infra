@@ -3,7 +3,7 @@
 // needed, the limit of 20, and that no name or line reaches an audit row or an event.
 import { readFileSync } from 'node:fs';
 import { newId } from '@erp/db/id';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ObjectStore } from '../../src/adapters/object-store.ts';
 import {
   addFile,
@@ -20,6 +20,7 @@ import { supportSession } from '../device/support.ts';
 import { contextOf as jobContextOf } from '../files/jobs-support.ts';
 import { bytesOf, sha256Hex, useLocalStore } from '../files/support.ts';
 import type { Workspace } from '../procedures/support.ts';
+import { removeSupportStaff } from '../support/staff-member.ts';
 import {
   claim,
   contextOf,
@@ -32,6 +33,8 @@ import {
   upload,
   written,
 } from './support.ts';
+
+afterAll(removeSupportStaff);
 
 /** What was read from the store, and what happens before a read goes on. */
 const probe = vi.hoisted(() => ({

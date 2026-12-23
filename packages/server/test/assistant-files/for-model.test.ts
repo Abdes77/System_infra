@@ -8,7 +8,7 @@ import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import { testRecordTable } from '@erp/records/testing';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ObjectStore } from '../../src/adapters/object-store.ts';
 import { MAX_SLICE_CHARS } from '../../src/assistant/files/for-model.ts';
 import {
@@ -37,8 +37,11 @@ import {
   STAGE,
   type Workspace,
 } from '../procedures/support.ts';
+import { removeSupportStaff } from '../support/staff-member.ts';
 import { exif, fixture, insert, largeJpeg, MARK, markers } from './hostile.ts';
 import { BOTH_FEATURES, inTenant, type Space, type Upload, upload as uploadTo } from './support.ts';
+
+afterAll(removeSupportStaff);
 
 const KPI = process.env.ASSISTANT_FILES_KPI === '1';
 /** The p95 of one file from the store to the result, checked with `ASSISTANT_FILES_KPI=1`. */
