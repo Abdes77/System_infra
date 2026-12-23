@@ -640,6 +640,37 @@ describe.each([google, microsoft])('TSCH2-KS4 $provider', (v) => {
     expect((await holds())[0]?.event).toBe(v.events()[1]?.id);
   });
 
+  // Guards: `calendars/busy.ts` `readCalendarBusy`: `if (row.refused) spans.push(...)`.
+  it('F-3730: a calendar whose first read is refused blocks every time until a read works', async () => {
+    const free = async () => (await offered(await busy())).length;
+    v.add({ start: TEN, end: ELEVEN });
+    // Only just chosen: its first read is queued, and nothing is blocked meanwhile.
+    expect(await busy()).toEqual([]);
+    const all = await free();
+    expect(all).toBeGreaterThan(0);
+
+    fake.fail = { free_busy: 401 };
+    await sync();
+    expect(await cache()).toMatchObject({
+      busy_cache: [],
+      synced_at: null,
+      error_code: 'http_401',
+    });
+    expect(await free()).toBe(0);
+    await expect(book({ slotId: '2031-03-04T17:00Z' })).rejects.toMatchObject({
+      issues: [{ path: 'slotId', code: 'schedule_slot_unavailable' }],
+    });
+    expect(await holds()).toEqual([]);
+
+    fake.fail = {};
+    await sync();
+    expect(await busy()).toEqual([{ start: Date.parse(TEN), end: Date.parse(ELEVEN) }]);
+    const left = await free();
+    expect(left).toBeGreaterThan(0);
+    expect(left).toBeLessThan(all);
+    await book({ slotId: '2031-03-04T17:00Z' });
+  });
+
   it('an impossible date and too many events concern the calendar; an event without length blocks nothing', async () => {
     v.add({ start: TEN, end: ELEVEN });
     v.add({ start: at('18:00'), end: at('18:00') });

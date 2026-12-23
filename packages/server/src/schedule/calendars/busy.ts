@@ -18,7 +18,8 @@ const NEVER = 8.64e15;
  * the time after the end of what the last read covered (`busy_until`) is busy too, as one span,
  * whenever a slot search at `now` reaches past it: nothing is known of that time, and a calendar
  * that has refused us for days would otherwise block less each day and in the end nothing
- * (F-3730). A calendar that was never read has no such end and blocks nothing.
+ * (F-3730). A calendar whose first read was refused blocks everything, for the same reason. One
+ * that was only just chosen, neither read nor refused yet, blocks nothing: its first read is queued.
  */
 export async function readCalendarBusy(
   db: TenantDb,
@@ -27,8 +28,9 @@ export async function readCalendarBusy(
 ): Promise<Interval[]> {
   if (!features.includes(CALENDARS_FEATURE)) return [];
   const [row] = await db.read((tx) =>
-    tx.query<{ busy: { start: string; end: string }[]; until: Date | null }>(
-      `select busy_cache as busy, busy_until as until from tenant.schedule_calendars
+    tx.query<{ busy: { start: string; end: string }[]; until: Date | null; refused: boolean }>(
+      `select busy_cache as busy, busy_until as until, error_code is not null as refused
+         from tenant.schedule_calendars
         where tenant_id = $1::uuid and calendar_id is not null`,
       [tx.tenantId],
     ),
@@ -38,7 +40,9 @@ export async function readCalendarBusy(
     start: Date.parse(start),
     end: Date.parse(end),
   }));
-  if (row.until !== null) {
+  if (row.until === null) {
+    if (row.refused) spans.push({ start: now.getTime(), end: NEVER });
+  } else {
     const settings = await readScheduleSettings(db);
     const searched = searchWindow(scheduleRulesOf(settings), settings.rules.timeZone, now);
     const until = row.until.getTime();
