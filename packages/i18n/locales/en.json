@@ -2999,6 +2999,15 @@
       "public": "From a public page",
       "answer": "Answered by the business"
     },
+    "settings": {
+      "aiSends": "What the AI may be sent",
+      "aiSendsHelp": "Off: no fact goes to the AI, and the website is not turned into facts. Facts for everyone: only facts everyone may know. Internal facts too: also internal facts, only for the assistant your own people use.",
+      "aiSendsModes": {
+        "off": "Off",
+        "public": "Facts for everyone",
+        "all": "Internal facts too"
+      }
+    },
     "sourceStatus": {
       "idle": "Not read yet",
       "queued": "Waiting to be read",
