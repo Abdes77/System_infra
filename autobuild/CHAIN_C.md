@@ -737,5 +737,18 @@ check-in it created itself).
   point 2: one place of the account stays free for the chain sessions. To wake later: "T18A,
   go on" and "T18R, go on" when T18L (and for T18A also T15I) is finished; "T16C, go on" when
   T15DS07, T15IS01a/b and T15IS14 are in.
+- 23 December 2026, 15:45 UTC: the five-hour limit stopped T14K, T15D, T15I, T15K and the T15P
+  repair at about 15:27 (reset 17:00); at 15:40 requests were accepted again and each got one
+  message. T16C parked (head 2a2d0dd4, nothing unpushed) and archived; its container went to
+  the T15P repair session, which started. T14K committed the merge of main b97228fc locally at
+  15:40 and runs the checks. **T14F reported ready**: head 9e49a6bf, 7 of 7 steps, verify exit
+  0 (62,443 passed), 190 browser tests, K1 0 leaks of 2,516, K2 13,014 of 13,014; here:
+  typecheck, lint, check, `frozen --reviewed` (53 files) and `e2e-gate --reviewed` exit 0, no
+  migration, nothing deleted but its own spec; three frozen files changed, each with a
+  CONTRACT line in `docs/DECISIONS.md`. **Pull request 158** is open and number 6 in the lane.
+  Decision: T14F prepares now (merge of main b97228fc, which conflicts in records and import
+  code and two frozen files, with an independent review and new K1 and K2), because that does
+  not fit into a turn at the head and T14N and T17O build on it; order 42 allowed the same for
+  136 and 127. After that push it merges nothing more until "at the head, merge main".
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
