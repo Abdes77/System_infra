@@ -523,6 +523,13 @@ running as `erp_client`.
 | Record details in the log (track T12G) | an admin whose role hides a field, or who cannot read a record, finds its values in the log or the export | every row of a record, and of a booking's hold, passes the record store's re-check with the reader's access now: hidden fields are cut, a record or type they cannot read gives `{}`. A row of a legal entity or a manual rate shows a reader without `customize` only what every member reads of it: no tax number, address or note. `audit.list` and the export share the code | `packages/server/test/procedures/audit.test.ts`, `packages/server/test/procedures/audit-export.test.ts`, `packages/server/test/isolation/audit-log.test.ts` |
 | The export (track T12G) | the whole log leaves the workspace unseen; another site makes an admin's browser start exports in their name; a cell runs as a formula | the checks of `audit.list`; the row `audit.export` (who, window, format, filters) is committed before the first byte, and without it nothing is sent; at most 366 days; a request another hostname started is refused; a `HEAD` request reads and records nothing; cells are neutralised | `packages/server/test/procedures/audit-export.test.ts` |
 
+Added with the repairs of T12GS06b (23 December 2026):
+
+| Boundary | Threat | Control | Proof |
+| --- | --- | --- | --- |
+| File names, setting values and counts in the log (track T12G) | an admin reads in the log or the export the name of a file in a field hidden from them, a module setting that needs `customize`, or how many records there are of a type they cannot read | the name of an uploaded file is cut for every reader; without `customize` module setting rows lose their values; a row that counts records gives `{}` without read access to the type and loses its counts under a read rule or when it names a hidden field | `packages/server/test/procedures/audit.test.ts` |
+| Waits on the staff-change lock (track T12G) | a staff change that does not end, or other code that holds the lock, ties up the pooled connections of the redeem and of `support.start` | both waits are limited to 3 s; the redeem then answers its `404`, `support.start` the internal error, and nothing is opened | `packages/server/test/support/redeem-staff-check.test.ts`, `packages/server-admin/test/support/start-lock.test.ts` |
+
 Staff reads of a tenant database that write no row, and why:
 
 - `tenants.get`, the template usage of `templates.*` and `upgrades.candidates` read the published
@@ -544,6 +551,13 @@ Residual risks, accepted:
   what the staff member only reads there leaves no row of its own.
 - Any database role may take an advisory lock, so code that runs as `erp_client` could hold the
   staff-change lock and make staff changes, support starts and redeems wait. It gains no access.
+  Since T12GS06b a redeem or a start gives up after 3 s; a staff change still waits.
+- Under a read rule, the lists of record ids in a sweep's row stay, so their length is a count.
+- Open, found by the second look of 23 December 2026 and left to the track's closing: a row of an
+  offline working set keeps its filter for a reader without `customize`, also when the filter names
+  a field hidden from that reader since it was stored.
+- A reader without `customize` still sees configuration other writers record (offline settings,
+  inbox channel accounts): no record value, file name or count.
 
 ## What is accepted
 

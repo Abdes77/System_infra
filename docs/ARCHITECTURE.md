@@ -167,8 +167,8 @@ No SQL statement names tables of both a platform schema and `tenant`. Code never
 | Role | Purpose | Rights |
 | --- | --- | --- |
 | `erp_migrator` | owns every schema, table and function; runs migrations | owner; no `BYPASSRLS`, not superuser |
-| `erp_client` | the client app | `auth`: nothing since migration `0101` (F-01, T01AS04): no table privilege and no `USAGE` on the schema; the sign-in library reaches its tables only through the keyed `platform_api.auth_*` functions (§3 "Narrow functions", `docs/contracts/tenancy.md` §1.3). `platform`, `staff`: none. `platform_api`: `EXECUTE` on the functions below. `tenant`: `SELECT, INSERT, UPDATE, DELETE` on data tables; `INSERT` only on `audit_log`; `SELECT, INSERT` only on `config_versions`. |
-| `erp_admin` | the admin app | `staff`, `platform`, `auth`: table privileges. `tenant`: as `erp_client`, plus `SELECT` on `audit_log`. `tenant_fn.purge_tenant`: `EXECUTE`. No `UPDATE` or `DELETE` on `audit_log`, `platform.staff_audit`. |
+| `erp_client` | the client app | `auth`: nothing since migration `0101` (F-01, T01AS04): no table privilege and no `USAGE` on the schema; the sign-in library reaches its tables only through the keyed `platform_api.auth_*` functions (§3 "Narrow functions", `docs/contracts/tenancy.md` §1.3). `platform`, `staff`: none. `platform_api`: `EXECUTE` on the functions below. `tenant`: `SELECT, INSERT, UPDATE, DELETE` on data tables; `SELECT, INSERT` on `audit_log` and `audit_log_v2`; `SELECT, INSERT` only on `config_versions`. |
+| `erp_admin` | the admin app | `staff`, `platform`, `auth`: table privileges. `tenant`: as `erp_client`. `tenant_fn.purge_tenant`: `EXECUTE`. No `UPDATE` or `DELETE` on `audit_log`, `platform.staff_audit`. |
 | `erp_dispatch` | the job queue (track T02A, section 20.3) | schemas `jobs` and `pgboss` only (pointers, schedules, heartbeats, failures and pg-boss's tables), nothing on `tenant`, `platform`, `staff` or `auth`; owns nothing; no `BYPASSRLS` |
 
 Neither app role can create objects, and neither bypasses row-level security: the admin app
@@ -180,8 +180,8 @@ or (client only) holds any privilege on a table of `platform` or `staff`. The ch
 short-lived connections to the platform URL and every tenant URL of the role, reports the most
 serious reason found, and shares a check that is already running for the same URLs.
 
-Since migration `1220` (T12GS03a) `erp_client` also holds `SELECT` on `tenant.audit_log` and
-`tenant.audit_log_v2` (tenancy §1.4, §5.3): both app roles read the audit log, each only the rows
+`erp_client` holds that `SELECT` since migration `1220` (T12GS03a; tenancy §1.4, §5.3): both app
+roles read the audit log, each only the rows
 of the tenant set in its transaction; it stays append-only for both, and the client serves it only
 through `audit.list` and the export, cut to the fields the reader may see.
 
@@ -2455,6 +2455,33 @@ added, the events (`offline.settings_changed`, `offline.device_enrolled`, `offli
 
 - Sessions on the staff workspace host (track T19W): a session issued there records the workspace host in `auth.session.host` and is accepted only there; see section "Staff workspace host (track T19W)".
 
+### A support sign-in and a staff change (track T12G)
+
+A staff member who was disabled, or whose role lost `support.signin`, must not get into a tenant,
+also not by a link made just before or by a call already running.
+
+- `support.start` takes the staff-change lock shared (`lockStaffChangesShared`,
+  `packages/server-admin/src/auth/managers.ts`) as the first statement of its transaction and then
+  reads the caller's rights fresh from the tables (`editorRights`), never from the gate's cache.
+  Staff changes take the same lock exclusively, so a start either sees the committed change and
+  answers `FORBIDDEN` (before it looks at the tenant or the user), or the change finds the hand-off
+  the start made and ends it in its own commit.
+- The redeem asks `platform_api.handoff_staff_allowed(handoff_id)` (migration
+  `platform/1204_handoff_staff_allowed`, tenancy §3) twice. The function is true only for a
+  `support` hand-off whose staff member is not banned and is `owner` or holds `support.signin`; it
+  is false for everything else and changes nothing. The first question comes after the tenant check
+  (the hand-off's tenant is the host's), the membership and the staff name, and before the row of
+  `tenant.staff_access`: a no gives `404` with no row, session or cookie. The second comes after the
+  session is made: a no deletes that session and sends no cookie, while the `staff_access` row and
+  its email stay, since the sign-in was attempted.
+- The wrapper `handoff_staff_allowed` of `packages/db/src/platform-api.ts` asks in a read committed
+  transaction that takes the staff-change lock shared before each question, so it waits for a
+  change that is still running and reads what it committed.
+- Both waits for the lock are limited to 3 s (`staffChangeWaitMs`, T12GS06b). The redeem then gets
+  `false` and answers its `404`; `support.start` answers the internal error and writes nothing.
+- So the link of a disabled staff member no longer opens: the change ends their support hand-offs
+  and sessions, and a redeem that had already spent the token is refused by the questions above.
+
 ## 12. Billing, plans, usage, funnel
 
 - `packages/server/src/billing`: Stripe through `@better-auth/stripe` on the client sign-in
@@ -2878,6 +2905,67 @@ keep their meaning) and each summary gets the optional field `health: { state, r
 (null without a snapshot; a closed tenant is never in a `health` filter result). `isolation.run`
 calls `runIsolationCheck` and answers `isolation_running` while another check holds the lease. The
 screens that call these are deferred (`autobuild/UI_DEFERRED.md`).
+
+### Staff access to a tenant database (track T12G)
+
+A staff request opens a tenant database through `staffTenantDb` (`context`, `tenantId`, `access`,
+`role`; `packages/server-admin/src/tenant-access.ts`). Before it hands the database out, it commits
+one row in that tenant's own audit log: action `staff_access.<access>`, object the tenant, actor the
+staff member (no user id), detail `{ procedure, staffName }` (the procedure's path and the staff
+member's display name, left out when there is none; never an email, record value or input). One row
+per request and tenant. It fails closed: when the row cannot be written the call throws and nothing
+was read.
+
+| Access | Procedures |
+| --- | --- |
+| `export` | `tenants.export` |
+| `audit_read` | `audit.list` (staff) |
+| `config_read` | `tenantConfig.draftGet`, `versions` |
+| `config_write` | `tenantConfig.draftApply`, `draftDiscard`, `publish`, `rollback` |
+| `upgrade` | `upgrades.plan`, `apply`, `rollback`; `rollouts.rollback` |
+| `job_retry` | `jobs.retry` |
+| `job_discard` | `jobs.discard` |
+| `storage_read` | `recordStorage.tenant` |
+
+`packages/server-admin/test/tenant-access/logged.test.ts` fails for another place in the staff code
+that opens a tenant database. These write no such row, and why:
+
+- `tenants.get`, the template usage of `templates.*`, `upgrades.candidates` and the fleet health
+  tick read published versions and template pins only, no record and no log row.
+- `tenants.delete` deletes the log with the tenant; `platform.staff_audit` keeps the record.
+- The phases of a tenant restore run in the worker; `tenantRestore.*` logs through its own change
+  before it reads.
+- `isolation.run` checks grants and policies and reads no tenant's rows.
+- The rollout tick (track T11E) runs in the worker or the cron route with no staff request; each
+  upgrade it writes is in the tenant's log with the staff id that started the rollout.
+
+Track T12H takes the staff API's reach into tenant databases away.
+
+### The tenant's own audit log (track T12G)
+
+- Migration `tenant/1220_audit_client_read` grants the client role `SELECT` on `tenant.audit_log`
+  and `tenant.audit_log_v2`. Forced row-level security keeps each read to the transaction's tenant;
+  the log stays append-only.
+- `audit.list` (feature `audit.log`, off until granted; grant `manageMembers`) and the download
+  `GET /api/audit/export` (the same feature and grant) show the same rows, staff names and masked
+  details (`auditItems`, `packages/server/src/procedures/audit.ts`). The staff `audit.list` and
+  these two read through one reader, `readAuditPage` of `packages/db/src/logs.ts`, over
+  `AUDIT_LOG_SOURCE` (both log tables).
+- The export is a plain route (`packages/server/src/routes/audit-export.ts`). It passes the checks
+  of an rpc call of `audit.list` through `authorizeProcedure`
+  (`packages/server/src/middleware/rpc.ts`), which `rpcStage` calls too; only the front door's
+  cap on requests at a time does not act on it. It takes `from` and `to` (a window of at most 366
+  days), `format` `csv` or `jsonl` (JSON lines) and the filters of `audit.list`, and reads 200 rows
+  at a time. The row `audit.export` (window, format, filters) is committed before the first byte;
+  without it nothing is sent. A request that another hostname started (`sec-fetch-site`) is
+  refused, and a `HEAD` request reads and records nothing.
+- Masking is by what the reader may see now. A record's row, and a booking's hold, passes the
+  record store's re-check (`auditDetailsFor` of `@erp/records`): hidden fields are cut, and a
+  record or type the reader cannot read gives `{}`. A row that counts records of a type gives `{}`
+  without read access to it and loses its counts under a read rule or when it names a hidden
+  field; totals over all types are shown only to a reader of all of every type. The name of an
+  uploaded file is shown to nobody. Without the grant `customize` a reader sees no values of module
+  settings, and of legal entities and manual rates only what every member reads elsewhere.
 
 ## 14. Client platform
 
@@ -6655,10 +6743,9 @@ describes what was built; where it differs from the design, the code and `docs/D
 - **The old tables stay.** Nothing is dropped or renamed. `tenant.audit_log` and `tenant.outbox`
   keep their rows until the switch and, for a closed tenant and for events still to deliver, after
   it. Reads and writes go through the parents; the parts live in schema `tenant_time`, on which the
-  app roles hold nothing (tenancy §1.5). `erp_client` may only insert into `audit_log_v2`, as into
-  `audit_log`; `erp_admin` may select and insert. The outbox has the four verbs for both roles.
-  Since migration `1220` (T12GS03a) `erp_client` may select from both audit tables too, each
-  read bound to the tenant of the transaction (tenancy §1.4, §5.3).
+  app roles hold nothing (tenancy §1.5). Both app roles may select from and insert into `audit_log_v2`
+  and `audit_log`, each only its tenant's rows (`erp_client` reads since migration `1220`, T12GS03a;
+  tenancy §1.4, §5.3). The outbox has the four verbs for both roles.
 - **Registered for restore and deletion.** Both are `keep` in `TENANT_TABLES`
   (`packages/db/src/tenant-tables.ts`); `tenant_fn.purge_tenant` reaches them through the parents.
 - **The registry `lifecycle.dated_tables`** (`parent`, `unit` day or month, `ahead`, `retention`

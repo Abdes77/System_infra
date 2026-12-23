@@ -72,6 +72,10 @@ order. Several items change frozen contract files: the owner gave standing conse
    - (from T12B) Decide which plans hold the feature key `org.units` (the Organisation and Groups
      pages; nobody's access changes until track T12C), and how to give it to one customer
      meanwhile (an override in the admin app). Confirm with `pnpm check`.
+   - (from T12G) Decide which plans hold the feature key `audit.log` (tenants' admins read and
+     export their audit log through the API; the page waits for the owner's mockups,
+     `autobuild/UI_DEFERRED.md` T12G), and how to give it to one customer meanwhile (an override in
+     the admin app). Confirm with `pnpm check`.
    - (from T07AS15) Decide which plans hold `notifications.inbox`, `notifications.email` and
      `notifications.push`; all three start off. Keep them off until the screens listed for T07A in
      `autobuild/UI_DEFERRED.md` are built: the emails link to `/inbox?n=<id>` and
