@@ -1,3 +1,5 @@
+> The owner's two documents themselves ("Dealership-features", 27 pages, and "Dealership-build-report", 28 pages) are not kept in this repository, which is public; the owner has them. `inventory.md` carries every feature and the build report's ids, which is what the designs need.
+
 > Made on 23 December 2026 from the owner's two documents; statuses were read from code, specs and designs, nothing was run.
 > The documents describe five commercial products, whose functions may be built and whose texts, screens and names are never copied (CLAUDE.md, Licences).
 

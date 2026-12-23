@@ -8,7 +8,7 @@ Ten parts are added. The first one makes the platform adapt to an industry: a pa
 
 ## The source
 
-`docs/research/dealership/`: the owner's two documents, `comparison.md` and `inventory.md`.
+`docs/research/dealership/`: `comparison.md` and `inventory.md`, made from the owner's two documents (the documents themselves are not kept in this public repository).
 
 - **The build report is the base**: 24 modules and 217 numbered requirements, each with a check that says when it is done, with dependencies. Track names carry its ids, for example "(B: INV-03)".
 - **The features document** is kept for concrete values (periods, amounts, steps) and its marks of what is optional.
