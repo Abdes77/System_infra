@@ -14,7 +14,7 @@
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro9796BervUwNWzyvAFH",
   "requirements": {
     "QU06.1": "Shared parts: one form drawer for the settings pages over Sheet with the unsaved question; one progress bar in @erp/ui (role progressbar, value and text) from tokens; nothing else added to @erp/ui",
-    "QU06.2": "Company page /settings/company (money.entities, customize): table of legal entities, add and edit in the drawer with expectedVersion and the version conflict, make default, archive, restore, locked base currency, first-company state, too_many",
+    "QU06.2": "Company page /settings/legal-entities (money.entities, customize): table of legal entities, add and edit in the drawer with expectedVersion and the version conflict, make default, archive, restore, locked base currency, first-company state, too_many",
     "QU06.3": "Country pack (money.packs): state per entity, apply and update dialog that says only what the API answers, prefill of a new entity from packs.defaults, the company's own values untouched by applying, country fixed and start months limited once applied",
     "QU06.4": "Currencies page /settings/currencies (money.currencies, customize): currencies in use in order, today's rates with source and age, rates entered by hand with filter, load more, add and remove; a rate is a string, never a float",
     "QU06.5": "Amount field with a currency select over the usable currencies, and the converted value beside a money value in form and detail through FieldValue, switched off in list and board cells",
@@ -299,7 +299,7 @@
       }
     },
     {
-      "id": "TUI06S02",
+      "id": "TUI06S02a",
       "title": "Company page: legal entities (list, add, edit, default, archive, restore)",
       "milestone": "M1",
       "kind": "build",
@@ -316,11 +316,12 @@
       "skip_verify": true,
       "checks": [
         {
-          "cmd": "pnpm test apps/client/test/company.test.tsx apps/client/test/page-data-settings.test.tsx apps/client/test/page-data-chunks.test.tsx packages/i18n",
+          "cmd": "pnpm test apps/client/test/legal-entities.test.tsx apps/client/test/page-data-settings.test.tsx apps/client/test/page-data-chunks.test.tsx packages/i18n",
           "timeout_s": 900
         },
-        "test -f apps/client/src/views/settings/company.tsx && grep -q \"/settings/company\" apps/client/src/views/settings/data-in-pages.tsx && ! grep -q \"/settings/company\" apps/client/src/router.tsx",
-        "for w in 'currencyLockedAt' 'code_taken' 'too_many' 'is_default' 'expectedVersion' 'Try again'; do grep -q -e \"$w\" apps/client/test/company.test.tsx || { echo \"company.test.tsx misses $w\"; exit 1; }; done",
+        "test -f apps/client/src/views/settings/legal-entities.tsx && grep -q \"/settings/legal-entities\" apps/client/src/views/settings/data-in-pages.tsx && ! grep -q \"/settings/legal-entities\" apps/client/src/router.tsx",
+        "! grep -rn 'money:company' apps/client/src packages/i18n/locales && node -e \"const c=require('./packages/i18n/locales/en.json').money;if(c.company||typeof c.entities.menu!=='string'){console.error('the menu text belongs at money.entities.menu');process.exit(1)}\"",
+        "for w in 'currencyLockedAt' 'code_taken' 'too_many' 'is_default' 'expectedVersion' 'Try again'; do grep -q -e \"$w\" apps/client/test/legal-entities.test.tsx || { echo \"legal-entities.test.tsx misses $w\"; exit 1; }; done",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -333,8 +334,8 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -q '^- TUI06S02' docs/DECISIONS.md",
-        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TUI06S02.md"
+        "grep -q '^- TUI06S02a' docs/DECISIONS.md",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TUI06S02a.md"
       ],
       "protect": [
         ".github",
@@ -406,7 +407,7 @@
       "effort": "medium",
       "why": "Adds one state column, one dialog and the prefill to the page of the step before, in one package with the API facts and tests written out, so sonnet at medium; an independent opus-high review (the texts must not promise what is not installed).",
       "depends_on": [
-        "TUI06S02"
+        "TUI06S02a"
       ],
       "covers": [
         "QU06.3"
@@ -414,10 +415,10 @@
       "skip_verify": true,
       "checks": [
         {
-          "cmd": "pnpm test apps/client/test/company-pack.test.tsx apps/client/test/company.test.tsx packages/i18n",
+          "cmd": "pnpm test apps/client/test/legal-entities-pack.test.tsx apps/client/test/legal-entities.test.tsx packages/i18n",
           "timeout_s": 900
         },
-        "for w in 'ready' 'not_applied' 'outdated' 'no_pack' 'no_country' 'allowedStartMonths' 'not_in_pack' 'money.packs' 'rowVersion'; do grep -q -e \"$w\" apps/client/test/company-pack.test.tsx || { echo \"company-pack.test.tsx misses $w\"; exit 1; }; done",
+        "for w in 'ready' 'not_applied' 'outdated' 'no_pack' 'no_country' 'allowedStartMonths' 'not_in_pack' 'money.packs' 'rowVersion'; do grep -q -e \"$w\" apps/client/test/legal-entities-pack.test.tsx || { echo \"legal-entities-pack.test.tsx misses $w\"; exit 1; }; done",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -505,7 +506,7 @@
       "depends_on": [
         "TUI06S01a",
         "TUI06S01b",
-        "TUI06S02"
+        "TUI06S02a"
       ],
       "covers": [
         "QU06.4"
@@ -810,7 +811,7 @@
       "effort": "high",
       "why": "The browser flow that joins company, pack, currency, rate, field and figure, leaves a permanent company in the shared test workspace, the shared helpers of the track's browser tests and repairs across the steps before it, so opus at high; the independent opus-high review also reads the seams.",
       "depends_on": [
-        "TUI06S02",
+        "TUI06S02a",
         "TUI06S03",
         "TUI06S04",
         "TUI06S05",
@@ -826,7 +827,7 @@
       "skip_verify": true,
       "checks": [
         {
-          "cmd": "pnpm test packages/blocks/test/figures packages/blocks/test/money packages/blocks/test/standard.test.ts packages/runtime/test/money tools/seed/gallery.test.ts apps/client/test/company.test.tsx apps/client/test/company-pack.test.tsx apps/client/test/currencies.test.tsx",
+          "cmd": "pnpm test packages/blocks/test/figures packages/blocks/test/money packages/blocks/test/standard.test.ts packages/runtime/test/money tools/seed/gallery.test.ts apps/client/test/legal-entities.test.tsx apps/client/test/legal-entities-pack.test.tsx apps/client/test/currencies.test.tsx",
           "timeout_s": 900
         },
         {
@@ -1441,7 +1442,7 @@
       "effort": "medium",
       "why": "One page in one package after a written spec, a list of codes to put in words and named tests, so sonnet at medium; an independent opus-high review.",
       "depends_on": [
-        "TUI06S02",
+        "TUI06S02a",
         "TUI06S08",
         "TUI06S11"
       ],
@@ -1786,7 +1787,7 @@
       "skip_verify": true,
       "checks": [
         {
-          "cmd": "pnpm test apps/client/test/settings-parts.test.tsx apps/client/test/company.test.tsx apps/client/test/company-pack.test.tsx apps/client/test/currencies.test.tsx apps/client/test/imports.test.tsx apps/client/test/import-editor.test.tsx apps/client/test/oauth-accounts.test.tsx packages/blocks/test/list packages/blocks/test/datasource packages/builder/test/datasource-editor packages/ui/test/progress.test.tsx packages/i18n",
+          "cmd": "pnpm test apps/client/test/settings-parts.test.tsx apps/client/test/legal-entities.test.tsx apps/client/test/legal-entities-pack.test.tsx apps/client/test/currencies.test.tsx apps/client/test/imports.test.tsx apps/client/test/import-editor.test.tsx apps/client/test/oauth-accounts.test.tsx packages/blocks/test/list packages/blocks/test/datasource packages/builder/test/datasource-editor packages/ui/test/progress.test.tsx packages/i18n",
           "timeout_s": 900
         },
         {
@@ -1912,7 +1913,7 @@
       "skip_verify": true,
       "checks": [
         {
-          "cmd": "pnpm test apps/client/test/settings-parts.test.tsx apps/client/test/countries.test.ts apps/client/test/api-limits.test.ts apps/client/test/company.test.tsx apps/client/test/company-pack.test.tsx apps/client/test/currencies.test.tsx apps/client/test/rate-input.test.ts apps/client/test/imports.test.tsx apps/client/test/import-reasons.test.ts apps/client/test/import-editor.test.tsx apps/client/test/oauth-accounts.test.tsx apps/client/test/connections.test.tsx apps/client/test/page-data-settings.test.tsx packages/ui/test/progress.test.tsx packages/blocks/test/standard.test.ts packages/blocks/test/fields/money.test.tsx packages/blocks/test/list/import-dialog.test.tsx packages/blocks/test/datasource packages/runtime/test/money packages/runtime/test/data/import-jobs.test.tsx packages/builder/test/datasource-editor",
+          "cmd": "pnpm test apps/client/test/settings-parts.test.tsx apps/client/test/countries.test.ts apps/client/test/api-limits.test.ts apps/client/test/legal-entities.test.tsx apps/client/test/legal-entities-pack.test.tsx apps/client/test/currencies.test.tsx apps/client/test/rate-input.test.ts apps/client/test/imports.test.tsx apps/client/test/import-reasons.test.ts apps/client/test/import-editor.test.tsx apps/client/test/oauth-accounts.test.tsx apps/client/test/connections.test.tsx apps/client/test/page-data-settings.test.tsx packages/ui/test/progress.test.tsx packages/blocks/test/standard.test.ts packages/blocks/test/fields/money.test.tsx packages/blocks/test/list/import-dialog.test.tsx packages/blocks/test/datasource packages/runtime/test/money packages/runtime/test/data/import-jobs.test.tsx packages/builder/test/datasource-editor",
           "timeout_s": 900
         },
         {
@@ -2132,7 +2133,7 @@
     },
     {
       "id": "TUI06S17",
-      "title": "Documents: architecture section, decisions D1 to D6, owner's list, block guide, and the lines the track session writes",
+      "title": "Documents: architecture section, decisions D1 to D7, owner's list, block guide, and the lines the track session writes",
       "milestone": "M3",
       "kind": "docs",
       "model": "sonnet",
@@ -2155,7 +2156,7 @@
         "bash -c 'base=$(git merge-base HEAD origin/main); git diff --numstat ${base:-HEAD} -- docs/ARCHITECTURE.md docs/DECISIONS.md docs/HUMAN_TODO.md docs/BUILD_REPORT.md | awk \"\\$2 > 4 { print \\\"lines removed: \\\" \\$3; bad = 1 } END { exit bad }\"'",
         "node tools/checks/report.mjs --extras && node tools/checks/owner-docs.mjs && node tools/checks/findings.mjs --schema",
         "grep -q '^## Setting up the company and bringing data in (track TUI06)' docs/ARCHITECTURE.md && for w in 'import-jobs.ts' 'hasMoneyRates' 'datasource.table' 'operation-inputs' 'reasons.ts' 'FormDrawer'; do grep -q -e \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE.md misses $w\"; exit 1; }; done",
-        "for d in D1 D2 D3 D4 D5 D6; do grep -q \"^- TUI06 $d\" docs/DECISIONS.md || { echo \"DECISIONS misses $d\"; exit 1; }; done",
+        "for d in D1 D2 D3 D4 D5 D6 D7; do grep -q \"^- TUI06 $d\" docs/DECISIONS.md || { echo \"DECISIONS misses $d\"; exit 1; }; done",
         "grep -q 'TUI06' docs/HUMAN_TODO.md && grep -q '^## Final build, track TUI06' docs/BUILD_REPORT.md && grep -q 'convertMoney' docs/BLOCKS.md && grep -q 'datasource.table' docs/BLOCKS.md",
         "node -e \"const t=require('fs').readFileSync('autobuild/reports/TUI06S17.md','utf8');const n=(p)=>t.split('\\n').filter((l)=>l.startsWith(p)).length;const want={'UI_DEFERRED:':14,'FABLE_OWED:':1,'FINDINGS:':4,'OPEN_QUESTIONS:':1,'For the track session:':1};const bad=Object.entries(want).filter(([p,k])=>n(p)<k);if(bad.length){console.error('report misses',JSON.stringify(bad));process.exit(1)}\"",
         "grep -q '^- TUI06S17' docs/DECISIONS.md"

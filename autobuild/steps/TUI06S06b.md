@@ -34,7 +34,7 @@ Write `Plan changes needed:` with the changes later steps need, or `none`.
 ## Read
 
 - `autobuild/SPEC.md` section 2 (3 to 6), section 4; the reports `autobuild/reports/TUI06S01a.md` to `S06a.md` and their reviews
-- `apps/client/src/views/settings/{company,currencies}.tsx`, `packages/blocks/src/fields/MoneyValue.tsx`, `packages/runtime/src/data/money.ts`
+- `apps/client/src/views/settings/{legal-entities,currencies}.tsx`, `packages/blocks/src/fields/MoneyValue.tsx`, `packages/runtime/src/data/money.ts`
 - `e2e/README.md`, `e2e/helpers.ts`, `e2e/a11y/scan.ts`, `e2e/blocks-form.spec.ts`, `e2e/fixtures/gallery/README.md`
 
 ## Owns

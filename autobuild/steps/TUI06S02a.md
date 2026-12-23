@@ -1,15 +1,31 @@
 Rule 16 as it stands in autobuild/RULES.md holds: this step builds its screens.
 
-# TUI06S02 · Company page: legal entities
+# TUI06S02a · Company page: legal entities
+
+## Start from the work that is there
+
+The step before this one, TUI06S02, built the whole page; its tests passed. It stopped because `pnpm check` (`no-crm-code`) refuses the word
+"company" in any string under `apps/*/src`, and its brief named an address, files and a key with that word. The check is right and stays as it is:
+the names change. **Only strings are meant**; what the person reads stays "Company" (`money:entities.title`), and so does the prose of this brief.
+
+1. `git apply autobuild/failed/TUI06S02.patch` (the one git command allowed here; it changes the working tree only). If a file does not apply, use
+   `--exclude=<file>` for it and make its change by hand. Read `autobuild/reports/TUI06S02.md`: its deviations are accepted.
+2. Rename: address `/settings/legal-entities`; `views/settings/legal-entities.tsx` with `EntitiesPage`; folder `views/settings/legal-entities/`;
+   `apps/client/test/legal-entities.test.tsx`; label key `money:entities.menu` with the text "Company". Remove `money.company` from
+   `en.json` and `ar-XB.json`: nothing else uses it.
+3. Do not split, escape or move a string to get past the check; no name with the word is needed any more.
+4. In `docs/DECISIONS.md` the lines `- TUI06S02:` stand already: leave them, and add `- TUI06S02a:` lines for the rename and what else you choose.
+5. Then hold the finished page against everything below, look at it once more in the browser (also `ar-XB` and the dialog, which TUI06S02 did
+   not see), and run the full `pnpm verify` to its end.
 
 ## Outcome
 
-`/settings/company` (`autobuild/SPEC.md` QU06.2): an admin sees and edits the companies of the workspace. Feature `money.entities`, grant
+`/settings/legal-entities` (`autobuild/SPEC.md` QU06.2): an admin sees and edits the companies of the workspace. Feature `money.entities`, grant
 `customize`; the same condition in the page and in `loadData`; otherwise `NotFound`.
 
 - **One place for the page's address and entry**: `apps/client/src/views/settings/data-in-pages.tsx` (this step makes it, TUI06S04 and S12 add theirs). Per page one exported object: address, label key, feature, grant, and the ready options of its route (the `pageChunk`, `gcTime: 0`, `loader`, pending text, `NotFound` on the app host, as `connectionsRoute` has them). `router.tsx` holds one route per page that only takes these options;
-  the page's own check and its `loadData` read feature and grant from the same object. No menu entry is made. Why: `registerShellEntries` and `apps/client/src/screens/` exist only once TUI01's part A is in main (board orders 97 and 104); the page then moves to `apps/client/src/screens/settings.company.tsx`, and the change must be one line per page.
-  First object: `/settings/company`, `money:company.menu`, `money.entities`, `customize`. `chunkPending` of `router.tsx` may move beside `pageChunk` for it. The file is in the shell's first load: no page is imported in it but through `import()`.
+  the page's own check and its `loadData` read feature and grant from the same object. No menu entry is made. Why: `registerShellEntries` and `apps/client/src/screens/` exist only once TUI01's part A is in main (board orders 97 and 104); the page then moves to `apps/client/src/screens/settings.legal-entities.tsx`, and the change must be one line per page.
+  First object: `/settings/legal-entities`, `money:entities.menu`, `money.entities`, `customize`. `chunkPending` of `router.tsx` may move beside `pageChunk` for it. The file is in the shell's first load: no page is imported in it but through `import()`.
 
 - **Table** (board 13): name, code, country, base currency, badges "Default" and "Archived". Archived ones last, shown by a switch "Show archived".
   At 390 px each row is a card with the same facts. Row actions: Edit, Make default, Archive, Restore.
@@ -48,10 +64,10 @@ company cannot be the default"); `too_many` (at the path `entities`) with the nu
 
 ## Owns
 
-- `apps/client/src/views/settings/company.tsx` (exports `CompanyPage`, `loadData`) and `apps/client/src/views/settings/company/` (`EntityDrawer.tsx`, `entity-form.ts` with the pure parts, `texts.ts`)
-- `apps/client/test/company.test.tsx` (new); the page's cases in `page-data-settings.test.tsx` and `page-data-chunks.test.tsx`
+- `apps/client/src/views/settings/legal-entities.tsx` (exports `EntitiesPage`, `loadData`) and `apps/client/src/views/settings/legal-entities/` (`EntityDrawer.tsx`, `entity-form.ts` with the pure parts, `texts.ts`)
+- `apps/client/test/legal-entities.test.tsx` (new); the page's cases in `page-data-settings.test.tsx` and `page-data-chunks.test.tsx`
 - `apps/client/src/views/settings/data-in-pages.tsx` (new)
-- One entry each: `apps/client/src/router.tsx` (the route, taken from it), `en.json` (`money:company.*`), `ar-XB.json`
+- One entry each: `apps/client/src/router.tsx` (the route, taken from it), `en.json` (`money:entities.*`), `ar-XB.json`
 
 ## Do not change
 
@@ -64,16 +80,16 @@ company cannot be the default"); `too_many` (at the path `entities`) with the nu
 ## Interfaces
 
 - `EntityDrawer` takes a slot for the pack (TUI06S03 fills it): keep the form state in one reducer or hook of `entity-form.ts` with "typed by the person" per field, so the prefill of the next step can tell what is untouched.
-- `entitiesQuery()` and the pack queries of the next step live in `company/queries.ts`. (The currencies page takes the base currencies from `money.context`, since `money.entities` may be off there.)
+- `entitiesQuery()` and the pack queries of the next step live in `legal-entities/queries.ts`. (The currencies page takes the base currencies from `money.context`, since `money.entities` may be off there.)
 
 ## Done when
 
-- `company.test.tsx` proves against a fake API: each state; a member without `customize` and a workspace without the feature get `NotFound` and no data call; add; edit sends only the change and `expectedVersion`; the
+- `legal-entities.test.tsx` proves against a fake API: each state; a member without `customize` and a workspace without the feature get `NotFound` and no data call; add; edit sends only the change and `expectedVersion`; the
   version conflict keeps the typed text, shows the stored one and saves with the new version; each text above at its field; an unknown code gives the general text; archive asks; focus returns.
 - Address, label key, feature and grant of the page stand in `data-in-pages.tsx` only; `router.tsx` does not name the address, not even in its comment (a check of the plan).
 - The page draws with its data on first paint (`page-data-settings.test.tsx`) and is a chunk of its own.
 - Names of countries and currencies come from `Intl` in the reader's language; no list of names in the catalog.
-- The plan's checks and one full `pnpm verify` exit 0; the report has the `Verify:` line and says what you looked at in the browser or why not; `docs/DECISIONS.md` your `- TUI06S02:` lines.
+- The plan's checks and one full `pnpm verify` exit 0; the report has the `Verify:` line and says what you looked at in the browser or why not; `docs/DECISIONS.md` your `- TUI06S02a:` lines.
 
 ## Working notes
 
@@ -81,8 +97,8 @@ company cannot be the default"); `too_many` (at the path `entities`) with the nu
   `pnpm verify` in the background to its end (1,100 to 1,800 s here; the gate does not repeat it) and the report line
   `Verify: exit 0 in <seconds> s`. Never a raised limit, a skip, a retry or a loosened test: repair the cause.
 - Search the code before writing a generic helper and say in the report what you searched (RULES 14).
-- Every choice you make gets one line `- TUI06S02: ...` at the end of `docs/DECISIONS.md`. No git. Under `autobuild/` you
-  write only `autobuild/reports/TUI06S02.md` (first line `STATUS: DONE`).
+- Every choice you make gets one line `- TUI06S02a: ...` at the end of `docs/DECISIONS.md`. No git. Under `autobuild/` you
+  write only `autobuild/reports/TUI06S02a.md` (first line `STATUS: DONE`).
 - Reviewer: run the plan's checks and the tests of the files you changed; no full `pnpm verify` (this replaces that sentence of your prompt; chain C, difference 8).
 
 ## Out of scope
