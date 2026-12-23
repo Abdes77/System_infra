@@ -1,6 +1,6 @@
-// Makes sure PostgreSQL answers and the local roles and databases exist.
+// Makes sure PostgreSQL answers and the local roles, their rights and the databases exist.
 import { spawnSync } from 'node:child_process';
-import { answers, hasCommand, missing, root } from './lib.mjs';
+import { answers, hasCommand, missing, psql, root } from './lib.mjs';
 
 const notRunning = 'PostgreSQL is not running. Start it with: pg_ctlcluster 16 main start';
 
@@ -19,9 +19,22 @@ if (!answers()) {
   }
 }
 
+// The rights of `erp_migrator` that `pnpm db:setup` grants and an older cluster lacks. Asked only
+// when the role exists.
+function missingRights() {
+  const [set, stats] = psql(`select
+    has_parameter_privilege('erp_migrator', 'session_replication_role', 'SET'),
+    pg_has_role('erp_migrator', 'pg_read_all_stats', 'USAGE')`).split('|');
+  return [
+    ...(set === 't' ? [] : ['the right of erp_migrator to set session_replication_role']),
+    ...(stats === 't' ? [] : ['erp_migrator in pg_read_all_stats']),
+  ];
+}
+
 let absent;
 try {
   absent = missing();
+  if (absent.length === 0) absent = missingRights();
 } catch (e) {
   console.error(`Cannot inspect PostgreSQL as its superuser: ${e.message}`);
   process.exit(1);

@@ -264,6 +264,9 @@ export async function deleteClosedTestTenants(options = {}) {
     clock = Date.now,
     wait = true,
     parallel = 4,
+    // Most of the server's code, seconds to load: `deleteLocked` calls this once it has a tenant to
+    // delete. Only its test passes another.
+    loadDelete = () => import('../../packages/server-admin/src/procedures/delete.ts'),
   } = options;
   for (const [name, value] of [
     ['closedMinutes', closedMinutes],
@@ -281,11 +284,9 @@ export async function deleteClosedTestTenants(options = {}) {
   }
   prepareLocalEnv();
 
-  // Loaded only now, after the guard: they read the URLs of the environment.
+  // Loaded only now, after the guard, as `loadDelete` is later: they read the URLs of the
+  // environment.
   const { tenantDatabases, withConn } = await import('../../packages/db/src/testing.ts');
-  const { deleteTenant, hasOpenRestoreRun } = await import(
-    '../../packages/server-admin/src/procedures/delete.ts'
-  );
   const configured = tenantDatabases().map((d) => d.id);
   const databases = [...new Set(tenantDatabases().map((d) => d.name))];
   const platform = testPlatformDatabase();
@@ -321,8 +322,7 @@ export async function deleteClosedTestTenants(options = {}) {
       parallel,
       tenantDatabases,
       withConn,
-      deleteTenant,
-      hasOpenRestoreRun,
+      loadDelete,
     });
   });
 }
@@ -357,10 +357,10 @@ async function deleteLocked(o) {
     parallel,
     tenantDatabases,
     withConn,
-    deleteTenant,
-    hasOpenRestoreRun,
+    loadDelete,
   } = o;
-  const started = clock();
+  let product; // the module of `loadDelete`
+  let started; // read once it is loaded: the time limit does not count the load
   const timeUp = () => timeLimitMs !== undefined && clock() - started >= timeLimitMs;
   const fail = (id, error) => {
     failed += 1;
@@ -374,6 +374,11 @@ async function deleteLocked(o) {
   while (!stopped) {
     const batch = listClosed(platform, closedMinutes, createdMinutes, after, groupSize);
     if (batch.length === 0) break;
+    if (!product) {
+      product = await loadDelete();
+      started = clock();
+    }
+    const { deleteTenant, hasOpenRestoreRun } = product;
     after = batch[batch.length - 1];
 
     // 1. the tenant's rows in every tenant database: `tenant_fn.purge_tenant`, one call per
