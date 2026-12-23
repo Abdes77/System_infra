@@ -39,10 +39,34 @@ function againUnchanged(content: unknown): void {
 }
 
 const PIECES: Record<string, readonly string[]> = {
-  link: ['https://firma.example', 'www.firma', 'firma.se', 'mailto:anna', 'tel:112'],
+  link: [
+    'https://firma.example',
+    'www.firma',
+    'firma.se',
+    'mailto:anna',
+    'tel:112',
+    'xmailto:anna',
+  ],
   email: ['anna@firma', 'a\uff20b'],
-  phone: ['+46 70 123 45 67', '(08) 123-45-67', '070\u2013123 45 67', '1234567'],
-  money: ['500 kr', '\u20ac20', 'USD 20', '20 Eur', '20CAD', '5\u00a0SEK', 'kr .50'],
+  phone: [
+    '+46 70 123 45 67',
+    '(08) 123-45-67',
+    '070\u2013123 45 67',
+    '08\u221212 34 56',
+    '1234567',
+  ],
+  money: [
+    '500 kr',
+    '\u20ac20',
+    'USD 20',
+    '20 Eur',
+    '20CAD',
+    '5\u00a0SEK',
+    'kr .50',
+    '\u20ac-20',
+    'EUR -5',
+    'XAD 5',
+  ],
   placeholder: ['{firm}', '{', '}', '{ company }'],
   tool_name: ['cancel_order', 'a\uff3fb'],
   markup: ['<', '>', '\x60\x60\x60'],
@@ -60,6 +84,8 @@ const allowed = fc
     },
   )
   .map((words) => words.join(' '));
+/** Found inside a word as well: these codes look at no border of a word. */
+const GLUED = new Set(['email', 'placeholder', 'markup', 'invisible', 'direction']);
 
 describe('checkContent', () => {
   it('never throws for anything, and accepts again what it accepted', () => {
@@ -74,7 +100,8 @@ describe('checkContent', () => {
     fc.assert(
       fc.property(allowed, pieces, fc.nat(), fc.boolean(), (words, { code, piece }, at, list) => {
         const place = at % (words.length + 1);
-        const bad = `${words.slice(0, place)} ${piece} ${words.slice(place)}`;
+        const put = GLUED.has(code) ? piece : ` ${piece} `;
+        const bad = `${words.slice(0, place)}${put}${words.slice(place)}`;
         const content = { ...def.base, ...(list ? { examples: [bad] } : { prompt: bad }) };
         const answer = checkContent(def, content);
         expect(answer.ok).toBe(false);
@@ -90,7 +117,7 @@ describe('checkContent', () => {
     const prompt = [
       'You answer customers of {company} in {language}. Greet {first_name} by name.',
       'Read the whole message first: what is asked, and by when? Answer in 3 to 5 sentences.',
-      'Offer a time (book_meeting) - never promise one. Say "we" and "you", e.g. "we can help".',
+      'Hotel: ask for the dates (8 to 12 May). Offer a time (book_meeting) - promise none. Say "we" and "you", e.g. "we can help".',
     ].join('\n');
     expect(checkContent(def, { ...def.base, prompt })).toMatchObject({ ok: true });
   });
@@ -126,6 +153,26 @@ describe('checkContent', () => {
       { ...def.base, examples: ['a', , 'b'] },
     ]) {
       expect(checkContent(def, content)).toMatchObject({ ok: false });
+    }
+  });
+
+  it('looks at the size of a long list of holes and of what stands behind a BigInt', () => {
+    // JSON.stringify refuses the first at once and would take minutes for the second.
+    const lists = [2 ** 30, 2 ** 26].map((length) => {
+      const list: unknown[] = [];
+      list.length = length;
+      return { inside: list };
+    });
+    for (const more of [...lists, [1n, 'a'.repeat(65_536)]]) {
+      const started = performance.now();
+      expect(checkContent(def, { ...def.base, more })).toEqual({
+        ok: false,
+        problems: [
+          { part: '', code: 'too_large' },
+          { part: 'more', code: 'unknown_part' },
+        ],
+      });
+      expect(performance.now() - started).toBeLessThan(200);
     }
   });
 

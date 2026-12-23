@@ -22,19 +22,23 @@ function utf8Bytes(text: string): number {
   return bytes;
 }
 
-/** False also for what JSON cannot write (a `BigInt`, a circle): that is refused for itself. */
+/** False also for what JSON cannot write (a circle, a getter that throws): that is refused for itself. */
 function tooLarge(members: object): boolean {
   let least = 0;
   let over = false;
   try {
-    const json = JSON.stringify(members, (_key, value: unknown) => {
-      // Every value takes at least one byte, a text one for each unit: stop before a huge one.
-      least += typeof value === 'string' ? value.length || 1 : value === undefined ? 0 : 1;
+    const json = JSON.stringify(members, function (this: unknown, _key, value: unknown) {
+      // Every value takes at least one byte, a text one for each unit and a list one for each
+      // place, also for a hole (written as `null`): stop before a huge one.
+      if (typeof value === 'string') least += value.length || 1;
+      else if (value !== undefined || Array.isArray(this)) least += 1;
+      if (Array.isArray(value) && value.length > MOST_BYTES) least = value.length;
       if (least > MOST_BYTES) {
         over = true;
         throw new RangeError('too large');
       }
-      return value;
+      // A `BigInt` stops nothing: what stands behind it is still counted.
+      return typeof value === 'bigint' ? 0 : value;
     });
     return utf8Bytes(json) > MOST_BYTES;
   } catch {
@@ -159,15 +163,7 @@ export function checkContent(
   for (const name of [...names].filter((n) => !declared.has(n)).sort()) {
     problems.push({ part: name, code: 'unknown_part' });
   }
-  const huge = def.parts.some((part) => {
-    const value = members[part.key];
-    try {
-      return Array.isArray(value) && value.length > MOST_BYTES;
-    } catch {
-      return false;
-    }
-  });
-  if (huge || tooLarge(members)) problems.unshift({ part: '', code: 'too_large' });
+  if (tooLarge(members)) problems.unshift({ part: '', code: 'too_large' });
 
   return problems.length > 0 ? refused(problems) : { ok: true, content: Object.freeze(out) };
 }

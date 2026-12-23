@@ -60,6 +60,14 @@ describe('defineAutomation', () => {
     );
   });
 
+  it('names the automation also when the definition holds itself', () => {
+    const def = reply() as unknown as Record<string, unknown>;
+    def.base = def;
+    expect(() => defineAutomation(def as unknown as AutomationDef)).toThrow(
+      'defineAutomation "inbox.reply',
+    );
+  });
+
   it('returns a copy and leaves the object of the caller as it was', () => {
     const def = reply();
     const defined = defineAutomation(def);

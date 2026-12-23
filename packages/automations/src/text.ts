@@ -8,15 +8,18 @@ const ANY_CASE = new Set(['kr', 'eur', 'usd', 'gbp', 'sek', 'nok', 'dkk', 'chf']
 const LINKS: readonly RegExp[] = [
   /[a-z0-9+.-]:\/\//i,
   /www\./i,
-  /(?<!\p{L})(?:mailto|tel):/iu,
+  /mailto:/i,
+  // Not the end of a longer word: "Hotel:" is ordinary writing.
+  /(?<!\p{L})tel:/iu,
   /[\p{L}\p{M}\p{N}-]\.(?:com|net|org|info|biz|eu|io|se|de|uk|co)(?![\p{L}\p{N}])/iu,
 ];
 const EMAIL = /[^\s@]@[^\s@]/u;
-// Every dash and every space counts as the plain one.
-const PHONE = /\p{Nd}(?:[\p{Zs}\p{Pd}./()+]{0,3}\p{Nd}){6}/u;
-const SIGN_MONEY = /\p{Nd}\s?\p{Sc}|\p{Sc}\s?[.,]?\p{Nd}/u;
+// Every dash, the minus sign (U+2212) and every space count as the plain one.
+const PHONE = /\p{Nd}(?:[\p{Zs}\p{Pd}\u2212./()+]{0,3}\p{Nd}){6}/u;
+// A number may begin with its sign or its separator: -20, .50.
+const SIGN_MONEY = /\p{Nd}\s?\p{Sc}|\p{Sc}\s?[-+\u2212.,]?\p{Nd}/u;
 const NUMBER_BEFORE = /\p{Nd}\s?$/u;
-const NUMBER_AFTER = /^\s?[.,]?\p{Nd}/u;
+const NUMBER_AFTER = /^\s?[-+\u2212.,]?\p{Nd}/u;
 // \x60 is the backtick.
 const MARKUP = /[<>]|\x60{3}/;
 const DIRECTION = /\p{Bidi_Control}/u;

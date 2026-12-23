@@ -8,18 +8,19 @@ const KEY = /^[a-z]+(\.[a-z_]+)+$/;
 const PART_KEY = /^[a-z][a-zA-Z0-9_]*$/;
 
 type Members = Record<string, unknown>;
+type Need = (holds: boolean, wrong: string) => asserts holds;
 
 /** A deeply frozen copy; a function (`upgrade`) stays itself. */
-function frozenCopy(value: unknown, depth: number): unknown {
+function frozenCopy(value: unknown, depth: number, need: Need): unknown {
   if (typeof value !== 'object' || value === null) return value;
-  if (depth > 10) throw new Error('defineAutomation: the definition is nested too deeply');
+  need(depth <= 10, 'the definition is nested too deeply');
   if (Array.isArray(value)) {
-    return Object.freeze(Array.from(value, (item) => frozenCopy(item, depth + 1)));
+    return Object.freeze(Array.from(value, (item) => frozenCopy(item, depth + 1, need)));
   }
   const copy: Members = {};
   for (const key of Object.keys(value)) {
     Object.defineProperty(copy, key, {
-      value: frozenCopy((value as Members)[key], depth + 1),
+      value: frozenCopy((value as Members)[key], depth + 1, need),
       enumerable: true,
     });
   }
@@ -34,8 +35,6 @@ const isTextList = (value: unknown): value is readonly string[] =>
 const whole = (value: unknown, least: number, most: number): boolean =>
   Number.isInteger(value) && (value as number) >= least && (value as number) <= most;
 const oneOf = (value: unknown, of: readonly unknown[]): boolean => of.includes(value);
-
-type Need = (holds: boolean, wrong: string) => asserts holds;
 
 function checkParts(parts: unknown, need: Need): void {
   need(Array.isArray(parts) && parts.length >= 1 && parts.length <= 24, 'it needs 1 to 24 parts');
@@ -144,12 +143,13 @@ function checkFigures(figures: unknown, unit: 'case' | 'tenant', need: Need): vo
 
 /** Throws on a bad definition. */
 export function defineAutomation(def: AutomationDef): AutomationDef {
-  const copy = frozenCopy(def, 0) as AutomationDef;
-  const name = isObject(copy) && isText(copy.key) ? copy.key : '?';
+  const key: unknown = isObject(def) ? def.key : undefined;
+  const name = isText(key) ? key : '?';
   const need: Need = (holds, wrong) => {
     if (!holds) throw new Error(`defineAutomation "${name}": ${wrong}`);
   };
-  need(isObject(copy), 'the definition is no object');
+  need(isObject(def), 'the definition is no object');
+  const copy = frozenCopy(def, 0, need) as AutomationDef;
   need(isText(copy.key) && copy.key.length <= 60 && KEY.test(copy.key), 'the key has another form');
   need(whole(copy.format, 1, Number.MAX_SAFE_INTEGER), 'format is a whole number from 1');
   need(oneOf(copy.unit, ['case', 'tenant']), 'unit is case or tenant');
