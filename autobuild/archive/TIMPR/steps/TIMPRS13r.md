@@ -14,6 +14,8 @@ Your report goes to `autobuild/archive/TIMPR/reports/TIMPRS13.review.md`.
 
 - Charsets of a vCard: `KOI8-R`, `macintosh` and the IBM code pages (437, 850, 852, 866 and the like) were decoded before and are now guessed. They are real charsets of old address books and hide nothing from a scanner that UTF-16 does not. Put back those that `iconv-lite` knows as single-byte text charsets that contain ASCII unchanged, unless you find a reason against it; `UTF-7`, `UTF-7-IMAP`, `hex`, `base64`, `binary` and the like stay out.
 - A workbook whose parts are stored uncompressed does not give way while it is read (1.4 s for 499,000 numbers). Repair it if the change is small, with a test; else a line in `autobuild/FINDINGS.md`, id `TIMPR-F4`.
+- The text files of a zip may hold 52,428,800 bytes together whatever `maxBytes` is, so with the recommended server limits the slowest zip still takes 5 to 7 s. That number is the default of `maxBytes`: try to bound the text by `maxBytes` itself, so that a caller who lowers it lowers both
+  (code `unpacked_too_large`; the default stays the same number). Do it if no frozen case and no line of design 14.2 speaks against it, with a test and the new reading in section 6j; else say what does.
 
 ## Rules
 
