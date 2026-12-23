@@ -39,8 +39,12 @@
       "review": "applied"
     },
     "TS10BS05": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T04:10:33Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "TS10BS06": {
       "status": "todo",
