@@ -33,6 +33,7 @@ import {
   sending,
   ticketOf,
 } from '../../../packages/server/test/sites/door/support.ts';
+import { crashOnce } from './kws9-crash.ts';
 
 /** Each lane has a site of its own and one case at a time, so the rows of a case are told apart. */
 const LANES = 10;
@@ -123,7 +124,14 @@ class Case {
   /** The page's own script at this endpoint; `crashes`: its first sending ends behind the door. */
   client(crashes = false) {
     const { site, place } = this.to;
-    let crash = crashes;
+    const crash = crashes
+      ? crashOnce(async (request) => {
+          const ticket = String((await request.clone().formData()).get('_ticket'));
+          const result = await openDoor(request, site, this.driver.rule, lists);
+          if (result.ok) this.opened(ticket);
+          return result;
+        })
+      : null;
     return doorClient({
       action: '/_s/form',
       door: this.driver.rule.name,
@@ -138,13 +146,8 @@ class Case {
         request.headers.set('origin', `https://${site.host}`);
         request.headers.set('x-forwarded-for', this.address);
         const ticket = String(new URLSearchParams(String(init?.body)).get('_ticket'));
-        if (crash) {
-          crash = false;
-          const { ok } = await openDoor(request, site, this.driver.rule, lists);
-          if (!ok) throw new Error('the door did not let a first sending through');
-          this.opened(ticket);
-          throw new TypeError('Failed to fetch');
-        }
+        const broken = await crash?.(request);
+        if (broken) return broken;
         const response = await this.to.send(request);
         if (!response.headers.has('x-door')) this.opened(ticket);
         else if (((await response.clone().json()) as { repeat?: boolean }).repeat)

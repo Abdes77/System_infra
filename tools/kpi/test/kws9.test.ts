@@ -9,8 +9,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { doorClient } from '../../../packages/server/src/sites/door/browser/ticket.ts';
 import type { DoorDeps, SiteRef } from '../../../packages/server/src/sites/door/index.ts';
-import { openDoor } from '../../../packages/server/src/sites/door/index.ts';
+import {
+  doorRefusal,
+  openDoor,
+  ticketAnswer,
+} from '../../../packages/server/src/sites/door/index.ts';
 import {
   newPlace,
   newRule,
@@ -20,6 +25,7 @@ import {
 import { readKpi, repoRoot } from '../lib.mjs';
 import { childEnv, DATABASE, kpi, measure, parseArgs } from '../sites/kws9.mjs';
 import { hourFrom, newClock } from '../sites/kws9-clock.mjs';
+import { crashOnce } from '../sites/kws9-crash.ts';
 import { type Hour, straightRequest } from '../sites/kws9-hour.ts';
 import { judge } from '../sites/kws9-judge.mjs';
 import {
@@ -499,6 +505,55 @@ describe('a sending straight to the address', () => {
           });
         }
       }
+    },
+  );
+});
+
+describe('a crash behind the door', () => {
+  it.each([
+    ['at once', 1_000, ['crash', 'repeat', 'through']],
+    [
+      'after the sum it asks for',
+      0,
+      ['proof_needed', 'crash', 'proof_needed', 'repeat', 'proof_needed', 'through'],
+    ],
+  ])(
+    'ends the first sending let through, %s; the next press gets through',
+    async (_, proofAfter, all) => {
+      // The real clock: altcha reads the end of a sum from no other.
+      const { deps } = newStand({ now: Date.now });
+      const site = newSite();
+      const rule = newRule({ usedBy: 'door', proofAfter, addressTrust: undefined });
+      const seen: string[] = [];
+      const crash = crashOnce(async (request) => {
+        const result = await openDoor(request, site, rule, deps);
+        seen.push(result.ok ? 'crash' : result.code);
+        return result;
+      });
+      const client = doorClient({
+        action: '/_s/form',
+        door: rule.name,
+        place: newPlace(),
+        wait: async () => {},
+        fetch: async (input, init) => {
+          const request = new Request(new URL(String(input), `https://${site.host}/contact`), init);
+          const early = { ...deps, now: () => Date.now() - 5_000 };
+          if (request.method === 'GET') return ticketAnswer(request, site, early);
+          request.headers.set('origin', `https://${site.host}`);
+          request.headers.set('x-forwarded-for', '203.0.113.9');
+          const broken = await crash(request);
+          if (broken) return broken;
+          const result = await openDoor(request, site, rule, deps);
+          const repeat = !result.ok && 'repeat' in result && result.repeat;
+          seen.push(result.ok ? 'through' : repeat ? 'repeat' : result.code);
+          return result.ok ? Response.json({ sent: true }) : doorRefusal(result);
+        },
+      });
+      const press = () =>
+        client.send(new URLSearchParams({ message: 'the same words', _more: '' }));
+      await expect(press()).rejects.toThrow(TypeError);
+      expect(await press()).toMatchObject({ state: 'answered', response: { ok: true } });
+      expect(seen).toEqual(all);
     },
   );
 });
