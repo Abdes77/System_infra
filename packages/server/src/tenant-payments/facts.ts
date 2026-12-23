@@ -1,10 +1,15 @@
 // What is true of a payment (autobuild/SPEC.md Q45.905): the facts of its row and one look at the
 // provider become the new facts. Pure: types only are imported, and no clock is read. Looks may come
-// late, twice and in any order; a fact that is there stays, so every order ends the same.
+// late, twice and in any order. A fact that only grows stays once it is there; a dispute can go back
+// and counts only from the latest look. So every order ends the same.
 import type { PaymentAlarmCode } from './rows.ts';
-import type { PaymentSnapshot, PaymentState, ProviderDispute, ProviderRefund } from './types.ts';
-
-type DisputeState = ProviderDispute['state'];
+import type {
+  DisputeState,
+  PaymentSnapshot,
+  PaymentState,
+  ProviderDispute,
+  ProviderRefund,
+} from './types.ts';
 
 /** `requested`: asked for here, and not yet known whether money left. */
 export type RefundState = 'requested' | ProviderRefund['state'];
@@ -29,15 +34,19 @@ export interface PaymentFacts {
   readonly currency: string;
   readonly sessionId: string | null;
   readonly intentId: string | null;
-  /** `paid_at` is set. */
+  /** What came in, in `receivedCurrency`; 0 and null: nothing yet. Set once. */
+  readonly receivedMinor: number;
+  readonly receivedCurrency: string | null;
+  /** `paid_at` is set: it counts as paid. */
   readonly paid: boolean;
+  /** `waiting_at` is set. */
+  readonly waiting: boolean;
   /** `expired_at` is set. */
   readonly expired: boolean;
-  /** What was given back: the refunds that succeeded, at most the amount. */
+  /** What was given back: the refunds that succeeded, at most what came in. */
   readonly refundedMinor: number;
   readonly refunds: readonly RefundFacts[];
-  readonly disputeCount: number;
-  readonly disputeState: DisputeState | null;
+  readonly dispute: DisputeState | null;
 }
 
 export interface MergedFacts {
@@ -47,52 +56,46 @@ export interface MergedFacts {
   /** What a person has to look at; with a mismatch its cause alone. */
   alarms: readonly PaymentAlarmCode[];
   /**
-   * What became true just now. `disputed`: a dispute more that holds the money, or the first.
-   * `refunded`: the refunds that succeeded and that the purpose has to hear of.
+   * What became true just now. `disputed`: `dispute` is another one than before. `refunded`: the
+   * refunds that succeeded and that the purpose has to hear of.
    */
   became: {
     paid: boolean;
+    differs: boolean;
+    waiting: boolean;
     expired: boolean;
     disputed: boolean;
     refunded: readonly RefundFacts[];
   };
+  /** The first moment at which an open dispute of the look can no longer be answered. */
+  answerBy: Date | null;
 }
 
 /** The state that follows from the facts; the order is that of `payments_state_check` (4531). */
 export function stateOf(
-  f: Pick<PaymentFacts, 'amountMinor' | 'paid' | 'expired' | 'refundedMinor' | 'disputeState'>,
+  f: Pick<PaymentFacts, 'receivedMinor' | 'refundedMinor' | 'paid' | 'waiting' | 'expired'>,
 ): PaymentState {
-  if (f.disputeState === 'open' || f.disputeState === 'lost') return 'disputed';
-  if (f.paid) {
-    if (f.refundedMinor >= f.amountMinor) return 'refunded';
+  if (f.receivedMinor > 0) {
+    if (f.refundedMinor >= f.receivedMinor) return 'refunded';
+    if (!f.paid) return 'differs';
     return f.refundedMinor > 0 ? 'partly_refunded' : 'paid';
   }
-  return f.expired ? 'expired' : 'started';
+  if (f.expired) return 'expired';
+  return f.waiting ? 'waiting' : 'started';
 }
 
-/** The way of a dispute; a lost one can still be won, a won one is over. */
+/** Several disputes count as one: money is held while one is open, and gone when one was lost. */
 const DISPUTE_ORDER: readonly DisputeState[] = ['open', 'lost', 'won'];
 
-/** Several disputes count as the one that is least far: money is held until the last is won. */
-function disputeStateOf(disputes: readonly ProviderDispute[]): DisputeState | null {
+/** The dispute a look shows; null: none, which is no news, as the provider forgets none. */
+function disputeOf(disputes: readonly ProviderDispute[]): DisputeState | null {
   return DISPUTE_ORDER.find((state) => disputes.some((d) => d.state === state)) ?? null;
 }
 
-/** The disputes after the look: a snapshot with fewer, or with an earlier state, is an older one. */
-function mergeDisputes(
-  row: PaymentFacts,
-  disputes: readonly ProviderDispute[],
-): Pick<PaymentFacts, 'disputeCount' | 'disputeState'> {
-  const state = disputeStateOf(disputes);
-  const later =
-    disputes.length > row.disputeCount ||
-    (disputes.length === row.disputeCount &&
-      state !== null &&
-      row.disputeState !== null &&
-      DISPUTE_ORDER.indexOf(state) > DISPUTE_ORDER.indexOf(row.disputeState));
-  return later
-    ? { disputeCount: disputes.length, disputeState: state }
-    : { disputeCount: row.disputeCount, disputeState: row.disputeState };
+/** The earliest end of the time to answer among the disputes that are open. */
+function answerByOf(disputes: readonly ProviderDispute[]): Date | null {
+  const times = disputes.flatMap((d) => (d.state === 'open' && d.dueBy ? [d.dueBy.getTime()] : []));
+  return times.length === 0 ? null : new Date(Math.min(...times));
 }
 
 /** The way of a refund; the bank can still return one that succeeded. */
@@ -114,7 +117,11 @@ interface MergedRefunds {
  * with the account can write a reference. Else it is new here, and counts like any other. A refund
  * the look does not show stays as it is.
  */
-function mergeRefunds(row: PaymentFacts, seen: readonly ProviderRefund[]): MergedRefunds {
+function mergeRefunds(
+  row: PaymentFacts,
+  receivedMinor: number,
+  seen: readonly ProviderRefund[],
+): MergedRefunds {
   const refunds = [...row.refunds];
   const alarms = new Set<PaymentAlarmCode>();
   for (const { id, refundRef, amountMinor, state } of seen) {
@@ -151,12 +158,12 @@ function mergeRefunds(row: PaymentFacts, seen: readonly ProviderRefund[]): Merge
     refunded.push(told);
   }
   const sum = succeededMinor(refunds);
-  if (sum > row.amountMinor && sum > succeededMinor(row.refunds)) alarms.add('refund_excess');
+  if (sum > receivedMinor && sum > succeededMinor(row.refunds)) alarms.add('refund_excess');
   const same =
     refunds.length === row.refunds.length && refunds.every((r, i) => r === row.refunds[i]);
   return {
     refunds: same ? row.refunds : refunds,
-    refundedMinor: Math.min(sum, row.amountMinor),
+    refundedMinor: Math.min(sum, receivedMinor),
     refunded,
     alarms: [...alarms],
   };
@@ -165,50 +172,72 @@ function mergeRefunds(row: PaymentFacts, seen: readonly ProviderRefund[]): Merge
 /**
  * Merges one look at the provider into the facts of the locked row. The look must be about this
  * payment: its reference names it, and its session is the row's; a row without one takes it over.
- * The owner of the account can make a session with any reference, so one is only taken over
- * with our amount, and money counts only as exactly that amount. Refunds count once it is paid.
+ * The owner of the account can make a session with any reference, so one is only taken over with
+ * our amount, or when money came in through it. `latest`: the look began later than every one whose
+ * facts were merged before. Refunds and disputes count once money came in.
  */
-export function mergeFacts(row: PaymentFacts, look: PaymentSnapshot): MergedFacts {
+export function mergeFacts(row: PaymentFacts, look: PaymentSnapshot, latest: boolean): MergedFacts {
   const mismatch = (alarm: 'session_mismatch' | 'amount_mismatch'): MergedFacts => ({
     facts: row,
     outcome: 'mismatch',
     alarms: [alarm],
-    became: { paid: false, expired: false, disputed: false, refunded: [] },
+    became: {
+      ...{ paid: false, differs: false, waiting: false, expired: false },
+      ...{ disputed: false, refunded: [] },
+    },
+    answerBy: null,
   });
   if (look.paymentRef !== row.id) return mismatch('session_mismatch');
   if (row.sessionId !== null && row.sessionId !== look.sessionId) {
     return mismatch('session_mismatch');
   }
   const agreed = look.amountMinor === row.amountMinor && look.currency === row.currency;
-  if (!agreed && look.paid) return mismatch('amount_mismatch');
-  if (!agreed && row.sessionId === null) return mismatch('session_mismatch');
+  const pays = look.paid && look.amountMinor > 0;
+  if (!agreed && !pays && row.sessionId === null) return mismatch('session_mismatch');
+  const before = row.receivedMinor > 0;
+  // One session is paid once: money that is there and another sum cannot both be true.
+  const same = look.amountMinor === row.receivedMinor && look.currency === row.receivedCurrency;
+  if (pays && before && !same) return mismatch('amount_mismatch');
 
-  const paid = row.paid || look.paid;
+  const cameIn = pays && !before;
+  const received = cameIn
+    ? { receivedMinor: look.amountMinor, receivedCurrency: look.currency }
+    : { receivedMinor: row.receivedMinor, receivedCurrency: row.receivedCurrency };
+  const { receivedMinor } = received;
+  const money = receivedMinor > 0;
   const ended = look.session === 'expired' || (look.session === 'complete' && look.failed);
-  const { refunds, refundedMinor, refunded, alarms } = mergeRefunds(row, paid ? look.refunds : []);
+  const expired = row.expired || (ended && !money);
+  const { refunds, refundedMinor, refunded, alarms } = mergeRefunds(
+    row,
+    receivedMinor,
+    money ? look.refunds : [],
+  );
   const facts: PaymentFacts = {
     ...row,
+    ...received,
     sessionId: look.sessionId,
     intentId: row.intentId ?? look.intentId,
-    paid,
-    // Money wins: never expired after paid, and paid after expired is paid.
-    expired: row.expired || (ended && !paid),
+    paid: row.paid || (cameIn && agreed),
+    // Money wins: never expired or waiting after it came in, and paid after expired is paid.
+    waiting: row.waiting || (look.session === 'complete' && !money && !expired),
+    expired,
     refunds,
     refundedMinor,
-    ...mergeDisputes(row, look.disputes),
+    dispute: (latest && money ? disputeOf(look.disputes) : null) ?? row.dispute,
   };
-  const same = (Object.keys(facts) as (keyof PaymentFacts)[]).every((k) => facts[k] === row[k]);
+  const known = (Object.keys(facts) as (keyof PaymentFacts)[]).every((k) => facts[k] === row[k]);
   return {
     facts,
-    outcome: same ? 'no_change' : 'changed',
+    outcome: known ? 'no_change' : 'changed',
     alarms,
     became: {
-      paid: paid && !row.paid,
+      paid: facts.paid && !row.paid,
+      differs: cameIn && !agreed,
+      waiting: facts.waiting && !row.waiting,
       expired: facts.expired && !row.expired,
-      disputed:
-        stateOf(facts) === 'disputed' &&
-        (stateOf(row) !== 'disputed' || facts.disputeCount > row.disputeCount),
+      disputed: facts.dispute !== row.dispute,
       refunded,
     },
+    answerBy: answerByOf(look.disputes),
   };
 }

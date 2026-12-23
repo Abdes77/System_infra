@@ -5,15 +5,26 @@ import type { Actor, TenantDb, TenantWriteTx } from '@erp/db';
 
 // ---- the contract for callers (a module that takes payments) ----
 
+/**
+ * `waiting`: the payer chose a method whose money comes later. `differs`: money came in, but not
+ * our sum or not in our currency, and nobody has decided yet.
+ */
 export type PaymentState =
   | 'started'
+  | 'waiting'
   | 'paid'
   | 'expired'
-  | 'refunded'
+  | 'differs'
   | 'partly_refunded'
-  | 'disputed';
+  | 'refunded';
 
-/** A payment as callers see it. Amounts are whole minor units of `currency` (upper case). */
+/** Of several disputes the one that weighs most: one that is open, then one that was lost. */
+export type DisputeState = 'open' | 'won' | 'lost';
+
+/**
+ * A payment as callers see it. Amounts are whole minor units: `amountMinor` of `currency` (upper
+ * case), what came in and what was given back of `receivedCurrency`.
+ */
 export interface PaymentRow {
   id: string;
   /** The key of the `PaymentPurpose` that asked for it. */
@@ -23,9 +34,15 @@ export interface PaymentRow {
   amountMinor: number;
   currency: string;
   state: PaymentState;
+  /** It stands beside the state and does not change it. */
+  dispute: DisputeState | null;
+  /** What came in; 0: nothing yet. */
+  receivedMinor: number;
+  receivedCurrency: string | null;
   refundedMinor: number;
   accountId: string;
   createdAt: Date;
+  /** Since when it counts as paid: our sum came in, or somebody accepted another one. */
   paidAt: Date | null;
 }
 
@@ -38,9 +55,9 @@ export interface PaymentPurpose {
   /** Over without money. */
   expired(tx: TenantWriteTx, p: PaymentRow): Promise<void>;
   refunded(tx: TenantWriteTx, p: PaymentRow, amountMinor: number): Promise<void>;
-  /** The payer's bank asks the money back, or has decided. */
+  /** `p.dispute` changed: the payer's bank asks the money back, or has decided. */
   disputed(tx: TenantWriteTx, p: PaymentRow): Promise<void>;
-  /** Money came in, but not the sum that was agreed. */
+  /** Money came in, but not the sum that was agreed (`p.receivedMinor`): deliver nothing. */
   differs(tx: TenantWriteTx, p: PaymentRow): Promise<void>;
 }
 
@@ -148,7 +165,9 @@ export interface ProviderRefund {
 
 export interface ProviderDispute {
   id: string;
-  state: 'open' | 'won' | 'lost';
+  state: DisputeState;
+  /** Until when it can be answered at the provider; null when the provider names no time. */
+  dueBy: Date | null;
 }
 
 /** A verified event: ids and type only, never its payload. */

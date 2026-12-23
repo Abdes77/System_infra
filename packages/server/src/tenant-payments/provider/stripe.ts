@@ -171,9 +171,14 @@ function refundOf(refund: Stripe.Refund, operation: string): ProviderRefund {
 }
 
 /** A dispute that took the money back or may; an inquiry or a prevented one did not. */
-function disputeOf({ id, status }: Stripe.Dispute): ProviderDispute | null {
+function disputeOf(dispute: Stripe.Dispute): ProviderDispute | null {
+  const { id, status, evidence_details: evidence } = dispute;
   if (status.startsWith('warning_') || status === 'prevented') return null;
-  return { id, state: status === 'won' ? 'won' : status === 'lost' ? 'lost' : 'open' };
+  const state = status === 'won' ? 'won' : status === 'lost' ? 'lost' : 'open';
+  const due = evidence?.due_by;
+  // Stripe says 0 where the bank takes no answer.
+  const dueBy = Number.isSafeInteger(due) && Number(due) > 0 ? new Date(Number(due) * 1000) : null;
+  return { id, state, dueBy };
 }
 
 const SESSION_STATES = ['open', 'complete', 'expired'] as const;

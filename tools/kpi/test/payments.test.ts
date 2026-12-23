@@ -76,6 +76,7 @@ function paidRun(): Run {
         {
           ...{ id: 'p1', tenantId: TENANT, accountId: ACCOUNT, state: 'paid', alarm: null },
           ...{ amountMinor: 10_000, currency: 'SEK', refundedMinor: 0 },
+          ...{ receivedMinor: 10_000, receivedCurrency: 'SEK', dispute: null },
           ...{ sessionId: 'cs_1', intentId: 'pi_1' },
         },
       ],
@@ -140,12 +141,13 @@ const countsOf = (run: Run): Record<string, number> => {
 const paymentOf = (run: Run) => run.rows.payments[0] as Row;
 const objectOf = (run: Run, kind: keyof Run['books']) => run.books[kind][0]?.object as Row;
 
+const NONE_CAME = { receivedMinor: 0, receivedCurrency: null };
 /** The same payment, whose page ended without money. */
 function endedRun(): Run {
   const run = paidRun();
   run.books.intents = [];
   Object.assign(objectOf(run, 'sessions'), { status: 'expired', payment_intent: null });
-  Object.assign(paymentOf(run), { state: 'expired', intentId: null });
+  Object.assign(paymentOf(run), { state: 'expired', intentId: null, ...NONE_CAME });
   run.rows.effects = [effect('e1', 'expired', 10_000)];
   return run;
 }
@@ -170,31 +172,45 @@ describe('the reading of KWS20: what is right counts nothing', () => {
     expect(readingOf(run).shown.handAfterTheLook).toBe(0);
   });
 
-  it('expired and then paid; disputed until the dispute is won', () => {
+  it('expired and then paid; a dispute beside the state, as the books have it', () => {
     const run = paidRun();
     run.rows.effects.unshift(effect('e0', 'expired', 10_000));
     expect(countsOf(run)).toEqual({});
     const dispute: Row = { id: 'du_1', payment_intent: 'pi_1', status: 'needs_response' };
     run.books.disputes.push({ account: ACCOUNT, object: dispute });
     expect(countsOf(run)).toEqual({ wrongState: 1 });
-    paymentOf(run).state = 'disputed';
+    paymentOf(run).dispute = 'open';
     expect(countsOf(run)).toEqual({});
-    dispute.status = 'lost';
-    expect(countsOf(run)).toEqual({});
-    dispute.status = 'won';
-    expect(countsOf(run)).toEqual({ wrongState: 1 });
+    for (const end of ['lost', 'won']) {
+      dispute.status = end;
+      expect(countsOf(run), end).toEqual({ wrongState: 1 });
+      paymentOf(run).dispute = end;
+      expect(countsOf(run), end).toEqual({});
+    }
   });
 
-  it('another amount paid: started, with an alarm or a next look', () => {
+  it('another amount paid: it differs, and has to say what came in', () => {
     const run = paidRun();
     objectOf(run, 'intents').amount_received = 9_900;
     run.rows.effects = [];
-    paymentOf(run).state = 'started';
+    Object.assign(paymentOf(run), { state: 'differs', receivedMinor: 9_900 });
+    expect(countsOf(run)).toEqual({});
+    paymentOf(run).receivedMinor = 10_000;
+    expect(countsOf(run)).toEqual({ wrongState: 1 });
+    Object.assign(paymentOf(run), { state: 'started', ...NONE_CAME, alarm: 'amount_mismatch' });
+    expect(countsOf(run)).toEqual({ wrongState: 2 });
+  });
+
+  it('money on its way: waiting, with a next look or an alarm', () => {
+    const run = paidRun();
+    objectOf(run, 'intents').status = 'processing';
+    run.rows.effects = [];
+    Object.assign(paymentOf(run), { state: 'waiting', ...NONE_CAME });
     expect(countsOf(run)).toEqual({ wrongState: 1 });
     run.rows.tries = ['p1'];
     expect(countsOf(run)).toEqual({});
     run.rows.tries = [];
-    paymentOf(run).alarm = 'amount_mismatch';
+    paymentOf(run).alarm = 'payment_stuck';
     expect(countsOf(run)).toEqual({});
   });
 });
@@ -225,7 +241,8 @@ describe('effectWithoutPayment', () => {
     for (const change of [{ amount_received: 9_900 }, { currency: 'usd' }]) {
       const run = paidRun();
       Object.assign(objectOf(run, 'intents'), change);
-      expect(countsOf(run)).toEqual({ effectWithoutPayment: 1, wrongState: 1 });
+      // The state, and what the row says came in.
+      expect(countsOf(run)).toEqual({ effectWithoutPayment: 1, wrongState: 2 });
     }
   });
 

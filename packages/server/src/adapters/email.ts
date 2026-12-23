@@ -86,6 +86,10 @@ const DEFAULT_FROM = 'onboarding@resend.dev';
 
 const inboxDir = (): string => process.env.FAKE_INBOX_DIR || '.tmp/inbox';
 
+/** Whether an email can leave this process: a Resend key or a fake inbox. */
+export const canSendEmail = (): boolean =>
+  Boolean(process.env.RESEND_API_KEY || process.env.FAKE_INBOX_DIR);
+
 /** Sends one message through `emailProvider()`; resolves its result or throws `EmailSendError`. */
 export async function sendEmail(
   message: EmailMessage,

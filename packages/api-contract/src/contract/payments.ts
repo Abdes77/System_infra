@@ -25,24 +25,36 @@ export const paymentAccountSchema = z.object({
   updatedAt: z.string().nullable(),
 });
 
+/**
+ * `waiting`: the payer chose a method whose money comes later; `differs`: money came in, but not
+ * our sum or not in our currency, and nobody has decided yet.
+ */
 export const paymentStateSchema = z.enum([
   'started',
+  'waiting',
   'paid',
   'expired',
-  'refunded',
+  'differs',
   'partly_refunded',
-  'disputed',
+  'refunded',
 ]);
 
-/** Amounts are whole minor units of `currency`. */
+/** What the payer's bank does about a payment, beside its state. */
+export const paymentDisputeSchema = z.enum(['open', 'won', 'lost']);
+
+/** Amounts are whole minor units. */
 export const refundedPaymentSchema = z.object({
   paymentId: z.string(),
   state: paymentStateSchema,
-  /** What was paid. */
+  dispute: paymentDisputeSchema.nullable(),
+  /** What was asked for, in `currency`. */
   amountMinor: z.number(),
-  /** What was given back so far; a refund the bank still works on is not in it. */
-  refundedMinor: z.number(),
   currency: z.string(),
+  /** What came in, in `receivedCurrency`; 0 and null while nothing did. */
+  receivedMinor: z.number(),
+  receivedCurrency: z.string().nullable(),
+  /** What was given back so far of it; a refund the bank still works on is not in it. */
+  refundedMinor: z.number(),
 });
 
 export const payments = {

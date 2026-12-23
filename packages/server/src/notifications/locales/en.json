@@ -45,6 +45,19 @@
   "report.failed.title": "Your report could not be made",
   "report.failed.title.noRecord": "Your report could not be made",
   "report.failed.label": "Report exports that could not be made",
+  "payments.differs.title": "A payment came in with another sum",
+  "payments.differs.title.noRecord": "A payment came in with another sum",
+  "payments.differs.body": "The amount or the currency is not what was agreed, and nothing is delivered for it until you decide. Look in Stripe at what came in.",
+  "payments.differs.label": "Payments with another sum",
+  "payments.dispute.title": "A payment is disputed",
+  "payments.dispute.title.noRecord": "A payment is disputed",
+  "payments.dispute.body": "A payer's bank asks for the money back. Look in Stripe and answer there. The last day to answer: {day}.",
+  "payments.dispute.label": "Disputed payments",
+  "payments.dispute_closed.title": "A dispute about a payment was decided",
+  "payments.dispute_closed.title.noRecord": "A dispute about a payment was decided",
+  "payments.dispute_closed.body": "The payer's bank has decided. Look in Stripe whether the money stays with you.",
+  "payments.dispute_closed.label": "Decided disputes",
   "unknown.title": "You have a notification",
-  "actor.unknown": "Someone"
+  "actor.unknown": "Someone",
+  "day.unknown": "none given"
 }

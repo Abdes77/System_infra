@@ -43,6 +43,7 @@ export const CONNECT_FIXTURES = [
   'account_link',
   'account_v1',
   'application',
+  'charge',
   'checkout_session',
   'dispute',
   'event',
@@ -183,7 +184,7 @@ const CONTROLS = {
   expireSession: ({ id }) => [id],
   refundByHand: ({ intentId, amount }) => [intentId, amount],
   setRefund: ({ id, state }) => [id, state],
-  openDispute: ({ intentId }) => [intentId],
+  openDispute: ({ intentId, ...how }) => [intentId, how],
   closeDispute: ({ id, outcome }) => [id, outcome],
   redeliver: ({ eventId }) => [eventId],
   forgetKeys: () => [],
@@ -551,7 +552,30 @@ export function createConnect(options, kit) {
     refund.payment_intent = intent.id;
     refund.payment_method = intent.payment_method;
     state.refunds.set(refund.id, { account, object: refund });
-    return { refund: clone(refund), sent: emit('refund.created', account, refund, { key }) };
+    const sent = Promise.all([
+      emit('refund.created', account, refund, { key }),
+      emit('charge.refunded', account, chargeOf(intentRecord), { key }),
+    ]);
+    return { refund: clone(refund), sent };
+  }
+
+  /** The charge of an intent as `charge.refunded` shows it. */
+  function chargeOf({ object: intent }) {
+    const charge = connectFixture('charge');
+    charge.id = intent.latest_charge;
+    charge.amount = intent.amount;
+    charge.amount_captured = intent.amount_received;
+    charge.amount_refunded = ofIntent(state.refunds, intent.id)
+      .filter((r) => r.object.status !== 'failed' && r.object.status !== 'canceled')
+      .reduce((sum, r) => sum + r.object.amount, 0);
+    charge.created = intent.created;
+    charge.currency = intent.currency;
+    // Stripe copies the metadata of the intent to its charge.
+    charge.metadata = clone(intent.metadata);
+    charge.payment_intent = intent.id;
+    charge.payment_method = intent.payment_method;
+    charge.refunded = charge.amount_refunded >= charge.amount_captured;
+    return charge;
   }
 
   function list(map, call, path) {
@@ -1207,8 +1231,14 @@ export function createConnect(options, kit) {
       return changed;
     },
 
-    /** The payer's bank takes the money back; until it is won nothing can be refunded. */
-    async openDispute(intentId) {
+    /**
+     * The payer's bank takes the money back; until it is won nothing can be refunded. `dueBy`: the
+     * end of the time to answer, in seconds (a week from now); 0 where the bank takes no answer.
+     *
+     * @param {string} intentId
+     * @param {{ dueBy?: number }} how
+     */
+    async openDispute(intentId, { dueBy = now() + 7 * DAY } = {}) {
       const { object: intent, account } = find(state.intents, 'payment_intent', intentId);
       if (intent.status !== 'succeeded') throw badParam(`${intentId} is ${intent.status}`);
       if (ofIntent(state.disputes, intentId).some((d) => d.object.status === 'needs_response')) {
@@ -1220,7 +1250,7 @@ export function createConnect(options, kit) {
       dispute.charge = intent.latest_charge;
       dispute.created = now();
       dispute.currency = intent.currency;
-      dispute.evidence_details.due_by = now() + 7 * DAY;
+      dispute.evidence_details.due_by = dueBy;
       dispute.payment_intent = intentId;
       state.disputes.set(dispute.id, { account, object: dispute });
       const opened = clone(dispute);

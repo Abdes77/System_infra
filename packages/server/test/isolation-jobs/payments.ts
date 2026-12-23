@@ -12,7 +12,12 @@
 //
 // `payments.refund.send` takes a refund id from its event: each tenant has a paid payment with a
 // refund that waits, and `produced` asserts that A's was sent, and nobody else's.
+//
+// `payments.tell` takes a payment id, a code and a day from its event. The tenants of the world have
+// the notification centre: `produced` asserts that each of A's admins has one notice, about A's
+// payment, and returns them. The mail of a tenant without it: ../tenant-payments/notices.test.ts.
 import { newId } from '@erp/db/id';
+import { tenantAdmins } from '../../src/tenant-admins.ts';
 import {
   type PaymentProvider,
   setPaymentProviderForTests,
@@ -58,7 +63,8 @@ async function plantRefund(tenantId: string): Promise<{ paymentId: string; refun
   await asMigrator(
     tenantId,
     `update tenant.payments
-        set state = 'paid', paid_at = now(), intent_id = $3, look_at = null, looked_at = now()
+        set state = 'paid', paid_at = now(), received_minor = amount_minor,
+            received_currency = currency, intent_id = $3, look_at = null, looked_at = now()
       where tenant_id = $1::uuid and id = $2::uuid`,
     [tenantId, paymentId, `pi_${sessionOf(paymentId)}`],
   );
@@ -219,8 +225,46 @@ function entryOf(topic: string): JobEntry {
   };
 }
 
+/** The entry of the job that tells the admins. */
+function tellEntry(): JobEntry {
+  const topic = 'job.payments.tell';
+  const about = { code: 'dispute_open', day: '2027-01-08' };
+  let planted = { a: '', b: '', c: '' };
+  return {
+    setup: async ({ b, c }: JobCaseIds) => {
+      planted = { a: '', b: await plantPayment(b.tenantId), c: await plantPayment(c.tenantId) };
+    },
+    prepare: async ({ a }) => {
+      planted.a = await plantPayment(a.tenantId);
+    },
+    events: ({ b, c }) => [
+      { topic, payload: { paymentId: planted.b, tenantId: b.tenantId, ...about } },
+      { topic, payload: { paymentId: planted.c, tenantId: c.tenantId, ...about } },
+      { topic, payload: { paymentId: planted.a, ...about } },
+    ],
+    produced: async ({ a }) => {
+      const notices = await asMigrator<{ user_id: string; subject: Record<string, string> }>(
+        a.tenantId,
+        `select user_id, subject, kind from tenant.notifications
+          where tenant_id = $1::uuid and kind = 'payments.dispute' order by user_id`,
+        [a.tenantId],
+      );
+      const admins = (await tenantAdmins(a.tenantId)).map((admin) => admin.userId).sort();
+      if (admins.length === 0) throw new Error('A has no admin to tell');
+      if (notices.map((n) => n.user_id).join() !== admins.join()) {
+        throw new Error(`${notices.length} notices for the ${admins.length} admins of A`);
+      }
+      if (notices.some((n) => n.subject.paymentId !== planted.a || n.subject.day !== about.day)) {
+        throw new Error("a notice is not about A's payment");
+      }
+      return notices;
+    },
+  };
+}
+
 export const jobs: JobInputs = {
   'payments.look': entryOf('job.payments.look'),
   'payments.daily': entryOf('job.payments.daily'),
   'payments.refund.send': refundEntry(),
+  'payments.tell': tellEntry(),
 };

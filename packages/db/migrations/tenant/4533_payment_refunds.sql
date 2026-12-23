@@ -1,6 +1,6 @@
 -- The refunds of a payment (track TWS9, Q45.907): `own` ones, asked for here, and `provider`
 -- ones, made by hand at the provider. The guard below keeps the own refunds of a payment within
--- what was paid, whatever the calling code does.
+-- what came in, whatever the calling code does.
 create table tenant.payment_refunds (
   tenant_id uuid not null,
   id uuid not null,
@@ -48,7 +48,7 @@ security invoker
 set search_path = pg_catalog, pg_temp
 as $fn$
 declare
-  paid_minor pg_catalog.int8;
+  received pg_catalog.int8;
   taken_minor pg_catalog.numeric;
 begin
   if current_user not in ('erp_client', 'erp_admin') then
@@ -59,19 +59,19 @@ begin
       if current_setting('transaction_isolation') not in ('read committed', 'read uncommitted') then
         raise exception 'a refund needs a read committed transaction' using errcode = '42501';
       end if;
-      select case when p.paid_at is not null then p.amount_minor end into paid_minor
+      select p.received_minor into received
         from tenant.payments p
        where p.tenant_id = new.tenant_id and p.id = new.payment_id
          for no key update;
-      if paid_minor is null then
-        raise exception 'only a paid payment is refunded' using errcode = '42501';
+      if coalesce(received, 0) = 0 then
+        raise exception 'only money that came in is given back' using errcode = '42501';
       end if;
       select coalesce(sum(r.amount_minor), 0) into taken_minor
         from tenant.payment_refunds r
        where r.tenant_id = new.tenant_id and r.payment_id = new.payment_id
          and r.state <> 'failed';
-      if taken_minor + new.amount_minor > paid_minor then
-        raise exception 'the refunds of a payment never exceed what was paid'
+      if taken_minor + new.amount_minor > received then
+        raise exception 'the refunds of a payment never exceed what came in'
           using errcode = '42501';
       end if;
     end if;

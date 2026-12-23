@@ -102,10 +102,13 @@ describe('notificationText', () => {
     expect(notificationText('system.test.label', 'en-GB')).toBe('Test notification');
   });
 
-  it('fills {record}, {actor} and {count} and leaves other braces alone', async () => {
+  it('fills {record}, {actor}, {count} and {day} and leaves other braces alone', async () => {
     vi.resetModules();
     vi.doMock('../../src/notifications/locales/en.json', () => ({
-      default: { 'x.title': '{actor} changed {record} and {count} more; {other} stays' },
+      default: {
+        'x.title': '{actor} changed {record} and {count} more; {other} stays',
+        'x.day': 'until {day}',
+      },
     }));
     const { notificationText: fresh } = await import('../../src/notifications/text.ts');
     expect(fresh('x.title', 'en', { actor: 'Ana', record: 'Order 7', count: 2 })).toBe(
@@ -114,6 +117,8 @@ describe('notificationText', () => {
     expect(fresh('x.title', 'en', { actor: 'Ana' })).toBe(
       'Ana changed {record} and {count} more; {other} stays',
     );
+    expect(fresh('x.day', 'en', { day: '2027-01-08' })).toBe('until 2027-01-08');
+    expect(fresh('x.day')).toBe('until {day}');
     vi.doUnmock('../../src/notifications/locales/en.json');
     vi.resetModules();
   });

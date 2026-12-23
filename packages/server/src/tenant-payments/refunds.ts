@@ -23,13 +23,20 @@ import {
 import { newId } from '@erp/db/id';
 import { enqueueJob } from '@erp/jobs';
 import { NotFoundError } from '@erp/records';
-import { applySnapshot, factsOf, purposeOf, type Reads } from './apply.ts';
+import {
+  applySnapshot,
+  factsOf,
+  type PaymentLook,
+  purposeOf,
+  type Reads,
+  readLook,
+} from './apply.ts';
 import { PaymentProviderError } from './errors.ts';
 import { mergeFacts, type RefundState } from './facts.ts';
 import { isId } from './prepare.ts';
 import { type PaymentProvider, paymentProvider } from './provider/index.ts';
 import { lockPayment, paymentRow } from './rows.ts';
-import type { PaymentRow, PaymentSnapshot, ProviderRefund, RefundPayment } from './types.ts';
+import type { PaymentRow, ProviderRefund, RefundPayment } from './types.ts';
 
 /** The job that carries on with a reserved refund (./look.ts, `sendRefund`). */
 export const PAYMENTS_REFUND_JOB = 'payments.refund.send';
@@ -129,14 +136,14 @@ async function settle(
   run: RefundRun,
   paymentId: string,
   refundId: string,
-  snapshot: PaymentSnapshot,
+  look: PaymentLook,
 ): Promise<SettledRefund> {
   let settled: SettledRefund = { state: 'requested', errorCode: null };
   await applySnapshot({
     commit: run.commit,
     actor: run.actor,
     paymentId,
-    snapshot,
+    look,
     event: null,
     after: async (tx) => {
       settled = await stateOfRefund(tx, refundId);
@@ -181,8 +188,8 @@ async function settleRefused(run: RefundRun, r: ToSend, code: string): Promise<S
   }
 }
 
-/** Sends a refund and stores the answer; `snapshot`: the last look at its payment. */
-async function send(run: RefundRun, r: ToSend, snapshot: PaymentSnapshot): Promise<SettledRefund> {
+/** Sends a refund and stores the answer; `look`: the last look at its payment. */
+async function send(run: RefundRun, r: ToSend, look: PaymentLook): Promise<SettledRefund> {
   let answer: ProviderRefund;
   try {
     answer = await run.provider.createRefund(r);
@@ -190,8 +197,9 @@ async function send(run: RefundRun, r: ToSend, snapshot: PaymentSnapshot): Promi
     if (!(error instanceof PaymentProviderError && error.kind === 'refused')) throw error;
     return settleRefused(run, r, error.code);
   }
+  const { began, snapshot } = look;
   const refunds = [...snapshot.refunds, { ...answer, refundRef: r.refundId }];
-  return settle(run, r.paymentId, r.refundId, { ...snapshot, refunds });
+  return settle(run, r.paymentId, r.refundId, { began, snapshot: { ...snapshot, refunds } });
 }
 
 /**
@@ -211,15 +219,17 @@ export async function resumeRefund(run: RefundRun, refundId: string): Promise<Se
   const sessionId = payment.session_id as string | null;
   if (sessionId === null) throw new Error('payments: the payment of a refund has no session');
 
-  const snapshot = await run.provider.readPayment({ accountId, sessionId });
-  // What storing this look would make of the refund, by the same rules.
-  const seen = await run.db.read(async (tx) => mergeFacts(await factsOf(tx, payment), snapshot));
+  const look = await readLook(run.db, run.provider, { accountId, sessionId });
+  // What storing this look would make of the refund, by the same rules; a dispute is not asked here.
+  const seen = await run.db.read(async (tx) =>
+    mergeFacts(await factsOf(tx, payment), look.snapshot, true),
+  );
   const waits = seen.facts.refunds.some((r) => r.id === refundId && r.state === 'requested');
   const { intentId } = seen.facts;
   if (seen.outcome === 'mismatch' || !waits || intentId === null) {
-    return settle(run, paymentId, refundId, snapshot);
+    return settle(run, paymentId, refundId, look);
   }
-  return send(run, { refundId, paymentId, accountId, intentId, amountMinor }, snapshot);
+  return send(run, { refundId, paymentId, accountId, intentId, amountMinor }, look);
 }
 
 // ---- asking for a refund ----
@@ -256,13 +266,15 @@ function reserve(
         throw refused('payment', 'payment_not_paid');
       }
       // The bank decides about this money, and a refund beside it would pay twice.
-      if (payment.state === 'disputed') throw refused('payment', 'payment_disputed');
+      if (payment.dispute === 'open' || payment.dispute === 'lost') {
+        throw refused('payment', 'payment_disputed');
+      }
       if (!Number.isSafeInteger(amountMinor) || amountMinor < 1) {
         throw refused('amountMinor', 'invalid_amount');
       }
       const { refunds } = await factsOf(tx, row);
       const taken = refunds.reduce((sum, r) => sum + (r.state === 'failed' ? 0 : r.amountMinor), 0);
-      if (amountMinor > payment.amountMinor - taken) {
+      if (amountMinor > payment.receivedMinor - taken) {
         throw refused('amountMinor', 'refund_too_large');
       }
       // Before money leaves: what it means has to be known where the answer is stored.
@@ -311,25 +323,25 @@ function reserve(
 }
 
 /** Compares the payment with the provider, so that refunds made by hand are in our rows. */
-async function look(
+async function lookFirst(
   run: RefundRun,
   payment: PaymentRow,
   sessionId: string,
-): Promise<PaymentSnapshot> {
+): Promise<PaymentLook> {
   const { id: paymentId, accountId } = payment;
-  let snapshot: PaymentSnapshot;
+  let look: PaymentLook;
   try {
-    snapshot = await run.provider.readPayment({ accountId, sessionId });
+    look = await readLook(run.db, run.provider, { accountId, sessionId });
   } catch (error) {
     if (!(error instanceof PaymentProviderError)) throw error;
     if (error.kind === 'refused') throw refused('payment', 'refund_refused', error.code);
     throw refused('payment', 'payments_provider_unavailable', error.code);
   }
   const { commit, actor } = run;
-  const { result } = await applySnapshot({ commit, actor, paymentId, snapshot, event: null });
+  const { result } = await applySnapshot({ commit, actor, paymentId, look, event: null });
   // Not our payment any more: what was given back of it is not known. The alarm is set.
   if (result === 'mismatch') throw refused('payment', 'refund_refused');
-  return snapshot;
+  return look;
 }
 
 /**
@@ -399,7 +411,7 @@ export const refundPayment: RefundPayment = async (db, actor, input) => {
   // One provider object: its time counts from the look on, and a call that stood still for long
   // does not send any more.
   const run = runWith(provider());
-  const snapshot = await look(run, paymentRow(row), sessionId);
+  const look = await lookFirst(run, paymentRow(row), sessionId);
   let reserved: Reserved;
   try {
     reserved = await reserve(db, actor, { paymentId, amountMinor, commandId });
@@ -408,5 +420,5 @@ export const refundPayment: RefundPayment = async (db, actor, input) => {
     return seenBefore(error.refund, run.provider);
   }
   const { payment: _, ...toSend } = reserved;
-  return answered(send(run, toSend, snapshot));
+  return answered(send(run, toSend, look));
 };

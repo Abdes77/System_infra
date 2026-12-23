@@ -226,6 +226,39 @@
     "closedNoLink": "The workspace is closed, so this email has no link to it.",
     "note": "You get this email because you are responsible for payment, or manage the members, of {{workspace}}."
   },
+  "paymentMail": {
+    "differs": {
+      "subject": "A payment to {{workspace}} is not the agreed sum",
+      "preview": "Money came in that is not what was agreed",
+      "heading": "A payment came in with another sum",
+      "intro": "A payment to {{workspace}} came in, but its amount or currency is not what was agreed. Nothing is delivered for it until you decide.",
+      "action": "Please look in Stripe at what came in, and decide whether to keep it or to pay it back."
+    },
+    "dispute_open": {
+      "subject": "A payment to {{workspace}} is disputed",
+      "preview": "A payer's bank asks for the money back",
+      "heading": "A payment is disputed",
+      "intro": "The bank of a payer asks for the money of a payment to {{workspace}} back.",
+      "action": "Please look in Stripe, where you can see the reason and answer the bank. Without an answer the money is usually lost."
+    },
+    "dispute_won": {
+      "subject": "A dispute about a payment to {{workspace}} was won",
+      "preview": "The money stays with you",
+      "heading": "The dispute was won",
+      "intro": "The bank decided about a disputed payment to {{workspace}} in your favour, and the money stays with you.",
+      "action": "You have nothing to do. Look in Stripe for the details."
+    },
+    "dispute_lost": {
+      "subject": "A dispute about a payment to {{workspace}} was lost",
+      "preview": "The money went back to the payer",
+      "heading": "The dispute was lost",
+      "intro": "The bank decided about a disputed payment to {{workspace}} in the payer's favour, and the money went back to the payer.",
+      "action": "Please look in Stripe for the details, and stop what is still to be delivered for this payment."
+    },
+    "deadline": "The last day to answer is {{day}} (UTC).",
+    "payment": "Payment: {{payment}}",
+    "note": "You get this email because you manage the members, or are responsible for payment, of {{workspace}}."
+  },
   "platformNotice": {
     "linkHint": "Or open this link: {{link}}"
   }

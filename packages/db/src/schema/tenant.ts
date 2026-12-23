@@ -2158,12 +2158,18 @@ export const payments = tenantSchema.table(
     intentId: text('intent_id'),
     paidAt: at('paid_at'),
     expiredAt: at('expired_at'),
+    /** The provider said that the money of a finished page comes later. */
+    waitingAt: at('waiting_at'),
+    /** What came in, in `receivedCurrency`; `paidAt` says whether it counts as paid. */
+    receivedMinor: bigint('received_minor', { mode: 'number' }).notNull().default(0),
+    receivedCurrency: text('received_currency'),
     refundedMinor: bigint('refunded_minor', { mode: 'number' }).notNull().default(0),
-    disputeCount: integer('dispute_count').notNull().default(0),
-    disputeState: text('dispute_state'),
+    dispute: text('dispute'),
     state: text('state').notNull(),
     alarmCode: text('alarm_code'),
-    /** Last compared with the provider. */
+    /** The beginning of the latest look whose facts were merged. */
+    mergedLookAt: at('merged_look_at'),
+    /** When a look was last tried; never compared with the beginning of one. */
     lookedAt: at('looked_at'),
     /** When the next look is due; null: none. */
     lookAt: at('look_at'),
@@ -2190,24 +2196,27 @@ export const payments = tenantSchema.table(
     check('payments_pay_token_hash_check', sql`${t.payTokenHash} ~ '^[0-9a-f]{64}$'`),
     check('payments_session_id_len', sql`char_length(${t.sessionId}) between 1 and 255`),
     check('payments_intent_id_len', sql`char_length(${t.intentId}) between 1 and 255`),
+    check('payments_received_check', sql`${t.receivedMinor} between 0 and 9007199254740991`),
     check(
-      'payments_refunded_check',
-      sql`${t.refundedMinor} between 0 and ${t.amountMinor} and (${t.paidAt} is not null or ${t.refundedMinor} = 0)`,
+      'payments_received_currency_check',
+      sql`${t.receivedCurrency} ~ '^[A-Z]{3}$' and (${t.receivedCurrency} is null) = (${t.receivedMinor} = 0)`,
     ),
-    check('payments_dispute_count_check', sql`${t.disputeCount} >= 0`),
-    check('payments_dispute_state_check', sql`${t.disputeState} in ('open', 'won', 'lost')`),
+    check('payments_paid_check', sql`${t.paidAt} is null or ${t.receivedMinor} > 0`),
+    check('payments_refunded_check', sql`${t.refundedMinor} between 0 and ${t.receivedMinor}`),
+    check('payments_dispute_check', sql`${t.dispute} in ('open', 'won', 'lost')`),
     check('payments_alarm_code_len', sql`char_length(${t.alarmCode}) <= 64`),
     check(
       'payments_state_check',
       sql`${t.state} = case
-        when ${t.disputeState} in ('open', 'lost') then 'disputed'
-        when ${t.paidAt} is not null then
+        when ${t.receivedMinor} > 0 then
           case
-            when ${t.refundedMinor} >= ${t.amountMinor} then 'refunded'
+            when ${t.refundedMinor} >= ${t.receivedMinor} then 'refunded'
+            when ${t.paidAt} is null then 'differs'
             when ${t.refundedMinor} > 0 then 'partly_refunded'
             else 'paid'
           end
         when ${t.expiredAt} is not null then 'expired'
+        when ${t.waitingAt} is not null then 'waiting'
         else 'started'
       end`,
     ),
@@ -2219,7 +2228,9 @@ export const payments = tenantSchema.table(
     uniqueIndex('payments_intent_idx')
       .on(t.tenantId, t.intentId)
       .where(sql`${t.intentId} is not null`),
-    index('payments_look_idx').on(t.tenantId, t.lookAt).where(sql`${t.state} = 'started'`),
+    index('payments_look_idx')
+      .on(t.tenantId, t.lookAt)
+      .where(sql`${t.state} in ('started', 'waiting')`),
     index('payments_reference_idx').on(t.tenantId, t.purpose, t.referenceId),
     index('payments_opened_idx').on(t.tenantId, t.createdAt).where(sql`${t.sessionId} is not null`),
   ],
@@ -2256,7 +2267,7 @@ export const paymentEvents = tenantSchema.table(
 
 /**
  * The refunds of a payment (4533): `own` ones, asked for here, and `provider` ones, made by hand
- * at the provider. The database refuses (42501) an own refund above what is left of the payment.
+ * at the provider. The database refuses (42501) an own refund above what is left of what came in.
  */
 export const paymentRefunds = tenantSchema.table(
   'payment_refunds',

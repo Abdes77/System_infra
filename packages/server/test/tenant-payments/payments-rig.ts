@@ -29,7 +29,7 @@ import {
 // ---- the purpose ----
 
 export const TEST_PURPOSE = 'test.effect';
-export type EffectKind = 'paid' | 'expired' | 'refunded';
+export type EffectKind = 'paid' | 'waiting' | 'expired' | 'refunded' | 'disputed' | 'differs';
 type InHandler = (tx: TenantWriteTx, p: PaymentRow, kind: EffectKind) => Promise<void> | void;
 
 let inHandler: InHandler | null = null;
@@ -48,11 +48,12 @@ async function effect(tx: TenantWriteTx, p: PaymentRow, kind: EffectKind, extra:
 definePaymentPurpose({
   key: TEST_PURPOSE,
   paid: (tx, p) => effect(tx, p, 'paid'),
-  waiting: async () => {},
+  waiting: (tx, p) => effect(tx, p, 'waiting'),
   expired: (tx, p) => effect(tx, p, 'expired'),
   refunded: (tx, p, amountMinor) => effect(tx, p, 'refunded', { amountMinor }),
-  disputed: async () => {},
-  differs: async () => {},
+  disputed: (tx, p) => effect(tx, p, 'disputed', { dispute: p.dispute }),
+  differs: (tx, p) =>
+    effect(tx, p, 'differs', { came: p.receivedMinor, currency: p.receivedCurrency }),
 });
 
 // ---- what is stored ----
@@ -71,9 +72,12 @@ export interface StoredPaymentRow {
   intent_id: string | null;
   email: string | null;
   paid_at: Date | null;
+  waiting_at: Date | null;
   expired_at: Date | null;
-  dispute_count: number;
-  dispute_state: string | null;
+  received_minor: number;
+  received_currency: string | null;
+  refunded_minor: number;
+  dispute: string | null;
   alarm_code: string | null;
   looked_at: Date | null;
 }
@@ -81,8 +85,9 @@ export interface StoredPaymentRow {
 export async function storedPayment(p: Started): Promise<StoredPaymentRow> {
   const [row] = await asMigrator<StoredPaymentRow>(
     p.t.tenantId,
-    `select state, session_id, intent_id, email, paid_at, expired_at, dispute_count,
-            dispute_state, alarm_code, looked_at
+    `select state, session_id, intent_id, email, paid_at, waiting_at, expired_at,
+            received_minor::float8 as received_minor, received_currency,
+            refunded_minor::float8 as refunded_minor, dispute, alarm_code, looked_at
        from tenant.payments where tenant_id = $1::uuid and id = $2::uuid`,
     [p.t.tenantId, p.paymentId],
   );
@@ -112,8 +117,20 @@ export interface OutboxEvent {
   topic: string;
   payload: Record<string, unknown>;
 }
-/** What the payment left in the outbox after it was opened, its queued looks aside, by id. */
-export const outboxOf = (p: Started): Promise<OutboxEvent[]> =>
+const JOB_TOPICS = ['job.payments.look', 'job.payments.tell'];
+/** What the payment left in the outbox after it was opened, its queued looks and notices aside. */
+export const outboxOf = async (p: Started): Promise<OutboxEvent[]> =>
+  (await allOf(p)).filter((e) => !JOB_TOPICS.includes(e.topic));
+/** What the admins are to be told of the payment: `[code, day]`, in order. */
+export const toldOf = async (p: Started) =>
+  (await allOf(p))
+    .filter((e) => e.topic === 'job.payments.tell')
+    .map(({ payload }) => {
+      const { paymentId, code, day, ...more } = payload;
+      if (paymentId !== p.paymentId || Object.keys(more).length > 0) throw new Error('told more');
+      return [code, day];
+    });
+const allOf = (p: Started): Promise<OutboxEvent[]> =>
   asMigrator<OutboxEvent>(
     p.t.tenantId,
     `select topic, payload from (
@@ -121,7 +138,7 @@ export const outboxOf = (p: Started): Promise<OutboxEvent[]> =>
        union all
        select id, topic, payload from tenant.outbox_v2 where tenant_id = $1::uuid) o
       where payload->>'paymentId' = $2
-        and topic not in ('payments.started', 'payments.opened', 'job.payments.look')
+        and topic not in ('payments.started', 'payments.opened')
       order by id`,
     [p.t.tenantId, p.paymentId],
   );

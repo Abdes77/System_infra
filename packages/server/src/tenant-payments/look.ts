@@ -3,14 +3,18 @@
 // `payments.look`), `lookDaily` the net under it (the schedule `payments.daily`); ./jobs.ts
 // registers them.
 //
-// A payment that is `started` always has a next look: a queued job, and its time in `look_at`,
-// written in one transaction. A look writes the next one together with its result, so a run that is
-// killed or cut leaves the old job or the new one. When a job is lost all the same, `look_at`
-// passes and the daily run queues another. Only a payment that is stuck for weeks gets none: it has
-// an alarm then.
+// A payment that is open, `started` or `waiting`, always has a next look: a queued job, and its time
+// in `look_at`, written in one transaction. A look writes the next one together with its result, so
+// a run that is killed or cut leaves the old job or the new one. When a job is lost all the same,
+// `look_at` passes and the daily run queues another. Only a payment that is stuck for weeks gets
+// none: it has an alarm then.
 //
 // A refund that is `requested` has a next try or an alarm in the same way (`sendRefund`, the job
 // `payments.refund.send`; ./refunds.ts); its `updated_at` is the time of the last one.
+//
+// When the tenant took the platform's access to its account away, the provider refuses every look. An
+// open payment then ends a day after the account was closed here: nobody could learn any more that
+// it was paid. An account that was only disconnected here is still asked, because it answers.
 //
 // Whether the tenant still has the feature is not asked: a running payment is worked off
 // (Q45.909). Every call to the provider has a budget well below the 20 seconds of a run, so that a
@@ -20,13 +24,15 @@ import { enqueueJob, type JobContext, type JobResult } from '@erp/jobs';
 import { scrubError } from '../adapters/scrub.ts';
 import { reportError } from '../middleware/report.ts';
 import { refreshAccount } from './accounts.ts';
-import { applySnapshot, purposeOf } from './apply.ts';
+import { applySnapshot, purposeOf, readLook } from './apply.ts';
 import { PaymentProviderError } from './errors.ts';
 import { PAYMENTS_LOOK_JOB } from './prepare.ts';
 import { type PaymentProvider, paymentProvider } from './provider/index.ts';
 import { PAYMENTS_REFUND_JOB, resumeRefund } from './refunds.ts';
 import {
+  isOpenState,
   lockPayment,
+  OPEN_STATES,
   type PaymentAlarmCode,
   pageEnd,
   paymentAlarm,
@@ -82,9 +88,11 @@ interface Clock {
   /** When the page at the provider ends. */
   expires: number;
   old: boolean;
+  /** When a payment ends whose account was closed; null: the account is not. */
+  accountEnd: number | null;
 }
 
-/** What a look came to while the payment stays `started`, and when the next one is; null: none. */
+/** What a look came to while the payment stays open, and when the next one is; null: none. */
 const NEXT_LOOK = {
   /** Nobody opened its address yet. */
   not_opened: ({ payUntil }) => payUntil + OPENING_MINUTES * MINUTE,
@@ -97,6 +105,8 @@ const NEXT_LOOK = {
   failed: ({ now, old }) => (old ? null : now + HOUR),
   /** The same call will be refused again, unless the tenant gives the access back. */
   refused: ({ now, old }) => (old ? null : now + DAY),
+  /** Refused, and the account was closed less than a day ago. */
+  account_closed: ({ now, accountEnd }) => accountEnd ?? now + DAY,
 } satisfies Record<string, (clock: Clock) => number | null>;
 
 interface NextLook {
@@ -110,6 +120,7 @@ async function setNextLook(
   tx: TenantWriteTx,
   paymentId: string,
   outcome: keyof typeof NEXT_LOOK,
+  accountEnd: Date | null = null,
 ): Promise<NextLook> {
   const [row] = await tx.query<{ now: Date; pay_until: Date; old: boolean; quiet: boolean }>(
     `select now() as now, pay_until, created_at < now() - interval '14 days' as old,
@@ -123,6 +134,7 @@ async function setNextLook(
     payUntil: row.pay_until.getTime(),
     expires: pageEnd(row.pay_until).getTime(),
     old: row.old,
+    accountEnd: accountEnd?.getTime() ?? null,
   });
   const at = due === null ? null : new Date(due);
   const stuck = at === null && row.quiet;
@@ -153,7 +165,7 @@ interface Written {
 }
 
 /**
- * One change of a payment that is `started`, under its lock; false when `apply` found that it
+ * One change of a payment that is open, under its lock; false when `apply` found that it
  * moved on, and nothing was written.
  */
 async function changed(
@@ -172,7 +184,7 @@ async function changed(
       validate: async () => {},
       apply: async (tx) => {
         const row = await lockPayment(tx, paymentId);
-        if (row.state !== 'started') throw new Moved();
+        if (!isOpenState(row.state)) throw new Moved();
         return apply(tx, row);
       },
       audit: ({ outcome, payment, next }) => ({
@@ -201,6 +213,21 @@ const postpone = (ctx: JobContext, paymentId: string, outcome: keyof typeof NEXT
     return { outcome, payment: paymentRow(row), next: await setNextLook(tx, paymentId, outcome) };
   });
 
+/** Ends the locked payment without money, and lets its purpose know. */
+async function expire(tx: TenantWriteTx, paymentId: string): Promise<Written> {
+  const [ended] = await tx.query<Row>(
+    `update tenant.payments
+        set expired_at = now(), state = 'expired', email = null, look_at = null, updated_at = now()
+      where tenant_id = $1::uuid and id = $2::uuid
+      returning *`,
+    [tx.tenantId, paymentId],
+  );
+  if (ended === undefined) throw new Error('payments: the payment was not stored');
+  const payment = paymentRow(ended);
+  await purposeOf(payment).expired(tx, payment);
+  return { outcome: 'expired', payment, next: null };
+}
+
 /**
  * Ends a payment without a page whose time is over. The provider is not asked: when it made a page
  * all the same (the process was killed before our commit), nobody was sent there.
@@ -208,17 +235,29 @@ const postpone = (ctx: JobContext, paymentId: string, outcome: keyof typeof NEXT
 const giveUp = (ctx: JobContext, paymentId: string) =>
   changed(ctx, paymentId, async (tx, row) => {
     if (row.session_id !== null) throw new Moved();
-    const [ended] = await tx.query<Row>(
-      `update tenant.payments
-          set expired_at = now(), state = 'expired', email = null, look_at = null, updated_at = now()
-        where tenant_id = $1::uuid and id = $2::uuid
-        returning *`,
-      [tx.tenantId, paymentId],
-    );
-    if (ended === undefined) throw new Error('payments: the payment was not stored');
-    const payment = paymentRow(ended);
-    await purposeOf(payment).expired(tx, payment);
-    return { outcome: 'expired', payment, next: null };
+    return expire(tx, paymentId);
+  });
+
+/**
+ * When the open payments of an account end that the provider no longer lets us act on: a day after
+ * it was closed here. Null: `error` says something else, or the account is not closed, and then a
+ * wrong key of the platform may be the cause.
+ */
+async function endOfAccount(accountId: string, error: unknown): Promise<Date | null> {
+  if (!(error instanceof PaymentProviderError && error.code === 'account_revoked')) return null;
+  const account = await platformApi().payment_account_find(accountId);
+  return account?.state === 'closed' ? new Date(account.updatedAt.getTime() + DAY) : null;
+}
+
+/** Ends an open payment of such an account, or writes that moment as its next look. */
+const endWithAccount = (ctx: JobContext, paymentId: string, end: Date) =>
+  changed(ctx, paymentId, async (tx, row) => {
+    const [now] = await tx.query<{ over: boolean }>('select $1::timestamptz <= now() as over', [
+      end,
+    ]);
+    if (now?.over) return expire(tx, paymentId);
+    const next = await setNextLook(tx, paymentId, 'account_closed', end);
+    return { outcome: 'account_closed', payment: paymentRow(row), next };
   });
 
 /** Asks the provider and stores what it says; the next look goes into the same transaction. */
@@ -229,16 +268,16 @@ async function compare(
   withNextLook: boolean,
 ): Promise<void> {
   const { id: paymentId, accountId, sessionId } = p;
-  const snapshot = await provider.readPayment({ accountId, sessionId });
+  const look = await readLook(ctx.db, provider, { accountId, sessionId });
   let stuck = false;
   await applySnapshot({
     commit: (change) => ctx.commit(change),
     actor: ctx.actor,
     paymentId,
-    snapshot,
+    look,
     event: null,
     after: async (tx, payment) => {
-      if (!withNextLook || payment.state !== 'started') return;
+      if (!withNextLook || !isOpenState(payment.state)) return;
       ({ stuck } = await setNextLook(tx, paymentId, 'open'));
     },
   });
@@ -254,7 +293,7 @@ async function look(ctx: JobContext, paymentId: string): Promise<void> {
       [tx.tenantId, paymentId, OPENING_MINUTES],
     ),
   );
-  if (p === undefined || p.state !== 'started') return;
+  if (p === undefined || !isOpenState(p.state)) return;
   if (p.session_id === null) {
     const written = p.over
       ? await giveUp(ctx, paymentId)
@@ -269,11 +308,17 @@ async function look(ctx: JobContext, paymentId: string): Promise<void> {
     return;
   }
   const found = { id: paymentId, accountId: p.account_id, sessionId: p.session_id };
-  await compare(ctx, provider, found, true);
+  try {
+    await compare(ctx, provider, found, true);
+  } catch (error) {
+    const end = await endOfAccount(p.account_id, error);
+    if (end === null) throw error;
+    await endWithAccount(ctx, paymentId, end);
+  }
 }
 
 /**
- * Looks at one payment of the run's tenant and writes its next look while it is `started`. A
+ * Looks at one payment of the run's tenant and writes its next look while it is open. A
  * failure reaches the queue, which runs the job again; that of the last attempt is told here, and
  * the next look is written instead. Another tenant's id is one that is not there.
  */
@@ -412,6 +457,7 @@ interface ToCompare {
   id: string;
   accountId: string;
   sessionId: string;
+  open: boolean;
 }
 
 /**
@@ -439,15 +485,20 @@ const work = (ctx: JobContext): Promise<DailyWork> =>
   ctx.db.read(async (tx) => {
     const [overdue] = await tx.query(
       `select 1 from tenant.payments
-        where tenant_id = $1::uuid and state = 'started' and look_at < now() - interval '1 hour'
+        where tenant_id = $1::uuid and ${OPEN_STATES} and look_at < now() - interval '1 hour'
         limit 1`,
       [tx.tenantId],
     );
     const [overdueRefund] = await tx.query(`select 1 from ${OVERDUE_REFUNDS} limit 1`, [
       tx.tenantId,
     ]);
-    const rows = await tx.query<{ id: string; account_id: string; session_id: string }>(
-      `select id, account_id, session_id from tenant.payments
+    const rows = await tx.query<{
+      id: string;
+      account_id: string;
+      session_id: string;
+      state: string;
+    }>(
+      `select id, account_id, session_id, state from tenant.payments
         where tenant_id = $1::uuid and session_id is not null
           and (created_at > now() - interval '3 days'
                or id in (select payment_id from tenant.payment_refunds
@@ -466,6 +517,7 @@ const work = (ctx: JobContext): Promise<DailyWork> =>
         id: row.id,
         accountId: row.account_id,
         sessionId: row.session_id,
+        open: isOpenState(row.state),
       })),
     };
   });
@@ -493,7 +545,7 @@ async function reviveOverdue(ctx: JobContext): Promise<number> {
           `with due as (
              select id, created_at < now() - interval '15 days' as old, alarm_code is null as quiet
                from tenant.payments
-              where tenant_id = $1::uuid and state = 'started'
+              where tenant_id = $1::uuid and ${OPEN_STATES}
                 and look_at < now() - interval '1 hour'
               order by look_at
               limit $2::int
@@ -580,7 +632,10 @@ async function reviveRefunds(ctx: JobContext): Promise<number> {
   return revived.count;
 }
 
-/** Notes that a payment was looked at although that failed, so that it is not the next one again. */
+/**
+ * Notes that a look was tried although it failed, so that the payment is not the next one again. It
+ * learned nothing: `merged_look_at` stays, or a look that began before it would count as an old one.
+ */
 const markLooked = (ctx: JobContext, paymentId: string) =>
   ctx.commit({
     actor: ctx.actor,
@@ -607,6 +662,24 @@ const holdsUpAll = (ctx: JobContext, error: unknown): boolean =>
   error instanceof PaymentProviderError &&
   error.kind === 'unavailable' &&
   !(ctx.lastAttempt && error.code === 'bad_answer');
+
+/**
+ * The daily comparison of a payment. Its own next look, if it has one, stays as it is; one whose
+ * account was closed for a day ends here too.
+ */
+async function compareOnce(
+  ctx: JobContext,
+  provider: PaymentProvider,
+  payment: ToCompare,
+): Promise<void> {
+  try {
+    await compare(ctx, provider, payment, false);
+  } catch (error) {
+    const end = payment.open ? await endOfAccount(payment.accountId, error) : null;
+    if (end === null || end.getTime() > Date.now()) throw error;
+    await endWithAccount(ctx, payment.id, end);
+  }
+}
 
 /**
  * The daily run of a tenant: its account, then looks and refunds that are overdue, then its payments
@@ -637,8 +710,7 @@ export async function lookDaily(ctx: JobContext): Promise<JobResult> {
       break;
     }
     try {
-      // Its own next look, if it has one, stays as it is.
-      await compare(ctx, provider, payment, false);
+      await compareOnce(ctx, provider, payment);
     } catch (error) {
       if (isTheRuns(ctx, error) || holdsUpAll(ctx, error)) throw error;
       await markLooked(ctx, payment.id);

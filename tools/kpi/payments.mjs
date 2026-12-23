@@ -216,26 +216,34 @@ const isLive = (refund) => refund.status !== 'failed' && refund.status !== 'canc
 const LOOKUPS = new Set(['intents.read', 'sessions.list']);
 
 /**
- * The state a payment should have by the books. `started` is right only for one that waits: its
- * money is on the way, its page is open, or what was paid is not what was agreed.
+ * The state a payment should have by the books. `came`: money came in; `money`: it is what was
+ * agreed. `started` is right only for one whose page is open, `waiting` while its money is on the
+ * way.
  */
-function stateOfBooks({ payment, session, intent, money, refunds, disputes }) {
-  if (money) {
-    if (disputes.some((d) => d.status !== 'won')) return 'disputed';
+function stateOfBooks({ payment, session, intent, came, money, refunds }) {
+  if (came) {
     const back = sumOf(
       refunds.filter((r) => r.status === 'succeeded'),
       (r) => r.amount,
     );
-    if (back >= payment.amountMinor) return 'refunded';
+    if (back >= intent.amount_received) return 'refunded';
+    if (!money) return 'differs';
     return back > 0 ? 'partly_refunded' : 'paid';
   }
   // A page nobody was sent to: the payment ends by its own time.
   if (session === null || payment.sessionId === null) return 'expired';
   if (session.status === 'expired') return 'expired';
-  if (session.status === 'complete' && intent?.status === 'requires_payment_method') {
-    return 'expired';
+  if (session.status === 'complete') {
+    return intent?.status === 'requires_payment_method' ? 'expired' : 'waiting';
   }
   return 'started';
+}
+
+/** What `dispute` of a payment should say by the books: the one that is open, else a lost one. */
+function disputeOfBooks(disputes) {
+  if (disputes.some((d) => d.status !== 'won' && d.status !== 'lost')) return 'open';
+  if (disputes.some((d) => d.status === 'lost')) return 'lost';
+  return disputes.length > 0 ? 'won' : null;
 }
 
 /**
@@ -285,16 +293,16 @@ export function readingOf(run) {
     const { id, tenantId, amountMinor, currency } = payment;
     const own = (sessionsOfPayment.get(id) ?? []).filter((s) => s.account === accounts[tenantId]);
     if (own.length > 1) add('wrongState', `${own.length} sessions for one payment`, id);
-    const paidAsAgreed = own.find((s) => {
+    const paidPages = own.filter((s) => intents.get(s.payment_intent)?.status === 'succeeded');
+    const paidAsAgreed = paidPages.find((s) => {
       const intent = intents.get(s.payment_intent);
-      return (
-        intent?.status === 'succeeded' &&
-        intent.amount_received === amountMinor &&
-        intent.currency.toUpperCase() === currency
-      );
+      return intent.amount_received === amountMinor && intent.currency.toUpperCase() === currency;
     });
     const money = paidAsAgreed !== undefined;
-    const session = paidAsAgreed ?? own.find((s) => s.id === payment.sessionId) ?? own[0] ?? null;
+    const paidPage = paidAsAgreed ?? paidPages[0];
+    /** Money came in, ours or another sum. */
+    const came = paidPage !== undefined;
+    const session = paidPage ?? own.find((s) => s.id === payment.sessionId) ?? own[0] ?? null;
     const intent = intents.get(session?.payment_intent) ?? null;
     const refunds = refundsOfIntent.get(intent?.id) ?? [];
     const disputes = disputesOfIntent.get(intent?.id) ?? [];
@@ -304,7 +312,7 @@ export function readingOf(run) {
 
     if (money) {
       if (paid.length === 0) add('paidWithoutEffect', 'no effect', id);
-      if (!['paid', 'partly_refunded', 'refunded', 'disputed'].includes(payment.state)) {
+      if (!['paid', 'partly_refunded', 'refunded'].includes(payment.state)) {
         add('paidWithoutEffect', `the state is ${payment.state}`, id);
       }
     }
@@ -322,7 +330,7 @@ export function readingOf(run) {
       }
     }
     // An effect of a refund says its amount and not its id, so equal amounts are counted.
-    const left = refunds.filter((r) => money && r.status === 'succeeded').map((r) => r.amount);
+    const left = refunds.filter((r) => came && r.status === 'succeeded').map((r) => r.amount);
     for (const effect of ofKind('refunded')) {
       const at = left.indexOf(effect.amountMinor);
       if (at < 0) add('effectWithoutPayment', `refunded ${effect.amountMinor}, no such refund`, id);
@@ -332,11 +340,22 @@ export function readingOf(run) {
 
     // ---- the state ----
 
-    const expected = stateOfBooks({ payment, session, intent, money, refunds, disputes });
+    const expected = stateOfBooks({ payment, session, intent, came, money, refunds });
+    const waits = expected === 'started' || expected === 'waiting';
     if (payment.state !== expected) {
       add('wrongState', `${payment.state}, by the books ${expected}`, id);
-    } else if (expected === 'started' && !tries.has(id) && payment.alarm === null) {
-      add('wrongState', 'started, without a next look or an alarm', id);
+    } else if (waits && !tries.has(id) && payment.alarm === null) {
+      add('wrongState', `${expected}, without a next look or an alarm`, id);
+    }
+    if (payment.dispute !== disputeOfBooks(disputes)) {
+      add('wrongState', `the dispute is ${payment.dispute}, by the books another`, id);
+    }
+    const sum = came ? intent.amount_received : 0;
+    const inCurrency = came ? intent.currency.toUpperCase() : null;
+    if (payment.receivedMinor !== sum || payment.receivedCurrency !== inCurrency) {
+      const { receivedMinor, receivedCurrency } = payment;
+      const what = `${receivedMinor} ${receivedCurrency} came in, by the books ${sum} ${inCurrency}`;
+      add('wrongState', what, id);
     }
     if (payment.state === 'expired' && ofKind('expired').length === 0) {
       add('wrongState', 'expired without its effect', id);
@@ -369,18 +388,18 @@ export function readingOf(run) {
         add('wrongState', `a refund is ${row.state}, by the books ${state ?? 'not there'}`, id);
       }
     }
-    if (money) {
+    if (came) {
       for (const real of refunds) {
-        const waits = stored.some(
+        const asked = stored.some(
           (r) => r.state === 'requested' && r.id === real.metadata.erp_refund,
         );
-        if (!known.has(real.id) && !waits) add('wrongState', 'a refund that no row knows', id);
+        if (!known.has(real.id) && !asked) add('wrongState', 'a refund that no row knows', id);
       }
       const back = sumOf(
         refunds.filter((r) => r.status === 'succeeded'),
         (r) => r.amount,
       );
-      if (payment.refundedMinor !== Math.min(back, amountMinor)) {
+      if (payment.refundedMinor !== Math.min(back, sum)) {
         add('wrongState', `refunded ${payment.refundedMinor}, by the books ${back}`, id);
       }
     }
@@ -1448,7 +1467,8 @@ const moveClock = (ms) =>
     const by = tx`make_interval(secs => ${ms / 1000}::float8)`;
     await tx`update tenant.payments
                 set created_at = created_at - ${by}, pay_until = pay_until - ${by},
-                    look_at = look_at - ${by}, looked_at = looked_at - ${by}`;
+                    look_at = look_at - ${by}, looked_at = looked_at - ${by},
+                    merged_look_at = merged_look_at - ${by}`;
     await tx`update tenant.payment_refunds set updated_at = updated_at - ${by}`;
     for (const table of ['tenant.outbox', 'tenant.outbox_v2']) {
       await tx`update ${tx(table)} set available_at = available_at - ${by}
@@ -1571,7 +1591,8 @@ async function rowsOf() {
     sql`select id, tenant_id as "tenantId", account_id as "accountId", state,
                amount_minor::float8 as "amountMinor", currency, session_id as "sessionId",
                intent_id as "intentId", refunded_minor::float8 as "refundedMinor",
-               alarm_code as alarm
+               received_minor::float8 as "receivedMinor", dispute, alarm_code as alarm,
+               received_currency as "receivedCurrency"
           from tenant.payments order by id`,
     sql`select id, tenant_id as "tenantId", payment_id as "paymentId", source,
                command_id as "commandId", amount_minor::float8 as "amountMinor", state,

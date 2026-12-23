@@ -3,12 +3,19 @@
 // that look again use this one function, so an event and a job at the same moment give one effect:
 // both take the row's lock, and the second one finds the fact already there.
 //
-// Whether the tenant still has the feature is not asked: a running payment is worked off
-// (Q45.909).
-import type { Actor, Change, Json, Row, TenantWriteTx } from '@erp/db';
+// A look knows when it began (`readLook`), because one that began earlier may be stored later: what can
+// go back again counts from the latest look only. Its beginning is the database's own time from
+// before the provider was asked, kept as text with its microseconds.
+//
+// What the provider caused leaves ids and codes in the audit row and the events, and no sum: nobody
+// can erase them. Whether the tenant still has the feature is not asked: a running payment is
+// worked off (Q45.909).
+import type { Actor, Change, Json, Row, TenantDb, TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { ErrorReporter } from '../middleware/report.ts';
 import { mergeFacts, type PaymentFacts, type RefundFacts, stateOf } from './facts.ts';
+import { type AdminNoticeCode, tellAdmins } from './notices.ts';
+import type { PaymentProvider } from './provider/index.ts';
 import { paymentPurpose } from './purposes.ts';
 import {
   lockPayment,
@@ -19,13 +26,33 @@ import {
 } from './rows.ts';
 import type { PaymentPurpose, PaymentRow, PaymentSnapshot, PaymentState } from './types.ts';
 
+/** What the provider says of a payment, and since when that is at least true. */
+export interface PaymentLook {
+  /** `clock_timestamp()` of the tenant's database before the provider was asked. */
+  began: string;
+  snapshot: PaymentSnapshot;
+}
+
+/** Looks at a payment. Every snapshot that is stored comes from here, so each has its beginning. */
+export async function readLook(
+  db: TenantDb,
+  provider: PaymentProvider,
+  of: { accountId: string; sessionId: string },
+): Promise<PaymentLook> {
+  const [now] = await db.read((tx) =>
+    tx.query<{ began: string }>('select clock_timestamp()::text as began'),
+  );
+  if (now === undefined) throw new Error('payments: the database told no time');
+  return { began: now.began, snapshot: await provider.readPayment(of) };
+}
+
 export interface ApplySnapshotInput {
   /** `(change) => commitChange(db, change)`, or `ctx.commit` of a job. */
   commit: <T>(change: Change<T>) => Promise<T>;
   actor: Actor;
-  /** Found by the caller in its own tenant, on the account the snapshot was read from. */
+  /** Found by the caller in its own tenant, on the account the look was made on. */
   paymentId: string;
-  snapshot: PaymentSnapshot;
+  look: PaymentLook;
   /** The event that caused the look; its id is stored with its effect. Null for a job. */
   event: { id: string; type: string } | null;
   /** Runs last in the transaction, with the row as it is then. */
@@ -76,13 +103,29 @@ export const factsOf = async (tx: Reads, row: Row): Promise<PaymentFacts> => ({
   currency: row.currency as string,
   sessionId: row.session_id as string | null,
   intentId: row.intent_id as string | null,
+  receivedMinor: Number(row.received_minor),
+  receivedCurrency: row.received_currency as string | null,
   paid: row.paid_at !== null,
+  waiting: row.waiting_at !== null,
   expired: row.expired_at !== null,
   refundedMinor: Number(row.refunded_minor),
   refunds: await refundsOf(tx, row.id as string),
-  disputeCount: row.dispute_count as number,
-  disputeState: row.dispute_state as PaymentFacts['disputeState'],
+  dispute: row.dispute as PaymentFacts['dispute'],
 });
+
+/**
+ * Whether a look began later than the last one whose facts were merged into the locked payment. A
+ * stored time ahead of the clock is that of a clock that was set back since, and counts as old.
+ */
+async function isLatest(tx: TenantWriteTx, paymentId: string, began: string): Promise<boolean> {
+  const [row] = await tx.query<{ latest: boolean }>(
+    `select merged_look_at is null or merged_look_at < $3::timestamptz
+              or merged_look_at > clock_timestamp() as latest
+       from tenant.payments where tenant_id = $1::uuid and id = $2::uuid`,
+    [tx.tenantId, paymentId, began],
+  );
+  return row?.latest === true;
+}
 
 /** Stores the id of an event, once; false when it is there. */
 async function insertEvent(
@@ -101,30 +144,31 @@ async function insertEvent(
   return rows.length > 0;
 }
 
-/** Stores the facts and that they were compared now; answers the row. */
-async function storeFacts(tx: TenantWriteTx, f: PaymentFacts): Promise<PaymentRow> {
+/**
+ * Stores the facts and that a look was tried now; answers the row. `began`: the beginning of the
+ * look they come from when it is the latest one; null leaves the time that is stored.
+ */
+async function storeFacts(
+  tx: TenantWriteTx,
+  f: PaymentFacts,
+  began: string | null,
+): Promise<PaymentRow> {
   const [row] = await tx.query<Row>(
     `update tenant.payments
         set session_id = $3, intent_id = $4,
-            paid_at = case when $5::boolean then coalesce(paid_at, now()) end,
-            expired_at = case when $6::boolean then coalesce(expired_at, now()) end,
-            dispute_count = $7::int, dispute_state = $8, state = $9::text,
-            refunded_minor = $10::bigint,
-            email = case when $9::text = 'started' then email end,
+            received_minor = $5::bigint, received_currency = $6,
+            paid_at = case when $7::boolean then coalesce(paid_at, now()) end,
+            waiting_at = case when $8::boolean then coalesce(waiting_at, now()) end,
+            expired_at = case when $9::boolean then coalesce(expired_at, now()) end,
+            refunded_minor = $10::bigint, dispute = $11, state = $12::text,
+            email = case when $12::text = 'started' then email end,
+            merged_look_at = coalesce($13::timestamptz, merged_look_at),
             looked_at = now(), updated_at = now()
       where tenant_id = $1::uuid and id = $2::uuid
       returning *`,
     [
-      tx.tenantId,
-      f.id,
-      f.sessionId,
-      f.intentId,
-      f.paid,
-      f.expired,
-      f.disputeCount,
-      f.disputeState,
-      stateOf(f),
-      f.refundedMinor,
+      ...[tx.tenantId, f.id, f.sessionId, f.intentId, f.receivedMinor, f.receivedCurrency],
+      ...[f.paid, f.waiting, f.expired, f.refundedMinor, f.dispute, stateOf(f), began],
     ],
   );
   if (row === undefined) throw new Error('payments: the payment was not stored');
@@ -183,29 +227,49 @@ interface Applied {
   /** Those that are new. */
   alarms: PaymentAlarmCode[];
   topics: string[];
+  /** The dispute is another one than before. */
+  disputed: boolean;
   /** The refunds that are new or changed. */
   refunds: StoredRefund[];
   /** Those of them that succeeded just now. */
   refunded: StoredRefund[];
 }
 
+/** The ids by which a payment is known in an event of the outbox. */
+const idsOf = ({ id, purpose, referenceId }: PaymentRow) => ({
+  paymentId: id,
+  purpose,
+  referenceId,
+});
+
+/** What the admins are told of a dispute. */
+const DISPUTE_NOTICE = {
+  open: 'dispute_open',
+  won: 'dispute_won',
+  lost: 'dispute_lost',
+} satisfies Record<string, AdminNoticeCode>;
+
 /**
- * Merges `snapshot`, read from the provider just now, into the payment and calls the handler of its
- * purpose for what became true: the id of the event, the state and the effect are stored together
- * or not at all. Any failure, that of the handler or an unknown purpose too, reaches the caller,
- * and nothing is stored.
+ * Merges a look into the payment and calls the handler of its purpose for what became true: the id
+ * of the event, the state, the effect and the notice to the admins are stored together or not at
+ * all. Any failure, that of the handler or an unknown purpose too, reaches the caller, and nothing
+ * is stored.
  */
 export async function applySnapshot(input: ApplySnapshotInput): Promise<AppliedSnapshot> {
-  const { commit, actor, paymentId, snapshot, event, after } = input;
+  const { commit, actor, paymentId, look, event, after } = input;
 
   const apply = async (tx: TenantWriteTx): Promise<Applied> => {
     const row = await lockPayment(tx, paymentId);
     const before = await factsOf(tx, row);
-    const { facts, outcome, alarms, became } = mergeFacts(before, snapshot);
+    const latest = await isLatest(tx, paymentId, look.began);
+    const merged = mergeFacts(before, look.snapshot, latest);
+    const { facts, outcome, alarms, became, answerBy } = merged;
     if (event !== null && !(await insertEvent(tx, paymentId, event, outcome))) {
       throw new AlreadyDone(paymentRow(row));
     }
-    const payment = await storeFacts(tx, facts);
+    // A look about something else learned nothing, and must not make an earlier one an old one.
+    const began = latest && outcome !== 'mismatch' ? look.began : null;
+    const payment = await storeFacts(tx, facts, began);
     const refunds = await storeRefunds(tx, before, facts);
     const refunded = refunds.filter((r) =>
       became.refunded.some((told) => told.providerRefundId === r.providerRefundId),
@@ -216,15 +280,21 @@ export async function applySnapshot(input: ApplySnapshotInput): Promise<AppliedS
       // A mismatch is found again by every look; what is wrong with a refund happens once each time.
       if (isNew || outcome !== 'mismatch') newAlarms.push(code);
     }
-    if (became.paid) await purposeOf(payment).paid(tx, payment);
-    if (became.expired) await purposeOf(payment).expired(tx, payment);
+    const moves = (['paid', 'differs', 'waiting', 'expired'] as const).filter((m) => became[m]);
+    for (const move of moves) await purposeOf(payment)[move](tx, payment);
     for (const refund of refunded) {
       await purposeOf(payment).refunded(tx, payment, refund.amountMinor);
     }
+    if (became.differs) await tellAdmins(tx, { paymentId, code: 'differs', day: null });
+    if (became.disputed && payment.dispute !== null) {
+      await purposeOf(payment).disputed(tx, payment);
+      // The last day of an open one, in UTC as every time.
+      const day = answerBy?.toISOString().slice(0, 10) ?? null;
+      await tellAdmins(tx, { paymentId, code: DISPUTE_NOTICE[payment.dispute], day });
+    }
     await after?.(tx, payment);
-    const topics = (['paid', 'expired', 'disputed'] as const)
-      .filter((fact) => became[fact])
-      .map((fact) => `payments.${fact}`);
+    const topics = moves.map((move) => `payments.${move}`);
+    if (became.disputed) topics.push('payments.disputed');
     return {
       tenantId: tx.tenantId,
       payment,
@@ -232,6 +302,7 @@ export async function applySnapshot(input: ApplySnapshotInput): Promise<AppliedS
       outcome,
       alarms: newAlarms,
       topics: topics.length + refunded.length > 0 ? topics : ['payments.checked'],
+      disputed: became.disputed,
       refunds,
       refunded,
     };
@@ -248,30 +319,28 @@ export async function applySnapshot(input: ApplySnapshotInput): Promise<AppliedS
       authorize: async () => {},
       validate: async () => {},
       apply,
-      audit: ({ payment, from, outcome, refunds }): Json => ({
+      audit: ({ payment, from, outcome, disputed, refunds }): Json => ({
         eventId: event?.id ?? null,
         referenceId: payment.referenceId,
         from,
         to: payment.state,
         outcome,
+        ...(disputed ? { dispute: payment.dispute } : {}),
         ...(refunds.length === 0
           ? {}
-          : {
-              refunds: refunds.map(({ id, amountMinor, state }) => ({
-                refundId: id,
-                amountMinor,
-                state,
-              })),
-            }),
+          : { refunds: refunds.map(({ id, state }) => ({ refundId: id, state })) }),
       }),
       events: ({ payment, topics, refunded }) => {
-        const { purpose, referenceId, amountMinor, currency } = payment;
-        const payload = { paymentId, purpose, referenceId, amountMinor, currency };
+        const payload = idsOf(payment);
         return [
-          ...topics.map((topic) => ({ topic, payload })),
+          ...topics.map((topic) => ({
+            topic,
+            payload:
+              topic === 'payments.disputed' ? { ...payload, dispute: payment.dispute } : payload,
+          })),
           ...refunded.map((r) => ({
             topic: 'payments.refunded',
-            payload: { ...payload, refundId: r.id, refundMinor: r.amountMinor },
+            payload: { ...payload, refundId: r.id },
           })),
         ];
       },
@@ -286,4 +355,42 @@ export async function applySnapshot(input: ApplySnapshotInput): Promise<AppliedS
     await reportPaymentAlarm({ tenantId, paymentId, code, requestId }, input.report);
   }
   return { result: outcome, payment };
+}
+
+/**
+ * Notes an event that is about a payment of ours and says nothing the table of Q45.905 knows: its id
+ * is stored, and nothing changes.
+ */
+export async function noteEvent(input: {
+  commit: ApplySnapshotInput['commit'];
+  actor: Actor;
+  paymentId: string;
+  event: { id: string; type: string };
+}): Promise<void> {
+  const { commit, actor, paymentId, event } = input;
+  try {
+    await commit<PaymentRow>({
+      actor,
+      action: 'payments.event',
+      object: { kind: 'payment', id: paymentId },
+      // As above: the provider said it of a payment of this tenant.
+      authorize: async () => {},
+      validate: async () => {},
+      apply: async (tx) => {
+        const payment = paymentRow(await lockPayment(tx, paymentId));
+        if (!(await insertEvent(tx, paymentId, event, 'no_change'))) throw new AlreadyDone(payment);
+        return payment;
+      },
+      audit: ({ referenceId, state }) => ({
+        eventId: event.id,
+        referenceId,
+        from: state,
+        to: state,
+        outcome: 'noted',
+      }),
+      events: (payment) => [{ topic: 'payments.noted', payload: idsOf(payment) }],
+    });
+  } catch (error) {
+    if (!(error instanceof AlreadyDone)) throw error;
+  }
 }

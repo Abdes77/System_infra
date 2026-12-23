@@ -1,7 +1,8 @@
-// Looking again (step TWS9S06; autobuild/SPEC.md Q45.906, Q45.909): the job `payments.look` and the
-// schedule `payments.daily`, run by the real runner against the stand-in for Stripe. An event that
-// a test does not send is a lost one. What is held throughout: a payment that is `started` has
-// one job to come at the time in its `look_at`, whatever became of the run before.
+// Looking again (steps TWS9S06 and TWS9S13; autobuild/SPEC.md Q45.906, Q45.909): the job
+// `payments.look` and the schedule `payments.daily`, run by the real runner against the stand-in
+// for Stripe. An event that a test does not send is a lost one. What is held throughout: a payment
+// that is `started` or `waiting` has one job to come at the time in its `look_at`, whatever became
+// of the run before.
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -40,6 +41,7 @@ import {
   setStored,
   startPaymentsRig,
   storedPayment,
+  toldOf,
   topicsOf,
 } from './payments-rig.ts';
 import { type Delivered, type PayingTenant, payingTenant, setPayments } from './support.ts';
@@ -54,6 +56,7 @@ const DAY = 24 * HOUR;
 const PAGE_OVER = 100 * MINUTE;
 const PAID_ONCE = [['paid', 'paid']];
 const EXPIRED_ONCE = [['expired', 'expired']];
+const WAITS = [['waiting', 'waiting']];
 
 let rig: AppRig;
 let shop: PayingTenant;
@@ -400,11 +403,25 @@ describe('payments.look', () => {
     await started(p, '13 days 23 hours');
     expect(await look(p)).toBe('done');
     await expectNext(p, DAY);
-    expect(await storedPayment(p)).toMatchObject({ state: 'started', alarm_code: null });
+    expect(await storedPayment(p)).toMatchObject({ state: 'waiting', alarm_code: null });
+    expect(await effectsOf(p)).toEqual(WAITS);
     await rig.during(() => rig.connect.settleAsync(p.sessionId, 'paid'));
     expect(await look(p)).toBe('done');
-    expect(await effectsOf(p)).toEqual(PAID_ONCE);
+    expect(await effectsOf(p)).toEqual([...WAITS, ...PAID_ONCE]);
     await expectNone(p);
+  });
+
+  it('waiting for more than 14 days: the alarm too, and no further look', async () => {
+    const p = await rig.opened(shop);
+    await rig.during(() => rig.connect.paySession(p.sessionId, { async: true }));
+    await pageOver(p);
+    expect(await look(p)).toBe('done');
+    await expectNext(p, DAY);
+    await started(p, '14 days 1 minute');
+    expect(await look(p)).toBe('done');
+    await expectNone(p);
+    expect(await storedPayment(p)).toMatchObject({ state: 'waiting', alarm_code: 'payment_stuck' });
+    expect(alarms('payment_stuck')).toHaveLength(1);
   });
 
   it('open for more than 14 days: an alarm, unless it has one, and no further look', async () => {
@@ -459,6 +476,24 @@ describe('an event that never came', () => {
     expect(await effectsOf(p)).toEqual(PAID_ONCE);
   });
 
+  it('of a payment that waits: paid or failed, found by its look, with one effect each', async () => {
+    for (const [outcome, end] of [
+      ['paid', PAID_ONCE],
+      ['failed', EXPIRED_ONCE],
+    ] as const) {
+      const p = await rig.opened(shop);
+      const [begun] = await rig.during(() => rig.connect.paySession(p.sessionId, { async: true }));
+      expect(await rig.send(begun as Delivered)).toBe(200);
+      expect(await storedPayment(p)).toMatchObject({ state: 'waiting', email: null });
+      // The look that was queued with the payment is still the one to come.
+      await expectNext(p, 31 * MINUTE);
+      await rig.during(() => rig.connect.settleAsync(p.sessionId, outcome));
+      expect(await look(p)).toBe('done');
+      expect(await effectsOf(p)).toEqual([...WAITS, ...end]);
+      await expectNone(p);
+    }
+  });
+
   it('the job and the event at the same moment: one effect', async () => {
     for (let n = 0; n < 5; n += 1) {
       const p = await rig.opened(shop);
@@ -490,9 +525,12 @@ describe('an event that never came', () => {
     expect(await storedPayment(p)).toMatchObject({ state: 'paid' });
     await setStored(p, `looked_at = now() - interval '1 day'`);
     expect(await daily(t)).toBe('done');
-    expect(await storedPayment(p)).toMatchObject({ state: 'disputed', dispute_state: 'open' });
-    expect(await topicsOf(p)).toEqual(['test.effect', 'payments.paid', 'payments.disputed']);
-    expect(await effectsOf(p)).toEqual(PAID_ONCE);
+    expect(await storedPayment(p)).toMatchObject({ state: 'paid', dispute: 'open' });
+    expect(await topicsOf(p)).toEqual([
+      ...['test.effect', 'payments.paid', 'test.effect', 'payments.disputed'],
+    ]);
+    expect(await effectsOf(p)).toEqual([...PAID_ONCE, ['disputed', 'paid']]);
+    expect(await toldOf(p)).toEqual([['dispute_open', expect.stringMatching(/^\d{4}-\d\d-\d\d$/)]]);
   });
 
   it('is found while the feature is off, by both', async () => {
@@ -543,7 +581,7 @@ describe('the last attempt', () => {
     await failsBoth(await rig.opened(shop), HOUR);
   });
 
-  it('Stripe refuses, because the tenant took the access away: in a day', async () => {
+  it('Stripe refuses, and the account is not closed here (a wrong key): in a day', async () => {
     const t = await newShop();
     const p = await rig.opened(t);
     await rig.during(() => rig.connect.revokeAccess(t.accountId));
@@ -605,6 +643,205 @@ describe('the last attempt', () => {
   });
 });
 
+describe('an account whose access was taken away', () => {
+  /** The account was closed here this long ago. */
+  const closedAgo = (t: PayingTenant, ago: string) =>
+    withConn('migrator', 'platform', (c) =>
+      c.query(
+        `update platform.payment_accounts set updated_at = now() - $2::interval
+          where account_id = $1 and state = 'closed'`,
+        [t.accountId, ago],
+      ),
+    );
+  /** The tenant takes the access away in Stripe, and the event of it comes. */
+  async function takenAway(t: PayingTenant) {
+    const [event] = await rig.during(() => rig.connect.revokeAccess(t.accountId));
+    expect(await rig.send(event as Delivered)).toBe(200);
+    expect((await platformApi().payment_account_find(t.accountId))?.state).toBe('closed');
+  }
+
+  it('for less than a day: the next look is that moment, at the first refusal', async () => {
+    const t = await newShop();
+    const p = await rig.opened(t);
+    await takenAway(t);
+    expect(await look(p)).toBe('done');
+    await expectNext(p, DAY);
+    await closedAgo(t, '23 hours');
+    expect(await look(p)).toBe('done');
+    await expectNext(p, HOUR);
+    expect(await storedPayment(p)).toMatchObject({ state: 'started', alarm_code: null });
+    expect(await effectsOf(p)).toEqual([]);
+    expect((await auditOfLooks(p)).map((d) => d.outcome)).toEqual([
+      ...['account_closed', 'account_closed'],
+    ]);
+    // The daily run leaves that look as it is.
+    const at = await toCome(p);
+    expect(await daily(t)).toBe('done');
+    expect(await toCome(p)).toEqual(at);
+    expect(await storedPayment(p)).toMatchObject({ state: 'started' });
+  });
+
+  it('for a day: started and waiting ones end, by their look or by the daily run', async () => {
+    for (const by of ['look', 'daily'] as const) {
+      const t = await newShop();
+      const [begun, waits, done] = [await rig.opened(t), await rig.opened(t), await rig.paid(t)];
+      const [event] = await rig.during(() =>
+        rig.connect.paySession(waits.sessionId, { async: true }),
+      );
+      expect(await rig.send(event as Delivered)).toBe(200);
+      await takenAway(t);
+      await closedAgo(t, '24 hours 1 second');
+      for (const p of [begun, waits]) await setStored(p, 'looked_at = null');
+      if (by === 'daily') expect(await daily(t)).toBe('done');
+      else for (const p of [begun, waits]) expect(await look(p)).toBe('done');
+      expect(await effectsOf(begun)).toEqual(EXPIRED_ONCE);
+      expect(await effectsOf(waits)).toEqual([...WAITS, ...EXPIRED_ONCE]);
+      for (const p of [begun, waits]) {
+        expect(await storedPayment(p)).toMatchObject({ state: 'expired', email: null });
+        expect(await lookAt(p)).toBeNull();
+        expect((await outboxOf(p)).at(-1)).toEqual({
+          topic: 'payments.expired',
+          payload: {
+            ...{ paymentId: p.paymentId, purpose: p.input.purpose },
+            referenceId: p.input.referenceId,
+          },
+        });
+      }
+      expect(await storedPayment(done)).toMatchObject({ state: 'paid' });
+      expect(await effectsOf(done)).toEqual(PAID_ONCE);
+    }
+  });
+
+  it('the handler throws at that end: nothing is stored, and the repeat works', async () => {
+    const t = await newShop();
+    const p = await rig.opened(t);
+    await takenAway(t);
+    await closedAgo(t, '2 days');
+    onEffect(() => {
+      throw new Error('no stock');
+    });
+    expect(await look(p, true)).toBe('done');
+    expect(await storedPayment(p)).toMatchObject({ state: 'started' });
+    await expectNext(p, HOUR);
+    onEffect(null);
+    expect(await look(p)).toBe('done');
+    expect(await effectsOf(p)).toEqual(EXPIRED_ONCE);
+  });
+
+  it('a handler that throws at that end does not keep the daily run from the others', async () => {
+    const t = await newShop();
+    const [bad, good] = [await rig.opened(t), await rig.opened(t)];
+    await takenAway(t);
+    await closedAgo(t, '2 days');
+    onEffect((_tx, p) => {
+      if (p.id === bad.paymentId) throw new Error('no stock');
+    });
+    expect(await daily(t)).toBe('done');
+    expect(await storedPayment(bad)).toMatchObject({ state: 'started' });
+    expect(told()).toHaveLength(1);
+    expect(await effectsOf(good)).toEqual(EXPIRED_ONCE);
+  });
+
+  it('an account that was only disconnected here is still asked, and its payment is paid', async () => {
+    const t = await newShop();
+    const p = await rig.opened(t);
+    const row = await platformApi().payment_account_get(t.tenantId);
+    await platformApi().payment_account_set(
+      t.tenantId,
+      t.accountId,
+      'closed',
+      row?.askedAt as Date,
+    );
+    await closedAgo(t, '3 days');
+    expect(await look(p)).toBe('done');
+    await expectNext(p, PAGE_OVER);
+    await rig.during(() => rig.connect.paySession(p.sessionId));
+    expect(await look(p)).toBe('done');
+    expect(await effectsOf(p)).toEqual(PAID_ONCE);
+  });
+});
+
+describe('a look that began first and is stored last', () => {
+  /** An event whose look has its answer and waits to be stored while `meanwhile` runs. */
+  async function overtaken(p: Started, event: Delivered, meanwhile: () => Promise<unknown>) {
+    const real = paymentProvider() as PaymentProvider;
+    let first = true;
+    setPaymentProviderForTests({
+      ...real,
+      readPayment: async (i) => {
+        if (!first) return real.readPayment(i);
+        first = false;
+        const answer = await real.readPayment(i);
+        await meanwhile();
+        return answer;
+      },
+    });
+    expect(await rig.send(event)).toBe(200);
+    expect(first).toBe(false);
+    setPaymentProviderForTests(undefined);
+    return p;
+  }
+  const disputeOf = async (t: PayingTenant) => {
+    const p = await rig.paid(t);
+    await setStored(p, 'looked_at = null');
+    const [event] = await rig.during(() => rig.connect.openDispute(p.intentId));
+    return { p, event: event as Delivered };
+  };
+
+  it('after a daily look that failed: its dispute counts', async () => {
+    const t = await newShop();
+    const { p, event } = await disputeOf(t);
+    await overtaken(p, event, async () => {
+      rig.connect.fail('sessions.read', 400);
+      expect(await daily(t)).toBe('done');
+      expect(await storedPayment(p)).toMatchObject({ looked_at: expect.any(Date), dispute: null });
+    });
+    expect(told()).toHaveLength(1);
+    expect(await storedPayment(p)).toMatchObject({ dispute: 'open' });
+    expect(await toldOf(p)).toHaveLength(1);
+    // The other way round the failed look takes nothing back.
+    await setStored(p, 'looked_at = null');
+    rig.connect.fail('sessions.read', 400);
+    expect(await daily(t)).toBe('done');
+    expect(await storedPayment(p)).toMatchObject({ dispute: 'open' });
+  });
+
+  it('after a daily look that showed something else: its dispute counts', async () => {
+    const t = await newShop();
+    const { p, event } = await disputeOf(t);
+    const real = paymentProvider() as PaymentProvider;
+    const mismatch = async () => {
+      setPaymentProviderForTests({
+        ...real,
+        readPayment: async (i) => ({ ...(await real.readPayment(i)), paymentRef: newId() }),
+      });
+      expect(await daily(t)).toBe('done');
+    };
+    await overtaken(p, event, mismatch);
+    expect(await storedPayment(p)).toMatchObject({
+      dispute: 'open',
+      alarm_code: 'session_mismatch',
+    });
+    await setStored(p, 'looked_at = null');
+    await mismatch();
+    expect(await storedPayment(p)).toMatchObject({ dispute: 'open' });
+  });
+
+  it('after a look that saw more: what it knew is an old story', async () => {
+    const t = await newShop();
+    const { p, event } = await disputeOf(t);
+    await overtaken(p, event, async () => {
+      const [dispute] = rig.connect
+        .books()
+        .disputes.filter((d) => d.object.payment_intent === p.intentId);
+      await rig.during(() => rig.connect.closeDispute(dispute?.object.id as string, 'won'));
+      expect(await daily(t)).toBe('done');
+    });
+    expect(await storedPayment(p)).toMatchObject({ dispute: 'won' });
+    expect(await toldOf(p)).toEqual([['dispute_won', null]]);
+  });
+});
+
 describe('a look that got lost', () => {
   /** The clock: the time of the look passed more than an hour ago. */
   const overdue = (p: Started, ago = '61 minutes') =>
@@ -629,6 +866,22 @@ describe('a look that got lost', () => {
     await expectNext(p, 0);
     expect(await runDue(t)).toEqual(['done']);
     expect(await effectsOf(p)).toEqual(PAID_ONCE);
+  });
+
+  it('of a payment that waits: the daily run revives it too', async () => {
+    const t = await newShop();
+    const p = await rig.opened(t);
+    const [event] = await rig.during(() => rig.connect.paySession(p.sessionId, { async: true }));
+    expect(await rig.send(event as Delivered)).toBe(200);
+    await withConn('dispatch', 'tenant', (c) =>
+      c.query('delete from jobs.due where tenant_id = $1::uuid', [t.tenantId]),
+    );
+    await overdue(p);
+    await rig.during(() => rig.connect.settleAsync(p.sessionId, 'paid'));
+    expect(await daily(t)).toBe('done');
+    await expectNext(p, 0);
+    expect(await runDue(t)).toEqual(['done']);
+    expect(await effectsOf(p)).toEqual([...WAITS, ...PAID_ONCE]);
   });
 
   it('a job deleted with plain SQL, of a payment that nobody opened: it expires', async () => {

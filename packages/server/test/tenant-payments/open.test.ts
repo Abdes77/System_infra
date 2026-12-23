@@ -276,12 +276,20 @@ describe('an address that is none', () => {
   });
 });
 
+/** Our sum came in. */
+const MONEY = 'received_minor = amount_minor, received_currency = currency';
+
 describe('a payment that is over, or can no longer begin', () => {
   it.each<[Why, string]>([
-    ['paid', `state = 'paid', paid_at = now()`],
-    ['partly_refunded', `state = 'partly_refunded', paid_at = now(), refunded_minor = 100`],
-    ['refunded', `state = 'refunded', paid_at = now(), refunded_minor = amount_minor`],
-    ['disputed', `state = 'disputed', paid_at = now(), dispute_state = 'open', dispute_count = 1`],
+    ['waiting', `state = 'waiting', waiting_at = now()`],
+    ['paid', `state = 'paid', paid_at = now(), ${MONEY}`],
+    ['paid', `state = 'paid', paid_at = now(), ${MONEY}, dispute = 'open'`],
+    ['differs', `state = 'differs', received_minor = 100, received_currency = 'NOK'`],
+    [
+      'partly_refunded',
+      `state = 'partly_refunded', paid_at = now(), ${MONEY}, refunded_minor = 100`,
+    ],
+    ['refunded', `state = 'refunded', paid_at = now(), ${MONEY}, refunded_minor = amount_minor`],
     ['expired', `state = 'expired', expired_at = now()`],
     ['late', `pay_until = now() - interval '1 second'`],
   ])('%s: a sentence and the way back', async (why, change) => {
@@ -299,7 +307,7 @@ describe('a payment that is over, or can no longer begin', () => {
 
   it('tells nothing of the payment beside how it stands', async () => {
     const p = await made(shop);
-    await set(p, `state = 'paid', paid_at = now()`);
+    await set(p, `state = 'paid', paid_at = now(), ${MONEY}`);
     const html = await (await open(p.token, shop.host)).res.text();
     for (const secret of [p.token, p.paymentId, p.input.referenceId, shop.accountId]) {
       expect(html).not.toContain(secret);
@@ -440,7 +448,7 @@ describe('meanwhile, while Stripe makes the page', () => {
   }
 
   it.each([
-    ['paid', `state = 'paid', paid_at = now()`],
+    ['paid', `state = 'paid', paid_at = now(), ${MONEY}`],
     ['expired', `state = 'expired', expired_at = now()`],
   ] as const)(
     'it was %s: nobody is sent to the page, and it is not stored',
@@ -731,7 +739,7 @@ describe('the token', () => {
         throw new Error(`cannot open https://${shop.host}/api/pay/${p.token}`);
       });
       await go(shop.host, 303);
-      await set(p, `state = 'paid', paid_at = now()`);
+      await set(p, `state = 'paid', paid_at = now(), ${MONEY}`);
       await go(shop.host, 200);
 
       await vi.waitFor(() => expect(reports).toHaveLength(2));

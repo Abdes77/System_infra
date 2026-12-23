@@ -1,6 +1,7 @@
 // The jobs of tenant payments (autobuild/SPEC.md Q45.906, Q45.907, Q45.909; ./look.ts):
 // `payments.look`, queued with each payment and by each look for the next one,
-// `payments.refund.send`, queued with each refund, and the schedule `payments.daily`.
+// `payments.refund.send`, queued with each refund, `payments.tell`, queued with what the admins have
+// to know (./notices.ts), and the schedule `payments.daily`.
 // Listed in `registerServerJobs()` (`../jobs/index.ts`); a second call changes nothing.
 //
 // Their feature is `core`, never `payments.tenant`: the runner skips a job whose feature is off and
@@ -9,10 +10,11 @@
 // costs it two reads.
 import { defineJob, defineSchedule, jobByName } from '@erp/jobs';
 import { lookAgain, lookDaily, sendRefund } from './look.ts';
+import { PAYMENTS_TELL_JOB, tellJob } from './notices.ts';
 import { isId, PAYMENTS_LOOK_JOB } from './prepare.ts';
 import { PAYMENTS_REFUND_JOB } from './refunds.ts';
 
-export { PAYMENTS_LOOK_JOB, PAYMENTS_REFUND_JOB };
+export { PAYMENTS_LOOK_JOB, PAYMENTS_REFUND_JOB, PAYMENTS_TELL_JOB };
 export const PAYMENTS_DAILY_JOB = 'payments.daily';
 const DAILY_EVERY_SECONDS = 86_400;
 
@@ -40,6 +42,14 @@ export function registerPaymentJobs(): void {
         const { refundId } = (ctx.event?.payload ?? {}) as { refundId?: unknown };
         if (isId(refundId)) await sendRefund(ctx, refundId);
       },
+    });
+  }
+  if (!jobByName(PAYMENTS_TELL_JOB)) {
+    defineJob({
+      name: PAYMENTS_TELL_JOB,
+      queue: 'interactive',
+      feature: 'core',
+      handler: (ctx) => tellJob(ctx),
     });
   }
   if (!jobByName(PAYMENTS_DAILY_JOB)) {

@@ -6,8 +6,13 @@
 // Three matches lead to a payment, and none is the word of the event alone: the account names the
 // tenant (our own table), the payment is one of that tenant, and it was made on that account. What
 // the provider then says of the session must name the payment too.
+//
+// An event of any other type is noted when it is about a payment our own tables can name, and it
+// changes nothing. One about something else leaves no trace: the tenant may sell elsewhere with the
+// same account, and every one of those sales would leave rows that nobody can delete.
 import {
   type Actor,
+  type Change,
   commitChange,
   getTenantDb,
   platformApi,
@@ -17,7 +22,7 @@ import {
 import { scrubError } from '../adapters/scrub.ts';
 import { type ErrorReporter, reportError } from '../middleware/report.ts';
 import { refreshAccount } from './accounts.ts';
-import { applySnapshot } from './apply.ts';
+import { applySnapshot, noteEvent, readLook } from './apply.ts';
 import { PaymentProviderError } from './errors.ts';
 import type { PaymentProvider } from './provider/index.ts';
 import type { ProviderEvent } from './types.ts';
@@ -37,7 +42,9 @@ interface Trace {
   paymentId?: string;
 }
 
-const PAYMENT_EVENT = /^((checkout\.session|charge\.dispute)\.|refund\.(created|updated|failed)$)/;
+/** The types that cause a look. */
+const PAYMENT_EVENT =
+  /^((checkout\.session|charge\.dispute)\.|charge\.refunded$|refund\.(created|updated|failed)$)/;
 
 /**
  * An id and a type as the provider writes them. The type goes into a log line, and both into the
@@ -77,6 +84,32 @@ async function findPayment(db: TenantDb, claim: Claim): Promise<FoundPayment | n
   return row ? { id: row.id, accountId: row.account_id, sessionId: row.session_id } : null;
 }
 
+/**
+ * The payment an event of another type is about, as far as our own rows tell. A reference is anybody's
+ * who has the account, so it does not count against a session or an intent that we know.
+ */
+async function findNamed(
+  db: TenantDb,
+  accountId: string,
+  about: ProviderEvent['about'],
+): Promise<string | null> {
+  const intentId = about.kind === 'intent' ? about.id : null;
+  const sessionId = about.kind === 'session' ? about.id : null;
+  const [row] = await db.read((tx) =>
+    tx.query<{ id: string }>(
+      `select id from tenant.payments
+        where tenant_id = $1::uuid and account_id = $2
+          and (intent_id = $3::text or session_id = $4::text
+               or (id = $5::uuid and ($3::text is null or intent_id is null)
+                   and ($4::text is null or session_id is null)))
+        order by coalesce(intent_id = $3::text or session_id = $4::text, false) desc
+        limit 1`,
+      [tx.tenantId, accountId, intentId, sessionId, about.paymentRef],
+    ),
+  );
+  return row?.id ?? null;
+}
+
 const workedOff = async (db: TenantDb, eventId: string): Promise<boolean> => {
   const rows = await db.read((tx) =>
     tx.query(`select 1 from tenant.payment_events where tenant_id = $1::uuid and event_id = $2`, [
@@ -108,11 +141,22 @@ async function workOff(
     await refreshAccount(tenantId, accountId, looked);
     return 'done';
   }
-  if (!PAYMENT_EVENT.test(type) || about.id === null) return 'ignored';
+  // What else happens to the account is no payment.
+  if (type.startsWith('account.')) return 'ignored';
 
   const db = getTenantDb(tenantId);
+  const actor: Actor = { userId: null, staffId: null, requestId: options.requestId };
+  const commit = <T>(change: Change<T>) => commitChange(db, change);
   // First of all, because finding the payment of a dispute or refund may need a call to the provider.
   if (await workedOff(db, event.id)) return 'done';
+  if (!PAYMENT_EVENT.test(type)) {
+    const paymentId = await findNamed(db, accountId, about);
+    if (paymentId === null) return 'ignored';
+    trace.paymentId = paymentId;
+    await noteEvent({ commit, actor, paymentId, event: { id: event.id, type } });
+    return 'done';
+  }
+  if (about.id === null) return 'ignored';
   let claim: Claim;
   let payment: FoundPayment | null = null;
   if (about.kind === 'session') {
@@ -129,13 +173,11 @@ async function workOff(
   const sessionId = payment.sessionId ?? claim.sessionId ?? null;
   if (sessionId === null) return 'ignored';
 
-  const snapshot = await provider.readPayment({ accountId: payment.accountId, sessionId });
-  const actor: Actor = { userId: null, staffId: null, requestId: options.requestId };
   await applySnapshot({
-    commit: (change) => commitChange(db, change),
+    commit,
     actor,
     paymentId: payment.id,
-    snapshot,
+    look: await readLook(db, provider, { accountId, sessionId }),
     event: { id: event.id, type },
     ...(options.report ? { report: options.report } : {}),
   });

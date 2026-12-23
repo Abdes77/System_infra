@@ -311,7 +311,7 @@ describe('it is refused, and nothing is reserved', () => {
     });
     expect((await storedPayment(p)).state).toBe('paid');
     expect(await refusal(refund(p, HALF))).toBe('payment payment_disputed');
-    expect((await storedPayment(p)).state).toBe('disputed');
+    expect(await storedPayment(p)).toMatchObject({ state: 'paid', dispute: 'open' });
     expect(await refundRowsOf(p)).toEqual([]);
     await rig.during(() => rig.connect.closeDispute(id, 'won'));
     expect(await refund(p, HALF)).toMatchObject({ refundedMinor: HALF });

@@ -282,7 +282,7 @@ describe.each(['gate', 'standin'] as const)('the provider through the client %s'
 
   it('reads the disputes that touch money', async () => {
     const { sessionId, intentId } = await paid();
-    const { id } = await rig.mock.connect.openDispute(intentId);
+    const { id } = await rig.mock.connect.openDispute(intentId, { dueBy: 1_800_000_000 });
     const read = async () =>
       (await provider().readPayment({ accountId: account, sessionId })).disputes;
     const { object } = rig.mock.connect.state.disputes.get(id);
@@ -294,7 +294,12 @@ describe.each(['gate', 'standin'] as const)('the provider through the client %s'
       ['lost', 'lost'],
     ]) {
       object.status = status;
-      expect(await read()).toEqual([{ id, state }]);
+      expect(await read()).toEqual([{ id, state, dueBy: new Date('2027-01-15T08:00:00Z') }]);
+    }
+    // 0: the bank takes no answer.
+    for (const due of [0, null]) {
+      object.evidence_details.due_by = due;
+      expect(await read()).toEqual([{ id, state: 'lost', dueBy: null }]);
     }
     for (const status of [
       'warning_needs_response',
@@ -309,6 +314,7 @@ describe.each(['gate', 'standin'] as const)('the provider through the client %s'
 
   it('keeps ids and the type of an event, and nothing else', async () => {
     const { input, sessionId, intentId } = await paid();
+    await rig.mock.connect.refundByHand(intentId, 100);
     await rig.mock.connect.openDispute(intentId);
     const other = await readyAccount(rig, provider());
     await rig.mock.connect.revokeAccess(other);
@@ -327,6 +333,11 @@ describe.each(['gate', 'standin'] as const)('the provider through the client %s'
     expect(await about('charge.dispute.created')).toEqual([
       account,
       { kind: 'intent', id: intentId, paymentRef: null },
+    ]);
+    // The charge has the metadata of its intent.
+    expect(await about('charge.refunded')).toEqual([
+      account,
+      { kind: 'intent', id: intentId, paymentRef: input.paymentId },
     ]);
     for (const type of ['account.updated', 'account.application.deauthorized']) {
       expect(await about(type)).toEqual([other, { kind: 'account', id: other, paymentRef: null }]);

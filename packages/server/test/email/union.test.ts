@@ -431,6 +431,9 @@ describe('every caller chooses (T09CS13, design 2.23)', () => {
     // tenant mail, design part 9, 2.23).
     'packages/server/src/jobs/notifications-deliver.ts': ['tenant:member'],
     'packages/server/src/jobs/notifications-digest.ts': ['tenant:member'],
+    // TWS9S13's notice of a payment that needs the tenant's admins, where the tenant has no
+    // notification centre: the platform's own words, as its billing reminders are.
+    'packages/server/src/tenant-payments/notices.ts': ['platform:paymentNoticeMessage'],
     // T08ES06's email step of a workflow: tenant mail to addresses its formulas compute (part 8,
     // 2.38), so it is external.
     'packages/server/src/workflows/steps/email.ts': ['tenant:external'],

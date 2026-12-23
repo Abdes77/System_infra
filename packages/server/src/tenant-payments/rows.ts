@@ -2,7 +2,7 @@
 import type { Row, TenantWriteTx } from '@erp/db';
 import { scrubError } from '../adapters/scrub.ts';
 import { type ErrorReporter, reportError } from '../middleware/report.ts';
-import type { PaymentRow, PaymentState } from './types.ts';
+import type { DisputeState, PaymentRow, PaymentState } from './types.ts';
 
 /** A database row of `tenant.payments` as callers see it. */
 export function paymentRow(row: Row): PaymentRow {
@@ -10,10 +10,13 @@ export function paymentRow(row: Row): PaymentRow {
     id: row.id as string,
     purpose: row.purpose as string,
     referenceId: row.reference_id as string,
-    // `bigint` arrives as text; the table keeps both within the whole numbers.
+    // `bigint` arrives as text; the table keeps all three within the whole numbers.
     amountMinor: Number(row.amount_minor),
     currency: row.currency as string,
     state: row.state as PaymentState,
+    dispute: row.dispute as DisputeState | null,
+    receivedMinor: Number(row.received_minor),
+    receivedCurrency: row.received_currency as string | null,
     refundedMinor: Number(row.refunded_minor),
     accountId: row.account_id as string,
     createdAt: row.created_at as Date,
@@ -36,6 +39,13 @@ export async function lockPayment(tx: TenantWriteTx, paymentId: string): Promise
   return row;
 }
 
+/**
+ * Nothing came in and it has not ended: looks go on, and the time or the end of the account may end
+ * it. In SQL as the predicate of `payments_look_idx` (4531) has it.
+ */
+export const isOpenState = (state: unknown): boolean => state === 'started' || state === 'waiting';
+export const OPEN_STATES = `state in ('started', 'waiting')`;
+
 // ---- the end of the page ----
 
 /**
@@ -47,15 +57,16 @@ export const pageEnd = (payUntil: Date): Date => new Date(payUntil.getTime() + 3
 
 // ---- alarms ----
 
-/** What a person has to look at; stored as `alarm_code` of the payment. */
+/** What an operator has to look at; stored as `alarm_code` of the payment. */
 export type PaymentAlarmCode =
   | 'session_mismatch'
   | 'session_refused'
+  /** Money came in, and a later look shows another sum for the same page. */
   | 'amount_mismatch'
   | 'payment_stuck'
   /** The provider holds two refunds for one of ours: money left twice. */
   | 'refund_double'
-  /** More was given back than was paid. */
+  /** More was given back than came in. */
   | 'refund_excess'
   /** A bank returned a refund that had succeeded. */
   | 'refund_returned'
@@ -81,12 +92,18 @@ export async function paymentAlarm(
 }
 
 /**
- * Tells the platform's operators of an alarm that is committed: ids and the code, nothing else. The
+ * Tells the platform's operators of an alarm: ids and the code, nothing else. The
  * server log names the payment, because `reportError` sends nothing without `SENTRY_DSN`. An
- * alarm that cannot be sent fails nothing; it stands in the row.
+ * alarm that cannot be sent fails nothing; one of the row stands there, committed before.
  */
 export async function reportPaymentAlarm(
-  alarm: { tenantId: string; paymentId: string; code: PaymentAlarmCode; requestId: string },
+  alarm: {
+    tenantId: string;
+    paymentId: string;
+    /** `mail_not_configured`, `no_admin`: the admins could not be told (./notices.ts). */
+    code: PaymentAlarmCode | 'mail_not_configured' | 'no_admin';
+    requestId: string;
+  },
   report: ErrorReporter = reportError,
 ): Promise<void> {
   const { tenantId, paymentId, code, requestId } = alarm;

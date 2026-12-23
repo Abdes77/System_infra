@@ -62,8 +62,12 @@ export const payments = {
     return guarded(errors, async () => {
       assertMoneyActor(t);
       const p = await refundPayment(t.db, t.actor, input);
-      const { id: paymentId, state, amountMinor, refundedMinor, currency } = p;
-      return { paymentId, state, amountMinor, refundedMinor, currency };
+      const { id: paymentId, state, dispute, amountMinor, currency } = p;
+      const { receivedMinor, receivedCurrency, refundedMinor } = p;
+      return {
+        ...{ paymentId, state, dispute, amountMinor, currency },
+        ...{ receivedMinor, receivedCurrency, refundedMinor },
+      };
     });
   }),
 };

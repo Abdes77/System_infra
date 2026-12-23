@@ -75,7 +75,13 @@ async function payment(
   if (Object.keys(facts).length > 0) expect(await update(c, 'payments', id, facts)).toBe('ok');
   return id;
 }
-const PAID = { paid_at: AT, state: 'paid' };
+/** What came in, in a currency of its own or in that of the factory's row. */
+const received = (received_minor: number, received_currency = 'EUR'): JsonObject => ({
+  received_minor,
+  received_currency,
+});
+const PAID = { ...received(AMOUNT), paid_at: AT, state: 'paid' };
+const DIFFERS = { ...received(700), state: 'differs' };
 const refundRow = (tenant: string, paymentId: string, over: JsonObject = {}): JsonObject => ({
   tenant_id: tenant,
   id: newId(),
@@ -198,11 +204,15 @@ describe('tenant.payments: a new row', () => {
     ['an intent', { intent_id: 'pi_1' }],
     ['a payment date', PAID],
     ['an end', { expired_at: AT, state: 'expired' }],
+    ['a wait', { waiting_at: AT, state: 'waiting' }],
+    ['money', { received_minor: 1 }],
+    ['money that differs', DIFFERS],
+    ['a currency that came in', { received_currency: 'EUR' }],
     ['a look at the provider', { looked_at: AT }],
+    ['a merged look at the provider', { merged_look_at: AT }],
     ['a refund', { refunded_minor: 1 }],
-    ['a dispute', { dispute_count: 1, dispute_state: 'open', state: 'disputed' }],
-    ['a count of disputes', { dispute_count: 1 }],
-    ['a dispute that was won', { dispute_state: 'won' }],
+    ['a dispute', { dispute: 'open' }],
+    ['a dispute that was won', { dispute: 'won' }],
     ['another state', { state: 'paid' }],
     ['no state', { state: null }],
   ])('refuses %s: a new payment is started (42501)', async (_what, over) => {
@@ -233,7 +243,8 @@ describe('tenant.payments: a new row', () => {
       }
       const id = await payment(c, tenant);
       const rows = await c.query(
-        `select refunded_minor::int as refunded_minor, dispute_count, email, alarm_code, look_at,
+        `select refunded_minor::int as refunded_minor, received_minor::int as received_minor,
+                received_currency, dispute, email, alarm_code, look_at,
                 created_at = now() and updated_at = now() as at
            from tenant.payments where id = $1::uuid`,
         [id],
@@ -241,7 +252,9 @@ describe('tenant.payments: a new row', () => {
       expect(rows).toEqual([
         {
           refunded_minor: 0,
-          dispute_count: 0,
+          received_minor: 0,
+          received_currency: null,
+          dispute: null,
           email: null,
           alarm_code: null,
           look_at: null,
@@ -276,36 +289,43 @@ describe('tenant.payments: a new row', () => {
 });
 
 describe('tenant.payments: the state follows from the facts', () => {
-  const STATES = ['started', 'paid', 'expired', 'refunded', 'partly_refunded', 'disputed'];
-  // Every combination of the facts with the one state it allows; none for a refund without money.
+  const STATES = [
+    ...['started', 'waiting', 'expired', 'paid', 'differs', 'partly_refunded', 'refunded'],
+  ];
+  // Every combination of the facts with the one state it allows; none for a payment that counts as
+  // paid, or was given back, beyond the money that came in.
   const combinations: { facts: JsonObject; state: string | null }[] = [];
-  for (const dispute of [null, 'open', 'won', 'lost']) {
+  for (const came of [0, AMOUNT, 700]) {
     for (const paid of [false, true]) {
-      for (const expired of [false, true]) {
-        for (const refunded of [0, 1, AMOUNT - 1, AMOUNT]) {
-          let state: string | null = expired ? 'expired' : 'started';
-          if (paid) state = 'paid';
-          if (paid && refunded > 0) state = 'partly_refunded';
-          if (paid && refunded === AMOUNT) state = 'refunded';
-          if (dispute === 'open' || dispute === 'lost') state = 'disputed';
-          if (!paid && refunded > 0) state = null;
-          combinations.push({
-            facts: {
-              dispute_state: dispute,
-              dispute_count: dispute === null ? 0 : 1,
-              paid_at: paid ? AT : null,
-              expired_at: expired ? AT : null,
-              refunded_minor: refunded,
-            },
-            state,
-          });
+      for (const waiting of [false, true]) {
+        for (const expired of [false, true]) {
+          for (const refunded of [0, 1, 699, 700, AMOUNT]) {
+            let state: string | null = 'started';
+            if (waiting) state = 'waiting';
+            if (expired) state = 'expired';
+            if (came > 0) state = paid ? 'paid' : 'differs';
+            if (paid && refunded > 0) state = 'partly_refunded';
+            if (came > 0 && refunded === came) state = 'refunded';
+            if (refunded > came || (paid && came === 0)) state = null;
+            combinations.push({
+              facts: {
+                received_minor: came,
+                received_currency: came > 0 ? 'EUR' : null,
+                paid_at: paid ? AT : null,
+                waiting_at: waiting ? AT : null,
+                expired_at: expired ? AT : null,
+                refunded_minor: refunded,
+              },
+              state,
+            });
+          }
         }
       }
     }
   }
 
-  it('takes exactly the one state that belongs to the facts, all 6 against all 64', async () => {
-    expect(combinations).toHaveLength(64);
+  it('takes exactly the one state that belongs to the facts, all 7 against all 120', async () => {
+    expect(combinations).toHaveLength(120);
     expect(new Set(combinations.map((x) => x.state))).toEqual(new Set([...STATES, null]));
     await everywhere(async (c, tenant) => {
       const id = await payment(c, tenant);
@@ -324,6 +344,21 @@ describe('tenant.payments: the state follows from the facts', () => {
     });
   });
 
+  it('a dispute stands beside every state and changes none', async () => {
+    await everywhere(async (c, tenant) => {
+      for (const facts of [{}, PAID, DIFFERS, { ...PAID, refunded_minor: 1 }]) {
+        const id = await payment(c, tenant, {
+          ...facts,
+          ...('refunded_minor' in facts ? { state: 'partly_refunded' } : {}),
+        });
+        for (const dispute of ['open', 'lost', 'open', 'won', 'open']) {
+          expect(await update(c, 'payments', id, { dispute }), dispute).toBe('ok');
+        }
+        expect(await update(c, 'payments', id, { state: 'disputed' })).toBe(CHECK);
+      }
+    });
+  });
+
   it('refuses a fact without its state, a state without its fact and an unknown value', async () => {
     await everywhere(async (c, tenant) => {
       const id = await payment(c, tenant, PAID);
@@ -332,7 +367,7 @@ describe('tenant.payments: the state follows from the facts', () => {
         { state: 'refunded' },
         { refunded_minor: AMOUNT + 1, state: 'refunded' },
         { refunded_minor: -1 },
-        { dispute_count: 1, dispute_state: 'closed' },
+        { dispute: 'closed' },
         { state: 'done' },
         { session_id: '' },
         { session_id: 's'.repeat(256) },
@@ -366,16 +401,19 @@ describe('tenant.payments: a change', () => {
     pay_until: '2030-01-07T23:00:00Z',
     created_at: AT,
   };
-  const ONCE: [string, JsonValue, JsonValue, string][] = [
-    ['session_id', 'cs_1', 'cs_2', 'started'],
-    ['session_url', 'https://pay.example.test/1', 'https://pay.example.test/2', 'started'],
-    ['intent_id', 'pi_1', 'pi_2', 'started'],
-    ['paid_at', AT, LATER, 'paid'],
-    ['expired_at', AT, LATER, 'expired'],
+  const ONCE: [string, JsonValue, JsonValue, JsonObject][] = [
+    ['session_id', 'cs_1', 'cs_2', {}],
+    ['session_url', 'https://pay.example.test/1', 'https://pay.example.test/2', {}],
+    ['intent_id', 'pi_1', 'pi_2', {}],
+    ['paid_at', AT, LATER, PAID],
+    ['expired_at', AT, LATER, { state: 'expired' }],
+    ['waiting_at', AT, LATER, { state: 'waiting' }],
+    ['received_minor', 700, 800, DIFFERS],
+    ['received_currency', 'EUR', 'USD', DIFFERS],
   ];
-  const FREE = ['refunded_minor', 'dispute_state', 'state', 'alarm_code'].concat(
-    ['looked_at', 'look_at', 'updated_at'],
-    ['email', 'dispute_count'],
+  const FREE = ['refunded_minor', 'state', 'alarm_code'].concat(
+    ['looked_at', 'merged_look_at', 'look_at', 'updated_at'],
+    ['email', 'dispute'],
   );
 
   it('covers every column of the table', async () => {
@@ -407,13 +445,23 @@ describe('tenant.payments: a change', () => {
     },
   );
 
-  it.each(ONCE)('sets %s once, never to another value or back to null', async (k, one, two, st) => {
+  it.each(ONCE)('sets %s once, never to another value or back to none', async (k, one, two, o) => {
     await everywhere(async (c, tenant) => {
-      const id = await payment(c, tenant, { [k]: one, state: st });
+      const id = await payment(c, tenant, { ...o, [k]: one });
       expect(await update(c, 'payments', id, { [k]: one })).toBe('ok');
       expect(await update(c, 'payments', id, { [k]: two })).toBe(DENIED);
-      expect(await update(c, 'payments', id, { [k]: null })).toBe(DENIED);
-      expect(await update(c, 'payments', id, { [k]: null, state: 'started' })).toBe(DENIED);
+      const none = k === 'received_minor' ? 0 : null;
+      expect(await update(c, 'payments', id, { [k]: none })).toBe(DENIED);
+      expect(await update(c, 'payments', id, { [k]: none, state: 'started' })).toBe(DENIED);
+    });
+  });
+
+  it('accepts a differing sum: it counts as paid, and the sum stays', async () => {
+    await everywhere(async (c, tenant) => {
+      const id = await payment(c, tenant, DIFFERS);
+      const accepted = { paid_at: AT, state: 'paid' };
+      expect(await update(c, 'payments', id, { ...accepted, received_minor: AMOUNT })).toBe(DENIED);
+      expect(await update(c, 'payments', id, accepted)).toBe('ok');
     });
   });
 
@@ -426,10 +474,15 @@ describe('tenant.payments: a change', () => {
     });
   });
 
-  it('takes money after the page had expired', async () => {
+  it('takes money after the page had expired, or while it waits', async () => {
     await everywhere(async (c, tenant) => {
-      const id = await payment(c, tenant, { expired_at: AT, state: 'expired' });
-      expect(await update(c, 'payments', id, { paid_at: LATER, state: 'paid' })).toBe('ok');
+      for (const before of [
+        { expired_at: AT, state: 'expired' },
+        { waiting_at: AT, state: 'waiting' },
+      ]) {
+        const id = await payment(c, tenant, before);
+        expect(await update(c, 'payments', id, PAID)).toBe('ok');
+      }
     });
   });
 
@@ -443,14 +496,12 @@ describe('tenant.payments: a change', () => {
     });
   });
 
-  it('never makes the disputes fewer', async () => {
+  it('never forgets a dispute', async () => {
     await everywhere(async (c, tenant) => {
-      const facts = { ...PAID, dispute_count: 1, dispute_state: 'open', state: 'disputed' };
-      const id = await payment(c, tenant, facts);
-      const more = { dispute_count: 2, dispute_state: 'won', state: 'paid' };
-      expect(await update(c, 'payments', id, more)).toBe('ok');
-      expect(await update(c, 'payments', id, { dispute_count: 1 })).toBe(DENIED);
-      expect(await update(c, 'payments', id, { dispute_count: 2 })).toBe('ok');
+      const id = await payment(c, tenant, { ...PAID, dispute: 'open' });
+      expect(await update(c, 'payments', id, { dispute: null })).toBe(DENIED);
+      expect(await update(c, 'payments', id, { dispute: 'won' })).toBe('ok');
+      expect(await update(c, 'payments', id, { dispute: null })).toBe(DENIED);
     });
   });
 
@@ -460,6 +511,9 @@ describe('tenant.payments: a change', () => {
       const steps: JsonObject[] = [
         { session_url: 'https://pay.example.test/1', look_at: AT },
         { looked_at: AT, look_at: null, alarm_code: 'a'.repeat(64), updated_at: AT },
+        // A clock that was set back.
+        { merged_look_at: LATER },
+        { merged_look_at: AT },
         { refunded_minor: AMOUNT, state: 'refunded' },
         { refunded_minor: 0, state: 'paid', alarm_code: null },
       ];
@@ -478,7 +532,7 @@ describe('tenant.payments: a change', () => {
       const upsert = (set: string) =>
         attempt(c, `${text} on conflict (tenant_id, id) do update set ${set}`, params);
       expect(await upsert('amount_minor = 5')).toBe(DENIED);
-      expect(await upsert(`paid_at = null, state = 'started'`)).toBe(DENIED);
+      expect(await upsert(`paid_at = null, state = 'differs'`)).toBe(DENIED);
       expect(await upsert('updated_at = now()')).toBe('ok');
       const merge = (set: string) =>
         attempt(
@@ -516,14 +570,32 @@ describe('tenant.payment_events', () => {
 });
 
 describe('tenant.payment_refunds: a new row', () => {
-  it('of our own needs a paid payment', async () => {
+  it('of our own needs money that came in', async () => {
     await everywhere(async (c, tenant) => {
       const refund = (id: string) => insert(c, 'payment_refunds', refundRow(tenant, id));
-      expect(await refund(await payment(c, tenant))).toBe(DENIED);
-      const expired = await payment(c, tenant, { expired_at: AT, state: 'expired' });
-      expect(await refund(expired)).toBe(DENIED);
+      for (const facts of [
+        {},
+        { expired_at: AT, state: 'expired' },
+        { waiting_at: AT, state: 'waiting' },
+      ]) {
+        expect(await refund(await payment(c, tenant, facts)), JSON.stringify(facts)).toBe(DENIED);
+      }
       expect(await refund(newId())).toBe(DENIED);
       expect(await refund(await payment(c, tenant, PAID))).toBe('ok');
+      expect(await refund(await payment(c, tenant, DIFFERS))).toBe('ok');
+    });
+  });
+
+  it('of our own is measured by what came in, less or more than was asked for', async () => {
+    await everywhere(async (c, tenant) => {
+      for (const came of [700, 1300]) {
+        const id = await payment(c, tenant, { ...received(came, 'USD'), state: 'differs' });
+        const own = (amount_minor: number) =>
+          insert(c, 'payment_refunds', refundRow(tenant, id, { amount_minor }));
+        expect(await own(came + 1), String(came)).toBe(DENIED);
+        expect(await own(came), String(came)).toBe('ok');
+        expect(await own(1), String(came)).toBe(DENIED);
+      }
     });
   });
 
@@ -684,7 +756,7 @@ describe('tenant.payment_refunds: a change', () => {
   it('takes the state forwards only, steps may be left out', async () => {
     const order = ['requested', 'pending', 'succeeded', 'failed'];
     await everywhere(async (c, tenant) => {
-      const id = await payment(c, tenant, PAID, { amount_minor: 99999999 });
+      const id = await payment(c, tenant, { ...PAID, received_minor: 99999999 });
       for (const [i, from] of order.entries()) {
         for (const [j, to] of order.entries()) {
           const row = refundRow(tenant, id, { state: from });
@@ -906,7 +978,8 @@ describe('the catalog', () => {
         payments_pay_token_idx: 'unique (tenant_id, pay_token_hash)',
         payments_session_idx: 'unique (tenant_id, session_id) WHERE (session_id IS NOT NULL)',
         payments_intent_idx: 'unique (tenant_id, intent_id) WHERE (intent_id IS NOT NULL)',
-        payments_look_idx: "(tenant_id, look_at) WHERE (state = 'started'::text)",
+        payments_look_idx:
+          "(tenant_id, look_at) WHERE (state = ANY (ARRAY['started'::text, 'waiting'::text]))",
         payments_reference_idx: '(tenant_id, purpose, reference_id)',
         payments_opened_idx: '(tenant_id, created_at) WHERE (session_id IS NOT NULL)',
         payment_events_pkey: 'unique (tenant_id, event_id)',

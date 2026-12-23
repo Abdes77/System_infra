@@ -311,9 +311,12 @@ describe('payments.refund', () => {
       expect(res.data).toEqual({
         paymentId: p.paymentId,
         state: 'partly_refunded',
+        dispute: null,
         amountMinor: ALL,
-        refundedMinor: 1_000,
         currency: 'SEK',
+        receivedMinor: ALL,
+        receivedCurrency: 'SEK',
+        refundedMinor: 1_000,
       });
     }
     expect(await refundRowsOf(p)).toMatchObject([{ created_by: ws.members.admin.userId }]);

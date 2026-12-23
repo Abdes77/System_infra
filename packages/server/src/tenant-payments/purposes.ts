@@ -1,7 +1,7 @@
 // The purposes a payment can have (autobuild/SPEC.md, the contract for callers): what a module does
 // when its payment moves. A purpose is registered in every process that works off payments, the
-// client app and the worker, by importing the file that defines it. `waiting`, `disputed` and
-// `differs` belong to states that come with TWS9S13; until then nothing calls them.
+// client app and the worker, by importing the file that defines it. ./apply.ts and ./look.ts call its
+// handlers.
 import type { DefinePaymentPurpose, PaymentPurpose } from './types.ts';
 
 /** As the database wants it (`payments_purpose_check`, 4531). */

@@ -815,12 +815,15 @@ describe('refunds and disputes', () => {
       status: 'succeeded',
     });
     await mock.connect.idle();
-    expect(types()).toEqual(['refund.created']);
-    expect(sent[0]?.event).toMatchObject({
-      account: id,
-      request: { idempotency_key: 'refund-r1' },
-    });
+    expect(types()).toEqual(['refund.created', 'charge.refunded']);
+    for (const { event } of sent) {
+      expect(event).toMatchObject({ account: id, request: { idempotency_key: 'refund-r1' } });
+    }
     expect(objectOf(sent[0])).toMatchObject({ id: first.id });
+    expect(objectOf(sent[1])).toMatchObject({
+      ...{ object: 'charge', payment_intent: intentId, amount: 10_000, currency: 'sek' },
+      ...{ amount_captured: 10_000, amount_refunded: 4_000, refunded: false },
+    });
     const more = stripe.refunds.create({ payment_intent: intentId, amount: 6001 }, as);
     expect(await refusal(more)).toMatchObject({ statusCode: 400, code: 'amount_too_large' });
     const rest = await stripe.refunds.create({ payment_intent: intentId }, as);
@@ -868,7 +871,7 @@ describe('refunds and disputes', () => {
     sent = [];
     const byHand = await mock.connect.refundByHand(intentId, 9000);
     expect(byHand.metadata).toEqual({});
-    expect(types()).toEqual(['refund.created']);
+    expect(types()).toEqual(['refund.created', 'charge.refunded']);
     const over = stripe.refunds.create({ payment_intent: intentId, amount: 1001 }, as);
     expect(await refusal(over)).toMatchObject({ code: 'amount_too_large' });
     await expect(mock.connect.refundByHand(intentId, 0)).rejects.toThrow();
@@ -939,6 +942,23 @@ describe('refunds and disputes', () => {
       if (outcome === 'won') expect((await refund()).status).toBe('succeeded');
       else expect(await refusal(refund())).toMatchObject({ code: 'charge_disputed' });
     }
+  });
+
+  it('a dispute can be answered for a week, until the time that is asked for, or not at all', async () => {
+    const id = await readyAccount();
+    const due = async (how?: { dueBy: number }) => {
+      const { intentId } = await paidSession(id);
+      await mock.connect.openDispute(intentId, how);
+      const listed = await stripe.disputes.list(
+        { payment_intent: intentId },
+        { stripeAccount: id },
+      );
+      return listed.data[0]?.evidence_details.due_by;
+    };
+    const week = Math.floor(Date.now() / 1000) + 7 * 86_400;
+    expect(Math.abs(((await due()) ?? 0) - week)).toBeLessThan(60);
+    expect(await due({ dueBy: 1_800_000_000 })).toBe(1_800_000_000);
+    expect(await due({ dueBy: 0 })).toBe(0);
   });
 });
 
@@ -1105,7 +1125,11 @@ describe('events', () => {
     const { sessionId, intentId } = await paidSession(id);
     await mock.connect.refundByHand(intentId, 100);
     const held = mock.connect.events().filter((e) => e.account === id && e.statuses[0] === 503);
-    expect(held.map((e) => e.type)).toEqual(['checkout.session.completed', 'refund.created']);
+    expect(held.map((e) => e.type)).toEqual([
+      'checkout.session.completed',
+      'refund.created',
+      'charge.refunded',
+    ]);
     answerWith = 200;
     sent = [];
     for (const e of [...held].reverse()) {
@@ -1113,14 +1137,15 @@ describe('events', () => {
     }
     await mock.connect.redeliver(held[0]?.id ?? '');
     expect(types()).toEqual([
+      'charge.refunded',
       'refund.created',
       'checkout.session.completed',
       'checkout.session.completed',
     ]);
     // The same bytes each time: the event does not follow the object.
-    expect(sent[1]?.payload).toBe(held[0]?.payload);
-    expect(sent[2]?.payload).toBe(sent[1]?.payload);
-    expect(objectOf(sent[1])).toMatchObject({ id: sessionId });
+    expect(sent[2]?.payload).toBe(held[0]?.payload);
+    expect(sent[3]?.payload).toBe(sent[2]?.payload);
+    expect(objectOf(sent[2])).toMatchObject({ id: sessionId });
     const after = mock.connect.events().find((e) => e.id === held[0]?.id);
     expect(after?.statuses).toEqual([503, 200, 200]);
     await expect(mock.connect.redeliver('evt_none')).rejects.toThrow();

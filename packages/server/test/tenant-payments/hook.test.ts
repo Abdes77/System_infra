@@ -1,7 +1,7 @@
-// The events of Stripe (step TWS9S05; autobuild/SPEC.md Q45.905, Q45.909) through the whole client
-// app: what is no signed event of ours changes nothing, what is becomes a state and one effect,
-// however often, late, swapped or at once it comes, and after a failure or a killed process the
-// repeat works.
+// The events of Stripe (steps TWS9S05 and TWS9S13; autobuild/SPEC.md Q45.905, Q45.909) through the
+// whole client app: what is no signed event of ours changes nothing, what is becomes a state, one
+// effect and one notice by the table of Q45.905, however often, late, swapped or at once it comes,
+// and after a failure or a killed process the repeat works.
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -29,6 +29,7 @@ import {
   setStored,
   startPaymentsRig,
   storedPayment,
+  toldOf,
   topicsOf,
 } from './payments-rig.ts';
 import {
@@ -38,6 +39,23 @@ import {
   payingTenant,
   setPayments,
 } from './support.ts';
+
+/** The accounts whose tenant was looked up, by whatever object of `platformApi()` it was. */
+const lookups = vi.hoisted(() => ({ of: [] as string[] }));
+vi.mock('@erp/db', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@erp/db')>();
+  const platformApi: typeof actual.platformApi = (...args) => {
+    const api = actual.platformApi(...args);
+    return {
+      ...api,
+      payment_account_find: (accountId) => {
+        lookups.of.push(accountId);
+        return api.payment_account_find(accountId);
+      },
+    };
+  };
+  return { ...actual, platformApi };
+});
 
 const root = fileURLToPath(new URL('../../../..', import.meta.url));
 const childFile = fileURLToPath(new URL('./hook-child.ts', import.meta.url));
@@ -95,6 +113,7 @@ async function untouched(p: Started) {
   expect(await outboxOf(p)).toEqual([]);
 }
 const PAID_ONCE = [['paid', 'paid']];
+const WAITS = [['waiting', 'waiting']];
 
 describe('a payment that was paid', () => {
   it('is paid here, with one effect; the repeat asks nobody', async () => {
@@ -165,14 +184,14 @@ describe('a payment that was paid', () => {
     };
     for (const p of [slow, never]) {
       expect((await sent(await paidEvent(p, { async: true }))).status).toBe(200);
-      expect(await storedPayment(p)).toMatchObject({ state: 'started' });
-      expect(await effectsOf(p)).toEqual([]);
+      expect(await storedPayment(p)).toMatchObject({ state: 'waiting' });
+      expect(await effectsOf(p)).toEqual(WAITS);
     }
     await settle(slow, 'paid');
-    expect(await effectsOf(slow)).toEqual(PAID_ONCE);
+    expect(await effectsOf(slow)).toEqual([...WAITS, ...PAID_ONCE]);
     await settle(never, 'failed');
     expect(await storedPayment(never)).toMatchObject({ state: 'expired', paid_at: null });
-    expect(await effectsOf(never)).toEqual([['expired', 'expired']]);
+    expect(await effectsOf(never)).toEqual([...WAITS, ['expired', 'expired']]);
     // Given up here, and paid all the same: money wins.
     await setStored(late, `state = 'expired', expired_at = now()`);
     expect((await sent(await paidEvent(late))).status).toBe(200);
@@ -188,8 +207,8 @@ it('events in the wrong order and twice end in what is true at Stripe', async ()
   const opened = await rig.during(() => connect.openDispute(rig.intentOf(p.sessionId)));
   // The dispute comes first: its intent is not known here yet.
   expect((await sent(opened[0] as Delivered)).status).toBe(200);
-  expect(await storedPayment(p)).toMatchObject({ state: 'disputed', dispute_state: 'open' });
-  expect(await effectsOf(p)).toEqual([['paid', 'disputed']]);
+  expect(await storedPayment(p)).toMatchObject({ state: 'paid', dispute: 'open' });
+  expect(await effectsOf(p)).toEqual([...PAID_ONCE, ['disputed', 'paid']]);
   const dispute = connect
     .books()
     .disputes.find((d) => d.object.payment_intent === rig.intentOf(p.sessionId));
@@ -197,12 +216,8 @@ it('events in the wrong order and twice end in what is true at Stripe', async ()
   for (const event of [...closed, ...paid, ...opened, ...closed, ...paid]) {
     expect((await sent(event)).status).toBe(200);
   }
-  expect(await storedPayment(p)).toMatchObject({
-    state: 'paid',
-    dispute_count: 1,
-    dispute_state: 'won',
-  });
-  expect(await effectsOf(p)).toEqual([['paid', 'disputed']]);
+  expect(await storedPayment(p)).toMatchObject({ state: 'paid', dispute: 'won' });
+  expect(await effectsOf(p)).toEqual([...PAID_ONCE, ['disputed', 'paid'], ['disputed', 'paid']]);
   expect(Object.keys(await eventsOf(p))).toHaveLength(3);
 });
 
@@ -242,7 +257,6 @@ describe('what is no event of Stripe', () => {
   it('is refused before anything is read: signature, age and size', async () => {
     const p = await rig.opened(shop);
     const { payload, headers } = await paidEvent(p);
-    const find = vi.spyOn(platformApi(), 'payment_account_find');
     const signed = (secret: string, seconds = 0, text = payload) => ({
       ...headers,
       'stripe-signature': signature(text, secret, Math.floor(Date.now() / 1000) - seconds),
@@ -252,6 +266,7 @@ describe('what is no event of Stripe', () => {
     const other = payload.replace('"livemode":false', '"livemode":falsf');
     const big = `${payload}${' '.repeat(1024 * 1024)}`;
     rig.sent.length = 0;
+    lookups.of.length = 0;
     for (const [status, body, sentHeaders] of [
       [400, payload, unsigned],
       [400, payload, { ...headers, 'stripe-signature': 'nonsense' }],
@@ -268,28 +283,90 @@ describe('what is no event of Stripe', () => {
       const res = await rig.post(body, sentHeaders);
       expect([res.status, await res.text()]).toEqual([status, '']);
     }
-    expect(find).not.toHaveBeenCalled();
+    expect(lookups.of).toEqual([]);
     expect(rig.sent).toEqual([]);
     await untouched(p);
     expect(logged).toEqual([]);
     // Not quite five minutes is young enough.
     expect((await rig.post(payload, signed(secret, 290))).status).toBe(200);
+    expect(lookups.of).toEqual([shop.accountId]);
     expect(await effectsOf(p)).toEqual(PAID_ONCE);
   });
 });
 
+describe('an event of another type', () => {
+  const noted = async (p: Started) => [await eventsOf(p), await topicsOf(p)];
+
+  it('about a payment our tables can name is noted once, and changes nothing', async () => {
+    const p = await rig.opened(shop);
+    const event = await paidEvent(p);
+    const before = await storedPayment(p);
+    const intent = rig.intentOf(p.sessionId);
+    const stranger = { client_reference_id: null, metadata: {} };
+    // By its session, and by our id while its intent is not known here.
+    for (const [type, object] of [
+      ['checkout.sessions.completed', stranger],
+      ['payment_intent.succeeded', { object: 'payment_intent', id: intent }],
+      ['charge.succeeded', { object: 'charge', id: 'ch_1', payment_intent: intent }],
+      ['refund.other', { object: 'thing', id: 'thing_1' }],
+    ] as const) {
+      const other = rig.forged(event, { type }, object);
+      expect(await sent(other), type).toEqual(IGNORED);
+      expect(await sent(other), type).toEqual(IGNORED);
+      expect((await eventsOf(p))[idOf(other)], type).toBe('no_change');
+    }
+    expect(await storedPayment(p)).toEqual(before);
+    expect(await topicsOf(p)).toEqual(Array.from({ length: 4 }, () => 'payments.noted'));
+    expect(await effectsOf(p)).toEqual([]);
+    expect((await auditOf(p)).map(({ eventId: _, ...detail }) => detail)).toEqual(
+      Array.from({ length: 4 }, () => ({
+        ...{ referenceId: p.input.referenceId, from: 'started', to: 'started', outcome: 'noted' },
+      })),
+    );
+    // Once it is paid its intent names it too.
+    expect((await sent(event)).status).toBe(200);
+    const byIntent = { object: 'charge', id: 'ch_1', payment_intent: intent, ...stranger };
+    const updated = rig.forged(event, { type: 'charge.updated' }, byIntent);
+    expect(await sent(updated)).toEqual(IGNORED);
+    expect((await eventsOf(p))[idOf(updated)]).toBe('no_change');
+    expect(await effectsOf(p)).toEqual(PAID_ONCE);
+  });
+
+  it('about another tenant’s payment, another session or intent, or nothing of ours leaves no row', async () => {
+    const [mine, theirs] = [await rig.opened(shop), await rig.opened(other)];
+    const [ofMine, ofTheirs] = [await paidEvent(mine), await paidEvent(theirs)];
+    expect((await sent(ofMine)).status).toBe(200);
+    const before = await noted(mine);
+    const type = 'charge.updated';
+    const ref = { metadata: { erp_payment: mine.paymentId }, client_reference_id: mine.paymentId };
+    const foreignIntent = { object: 'charge', id: 'ch_9', payment_intent: 'pi_9' };
+    for (const event of [
+      // Another account, whichever way round.
+      rig.forged(ofMine, { type, account: other.accountId }),
+      rig.forged(ofTheirs, { type, account: shop.accountId }),
+      // Our id in a session or an intent that is not the payment's.
+      rig.forged(ofMine, { type }, { id: 'cs_9', ...ref }),
+      rig.forged(ofMine, { type }, { ...foreignIntent, ...ref }),
+      // Sold elsewhere with the same account.
+      rig.forged(ofMine, { type }, { ...foreignIntent, metadata: {}, client_reference_id: null }),
+      rig.forged(ofMine, { type: 'account.external_account.updated' }),
+    ]) {
+      expect(await sent(event)).toEqual(IGNORED);
+    }
+    expect(await noted(mine)).toEqual(before);
+    await untouched(theirs);
+  });
+});
+
 describe('an event that is not about a payment of ours: 200, and Stripe is not asked', () => {
-  it('of the other mode, without an account, of an unknown account, of another type', async () => {
+  it('of the other mode, without an account, of an unknown account', async () => {
     const p = await rig.opened(shop);
     const event = await paidEvent(p);
     for (const change of [
       { livemode: true },
       { account: undefined },
       { account: 'acct_unknown1' },
-      { type: 'payment_intent.succeeded' },
-      { type: 'refund.other' },
-      { type: 'charge.refunded' },
-      { type: 'checkout.sessions.completed' },
+      { account: 'acct_unknown1', type: 'payment_intent.succeeded' },
     ]) {
       expect(await sent(rig.forged(event, change)), JSON.stringify(change)).toEqual(IGNORED);
     }
@@ -392,24 +469,22 @@ async function ownSession(t: PayingTenant, ref: string | null, amount: number): 
 }
 
 describe('an administrator who makes a session with the id of a payment', () => {
-  it('for less money: an alarm, the payment stays open and can be paid', async () => {
+  it('for less money: it differs, the admins are told, and nothing is delivered', async () => {
     const p = await rig.start(shop);
     const cheap = await ownSession(shop, p.paymentId, 300);
     const [event] = await rig.during(() => rig.connect.paySession(cheap));
     expect((await sent(event as Delivered)).status).toBe(200);
     expect(await storedPayment(p)).toMatchObject({
-      state: 'started',
-      session_id: null,
-      alarm_code: 'amount_mismatch',
+      ...{ state: 'differs', session_id: cheap, received_minor: 300, received_currency: 'SEK' },
+      ...{ paid_at: null, alarm_code: null },
     });
-    expect(await eventsOf(p)).toEqual({ [idOf(event as Delivered)]: 'mismatch' });
-    expect(await topicsOf(p)).toEqual(['payments.checked']);
-    expect(logged.filter((line) => line.startsWith('payments: amount_mismatch'))).toHaveLength(1);
+    expect(await eventsOf(p)).toEqual({ [idOf(event as Delivered)]: 'changed' });
+    expect(await effectsOf(p)).toEqual([['differs', 'differs']]);
+    expect(await toldOf(p)).toEqual([['differs', null]]);
     expect(await sent(event as Delivered)).toEqual(IGNORED);
-
-    const sessionId = await rig.open(p);
-    expect((await sent(await paidEvent({ ...p, sessionId }))).status).toBe(200);
-    expect(await effectsOf(p)).toEqual(PAID_ONCE);
+    // The payer who opens the address now is sent to no page.
+    const res = await rig.app.fetch(new Request(p.payUrl));
+    expect([res.status, res.headers.get('location')]).toEqual([200, null]);
   });
 
   it('that ends unpaid for less money: the payment does not end with it', async () => {
@@ -435,16 +510,186 @@ describe('an administrator who makes a session with the id of a payment', () => 
     await untouched(p);
   });
 
-  it('or pays our own page with another amount or currency: an alarm', async () => {
+  it('or pays our own page with another amount or currency: it differs', async () => {
     for (const how of [{ amount: 24_949 }, { currency: 'nok' }]) {
       const p = await rig.opened(shop);
       expect((await sent(await paidEvent(p, how))).status).toBe(200);
-      expect(await storedPayment(p)).toMatchObject({
-        state: 'started',
-        alarm_code: 'amount_mismatch',
-      });
-      expect(await effectsOf(p)).toEqual([]);
+      expect(await storedPayment(p)).toMatchObject({ state: 'differs', alarm_code: null });
+      expect(await effectsOf(p)).toEqual([['differs', 'differs']]);
     }
+  });
+});
+
+describe('the table of Q45.905, from the signed event to state, handler, event row and notice', () => {
+  const day = (seconds: number) => new Date(seconds * 1000).toISOString().slice(0, 10);
+  const dueBy = 1_800_000_000;
+  const all = async (steps: (() => Promise<unknown>)[]) => {
+    const events: Delivered[] = [];
+    for (const step of steps) events.push(...(await rig.during(step)));
+    return events;
+  };
+  const { connect } = { connect: () => rig.connect };
+  const dispute = (p: Opened) => async () => {
+    await connect().openDispute(rig.intentOf(p.sessionId), { dueBy });
+  };
+  const close = (p: Opened, outcome: 'won' | 'lost') => async () => {
+    const intent = rig.intentOf(p.sessionId);
+    const found = connect()
+      .books()
+      .disputes.find((d) => d.object.payment_intent === intent);
+    await connect().closeDispute(found?.object.id as string, outcome);
+  };
+  const pay =
+    (p: Opened, how = {}) =>
+    () =>
+      connect().paySession(p.sessionId, how);
+  const settle = (p: Opened, outcome: string) => () => connect().settleAsync(p.sessionId, outcome);
+
+  /** `effects` and `told`: in order; swapped: all steps were done before the first event came. */
+  interface Line {
+    name: string;
+    steps: (p: Opened) => (() => Promise<unknown>)[];
+    types: string[];
+    end: Record<string, unknown>;
+    effects: string[];
+    swapped?: string[];
+    told?: [string, string | null][];
+    toldSwapped?: [string, string | null][];
+  }
+  const LINES: Line[] = [
+    {
+      name: 'paid, sum and currency ours',
+      steps: (p) => [pay(p)],
+      types: ['checkout.session.completed'],
+      end: { state: 'paid', received_minor: 24_950, received_currency: 'SEK' },
+      effects: ['paid'],
+    },
+    {
+      name: 'a method that pays later',
+      steps: (p) => [pay(p, { async: true })],
+      types: ['checkout.session.completed'],
+      end: { state: 'waiting', received_minor: 0 },
+      effects: ['waiting'],
+    },
+    {
+      name: 'and it paid',
+      steps: (p) => [pay(p, { async: true }), settle(p, 'paid')],
+      types: ['checkout.session.completed', 'checkout.session.async_payment_succeeded'],
+      end: { state: 'paid', received_minor: 24_950 },
+      effects: ['waiting', 'paid'],
+      swapped: ['paid'],
+    },
+    {
+      name: 'and it failed',
+      steps: (p) => [pay(p, { async: true }), settle(p, 'failed')],
+      types: ['checkout.session.completed', 'checkout.session.async_payment_failed'],
+      end: { state: 'expired', received_minor: 0 },
+      effects: ['waiting', 'expired'],
+      swapped: ['expired'],
+    },
+    {
+      name: 'the page ended',
+      steps: (p) => [() => connect().expireSession(p.sessionId)],
+      types: ['checkout.session.expired'],
+      end: { state: 'expired', received_minor: 0 },
+      effects: ['expired'],
+    },
+    {
+      name: 'another sum, by a method that pays later',
+      steps: (p) => [pay(p, { async: true, amount: 25_000 }), settle(p, 'paid')],
+      types: ['checkout.session.completed', 'checkout.session.async_payment_succeeded'],
+      end: { state: 'differs', received_minor: 25_000, paid_at: null },
+      effects: ['waiting', 'differs'],
+      swapped: ['differs'],
+      told: [['differs', null]],
+    },
+    {
+      name: 'given back in Stripe’s dashboard',
+      steps: (p) => [
+        pay(p),
+        () => connect().refundByHand(rig.intentOf(p.sessionId), 950),
+        () => connect().refundByHand(rig.intentOf(p.sessionId)),
+      ],
+      types: [
+        'checkout.session.completed',
+        ...['refund.created', 'charge.refunded', 'refund.created', 'charge.refunded'],
+      ],
+      end: { state: 'refunded', refunded_minor: 24_950 },
+      effects: ['paid', 'refunded', 'refunded'],
+    },
+    {
+      name: 'disputed and lost',
+      steps: (p) => [pay(p), dispute(p), close(p, 'lost')],
+      types: ['checkout.session.completed', 'charge.dispute.created', 'charge.dispute.closed'],
+      end: { state: 'paid', dispute: 'lost' },
+      effects: ['paid', 'disputed', 'disputed'],
+      swapped: ['paid', 'disputed'],
+      told: [
+        ['dispute_open', day(dueBy)],
+        ['dispute_lost', null],
+      ],
+      toldSwapped: [['dispute_lost', null]],
+    },
+    {
+      name: 'disputed and won',
+      steps: (p) => [pay(p), dispute(p), close(p, 'won')],
+      types: ['checkout.session.completed', 'charge.dispute.created', 'charge.dispute.closed'],
+      end: { state: 'paid', dispute: 'won' },
+      effects: ['paid', 'disputed', 'disputed'],
+      swapped: ['paid', 'disputed'],
+      told: [
+        ['dispute_open', day(dueBy)],
+        ['dispute_won', null],
+      ],
+      toldSwapped: [['dispute_won', null]],
+    },
+  ];
+  const kindsOf = async (p: Started) => (await effectsOf(p)).map(([kind]) => kind);
+
+  it.each(LINES)('$name', async (line) => {
+    // In order: each event before the next step, and each a second time.
+    const p = await rig.opened(shop);
+    const types: string[] = [];
+    const ids: string[] = [];
+    for (const step of line.steps(p)) {
+      for (const event of await rig.during(step)) {
+        types.push(event.type);
+        ids.push(idOf(event));
+        expect((await sent(event)).status).toBe(200);
+        expect(await sent(event)).toEqual(IGNORED);
+      }
+    }
+    expect(types).toEqual(line.types);
+    expect(await storedPayment(p)).toMatchObject(line.end);
+    expect(await kindsOf(p)).toEqual(line.effects);
+    expect(await toldOf(p)).toEqual(line.told ?? []);
+    expect(Object.keys(await eventsOf(p)).sort()).toEqual(ids.sort());
+
+    // Swapped: everything has happened, and the last event comes first; all of it twice.
+    const q = await rig.opened(shop);
+    const events = (await all(line.steps(q))).reverse();
+    for (const event of [...events, ...events]) expect((await sent(event)).status).toBe(200);
+    expect(await storedPayment(q)).toMatchObject(line.end);
+    expect(await kindsOf(q)).toEqual(line.swapped ?? line.effects);
+    expect(await toldOf(q)).toEqual(line.toldSwapped ?? line.told ?? []);
+    expect(Object.keys(await eventsOf(q)).sort()).toEqual(events.map(idOf).sort());
+
+    // Ids and codes, whoever caused it.
+    for (const one of [p, q]) {
+      const events = (await outboxOf(one)).filter((e) => e.topic !== 'test.effect');
+      const written = JSON.stringify([events, await auditOf(one)]);
+      expect(written).not.toMatch(/acct_|cs_test|pi_|re_mock|24_?950|25000|SEK|@|Chair|[Mm]inor/);
+    }
+  });
+
+  it('for one tenant leaves the payment of another as it was', async () => {
+    const [p, q] = [await rig.opened(shop), await rig.opened(other)];
+    for (const event of await all([pay(p, { amount: 100 }), dispute(p)])) {
+      expect((await sent(event)).status).toBe(200);
+    }
+    expect(await toldOf(p)).toHaveLength(2);
+    await untouched(q);
+    expect(await toldOf(q)).toEqual([]);
   });
 });
 

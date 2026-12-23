@@ -3,6 +3,15 @@
 -- `state` always follows from the facts beside it (a check), what was agreed never changes, and a
 -- fact, once there, stays (the guard below).
 --
+-- Money that came in (`received_minor`, in `received_currency`) is one thing, a payment that counts
+-- as paid (`paid_at`) another: with another sum than ours the payment `differs` until somebody
+-- decides. A dispute stands beside the state and changes nothing of it.
+--
+-- `merged_look_at` is the beginning of the latest look at the provider whose facts were merged, by
+-- the clock of this database (`clock_timestamp()`). What can go back again (a dispute) counts only
+-- from a look that began later. `looked_at` is "last tried", also when that learned nothing; it
+-- chooses what the daily run looks at and is never compared with a look.
+--
 -- The pay address: `pay_token_hash` is the SHA-256 of its token, never the token. The token is
 -- derived from the payment and a key of the server (tenant-payments/pay-token.ts), so the same
 -- address can be given out again. It makes a page until `pay_until`, an hour after the start.
@@ -33,12 +42,15 @@ create table tenant.payments (
   intent_id text,
   paid_at timestamptz,
   expired_at timestamptz,
+  -- When the provider said that the money of a finished page comes later.
+  waiting_at timestamptz,
+  received_minor bigint not null default 0,
+  received_currency text,
   refunded_minor bigint not null default 0,
-  dispute_count integer not null default 0,
-  dispute_state text,
+  dispute text,
   state text not null,
   alarm_code text,
-  -- Last compared with the provider.
+  merged_look_at timestamptz,
   looked_at timestamptz,
   -- When the next look is due; null: none.
   look_at timestamptz,
@@ -60,23 +72,28 @@ create table tenant.payments (
   constraint payments_pay_token_hash_check check (pay_token_hash ~ '^[0-9a-f]{64}$'),
   constraint payments_session_id_len check (char_length(session_id) between 1 and 255),
   constraint payments_intent_id_len check (char_length(intent_id) between 1 and 255),
-  constraint payments_refunded_check
-    check (refunded_minor between 0 and amount_minor and (paid_at is not null or refunded_minor = 0)),
-  constraint payments_dispute_count_check check (dispute_count >= 0),
-  constraint payments_dispute_state_check check (dispute_state in ('open', 'won', 'lost')),
+  -- The most a program can hold exactly; another currency may have many more minor units.
+  constraint payments_received_check check (received_minor between 0 and 9007199254740991),
+  constraint payments_received_currency_check
+    check (received_currency ~ '^[A-Z]{3}$' and (received_currency is null) = (received_minor = 0)),
+  constraint payments_paid_check check (paid_at is null or received_minor > 0),
+  constraint payments_refunded_check check (refunded_minor between 0 and received_minor),
+  constraint payments_dispute_check check (dispute in ('open', 'won', 'lost')),
   constraint payments_alarm_code_len check (char_length(alarm_code) <= 64),
-  -- The order is the rule: a dispute that is open or lost, then money that came (also after the
-  -- page had expired), then the end of the page.
+  -- The order is the rule: money that came in (also after the page had expired), then the end of
+  -- the page, then the wait for a slow method. A differing sum of which only a part was given back
+  -- still differs: nobody has decided yet.
   constraint payments_state_check check (
     state = case
-      when dispute_state in ('open', 'lost') then 'disputed'
-      when paid_at is not null then
+      when received_minor > 0 then
         case
-          when refunded_minor >= amount_minor then 'refunded'
+          when refunded_minor >= received_minor then 'refunded'
+          when paid_at is null then 'differs'
           when refunded_minor > 0 then 'partly_refunded'
           else 'paid'
         end
       when expired_at is not null then 'expired'
+      when waiting_at is not null then 'waiting'
       else 'started'
     end
   )
@@ -87,7 +104,8 @@ create unique index payments_session_idx on tenant.payments (tenant_id, session_
   where session_id is not null;
 create unique index payments_intent_idx on tenant.payments (tenant_id, intent_id)
   where intent_id is not null;
-create index payments_look_idx on tenant.payments (tenant_id, look_at) where state = 'started';
+create index payments_look_idx on tenant.payments (tenant_id, look_at)
+  where state in ('started', 'waiting');
 create index payments_reference_idx on tenant.payments (tenant_id, purpose, reference_id);
 create index payments_opened_idx on tenant.payments (tenant_id, created_at)
   where session_id is not null;
@@ -109,9 +127,10 @@ begin
   if tg_op = 'INSERT' then
     if new.state is distinct from 'started'
        or new.session_id is not null or new.session_url is not null or new.intent_id is not null
-       or new.paid_at is not null or new.expired_at is not null or new.looked_at is not null
-       or new.refunded_minor is distinct from 0
-       or new.dispute_count is distinct from 0 or new.dispute_state is not null then
+       or new.paid_at is not null or new.expired_at is not null or new.waiting_at is not null
+       or new.looked_at is not null or new.merged_look_at is not null
+       or new.received_minor is distinct from 0 or new.received_currency is not null
+       or new.refunded_minor is distinct from 0 or new.dispute is not null then
       raise exception 'a new payment is started, without a fact of the provider'
         using errcode = '42501';
     end if;
@@ -131,14 +150,18 @@ begin
      or (old.session_url is not null and new.session_url is distinct from old.session_url)
      or (old.intent_id is not null and new.intent_id is distinct from old.intent_id)
      or (old.paid_at is not null and new.paid_at is distinct from old.paid_at)
-     or (old.expired_at is not null and new.expired_at is distinct from old.expired_at) then
+     or (old.expired_at is not null and new.expired_at is distinct from old.expired_at)
+     or (old.waiting_at is not null and new.waiting_at is distinct from old.waiting_at)
+     or (old.received_minor <> 0 and new.received_minor is distinct from old.received_minor)
+     or (old.received_currency is not null
+         and new.received_currency is distinct from old.received_currency) then
     raise exception 'a fact of a payment is set once' using errcode = '42501';
   end if;
   if new.email is not null and new.email is distinct from old.email then
     raise exception 'the e-mail address of a payment is only removed' using errcode = '42501';
   end if;
-  if new.dispute_count < old.dispute_count then
-    raise exception 'the disputes of a payment never become fewer' using errcode = '42501';
+  if old.dispute is not null and new.dispute is null then
+    raise exception 'a dispute of a payment is decided, never forgotten' using errcode = '42501';
   end if;
   return new;
 end
