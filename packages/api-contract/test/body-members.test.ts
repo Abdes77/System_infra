@@ -120,6 +120,7 @@ const fullField = {
   computed: { formula: 'amount * 2', stored: true },
   defaultValue: { formula: 'TODAY()' },
   showWhen: { formula: 'amount > 0' },
+  tags: ['financial', 'payroll'],
 };
 const condition = {
   v: 1,
@@ -170,10 +171,13 @@ const FULL = {
         update: { allow: true, when: condition },
         delete: { allow: false },
         fields: { [FIELD]: 'readonly' },
+        tags: { financial: 'hidden' },
+        actions: { export: { allow: false } },
       },
     },
     homePageId: PAGE,
     order: 20,
+    tagRules: { personal: 'readonly' },
   },
   theme: {
     appName: 'Invoices',
@@ -252,6 +256,25 @@ describe('a field body', () => {
       onDelete: 'block',
       autoNumber: { prefix: 'INV-', digits: 6 },
     });
+  });
+
+  it('resolvedRecordTypeSchema keeps the `export` answer, and its absence (§5.8)', () => {
+    const access = {
+      read: { allow: true },
+      create: { allow: false },
+      update: { allow: true, when: condition },
+      delete: { allow: false },
+    };
+    const type = { ...FULL.record_type, id: TYPE, key: 'x_invoice', fields: [], access };
+    expect(schemas.resolvedRecordTypeSchema.parse(type)).toEqual(type);
+    for (const answer of [
+      { allow: false },
+      { allow: true, when: condition },
+      { allow: true, opaque: true },
+    ]) {
+      const named = { ...type, access: { ...access, export: answer } };
+      expect(schemas.resolvedRecordTypeSchema.parse(named)).toEqual(named);
+    }
   });
 
   it('the draft view and a template layer keep the three', () => {
