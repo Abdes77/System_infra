@@ -1757,3 +1757,6 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | T18LS01 | K6 | navigation p95 68.2 ms; shell 320.03 kB gzip | target met; visited p95 68.2 ms, hovered p95 32.7 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-23 | T18LS01 | K6 | navigation p95 89.9 ms; shell 320.04 kB gzip | target met; visited p95 89.9 ms, hovered p95 36.8 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-23 | T18LS01 | K6 | navigation p95 64 ms; shell 320.03 kB gzip | target met; visited p95 64 ms, hovered p95 36.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | T15D-start | KS2 | split of 2000000 records in 4.6 min; longest lock 7 ms | target met; 1001 tenants moved |
+| 2026-12-23 | T15D-start | K3 | list p95 34.7 ms; total 502 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | T15D-start | K6 | navigation p95 53.7 ms; shell 319.7 kB gzip | target met; visited p95 53.7 ms, hovered p95 34.3 ms; browser test e2e/perf/navigation.spec.ts |

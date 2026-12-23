@@ -144,5 +144,10 @@
   "SELECT, INSERT, UPDATE on tenant.country_pack_entities",
   "SELECT, INSERT, UPDATE on tenant.rt_ledger_account",
   "SELECT, INSERT, UPDATE on tenant.ledger_balances",
-  "SELECT, INSERT, UPDATE, DELETE on tenant.ledger_settings"
+  "SELECT, INSERT, UPDATE, DELETE on tenant.ledger_settings",
+  "SELECT, INSERT, UPDATE on tenant.period_locks",
+  "SELECT, INSERT, UPDATE on tenant.rt_invoice",
+  "SELECT, INSERT, UPDATE on tenant.rt_invoice_line",
+  "SELECT, INSERT, UPDATE on tenant.rt_invoice_tax",
+  "SELECT, INSERT on tenant.document_renders"
 ]

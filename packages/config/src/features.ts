@@ -321,6 +321,11 @@ export const FEATURES = [
     description:
       'The general ledger: chart of accounts, journal entries posted and reversed, and the ledger settings of each legal entity; off unless granted',
   },
+  {
+    key: 'finance.periods',
+    description:
+      'Period locks: the settings page where the months of a legal entity are locked and reopened; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];
