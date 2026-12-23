@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-17T22:37:46Z",
   "runner": "016VpDmmSUvdwFYu7qaRSAy4",
   "lean": true,
@@ -165,9 +165,13 @@
       "review": "none"
     },
     "TS10AS20": {
-      "status": "todo",
-      "attempts": 0,
-      "rescue_child": true
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-23T05:12:43Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     }
   },
   "known": [
@@ -202,5 +206,6 @@
     "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TS10AS10.md) says:\n# TS10AS10 · Acceptance: run and record\n\nOne browser test fails on the finished branch, deterministically, because of a product change of this\ntrack (TS10AS15). It needs a code change, which this step may not make. All other readings are below.\nNothing was built and no code, test, check, tool, suite, limit or migration was changed.\n\n## Readings\n\n- Suites: `pnpm accept:run --only test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict` exit 1: `test:e2e` fail (2095.9 s); `check:selftest` pass (34.2 s), `kpi:k1` pass (194.3 s), `kpi:k2` pass (60.1 s), `kpi:k4` pass (202.3 s), `frozen:reviewed` pass, `e2e-gate:reviewed` pass. Target: all pass. Verdict: NOT MET.\n- K1: 0 leaks (2566 cases, 0 failed; tenant tables 99 of 99, procedures 225 of 225, jobs 49 of 49). Target 0 and full coverage. Verdict: met.\n- K2: 100 % (13105 of 13105 matrix cases). Target 100 %. Verdict: met.\n- K4: 0 failed of 5114 requests; 1534 job events, 0 lost, 0 run twice; `platform/3300_record_type_moves.sql` and `tenant/3301_record_type_placements.sql` applied under load (release before: main at 6befe96f). Target 0 failed of at least 5,000. Verdict: met.\n- Generator: `pnpm test packag",
     "log": null,
     "at": "2026-12-23T04:16:13Z"
-  }
+  },
+  "reason": "independent Fable review of TS10AS20 before the acceptance runs again"
 }

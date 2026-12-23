@@ -11,6 +11,8 @@
 // The same page in a draft (configuration.md §8.3): a preview names no field the published policy
 // hides from the previewer, though the draft opens every field and type to their role; it does
 // name the fields only the draft has, which it draws marked and empty.
+// The template's deals board (TS10AS20): its optional sum names the amount, which goes alone, so
+// the viewer keeps the board and its navigation item, without the amount, in a preview too.
 import './faults.ts';
 import type { ConfigObject } from '@erp/config';
 import { newId } from '@erp/db/id';
@@ -28,6 +30,7 @@ import {
   type Member,
   NAME,
   objectOf,
+  ROLE_IDS,
   STAGE,
   type Workspace,
 } from '../procedures/support.ts';
@@ -92,6 +95,7 @@ interface Page {
 interface Resolved {
   pages: Page[];
   recordTypes: { id: string; fields: { id: string; key: string; unpublished?: boolean }[] }[];
+  navigation: unknown[];
 }
 
 const text = (en: string) => ({ en });
@@ -295,7 +299,36 @@ const crmFieldIds = (r: Resolved): string[] => [
   ]),
 ];
 
+/** The CRM template's deals board, a page whose root is a board with the amount as its sum. */
+const DEALS_BOARD = objectOf('page', 'deals_board');
+const boardOf = (r: Resolved) => r.pages.find((p) => p.id === DEALS_BOARD.id)?.root;
+/** The board as stored, and as a role that may not read the amount is given it. */
+const storedBoard = (DEALS_BOARD.body as unknown as { root: Node }).root;
+const boardWithoutAmount = (): Node => {
+  const { sumFieldId, cardFieldIds, ...settings } = storedBoard.settings;
+  expect(sumFieldId).toBe(AMOUNT);
+  expect(cardFieldIds).toContain(AMOUNT);
+  const cards = (cardFieldIds as string[]).filter((f) => f !== AMOUNT);
+  return { ...storedBoard, settings: { ...settings, cardFieldIds: cards } };
+};
+/** `r` holds the deals board without the amount and its navigation item, and names it nowhere. */
+const hasBoardWithoutAmount = (r: Resolved) => {
+  expect(boardOf(r)).toEqual(boardWithoutAmount());
+  expect(JSON.stringify(r.navigation)).toContain(`"pageId":"${DEALS_BOARD.id}"`);
+  const answer = JSON.stringify(r);
+  expect(answer).not.toContain(AMOUNT);
+  expect(answer).not.toMatch(/\bamount\b/);
+};
+
 describe('config.resolved pages name no hidden field', () => {
+  it('TS10A pages: the viewer keeps the deals board of the template and its navigation item, and the amount is nowhere in the answer', async () => {
+    hasBoardWithoutAmount(await resolvedAs(ws.members.viewer));
+    // Control: who may read the amount gets the board as stored.
+    const sales = await resolvedAs(ws.members.sales);
+    expect(boardOf(sales)).toEqual(storedBoard);
+    expect(JSON.stringify(sales)).toMatch(/\bamount\b/);
+  });
+
   it.each(HIDDEN)(
     'TS10A pages: a field hidden by $how is named nowhere in the pages of the limited member',
     async ({ id, key, formula }) => {
@@ -499,6 +532,23 @@ describe('config.resolved pages of a preview name no field the published policy 
         { ...onDraftType, settings: { typeId: DRAFT_TYPE, columns: [] } },
       ],
     });
+  });
+
+  it.each(['1', 'live'])(
+    'TS10A pages: a publisher who holds the viewer role, previewing (%s), keeps the deals board without the amount',
+    async (value) => {
+      await hold(g.roleOf['config.publish'], ROLE_IDS.viewer);
+      hasBoardWithoutAmount(await seen(g.ws.mover, headersOf(value)));
+    },
+  );
+
+  it('TS10A pages: a page editor who holds the viewer role, and the admin previewing as the viewer, keep the deals board without the amount', async () => {
+    await hold(g.roleOf['config.edit.pages'], ROLE_IDS.viewer);
+    hasBoardWithoutAmount(await seen(g.ws.mover, headersOf('1')));
+    const admin = g.ws.members.admin;
+    hasBoardWithoutAmount(await seen(admin, headersOf('1', ROLE_IDS.viewer)));
+    // Control: the admin's own preview has the board as stored.
+    expect(boardOf(await seen(admin, headersOf('1')))).toEqual(storedBoard);
   });
 
   it('TS10A pages: previews leave the cached published answers as they were', async () => {

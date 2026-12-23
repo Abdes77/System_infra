@@ -10,7 +10,8 @@
 // that is in no resolved type's `fields`, by id or, in a formula, by key (§5.9, `pagesFor`), so
 // the same effective policy decides what a page may name. In a preview (§8.3) that policy is the
 // published one, and a page may also name the fields only the draft has that the preview draws
-// (`hiddenInPreview`).
+// (`hiddenInPreview`). Step TS10AS20: the optional settings listed in `solo-settings.ts` go alone
+// when their field is hidden, and the block stays.
 import {
   buildAccessPolicy,
   GRANT_KEYS,
@@ -49,6 +50,7 @@ import type {
 import { effectiveConfig, rolesOf, toSchemaView } from './format/index.ts';
 import { byCodeUnit } from './format/issues.ts';
 import { conditionFields, viewFieldRefs } from './format/refs.ts';
+import { soloSettingsOf } from './solo-settings.ts';
 
 type Of<K extends LiveObject['kind']> = Extract<LiveObject, { kind: K }>;
 
@@ -241,19 +243,24 @@ function formulasIn(text: string, member: string | undefined): string[] {
   return out;
 }
 
-/**
- * Whether a string is, or holds (in a path or a text, in any letter case), an id of `hidden`, or
- * is or holds a formula with a name that is the key of a field of `hidden` (formulas name fields
- * by key, a path by the key of each step). `member`: the name of the member the string is the
- * value of, if any.
- */
-function holdsHidden(text: string, hidden: Hidden, member?: string): boolean {
+/** Whether a string is, or holds (in a path or a text, in any letter case), an id of `hidden`. */
+function holdsHiddenId(text: string, hidden: Hidden): boolean {
   if (hidden.ids.has(text)) return true;
   if (text.length >= 36) {
     for (const [, found] of text.toLowerCase().matchAll(ID_IN_TEXT)) {
       if (hidden.ids.has(found as string)) return true;
     }
   }
+  return false;
+}
+
+/**
+ * Whether a string is, or holds, an id of `hidden` (`holdsHiddenId`), or is or holds a formula
+ * with a name that is the key of a field of `hidden` (formulas name fields by key, a path by the
+ * key of each step). `member`: the name of the member the string is the value of, if any.
+ */
+function holdsHidden(text: string, hidden: Hidden, member?: string): boolean {
+  if (holdsHiddenId(text, hidden)) return true;
   if (hidden.keys.size === 0) return false;
   for (const formula of formulasIn(text, member)) {
     for (const [word] of formula.replace(FORMULA_TEXT, ' ').matchAll(FORMULA_WORD)) {
@@ -372,16 +379,43 @@ function prune(value: unknown, hidden: Hidden): unknown {
   }
 }
 
+/**
+ * §5.9: the settings of a block of `type` without the listed optional members (`solo-settings.ts`)
+ * whose value is a string that is or holds a hidden id. Any other value there, and every other
+ * member, is left to `prune`. Settings that lose none are given back as they are; the value is not
+ * changed.
+ */
+function withoutSolo(type: string, settings: unknown, hidden: Hidden): unknown {
+  let out = settings;
+  for (const { list, member } of soloSettingsOf(type)) {
+    if (!isPlainObject(out)) return out;
+    const drop = (holder: unknown): unknown => {
+      if (!isPlainObject(holder) || !Object.hasOwn(holder, member)) return holder;
+      const { [member]: value, ...rest } = holder;
+      return typeof value === 'string' && holdsHiddenId(value, hidden) ? rest : holder;
+    };
+    if (list === undefined) {
+      out = drop(out);
+      continue;
+    }
+    const held = Object.hasOwn(out, list) ? out[list] : undefined;
+    if (!Array.isArray(held)) continue;
+    const kept = held.map(drop);
+    if (kept.some((x, i) => x !== held[i])) out = { ...out, [list]: kept };
+  }
+  return out;
+}
+
 /** The members of a block node that `prune` cleans (§5.9). */
 const NODE_PARTS = ['settings', 'on', 'visibleWhen'] as const;
 
 /**
  * §5.6, §5.9: the block tree of a page as a user sees it. A node whose `roles` name no held role
  * is removed with everything under it (in `children` and in `slots`); so is a node whose
- * `settings`, `on` or `visibleWhen` names a hidden field where no array element can be removed
- * instead (`prune`). Every kept node is a copy without `roles`, its parts cleaned of hidden ids.
- * Null when the root itself is removed. No recursion, so the depth is of no concern; the stored
- * tree is not changed.
+ * `settings`, `on` or `visibleWhen` names a hidden field where no listed optional setting
+ * (`withoutSolo`) and no array element (`prune`) can be removed instead. Every kept node is a copy
+ * without `roles`, its parts cleaned of hidden ids. Null when the root itself is removed. No
+ * recursion, so the depth is of no concern; the stored tree is not changed.
  */
 function trimBlocks(root: BlockNode, held: ReadonlySet<string>, hidden: Hidden): BlockNode | null {
   const copyOf = (node: BlockNode): BlockNode | null => {
@@ -390,7 +424,8 @@ function trimBlocks(root: BlockNode, held: ReadonlySet<string>, hidden: Hidden):
     if (hidden.ids.size === 0) return rest;
     for (const part of NODE_PARTS) {
       if (rest[part] === undefined) continue;
-      const kept = prune(rest[part], hidden);
+      const value = part === 'settings' ? withoutSolo(node.type, rest[part], hidden) : rest[part];
+      const kept = prune(value, hidden);
       if (kept === GONE) return null;
       (rest as Record<string, unknown>)[part] = kept;
     }

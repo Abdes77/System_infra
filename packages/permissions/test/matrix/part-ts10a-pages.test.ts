@@ -1,12 +1,13 @@
 // K2: the pages of `config.resolved` name no hidden field (step TS10AS15; configuration.md §5.9,
 // §5.8; permissions.md §3.10). `resolveConfig` builds the pages after the record types, with the
 // same effective policy: an id of a live field that is in no resolved type's `fields` is in no
-// page. The grid is every place a page can name a field (15) × how the field is hidden from the
+// page. The grid is every place a page can name a field (18) × how the field is hidden from the
 // clerk (3: a field rule, the record type's access, a computed field over a hidden input that only
 // `effectivePolicy` hides) × the reader (2: the clerk, who may not read it, and the admin, who
 // may). Beside each place stands a formula that names the field by its key. The clerk's page holds neither the hidden id nor the field's key, and is exactly the
 // stored page with the smallest part around the field removed (an array element, else the node,
-// else the page); the admin's page is the stored page as before. Pure: no database, no stubs.
+// else the page; the three optional settings of `solo-settings.ts` go alone, TS10AS20); the
+// admin's page is the stored page as before. Pure: no database, no stubs.
 import { describe, expect, it } from 'vitest';
 import {
   type BlockNode,
@@ -203,7 +204,38 @@ const PLACES: Record<string, Place> = {
     stored: (h) => node('fig', 'figure', { typeId: DEAL, measure: { fn: 'sum', field: h } }),
     clerk: () => null,
   },
-  'a calendar source titled by the field (the source goes)': {
+  'the sum of a board (optional: it goes alone)': {
+    stored: (h) =>
+      node('board', 'board', {
+        typeId: DEAL,
+        columnFieldId: F.qty,
+        titleFieldId: F.name,
+        sumFieldId: h,
+      }),
+    clerk: () =>
+      node('board', 'board', { typeId: DEAL, columnFieldId: F.qty, titleFieldId: F.name }),
+  },
+  'a calendar source coloured by the field (optional: it goes alone)': {
+    stored: (h) =>
+      node('cal', 'calendar', {
+        sources: [{ typeId: DEAL, startFieldId: F.closeOn, colorFieldId: h }],
+      }),
+    clerk: () => node('cal', 'calendar', { sources: [{ typeId: DEAL, startFieldId: F.closeOn }] }),
+  },
+  'a calendar source ended by the field (the source goes)': {
+    stored: (h) =>
+      node('cal', 'calendar', {
+        sources: [
+          { typeId: DEAL, startFieldId: F.closeOn, titleFieldId: F.name },
+          { typeId: DEAL, startFieldId: F.closeOn, endFieldId: h },
+        ],
+      }),
+    clerk: () =>
+      node('cal', 'calendar', {
+        sources: [{ typeId: DEAL, startFieldId: F.closeOn, titleFieldId: F.name }],
+      }),
+  },
+  'a calendar source titled by the field (optional: it goes alone)': {
     stored: (h) =>
       node('cal', 'calendar', {
         sources: [
@@ -213,7 +245,10 @@ const PLACES: Record<string, Place> = {
       }),
     clerk: () =>
       node('cal', 'calendar', {
-        sources: [{ typeId: DEAL, startFieldId: F.closeOn, titleFieldId: F.name }],
+        sources: [
+          { typeId: DEAL, startFieldId: F.closeOn, titleFieldId: F.name },
+          { typeId: DEAL, startFieldId: F.closeOn },
+        ],
       }),
   },
   "a block's display condition": {
@@ -586,6 +621,6 @@ describe('config.resolved pages name no hidden field (configuration.md §5.9)', 
   );
 
   it('TS10A pages: the size of the grid', () => {
-    expect(CASES).toHaveLength(15 * 3 * 2);
+    expect(CASES).toHaveLength(18 * 3 * 2);
   });
 });
