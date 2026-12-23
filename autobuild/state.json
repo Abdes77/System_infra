@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T16:59:50Z",
   "runner": "01Mqro99hSRPHaixRZornZFd",
   "lean": true,
-  "current": {
-    "id": "TWS11S04",
-    "phase": "review",
-    "attempt": 1,
-    "base": "c8294ce7ae5ed40370631899a5a01ae6468d4f11",
-    "issued": false,
-    "issued_at": "2026-12-23T18:28:36Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS11S01a": {
       "status": "done",
@@ -56,8 +47,15 @@
       "review": "applied"
     },
     "TWS11S04": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm test packages/knowledge"
+      ],
+      "done_at": "2026-12-23T18:36:15Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TWS11S04z": {
       "status": "todo",

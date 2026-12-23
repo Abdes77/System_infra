@@ -66,7 +66,7 @@ const DAYS: readonly FoundDay[] = [
 interface Parsed {
   /** Finds with the same key are one group. */
   readonly key: string;
-  /** What a stored value is compared by: finer than `key` where a fuller value is news. */
+  /** What a stored value is compared by: finer than `key`, because a fuller address is news. */
   readonly same: string;
   readonly value: unknown;
   /** Of an address: street, postal code, city, region, country; '' where left out. */
@@ -370,13 +370,26 @@ function chosen(group: Group): Find {
   });
 }
 
-/** What the stored value of a field is compared by; nothing when it has not the field's shape. */
-function storedAs(field: FoundFieldName, value: unknown): string | undefined {
+/**
+ * True when the stored value of a field already says what was found. A stored address that is fuller
+ * than the found one does: writing the found one would clear its city or postal code.
+ */
+function saysAlready(field: FoundFieldName, stored: unknown, winners: readonly Find[]): boolean {
   const { parse, list } = RULES[field];
-  if (list === 0) return parse(value)?.same;
-  if (!Array.isArray(value) || value.length > list) return undefined;
-  const items = value.map((item) => parse(item)?.same);
-  return items.includes(undefined) ? undefined : JSON.stringify(items);
+  if (list > 0) {
+    return (
+      Array.isArray(stored) &&
+      stored.length === winners.length &&
+      winners.every((find, index) => parse(stored[index])?.same === find.same)
+    );
+  }
+  const known = parse(stored);
+  const [winner] = winners;
+  if (known === null || winner === undefined) return false;
+  return (
+    known.same === winner.same ||
+    (known.parts !== undefined && winner.parts !== undefined && within(winner.parts, known.parts))
+  );
 }
 
 export function mergeProfile(old: KnownProfile, found: readonly PageFound[]): MergedProfile {
@@ -414,8 +427,7 @@ export function mergeProfile(old: KnownProfile, found: readonly PageFound[]): Me
 
     // A public page does not replace what the own website said.
     if (from === 'public' && origin === 'website') continue;
-    const same = list > 0 ? JSON.stringify(winners.map((find) => find.same)) : winner.same;
-    if (origin === from && storedAs(field, own(stored, 'value')) === same) continue;
+    if (origin === from && saysAlready(field, own(stored, 'value'), winners)) continue;
     const value = list > 0 ? winners.map((find) => find.value) : winner.value;
     fields[field] = { value, from, url: winner.url };
   }

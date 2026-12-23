@@ -336,6 +336,27 @@ describe('rule 7: nothing found, nothing said', () => {
     );
     expect(Object.keys(result.fields)).toEqual(['address', 'phone']);
   });
+  it.each<[string, Partial<FoundAddress>]>([
+    ['the city', { city: null }],
+    ['the postal code', { postalCode: null }],
+    ['all but the city', { lines: [], postalCode: null, country: null }],
+  ])('does not replace a stored address by one that leaves out %s', (_, over) => {
+    const old = { address: stored(address(), 'website') };
+    const partial = own('/a', { address: [address(over)] });
+    expect(mergeProfile(old, [partial])).toEqual({ fields: {}, questions: [] });
+    // An address that differs in a part it does give is another one, and is written.
+    const moved = own('/a', { address: [address({ ...over, lines: ['Lillgatan 2'] })] });
+    expect(mergeProfile(old, [moved]).fields.address?.value.lines).toEqual(['Lillgatan 2']);
+  });
+  it('writes a list that lost, gained or moved an item', () => {
+    const old = { names: stored(['One', 'Two'], 'website') };
+    const names = (...found: string[]) =>
+      mergeProfile(old, [own('/a', { names: found })]).fields.names?.value;
+    expect(names('One', 'Two')).toBeUndefined();
+    expect(names('One')).toEqual(['One']);
+    expect(names('One', 'Two', 'Three')).toEqual(['One', 'Two', 'Three']);
+    expect(names('Two', 'One')).toEqual(['Two', 'One']);
+  });
 });
 
 describe('rule 8: inputs', () => {
