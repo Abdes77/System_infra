@@ -71,9 +71,11 @@ function openOf(value: unknown): OpenTable | null {
   const shape = { columns, header, height, distance, cells, filled, wraps, rtl, isSure };
   const held = value.held === undefined ? undefined : waitingOf(value.held);
   if (held === null || (held && !held.lines.every((line) => fits(line, columns)))) return null;
-  if (number === undefined && page === undefined) return held ? null : shape;
+  const under = value.under === undefined ? undefined : waitingOf(value.under);
+  if (under === null) return null;
+  if (number === undefined && page === undefined) return held || under ? null : shape;
   if (!isWhole(number, 1) || !isWhole(page, 1) || header.length === 0) return null;
-  return { ...shape, number, page, ...(held && { held }) };
+  return { ...shape, number, page, ...(held && { held }), ...(under && { under }) };
 }
 
 function runOf(value: unknown): TextRun | undefined {

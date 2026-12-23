@@ -43,6 +43,9 @@ export interface OpenTable extends TableShape {
   page?: number;
   /** Its last row, when the rest of a cell of it can stand on the next page: it is not given yet. */
   held?: WaitingRows;
+  /** Rows under it at the foot of its page: running feet when they stand on the next page too, else
+   * the beginning of another table. */
+  under?: WaitingRows;
 }
 
 /** Rows at the end of a page that are not yet given. */
@@ -72,6 +75,8 @@ export interface Kept {
 const REST_MARGIN = 400;
 const plainOf = ({ runs }: Pick<TableLine, 'runs'>): string =>
   runs.map(({ text }) => text.replace(/\p{N}+/gu, '#')).join(' ');
+const isSame = (line: Pick<TableLine, 'runs' | 'baseline'>, one: Omit<EdgeLine, 'foot'>): boolean =>
+  Math.abs(line.baseline - one.baseline) <= TABLE_RULES.edgeMove && plainOf(line) === one.text;
 const isShort = (line: TableLine): boolean => plainOf(line).length <= TABLE_RULES.edgeLength;
 
 /** Numbers with two decimals: a hundredth of a point is nothing, and the state stays small. */
@@ -104,6 +109,7 @@ function giveWaiting(collect: Collector, { page, text, lines }: WaitingRows, unc
 export function endOf(collect: Collector, { open, waiting }: Kept): Kept {
   if (waiting) giveWaiting(collect, waiting);
   if (open?.held) giveWaiting(collect, open.held, true);
+  if (open?.under) giveWaiting(collect, open.under);
   return open ? { open: endedOf(open) } : {};
 }
 
@@ -115,10 +121,16 @@ function fitting(collect: Collector, kept: Kept): Kept {
   const { open, waiting } = all;
   if (waiting) giveWaiting(collect, waiting, true);
   if (open?.held) giveWaiting(collect, open.held, true);
+  if (open?.under) giveWaiting(collect, open.under, true);
   if (!open) return {};
-  const ended = { open: endedOf(open) };
   // Without its header every row like its own is one of it.
-  return sizeOf(ended) <= room ? ended : { open: { ...ended.open, header: [] } };
+  const ended = endedOf(open);
+  for (const one of [ended, { ...ended, header: [] }]) {
+    if (sizeOf({ open: one }) <= room) return { open: one };
+  }
+  // Its columns alone are too many: with a part of them, what the next page begins with is uncertain.
+  const columns = ended.columns.slice(0, TABLE_RULES.columns);
+  return { open: { ...ended, header: [], columns, isSure: false } };
 }
 
 /** The names of the columns as they stand: the lines of each joined. */
@@ -221,9 +233,8 @@ class Page {
   readonly #lines: TableLine[];
   readonly #running: ReadonlySet<TableLine>;
   readonly #body: TableLine[];
-  /** Whether the feet of the page before stand on this one too: else they were none, and what stood
-   * over them did not reach the end of its page. */
-  readonly #isNext: boolean;
+  /** The feet of the page before. */
+  readonly #feet: readonly EdgeLine[];
   /** What was taken out of the lines of the page. */
   readonly #taken = new Set<TextRun>();
   readonly #blocks: Block[] = [];
@@ -245,18 +256,41 @@ class Page {
     this.#text = text;
     this.#turned = turnedOn(read, text);
     this.#lines = lines;
-    const isSame = (line: TableLine, one: EdgeLine): boolean =>
-      Math.abs(line.baseline - one.baseline) <= TABLE_RULES.edgeMove && plainOf(line) === one.text;
     this.#running = new Set(lines.filter((line) => edge.some((one) => isSame(line, one))));
     this.#body = withGaps(lines.filter((line) => !this.#running.has(line)));
-    this.#isNext = edge.every((one) => !one.foot || lines.some((line) => isSame(line, one)));
+    this.#feet = edge.filter(({ foot }) => foot);
+  }
+
+  /** Whether the feet that stood under `baseline` on the page before stand on this one too: else they
+   * were none, and what stood over them did not reach the end of its page. */
+  #isNext(baseline = Number.NEGATIVE_INFINITY): boolean {
+    return this.#feet.every(
+      (one) => one.baseline <= baseline || this.#lines.some((line) => isSame(line, one)),
+    );
+  }
+
+  /** Whether rows that waited stand at the same place here: running heads or feet. */
+  #isAgain({ lines }: WaitingRows): boolean {
+    return lines.every((one) => {
+      const own = { text: plainOf(one), baseline: one.baseline };
+      return this.#lines.some((line) => isSame(line, own));
+    });
   }
 
   async give(kept: Kept): Promise<Kept> {
-    const { waiting } = kept;
-    let { open } = kept;
-    if (waiting) await this.#goOnFrom(waiting);
-    if (open) open = await this.#goOnWith(open);
+    let { open, waiting } = kept;
+    if (open) {
+      const { under, ...table } = open;
+      waiting = under;
+      open = await this.#goOnWith(table);
+    }
+    if (waiting) {
+      if (this.#isAgain(waiting)) giveWaiting(this.#collect, waiting);
+      else {
+        await this.#goOnFrom(waiting);
+        if (this.#last) open = undefined;
+      }
+    }
     await this.#own(open);
     for (const line of pageLines(this.#read, this.#blocks, this.#taken)) {
       this.#collect.line({ page: this.#number, text: line.text, box: line.box, role: line.role });
@@ -270,15 +304,30 @@ class Page {
     const own = this.#body.slice(from, to);
     const [first, last] = [own[0], own.at(-1)];
     if (!first || !last) return;
-    for (const { runs } of own) for (const run of runs) this.#taken.add(run);
+    this.#takeRuns(from, to);
     const rows = isTable ? [] : own.map(({ runs }) => runs);
     this.#blocks.push({ from: first.baseline, to: last.baseline, rows });
+  }
+
+  #takeRuns(from: number, to: number): void {
+    for (const { runs } of this.#body.slice(from, to)) for (const run of runs) this.#taken.add(run);
   }
 
   /** Lines `from` to before `to` as rows that wait for the next page. */
   #wait(from: number, to: number): WaitingRows {
     const lines = this.#body.slice(from, to).map(({ page: _, ...line }) => line);
     return { page: this.#number, text: this.#text, lines };
+  }
+
+  /** Another table comes on this page after the last one. A row of that one which was held is given as
+   * a line: it is not known whether the rest of it stands on the next page. */
+  #letGo(): void {
+    const held = this.#last?.table.held;
+    if (!held) return;
+    const rows = held.lines.map(({ runs }) => runs);
+    const [first, last] = [held.lines[0], held.lines.at(-1)];
+    this.#blocks.push({ from: first?.baseline ?? 0, to: last?.baseline ?? 0, rows });
+    this.#collect.notice({ code: 'table_uncertain', page: held.page, count: rows.length });
   }
 
   /** A table that is certain. `rows`: those under the header; `over`: rows of it that waited. */
@@ -289,6 +338,7 @@ class Page {
     to: number,
     over?: WaitingRows,
   ): Promise<void> {
+    this.#letGo();
     this.#take(from, to, true);
     const last = rows.at(-1);
     const isHeld = !this.#isLast && last?.page === this.#number && this.#reachesEnd(to);
@@ -301,6 +351,7 @@ class Page {
 
   /** Rows that are lines, as it is not certain what they are. */
   #doubted(shape: TableShape, from: number, to: number, over?: WaitingRows): void {
+    this.#letGo();
     this.#take(from, to, false);
     const page = over?.page ?? this.#number;
     const count = to - from + (over?.lines.length ?? 0);
@@ -313,7 +364,7 @@ class Page {
     const over = waiting.lines.map((line) => ({ ...line, page: waiting.page }));
     const judged = judge([...over, ...this.#body], 0, { turned: this.#turned });
     const to = judged.to - over.length;
-    if (to <= 0 || judged.is === 'none' || !this.#isNext) {
+    if (to <= 0 || judged.is === 'none' || !this.#isNext(over.at(-1)?.baseline)) {
       giveWaiting(this.#collect, waiting);
     } else if (judged.is === 'table' && isOverColumns(over[0] as TableLine, judged.shape)) {
       const [head, ...rows] = judged.rows;
@@ -343,7 +394,7 @@ class Page {
         open = await giveRows(this.#collect, table, [rowOf(lines, table)], () => held.text);
       }
     }
-    if (open.number === undefined || !this.#isNext || again === 'some') return open;
+    if (open.number === undefined || !this.#isNext() || again === 'some') return open;
     if (!first) {
       // Only the header stands on this page, or nothing of the table at all.
       this.#take(0, start, true);
@@ -401,14 +452,21 @@ class Page {
             .every(({ gap }) => (gap ?? 0) <= TABLE_RULES.apart * above.table.distance);
         if (this.#reachesEnd(to) && isUnder) return;
         if (this.#reachesEnd(to) && !this.#isLast) {
+          const waiting = this.#wait(i, to);
+          if (above?.table.number !== undefined && this.#reachesEnd(above.to)) {
+            // Running feet, or the beginning of another table: the next page shows it.
+            above.table = { ...above.table, under: waiting };
+            this.#takeRuns(i, to);
+            return;
+          }
           this.#last = {
             table: isRest && open ? endedOf(open) : doubtOf(judged.shape),
             from: i,
             to,
           };
           if (isRest) return;
-          this.#waiting = this.#wait(i, to);
-          for (const { runs } of body.slice(i, to)) for (const run of runs) this.#taken.add(run);
+          this.#waiting = waiting;
+          this.#takeRuns(i, to);
           return;
         }
         i++;

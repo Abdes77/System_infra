@@ -712,6 +712,11 @@ function isCertain(
   const names = head.cells.map(textOf);
   if (!names.every((name) => isName(name))) return false;
   if (names.filter((name) => LETTER.test(name)).length < MIN_COLUMNS) return false;
+  // The same names again beside them: two tables, or one that goes on beside itself. A row across
+  // them would hold two.
+  for (let own = MIN_COLUMNS; own <= names.length / 2; own++) {
+    if (names.length % own === 0 && names.every((name, c) => name === names[c % own])) return false;
+  }
 
   const filled = columns.map((_, c) => data.filter(({ cells }) => cells[c]?.length).length);
   const isNameless = names.map((name) => name === '');

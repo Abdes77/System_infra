@@ -4,6 +4,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Collector } from '../src/collect.ts';
 import { DOC_LIMITS } from '../src/limits.ts';
+import { rowsOf } from '../src/pdf/columns.ts';
 import { type OpenPdf, openPdf } from '../src/pdf/open.ts';
 import { type PdfRest, restOf } from '../src/pdf/resume.ts';
 import { type PageRead, RUN_RULES, readPage, type TextRun } from '../src/pdf/runs.ts';
@@ -375,11 +376,11 @@ describe('a table', () => {
   });
 
   it('of 500 columns goes, one more does not', async () => {
+    // Another name for each: the same ones again would be tables beside each other.
+    const nameOf = (c: number) => [...`${c}`].map((digit) => 'abcdefghij'[Number(digit)]).join('');
     const many = (count: number) =>
       ['name', '1', '2'].map((text, r) =>
-        Array.from({ length: count }, (_, c) =>
-          r === 0 ? `n${'abcdefghij'[c % 10]}` : `${text}${c % 10}`,
-        ),
+        Array.from({ length: count }, (_, c) => (r === 0 ? nameOf(c) : `${text}${c % 10}`)),
       );
     const look = (count: number) => ({ x: Array.from({ length: count }, (_, c) => 20 * c) });
     const read = await readAll([rowsAt(many(500), look(500))]);
@@ -507,6 +508,19 @@ describe('what stands in and around a table', () => {
       ...rowsAt([HEADER, ...parts(3, 20)], { top: 250 }),
     ];
     expect(grids(await readAll([again]))).toEqual([list, [HEADER, ...parts(3, 20)]]);
+  });
+
+  it('is another table beside it with the same names: a row would hold two of theirs', async () => {
+    const two = [
+      ['Part', 'Price', 'Part', 'Price'],
+      ['Bell', '1.50', 'Lamp', '2.50'],
+      ['Oil', '3.50', 'Rack', '4.50'],
+      ['Tube', '5.50', 'Rim', '6.50'],
+    ];
+    await isNone(rowsAt(two, { x: [50, 120, 300, 400] }), 4);
+    const names = [['Part', 'Price', 'Fits', 'Price'], ...two.slice(1)];
+    const read = await readAll([rowsAt(names, { x: [50, 120, 300, 400] })]);
+    expect(read.tables[0]?.table.columns).toEqual(['Part', 'Price', 'Fits', 'Price_2']);
   });
 
   it('is a heading inside of it: uncertain, with the rows after it', async () => {
@@ -677,6 +691,88 @@ describe('a table over pages', () => {
     }
   });
 
+  // The last row waits here, as its first cell could go on on the next page.
+  const hoses = (count: number, from = 1): string[][] =>
+    Array.from({ length: count }, (_, i) => [
+      `Long hose of ${from + i} m`,
+      'all of it',
+      `${from + i}.50`,
+    ]);
+
+  it('goes on over running feet that stand in columns', async () => {
+    const feet = () => [run('Hadley Tools', 50, 780, 8), run('Confidential', 300, 780, 8)];
+    const read = await overCalls([
+      page([HEADER, ...hoses(3)], ...feet()),
+      page(hoses(3, 4), ...feet()),
+      page([HEADER, ...hoses(3, 7)], ...feet()),
+    ]);
+    expect(grids(read)).toEqual([[HEADER, ...hoses(9)]]);
+    expect(texts(read)).toEqual(Array(3).fill('Hadley Tools Confidential'));
+    expect(read.notices).toEqual([]);
+    // Feet on a page without a table are no header of what the next page begins with.
+    const town = [
+      ['Name', 'Town'],
+      ['Anna', 'Lillvik'],
+      ['Karl', 'Marlow'],
+    ];
+    const after = await overCalls([
+      [wide('A letter', 100), ...feet()],
+      [...rowsAt(town, { x: [50, 300] }), ...feet()],
+    ]);
+    expect(grids(after)).toEqual([town]);
+    expect(after.notices).toEqual([]);
+  });
+
+  it('ends over the beginning of another one at the foot of its page', async () => {
+    const other = [
+      ['Service', 'Where'],
+      ['Repair', 'Marlow'],
+      ['Cleaning', 'Lillvik'],
+      ['Wash', 'Marlow'],
+    ];
+    const x = [50, 300];
+    for (const count of [1, 2]) {
+      const first = page(
+        [HEADER, ...hoses(3)],
+        run('Services', 50, 235, 14),
+        ...rowsAt(other.slice(0, count), { x, top: 260 }),
+      );
+      const read = await overCalls([first, rowsAt(other.slice(count), { x })]);
+      // `Repair` could be the rest of the last hose as well, so that row is a line.
+      expect(grids(read)).toEqual([[HEADER, ...hoses(2)], other]);
+      expect(texts(read)).toEqual(['Services', ...hoses(1, 3).map((row) => row.join(' '))]);
+      expect(read.notices).toEqual([{ code: 'table_uncertain', page: 1, count: 1 }]);
+      // Nothing is lost when no page goes on with them.
+      const lost = await overCalls([first, 'unread', [wide('Last', 100)]]);
+      expect(grids(lost)).toEqual([[HEADER, ...hoses(2)]]);
+      expect(texts(lost).slice(0, -1).sort()).toEqual(
+        [
+          'Services',
+          ...hoses(1, 3).map((row) => row.join(' ')),
+          ...other.slice(0, count).map((row) => row.join(' ')),
+        ].sort(),
+      );
+    }
+  });
+
+  it('loses no row when other texts in columns come under it', async () => {
+    const feet = [
+      ['Hadley Tools', 'Bank of Marlow'],
+      ['Mill Lane 3', 'Account 12'],
+      ['Marlow', 'Branch 4'],
+    ];
+    const read = await overCalls([
+      page([HEADER, ...hoses(3)], ...rowsAt(feet, { x: [50, 300], top: 750, step: 9, size: 7 })),
+      [wide('Last', 100)],
+    ]);
+    expect(grids(read)).toEqual([[HEADER, ...hoses(2)]]);
+    expect(texts(read).slice(0, 4)).toEqual([...hoses(1, 3), ...feet].map((row) => row.join(' ')));
+    expect(read.notices).toEqual([
+      { code: 'table_uncertain', page: 1, count: 1 },
+      { code: 'table_uncertain', page: 1, count: 3 },
+    ]);
+  });
+
   it('ends where another text, a page that cannot be read or other columns come', async () => {
     const one = page([HEADER, ...parts(3)]);
     const rows = parts(4, 4);
@@ -807,6 +903,18 @@ describe('a table over pages', () => {
     expect(waiting.tables).toEqual([]);
     expect(waiting.notices).toContainEqual({ code: 'table_uncertain', page: 1, count: 2 });
     expect(waiting.lines).toHaveLength(4);
+    // So many columns that they alone do not fit: the next page begins with nothing certain.
+    const many = Array.from({ length: 300 }, (_, c) => 20.13 * c);
+    const line = (text: string) => many.map(() => text);
+    const names = many.map((_, c) =>
+      [...`${c}`].map((digit) => 'abcdefghij'[Number(digit)]).join(''),
+    );
+    const broad = await overCalls([
+      rowsAt([names, line('1'), line('2')], { x: many }),
+      rowsAt([names.toReversed(), line('no'), line('yes')], { x: many }),
+    ]);
+    expect(broad.tables.map(({ table }) => table.rows)).toEqual([[line('1'), line('2')]]);
+    expect(broad.notices).toEqual([{ code: 'table_uncertain', page: 2, count: 3 }]);
   });
 });
 
@@ -845,7 +953,12 @@ it('a state of a table is checked member by member', () => {
     ...waiting,
     lines: [{ ...line, runs: [{ text, box: { ...box, x0: 1, x1: 2 }, height, baseline, dir }] }],
   };
-  for (const tables of [{ open }, { waiting }, { open, edge }, { open: { ...open, held } }]) {
+  for (const tables of [
+    { open },
+    { waiting },
+    { open, edge },
+    { open: { ...open, held, under: waiting } },
+  ]) {
     expect(restOf({ numbers, tables: { ...tables, more: 1 } })).toEqual({ numbers, tables });
   }
   const wrong = [
@@ -858,6 +971,8 @@ it('a state of a table is checked member by member', () => {
     { open: { ...open, wraps: 1 } },
     { open: { ...open, isSure: undefined } },
     { open: { ...open, held: {} } },
+    { open: { ...open, under: {} } },
+    { open: { ...open, number: undefined, page: undefined, under: waiting } },
     // Its text stands in two columns.
     { open: { ...open, held: waiting } },
     { open: { ...open, columns: [column] } },
@@ -1007,11 +1122,14 @@ describe('the made-up PDFs', () => {
         continue;
       }
       const rows = document.tables.flatMap(({ table }) => table.rows);
-      const printed = pages.flatMap(({ runs }) => runs.map(({ text }) => text));
+      const printed = pages.flatMap(({ runs }) =>
+        rowsOf(runs).map((line) => line.runs.map(({ text }) => text)),
+      );
       for (const row of read.tables.flatMap(({ table }) => table.rows)) {
         const cells = row.filter((cell) => cell !== null);
         const isOfOne = rows.some((one) => cells.every((cell) => one.includes(cell)));
-        if (!isOfOne && !cells.every((cell) => printed.includes(cell))) {
+        const isPrinted = printed.some((line) => cells.every((cell) => line.includes(cell)));
+        if (!isOfOne && !isPrinted) {
           wrong.push(`${document.id} ${row.join(' | ')}`);
         }
       }
