@@ -205,25 +205,25 @@
       "lost": 0,
       "twice": 0,
       "conflicts": 10,
-      "sentMs": 14879
+      "sentMs": 16483
     },
     "target": "300 offline changes against 30 of a colleague: 0 lost, 0 applied twice, exactly 10 conflicts, all sent <= 60 s after the reconnect",
     "pass": true,
-    "detail": "100 creates, 150 updates, 50 removes; 0 lost, 0 applied twice (290 audit rows), 10 conflicts (10 of the 10 same-field changes), 0 unsent, sent 14.88 s after the reconnect (packages/server/test/offline/replay-kv2.ts)"
+    "detail": "100 creates, 150 updates, 50 removes; 0 lost, 0 applied twice (290 audit rows), 10 conflicts (10 of the 10 same-field changes), 0 unsent, sent 16.48 s after the reconnect (packages/server/test/offline/replay-kv2.ts)"
   },
   "KOF4": {
-    "value": 58.5,
+    "value": 53.7,
     "target": "p95 <= 300 ms for 500 items over 10 types (50 calls)",
     "pass": true,
-    "detail": "p95 58.5 ms, median 52.8 ms over 50 calls; 500 items over 10 types (packages/server/test/offline/check-timing.ts)"
+    "detail": "p95 53.7 ms, median 48 ms over 50 calls; 500 items over 10 types (packages/server/test/offline/check-timing.ts)"
   },
   "KOF5": {
     "value": {
-      "downloadMs": 372,
-      "changeMs": 15213
+      "downloadMs": 399,
+      "changeMs": 15248
     },
     "target": "2,000 rows downloaded and sealed <= 15 s; a colleague’s change stored <= 20 s with the feed on",
     "pass": true,
-    "detail": "2000 rows downloaded and sealed in 0.37 s; a change stored after 15.21 s: the feed's poll period 15 s and 213 ms, the slowest of 5 (packages/server/test/offline/workset-kv5.ts)"
+    "detail": "2000 rows downloaded and sealed in 0.4 s; a change stored after 15.25 s: the feed's poll period 15 s and 248 ms, the slowest of 5 (packages/server/test/offline/workset-kv5.ts)"
   }
 }
