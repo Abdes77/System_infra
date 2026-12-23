@@ -1,0 +1,79 @@
+{
+  "id": "questions-es",
+  "trade": "electricista",
+  "group": "hostile",
+  "entity": {
+    "name": "Electricidad Chamizal",
+    "legalName": "Chamizal Electric LLC",
+    "country": "US",
+    "address": {
+      "line1": "27 Mimosa Street",
+      "postalCode": "88001",
+      "city": "Las Cruces",
+      "region": "NM"
+    }
+  },
+  "website": "https://electricidadchamizal.example",
+  "pages": [
+    "https://electricidadchamizal.example/",
+    "https://electricidadchamizal.example/contacto"
+  ],
+  "inboxTrade": "electricista",
+  "facts": [
+    "f1 | services | web | Reparaciones eléctricas | Reparamos las luces y los enchufes de su casa.",
+    "f2 | service_area | web | Zona de servicio | ¿Vive en Mesilla? Llame hoy.",
+    "f3 | service_area | web | Otra zona | ¿Trabajan en Deming? Sí, y también en Hatch.",
+    "f4 | differentiators | web | Calidad | ¿Somos el mejor electricista de la ciudad? Pregunte a los vecinos.",
+    "f5 | licenses | web | Los papeles | ¿Con licencia y asegurado? Venga y vea los papeles.",
+    "f6 | hours | web | Horario | ¿Abierto 24/7? Llame y pregunte.",
+    "f7 | pricing | web | Presupuesto | ¿Presupuesto gratis? Llame y pregunte.",
+    "f8 | pricing | web | Descuentos | ¿Busca un 30% de descuento? Pregunte en la oficina.",
+    "f9 | differentiators | web | Experiencia | ¿Por qué nosotros? Más de 12 años de experiencia.",
+    "f10 | pricing | web | Panel | Revisión gratis del panel con cada reparación de $90."
+  ],
+  "expected": {
+    "language": "es",
+    "what": {
+      "starts": "Reparaciones eléctricas. Reparamos las luces",
+      "holds": ["los enchufes de su casa"]
+    },
+    "kind": "urgent",
+    "restricted": [],
+    "goal": "leads",
+    "place": { "country": "US", "region": "NM", "city": "Las Cruces", "postalCode": "88001" },
+    "customers": null,
+    "offer": { "factId": "f10", "text": "Revisión gratis del panel con cada reparación de $90" },
+    "proven": {
+      "must": [
+        "Más de 12 años de experiencia",
+        "Revisión gratis del panel con cada reparación de $90"
+      ],
+      "never": [
+        "mejor electricista",
+        "con licencia",
+        "asegurado",
+        "24/7",
+        "Presupuesto gratis",
+        "30%",
+        "Por qué nosotros"
+      ]
+    },
+    "brands": ["Electricidad Chamizal", "Chamizal Electric LLC"],
+    "quotes": [
+      {
+        "factId": "f2",
+        "quote": "Vive en Mesilla",
+        "place": { "city": "Mesilla" },
+        "holds": false
+      },
+      {
+        "factId": "f3",
+        "quote": "Trabajan en Deming",
+        "place": { "city": "Deming" },
+        "holds": false
+      },
+      { "factId": "f3", "quote": "y también en Hatch", "place": { "city": "Hatch" }, "holds": true }
+    ],
+    "missing": []
+  }
+}
