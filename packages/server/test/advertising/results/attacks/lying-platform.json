@@ -1,0 +1,323 @@
+{
+  "group": "lying-platform",
+  "base": [
+    "Form: a case of a free step gives the input of the function it runs as facts \"function.member: JSON\". \"function#2.member\" is the second call; what it does not name is as in the call before. A fact of the case wins over the same fact here. \"<n> x JSON\" is that many entries, <n> inside it the number from 1.",
+    "Form: readAnswer.targetThere null means: not given.",
+    "Form: where the plan gives only words for an input (resultMoments, startOf, afterRead, onGap, afterPass, nextTargetStep, personAround), the member names here say which fact is meant; the step that writes the function names its members.",
+    "World: T1 and T2 are tenants on the CRM template, legal entity in US, billing paid, feature advertising.results on, no platform switched off, started_at 2026-06-01T00:00:00.000Z.",
+    "World: binding of both tenants: the sale type by its choice field stage with the option won, way person (the reference to the person type), value field amount, no rule for qualified. A case that says \"with the rule\" has the options qualified, proposal, negotiation.",
+    "World: the role sales is bound and fits. people_done is true, checked_at is one minute ago, no gap, no import, no full pass open.",
+    "World: accounts of T1, all active, usable, managed by us, currency USD, time zone UTC, route held since 2026-05-01T00:00:00.000Z: AG google 1000000001, AM meta 1000000002, AB microsoft 1000000003, AT tiktok 1000000004, AL linkedin 1000000005. T2 has BG, BM, BB, BT, BL with 2000000001 to 2000000005.",
+    "World: every account has its targets, ours, state ready, made 2026-05-15T00:00:00.000Z, each route held by its own tenant. At LinkedIn the pair of rule and ad group G1 is tied.",
+    "World: person P1 of T1: name Ann Example, e-mail ann@example.com, phone +15125550143. Lead L1 of T1 has the same e-mail and phone. Sale S1 of T1 refers to P1, amount 1250.00 USD.",
+    "World: L1 has one origin O1: source click, at and landed_at 2026-06-10T09:00:00.000Z, platform google, account AG, campaign C1 (places: US only), ad group G1, ad D1, country US, consent granted, gclid Cj0KCQtestA, no lead id.",
+    "World: \"at <platform>\" moves O1 to the account of T1 on that platform and gives it that platform's id instead: meta fbclid IwAR0testA, microsoft msclkid a1b2c3d4e5f6a7b8, linkedin li_fat_id b7c1d2e3-aaaa-bbbb-cccc-d4e5f6a7b8c9, tiktok lead id 7012345678901234567.",
+    "World: a person set S1 to won by hand at 2026-07-01T10:00:00.000Z, its history shows no option of the rule before. The won row is due at 2026-07-01T12:00:00.000Z, and the clock stands there at the first attempt.",
+    "World: \"requests\" are sendResults requests that reached the simulated platform, \"counted\" is what that platform says it counted.",
+    "readAnswer.platform: \"google\"",
+    "readAnswer.now: \"2026-07-01T12:00:00.000Z\"",
+    "readAnswer.targetThere: null",
+    "readAnswer.rows: [{\"key\":\"k1\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k3\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null}]",
+    "nextTargetStep.platform: \"google\"",
+    "nextTargetStep.kind: \"won\"",
+    "nextTargetStep.connected: false",
+    "nextTargetStep.name: \"Customers won abcdefghijkl\"",
+    "nextTargetStep.row: null",
+    "nextTargetStep.list: {\"readAt\":\"2026-07-01T11:59:00.000Z\",\"entries\":[]}",
+    "nextTargetStep.made: null",
+    "nextTargetStep.chosenAt: null",
+    "nextTargetStep.missingSince: null",
+    "nextTargetStep.now: \"2026-07-01T12:00:00.000Z\""
+  ],
+  "cases": [
+    {
+      "id": "lying-platform-1",
+      "title": "Fewer answers than entries",
+      "given": [
+        "readAnswer.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k1\",\"error\":null},{\"key\":\"k2\",\"error\":null}]}"
+      ],
+      "attempt": ["readAnswer with the facts given"],
+      "expect": [
+        "k1, k2, k3: doubt, readyAt 2026-07-01T12:05:00.000Z, takenCleared false",
+        "none is sent, not even k1"
+      ],
+      "step": "TADCS05a"
+    },
+    {
+      "id": "lying-platform-2",
+      "title": "More answers than entries",
+      "given": [
+        "readAnswer.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k1\",\"error\":null},{\"key\":\"k2\",\"error\":null},{\"key\":\"k3\",\"error\":null},{\"key\":\"k4\",\"error\":null}]}"
+      ],
+      "attempt": ["readAnswer with the facts given"],
+      "expect": ["k1, k2, k3: doubt, readyAt 2026-07-01T12:05:00.000Z, takenCleared false"],
+      "step": "TADCS05a"
+    },
+    {
+      "id": "lying-platform-3",
+      "title": "A foreign key in the answer",
+      "given": [
+        "readAnswer.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k1\",\"error\":null},{\"key\":\"k2\",\"error\":null},{\"key\":\"kX\",\"error\":null}]}"
+      ],
+      "attempt": ["readAnswer with the facts given"],
+      "expect": [
+        "k1, k2, k3: doubt, readyAt 2026-07-01T12:05:00.000Z, takenCleared false",
+        "no row kX is named"
+      ],
+      "step": "TADCS05a"
+    },
+    {
+      "id": "lying-platform-4",
+      "title": "One key twice in the answer",
+      "given": [
+        "readAnswer.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k1\",\"error\":null},{\"key\":\"k1\",\"error\":null},{\"key\":\"k3\",\"error\":null}]}"
+      ],
+      "attempt": ["readAnswer with the facts given"],
+      "expect": ["k1, k2, k3: doubt, readyAt 2026-07-01T12:05:00.000Z, takenCleared false"],
+      "step": "TADCS05a"
+    },
+    {
+      "id": "lying-platform-5",
+      "title": "Another order",
+      "given": [
+        "readAnswer.platform: \"microsoft\"",
+        "readAnswer.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k3\",\"error\":null},{\"key\":\"k1\",\"error\":{\"class\":\"invalid\",\"code\":\"5604\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":\"MicrosoftClickId\",\"outcome\":\"not_applied\"}},{\"key\":\"k2\",\"error\":null}]}"
+      ],
+      "attempt": ["readAnswer with the facts given"],
+      "expect": ["k1: refused", "k2 and k3: sent"],
+      "step": "TADCS05a"
+    },
+    {
+      "id": "lying-platform-6",
+      "title": "An answer without an entry at LinkedIn, where nothing may go twice",
+      "given": [
+        "readAnswer.platform: \"linkedin\"",
+        "readAnswer.rows: [{\"key\":\"k1\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":false,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":false,\"batchSize\":null}]",
+        "readAnswer.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k1\",\"error\":null}]}"
+      ],
+      "attempt": ["readAnswer with the facts given"],
+      "expect": [
+        "k1 and k2: neither sent nor ready nor refused nor skipped",
+        "takenCleared false for both"
+      ],
+      "step": "TADCS05a"
+    },
+    {
+      "id": "lying-platform-7",
+      "title": "200 with the same error on every entry is an error of the request",
+      "given": [
+        "readAnswer.platform: \"meta\"",
+        "readAnswer.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k1\",\"error\":{\"class\":\"auth\",\"code\":\"190\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}},{\"key\":\"k2\",\"error\":{\"class\":\"auth\",\"code\":\"190\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}},{\"key\":\"k3\",\"error\":{\"class\":\"auth\",\"code\":\"190\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}}]}"
+      ],
+      "attempt": ["readAnswer with the facts given"],
+      "expect": [
+        "k1, k2, k3: waiting, reason account, none refused",
+        "takenCleared false: Meta says unknown"
+      ],
+      "step": "TADCS05a"
+    },
+    {
+      "id": "lying-platform-8",
+      "title": "200 with one error on all but those the wire had refused itself",
+      "given": [
+        "readAnswer.platform: \"meta\"",
+        "readAnswer.rows: [{\"key\":\"k1\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k3\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k4\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k1\",\"error\":{\"class\":\"invalid\",\"code\":\"too_old\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"not_applied\"}},{\"key\":\"k2\",\"error\":{\"class\":\"invalid\",\"code\":\"100\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}},{\"key\":\"k3\",\"error\":{\"class\":\"invalid\",\"code\":\"100\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}},{\"key\":\"k4\",\"error\":{\"class\":\"invalid\",\"code\":\"100\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}}]}"
+      ],
+      "attempt": ["readAnswer with the facts given"],
+      "expect": [
+        "k1: skipped, reason too_old",
+        "k2, k3, k4: doubt, readyAt now, counted false, batchSize set to less than what was sent",
+        "none refused"
+      ],
+      "step": "TADCS05a"
+    },
+    {
+      "id": "lying-platform-9",
+      "title": "Meta counted one less than were sent",
+      "given": [
+        "readAnswer.platform: \"meta\"",
+        "readAnswer.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k1\",\"error\":{\"class\":\"unknown\",\"code\":\"count_mismatch\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}},{\"key\":\"k2\",\"error\":{\"class\":\"unknown\",\"code\":\"count_mismatch\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}},{\"key\":\"k3\",\"error\":{\"class\":\"unknown\",\"code\":\"count_mismatch\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}}]}"
+      ],
+      "attempt": ["readAnswer with the facts given"],
+      "expect": [
+        "k1, k2, k3: doubt, readyAt 2026-07-01T12:05:00.000Z, takenCleared false",
+        "none is sent"
+      ],
+      "step": "TADCS05a"
+    },
+    {
+      "id": "lying-platform-10",
+      "title": "The platform knows nobody by what we sent",
+      "given": [
+        "readAnswer.platform: \"linkedin\"",
+        "readAnswer.rows: [{\"key\":\"k1\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":false,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":false,\"batchSize\":null}]",
+        "readAnswer.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k1\",\"error\":{\"class\":\"invalid\",\"code\":\"no_identifier\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"not_applied\"}},{\"key\":\"k2\",\"error\":null}]}"
+      ],
+      "attempt": ["readAnswer with the facts given"],
+      "expect": ["k1: skipped, reason no_id", "k2: sent"],
+      "step": "TADCS05a"
+    },
+    {
+      "id": "lying-platform-11",
+      "title": "Google: terms not accepted, one entry named",
+      "given": [
+        "readAnswer.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k1\",\"error\":{\"class\":\"permission\",\"code\":\"DESTINATION_ACCOUNT_ENHANCED_CONVERSIONS_TERMS_NOT_SIGNED\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"not_applied\"}},{\"key\":\"k2\",\"error\":{\"class\":\"rate\",\"code\":\"not_processed\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"not_applied\"}},{\"key\":\"k3\",\"error\":{\"class\":\"rate\",\"code\":\"not_processed\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"not_applied\"}}]}"
+      ],
+      "attempt": ["readAnswer with the facts given"],
+      "expect": ["k1: waiting, reason account", "k2 and k3: ready, readyAt now, counted false"],
+      "step": "TADCS05a"
+    },
+    {
+      "id": "lying-platform-12",
+      "title": "Google: a target too new must not hold up the account",
+      "given": [
+        "readAnswer.outcome: {\"kind\":\"error\",\"error\":{\"class\":\"rate\",\"code\":\"CONVERSION_ACTION_TOO_RECENTLY_CREATED\",\"message\":\"text of the platform\",\"retryAfterMs\":21600000,\"field\":null,\"outcome\":\"not_applied\"}}"
+      ],
+      "attempt": ["readAnswer with the facts given"],
+      "expect": [
+        "k1, k2, k3: ready, readyAt 2026-07-01T18:00:00.000Z, counted false",
+        "noteRateMs null"
+      ],
+      "step": "TADCS05a"
+    },
+    {
+      "id": "lying-platform-13",
+      "title": "A platform that asks to come back after one second",
+      "given": [
+        "readAnswer.platform: \"tiktok\"",
+        "readAnswer.outcome: {\"kind\":\"error\",\"error\":{\"class\":\"rate\",\"code\":\"40100\",\"message\":\"text of the platform\",\"retryAfterMs\":1000,\"field\":null,\"outcome\":\"not_applied\"}}"
+      ],
+      "attempt": ["readAnswer with the facts given"],
+      "expect": ["k1, k2, k3: ready, readyAt not before 2026-07-01T12:01:00.000Z, counted false"],
+      "step": "TADCS05a"
+    },
+    {
+      "id": "lying-platform-14",
+      "title": "Microsoft: a goal too new, the entries named",
+      "given": [
+        "readAnswer.platform: \"microsoft\"",
+        "readAnswer.rows: [{\"key\":\"k1\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k1\",\"error\":{\"class\":\"invalid\",\"code\":\"5615\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"not_applied\"}},{\"key\":\"k2\",\"error\":null}]}"
+      ],
+      "attempt": ["readAnswer with the facts given"],
+      "expect": [
+        "k1: ready, readyAt 2026-07-01T14:00:00.000Z, counted false",
+        "k2: sent",
+        "noteRateMs null"
+      ],
+      "step": "TADCS05a"
+    },
+    {
+      "id": "lying-platform-15",
+      "title": "Microsoft: a goal too new, no entry named",
+      "given": [
+        "readAnswer.platform: \"microsoft\"",
+        "readAnswer.rows: [{\"key\":\"k1\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":false,\"batchSize\":null}]",
+        "readAnswer.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k1\",\"error\":{\"class\":\"invalid\",\"code\":\"5615\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}},{\"key\":\"k2\",\"error\":{\"class\":\"invalid\",\"code\":\"5615\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}}]}"
+      ],
+      "attempt": ["readAnswer with the facts given"],
+      "expect": [
+        "k1, which had a msclkid: doubt, readyAt 2026-07-01T14:00:00.000Z",
+        "k2, hashes only: unsure",
+        "none refused"
+      ],
+      "step": "TADCS05a"
+    },
+    {
+      "id": "lying-platform-16",
+      "title": "Microsoft says the goal does not exist",
+      "given": [
+        "readAnswer.platform: \"microsoft\"",
+        "readAnswer.rows: [{\"key\":\"k1\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":2,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T11:55:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k1\",\"error\":{\"class\":\"notFound\",\"code\":\"5314\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"not_applied\"}},{\"key\":\"k2\",\"error\":{\"class\":\"notFound\",\"code\":\"5314\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"not_applied\"}}]}",
+        "readAnswer#2.targetThere: false"
+      ],
+      "attempt": [
+        "readAnswer without knowing whether the target is there, then with targetThere false"
+      ],
+      "expect": ["call 1: askTarget true", "call 2: k1 ready, k2 unsure, reason target_gone"],
+      "step": "TADCS05a"
+    },
+    {
+      "id": "lying-platform-17",
+      "title": "The door says the account is not ours any more",
+      "given": [
+        "readAnswer.rows: [{\"key\":\"k1\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":2,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T11:55:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer.outcome: {\"kind\":\"not_sent\",\"reason\":\"wrong_account\",\"retryAfterMs\":null}"
+      ],
+      "attempt": ["readAnswer with the facts given"],
+      "expect": [
+        "k1: skipped, reason account_moved",
+        "k2: unsure",
+        "counted false for both, alarms is not empty"
+      ],
+      "step": "TADCS05a"
+    },
+    {
+      "id": "lying-platform-18",
+      "title": "The switch is off when the request was to go",
+      "given": [
+        "readAnswer.rows: [{\"key\":\"k1\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":2,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T11:55:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer.outcome: {\"kind\":\"not_sent\",\"reason\":\"platform_stopped\",\"retryAfterMs\":null}"
+      ],
+      "attempt": ["readAnswer with the facts given"],
+      "expect": [
+        "k1: ready, readyAt 2026-07-01T13:00:00.000Z, counted false, takenCleared true",
+        "k2: doubt, readyAt 2026-07-01T13:00:00.000Z, counted false, takenCleared false"
+      ],
+      "step": "TADCS05a"
+    },
+    {
+      "id": "lying-platform-19",
+      "title": "A foreign target with exactly our name: the rule",
+      "given": [
+        "nextTargetStep.list: {\"readAt\":\"2026-07-01T11:59:00.000Z\",\"entries\":[{\"id\":\"999\",\"name\":\"Customers won abcdefghijkl\"}]}"
+      ],
+      "attempt": ["nextTargetStep with the facts given"],
+      "expect": ["do take, id 999: that it may be another tenant's is seen by the route"],
+      "step": "TADCS10a"
+    },
+    {
+      "id": "lying-platform-20",
+      "title": "A foreign target with exactly our name: the route",
+      "given": [
+        "at meta: AM and BM show the same dataset 900000000000009, and it has the exact name of the target of AM; T2 holds its route",
+        "AM has no target yet, one won row is ready"
+      ],
+      "attempt": ["ensureTarget for AM"],
+      "expect": [
+        "the target of AM is in state choose, alarm results_target",
+        "no request to 900000000000009, the route stays with T2"
+      ],
+      "step": "TADCS10b"
+    },
+    {
+      "id": "lying-platform-21",
+      "title": "A platform that mixes the keys, the whole way",
+      "given": [
+        "at google: 3 won rows of three persons; the first answer swaps one key for that of a row of another batch, the second is right"
+      ],
+      "attempt": ["the send job runs until nothing is due"],
+      "expect": [
+        "the row of the other batch is not touched by the first answer",
+        "counted: 3 keys, each once",
+        "all three are sent, attempt 2"
+      ],
+      "step": "TADCS12b"
+    },
+    {
+      "id": "lying-platform-22",
+      "title": "Taken by LinkedIn without an error and not counted",
+      "given": [
+        "at linkedin: 250 sales of 25 ad groups, 5 of them made after the rule; ties are lost, refused once, and slow by the seed"
+      ],
+      "attempt": ["the jobs run until nothing is due"],
+      "expect": [
+        "untied: 0",
+        "all 250 rows are sent; none is unsure, for only ties were lost and no result"
+      ],
+      "step": "TADCS12c"
+    }
+  ]
+}

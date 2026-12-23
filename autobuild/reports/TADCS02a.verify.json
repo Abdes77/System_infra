@@ -1,0 +1,35 @@
+{
+ "step": "TADCS02a",
+ "joined": [
+  "TADCS02a",
+  "TADCS02b",
+  "TADCS03",
+  "TADCS04",
+  "TADCS05a",
+  "TADCS06",
+  "TADCS09b",
+  "TADCS10a"
+ ],
+ "at": "2026-12-23T02:06:18.588Z",
+ "head": "136b8ce742d818c2e7ca81874afec2344b5f5bf9",
+ "exit": 0,
+ "seconds": 1229,
+ "files": 1617,
+ "tests": 62972,
+ "failedTests": 0,
+ "failedFiles": [],
+ "hash": "7080efb3846612e86dd15e76015f5dcaa83f6379e95654aa2e2c5cceb5754831",
+ "code": {
+  ".env.example": "64397434fee2e0a6e7518c6a71fd059a6b6265f6ab4e4fc38e942e2f763f992f",
+  "packages/server/test/advertising/results/attacks/cases.test.ts": "d18e362f26dde35581a3ab5f3eb69e9ff37d82246fc29953fc8bc77ffb986bd7",
+  "packages/server/test/advertising/results/attacks/cases.ts": "a54bb85685bf9b90eeefbd01f7a4340f4dce776c116006aa3e5e929260f6445d",
+  "packages/server/test/advertising/results/attacks/consent.json": "0ef468829a5e169ff1ea33ed16421479aceab0c6ca4abbe46539cf7890b3e430",
+  "packages/server/test/advertising/results/attacks/erasure.json": "7407e1f7b9c1d781f35371f71b31c54af8b83829c7a6a559e8a5edcdbcccfcfa",
+  "packages/server/test/advertising/results/attacks/leaks.json": "c6a307dad925e37bc9aa1c24a885ba5323ad530b09bafbcbdedc14004b307215",
+  "packages/server/test/advertising/results/attacks/lying-platform.json": "5475975682a2432f6af9c07696ab8ac46277761c4676a8247799678ac3e3be38",
+  "packages/server/test/advertising/results/attacks/same-person.json": "1c1f88854b637dea92dbd7fa0c5bf43d30d5961452cd1263ef945e3867f34e33",
+  "packages/server/test/advertising/results/attacks/shape.json": "02dc336d9f77664cb07768a316d177e52e4026d67c4fbb4781719adb0ab72bd7",
+  "packages/server/test/advertising/results/attacks/twice.json": "46f75a6ff772e5ade8281d07ae2069f6c8ba1727ce281a1fc45363e9f3b1e688",
+  "packages/server/test/advertising/results/attacks/wrong-place.json": "b9563a55e005924af020f9c4b8940f5504004c9ca42b33f510bea43df9020925"
+ }
+}

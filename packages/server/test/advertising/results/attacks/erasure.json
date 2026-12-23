@@ -1,0 +1,384 @@
+{
+  "group": "erasure",
+  "base": [
+    "Form: a case of a free step gives the input of the function it runs as facts \"function.member: JSON\". \"function#2.member\" is the second call; what it does not name is as in the call before. A fact of the case wins over the same fact here. \"<n> x JSON\" is that many entries, <n> inside it the number from 1.",
+    "World: T1 and T2 are tenants on the CRM template, legal entity in US, billing paid, feature advertising.results on, no platform switched off, started_at 2026-06-01T00:00:00.000Z.",
+    "World: binding of both tenants: the sale type by its choice field stage with the option won, way person (the reference to the person type), value field amount, no rule for qualified. A case that says \"with the rule\" has the options qualified, proposal, negotiation.",
+    "World: the role sales is bound and fits. people_done is true, checked_at is one minute ago, no gap, no import, no full pass open.",
+    "World: accounts of T1, all active, usable, managed by us, currency USD, time zone UTC, route held since 2026-05-01T00:00:00.000Z: AG google 1000000001, AM meta 1000000002, AB microsoft 1000000003, AT tiktok 1000000004, AL linkedin 1000000005. T2 has BG, BM, BB, BT, BL with 2000000001 to 2000000005.",
+    "World: every account has its targets, ours, state ready, made 2026-05-15T00:00:00.000Z, each route held by its own tenant. At LinkedIn the pair of rule and ad group G1 is tied.",
+    "World: person P1 of T1: name Ann Example, e-mail ann@example.com, phone +15125550143. Lead L1 of T1 has the same e-mail and phone. Sale S1 of T1 refers to P1, amount 1250.00 USD.",
+    "World: L1 has one origin O1: source click, at and landed_at 2026-06-10T09:00:00.000Z, platform google, account AG, campaign C1 (places: US only), ad group G1, ad D1, country US, consent granted, gclid Cj0KCQtestA, no lead id.",
+    "World: \"at <platform>\" moves O1 to the account of T1 on that platform and gives it that platform's id instead: meta fbclid IwAR0testA, microsoft msclkid a1b2c3d4e5f6a7b8, linkedin li_fat_id b7c1d2e3-aaaa-bbbb-cccc-d4e5f6a7b8c9, tiktok lead id 7012345678901234567.",
+    "World: a person set S1 to won by hand at 2026-07-01T10:00:00.000Z, its history shows no option of the rule before. The won row is due at 2026-07-01T12:00:00.000Z, and the clock stands there at the first attempt.",
+    "World: \"requests\" are sendResults requests that reached the simulated platform, \"counted\" is what that platform says it counted.",
+    "World: \"deleted\" is a record deleted by a person; record.deleted then starts advertising.results-clean. \"Emptied\" is a row whose person_ref, origin_id, denied_by and names in sent_with are null and whose erased_at is set, with no row left in ads_result_links and ads_result_people for the deleted record."
+  ],
+  "cases": [
+    {
+      "id": "erasure-1",
+      "title": "The sale is deleted while its row is waiting",
+      "given": ["at google: never claimed, first_sent_at null, reason account"],
+      "attempt": [
+        "S1 is deleted; the clean job runs; then the scan, the daily slice and the send job until nothing is due"
+      ],
+      "expect": [
+        "the row is skipped, reason erased and emptied, record_id null, sale_hash set",
+        "the audit row names no platform",
+        "no request after the deletion"
+      ],
+      "step": "TADCS13a"
+    },
+    {
+      "id": "erasure-2",
+      "title": "The sale is deleted while its row is ready",
+      "given": ["at google: never claimed, first_sent_at null"],
+      "attempt": [
+        "S1 is deleted; the clean job runs; then the scan, the daily slice and the send job until nothing is due"
+      ],
+      "expect": [
+        "the row is skipped, reason erased and emptied, record_id null, sale_hash set",
+        "the audit row names no platform",
+        "no request after the deletion"
+      ],
+      "step": "TADCS13a"
+    },
+    {
+      "id": "erasure-3",
+      "title": "The sale is deleted while its row is ready for a second try",
+      "given": [
+        "at google: the first try got rate with not_applied: first_sent_at set, maybe_taken null"
+      ],
+      "attempt": [
+        "S1 is deleted; the clean job runs; then the scan, the daily slice and the send job until nothing is due"
+      ],
+      "expect": [
+        "the row is skipped, reason erased and emptied, record_id null, sale_hash set",
+        "the audit row names google, AG and the instant of the send, and nobody",
+        "no request after the deletion"
+      ],
+      "step": "TADCS13a"
+    },
+    {
+      "id": "erasure-4",
+      "title": "The sale is deleted while its row is sending",
+      "given": [
+        "at google: the request is out, first_sent_at and maybe_taken set; its answer is lost"
+      ],
+      "attempt": [
+        "S1 is deleted; the clean job runs; then the scan, the daily slice and the send job until nothing is due"
+      ],
+      "expect": [
+        "the row is unsure, reason erased and emptied, record_id null, sale_hash set",
+        "the audit row names google, AG and the instant of the send, and nobody",
+        "no request after the deletion"
+      ],
+      "step": "TADCS13a"
+    },
+    {
+      "id": "erasure-5",
+      "title": "The sale is deleted while its row is doubt",
+      "given": ["at google: the answer was lost, first_sent_at and maybe_taken set"],
+      "attempt": [
+        "S1 is deleted; the clean job runs; then the scan, the daily slice and the send job until nothing is due"
+      ],
+      "expect": [
+        "the row is unsure, reason erased and emptied, record_id null, sale_hash set",
+        "the audit row names google, AG and the instant of the send, and nobody",
+        "no request after the deletion"
+      ],
+      "step": "TADCS13a"
+    },
+    {
+      "id": "erasure-6",
+      "title": "The sale is deleted while its row is sent",
+      "given": ["at google: taken, first_sent_at set"],
+      "attempt": [
+        "S1 is deleted; the clean job runs; then the scan, the daily slice and the send job until nothing is due"
+      ],
+      "expect": [
+        "the row is sent and emptied, record_id null, sale_hash set",
+        "the audit row names google, AG and the instant of the send, and nobody",
+        "no request after the deletion"
+      ],
+      "step": "TADCS13a"
+    },
+    {
+      "id": "erasure-7",
+      "title": "The sale is deleted while its row is unsure",
+      "given": ["at google: an end, first_sent_at and maybe_taken set"],
+      "attempt": [
+        "S1 is deleted; the clean job runs; then the scan, the daily slice and the send job until nothing is due"
+      ],
+      "expect": [
+        "the row is unsure, reason erased and emptied, record_id null, sale_hash set",
+        "the audit row names google, AG and the instant of the send, and nobody",
+        "no request after the deletion"
+      ],
+      "step": "TADCS13a"
+    },
+    {
+      "id": "erasure-8",
+      "title": "The sale is deleted while its row is refused",
+      "given": ["at google: refused by name with not_applied, first_sent_at set, maybe_taken null"],
+      "attempt": [
+        "S1 is deleted; the clean job runs; then the scan, the daily slice and the send job until nothing is due"
+      ],
+      "expect": [
+        "the row is skipped, reason erased and emptied, record_id null, sale_hash set",
+        "the audit row names google, AG and the instant of the send, and nobody",
+        "no request after the deletion"
+      ],
+      "step": "TADCS13a"
+    },
+    {
+      "id": "erasure-9",
+      "title": "The sale is deleted while its row is skipped",
+      "given": ["at google: never claimed, first_sent_at null, reason consent_missing"],
+      "attempt": [
+        "S1 is deleted; the clean job runs; then the scan, the daily slice and the send job until nothing is due"
+      ],
+      "expect": [
+        "the row is skipped, reason erased and emptied, record_id null, sale_hash set",
+        "the audit row names no platform",
+        "no request after the deletion"
+      ],
+      "step": "TADCS13a"
+    },
+    {
+      "id": "erasure-10",
+      "title": "The person record is deleted, the sale edited afterwards",
+      "given": ["at google: the won row was sent", "P1 is deleted and the clean job has run"],
+      "attempt": [
+        "the amount of S1 is edited, S1 is set to lost and won again; the scan and the send job run after each"
+      ],
+      "expect": [
+        "the row is sent and emptied, its record_id is still S1",
+        "one won row of S1, no second one, no correction",
+        "counts follows the sale"
+      ],
+      "step": "TADCS13a"
+    },
+    {
+      "id": "erasure-11",
+      "title": "The matched lead the result came from is deleted, a second one stays",
+      "given": [
+        "the row is ready with origin O1 of L1; L2 with ann@example.com is linked as lead and has a website origin only"
+      ],
+      "attempt": ["L1 is deleted, the clean job runs, then the scan and the send job"],
+      "expect": [
+        "the row is skipped, reason erased, and emptied; its record_id is still S1",
+        "no second row of S1, requests: 0"
+      ],
+      "step": "TADCS13a"
+    },
+    {
+      "id": "erasure-12",
+      "title": "A second matched lead is deleted, the first still holds the origin",
+      "given": [
+        "the row is ready with origin O1 of L1; L2 with ann@example.com is linked as lead and has a website origin only"
+      ],
+      "attempt": ["L2 is deleted, the clean job runs, then the send job"],
+      "expect": [
+        "only the link of L2 goes, the row stays ready with origin O1",
+        "the row is sent, requests: 1"
+      ],
+      "step": "TADCS13a"
+    },
+    {
+      "id": "erasure-13",
+      "title": "A deleted firm that only shared the phone",
+      "given": [
+        "the bound person type of T1 is the firm type; S1 refers to firm F0",
+        "firm F1 has the same phone as F0 and an origin of its own, linked as other",
+        "the row is ready"
+      ],
+      "attempt": ["F1 is deleted, the clean job runs, then the send job"],
+      "expect": [
+        "only the link of F1 goes, the row stays ready and is not emptied",
+        "the row is sent, requests: 1"
+      ],
+      "step": "TADCS13a"
+    },
+    {
+      "id": "erasure-14",
+      "title": "The sale is deleted at the moment of the claim",
+      "given": [
+        "at google: the row was never claimed; claimBatch has committed",
+        "S1 is deleted before lookAgain; the clean job has not run yet"
+      ],
+      "attempt": ["lookAgain"],
+      "expect": [
+        "the row is taken out of the batch: skipped, reason erased, maybe_taken and first_sent_at null",
+        "requests: 0"
+      ],
+      "step": "TADCS12a"
+    },
+    {
+      "id": "erasure-15",
+      "title": "A lead is deleted at the moment of a second try",
+      "given": [
+        "at google: the row was doubt with maybe_taken set; claimBatch has committed the second try",
+        "L1 is deleted before lookAgain"
+      ],
+      "attempt": ["lookAgain"],
+      "expect": ["the row is unsure, reason erased", "no second request"],
+      "step": "TADCS12a"
+    },
+    {
+      "id": "erasure-16",
+      "title": "The clean job has emptied the row before the late answer comes",
+      "given": [
+        "at linkedin: the request is out; S1 is deleted and the clean job has run: unsure, erased"
+      ],
+      "attempt": ["the answer comes and says taken"],
+      "expect": [
+        "the record writes nothing that names the person again: person_ref, origin_id and sent_with stay empty, erased_at stays",
+        "no further request"
+      ],
+      "step": "TADCS13a"
+    },
+    {
+      "id": "erasure-17",
+      "title": "Only the lead is deleted, not the sale",
+      "given": ["at google: the won row was sent; L1 is deleted, P1 and S1 stay"],
+      "attempt": ["the clean job runs, then the scan and the send job"],
+      "expect": ["the row stays sent, emptied, record_id S1", "no new row, no request"],
+      "step": "TADCS13a"
+    },
+    {
+      "id": "erasure-18",
+      "title": "Only a lead erased, 25 months later the sale lost and won again",
+      "given": [
+        "at google: the won row was sent 2026-07-01T12:00:00.000Z; L1 was deleted 2026-07-10",
+        "the daily slice has run every day until 2028-08-20"
+      ],
+      "attempt": ["S1 is set to lost and won again on 2028-08-20; the scan and the send job run"],
+      "expect": ["the emptied row still stands with record_id S1", "no second row, no request"],
+      "step": "TADCS13a"
+    },
+    {
+      "id": "erasure-19",
+      "title": "Erased with results switched off",
+      "given": [
+        "at google: the row is doubt; the feature advertising.results of T1 is off since 2026-07-02"
+      ],
+      "attempt": ["S1 is deleted 2026-07-03; the clean job runs with the feature off"],
+      "expect": [
+        "the row is unsure, reason erased, and emptied",
+        "the audit row names google and AG"
+      ],
+      "step": "TADCS13a"
+    },
+    {
+      "id": "erasure-20",
+      "title": "The clean job runs late, twice, and after TADI's",
+      "given": [
+        "the row is ready; S1 and L1 are deleted; TADI's origins.clean has run, ours has not"
+      ],
+      "attempt": ["the send job runs; then our clean job, twice"],
+      "expect": [
+        "no request",
+        "after the first run: skipped, erased, emptied; the second run changes nothing"
+      ],
+      "step": "TADCS13a"
+    },
+    {
+      "id": "erasure-21",
+      "title": "A sale erased, then the tenant restored to a day before it was won, and won again by hand",
+      "given": [
+        "the rows of S1 were sent, S1 deleted 2026-07-05 and its rows emptied: record_id null, sale_hash set",
+        "on 2026-07-06 the records of T1 are restored to 2026-06-30: S1 is there again, not won, its history shows no delete",
+        "a person sets S1 to won at 2026-07-06T15:00:00.000Z"
+      ],
+      "attempt": ["the scan runs"],
+      "expect": [
+        "no row of either kind: the sale_hash is known; counted as restored",
+        "requests: 0"
+      ],
+      "step": "TADCS09d"
+    },
+    {
+      "id": "erasure-22",
+      "title": "The same sale after a restore, past the clean job and the daily slice",
+      "given": [
+        "at google with the rule: qualified sent 2026-06-20, won sent 2026-07-01; S1 deleted 2026-07-05, the clean job has run",
+        "T1 restored on 2026-07-06 to 2026-06-19; S1 is qualified and won again by hand on 2026-07-07"
+      ],
+      "attempt": ["the scan, the daily slice and the send job run until nothing is due"],
+      "expect": ["no new row of either kind", "no request after 2026-07-05"],
+      "step": "TADCS13a"
+    },
+    {
+      "id": "erasure-23",
+      "title": "A firm wants to know where the data went",
+      "given": [
+        "S1 and S2 of P1: the first sent to google with hashes on 2026-07-01 and corrected on 2026-07-03, the second sent to meta without hashes on 2026-07-02; a third sale never sent"
+      ],
+      "attempt": ["eraseResults for P1"],
+      "expect": [
+        "two entries: google, AG, hashes true; meta, AM, hashes false; each with its instant",
+        "the place of the correction is named; no name, address, record id or hash"
+      ],
+      "step": "TADCS13a"
+    },
+    {
+      "id": "erasure-24",
+      "title": "An erased row is thrown away too early",
+      "given": [
+        "three rows won 2026-07-01: R1 of a sale deleted 2026-07-10, R2 of a sale deleted 2027-07-01, R3 emptied for its lead only"
+      ],
+      "attempt": ["the daily slice runs 2028-08-02 and 2028-08-11"],
+      "expect": [
+        "2028-08-02: all three stand",
+        "2028-08-11: R1 is gone; R2 and R3 stand: 25 months count from the later of won_at and erased_at, and the sale of R3 exists"
+      ],
+      "step": "TADCS13a"
+    },
+    {
+      "id": "erasure-25",
+      "title": "A deleted person's no",
+      "given": ["O1 says denied, its no stands in ads_result_denied"],
+      "attempt": ["L1, P1 and S1 are deleted; both clean jobs and the daily slice run"],
+      "expect": ["the rows in ads_result_denied stand, unchanged"],
+      "step": "TADCS13a"
+    },
+    {
+      "id": "erasure-26",
+      "title": "Won whose qualified row was emptied",
+      "given": [
+        "with the rule; the qualified row of S1 was sent and emptied because L1 was deleted; S1 is won afterwards"
+      ],
+      "attempt": ["placeOfWon for both rows"],
+      "expect": ["the won row is skipped, reason erased", "no other origin is looked for"],
+      "step": "TADCS11"
+    },
+    {
+      "id": "erasure-27",
+      "title": "An import is remembered with results switched off",
+      "given": [
+        "the feature of T1 is off from 2026-06-05 to 2026-07-10; user U9 imported S7 as won on 2026-06-06; records-import-sweep deletes the row of tenant.imports on 2026-07-06"
+      ],
+      "attempt": ["the daily slice runs every day"],
+      "expect": ["ads_result_imports holds the window of that import before and after 2026-07-06"],
+      "step": "TADCS13a"
+    },
+    {
+      "id": "erasure-28",
+      "title": "The lead is deleted while a correction is due",
+      "given": [
+        "at google: the won row was sent 2026-07-01T12:00:00.000Z; the amount of S1 became 900.00 USD at 2026-07-03T10:00:00.000Z and its correction is due, not sent",
+        "L1 is deleted and the clean job has run"
+      ],
+      "attempt": [
+        "the send job runs until nothing is due; then S1 gets the amount 700.00 USD, the scan and the send job run again"
+      ],
+      "expect": [
+        "no request after the deletion",
+        "the row stays sent and emptied, record_id S1",
+        "counted: 1 with 1250.00 USD"
+      ],
+      "step": "TADCS13b"
+    }
+  ]
+}

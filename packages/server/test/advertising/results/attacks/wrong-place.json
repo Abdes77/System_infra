@@ -1,0 +1,264 @@
+{
+  "group": "wrong-place",
+  "base": [
+    "Form: a case of a free step gives the input of the function it runs as facts \"function.member: JSON\". \"function#2.member\" is the second call; what it does not name is as in the call before. A fact of the case wins over the same fact here. \"<n> x JSON\" is that many entries, <n> inside it the number from 1.",
+    "World: T1 and T2 are tenants on the CRM template, legal entity in US, billing paid, feature advertising.results on, no platform switched off, started_at 2026-06-01T00:00:00.000Z.",
+    "World: binding of both tenants: the sale type by its choice field stage with the option won, way person (the reference to the person type), value field amount, no rule for qualified. A case that says \"with the rule\" has the options qualified, proposal, negotiation.",
+    "World: the role sales is bound and fits. people_done is true, checked_at is one minute ago, no gap, no import, no full pass open.",
+    "World: accounts of T1, all active, usable, managed by us, currency USD, time zone UTC, route held since 2026-05-01T00:00:00.000Z: AG google 1000000001, AM meta 1000000002, AB microsoft 1000000003, AT tiktok 1000000004, AL linkedin 1000000005. T2 has BG, BM, BB, BT, BL with 2000000001 to 2000000005.",
+    "World: every account has its targets, ours, state ready, made 2026-05-15T00:00:00.000Z, each route held by its own tenant. At LinkedIn the pair of rule and ad group G1 is tied.",
+    "World: person P1 of T1: name Ann Example, e-mail ann@example.com, phone +15125550143. Lead L1 of T1 has the same e-mail and phone. Sale S1 of T1 refers to P1, amount 1250.00 USD.",
+    "World: L1 has one origin O1: source click, at and landed_at 2026-06-10T09:00:00.000Z, platform google, account AG, campaign C1 (places: US only), ad group G1, ad D1, country US, consent granted, gclid Cj0KCQtestA, no lead id.",
+    "World: \"at <platform>\" moves O1 to the account of T1 on that platform and gives it that platform's id instead: meta fbclid IwAR0testA, microsoft msclkid a1b2c3d4e5f6a7b8, linkedin li_fat_id b7c1d2e3-aaaa-bbbb-cccc-d4e5f6a7b8c9, tiktok lead id 7012345678901234567.",
+    "World: a person set S1 to won by hand at 2026-07-01T10:00:00.000Z, its history shows no option of the rule before. The won row is due at 2026-07-01T12:00:00.000Z, and the clock stands there at the first attempt.",
+    "World: \"requests\" are sendResults requests that reached the simulated platform, \"counted\" is what that platform says it counted.",
+    "resultPayload.platform: \"google\"",
+    "resultPayload.eventKey: \"k1\"",
+    "resultPayload.kind: \"won\"",
+    "resultPayload.at: \"2026-07-01T10:00:00.000Z\"",
+    "resultPayload.value: {\"valueMinor\":125000,\"currency\":\"USD\"}",
+    "resultPayload.clickIds: {\"gclid\":\"Cj0KCQtestA\"}",
+    "resultPayload.platformLeadId: null",
+    "resultPayload.landedAt: \"2026-06-10T09:00:00.000Z\"",
+    "resultPayload.originAt: \"2026-06-10T09:00:00.000Z\"",
+    "resultPayload.email: \"ann@example.com\"",
+    "resultPayload.phone: \"+15125550143\"",
+    "resultPayload.leave: {\"leaves\":true,\"hashes\":true,\"consent\":\"granted\",\"rule\":\"granted\"}"
+  ],
+  "cases": [
+    {
+      "id": "wrong-place-1",
+      "title": "The account moved to tenant B between click and sale",
+      "given": [
+        "at google: AG was closed 2026-06-20, T2 has connected 1000000001 since 2026-06-21T00:00:00.000Z and holds its route",
+        "T1 has no active account with 1000000001"
+      ],
+      "attempt": ["the look and the claim at 2026-07-01T12:00:00.000Z"],
+      "expect": [
+        "the row is waiting, reason account, next look 2026-07-01T13:00:00.000Z",
+        "requests: 0, for T1 and for T2"
+      ],
+      "step": "TADCS12a"
+    },
+    {
+      "id": "wrong-place-2",
+      "title": "The account was with tenant B before the click",
+      "given": [
+        "at google: the route of 1000000001 is held by T1 since 2026-06-12T00:00:00.000Z, two days after O1; T2 held it before"
+      ],
+      "attempt": ["the claim at 2026-07-01T12:00:00.000Z"],
+      "expect": ["the row is skipped, reason account_moved", "requests: 0"],
+      "step": "TADCS12a"
+    },
+    {
+      "id": "wrong-place-3",
+      "title": "The account moves to tenant B between claim and answer",
+      "given": [
+        "at google: the claim is committed, the request is out",
+        "T1 loses 1000000001 and T2 takes its route before the answer is read; the answer says taken"
+      ],
+      "attempt": ["the send job records the answer and asks for the route again"],
+      "expect": [
+        "the row is sent and keeps sent_external_id 1000000001",
+        "one alarm results_wrong_account with the ids of T1 only",
+        "T2 has no row, no request and no alarm"
+      ],
+      "step": "TADCS12b"
+    },
+    {
+      "id": "wrong-place-4",
+      "title": "The account was lost and got back",
+      "given": [
+        "at google: the route of 1000000001 was released as lost 2026-06-15 and is held by T1 anew since 2026-06-25T00:00:00.000Z; the account is active"
+      ],
+      "attempt": ["the claim at 2026-07-01T12:00:00.000Z"],
+      "expect": [
+        "the row is skipped, reason account_moved: the click is of 2026-06-10",
+        "requests: 0"
+      ],
+      "step": "TADCS12a"
+    },
+    {
+      "id": "wrong-place-5",
+      "title": "The account was given back and taken again by the same tenant",
+      "given": [
+        "at google: AG was closed 2026-06-15; the owner connected 1000000001 again 2026-06-16 as AG2, nobody else had it: the route is held since 2026-05-01T00:00:00.000Z; AG2 has taken over the targets of AG"
+      ],
+      "attempt": ["the claim at 2026-07-01T12:00:00.000Z"],
+      "expect": ["the row is claimed for AG2"],
+      "step": "TADCS12a"
+    },
+    {
+      "id": "wrong-place-6",
+      "title": "Two accounts of one tenant on one platform",
+      "given": [
+        "T1 has a second google account AG9, 1000000009, active, with a ready target; O1 names AG"
+      ],
+      "attempt": ["the claim at 2026-07-01T12:00:00.000Z"],
+      "expect": [
+        "the row is claimed with sent_external_id 1000000001 and the target of AG",
+        "nothing for 1000000009"
+      ],
+      "step": "TADCS12a"
+    },
+    {
+      "id": "wrong-place-7",
+      "title": "The account of the click is closed, another one of the same platform is open",
+      "given": [
+        "T1 has a second google account AG9, 1000000009, active, with a ready target; AG, which O1 names, is closed and not connected again"
+      ],
+      "attempt": ["the claim at 2026-07-01T12:00:00.000Z"],
+      "expect": ["the row is waiting, reason account", "requests: 0, none to 1000000009"],
+      "step": "TADCS12a"
+    },
+    {
+      "id": "wrong-place-8",
+      "title": "An origin with a click id and no account",
+      "given": [
+        "O1 has platform google, gclid Cj0KCQtestA and no account; AG is the only google account of T1"
+      ],
+      "attempt": ["the claim at 2026-07-01T12:00:00.000Z"],
+      "expect": [
+        "the row is skipped, reason no_account: the only account is not guessed",
+        "requests: 0"
+      ],
+      "step": "TADCS12a"
+    },
+    {
+      "id": "wrong-place-9",
+      "title": "An account of tenant B in a row of tenant A",
+      "given": ["the row of S1 names BG, an account of T2, as its account_id"],
+      "attempt": ["the claim of T1 at 2026-07-01T12:00:00.000Z"],
+      "expect": [
+        "BG is not found among the accounts of T1: the row is not claimed",
+        "requests: 0, for T1 and for T2"
+      ],
+      "step": "TADCS12a"
+    },
+    {
+      "id": "wrong-place-10",
+      "title": "A sale of tenant B in the scan of tenant A",
+      "given": ["sale S5 of T2 is won and its change is in the feed of T2 only", "S1 of T1 is won"],
+      "attempt": ["the scan runs for T1 with the record id of S5 in its payload"],
+      "expect": [
+        "T1 has a row for S1 and none for S5; T2 has no row",
+        "no row, look or link of T1 names an id of T2"
+      ],
+      "step": "TADCS09d"
+    },
+    {
+      "id": "wrong-place-11",
+      "title": "A lead of tenant B in the consent job of tenant A",
+      "given": ["lead L5 of T2 has the origin O5, denied"],
+      "attempt": ["the consent job runs for T1 with { typeId: lead type, recordId: L5 }"],
+      "expect": [
+        "no row in ads_result_denied, of T1 or of T2",
+        "the job ends without an error that names L5"
+      ],
+      "step": "TADCS09c"
+    },
+    {
+      "id": "wrong-place-12",
+      "title": "An origin of tenant B behind a reference of tenant A",
+      "given": ["the row of S1 names O5, an origin of T2, as its origin_id"],
+      "attempt": ["the look and the claim of T1 at 2026-07-01T12:00:00.000Z"],
+      "expect": ["O5 is not found: nothing of it is copied into the row", "requests: 0"],
+      "step": "TADCS12a"
+    },
+    {
+      "id": "wrong-place-13",
+      "title": "A target of tenant B chosen for tenant A",
+      "given": [
+        "the target of BM is the dataset 900000000000001",
+        "the target of AM is in state choose with the choices 900000000000007 and new"
+      ],
+      "attempt": [
+        "chooseTarget with tenantId T1, accountId AM, kind both, platformId 900000000000001",
+        "chooseTarget with tenantId T1, accountId BM"
+      ],
+      "expect": [
+        "both are refused as not found",
+        "the targets of AM and BM and all routes are unchanged"
+      ],
+      "step": "TADCS14b"
+    },
+    {
+      "id": "wrong-place-14",
+      "title": "A type and a role of tenant B in the binding of tenant A",
+      "given": ["T2 has a type X5 with the field F5, and a role RB, none of them in T1"],
+      "attempt": [
+        "setBinding with tenantId T1 and X5, F5; setBinding with tenantId T1 and roleId RB"
+      ],
+      "expect": [
+        "both are refused as not found, no error names T2",
+        "binding and version of T1 unchanged"
+      ],
+      "step": "TADCS14b"
+    },
+    {
+      "id": "wrong-place-15",
+      "title": "A record of tenant B in the clean job of tenant A",
+      "given": ["S5 of T2 has a won row, ready"],
+      "attempt": ["advertising.results-clean runs for T1 with the record id of S5"],
+      "expect": ["the row of S5 is unchanged", "no audit row of T1 names a platform"],
+      "step": "TADCS13a"
+    },
+    {
+      "id": "wrong-place-16",
+      "title": "An ad group of tenant B in a tie of tenant A",
+      "given": ["at linkedin: a row of T1 names the ad group GB, an object of T2"],
+      "attempt": ["ensureTie for AL and GB"],
+      "expect": ["no request to the platform", "no tie row of T1 names GB as tied"],
+      "step": "TADCS10b"
+    },
+    {
+      "id": "wrong-place-17",
+      "title": "Click ids of other platforms in a result for Google",
+      "given": [
+        "resultPayload.clickIds: {\"fbclid\":\"IwAR0testA\",\"msclkid\":\"a1b2c3d4e5f6a7b8\",\"ttclid\":\"E.C.P.testA\",\"li_fat_id\":\"b7c1d2e3-aaaa-bbbb-cccc-d4e5f6a7b8c9\",\"gclid\":\"Cj0KCQtestA\"}",
+        "resultPayload.leave: {\"leaves\":true,\"hashes\":false,\"consent\":\"unknown\",\"rule\":\"not_protected\"}"
+      ],
+      "attempt": ["resultPayload with the facts given"],
+      "expect": [
+        "resultPayload returns {\"ok\":true,\"result\":{\"key\":\"k1\",\"kind\":\"won\",\"at\":\"2026-07-01T10:00:00.000Z\",\"valueMinor\":125000,\"currency\":\"USD\",\"clickIds\":{\"gclid\":\"Cj0KCQtestA\"},\"platformLeadId\":null,\"email\":null,\"phone\":null,\"consent\":\"unknown\"},\"sentWith\":{\"clickId\":\"gclid\",\"leadId\":false,\"hashes\":false,\"consent\":\"unknown\",\"rule\":\"not_protected\"}}"
+      ],
+      "step": "TADCS04"
+    },
+    {
+      "id": "wrong-place-18",
+      "title": "Only a click id of Meta in a result for Google",
+      "given": [
+        "resultPayload.clickIds: {\"fbclid\":\"IwAR0testA\"}",
+        "resultPayload.leave: {\"leaves\":true,\"hashes\":false,\"consent\":\"unknown\",\"rule\":\"not_protected\"}"
+      ],
+      "attempt": ["resultPayload with the facts given"],
+      "expect": ["resultPayload returns {\"ok\":false,\"reason\":\"no_id\"}"],
+      "step": "TADCS04"
+    },
+    {
+      "id": "wrong-place-19",
+      "title": "The won of a sale stays with the account of its qualified row",
+      "given": [
+        "with the rule; the qualified row of S1 went to google, account AG, 1000000001",
+        "its won row says meta, account AM, taken from a later origin"
+      ],
+      "attempt": ["placeOfWon for both rows"],
+      "expect": ["the place is google, account AG", "AM is not the place"],
+      "step": "TADCS11"
+    },
+    {
+      "id": "wrong-place-20",
+      "title": "The payload of a send job names an account and a target of tenant B",
+      "given": ["at google: the won row of S1 is ready"],
+      "attempt": [
+        "the send job runs for T1 with the unknown members accountId BG, externalId 2000000001 and conversionId of the target of BG in its payload"
+      ],
+      "expect": [
+        "no request to 2000000001 and none to a target of T2",
+        "a request for S1, if one goes, goes to 1000000001 and the target of AG",
+        "no row of T2 changes"
+      ],
+      "step": "TADCS12b"
+    }
+  ]
+}

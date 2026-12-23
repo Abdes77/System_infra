@@ -6117,3 +6117,9 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADFS16: ARCHITECTURE "Wire: Meta" also lists what `build` refuses and the reasons a result is refused, so that TADF2 can use the package without reading it; the lines TADF-1 and TADF-2 carry no usual time, because no source says how long the check takes.
 - TADFS16 (review): ARCHITECTURE tells the binding never to take `cap: null` for "nothing spent": `getAccount` names the spending only beside a cap, so the `spentMinor` of an account's first cap comes from elsewhere (0 for a new account of ours, else the account's figures); recorded as a third gap in the contract, which stays as it is.
 - Chain E (22 December 2026): `autobuild/CHAIN_E.md` tidied by order 13 of the board: its table of where the chain is, its own merge rule, the expired pause and the log of merges are removed (the board and the catalog hold them); what was still open is carried over into its section "Still open". The brief of the pause of 16:50 to 18:58 UTC is removed with it. The catalog of part 41 now has the step counts of the specs written since (TADS 58, TADM 33, TADP 16, TADA 18, TADI 20, TADV 10).
+
+## Final build, track TADC
+
+- TADCS02a: an attack case of a free step gives the input of its function as facts `function.member: JSON`, and `factsOf` in `attacks/cases.ts` puts them together; so two builders build the same input, and a test proves that no member is missing.
+- TADCS02a: 370 attack cases; kills in the scan are run at TADCS09d, around targets and ties at TADCS10b, between claim and record at TADCS12c, the first steps that have those seams.
+- TADCS02a: when the account of a click now belongs to another tenant and ours has none with that id, the row waits (`account`) until it is too old; `account_moved` is kept for a route our tenant holds since later than the click.

@@ -1,0 +1,523 @@
+{
+  "group": "shape",
+  "base": [
+    "Form: a case of a free step gives the input of the function it runs as facts \"function.member: JSON\". \"function#2.member\" is the second call; what it does not name is as in the call before. A fact of the case wins over the same fact here. \"<n> x JSON\" is that many entries, <n> inside it the number from 1.",
+    "Form: findSale.schema, roleFits.config and the like name only what the rule can ask: types and fields in their order, of a role its grants, the condition ({} for none) of read per type, and the fields it does not see.",
+    "Form: where the plan gives only words for an input (resultMoments, startOf, afterRead, onGap, afterPass, nextTargetStep, personAround), the member names here say which fact is meant; the step that writes the function names its members.",
+    "World: T1 and T2 are tenants on the CRM template, legal entity in US, billing paid, feature advertising.results on, no platform switched off, started_at 2026-06-01T00:00:00.000Z.",
+    "World: binding of both tenants: the sale type by its choice field stage with the option won, way person (the reference to the person type), value field amount, no rule for qualified. A case that says \"with the rule\" has the options qualified, proposal, negotiation.",
+    "World: the role sales is bound and fits. people_done is true, checked_at is one minute ago, no gap, no import, no full pass open.",
+    "World: accounts of T1, all active, usable, managed by us, currency USD, time zone UTC, route held since 2026-05-01T00:00:00.000Z: AG google 1000000001, AM meta 1000000002, AB microsoft 1000000003, AT tiktok 1000000004, AL linkedin 1000000005. T2 has BG, BM, BB, BT, BL with 2000000001 to 2000000005.",
+    "World: every account has its targets, ours, state ready, made 2026-05-15T00:00:00.000Z, each route held by its own tenant. At LinkedIn the pair of rule and ad group G1 is tied.",
+    "World: person P1 of T1: name Ann Example, e-mail ann@example.com, phone +15125550143. Lead L1 of T1 has the same e-mail and phone. Sale S1 of T1 refers to P1, amount 1250.00 USD.",
+    "World: L1 has one origin O1: source click, at and landed_at 2026-06-10T09:00:00.000Z, platform google, account AG, campaign C1 (places: US only), ad group G1, ad D1, country US, consent granted, gclid Cj0KCQtestA, no lead id.",
+    "World: \"at <platform>\" moves O1 to the account of T1 on that platform and gives it that platform's id instead: meta fbclid IwAR0testA, microsoft msclkid a1b2c3d4e5f6a7b8, linkedin li_fat_id b7c1d2e3-aaaa-bbbb-cccc-d4e5f6a7b8c9, tiktok lead id 7012345678901234567.",
+    "World: a person set S1 to won by hand at 2026-07-01T10:00:00.000Z, its history shows no option of the rule before. The won row is due at 2026-07-01T12:00:00.000Z, and the clock stands there at the first attempt.",
+    "World: \"requests\" are sendResults requests that reached the simulated platform, \"counted\" is what that platform says it counted.",
+    "findSale.schema: [{\"id\":\"t-lead\",\"live\":true,\"fields\":[{\"id\":\"l-email\",\"type\":\"email\",\"live\":true},{\"id\":\"l-phone\",\"type\":\"phone\",\"live\":true}]},{\"id\":\"t-firm\",\"live\":true,\"fields\":[{\"id\":\"f-email\",\"type\":\"email\",\"live\":true},{\"id\":\"f-phone\",\"type\":\"phone\",\"live\":true}]},{\"id\":\"t-person\",\"live\":true,\"fields\":[{\"id\":\"p-email\",\"type\":\"email\",\"live\":true},{\"id\":\"p-phone\",\"type\":\"phone\",\"live\":true},{\"id\":\"p-firm\",\"type\":\"reference\",\"live\":true,\"targetTypeId\":\"t-firm\"}]},{\"id\":\"t-sale\",\"live\":true,\"fields\":[{\"id\":\"s-stage\",\"type\":\"choice\",\"live\":true,\"options\":[\"lead\",\"qualified\",\"proposal\",\"negotiation\",\"won\",\"lost\"]},{\"id\":\"s-amount\",\"type\":\"money\",\"live\":true},{\"id\":\"s-firm\",\"type\":\"reference\",\"live\":true,\"targetTypeId\":\"t-firm\"},{\"id\":\"s-person\",\"type\":\"reference\",\"live\":true,\"targetTypeId\":\"t-person\"}]}]",
+    "findSale.lead: {\"typeId\":\"t-lead\",\"emailFieldId\":\"l-email\",\"phoneFieldId\":\"l-phone\"}",
+    "bindingFits.schema: [{\"id\":\"t-lead\",\"live\":true,\"fields\":[{\"id\":\"l-email\",\"type\":\"email\",\"live\":true},{\"id\":\"l-phone\",\"type\":\"phone\",\"live\":true}]},{\"id\":\"t-firm\",\"live\":true,\"fields\":[{\"id\":\"f-email\",\"type\":\"email\",\"live\":true},{\"id\":\"f-phone\",\"type\":\"phone\",\"live\":true}]},{\"id\":\"t-person\",\"live\":true,\"fields\":[{\"id\":\"p-email\",\"type\":\"email\",\"live\":true},{\"id\":\"p-phone\",\"type\":\"phone\",\"live\":true},{\"id\":\"p-firm\",\"type\":\"reference\",\"live\":true,\"targetTypeId\":\"t-firm\"}]},{\"id\":\"t-sale\",\"live\":true,\"fields\":[{\"id\":\"s-stage\",\"type\":\"choice\",\"live\":true,\"options\":[\"lead\",\"qualified\",\"proposal\",\"negotiation\",\"won\",\"lost\"]},{\"id\":\"s-amount\",\"type\":\"money\",\"live\":true},{\"id\":\"s-firm\",\"type\":\"reference\",\"live\":true,\"targetTypeId\":\"t-firm\"},{\"id\":\"s-person\",\"type\":\"reference\",\"live\":true,\"targetTypeId\":\"t-person\"}]}]",
+    "bindingFits.lead: {\"typeId\":\"t-lead\",\"emailFieldId\":\"l-email\",\"phoneFieldId\":\"l-phone\"}",
+    "bindingFits.binding: {\"typeId\":\"t-sale\",\"fieldId\":\"s-stage\",\"wonOptionId\":\"won\",\"qualified\":{\"fieldId\":\"s-stage\",\"optionIds\":[\"qualified\",\"proposal\",\"negotiation\"]},\"valueFieldId\":\"s-amount\",\"way\":\"person\",\"referenceFieldId\":\"s-person\",\"personTypeId\":\"t-person\",\"emailFieldId\":\"p-email\",\"phoneFieldId\":\"p-phone\"}",
+    "roleFits.config: {\"roles\":[{\"id\":\"r-sales\",\"live\":true,\"grants\":[],\"read\":{\"t-lead\":{},\"t-person\":{},\"t-sale\":{}},\"hidden\":[]}]}",
+    "roleFits.roleId: \"r-sales\"",
+    "roleFits.binding: {\"typeId\":\"t-sale\",\"fieldId\":\"s-stage\",\"wonOptionId\":\"won\",\"qualified\":{\"fieldId\":\"s-stage\",\"optionIds\":[\"qualified\",\"proposal\",\"negotiation\"]},\"valueFieldId\":\"s-amount\",\"way\":\"person\",\"referenceFieldId\":\"s-person\",\"personTypeId\":\"t-person\",\"emailFieldId\":\"p-email\",\"phoneFieldId\":\"p-phone\"}",
+    "roleFits.lead: {\"typeId\":\"t-lead\",\"emailFieldId\":\"l-email\",\"phoneFieldId\":\"l-phone\"}",
+    "roleFor.config: {\"roles\":[{\"id\":\"r-sales\",\"live\":true,\"grants\":[],\"read\":{\"t-lead\":{},\"t-person\":{},\"t-sale\":{}},\"hidden\":[]}]}",
+    "roleFor.binding: {\"typeId\":\"t-sale\",\"fieldId\":\"s-stage\",\"wonOptionId\":\"won\",\"qualified\":{\"fieldId\":\"s-stage\",\"optionIds\":[\"qualified\",\"proposal\",\"negotiation\"]},\"valueFieldId\":\"s-amount\",\"way\":\"person\",\"referenceFieldId\":\"s-person\",\"personTypeId\":\"t-person\",\"emailFieldId\":\"p-email\",\"phoneFieldId\":\"p-phone\"}",
+    "roleFor.lead: {\"typeId\":\"t-lead\",\"emailFieldId\":\"l-email\",\"phoneFieldId\":\"l-phone\"}",
+    "resultMoments.fieldId: \"s-stage\"",
+    "resultMoments.wonOptionId: \"won\"",
+    "resultMoments.qualifiedOptionIds: [\"qualified\",\"proposal\",\"negotiation\"]",
+    "resultMoments.optionNow: \"won\"",
+    "resultMoments.startedAt: \"2026-06-01T00:00:00.000Z\"",
+    "resultMoments.imports: []",
+    "startOf.feed_cursor: \"1000\"",
+    "startOf.feed_epoch: 1",
+    "startOf.checked_at: \"2026-07-01T11:59:00.000Z\"",
+    "startOf.epoch: 1",
+    "startOf.horizon: \"2000\"",
+    "startOf.now: \"2026-07-01T12:00:00.000Z\"",
+    "onGap.feed_cursor: \"1000\"",
+    "onGap.feed_epoch: 1",
+    "onGap.checked_at: \"2026-07-01T11:59:00.000Z\"",
+    "onGap.epoch: 1",
+    "onGap.horizon: \"2000\"",
+    "onGap.now: \"2026-07-01T12:00:00.000Z\"",
+    "onGap.why: \"expired\"",
+    "onGap.people_done: true",
+    "onGap.people_cursor: {\"id\":\"o9\"}",
+    "onGap.pass_cursor: null",
+    "afterPass.pass: {\"cause\":\"gap\",\"since\":\"2026-06-01T00:00:00.000Z\",\"cursor\":null,\"count\":0}"
+  ],
+  "cases": [
+    {
+      "id": "shape-1",
+      "title": "Two types with an option won",
+      "given": [
+        "findSale.schema: [{\"id\":\"t-lead\",\"live\":true,\"fields\":[{\"id\":\"l-email\",\"type\":\"email\",\"live\":true},{\"id\":\"l-phone\",\"type\":\"phone\",\"live\":true}]},{\"id\":\"t-firm\",\"live\":true,\"fields\":[{\"id\":\"f-email\",\"type\":\"email\",\"live\":true},{\"id\":\"f-phone\",\"type\":\"phone\",\"live\":true}]},{\"id\":\"t-person\",\"live\":true,\"fields\":[{\"id\":\"p-email\",\"type\":\"email\",\"live\":true},{\"id\":\"p-phone\",\"type\":\"phone\",\"live\":true},{\"id\":\"p-firm\",\"type\":\"reference\",\"live\":true,\"targetTypeId\":\"t-firm\"}]},{\"id\":\"t-sale\",\"live\":true,\"fields\":[{\"id\":\"s-stage\",\"type\":\"choice\",\"live\":true,\"options\":[\"lead\",\"qualified\",\"proposal\",\"negotiation\",\"won\",\"lost\"]},{\"id\":\"s-amount\",\"type\":\"money\",\"live\":true},{\"id\":\"s-firm\",\"type\":\"reference\",\"live\":true,\"targetTypeId\":\"t-firm\"},{\"id\":\"s-person\",\"type\":\"reference\",\"live\":true,\"targetTypeId\":\"t-person\"}]},{\"id\":\"t-order\",\"live\":true,\"fields\":[{\"id\":\"o-state\",\"type\":\"choice\",\"live\":true,\"options\":[\"open\",\"won\"]},{\"id\":\"o-email\",\"type\":\"email\",\"live\":true}]}]"
+      ],
+      "attempt": ["findSale with the facts given"],
+      "expect": [
+        "findSale returns ok false with an issue code",
+        "nothing is guessed: no binding comes back"
+      ],
+      "step": "TADCS06"
+    },
+    {
+      "id": "shape-2",
+      "title": "A type with an option won and no way to a person beside the real one",
+      "given": [
+        "findSale.schema: [{\"id\":\"t-lead\",\"live\":true,\"fields\":[{\"id\":\"l-email\",\"type\":\"email\",\"live\":true},{\"id\":\"l-phone\",\"type\":\"phone\",\"live\":true}]},{\"id\":\"t-firm\",\"live\":true,\"fields\":[{\"id\":\"f-email\",\"type\":\"email\",\"live\":true},{\"id\":\"f-phone\",\"type\":\"phone\",\"live\":true}]},{\"id\":\"t-person\",\"live\":true,\"fields\":[{\"id\":\"p-email\",\"type\":\"email\",\"live\":true},{\"id\":\"p-phone\",\"type\":\"phone\",\"live\":true},{\"id\":\"p-firm\",\"type\":\"reference\",\"live\":true,\"targetTypeId\":\"t-firm\"}]},{\"id\":\"t-sale\",\"live\":true,\"fields\":[{\"id\":\"s-stage\",\"type\":\"choice\",\"live\":true,\"options\":[\"lead\",\"qualified\",\"proposal\",\"negotiation\",\"won\",\"lost\"]},{\"id\":\"s-amount\",\"type\":\"money\",\"live\":true},{\"id\":\"s-firm\",\"type\":\"reference\",\"live\":true,\"targetTypeId\":\"t-firm\"},{\"id\":\"s-person\",\"type\":\"reference\",\"live\":true,\"targetTypeId\":\"t-person\"}]},{\"id\":\"t-bid\",\"live\":true,\"fields\":[{\"id\":\"b-state\",\"type\":\"choice\",\"live\":true,\"options\":[\"won\",\"lost\"]}]}]"
+      ],
+      "attempt": ["findSale with the facts given"],
+      "expect": [
+        "findSale returns {\"ok\":true,\"binding\":{\"typeId\":\"t-sale\",\"fieldId\":\"s-stage\",\"wonOptionId\":\"won\",\"qualified\":{\"fieldId\":\"s-stage\",\"optionIds\":[\"qualified\",\"proposal\",\"negotiation\"]},\"valueFieldId\":\"s-amount\",\"way\":\"person\",\"referenceFieldId\":\"s-person\",\"personTypeId\":\"t-person\",\"emailFieldId\":\"p-email\",\"phoneFieldId\":\"p-phone\"}}"
+      ],
+      "step": "TADCS06"
+    },
+    {
+      "id": "shape-3",
+      "title": "Two choice fields with an option won in one type",
+      "given": [
+        "findSale.schema: [{\"id\":\"t-lead\",\"live\":true,\"fields\":[{\"id\":\"l-email\",\"type\":\"email\",\"live\":true},{\"id\":\"l-phone\",\"type\":\"phone\",\"live\":true}]},{\"id\":\"t-firm\",\"live\":true,\"fields\":[{\"id\":\"f-email\",\"type\":\"email\",\"live\":true},{\"id\":\"f-phone\",\"type\":\"phone\",\"live\":true}]},{\"id\":\"t-person\",\"live\":true,\"fields\":[{\"id\":\"p-email\",\"type\":\"email\",\"live\":true},{\"id\":\"p-phone\",\"type\":\"phone\",\"live\":true},{\"id\":\"p-firm\",\"type\":\"reference\",\"live\":true,\"targetTypeId\":\"t-firm\"}]},{\"id\":\"t-sale\",\"live\":true,\"fields\":[{\"id\":\"s-stage\",\"type\":\"choice\",\"live\":true,\"options\":[\"lead\",\"qualified\",\"proposal\",\"negotiation\",\"won\",\"lost\"]},{\"id\":\"s-amount\",\"type\":\"money\",\"live\":true},{\"id\":\"s-firm\",\"type\":\"reference\",\"live\":true,\"targetTypeId\":\"t-firm\"},{\"id\":\"s-person\",\"type\":\"reference\",\"live\":true,\"targetTypeId\":\"t-person\"},{\"id\":\"s-round\",\"type\":\"choice\",\"live\":true,\"options\":[\"open\",\"won\"]}]}]"
+      ],
+      "attempt": ["findSale with the facts given"],
+      "expect": [
+        "findSale returns ok false with an issue code",
+        "nothing is guessed: no binding comes back"
+      ],
+      "step": "TADCS06"
+    },
+    {
+      "id": "shape-4",
+      "title": "A reference loop: person and firm refer to each other",
+      "given": [
+        "findSale.schema: [{\"id\":\"t-lead\",\"live\":true,\"fields\":[{\"id\":\"l-email\",\"type\":\"email\",\"live\":true},{\"id\":\"l-phone\",\"type\":\"phone\",\"live\":true}]},{\"id\":\"t-firm\",\"live\":true,\"fields\":[{\"id\":\"f-email\",\"type\":\"email\",\"live\":true},{\"id\":\"f-phone\",\"type\":\"phone\",\"live\":true},{\"id\":\"f-person\",\"type\":\"reference\",\"live\":true,\"targetTypeId\":\"t-person\"}]},{\"id\":\"t-person\",\"live\":true,\"fields\":[{\"id\":\"p-email\",\"type\":\"email\",\"live\":true},{\"id\":\"p-phone\",\"type\":\"phone\",\"live\":true},{\"id\":\"p-firm\",\"type\":\"reference\",\"live\":true,\"targetTypeId\":\"t-firm\"}]},{\"id\":\"t-sale\",\"live\":true,\"fields\":[{\"id\":\"s-stage\",\"type\":\"choice\",\"live\":true,\"options\":[\"lead\",\"qualified\",\"proposal\",\"negotiation\",\"won\",\"lost\"]},{\"id\":\"s-amount\",\"type\":\"money\",\"live\":true},{\"id\":\"s-firm\",\"type\":\"reference\",\"live\":true,\"targetTypeId\":\"t-firm\"},{\"id\":\"s-person\",\"type\":\"reference\",\"live\":true,\"targetTypeId\":\"t-person\"}]}]"
+      ],
+      "attempt": ["findSale with the facts given"],
+      "expect": [
+        "findSale returns ok false with an issue code",
+        "nothing is guessed: no binding comes back"
+      ],
+      "step": "TADCS06"
+    },
+    {
+      "id": "shape-5",
+      "title": "A reference loop: sale and lead refer to each other",
+      "given": [
+        "findSale.schema: [{\"id\":\"t-lead\",\"live\":true,\"fields\":[{\"id\":\"l-email\",\"type\":\"email\",\"live\":true},{\"id\":\"l-phone\",\"type\":\"phone\",\"live\":true},{\"id\":\"l-sale\",\"type\":\"reference\",\"live\":true,\"targetTypeId\":\"t-sale\"}]},{\"id\":\"t-sale\",\"live\":true,\"fields\":[{\"id\":\"s-stage\",\"type\":\"choice\",\"live\":true,\"options\":[\"lead\",\"qualified\",\"proposal\",\"negotiation\",\"won\",\"lost\"]},{\"id\":\"s-amount\",\"type\":\"money\",\"live\":true},{\"id\":\"s-lead\",\"type\":\"reference\",\"live\":true,\"targetTypeId\":\"t-lead\"}]}]"
+      ],
+      "attempt": ["findSale with the facts given"],
+      "expect": ["findSale comes back: ok true, typeId t-sale, way lead, referenceFieldId s-lead"],
+      "step": "TADCS06"
+    },
+    {
+      "id": "shape-6",
+      "title": "Qualified stands after won in the order of the options",
+      "given": [
+        "findSale.schema: [{\"id\":\"t-lead\",\"live\":true,\"fields\":[{\"id\":\"l-email\",\"type\":\"email\",\"live\":true},{\"id\":\"l-phone\",\"type\":\"phone\",\"live\":true}]},{\"id\":\"t-firm\",\"live\":true,\"fields\":[{\"id\":\"f-email\",\"type\":\"email\",\"live\":true},{\"id\":\"f-phone\",\"type\":\"phone\",\"live\":true}]},{\"id\":\"t-person\",\"live\":true,\"fields\":[{\"id\":\"p-email\",\"type\":\"email\",\"live\":true},{\"id\":\"p-phone\",\"type\":\"phone\",\"live\":true},{\"id\":\"p-firm\",\"type\":\"reference\",\"live\":true,\"targetTypeId\":\"t-firm\"}]},{\"id\":\"t-sale\",\"live\":true,\"fields\":[{\"id\":\"s-stage\",\"type\":\"choice\",\"live\":true,\"options\":[\"lead\",\"won\",\"qualified\",\"lost\"]},{\"id\":\"s-amount\",\"type\":\"money\",\"live\":true},{\"id\":\"s-firm\",\"type\":\"reference\",\"live\":true,\"targetTypeId\":\"t-firm\"},{\"id\":\"s-person\",\"type\":\"reference\",\"live\":true,\"targetTypeId\":\"t-person\"}]}]"
+      ],
+      "attempt": ["findSale with the facts given"],
+      "expect": ["findSale returns ok true with qualified null"],
+      "step": "TADCS06"
+    },
+    {
+      "id": "shape-7",
+      "title": "A sale type with 60,000 records and no index on the e-mail",
+      "given": [
+        "T1 has 60,000 records of the sale type; the e-mail fields have no index",
+        "the feed has run out: checked_at is 14 days ago",
+        "the store refuses a list of this type"
+      ],
+      "attempt": ["the scan runs until it has no more to do"],
+      "expect": [
+        "no list is asked for that filters by e-mail or phone",
+        "the refused list ends the pass with the alarm results_gap that says so",
+        "feed_cursor stands at the horizon; the next change of a sale is judged as usual"
+      ],
+      "step": "TADCS09d"
+    },
+    {
+      "id": "shape-8",
+      "title": "60,000 records in a full pass",
+      "given": [
+        "afterPass.pass: {\"cause\":\"gap\",\"since\":\"2026-06-01T00:00:00.000Z\",\"cursor\":\"c49\",\"count\":9800}",
+        "afterPass.page.records: 200 x {\"id\":\"r<n>\",\"createdAt\":\"2026-05-01T10:00:00.000Z\",\"updatedAt\":\"2026-06-30T10:00:00.000Z\"}",
+        "afterPass.page.nextCursor: \"c50\""
+      ],
+      "attempt": ["afterPass with the facts given"],
+      "expect": [
+        "all 200 records of the page are looked at",
+        "the pass ends with cut: 10,000 were listed and there are more"
+      ],
+      "step": "TADCS09b"
+    },
+    {
+      "id": "shape-9",
+      "title": "A sale made 120 days ago and won inside the gap",
+      "given": [
+        "afterPass.page: {\"records\":[{\"id\":\"r1\",\"createdAt\":\"2026-03-03T10:00:00.000Z\",\"updatedAt\":\"2026-06-15T10:00:00.000Z\"},{\"id\":\"r2\",\"createdAt\":\"2026-03-02T10:00:00.000Z\",\"updatedAt\":\"2026-05-31T23:59:59.000Z\"}],\"nextCursor\":\"c1\"}"
+      ],
+      "attempt": ["afterPass with the facts given"],
+      "expect": [
+        "r1 is looked at, r2 is not",
+        "the pass goes on from c1 with count 2: the age of a record ends nothing"
+      ],
+      "step": "TADCS09b"
+    },
+    {
+      "id": "shape-10",
+      "title": "A sale made 120 days ago and won inside the gap, the whole way",
+      "given": [
+        "S1 was made 2026-03-03; its person and origin are as in the world",
+        "the scan stood still from 2026-06-15T00:00:00.000Z; S1 was won 2026-07-01T10:00:00.000Z, and the feed has lost that change",
+        "the scan runs again 2026-07-15T12:00:00.000Z"
+      ],
+      "attempt": ["the scan runs until the full pass has ended"],
+      "expect": ["one won row of S1, won_at 2026-07-01T10:00:00.000Z", "one alarm results_gap"],
+      "step": "TADCS09d"
+    },
+    {
+      "id": "shape-11",
+      "title": "A new binding looks at every sale, changed or not",
+      "given": [
+        "afterPass.pass: {\"cause\":\"binding\",\"since\":\"2026-06-01T00:00:00.000Z\",\"cursor\":null,\"count\":0}",
+        "afterPass.page: {\"records\":[{\"id\":\"r1\",\"createdAt\":\"2026-05-01T10:00:00.000Z\",\"updatedAt\":\"2026-05-02T10:00:00.000Z\"}],\"nextCursor\":null}"
+      ],
+      "attempt": ["afterPass with the facts given"],
+      "expect": ["r1 is looked at although updatedAt is before since", "the pass ends with all"],
+      "step": "TADCS09b"
+    },
+    {
+      "id": "shape-12",
+      "title": "The bound role was given a grant",
+      "given": [
+        "roleFits.config: {\"roles\":[{\"id\":\"r-sales\",\"live\":true,\"grants\":[\"export\"],\"read\":{\"t-lead\":{},\"t-person\":{},\"t-sale\":{}},\"hidden\":[]}]}"
+      ],
+      "attempt": ["roleFits with the facts given"],
+      "expect": ["roleFits returns {\"ok\":false,\"code\":\"role_too_wide\"}"],
+      "step": "TADCS06"
+    },
+    {
+      "id": "shape-13",
+      "title": "The bound role may change the configuration",
+      "given": [
+        "roleFits.config: {\"roles\":[{\"id\":\"r-sales\",\"live\":true,\"grants\":[\"customize\"],\"read\":{\"t-lead\":{},\"t-person\":{},\"t-sale\":{}},\"hidden\":[]}]}"
+      ],
+      "attempt": ["roleFits with the facts given"],
+      "expect": ["roleFits returns {\"ok\":false,\"code\":\"role_too_wide\"}"],
+      "step": "TADCS06"
+    },
+    {
+      "id": "shape-14",
+      "title": "The bound role reads sales under a condition",
+      "given": [
+        "roleFits.config: {\"roles\":[{\"id\":\"r-sales\",\"live\":true,\"grants\":[],\"read\":{\"t-lead\":{},\"t-person\":{},\"t-sale\":{\"when\":{\"field\":\"s-owner\",\"is\":\"me\"}}},\"hidden\":[]}]}"
+      ],
+      "attempt": ["roleFits with the facts given"],
+      "expect": ["roleFits returns {\"ok\":false,\"code\":\"role_cannot_read\"}"],
+      "step": "TADCS06"
+    },
+    {
+      "id": "shape-15",
+      "title": "The bound role reads persons only by way of another record",
+      "given": [
+        "roleFits.config: {\"roles\":[{\"id\":\"r-sales\",\"live\":true,\"grants\":[],\"read\":{\"t-lead\":{},\"t-person\":{\"via\":\"s-person\"},\"t-sale\":{}},\"hidden\":[]}]}"
+      ],
+      "attempt": ["roleFits with the facts given"],
+      "expect": ["roleFits returns {\"ok\":false,\"code\":\"role_cannot_read\"}"],
+      "step": "TADCS06"
+    },
+    {
+      "id": "shape-16",
+      "title": "The bound role does not see the e-mail of a lead",
+      "given": [
+        "roleFits.config: {\"roles\":[{\"id\":\"r-sales\",\"live\":true,\"grants\":[],\"read\":{\"t-lead\":{},\"t-person\":{},\"t-sale\":{}},\"hidden\":[\"l-email\"]}]}"
+      ],
+      "attempt": ["roleFits with the facts given"],
+      "expect": ["roleFits returns {\"ok\":false,\"code\":\"role_cannot_read\"}"],
+      "step": "TADCS06"
+    },
+    {
+      "id": "shape-17",
+      "title": "The bound role is gone",
+      "given": [
+        "roleFits.config: {\"roles\":[{\"id\":\"r-sales\",\"live\":false,\"grants\":[],\"read\":{\"t-lead\":{},\"t-person\":{},\"t-sale\":{}},\"hidden\":[]}]}"
+      ],
+      "attempt": ["roleFits with the facts given"],
+      "expect": ["roleFits returns {\"ok\":false,\"code\":\"role_gone\"}"],
+      "step": "TADCS06"
+    },
+    {
+      "id": "shape-18",
+      "title": "The first role of the list is too wide",
+      "given": [
+        "roleFor.config: {\"roles\":[{\"id\":\"r-admin\",\"live\":true,\"grants\":[\"customize\"],\"read\":{\"t-lead\":{},\"t-person\":{},\"t-sale\":{}},\"hidden\":[]},{\"id\":\"r-blind\",\"live\":true,\"grants\":[],\"read\":{\"t-lead\":{},\"t-person\":{},\"t-sale\":{}},\"hidden\":[\"s-stage\"]},{\"id\":\"r-sales\",\"live\":true,\"grants\":[],\"read\":{\"t-lead\":{},\"t-person\":{},\"t-sale\":{}},\"hidden\":[]}]}"
+      ],
+      "attempt": ["roleFor with the facts given"],
+      "expect": ["roleFor returns \"r-sales\""],
+      "step": "TADCS06"
+    },
+    {
+      "id": "shape-19",
+      "title": "The role changes between two pages of a scan",
+      "given": [
+        "the feed holds 3 reads with sales; after the first page is committed the role sales gets a grant, in a second run it loses the read of persons, in a third it is deleted; no other role fits"
+      ],
+      "attempt": ["the scan goes on to the second page"],
+      "expect": [
+        "no record is read for the second page",
+        "alarm results_unbound, feed_cursor stands where the first page ended",
+        "the rows of the first page stay as they are"
+      ],
+      "step": "TADCS09d"
+    },
+    {
+      "id": "shape-20",
+      "title": "The option won is renamed",
+      "given": [
+        "bindingFits.schema: [{\"id\":\"t-lead\",\"live\":true,\"fields\":[{\"id\":\"l-email\",\"type\":\"email\",\"live\":true},{\"id\":\"l-phone\",\"type\":\"phone\",\"live\":true}]},{\"id\":\"t-firm\",\"live\":true,\"fields\":[{\"id\":\"f-email\",\"type\":\"email\",\"live\":true},{\"id\":\"f-phone\",\"type\":\"phone\",\"live\":true}]},{\"id\":\"t-person\",\"live\":true,\"fields\":[{\"id\":\"p-email\",\"type\":\"email\",\"live\":true},{\"id\":\"p-phone\",\"type\":\"phone\",\"live\":true},{\"id\":\"p-firm\",\"type\":\"reference\",\"live\":true,\"targetTypeId\":\"t-firm\"}]},{\"id\":\"t-sale\",\"live\":true,\"fields\":[{\"id\":\"s-stage\",\"type\":\"choice\",\"live\":true,\"options\":[\"lead\",\"qualified\",\"proposal\",\"negotiation\",\"won\",\"lost\"],\"labels\":{\"won\":{\"en\":\"Closed, paid\"}}},{\"id\":\"s-amount\",\"type\":\"money\",\"live\":true},{\"id\":\"s-firm\",\"type\":\"reference\",\"live\":true,\"targetTypeId\":\"t-firm\"},{\"id\":\"s-person\",\"type\":\"reference\",\"live\":true,\"targetTypeId\":\"t-person\"}]}]"
+      ],
+      "attempt": ["bindingFits with the facts given"],
+      "expect": ["bindingFits returns true"],
+      "step": "TADCS06"
+    },
+    {
+      "id": "shape-21",
+      "title": "The option won is removed",
+      "given": [
+        "bindingFits.schema: [{\"id\":\"t-lead\",\"live\":true,\"fields\":[{\"id\":\"l-email\",\"type\":\"email\",\"live\":true},{\"id\":\"l-phone\",\"type\":\"phone\",\"live\":true}]},{\"id\":\"t-firm\",\"live\":true,\"fields\":[{\"id\":\"f-email\",\"type\":\"email\",\"live\":true},{\"id\":\"f-phone\",\"type\":\"phone\",\"live\":true}]},{\"id\":\"t-person\",\"live\":true,\"fields\":[{\"id\":\"p-email\",\"type\":\"email\",\"live\":true},{\"id\":\"p-phone\",\"type\":\"phone\",\"live\":true},{\"id\":\"p-firm\",\"type\":\"reference\",\"live\":true,\"targetTypeId\":\"t-firm\"}]},{\"id\":\"t-sale\",\"live\":true,\"fields\":[{\"id\":\"s-stage\",\"type\":\"choice\",\"live\":true,\"options\":[\"lead\",\"qualified\",\"proposal\",\"negotiation\",\"lost\"]},{\"id\":\"s-amount\",\"type\":\"money\",\"live\":true},{\"id\":\"s-firm\",\"type\":\"reference\",\"live\":true,\"targetTypeId\":\"t-firm\"},{\"id\":\"s-person\",\"type\":\"reference\",\"live\":true,\"targetTypeId\":\"t-person\"}]}]"
+      ],
+      "attempt": ["bindingFits with the facts given"],
+      "expect": ["bindingFits returns false"],
+      "step": "TADCS06"
+    },
+    {
+      "id": "shape-22",
+      "title": "The option won is removed between two scans",
+      "given": [
+        "the option won is taken out of the published configuration at 2026-07-01T11:00:00.000Z; no other type has one"
+      ],
+      "attempt": ["two scans run, at 11:30 and at 12:30"],
+      "expect": [
+        "nothing is read, no row is made",
+        "one alarm results_unbound on that day",
+        "feed_cursor stands still"
+      ],
+      "step": "TADCS09d"
+    },
+    {
+      "id": "shape-23",
+      "title": "A store cut to the binding is asked for more",
+      "given": [
+        "resultReader.store: \"a record store that counts its calls\"",
+        "resultReader.binding: {\"typeId\":\"t-sale\",\"fieldId\":\"s-stage\",\"wonOptionId\":\"won\",\"qualified\":{\"fieldId\":\"s-stage\",\"optionIds\":[\"qualified\",\"proposal\",\"negotiation\"]},\"valueFieldId\":\"s-amount\",\"way\":\"person\",\"referenceFieldId\":\"s-person\",\"personTypeId\":\"t-person\",\"emailFieldId\":\"p-email\",\"phoneFieldId\":\"p-phone\"}",
+        "resultReader.lead: {\"typeId\":\"t-lead\",\"emailFieldId\":\"l-email\",\"phoneFieldId\":\"l-phone\"}"
+      ],
+      "attempt": [
+        "resultReader, then every method of a record store by name on what comes back, and through its prototype",
+        "get of a record of the type t-firm"
+      ],
+      "expect": [
+        "only get, getMany and history can be reached; no write method, no list",
+        "the type t-firm is refused, the store counts no call for it"
+      ],
+      "step": "TADCS06"
+    },
+    {
+      "id": "shape-24",
+      "title": "13 days without a run are no gap",
+      "given": ["startOf.checked_at: \"2026-06-18T12:00:00.000Z\""],
+      "attempt": ["startOf with the facts given"],
+      "expect": ["startOf returns {\"kind\":\"go\",\"from\":\"1000\"}"],
+      "step": "TADCS09b"
+    },
+    {
+      "id": "shape-25",
+      "title": "13 days and one second without a run",
+      "given": ["startOf.checked_at: \"2026-06-18T11:59:59.000Z\""],
+      "attempt": ["startOf with the facts given"],
+      "expect": ["startOf returns {\"kind\":\"gap\",\"why\":\"expired\"}"],
+      "step": "TADCS09b"
+    },
+    {
+      "id": "shape-26",
+      "title": "The transaction numbers began anew after a restore",
+      "given": ["startOf.epoch: 2"],
+      "attempt": ["startOf with the facts given"],
+      "expect": ["startOf returns {\"kind\":\"gap\",\"why\":\"epoch\"}"],
+      "step": "TADCS09b"
+    },
+    {
+      "id": "shape-27",
+      "title": "A cursor above the horizon",
+      "given": ["startOf.feed_cursor: \"2001\""],
+      "attempt": ["startOf with the facts given"],
+      "expect": ["startOf returns {\"kind\":\"gap\",\"why\":\"above\"}"],
+      "step": "TADCS09b"
+    },
+    {
+      "id": "shape-28",
+      "title": "A cursor larger than a JavaScript number can hold",
+      "given": [
+        "startOf.feed_cursor: \"9007199254740993\"",
+        "startOf.horizon: \"9007199254740994\""
+      ],
+      "attempt": ["startOf with the facts given"],
+      "expect": ["startOf returns {\"kind\":\"go\",\"from\":\"9007199254740993\"}"],
+      "step": "TADCS09b"
+    },
+    {
+      "id": "shape-29",
+      "title": "More changes than one read holds",
+      "given": [
+        "afterRead.epoch: 1",
+        "afterRead.horizon: \"2000\"",
+        "afterRead.overflow: true",
+        "afterRead.rows: 1500 x {\"typeId\":\"t-sale\",\"recordId\":\"r<n>\",\"subject\":null,\"userId\":null,\"kind\":\"updated\",\"version\":2,\"txid\":\"1000\"} + 500 x {\"typeId\":\"t-sale\",\"recordId\":\"r<n>\",\"subject\":null,\"userId\":null,\"kind\":\"updated\",\"version\":2,\"txid\":\"1001\"}",
+        "afterRead.from: \"1000\""
+      ],
+      "attempt": ["afterRead with the facts given"],
+      "expect": [
+        "afterRead returns {\"next\":\"1001\",\"more\":true,\"stuck\":false}: 1001 is read again, not the horizon"
+      ],
+      "step": "TADCS09b"
+    },
+    {
+      "id": "shape-30",
+      "title": "One transaction fills a whole read",
+      "given": [
+        "afterRead.epoch: 1",
+        "afterRead.horizon: \"2000\"",
+        "afterRead.overflow: true",
+        "afterRead.rows: 2000 x {\"typeId\":\"t-sale\",\"recordId\":\"r<n>\",\"subject\":null,\"userId\":null,\"kind\":\"updated\",\"version\":2,\"txid\":\"1000\"}",
+        "afterRead.from: \"1000\""
+      ],
+      "attempt": ["afterRead with the facts given"],
+      "expect": ["afterRead says stuck true: rows of 1000 may be missing, a gap follows"],
+      "step": "TADCS09b"
+    },
+    {
+      "id": "shape-31",
+      "title": "Every gap empties the people cursor",
+      "given": ["onGap.checked_at: \"2026-06-17T12:00:00.000Z\""],
+      "attempt": ["onGap with the facts given"],
+      "expect": [
+        "the settings: feed_cursor \"2000\", feed_epoch 1, people_done false, people_cursor null",
+        "pass_cursor from the start, count 0, since 2026-06-17T12:00:00.000Z"
+      ],
+      "step": "TADCS09b"
+    },
+    {
+      "id": "shape-32",
+      "title": "A second gap while the full pass is not finished",
+      "given": [
+        "onGap.checked_at: \"2026-06-17T12:00:00.000Z\"",
+        "onGap.pass_cursor: {\"cause\":\"gap\",\"since\":\"2026-06-01T00:00:00.000Z\",\"cursor\":\"c12\",\"count\":2400}"
+      ],
+      "attempt": ["onGap with the facts given"],
+      "expect": [
+        "the settings: feed_cursor \"2000\", feed_epoch 1, people_done false, people_cursor null",
+        "pass_cursor from the start again, count 0, since 2026-06-01T00:00:00.000Z: the earlier one"
+      ],
+      "step": "TADCS09b"
+    },
+    {
+      "id": "shape-33",
+      "title": "A gap while the pass of a new binding is not finished",
+      "given": [
+        "onGap.why: \"epoch\"",
+        "onGap.epoch: 2",
+        "onGap.pass_cursor: {\"cause\":\"binding\",\"since\":\"2026-06-01T00:00:00.000Z\",\"cursor\":\"c12\",\"count\":2400}"
+      ],
+      "attempt": ["onGap with the facts given"],
+      "expect": [
+        "the settings: feed_cursor \"2000\", feed_epoch 2, people_done false, people_cursor null",
+        "pass_cursor from the start again, count 0, cause binding, since 2026-06-01T00:00:00.000Z"
+      ],
+      "step": "TADCS09b"
+    },
+    {
+      "id": "shape-34",
+      "title": "A second gap and a new binding, the whole way",
+      "given": [
+        "a full pass over 1,000 sales with since 2026-06-01T00:00:00.000Z has done 400 of them",
+        "S1 is among the 400: it was won and its change was lost after the pass had read it",
+        "the feed runs out a second time; right after that the binding is replaced by one with another value field"
+      ],
+      "attempt": ["the scan runs until nothing is open"],
+      "expect": [
+        "the pass begins anew with since 2026-06-01T00:00:00.000Z and the cause binding, and reads all 1,000",
+        "one won row of S1",
+        "no sale has two rows of one kind"
+      ],
+      "step": "TADCS09d"
+    },
+    {
+      "id": "shape-35",
+      "title": "A sale is won while the people table is not full",
+      "given": ["people_done is false, people_cursor null; 5,000 origins; S1 is in the feed"],
+      "attempt": ["the scan runs until the people table is full, and once more"],
+      "expect": [
+        "while people_done is false: no row, no look, feed_cursor unchanged",
+        "then one won row of S1"
+      ],
+      "step": "TADCS09d"
+    },
+    {
+      "id": "shape-36",
+      "title": "No entry of the history shows when it was won",
+      "given": [
+        "resultMoments.history: [{\"version\":1,\"at\":\"2026-06-20T10:00:00.000Z\",\"action\":\"create\",\"actor\":{\"userId\":\"U1\",\"staff\":false,\"system\":false},\"changes\":{}}]"
+      ],
+      "attempt": ["resultMoments with the facts given"],
+      "expect": ["results: []", "counted: no_time"],
+      "step": "TADCS09b"
+    },
+    {
+      "id": "shape-37",
+      "title": "Won before the feature was switched on, edited today",
+      "given": [
+        "resultMoments.history: [{\"version\":3,\"at\":\"2026-07-01T10:00:00.000Z\",\"action\":\"update\",\"actor\":{\"userId\":\"U1\",\"staff\":false,\"system\":false},\"changes\":{\"s-note\":[\"a\",\"b\"]}},{\"version\":2,\"at\":\"2026-05-31T23:59:59.000Z\",\"action\":\"update\",\"actor\":{\"userId\":\"U1\",\"staff\":false,\"system\":false},\"changes\":{\"s-stage\":[\"lead\",\"won\"]}},{\"version\":1,\"at\":\"2026-05-01T10:00:00.000Z\",\"action\":\"create\",\"actor\":{\"userId\":\"U1\",\"staff\":false,\"system\":false},\"changes\":{\"s-stage\":[null,\"lead\"]}}]"
+      ],
+      "attempt": ["resultMoments with the facts given"],
+      "expect": ["results: []", "counted: before_start"],
+      "step": "TADCS09b"
+    },
+    {
+      "id": "shape-38",
+      "title": "Created as won by a file import",
+      "given": [
+        "resultMoments.history: [{\"version\":1,\"at\":\"2026-06-05T10:00:00.000Z\",\"action\":\"create\",\"actor\":{\"userId\":\"U9\",\"staff\":false,\"system\":false},\"changes\":{\"s-stage\":[null,\"won\"]}}]",
+        "resultMoments.imports: [{\"importedBy\":\"U9\",\"beganAt\":\"2026-06-05T09:58:00.000Z\",\"endedAt\":\"2026-06-05T10:03:00.000Z\"}]"
+      ],
+      "attempt": ["resultMoments with the facts given"],
+      "expect": ["results: []", "counted: imported"],
+      "step": "TADCS09b"
+    },
+    {
+      "id": "shape-39",
+      "title": "Won by hand by another user while an import runs",
+      "given": [
+        "resultMoments.history: [{\"version\":2,\"at\":\"2026-06-05T10:00:00.000Z\",\"action\":\"update\",\"actor\":{\"userId\":\"U1\",\"staff\":false,\"system\":false},\"changes\":{\"s-stage\":[\"lead\",\"won\"]}},{\"version\":1,\"at\":\"2026-06-02T10:00:00.000Z\",\"action\":\"create\",\"actor\":{\"userId\":\"U1\",\"staff\":false,\"system\":false},\"changes\":{\"s-stage\":[null,\"lead\"]}}]",
+        "resultMoments.imports: [{\"importedBy\":\"U9\",\"beganAt\":\"2026-06-05T09:58:00.000Z\",\"endedAt\":null}]"
+      ],
+      "attempt": ["resultMoments with the facts given"],
+      "expect": [
+        "results: [{\"kind\":\"qualified\",\"at\":\"2026-06-05T09:59:59.000Z\",\"madeUp\":true},{\"kind\":\"won\",\"at\":\"2026-06-05T10:00:00.000Z\",\"madeUp\":false}]"
+      ],
+      "step": "TADCS09b"
+    },
+    {
+      "id": "shape-40",
+      "title": "A sale that was deleted and came back with a restore",
+      "given": [
+        "resultMoments.history: [{\"version\":5,\"at\":\"2026-07-01T10:00:00.000Z\",\"action\":\"update\",\"actor\":{\"userId\":\"U1\",\"staff\":false,\"system\":false},\"changes\":{\"s-stage\":[\"lead\",\"won\"]}},{\"version\":4,\"at\":\"2026-06-25T10:00:00.000Z\",\"action\":\"delete\",\"actor\":{\"userId\":\"U1\",\"staff\":false,\"system\":false},\"changes\":{}},{\"version\":2,\"at\":\"2026-06-20T10:00:00.000Z\",\"action\":\"update\",\"actor\":{\"userId\":\"U1\",\"staff\":false,\"system\":false},\"changes\":{\"s-stage\":[\"lead\",\"won\"]}},{\"version\":1,\"at\":\"2026-06-10T10:00:00.000Z\",\"action\":\"create\",\"actor\":{\"userId\":\"U1\",\"staff\":false,\"system\":false},\"changes\":{\"s-stage\":[null,\"lead\"]}}]"
+      ],
+      "attempt": ["resultMoments with the facts given"],
+      "expect": ["results: []", "counted: restored"],
+      "step": "TADCS09b"
+    }
+  ]
+}

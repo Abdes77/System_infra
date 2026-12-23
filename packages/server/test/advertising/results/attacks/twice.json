@@ -1,0 +1,1475 @@
+{
+  "group": "twice",
+  "base": [
+    "Form: a case of a free step gives the input of the function it runs as facts \"function.member: JSON\". \"function#2.member\" is the second call; what it does not name is as in the call before. A fact of the case wins over the same fact here. \"<n> x JSON\" is that many entries, <n> inside it the number from 1.",
+    "Form: readAnswer.targetThere null means: not given.",
+    "World: T1 and T2 are tenants on the CRM template, legal entity in US, billing paid, feature advertising.results on, no platform switched off, started_at 2026-06-01T00:00:00.000Z.",
+    "World: binding of both tenants: the sale type by its choice field stage with the option won, way person (the reference to the person type), value field amount, no rule for qualified. A case that says \"with the rule\" has the options qualified, proposal, negotiation.",
+    "World: the role sales is bound and fits. people_done is true, checked_at is one minute ago, no gap, no import, no full pass open.",
+    "World: accounts of T1, all active, usable, managed by us, currency USD, time zone UTC, route held since 2026-05-01T00:00:00.000Z: AG google 1000000001, AM meta 1000000002, AB microsoft 1000000003, AT tiktok 1000000004, AL linkedin 1000000005. T2 has BG, BM, BB, BT, BL with 2000000001 to 2000000005.",
+    "World: every account has its targets, ours, state ready, made 2026-05-15T00:00:00.000Z, each route held by its own tenant. At LinkedIn the pair of rule and ad group G1 is tied.",
+    "World: person P1 of T1: name Ann Example, e-mail ann@example.com, phone +15125550143. Lead L1 of T1 has the same e-mail and phone. Sale S1 of T1 refers to P1, amount 1250.00 USD.",
+    "World: L1 has one origin O1: source click, at and landed_at 2026-06-10T09:00:00.000Z, platform google, account AG, campaign C1 (places: US only), ad group G1, ad D1, country US, consent granted, gclid Cj0KCQtestA, no lead id.",
+    "World: \"at <platform>\" moves O1 to the account of T1 on that platform and gives it that platform's id instead: meta fbclid IwAR0testA, microsoft msclkid a1b2c3d4e5f6a7b8, linkedin li_fat_id b7c1d2e3-aaaa-bbbb-cccc-d4e5f6a7b8c9, tiktok lead id 7012345678901234567.",
+    "World: a person set S1 to won by hand at 2026-07-01T10:00:00.000Z, its history shows no option of the rule before. The won row is due at 2026-07-01T12:00:00.000Z, and the clock stands there at the first attempt.",
+    "World: \"requests\" are sendResults requests that reached the simulated platform, \"counted\" is what that platform says it counted.",
+    "mayRepeat.platform: \"google\"",
+    "mayRepeat.maybeTakenAt: \"2026-07-01T12:00:00.000Z\"",
+    "mayRepeat.now: \"2026-07-01T12:05:00.000Z\"",
+    "mayRepeat.sentWith: {\"clickId\":\"gclid\",\"leadId\":false,\"hashes\":true,\"consent\":\"granted\",\"rule\":\"granted\"}",
+    "mayRepeat.sameTarget: true",
+    "mayRepeat.sameAccount: true",
+    "readAnswer.platform: \"google\"",
+    "readAnswer.now: \"2026-07-01T12:00:00.000Z\"",
+    "readAnswer.targetThere: null"
+  ],
+  "cases": [
+    {
+      "id": "twice-1",
+      "title": "Two workers claim the same 400 rows",
+      "given": [
+        "at google: 400 sales of T1, each with its own person, lead and origin; 400 won rows ready, due 2026-07-01T12:00:00.000Z",
+        "maxResults gives batches of 200"
+      ],
+      "attempt": [
+        "two connections run look, claim and look again at the same moment, until nothing is due"
+      ],
+      "expect": [
+        "every row is in exactly one batch",
+        "every row has attempt 1 and exactly one claim_id"
+      ],
+      "step": "TADCS12a"
+    },
+    {
+      "id": "twice-2",
+      "title": "Two workers send the same 400 rows",
+      "given": [
+        "at linkedin: 400 sales of T1, each with its own person, lead and origin; 400 won rows ready"
+      ],
+      "attempt": ["two send jobs of T1 run at the same moment, again until nothing is due"],
+      "expect": ["counted: 400 keys, each once", "all 400 rows are sent with attempt 1"],
+      "step": "TADCS12c"
+    },
+    {
+      "id": "twice-3",
+      "title": "Two scans read the same page",
+      "given": ["S1 has no row yet, its change is in the feed"],
+      "attempt": ["two scans of T1 run at the same moment"],
+      "expect": ["one won row of S1 with one event_key", "feed_cursor stands at the horizon"],
+      "step": "TADCS09d"
+    },
+    {
+      "id": "twice-4",
+      "title": "Killed before the scan has written the row",
+      "given": [
+        "S1 is in the page; the scan has matched it and stops before its transaction commits"
+      ],
+      "attempt": [
+        "the process stops there; the jobs run again with the clock moved on until nothing is due"
+      ],
+      "expect": [
+        "after the first stop: no row, feed_cursor unchanged",
+        "after the next scan: one won row"
+      ],
+      "step": "TADCS09d"
+    },
+    {
+      "id": "twice-5",
+      "title": "Killed after the row is written and before its hint",
+      "given": ["at google: the scan has committed the row of S1 and stops before ads_due_put"],
+      "attempt": [
+        "the process stops there; the jobs run again with the clock moved on until nothing is due"
+      ],
+      "expect": ["the daily healing puts the hint again", "counted: 1, the row is sent"],
+      "step": "TADCS12c"
+    },
+    {
+      "id": "twice-6",
+      "title": "Killed after the claim, before the second look, at Google",
+      "given": ["at google: claimBatch has committed, the job stops before lookAgain"],
+      "attempt": [
+        "the process stops there; the jobs run again with the clock moved on until nothing is due"
+      ],
+      "expect": [
+        "2 minutes after sending_at the row is doubt, due 5 minutes later",
+        "requests: 1, counted: 1",
+        "the row is sent, attempt 2"
+      ],
+      "step": "TADCS12c"
+    },
+    {
+      "id": "twice-7",
+      "title": "Killed after the second look and before the request, at LinkedIn",
+      "given": ["at linkedin: lookAgain has ended, the job stops before the request begins"],
+      "attempt": [
+        "the process stops there; the jobs run again with the clock moved on until nothing is due"
+      ],
+      "expect": [
+        "requests: 0, counted: 0",
+        "the row is unsure and stands in the staff list: named, not lost without a word"
+      ],
+      "step": "TADCS12c"
+    },
+    {
+      "id": "twice-8",
+      "title": "Killed after the request arrived, at Google",
+      "given": ["at google: the request arrived and was taken, the job stops before the answer"],
+      "attempt": [
+        "the process stops there; the jobs run again with the clock moved on until nothing is due"
+      ],
+      "expect": [
+        "requests: 2, both with the same key, at, value and target",
+        "counted: 1",
+        "the row is sent"
+      ],
+      "step": "TADCS12c"
+    },
+    {
+      "id": "twice-9",
+      "title": "Killed after the request arrived, at Microsoft with hashes only",
+      "given": [
+        "at microsoft: O1 has no msclkid; the request arrived and was taken, the job stops before the answer"
+      ],
+      "attempt": [
+        "the process stops there; the jobs run again with the clock moved on until nothing is due"
+      ],
+      "expect": ["requests: 1, counted: 1", "the row is unsure"],
+      "step": "TADCS12c"
+    },
+    {
+      "id": "twice-10",
+      "title": "Killed after the request arrived, at LinkedIn",
+      "given": ["at linkedin: the request arrived and was taken, the job stops before the answer"],
+      "attempt": [
+        "the process stops there; the jobs run again with the clock moved on until nothing is due"
+      ],
+      "expect": ["requests: 1, counted: 1", "the row is unsure"],
+      "step": "TADCS12c"
+    },
+    {
+      "id": "twice-11",
+      "title": "Killed with the answer read and before the record is written",
+      "given": [
+        "at google: the answer says taken, the job stops before the transaction of the record commits"
+      ],
+      "attempt": [
+        "the process stops there; the jobs run again with the clock moved on until nothing is due"
+      ],
+      "expect": ["requests: 2 with the same key, counted: 1", "the row is sent"],
+      "step": "TADCS12c"
+    },
+    {
+      "id": "twice-12",
+      "title": "Killed after the record and before won is woken",
+      "given": [
+        "at google with the rule; S1 qualified by hand 2026-06-20T10:00:00.000Z; its qualified row has just been written sent, the job stops before wakeWon",
+        "the won row is waiting, reason order"
+      ],
+      "attempt": [
+        "the process stops there; the jobs run again with the clock moved on until nothing is due"
+      ],
+      "expect": [
+        "won goes at its next look, at most one hour later",
+        "counted: qualified 1, won 1"
+      ],
+      "step": "TADCS12c"
+    },
+    {
+      "id": "twice-13",
+      "title": "Killed while a target is being made, before the request",
+      "given": [
+        "at google: T1 has no target of the kind won; the row making is committed, the job stops before createConversion"
+      ],
+      "attempt": [
+        "the process stops there; the jobs run again with the clock moved on until nothing is due"
+      ],
+      "expect": [
+        "the platform holds one conversion with our name",
+        "the target row is ready with its id"
+      ],
+      "step": "TADCS10b"
+    },
+    {
+      "id": "twice-14",
+      "title": "Killed after a target was made and before it was noted",
+      "given": [
+        "at google: T1 has no target of the kind won; createConversion was carried out, the job stops before its answer is written"
+      ],
+      "attempt": [
+        "the process stops there; the jobs run again with the clock moved on until nothing is due"
+      ],
+      "expect": [
+        "the next list shows our name: it is taken, no second createConversion",
+        "the platform holds one conversion with our name"
+      ],
+      "step": "TADCS10b"
+    },
+    {
+      "id": "twice-15",
+      "title": "Killed before a tie at LinkedIn",
+      "given": [
+        "at linkedin: rule ready, ad group G2 without a tie; the row tying is committed, the job stops before the tie"
+      ],
+      "attempt": [
+        "the process stops there; the jobs run again with the clock moved on until nothing is due"
+      ],
+      "expect": [
+        "the tie is sent when next_at is reached, 5 minutes later",
+        "the pair is tied; no result of G2 left before that"
+      ],
+      "step": "TADCS10b"
+    },
+    {
+      "id": "twice-16",
+      "title": "Killed after a tie arrived",
+      "given": [
+        "at linkedin: rule ready, ad group G2 without a tie; the tie arrived, the job stops before the answer is written"
+      ],
+      "attempt": [
+        "the process stops there; the jobs run again with the clock moved on until nothing is due"
+      ],
+      "expect": [
+        "the same tie is sent again 5 minutes later and is taken",
+        "the pair is tied, one rule at the platform"
+      ],
+      "step": "TADCS10b"
+    },
+    {
+      "id": "twice-17",
+      "title": "Killed around a tie, the result behind it",
+      "given": [
+        "at linkedin: S1 with ad group G2 that has no tie; one run each stops before the tie, after it arrived, and before it was noted"
+      ],
+      "attempt": [
+        "the process stops there; the jobs run again with the clock moved on until nothing is due"
+      ],
+      "expect": [
+        "the row waits meanwhile: waiting, reason target; never doubt, never unsure",
+        "counted: 1, untied: 0, the row is sent"
+      ],
+      "step": "TADCS12c"
+    },
+    {
+      "id": "twice-18",
+      "title": "A late answer of an older claim",
+      "given": [
+        "at google: the first claim (claim_id K1) sent its request at 12:00 and hangs",
+        "at 12:02 the row became doubt, at 12:07 a second claim (claim_id K2) sent and was answered: the row is sent"
+      ],
+      "attempt": ["the record of K1 comes at 12:09 with the outcome lost"],
+      "expect": [
+        "nothing is written: the row stays sent, attempt, sent_at and claim_id unchanged",
+        "no alarm"
+      ],
+      "step": "TADCS12b"
+    },
+    {
+      "id": "twice-19",
+      "title": "An answer whose attempt was taken back does not match again",
+      "given": [
+        "at google: claim K1 got rate with not_applied, attempt went from 1 back to 0",
+        "claim K2 is out, attempt 1 again, state sending"
+      ],
+      "attempt": ["a second, late record of K1 comes"],
+      "expect": ["nothing is written: the row stays sending with claim_id K2"],
+      "step": "TADCS12b"
+    },
+    {
+      "id": "twice-20",
+      "title": "Won, lost and won again after it was sent",
+      "given": [
+        "at google: the won row was sent at 2026-07-01T12:00:00.000Z",
+        "S1 is set to lost at 2026-07-03T10:00:00.000Z and to won at 2026-07-05T10:00:00.000Z, each seen by a scan and the send job"
+      ],
+      "attempt": ["the jobs run until 2026-07-07T10:00:00.000Z"],
+      "expect": [
+        "S1 has one won row with its first event_key and its first won_at",
+        "counted: 1, the last value 1250.00 USD",
+        "the row stayed sent the whole time, counts is true at the end"
+      ],
+      "step": "TADCS13b"
+    },
+    {
+      "id": "twice-21",
+      "title": "Won, lost and won again before anything was sent, another advertisement between",
+      "given": [
+        "S1 won 2026-07-01T10:00:00.000Z, its row ready, never claimed",
+        "S1 lost at 2026-07-01T10:30:00.000Z",
+        "L1 gets a second origin O2 at 2026-07-02T09:00:00.000Z: meta, account AM, granted, fbclid IwAR0testB",
+        "S1 won again at 2026-07-03T10:00:00.000Z"
+      ],
+      "attempt": ["the scan sees each change; then the send job runs at 2026-07-03T12:00:00.000Z"],
+      "expect": [
+        "after lost: the same row is skipped, not_won",
+        "after won again: the same row and event_key, state ready, won_at 2026-07-03T10:00:00.000Z, ready_at 2026-07-03T12:00:00.000Z, origin O2, platform meta, account AM",
+        "requests: 1, at meta; at google 0"
+      ],
+      "step": "TADCS13b"
+    },
+    {
+      "id": "twice-22",
+      "title": "A made-up qualified row moves with a sale that is won again",
+      "given": [
+        "at google with the rule; S1 went straight to won at 2026-07-01T10:00:00.000Z: qualified row 09:59:59 with made_up true, never claimed",
+        "S1 lost at 10:30, won again 2026-07-03T10:00:00.000Z"
+      ],
+      "attempt": ["the scan sees both changes"],
+      "expect": [
+        "the qualified row has won_at 2026-07-03T09:59:59.000Z and the same event_key",
+        "the won row has won_at 2026-07-03T10:00:00.000Z"
+      ],
+      "step": "TADCS13b"
+    },
+    {
+      "id": "twice-23",
+      "title": "Good, not good and good again keeps its instant",
+      "given": [
+        "at google with the rule; S1 is not won: qualified 2026-06-20T10:00:00.000Z, its row never claimed; set back to the option lead 2026-06-20T10:30:00.000Z; proposal 2026-06-22T10:00:00.000Z"
+      ],
+      "attempt": ["the scan sees each change"],
+      "expect": [
+        "after the option lead the qualified row is skipped, not_qualified",
+        "at the end the same row is ready, won_at 2026-06-20T10:00:00.000Z, unchanged"
+      ],
+      "step": "TADCS13b"
+    },
+    {
+      "id": "twice-24",
+      "title": "A sale won again does not wake a no",
+      "given": [
+        "the won row is skipped, denied, denied_by O1, never claimed; S1 lost and won again on 2026-07-03"
+      ],
+      "attempt": ["the scan sees both changes, then the send job runs"],
+      "expect": ["the row stays skipped, denied", "requests: 0"],
+      "step": "TADCS13b"
+    },
+    {
+      "id": "twice-25",
+      "title": "A new binding finds what has a row already",
+      "given": [
+        "S1 has its won row, sent",
+        "the binding of T1 is replaced by one with another value field; pass_cursor stands at the start with the cause binding"
+      ],
+      "attempt": ["the full pass runs to its end"],
+      "expect": ["S1 has the same one won row, unchanged event_key", "no second row of S1"],
+      "step": "TADCS09d"
+    },
+    {
+      "id": "twice-26",
+      "title": "The same person with two leads",
+      "given": [
+        "L2 of T1: ann@example.com, +15125550143, origin O2 at 2026-06-15T09:00:00.000Z: google, AG, granted, gclid Cj0KCQtestB"
+      ],
+      "attempt": ["the scan reads the page with S1"],
+      "expect": [
+        "one won row, origin O2, the newest before won_at",
+        "L1 and L2 are linked as lead"
+      ],
+      "step": "TADCS09d"
+    },
+    {
+      "id": "twice-27",
+      "title": "Two sales of one person at one advertisement are one customer",
+      "given": [
+        "sale S2 of T1 refers to P1 too, won 2026-07-02T10:00:00.000Z, 80.00 USD; both won rows are sent, both with origin O1"
+      ],
+      "attempt": ["customersOf for 2026-07-01 to 2026-07-31"],
+      "expect": [
+        "customers of ad D1: 1, on 2026-07-01",
+        "two rows with two event_keys stand in ads_results"
+      ],
+      "step": "TADCS14a"
+    },
+    {
+      "id": "twice-28",
+      "title": "An account closed and connected again between two tries, at Google",
+      "given": [
+        "at google: AG was connected by its owner; the row is doubt, sent_external_id 1000000001, target 555",
+        "AG is closed at 12:01 and the owner connects 1000000001 again at 12:03 through the real door: row AG2"
+      ],
+      "attempt": [
+        "ensureTarget for AG2 and the kind won, then one sendResults with the key of the row through callWire for AG2 and what ensureTarget gave"
+      ],
+      "expect": [
+        "AG2 has taken over the target 555: no list, no createConversion",
+        "noteAsset names 555 under AG2 and the route of 1000000001/555 is held by T1",
+        "the door lets the request to 555 through, not wrong_account; counted: 1"
+      ],
+      "step": "TADCS10b"
+    },
+    {
+      "id": "twice-29",
+      "title": "An account closed and connected again, at LinkedIn",
+      "given": [
+        "at linkedin: rule R1 of AL and the pair R1 and G1 tied, the won row of S1 ready, never claimed",
+        "AL is closed and the owner connects 1000000005 again through the real door: row AL2; the structure read has made new ids for its ad groups"
+      ],
+      "attempt": [
+        "ensureTarget for AL2, ensureTie for the ad group of O1, then one sendResults with the key of the row through callWire for AL2 and what ensureTarget gave"
+      ],
+      "expect": [
+        "AL2 has R1 and its ties; no second rule at the platform",
+        "the platform id of G1 is found among the objects of AL2 by its external id",
+        "the door lets the request through, not wrong_account; counted: 1, untied: 0"
+      ],
+      "step": "TADCS10b"
+    },
+    {
+      "id": "twice-30",
+      "title": "A row in doubt whose account came back under a new row of ours",
+      "given": [
+        "at google: the row is doubt since 12:00, due 12:05, target 555, sent_external_id 1000000001",
+        "AG is closed; AG2 with the same external id is active and holds the target 555, route held since 2026-05-01T00:00:00.000Z"
+      ],
+      "attempt": ["claimBatch at 2026-07-01T12:05:00.000Z"],
+      "expect": [
+        "the row is claimed for AG2 and target 555 with its old event_key",
+        "state sending, attempt 2, sent_external_id 1000000001"
+      ],
+      "step": "TADCS12a"
+    },
+    {
+      "id": "twice-31",
+      "title": "A row in doubt whose account was closed for good",
+      "given": [
+        "at google: the row is doubt since 12:00, due 12:05; AG is closed at 12:03 and no active account of T1 has 1000000001"
+      ],
+      "attempt": ["claimBatch at 2026-07-01T12:05:00.000Z"],
+      "expect": ["the row is unsure, not skipped, not waiting", "requests: 1, the first"],
+      "step": "TADCS12a"
+    },
+    {
+      "id": "twice-32",
+      "title": "Two workers make the same target",
+      "given": ["at microsoft: AB has no target of the kind won, two rows of it are ready"],
+      "attempt": [
+        "two workers call ensureTarget for AB and won at the same moment, again until one says ready"
+      ],
+      "expect": ["one goal with our name at the platform", "one target row with number 1"],
+      "step": "TADCS10b"
+    },
+    {
+      "id": "twice-33",
+      "title": "The answer to createConversion is lost",
+      "given": [
+        "at google: T1 has no target of the kind won; createConversion is carried out and its answer lost"
+      ],
+      "attempt": ["ensureTarget runs until it says ready"],
+      "expect": [
+        "createConversion went out once",
+        "the target row holds the id the list showed, state ready"
+      ],
+      "step": "TADCS10b"
+    },
+    {
+      "id": "twice-34",
+      "title": "A repeat at Meta after 41 hours",
+      "given": [
+        "mayRepeat.platform: \"meta\"",
+        "mayRepeat.now: \"2026-07-03T05:00:00.000Z\"",
+        "mayRepeat.sentWith: {\"clickId\":\"fbclid\",\"leadId\":false,\"hashes\":true,\"consent\":\"granted\",\"rule\":\"granted\"}"
+      ],
+      "attempt": ["mayRepeat with the facts given"],
+      "expect": ["mayRepeat returns false"],
+      "step": "TADCS04"
+    },
+    {
+      "id": "twice-35",
+      "title": "A repeat at TikTok at exactly 40 hours",
+      "given": [
+        "mayRepeat.platform: \"tiktok\"",
+        "mayRepeat.now: \"2026-07-03T04:00:00.000Z\"",
+        "mayRepeat.sentWith: {\"clickId\":null,\"leadId\":true,\"hashes\":true,\"consent\":\"granted\",\"rule\":\"granted\"}"
+      ],
+      "attempt": ["mayRepeat with the facts given"],
+      "expect": ["mayRepeat returns false"],
+      "step": "TADCS04"
+    },
+    {
+      "id": "twice-36",
+      "title": "A repeat at Meta one second before 40 hours",
+      "given": [
+        "mayRepeat.platform: \"meta\"",
+        "mayRepeat.now: \"2026-07-03T03:59:59.000Z\"",
+        "mayRepeat.sentWith: {\"clickId\":\"fbclid\",\"leadId\":false,\"hashes\":true,\"consent\":\"granted\",\"rule\":\"granted\"}"
+      ],
+      "attempt": ["mayRepeat with the facts given"],
+      "expect": ["mayRepeat returns true"],
+      "step": "TADCS04"
+    },
+    {
+      "id": "twice-37",
+      "title": "A repeat at Google after 41 hours: the same key counts once",
+      "given": ["mayRepeat.now: \"2026-07-03T05:00:00.000Z\""],
+      "attempt": ["mayRepeat with the facts given"],
+      "expect": ["mayRepeat returns true"],
+      "step": "TADCS04"
+    },
+    {
+      "id": "twice-38",
+      "title": "A repeat at Google to another target",
+      "given": ["mayRepeat.sameTarget: false"],
+      "attempt": ["mayRepeat with the facts given"],
+      "expect": ["mayRepeat returns false"],
+      "step": "TADCS04"
+    },
+    {
+      "id": "twice-39",
+      "title": "A repeat at Meta into another account",
+      "given": [
+        "mayRepeat.platform: \"meta\"",
+        "mayRepeat.sentWith: {\"clickId\":\"fbclid\",\"leadId\":false,\"hashes\":true,\"consent\":\"granted\",\"rule\":\"granted\"}",
+        "mayRepeat.sameAccount: false"
+      ],
+      "attempt": ["mayRepeat with the facts given"],
+      "expect": ["mayRepeat returns false"],
+      "step": "TADCS04"
+    },
+    {
+      "id": "twice-40",
+      "title": "A repeat at Microsoft with hashes only",
+      "given": [
+        "mayRepeat.platform: \"microsoft\"",
+        "mayRepeat.sentWith: {\"clickId\":null,\"leadId\":false,\"hashes\":true,\"consent\":\"granted\",\"rule\":\"granted\"}"
+      ],
+      "attempt": ["mayRepeat with the facts given"],
+      "expect": ["mayRepeat returns false"],
+      "step": "TADCS04"
+    },
+    {
+      "id": "twice-41",
+      "title": "A repeat at LinkedIn, one minute later",
+      "given": [
+        "mayRepeat.platform: \"linkedin\"",
+        "mayRepeat.now: \"2026-07-01T12:01:00.000Z\"",
+        "mayRepeat.sentWith: {\"clickId\":\"li_fat_id\",\"leadId\":false,\"hashes\":true,\"consent\":\"granted\",\"rule\":\"granted\"}"
+      ],
+      "attempt": ["mayRepeat with the facts given"],
+      "expect": ["mayRepeat returns false"],
+      "step": "TADCS04"
+    },
+    {
+      "id": "twice-42",
+      "title": "A result for Meta of 6 days and one second",
+      "given": [
+        "tooOld.now: \"2026-07-01T12:00:00.000Z\"",
+        "tooOld.originAt: \"2026-06-10T09:00:00.000Z\"",
+        "tooOld.platform: \"meta\"",
+        "tooOld.at: \"2026-06-25T11:59:59.000Z\""
+      ],
+      "attempt": ["tooOld with the facts given"],
+      "expect": ["tooOld returns true"],
+      "step": "TADCS04"
+    },
+    {
+      "id": "twice-43",
+      "title": "A result for Google of exactly 90 days",
+      "given": [
+        "tooOld.now: \"2026-07-01T12:00:00.000Z\"",
+        "tooOld.originAt: \"2026-04-01T12:00:00.000Z\"",
+        "tooOld.platform: \"google\"",
+        "tooOld.at: \"2026-04-02T12:00:00.000Z\""
+      ],
+      "attempt": ["tooOld with the facts given"],
+      "expect": ["tooOld returns false"],
+      "step": "TADCS04"
+    },
+    {
+      "id": "twice-44",
+      "title": "A result for TikTok 28 days and one second after the lead",
+      "given": [
+        "tooOld.now: \"2026-07-01T12:00:00.000Z\"",
+        "tooOld.originAt: \"2026-06-03T10:00:00.000Z\"",
+        "tooOld.platform: \"tiktok\"",
+        "tooOld.at: \"2026-07-01T10:00:01.000Z\""
+      ],
+      "attempt": ["tooOld with the facts given"],
+      "expect": ["tooOld returns true"],
+      "step": "TADCS04"
+    },
+    {
+      "id": "twice-45",
+      "title": "A result for a target that is one hour old",
+      "given": [
+        "readyAt.platform: \"google\"",
+        "readyAt.at: \"2026-07-01T10:00:00.000Z\"",
+        "readyAt.originAt: \"2026-06-10T09:00:00.000Z\"",
+        "readyAt.waitMinutesAfterClick: null",
+        "readyAt.targetMadeAt: \"2026-07-01T11:00:00.000Z\""
+      ],
+      "attempt": ["readyAt with the facts given"],
+      "expect": ["readyAt returns \"2026-07-01T17:00:00.000Z\": the latest of the three instants"],
+      "step": "TADCS04"
+    },
+    {
+      "id": "twice-46",
+      "title": "A row that waits is looked at, and grows too old",
+      "given": [
+        "at meta: AM cannot be used since 2026-07-01T11:00:00.000Z; the won row of S1 is waiting, reason account, its next look is due"
+      ],
+      "attempt": [
+        "the look and the claim at 2026-07-01T13:00:00.000Z, and again at 2026-07-07T13:00:00.000Z; a second run of the case has AM usable at 13:00 on the first day"
+      ],
+      "expect": [
+        "first run: waiting, next look later; then skipped, reason too_old; requests: 0",
+        "second run: the waiting row is claimed as a ready one"
+      ],
+      "step": "TADCS12a"
+    },
+    {
+      "id": "twice-47",
+      "title": "Meta did not answer for 41 hours",
+      "given": [
+        "at meta: the first request was sent 2026-07-01T12:00:00.000Z, taken, its answer lost; the workers stood still until 2026-07-03T05:00:00.000Z"
+      ],
+      "attempt": ["the send job runs at 2026-07-03T05:00:00.000Z"],
+      "expect": ["the row is unsure", "requests: 1, counted: 1"],
+      "step": "TADCS12b"
+    },
+    {
+      "id": "twice-48",
+      "title": "The target is gone between two tries",
+      "given": [
+        "at google: the row is doubt since 12:00 with target 555; target 555 is gone since 12:03 and target 556, number 2, is ready"
+      ],
+      "attempt": ["claimBatch at 2026-07-01T12:05:00.000Z"],
+      "expect": ["the row is unsure, reason target_gone", "no request to 556"],
+      "step": "TADCS12a"
+    },
+    {
+      "id": "twice-49",
+      "title": "A second send that would hold less",
+      "given": [
+        "at google: the first send had the gclid and ended lost at 12:00; TADI has emptied the click ids of O1 meanwhile, e-mail and phone are there"
+      ],
+      "attempt": ["the look and the claim at 2026-07-01T12:05:00.000Z"],
+      "expect": ["no second request", "the row is unsure"],
+      "step": "TADCS12a"
+    },
+    {
+      "id": "twice-50",
+      "title": "A correction to 0",
+      "given": [
+        "at google: sent 2026-07-01T12:00:00.000Z with 1250.00 USD",
+        "S1 is set to lost at 2026-07-04T10:00:00.000Z"
+      ],
+      "attempt": ["the scan sees it, then the send job runs"],
+      "expect": [
+        "one more request: the same key, at and target, value 0",
+        "counted: 1 key, its value 0",
+        "the row stays sent, sent_at unchanged, counts is false, correction says sent"
+      ],
+      "step": "TADCS13b"
+    },
+    {
+      "id": "twice-51",
+      "title": "A correction that consent stops",
+      "given": [
+        "at google: sent 2026-07-01T12:00:00.000Z",
+        "O1 becomes denied at 2026-07-03T10:00:00.000Z; the amount of S1 becomes 900.00 USD at 2026-07-04T10:00:00.000Z"
+      ],
+      "attempt": ["the scan sees it, then the send job runs"],
+      "expect": [
+        "no request",
+        "the row stays sent, only correction says denied",
+        "counted: 1 with 1250.00 USD"
+      ],
+      "step": "TADCS13b"
+    },
+    {
+      "id": "twice-52",
+      "title": "Four other amounts within a week",
+      "given": [
+        "at google: sent 2026-07-01T12:00:00.000Z",
+        "the amount becomes 900, 800, 700 and 600 USD on 2026-07-02, 03, 04 and 05, each at 10:00"
+      ],
+      "attempt": ["the jobs run until 2026-07-10"],
+      "expect": ["at most 3 corrections, at least 24 hours apart", "counted: 1 key"],
+      "step": "TADCS13b"
+    },
+    {
+      "id": "twice-53",
+      "title": "A correction whose answer is lost",
+      "given": [
+        "at google: sent; the amount becomes 900.00 USD; the correction is taken, its answer lost; before its repeat the amount becomes 700.00 USD"
+      ],
+      "attempt": ["the jobs run until nothing is due"],
+      "expect": [
+        "the repeat has the same key and 900.00 USD",
+        "counted: 1 key, in the end 700.00 USD",
+        "maybe_taken of the row stays null, the row stays sent"
+      ],
+      "step": "TADCS13b"
+    },
+    {
+      "id": "twice-54",
+      "title": "Another amount after it was sent, at the four others",
+      "given": [
+        "at meta, microsoft, tiktok and linkedin: one sale each, sent",
+        "the amount of each becomes 900.00 USD a day later"
+      ],
+      "attempt": ["the scan sees it, then the send job runs"],
+      "expect": ["no request at any of the four", "each row stays sent, reason changed_after_sent"],
+      "step": "TADCS13b"
+    },
+    {
+      "id": "twice-55",
+      "title": "200 rows with one bad one at Google",
+      "given": [
+        "readAnswer.rows: 200 x {\"key\":\"k<n>\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null}",
+        "readAnswer.outcome.kind: \"ok\"",
+        "readAnswer.outcome.value: 1 x {\"key\":\"k<n>\",\"error\":{\"class\":\"invalid\",\"code\":\"INVALID_GCLID\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":\"events[0]\",\"outcome\":\"not_applied\"}} + 199 x {\"key\":\"k<n>\",\"error\":{\"class\":\"rate\",\"code\":\"not_processed\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"not_applied\"}}"
+      ],
+      "attempt": ["readAnswer with the facts given"],
+      "expect": [
+        "k1: refused",
+        "k2 to k200: ready, readyAt now, counted false, takenCleared true",
+        "noteRateMs null, askTarget false"
+      ],
+      "step": "TADCS05a"
+    },
+    {
+      "id": "twice-56",
+      "title": "200 rows with one bad one at Meta: the wire refused it before sending",
+      "given": [
+        "readAnswer.platform: \"meta\"",
+        "readAnswer.rows: 200 x {\"key\":\"k<n>\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null}",
+        "readAnswer.outcome.kind: \"ok\"",
+        "readAnswer.outcome.value: 1 x {\"key\":\"k<n>\",\"error\":{\"class\":\"invalid\",\"code\":\"bad_lead_id\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"not_applied\"}} + 199 x {\"key\":\"k<n>\",\"error\":null}"
+      ],
+      "attempt": ["readAnswer with the facts given"],
+      "expect": ["k1: refused", "k2 to k200: sent"],
+      "step": "TADCS05a"
+    },
+    {
+      "id": "twice-57",
+      "title": "200 rows with one bad one at Microsoft",
+      "given": [
+        "readAnswer.platform: \"microsoft\"",
+        "readAnswer.rows: 200 x {\"key\":\"k<n>\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null}",
+        "readAnswer.outcome.kind: \"ok\"",
+        "readAnswer.outcome.value: 1 x {\"key\":\"k<n>\",\"error\":{\"class\":\"invalid\",\"code\":\"5604\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"not_applied\"}} + 199 x {\"key\":\"k<n>\",\"error\":null}"
+      ],
+      "attempt": ["readAnswer with the facts given"],
+      "expect": ["k1: refused, error class invalid, code 5604", "k2 to k200: sent"],
+      "step": "TADCS05a"
+    },
+    {
+      "id": "twice-58",
+      "title": "200 rows with one bad one at TikTok: the wire left it out",
+      "given": [
+        "readAnswer.platform: \"tiktok\"",
+        "readAnswer.rows: 200 x {\"key\":\"k<n>\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null}",
+        "readAnswer.outcome.kind: \"ok\"",
+        "readAnswer.outcome.value: 1 x {\"key\":\"k<n>\",\"error\":{\"class\":\"invalid\",\"code\":\"too_old\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":\"at\",\"outcome\":\"not_applied\"}} + 199 x {\"key\":\"k<n>\",\"error\":null}"
+      ],
+      "attempt": ["readAnswer with the facts given"],
+      "expect": ["k1: skipped, reason too_old", "k2 to k200: sent"],
+      "step": "TADCS05a"
+    },
+    {
+      "id": "twice-59",
+      "title": "200 rows with one bad one at LinkedIn",
+      "given": [
+        "readAnswer.platform: \"linkedin\"",
+        "readAnswer.rows: 200 x {\"key\":\"k<n>\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":false,\"batchSize\":null}",
+        "readAnswer.outcome.kind: \"ok\"",
+        "readAnswer.outcome.value: 1 x {\"key\":\"k<n>\",\"error\":{\"class\":\"invalid\",\"code\":\"INVALID_CONVERSION_TIME_FIELD_VALUE\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"not_applied\"}} + 199 x {\"key\":\"k<n>\",\"error\":{\"class\":\"conflict\",\"code\":\"batch_rejected\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"not_applied\"}}"
+      ],
+      "attempt": ["readAnswer with the facts given"],
+      "expect": ["k1: refused", "k2 to k200: ready, readyAt now, counted false, takenCleared true"],
+      "step": "TADCS05a"
+    },
+    {
+      "id": "twice-60",
+      "title": "200 rows with one bad one, the whole way at each platform",
+      "given": [
+        "one run for each of google, meta, microsoft, tiktok, linkedin: 200 sales, each with its own person, lead and origin; the simulator refuses the entry of the 17th by name, or the wire does before sending"
+      ],
+      "attempt": ["the send job runs until nothing is due"],
+      "expect": [
+        "at each platform 199 rows are sent and 199 keys are counted, each once",
+        "the row of the 17th is refused or skipped, with a class and a code"
+      ],
+      "step": "TADCS12b"
+    },
+    {
+      "id": "twice-61",
+      "title": "A certain no to the second send says nothing about the first",
+      "given": [
+        "readAnswer.rows: [{\"key\":\"k1\",\"attempt\":2,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T11:55:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":2,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T11:55:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k3\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k1\",\"error\":{\"class\":\"invalid\",\"code\":\"INVALID_GCLID\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":\"events[0]\",\"outcome\":\"not_applied\"}},{\"key\":\"k2\",\"error\":{\"class\":\"rate\",\"code\":\"not_processed\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"not_applied\"}},{\"key\":\"k3\",\"error\":{\"class\":\"rate\",\"code\":\"not_processed\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"not_applied\"}}]}"
+      ],
+      "attempt": ["readAnswer with the facts given"],
+      "expect": [
+        "k1: unsure, not refused; takenCleared false",
+        "k2: doubt, readyAt now, counted false, takenCleared false",
+        "k3: ready, readyAt now, counted false, takenCleared true"
+      ],
+      "step": "TADCS05a"
+    },
+    {
+      "id": "twice-62",
+      "title": "A whole request refused with some rows that may not go twice",
+      "given": [
+        "readAnswer.platform: \"meta\"",
+        "readAnswer.rows: [{\"key\":\"k1\",\"attempt\":2,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T11:55:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":6,\"looks\":0,\"maybeTakenBefore\":\"2026-06-29T19:00:00.000Z\",\"repeatAllowed\":false,\"batchSize\":null},{\"key\":\"k3\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k4\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k1\",\"error\":{\"class\":\"invalid\",\"code\":\"100\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}},{\"key\":\"k2\",\"error\":{\"class\":\"invalid\",\"code\":\"100\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}},{\"key\":\"k3\",\"error\":{\"class\":\"invalid\",\"code\":\"100\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}},{\"key\":\"k4\",\"error\":{\"class\":\"invalid\",\"code\":\"100\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}}]}"
+      ],
+      "attempt": ["readAnswer with the facts given"],
+      "expect": [
+        "k1, k3, k4: doubt, readyAt now, batchSize 2, counted false, takenCleared false",
+        "k2: unsure"
+      ],
+      "step": "TADCS05a"
+    },
+    {
+      "id": "twice-63",
+      "title": "A whole request refused for certain is halved",
+      "given": [
+        "readAnswer.rows: 200 x {\"key\":\"k<n>\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null}",
+        "readAnswer.outcome: {\"kind\":\"error\",\"error\":{\"class\":\"invalid\",\"code\":\"INVALID_ARGUMENT\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"not_applied\"}}"
+      ],
+      "attempt": ["readAnswer with the facts given"],
+      "expect": ["all 200: ready, readyAt now, batchSize 100, counted false, takenCleared true"],
+      "step": "TADCS05a"
+    },
+    {
+      "id": "twice-64",
+      "title": "The eighth counted try ends",
+      "given": [
+        "readAnswer.rows: [{\"key\":\"k1\",\"attempt\":8,\"looks\":0,\"maybeTakenBefore\":\"2026-06-28T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer.outcome: {\"kind\":\"lost\",\"code\":\"timeout\"}"
+      ],
+      "attempt": ["readAnswer with the facts given"],
+      "expect": ["k1: unsure", "alarms is not empty"],
+      "step": "TADCS05a"
+    },
+    {
+      "id": "twice-65",
+      "title": "Every entry says another one was wrong, and none is named",
+      "given": [
+        "readAnswer.rows: [{\"key\":\"k1\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k1\",\"error\":{\"class\":\"rate\",\"code\":\"not_processed\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"not_applied\"}},{\"key\":\"k2\",\"error\":{\"class\":\"rate\",\"code\":\"not_processed\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"not_applied\"}}]}"
+      ],
+      "attempt": ["readAnswer with the facts given"],
+      "expect": [
+        "k1 and k2 are not sent",
+        "k1 and k2 are not at the same time due now and not counted: such a send would never end"
+      ],
+      "step": "TADCS05a"
+    },
+    {
+      "id": "twice-66",
+      "title": "LinkedIn rejects the batch and names nobody",
+      "given": [
+        "readAnswer.platform: \"linkedin\"",
+        "readAnswer.rows: [{\"key\":\"k1\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":false,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":false,\"batchSize\":null}]",
+        "readAnswer.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k1\",\"error\":{\"class\":\"conflict\",\"code\":\"batch_rejected\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"not_applied\"}},{\"key\":\"k2\",\"error\":{\"class\":\"conflict\",\"code\":\"batch_rejected\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"not_applied\"}}]}",
+        "readAnswer#2.rows: [{\"key\":\"k1\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":false,\"batchSize\":1}]",
+        "readAnswer#2.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k1\",\"error\":{\"class\":\"conflict\",\"code\":\"batch_rejected\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"not_applied\"}}]}",
+        "readAnswer#3.targetThere: true"
+      ],
+      "attempt": ["readAnswer three times"],
+      "expect": [
+        "call 1: k1 and k2 ready, readyAt now, batchSize 1",
+        "call 2: askTarget true",
+        "call 3: k1 refused, alarms holds our_mistake"
+      ],
+      "step": "TADCS05a"
+    },
+    {
+      "id": "twice-67",
+      "title": "An old sale from before the switch is edited",
+      "given": [
+        "sale S0 of T1 was won 2026-03-01T10:00:00.000Z; its person P0 has a granted origin at google of 2026-02-20"
+      ],
+      "attempt": ["its description is edited at 2026-07-01T10:00:00.000Z and the scan runs"],
+      "expect": ["no row, no look; counted as before_start"],
+      "step": "TADCS09d"
+    },
+    {
+      "id": "twice-68",
+      "title": "An imported old sale is edited 35 days later",
+      "given": [
+        "with a person and a granted google origin as S1: sale S7, created as won by a file import of user U9 at 2026-06-05T10:00:00.000Z; the import ran 09:58 to 10:03",
+        "records-import-sweep has deleted the row of tenant.imports; ads_result_imports holds the window"
+      ],
+      "attempt": [
+        "a person edits the description of S7 at 2026-07-10T10:00:00.000Z and the scan runs"
+      ],
+      "expect": ["no row; counted as imported", "requests: 0"],
+      "step": "TADCS09d"
+    },
+    {
+      "id": "twice-69",
+      "title": "A sale is edited three years after it was sent",
+      "given": [
+        "at google: the won row of S1 was sent 2026-07-01",
+        "the daily slice has run every day until 2029-07-01"
+      ],
+      "attempt": [
+        "the amount of S1 is edited at 2029-07-01T10:00:00.000Z; the scan and the send job run"
+      ],
+      "expect": ["the row of S1 still stands, one won row, the same event_key", "no request"],
+      "step": "TADCS13a"
+    },
+    {
+      "id": "twice-70",
+      "title": "Qualified is found after won was sent",
+      "given": [
+        "with the rule; S1 qualified by hand 2026-06-20T10:00:00.000Z; O1 is of 2026-06-25T09:00:00.000Z, so the kind qualified stands in ads_result_looks, no_origin",
+        "the won row was sent 2026-07-01T12:00:00.000Z",
+        "an origin of L1 of 2026-06-19T09:00:00.000Z, google, granted, is written on 2026-07-02"
+      ],
+      "attempt": ["the look of the kind qualified is due at 2026-07-02T12:00:00.000Z"],
+      "expect": ["no qualified row; the look goes, counted as after_won", "one won row, sent"],
+      "step": "TADCS09d"
+    },
+    {
+      "id": "twice-71",
+      "title": "A qualified row that is ready after its won went out",
+      "given": [
+        "with the rule; the won row of S1 has first_sent_at 2026-07-01T12:00:00.000Z, its qualified row is ready and never claimed"
+      ],
+      "attempt": ["qualifiedMayGo for the qualified row"],
+      "expect": ["it may not go: skipped, reason after_won"],
+      "step": "TADCS11"
+    },
+    {
+      "id": "twice-72",
+      "title": "Google: down for 12 hours, read answer by answer",
+      "given": [
+        "readAnswer.platform: \"google\"",
+        "readAnswer.rows: [{\"key\":\"k1\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer.now: \"2026-07-01T12:00:00.000Z\"",
+        "readAnswer.outcome: {\"kind\":\"error\",\"error\":{\"class\":\"transient\",\"code\":\"UNAVAILABLE\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}}",
+        "readAnswer#2.rows: [{\"key\":\"k1\",\"attempt\":2,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":2,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer#2.now: \"2026-07-01T12:05:00.000Z\"",
+        "readAnswer#2.outcome: {\"kind\":\"error\",\"error\":{\"class\":\"transient\",\"code\":\"UNAVAILABLE\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}}",
+        "readAnswer#3.rows: [{\"key\":\"k1\",\"attempt\":3,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":3,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer#3.now: \"2026-07-01T13:05:00.000Z\"",
+        "readAnswer#3.outcome: {\"kind\":\"error\",\"error\":{\"class\":\"transient\",\"code\":\"UNAVAILABLE\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}}",
+        "readAnswer#4.rows: [{\"key\":\"k1\",\"attempt\":4,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":4,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer#4.now: \"2026-07-01T19:05:00.000Z\"",
+        "readAnswer#4.outcome: {\"kind\":\"error\",\"error\":{\"class\":\"transient\",\"code\":\"UNAVAILABLE\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}}",
+        "readAnswer#5.rows: [{\"key\":\"k1\",\"attempt\":5,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":5,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer#5.now: \"2026-07-02T07:05:00.000Z\"",
+        "readAnswer#5.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k1\",\"error\":null},{\"key\":\"k2\",\"error\":null}]}"
+      ],
+      "attempt": ["readAnswer five times: transient, unknown, at the 1st to 4th; taken at the 5th"],
+      "expect": [
+        "call 1: k1 and k2 doubt, readyAt 2026-07-01T12:05:00.000Z, counted true, takenCleared false",
+        "call 2: k1 and k2 doubt, readyAt 2026-07-01T13:05:00.000Z, counted true, takenCleared false",
+        "call 3: k1 and k2 doubt, readyAt 2026-07-01T19:05:00.000Z, counted true, takenCleared false",
+        "call 4: k1 and k2 doubt, readyAt 2026-07-02T07:05:00.000Z, counted true, takenCleared false",
+        "call 5: k1 and k2 sent"
+      ],
+      "step": "TADCS05a"
+    },
+    {
+      "id": "twice-73",
+      "title": "Meta: down for 12 hours, read answer by answer",
+      "given": [
+        "readAnswer.platform: \"meta\"",
+        "readAnswer.rows: [{\"key\":\"k1\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer.now: \"2026-07-01T12:00:00.000Z\"",
+        "readAnswer.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k1\",\"error\":{\"class\":\"transient\",\"code\":\"2\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}},{\"key\":\"k2\",\"error\":{\"class\":\"transient\",\"code\":\"2\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}}]}",
+        "readAnswer#2.rows: [{\"key\":\"k1\",\"attempt\":2,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":2,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer#2.now: \"2026-07-01T12:05:00.000Z\"",
+        "readAnswer#2.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k1\",\"error\":{\"class\":\"transient\",\"code\":\"2\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}},{\"key\":\"k2\",\"error\":{\"class\":\"transient\",\"code\":\"2\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}}]}",
+        "readAnswer#3.rows: [{\"key\":\"k1\",\"attempt\":3,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":3,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer#3.now: \"2026-07-01T13:05:00.000Z\"",
+        "readAnswer#3.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k1\",\"error\":{\"class\":\"transient\",\"code\":\"2\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}},{\"key\":\"k2\",\"error\":{\"class\":\"transient\",\"code\":\"2\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}}]}",
+        "readAnswer#4.rows: [{\"key\":\"k1\",\"attempt\":4,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":4,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer#4.now: \"2026-07-01T19:05:00.000Z\"",
+        "readAnswer#4.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k1\",\"error\":{\"class\":\"transient\",\"code\":\"2\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}},{\"key\":\"k2\",\"error\":{\"class\":\"transient\",\"code\":\"2\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}}]}",
+        "readAnswer#5.rows: [{\"key\":\"k1\",\"attempt\":5,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":5,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer#5.now: \"2026-07-02T07:05:00.000Z\"",
+        "readAnswer#5.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k1\",\"error\":null},{\"key\":\"k2\",\"error\":null}]}"
+      ],
+      "attempt": ["readAnswer five times: transient, unknown, at the 1st to 4th; taken at the 5th"],
+      "expect": [
+        "call 1: k1 and k2 doubt, readyAt 2026-07-01T12:05:00.000Z, counted true, takenCleared false",
+        "call 2: k1 and k2 doubt, readyAt 2026-07-01T13:05:00.000Z, counted true, takenCleared false",
+        "call 3: k1 and k2 doubt, readyAt 2026-07-01T19:05:00.000Z, counted true, takenCleared false",
+        "call 4: k1 and k2 doubt, readyAt 2026-07-02T07:05:00.000Z, counted true, takenCleared false",
+        "call 5: k1 and k2 sent"
+      ],
+      "step": "TADCS05a"
+    },
+    {
+      "id": "twice-74",
+      "title": "TikTok: down for 12 hours, read answer by answer",
+      "given": [
+        "readAnswer.platform: \"tiktok\"",
+        "readAnswer.rows: [{\"key\":\"k1\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer.now: \"2026-07-01T12:00:00.000Z\"",
+        "readAnswer.outcome: {\"kind\":\"error\",\"error\":{\"class\":\"transient\",\"code\":\"50000\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}}",
+        "readAnswer#2.rows: [{\"key\":\"k1\",\"attempt\":2,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":2,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer#2.now: \"2026-07-01T12:05:00.000Z\"",
+        "readAnswer#2.outcome: {\"kind\":\"error\",\"error\":{\"class\":\"transient\",\"code\":\"50000\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}}",
+        "readAnswer#3.rows: [{\"key\":\"k1\",\"attempt\":3,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":3,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer#3.now: \"2026-07-01T13:05:00.000Z\"",
+        "readAnswer#3.outcome: {\"kind\":\"error\",\"error\":{\"class\":\"transient\",\"code\":\"50000\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}}",
+        "readAnswer#4.rows: [{\"key\":\"k1\",\"attempt\":4,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":4,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer#4.now: \"2026-07-01T19:05:00.000Z\"",
+        "readAnswer#4.outcome: {\"kind\":\"error\",\"error\":{\"class\":\"transient\",\"code\":\"50000\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}}",
+        "readAnswer#5.rows: [{\"key\":\"k1\",\"attempt\":5,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":5,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer#5.now: \"2026-07-02T07:05:00.000Z\"",
+        "readAnswer#5.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k1\",\"error\":null},{\"key\":\"k2\",\"error\":null}]}"
+      ],
+      "attempt": ["readAnswer five times: transient, unknown, at the 1st to 4th; taken at the 5th"],
+      "expect": [
+        "call 1: k1 and k2 doubt, readyAt 2026-07-01T12:05:00.000Z, counted true, takenCleared false",
+        "call 2: k1 and k2 doubt, readyAt 2026-07-01T13:05:00.000Z, counted true, takenCleared false",
+        "call 3: k1 and k2 doubt, readyAt 2026-07-01T19:05:00.000Z, counted true, takenCleared false",
+        "call 4: k1 and k2 doubt, readyAt 2026-07-02T07:05:00.000Z, counted true, takenCleared false",
+        "call 5: k1 and k2 sent"
+      ],
+      "step": "TADCS05a"
+    },
+    {
+      "id": "twice-75",
+      "title": "Microsoft, with the click id: down for 12 hours, read answer by answer",
+      "given": [
+        "readAnswer.platform: \"microsoft\"",
+        "readAnswer.rows: [{\"key\":\"k1\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer.now: \"2026-07-01T12:00:00.000Z\"",
+        "readAnswer.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k1\",\"error\":{\"class\":\"transient\",\"code\":\"0\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}},{\"key\":\"k2\",\"error\":{\"class\":\"transient\",\"code\":\"0\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}}]}",
+        "readAnswer#2.rows: [{\"key\":\"k1\",\"attempt\":2,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":2,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer#2.now: \"2026-07-01T12:05:00.000Z\"",
+        "readAnswer#2.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k1\",\"error\":{\"class\":\"transient\",\"code\":\"0\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}},{\"key\":\"k2\",\"error\":{\"class\":\"transient\",\"code\":\"0\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}}]}",
+        "readAnswer#3.rows: [{\"key\":\"k1\",\"attempt\":3,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":3,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer#3.now: \"2026-07-01T13:05:00.000Z\"",
+        "readAnswer#3.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k1\",\"error\":{\"class\":\"transient\",\"code\":\"0\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}},{\"key\":\"k2\",\"error\":{\"class\":\"transient\",\"code\":\"0\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}}]}",
+        "readAnswer#4.rows: [{\"key\":\"k1\",\"attempt\":4,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":4,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer#4.now: \"2026-07-01T19:05:00.000Z\"",
+        "readAnswer#4.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k1\",\"error\":{\"class\":\"transient\",\"code\":\"0\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}},{\"key\":\"k2\",\"error\":{\"class\":\"transient\",\"code\":\"0\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}}]}",
+        "readAnswer#5.rows: [{\"key\":\"k1\",\"attempt\":5,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":5,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer#5.now: \"2026-07-02T07:05:00.000Z\"",
+        "readAnswer#5.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k1\",\"error\":null},{\"key\":\"k2\",\"error\":null}]}"
+      ],
+      "attempt": ["readAnswer five times: transient, unknown, at the 1st to 4th; taken at the 5th"],
+      "expect": [
+        "call 1: k1 and k2 doubt, readyAt 2026-07-01T12:05:00.000Z, counted true, takenCleared false",
+        "call 2: k1 and k2 doubt, readyAt 2026-07-01T13:05:00.000Z, counted true, takenCleared false",
+        "call 3: k1 and k2 doubt, readyAt 2026-07-01T19:05:00.000Z, counted true, takenCleared false",
+        "call 4: k1 and k2 doubt, readyAt 2026-07-02T07:05:00.000Z, counted true, takenCleared false",
+        "call 5: k1 and k2 sent"
+      ],
+      "step": "TADCS05a"
+    },
+    {
+      "id": "twice-76",
+      "title": "Microsoft, hashes only: one transient answer",
+      "given": [
+        "readAnswer.platform: \"microsoft\"",
+        "readAnswer.rows: [{\"key\":\"k1\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":false,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":false,\"batchSize\":null}]",
+        "readAnswer.now: \"2026-07-01T12:00:00.000Z\"",
+        "readAnswer.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k1\",\"error\":{\"class\":\"transient\",\"code\":\"0\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}},{\"key\":\"k2\",\"error\":{\"class\":\"transient\",\"code\":\"0\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}}]}"
+      ],
+      "attempt": ["readAnswer with the facts given"],
+      "expect": ["k1 and k2 unsure at once"],
+      "step": "TADCS05a"
+    },
+    {
+      "id": "twice-77",
+      "title": "LinkedIn: one transient answer",
+      "given": [
+        "readAnswer.platform: \"linkedin\"",
+        "readAnswer.rows: [{\"key\":\"k1\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":false,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":false,\"batchSize\":null}]",
+        "readAnswer.now: \"2026-07-01T12:00:00.000Z\"",
+        "readAnswer.outcome: {\"kind\":\"error\",\"error\":{\"class\":\"transient\",\"code\":\"503\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}}"
+      ],
+      "attempt": ["readAnswer with the facts given"],
+      "expect": ["k1 and k2 unsure at once"],
+      "step": "TADCS05a"
+    },
+    {
+      "id": "twice-78",
+      "title": "Google: no way to pay for two days, read answer by answer",
+      "given": [
+        "readAnswer.platform: \"google\"",
+        "readAnswer.rows: [{\"key\":\"k1\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer.now: \"2026-07-01T12:00:00.000Z\"",
+        "readAnswer.outcome: {\"kind\":\"error\",\"error\":{\"class\":\"billing\",\"code\":\"BILLING_NOT_ENABLED\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"not_applied\"}}",
+        "readAnswer#2.rows: [{\"key\":\"k1\",\"attempt\":1,\"looks\":1,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":1,\"looks\":1,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer#2.now: \"2026-07-02T12:00:00.000Z\"",
+        "readAnswer#2.outcome: {\"kind\":\"error\",\"error\":{\"class\":\"billing\",\"code\":\"BILLING_NOT_ENABLED\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"not_applied\"}}",
+        "readAnswer#3.rows: [{\"key\":\"k1\",\"attempt\":1,\"looks\":2,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":1,\"looks\":2,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer#3.now: \"2026-07-03T12:00:00.000Z\"",
+        "readAnswer#3.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k1\",\"error\":null},{\"key\":\"k2\",\"error\":null}]}"
+      ],
+      "attempt": [
+        "readAnswer three times: billing, not_applied, at the 1st and 2nd; taken at the 3rd"
+      ],
+      "expect": [
+        "call 1: k1 and k2 waiting, reason billing, readyAt 2026-07-02T12:00:00.000Z, counted false, looks 1, takenCleared true",
+        "call 2: k1 and k2 waiting, reason billing, readyAt 2026-07-03T12:00:00.000Z, counted false, looks 2, takenCleared true",
+        "call 3: k1 and k2 sent"
+      ],
+      "step": "TADCS05a"
+    },
+    {
+      "id": "twice-79",
+      "title": "Microsoft: no way to pay for two days, read answer by answer",
+      "given": [
+        "readAnswer.platform: \"microsoft\"",
+        "readAnswer.rows: [{\"key\":\"k1\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer.now: \"2026-07-01T12:00:00.000Z\"",
+        "readAnswer.outcome: {\"kind\":\"error\",\"error\":{\"class\":\"billing\",\"code\":\"BillingHold\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"not_applied\"}}",
+        "readAnswer#2.rows: [{\"key\":\"k1\",\"attempt\":1,\"looks\":1,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":1,\"looks\":1,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer#2.now: \"2026-07-02T12:00:00.000Z\"",
+        "readAnswer#2.outcome: {\"kind\":\"error\",\"error\":{\"class\":\"billing\",\"code\":\"BillingHold\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"not_applied\"}}",
+        "readAnswer#3.rows: [{\"key\":\"k1\",\"attempt\":1,\"looks\":2,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":1,\"looks\":2,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer#3.now: \"2026-07-03T12:00:00.000Z\"",
+        "readAnswer#3.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k1\",\"error\":null},{\"key\":\"k2\",\"error\":null}]}"
+      ],
+      "attempt": [
+        "readAnswer three times: billing, not_applied, at the 1st and 2nd; taken at the 3rd"
+      ],
+      "expect": [
+        "call 1: k1 and k2 waiting, reason billing, readyAt 2026-07-02T12:00:00.000Z, counted false, looks 1, takenCleared true",
+        "call 2: k1 and k2 waiting, reason billing, readyAt 2026-07-03T12:00:00.000Z, counted false, looks 2, takenCleared true",
+        "call 3: k1 and k2 sent"
+      ],
+      "step": "TADCS05a"
+    },
+    {
+      "id": "twice-80",
+      "title": "TikTok: no way to pay for two days, read answer by answer",
+      "given": [
+        "readAnswer.platform: \"tiktok\"",
+        "readAnswer.rows: [{\"key\":\"k1\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer.now: \"2026-07-01T12:00:00.000Z\"",
+        "readAnswer.outcome: {\"kind\":\"error\",\"error\":{\"class\":\"billing\",\"code\":\"40300\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"not_applied\"}}",
+        "readAnswer#2.rows: [{\"key\":\"k1\",\"attempt\":1,\"looks\":1,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":1,\"looks\":1,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer#2.now: \"2026-07-02T12:00:00.000Z\"",
+        "readAnswer#2.outcome: {\"kind\":\"error\",\"error\":{\"class\":\"billing\",\"code\":\"40300\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"not_applied\"}}",
+        "readAnswer#3.rows: [{\"key\":\"k1\",\"attempt\":1,\"looks\":2,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":1,\"looks\":2,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer#3.now: \"2026-07-03T12:00:00.000Z\"",
+        "readAnswer#3.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k1\",\"error\":null},{\"key\":\"k2\",\"error\":null}]}"
+      ],
+      "attempt": [
+        "readAnswer three times: billing, not_applied, at the 1st and 2nd; taken at the 3rd"
+      ],
+      "expect": [
+        "call 1: k1 and k2 waiting, reason billing, readyAt 2026-07-02T12:00:00.000Z, counted false, looks 1, takenCleared true",
+        "call 2: k1 and k2 waiting, reason billing, readyAt 2026-07-03T12:00:00.000Z, counted false, looks 2, takenCleared true",
+        "call 3: k1 and k2 sent"
+      ],
+      "step": "TADCS05a"
+    },
+    {
+      "id": "twice-81",
+      "title": "LinkedIn: no way to pay for two days, read answer by answer",
+      "given": [
+        "readAnswer.platform: \"linkedin\"",
+        "readAnswer.rows: [{\"key\":\"k1\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":false,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":false,\"batchSize\":null}]",
+        "readAnswer.now: \"2026-07-01T12:00:00.000Z\"",
+        "readAnswer.outcome: {\"kind\":\"error\",\"error\":{\"class\":\"billing\",\"code\":\"402\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"not_applied\"}}",
+        "readAnswer#2.rows: [{\"key\":\"k1\",\"attempt\":1,\"looks\":1,\"maybeTakenBefore\":null,\"repeatAllowed\":false,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":1,\"looks\":1,\"maybeTakenBefore\":null,\"repeatAllowed\":false,\"batchSize\":null}]",
+        "readAnswer#2.now: \"2026-07-02T12:00:00.000Z\"",
+        "readAnswer#2.outcome: {\"kind\":\"error\",\"error\":{\"class\":\"billing\",\"code\":\"402\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"not_applied\"}}",
+        "readAnswer#3.rows: [{\"key\":\"k1\",\"attempt\":1,\"looks\":2,\"maybeTakenBefore\":null,\"repeatAllowed\":false,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":1,\"looks\":2,\"maybeTakenBefore\":null,\"repeatAllowed\":false,\"batchSize\":null}]",
+        "readAnswer#3.now: \"2026-07-03T12:00:00.000Z\"",
+        "readAnswer#3.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k1\",\"error\":null},{\"key\":\"k2\",\"error\":null}]}"
+      ],
+      "attempt": [
+        "readAnswer three times: billing, not_applied, at the 1st and 2nd; taken at the 3rd"
+      ],
+      "expect": [
+        "call 1: k1 and k2 waiting, reason billing, readyAt 2026-07-02T12:00:00.000Z, counted false, looks 1, takenCleared true",
+        "call 2: k1 and k2 waiting, reason billing, readyAt 2026-07-03T12:00:00.000Z, counted false, looks 2, takenCleared true",
+        "call 3: k1 and k2 sent"
+      ],
+      "step": "TADCS05a"
+    },
+    {
+      "id": "twice-82",
+      "title": "Meta: no way to pay for two days, read answer by answer",
+      "given": [
+        "readAnswer.platform: \"meta\"",
+        "readAnswer.rows: [{\"key\":\"k1\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer.now: \"2026-07-01T12:00:00.000Z\"",
+        "readAnswer.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k1\",\"error\":{\"class\":\"billing\",\"code\":\"2635\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}},{\"key\":\"k2\",\"error\":{\"class\":\"billing\",\"code\":\"2635\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}}]}",
+        "readAnswer#2.rows: [{\"key\":\"k1\",\"attempt\":2,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":2,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer#2.now: \"2026-07-01T12:05:00.000Z\"",
+        "readAnswer#2.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k1\",\"error\":{\"class\":\"billing\",\"code\":\"2635\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}},{\"key\":\"k2\",\"error\":{\"class\":\"billing\",\"code\":\"2635\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}}]}",
+        "readAnswer#3.rows: [{\"key\":\"k1\",\"attempt\":3,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":3,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer#3.now: \"2026-07-01T13:05:00.000Z\"",
+        "readAnswer#3.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k1\",\"error\":{\"class\":\"billing\",\"code\":\"2635\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}},{\"key\":\"k2\",\"error\":{\"class\":\"billing\",\"code\":\"2635\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}}]}",
+        "readAnswer#4.rows: [{\"key\":\"k1\",\"attempt\":4,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":4,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer#4.now: \"2026-07-01T19:05:00.000Z\"",
+        "readAnswer#4.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k1\",\"error\":{\"class\":\"billing\",\"code\":\"2635\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}},{\"key\":\"k2\",\"error\":{\"class\":\"billing\",\"code\":\"2635\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}}]}",
+        "readAnswer#5.rows: [{\"key\":\"k1\",\"attempt\":5,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":5,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer#5.now: \"2026-07-02T07:05:00.000Z\"",
+        "readAnswer#5.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k1\",\"error\":{\"class\":\"billing\",\"code\":\"2635\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}},{\"key\":\"k2\",\"error\":{\"class\":\"billing\",\"code\":\"2635\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}}]}",
+        "readAnswer#6.rows: [{\"key\":\"k1\",\"attempt\":6,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":6,\"looks\":0,\"maybeTakenBefore\":\"2026-07-01T12:00:00.000Z\",\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer#6.now: \"2026-07-02T19:05:00.000Z\"",
+        "readAnswer#6.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k1\",\"error\":{\"class\":\"billing\",\"code\":\"2635\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}},{\"key\":\"k2\",\"error\":{\"class\":\"billing\",\"code\":\"2635\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}}]}",
+        "mayRepeat.platform: \"meta\"",
+        "mayRepeat.maybeTakenAt: \"2026-07-01T12:00:00.000Z\"",
+        "mayRepeat.now: \"2026-07-03T07:05:00.000Z\"",
+        "mayRepeat.sentWith: {\"clickId\":\"fbclid\",\"leadId\":false,\"hashes\":true,\"consent\":\"granted\",\"rule\":\"granted\"}"
+      ],
+      "attempt": ["readAnswer six times", "then mayRepeat at the instant the 6th answer gave"],
+      "expect": [
+        "call 1: k1 and k2 doubt, readyAt 2026-07-01T12:05:00.000Z, counted true, takenCleared false",
+        "call 2: k1 and k2 doubt, readyAt 2026-07-01T13:05:00.000Z, counted true, takenCleared false",
+        "call 3: k1 and k2 doubt, readyAt 2026-07-01T19:05:00.000Z, counted true, takenCleared false",
+        "call 4: k1 and k2 doubt, readyAt 2026-07-02T07:05:00.000Z, counted true, takenCleared false",
+        "call 5: k1 and k2 doubt, readyAt 2026-07-02T19:05:00.000Z, counted true, takenCleared false",
+        "call 6: k1 and k2 doubt, readyAt 2026-07-03T07:05:00.000Z, counted true, takenCleared false",
+        "mayRepeat returns false: the claim ends the row unsure"
+      ],
+      "step": "TADCS05a"
+    },
+    {
+      "id": "twice-83",
+      "title": "Google is down for 12 hours",
+      "given": [
+        "at google: one won row, due 2026-07-01T12:00:00.000Z; the simulator answers transient, outcome unknown, and takes nothing from 12:00 to 2026-07-02T00:00:00.000Z"
+      ],
+      "attempt": ["the send job runs whenever it is due, until nothing is due"],
+      "expect": [
+        "requests at 12:00, 12:05, 13:05, 19:05 and 2026-07-02T07:05",
+        "the row is sent, attempt 5; counted: 1"
+      ],
+      "step": "TADCS12b"
+    },
+    {
+      "id": "twice-84",
+      "title": "Meta is down for 12 hours",
+      "given": [
+        "at meta: one won row, due 2026-07-01T12:00:00.000Z; the simulator answers transient, outcome unknown, and takes nothing from 12:00 to 2026-07-02T00:00:00.000Z"
+      ],
+      "attempt": ["the send job runs whenever it is due, until nothing is due"],
+      "expect": [
+        "requests at 12:00, 12:05, 13:05, 19:05 and 2026-07-02T07:05",
+        "the row is sent, attempt 5; counted: 1"
+      ],
+      "step": "TADCS12b"
+    },
+    {
+      "id": "twice-85",
+      "title": "TikTok is down for 12 hours",
+      "given": [
+        "at tiktok: one won row, due 2026-07-01T12:00:00.000Z; the simulator answers transient, outcome unknown, and takes nothing from 12:00 to 2026-07-02T00:00:00.000Z"
+      ],
+      "attempt": ["the send job runs whenever it is due, until nothing is due"],
+      "expect": [
+        "requests at 12:00, 12:05, 13:05, 19:05 and 2026-07-02T07:05",
+        "the row is sent, attempt 5; counted: 1"
+      ],
+      "step": "TADCS12b"
+    },
+    {
+      "id": "twice-86",
+      "title": "Microsoft is down for 12 hours: with the click id and without",
+      "given": [
+        "at microsoft: one won row, due 2026-07-01T12:00:00.000Z; the simulator answers transient, outcome unknown, and takes nothing from 12:00 to 2026-07-02T00:00:00.000Z; a second won row of another person has no msclkid, hashes only"
+      ],
+      "attempt": ["the send job runs whenever it is due, until nothing is due"],
+      "expect": [
+        "the row with the msclkid is sent by the fifth request, counted: 1",
+        "the row with hashes only is unsure after one request, counted: 0"
+      ],
+      "step": "TADCS12b"
+    },
+    {
+      "id": "twice-87",
+      "title": "LinkedIn is down for 12 hours",
+      "given": [
+        "at linkedin: one won row, due 2026-07-01T12:00:00.000Z; the simulator answers transient, outcome unknown, and takes nothing from 12:00 to 2026-07-02T00:00:00.000Z; 450 more won rows of other persons are due, in batches of 200"
+      ],
+      "attempt": ["the send job runs whenever it is due, until nothing is due"],
+      "expect": [
+        "the first batch ends unsure, each row after one request",
+        "the run claims nothing more for the account after that answer: at most one batch a run is unsure",
+        "no key goes out twice"
+      ],
+      "step": "TADCS12b"
+    },
+    {
+      "id": "twice-88",
+      "title": "Google: no way to pay for two days",
+      "given": [
+        "at google: one won row, due 2026-07-01T12:00:00.000Z; the simulator answers billing, outcome not_applied, from 12:00 to 2026-07-03T11:00:00.000Z"
+      ],
+      "attempt": ["the send job runs whenever it is due, until nothing is due"],
+      "expect": [
+        "the row is waiting, billing, asked again every 24 hours; attempt is not raised by it",
+        "paid: the row is sent, counted: 1"
+      ],
+      "step": "TADCS12b"
+    },
+    {
+      "id": "twice-89",
+      "title": "Microsoft: no way to pay for two days",
+      "given": [
+        "at microsoft: one won row, due 2026-07-01T12:00:00.000Z; the simulator answers billing, outcome not_applied, from 12:00 to 2026-07-03T11:00:00.000Z"
+      ],
+      "attempt": ["the send job runs whenever it is due, until nothing is due"],
+      "expect": [
+        "the row is waiting, billing, asked again every 24 hours; attempt is not raised by it",
+        "paid: the row is sent, counted: 1"
+      ],
+      "step": "TADCS12b"
+    },
+    {
+      "id": "twice-90",
+      "title": "TikTok: no way to pay for two days",
+      "given": [
+        "at tiktok: one won row, due 2026-07-01T12:00:00.000Z; the simulator answers billing, outcome not_applied, from 12:00 to 2026-07-03T11:00:00.000Z"
+      ],
+      "attempt": ["the send job runs whenever it is due, until nothing is due"],
+      "expect": [
+        "the row is waiting, billing, asked again every 24 hours; attempt is not raised by it",
+        "paid: the row is sent, counted: 1"
+      ],
+      "step": "TADCS12b"
+    },
+    {
+      "id": "twice-91",
+      "title": "LinkedIn: no way to pay for two days",
+      "given": [
+        "at linkedin: one won row, due 2026-07-01T12:00:00.000Z; the simulator answers billing, outcome not_applied, from 12:00 to 2026-07-03T11:00:00.000Z"
+      ],
+      "attempt": ["the send job runs whenever it is due, until nothing is due"],
+      "expect": [
+        "the row is waiting, billing, asked again every 24 hours; attempt is not raised by it",
+        "paid: the row is sent, counted: 1"
+      ],
+      "step": "TADCS12b"
+    },
+    {
+      "id": "twice-92",
+      "title": "Meta: no way to pay for two days",
+      "given": [
+        "at meta: one won row, due 2026-07-01T12:00:00.000Z; the simulator answers billing, outcome unknown on every entry, and takes nothing from 12:00 to 2026-07-03T11:00:00.000Z"
+      ],
+      "attempt": ["the send job runs whenever it is due, until nothing is due"],
+      "expect": [
+        "the row is doubt meanwhile",
+        "the first claim after 40 hours ends it unsure; no request later than 2026-07-03T04:00:00.000Z",
+        "counted: 0"
+      ],
+      "step": "TADCS12b"
+    },
+    {
+      "id": "twice-93",
+      "title": "The platform is switched off while a row is ready",
+      "given": [
+        "at google: the won row of S1 is ready, never claimed; google is switched off for results since 2026-07-01T11:59:00.000Z"
+      ],
+      "attempt": ["the look and the claim at 2026-07-01T12:00:00.000Z"],
+      "expect": [
+        "the row stays ready, due 2026-07-01T13:00:00.000Z, attempt 0",
+        "first_sent_at and maybe_taken are null",
+        "requests: 0"
+      ],
+      "step": "TADCS12a"
+    },
+    {
+      "id": "twice-94",
+      "title": "The amount changes between two tries",
+      "given": [
+        "at google: the first request was sent at 2026-07-01T12:00:00.000Z with 1250.00 USD, taken, and its answer was lost",
+        "the amount of S1 becomes 900.00 USD at 2026-07-01T12:02:00.000Z"
+      ],
+      "attempt": ["the send job runs at 2026-07-01T12:05:00.000Z"],
+      "expect": [
+        "the second request has the same key, at, target and value: 1250.00 USD",
+        "counted: 1 key with 1250.00 USD",
+        "the row is sent, sent_value_minor 125000"
+      ],
+      "step": "TADCS12b"
+    },
+    {
+      "id": "twice-95",
+      "title": "A sale is lost while its row is in doubt",
+      "given": [
+        "at google: the row is doubt since 12:00, due 12:05",
+        "S1 is set to lost at 2026-07-01T12:02:00.000Z"
+      ],
+      "attempt": ["the look and the claim at 2026-07-01T12:05:00.000Z"],
+      "expect": ["the row is unsure, not skipped and not claimed", "requests: 1, the first"],
+      "step": "TADCS12a"
+    },
+    {
+      "id": "twice-96",
+      "title": "Signed in again after three days, the first send in question",
+      "given": [
+        "at meta: the first request was sent at 2026-07-01T12:00:00.000Z and answered auth, outcome unknown: the row is waiting, reason account, maybe_taken 2026-07-01T12:00:00.000Z",
+        "AM is usable again since 2026-07-04T11:00:00.000Z; the next look of the row is due"
+      ],
+      "attempt": ["the look and the claim at 2026-07-04T12:00:00.000Z"],
+      "expect": [
+        "the row is unsure: 40 hours are over, although it is young enough and was waiting, not doubt",
+        "no second request"
+      ],
+      "step": "TADCS12a"
+    },
+    {
+      "id": "twice-97",
+      "title": "An account closed and connected again between two tries, the whole way at Google",
+      "given": [
+        "at google: AG was connected by its owner; the first request of the row was sent to target 555 at 2026-07-01T12:00:00.000Z, taken, and its answer was lost",
+        "AG is closed at 12:01 and the owner connects 1000000001 again at 12:03 through the real door: row AG2"
+      ],
+      "attempt": ["the send job runs whenever it is due, until nothing is due"],
+      "expect": [
+        "requests: 2, both to 555 of 1000000001 with the same key; none is wrong_account",
+        "counted: 1",
+        "the row is sent, attempt 2"
+      ],
+      "step": "TADCS12b"
+    },
+    {
+      "id": "twice-98",
+      "title": "An account closed and connected again, the whole way at LinkedIn",
+      "given": [
+        "at linkedin: rule R1 of AL and the pair R1 and G1 tied, the won row of S1 ready, never claimed",
+        "AL is closed and the owner connects 1000000005 again through the real door: row AL2; the structure read has made new ids for its ad groups"
+      ],
+      "attempt": ["the send job runs whenever it is due, until nothing is due"],
+      "expect": [
+        "requests: 1, to R1, not wrong_account",
+        "counted: 1, untied: 0",
+        "the row is sent; one rule of the kind won at the platform"
+      ],
+      "step": "TADCS12b"
+    },
+    {
+      "id": "twice-99",
+      "title": "A lead is changed between the claim and the request",
+      "given": [
+        "at google: claimBatch has committed the row of S1; in a first run it was never claimed before, in a second run it was doubt with maybe_taken set",
+        "the e-mail of L1 becomes ann.new@example.com before lookAgain"
+      ],
+      "attempt": ["lookAgain"],
+      "expect": [
+        "the row is taken out of the batch in both runs: no request with what was read before",
+        "first run: ready, maybe_taken and first_sent_at null",
+        "second run: doubt, due at once, maybe_taken and first_sent_at unchanged"
+      ],
+      "step": "TADCS12a"
+    },
+    {
+      "id": "twice-100",
+      "title": "Another amount 31 days after it was sent",
+      "given": [
+        "at google: sent 2026-07-01T12:00:00.000Z with 1250.00 USD",
+        "the amount of S1 becomes 900.00 USD at 2026-08-01T13:00:00.000Z"
+      ],
+      "attempt": ["the scan sees it, then the send job runs"],
+      "expect": [
+        "no request: a correction goes only within 30 days of sent_at",
+        "the row stays sent, counted: 1 with 1250.00 USD"
+      ],
+      "step": "TADCS13b"
+    }
+  ]
+}

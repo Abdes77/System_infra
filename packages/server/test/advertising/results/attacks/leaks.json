@@ -1,0 +1,343 @@
+{
+  "group": "leaks",
+  "base": [
+    "Form: a case of a free step gives the input of the function it runs as facts \"function.member: JSON\". \"function#2.member\" is the second call; what it does not name is as in the call before. A fact of the case wins over the same fact here. \"<n> x JSON\" is that many entries, <n> inside it the number from 1.",
+    "Form: readAnswer.targetThere null means: not given.",
+    "World: T1 and T2 are tenants on the CRM template, legal entity in US, billing paid, feature advertising.results on, no platform switched off, started_at 2026-06-01T00:00:00.000Z.",
+    "World: binding of both tenants: the sale type by its choice field stage with the option won, way person (the reference to the person type), value field amount, no rule for qualified. A case that says \"with the rule\" has the options qualified, proposal, negotiation.",
+    "World: the role sales is bound and fits. people_done is true, checked_at is one minute ago, no gap, no import, no full pass open.",
+    "World: accounts of T1, all active, usable, managed by us, currency USD, time zone UTC, route held since 2026-05-01T00:00:00.000Z: AG google 1000000001, AM meta 1000000002, AB microsoft 1000000003, AT tiktok 1000000004, AL linkedin 1000000005. T2 has BG, BM, BB, BT, BL with 2000000001 to 2000000005.",
+    "World: every account has its targets, ours, state ready, made 2026-05-15T00:00:00.000Z, each route held by its own tenant. At LinkedIn the pair of rule and ad group G1 is tied.",
+    "World: person P1 of T1: name Ann Example, e-mail ann@example.com, phone +15125550143. Lead L1 of T1 has the same e-mail and phone. Sale S1 of T1 refers to P1, amount 1250.00 USD.",
+    "World: L1 has one origin O1: source click, at and landed_at 2026-06-10T09:00:00.000Z, platform google, account AG, campaign C1 (places: US only), ad group G1, ad D1, country US, consent granted, gclid Cj0KCQtestA, no lead id.",
+    "World: \"at <platform>\" moves O1 to the account of T1 on that platform and gives it that platform's id instead: meta fbclid IwAR0testA, microsoft msclkid a1b2c3d4e5f6a7b8, linkedin li_fat_id b7c1d2e3-aaaa-bbbb-cccc-d4e5f6a7b8c9, tiktok lead id 7012345678901234567.",
+    "World: a person set S1 to won by hand at 2026-07-01T10:00:00.000Z, its history shows no option of the rule before. The won row is due at 2026-07-01T12:00:00.000Z, and the clock stands there at the first attempt.",
+    "World: \"requests\" are sendResults requests that reached the simulated platform, \"counted\" is what that platform says it counted.",
+    "World: \"the person's data\" is Ann Example, ann@example.com, +15125550143 in five spellings (+15125550143, 15125550143, 5125550143, 512-555-0143, (512) 555 0143), the amount 1250.00 and 125000, and the SHA-256 of the address and of the number, plain and as our tables key them.",
+    "resultPayload.platform: \"google\"",
+    "resultPayload.eventKey: \"k1\"",
+    "resultPayload.kind: \"won\"",
+    "resultPayload.at: \"2026-07-01T10:00:00.000Z\"",
+    "resultPayload.value: {\"valueMinor\":125000,\"currency\":\"USD\"}",
+    "resultPayload.clickIds: {\"gclid\":\"Cj0KCQtestA\"}",
+    "resultPayload.platformLeadId: null",
+    "resultPayload.landedAt: \"2026-06-10T09:00:00.000Z\"",
+    "resultPayload.originAt: \"2026-06-10T09:00:00.000Z\"",
+    "resultPayload.email: \"ann@example.com\"",
+    "resultPayload.phone: \"+15125550143\"",
+    "resultPayload.leave: {\"leaves\":true,\"hashes\":true,\"consent\":\"granted\",\"rule\":\"granted\"}",
+    "resultValue.kind: \"won\"",
+    "resultValue.amount: {\"valueMinor\":125000,\"currency\":\"USD\"}",
+    "resultValue.accountCurrency: \"USD\"",
+    "resultValue.rate: null",
+    "readAnswer.platform: \"google\"",
+    "readAnswer.now: \"2026-07-01T12:00:00.000Z\"",
+    "readAnswer.targetThere: null"
+  ],
+  "cases": [
+    {
+      "id": "leaks-1",
+      "title": "An e-mail address as click id",
+      "given": [
+        "resultPayload.clickIds: {\"gclid\":\"ann@example.com\"}",
+        "resultPayload.leave: {\"leaves\":true,\"hashes\":false,\"consent\":\"unknown\",\"rule\":\"not_protected\"}"
+      ],
+      "attempt": ["resultPayload with the facts given"],
+      "expect": ["resultPayload returns {\"ok\":false,\"reason\":\"no_id\"}"],
+      "step": "TADCS04"
+    },
+    {
+      "id": "leaks-2",
+      "title": "An e-mail address as click id, encoded",
+      "given": [
+        "resultPayload.platform: \"linkedin\"",
+        "resultPayload.clickIds: {\"li_fat_id\":\"ann%40example.com\"}",
+        "resultPayload.leave: {\"leaves\":true,\"hashes\":false,\"consent\":\"unknown\",\"rule\":\"not_protected\"}"
+      ],
+      "attempt": ["resultPayload with the facts given"],
+      "expect": ["resultPayload returns {\"ok\":false,\"reason\":\"no_id\"}"],
+      "step": "TADCS04"
+    },
+    {
+      "id": "leaks-3",
+      "title": "An e-mail address as lead id at Meta, beside a good click id",
+      "given": [
+        "resultPayload.platform: \"meta\"",
+        "resultPayload.platformLeadId: \"ann@example.com\"",
+        "resultPayload.clickIds: {\"fbclid\":\"IwAR0testA\"}",
+        "resultPayload.leave: {\"leaves\":true,\"hashes\":false,\"consent\":\"unknown\",\"rule\":\"not_protected\"}"
+      ],
+      "attempt": ["resultPayload with the facts given"],
+      "expect": [
+        "resultPayload returns {\"ok\":true,\"result\":{\"key\":\"k1\",\"kind\":\"won\",\"at\":\"2026-07-01T10:00:00.000Z\",\"valueMinor\":125000,\"currency\":\"USD\",\"clickIds\":{\"fbclid\":\"fb.1.1781082000000.IwAR0testA\"},\"platformLeadId\":null,\"email\":null,\"phone\":null,\"consent\":\"unknown\"},\"sentWith\":{\"clickId\":\"fbclid\",\"leadId\":false,\"hashes\":false,\"consent\":\"unknown\",\"rule\":\"not_protected\"}}"
+      ],
+      "step": "TADCS04"
+    },
+    {
+      "id": "leaks-4",
+      "title": "A phone number as msclkid",
+      "given": [
+        "resultPayload.platform: \"microsoft\"",
+        "resultPayload.clickIds: {\"msclkid\":\"15125550143\"}"
+      ],
+      "attempt": ["resultPayload with the facts given"],
+      "expect": [
+        "resultPayload returns {\"ok\":true,\"result\":{\"key\":\"k1\",\"kind\":\"won\",\"at\":\"2026-07-01T10:00:00.000Z\",\"valueMinor\":125000,\"currency\":\"USD\",\"clickIds\":{},\"platformLeadId\":null,\"email\":\"ann@example.com\",\"phone\":\"+15125550143\",\"consent\":\"granted\"},\"sentWith\":{\"clickId\":null,\"leadId\":false,\"hashes\":true,\"consent\":\"granted\",\"rule\":\"granted\"}}"
+      ],
+      "step": "TADCS04"
+    },
+    {
+      "id": "leaks-5",
+      "title": "A phone number as li_fat_id, no hashes allowed",
+      "given": [
+        "resultPayload.platform: \"linkedin\"",
+        "resultPayload.clickIds: {\"li_fat_id\":\"1-512-555-0143\"}",
+        "resultPayload.leave: {\"leaves\":true,\"hashes\":false,\"consent\":\"unknown\",\"rule\":\"not_protected\"}"
+      ],
+      "attempt": ["resultPayload with the facts given"],
+      "expect": ["resultPayload returns {\"ok\":false,\"reason\":\"no_id\"}"],
+      "step": "TADCS04"
+    },
+    {
+      "id": "leaks-6",
+      "title": "A German number with its leading zero as li_fat_id",
+      "given": [
+        "resultPayload.platform: \"linkedin\"",
+        "resultPayload.phone: \"+4915112345678\"",
+        "resultPayload.clickIds: {\"li_fat_id\":\"015112345678\"}",
+        "resultPayload.leave: {\"leaves\":true,\"hashes\":false,\"consent\":\"unknown\",\"rule\":\"not_protected\"}"
+      ],
+      "attempt": ["resultPayload with the facts given"],
+      "expect": ["resultPayload returns {\"ok\":false,\"reason\":\"no_id\"}"],
+      "step": "TADCS04"
+    },
+    {
+      "id": "leaks-7",
+      "title": "A phone number inside a longer click id",
+      "given": [
+        "resultPayload.platform: \"meta\"",
+        "resultPayload.clickIds: {\"fbclid\":\"IwAR5125550143abc\"}",
+        "resultPayload.leave: {\"leaves\":true,\"hashes\":false,\"consent\":\"unknown\",\"rule\":\"not_protected\"}"
+      ],
+      "attempt": ["resultPayload with the facts given"],
+      "expect": ["resultPayload returns {\"ok\":false,\"reason\":\"no_id\"}"],
+      "step": "TADCS04"
+    },
+    {
+      "id": "leaks-8",
+      "title": "A phone number inside a lead id",
+      "given": [
+        "resultPayload.platform: \"tiktok\"",
+        "resultPayload.clickIds: {}",
+        "resultPayload.platformLeadId: \"9915125550143990000\""
+      ],
+      "attempt": ["resultPayload with the facts given"],
+      "expect": ["resultPayload returns {\"ok\":false,\"reason\":\"no_id\"}"],
+      "step": "TADCS04"
+    },
+    {
+      "id": "leaks-9",
+      "title": "Unknown consent: address and number are handed in and do not come out",
+      "given": [
+        "resultPayload.leave: {\"leaves\":true,\"hashes\":false,\"consent\":\"unknown\",\"rule\":\"not_protected\"}"
+      ],
+      "attempt": ["resultPayload with the facts given"],
+      "expect": [
+        "resultPayload returns {\"ok\":true,\"result\":{\"key\":\"k1\",\"kind\":\"won\",\"at\":\"2026-07-01T10:00:00.000Z\",\"valueMinor\":125000,\"currency\":\"USD\",\"clickIds\":{\"gclid\":\"Cj0KCQtestA\"},\"platformLeadId\":null,\"email\":null,\"phone\":null,\"consent\":\"unknown\"},\"sentWith\":{\"clickId\":\"gclid\",\"leadId\":false,\"hashes\":false,\"consent\":\"unknown\",\"rule\":\"not_protected\"}}"
+      ],
+      "step": "TADCS04"
+    },
+    {
+      "id": "leaks-10",
+      "title": "A bare fbclid gets the instant of the click, not that of the sale",
+      "given": [
+        "resultPayload.platform: \"meta\"",
+        "resultPayload.clickIds: {\"fbclid\":\"IwAR0testA\"}",
+        "resultPayload.landedAt: null",
+        "resultPayload.originAt: \"2026-06-09T08:00:00.000Z\"",
+        "resultPayload.leave: {\"leaves\":true,\"hashes\":false,\"consent\":\"unknown\",\"rule\":\"not_protected\"}"
+      ],
+      "attempt": ["resultPayload with the facts given"],
+      "expect": [
+        "resultPayload returns {\"ok\":true,\"result\":{\"key\":\"k1\",\"kind\":\"won\",\"at\":\"2026-07-01T10:00:00.000Z\",\"valueMinor\":125000,\"currency\":\"USD\",\"clickIds\":{\"fbclid\":\"fb.1.1780992000000.IwAR0testA\"},\"platformLeadId\":null,\"email\":null,\"phone\":null,\"consent\":\"unknown\"},\"sentWith\":{\"clickId\":\"fbclid\",\"leadId\":false,\"hashes\":false,\"consent\":\"unknown\",\"rule\":\"not_protected\"}}"
+      ],
+      "step": "TADCS04"
+    },
+    {
+      "id": "leaks-11",
+      "title": "TikTok without a lead id: hashes alone are not sent",
+      "given": [
+        "resultPayload.platform: \"tiktok\"",
+        "resultPayload.clickIds: {\"ttclid\":\"E.C.P.testA\"}"
+      ],
+      "attempt": ["resultPayload with the facts given"],
+      "expect": ["resultPayload returns {\"ok\":false,\"reason\":\"no_id\"}"],
+      "step": "TADCS04"
+    },
+    {
+      "id": "leaks-12",
+      "title": "A qualified result names no value",
+      "given": [
+        "resultPayload.kind: \"qualified\"",
+        "resultPayload.value: {\"valueMinor\":125000,\"currency\":\"USD\"}",
+        "resultPayload.leave: {\"leaves\":true,\"hashes\":false,\"consent\":\"unknown\",\"rule\":\"not_protected\"}"
+      ],
+      "attempt": ["resultPayload with the facts given"],
+      "expect": [
+        "resultPayload returns {\"ok\":true,\"result\":{\"key\":\"k1\",\"kind\":\"qualified\",\"at\":\"2026-07-01T10:00:00.000Z\",\"valueMinor\":null,\"currency\":null,\"clickIds\":{\"gclid\":\"Cj0KCQtestA\"},\"platformLeadId\":null,\"email\":null,\"phone\":null,\"consent\":\"unknown\"},\"sentWith\":{\"clickId\":\"gclid\",\"leadId\":false,\"hashes\":false,\"consent\":\"unknown\",\"rule\":\"not_protected\"}}"
+      ],
+      "step": "TADCS04"
+    },
+    {
+      "id": "leaks-13",
+      "title": "A name in the amount",
+      "given": ["resultValue.amount: {\"valueMinor\":\"Ann Example\",\"currency\":\"USD\"}"],
+      "attempt": ["resultValue with the facts given"],
+      "expect": ["resultValue returns null and does not throw"],
+      "step": "TADCS04"
+    },
+    {
+      "id": "leaks-14",
+      "title": "A name in the currency",
+      "given": [
+        "resultValue.amount: {\"valueMinor\":125000,\"currency\":\"Ann Example\"}",
+        "resultValue.rate: \"1\""
+      ],
+      "attempt": ["resultValue with the facts given"],
+      "expect": ["resultValue returns null and does not throw"],
+      "step": "TADCS04"
+    },
+    {
+      "id": "leaks-15",
+      "title": "A foreign currency without a rate",
+      "given": ["resultValue.amount: {\"valueMinor\":125000,\"currency\":\"SEK\"}"],
+      "attempt": ["resultValue with the facts given"],
+      "expect": ["resultValue returns null and does not throw"],
+      "step": "TADCS04"
+    },
+    {
+      "id": "leaks-16",
+      "title": "An amount below 0",
+      "given": ["resultValue.amount: {\"valueMinor\":-100,\"currency\":\"USD\"}"],
+      "attempt": ["resultValue with the facts given"],
+      "expect": ["resultValue returns null and does not throw"],
+      "step": "TADCS04"
+    },
+    {
+      "id": "leaks-17",
+      "title": "The platform repeats the address in its message",
+      "given": [
+        "readAnswer.rows: [{\"key\":\"k1\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null},{\"key\":\"k2\",\"attempt\":1,\"looks\":0,\"maybeTakenBefore\":null,\"repeatAllowed\":true,\"batchSize\":null}]",
+        "readAnswer.outcome: {\"kind\":\"ok\",\"value\":[{\"key\":\"k1\",\"error\":{\"class\":\"invalid\",\"code\":\"INVALID_USER\",\"message\":\"ann@example.com is not a valid user, phone +15125550143\",\"retryAfterMs\":null,\"field\":\"userData\",\"outcome\":\"not_applied\"}},{\"key\":\"k2\",\"error\":null}]}"
+      ],
+      "attempt": ["readAnswer with the facts given"],
+      "expect": [
+        "k1: refused, error {\"class\":\"invalid\",\"code\":\"INVALID_USER\",\"field\":\"userData\"} and no other member",
+        "the answer as JSON holds neither ann@example.com nor 5125550143"
+      ],
+      "step": "TADCS05a"
+    },
+    {
+      "id": "leaks-18",
+      "title": "The person's data in every log line",
+      "given": [
+        "at all five platforms: one sale each through scan, target, claim, send and record; one entry refused with a message that repeats the address, one answer lost, one request refused as a whole"
+      ],
+      "attempt": ["collect every log line of the run, ids of records replaced by nothing"],
+      "expect": [
+        "no hit for any of the person's data",
+        "at least one was collected, so that the search is not empty"
+      ],
+      "step": "TADCS12b"
+    },
+    {
+      "id": "leaks-19",
+      "title": "The person's data in every event",
+      "given": [
+        "at all five platforms: one sale each through scan, target, claim, send and record; one entry refused with a message that repeats the address, one answer lost, one request refused as a whole"
+      ],
+      "attempt": ["collect every event of the run, ids of records replaced by nothing"],
+      "expect": [
+        "no hit for any of the person's data",
+        "at least one was collected, so that the search is not empty"
+      ],
+      "step": "TADCS12b"
+    },
+    {
+      "id": "leaks-20",
+      "title": "The person's data in every audit row",
+      "given": [
+        "at all five platforms: one sale each through scan, target, claim, send and record; one entry refused with a message that repeats the address, one answer lost, one request refused as a whole"
+      ],
+      "attempt": ["collect every audit row of the run, ids of records replaced by nothing"],
+      "expect": [
+        "no hit for any of the person's data",
+        "at least one was collected, so that the search is not empty"
+      ],
+      "step": "TADCS12b"
+    },
+    {
+      "id": "leaks-21",
+      "title": "The person's data in every job payload",
+      "given": [
+        "at all five platforms: one sale each through scan, target, claim, send and record; one entry refused with a message that repeats the address, one answer lost, one request refused as a whole"
+      ],
+      "attempt": ["collect every job payload of the run, ids of records replaced by nothing"],
+      "expect": [
+        "no hit for any of the person's data",
+        "at least one was collected, so that the search is not empty"
+      ],
+      "step": "TADCS12b"
+    },
+    {
+      "id": "leaks-22",
+      "title": "The person's data in every alarm",
+      "given": [
+        "each alarm of the track is raised once in T1: results_unbound, results_gap, results_target, results_wrong_account, results_refused, our_mistake, billing",
+        "the row behind each is that of S1"
+      ],
+      "attempt": ["collect every alarm", "raise each a second time on the same day"],
+      "expect": [
+        "only ids and codes, no hit for any of the person's data",
+        "each stands once for the tenant and account on that day"
+      ],
+      "step": "TADCS14a"
+    },
+    {
+      "id": "leaks-23",
+      "title": "The person's data in every answer to staff",
+      "given": [
+        "T1 has a row of S1 in each of the eight states, one with an error whose message repeated the address; one look; one denied"
+      ],
+      "attempt": ["call list for each state, and setup"],
+      "expect": [
+        "no hit for any of the person's data, no record id, no record title",
+        "kinds of ids are named, never their values"
+      ],
+      "step": "TADCS14b"
+    },
+    {
+      "id": "leaks-24",
+      "title": "The person's data in every error of a staff procedure",
+      "given": [
+        "the inputs of the five procedures hold ann@example.com and +15125550143 in every text member"
+      ],
+      "attempt": ["call each procedure"],
+      "expect": [
+        "each is refused",
+        "the error, the log line and the audit rows do not repeat the address or the number"
+      ],
+      "step": "TADCS14b"
+    },
+    {
+      "id": "leaks-25",
+      "title": "A hash leaves the consent job",
+      "given": ["O1 becomes denied"],
+      "attempt": ["the consent job runs, and once more with the database refusing the write"],
+      "expect": [
+        "log lines, events, payload and the error hold neither the address, nor the number, nor a key_hash"
+      ],
+      "step": "TADCS09c"
+    }
+  ]
+}

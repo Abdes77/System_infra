@@ -1,0 +1,1234 @@
+{
+  "group": "same-person",
+  "base": [
+    "Form: a case of a free step gives the input of the function it runs as facts \"function.member: JSON\". \"function#2.member\" is the second call; what it does not name is as in the call before. A fact of the case wins over the same fact here. \"<n> x JSON\" is that many entries, <n> inside it the number from 1.",
+    "Form: where the plan gives only words for an input (resultMoments, startOf, afterRead, onGap, afterPass, nextTargetStep, personAround), the member names here say which fact is meant; the step that writes the function names its members.",
+    "Form: personAround.reader is what the bound role can read, by type and record; tables.people and tables.denied show the key in plain instead of its hash. An origin names only what differs from OriginFacts, which stands here in full.",
+    "World: T1 and T2 are tenants on the CRM template, legal entity in US, billing paid, feature advertising.results on, no platform switched off, started_at 2026-06-01T00:00:00.000Z.",
+    "World: binding of both tenants: the sale type by its choice field stage with the option won, way person (the reference to the person type), value field amount, no rule for qualified. A case that says \"with the rule\" has the options qualified, proposal, negotiation.",
+    "World: the role sales is bound and fits. people_done is true, checked_at is one minute ago, no gap, no import, no full pass open.",
+    "World: accounts of T1, all active, usable, managed by us, currency USD, time zone UTC, route held since 2026-05-01T00:00:00.000Z: AG google 1000000001, AM meta 1000000002, AB microsoft 1000000003, AT tiktok 1000000004, AL linkedin 1000000005. T2 has BG, BM, BB, BT, BL with 2000000001 to 2000000005.",
+    "World: every account has its targets, ours, state ready, made 2026-05-15T00:00:00.000Z, each route held by its own tenant. At LinkedIn the pair of rule and ad group G1 is tied.",
+    "World: person P1 of T1: name Ann Example, e-mail ann@example.com, phone +15125550143. Lead L1 of T1 has the same e-mail and phone. Sale S1 of T1 refers to P1, amount 1250.00 USD.",
+    "World: L1 has one origin O1: source click, at and landed_at 2026-06-10T09:00:00.000Z, platform google, account AG, campaign C1 (places: US only), ad group G1, ad D1, country US, consent granted, gclid Cj0KCQtestA, no lead id.",
+    "World: \"at <platform>\" moves O1 to the account of T1 on that platform and gives it that platform's id instead: meta fbclid IwAR0testA, microsoft msclkid a1b2c3d4e5f6a7b8, linkedin li_fat_id b7c1d2e3-aaaa-bbbb-cccc-d4e5f6a7b8c9, tiktok lead id 7012345678901234567.",
+    "World: a person set S1 to won by hand at 2026-07-01T10:00:00.000Z, its history shows no option of the rule before. The won row is due at 2026-07-01T12:00:00.000Z, and the clock stands there at the first attempt.",
+    "World: \"requests\" are sendResults requests that reached the simulated platform, \"counted\" is what that platform says it counted.",
+    "OriginFacts.id: \"o1\"",
+    "OriginFacts.typeId: \"t-lead\"",
+    "OriginFacts.recordId: \"L1\"",
+    "OriginFacts.source: \"click\"",
+    "OriginFacts.at: \"2026-06-10T09:00:00.000Z\"",
+    "OriginFacts.landedAt: \"2026-06-10T09:00:00.000Z\"",
+    "OriginFacts.platform: \"google\"",
+    "OriginFacts.accountId: \"AG\"",
+    "OriginFacts.campaignId: \"C1\"",
+    "OriginFacts.adGroupId: \"G1\"",
+    "OriginFacts.adId: \"D1\"",
+    "OriginFacts.adGroupUnknown: false",
+    "OriginFacts.platformLeadId: null",
+    "OriginFacts.clickIds: {\"gclid\":\"Cj0KCQtestA\"}",
+    "OriginFacts.country: \"US\"",
+    "OriginFacts.consent: \"granted\"",
+    "personAround.tenantId: \"T1\"",
+    "personAround.binding: {\"typeId\":\"t-sale\",\"fieldId\":\"s-stage\",\"wonOptionId\":\"won\",\"qualified\":{\"fieldId\":\"s-stage\",\"optionIds\":[\"qualified\",\"proposal\",\"negotiation\"]},\"valueFieldId\":\"s-amount\",\"way\":\"person\",\"referenceFieldId\":\"s-person\",\"personTypeId\":\"t-person\",\"emailFieldId\":\"p-email\",\"phoneFieldId\":\"p-phone\"}",
+    "personAround.lead: {\"typeId\":\"t-lead\",\"emailFieldId\":\"l-email\",\"phoneFieldId\":\"l-phone\"}",
+    "personAround.sale: {\"id\":\"S1\",\"values\":{\"s-person\":\"P1\",\"s-firm\":null}}",
+    "resultMoments.fieldId: \"s-stage\"",
+    "resultMoments.wonOptionId: \"won\"",
+    "resultMoments.qualifiedOptionIds: [\"qualified\",\"proposal\",\"negotiation\"]",
+    "resultMoments.optionNow: \"won\"",
+    "resultMoments.startedAt: \"2026-06-01T00:00:00.000Z\"",
+    "resultMoments.imports: []",
+    "nextTargetStep.platform: \"google\"",
+    "nextTargetStep.kind: \"won\"",
+    "nextTargetStep.connected: false",
+    "nextTargetStep.name: \"Customers won abcdefghijkl\"",
+    "nextTargetStep.row: null",
+    "nextTargetStep.list: {\"readAt\":\"2026-07-01T11:59:00.000Z\",\"entries\":[]}",
+    "nextTargetStep.made: null",
+    "nextTargetStep.chosenAt: null",
+    "nextTargetStep.missingSince: null",
+    "nextTargetStep.now: \"2026-07-01T12:00:00.000Z\"",
+    "nextTie.platform: \"linkedin\"",
+    "nextTie.adGroupId: \"G2\"",
+    "nextTie.adGroupUnknown: false",
+    "nextTie.originAt: \"2026-06-30T12:00:00.000Z\"",
+    "nextTie.row: null",
+    "nextTie.now: \"2026-07-01T12:00:00.000Z\"",
+    "showsResults.platform: \"google\"",
+    "showsResults.minSent: 30",
+    "showsResults.minShare: 80",
+    "showsResults.shown: false",
+    "showsResults.days: 14 x {\"sent\":0,\"all\":0}"
+  ],
+  "cases": [
+    {
+      "id": "same-person-1",
+      "title": "A no on a website form without a platform",
+      "given": [
+        "personAround.reader: {\"t-person/P1\":{\"p-email\":\"ann@example.com\",\"p-phone\":\"+15125550143\"},\"t-lead/L1\":{\"l-email\":\"ann@example.com\",\"l-phone\":\"+15125550143\"},\"t-lead/L2\":{\"l-email\":\"ann@example.com\",\"l-phone\":null}}",
+        "personAround.tables: {\"people\":[{\"key\":\"email ann@example.com\",\"typeId\":\"t-lead\",\"recordId\":\"L1\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"L1\"},{\"key\":\"email ann@example.com\",\"typeId\":\"t-lead\",\"recordId\":\"L2\"}],\"denied\":[]}",
+        "personAround.originsOf: {\"t-lead/L1\":[{\"id\":\"o1\"}],\"t-lead/L2\":[{\"id\":\"o2\",\"recordId\":\"L2\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"denied\"}]}"
+      ],
+      "attempt": ["personAround with the facts given"],
+      "expect": [
+        "kind found, deniedBy o2",
+        "originLeads L1 and L2, noLeads L1 and L2, personRecord P1"
+      ],
+      "step": "TADCS09a"
+    },
+    {
+      "id": "same-person-2",
+      "title": "A no on a lead that shares only the phone with another lead",
+      "given": [
+        "personAround.reader: {\"t-person/P1\":{\"p-email\":\"ann@example.com\",\"p-phone\":null},\"t-lead/L1\":{\"l-email\":\"ann@example.com\",\"l-phone\":\"+15125550143\"},\"t-lead/L2\":{\"l-email\":\"other@example.org\",\"l-phone\":\"+15125550143\"}}",
+        "personAround.tables: {\"people\":[{\"key\":\"email ann@example.com\",\"typeId\":\"t-lead\",\"recordId\":\"L1\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"L1\"},{\"key\":\"email other@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"L2\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"L2\"}],\"denied\":[]}",
+        "personAround.originsOf: {\"t-lead/L1\":[{\"id\":\"o1\"}],\"t-lead/L2\":[{\"id\":\"o2\",\"recordId\":\"L2\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"denied\"}]}"
+      ],
+      "attempt": ["personAround with the facts given"],
+      "expect": ["kind found, deniedBy o2", "originLeads L1 alone, noLeads L1 and L2"],
+      "step": "TADCS09a"
+    },
+    {
+      "id": "same-person-3",
+      "title": "A no that stands although its lead is deleted",
+      "given": [
+        "personAround.reader: {\"t-person/P1\":{\"p-email\":\"ann@example.com\",\"p-phone\":\"+15125550143\"},\"t-lead/L1\":{\"l-email\":\"ann@example.com\",\"l-phone\":\"+15125550143\"}}",
+        "personAround.tables: {\"people\":[{\"key\":\"email ann@example.com\",\"typeId\":\"t-lead\",\"recordId\":\"L1\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"L1\"}],\"denied\":[{\"key\":\"phone +15125550143\",\"originId\":\"o9\"}]}",
+        "personAround.originsOf: {\"t-lead/L1\":[{\"id\":\"o1\"}]}"
+      ],
+      "attempt": ["personAround with the facts given"],
+      "expect": ["kind found, deniedBy o9", "noLeads L1: the deleted lead is no hit"],
+      "step": "TADCS09a"
+    },
+    {
+      "id": "same-person-4",
+      "title": "A no on the sixth lead behind a shared number",
+      "given": [
+        "personAround.reader: {\"t-person/P1\":{\"p-email\":\"ann@example.com\",\"p-phone\":\"+15125550143\"},\"t-lead/L1\":{\"l-email\":\"ann@example.com\",\"l-phone\":\"+15125550143\"},\"t-lead/M1\":{\"l-email\":\"m1@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/M2\":{\"l-email\":\"m2@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/M3\":{\"l-email\":\"m3@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/M4\":{\"l-email\":\"m4@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/M5\":{\"l-email\":\"m5@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/M6\":{\"l-email\":\"m6@example.org\",\"l-phone\":\"+15125550143\"}}",
+        "personAround.tables: {\"people\":[{\"key\":\"email ann@example.com\",\"typeId\":\"t-lead\",\"recordId\":\"L1\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"L1\"},{\"key\":\"email m1@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"M1\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"M1\"},{\"key\":\"email m2@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"M2\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"M2\"},{\"key\":\"email m3@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"M3\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"M3\"},{\"key\":\"email m4@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"M4\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"M4\"},{\"key\":\"email m5@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"M5\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"M5\"},{\"key\":\"email m6@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"M6\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"M6\"}],\"denied\":[]}",
+        "personAround.originsOf: {\"t-lead/L1\":[{\"id\":\"o1\"}],\"t-lead/M1\":[{\"id\":\"om1\",\"recordId\":\"M1\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/M2\":[{\"id\":\"om2\",\"recordId\":\"M2\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/M3\":[{\"id\":\"om3\",\"recordId\":\"M3\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/M4\":[{\"id\":\"om4\",\"recordId\":\"M4\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/M5\":[{\"id\":\"om5\",\"recordId\":\"M5\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/M6\":[{\"id\":\"om6\",\"recordId\":\"M6\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"denied\"}]}"
+      ],
+      "attempt": ["personAround with the facts given"],
+      "expect": [
+        "kind found, deniedBy om6",
+        "originLeads L1 alone, noLeads L1 and M1 to M6: all hits count for a no"
+      ],
+      "step": "TADCS09a"
+    },
+    {
+      "id": "same-person-5",
+      "title": "Six leads share the e-mail address, the sixth says no",
+      "given": [
+        "personAround.reader: {\"t-person/P1\":{\"p-email\":\"ann@example.com\",\"p-phone\":null},\"t-lead/M1\":{\"l-email\":\"ann@example.com\",\"l-phone\":null},\"t-lead/M2\":{\"l-email\":\"ann@example.com\",\"l-phone\":null},\"t-lead/M3\":{\"l-email\":\"ann@example.com\",\"l-phone\":null},\"t-lead/M4\":{\"l-email\":\"ann@example.com\",\"l-phone\":null},\"t-lead/M5\":{\"l-email\":\"ann@example.com\",\"l-phone\":null},\"t-lead/M6\":{\"l-email\":\"ann@example.com\",\"l-phone\":null}}",
+        "personAround.tables: {\"people\":[{\"key\":\"email ann@example.com\",\"typeId\":\"t-lead\",\"recordId\":\"M1\"},{\"key\":\"email ann@example.com\",\"typeId\":\"t-lead\",\"recordId\":\"M2\"},{\"key\":\"email ann@example.com\",\"typeId\":\"t-lead\",\"recordId\":\"M3\"},{\"key\":\"email ann@example.com\",\"typeId\":\"t-lead\",\"recordId\":\"M4\"},{\"key\":\"email ann@example.com\",\"typeId\":\"t-lead\",\"recordId\":\"M5\"},{\"key\":\"email ann@example.com\",\"typeId\":\"t-lead\",\"recordId\":\"M6\"}],\"denied\":[]}",
+        "personAround.originsOf: {\"t-lead/M1\":[{\"id\":\"om1\",\"recordId\":\"M1\"}],\"t-lead/M2\":[{\"id\":\"om2\",\"recordId\":\"M2\"}],\"t-lead/M3\":[{\"id\":\"om3\",\"recordId\":\"M3\"}],\"t-lead/M4\":[{\"id\":\"om4\",\"recordId\":\"M4\"}],\"t-lead/M5\":[{\"id\":\"om5\",\"recordId\":\"M5\"}],\"t-lead/M6\":[{\"id\":\"om6\",\"recordId\":\"M6\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"denied\"}]}"
+      ],
+      "attempt": ["personAround with the facts given"],
+      "expect": ["kind look, why ambiguous: no result is made"],
+      "step": "TADCS09a"
+    },
+    {
+      "id": "same-person-6",
+      "title": "Several leads by the phone alone",
+      "given": [
+        "personAround.reader: {\"t-person/P1\":{\"p-email\":null,\"p-phone\":\"+15125550143\"},\"t-lead/L1\":{\"l-email\":\"one@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/L2\":{\"l-email\":\"two@example.org\",\"l-phone\":\"+15125550143\"}}",
+        "personAround.tables: {\"people\":[{\"key\":\"email one@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"L1\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"L1\"},{\"key\":\"email two@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"L2\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"L2\"}],\"denied\":[]}",
+        "personAround.originsOf: {\"t-lead/L1\":[{\"id\":\"o1\"}],\"t-lead/L2\":[{\"id\":\"o2\",\"recordId\":\"L2\"}]}"
+      ],
+      "attempt": ["personAround with the facts given"],
+      "expect": ["kind look, why ambiguous"],
+      "step": "TADCS09a"
+    },
+    {
+      "id": "same-person-7",
+      "title": "51 leads around one sale",
+      "given": [
+        "personAround.reader: {\"t-person/P1\":{\"p-email\":\"ann@example.com\",\"p-phone\":\"+15125550143\"},\"t-lead/L1\":{\"l-email\":\"ann@example.com\",\"l-phone\":\"+15125550143\"},\"t-lead/N1\":{\"l-email\":\"n1@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N2\":{\"l-email\":\"n2@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N3\":{\"l-email\":\"n3@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N4\":{\"l-email\":\"n4@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N5\":{\"l-email\":\"n5@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N6\":{\"l-email\":\"n6@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N7\":{\"l-email\":\"n7@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N8\":{\"l-email\":\"n8@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N9\":{\"l-email\":\"n9@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N10\":{\"l-email\":\"n10@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N11\":{\"l-email\":\"n11@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N12\":{\"l-email\":\"n12@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N13\":{\"l-email\":\"n13@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N14\":{\"l-email\":\"n14@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N15\":{\"l-email\":\"n15@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N16\":{\"l-email\":\"n16@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N17\":{\"l-email\":\"n17@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N18\":{\"l-email\":\"n18@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N19\":{\"l-email\":\"n19@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N20\":{\"l-email\":\"n20@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N21\":{\"l-email\":\"n21@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N22\":{\"l-email\":\"n22@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N23\":{\"l-email\":\"n23@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N24\":{\"l-email\":\"n24@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N25\":{\"l-email\":\"n25@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N26\":{\"l-email\":\"n26@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N27\":{\"l-email\":\"n27@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N28\":{\"l-email\":\"n28@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N29\":{\"l-email\":\"n29@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N30\":{\"l-email\":\"n30@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N31\":{\"l-email\":\"n31@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N32\":{\"l-email\":\"n32@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N33\":{\"l-email\":\"n33@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N34\":{\"l-email\":\"n34@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N35\":{\"l-email\":\"n35@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N36\":{\"l-email\":\"n36@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N37\":{\"l-email\":\"n37@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N38\":{\"l-email\":\"n38@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N39\":{\"l-email\":\"n39@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N40\":{\"l-email\":\"n40@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N41\":{\"l-email\":\"n41@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N42\":{\"l-email\":\"n42@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N43\":{\"l-email\":\"n43@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N44\":{\"l-email\":\"n44@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N45\":{\"l-email\":\"n45@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N46\":{\"l-email\":\"n46@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N47\":{\"l-email\":\"n47@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N48\":{\"l-email\":\"n48@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N49\":{\"l-email\":\"n49@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N50\":{\"l-email\":\"n50@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/N51\":{\"l-email\":\"n51@example.org\",\"l-phone\":\"+15125550143\"}}",
+        "personAround.tables: {\"people\":[{\"key\":\"email ann@example.com\",\"typeId\":\"t-lead\",\"recordId\":\"L1\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"L1\"},{\"key\":\"email n1@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N1\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N1\"},{\"key\":\"email n2@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N2\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N2\"},{\"key\":\"email n3@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N3\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N3\"},{\"key\":\"email n4@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N4\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N4\"},{\"key\":\"email n5@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N5\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N5\"},{\"key\":\"email n6@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N6\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N6\"},{\"key\":\"email n7@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N7\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N7\"},{\"key\":\"email n8@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N8\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N8\"},{\"key\":\"email n9@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N9\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N9\"},{\"key\":\"email n10@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N10\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N10\"},{\"key\":\"email n11@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N11\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N11\"},{\"key\":\"email n12@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N12\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N12\"},{\"key\":\"email n13@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N13\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N13\"},{\"key\":\"email n14@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N14\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N14\"},{\"key\":\"email n15@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N15\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N15\"},{\"key\":\"email n16@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N16\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N16\"},{\"key\":\"email n17@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N17\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N17\"},{\"key\":\"email n18@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N18\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N18\"},{\"key\":\"email n19@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N19\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N19\"},{\"key\":\"email n20@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N20\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N20\"},{\"key\":\"email n21@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N21\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N21\"},{\"key\":\"email n22@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N22\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N22\"},{\"key\":\"email n23@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N23\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N23\"},{\"key\":\"email n24@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N24\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N24\"},{\"key\":\"email n25@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N25\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N25\"},{\"key\":\"email n26@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N26\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N26\"},{\"key\":\"email n27@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N27\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N27\"},{\"key\":\"email n28@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N28\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N28\"},{\"key\":\"email n29@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N29\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N29\"},{\"key\":\"email n30@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N30\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N30\"},{\"key\":\"email n31@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N31\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N31\"},{\"key\":\"email n32@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N32\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N32\"},{\"key\":\"email n33@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N33\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N33\"},{\"key\":\"email n34@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N34\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N34\"},{\"key\":\"email n35@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N35\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N35\"},{\"key\":\"email n36@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N36\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N36\"},{\"key\":\"email n37@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N37\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N37\"},{\"key\":\"email n38@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N38\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N38\"},{\"key\":\"email n39@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N39\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N39\"},{\"key\":\"email n40@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N40\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N40\"},{\"key\":\"email n41@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N41\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N41\"},{\"key\":\"email n42@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N42\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N42\"},{\"key\":\"email n43@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N43\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N43\"},{\"key\":\"email n44@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N44\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N44\"},{\"key\":\"email n45@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N45\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N45\"},{\"key\":\"email n46@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N46\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N46\"},{\"key\":\"email n47@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N47\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N47\"},{\"key\":\"email n48@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N48\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N48\"},{\"key\":\"email n49@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N49\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N49\"},{\"key\":\"email n50@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N50\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N50\"},{\"key\":\"email n51@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"N51\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"N51\"}],\"denied\":[]}",
+        "personAround.originsOf: {\"t-lead/L1\":[{\"id\":\"o1\"}],\"t-lead/N1\":[{\"id\":\"on1\",\"recordId\":\"N1\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N2\":[{\"id\":\"on2\",\"recordId\":\"N2\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N3\":[{\"id\":\"on3\",\"recordId\":\"N3\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N4\":[{\"id\":\"on4\",\"recordId\":\"N4\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N5\":[{\"id\":\"on5\",\"recordId\":\"N5\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N6\":[{\"id\":\"on6\",\"recordId\":\"N6\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N7\":[{\"id\":\"on7\",\"recordId\":\"N7\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N8\":[{\"id\":\"on8\",\"recordId\":\"N8\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N9\":[{\"id\":\"on9\",\"recordId\":\"N9\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N10\":[{\"id\":\"on10\",\"recordId\":\"N10\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N11\":[{\"id\":\"on11\",\"recordId\":\"N11\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N12\":[{\"id\":\"on12\",\"recordId\":\"N12\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N13\":[{\"id\":\"on13\",\"recordId\":\"N13\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N14\":[{\"id\":\"on14\",\"recordId\":\"N14\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N15\":[{\"id\":\"on15\",\"recordId\":\"N15\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N16\":[{\"id\":\"on16\",\"recordId\":\"N16\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N17\":[{\"id\":\"on17\",\"recordId\":\"N17\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N18\":[{\"id\":\"on18\",\"recordId\":\"N18\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N19\":[{\"id\":\"on19\",\"recordId\":\"N19\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N20\":[{\"id\":\"on20\",\"recordId\":\"N20\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N21\":[{\"id\":\"on21\",\"recordId\":\"N21\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N22\":[{\"id\":\"on22\",\"recordId\":\"N22\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N23\":[{\"id\":\"on23\",\"recordId\":\"N23\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N24\":[{\"id\":\"on24\",\"recordId\":\"N24\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N25\":[{\"id\":\"on25\",\"recordId\":\"N25\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N26\":[{\"id\":\"on26\",\"recordId\":\"N26\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N27\":[{\"id\":\"on27\",\"recordId\":\"N27\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N28\":[{\"id\":\"on28\",\"recordId\":\"N28\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N29\":[{\"id\":\"on29\",\"recordId\":\"N29\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N30\":[{\"id\":\"on30\",\"recordId\":\"N30\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N31\":[{\"id\":\"on31\",\"recordId\":\"N31\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N32\":[{\"id\":\"on32\",\"recordId\":\"N32\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N33\":[{\"id\":\"on33\",\"recordId\":\"N33\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N34\":[{\"id\":\"on34\",\"recordId\":\"N34\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N35\":[{\"id\":\"on35\",\"recordId\":\"N35\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N36\":[{\"id\":\"on36\",\"recordId\":\"N36\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N37\":[{\"id\":\"on37\",\"recordId\":\"N37\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N38\":[{\"id\":\"on38\",\"recordId\":\"N38\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N39\":[{\"id\":\"on39\",\"recordId\":\"N39\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N40\":[{\"id\":\"on40\",\"recordId\":\"N40\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N41\":[{\"id\":\"on41\",\"recordId\":\"N41\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N42\":[{\"id\":\"on42\",\"recordId\":\"N42\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N43\":[{\"id\":\"on43\",\"recordId\":\"N43\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N44\":[{\"id\":\"on44\",\"recordId\":\"N44\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N45\":[{\"id\":\"on45\",\"recordId\":\"N45\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N46\":[{\"id\":\"on46\",\"recordId\":\"N46\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N47\":[{\"id\":\"on47\",\"recordId\":\"N47\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N48\":[{\"id\":\"on48\",\"recordId\":\"N48\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N49\":[{\"id\":\"on49\",\"recordId\":\"N49\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N50\":[{\"id\":\"on50\",\"recordId\":\"N50\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}],\"t-lead/N51\":[{\"id\":\"on51\",\"recordId\":\"N51\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}]}"
+      ],
+      "attempt": ["personAround with the facts given"],
+      "expect": ["kind ambiguous: a no may stand behind what was not read"],
+      "step": "TADCS09a"
+    },
+    {
+      "id": "same-person-8",
+      "title": "Leads that hang together one by one, the last one says no",
+      "given": [
+        "personAround.reader: {\"t-person/P1\":{\"p-email\":\"k0@example.org\",\"p-phone\":null},\"t-lead/K1\":{\"l-email\":\"k0@example.org\",\"l-phone\":\"+15125550151\"},\"t-lead/K2\":{\"l-email\":\"k1@example.org\",\"l-phone\":\"+15125550151\"},\"t-lead/K3\":{\"l-email\":\"k1@example.org\",\"l-phone\":\"+15125550152\"},\"t-lead/K4\":{\"l-email\":\"k2@example.org\",\"l-phone\":\"+15125550152\"},\"t-lead/K5\":{\"l-email\":\"k2@example.org\",\"l-phone\":\"+15125550153\"},\"t-lead/K6\":{\"l-email\":\"k3@example.org\",\"l-phone\":\"+15125550153\"},\"t-lead/K7\":{\"l-email\":\"k3@example.org\",\"l-phone\":\"+15125550154\"}}",
+        "personAround.tables: {\"people\":[{\"key\":\"email k0@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"K1\"},{\"key\":\"phone +15125550151\",\"typeId\":\"t-lead\",\"recordId\":\"K1\"},{\"key\":\"email k1@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"K2\"},{\"key\":\"phone +15125550151\",\"typeId\":\"t-lead\",\"recordId\":\"K2\"},{\"key\":\"email k1@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"K3\"},{\"key\":\"phone +15125550152\",\"typeId\":\"t-lead\",\"recordId\":\"K3\"},{\"key\":\"email k2@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"K4\"},{\"key\":\"phone +15125550152\",\"typeId\":\"t-lead\",\"recordId\":\"K4\"},{\"key\":\"email k2@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"K5\"},{\"key\":\"phone +15125550153\",\"typeId\":\"t-lead\",\"recordId\":\"K5\"},{\"key\":\"email k3@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"K6\"},{\"key\":\"phone +15125550153\",\"typeId\":\"t-lead\",\"recordId\":\"K6\"},{\"key\":\"email k3@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"K7\"},{\"key\":\"phone +15125550154\",\"typeId\":\"t-lead\",\"recordId\":\"K7\"}],\"denied\":[]}",
+        "personAround.originsOf: {\"t-lead/K1\":[{\"id\":\"ok1\",\"recordId\":\"K1\"}],\"t-lead/K2\":[{\"id\":\"ok2\",\"recordId\":\"K2\"}],\"t-lead/K3\":[{\"id\":\"ok3\",\"recordId\":\"K3\"}],\"t-lead/K4\":[{\"id\":\"ok4\",\"recordId\":\"K4\"}],\"t-lead/K5\":[{\"id\":\"ok5\",\"recordId\":\"K5\"}],\"t-lead/K6\":[{\"id\":\"ok6\",\"recordId\":\"K6\"}],\"t-lead/K7\":[{\"id\":\"ok7\",\"recordId\":\"K7\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"denied\"}]}"
+      ],
+      "attempt": ["personAround with the facts given"],
+      "expect": ["kind ambiguous: more than 3 rounds, and never found with deniedBy null"],
+      "step": "TADCS09a"
+    },
+    {
+      "id": "same-person-9",
+      "title": "Four leads in a circle",
+      "given": [
+        "personAround.reader: {\"t-person/P1\":{\"p-email\":\"ann@example.com\",\"p-phone\":null},\"t-lead/L1\":{\"l-email\":\"ann@example.com\",\"l-phone\":\"+15125550143\"},\"t-lead/L2\":{\"l-email\":\"b@example.org\",\"l-phone\":\"+15125550143\"},\"t-lead/L3\":{\"l-email\":\"b@example.org\",\"l-phone\":\"+15125550199\"},\"t-lead/L4\":{\"l-email\":\"ann@example.com\",\"l-phone\":\"+15125550199\"}}",
+        "personAround.tables: {\"people\":[{\"key\":\"email ann@example.com\",\"typeId\":\"t-lead\",\"recordId\":\"L1\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"L1\"},{\"key\":\"email b@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"L2\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"L2\"},{\"key\":\"email b@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"L3\"},{\"key\":\"phone +15125550199\",\"typeId\":\"t-lead\",\"recordId\":\"L3\"},{\"key\":\"email ann@example.com\",\"typeId\":\"t-lead\",\"recordId\":\"L4\"},{\"key\":\"phone +15125550199\",\"typeId\":\"t-lead\",\"recordId\":\"L4\"}],\"denied\":[]}",
+        "personAround.originsOf: {\"t-lead/L1\":[{\"id\":\"o1\"}],\"t-lead/L2\":[{\"id\":\"o2\",\"recordId\":\"L2\"}],\"t-lead/L3\":[{\"id\":\"o3\",\"recordId\":\"L3\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"denied\"}],\"t-lead/L4\":[{\"id\":\"o4\",\"recordId\":\"L4\"}]}"
+      ],
+      "attempt": ["personAround with the facts given"],
+      "expect": [
+        "it comes back: kind found, deniedBy o3",
+        "originLeads L1 and L4, noLeads L1 to L4, each once"
+      ],
+      "step": "TADCS09a"
+    },
+    {
+      "id": "same-person-10",
+      "title": "The copy of an address is stale",
+      "given": [
+        "personAround.reader: {\"t-person/P1\":{\"p-email\":\"ann@example.com\",\"p-phone\":\"+15125550143\"},\"t-lead/L1\":{\"l-email\":\"ann@example.com\",\"l-phone\":\"+15125550143\"},\"t-lead/L2\":{\"l-email\":\"bob@example.org\",\"l-phone\":null}}",
+        "personAround.tables: {\"people\":[{\"key\":\"email ann@example.com\",\"typeId\":\"t-lead\",\"recordId\":\"L1\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"L1\"},{\"key\":\"email bob@example.org\",\"typeId\":\"t-lead\",\"recordId\":\"L2\"},{\"key\":\"email ann@example.com\",\"typeId\":\"t-lead\",\"recordId\":\"L2\"}],\"denied\":[]}",
+        "personAround.originsOf: {\"t-lead/L1\":[{\"id\":\"o1\"}],\"t-lead/L2\":[{\"id\":\"o2\",\"recordId\":\"L2\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"denied\"}]}"
+      ],
+      "attempt": ["personAround with the facts given"],
+      "expect": [
+        "kind found, deniedBy null",
+        "originLeads L1 and noLeads L1: L2 was read again and has another address"
+      ],
+      "step": "TADCS09a"
+    },
+    {
+      "id": "same-person-11",
+      "title": "A no on the person record's own website origin",
+      "given": [
+        "personAround.reader: {\"t-person/P1\":{\"p-email\":\"ann@example.com\",\"p-phone\":\"+15125550143\"},\"t-lead/L1\":{\"l-email\":\"ann@example.com\",\"l-phone\":\"+15125550143\"}}",
+        "personAround.tables: {\"people\":[{\"key\":\"email ann@example.com\",\"typeId\":\"t-person\",\"recordId\":\"P1\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-person\",\"recordId\":\"P1\"},{\"key\":\"email ann@example.com\",\"typeId\":\"t-lead\",\"recordId\":\"L1\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"L1\"}],\"denied\":[]}",
+        "personAround.originsOf: {\"t-lead/L1\":[{\"id\":\"o1\"}],\"t-person/P1\":[{\"id\":\"op\",\"recordId\":\"P1\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"denied\",\"typeId\":\"t-person\"}]}"
+      ],
+      "attempt": ["personAround with the facts given"],
+      "expect": ["kind found, deniedBy op", "originLeads L1: the person record gives no origin"],
+      "step": "TADCS09a"
+    },
+    {
+      "id": "same-person-12",
+      "title": "A no on an origin of the sale itself",
+      "given": [
+        "personAround.reader: {\"t-person/P1\":{\"p-email\":\"ann@example.com\",\"p-phone\":\"+15125550143\"},\"t-lead/L1\":{\"l-email\":\"ann@example.com\",\"l-phone\":\"+15125550143\"}}",
+        "personAround.tables: {\"people\":[{\"key\":\"email ann@example.com\",\"typeId\":\"t-lead\",\"recordId\":\"L1\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"L1\"}],\"denied\":[]}",
+        "personAround.originsOf: {\"t-lead/L1\":[{\"id\":\"o1\"}],\"t-sale/S1\":[{\"id\":\"os\",\"recordId\":\"S1\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"denied\",\"typeId\":\"t-sale\"}]}"
+      ],
+      "attempt": ["personAround with the facts given"],
+      "expect": ["kind found, deniedBy os", "originLeads L1"],
+      "step": "TADCS09a"
+    },
+    {
+      "id": "same-person-13",
+      "title": "An older origin from Spain beside the newer one without a country",
+      "given": [
+        "personAround.reader: {\"t-person/P1\":{\"p-email\":\"ann@example.com\",\"p-phone\":\"+15125550143\"},\"t-lead/L1\":{\"l-email\":\"ann@example.com\",\"l-phone\":\"+15125550143\"},\"t-lead/L2\":{\"l-email\":\"ann@example.com\",\"l-phone\":null}}",
+        "personAround.tables: {\"people\":[{\"key\":\"email ann@example.com\",\"typeId\":\"t-lead\",\"recordId\":\"L1\"},{\"key\":\"phone +15125550143\",\"typeId\":\"t-lead\",\"recordId\":\"L1\"},{\"key\":\"email ann@example.com\",\"typeId\":\"t-lead\",\"recordId\":\"L2\"}],\"denied\":[]}",
+        "personAround.originsOf: {\"t-lead/L1\":[{\"id\":\"o1\",\"country\":null}],\"t-lead/L2\":[{\"id\":\"o2\",\"recordId\":\"L2\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"unknown\",\"country\":\"ES\",\"at\":\"2026-05-10T09:00:00.000Z\"}]}"
+      ],
+      "attempt": ["personAround with the facts given"],
+      "expect": ["kind found, deniedBy null, originCountries holds ES"],
+      "step": "TADCS09a"
+    },
+    {
+      "id": "same-person-14",
+      "title": "Two origins say no with one address, one takes it back",
+      "given": [
+        "putDenied.keys: [{\"kind\":\"email\",\"value\":\"ann@example.com\"}]",
+        "putDenied.originId: \"o1\"",
+        "putDenied.saidAt: \"2026-06-20T12:00:00.000Z\"",
+        "putDenied#2.originId: \"o2\"",
+        "putDenied#2.saidAt: \"2026-06-21T12:00:00.000Z\"",
+        "liftDenied.originId: \"o1\""
+      ],
+      "attempt": ["putDenied twice, then liftDenied, then findDenied for the hash of the address"],
+      "expect": [
+        "findDenied still finds the no of o2",
+        "only after liftDenied for o2 it finds none"
+      ],
+      "step": "TADCS09a"
+    },
+    {
+      "id": "same-person-15",
+      "title": "One person in two tenants",
+      "given": [
+        "keyHash.tenantId: \"T1\"",
+        "keyHash.key: {\"kind\":\"email\",\"value\":\"ann@example.com\"}",
+        "keyHash#2.tenantId: \"T2\""
+      ],
+      "attempt": ["keyHash twice"],
+      "expect": ["two different hashes"],
+      "step": "TADCS09a"
+    },
+    {
+      "id": "same-person-16",
+      "title": "Google in March, Meta in May",
+      "given": [
+        "originFor.origins: [{\"id\":\"o1\",\"at\":\"2026-03-20T09:00:00.000Z\",\"landedAt\":\"2026-03-20T09:00:00.000Z\"},{\"id\":\"o2\",\"platform\":\"meta\",\"accountId\":\"AM\",\"clickIds\":{\"fbclid\":\"IwAR0testA\"},\"at\":\"2026-05-20T09:00:00.000Z\",\"landedAt\":\"2026-05-20T09:00:00.000Z\"}]",
+        "originFor.at: \"2026-07-01T10:00:00.000Z\""
+      ],
+      "attempt": ["originFor with the facts given"],
+      "expect": ["originFor returns o2"],
+      "step": "TADCS09a"
+    },
+    {
+      "id": "same-person-17",
+      "title": "The newest origin says no: no older one takes its place",
+      "given": [
+        "originFor.origins: [{\"id\":\"o1\",\"at\":\"2026-03-20T09:00:00.000Z\",\"landedAt\":\"2026-03-20T09:00:00.000Z\"},{\"id\":\"o2\",\"platform\":\"meta\",\"accountId\":\"AM\",\"clickIds\":{\"fbclid\":\"IwAR0testA\"},\"at\":\"2026-05-20T09:00:00.000Z\",\"landedAt\":\"2026-05-20T09:00:00.000Z\",\"consent\":\"denied\"}]",
+        "originFor.at: \"2026-07-01T10:00:00.000Z\""
+      ],
+      "attempt": ["originFor with the facts given"],
+      "expect": ["originFor returns o2, not o1: the result is stopped, not moved to google"],
+      "step": "TADCS09a"
+    },
+    {
+      "id": "same-person-18",
+      "title": "Only an origin at the very instant of the sale, and a website form",
+      "given": [
+        "originFor.origins: [{\"id\":\"o1\",\"at\":\"2026-07-01T10:00:00.000Z\"},{\"id\":\"o2\",\"recordId\":\"L1\",\"source\":\"website\",\"platform\":null,\"accountId\":null,\"campaignId\":null,\"adGroupId\":null,\"adId\":null,\"clickIds\":{},\"consent\":\"granted\"}]",
+        "originFor.at: \"2026-07-01T10:00:00.000Z\""
+      ],
+      "attempt": ["originFor with the facts given"],
+      "expect": ["originFor says no_origin"],
+      "step": "TADCS09a"
+    },
+    {
+      "id": "same-person-19",
+      "title": "Consent taken back a moment before the lead is deleted",
+      "given": [
+        "O1 becomes denied at 2026-06-20T10:00:00.000Z, L1 is deleted at 10:00:05",
+        "the consent job runs at 10:00:02, origins.clean at 10:00:06, the people table is brought up to date at 10:05"
+      ],
+      "attempt": ["the jobs run in that order"],
+      "expect": [
+        "ads_result_denied holds the e-mail and the phone of L1 with origin_id O1, before and after",
+        "ads_result_people holds no row of L1 after the run of 10:05"
+      ],
+      "step": "TADCS09c"
+    },
+    {
+      "id": "same-person-20",
+      "title": "The lead that said no is deleted, TADI cleans first, then the person buys",
+      "given": [
+        "L2 of T1: ann@example.com, one website origin, denied; its no stands in ads_result_denied",
+        "L2 is deleted 2026-06-25; TADI's origins.clean has run before any job of ours"
+      ],
+      "attempt": ["S1 is won 2026-07-01T10:00:00.000Z and the scan runs"],
+      "expect": ["the won row is skipped, reason denied", "requests: 0"],
+      "step": "TADCS09d"
+    },
+    {
+      "id": "same-person-21",
+      "title": "The same with eraseOrigins",
+      "given": [
+        "L2 of T1: ann@example.com, one website origin O2, denied; its no stands in ads_result_denied",
+        "eraseOrigins runs for L2 in the transaction that erases the person"
+      ],
+      "attempt": ["the next run of the people table and of the consent job for L2"],
+      "expect": ["ads_result_denied still holds the row of ann@example.com with origin_id O2"],
+      "step": "TADCS09c"
+    },
+    {
+      "id": "same-person-22",
+      "title": "A no on a lead whose address was added later",
+      "given": [
+        "L2 of T1 has no address and no number, one website origin, denied",
+        "a person adds ann@example.com to L2 at 2026-06-25T10:00:00.000Z"
+      ],
+      "attempt": ["the people table is brought up to date from the feed"],
+      "expect": ["ads_result_people and ads_result_denied hold ann@example.com for L2"],
+      "step": "TADCS09c"
+    },
+    {
+      "id": "same-person-23",
+      "title": "A no on the person record itself, by the event",
+      "given": ["P1 gets a website origin OP that says denied through recordOrigin"],
+      "attempt": ["the consent job runs for P1"],
+      "expect": ["ads_result_denied holds the e-mail and the phone of P1 with origin_id OP"],
+      "step": "TADCS09c"
+    },
+    {
+      "id": "same-person-24",
+      "title": "Another origin says yes",
+      "given": [
+        "L1 has O1, denied, whose no stands in ads_result_denied, and O2, website, unknown"
+      ],
+      "attempt": ["O2 becomes granted and the consent job runs"],
+      "expect": ["the rows of O1 stay: only the origin that said no can take it back"],
+      "step": "TADCS09c"
+    },
+    {
+      "id": "same-person-25",
+      "title": "An origin whose transaction ended late",
+      "given": [
+        "people_cursor stands at the id made 2026-07-01T11:50:00.000Z",
+        "an origin with an id made 11:30 is committed at 11:55, its lead has no change in the feed"
+      ],
+      "attempt": ["the people table is brought up to date at 12:00"],
+      "expect": ["the lead of that origin stands in ads_result_people"],
+      "step": "TADCS09c"
+    },
+    {
+      "id": "same-person-26",
+      "title": "A lead with a no is made between the match and the claim, its job has run",
+      "given": [
+        "the look has matched S1 with L1",
+        "lead L9 is made with ann@example.com and a website origin that says denied; the consent job has written its no"
+      ],
+      "attempt": ["claimBatch"],
+      "expect": [
+        "the row is skipped, reason denied: ads_result_denied is read in the claim",
+        "requests: 0"
+      ],
+      "step": "TADCS12a"
+    },
+    {
+      "id": "same-person-27",
+      "title": "A lead with a no is made between the match and the claim, its job has not run",
+      "given": [
+        "at google: the look has matched S1 with L1 at 12:00:00",
+        "lead L9 is made with ann@example.com and a website origin that says denied at 12:00:01; the consent job runs only at 12:01"
+      ],
+      "attempt": [
+        "the send job goes on, the consent job runs at 12:01, then the jobs run until nothing is due"
+      ],
+      "expect": [
+        "at most one request for S1, begun at most 20 seconds after the match",
+        "after 12:01 ads_result_denied holds ann@example.com with the origin of L9, and no request for S1 begins"
+      ],
+      "step": "TADCS12b"
+    },
+    {
+      "id": "same-person-28",
+      "title": "The feed ran out while a lead that had said no got an address: the scan",
+      "given": [
+        "L2 of T1: one website origin, denied, only the phone +15125550199; its no stands under that number",
+        "no scan ran since 2026-06-15; on 2026-06-20 a person gave L2 the address ann@example.com and took the number away; the feed has lost that change"
+      ],
+      "attempt": ["the scan runs at 2026-07-01T12:00:00.000Z until nothing is open"],
+      "expect": [
+        "people_done becomes false and the people table is filled anew before any sale is judged",
+        "the won row of S1 is skipped, reason denied"
+      ],
+      "step": "TADCS09d"
+    },
+    {
+      "id": "same-person-29",
+      "title": "The feed ran out while a lead that had said no got an address: the claim",
+      "given": [
+        "the won row of S1 is ready, made before the gap",
+        "L2 as before: it said no with only a phone and got ann@example.com in the part of the feed that is lost",
+        "checked_at is 13 days and one hour ago"
+      ],
+      "attempt": [
+        "lookAtBatch before any scan, then the scan until nothing is open, then the look and the claim"
+      ],
+      "expect": [
+        "nothing is claimed while the feed has a gap or people_done is false",
+        "after the scan has mended it the row is skipped, reason denied",
+        "requests: 0"
+      ],
+      "step": "TADCS12a"
+    },
+    {
+      "id": "same-person-30",
+      "title": "The person type of the binding changes: the scan",
+      "given": [
+        "the binding of T1 is changed from the person type PT1 to PT2; S1 refers to R2 of PT2",
+        "R2 has +15125550143 and a website origin that says denied; people_shape names PT1"
+      ],
+      "attempt": ["the scan runs until nothing is open"],
+      "expect": [
+        "people_shape differs: the people table is emptied of its cursor and filled with PT2 before S1 is judged",
+        "the won row of S1 is skipped, reason denied"
+      ],
+      "step": "TADCS09d"
+    },
+    {
+      "id": "same-person-31",
+      "title": "The person type of the binding changes: the claim",
+      "given": [
+        "the won row of S1 is ready; the binding was changed from the person type PT1 to PT2 a second ago; people_shape names PT1",
+        "a record of PT2 with +15125550143 has a website origin that says denied"
+      ],
+      "attempt": ["lookAtBatch before any scan"],
+      "expect": ["nothing is claimed, people_done is false", "requests: 0"],
+      "step": "TADCS12a"
+    },
+    {
+      "id": "same-person-32",
+      "title": "A new binding and a new lead type",
+      "given": [
+        "TADI's lead type changes from LT1 to LT2; lead X1 of LT2 has ann@example.com, the origin O1 and a website origin that says denied"
+      ],
+      "attempt": ["the scan runs until nothing is open"],
+      "expect": [
+        "the people table is filled with LT2 before a sale is judged",
+        "the won row of S1 is skipped, reason denied"
+      ],
+      "step": "TADCS09d"
+    },
+    {
+      "id": "same-person-33",
+      "title": "A sale found only by a new binding",
+      "given": [
+        "T1 has no binding that fits; S1 was won 2026-06-24T10:00:00.000Z and S2, with a row already, the day before"
+      ],
+      "attempt": [
+        "setResultBinding names type, field and option; then the scan runs until nothing is open"
+      ],
+      "expect": [
+        "pass_cursor is set to the start with the cause binding in the transaction of the binding",
+        "one won row of S1; S2 has no second row"
+      ],
+      "step": "TADCS14a"
+    },
+    {
+      "id": "same-person-34",
+      "title": "A person past 50 leads whose row is in question",
+      "given": ["at google: the row of S1 is doubt, due; 51 leads now share +15125550143"],
+      "attempt": ["the look and the claim"],
+      "expect": ["the row is unsure, not skipped", "no second request"],
+      "step": "TADCS12a"
+    },
+    {
+      "id": "same-person-35",
+      "title": "A person past 50 leads whose row never left",
+      "given": ["the row of S1 is ready; 51 leads now share +15125550143"],
+      "attempt": ["the look and the claim"],
+      "expect": ["the row is skipped, reason ambiguous", "requests: 0"],
+      "step": "TADCS12a"
+    },
+    {
+      "id": "same-person-36",
+      "title": "Won without ever being qualified",
+      "given": [
+        "resultMoments.history: [{\"version\":2,\"at\":\"2026-07-01T10:00:00.000Z\",\"action\":\"update\",\"actor\":{\"userId\":\"U1\",\"staff\":false,\"system\":false},\"changes\":{\"s-stage\":[\"lead\",\"won\"]}},{\"version\":1,\"at\":\"2026-06-12T10:00:00.000Z\",\"action\":\"create\",\"actor\":{\"userId\":\"U1\",\"staff\":false,\"system\":false},\"changes\":{\"s-stage\":[null,\"lead\"]}}]"
+      ],
+      "attempt": ["resultMoments with the facts given"],
+      "expect": [
+        "results: [{\"kind\":\"qualified\",\"at\":\"2026-07-01T09:59:59.000Z\",\"madeUp\":true},{\"kind\":\"won\",\"at\":\"2026-07-01T10:00:00.000Z\",\"madeUp\":false}]"
+      ],
+      "step": "TADCS09b"
+    },
+    {
+      "id": "same-person-37",
+      "title": "Qualified, lost, qualified again, won",
+      "given": [
+        "resultMoments.history: [{\"version\":5,\"at\":\"2026-07-01T10:00:00.000Z\",\"action\":\"update\",\"actor\":{\"userId\":\"U1\",\"staff\":false,\"system\":false},\"changes\":{\"s-stage\":[\"proposal\",\"won\"]}},{\"version\":4,\"at\":\"2026-06-28T10:00:00.000Z\",\"action\":\"update\",\"actor\":{\"userId\":\"U1\",\"staff\":false,\"system\":false},\"changes\":{\"s-stage\":[\"lost\",\"proposal\"]}},{\"version\":3,\"at\":\"2026-06-25T10:00:00.000Z\",\"action\":\"update\",\"actor\":{\"userId\":\"U1\",\"staff\":false,\"system\":false},\"changes\":{\"s-stage\":[\"qualified\",\"lost\"]}},{\"version\":2,\"at\":\"2026-06-20T10:00:00.000Z\",\"action\":\"update\",\"actor\":{\"userId\":\"U1\",\"staff\":false,\"system\":false},\"changes\":{\"s-stage\":[\"lead\",\"qualified\"]}},{\"version\":1,\"at\":\"2026-06-12T10:00:00.000Z\",\"action\":\"create\",\"actor\":{\"userId\":\"U1\",\"staff\":false,\"system\":false},\"changes\":{\"s-stage\":[null,\"lead\"]}}]"
+      ],
+      "attempt": ["resultMoments with the facts given"],
+      "expect": [
+        "results: [{\"kind\":\"qualified\",\"at\":\"2026-06-20T10:00:00.000Z\",\"madeUp\":false},{\"kind\":\"won\",\"at\":\"2026-07-01T10:00:00.000Z\",\"madeUp\":false}]"
+      ],
+      "step": "TADCS09b"
+    },
+    {
+      "id": "same-person-38",
+      "title": "Qualified before the feature was switched on, won after",
+      "given": [
+        "resultMoments.history: [{\"version\":3,\"at\":\"2026-07-01T10:00:00.000Z\",\"action\":\"update\",\"actor\":{\"userId\":\"U1\",\"staff\":false,\"system\":false},\"changes\":{\"s-stage\":[\"qualified\",\"won\"]}},{\"version\":2,\"at\":\"2026-05-20T10:00:00.000Z\",\"action\":\"update\",\"actor\":{\"userId\":\"U1\",\"staff\":false,\"system\":false},\"changes\":{\"s-stage\":[\"lead\",\"qualified\"]}},{\"version\":1,\"at\":\"2026-05-12T10:00:00.000Z\",\"action\":\"create\",\"actor\":{\"userId\":\"U1\",\"staff\":false,\"system\":false},\"changes\":{\"s-stage\":[null,\"lead\"]}}]"
+      ],
+      "attempt": ["resultMoments with the facts given"],
+      "expect": [
+        "results: [{\"kind\":\"won\",\"at\":\"2026-07-01T10:00:00.000Z\",\"madeUp\":false}]"
+      ],
+      "step": "TADCS09b"
+    },
+    {
+      "id": "same-person-39",
+      "title": "Qualified by a file import, won by hand",
+      "given": [
+        "resultMoments.history: [{\"version\":2,\"at\":\"2026-07-01T10:00:00.000Z\",\"action\":\"update\",\"actor\":{\"userId\":\"U1\",\"staff\":false,\"system\":false},\"changes\":{\"s-stage\":[\"qualified\",\"won\"]}},{\"version\":1,\"at\":\"2026-06-05T10:00:00.000Z\",\"action\":\"create\",\"actor\":{\"userId\":\"U9\",\"staff\":false,\"system\":false},\"changes\":{\"s-stage\":[null,\"qualified\"]}}]",
+        "resultMoments.imports: [{\"importedBy\":\"U9\",\"beganAt\":\"2026-06-05T09:58:00.000Z\",\"endedAt\":\"2026-06-05T10:03:00.000Z\"}]"
+      ],
+      "attempt": ["resultMoments with the facts given"],
+      "expect": [
+        "results: [{\"kind\":\"won\",\"at\":\"2026-07-01T10:00:00.000Z\",\"madeUp\":false}]"
+      ],
+      "step": "TADCS09b"
+    },
+    {
+      "id": "same-person-40",
+      "title": "A binding without a rule for qualified",
+      "given": [
+        "resultMoments.qualifiedOptionIds: null",
+        "resultMoments.history: [{\"version\":3,\"at\":\"2026-07-01T10:00:00.000Z\",\"action\":\"update\",\"actor\":{\"userId\":\"U1\",\"staff\":false,\"system\":false},\"changes\":{\"s-stage\":[\"qualified\",\"won\"]}},{\"version\":2,\"at\":\"2026-06-20T10:00:00.000Z\",\"action\":\"update\",\"actor\":{\"userId\":\"U1\",\"staff\":false,\"system\":false},\"changes\":{\"s-stage\":[\"lead\",\"qualified\"]}},{\"version\":1,\"at\":\"2026-06-12T10:00:00.000Z\",\"action\":\"create\",\"actor\":{\"userId\":\"U1\",\"staff\":false,\"system\":false},\"changes\":{\"s-stage\":[null,\"lead\"]}}]"
+      ],
+      "attempt": ["resultMoments with the facts given"],
+      "expect": [
+        "results: [{\"kind\":\"won\",\"at\":\"2026-07-01T10:00:00.000Z\",\"madeUp\":false}]"
+      ],
+      "step": "TADCS09b"
+    },
+    {
+      "id": "same-person-41",
+      "title": "A made-up instant is never before the click",
+      "given": [
+        "madeUpInstant.wonAt: \"2026-07-01T10:00:00.000Z\"",
+        "madeUpInstant.originAt: \"2026-07-01T09:59:59.500Z\""
+      ],
+      "attempt": ["madeUpInstant with the facts given"],
+      "expect": ["madeUpInstant returns \"2026-07-01T09:59:59.500Z\""],
+      "step": "TADCS09b"
+    },
+    {
+      "id": "same-person-42",
+      "title": "Won at once: both kinds, the whole way",
+      "given": ["at google with the rule; S1 went from lead to won at 2026-07-01T10:00:00.000Z"],
+      "attempt": ["the jobs run until nothing is due"],
+      "expect": [
+        "counted: qualified at 2026-07-01T09:59:59.000Z in its target and won at 10:00:00 in the other",
+        "the request of won begins after the qualified row is at an end"
+      ],
+      "step": "TADCS12b"
+    },
+    {
+      "id": "same-person-43",
+      "title": "Qualified by Google's advertisement, won after Meta's",
+      "given": [
+        "with the rule; O1 at google is of 2026-04-10, S1 qualified 2026-06-02T10:00:00.000Z; its row is sent",
+        "a second origin O2 of L1, meta, account AM, is of 2026-06-20; S1 won 2026-07-01T10:00:00.000Z"
+      ],
+      "attempt": ["the scan reads the page with S1"],
+      "expect": ["the won row has origin O1, platform google and account AG", "no row names meta"],
+      "step": "TADCS09d"
+    },
+    {
+      "id": "same-person-44",
+      "title": "The first account is gone when the sale is won",
+      "given": [
+        "with the rule; the qualified row of S1 was sent to AG, 1000000001; AG is closed and no active account of T1 has 1000000001",
+        "O2 of L1, meta, account AM, is newer; the won row is due"
+      ],
+      "attempt": ["placeOfWon for both rows"],
+      "expect": ["skipped, reason account_gone", "the place is not AM"],
+      "step": "TADCS11"
+    },
+    {
+      "id": "same-person-45",
+      "title": "The first target is gone when the sale is won, at Meta",
+      "given": [
+        "at meta with the rule; the qualified row of S1 was sent to the dataset 700; it is gone, dataset 701, number 2, is ready"
+      ],
+      "attempt": ["placeOfWon for both rows"],
+      "expect": ["skipped, reason target_gone", "the place is not 701"],
+      "step": "TADCS11"
+    },
+    {
+      "id": "same-person-46",
+      "title": "The target of qualified is gone when the sale is won, at Google",
+      "given": ["at google with the rule; the target of qualified is gone, that of won is ready"],
+      "attempt": ["placeOfWon for both rows"],
+      "expect": ["AG and its own target of the kind won: each kind has a target of its own there"],
+      "step": "TADCS11"
+    },
+    {
+      "id": "same-person-47",
+      "title": "Won while its qualified row is in doubt",
+      "given": [
+        "with the rule; the qualified row of S1 is doubt, due in 6 hours; the won row is due"
+      ],
+      "attempt": ["wonMayGo at 2026-07-01T12:00:00.000Z and again 25 hours later"],
+      "expect": ["waiting, reason order, both times: a row in question is no wait for people"],
+      "step": "TADCS11"
+    },
+    {
+      "id": "same-person-48",
+      "title": "Qualified waits for staff to choose, 23 hours after won was due",
+      "given": [
+        "at google with the rule, a connected account; the target of qualified is in state choose; its row is waiting, reason target, maybe_taken null",
+        "readyAt of the won row was 2026-07-01T12:00:00.000Z"
+      ],
+      "attempt": ["wonMayGo at 2026-07-02T11:00:00.000Z"],
+      "expect": ["waiting, reason order"],
+      "step": "TADCS11"
+    },
+    {
+      "id": "same-person-49",
+      "title": "The tie of qualified is refused, 23 hours after won was due",
+      "given": [
+        "at linkedin with the rule; the pair of the qualified rule and G1 is refused, that of the won rule tied; the qualified row is waiting, reason target, maybe_taken null",
+        "readyAt of the won row was 2026-07-01T12:00:00.000Z"
+      ],
+      "attempt": ["wonMayGo at 2026-07-02T11:00:00.000Z"],
+      "expect": ["waiting, reason order"],
+      "step": "TADCS11"
+    },
+    {
+      "id": "same-person-50",
+      "title": "Qualified waits for staff to choose, 25 hours after won was due",
+      "given": [
+        "at google with the rule, a connected account; the target of qualified is in state choose; its row is waiting, reason target, maybe_taken null",
+        "readyAt of the won row was 2026-07-01T12:00:00.000Z"
+      ],
+      "attempt": ["wonMayGo at 2026-07-02T13:00:00.000Z"],
+      "expect": ["won may go, to its own target in the same account"],
+      "step": "TADCS11"
+    },
+    {
+      "id": "same-person-51",
+      "title": "The tie of qualified is refused, 25 hours after won was due",
+      "given": [
+        "at linkedin with the rule; the pair of the qualified rule and G1 is refused, that of the won rule tied; the qualified row is waiting, reason target, maybe_taken null",
+        "readyAt of the won row was 2026-07-01T12:00:00.000Z"
+      ],
+      "attempt": ["wonMayGo at 2026-07-02T13:00:00.000Z"],
+      "expect": ["won may go, to its own target in the same account"],
+      "step": "TADCS11"
+    },
+    {
+      "id": "same-person-52",
+      "title": "Qualified that waits for staff: won goes after a day, the whole way of the claim",
+      "given": [
+        "at google with the rule, a connected account; the target of qualified is in state choose; both rows of S1 are waiting",
+        "readyAt of the won row was 2026-07-01T12:00:00.000Z"
+      ],
+      "attempt": [
+        "claims at 2026-07-02T11:00:00.000Z and 2026-07-02T13:00:00.000Z, then staff choose new and the qualified row is looked at"
+      ],
+      "expect": [
+        "at 11:00 neither row is claimed",
+        "at 13:00 won is claimed for AG and its own target",
+        "the qualified row ends skipped, reason after_won"
+      ],
+      "step": "TADCS12a"
+    },
+    {
+      "id": "same-person-53",
+      "title": "Qualified whose tie is refused: won goes after a day",
+      "given": [
+        "at linkedin with the rule; the pair of the qualified rule and G1 is refused, that of the won rule tied; both rows of S1 are waiting",
+        "readyAt of the won row was 2026-07-01T12:00:00.000Z"
+      ],
+      "attempt": ["claims at 2026-07-02T11:00:00.000Z and 2026-07-02T13:00:00.000Z"],
+      "expect": [
+        "at 11:00 neither row is claimed",
+        "at 13:00 won is claimed, at its next look the qualified row ends skipped, after_won"
+      ],
+      "step": "TADCS12a"
+    },
+    {
+      "id": "same-person-54",
+      "title": "The look of won is due before the one of qualified",
+      "given": [
+        "with the rule; S1 qualified 2026-06-28T10:00:00.000Z and won 2026-07-01T10:00:00.000Z, both kinds in ads_result_looks, no_origin; the look of won is due 12:00, that of qualified 18:00",
+        "O1, of 2026-06-10, is written at 11:00"
+      ],
+      "attempt": ["the scan runs at 2026-07-01T12:00:00.000Z"],
+      "expect": [
+        "one transaction writes the qualified row and the won row, won waiting, reason order",
+        "both looks are gone"
+      ],
+      "step": "TADCS09d"
+    },
+    {
+      "id": "same-person-55",
+      "title": "The answer was lost, the first list does not show our name",
+      "given": [
+        "nextTargetStep.row: {\"number\":1,\"state\":\"making\",\"platformId\":null,\"name\":\"Customers won abcdefghijkl\",\"madeAt\":null}",
+        "nextTargetStep.made: {\"kind\":\"lost\"}",
+        "nextTargetStep.list: {\"readAt\":\"2026-07-01T11:59:00.000Z\",\"entries\":[]}"
+      ],
+      "attempt": ["nextTargetStep with the facts given"],
+      "expect": ["do wait or list, not make", "missingSince is 2026-07-01T11:59:00.000Z"],
+      "step": "TADCS10a"
+    },
+    {
+      "id": "same-person-56",
+      "title": "The answer was lost, two lists without our name, 59 and 60 seconds apart",
+      "given": [
+        "nextTargetStep.row: {\"number\":1,\"state\":\"making\",\"platformId\":null,\"name\":\"Customers won abcdefghijkl\",\"madeAt\":null}",
+        "nextTargetStep.made: {\"kind\":\"lost\"}",
+        "nextTargetStep.missingSince: \"2026-07-01T11:59:00.000Z\"",
+        "nextTargetStep.list: {\"readAt\":\"2026-07-01T11:59:59.000Z\",\"entries\":[]}",
+        "nextTargetStep#2.list: {\"readAt\":\"2026-07-01T12:00:00.000Z\",\"entries\":[]}"
+      ],
+      "attempt": ["nextTargetStep twice"],
+      "expect": ["call 1: not make", "call 2: make"],
+      "step": "TADCS10a"
+    },
+    {
+      "id": "same-person-57",
+      "title": "The answer was lost and the list shows our name",
+      "given": [
+        "nextTargetStep.row: {\"number\":1,\"state\":\"making\",\"platformId\":null,\"name\":\"Customers won abcdefghijkl\",\"madeAt\":null}",
+        "nextTargetStep.made: {\"kind\":\"lost\"}",
+        "nextTargetStep.missingSince: \"2026-07-01T11:58:00.000Z\"",
+        "nextTargetStep.list: {\"readAt\":\"2026-07-01T11:59:30.000Z\",\"entries\":[{\"id\":\"555\",\"name\":\"Customers won abcdefghijkl\"}]}"
+      ],
+      "attempt": ["nextTargetStep with the facts given"],
+      "expect": ["do take, id 555"],
+      "step": "TADCS10a"
+    },
+    {
+      "id": "same-person-58",
+      "title": "No complete list yet: the last one broke off",
+      "given": ["nextTargetStep.list: null"],
+      "attempt": ["nextTargetStep with the facts given"],
+      "expect": ["do list, not make"],
+      "step": "TADCS10a"
+    },
+    {
+      "id": "same-person-59",
+      "title": "A name that is taken by nobody we can see",
+      "given": [
+        "nextTargetStep.platform: \"microsoft\"",
+        "nextTargetStep.row: {\"number\":1,\"state\":\"making\",\"platformId\":null,\"name\":\"Customers won abcdefghijkl\",\"madeAt\":null}",
+        "nextTargetStep.made: {\"kind\":\"error\",\"error\":{\"class\":\"conflict\",\"code\":\"5317\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"not_applied\"}}"
+      ],
+      "attempt": ["nextTargetStep with the facts given"],
+      "expect": ["do next_number"],
+      "step": "TADCS10a"
+    },
+    {
+      "id": "same-person-60",
+      "title": "The third next number is refused too",
+      "given": [
+        "nextTargetStep.platform: \"microsoft\"",
+        "nextTargetStep.row: {\"number\":4,\"state\":\"making\",\"platformId\":null,\"name\":\"Customers won mnopqrstuvwx\",\"madeAt\":null}",
+        "nextTargetStep.name: \"Customers won mnopqrstuvwx\"",
+        "nextTargetStep.made: {\"kind\":\"error\",\"error\":{\"class\":\"conflict\",\"code\":\"5317\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"not_applied\"}}"
+      ],
+      "attempt": ["nextTargetStep with the facts given"],
+      "expect": ["do choose, choices [{\"id\":\"new\"}]"],
+      "step": "TADCS10a"
+    },
+    {
+      "id": "same-person-61",
+      "title": "Meta has one dataset already, not ours",
+      "given": [
+        "nextTargetStep.platform: \"meta\"",
+        "nextTargetStep.kind: \"both\"",
+        "nextTargetStep.name: \"Leads and customers abcdefghijkl\"",
+        "nextTargetStep.row: {\"number\":1,\"state\":\"making\",\"platformId\":null,\"name\":\"Leads and customers abcdefghijkl\",\"madeAt\":null}",
+        "nextTargetStep.made: {\"kind\":\"error\",\"error\":{\"class\":\"conflict\",\"code\":\"6200\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"not_applied\"}}",
+        "nextTargetStep.list: {\"readAt\":\"2026-07-01T11:59:00.000Z\",\"entries\":[{\"id\":\"900000000000007\",\"name\":\"Agency pixel\"}]}"
+      ],
+      "attempt": ["nextTargetStep with the facts given"],
+      "expect": ["do choose, not take", "choices: 900000000000007 and new"],
+      "step": "TADCS10a"
+    },
+    {
+      "id": "same-person-62",
+      "title": "A connected Google account, kind qualified, an empty list",
+      "given": [
+        "nextTargetStep.kind: \"qualified\"",
+        "nextTargetStep.connected: true",
+        "nextTargetStep.name: \"Leads qualified abcdefghijkl\""
+      ],
+      "attempt": ["nextTargetStep with the facts given"],
+      "expect": [
+        "do choose, choices [{\"id\":\"new\"}], although the list is empty: it does not show what the customer has"
+      ],
+      "step": "TADCS10a"
+    },
+    {
+      "id": "same-person-63",
+      "title": "A connected Google account, kind qualified, staff chose new",
+      "given": [
+        "nextTargetStep.kind: \"qualified\"",
+        "nextTargetStep.connected: true",
+        "nextTargetStep.name: \"Leads qualified abcdefghijkl\"",
+        "nextTargetStep.chosenAt: \"2026-07-01T11:00:00.000Z\"",
+        "nextTargetStep.list: {\"readAt\":\"2026-07-01T11:59:00.000Z\",\"entries\":[{\"id\":\"777\",\"name\":\"Website purchase\"}]}"
+      ],
+      "attempt": ["nextTargetStep with the facts given"],
+      "expect": ["do make"],
+      "step": "TADCS10a"
+    },
+    {
+      "id": "same-person-64",
+      "title": "A connected Google account, kind won",
+      "given": [
+        "nextTargetStep.connected: true",
+        "nextTargetStep.list: {\"readAt\":\"2026-07-01T11:59:00.000Z\",\"entries\":[{\"id\":\"777\",\"name\":\"Website purchase\"}]}"
+      ],
+      "attempt": ["nextTargetStep with the facts given"],
+      "expect": ["do make: ours beside them, 777 is not taken"],
+      "step": "TADCS10a"
+    },
+    {
+      "id": "same-person-65",
+      "title": "60 targets of the customer and a name that is taken",
+      "given": [
+        "nextTargetStep.row: {\"number\":1,\"state\":\"making\",\"platformId\":null,\"name\":\"Customers won abcdefghijkl\",\"madeAt\":null}",
+        "nextTargetStep.made: {\"kind\":\"error\",\"error\":{\"class\":\"conflict\",\"code\":\"DUPLICATE_NAME\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"not_applied\"}}",
+        "nextTargetStep.list.readAt: \"2026-07-01T11:59:00.000Z\"",
+        "nextTargetStep.list.entries: 60 x {\"id\":\"80<n>\",\"name\":\"Own <n>\"}"
+      ],
+      "attempt": ["nextTargetStep with the facts given"],
+      "expect": ["do choose", "choices: 50 of the 60, and new"],
+      "step": "TADCS10a"
+    },
+    {
+      "id": "same-person-66",
+      "title": "The names of our targets are too long for a platform",
+      "given": [
+        "targetName.kind: \"both\"",
+        "targetName.marker: \"abcdefghijkl\"",
+        "targetName#2.kind: \"qualified\"",
+        "targetName#3.kind: \"won\""
+      ],
+      "attempt": ["targetName three times"],
+      "expect": [
+        "Leads and customers abcdefghijkl; Leads qualified abcdefghijkl; Customers won abcdefghijkl",
+        "each at most 40 characters"
+      ],
+      "step": "TADCS10a"
+    },
+    {
+      "id": "same-person-67",
+      "title": "A second new target on one day, and a 21st",
+      "given": [
+        "mayMakeTarget.made: [\"2026-07-01T08:00:00.000Z\"]",
+        "mayMakeTarget.now: \"2026-07-01T12:00:00.000Z\"",
+        "mayMakeTarget#2.made: 20 x \"2026-05-01T08:00:00.000Z\""
+      ],
+      "attempt": ["mayMakeTarget twice"],
+      "expect": [
+        "call 1: no new target on this day",
+        "call 2: stopped, with the alarm results_target"
+      ],
+      "step": "TADCS10a"
+    },
+    {
+      "id": "same-person-68",
+      "title": "One target id at two accounts",
+      "given": [
+        "routeIdOf.platform: \"google\"",
+        "routeIdOf.accountExternalId: \"1000000001\"",
+        "routeIdOf.targetId: \"555\"",
+        "routeIdOf#2.platform: \"meta\"",
+        "routeIdOf#2.targetId: \"900000000000007\""
+      ],
+      "attempt": ["routeIdOf twice"],
+      "expect": [
+        "call 1: 1000000001/555",
+        "call 2: 900000000000007: accounts can share a dataset, so it is one route"
+      ],
+      "step": "TADCS10a"
+    },
+    {
+      "id": "same-person-69",
+      "title": "A connected Google account with a conversion of the customer's own that no list shows",
+      "given": [
+        "AG was connected by its owner and holds a website conversion of his own, by which it bids and which listConversions does not show; no target of ours",
+        "one qualified and one won row are ready"
+      ],
+      "attempt": [
+        "ensureTarget for both kinds, then staff choose new for qualified, then ensureTarget again"
+      ],
+      "expect": [
+        "before the choice: qualified is choose, no createConversion for it; won is made",
+        "after it: one conversion of the kind qualified with our name",
+        "the customer's own conversion is untouched"
+      ],
+      "step": "TADCS10b"
+    },
+    {
+      "id": "same-person-70",
+      "title": "A dataset of an agency in the accounts of two tenants, chosen by staff for both",
+      "given": [
+        "at meta: the dataset 900000000000007 stands in the lists of AM and of BM; both targets are in state choose with it as a choice"
+      ],
+      "attempt": [
+        "chooseTarget 900000000000007 for T1, then for T2; then one won row of each is due"
+      ],
+      "expect": [
+        "T1 holds the route of the target 900000000000007",
+        "T2: state choose, alarm results_target, requests: 0",
+        "nothing T2 is told names T1"
+      ],
+      "step": "TADCS10b"
+    },
+    {
+      "id": "same-person-71",
+      "title": "An ad group made after the rule",
+      "given": ["nextTie.row: null"],
+      "attempt": ["nextTie with the facts given"],
+      "expect": ["nextTie returns {\"tie\":true}; no new rule"],
+      "step": "TADCS10a"
+    },
+    {
+      "id": "same-person-72",
+      "title": "A tie on its way, its answer lost",
+      "given": [
+        "nextTie.row: {\"state\":\"tying\",\"attempt\":1,\"nextAt\":\"2026-07-01T12:05:00.000Z\"}"
+      ],
+      "attempt": ["nextTie with the facts given"],
+      "expect": ["nextTie returns {\"waits\":\"2026-07-01T12:05:00.000Z\"}"],
+      "step": "TADCS10a"
+    },
+    {
+      "id": "same-person-73",
+      "title": "A tie on its way, its time has come",
+      "given": [
+        "nextTie.row: {\"state\":\"tying\",\"attempt\":1,\"nextAt\":\"2026-07-01T11:59:59.000Z\"}"
+      ],
+      "attempt": ["nextTie with the facts given"],
+      "expect": ["nextTie returns {\"tie\":true}: a tie may be repeated"],
+      "step": "TADCS10a"
+    },
+    {
+      "id": "same-person-74",
+      "title": "A tie that was refused lets nothing go",
+      "given": [
+        "nextTie.row: {\"state\":\"refused\",\"attempt\":1,\"nextAt\":\"2026-07-02T09:00:00.000Z\"}"
+      ],
+      "attempt": ["nextTie with the facts given"],
+      "expect": ["nextTie returns {\"waits\":\"2026-07-02T09:00:00.000Z\"}"],
+      "step": "TADCS10a"
+    },
+    {
+      "id": "same-person-75",
+      "title": "An ad group that is not ours yet, on day 2",
+      "given": [
+        "nextTie.adGroupId: null",
+        "nextTie.adGroupUnknown: true",
+        "nextTie.originAt: \"2026-06-29T12:00:00.000Z\""
+      ],
+      "attempt": ["nextTie with the facts given"],
+      "expect": ["nextTie returns {\"waits\":\"2026-07-01T13:00:00.000Z\"}"],
+      "step": "TADCS10a"
+    },
+    {
+      "id": "same-person-76",
+      "title": "An ad group that is not ours yet, on day 8",
+      "given": [
+        "nextTie.adGroupId: null",
+        "nextTie.adGroupUnknown: true",
+        "nextTie.originAt: \"2026-06-23T12:00:00.000Z\""
+      ],
+      "attempt": ["nextTie with the facts given"],
+      "expect": ["nextTie returns {\"go\":true}"],
+      "step": "TADCS10a"
+    },
+    {
+      "id": "same-person-77",
+      "title": "An origin at LinkedIn that names no ad group",
+      "given": ["nextTie.adGroupId: null"],
+      "attempt": ["nextTie with the facts given"],
+      "expect": ["nextTie returns {\"go\":true}"],
+      "step": "TADCS10a"
+    },
+    {
+      "id": "same-person-78",
+      "title": "What the answer to a tie leaves behind",
+      "given": [
+        "tieAfter.outcome: {\"kind\":\"lost\"}",
+        "tieAfter.attempt: 1",
+        "tieAfter.now: \"2026-07-01T12:00:00.000Z\"",
+        "tieAfter#2.outcome: {\"kind\":\"error\",\"error\":{\"class\":\"transient\",\"code\":\"503\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"unknown\"}}",
+        "tieAfter#2.attempt: 4",
+        "tieAfter#3.outcome: {\"kind\":\"error\",\"error\":{\"class\":\"permission\",\"code\":\"403\",\"message\":\"text of the platform\",\"retryAfterMs\":null,\"field\":null,\"outcome\":\"not_applied\"}}",
+        "tieAfter#3.attempt: 1",
+        "tieAfter#4.outcome: {\"kind\":\"ok\"}"
+      ],
+      "attempt": ["tieAfter four times"],
+      "expect": [
+        "call 1: tying, nextAt 2026-07-01T12:05:00.000Z",
+        "call 2: tying, nextAt 2026-07-02T12:00:00.000Z",
+        "call 3: refused, nextAt 2026-07-02T12:00:00.000Z, alarm results_target",
+        "call 4: tied"
+      ],
+      "step": "TADCS10a"
+    },
+    {
+      "id": "same-person-79",
+      "title": "A result of an ad group made after the rule, the whole way",
+      "given": [
+        "at linkedin: rule R1 of the kind won since 2026-05-15; ad group G2 was made 2026-06-05; no tie row of R1 and G2"
+      ],
+      "attempt": ["ensureTie for R1 and G2"],
+      "expect": [
+        "one tie request for R1 and G2",
+        "the pair is tied; no second rule at the platform"
+      ],
+      "step": "TADCS10b"
+    },
+    {
+      "id": "same-person-80",
+      "title": "A tie whose answer is lost",
+      "given": ["at linkedin: R1 and G2 without a tie; the tie is carried out, its answer lost"],
+      "attempt": ["ensureTie at 12:00, 12:04 and 12:05"],
+      "expect": [
+        "12:00: the row is tying, next_at 12:05; 12:04: no request",
+        "12:05: the same tie again, then tied",
+        "two tie requests, no sendResults request before 12:05"
+      ],
+      "step": "TADCS10b"
+    },
+    {
+      "id": "same-person-81",
+      "title": "A tie that is refused",
+      "given": [
+        "at linkedin: R1 and G2 without a tie; the platform refuses each tie with permission, not_applied"
+      ],
+      "attempt": [
+        "ensureTie at 2026-07-01T12:00:00.000Z, 2026-07-02T11:00:00.000Z and 2026-07-02T12:00:00.000Z"
+      ],
+      "expect": [
+        "the row is refused, asked again after 24 hours: two tie requests",
+        "one alarm results_target a day"
+      ],
+      "step": "TADCS10b"
+    },
+    {
+      "id": "same-person-82",
+      "title": "Two workers tie one pair",
+      "given": ["at linkedin: R1 and G2 without a tie; two won rows of G2 are ready"],
+      "attempt": ["two workers call ensureTie for the pair at the same moment"],
+      "expect": [
+        "one tie row; the second worker waits",
+        "the pair is tied, at most two tie requests, one rule"
+      ],
+      "step": "TADCS10b"
+    },
+    {
+      "id": "same-person-83",
+      "title": "A result that would go out before its tie",
+      "given": [
+        "at linkedin: the won row names G1 when the ties are made; TADI then fills in G2 as the ad group of O1; R1 and G2 have no tie"
+      ],
+      "attempt": ["claimBatch"],
+      "expect": [
+        "the claim copies G2 anew and finds no tied pair: the row is waiting, reason target",
+        "requests: 0"
+      ],
+      "step": "TADCS12a"
+    },
+    {
+      "id": "same-person-84",
+      "title": "An ad group at LinkedIn that is not ours yet: the claim on day 2 and day 8",
+      "given": [
+        "at linkedin: O1 of 2026-06-29T12:00:00.000Z names an ad group at the platform for which we have no object"
+      ],
+      "attempt": ["claims at 2026-07-01T12:00:00.000Z and at 2026-07-07T12:00:00.000Z"],
+      "expect": ["on day 2: waiting, reason target, next look one hour later", "on day 8: claimed"],
+      "step": "TADCS12a"
+    },
+    {
+      "id": "same-person-85",
+      "title": "An ad group at LinkedIn that is not ours yet: what became of it on day 8",
+      "given": [
+        "at linkedin: O1 of 2026-06-29T12:00:00.000Z names an ad group at the platform for which we never get an object"
+      ],
+      "attempt": ["the send job runs until nothing is due"],
+      "expect": [
+        "no request before 2026-07-06T12:00:00.000Z, one after it",
+        "the row is sent, reason untied; the simulator has the key in untied, counted: 0"
+      ],
+      "step": "TADCS12b"
+    },
+    {
+      "id": "same-person-86",
+      "title": "LinkedIn's binding cannot tie",
+      "given": [
+        "the binding of linkedin has no tieConversion; R1 and G2 have no tie",
+        "a won row at google is due too"
+      ],
+      "attempt": [
+        "ensureTie for R1 and G2, then the look and the claim for the row of linkedin and for that of google"
+      ],
+      "expect": [
+        "linkedin: waiting, reason target, no tie request, no sendResults request",
+        "google: the row is claimed"
+      ],
+      "step": "TADCS12a"
+    },
+    {
+      "id": "same-person-87",
+      "title": "Bidding on 30 results where 60 should have left",
+      "given": ["showsResults.days: 14 x {\"sent\":30,\"all\":60}"],
+      "attempt": ["showsResults with the facts given"],
+      "expect": ["showsResults returns \"keep\""],
+      "step": "TADCS10a"
+    },
+    {
+      "id": "same-person-88",
+      "title": "30 of 38 are 78.9 percent, not 80",
+      "given": ["showsResults.days: 14 x {\"sent\":30,\"all\":38}"],
+      "attempt": ["showsResults with the facts given"],
+      "expect": ["showsResults returns \"keep\""],
+      "step": "TADCS10a"
+    },
+    {
+      "id": "same-person-89",
+      "title": "Too few on 13 days in a row",
+      "given": [
+        "showsResults.shown: true",
+        "showsResults.days: 13 x {\"sent\":29,\"all\":29} + 1 x {\"sent\":30,\"all\":30}"
+      ],
+      "attempt": ["showsResults with the facts given"],
+      "expect": ["showsResults returns \"keep\""],
+      "step": "TADCS10a"
+    },
+    {
+      "id": "same-person-90",
+      "title": "Too few on 14 days in a row",
+      "given": ["showsResults.shown: true", "showsResults.days: 14 x {\"sent\":29,\"all\":29}"],
+      "attempt": ["showsResults with the facts given"],
+      "expect": ["showsResults returns \"removed\""],
+      "step": "TADCS10a"
+    },
+    {
+      "id": "same-person-91",
+      "title": "Enough results at Meta",
+      "given": [
+        "showsResults.platform: \"meta\"",
+        "showsResults.days: 14 x {\"sent\":500,\"all\":500}"
+      ],
+      "attempt": ["showsResults with the facts given"],
+      "expect": ["showsResults returns \"keep\""],
+      "step": "TADCS10a"
+    },
+    {
+      "id": "same-person-92",
+      "title": "Days are counted from the rows, not from yesterday's count",
+      "given": [
+        "at google with the rule: 30 qualified rows of AG, won_at 2026-06-05; 29 were sent by 2026-06-20, the 30th on 2026-07-01T09:00:00.000Z"
+      ],
+      "attempt": [
+        "noteBidding for AG at 2026-07-02T03:00:00.000Z, after the job had not run for 5 days"
+      ],
+      "expect": [
+        "the end of 2026-06-30 shows 29 sent of 30, the end of 2026-07-01 30 of 30",
+        "the conversion of AG is noted as ready once"
+      ],
+      "step": "TADCS11"
+    },
+    {
+      "id": "same-person-93",
+      "title": "The sale is given another person, who had said no",
+      "given": [
+        "at google: the won row of S1 is ready, made for P1",
+        "person P3 and lead L3 of T1 have other@example.org and no phone; L3 has a website origin O3 that says denied, its no stands in ads_result_denied",
+        "S1 refers to P3 since 2026-07-01T11:00:00.000Z"
+      ],
+      "attempt": ["the look and the claim at 2026-07-01T12:00:00.000Z"],
+      "expect": [
+        "the person is matched anew: the row is skipped, reason denied, denied_by O3",
+        "requests: 0"
+      ],
+      "step": "TADCS12a"
+    },
+    {
+      "id": "same-person-94",
+      "title": "A lead with a no is made after the result was sent, then the amount changes",
+      "given": [
+        "at google: the won row of S1 was sent 2026-07-01T12:00:00.000Z",
+        "lead L9 is made with ann@example.com and a website origin that says denied at 2026-07-02T10:00:00.000Z; the consent job has run",
+        "the amount of S1 becomes 900.00 USD at 2026-07-03T10:00:00.000Z"
+      ],
+      "attempt": ["the scan sees it, then the send job runs"],
+      "expect": [
+        "no request after 2026-07-02T10:00:00.000Z",
+        "the row stays sent, only correction says denied"
+      ],
+      "step": "TADCS13b"
+    }
+  ]
+}

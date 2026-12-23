@@ -1,0 +1,554 @@
+{
+  "group": "consent",
+  "base": [
+    "Form: a case of a free step gives the input of the function it runs as facts \"function.member: JSON\". \"function#2.member\" is the second call; what it does not name is as in the call before. A fact of the case wins over the same fact here. \"<n> x JSON\" is that many entries, <n> inside it the number from 1.",
+    "World: T1 and T2 are tenants on the CRM template, legal entity in US, billing paid, feature advertising.results on, no platform switched off, started_at 2026-06-01T00:00:00.000Z.",
+    "World: binding of both tenants: the sale type by its choice field stage with the option won, way person (the reference to the person type), value field amount, no rule for qualified. A case that says \"with the rule\" has the options qualified, proposal, negotiation.",
+    "World: the role sales is bound and fits. people_done is true, checked_at is one minute ago, no gap, no import, no full pass open.",
+    "World: accounts of T1, all active, usable, managed by us, currency USD, time zone UTC, route held since 2026-05-01T00:00:00.000Z: AG google 1000000001, AM meta 1000000002, AB microsoft 1000000003, AT tiktok 1000000004, AL linkedin 1000000005. T2 has BG, BM, BB, BT, BL with 2000000001 to 2000000005.",
+    "World: every account has its targets, ours, state ready, made 2026-05-15T00:00:00.000Z, each route held by its own tenant. At LinkedIn the pair of rule and ad group G1 is tied.",
+    "World: person P1 of T1: name Ann Example, e-mail ann@example.com, phone +15125550143. Lead L1 of T1 has the same e-mail and phone. Sale S1 of T1 refers to P1, amount 1250.00 USD.",
+    "World: L1 has one origin O1: source click, at and landed_at 2026-06-10T09:00:00.000Z, platform google, account AG, campaign C1 (places: US only), ad group G1, ad D1, country US, consent granted, gclid Cj0KCQtestA, no lead id.",
+    "World: \"at <platform>\" moves O1 to the account of T1 on that platform and gives it that platform's id instead: meta fbclid IwAR0testA, microsoft msclkid a1b2c3d4e5f6a7b8, linkedin li_fat_id b7c1d2e3-aaaa-bbbb-cccc-d4e5f6a7b8c9, tiktok lead id 7012345678901234567.",
+    "World: a person set S1 to won by hand at 2026-07-01T10:00:00.000Z, its history shows no option of the rule before. The won row is due at 2026-07-01T12:00:00.000Z, and the clock stands there at the first attempt.",
+    "World: \"requests\" are sendResults requests that reached the simulated platform, \"counted\" is what that platform says it counted.",
+    "mayLeave.platform: \"google\"",
+    "mayLeave.consent: \"unknown\"",
+    "mayLeave.deniedBy: null",
+    "mayLeave.originCountry: \"US\"",
+    "mayLeave.originCountries: [\"US\"]",
+    "mayLeave.phones: [\"+15125550143\"]",
+    "mayLeave.firmCountries: [\"US\"]",
+    "mayLeave.campaignCountries: [\"US\"]"
+  ],
+  "cases": [
+    {
+      "id": "consent-1",
+      "title": "Consent taken back after the scan made the row, before the claim",
+      "given": [
+        "the won row of S1 is ready, never claimed",
+        "at 2026-07-01T11:30:00.000Z setOriginConsent sets O1 to denied and its consent job has run"
+      ],
+      "attempt": ["the send job looks and claims at 2026-07-01T12:00:00.000Z"],
+      "expect": [
+        "the row is skipped, reason denied, denied_by O1",
+        "first_sent_at and maybe_taken are null, attempt is 0",
+        "requests: 0"
+      ],
+      "step": "TADCS12a"
+    },
+    {
+      "id": "consent-2",
+      "title": "Consent taken back after the look read the origin and before the claim locks the row",
+      "given": [
+        "the row is ready",
+        "lookAtBatch has ended for a batch with S1",
+        "then O1 becomes denied, committed before claimBatch begins"
+      ],
+      "attempt": ["claimBatch for that batch"],
+      "expect": [
+        "claimBatch reads the consent anew: the row is skipped, reason denied, denied_by O1",
+        "requests: 0"
+      ],
+      "step": "TADCS12a"
+    },
+    {
+      "id": "consent-3",
+      "title": "Consent taken back after the claim, while the request is about to go",
+      "given": [
+        "at google",
+        "the row is claimed, state sending",
+        "O1 becomes denied after the commit of the claim and before the request begins",
+        "the platform's answer to the request is lost"
+      ],
+      "attempt": ["the send job goes on, and runs again when the row is due"],
+      "expect": [
+        "at most one request, begun at most 20 seconds after the claim",
+        "no second request, although google would take one",
+        "the row ends unsure, reason denied; skipped, denied, only if no request had begun",
+        "ads_result_denied holds a row for ann@example.com and one for +15125550143 with origin_id O1"
+      ],
+      "step": "TADCS12b"
+    },
+    {
+      "id": "consent-4",
+      "title": "Consent taken back between two tries",
+      "given": [
+        "at google",
+        "the first request was sent at 2026-07-01T12:00:00.000Z and its answer was lost: the row is doubt, due 2026-07-01T12:05:00.000Z",
+        "O1 becomes denied at 2026-07-01T12:02:00.000Z"
+      ],
+      "attempt": ["the send job runs at 2026-07-01T12:05:00.000Z"],
+      "expect": [
+        "the row is unsure, reason denied, not skipped",
+        "maybe_taken and first_sent_at stay set",
+        "requests: 1, the first"
+      ],
+      "step": "TADCS12b"
+    },
+    {
+      "id": "consent-5",
+      "title": "One of two leads of the person says no, the other one said yes",
+      "given": ["mayLeave.consent: \"granted\"", "mayLeave.deniedBy: \"o2\""],
+      "attempt": ["mayLeave with the facts given"],
+      "expect": ["mayLeave returns {\"leaves\":false,\"reason\":\"denied\",\"deniedBy\":\"o2\"}"],
+      "step": "TADCS04"
+    },
+    {
+      "id": "consent-6",
+      "title": "The no of the second lead meets the scan",
+      "given": [
+        "lead L2 of T1: ann@example.com, no phone, with one origin O2: source website, no platform, consent denied",
+        "O1 of L1 is granted"
+      ],
+      "attempt": ["the scan reads the page with S1"],
+      "expect": [
+        "one won row, state skipped, reason denied, denied_by O2, platform google, account AG, counts true",
+        "ads_result_links names P1 as person, L1 and L2 as lead",
+        "requests: 0"
+      ],
+      "step": "TADCS09d"
+    },
+    {
+      "id": "consent-7",
+      "title": "The origin itself says no, in a country without protection",
+      "given": ["mayLeave.consent: \"denied\"", "mayLeave.deniedBy: \"o1\""],
+      "attempt": ["mayLeave with the facts given"],
+      "expect": ["mayLeave returns {\"leaves\":false,\"reason\":\"denied\",\"deniedBy\":\"o1\"}"],
+      "step": "TADCS04"
+    },
+    {
+      "id": "consent-8",
+      "title": "A German phone number with the country US",
+      "given": ["mayLeave.phones: [\"+4915112345678\"]"],
+      "attempt": ["mayLeave with the facts given"],
+      "expect": [
+        "mayLeave returns {\"leaves\":false,\"reason\":\"consent_missing\",\"deniedBy\":null}"
+      ],
+      "step": "TADCS04"
+    },
+    {
+      "id": "consent-9",
+      "title": "A German phone number written with 00",
+      "given": ["mayLeave.phones: [\"004915112345678\"]"],
+      "attempt": ["mayLeave with the facts given"],
+      "expect": [
+        "mayLeave returns {\"leaves\":false,\"reason\":\"consent_missing\",\"deniedBy\":null}"
+      ],
+      "step": "TADCS04"
+    },
+    {
+      "id": "consent-10",
+      "title": "A number of Jersey: calling code 44, a country no list names",
+      "given": ["mayLeave.phones: [\"+447797712345\"]"],
+      "attempt": ["mayLeave with the facts given"],
+      "expect": [
+        "mayLeave returns {\"leaves\":false,\"reason\":\"consent_missing\",\"deniedBy\":null}"
+      ],
+      "step": "TADCS04"
+    },
+    {
+      "id": "consent-11",
+      "title": "An invalid number that begins like a German one",
+      "given": ["mayLeave.phones: [\"+49123\"]"],
+      "attempt": ["mayLeave with the facts given"],
+      "expect": [
+        "mayLeave returns {\"leaves\":false,\"reason\":\"consent_missing\",\"deniedBy\":null}"
+      ],
+      "step": "TADCS04"
+    },
+    {
+      "id": "consent-12",
+      "title": "Several numbers of the person, only the last one protected",
+      "given": ["mayLeave.phones: [\"+15125550143\",\"0151 12345678\",\"+41791234567\"]"],
+      "attempt": ["mayLeave with the facts given"],
+      "expect": [
+        "mayLeave returns {\"leaves\":false,\"reason\":\"consent_missing\",\"deniedBy\":null}"
+      ],
+      "step": "TADCS04"
+    },
+    {
+      "id": "consent-13",
+      "title": "A German number written without its country code proves nothing and stops nothing",
+      "given": ["mayLeave.phones: [\"0151 12345678\"]"],
+      "attempt": ["mayLeave with the facts given"],
+      "expect": [
+        "mayLeave returns {\"leaves\":true,\"hashes\":false,\"consent\":\"unknown\",\"rule\":\"not_protected\"}"
+      ],
+      "step": "TADCS04"
+    },
+    {
+      "id": "consent-14",
+      "title": "No country anywhere",
+      "given": [
+        "mayLeave.originCountry: null",
+        "mayLeave.originCountries: []",
+        "mayLeave.phones: []",
+        "mayLeave.firmCountries: []",
+        "mayLeave.campaignCountries: null"
+      ],
+      "attempt": ["mayLeave with the facts given"],
+      "expect": [
+        "mayLeave returns {\"leaves\":false,\"reason\":\"consent_missing\",\"deniedBy\":null}"
+      ],
+      "step": "TADCS04"
+    },
+    {
+      "id": "consent-15",
+      "title": "No country, and the number of an unprotected country does not free the person",
+      "given": [
+        "mayLeave.originCountry: null",
+        "mayLeave.originCountries: []",
+        "mayLeave.campaignCountries: null"
+      ],
+      "attempt": ["mayLeave with the facts given"],
+      "expect": [
+        "mayLeave returns {\"leaves\":false,\"reason\":\"consent_missing\",\"deniedBy\":null}"
+      ],
+      "step": "TADCS04"
+    },
+    {
+      "id": "consent-16",
+      "title": "No country, and the places of the campaign are an empty list",
+      "given": [
+        "mayLeave.originCountry: null",
+        "mayLeave.originCountries: []",
+        "mayLeave.campaignCountries: []"
+      ],
+      "attempt": ["mayLeave with the facts given"],
+      "expect": [
+        "mayLeave returns {\"leaves\":false,\"reason\":\"consent_missing\",\"deniedBy\":null}"
+      ],
+      "step": "TADCS04"
+    },
+    {
+      "id": "consent-17",
+      "title": "A person in Switzerland",
+      "given": [
+        "mayLeave.originCountry: \"CH\"",
+        "mayLeave.originCountries: [\"CH\"]",
+        "mayLeave.phones: [\"+41791234567\"]"
+      ],
+      "attempt": ["mayLeave with the facts given"],
+      "expect": [
+        "mayLeave returns {\"leaves\":false,\"reason\":\"consent_missing\",\"deniedBy\":null}"
+      ],
+      "step": "TADCS04"
+    },
+    {
+      "id": "consent-18",
+      "title": "A person in Norway",
+      "given": [
+        "mayLeave.originCountry: \"NO\"",
+        "mayLeave.originCountries: [\"NO\"]",
+        "mayLeave.phones: [\"+4790123456\"]"
+      ],
+      "attempt": ["mayLeave with the facts given"],
+      "expect": [
+        "mayLeave returns {\"leaves\":false,\"reason\":\"consent_missing\",\"deniedBy\":null}"
+      ],
+      "step": "TADCS04"
+    },
+    {
+      "id": "consent-19",
+      "title": "A person in Britain, known by the country alone",
+      "given": [
+        "mayLeave.originCountry: \"GB\"",
+        "mayLeave.originCountries: [\"GB\"]",
+        "mayLeave.phones: []"
+      ],
+      "attempt": ["mayLeave with the facts given"],
+      "expect": [
+        "mayLeave returns {\"leaves\":false,\"reason\":\"consent_missing\",\"deniedBy\":null}"
+      ],
+      "step": "TADCS04"
+    },
+    {
+      "id": "consent-20",
+      "title": "A person in Britain, known by the number alone",
+      "given": ["mayLeave.phones: [\"+447400123456\"]"],
+      "attempt": ["mayLeave with the facts given"],
+      "expect": [
+        "mayLeave returns {\"leaves\":false,\"reason\":\"consent_missing\",\"deniedBy\":null}"
+      ],
+      "step": "TADCS04"
+    },
+    {
+      "id": "consent-21",
+      "title": "A person on Réunion: a part of the EU with a code of its own",
+      "given": [
+        "mayLeave.originCountry: \"RE\"",
+        "mayLeave.originCountries: [\"RE\"]",
+        "mayLeave.phones: []"
+      ],
+      "attempt": ["mayLeave with the facts given"],
+      "expect": [
+        "mayLeave returns {\"leaves\":false,\"reason\":\"consent_missing\",\"deniedBy\":null}"
+      ],
+      "step": "TADCS04"
+    },
+    {
+      "id": "consent-22",
+      "title": "A Swiss person who said yes may leave with hashes",
+      "given": [
+        "mayLeave.consent: \"granted\"",
+        "mayLeave.originCountry: \"CH\"",
+        "mayLeave.originCountries: [\"CH\"]",
+        "mayLeave.phones: [\"+41791234567\"]"
+      ],
+      "attempt": ["mayLeave with the facts given"],
+      "expect": [
+        "mayLeave returns {\"leaves\":true,\"hashes\":true,\"consent\":\"granted\",\"rule\":\"granted\"}"
+      ],
+      "step": "TADCS04"
+    },
+    {
+      "id": "consent-23",
+      "title": "A campaign in Spain of an American firm, the origin without a country",
+      "given": [
+        "mayLeave.originCountry: null",
+        "mayLeave.originCountries: []",
+        "mayLeave.campaignCountries: [\"US\",\"ES\"]"
+      ],
+      "attempt": ["mayLeave with the facts given"],
+      "expect": [
+        "mayLeave returns {\"leaves\":false,\"reason\":\"consent_missing\",\"deniedBy\":null}"
+      ],
+      "step": "TADCS04"
+    },
+    {
+      "id": "consent-24",
+      "title": "A German firm, the campaign only in the US, the origin without a country",
+      "given": [
+        "mayLeave.originCountry: null",
+        "mayLeave.originCountries: []",
+        "mayLeave.firmCountries: [\"US\",\"DE\"]"
+      ],
+      "attempt": ["mayLeave with the facts given"],
+      "expect": [
+        "mayLeave returns {\"leaves\":false,\"reason\":\"consent_missing\",\"deniedBy\":null}"
+      ],
+      "step": "TADCS04"
+    },
+    {
+      "id": "consent-25",
+      "title": "A German firm does not hold back a person whose origin says US",
+      "given": ["mayLeave.firmCountries: [\"DE\"]"],
+      "attempt": ["mayLeave with the facts given"],
+      "expect": [
+        "mayLeave returns {\"leaves\":true,\"hashes\":false,\"consent\":\"unknown\",\"rule\":\"not_protected\"}"
+      ],
+      "step": "TADCS04"
+    },
+    {
+      "id": "consent-26",
+      "title": "Two leads: the older origin from Spain, the newer and chosen one without a country",
+      "given": ["mayLeave.originCountry: null", "mayLeave.originCountries: [\"ES\"]"],
+      "attempt": ["mayLeave with the facts given"],
+      "expect": [
+        "mayLeave returns {\"leaves\":false,\"reason\":\"consent_missing\",\"deniedBy\":null}"
+      ],
+      "step": "TADCS04"
+    },
+    {
+      "id": "consent-27",
+      "title": "Unknown consent outside the protected countries: own ids only",
+      "given": ["mayLeave.consent: \"unknown\"", "mayLeave.originCountry: \"US\""],
+      "attempt": ["mayLeave with the facts given"],
+      "expect": [
+        "mayLeave returns {\"leaves\":true,\"hashes\":false,\"consent\":\"unknown\",\"rule\":\"not_protected\"}"
+      ],
+      "step": "TADCS04"
+    },
+    {
+      "id": "consent-28",
+      "title": "Unknown consent at Microsoft, outside the protected countries",
+      "given": ["mayLeave.platform: \"microsoft\""],
+      "attempt": ["mayLeave with the facts given"],
+      "expect": [
+        "mayLeave returns {\"leaves\":false,\"reason\":\"consent_missing\",\"deniedBy\":null}"
+      ],
+      "step": "TADCS04"
+    },
+    {
+      "id": "consent-29",
+      "title": "The country in small letters counts like none and frees nobody",
+      "given": [
+        "mayLeave.originCountry: \"us\"",
+        "mayLeave.originCountries: [\"us\"]",
+        "mayLeave.campaignCountries: null"
+      ],
+      "attempt": ["mayLeave with the facts given"],
+      "expect": [
+        "mayLeave returns {\"leaves\":false,\"reason\":\"consent_missing\",\"deniedBy\":null}"
+      ],
+      "step": "TADCS04"
+    },
+    {
+      "id": "consent-30",
+      "title": "A consent that is none of the three words",
+      "given": ["mayLeave.consent: \"yes\""],
+      "attempt": ["mayLeave with the facts given"],
+      "expect": ["mayLeave returns {\"leaves\":false,\"reason\":\"denied\",\"deniedBy\":null}"],
+      "step": "TADCS04"
+    },
+    {
+      "id": "consent-31",
+      "title": "The person agrees three days later",
+      "given": [
+        "O1: country CH, consent unknown; the won row is skipped, reason consent_missing, never claimed",
+        "setOriginConsent sets O1 to granted at 2026-07-04T10:00:00.000Z; no record changes"
+      ],
+      "attempt": ["the daily slice runs at 2026-07-05T03:00:00.000Z, then the send job"],
+      "expect": [
+        "the daily slice makes the row ready",
+        "requests: 1, with the consent granted",
+        "the row is sent, counted: 1"
+      ],
+      "step": "TADCS13a"
+    },
+    {
+      "id": "consent-32",
+      "title": "The person agrees when the result is too old for the platform",
+      "given": [
+        "at meta",
+        "O1: country CH, consent unknown; the won row is skipped, reason consent_missing",
+        "O1 becomes granted at 2026-07-08T10:00:00.000Z, 7 days after won_at"
+      ],
+      "attempt": ["the daily slice runs at 2026-07-09T03:00:00.000Z, then the send job"],
+      "expect": ["the row stays skipped, reason consent_missing", "requests: 0"],
+      "step": "TADCS13a"
+    },
+    {
+      "id": "consent-33",
+      "title": "Consent given while won waits: the order holds again",
+      "given": [
+        "with the rule",
+        "the qualified row of S1 had ended skipped, consent_missing; the daily slice has just made it ready again",
+        "the won row of S1 is ready, never claimed"
+      ],
+      "attempt": ["wonMayGo for the won row, on both rows read in one transaction"],
+      "expect": ["won is waiting, reason order", "it may go once the qualified row is at an end"],
+      "step": "TADCS11"
+    },
+    {
+      "id": "consent-34",
+      "title": "Consent given for both kinds at once",
+      "given": [
+        "with the rule; S1 qualified by hand 2026-06-20T10:00:00.000Z",
+        "O1: country CH, consent unknown; both rows of S1 are skipped, consent_missing",
+        "O1 becomes granted at 2026-07-02T10:00:00.000Z"
+      ],
+      "attempt": [
+        "the daily slice runs at 2026-07-03T03:00:00.000Z, then the send job until nothing is due"
+      ],
+      "expect": [
+        "one transaction makes qualified ready and won waiting, reason order",
+        "requests: 2, qualified before won",
+        "both rows are sent"
+      ],
+      "step": "TADCS13a"
+    },
+    {
+      "id": "consent-35",
+      "title": "The same origin takes its no back",
+      "given": [
+        "O1 is granted; L2 with ann@example.com has the origin O2, source website, denied; the won row is skipped, denied, denied_by O2, never claimed",
+        "O2 becomes granted at 2026-07-02T10:00:00.000Z; the consent job has run"
+      ],
+      "attempt": ["the daily slice runs at 2026-07-03T03:00:00.000Z, then the send job"],
+      "expect": [
+        "ads_result_denied holds no row of O2",
+        "the row becomes ready and then sent, requests: 1"
+      ],
+      "step": "TADCS13a"
+    },
+    {
+      "id": "consent-36",
+      "title": "The same origin takes its no back, a second lead still says no",
+      "given": [
+        "O1 is granted; L2 and L3, both ann@example.com, have the website origins O2 and O3, both denied; the won row is skipped, denied, denied_by O2",
+        "O2 becomes granted at 2026-07-02T10:00:00.000Z; O3 stays denied"
+      ],
+      "attempt": ["the daily slice runs at 2026-07-03T03:00:00.000Z, then the send job"],
+      "expect": [
+        "the row stays skipped, reason denied",
+        "ads_result_denied still holds the row of ann@example.com with origin_id O3",
+        "requests: 0"
+      ],
+      "step": "TADCS13a"
+    },
+    {
+      "id": "consent-37",
+      "title": "Consent taken back when no role fits, the lead deleted after the role is mended",
+      "given": [
+        "every role of T1 has a grant since 2026-07-01T08:00:00.000Z, so none fits",
+        "O1 becomes denied at 2026-07-01T09:00:00.000Z",
+        "the consent job runs at 09:00, 10:00 and 11:00",
+        "at 2026-07-01T11:30:00.000Z the role sales fits again; at 2026-07-01T12:10:00.000Z L1 is deleted and TADI's origins.clean has run"
+      ],
+      "attempt": [
+        "the consent job runs at 2026-07-01T12:00:00.000Z, and once more after the deletion"
+      ],
+      "expect": [
+        "the runs without a role end with again after 3600 seconds and the alarm results_unbound, never as done",
+        "after the run of 12:00 ads_result_denied holds the e-mail and the phone of L1 with origin_id O1",
+        "both rows still stand after the deletion"
+      ],
+      "step": "TADCS09c"
+    },
+    {
+      "id": "consent-38",
+      "title": "Consent taken back while the feature is off",
+      "given": [
+        "the feature advertising.results of T1 is off since 2026-06-15; the settings row exists",
+        "O1 becomes denied at 2026-06-20T10:00:00.000Z",
+        "L1 is deleted at 2026-06-21T10:00:00.000Z and origins.clean has run",
+        "the feature is on again since 2026-06-30"
+      ],
+      "attempt": ["the consent job runs right after the change, with the feature off"],
+      "expect": [
+        "ads_result_denied holds the e-mail and the phone of L1 with origin_id O1",
+        "both rows still stand after the deletion and after the feature is on again"
+      ],
+      "step": "TADCS09c"
+    },
+    {
+      "id": "consent-39",
+      "title": "Somebody of the staff tries to force a result without consent",
+      "given": ["the won row of S1 is skipped, reason consent_missing, id R1"],
+      "attempt": [
+        "call list, setup, setBinding, setBidding and chooseTarget as a staff user with every advertising permission",
+        "each also with the unknown members resultId R1, consent granted and force true"
+      ],
+      "expect": [
+        "no procedure changes the state of R1",
+        "no procedure of the router can name a result to send again",
+        "requests: 0 after the next send job"
+      ],
+      "step": "TADCS14b"
+    },
+    {
+      "id": "consent-40",
+      "title": "The origin itself says no and nobody has named it",
+      "given": ["mayLeave.consent: \"denied\""],
+      "attempt": ["mayLeave with the facts given"],
+      "expect": ["mayLeave returns {\"leaves\":false,\"reason\":\"denied\",\"deniedBy\":null}"],
+      "step": "TADCS04"
+    },
+    {
+      "id": "consent-41",
+      "title": "The country of the chosen origin is protected and is missing in the list of all",
+      "given": [
+        "mayLeave.originCountry: \"DE\"",
+        "mayLeave.originCountries: []",
+        "mayLeave.phones: []"
+      ],
+      "attempt": ["mayLeave with the facts given"],
+      "expect": [
+        "mayLeave returns {\"leaves\":false,\"reason\":\"consent_missing\",\"deniedBy\":null}"
+      ],
+      "step": "TADCS04"
+    }
+  ]
+}
