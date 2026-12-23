@@ -4,11 +4,12 @@
   "branch": "claude/final-build-t13b",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
-  "max_attempts": 4,
+  "max_attempts": 2,
   "models": [
     "haiku",
     "sonnet",
-    "opus"
+    "opus",
+    "fable"
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmmETNeYNEyQYLY3Z2r",
   "requirements": {
@@ -1147,7 +1148,7 @@
         "packages/db/migrations"
       ],
       "review": {
-        "model": "opus",
+        "model": "fable",
         "effort": "high"
       },
       "skip_verify": true
