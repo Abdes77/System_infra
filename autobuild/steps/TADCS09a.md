@@ -53,8 +53,9 @@ read again. And from a tenant on the CRM template to a payload and back from an 
   - **for the origin** count: the lead named; the leads with the same e-mail address, at most 5; without any of these one single
     lead with the same number. More than 5, or several by phone alone: `look`, `ambiguous`;
   - **for a "no"** count all hits, by e-mail or phone, however many, and every key in `ads_result_denied`, **and the origins of
-    the person record and of the sale itself** (default 30; they never give the result its origin); `deniedBy` is the origin
-    that said it; `originCountries` are those of all these origins (default 37);
+    the person record and of the sale itself** (default 30). The people table can also hit a person record or a sale: such a hit
+    counts for the "no" and never gives the result its origin; `deniedBy` is the origin that said it; `originCountries` are
+    those of all these origins (default 37);
   - `personRef` is the oldest lead that counts for the origin. A record that is gone or not readable is no hit.
 - `originFor(origins, at)`: the newest origin **with a platform** whose `at` is before `at`; none: `no_origin`. An older one
   never takes its place because the newest may not be used.

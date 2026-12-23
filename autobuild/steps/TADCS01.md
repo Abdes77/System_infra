@@ -1,8 +1,8 @@
 # TADCS01 · What was merged, and the later briefs
 
-- Mark: **after TADI** (with TADS, TADK, TADH) in `main`, merged here. **Written before that merge**: read docs/DECISIONS.md,
-  "TADC: names that differ from the spec", first; the merged code wins over this brief. A behaviour that is missing: `STATUS:
-  BLOCKED` with the exact text, never a stand-in.
+- Mark: **after TADI** (with TADS, TADK, TADH) in `main`, merged here. **Written before that merge**: first run `node
+  autobuild/steps/tadc-checks.mjs names`: it prints what TADCS01 found to differ; the merged code wins over this brief. A
+  behaviour that is missing: `STATUS: BLOCKED` with the exact text, never a stand-in.
 - Requirements: Q41.1721, Q41.1702. Print them: `node autobuild/steps/tadc-checks.mjs req Q41.1721 Q41.1702`
 
 ## Outcome
@@ -20,7 +20,8 @@ says something else has its corrected sentence, ready for the track session to p
   `packages/server/src/origins/`
 - the platform migrations 4100 to 4159 and the tenant ones 4110 to 4159; `packages/db/src/ads-lists.ts`;
   `packages/jobs/src/{registry,schedules}.ts`; `tools/ads/platform-switch.mjs`
-- docs/DECISIONS.md, the lines of TADS and TADI; autobuild/specs/part-41/NOTES.md section 8, what came after 23 December 2026
+- of docs/DECISIONS.md (2.4 MB: never open it whole) only the lines `grep -nE "^- TAD[SI]S" docs/DECISIONS.md` finds;
+  autobuild/specs/part-41/NOTES.md section 8, what came after 23 December 2026
 - every brief `autobuild/steps/TADCS*.md` after this one: "Owns" and "Interfaces"
 
 ## Owns
@@ -75,7 +76,8 @@ says something else has its corrected sentence, ready for the track session to p
 ## Done when
 
 - the ten points answered, each with file and line
-- one DECISIONS line per name that differs, under "TADC: names that differ from the spec"
+- one DECISIONS line per name or behaviour that differs, under the heading `### TADC: names that differ from the spec` at the
+  end of docs/DECISIONS.md: later builders read only this section (`tadc-checks.mjs names` prints it), so it has to stand alone
 - the tests of the free half pass on the merged `main`; both `db:migrate` commands run with 4160 after theirs
 - these pass: `node autobuild/steps/tadc-checks.mjs needs tadk tadh tads tadi consent-event`, `node
   autobuild/steps/tadc-checks.mjs tests packages/server/test/advertising/results`, `node autobuild/steps/tadc-checks.mjs scope

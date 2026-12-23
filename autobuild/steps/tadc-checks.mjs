@@ -2,6 +2,8 @@
 //   node autobuild/steps/tadc-checks.mjs <command> [arguments]
 // req <id>...            prints these requirements from autobuild/SPEC.md (reading aid)
 // part <n|4.n|5.name>... prints parts of autobuild/steps/TADC-common.md (reading aid)
+// names                  prints only the section "TADC: names that differ from the spec" of docs/DECISIONS.md (reading aid)
+// provides [<step>...]   prints only Provides: and Deviations: of the step reports (reading aid)
 // steps                  ids and titles, * where the gate runs `attacks <step>` (reading aid)
 // free                   nothing the track changed uses what is not in main (free steps only)
 // needs <what>...        tadk tadh tads tadi tadg tadb consent-event tie-call are in origin/main and in this checkout
@@ -172,6 +174,26 @@ const commands = {
       if (out && sub && n === '4') out = out.split(/\n(?=\d+\. )/).find((t) => t.startsWith(`${sub}. `));
       else if (out && sub) out = out.replace(/\n```\s*$/, '').split(/\n(?=\/\/ [a-z-]+\.ts)/).slice(1).find((t) => t.split('(')[0].includes(`${sub}.ts`));
       if (out) console.log(`${out.trim()}\n`); else bad.push(`TADC-common.md has no part ${name}`);
+    }
+  },
+
+  names() {
+    const t = read('docs/DECISIONS.md').split('\n');
+    const at = t.findIndex((l) => /^#+ .*TADC: names that differ from the spec/.test(l));
+    if (at < 0) { console.log('docs/DECISIONS.md has no section "TADC: names that differ from the spec" yet: TADCS01 writes it'); return; }
+    const end = t.findIndex((l, i) => i > at && /^#+ /.test(l));
+    console.log(t.slice(at, end < 0 ? undefined : end).join('\n').trim());
+  },
+
+  provides(...ids) {
+    for (const id of ids.length ? ids : steps().map((s) => s.id)) {
+      if (reportOf(id) === '') continue;
+      console.log(`## ${id}`);
+      let on = false;
+      for (const l of reportOf(id).split('\n')) {
+        if (/^[A-Z][\w' ]{1,40}:/.test(plain(l)) || /^#+ /.test(l)) on = /^(Provides|Deviations):?/.test(plain(l));
+        if (on && l.trim() !== '') console.log(l);
+      }
     }
   },
 
@@ -416,4 +438,4 @@ if (bad.length) {
   console.error(`tadc-checks ${name}: FAILED\n- ${bad.join('\n- ')}`);
   process.exit(1);
 }
-if (!['req', 'part', 'steps', 'since-review'].includes(name)) console.log(`tadc-checks ${name}: ok`);
+if (!['req', 'part', 'steps', 'names', 'provides', 'since-review'].includes(name)) console.log(`tadc-checks ${name}: ok`);

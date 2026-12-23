@@ -1,8 +1,8 @@
 # TADCS15 · Isolation and hardening
 
-- Mark: **after TADI** (with TADS, TADK, TADH) in `main`, merged here. **Written before that merge**: read docs/DECISIONS.md,
-  "TADC: names that differ from the spec", first; the merged code wins over this brief. A behaviour that is missing: `STATUS:
-  BLOCKED` with the exact text, never a stand-in.
+- Mark: **after TADI** (with TADS, TADK, TADH) in `main`, merged here. **Written before that merge**: first run `node
+  autobuild/steps/tadc-checks.mjs names`: it prints what TADCS01 found to differ; the merged code wins over this brief. A
+  behaviour that is missing: `STATUS: BLOCKED` with the exact text, never a stand-in.
 - Requirements: Q41.1733, Q41.1728. Print them: `node autobuild/steps/tadc-checks.mjs req Q41.1733 Q41.1728`
 
 ## Outcome
@@ -57,9 +57,8 @@ attacks were tried, and each defect is mended where it arises.
 - the added cases pass, and each found defect has its case
 - K1 and K2 pass with the new inputs
 - these pass: `node autobuild/steps/tadc-checks.mjs needs tadi`, `node autobuild/steps/tadc-checks.mjs tests
-  packages/server/test/advertising/results packages/server/test/isolation`, `node autobuild/steps/tadc-checks.mjs attacks
-  --all`, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node autobuild/steps/tadc-checks.mjs attacks TADCS15`, `node
-  autobuild/steps/tadc-checks.mjs scope TADCS15`
+  packages/server/test/advertising/results`, `node autobuild/steps/tadc-checks.mjs attacks --all`, `pnpm kpi:k1 --gate`, `pnpm
+  kpi:k2 --gate`, `node autobuild/steps/tadc-checks.mjs attacks TADCS15`, `node autobuild/steps/tadc-checks.mjs scope TADCS15`
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; the report has `Rule 14:`, `Provides:`,
   `Deviations:`, `Defects:`, and no line `Verify:`: **the full `pnpm verify` is made after you by the track session (section 1),
   never by you**

@@ -1,9 +1,9 @@
 # TADCS09d · From a sale to a row
 
 - Mark: **after TADI** (with TADS, TADK, TADH) in `main`, merged here. It may be built beside TADCS10b; they own no file in
-  common but `docs/DECISIONS.md`. **Written before that merge**: read docs/DECISIONS.md, "TADC: names that differ from the
-  spec", first; the merged code wins over this brief. A behaviour that is missing: `STATUS: BLOCKED` with the exact text, never
-  a stand-in.
+  common but `docs/DECISIONS.md`. **Written before that merge**: first run `node autobuild/steps/tadc-checks.mjs names`: it
+  prints what TADCS01 found to differ; the merged code wins over this brief. A behaviour that is missing: `STATUS: BLOCKED` with
+  the exact text, never a stand-in.
 - Requirements: Q41.1705, Q41.1706, Q41.1708, Q41.1709. Print them: `node autobuild/steps/tadc-checks.mjs req Q41.1705 Q41.1706
   Q41.1708 Q41.1709`
 
@@ -82,8 +82,8 @@ it is looked at, and a sale without a lead is looked at again and then counted.
   35; a sale of 120 days won in the gap; a new lead type; the look of `won` due first
 - a scan of a tenant without changes needs at most 10 statements (counted); the job of tenant A sees nothing of tenant B
 - these pass: `node autobuild/steps/tadc-checks.mjs needs tadi`, `node autobuild/steps/tadc-checks.mjs tests
-  packages/server/test/advertising/results/scan.test.ts`, `pnpm kpi:k1 --gate`, `node autobuild/steps/tadc-checks.mjs attacks
-  TADCS09d`, `node autobuild/steps/tadc-checks.mjs scope TADCS09d`
+  packages/server/test/advertising/results/scan.test.ts packages/server/test/isolation/jobs.test.ts`, `node
+  autobuild/steps/tadc-checks.mjs attacks TADCS09d`, `node autobuild/steps/tadc-checks.mjs scope TADCS09d`
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; the report has `Rule 14:`, `Provides:`,
   `Deviations:`, and no line `Verify:`: **the full `pnpm verify` is made after you by the track session (section 1), never by
   you**

@@ -1,8 +1,8 @@
 # TADCS05b · The answers of Google and Microsoft
 
 - Mark: **after TADG and TADB** (their packages in `main`, merged here); it does not need TADI. **Written before that merge**:
-  read docs/DECISIONS.md, "TADC: names that differ from the spec", first; the merged code wins over this brief. A behaviour that
-  is missing: `STATUS: BLOCKED` with the exact text, never a stand-in.
+  first run `node autobuild/steps/tadc-checks.mjs names`: it prints what TADCS01 found to differ; the merged code wins over this
+  brief. A behaviour that is missing: `STATUS: BLOCKED` with the exact text, never a stand-in.
 - Requirements: Q41.1716. Print them: `node autobuild/steps/tadc-checks.mjs req Q41.1716`
 
 ## Outcome

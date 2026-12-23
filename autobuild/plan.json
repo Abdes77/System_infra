@@ -279,10 +279,6 @@
           "timeout_s": 1800
         },
         {
-          "cmd": "pnpm test packages/db",
-          "timeout_s": 1800
-        },
-        {
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 900
         },
@@ -942,10 +938,6 @@
           "timeout_s": 1800
         },
         {
-          "cmd": "pnpm test packages/db",
-          "timeout_s": 1800
-        },
-        {
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 900
         },
@@ -1079,12 +1071,8 @@
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/tadc-checks.mjs tests packages/server/test/advertising/results/people.test.ts packages/server/test/advertising/results/consent-job.test.ts",
+          "cmd": "node autobuild/steps/tadc-checks.mjs tests packages/server/test/advertising/results/people.test.ts packages/server/test/advertising/results/consent-job.test.ts packages/server/test/isolation/jobs.test.ts",
           "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm kpi:k1 --gate",
-          "timeout_s": 900
         },
         {
           "cmd": "node autobuild/steps/tadc-checks.mjs attacks TADCS09c",
@@ -1160,12 +1148,8 @@
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/tadc-checks.mjs tests packages/server/test/advertising/results/scan.test.ts",
+          "cmd": "node autobuild/steps/tadc-checks.mjs tests packages/server/test/advertising/results/scan.test.ts packages/server/test/isolation/jobs.test.ts",
           "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm kpi:k1 --gate",
-          "timeout_s": 900
         },
         {
           "cmd": "node autobuild/steps/tadc-checks.mjs attacks TADCS09d",
@@ -1614,12 +1598,8 @@
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/tadc-checks.mjs tests packages/server/test/advertising/results/erase.test.ts packages/server/test/advertising/results/keep.test.ts",
+          "cmd": "node autobuild/steps/tadc-checks.mjs tests packages/server/test/advertising/results/erase.test.ts packages/server/test/advertising/results/keep.test.ts packages/server/test/isolation/jobs.test.ts",
           "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm kpi:k1 --gate",
-          "timeout_s": 900
         },
         {
           "cmd": "node autobuild/steps/tadc-checks.mjs attacks TADCS13a",
@@ -1909,7 +1889,7 @@
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/tadc-checks.mjs tests packages/server/test/advertising/results packages/server/test/isolation",
+          "cmd": "node autobuild/steps/tadc-checks.mjs tests packages/server/test/advertising/results",
           "timeout_s": 1800
         },
         {

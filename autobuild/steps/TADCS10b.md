@@ -1,9 +1,9 @@
 # TADCS10b · Targets at the platform, and the tie at LinkedIn
 
 - Mark: **after TADI** (with TADS, TADK, TADH) in `main`, merged here. It may be built beside TADCS09d (it registers no job, so
-  it does not touch `jobs.ts`); they own no file in common but `docs/DECISIONS.md`. **Written before that merge**: read
-  docs/DECISIONS.md, "TADC: names that differ from the spec", first; the merged code wins over this brief. A behaviour that is
-  missing: `STATUS: BLOCKED` with the exact text, never a stand-in.
+  it does not touch `jobs.ts`); they own no file in common but `docs/DECISIONS.md`. **Written before that merge**: first run
+  `node autobuild/steps/tadc-checks.mjs names`: it prints what TADCS01 found to differ; the merged code wins over this brief. A
+  behaviour that is missing: `STATUS: BLOCKED` with the exact text, never a stand-in.
 - Requirements: Q41.1715. Print them: `node autobuild/steps/tadc-checks.mjs req Q41.1715`
 
 ## Outcome

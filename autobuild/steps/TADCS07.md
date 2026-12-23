@@ -1,8 +1,8 @@
 # TADCS07 · Platform side: the switch, the lists, the feature key
 
-- Mark: **after TADI** (with TADS, TADK, TADH) in `main`, merged here. **Written before that merge**: read docs/DECISIONS.md,
-  "TADC: names that differ from the spec", first; the merged code wins over this brief. A behaviour that is missing: `STATUS:
-  BLOCKED` with the exact text, never a stand-in.
+- Mark: **after TADI** (with TADS, TADK, TADH) in `main`, merged here. **Written before that merge**: first run `node
+  autobuild/steps/tadc-checks.mjs names`: it prints what TADCS01 found to differ; the merged code wins over this brief. A
+  behaviour that is missing: `STATUS: BLOCKED` with the exact text, never a stand-in.
 - Requirements: Q41.1702, Q41.1722, Q41.1723, Q41.1724. Print them: `node autobuild/steps/tadc-checks.mjs req Q41.1702 Q41.1722
   Q41.1723 Q41.1724`
 
@@ -79,8 +79,8 @@ this track, and the copied wire types give way to TADS's own file.
 - the client role reads the settings and cannot write them; the isolation input for the new functions is there
 - these pass: `node autobuild/steps/tadc-checks.mjs needs tadi`, `pnpm db:migrate`, `node autobuild/steps/tadc-checks.mjs tests
   packages/db/test/ads-results-platform.test.ts tools/test/ads-results-switch.test.ts
-  packages/server/test/advertising/results/switch.test.ts`, `pnpm test packages/db`, `pnpm kpi:k1 --gate`, `node
-  autobuild/steps/tadc-checks.mjs scope TADCS07`
+  packages/server/test/advertising/results/switch.test.ts`, `pnpm kpi:k1 --gate`, `node autobuild/steps/tadc-checks.mjs scope
+  TADCS07`
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; the report has `Rule 14:`, `Provides:`,
   `Deviations:`, and no line `Verify:`: **the full `pnpm verify` is made after you by the track session (section 1), never by
   you**

@@ -1,8 +1,8 @@
 # TADCS13b · Corrections
 
-- Mark: **after TADI** (with TADS, TADK, TADH) in `main`, merged here. **Written before that merge**: read docs/DECISIONS.md,
-  "TADC: names that differ from the spec", first; the merged code wins over this brief. A behaviour that is missing: `STATUS:
-  BLOCKED` with the exact text, never a stand-in.
+- Mark: **after TADI** (with TADS, TADK, TADH) in `main`, merged here. **Written before that merge**: first run `node
+  autobuild/steps/tadc-checks.mjs names`: it prints what TADCS01 found to differ; the merged code wins over this brief. A
+  behaviour that is missing: `STATUS: BLOCKED` with the exact text, never a stand-in.
 - Requirements: Q41.1718. Print them: `node autobuild/steps/tadc-checks.mjs req Q41.1718`
 
 ## Outcome

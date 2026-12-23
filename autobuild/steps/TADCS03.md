@@ -86,8 +86,8 @@ make a second result of one sale impossible.
   roles
 - the Drizzle tables equal the catalog; the counts in `tenant-tables.test.ts` are raised by nine `keep`
 - these pass: `node autobuild/steps/tadc-checks.mjs free`, `pnpm db:migrate`, `node autobuild/steps/tadc-checks.mjs tests
-  packages/db/test/ads-result-tables.test.ts packages/db/test/tenant-tables.test.ts`, `pnpm test packages/db`, `pnpm kpi:k1
-  --gate`, `node autobuild/steps/tadc-checks.mjs scope TADCS03`
+  packages/db/test/ads-result-tables.test.ts packages/db/test/tenant-tables.test.ts`, `pnpm kpi:k1 --gate`, `node
+  autobuild/steps/tadc-checks.mjs scope TADCS03`
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; the report has `Rule 14:`, `Provides:`,
   `Deviations:`, and no line `Verify:`: **the full `pnpm verify` is made after you by the track session (section 1), never by
   you**

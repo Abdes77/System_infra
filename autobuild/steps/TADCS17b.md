@@ -1,8 +1,8 @@
 # TADCS17b · Documents and acceptance
 
-- Mark: **after TADI** (with TADS, TADK, TADH) in `main`, merged here. **Written before that merge**: read docs/DECISIONS.md,
-  "TADC: names that differ from the spec", first; the merged code wins over this brief. A behaviour that is missing: `STATUS:
-  BLOCKED` with the exact text, never a stand-in.
+- Mark: **after TADI** (with TADS, TADK, TADH) in `main`, merged here. **Written before that merge**: first run `node
+  autobuild/steps/tadc-checks.mjs names`: it prints what TADCS01 found to differ; the merged code wins over this brief. A
+  behaviour that is missing: `STATUS: BLOCKED` with the exact text, never a stand-in.
 - Requirements: Q41.1734, Q41.1729, Q41.1730, Q41.1731, Q41.1732, Q41.1733. Print them: `node autobuild/steps/tadc-checks.mjs
   req Q41.1734 Q41.1729 Q41.1730 Q41.1731 Q41.1732 Q41.1733`
 
@@ -17,10 +17,11 @@ as a whole, every reading beside its target and beside the reading at the start.
   "section" and "default" below mean its sections and the points of its section 4)
 - with `req`: Q41.1734; autobuild/SPEC.md: "Screens for later", "Out of scope", "Decisions taken by default", "What changes for
   people using the app", "KPIs of this track"
-- the reports `autobuild/reports/TADCS*.md` and `late.review.md`; the sections TADS and TADI wrote in the same documents (form
-  and length)
+- `node autobuild/steps/tadc-checks.mjs provides`: only `Provides:` and `Deviations:` of every step report, not the reports
+  themselves; `autobuild/reports/late.review.md`; the sections TADS and TADI wrote in the same documents (form and length)
 - the head comments of the files in `packages/server/src/advertising/results/`
-- autobuild/CHAIN_C.md, differences 5, 8, 9; autobuild/CHAIN_E.md, difference 12; `autobuild/kpi.json`, `autobuild/reports/kpi/`
+- `autobuild/kpi.json`, `autobuild/reports/kpi/`; which defaults stand in docs/DECISIONS.md already: `grep -n "^- TADCS"
+  docs/DECISIONS.md` (never open it whole)
 
 ## Owns
 

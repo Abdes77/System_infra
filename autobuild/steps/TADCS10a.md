@@ -41,12 +41,13 @@ means, and whether an advertising account shows enough results to bid on are ans
   <marker>`, `Customers won <marker>`, `Leads and customers <marker>` (default 21), the marker 12 characters given by the
   caller: at most 40 characters.
 - `nextTargetStep(input)` → `{ do: 'list' | 'make' | 'wait' | 'take' | 'choose' | 'next_number', … }`. Input: the row (or none),
-  the last complete list (id and name, when it was read) or none, the answer of the last `createConversion`, `now`.
+  the last complete list (id and name, when it was read) or none, the answer of the last `createConversion`, platform, kind,
+  whether the account is connected, `chosenAt`, `now`.
   - The list is always read first; ours by its exact name: `take`. None of ours: `make`.
   - `making` and the answer was lost: the list is read until the name is there; made again only after **two complete lists
     without it, 60 seconds apart**. A list that broke off counts for nothing.
-  - **Google, a connected account, kind `qualified`** (default 32): `choose`, whatever the list holds; its `choices` are the
-    list and `new`. Staff chose `new`: as any other.
+  - **Google, a connected account, kind `qualified`** (default 32): ours not there by its exact name and `chosenAt` null:
+    `choose`, whatever else the list holds; its `choices` are the list and `new`. Staff chose `new`: as any other.
   - Refused with `conflict` or a taken name: an empty list: the next number, at most 3 times; else `choose` with at most 50
     choices and `new` (default 22). A foreign target is never taken by itself, also when it is the only one. One with **exactly
     our name** is `take`: that it may be another tenant's is seen by the route (TADCS10b).
