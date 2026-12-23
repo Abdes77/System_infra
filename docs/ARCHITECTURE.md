@@ -36,6 +36,7 @@ details of §3–§8 and win over this file where they are more precise.
 | `tools/`, `e2e/`, `templates/`, `contracts/` | check, KPI, database, performance and rehearsal scripts; Playwright tests; template data; stored API exports | development only |
 | `packages/ads-wire-linkedin` | LinkedIn's Marketing API as the shared ad wire contract: builds requests and reads answers, sends nothing (track TADL, section "LinkedIn ads wire") | pure (browser and server) |
 | `packages/experiment-rules` | the arithmetic of tests of everything: how far a version is ahead, the verdict, the limits on acts, which version acts and what a test does next (track TAB7, "Tests of everything" below) | pure (no app or package imports it yet) |
+| `packages/intake` | understanding tables: column kinds, header matching, the import plan, its transforms and the proposal by rules (track TIMPK, section 6j) | pure (browser and server; no app or package imports it yet) |
 
 ## 2. Dependency rules
 
@@ -57,6 +58,7 @@ ads-wire-tiktok -> (none)
 inbox-widget-client -> (none)   (track TWEM; browser-safe; only tests of `server` import it so far)
 ledger        -> (none)
 purchasing    -> (none)
+intake        -> money             (track TIMPK, section 6j)
 einvoice      -> (none)
 workflow      -> (none)
 records       -> db
@@ -134,6 +136,10 @@ Further rules, each enforced by a check in `pnpm verify`:
 - `packages/einvoice` imports nothing and has no dependency; only `server` may import it; it is server-only,
   so, like `egress`, `apps/client` and `apps/admin` may not (`serverOnly` in `.dependency-cruiser.cjs`,
   track T15X); no package imports it yet (track T15S is the first).
+- `packages/intake` imports only `@erp/money` of the workspace (not even `@erp/script-sdk`) and, outside it,
+  `zod`, `date-fns`, `@date-fns/utc`, `@date-fns/tz`, `libphonenumber-js`, `leven` and `@noble/hashes`; no
+  package may import it yet, only `apps/client` and `apps/admin` through the loops of `.dependency-cruiser.cjs`
+  (track TIMPK); TIMPS adds `server`.
 - `packages/stock` imports nothing and has no dependency; no package may import it yet
   (`.dependency-cruiser.cjs`, track T16V; `apps/client` and `apps/admin` may, as every browser-safe
   package); track T16C lets `server` and `blocks` import it.
@@ -1834,6 +1840,72 @@ The tests (`pnpm test packages/ads-signals`):
   compared under happy-dom, under node and in two child processes with another time zone and locale.
 - `imports.test.ts`, `source.test.ts` and `surface.test.ts` guard the imports, the allowed operations and
   the exported names.
+
+## 6j. Understanding tables (track TIMPK)
+
+The design is `docs/design/part-40.md` (14.1 and 14.3). `packages/intake` (`@erp/intake`) takes the tables a
+file or a source holds and says what is in them and how they could become records. It is pure and browser-safe
+(no Node module, no clock, no randomness, no I/O), has `"sideEffects": false`, one entry (`src/index.ts`, 13
+values, `test/surface.test.ts`) and imports only `@erp/money` of the workspace; its packages are `zod`,
+`date-fns`, `@date-fns/utc`, `@date-fns/tz`, `libphonenumber-js`, `leven` and `@noble/hashes`. No app or
+package imports it yet, so nothing changes for people using the app. The data goes one way: columns (a
+`SourceTable`) -> profiles -> matches -> plan -> rows. The types are all in `src/types.ts`; a `Cell` is a text
+or `null`.
+
+- `assertTable(table)`: throws a `TypeError` naming the first broken rule of the table shape (column names not
+  empty and not repeated, every row as long as the columns, every cell a text or `null`); the message holds no
+  cell.
+- `detectColumns(table, { sampleRows })`: one `ColumnProfile` per column (kind, confidence, format, at most five
+  examples), judged on the cells alone, at most 1,000 filled cells spread evenly over the table unless
+  `sampleRows` says otherwise. The narrow kinds are tried first. Yes/no, addresses, telephone numbers, dates,
+  numbers and amounts need 95 % of the sample; one cell over 255 characters or with a line break makes a text
+  column `longText`. A decimal or group sign the cells leave open is left out. Day or month first is not left
+  out: `format.date` is then day first and `format.dateAlternatives` lists every order that fits, so a caller
+  that reads `date` alone reads a guess.
+- `loadDictionary(languages)`: the headers of the named languages by concept (`dictionaries/en.json`,
+  `sv.json`), frozen; a language without a file adds nothing.
+- `normalizeHeader(text)`: lower case, accents folded, every run of anything but letters and digits one space,
+  trimmed.
+- `matchHeaders(profiles, target, dictionary)`: which field each column fills and why: the key or a label
+  (score 1), a concept of the dictionary (0.9), a misspelling of a key or label (at least 0.85 alike, scored
+  0.8 x the likeness), and for a column without a header alone the one free `email`, `phone` or `url` field of
+  its kind (0.6). A field goes to one column; a tie, a field that is not writable and a header that nobody
+  knows leave it open.
+- `rankTypes(profiles, targets, dictionary)`: the types by the mean score of the columns with data, best first,
+  ties in the order given.
+- `planSchema`: the zod shape of an `IntakePlan` (version 1), strict at every depth, with its limits (50
+  objects, 200 fields, 2,000 map entries, 524,288 bytes of JSON). The `path` of its errors holds the keys of
+  option maps, which are texts of cells, so nobody logs it.
+- `planIssues(plan, { tables, targets })`: what is wrong with a plan against the tables and the workspace, each
+  `{ path, code, level }` in the order of the plan; two codes are warnings (`required_not_mapped`,
+  `column_not_used`). Its paths hold no cell.
+- `loadOrder(plan)`: the sources in levels so that every reference points to an earlier level; a reference of
+  an object to itself is filled later. Objects in a cycle, and those that point to them, are one last level
+  without that promise; `planIssues` reports the cycle as an error.
+- `applyPlan(object, columns, row, { defaultCountry, defaultCurrency })`: one row under one object of a plan:
+  the values, the issues and whether the row is skipped. It runs the fourteen transforms of
+  `src/transforms.ts` and never throws for a plan that passed `planSchema` and any row. What it prepares is
+  cached by the `object` and `columns` passed, so both are read as fixed; a changed plan is passed as a copy.
+- `proposePlan({ tables, targets, dictionary, hints, types })`: a valid plan and the `open` questions, without
+  the AI. A table gets a type when its best score is at least 0.45 (`MIN_SCORE`) and at least 0.05 above the
+  second (`MIN_MARGIN`, both in `src/propose.ts`), also with every key, label and concept counted alike and
+  without a bare `Name` column. `types` (table name to the `typeKey` of a target) gives a table its type, so
+  that a caller that knows it does not write the rules again; an unknown one is reported open as
+  `type_unknown` with `given`. A date whose order cannot be told is mapped day first and listed open as
+  `date_order`: the caller asks before it imports. References, choices, currencies, dates, new fields (only with
+  `allowNewFields`) and the size of the plan follow from there.
+- `tableSignature(table)`: the normalized column names, sorted, one a line.
+- `signatureHash(signature)`: its SHA-256 in hexadecimal, so that a file seen before is known again.
+
+What stays open on purpose: a column that could be two things, full names in one column (rules do not split
+them), a type that no score settles, and references without one target. A question costs a person less than a
+wrong value. The package holds no word of a template (M15): targets, their labels and their concepts come from
+the caller, and the dictionaries hold general words.
+
+Tests (`pnpm test packages/intake`): fixed cases per part, 61 fixture tables (a third of each group held out)
+and 21 fresh tables made without sight of the code, generated rows and tables that must never throw, and hostile
+inputs (`test/edge.test.ts`). KPIs: KIMP2a (column kinds), KIMP2b (mapping by rules) and KIMP9 (never throws),
+computed by `pnpm exec tsx tools/kpi/intake.ts`.
 
 ## 7. Permissions
 
@@ -4798,6 +4870,53 @@ whose status is neither `uploading` nor `failed`. The staff export (`tenants.exp
 of every stored file as `file_objects/<id>` and the count as `objects` in `manifest.json`; a live
 row whose object is missing gets no entry. Tenant deletion removes every object of the tenant from
 the store before the purge; `deleteTenant` run again succeeds.
+
+**Files kept for a job.** A job that brings in a file for a person keeps it in `tenant.file_objects`
+under the kind `intake_file`, a kind of its own: no procedure lists, serves or attaches it, so
+nobody can use it before it is judged (design: `docs/design/part-40-settings.md` 4.2; code:
+`packages/server/src/kept-files/`). Nothing calls these functions yet. Each names the workspace, the
+person and the kind in its changes, and what each promises is:
+
+- `keepBytes(db, actor, { fileId, name, bytes })` stores the bytes under the id the caller gives.
+  The type comes from the bytes and must be the one the name's extension stands for, the name is
+  cleaned, size and SHA-256 are stored, and it works on a copy of the bytes. It answers `ok` or
+  `file_type`, `file_size`, `empty`, `taken`; the same call twice leaves one file, and bytes that
+  were judged, or of another file, are never replaced.
+- `scanKept(db, actor, fileId)` answers `clean`, `infected`, `failed` or `pending`. It compares size
+  and hash of the stored object first and asks the scanner outside a transaction. `infected`, and
+  `failed` (stored bytes that differ, or no verdict 24 hours after the row was made), remove the
+  bytes and set `deleted_at`; such a file is never usable again.
+- `releaseForAttach(tx, fileIds, userId)` runs inside the caller's change and turns that person's
+  clean, unattached kept files into kind `attachment` with `created_at = now()`; it answers how
+  many. The ordinary save of a record then claims them.
+- `takeBack(db, actor, fileIds)` turns released files that no record claimed back into kept files.
+- `dropKept(db, actor, fileIds)` marks the rows deleted and then removes the bytes; repeating it is
+  harmless, and it never touches a released file.
+- `storageLeft(ctx, db, add)` asks `quotaRefusal` for `storage.bytes` with the real sum of
+  `file_objects`, unscanned kept files included, not the daily figure. It reserves nothing.
+- `fetchLink({ url, hosts, maxBytes, timeoutMs })` fetches from a fixed host through the gate for
+  outgoing calls: `https`, port 443, exact host, an optional path prefix compared after parsing, no
+  redirect, no user name, no IP number, no private address, limits on bytes and time, status 200
+  only. It takes and sends no header of the caller, and the address is in no answer, error, log
+  line or audit entry. It answers the bytes or `not_allowed`, `refused`, `too_large`, `timeout`,
+  `unreachable`.
+
+The order is row, then bytes, then status. The row comes first, so there are never bytes without a
+row that `dropKept` can remove them by; its size and hash are written by the insert only, so every
+later write of that id puts the same bytes there. The status moves to `scanning` only after the
+bytes are stored, so the scanner is asked about stored bytes, and a status only moves on.
+
+A released file and a person's own upload are both a clean `attachment`. `takeBack` tells them apart
+by their times: the release writes `created_at` after the scan (`created_at > scanned_at`), a hand
+upload is created before its scan, and the file of a print output has no `scanned_at`. The release
+asks `scanned_at < now()`, which keeps that sign true.
+
+`files.sweep` asks for `kind = 'attachment'` and does not clean this kind: the caller removes its
+own files with `dropKept`. A released file that no record claims is swept like any unattached
+attachment, 24 hours after its release. Tests: `packages/server/test/kept-files/` (one file per
+part and `cuts.test.ts`, which stops the five functions that write at every step) and the attack
+cases in `packages/server/test/isolation/kept-files.test.ts`, which also pins that no file imports
+`fetchLink`, `keepBytes` or `releaseForAttach`.
 
 ### 24.10 The jobs
 
@@ -8845,3 +8964,48 @@ in its own concurrency group with a 15 minute limit, and does nothing without th
 - D11. No files are sent by this client.
 
 **The contract.** The cases `W01` to `W19` (`src/testing/contract-cases.ts`) run on the fake server in the package and on TINB2's real routes in `packages/server/test/inbox/widget/client-contract.test.ts`, which also compares the limits (`constants:`), what the client sends with what the server keeps (`shapes:`), and runs the client against the routes (`client-real:`). That file guards the contract: a change of the routes that the client would not follow turns it red.
+
+## Set-up proposals of an import (track TIMPCB)
+
+From what an old system had (its record types, fields, options and look) to the draft operations of the builder. Built by track TIMPCB (`autobuild/SPEC.md` Q40.507 to Q40.515, design `docs/design/part-40-settings.md`) for track TIMPC. The code is `packages/server/src/intake-setup/`: pure functions that read and write no database, load no file and apply nothing. It has no procedure, migration, feature key or screen, and nothing calls it yet. `index.ts` is the entry other folders use; the shapes are in `types.ts`.
+
+### The path
+
+1. `parseTemplateHints(data)` checks what a template says about its record types. It is handed the parsed content of `templates/crm/intake/setup.json`: per type key the stage field with its won and lost option ids, the tag field and the owner's field. It answers `{ ok: true, hints }` or `{ ok: false, issues }`. The matching uses the stage and tag hints; no function here reads `owner`.
+2. `proposeSetup(wishes, live, hints, newId)` gives one item per wish (kind `type`, `field`, `options` or `look`) with the choice `create`, `map` or `leave`, an `objectId`, `optionIds` and notes. `live` is only what the person may see; no item or note tells of a hidden object.
+3. The person changes choices. `reviseSetup(items, wishes, live, hints, newId, chosen)` then matches all other items again. Items whose keys are in `chosen` keep `choice`, `mapTo` and `order`; keys, ids and labels stay. A chosen `map` of a field that has become impossible (its field or its owner is gone) is replaced. A wish that is left out takes no part.
+4. `setupOps(items, wishes, live, room?)` gives `{ batches, grants, features, problems }`. `live` is the whole published configuration, hidden objects included, so that new keys are free among all objects. It trusts the items' `objectId` and `optionIds`.
+
+Equal input gives an equal result: ids come only from `newId`, which the caller hands in.
+
+### Matching
+
+Names are compared by `nameKey`, which ignores case and accents of Latin letters and keeps the letters of every script; `labelKey` compares options. A wished type uses an existing type whose name or plural name matches, then one with a matching key, then an earlier new type of that name: many wishes may use one type. Fields are matched one to one within one source (one owner as the wish names it). The person's choices and the shared stage and tag fields come first, then these passes: same label and type; same label and a wider type (email or phone into text, text or web address into long text); same key and type; same key and a wider type; for a pipeline wish only, the key `pipeline` or `x_pipeline`. A match by key means the wished label against the key of the existing object, and counts only when neither that label nor, for an `x_` key, a label of the object has a letter a key drops. What is left is created, or uses a field this set-up creates for another source. A computed or numbered field takes no values. A wished type `other` or `orgUnit`, a reference without a target and a choice without options become `text` (`became_text`), as does a choice of more than 200 options (`too_many_options`). A field holds at most 200 options; no option is removed.
+
+### Stages, tags and pipelines
+
+All stage wishes of one record type share one field: the template's stage field, else that of the first wish with options. Tags wishes share the tag field in the same way. Options are matched by label first. In the template's stage field a won stage whose label no option has goes to the won option and such a lost one to the lost option, unless a stage wish has the same label as open, or one wish has it both as won and as lost: then all of them meet in one new option. `shared_stage` marks stages that met by label, unless all that met are won or all are lost. Several pipelines become a choice field with the key `x_pipeline`; with fewer than two options it is left out. New options are placed last (`order: 'last'`).
+
+### The operations
+
+The order is: the new record types; one update per role; the new fields; the label field of each new type (an update of the type after its fields); one update per published field that gets options; the look. A call gives at most one update per object, in batches of at most 200 operations and 1,000,000 bytes. The keys of new types and fields are `x_` and the slug of the label, made unique against all of `live`. What is already published gives no operation, so after a cut the same call with the same items gives the rest, and a complete result gives nothing.
+
+A role changes only when it has `customize`: it gets the allow-all rule for each new type it has no rule for. No other member of a role changes.
+
+`grants`: `config.publish`; `config.edit.data` for types and fields; `customize` for a new type or a role update that is left; `config.edit.pages` for the look. `features`: `builder`, and `builder.theme` for the look. Both are empty when nothing is left.
+
+`problems` names, per item, why it gave no operation: `unknown_item`, `unknown_type`, `parent_left`, `target_left`, `not_fitting`, `too_many_options`, `stale`, `id_taken`, `too_large`. `too_large` (more new entries than `room`, or one operation over the byte limit) gives no batch at all.
+
+### Left to TIMPC and the builder
+
+- TIMPC reads the wishes, the configuration and `setup.json`; nothing under `packages/server/src` loads from `templates/`. It stores the items and `chosen`.
+- It calls `reviseSetup` after each saved choice; when a chosen item comes back with another `choice` or `mapTo`, its key leaves `chosen`. It sets `order: 'first'` (and puts the key into `chosen`) when the person can read no record of the type. Without the builder it saves `map` without `order`.
+- It checks `grants` and `features` against the person, applies the batches and publishes. Publishing can still refuse a result, for example a formula that sums a type's records once that type gets a second reference.
+- After a cut it calls `setupOps` with the same stored items, without `reviseSetup` in between unless the `create` items are in `chosen`. On `stale` or `target_left` it calls `reviseSetup` once; `stale` can stay when the field is hidden from the person, and then needs another choice.
+- A person may map two wishes of one source to one field, and several stage or tags items can have one `mapTo`: the loading of rows must pick or join the values. A mapped stage item without options has no `optionIds`: match its values by label.
+- It should limit the number of wishes: many choice fields of one name without room cost quadratic time. Confirming some items unchanged can, rarely, alter the proposal of another.
+- The limit `config.objects` stays with the builder; a caller that knows the free number hands it in as `room`.
+
+### Proof
+
+`packages/server/test/intake-setup/type-ops.expected.json` ties `setupOps` to the builder's editor: `expected.test.ts` there and `packages/builder/test/schema-editor/intake-type-ops.test.ts` read it, and neither writes it. When one fails, a rule changed on one side: change `setupOps`, the editor's functions and the file so that both tests agree. KIMP40 (`generated.test.ts`, 200 seeded set-ups) requires no role change beyond the rule above, no doubled field and no operation on a second run.

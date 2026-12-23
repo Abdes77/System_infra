@@ -1,5 +1,5 @@
 {
- "about": "The tracks of part 45, websites and the shared knowledge base (docs/REQUIREMENTS.md section 19; design docs/design/part-45.md of 22 December 2026, reviewed in docs/design/part-45-review.md). Home: chain D. Same fields as autobuild/tracks.json. The ids TWS1 to TWS6 of the first cut keep their meaning; TWS7 to TWS18 were cut out of them or were missing. TWS1 (steps S01 to S05) and TWS11 (S01 to S04) may start before their needs are merged (claim --early). Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "about": "The tracks of part 45, websites and the shared knowledge base (docs/REQUIREMENTS.md section 19; design docs/design/part-45.md of 22 December 2026, reviewed in docs/design/part-45-review.md). Home: chain D. Same fields as autobuild/tracks.json. The ids TWS1 to TWS6 of the first cut keep their meaning; TWS7 to TWS18 were cut out of them or were missing. These may start steps before their needs are merged (claim --early): TWS1 (S01 to S05), TWS11 (S01 to S04), TWS9 (S01 to S03), TWS18 (S01 and S03), TWS3 (S01 to S06, which need TWS1 and TWS18 but not TADI). Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
  "tracks": [
   {
    "id": "TWS1",
@@ -98,7 +98,10 @@
    "id": "TWS9",
    "part": 45,
    "name": "Payments by a tenant's own customers into the tenant's own account",
-   "needs": [],
+   "needs": [
+    "TWS1",
+    "TWS18"
+   ],
    "steps_estimate": 10,
    "branch": "claude/final-build-tws9",
    "priority": 2
@@ -206,7 +209,9 @@
    "id": "TWS18",
    "part": 45,
    "name": "The public door against robots, and safe pictures",
-   "needs": [],
+   "needs": [
+    "TWS7"
+   ],
    "steps_estimate": 6,
    "branch": "claude/final-build-tws18",
    "priority": 2
