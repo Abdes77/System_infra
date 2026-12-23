@@ -19,6 +19,17 @@ const NAMES = [
   'experiment_unit_note',
   'experiments_open',
 ];
+/**
+ * Every table `platform.experiment*` with the rights of `erp_client` on it, on the table or on a
+ * column. A new table gets one line; none of them has a right without a reason in its migration.
+ */
+const EXPERIMENT_TABLE_RIGHTS: Readonly<Record<string, readonly string[]>> = {
+  experiment_events: [],
+  experiment_index: [],
+  experiment_switches: [],
+  experiment_units: [],
+  experiments: [],
+};
 const pa = platformApi('client');
 const sql = (text: string, params: unknown[] = [], role: 'migrator' | 'client' = 'migrator') =>
   withConn(role, 'platform', (c) => c.query(text, params));
@@ -201,26 +212,30 @@ describe('the rights', () => {
   it('erp_client has no right on any platform.experiment* table', async () => {
     const tables = await sql(
       `select c.relname::text as name,
-              has_table_privilege('erp_client', c.oid,
-                'select, insert, update, delete, truncate, references, trigger')
-              or has_any_column_privilege('erp_client', c.oid,
-                'select, insert, update, references') as any
+              array(
+                select p.name from unnest($1::text[]) with ordinality p(name, place)
+                 where has_table_privilege('erp_client', c.oid, p.name)
+                    or case when p.name in ('select', 'insert', 'update', 'references')
+                            then has_any_column_privilege('erp_client', c.oid, p.name) end
+                 order by p.place
+              ) as rights
          from pg_class c
         where c.relnamespace = 'platform'::regnamespace and c.relkind = 'r'
           and c.relname like 'experiment%' order by 1`,
+      [['select', 'insert', 'update', 'delete', 'truncate', 'references', 'trigger']],
     );
-    expect(tables).toEqual(
-      ['events', 'index', 'switches', 'units', 's']
-        .map((t) => ({ name: t === 's' ? 'experiments' : `experiment_${t}`, any: false }))
-        .sort((x, y) => (x.name < y.name ? -1 : 1)),
+    // A table without a line in the list fails here, and so does a line without its table.
+    expect(Object.fromEntries(tables.map((t) => [t.name, t.rights]))).toEqual(
+      EXPERIMENT_TABLE_RIGHTS,
     );
-    for (const { name } of tables) {
-      expect(await failure(sql(`select 1 from platform.${name}`, [], 'client')), `${name}`).toBe(
-        DENIED,
-      );
-      expect(await failure(sql(`delete from platform.${name}`, [], 'client')), `${name}`).toBe(
-        DENIED,
-      );
+    for (const [name, rights] of Object.entries(EXPERIMENT_TABLE_RIGHTS)) {
+      for (const [right, statement] of [
+        ['select', `select 1 from platform.${name}`],
+        ['delete', `delete from platform.${name}`],
+      ] as const) {
+        if (rights.includes(right)) continue;
+        expect(await failure(sql(statement, [], 'client')), statement).toBe(DENIED);
+      }
     }
   });
 });

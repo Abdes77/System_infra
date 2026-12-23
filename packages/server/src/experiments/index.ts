@@ -28,6 +28,7 @@ export {
   startQuestion,
   stopMove,
 } from './moves.ts';
+export { type OpenTests, openTenantTests, openTest, openTests } from './open.ts';
 export {
   columnsOf,
   isOpen,
@@ -45,3 +46,4 @@ export {
   startTenantTest,
   stopTenantTest,
 } from './tenant-store.ts';
+export { noteTenantUnits } from './tenant-units.ts';

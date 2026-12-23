@@ -13,8 +13,8 @@ type IndexedTest = Pick<TestRow, 'id' | 'kind' | 'state' | 'outcome' | 'rev'>;
 
 const CODE = /^[A-Z0-9_]{1,40}$/;
 
-/** The code of a failed call, or `unknown`. */
-function codeOf(error: unknown): string {
+/** The code of a failed call, or `unknown`: what a report may say of an error. */
+export function codeOf(error: unknown): string {
   const code = (error as { code?: unknown } | null | undefined)?.code;
   return typeof code === 'string' && CODE.test(code) ? code : 'unknown';
 }

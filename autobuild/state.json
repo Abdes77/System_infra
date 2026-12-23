@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T02:36:42Z",
   "runner": "016VpDmmWtaaiGDgoP9vfcCs",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TAB1S07",
+    "phase": "review",
+    "attempt": 1,
+    "base": "531a58be54af1fea18409aac76022cdc6cb74a74",
+    "issued": false,
+    "issued_at": "2026-12-23T08:09:40Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TAB1S01": {
       "status": "done",
@@ -64,7 +73,7 @@
     },
     "TAB1S07": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TAB1S08": {
       "status": "todo",
@@ -118,6 +127,5 @@
     "TAB1S13"
   ],
   "watchdog": "trig_012kL3smjorSjQSGsTPjNvrW",
-  "runner_started_at": "2026-12-23T02:36:44Z",
-  "reason": "brief change for TAB1S07"
+  "runner_started_at": "2026-12-23T02:36:44Z"
 }

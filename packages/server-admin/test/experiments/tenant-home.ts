@@ -1,11 +1,21 @@
 // The tenant home of the tests as the stories see it: the functions of
 // packages/server/src/experiments/tenant-store.ts for one tenant. The test file mocks `@erp/db` with
 // `faultyDb`, whose switches this home throws.
-import { type Actor, authDb, getTenantDb, platformApi, type TestTenant } from '@erp/db';
+import {
+  type Actor,
+  authDb,
+  commitChange,
+  getTenantDb,
+  platformApi,
+  type Row,
+  type TestTenant,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { purgeTenant, withConn } from '@erp/db/testing';
+import { type Draw, drawArm } from '@erp/experiments';
 import {
   createTenantTest,
+  noteTenantUnits,
   readTenantTest,
   replaceTenantDraft,
   resendIndexRows,
@@ -15,12 +25,13 @@ import {
 } from '@erp/server/experiments';
 import { dbFaults } from '../../../server/test/experiments/faulty-db.ts';
 import { standIns, useStandInKinds } from '../../../server/test/experiments/stand-in-kinds.ts';
-import { storedTestOf, tamperWith } from './platform-home.ts';
+import { storedTestOf, tamperWith, type UnitMembers } from './platform-home.ts';
 import type { StoryHome } from './stories/home.ts';
 
 type IndexMembers = 'indexRow' | 'withoutIndex' | 'repairIndex' | 'putIndexRow';
 
 export type TenantHome = StoryHome &
+  UnitMembers &
   Required<Pick<StoryHome, IndexMembers>> & {
     /** Takes the kinds, and everything of the tenant, away again. */
     close(): Promise<void>;
@@ -110,6 +121,36 @@ export function tenantHome({ tenantId, target }: TestTenant): TenantHome {
     async putIndexRow(id, state, rev) {
       const kind = standIns().tenant.key;
       await platformApi().experiment_index_put(tenantId, id, kind, state, null, rev);
+    },
+
+    async note(id, unit, o = {}) {
+      const test = await readTenantTest(db, id);
+      if (!test) return null;
+      const { version, stage } = o.draw ?? drawArm(test, unit, o.stage);
+      const { stored } = await commitChange(db, {
+        actor,
+        action: 'experiments.story_note',
+        object: { kind: 'experiment', id },
+        authorize: async () => {},
+        validate: async () => {},
+        apply: (tx) =>
+          noteTenantUnits(tx, id, [{ unit, version, stage, seenAt: new Date().toISOString() }]),
+        audit: ({ added }) => ({ added }),
+        events: ({ added }) => [
+          { topic: 'experiments.story_note', payload: { testId: id, added } },
+        ],
+      });
+      return stored[0] ?? null;
+    },
+    async unitRow(id, unit) {
+      const [row] = await db.read((tx) =>
+        tx.query<Row & Draw & { counted: boolean }>(
+          `select version, stage, share, counted from tenant.experiment_units
+            where tenant_id = $1::uuid and test_id = $2::uuid and unit = $3`,
+          [tenantId, id, unit],
+        ),
+      );
+      return row ? { ...row, userId: null } : null;
     },
 
     async close() {

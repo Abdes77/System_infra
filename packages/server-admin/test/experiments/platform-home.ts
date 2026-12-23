@@ -1,9 +1,11 @@
 // The platform home of the tests as the stories see it: every call is one transaction of
 // `authDb('admin')` with the functions of src/experiments/store.ts.
-import { authDb, type SqlRunner } from '@erp/db';
+import { authDb, type Row, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import type { By, TestRow } from '@erp/server/experiments';
+import type { Draw } from '@erp/experiments';
+import { type By, openTest, type TestRow } from '@erp/server/experiments';
+import { drawUnit } from '../../../server/src/experiments/units.ts';
 import { dying } from '../../../server/test/experiments/faulty-db.ts';
 import { standIns, useStandInKinds } from '../../../server/test/experiments/stand-in-kinds.ts';
 import {
@@ -75,14 +77,18 @@ export const storedTestOf = (row: TestRow): StoredTest => ({
   endedAt: row.endedAt,
 });
 
-export interface PlatformHome extends StoryHome {
-  /** Takes the kinds, and the tests that were created here, away again. */
-  close(): Promise<void>;
-}
+export type UnitMembers = Required<Pick<StoryHome, 'note' | 'unitRow'>>;
 
-/** Deletes tests and their events, as the owner of the tables. */
+export type PlatformHome = StoryHome &
+  UnitMembers & {
+    /** Takes the kinds, and the tests that were created here, away again. */
+    close(): Promise<void>;
+  };
+
+/** Deletes tests with their events and units, as the owner of the tables. */
 export async function deleteTests(ids: readonly string[]): Promise<void> {
   await withConn('migrator', 'platform', async (c) => {
+    await c.query('delete from platform.experiment_units where test_id = any($1::uuid[])', [ids]);
     await c.query('delete from platform.experiment_events where test_id = any($1::uuid[])', [ids]);
     await c.query('delete from platform.experiments where id = any($1::uuid[])', [ids]);
   });
@@ -135,6 +141,30 @@ export function platformHome(): PlatformHome {
     },
 
     tamper: (id, what) => tamperWith(db, 'platform', id, what),
+
+    async note(id, unit, o = {}) {
+      const test = await openTest(id, { fresh: true });
+      if (!test) return null;
+      // An earlier stage is drawn by a process that read the test before the next one began.
+      const { draw, before, userId } = o;
+      const last = draw?.stage ?? o.stage ?? Infinity;
+      return drawUnit({
+        test: { ...test, stages: test.stages.filter((s) => s.no <= last) },
+        unit,
+        ...(before === undefined ? {} : { before }),
+        ...(userId === undefined ? {} : { userId }),
+        ...(draw ? { counts: () => draw.version } : {}),
+        now: new Date(),
+      });
+    },
+    async unitRow(id, unit) {
+      const [row] = await db.query<Row & Draw & { counted: boolean; userId: string | null }>(
+        `select version, stage, share, counted, user_id as "userId"
+           from platform.experiment_units where test_id = $1::uuid and unit = $2`,
+        [id, unit],
+      );
+      return row ?? null;
+    },
 
     async close() {
       undoKinds();

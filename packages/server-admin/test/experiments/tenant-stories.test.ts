@@ -1,4 +1,5 @@
-// The 20 life stories and the 2 stories of the index row (TAB1S02), told to the tenant home.
+// The 20 life stories, the 2 stories of the index row and the 6 of the units a tenant has (TAB1S02),
+// told to the tenant home.
 import { createTestTenant } from '@erp/db/testing';
 import { afterAll, beforeAll, vi } from 'vitest';
 import { tellStories } from './stories/tell.ts';
@@ -15,4 +16,4 @@ beforeAll(async () => {
 });
 afterAll(() => home?.close());
 
-tellStories(() => home, 'tenant', ['life', 'index']);
+tellStories(() => home, 'tenant', ['life', 'index', 'units']);
