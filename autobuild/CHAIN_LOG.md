@@ -359,3 +359,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-23 19:42 UTC: guard rewritten: whole workflow files compared with reviewed copies (2fdfe23cc on claude/final-build-ci-guard-a, 556 to 45 lines, 24,000 lines of fixtures gone), goes into 169 after 167. Reset repair completed (eb53b8b2d), second Fable look asked.
 - 2026-12-23 19:50 UTC: 169 (eb53b8b2d, 633365f1c, e77e9f792): second Fable look: approve, nothing before the merge.
 - 2026-12-23 19:55 UTC: LANDED: 167, main 4258035c0. 169 (679c5d1f0: repairs and the simpler guard, main merged) in the lane behind 122.
+- 2026-12-23 20:10 UTC: bundle 2: whole verify 73,754 passed, 13 failed in 6 files, each explained and repaired (two real: country-pack lists without a context check, a memory test that read its parent's memory); main 4258035c0 merged; K1 and K2 next. 169: the guard's rules on the copies are tightened (last round) before it lands.
