@@ -193,5 +193,37 @@
     "target": "100% of >= 12 builder cases",
     "pass": true,
     "detail": "12 of 12 builder cases pass; at least 12 required"
+  },
+  "KOF1": {
+    "value": null,
+    "target": "network off: last screen (a list of 50 rows) p95 <= 1500 ms (15 runs, production build)",
+    "pass": false,
+    "detail": "not measured (no new browser tests, chain B rule)"
+  },
+  "KOF2": {
+    "value": {
+      "lost": 0,
+      "twice": 0,
+      "conflicts": 10,
+      "sentMs": 14879
+    },
+    "target": "300 offline changes against 30 of a colleague: 0 lost, 0 applied twice, exactly 10 conflicts, all sent <= 60 s after the reconnect",
+    "pass": true,
+    "detail": "100 creates, 150 updates, 50 removes; 0 lost, 0 applied twice (290 audit rows), 10 conflicts (10 of the 10 same-field changes), 0 unsent, sent 14.88 s after the reconnect (packages/server/test/offline/replay-kv2.ts)"
+  },
+  "KOF4": {
+    "value": 58.5,
+    "target": "p95 <= 300 ms for 500 items over 10 types (50 calls)",
+    "pass": true,
+    "detail": "p95 58.5 ms, median 52.8 ms over 50 calls; 500 items over 10 types (packages/server/test/offline/check-timing.ts)"
+  },
+  "KOF5": {
+    "value": {
+      "downloadMs": 372,
+      "changeMs": 15213
+    },
+    "target": "2,000 rows downloaded and sealed <= 15 s; a colleague’s change stored <= 20 s with the feed on",
+    "pass": true,
+    "detail": "2000 rows downloaded and sealed in 0.37 s; a change stored after 15.21 s: the feed's poll period 15 s and 213 ms, the slowest of 5 (packages/server/test/offline/workset-kv5.ts)"
   }
 }

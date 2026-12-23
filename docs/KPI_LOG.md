@@ -1734,3 +1734,15 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | S081 | K6 | navigation p95 92.8 ms; shell 329.65 kB gzip | target met; visited p95 92.8 ms, hovered p95 38.1 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-22 | S081 | K6 | navigation p95 83.1 ms; shell 329.65 kB gzip | target met; visited p95 83.1 ms, hovered p95 46.9 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-22 | T21CS10a | K6 | navigation p95 95.7 ms; shell 329.13 kB gzip | target met; visited p95 95.7 ms, hovered p95 52.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | T21CS14a | KOF1 | none | not measured (no new browser tests, chain B rule) |
+| 2026-12-23 | T21CS14a | KOF2 | 0 lost; 0 twice; 10 conflicts; sent in 12.36 s | target met; 100 creates, 150 updates, 50 removes; 0 lost, 0 applied twice (290 audit rows), 10 conflicts (10 of the 10 same-field changes), 0 unsent, sent 12.36 s after the reconnect (packages/server/test/offline/replay-kv2.ts) |
+| 2026-12-23 | T21CS14a | KOF4 | p95 46.6 ms | target met; p95 46.6 ms, median 42.2 ms over 50 calls; 500 items over 10 types (packages/server/test/offline/check-timing.ts) |
+| 2026-12-23 | T21CS14a | KOF5 | download 0.32 s; change stored 15.21 s | target met; 2000 rows downloaded and sealed in 0.32 s; a change stored after 15.21 s: the feed's poll period 15 s and 206 ms, the slowest of 5 (packages/server/test/offline/workset-kv5.ts) |
+| 2026-12-23 | T21CS14a | KOF1 | none | not measured (no new browser tests, chain B rule) |
+| 2026-12-23 | T21CS14a | KOF2 | 0 lost; 0 twice; 10 conflicts; sent in 12.35 s | target met; 100 creates, 150 updates, 50 removes; 0 lost, 0 applied twice (290 audit rows), 10 conflicts (10 of the 10 same-field changes), 0 unsent, sent 12.35 s after the reconnect (packages/server/test/offline/replay-kv2.ts) |
+| 2026-12-23 | T21CS14a | KOF4 | p95 46.5 ms | target met; p95 46.5 ms, median 42.8 ms over 50 calls; 500 items over 10 types (packages/server/test/offline/check-timing.ts) |
+| 2026-12-23 | T21CS14a | KOF5 | download 0.29 s; change stored 15.17 s | target met; 2000 rows downloaded and sealed in 0.29 s; a change stored after 15.17 s: the feed's poll period 15 s and 168 ms, the slowest of 5 (packages/server/test/offline/workset-kv5.ts) |
+| 2026-12-23 | T21CS14a | KOF1 | none | not measured (no new browser tests, chain B rule) |
+| 2026-12-23 | T21CS14a | KOF2 | 0 lost; 0 twice; 10 conflicts; sent in 14.88 s | target met; 100 creates, 150 updates, 50 removes; 0 lost, 0 applied twice (290 audit rows), 10 conflicts (10 of the 10 same-field changes), 0 unsent, sent 14.88 s after the reconnect (packages/server/test/offline/replay-kv2.ts) |
+| 2026-12-23 | T21CS14a | KOF4 | p95 58.5 ms | target met; p95 58.5 ms, median 52.8 ms over 50 calls; 500 items over 10 types (packages/server/test/offline/check-timing.ts) |
+| 2026-12-23 | T21CS14a | KOF5 | download 0.37 s; change stored 15.21 s | target met; 2000 rows downloaded and sealed in 0.37 s; a change stored after 15.21 s: the feed's poll period 15 s and 213 ms, the slowest of 5 (packages/server/test/offline/workset-kv5.ts) |
