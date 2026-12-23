@@ -7288,3 +7288,48 @@ The screens are listed in `autobuild/UI_DEFERRED.md`.
 `packages/server-admin/test/rollouts/stack.slow.test.ts` runs a change set, two rollouts, a pause,
 a resume and a rollback through the cron route; KF3 (section 17) read 0 broken conditions at 1,000
 tenants; see `docs/BUILD_REPORT.md`, "Final build, track T11E".
+
+## Set-up proposals of an import (track TIMPCB)
+
+From what an old system had (its record types, fields, options and look) to the draft operations of the builder. Built by track TIMPCB (`autobuild/SPEC.md` Q40.507 to Q40.515, design `docs/design/part-40-settings.md`) for track TIMPC. The code is `packages/server/src/intake-setup/`: pure functions that read and write no database, load no file and apply nothing. It has no procedure, migration, feature key or screen, and nothing calls it yet. `index.ts` is the entry other folders use; the shapes are in `types.ts`.
+
+### The path
+
+1. `parseTemplateHints(data)` checks what a template says about its record types. It is handed the parsed content of `templates/crm/intake/setup.json`: per type key the stage field with its won and lost option ids, the tag field and the owner's field. It answers `{ ok: true, hints }` or `{ ok: false, issues }`. The matching uses the stage and tag hints; no function here reads `owner`.
+2. `proposeSetup(wishes, live, hints, newId)` gives one item per wish (kind `type`, `field`, `options` or `look`) with the choice `create`, `map` or `leave`, an `objectId`, `optionIds` and notes. `live` is only what the person may see; no item or note tells of a hidden object.
+3. The person changes choices. `reviseSetup(items, wishes, live, hints, newId, chosen)` then matches all other items again. Items whose keys are in `chosen` keep `choice`, `mapTo` and `order`; keys, ids and labels stay. A chosen `map` of a field that has become impossible (its field or its owner is gone) is replaced. A wish that is left out takes no part.
+4. `setupOps(items, wishes, live, room?)` gives `{ batches, grants, features, problems }`. `live` is the whole published configuration, hidden objects included, so that new keys are free among all objects. It trusts the items' `objectId` and `optionIds`.
+
+Equal input gives an equal result: ids come only from `newId`, which the caller hands in.
+
+### Matching
+
+Names are compared by `nameKey`, which ignores case and accents of Latin letters and keeps the letters of every script; `labelKey` compares options. A wished type uses an existing type whose name or plural name matches, then one with a matching key, then an earlier new type of that name: many wishes may use one type. Fields are matched one to one within one source (one owner as the wish names it). The person's choices and the shared stage and tag fields come first, then these passes: same label and type; same label and a wider type (email or phone into text, text or web address into long text); same key and type; same key and a wider type; the key `pipeline`. What is left is created, or uses a field this set-up creates for another source. A computed or numbered field takes no values. A wished type `other` or `orgUnit`, a reference without a target and a choice without options become `text` (`became_text`), as does a choice of more than 200 options (`too_many_options`). A field holds at most 200 options; no option is removed.
+
+### Stages, tags and pipelines
+
+All stage wishes of one record type share one field: the template's stage field, else that of the first wish with options. Tags wishes share the tag field in the same way. Options are matched by label. In the template's stage field a won stage goes to the won option and a lost one to the lost option, unless a stage wish has the same label as open: then all of them meet in one new option. `shared_stage` marks stages that met by label. Several pipelines become a choice field with the key `x_pipeline`; with fewer than two options it is left out. New options are placed last (`order: 'last'`).
+
+### The operations
+
+The order is: the new record types; one update per role; the new fields; the label field of each new type (an update of the type after its fields); one update per published field that gets options; the look. A call gives at most one update per object, in batches of at most 200 operations and 1,000,000 bytes. The keys of new types and fields are `x_` and the slug of the label, made unique against all of `live`. What is already published gives no operation, so after a cut the same call with the same items gives the rest, and a complete result gives nothing.
+
+A role changes only when it has `customize`: it gets the allow-all rule for each new type it has no rule for. No other member of a role changes.
+
+`grants`: `config.publish`; `config.edit.data` for types and fields; `customize` for a new type or a role update that is left; `config.edit.pages` for the look. `features`: `builder`, and `builder.theme` for the look. Both are empty when nothing is left.
+
+`problems` names, per item, why it gave no operation: `unknown_item`, `unknown_type`, `parent_left`, `target_left`, `not_fitting`, `too_many_options`, `stale`, `id_taken`, `too_large`. `too_large` (more new entries than `room`, or one operation over the byte limit) gives no batch at all.
+
+### Left to TIMPC and the builder
+
+- TIMPC reads the wishes, the configuration and `setup.json`; nothing under `packages/server/src` loads from `templates/`. It stores the items and `chosen`.
+- It calls `reviseSetup` after each saved choice; when a chosen item comes back with another `choice` or `mapTo`, its key leaves `chosen`. It sets `order: 'first'` (and puts the key into `chosen`) when the person can read no record of the type. Without the builder it saves `map` without `order`.
+- It checks `grants` and `features` against the person, applies the batches and publishes. Publishing can still refuse a result, for example a formula that sums a type's records once that type gets a second reference.
+- After a cut it calls `setupOps` with the same stored items, without `reviseSetup` in between unless the `create` items are in `chosen`. On `stale` or `target_left` it calls `reviseSetup` once; `stale` can stay when the field is hidden from the person, and then needs another choice.
+- A person may map two wishes of one source to one field, and several stage or tags items can have one `mapTo`: the loading of rows must pick or join the values. A mapped stage item without options has no `optionIds`: match its values by label.
+- It should limit the number of wishes: many choice fields of one name without room cost quadratic time. Confirming some items unchanged can, rarely, alter the proposal of another.
+- The limit `config.objects` stays with the builder; a caller that knows the free number hands it in as `room`.
+
+### Proof
+
+`packages/server/test/intake-setup/type-ops.expected.json` ties `setupOps` to the builder's editor: `expected.test.ts` there and `packages/builder/test/schema-editor/intake-type-ops.test.ts` read it, and neither writes it. When one fails, a rule changed on one side: change `setupOps`, the editor's functions and the file so that both tests agree. KIMP40 (`generated.test.ts`, 200 seeded set-ups) requires no role change beyond the rule above, no doubled field and no operation on a second run.

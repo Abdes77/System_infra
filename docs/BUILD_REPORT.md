@@ -4246,3 +4246,31 @@ Readings at closing (21 December 2026, `main` with T06B merged into the track):
   create, preview report, start, pause, resume, cancel, rollback) and the change sets pages (create,
   preview, apply, then start a rollout). They call `rollouts.*`, `changeSets.*`, `templates.list`
   and `templates.versions`.
+
+## Final build, track TIMPCB
+
+Track TIMPCB (branch `claude/final-build-timpcb`, Q40.507 to Q40.515) built the pure functions that turn what an old system had into draft operations of the builder, for track TIMPC: `parseTemplateHints`, `proposeSetup`, `reviseSetup` and `setupOps` in `packages/server/src/intake-setup/`, and `templates/crm/intake/setup.json`. It has no migration, procedure, feature key or screen, and nothing uses the code yet (`docs/ARCHITECTURE.md`, "Set-up proposals of an import (track TIMPCB)"). The track adds no security finding. No independent review was planned, because the code applies nothing; each step had the ordinary review.
+
+| Step | What it added |
+| --- | --- |
+| TIMPCBS01 | the shapes (`types.ts`) and the test helpers |
+| TIMPCBS02 | names, keys, field types and options (`names.ts`, `fields.ts`) |
+| TIMPCBS02b | matching: `proposeSetup` and `reviseSetup` (`match.ts`) |
+| TIMPCBS03 | stages, tags, pipelines and the template hints (`stages.ts`, `template.ts`, `setup.json`) |
+| TIMPCBS04 | operations, grants and features (`ops.ts`), with the expected file shared with the builder's editor |
+| TIMPCBS05 | 200 generated set-ups (KIMP40) and the repairs they led to in `match.ts` |
+| TIMPCBS06 | acceptance readings and documents; no code |
+
+| Command (TIMPCBS06, 23 December 2026) | Result | Reading |
+| --- | --- | --- |
+| `pnpm verify` | pass | exit 0 in 1494.0 s; 51,064 tests passed, 46 skipped |
+| `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | pass | exit 0; `check:selftest` 42.2 s, `frozen:reviewed` 0.8 s, `e2e-gate:reviewed` 0 s |
+| `pnpm test packages/server/test/intake-setup` | pass | 304 tests passed in 12 files |
+| `git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive'` | pass | no deleted file |
+
+| Measure | Result | Reading |
+| --- | --- | --- |
+| KIMP40 set-up (200 generated set-ups) | pass | 0 role changes, 0 doubled fields, 0 operations on a second run |
+| K1 to K7: not run: no tenant table, procedure, migration or screen; main's readings stand | not run | |
+
+Not verified: `pnpm test:e2e` and GitHub's checks run at the closing, and were not run by this step. Nothing uses the code yet, so no path from a real import to a published draft has been run. The first run of `frozen:reviewed` on 23 December failed on a shallow clone, which lacks the merge commits that record lines of other tracks name; after `git fetch --unshallow` it passed with no file changed.
