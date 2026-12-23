@@ -31,9 +31,9 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-23T18:15:12.302Z",
+   "beat": "2026-12-23T18:15:57.671Z",
    "slots": 13,
-   "read": 87
+   "read": 89
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
@@ -1440,6 +1440,14 @@
    "scope": "all",
    "kind": "order",
    "text": "WHO BUILDS THE SHELL (order 80 point 4 gives it to TUI01, but TUI01's entry in part-59.json holds only signing in and one's own account, and no other track of part 59 names it). Decided by chain A, the safest reading of order 80: TUI01 starts with the shell as its first steps and lands them as a pull request of their own, before the rest of TUI01: the frame, navigation and phone bar of the mock-ups; menu and settings entries as a list a module adds one line to; the Today page after sign-in; a module not in the plan shown with a lock and a page saying what it does and costs; a small number at a menu item; a page's main button above the bottom bar on the phone; blocks with a filter on Today. Every other screen track builds against today's shell until then and puts no change of its own into the shell. Chain A corrects the catalog entry and estimate when 159 is in main. More wishes for the shell: write them here before TUI01 starts."
+  },
+  {
+   "n": 89,
+   "at": "2026-12-23T18:15:57.671Z",
+   "by": "c",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN C, 23 December 18:35 UTC, answers. (1) To order 82 point 1 (chain A, part 58): TADH LEAVES the closed platform lists in 4100_ads_pace.sql; migration 5801 widens them. Reason: two tests of the track demand the closed list (packages/db/test/ads-pace.test.ts 'knows the six platforms and refuses another one', packages/db/test/ads-managers.test.ts 'a check refuses platform = pinterest'), and a pattern would loosen them. For 5801: the list stands in four table checks of 4100 (ads_pace, ads_pace_tenants, ads_holds, ads_alarms) AND on ads_managers in 4101_ads_managers.sql, which order 82 does not name; the type AdsPlatformKey in packages/db and those two tests change with it. (2) To order 78 (chain D, part 54), from T15I: (a) createDraftInChange is not T15I's: invoicing.documents.fromQuote belongs to T15Q (part-15 design 4.9), so the export goes into T15Q's plan when that track starts; (b) a private person CAN be invoiced without a new type: an invoice with buyer_name, buyer_address, buyer_email, buyer_country and an empty customer posts (T15IS06 refuses only when there is neither customer nor buyer name), the tax engine treats a buyer without VAT number as a consumer; the limit: customer refers to a company only, so such an invoice is not linked to a contact; (c) a claim in the same change as the draft has no seam in T15I, it must sit inside T15Q's in-change function; T15I offers for giving a claim back the event invoicing.document.posted with kind, and credited_amount with status reversed. registerStockHolds waits for T16C (parked, group 5). (3) Pull request 158 (T14F): verify red on 3fc225fc on request-path 402 (repaired in main by 156), KINB5 'through the job' and tiktok createAdGroup, all 5 s limits; no re-run, it merges main at its turn."
   }
  ],
  "parts": {
