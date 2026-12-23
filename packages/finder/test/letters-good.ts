@@ -30,12 +30,12 @@ export const GOOD_LETTERS: Record<FinderLanguage, { draft: LetterDraft; ctx: Let
       'Hej,',
       'Vi såg att Kafé Linden har stora fönster mot torget. Vi putsar fönster åt 1 200 butiker och kaféer i Mälardalen.',
       'Ett besök kostar 450 kr och tar ungefär tjugo minuter. Ni får alltid samma person, och vi kommer innan ni öppnar.',
-      'Vill ni veta mer finns allt här: https://www.klarputs.example/kafe',
+      'Vill ni veta mer finns allt här: https://www.klarputs.example.com/kafe',
       'Svara gärna på det här brevet om ni vill ha ett förslag.',
     ),
     ctx: ctx(
       'sv',
-      ['klarputs.example', 'Klarputs AB', 'Kafé Linden'],
+      ['klarputs.example.com', 'Klarputs AB', 'Kafé Linden'],
       {
         team: 'Vi putsar fönster åt 1 200 kunder i Mälardalen.',
         price: 'Ett besök kostar 450 kr och tar 20 minuter.',
@@ -51,12 +51,12 @@ export const GOOD_LETTERS: Record<FinderLanguage, { draft: LetterDraft; ctx: Let
       'Hei,',
       'Huomasimme, että teillä on suuret ikkunat torille päin. Me pesemme ikkunat 1 200 liikkeelle ja kahvilalle Uudellamaalla.',
       'Yksi käynti maksaa 45 euroa ja kestää noin kaksikymmentä minuuttia. Teillä käy aina sama henkilö, ja tulemme ennen kuin avaatte.',
-      'Lisää tietoa on täällä: https://www.kirkaspesu.example/kahvila',
+      'Lisää tietoa on täällä: https://www.kirkaspesu.example.com/kahvila',
       'Vastatkaa tähän kirjeeseen, jos haluatte ehdotuksen.',
     ),
     ctx: ctx(
       'fi',
-      ['kirkaspesu.example', 'Kirkaspesu Oy', 'Kahvila Lehmus'],
+      ['kirkaspesu.example.com', 'Kirkaspesu Oy', 'Kahvila Lehmus'],
       {
         team: 'Pesemme ikkunat 1 200 asiakkaalle Uudellamaalla.',
         price: 'Käynti maksaa 45 € ja kestää 20 minuuttia.',
@@ -72,12 +72,12 @@ export const GOOD_LETTERS: Record<FinderLanguage, { draft: LetterDraft; ctx: Let
       'Hei,',
       'Vi så at dere har store vinduer mot torget. Vi vasker vinduer for 1 200 butikker og kafeer på Østlandet.',
       'Et besøk koster 450 kr og tar omtrent tjue minutter. Dere får alltid den samme personen, og vi kommer før dere åpner.',
-      'Her står det mer om hva vi gjør: https://www.blankrute.example/kafe',
+      'Her står det mer om hva vi gjør: https://www.blankrute.example.com/kafe',
       'Svar gjerne på dette brevet hvis dere vil ha et forslag.',
     ),
     ctx: ctx(
       'nb',
-      ['blankrute.example', 'Blankrute AS', 'Kafé Linden'],
+      ['blankrute.example.com', 'Blankrute AS', 'Kafé Linden'],
       {
         team: 'Vi vasker vinduer for 1 200 kunder på Østlandet.',
         price: 'Et besøk koster 450 kr og tar 20 minutter.',
@@ -93,12 +93,12 @@ export const GOOD_LETTERS: Record<FinderLanguage, { draft: LetterDraft; ctx: Let
       'Bonjour,',
       'Nous avons vu que votre café a de grandes vitres sur la place. Nous lavons les vitres de 1 200 boutiques et cafés de la région.',
       "Une visite coûte 45 € et dure environ vingt minutes. C'est toujours la même personne qui vient, avant votre ouverture.",
-      'Vous trouverez plus de détails ici : https://www.vitreclaire.example/cafe',
+      'Vous trouverez plus de détails ici : https://www.vitreclaire.example.com/cafe',
       'Répondez simplement à cette lettre si vous souhaitez une proposition.',
     ),
     ctx: ctx(
       'fr',
-      ['vitreclaire.example', 'Vitre Claire SARL', 'Café du Tilleul'],
+      ['vitreclaire.example.com', 'Vitre Claire SARL', 'Café du Tilleul'],
       {
         team: 'Nous lavons les vitres de 1 200 clients dans la région.',
         price: 'Une visite coûte 45 euros et dure 20 minutes.',
@@ -115,12 +115,12 @@ export const GOOD_LETTERS: Record<FinderLanguage, { draft: LetterDraft; ctx: Let
       'Hello,',
       'We saw that your café has large windows facing the square. We clean windows for 1,200 shops and cafés in the county.',
       'A visit costs £45 and takes about twenty minutes. You always get the same person, and we come before you open.',
-      'There is more about how we work here: https://www.clearpane.example/cafe',
+      'There is more about how we work here: https://www.clearpane.example.com/cafe',
       'Just answer this letter if you would like a proposal.',
     ),
     ctx: ctx(
       'en',
-      ['clearpane.example', 'Clearpane Ltd', 'The Linden Café'],
+      ['clearpane.example.com', 'Clearpane Ltd', 'The Linden Café'],
       {
         team: 'We clean windows for 1200 customers in the county.',
         price: 'A visit costs 45 pounds and takes 20 minutes.',
