@@ -29,9 +29,9 @@ const OPEN_EXCEPTIONS: readonly string[] = [];
 
 /** The same of the held-out tables, which nobody may read: how many by code. */
 const HELD_OUT_EXCEPTIONS: Readonly<Record<string, number>> = {
-  // A column of dates written in several ways, for which the profile has no pattern. The stand-in's
-  // answer names none either. A model reads one off the examples, and the merge takes it when it
-  // reads a cell ("take: a pattern of the answer for dates the profile has none for").
+  // A date for which neither the profile nor the stand-in names a pattern. A model can name one, and
+  // the merge takes it when it reads a cell ("take: a pattern of the answer for dates the profile has
+  // none for").
   missing_part: 1,
 };
 
@@ -157,6 +157,9 @@ describe('the figures', () => {
     // What the rules had wrong already is theirs.
     const theirs = plan({ Mejl: 'email', Slask: 'city' });
     expect(missesOf(runOf(theirs, theirs))).toEqual([]);
+    // Unless the column was asked: then the right answer to it was lost.
+    const kept = plan({ Mejl: 'city' });
+    expect(missesOf(runOf(kept, kept))).toEqual([{ place: 'own Mejl', code: 'bad_format' }]);
     expect(missesOf(runOf(plan({}), plan({ Mejl: 'email' }, 'organisation')))).toEqual([
       { place: 'own (type)', code: 'no_code' },
       { place: 'own Mejl', code: 'newly_wrong' },

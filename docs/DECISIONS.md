@@ -6524,4 +6524,4 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TIMPAS06B: the targets' block has at most 28,000 characters instead of 30,000: the longer system text left no room for the largest single column within the 60,000 of a request.
 - TIMPAS06B: a label that occurs twice (`Status` in English and Swedish) is sent once.
 - TIMPAS06B: the system text asks for no item for a column that fits no field and for none of a new type: the rules make those new fields themselves, and an item would cost some 330 characters of answer and change nothing.
-- TIMPAS06B: one right answer of the held-out tables is an exception of the ceiling test, by its code: a column of dates written in several ways has no pattern in the profile and the stand-in names none. The merge takes one when a model names it.
+- TIMPAS06B: one right answer of the held-out tables is an exception of the ceiling test, by its code: a date for which neither the profile nor the stand-in names a pattern. The merge takes one when a model names it.

@@ -153,6 +153,10 @@ export function missesOf({ tables, run, asked, typeAsked }: CeilingRun): Miss[] 
         // Under another type the same key is another field.
         const same = before.fields[n] === got && before.typeKey === after.typeKey;
         if (!same) misses.push({ place, code: 'newly_wrong' });
+        else if (want !== null && asked.get(table.name)?.has(column)) {
+          // The rules' wrong field stands although the right one was answered.
+          misses.push({ place, code: codeOf(column) });
+        }
       } else if (asked.get(table.name)?.has(column)) misses.push({ place, code: codeOf(column) });
     });
     return misses;
