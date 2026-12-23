@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T04:03:44Z",
   "runner": "016VpDmosLwthCZdon2to58N",
   "lean": true,
-  "current": {
-    "id": "TWS18S11b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "986f31d9688e167273b39ef1b87441297c576329",
-    "issued": false,
-    "issued_at": "2026-12-23T17:31:08Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS18S01": {
       "status": "done",
@@ -159,9 +150,13 @@
       "attempts": 0
     },
     "TWS18S11b": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
-      "rescue_child": true
+      "rescue_child": true,
+      "done_at": "2026-12-23T17:46:27Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     }
   },
   "known": [
@@ -196,5 +191,6 @@
     "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TWS18S11.md) says:\nOne \"Done when\" item cannot hold together with the brief's own words. `node autobuild/steps/tws18-checks.mjs ticket` exits 1. Everything else is built and passes.\n\nVerify: exit 0 in 1202 s (63,885 tests passed, 0 failed; `autobuild/reports/TWS18S11.verify.json`)\n\n## What blocks\n\n- The brief, \"Owns\": \"`ticket.ts` stays at packages/server/src/sites/door/browser/ until S13b\".\n- The brief, \"Done when\", and the gate in `autobuild/plan.json`: the mode `ticket` passes. That mode wants the file at `packages/site/src/client/ticket.ts`, and a test `packages/site/test/ticket.test.ts`, as soon as `packages/site/src/client/modules.ts` exists.\n- `modules.ts` exists: TWS7S09 was merged before S10 (759f4f477), while PLAN_REVIEW.md, procedure 6, planned that merge just before S13b.\n\nOutput:\n\n```\ntws18-checks ticket: 4 problem(s)\n  missing: packages/site/src/client/ticket.ts\n  must not exist now: packages/server/src/sites/door/browser/ticket.ts\n  pnpm test packages/site/test/ticket.test.ts exited with 1\n  no passing case in ticket.test.ts\n```\n\nI did not move the file. The move is the whole of S13b and touches `packages/site/package.json`, `pnpm-lock.yaml` and `packages/site/test`, none of them this ",
     "log": null,
     "at": "2026-12-23T17:30:52Z"
-  }
+  },
+  "reason": "S13b takes the fix from S11b's review"
 }
