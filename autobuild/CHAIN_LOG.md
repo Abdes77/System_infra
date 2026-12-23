@@ -255,3 +255,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-23 04:40 UTC: TWS7 planned (16 steps); its additions to the contracts for TWS18 and TWS1 are in autobuild/steps/TWS7S13b.md on its branch; passed to TWS18. Whoever starts TWS1 reads them first.
 - 2026-12-23 05:15 UTC: check-in: 26 sessions work. TS6D's container is twice as slow (verify 2,450 s, time limits red outside the step): moves to a fresh container unless its running verify is green. 122 still at the head of the lane.
 - 2026-12-23 05:43 UTC: TS6D moved to a fresh container, session_016VpDmnFEHGYaZNgnZQPcTp (the old one, session_016VpDmkfeuYsHUHB2SzpoSG, stays stopped); it measures the container's speed first.
+- 2026-12-23 05:47 UTC: lane: pull request 122 (chain D, 3.0 h at the head, main not merged in) moved to the back by COORDINATION section 3 rule 5; 124 is at the head.
