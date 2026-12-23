@@ -301,6 +301,24 @@ describe('no record data in a staff answer', () => {
       'changeSets.get': { changeSetId: newId() },
       'changeSets.preview': { changeSetId: newId(), templateIds: [newId()] },
       'changeSets.apply': { changeSetId: newId(), templateIds: [newId()] },
+      // The tests with real visitors hold their own content, never a record: the lists are read, a
+      // test of that id does not exist, and create and the switch are refused, so nothing is written.
+      'experiments.list': { tenantId },
+      'experiments.get': { testId: newId(), tenantId },
+      'experiments.events': { testId: newId(), tenantId },
+      'experiments.create': {
+        kind: 'sentinel.none',
+        subject: 'sentinel test',
+        name: 'sentinel test',
+        versions: [],
+        shares: {},
+        minDays: 1,
+        maxDays: 1,
+      },
+      'experiments.start': { testId: newId(), rev: 1 },
+      'experiments.setShares': { testId: newId(), tenantId, shares: {} },
+      'experiments.stop': { testId: newId(), tenantId, reason: 'sentinel test' },
+      'experiments.switch': { scope: 'nobody', off: true, reason: 'sentinel test' },
     };
     // A procedure added to the contract must be listed here.
     const paths = procedurePaths(adminContract).filter((p) => p !== EXPORT);
@@ -399,6 +417,19 @@ describe('no record data in a staff answer', () => {
     }
     expect(refusal('changeSets.create')).toMatchObject({ status: 400 });
     expect(succeeded).toEqual(expect.arrayContaining(['rollouts.list', 'changeSets.list']));
+    // Of the tests the tenant's list succeeded; every write was refused.
+    expect(succeeded).toContain('experiments.list');
+    for (const name of ['get', 'events', 'start', 'setShares', 'stop']) {
+      expect(refusal(`experiments.${name}`), name).toMatchObject({ status: 404 });
+    }
+    expect(refusal('experiments.create')).toMatchObject({
+      status: 422,
+      data: issue('kind', 'unknown_kind'),
+    });
+    expect(refusal('experiments.switch')).toMatchObject({
+      status: 422,
+      data: issue('scope', 'format'),
+    });
     expect(refusal('design.platformSet')).toMatchObject({
       status: 422,
       data: issue('pack', 'unknown_pack'),

@@ -11,7 +11,13 @@ import { withConn } from '../../packages/db/src/testing.ts';
 import { STAFF_ROLE_NAMES, STANDARD_PLAN, seedPlatform, seedStaffRoles } from './platform.mjs';
 
 /** The names `owner` holds by definition only, never written into its row. */
-const OWNER_BY_DEFINITION: readonly string[] = ['tenants.restore', 'design.manage'];
+const OWNER_BY_DEFINITION: readonly string[] = [
+  'tenants.restore',
+  'design.manage',
+  'experiments.read',
+  'experiments.manage',
+  'experiments.limits',
+];
 
 const EIGHT = [
   'core',

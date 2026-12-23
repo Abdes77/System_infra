@@ -269,14 +269,18 @@ export async function startTenantTest(
 
 /** Ends the change of shares a test has already: nothing is written, so there is no change. */
 class SharesRepeated extends Error {
-  constructor(readonly stage: number) {
+  constructor(
+    readonly stage: number,
+    readonly rev: number,
+  ) {
     super('the test has these shares');
   }
 }
 
 /**
- * Begins a new stage. The shares the test has already are answered with their stage number.
- * `opts.rev` is the rev the caller saw: when it is given, another one is `changed_since`.
+ * Begins a new stage. The shares the test has already are answered with their stage number. The
+ * answered `rev` is the one the test had when this call was done. `opts.rev` is the rev the caller
+ * saw: when it is given, another one is `changed_since`.
  */
 export async function setTenantShares(
   db: TenantDb,
@@ -284,24 +288,24 @@ export async function setTenantShares(
   testId: string,
   shares: Stage['shares'],
   opts: { now?: Date; rev?: number } = {},
-): Promise<{ stage: number }> {
+): Promise<{ stage: number; rev: number }> {
   const { now = new Date(), rev } = opts;
   const by = byOfActor(actor);
   let stage = 0;
   try {
-    await moveStored(db, actor, 'shares', testId, async (row, tx) => {
+    const after = await moveStored(db, actor, 'shares', testId, async (row, tx) => {
       const question = sharesQuestion(row, SCOPE, shares, rev);
-      if (question.repeated !== null) throw new SharesRepeated(question.repeated);
+      if (question.repeated !== null) throw new SharesRepeated(question.repeated, row.rev);
       const answer = await stageGate(question.test, question.shares, by, { tx });
       const move = sharesMove(row, question.shares, answer, by, now);
       stage = move.stage;
       return move;
     });
+    return { stage, rev: after.rev };
   } catch (error) {
-    if (error instanceof SharesRepeated) return { stage: error.stage };
+    if (error instanceof SharesRepeated) return { stage: error.stage, rev: error.rev };
     throw error;
   }
-  return { stage };
 }
 
 /** Ends an open test. `opts.rev` as in `setTenantShares`. */
