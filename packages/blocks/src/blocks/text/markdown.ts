@@ -20,8 +20,14 @@ export const isSafeHref = (href: string): boolean => SAFE_HREF.test(href);
 
 const TOKEN = /`([^`]+)`|\*\*([^*]+)\*\*|\*([^*\s][^*]*)\*|\[([^\]]+)\]\(([^)\s]+)\)/;
 
-/** Inline spans of one line of text. */
-export function parseInline(source: string): Inline[] {
+/**
+ * Inline spans of one line of text. `follow` says which link targets become links; the text of any
+ * other link is kept as plain text.
+ */
+export function parseInline(
+  source: string,
+  follow: (href: string) => boolean = isSafeHref,
+): Inline[] {
   const out: Inline[] = [];
   let rest = source;
   while (rest.length > 0) {
@@ -32,10 +38,10 @@ export function parseInline(source: string): Inline[] {
     }
     if (m.index > 0) out.push({ kind: 'text', text: rest.slice(0, m.index) });
     if (m[1] !== undefined) out.push({ kind: 'code', text: m[1] });
-    else if (m[2] !== undefined) out.push({ kind: 'bold', children: parseInline(m[2]) });
-    else if (m[3] !== undefined) out.push({ kind: 'italic', children: parseInline(m[3]) });
+    else if (m[2] !== undefined) out.push({ kind: 'bold', children: parseInline(m[2], follow) });
+    else if (m[3] !== undefined) out.push({ kind: 'italic', children: parseInline(m[3], follow) });
     else if (m[4] !== undefined && m[5] !== undefined) {
-      if (isSafeHref(m[5])) out.push({ kind: 'link', href: m[5], children: parseInline(m[4]) });
+      if (follow(m[5])) out.push({ kind: 'link', href: m[5], children: parseInline(m[4], follow) });
       else out.push({ kind: 'text', text: m[4] });
     }
     rest = rest.slice(m.index + m[0].length);
@@ -47,13 +53,16 @@ const HEADING = /^(#{1,3})\s+(.*)$/;
 const BULLET = /^[-*]\s+(.*)$/;
 const NUMBERED = /^\d+\.\s+(.*)$/;
 
-/** The blocks of a Markdown text. */
-export function parseMarkdown(source: string): MarkdownBlock[] {
+/** The blocks of a Markdown text; `follow` as in `parseInline`. */
+export function parseMarkdown(
+  source: string,
+  follow: (href: string) => boolean = isSafeHref,
+): MarkdownBlock[] {
   const blocks: MarkdownBlock[] = [];
   let paragraph: string[] = [];
   const flush = () => {
     if (paragraph.length > 0) {
-      blocks.push({ kind: 'paragraph', children: parseInline(paragraph.join(' ')) });
+      blocks.push({ kind: 'paragraph', children: parseInline(paragraph.join(' '), follow) });
       paragraph = [];
     }
   };
@@ -69,7 +78,7 @@ export function parseMarkdown(source: string): MarkdownBlock[] {
       blocks.push({
         kind: 'heading',
         level: (heading[1] as string).length as 1 | 2 | 3,
-        children: parseInline(heading[2] as string),
+        children: parseInline(heading[2] as string, follow),
       });
       continue;
     }
@@ -80,7 +89,7 @@ export function parseMarkdown(source: string): MarkdownBlock[] {
       flush();
       const ordered = numbered !== null;
       const last = blocks.at(-1);
-      const content = parseInline(item[1] as string);
+      const content = parseInline(item[1] as string, follow);
       if (last?.kind === 'list' && last.ordered === ordered) last.items.push(content);
       else blocks.push({ kind: 'list', ordered, items: [content] });
       continue;
