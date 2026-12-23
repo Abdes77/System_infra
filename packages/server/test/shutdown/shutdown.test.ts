@@ -70,7 +70,9 @@ const echo: RequestListener = (req, res) => {
 describe('shutdown', () => {
   it('answers a request that arrived unread on a kept-alive connection', async () => {
     const { server, port } = await listen(echo);
-    const clients = await Promise.all(Array.from({ length: 5 }, () => new Client(port).idleAfter()));
+    const clients = await Promise.all(
+      Array.from({ length: 5 }, () => new Client(port).idleAfter()),
+    );
     for (const c of clients) c.socket.write(get('/unread'));
     await shutdown(server);
     await Promise.all(clients.map((c) => c.closed));
