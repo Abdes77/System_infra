@@ -305,3 +305,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-23 13:50 UTC: bundle head cecd3e852: local verify exit 0, 72,253 passed; test:replica 6 of 6; both conditions of the review met. GitHub's checks running since 13:11.
 - 2026-12-23 13:50 UTC: LANDED: pull request 134, the bundle of twelve tracks (T12D, T12G, T12F, T13D, TAB7, TS9A, T09F, TS6A, TS7A, TS10A, TINB2, TWEM), verify and e2e green on cecd3e852, main is b97228fc. 137, 140 to 147, 151, 152 closed as merged by themselves. Main's own run: 51348231065 (verify, e2e, migrate, deploy).
 - 2026-12-23 13:56 UTC: TKNW2 closed (pull request 155, head 6f4e2899e, verify 57,813, e2e 190, Fable review), in the lane; TWS5 told.
+- 2026-12-23 14:13 UTC: check-in: week at 84 % (5 % an hour, full about 17:15 UTC). Main's run 51348231065 still testing. TS6D, TAB3, TS10S, TLFK asked to start.
