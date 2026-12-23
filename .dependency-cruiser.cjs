@@ -270,20 +270,25 @@ const fromPattern = (f) => (f.startsWith('apps/') ? `^${esc(f)}/` : `^${esc(f)}/
 const forbidden = [];
 for (const f of folders) {
   const rules = new Map((allowed[f] ?? []).map(([t, o]) => [t, o]));
+  // One rule per folder for everything it may not import at all, not one per pair, in one short
+  // expression: at each start the tool parses the expressions of all rules, which took most of a
+  // small run. tools/checks/imports.mjs names the pair (`not-allowed:ui->db`) with `folderOf`.
+  const closed = folders.filter((t) => t !== f && !rules.has(t));
+  if (closed.length > 0) {
+    forbidden.push({
+      name: `not-allowed:${short(f)}`,
+      comment: `${f} may not import these folders (ARCHITECTURE section 2)`,
+      severity: 'error',
+      from: { path: fromPattern(f) },
+      to: { path: `^(@erp|apps|packages)/(${closed.map((t) => esc(short(t))).join('|')})(/|$)` },
+    });
+  }
   for (const t of folders) {
-    if (t === f) continue;
     const opts = rules.get(t);
+    if (t === f || !opts) continue;
     const to = { path: `^${inFolder(t)}` };
     const from = { path: fromPattern(f) };
-    if (opts === undefined) {
-      forbidden.push({
-        name: `not-allowed:${short(f)}->${short(t)}`,
-        comment: `${f} may not import ${t} (ARCHITECTURE section 2)`,
-        severity: 'error',
-        from,
-        to,
-      });
-    } else if (opts.subs) {
+    if (opts.subs) {
       forbidden.push({
         name: `subpath:${short(f)}->${short(t)}`,
         comment: `${f} reaches ${t} only through /${opts.subs.join(' and /')}`,
@@ -471,5 +476,9 @@ const ruleSet = {
   },
 };
 
+/** The folder a module belongs to, by the pattern the rules use (`inFolder`), or undefined. */
+const folderOf = (module) => folders.find((f) => new RegExp(`^${inFolder(f)}`).test(module));
+
 module.exports = { ...ruleSet };
 Object.defineProperty(module.exports, 'folders', { value: folders, enumerable: false });
+Object.defineProperty(module.exports, 'folderOf', { value: folderOf, enumerable: false });
