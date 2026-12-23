@@ -16,14 +16,15 @@
 // Exceptions, open only while its step runs and guarded again once that step is done:
 // - `packages/db/test/contract/sql-isolation.test.ts` (TVSP2S05d), with its hash (and no other) in
 //   `tools/contract-frozen.json`.
-// Two more of the same kind, one file and one step each (OPEN_FILES, replanned 23 December 2026):
-// - `tools/kpi/k1.mjs` (TVSP2S06b: the workers of K1's own run);
+// One more of the same kind (OPEN_FILES, replanned 23 December 2026):
 // - `packages/server/src/middleware/rpc.ts` (TVSP2S06c: path and meta without the JSON Schemas).
 //   Before its step such a file is the merged main's; once the step is done, the track's change of it
 //   (its added and removed lines) stays exactly that step's, also when a later merge of main brings
 //   other lines of main into the file.
+// Test files chain A's session repairs itself since 23 December 2026 (OTHERS): no step from
+// TVSP2S06c on changes them, in a commit or in the working tree. What the steps before did to them stays.
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { changedSince, planBase, stepCommits, stepPhase } from './base.mjs';
 
 const git = (args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 1 << 26 });
@@ -32,9 +33,23 @@ export const CONTRACT_TEST = 'packages/db/test/contract/sql-isolation.test.ts';
 export const CONTRACT_STEP = 'TVSP2S05d';
 /** Guarded files that exactly one step may change, and that step. */
 export const OPEN_FILES = {
-  'tools/kpi/k1.mjs': 'TVSP2S06b',
   'packages/server/src/middleware/rpc.ts': 'TVSP2S06c',
 };
+/** Chain A's: K1's suite, the cases near their 5 s limit and the red cases of main it repairs. */
+export const OTHERS = [
+  'packages/server/test/isolation/**',
+  'packages/server/test/request-path/request-path.test.ts',
+  'packages/server/test/ai-eval/builder.test.ts',
+  'packages/server/test/schedule/calendly-sync.test.ts',
+  'packages/server/test/auth/signin-pending.test.ts',
+  'packages/server/test/online/1415_money_default_entity.test.ts',
+  'packages/server/test/workflows/permissions.test.ts',
+  'packages/server-admin/test/restore/dry-run.test.ts',
+  'packages/db/test/storage-default.test.ts',
+  'packages/jobs/test/worker.test.ts',
+];
+/** The steps OTHERS holds for: those after TVSP2S06, their rescue steps included. */
+const LATER_STEP = '^TVSP2S(06[b-z]|0[7-9])[a-z]*';
 const MANIFEST = 'tools/contract-frozen.json';
 const BASELINE = 'tools/test/count-baseline.json';
 const BASELINE_STEP = 'TVSP2S05b';
@@ -125,6 +140,14 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     .filter(Boolean);
   for (const c of own) problems.push(`autobuild/checks changed by a step commit: ${c}`);
   for (const f of changedSince('HEAD', ['autobuild/checks/**'])) problems.push(`${f} changed in the working tree`);
+
+  // The files another session repairs.
+  const others = OTHERS.map((p) => `:(top,glob)${p}`);
+  for (const c of git(['log', '--no-merges', '--extended-regexp', '--format=%h %s', `--grep=${LATER_STEP}: `, `${base}..HEAD`, '--', ...others]).split('\n').filter(Boolean))
+    problems.push(`a file chain A's session repairs was changed by a step commit: ${c}`);
+  const state = existsSync('autobuild/state.json') ? JSON.parse(readFileSync('autobuild/state.json', 'utf8')) : null;
+  if (!state?.current || new RegExp(LATER_STEP).test(state.current.id))
+    for (const f of changedSince('HEAD', OTHERS)) problems.push(`${f} changed in the working tree; chain A's session repairs it`);
 
   // The count baseline: one writer.
   const writer = stepPhase(BASELINE_STEP);

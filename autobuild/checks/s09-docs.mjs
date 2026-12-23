@@ -51,7 +51,6 @@ const LAYOUT = [
   'tools/db/lib.mjs',
   'tools/db/prune-test-tenants.mjs',
   'tools/test/under-load.mjs',
-  'tools/kpi/k1.mjs',
   'package.json',
   'turbo.json',
   'packages/*/src/testing.ts',
@@ -65,6 +64,8 @@ if (layout.length) {
     'under-load.mjs',
     '1,000 s',
     '850 s',
+    'node-fresh',
+    'closeConnections',
   ]);
 } else if (!decisions.some((l) => l.startsWith('- TVSP2S09:') && /layout unchanged/i.test(l)))
   bad.push('no layout file changed, so docs/DECISIONS.md needs a "- TVSP2S09: … layout unchanged …" line');

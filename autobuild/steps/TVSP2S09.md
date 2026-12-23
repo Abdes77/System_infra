@@ -7,7 +7,8 @@ What this track found and changed is written where the chain session and the nex
 "Rules that keep parallel tracks from colliding": nothing other tracks wrote is rewritten; the gate
 fails on any removed line). This step changes no code: it writes from the step reports
 `autobuild/reports/TVSP2S01.md` to `TVSP2S08.md` (and any rescue step's report) and from the TVSP2
-rows of `docs/KPI_LOG.md`. It runs one suite: `node tools/checks/report.mjs` (the gate's check)
+rows of `docs/KPI_LOG.md`. `pnpm kpi:k1`'s time is chain A's session's work: QVSP2.11's row says so and gives TVSP2S08's
+reading against 240 s, met or missed. It runs one suite: `node tools/checks/report.mjs` (the gate's check)
 may fail with "no row for suite views-resolve", so run `pnpm accept:run --only views-resolve
 --strict` and give that reading its row inside your own section (below).
 
@@ -23,7 +24,8 @@ may fail with "no row for suite views-resolve", so run `pnpm accept:run --only v
   `docs/acceptance/suites.json`; `Not verified:` (at least GitHub's run of the pull request);
   `For the chain session:` (every `For the chain session:` line of the step reports, merged, one
   bullet each, and the closing instruction: "At the closing, read GitHub's verify job of the pull
-  request (per phase, as TVSP2S01 read main's), add its KVSP1 row to the `## Track TVSP2` section of
+  request (per phase, as TVSP2S01 read main's; once the test phase runs there in shards, every shard, the
+  longest and the sum), add its KVSP1 row to the `## Track TVSP2` section of
   docs/KPI_LOG.md and a `- TVSP2 close:` line to docs/DECISIONS.md, and turn the QVSP2.5 row's
   GitHub half from partly into a verdict, or write \"not measured: GitHub started no jobs
   (billing)\"."); and one line `Owed reviews:` naming every file listed in the
@@ -33,19 +35,26 @@ may fail with "no row for suite views-resolve", so run `pnpm accept:run --only v
   copies the rest at the closing).
 - Only if the test layout or the verify tooling differs from the merged main (any of
   `vitest.config.ts`, `tools/verify.mjs`, `tools/verify-run.mjs`, `tools/db/global-setup.mjs`,
-  `tools/db/lib.mjs`, `tools/db/prune-test-tenants.mjs`, `tools/test/under-load.mjs`, `tools/kpi/k1.mjs`,
-  `package.json`, `turbo.json`, `packages/*/src/testing.ts`; list them with
+  `tools/db/lib.mjs`, `tools/db/prune-test-tenants.mjs`, `tools/test/under-load.mjs`, `package.json`, `turbo.json`, `packages/*/src/testing.ts`; list them with
   `git diff --name-only $(node autobuild/checks/base.mjs) -- <those paths>`):
   - `docs/ARCHITECTURE.md`: a new last section
     `## pnpm verify under its limit, second pass (track TVSP2)`: what changed and why, naming each
     changed file of that list, the clean-up of old rows, the cure of a grown test
-    database, K1's workers and the split-mode repairs; say that the section `## pnpm verify under its limit (track TVSP)`
+    database, the test projects (`node`, `node-fresh`, `node-isolated`, `node-alone`, `browser`,
+    `browser-isolated`: what each shares), and the split-mode repairs; say that the section `## pnpm verify under its limit (track TVSP)`
     still describes the rest (do not edit it);
   - `docs/HOWTO.md`: a new section `## Keep pnpm verify under its limit: second pass (track TVSP2)`:
     the 1,000 s limit (never raised) and the 850 s room this track aimed for; measuring on a clean
     database (`node autobuild/checks/clean-db.mjs` was the track's helper; the product command is
     `pnpm exec tsx tools/db/prune-test-tenants.mjs --all`); `count.mjs --compare` after a change;
-    `under-load.mjs` (with `--limit-ms` for a test with its own limit); what changed in the layout.
+    `under-load.mjs` (with `--limit-ms` for a test with its own limit); what changed in the layout. And the note
+    TVSP2S06's report and review ask for (its item 6; it says TVSP2S08, but it is yours): a new test file
+    shares its worker's modules by default; the undo block at the top of a shared file (`afterAll` with what
+    it puts back); the block for `node-fresh` (`vi.hoisted(() => vi.resetModules())` first, `vi.resetModules()` and
+    `closeConnections` of `@erp/db/testing` in a last hook), copied from a file that has it; what fresh modules
+    do not undo (state on `globalThis`); that the detector does not read product code, so a file that
+    calls a route or function which sets module state puts it back itself. Say that this replaces the
+    line "A node test file shares its worker's modules…" of the older section, which stays unedited.
 - If nothing of that list changed: neither section; instead a `- TVSP2S09:` line in
   `docs/DECISIONS.md` that says "test layout unchanged" and why no section was added.
 - `docs/DECISIONS.md`: `- TVSP2S09: …` lines at the end (what was written; anything left open).

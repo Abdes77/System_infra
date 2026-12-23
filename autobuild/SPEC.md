@@ -40,10 +40,14 @@ Added to the track (`autobuild/plan.json`, QVSP2.9 and QVSP2.10):
 - `apps/client/server/index.ts` is main's version again: main repaired the test TVSP2S03 changed it for,
   and joined with main's code the change kept the hosted client function from starting.
 
-Added on 23 December 2026, when chain A took the track over (steps TVSP2S06b and TVSP2S06c):
+Added on 23 December 2026, when chain A took the track over (steps TVSP2S06c and TVSP2S06d):
 
-- QVSP2.11: What slows or fails the other tracks: pnpm kpi:k1 (2,510 isolation cases) within the unchanged 240 s of its suite, naming a planted leak by no fewer cases than before; the flaky tests with a known cause (TSCH attack 10, config-conversion 0400/0401, the lock on the feed tables, billing-policies, isolation-probe) repaired by cause; imports nobody uses (the JSON Schemas in middleware/rpc.ts, react-email) taken out where measured to gain, with identical behaviour and an independent review.
-  This includes the flaky isolation cases it names, which the next paragraph had left out.
+- QVSP2.11: What slows or fails the other tracks: the flaky tests with a known cause (the lock on the feed tables in feed-roles, billing-policies, isolation-probe) repaired by cause; KINB9 (inbox/ai/kpi.test.ts) well under its unchanged 8,000 ms, with the same conversations and checks, by repairing what one message costs; imports nobody uses (the JSON Schemas in middleware/rpc.ts, react-email) taken out where measured to gain, with identical behaviour and an independent review. The time of pnpm kpi:k1 is not this track's (chain A's session): TVSP2S08 reads it against the unchanged 240 s of its suite, met or missed, while 0 leaks and the coverage stay a hard check.
+
+Not this track's, but chain A's session's: the time of `pnpm kpi:k1`, `packages/server/test/isolation/` (TSCH attack 10,
+config-conversion, definer-temp-types) and `tools/kpi/k1*.mjs`; the cases near their 5 s default on slow GitHub runners and the
+split of GitHub's test phase over several machines; `hosting.test.ts`, the 402 case of `request-path.test.ts`, `ai-eval/builder`,
+`schedule/calendly-sync` and `auth/signin-pending`.
 
 Not this track's: `tools/autobuild/coord.test.ts` (pull request 115) and the isolation case that
 fails now and then by an assertion (chain A names it).

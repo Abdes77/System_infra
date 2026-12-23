@@ -89,7 +89,7 @@ Invariants: every test file runs in exactly one project with its old environment
 timeout, retry, skip or exclusion added; `pnpm test`, `test:split`, `test:legacy`, `test:contract`
 and `test:collect` keep working (the gate runs `pnpm test:collect packages apps tools`); keep the
 names `SlowFirstSequencer` and `workersFor`, and keep the isolation lists and the detector above
-them in `vitest.config.ts`: from TVSP2S06b on, `autobuild/checks/layout-frozen.mjs` holds the part
+them in `vitest.config.ts`: from TVSP2S06c on, `autobuild/checks/layout-frozen.mjs` holds the part
 from `SlowFirstSequencer`/`workersFor` to the end of the file, `tools/verify*.mjs` and
 `tools/db/global-setup.mjs`/`lib.mjs` to this step's committed version. No package script but `test`
 and `verify` changes. Run `node autobuild/checks/clean-db.mjs` last, before your report.
@@ -162,4 +162,4 @@ shards, test:split, the selftest or the harness; the gate runs them after you. R
 
 ## Out of scope
 
-- The workers of K1's own run (TVSP2S06b); a single test's own cost (TVSP2S05c, TVSP2S07); the checks and the licence check; the CI workflow.
+- The workers of K1's own run (chain A's session); a single test's own cost (TVSP2S05c, TVSP2S07); the checks and the licence check; the CI workflow.

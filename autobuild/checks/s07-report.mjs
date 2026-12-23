@@ -15,7 +15,7 @@
 // Every earlier run follows a changed tree (its tree differs from the run before it), or is the one
 // rerun of a failed run. KVSP1's target (at most 850 s each) is reported, not forced: `Target: met …`
 // when both are at most 850 s, else `Target: missed …` and the bound used up (6 runs, or 10 repaired
-// files). Then report-lines.mjs (at most 10 `Repaired:` lines, Changed …, For the chain session).
+// files). Then report-lines.mjs (at most 10 `Repaired:` lines, Changed …, `events.test.ts:`, For the chain session).
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { readLog, runLogs } from './runs-lib.mjs';
@@ -85,7 +85,7 @@ if (!met) {
   if (logs.length < 6 && repaired < 10)
     bad.push(`the target is missed but the bound is not used up (${logs.length} of 6 runs, ${repaired} of 10 repaired files): keep repairing by cause`);
 }
-const r = spawnSync('node', ['autobuild/checks/report-lines.mjs', step, '--repaired', '10', 'test:split:', 'test:legacy:', 'For the chain session:'], { encoding: 'utf8' });
+const r = spawnSync('node', ['autobuild/checks/report-lines.mjs', step, '--repaired', '10', 'test:split:', 'test:legacy:', 'events.test.ts:', 'For the chain session:'], { encoding: 'utf8' });
 const over = pair.filter((e) => e.ok && e.s >= 1000);
 if (over.length && !/over the 1,000 s limit/.test(target ?? '')) bad.push('a run of the final pair is 1,000 s or more: the "Target: missed" line says "over the 1,000 s limit"');
 if (r.status !== 0) bad.push(`${r.stdout}${r.stderr}`.trim());

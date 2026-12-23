@@ -10,6 +10,7 @@
 // - `test:split: <s> s of 960 s, met|missed | log .tmp/tvsp2/s08-split.log` and `test:legacy: <s> s of
 //   250 s, met|missed`, the verdict as the seconds say; `kpi:k1: <s> s of 240 s, …` and
 //   `kpi:k1:selftest: <s> s of 300 s, …` the same (the suites' own limits, never raised);
+//   K1's are readings: `missed` passes here, its leaks and coverage are sensitive-k.mjs's;
 // - six `under-load: …: 20/20 passed, …` lines (KVSP3), each the last line of a log
 //   `.tmp/tvsp2/s08-load-*.log`.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';

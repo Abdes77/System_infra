@@ -6,15 +6,15 @@ Tests that turned other tracks' verify red now and then no longer do, each repai
 a fresh test context loads less (QVSP2.11). Each flaky case is first made to fail on purpose (provoke the
 collision named below), then repaired, then shown to pass with the same collision.
 
-**1. The lock on the feed tables** (one cause, two files). `feed.expire()` has `lock_timeout = '1s'`
+**1. The lock on the feed tables.** `feed.expire()` has `lock_timeout = '1s'`
 (`packages/db/migrations/tenant/0600_change_feed.sql`, guarded) and truncates parts of `feed_part`, so it answers
 `55P03 canceling statement due to lock timeout` when another test file holds these parts longer than a
-second in a transaction. Seen in `packages/db/test/feed-roles.test.ts` ("feed.expire() as erp_client keeps
-today…", which itself locks every part to the end of its transaction) and in
-`packages/server/test/isolation/definer-temp-types.test.ts` ("definer functions ignore the caller's temporary
-types": the shadow sessions ended with 55P03, the baseline did not). In the product a run that meets the
+second in a transaction. Yours: `packages/db/test/feed-roles.test.ts` ("feed.expire() as erp_client keeps
+today…", which itself locks every part to the end of its transaction). In the product a run that meets the
 lock waits for its next turn (`packages/server/src/feed/expire-job.ts`), so 55P03 is no answer about what
-these cases prove. Find who holds the parts so long and shorten that where it is test code; where a
+this case proves. Find who holds the parts so long (this file's own transactions included: a shorter
+hold here also helps the others that call `feed.expire()`) and shorten that where it is test code you own;
+a holder in `packages/server/test/isolation/` goes with its numbers under `For the chain session:`. Where the
 case must live with other readers, take the lock wait out of what it compares (that one call again on
 55P03 alone, bounded within the case's limit). A 55P03 that stays, any other SQLSTATE and every
 assertion still fail the case.
@@ -29,16 +29,20 @@ because a restore capture of another file (`erp_rstcap_…_p`, a `pg_dump` copy 
 `tools/tenant-restore/capture.ts`, guarded) held objects of them. Repair in this test: for example plant the
 defects where no capture reads, or clear what the roles own in each database that still names them
 (`pg_shdepend`), waiting for a copy that goes away. Never drop the other file's copy. TVSP2S05e changed
-this file's connections only.
+this file's connections only. On main the file has changed since (it ends the tenant pools after each case and
+has one case more): keep your edit to the scratch roles, so the closing merge stays small.
 
 **4. `packages/server/src/middleware/rpc.ts`, `METAS`** calls `contractToJson(contract)` and so builds the JSON
 Schema of every input, output and error to read path and meta: about 0.1 s in each fresh context on an
-idle CPU. `eachProcedure` gives both without schemas (`packages/server/src/middleware/allowance.ts` does
+idle CPU (since TVSP2S06 those are the 108 `node-isolated` and the 228 `node-fresh` files; the others share
+their worker's modules). `eachProcedure` gives both without schemas (`packages/server/src/middleware/allowance.ts` does
 so). **This is the request path of sign-in and permissions: identical behaviour or no change.** Only the way
 `METAS` is filled changes. `contractToJson` also copies the meta, sorts its keys, leaves out keys that are
 `undefined` and throws on a value that is not JSON: read every reader of a meta in this file and what it
 hands on, and keep what any of them can see. A new test compares the map with the one
-`contractToJson` gives, for every procedure (same paths, `toStrictEqual` metas). `contractToJson` itself stays
+`contractToJson` gives, for every procedure (same paths, `toStrictEqual` metas). Main has rewritten about 440
+lines of this file since, with the same three lines at `METAS`: change only those and the import, and read
+main's readers of a meta too (`git show origin/main:packages/server/src/middleware/rpc.ts`). `contractToJson` itself stays
 (`packages/api-contract/src`, guarded). The same call in `packages/server/src/portal/rpc.ts` costs under 1 ms and
 the one in `packages/server-admin/src/gate.ts` about 0.05 s: both guarded, the second goes into
 `For the chain session:`.
@@ -53,7 +57,8 @@ least 0.1 s there and `pnpm check:deploy-build` passes (the hosted function is o
 it still builds a message); else drop it with the numbers. No patch of the package, no alias in the vitest configuration, no new dependency.
 
 **Not yours:** `tools/autobuild/coord.test.ts` "two chains on one repository" is repaired on main (bc7d38885)
-and comes with the next merge.
+and comes with the next merge. `packages/server/test/isolation/` (also `definer-temp-types.test.ts`, which
+meets the same feed lock) and `tools/kpi/k1*.mjs` belong to chain A's session: change nothing there.
 
 Allowed repairs and "Never": as in `autobuild/steps/TVSP2S05.md`. You may not use git to commit, stash, switch or
 merge.
@@ -76,24 +81,25 @@ justify goes under `For the chain session:` as well.
 
 - the files named above; `packages/api-contract/src/json.ts`; `packages/server/test/request-path/support.ts` and
   `packages/server/test/feed/rpc-lazy.test.ts` (tests of metas); `packages/server/test/auth/emails.test.ts`
-- `autobuild/reports/TVSP2S06.md` (lever 1: what a fresh context imports), `TVSP2S06b.md`
+- `autobuild/reports/TVSP2S06.md` (lever 1: what a fresh context imports; `node-fresh`) and `TVSP2S06.review.md`
 
 ## Owns
 
-- the three flaky test areas: `packages/db/test/`, `packages/server/test/`, `packages/server-admin/test/plans/` (and a
-  test elsewhere that holds the feed parts too long)
+- the three flaky test areas: `packages/db/test/`, `packages/server-admin/test/plans/`, `packages/server/test/` without
+  `isolation/` (a test there that holds the feed parts too long; the new test of `METAS`). A test file you
+  touch keeps its undo block at the top; a new one shares its worker's modules unless it needs one
 - `packages/server/src/middleware/rpc.ts` (`METAS` only), `packages/server/src/emails/`
 - `docs/DECISIONS.md`: `- TVSP2S06c: …` lines at the end
 
 ## Do not change
 
 The paths under `protect` for this step in `autobuild/plan.json`: every other sensitive product source,
-migrations, `tools/tenant-restore/capture.ts`, TVSP2S06's layout, `tools/kpi/*.mjs`, frozen contracts,
+migrations, `tools/tenant-restore/capture.ts`, `packages/server/test/isolation/`, TVSP2S06's layout, `tools/kpi/*.mjs`, frozen contracts,
 the count tool and its baseline, `package.json`, `pnpm-lock.yaml`, `.github/`, `autobuild/checks/`.
 
 ## Interfaces
 
-- Consumes the layout of TVSP2S06. Provides a suite whose reds mean a defect, for TVSP2S07's whole runs.
+- Consumes the layout of TVSP2S06. Provides a suite whose reds mean a defect, for TVSP2S06d's readings and TVSP2S07's whole runs.
 
 ## Done when
 
@@ -113,12 +119,12 @@ the count tool and its baseline, `package.json`, `pnpm-lock.yaml`, `.github/`, `
 Review focus (for the reviewer, who did not see the work; independent review by `docs/REQUIREMENTS.md`
 section 12): `rpc.ts` first: can any request be answered differently, a procedure be missing from the map, or
 a check of scope, session, grant, stage, feature, quota or lazy access see another meta than before? Then
-each repaired case: does it still fail on the defect it was written for (a definer function that runs a
-shadow, a part wrongly truncated, a policy or plan changed by the save, a probe that leaves something
+each repaired case: does it still fail on the defect it was written for (a part wrongly truncated, a policy or plan changed by the save, a probe that leaves something
 behind)? Then the mails: same content, no timing that tells whether an address is known. Fix
 correctness only; `rpc.ts` goes back to main's version when in doubt. Do not run the under-load run; the
 gate does. Run clean-db last.
 
 ## Out of scope
 
-- K1's time, `schedule.test.ts` and `config-conversion.test.ts` (TVSP2S06b); workers, order, setup (TVSP2S06).
+- K1's time and everything in `packages/server/test/isolation/` (chain A's session); KINB9 (TVSP2S06d); workers,
+  order, setup (TVSP2S06).
