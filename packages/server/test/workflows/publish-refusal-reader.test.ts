@@ -249,6 +249,49 @@ describe('the builder reads what the publish check writes', () => {
     });
   });
 
+  it('TUI04S01: who saved the record: a read of `updatedBy`, run as the person and run as a role', () => {
+    const mail = {
+      id: STEP,
+      type: 'email',
+      to: [{ formula: '"someone@example.test"' }],
+      subject: { en: 'x' },
+      body: { en: '{{ trigger_user }}' },
+    };
+    const saved = { kind: 'read', path: `steps.${STEP}`, typeId: TICKET, field: 'updatedBy' };
+    // A notify step, whatever its text.
+    expect(read(bodyOf(asTrigger), { holder: conditionalReader })).toEqual({
+      workflows: [
+        refusal({ code: 'run_as_exceeds', missing: [saved] as WorkflowRefusal['missing'] }),
+      ],
+      tooManyActive: false,
+    });
+    // The name in a mail of a run as a role: after what the role itself has beyond the publisher.
+    expect(
+      read(bodyOf(asRole(ROLE.conditioned), { steps: [mail] }), { holder: conditionalReader })
+        .workflows[0],
+    ).toEqual(
+      refusal({
+        code: 'run_as_exceeds',
+        missing: [
+          { kind: 'action', typeId: TICKET, action: 'read' },
+          { kind: 'read', path: `steps.${STEP}.body.en`, typeId: TICKET, field: 'updatedBy' },
+        ],
+      }),
+    );
+    // A type the publisher cannot read at all: the place alone, naming nothing.
+    const vault = { kind: 'record', typeId: VAULT, on: ['created'] };
+    expect(
+      read(bodyOf(asTrigger, { trigger: vault, steps: [mail] })).workflows.find(
+        (w) => w.code === 'run_as_exceeds',
+      ),
+    ).toEqual(
+      refusal({
+        code: 'run_as_exceeds',
+        missing: [{ kind: 'readAny', path: `steps.${STEP}.body.en` }],
+      }),
+    );
+  });
+
   it('invalid_formula: the paths of the formulas naming what the publisher cannot see', () => {
     const body = bodyOf(asTrigger, {
       trigger: {

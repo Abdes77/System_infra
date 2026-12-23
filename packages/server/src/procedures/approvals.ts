@@ -5,6 +5,7 @@
 // (`NotFoundError` for a non-assignee or an unknown id becomes `NOT_FOUND`,
 // `ApprovalConflictError` becomes `CONFLICT` with its `reason`). A preview that may change nothing
 // (`readOnlyPreview`: read-only, or as roles) decides nothing: `FORBIDDEN` (T08E merge-check L2).
+// `get` gives the comment of each decision to whoever was asked, and to nobody else (TUI04S01).
 //
 // An item is drawn for the caller when it is read: the author's title in the caller's language
 // (their notification language, else the request's, else English) with `{record}` the label the
@@ -218,6 +219,7 @@ export const approvals = {
           name: names.get(a.userId) ?? '',
           decision: a.decision,
           decidedAt: iso(a.decidedAt),
+          comment: a.comment,
         })),
       };
     }),

@@ -17,7 +17,10 @@
 // The run history and the button (T08ES11; design 2.32, 2.36, 2.40, 4.5). `list`, `runs`,
 // `runGet`, `cancel` and `retry` need the same grant as `check`; `start` any member. Every read is
 // of the request's tenant (`t.db`). A run's record and its label are given only when the caller's
-// record store (`t.store`) reads the record; the person who started a run only by id and name. A
+// record store (`t.store`) reads the record; the person who started a run only by id and name. Who
+// started a record trigger's run is who saved the record (its `updatedBy`), so without a readable
+// record they are named only to a caller who reads every record of the type (`readsEveryRecord`,
+// TUI04S01): else `startedBy` is null; that the run started stays visible. A
 // step's stored output can hold what the run's principal read and the caller may not, so
 // `runGet` reduces it per step type to identifiers, the branch and the status (`reducedOutput`):
 // a record id only when the caller's store reads that record, never a value nor a connector's
@@ -34,6 +37,7 @@ import {
   type EffectiveConfig,
   effectiveConfig,
   type LiveObject,
+  PERSON_FIELD,
   toSchemaView,
   workflowFormulaIssues,
 } from '@erp/config';
@@ -55,7 +59,12 @@ import { accessFor, PREVIEW_HEADER, previewOptions } from '../context.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { workflowLimitsOf } from '../workflows/limits.ts';
 import { publishedConfig } from '../workflows/principal.ts';
-import { hiddenFor, type PublishHolder, publishedHolder } from '../workflows/publish-check.ts';
+import {
+  hiddenFor,
+  type PublishHolder,
+  publishedHolder,
+  readsEveryRecord,
+} from '../workflows/publish-check.ts';
 import { textIn } from '../workflows/render.ts';
 import {
   cancelRun,
@@ -316,9 +325,17 @@ async function runItems(t: TenantContext, runs: readonly RunRow[]) {
   if (runs.length === 0) return [];
   const lang = await localeOf(t);
   const records = await readableRecords(t.store, runs);
+  const labelOf = (r: RunRow): string | undefined =>
+    r.typeId !== null && r.recordId !== null ? records.get(`${r.typeId}/${r.recordId}`) : undefined;
+  const readsEvery = readsEveryRecord({ policy: t.policy });
+  /** The person of the run, null when naming them would tell who saved a record out of reach. */
+  const starterOf = (r: RunRow): string | null => {
+    if (r.triggerKind !== 'record' || labelOf(r) !== undefined) return r.startedBy;
+    return r.typeId !== null && readsEvery(r.typeId, PERSON_FIELD) ? r.startedBy : null;
+  };
   const people = await namesOf(
     t.tenant.id,
-    runs.flatMap((r) => (r.startedBy ? [r.startedBy] : [])),
+    runs.flatMap((r) => starterOf(r) ?? []),
   );
   const published = await workflowNames(t.tenant.id, lang);
   const defined = await definitionNames(
@@ -327,10 +344,8 @@ async function runItems(t: TenantContext, runs: readonly RunRow[]) {
     lang,
   );
   return runs.map((r) => {
-    const label =
-      r.typeId !== null && r.recordId !== null
-        ? records.get(`${r.typeId}/${r.recordId}`)
-        : undefined;
+    const label = labelOf(r);
+    const starter = starterOf(r);
     return {
       id: r.id,
       workflowId: r.workflowId,
@@ -347,7 +362,7 @@ async function runItems(t: TenantContext, runs: readonly RunRow[]) {
         label !== undefined && r.typeId !== null && r.recordId !== null
           ? { typeId: r.typeId, recordId: r.recordId, label }
           : null,
-      startedBy: r.startedBy ? { id: r.startedBy, name: people.get(r.startedBy) ?? '' } : null,
+      startedBy: starter ? { id: starter, name: people.get(starter) ?? '' } : null,
     };
   });
 }

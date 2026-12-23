@@ -13,6 +13,13 @@
 // formulas, templates, trigger fields and the record a notify or approval step hands on, only what
 // that user reads on every record (`triggerReadIssues`, else `run_as_exceeds`): it runs as a wider
 // user, and what it reads could leave by an email, a connector call or a record that user reads.
+// TUI04S01: who saved a record is a value of that record (its field `updatedBy`), so on a record
+// trigger each place that hands the person on is such a read: `trigger_user` in a formula, a
+// placeholder or the trigger's condition, in a run as the triggering user and in a run as a role
+// (`rolePersonIssues`; a role's run may start for records the role cannot read); and, in a run as
+// the triggering user, `CURRENT_USER()`, every notify step (its notice stores the person as actor),
+// every `createRecord` and each `updateRecord` on another record than the trigger's (the record
+// written carries them). An unchanged workflow is judged for what a schema change gives it.
 // Template objects the tenant did not change are not otherwise checked, nor is staff's work: staff
 // wrote them. Pure: no I/O; the stacks are not changed.
 import { isDeepStrictEqual } from 'node:util';
@@ -24,15 +31,18 @@ import {
   effectiveConfig,
   type LiveObject,
   liveRoleDef,
+  PERSON_FIELD,
   type RoleSchemas,
   roleDefChanged,
   rolesOf,
   toSchemaView,
   workflowFormulaIssues,
   workflowFormulaReads,
+  workflowPersonReads,
 } from '@erp/config';
 import {
   buildAccessPolicy,
+  buildServicePolicy,
   type CoverIssue,
   coverIssues,
   type Grants,
@@ -396,12 +406,18 @@ const RECORD_ID = 'id';
  * email addresses, subject and body, connector inputs, recipient formulas, in the schema with
  * nothing hidden); then, for each `notify` step about the trigger record (`record: 'trigger'`)
  * and each `approval` step of a workflow whose trigger has a record type, the `id` of the trigger
- * record, which the step hands to its recipients. A body whose shape fails reads nothing.
+ * record, which the step hands to its recipients. TUI04S01: a record trigger's person, who saved
+ * the record, is a read of the field `updatedBy` of the trigger's type wherever they are handed on:
+ * where a formula names them (`workflowFormulaReads`), and last, at `steps.<id>` in the order of
+ * the steps, for a workflow that runs as them, each `notify` step (its notice stores them as its
+ * actor, whatever the text and the record), each `createRecord` step and each `updateRecord` step
+ * on another target than the trigger record (the record written names them in `createdBy` or
+ * `updatedBy`). A body whose shape fails reads nothing.
  */
 export function workflowReads(schema: SchemaView, body: unknown): WorkflowRead[] {
   const parsed = workflowBodySchema.safeParse(body);
   if (!parsed.success) return [];
-  const { trigger, steps } = parsed.data;
+  const { trigger, runAs, steps } = parsed.data;
   const reads: WorkflowRead[] = [];
   if (trigger.kind === 'record') {
     for (const [i, fieldId] of (trigger.fields ?? []).entries()) {
@@ -418,7 +434,33 @@ export function workflowReads(schema: SchemaView, body: unknown): WorkflowRead[]
       }
     }
   }
+  if (trigger.kind === 'record' && runAs.kind === 'trigger') {
+    for (const step of steps) {
+      const names =
+        step.type === 'notify' ||
+        step.type === 'createRecord' ||
+        (step.type === 'updateRecord' && step.target.kind !== 'trigger');
+      if (!names) continue;
+      reads.push({ path: `steps.${step.id}`, typeId: trigger.typeId, fieldId: PERSON_FIELD });
+    }
+  }
   return reads;
+}
+
+/**
+ * Where a workflow that runs as the role `role` names the person who saved the record of its
+ * record trigger (TUI04S01): `workflowPersonReads` of `@erp/config` as such a run resolves the
+ * names, with the fields hidden from the role taken out (a field `trigger_user` the role cannot see
+ * leaves the name to the person). What else the role reads is judged by `coverIssues`.
+ */
+export function rolePersonReads(
+  schema: SchemaView,
+  body: unknown,
+  role: RoleDef | undefined,
+): WorkflowRead[] {
+  if (role === undefined) return workflowPersonReads(schema, body);
+  const hidden = hiddenFor({ policy: buildServicePolicy([role]) });
+  return workflowPersonReads(schema, body, { hidden });
 }
 
 /**
@@ -460,7 +502,43 @@ export function triggerReadIssues(
   schema: SchemaView,
   body: unknown,
 ): TriggerReadIssue[] {
-  const reads = readsEveryRecord(holder);
+  return issuesOf(beyondHolder(holder, schema, body, workflowReads(schema, body)));
+}
+
+/**
+ * The places where a workflow that runs as the role `role` names the person who saved the record
+ * of its record trigger (`rolePersonReads`) although the holder does not read that type on every
+ * record (TUI04S01), as `triggerReadIssues` gives them.
+ */
+export function rolePersonIssues(
+  holder: PublishHolder,
+  schema: SchemaView,
+  body: unknown,
+  role: RoleDef | undefined,
+): TriggerReadIssue[] {
+  return issuesOf(beyondHolder(holder, schema, body, rolePersonReads(schema, body, role)));
+}
+
+/** A read beyond the holder: its issue, and `key`, the issue and the read it stands for. */
+interface BeyondHolder {
+  issue: TriggerReadIssue;
+  key: string;
+}
+
+/** Each issue once, in order. */
+function issuesOf(found: readonly BeyondHolder[]): TriggerReadIssue[] {
+  const once = new Map(found.map((f) => [JSON.stringify(f.issue), f.issue]));
+  return [...once.values()];
+}
+
+/** Those of `reads` the holder may not make on every record, in order (`triggerReadIssues`). */
+function beyondHolder(
+  holder: PublishHolder,
+  schema: SchemaView,
+  body: unknown,
+  reads: readonly WorkflowRead[],
+): BeyondHolder[] {
+  const allowed = readsEveryRecord(holder);
   const hidden = hiddenFor(holder);
   let refused: Set<string> | undefined;
   const refusedAt = (path: string): boolean => {
@@ -470,42 +548,63 @@ export function triggerReadIssues(
     ]);
     return refused.has(path);
   };
-  const issues: TriggerReadIssue[] = [];
-  const seen = new Set<string>();
-  for (const r of workflowReads(schema, body)) {
-    if (reads(r.typeId, r.fieldId)) continue;
+  const found: BeyondHolder[] = [];
+  for (const r of reads) {
+    if (allowed(r.typeId, r.fieldId)) continue;
     let issue: TriggerReadIssue;
     if (!hidden(r.typeId, r.fieldId)) {
       issue = { path: r.path, typeId: r.typeId, field: r.fieldId };
     } else {
-      const byStep = r.fieldId === RECORD_ID && r.path.startsWith('steps.');
+      const byStep =
+        (r.fieldId === RECORD_ID && r.path.startsWith('steps.')) ||
+        (r.fieldId === PERSON_FIELD && WHOLE_STEP.test(r.path));
       if (refusedAt(r.path) || (byStep && refusedAt('trigger.typeId'))) continue;
       issue = { path: r.path };
     }
-    const key = JSON.stringify(issue);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    issues.push(issue);
+    found.push({ issue, key: JSON.stringify([issue, r.typeId, r.fieldId]) });
   }
-  return issues;
+  return found;
 }
 
-/** A read issue compared whole. */
-const readKey = (r: TriggerReadIssue): string => JSON.stringify(r);
+/** The path of a step itself, not of a member of it. */
+const WHOLE_STEP = /^steps\.[^.]+$/;
+
+/** One side of a comparison: a schema, the holder as the store applies it there, and its roles. */
+interface ReadSide {
+  schema: SchemaView;
+  holder: PublishHolder;
+  roles: ReadonlyMap<string, LiveRole>;
+}
+
+/** The reads beyond the holder of a workflow on one side, by what it runs as. */
+function beyondOn(side: ReadSide, body: LiveWorkflow['body']): BeyondHolder[] {
+  const { schema, holder, roles } = side;
+  const { runAs } = body;
+  if (runAs?.kind === 'trigger') {
+    return beyondHolder(holder, schema, body, workflowReads(schema, body));
+  }
+  if (runAs?.kind !== 'role') return [];
+  const role = roles.get(runAs.roleId);
+  const def = role === undefined ? undefined : roleDefOf(role, schema);
+  return beyondHolder(holder, schema, body, rolePersonReads(schema, body, def));
+}
 
 /**
- * The reads beyond the holder (`triggerReadIssues`) that `body` has against `schema` and did not
- * have against `prevSchema`: what a change of the schema made an unchanged workflow read. Each
- * side is judged with the holder's policy as the store applies it on that schema (`holderIn`).
+ * The reads beyond the holder that `body` has on the side `after` and on none of `known`: what a
+ * change of the schema made an unchanged workflow read. For a run as the triggering user every
+ * read (`triggerReadIssues`), for a run as a role the person of the trigger (`rolePersonIssues`).
+ * Reads are compared, not only what the message says of them: a name that meant a field hidden
+ * from the holder and now means another one, or the person, is new although both say `{ path }`.
  */
 function newReadIssues(
-  holderIn: (schema: SchemaView) => PublishHolder,
-  prevSchema: SchemaView,
-  schema: SchemaView,
-  body: unknown,
+  known: readonly ReadSide[],
+  after: ReadSide,
+  body: LiveWorkflow['body'],
 ): TriggerReadIssue[] {
-  const was = new Set(triggerReadIssues(holderIn(prevSchema), prevSchema, body).map(readKey));
-  return triggerReadIssues(holderIn(schema), schema, body).filter((r) => !was.has(readKey(r)));
+  const now = beyondOn(after, body);
+  if (now.length === 0) return [];
+  const was = new Set(known.flatMap((side) => beyondOn(side, body).map((r) => r.key)));
+  return issuesOf(now.filter((r) => !was.has(r.key)));
 }
 
 /**
@@ -630,15 +729,18 @@ function newFormulaIssues(
  * `coverIssues`, then the `conditionIssues`), `invalid_formula` when a formula names what the
  * holder cannot see. A checked workflow that runs as the triggering user is `run_as_exceeds` as
  * well when it writes or reads beyond the holder (`triggerWriteIssues`, then `triggerReadIssues`,
- * the message their JSON); any checked
+ * the message their JSON), and one that runs as a role when it names the person who saved the
+ * record of its record trigger and the holder does not read that type on every record
+ * (`rolePersonIssues`, after the issues of the role, in the same message); any checked
  * workflow is `missing_ref` when it names a record type or field hidden from the holder
  * (`hiddenNameIssues`, the message the JSON of the body paths). Per workflow the order is
  * `run_as_exceeds`, `missing_ref`, `invalid_formula`. Such a workflow that is unchanged is still `invalid_formula` when the schema
  * of `after` makes one of its formulas name what the holder cannot see and that of `before` did
- * not: the write changes what the formula means; run as the triggering user, it is
- * `run_as_exceeds` the same way for a read beyond the holder that the schema of `before` did not
- * give; and it is `missing_ref` for a name that the schema of `after` hides from the holder and
- * that of `before` did not (a computed field it names that now reads a hidden field). So is an
+ * not: the write changes what the formula means; it is `run_as_exceeds` the same way for a read
+ * beyond the holder that the schema of `before` did not give (run as a role: for naming the person
+ * who saved the record, as when a field with the key `trigger_user` goes); and it is `missing_ref`
+ * for a name that the schema of `after` hides from the holder and that of `before` did not (a
+ * computed field it names that now reads a hidden field). So is an
  * unchanged template workflow, unless the template layers alone already give that issue (staff's
  * work). Staff skip all of these. Then, for everyone,
  * `too_many_active` when more workflows of `after` are live and enabled (templates included) than
@@ -650,7 +752,10 @@ export function workflowPublishIssues(input: WorkflowPublishInput): ConfigIssue[
   const prev: EffectiveConfig = before === null ? { objects: [] } : effectiveConfig(before);
   const enabled = workflowsOf(next).filter((w) => w.body.enabled === true);
   const issues: ConfigIssue[] = [];
-  const exceedsIssue = (path: string, found: (TriggerWriteIssue | TriggerReadIssue)[]): void => {
+  const exceedsIssue = (
+    path: string,
+    found: (CoverIssue | TriggerWriteIssue | TriggerReadIssue)[],
+  ): void => {
     if (found.length > 0) {
       issues.push({ path, code: 'run_as_exceeds', message: JSON.stringify(found) });
     }
@@ -672,6 +777,7 @@ export function workflowPublishIssues(input: WorkflowPublishInput): ConfigIssue[
     const own = entryIds(after.doc);
     const prevWorkflows = byId(prev, 'workflow');
     const nextRoles = byId(next, 'role');
+    const prevRoles = byId(prev, 'role');
     const schema = toSchemaView(next);
     const prevSchema = toSchemaView(prev);
     const schemaChanged = !isDeepStrictEqual(prevSchema, schema);
@@ -695,7 +801,13 @@ export function workflowPublishIssues(input: WorkflowPublishInput): ConfigIssue[
     const hiddenIn: HiddenIn = (s) => hiddenFor(seenIn(s));
     const hidden = hiddenIn(schema);
     /** The schema of the template layers of `after` alone: staff's work, without the tenant's. */
-    let templateSchema: SchemaView | undefined;
+    let template: { schema: SchemaView; roles: ReadonlyMap<string, LiveRole> } | undefined;
+    const prevSide = (): ReadSide => ({
+      schema: prevSchema,
+      holder: seenIn(prevSchema),
+      roles: prevRoles,
+    });
+    const nextSide = (): ReadSide => ({ schema, holder: seenIn(schema), roles: nextRoles });
     for (const w of enabled) {
       const runAs = w.body.runAs;
       const roleId = runAs?.kind === 'role' ? runAs.roleId : undefined;
@@ -706,26 +818,24 @@ export function workflowPublishIssues(input: WorkflowPublishInput): ConfigIssue[
       // tenant's write, not staff's, changed what the formula means.
       if (!own.has(w.id) && (roleId === undefined || !own.has(roleId))) {
         if (schemaChanged && was !== undefined && isDeepStrictEqual(was.body, w.body)) {
-          templateSchema ??= toSchemaView(
-            effectiveConfig({
+          if (template === undefined) {
+            const alone = effectiveConfig({
               layers: after.layers,
               doc: { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] },
-            }),
-          );
+            });
+            template = { schema: toSchemaView(alone), roles: byId(alone, 'role') };
+          }
+          const templateSchema = template.schema;
           const staffs = new Set(
             workflowFormulaIssues(templateSchema, w.body, {
               hidden: hiddenIn(templateSchema),
             }).map(formulaKey),
           );
-          if (runAs?.kind === 'trigger') {
-            const staffReads = new Set(
-              triggerReadIssues(seenIn(templateSchema), templateSchema, w.body).map(readKey),
-            );
-            const reads = newReadIssues(seenIn, prevSchema, schema, w.body).filter(
-              (r) => !staffReads.has(readKey(r)),
-            );
-            exceedsIssue(`objects.${w.id}`, reads);
-          }
+          const staffSide = { ...template, holder: seenIn(templateSchema) };
+          exceedsIssue(
+            `objects.${w.id}`,
+            newReadIssues([prevSide(), staffSide], nextSide(), w.body),
+          );
           const staffNames = new Set(hiddenNameIssues(seenIn(templateSchema), w.body));
           missingIssue(
             `objects.${w.id}`,
@@ -747,20 +857,20 @@ export function workflowPublishIssues(input: WorkflowPublishInput): ConfigIssue[
       const path = `objects.${w.id}`;
       if (!changed) {
         if (schemaChanged) {
-          if (runAs?.kind === 'trigger') {
-            exceedsIssue(path, newReadIssues(seenIn, prevSchema, schema, w.body));
-          }
+          exceedsIssue(path, newReadIssues([prevSide()], nextSide(), w.body));
           missingIssue(path, newHiddenNames(seenIn, prevSchema, schema, w.body));
           formulaIssue(path, newFormulaIssues(prevSchema, schema, w.body, hiddenIn));
         }
         continue;
       }
-      if (role !== undefined) {
-        const def = roleDefOf(role, schema);
-        const exceeds = [...coverIssues(holder, def), ...conditionIssues(seenIn(schema), def)];
-        if (exceeds.length > 0) {
-          issues.push({ path, code: 'run_as_exceeds', message: JSON.stringify(exceeds) });
-        }
+      if (roleId !== undefined) {
+        const def = role === undefined ? undefined : roleDefOf(role, schema);
+        exceedsIssue(path, [
+          ...(def === undefined
+            ? []
+            : [...coverIssues(holder, def), ...conditionIssues(seenIn(schema), def)]),
+          ...rolePersonIssues(seenIn(schema), schema, w.body, def),
+        ]);
       } else if (runAs?.kind === 'trigger') {
         exceedsIssue(path, [
           ...triggerWriteIssues(holder, w.body),

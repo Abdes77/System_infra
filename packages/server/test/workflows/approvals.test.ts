@@ -383,7 +383,13 @@ describe('the approval step', () => {
     const mine = await getApproval(ws.db, ws.members.admin.userId, approval.id as string);
     expect(mine).toMatchObject({ id: approval.id, state: 'open', mode: 'any', myDecision: null });
     expect(mine?.assignees).toEqual([
-      { userId: ws.members.admin.userId, addedBy: 'step', decision: null, decidedAt: null },
+      {
+        userId: ws.members.admin.userId,
+        addedBy: 'step',
+        decision: null,
+        decidedAt: null,
+        comment: null,
+      },
     ]);
     expect(await getApproval(ws.db, ws.members.viewer.userId, approval.id as string)).toBeNull();
     const listed = await listApprovals(ws.db, ws.members.admin.userId, { filter: 'open' });

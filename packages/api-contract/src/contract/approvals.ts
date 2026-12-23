@@ -50,6 +50,8 @@ export const approvalAssigneeSchema = z.object({
   name: z.string(),
   decision: approvalDecisionSchema.nullable(),
   decidedAt: z.string().nullable(),
+  /** The comment they gave with the decision, if any; only the people asked can read it. */
+  comment: z.string().nullable(),
 });
 
 export const approvals = {
@@ -73,7 +75,7 @@ export const approvals = {
         open: z.number().int(),
       }),
     ),
-  /** One approval of the caller with its assignees; `NOT_FOUND` for anyone else's. */
+  /** One approval of the caller with its assignees and their comments; `NOT_FOUND` for anyone else's. */
   get: procedure({ ...member, effect: 'read' })
     .input(z.object({ id: z.string().max(64) }))
     .output(approvalItemSchema.extend({ assignees: z.array(approvalAssigneeSchema) })),

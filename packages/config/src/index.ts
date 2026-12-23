@@ -67,6 +67,7 @@ export {
 } from './role-compare.ts';
 export {
   checkerFor,
+  PERSON_FIELD,
   resetWorkflowCheckCache,
   WORKFLOW_CHECK_CACHE_MAX,
   WORKFLOW_PURPOSE_RULES,
@@ -76,4 +77,5 @@ export {
   workflowFormulaEnv,
   workflowFormulaIssues,
   workflowFormulaReads,
+  workflowPersonReads,
 } from './workflow-check.ts';

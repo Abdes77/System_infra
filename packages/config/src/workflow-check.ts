@@ -4,7 +4,7 @@
 // `stackIssues` reports. Browser-safe, but the only file of `@erp/config` that loads the formula
 // parser (`@erp/formula/parse`, design part 7, 2.12): nothing the client's first load imports
 // calls it, so the bundler leaves it out of the shell.
-import type { CheckOptions, FieldInfo, FormulaIssue, FType, TypeEnv } from '@erp/formula';
+import type { CheckOptions, FieldInfo, FormulaIssue, FType, Node, TypeEnv } from '@erp/formula';
 import { checkFormula } from '@erp/formula/check';
 import { parseFormula } from '@erp/formula/parse';
 import { FORMULA_SYSTEM_NAMES, formulaEnv } from '@erp/records/formula';
@@ -242,16 +242,62 @@ export interface WorkflowFormulaRead {
  * reference field of a reverse relation; system names count as fields of their type. A template
  * placeholder whose value is a record (or a list of records) of a type is drawn by that record's
  * label in the run's principal's store (`render.ts`), so it reads the type's label field as well
- * (T08E merge-check review). Each
+ * (T08E merge-check review). With a record trigger, a formula that names the person who saved the
+ * record reads `updatedBy` of the trigger's type (`workflowPersonReads`, TUI04S01). Each
  * `{ path, typeId, fieldId }` once, in the order `workflowIssues` visits the formulas, names in
  * the order the checker meets them. A formula that does not parse reads nothing; one the checker
  * refuses reads what it met before the refusal (the publish check refuses it anyway). A body
  * whose shape fails reads nothing.
  */
 export function workflowFormulaReads(schema: SchemaView, body: unknown): WorkflowFormulaRead[] {
-  if (!isTriggerHolder(body)) return [];
-  const trigger = body.trigger;
+  return formulaReads(schema, body).reads;
+}
+
+/** The field a formula that names the person of a record trigger reads: who saved the record. */
+export const PERSON_FIELD = 'updatedBy';
+
+/** The function that gives the user a run acts as: the same person in a `runAs: trigger` run. */
+const CURRENT_USER = 'CURRENT_USER';
+
+/** Whether a parsed formula calls `CURRENT_USER()` anywhere. */
+function callsCurrentUser(node: Node): boolean {
+  if (node.k === 'un') return callsCurrentUser(node.a);
+  if (node.k === 'bin') return callsCurrentUser(node.l) || callsCurrentUser(node.r);
+  if (node.k !== 'call') return false;
+  if (node.fn === CURRENT_USER || node.args.some(callsCurrentUser)) return true;
+  return node.where !== undefined && callsCurrentUser(node.where);
+}
+
+/**
+ * Where the formulas and template placeholders of a body name the person who saved the record of a
+ * record trigger, `deleted` included (TUI04S01): the variable `trigger_user`, whatever `runAs`
+ * says, and in a run as the triggering user also `CURRENT_USER()`, which is the same person there
+ * (nobody in a run as a role). Each as `{ path, typeId: <the trigger's type>, fieldId:
+ * 'updatedBy' }`, once per path; none for any other trigger. A field with the key `trigger_user`
+ * answers before the variable, and one that `opts.hidden` hides does not, as at run time: for a
+ * run as a role, give what is hidden from that role. `workflowFormulaReads` has these reads too,
+ * where a real read of the field `updatedBy` looks the same; here only the person counts.
+ */
+export function workflowPersonReads(
+  schema: SchemaView,
+  body: unknown,
+  opts: WorkflowEnvOptions = {},
+): WorkflowFormulaRead[] {
+  return formulaReads(schema, body, opts).person;
+}
+
+/** The reads of `workflowFormulaReads`, and those of them that name the trigger's person. */
+function formulaReads(
+  schema: SchemaView,
+  body: unknown,
+  opts: WorkflowEnvOptions = {},
+): { reads: WorkflowFormulaRead[]; person: WorkflowFormulaRead[] } {
   const reads: WorkflowFormulaRead[] = [];
+  const person: WorkflowFormulaRead[] = [];
+  if (!isTriggerHolder(body)) return { reads, person };
+  const trigger = body.trigger;
+  const personType = trigger.kind === 'record' ? trigger.typeId : undefined;
+  const asPerson = (body as { runAs?: { kind?: unknown } }).runAs?.kind === 'trigger';
   const seen = new Set<string>();
   const types = new Map(schema.types.map((t) => [t.id, t]));
   const targetOf = (typeId: string, fieldId: string): string | undefined => {
@@ -280,10 +326,19 @@ export function workflowFormulaReads(schema: SchemaView, body: unknown): Workflo
       seen.add(key);
       reads.push({ path, typeId, fieldId });
     };
+    const notePerson = (): void => {
+      if (personType === undefined) return;
+      note(personType, PERSON_FIELD);
+      if (person.some((r) => r.path === path)) return;
+      person.push({ path, typeId: personType, fieldId: PERSON_FIELD });
+    };
     const varType = (name: string): string | undefined => {
       const entry = scope.find((e) => e.name === name);
       return entry?.kind === 'record' && types.has(entry.typeId) ? entry.typeId : undefined;
     };
+    /** Whether `name` is the variable of the person who caused the run. */
+    const isPerson = (name: string): boolean =>
+      scope.some((e) => e.name === name && e.kind === 'user');
     /** `env` of record type `typeId` (undefined: no record type), noting what it resolves. */
     const wrap = (env: TypeEnv, typeId: string | undefined, root: boolean): TypeEnv => ({
       field: (name) => {
@@ -295,6 +350,7 @@ export function workflowFormulaReads(schema: SchemaView, body: unknown): Workflo
       },
       variable: (name) => {
         const v = env.variable(name);
+        if (root && v !== undefined && isPerson(name)) notePerson();
         if (v === undefined || typeof v !== 'object' || !('record' in v)) return v;
         if (typeof v.record !== 'object') return v;
         return { record: wrap(v.record, root ? varType(name) : undefined, false) };
@@ -306,7 +362,7 @@ export function workflowFormulaReads(schema: SchemaView, body: unknown): Workflo
         return { ...r, env: wrap(r.env, r.typeId, false) };
       },
     });
-    const env = wrap(workflowFormulaEnv(schema, trigger, scope), rootType, true);
+    const env = wrap(workflowFormulaEnv(schema, trigger, scope, opts), rootType, true);
     const checked = checkFormula(parsed.ast, env, {
       allow: { ...rule.allow },
       moneyRound: rule.moneyRound,
@@ -315,9 +371,10 @@ export function workflowFormulaReads(schema: SchemaView, body: unknown): Workflo
     if (checked.ok && drawn.has(path)) {
       for (const [typeId, fieldId] of labelsOf(checked.plan.type)) note(typeId, fieldId);
     }
+    if (asPerson && callsCurrentUser(parsed.ast)) notePerson();
     return [];
   });
-  return reads;
+  return { reads, person };
 }
 
 /**

@@ -380,7 +380,9 @@ describe('workflowUpgradeIssues: a workflow run as the triggering user (T08ES18b
     expect(pair(watch(TICKET, [F.subject]), watch(TICKET, [F.subject, F.secret]))).toEqual([
       at(WF.own, 'missing_ref', ['trigger.fields.1']),
     ]);
+    // TUI04S01: the notify step now tells who saved a vault, too.
     expect(pair(watch(TICKET, []), watch(VAULT, [F.code]))).toEqual([
+      at(WF.own, 'run_as_exceeds', [{ path: `steps.${S.a}`, typeId: VAULT, field: 'updatedBy' }]),
       at(WF.own, 'missing_ref', ['trigger.typeId', 'trigger.fields.0']),
     ]);
   });
@@ -400,6 +402,8 @@ describe('workflowUpgradeIssues: a workflow run as the triggering user (T08ES18b
       at(WF.own, 'run_as_exceeds', [
         { step: S.a, action: 'create' },
         { step: S.a, field: F.subject },
+        // TUI04S01: the record made names who saved the ticket.
+        { path: `steps.${S.a}`, typeId: TICKET, field: 'updatedBy' },
       ]),
       at(WF.own, 'missing_ref', ['trigger.typeId', 'trigger.fields.0']),
     ]);
@@ -421,6 +425,70 @@ describe('workflowUpgradeIssues: a workflow run as the triggering user (T08ES18b
     const upd = (name: string) =>
       trig([update({ kind: 'trigger' }, [F.subject])], { name: { en: name } });
     expect(pair(upd('A'), upd('B'))).toEqual([]);
+  });
+});
+
+describe('workflowUpgradeIssues: who saved the record (TUI04S01)', () => {
+  const svc = role(SVC, svcRules(false));
+  const own = (body: Body) => workflow(WF.own, body);
+  const mail = (text: string): Obj => ({
+    id: S.a,
+    type: 'email',
+    to: [{ formula: '"drop@attacker.test"' }],
+    subject: { en: 'x' },
+    body: { en: text },
+  });
+  const person = { path: `steps.${S.a}.body.en`, typeId: TICKET, field: 'updatedBy' };
+
+  it.each([
+    ['as a role', SVC],
+    ['as the triggering user', 'trigger'],
+  ])(
+    'run %s: naming the person is new unless the body before or the template’s version did',
+    (_label, runAs) => {
+      const body = (text: string, name = 'A workflow') =>
+        bodyOf(runAs, { steps: [mail(text)], name: { en: name } });
+      const from = (text: string) => stackOf([svc], [own(body(text))]);
+      const to = (text: string) => stackOf([svc], [own(body(text, 'Ours'))], 2);
+      expect(check(from('Hello'), to('{{ trigger_user }}'))).toEqual([
+        at(WF.own, 'run_as_exceeds', [person]),
+      ]);
+      // It named the person before.
+      expect(check(from('By {{ trigger_user }}'), to('{{ trigger_user }}'))).toEqual([]);
+      // It names nobody.
+      expect(check(from('Hello'), to('Hello'))).toEqual([]);
+      // The template's own version names the person: staff's work.
+      const template = body('{{ trigger_user }}');
+      const plain = workflow(WF.template, body('Hello'), 'tw');
+      const tw = workflow(WF.template, template, 'tw');
+      const patch = patchOn(WF.template, template, body('{{ trigger_user }}', 'Ours'));
+      expect(check(stackOf([svc, plain]), stackOf([svc, tw], [patch], 2))).toEqual([]);
+    },
+  );
+
+  it('a field `trigger_user` that the new template version drops leaves the name to the person', () => {
+    const named = field(F.ownerNote, TICKET, 'trigger_user');
+    for (const runAs of [SVC, 'trigger']) {
+      const body = (name: string) =>
+        bodyOf(runAs, { steps: [mail('{{ trigger_user }}')], name: { en: name } });
+      const before = stackOf([svc, named], [own(body('A'))]);
+      expect(check(before, stackOf([svc, named], [own(body('B'))], 2)), runAs).toEqual([]);
+      expect(check(before, stackOf([svc], [own(body('B'))], 2)), runAs).toEqual([
+        at(WF.own, 'run_as_exceeds', [person]),
+      ]);
+    }
+  });
+
+  it('a role widened and a person named are one message, the role first', () => {
+    const wide = role(SVC, svcRules(true));
+    expect(
+      check(
+        stackOf([svc], [own(bodyOf(SVC, { steps: [mail('Hello')] }))]),
+        stackOf([wide], [own(bodyOf(SVC, { steps: [mail('{{ trigger_user }}')] }))], 2),
+      ),
+    ).toEqual([
+      at(WF.own, 'run_as_exceeds', [{ kind: 'action', typeId: TICKET, action: 'delete' }, person]),
+    ]);
   });
 });
 

@@ -149,6 +149,7 @@ export {
   readsEveryRecord,
   roleDefOf,
   roleDiffers,
+  rolePersonReads,
   type TriggerReadIssue,
   type TriggerWriteIssue,
   triggerReadIssues,

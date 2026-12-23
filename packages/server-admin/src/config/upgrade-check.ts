@@ -17,7 +17,7 @@ import {
   toSchemaView,
   workflowFormulaIssues,
 } from '@erp/config';
-import { buildAccessPolicy, coverIssues, grantsOf } from '@erp/permissions';
+import { buildAccessPolicy, type CoverIssue, coverIssues, grantsOf } from '@erp/permissions';
 import {
   conditionIssues,
   entryIds,
@@ -26,6 +26,7 @@ import {
   type PublishHolder,
   roleDefOf,
   roleDiffers,
+  rolePersonReads,
   type TriggerReadIssue,
   type TriggerWriteIssue,
   WORKFLOWS_ACTIVE_KEY,
@@ -101,6 +102,20 @@ const writeKey = (w: WorkflowWrite): string | null => {
 const readKey = (r: WorkflowRead): string => JSON.stringify([r.typeId, r.fieldId]);
 
 /**
+ * Where a body names the person who saved the record of its record trigger, as its run resolves
+ * the names (`rolePersonReads`): with the role it runs as from `roles`, none for a run as the
+ * triggering user.
+ */
+const personReads = (
+  body: LiveWorkflow['body'],
+  schema: ReturnType<typeof toSchemaView>,
+  roles: ReadonlyMap<string, LiveRole>,
+): WorkflowRead[] => {
+  const role = body.runAs?.kind === 'role' ? roles.get(body.runAs.roleId) : undefined;
+  return rolePersonReads(schema, body, role === undefined ? undefined : roleDefOf(role, schema));
+};
+
+/**
  * The issues of a template upgrade or an `upgrades.rollback` that makes `after` live in place of
  * the published `before` (T08ES18b). Each live, enabled workflow of `after` that the tenant
  * document of `after` holds (it or its service role, as publish decides) and that the write makes
@@ -110,7 +125,10 @@ const readKey = (r: WorkflowRead): string => JSON.stringify([r.typeId, r.fieldId
  *   when the workflow is new; nobody when that role was not live there or the workflow ran as
  *   the triggering user);
  *   `run_as_exceeds` when R in `after` is not covered by it (`coverIssues`, then
- *   `conditionIssues`), `missing_ref` for a name hidden from it, `invalid_formula` for a formula
+ *   `conditionIssues`) or, in the same message, for each place that names the person who saved the
+ *   record of a record trigger (TUI04S01: `rolePersonReads`; a role's run may start for records the
+ *   role cannot read), when neither the body in `before` nor the template's own version names that
+ *   person, `missing_ref` for a name hidden from it, `invalid_formula` for a formula
  *   naming what it cannot see; what the template's own version of the workflow gives against the
  *   same holder is staff's work and is removed from the last two, never from the first;
  * - run as the triggering user: no holder is fixed, so `run_as_exceeds` for each write (a create or
@@ -142,7 +160,11 @@ export function workflowUpgradeIssues(input: WorkflowUpgradeInput): ConfigIssue[
   };
   /** The template layers of `after` alone, with an empty tenant document: staff's work. */
   let template:
-    | { workflows: Map<string, LiveWorkflow>; schema: ReturnType<typeof toSchemaView> }
+    | {
+        workflows: Map<string, LiveWorkflow>;
+        roles: Map<string, LiveRole>;
+        schema: ReturnType<typeof toSchemaView>;
+      }
     | undefined;
   const templateOf = () => {
     if (template === undefined) {
@@ -150,7 +172,11 @@ export function workflowUpgradeIssues(input: WorkflowUpgradeInput): ConfigIssue[
         layers: after.layers,
         doc: { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] },
       });
-      template = { workflows: byId(staffs, 'workflow'), schema: toSchemaView(staffs) };
+      template = {
+        workflows: byId(staffs, 'workflow'),
+        roles: byId(staffs, 'role'),
+        schema: toSchemaView(staffs),
+      };
     }
     return template;
   };
@@ -183,12 +209,25 @@ export function workflowUpgradeIssues(input: WorkflowUpgradeInput): ConfigIssue[
           : wasRunAs?.kind === 'role'
             ? holderOf(prevRoles.get(wasRunAs.roleId), prevSchemaOf)
             : NOBODY;
+      const exceeds: (CoverIssue | TriggerReadIssue)[] = [];
       if (role !== undefined) {
         const def = roleDefOf(role, schema);
-        const exceeds = [...coverIssues(holder, def), ...conditionIssues(holder, def)];
-        if (exceeds.length > 0) {
-          issues.push({ path, code: 'run_as_exceeds', message: JSON.stringify(exceeds) });
-        }
+        exceeds.push(...coverIssues(holder, def), ...conditionIssues(holder, def));
+      }
+      // Who saved the record (TUI04S01): no role covers it, so it is judged as a read of a run as
+      // the triggering user is, against what the workflow and staff's version of it named before.
+      const coveredPerson = new Set([
+        ...(was === undefined ? [] : personReads(was.body, prevSchemaOf(), prevRoles).map(readKey)),
+        ...(staffs === undefined
+          ? []
+          : personReads(staffs.body, templateOf().schema, templateOf().roles).map(readKey)),
+      ]);
+      for (const read of personReads(w.body, schema, nextRoles)) {
+        if (coveredPerson.has(readKey(read))) continue;
+        exceeds.push({ path: read.path, typeId: read.typeId, field: read.fieldId });
+      }
+      if (exceeds.length > 0) {
+        issues.push({ path, code: 'run_as_exceeds', message: JSON.stringify(exceeds) });
       }
       const staffNames = new Set(
         staffs === undefined ? [] : hiddenNames(holder, staffs.body).map(nameKey),

@@ -617,6 +617,64 @@ describe('workflows.runs and workflows.runGet', () => {
     expect(codeOf(missing.data)).toBe('NOT_FOUND');
   }, 60_000);
 
+  it('TUI04S01: startedBy of a record trigger’s run is null for a caller who can read neither its record nor every record of the type', async () => {
+    const lead = await deal('Starter lead');
+    const won = await deal('Starter won', 'won');
+    const gone = await deal('Starter gone', 'won');
+    await adminStore.remove(DEAL, gone.id, { expectedVersion: gone.version });
+    const person = ws.members.sales.userId;
+    const base = await started('admin', 'click', won.id);
+    /** A finished run of `kind` on `recordId`, as the engine writes one, started by the seller. */
+    const seedRun = async (kind: string, recordId: string | null): Promise<string> => {
+      const id = newId();
+      await asOwner(
+        `insert into tenant.workflow_runs
+           (tenant_id, id, workflow_id, def_hash, config_version, trigger_kind, trigger_key,
+            type_id, record_id, record_version, event, started_by, principal_kind,
+            principal_user_id, status, finished_at)
+         select tenant_id, $2::uuid, workflow_id, def_hash, config_version, $3, $2::text,
+                case when $4::uuid is null then null else $5::uuid end, $4::uuid,
+                case when $3 = 'record' then 1 end, case when $3 = 'record' then 'created' end,
+                $6::uuid, 'user', $6::uuid, 'done', now()
+           from tenant.workflow_runs where tenant_id = $1::uuid and id = $7::uuid`,
+        [id, kind, recordId, DEAL, person, base],
+      );
+      return id;
+    };
+    const kinds = ['record', 'schedule', 'button', 'webhook'] as const;
+    // [who, the record, who may be told the person of a run of a record trigger]
+    const cases: [string, Who, string, boolean][] = [
+      ['reads the record', 'auditor', won.id, true],
+      ['reads the type under a condition, not this record', 'auditor', lead.id, false],
+      ['reads the type under a condition, the record is deleted', 'auditor', gone.id, false],
+      ['reads every record, this one', 'admin', lead.id, true],
+      ['reads every record, but this one is deleted', 'admin', gone.id, true],
+    ];
+    const runs = new Map<string, string>();
+    for (const recordId of [won.id, lead.id, gone.id]) {
+      for (const kind of kinds) runs.set(`${kind}/${recordId}`, await seedRun(kind, recordId));
+    }
+    for (const [label, who, recordId, told] of cases) {
+      const page = await ok<{ items: RunItem[] }>(who, 'workflows.runs', { limit: 50 });
+      for (const kind of kinds) {
+        const at = `${label}, ${kind}`;
+        const runId = runs.get(`${kind}/${recordId}`) as string;
+        const listed = page.items.find((r) => r.id === runId);
+        const got = await ok<{ run: RunItem }>(who, 'workflows.runGet', { runId });
+        expect(listed, at).toEqual(got.run);
+        // The run itself stays visible, whoever asks.
+        expect(got.run, at).toMatchObject({ id: runId, triggerKind: kind, status: 'done' });
+        if (kind === 'record' && !told) {
+          expect(got.run.startedBy, at).toBeNull();
+          expect(got.run.record, at).toBeNull();
+          expect(JSON.stringify(got), at).not.toContain(person);
+        } else {
+          expect(got.run.startedBy, at).toEqual({ id: person, name: expect.any(String) });
+        }
+      }
+    }
+  }, 60_000);
+
   it('runGet gives no value of a step’s output: not of a field hidden from the caller, nor any other', async () => {
     const won = await deal('Peek won', 'won', SECRET_AMOUNT);
     // The step's stored output holds values the run's principal read (as a connector's declared

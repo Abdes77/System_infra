@@ -50,7 +50,13 @@ interface Page {
   open: number;
 }
 interface Detail extends Item {
-  assignees: { id: string; name: string; decision: string | null; decidedAt: string | null }[];
+  assignees: {
+    id: string;
+    name: string;
+    decision: string | null;
+    decidedAt: string | null;
+    comment: string | null;
+  }[];
 }
 interface Refusal {
   code: string;
@@ -345,6 +351,7 @@ describe('approvals.get', () => {
       name: `Sam ${token}`,
       decision: null,
       decidedAt: null,
+      comment: null,
     });
     // The request's language picks the title's language (the caller set none of their own).
     const fr = await callAs(
@@ -359,6 +366,54 @@ describe('approvals.get', () => {
     );
     expect(fr.status).toBe(200);
     expect((fr.data as Detail).title).toBe(`Approuver Deal ${token}`);
+  });
+
+  it('TUI04S01: gives the comment of a decision to the others who were asked, to nobody else, and keeps it out of the audit log and the outbox', async () => {
+    const { viewer, sales, admin } = ws.members;
+    const id = await seed({ userIds: [viewer.userId, sales.userId], minutesAgo: 15, mode: 'all' });
+    const comment = `Needs a second look ${token}`;
+    const decided = await call<{ state: string }>(viewer, 'approvals.decide', {
+      id,
+      decision: 'approve',
+      comment,
+      commandId: newId(),
+    });
+    expect(decided.status, JSON.stringify(decided.data)).toBe(200);
+    expect(decided.data).toEqual({ state: 'open' });
+    for (const m of [sales, viewer]) {
+      const res = await call<Detail>(m, 'approvals.get', { id });
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      const comments = new Map(res.data.assignees.map((a) => [a.id, a.comment]));
+      expect(comments).toEqual(
+        new Map([
+          [viewer.userId, comment],
+          [sales.userId, null],
+        ]),
+      );
+    }
+    // An administrator who was not asked: as for an approval that does not exist.
+    const refused = await call<Refusal>(admin, 'approvals.get', { id });
+    expect(refused.status).toBe(404);
+    expect(refused.data.code).toBe('NOT_FOUND');
+    expect(JSON.stringify(refused.data)).not.toContain(comment);
+    // The list carries no comment either.
+    const listed = await list(sales, { filter: 'open' });
+    expect(listed.data.items.map((i) => i.id)).toContain(id);
+    expect(JSON.stringify(listed.data)).not.toContain(comment);
+    // The decision left its audit row and its event, without the comment.
+    for (const [table, column] of [
+      ['audit_log', 'detail'],
+      ['outbox', 'payload'],
+    ] as const) {
+      const [row] = await asOwner(
+        `select count(*) filter (where position($2 in ${column}::text) > 0)::int as decision,
+                count(*) filter (where position($3 in t::text) > 0)::int as comment
+           from tenant.${table} t where tenant_id = $1::uuid`,
+        [ws.tenantId, id, comment],
+      );
+      expect(Number(row?.decision), table).toBeGreaterThan(0);
+      expect(Number(row?.comment), table).toBe(0);
+    }
   });
 
   it('answers NOT_FOUND for an approval of someone else and for an unknown id', async () => {
