@@ -292,9 +292,10 @@ const transactionKeys = new WeakMap<object, string>();
 
 /**
  * The key of the database a tenant transaction runs on (host, port and database name; the same
- * for every tenant of that database), or undefined for a handle that is not a running tenant
- * transaction. A handle this file made is known by itself; a wrapper of it (`{ ...tx }`) by the
- * running transaction of the same tenant. Internal to this package (logs.ts).
+ * for every tenant of that database; a read on a reporting copy has the copy's own key, never the
+ * database's), or undefined for a handle that is not a running tenant transaction. A handle this
+ * file made is known by itself; a wrapper of it (`{ ...tx }`) by the running transaction of the
+ * same tenant. Internal to this package (logs.ts).
  */
 export function transactionDatabaseKey(tx: { readonly tenantId: string }): string | undefined {
   const own = transactionKeys.get(tx);
@@ -328,13 +329,25 @@ interface TxRoute {
   /** The tenant's database id. */
   databaseId: string;
   sql: Sql;
-  /** `databaseKeyOf` the URL it runs on: a copy on another host has its own key. */
+  /**
+   * What `transactionDatabaseKey` gives: `databaseKeyOf` the URL of the database itself, and for a
+   * run on the reporting copy `copyKeyOf` its URL, which is never the key of a database itself.
+   */
   databaseKey: string;
   /** The statement time limit (ms) of an app role, before the deadline caps it. */
   statementMs: number;
   /** For a handle with the option: `tx.source`, and `tx.asOf` (null: when it began). */
   copy?: { source: 'reporting' | 'main'; asOf: Date | null };
 }
+
+/**
+ * The key of a reporting copy's transactions. It is never the key of a database itself, also when
+ * the copy is reached at that database's address (a local stand-in, a proxy that tells the two
+ * apart by a parameter of the URL): what a process keeps per database (the flag of logs.ts) is
+ * never what a copy answered, which may be behind. A host holds no space, so no `databaseKeyOf`
+ * starts like this.
+ */
+const copyKeyOf = (url: string): string => `reporting copy of ${databaseKeyOf(url)}`;
 
 /** The route to the tenant's database itself, by its `database_id`. */
 async function mainRouteOf(tenantId: string, { role, env, copy }: TenantContext): Promise<TxRoute> {
@@ -368,7 +381,7 @@ async function copyRouteOf(
     return {
       databaseId,
       sql: reportingPoolOfUrl(url),
-      databaseKey: databaseKeyOf(url),
+      databaseKey: copyKeyOf(url),
       statementMs: reportingStatementTimeoutMs(),
       copy: { source: 'reporting', asOf: state.asOf },
     };

@@ -11,8 +11,10 @@ import {
   commitChange,
   failEvent,
   getTenantDb,
+  logTables,
   markEventDone,
   reportingState,
+  resetLogFlagCache,
   setTenantWorkLimit,
   settleEvents,
   sweepCommands,
@@ -30,6 +32,7 @@ import {
   reportingStandInEnv,
   setReportingProbeForTests,
   setTenantWorkWaitMs,
+  testLogFlag,
 } from '../src/testing.ts';
 import { runOutboxTransaction } from '../src/write-path.ts';
 
@@ -39,6 +42,12 @@ const WAIT_MS = 150;
 const CONFLICT = { code: '40001', message: 'canceling statement due to conflict with recovery' };
 const LOST = { code: '57P01', message: 'terminating connection due to administrator command' };
 const usable = () => ({ usable: true, lagSeconds: 0, asOf: new Date() });
+/** The statement `logTables` reads a database's flag with, and the tables of each flag. */
+const FLAG = `select value from lifecycle.settings where key = 'logs'`;
+const tablesOf = (flag: 'legacy' | 'v2') =>
+  flag === 'v2'
+    ? { audit: 'tenant.audit_log_v2', outbox: 'tenant.outbox_v2' }
+    : { audit: 'tenant.audit_log', outbox: 'tenant.outbox' };
 
 const stub = (vars: Record<string, string>): void => {
   for (const [name, value] of Object.entries(vars)) vi.stubEnv(name, value);
@@ -350,6 +359,63 @@ describe("TS9A: a reporting read and the tenant's cap on database work", () => {
     expect(seen.key).toEqual(expect.any(String));
     expect(seen.key).not.toBe(main);
     expect(seen.key).not.toMatch(/@/);
+  });
+
+  it('a copy reached at the address of the database itself has its own database key too: the logs flag a copy that is behind answers is never the one a transaction of the database itself is given', async () => {
+    resetLogFlagCache();
+    try {
+      // What a copy that is behind still says: the flag of before the switch of the logs.
+      const behind = testLogFlag() === 'v2' ? 'legacy' : 'v2';
+      // This file's stand-in differs from the database's own URL by its `application_name` only.
+      const onCopy = await reporting().read(async (tx) => {
+        expect(await appOf(tx)).toBe(NAME);
+        expect(tx.source).toBe('reporting');
+        const tables = await logTables({
+          tenantId: tx.tenantId,
+          query: (async (text: string, params?: readonly unknown[]) =>
+            text === FLAG ? [{ value: behind }] : tx.query(text, params)) as TenantReadTx['query'],
+        });
+        return {
+          key: transactionDatabaseKey(tx),
+          wrapper: transactionDatabaseKey({ ...tx }),
+          tables,
+        };
+      });
+      expect(onCopy.tables).toEqual(tablesOf(behind));
+      const asked: string[] = [];
+      const onMain = await plain().read(async (tx) => {
+        const tables = await logTables({
+          tenantId: tx.tenantId,
+          query: ((text: string, params?: readonly unknown[]) => {
+            asked.push(text);
+            return tx.query(text, params);
+          }) as TenantReadTx['query'],
+        });
+        return { key: transactionDatabaseKey(tx), tables };
+      });
+      // The database itself reads its own flag: nothing the copy answered was kept for it.
+      expect(asked).toEqual([FLAG]);
+      expect(onMain.tables).toEqual(tablesOf(testLogFlag()));
+      expect(onMain.key).toEqual(expect.any(String));
+      expect(onCopy.key).toEqual(expect.any(String));
+      expect(onCopy.key).not.toBe(onMain.key);
+      expect(onCopy.wrapper).toBe(onCopy.key);
+      expect(onCopy.key).not.toMatch(/@/);
+      // The fallback (the read runs on the database itself) has the database's own key.
+      setReportingProbeForTests(() => ({
+        usable: false,
+        lagSeconds: 900,
+        asOf: new Date(),
+        reason: 'lag' as const,
+      }));
+      const fellBack = await reporting().read(async (tx) => ({
+        source: tx.source,
+        key: transactionDatabaseKey(tx),
+      }));
+      expect(fellBack).toEqual({ source: 'main', key: onMain.key });
+    } finally {
+      resetLogFlagCache();
+    }
   });
 
   it('every way to write refuses a reporting handle before any statement and takes no place', async () => {

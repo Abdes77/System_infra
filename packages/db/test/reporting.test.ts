@@ -5,7 +5,9 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Change, TenantReadTx, TestTenant } from '../src/contract.ts';
 import { TransactionTimeoutError } from '../src/contract.ts';
+import { commandEnv, loadDbEnv } from '../src/env.ts';
 import { commitChange, getTenantDb, markEventDone, reportingState } from '../src/index.ts';
+import { unsafeReason } from '../src/role-safety.ts';
 import {
   createTestTenant,
   endReportingPools,
@@ -16,6 +18,7 @@ import {
   setReportingProbeForTests,
   tenantDatabases,
   testRecordLayout,
+  unsafeDbEnv,
   withConn,
 } from '../src/testing.ts';
 
@@ -263,6 +266,42 @@ describe('TS9AS01: getTenantDb(tenantId, role?, { copy: "reporting" })', () => {
     seen = await read('client');
     expect(seen.app).not.toBe(NAME);
     expect(seen.source).toBe('main');
+  });
+
+  // TS9A-MERGE review: the case above is refused by two parts of the proof at once (the admin role
+  // fails the role-safety check here and is not the client's user), so it passes with either one
+  // missing. These two are refused by one part each.
+  it('each part of the proof of a copy refuses on its own: another role that is safe (erp_dispatch) on the same database, and the very user and database of the client URL when that role is unsafe', async () => {
+    setReportingProbeForTests(() => ({ usable: true, lagSeconds: 0, asOf: new Date() }));
+    const clientUser = new URL(standInUrl('main', NAME)).username;
+    // The stand-in as erp_dispatch: it passes the role-safety check, so only "the same user as the
+    // client URL" refuses it.
+    const dispatch = new URL(
+      loadDbEnv('dispatch', commandEnv(undefined)).tenantUrls[tenant.databaseId] as string,
+    );
+    const asDispatch = new URL(standInUrl('main', NAME, tenant.databaseId));
+    asDispatch.username = dispatch.username;
+    asDispatch.password = dispatch.password;
+    expect(asDispatch.username).not.toBe(clientUser);
+    expect(await unsafeReason(asDispatch.toString(), 'client')).toBeNull();
+    vi.stubEnv(MAIN_VAR, asDispatch.toString());
+    expect(await reportingState('main')).toMatchObject({ usable: false, reason: 'error' });
+    const seen = await read('client');
+    expect(seen.app).not.toBe(NAME);
+    expect(seen.source).toBe('main');
+
+    // The client URL itself as an unsafe role (the local superuser) and, as its copy, the same
+    // user on the same database: only the role-safety check refuses it. No read is made here: the
+    // database itself would be read as that role.
+    stub(unsafeDbEnv('superuser'));
+    const unsafe = new URL(
+      loadDbEnv('client', commandEnv(undefined)).tenantUrls[tenant.databaseId] as string,
+    );
+    expect(unsafe.username).not.toBe(clientUser);
+    unsafe.searchParams.set('application_name', NAME);
+    expect(await unsafeReason(unsafe.toString(), 'client')).toBe('superuser');
+    vi.stubEnv(MAIN_VAR, unsafe.toString());
+    expect(await reportingState('main')).toMatchObject({ usable: false, reason: 'error' });
   });
 
   it('the copy has statement_timeout REPORTING_STATEMENT_TIMEOUT_MS (30 s by default), capped by the deadline', async () => {

@@ -118,7 +118,8 @@ const FACTS = 'select current_user::text as user_name, current_database()::text 
 
 /**
  * Whether `url` connects to the database `databaseId` itself (or a copy of it) as the user of its
- * `erp_client` URL, and that role is safe (tenancy.md §4.3).
+ * `erp_client` URL, and that role is safe (tenancy.md §4.3): the role-safety check, the same user
+ * and database name, and the same cluster identifier (or one neither side may read).
  */
 async function proveIdentity(databaseId: string, url: string, env: Env | undefined) {
   if ((await unsafeReason(url, 'client')) !== null) return false;
@@ -130,7 +131,10 @@ async function proveIdentity(databaseId: string, url: string, env: Env | undefin
     systemIdOf(databaseId, env, null),
     systemIdOf(databaseId, env, url),
   ]);
-  return mainId === null || copyId === null || mainId === copyId;
+  // The same identifier, or neither side may read it (then the facts above are all there is). A
+  // copy has the catalog of its database, so the role reads the identifier on both or on neither:
+  // one side alone that may not is another cluster.
+  return mainId === copyId;
 }
 
 /** The proof of `proveIdentity`, kept for the process once it answered; a failure is not kept. */
@@ -146,6 +150,25 @@ function identityOf(databaseId: string, url: string, env: Env | undefined): Prom
     pending = started;
   }
   return pending;
+}
+
+/**
+ * What tells one running server from another: the moment its postmaster started (as a number, so
+ * the session's time zone plays no part).
+ */
+const SERVER = 'select extract(epoch from pg_postmaster_start_time())::text as server';
+
+/**
+ * Whether `url` reaches the very server of the database `databaseId` itself. Asked only about a
+ * server that is not in recovery, so a standby never needs the function; a side that cannot answer
+ * rejects, which is `reason: 'error'`.
+ */
+async function sameServer(databaseId: string, url: string, env: Env | undefined) {
+  const [[main], [copy]] = await Promise.all([
+    reportingStatement(databaseId, env, null, SERVER),
+    reportingStatement(databaseId, env, url, SERVER),
+  ]);
+  return typeof main?.server === 'string' && main.server === copy?.server;
 }
 
 const asDate = (value: unknown): Date | null => {
@@ -184,6 +207,11 @@ async function checkCopy(
     );
     if (!copy) return unusable('error');
     if (copy.recovery !== true) {
+      // Not in recovery: nothing replays there, so it has the database's data only when it is the
+      // database itself, seen through another URL (the local stand-in). Any other server (a standby
+      // that was promoted, a branch or a restored clone, which pass the proof of identity) stopped
+      // following the database and is never used.
+      if (!(await sameServer(databaseId, url, env))) return unusable('error');
       state = { usable: true, lagSeconds: 0, asOf: new Date() };
     } else if (copy.caught_up === true) {
       state = { usable: true, lagSeconds: 0, asOf: checkedAt };
@@ -240,9 +268,10 @@ export async function reportingRoute(
 /**
  * Whether the reporting copy of the tenant database `databaseId` can serve reads now
  * (design part-32 2.13). Never rejects: no variable is `not_configured`; a copy that is not proven
- * to be that database as `erp_client`, any error, a refused connection or a check slower than 2 s
- * is `error`; a copy more than `REPORTING_MAX_LAG_SECONDS` behind, or behind with no replay time,
- * is `lag`. Kept 10 s per process, database id and URL.
+ * to be that database as `erp_client`, a server that is not in recovery and is not the database
+ * itself (it follows nothing), any error, a refused connection or a check slower than 2 s is
+ * `error`; a copy more than `REPORTING_MAX_LAG_SECONDS` behind, or behind with no replay time, is
+ * `lag`. Kept 10 s per process, database id and URL.
  */
 export async function reportingState(databaseId: string, env?: Env): Promise<ReportingState> {
   return (await reportingRoute(databaseId, env)).state;
