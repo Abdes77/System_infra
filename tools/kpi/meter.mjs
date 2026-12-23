@@ -18,7 +18,8 @@
 //     runs are two processes at once (`DOUBLES`), two of them directly after a crash.
 //  4. The reading `{ off, twice, stray }` from the stand-in's events:
 //       off    tenants over their allowance with another sum, or another `reported`, than their use
-//              beyond the allowance, in either month
+//              beyond the allowance, in either month; also a control whose `reported` is not what
+//              Stripe holds, or any tenant with a total still pending
 //       twice  units counted twice: a sum above the use after any run, or two events of one range
 //       stray  units at a control, or at another customer than that of the tenant in the identifier
 //     What is expected is reckoned here from the use and the allowances this tool chose. The
@@ -231,6 +232,17 @@ export function meterReading({ tenants, runs, kills, events, reported, repeats =
       return { ...r, reported: row?.reported ?? 0, pending: row?.pending ?? null };
     })
     .filter((r) => r.sum !== r.expected || r.reported !== r.sum || r.pending !== null);
+  // The job's other rows: of a control, or of a month without use and events. Units at a control are
+  // `stray`; here only a `reported` that is not what Stripe holds, or a total still pending.
+  const judged = new Set(rows.map((r) => `${r.tenantId}|${r.month}`));
+  const customerOf = new Map(tenants.map((t) => [t.tenantId, t.customerId]));
+  for (const r of reported) {
+    if (judged.has(`${r.tenantId}|${r.month}`)) continue;
+    const sum = events
+      .filter((e) => e.customerId === customerOf.get(r.tenantId) && e.month === r.month)
+      .reduce((n, e) => n + e.value, 0);
+    if (r.reported !== sum || r.pending !== null) wrong.push({ ...r, expected: 0, sum, twice: 0 });
+  }
   const value = {
     off: new Set(wrong.map((r) => r.tenantId)).size,
     twice: [...worst.values()].reduce((n, units) => n + units, 0),

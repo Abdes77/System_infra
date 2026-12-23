@@ -224,6 +224,27 @@ describe('the judge', () => {
     expect(missed((run) => run.reported.pop()).value.off).toBe(1);
   });
 
+  it('a `reported` or a pending total without an event, at a control or in another month', () => {
+    for (const [tenantId, month] of [
+      ['restricted-0', MONTH],
+      ['plain-0', MONTH],
+      ['over-3', PREVIOUS],
+    ] as const) {
+      for (const row of [
+        { reported: 1, pending: null },
+        { reported: 0, pending: 1 },
+      ]) {
+        const { value, wrong } = missed((run) => run.reported.push({ tenantId, month, ...row }));
+        expect(value).toEqual({ off: 1, twice: 0, stray: 0 });
+        expect(wrong).toMatchObject([{ tenantId, month, expected: 0, sum: 0, ...row }]);
+      }
+    }
+    // The empty row the job notes for a restricted tenant is no miss.
+    const run = passingRun();
+    run.reported.push({ tenantId: 'restricted-0', month: MONTH, reported: 0, pending: null });
+    expect(meterReading(run).pass).toBe(true);
+  });
+
   it('an event the stand-in could not count', () => {
     const run = missed((r) => {
       r.errors = 1;
