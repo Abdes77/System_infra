@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-23T00:58:41Z",
+  "runner": "01LiNex1VNaA1EefeMrQ1pXp",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TADOS03",
+    "TADOS02a",
+    "TADOS04",
+    "TADOS02b",
+    "TADOS01",
+    "TADOS05",
+    "TADOS06",
+    "TADOS07",
+    "TADOS08",
+    "TADOS09",
+    "TADOS10",
+    "TADOS11",
+    "TADOS12",
+    "TADOS13",
+    "TADOS14",
+    "TADOS15",
+    "TADOS16",
+    "TADOS17",
+    "TADOS18",
+    "TADOS19"
+  ],
+  "watchdog": null
+}
