@@ -44,7 +44,7 @@ KWS20 also plays what the repaired spec added: methods that pay later, sums that
 - `node tools/kpi/payments.mjs --only KWS20 --histories 150 --dry --gate` exits 0 with every kind of history and of kill met; one `--dry --gate` run of 1,000 reaches its end; autobuild/kpi.json and docs/KPI_LOG.md are unchanged
 - the four faults were found; the report names the count and the number of histories for each
 - no process and no database `erp_payments_kpi` is left, also after SIGINT
-- the gate's commands exit 0, and the report has `Verify: exit 0`, `Found:` ("none" when there is nothing) and `Time:`
+- the gate's commands exit 0, and the report has `Verify: exit 0`, `Found:` ("none" when there is nothing) and `Time:`. Each of these stands at the very start of a line, in plain text without `#`, `-` or `**` before it: the gate looks for exactly that.
 
 ## Commands
 

@@ -9,6 +9,7 @@ Whoever works on this next (the shop of TWS10, invoices of part 15, the person w
 - autobuild/SPEC.md; `grep -hA8 -E '^(UI deferred|Not confirmed|Found|Seams|Deviations|For the chain session):' autobuild/reports/TWS9S*.md`, and autobuild/reports/TWS9S10.md in full; docs/DECISIONS.md, section "Final build, track TWS9"
 - docs/ARCHITECTURE.md, section "Tenant payments (track TWS9)"; packages/server/src/tenant-payments/{index,types,seams,purposes,refunds,accept,look}.ts
 - as models: docs/BUILD_REPORT.md "Final build, track TADT", docs/RUNBOOK.md "Legal entities and the default entity (track T14E)", docs/HOWTO.md "Add a tenant table", the last rows of autobuild/UI_DEFERRED.md; docs/HUMAN_TODO.md item 12.TWS9-1
+- Since TWS9S16 only the seam `isActiveSiteAddress` (TWS1) is empty; where this brief says two seams, write what the code has.
 
 ## Owns
 

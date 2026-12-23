@@ -680,6 +680,47 @@
       "skip_verify": true
     },
     {
+      "id": "TWS9S16",
+      "title": "Strangers at the pay address are counted for real",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One seam filled with a reviewed function of another track, in one package, with the tests named (section 13, second row); the independent review on Fable of this code is TWS9S09, which comes after it.",
+      "depends_on": [
+        "TWS9S13"
+      ],
+      "covers": [
+        "Q45.904",
+        "Q45.908"
+      ],
+      "checks": [
+        "test -s packages/server/test/tenant-payments/stranger.test.ts && grep -q countDoor packages/server/src/tenant-payments/seams.ts && test -z \"$(git status --porcelain -- packages/server/src/sites packages/server/src/images)\"",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tws9-db.mjs",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm test packages/server/test/tenant-payments packages/server/test/sites tools/kpi/test/payments.test.ts",
+          "timeout_s": 1800
+        },
+        "for w in 'Tests changed:' 'Seams:'; do grep -q \"^$w\" autobuild/reports/TWS9S16.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
+        "git diff --quiet HEAD -- docs/contracts 'packages/*/test/contract/*' && test -z \"$(git status --porcelain -- docs/contracts 'packages/*/test/contract/*')\" || { echo 'a frozen contract file changed: none is expected in this track'; exit 1; }",
+        "test -z \"$(git status --porcelain -- e2e)\" || { echo 'no browser test in this track'; exit 1; }",
+        "node autobuild/steps/tws9-verified.mjs TWS9S16",
+        {
+          "cmd": "bash autobuild/steps/tws9-par.sh 'node tools/verify.mjs --only typecheck' 'node tools/verify.mjs --only lint' 'node tools/verify.mjs --only check' 'node tools/kpi/payments.mjs --only KWS20 --histories 150 --dry --gate'",
+          "timeout_s": 1200
+        },
+        "git diff --quiet HEAD -- autobuild/kpi.json docs/KPI_LOG.md || { echo 'the dry run recorded a reading'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
       "id": "TWS9S14",
       "title": "Refunds and accepting a differing sum, by the repaired spec",
       "milestone": "M3",
@@ -688,7 +729,7 @@
       "effort": "high",
       "why": "Money leaves an account under concurrency and crashes, and an acceptance makes money count; the review is on Fable (section 13, point 2).",
       "depends_on": [
-        "TWS9S13"
+        "TWS9S16"
       ],
       "covers": [
         "Q45.903",

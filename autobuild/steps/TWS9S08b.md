@@ -38,7 +38,7 @@ KWS20 is measured on the rebuilt product: 1,000 histories of every kind, 0 diffe
 - the full run exits 0 with three seeds; seeds, times and kills are in the report
 - the five planted mistakes were caught and are gone: `git diff` shows only repairs with their tests
 - `pnpm test tools/kpi/test/payments.test.ts tools/accept/test packages/server/test/tenant-payments` and `node tools/checks/kpi-log.mjs KWS20` pass
-- the gate's commands exit 0, the full verify ran to its end, and the report has `Verify: exit 0`, `Found:`, `Mistakes caught:` and `Room:`
+- the gate's commands exit 0, the full verify ran to its end, and the report has `Verify: exit 0`, `Found:`, `Mistakes caught:` and `Room:`. Each of these stands at the very start of a line, in plain text without `#`, `-` or `**` before it: the gate looks for exactly that.
 
 ## Commands
 

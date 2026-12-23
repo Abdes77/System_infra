@@ -146,3 +146,5 @@ One critic, reading only: 4 MUST, 7 SHOULD. Each finding was checked against the
 | 11 | SHOULD | `settleRefused` writes `amountMinor` twice | Applied, S14 |
 
 Track session, after TWS9S12: `acceptPayment` refuses money in another currency (board order 50) in TWS9S14 and TWS9S15; the header rule for `/api/pay/` in apps/client/vercel.json in TWS9S13 (note of the reviewer of TWS9S12).
+
+Track session, after TWS9S13: TWS18's reviewed `countDoor` (6c3259f7) is merged without that track's run files, and TWS9S16 fills the seam before the independent review of TWS9S09 instead of after it. Not reviewed by a critic of its own: one seam, in one package, by an interface TWS9S12 fixed.

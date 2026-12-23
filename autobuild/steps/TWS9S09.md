@@ -11,6 +11,7 @@ What was found is repaired, and each attack stays as a test in K1 or K2.
 - the track's whole change: `base=$(git log --reverse --format=%H --grep="^autobuild: plan for erp-final-TWS9" | head -1); git diff --stat $base` and then its product files: packages/server/src/tenant-payments/**, routes/payments-*.ts, procedures/payments.ts, migrations 4530 to 4533 (the briefs and reports of TWS9S01 to S08 describe an older shape: the code counts)
 - packages/server/test/isolation/schedule.test.ts lines 1 to 60 (how a track's attack file is written: `TSCH attack 1`, the line of code each guards), packages/server/test/isolation/{world,api}.ts
 - tools/kpi/k2.mjs (every `packages/permissions/test/matrix/*.test.ts` counts), packages/permissions/test/matrix/part-06a.test.ts (a matrix that calls the server); docs/security/findings.json (form), docs/THREAT_MODEL.md last section
+- TWS9S16 filled `countStranger` with TWS18's `countDoor` (reviewed in that track). The use of it at the pay address is part of this review; the code merged from TWS18 and TWS7 (packages/server/src/sites, packages/server/src/images, `door_*`) is not. The seam that is still empty is `isActiveSiteAddress` alone.
 
 ## Owns
 

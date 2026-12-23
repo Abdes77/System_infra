@@ -78,7 +78,7 @@ Lines 3 to 11 and 13 run again with (a) `forgetKeys()` before the next try, (b) 
 - accept.test.ts: once for two at once; a payment that came in another currency is refused with `payment_other_currency`, `paid` is not called, and it can be paid back in full in the currency that came in, after which it is `refunded`; refused in every other state, for another tenant's payment, for a support session, beside a refund that is `asked`, while a dispute is open or lost, and when the money was given back in Stripe with the event lost; with Stripe not answering nothing is accepted; with the feature off and in `shut`
 - the matrix: `payments.refund` is allowed in `restricted` and `shut`, the three account procedures as before
 - `pnpm test packages/db/test/payments-tables.test.ts packages/server/test/tenant-payments packages/server/test/procedures/payments.test.ts packages/server/test/isolation/tables.test.ts packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/jobs.test.ts packages/server/test/billing-stage packages/server/test/notifications packages/api-contract tools/stripe-mock tools/kpi/test/payments.test.ts` passes, and the dry run of KWS20 shows 0 for every count
-- the gate's commands exit 0, and the report has `Verify: exit 0`, `Tests changed:` and `UI deferred:`
+- the gate's commands exit 0, and the report has `Verify: exit 0`, `Tests changed:` and `UI deferred:`. Each of these stands at the very start of a line, in plain text without `#`, `-` or `**` before it: the gate looks for exactly that.
 
 ## Commands
 
