@@ -168,6 +168,12 @@ export {
 } from './gate.ts';
 export { registerStaffJobs } from './jobs/index.ts';
 export { STAFF_ONLY_MARKER } from './marker';
+export {
+  type PlaybookTickOptions,
+  type PlaybookTickResult,
+  runPlaybookTick,
+  startPlaybookRunner,
+} from './playbooks/runner.ts';
 export type { AdminContext } from './procedures/base.ts';
 export { type DeletedTenant, deleteTenant } from './procedures/delete.ts';
 export { exportTenant } from './procedures/export.ts';

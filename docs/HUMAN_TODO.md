@@ -734,6 +734,8 @@ Each needs an account from item 2. The commands run from a computer with the rep
    was written from memory too.
    - Confirm: you compared the labels, their order, the quoting and code page 437 with the format
      description and say which differ, or that all agree.
+9.TKNW2-1 (from TKNW2S05b) **Live playbook research check.** Run `ANTHROPIC_API_KEY=<key> AI_MODEL=claude-opus-5-5 pnpm test:live playbooks` with the key of item 5.5. It researches one trade with the real model and its web search (some minutes, one generation's tokens), expects a draft that passes every rule and deletes its row. Item 5.5 sets the two variables in the client project; playbook generation needs them on the staff worker and in the admin project too. Generation runs only in the staff worker process (`pnpm worker:staff`), not in the admin cron: without that process a generation stays waiting, and without the variables the worker says `playbook research is off` and ends it `playbook_search_unavailable`.
+   - Confirm: the command passes with no skip.
 
 ## 10. CI workflow
 
