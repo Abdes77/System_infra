@@ -44,12 +44,21 @@ type Asked = { case: ApproachCase; reference: ApproachAnswer };
 const asked = (one: ApproachCase): Asked => ({ case: one, reference: referenceAnswer(one) });
 type Judge = (answer: ApproachAnswer, reference: ApproachAnswer) => boolean;
 
+/** The answer of the guard, or what it threw: that too has to be told with its case. */
+function answerOf(one: ApproachCase, law: LawTable): ApproachAnswer | { threw: string } {
+  try {
+    return mayApproach(one, law);
+  } catch (error) {
+    return { threw: String(error) };
+  }
+}
+
 /** Asks every case; throws with the first wrong one whole, else gives how often each answer came. */
 function countsOf(cases: Asked[], law: LawTable, isRight: Judge): Record<string, number> {
   const counts: Record<string, number> = {};
   for (const { case: one, reference } of cases) {
-    const answer = mayApproach(one, law);
-    if (!isRight(answer, reference)) {
+    const answer = answerOf(one, law);
+    if ('threw' in answer || !isRight(answer, reference)) {
       throw new Error(`wrong answer: ${JSON.stringify({ case: one, answer, reference }, null, 2)}`);
     }
     const key = answer.ok ? 'allowed' : answer.because;
@@ -58,7 +67,10 @@ function countsOf(cases: Asked[], law: LawTable, isRight: Judge): Record<string,
   return counts;
 }
 const isSame: Judge = (answer, reference) => JSON.stringify(answer) === JSON.stringify(reference);
-const isNoLooser: Judge = (answer, reference) => !answer.ok || reference.ok;
+/** Allowed only what the reference allows, and with every duty it asks for. */
+const isNoLooser: Judge = (answer, reference) =>
+  !answer.ok || (reference.ok && reference.duties.every((duty) => answer.duties.includes(duty)));
+const sumOf = (counts: Record<string, number>) => Object.values(counts).reduce((a, b) => a + b, 0);
 
 export function registerGuardTests(windowType: 'object' | 'undefined'): void {
   beforeEach(() => {
@@ -80,13 +92,15 @@ export function registerGuardTests(windowType: 'object' | 'undefined'): void {
     it('answers as the second table does', () => {
       const counts = countsOf(cases, CASES_LAW, isSame);
       print('CASES_LAW', counts);
-      expect(Object.values(counts).reduce((sum, n) => sum + n, 0)).toBe(COUNT);
+      expect(sumOf(counts)).toBe(COUNT);
       expect(Object.keys(counts)).toHaveLength(7);
       expect(counts.allowed).toBeGreaterThanOrEqual(COUNT / 5);
     });
 
-    it('allows nothing under LAW that the second table refuses', () => {
-      print('LAW', countsOf(cases, LAW, isNoLooser));
+    it('allows nothing under LAW that the second table refuses, and drops no duty', () => {
+      const counts = countsOf(cases, LAW, isNoLooser);
+      print('LAW', counts);
+      expect(sumOf(counts)).toBe(COUNT);
     });
 
     it('prints a wrong case whole', () => {
@@ -96,6 +110,9 @@ export function registerGuardTests(windowType: 'object' | 'undefined'): void {
       expect(ask).toThrow('"seenOn": "2026-06-10"');
       expect(ask).toThrow('"because": "country_closed"');
       expect(() => countsOf([asked(LETTER)], [], isSame)).toThrow('wrong answer');
+      // Allowed in both tables, but without the duty of the United States.
+      const american = asked({ ...LETTER, countries: ['US'] });
+      expect(() => countsOf([american], [rowOf({ country: 'US' })], isNoLooser)).toThrow('"US"');
     });
   });
 
