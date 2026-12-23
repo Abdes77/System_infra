@@ -2,6 +2,7 @@
 // (docs/contracts/tenancy.md §3). This is the only way the client role reaches platform data.
 // An error the function raises (`raise exception '<CODE>'`) becomes a PlatformApiError.
 import postgres from 'postgres';
+import { markInTransaction } from './connection-failure.ts';
 import type {
   BillingAdvance,
   BillingNotice,
@@ -1037,7 +1038,17 @@ export function authDb(role?: DbRole, env?: Env): AuthDb {
   return {
     query: (text, params) => sqlRunner(pick()).query(text, params),
     async transaction<T>(fn: (tx: SqlRunner) => Promise<T>): Promise<T> {
-      return (await pick().begin((tx) => fn(sqlRunner(tx)))) as T;
+      // A failure once `begin` succeeded belongs to a started transaction (connection-failure.ts).
+      let started = false;
+      try {
+        return (await pick().begin((tx) => {
+          started = true;
+          return fn(sqlRunner(tx));
+        })) as T;
+      } catch (failure) {
+        if (started) markInTransaction(failure);
+        throw failure;
+      }
     },
   };
 }

@@ -16,8 +16,16 @@
 // `429 TENANT_BUSY` and is never reported, and what the cap counted in observe is added to the
 // request's usage as `over.db.concurrent`. A transaction the tenant's database refuses because the
 // tenant is moving (`hosting.ts`, design part 30, 2.4) answers `503 TENANT_MOVING` in the same way.
+// A connection failure of the database is reported and answers `503 SERVICE_UNAVAILABLE` (design
+// part 31, 2.10).
 import { contract, contractToJson, type ProcedureMeta } from '@erp/api-contract';
-import { getTenantDb, setTenantWorkLimit, TenantBusyError, tenantWorkSettingsOf } from '@erp/db';
+import {
+  getTenantDb,
+  isDbUnavailable,
+  setTenantWorkLimit,
+  TenantBusyError,
+  tenantWorkSettingsOf,
+} from '@erp/db';
 import type { AttributeCache, RoleCache } from '@erp/permissions/server';
 import { ORPCError, type Router } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
@@ -30,7 +38,13 @@ import { chargeRate, rateLimitedResponse, rateStoreOf, setRateHeaders } from '..
 import { overOfTenantWork } from '../limits/tenant-work.ts';
 import { usageOf } from '../usage.ts';
 import { type AppEnv, noGrants, type RequestContext, type TenantState } from './context.ts';
-import { fail, retryAfterOfBusy, tenantBusyError, tenantBusyResponse } from './errors.ts';
+import {
+  fail,
+  retryAfterOf,
+  serviceUnavailableError,
+  tenantBusyError,
+  tenantBusyResponse,
+} from './errors.ts';
 import {
   hostingRefusal,
   hostingRefusalError,
@@ -162,7 +176,9 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
   // The oRPC handler turns an error of a handler into its 500 answer itself, so the app's
   // `onError` never sees it: the interceptor hands it to the reporter first (never awaited, a
   // failing reporter changes no answer). A refusal of the database cap is turned into the
-  // contract's `TENANT_BUSY` before that, so it is answered as a 429 and not reported.
+  // contract's `TENANT_BUSY` before that, so it is answered as a 429 and not reported. A
+  // connection failure of the database is reported and becomes `SERVICE_UNAVAILABLE` (design part
+  // 31, 2.10); one inside a started transaction stays a 500.
   const handler = new RPCHandler(deps.router as Router<never, RequestContext>, {
     interceptors: [
       async (options) => {
@@ -183,6 +199,9 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
             } catch {
               // A reporter that throws at once changes no answer either.
             }
+          }
+          if (isDbUnavailable(error)) {
+            throw serviceUnavailableError();
           }
           throw error;
         }
@@ -358,7 +377,7 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
     });
     if (!matched) return fail(c, 'NOT_FOUND');
     response.headers.set('x-request-id', requestId);
-    await retryAfterOfBusy(response);
+    await retryAfterOf(response);
     return withRetryAfter(ctx, response);
   };
   return async (c, next) => {

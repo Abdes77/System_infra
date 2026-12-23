@@ -180,6 +180,23 @@ protected with `tenant_fn.protect`; add its row factory to `packages/db/test/ten
 Run `pnpm db:migrate`. Never edit a migration that was applied.
 A new tenant table also needs its restore kind: see "Add a tenant table".
 
+The standby copies rows, not structure (`docs/RUNBOOK.md`, "Set up the standby"). A new column on a table with rows whose default is made on the spot (`now()`, `gen_random_uuid()`, `nextval()`, an identity) gets other values on each side and nothing copies them; `pnpm check:migrations` refuses it (`pnpm standby:init --rebuild` makes a pair equal again). Add the column without a default, then set the default. How the existing rows are filled depends on the table:
+
+- A platform table: an `update` in the same migration, between the two. The standby gets the values by the copy.
+
+  ```sql
+  alter table platform.things add column seen_at timestamptz;
+  update platform.things set seen_at = now();
+  alter table platform.things alter column seen_at set default now();
+  ```
+
+- A tenant table: an online step ("Add an online step"), which fills them with `forEachTenant` on the primary; the standby gets them by the copy. The migration holds no `update`: it would change no row and raise no error, because `tenant_fn.protect` forces row security on `erp_migrator` too, and a migration has no tenant.
+
+  ```sql
+  alter table tenant.things add column seen_at timestamptz;
+  alter table tenant.things alter column seen_at set default now();
+  ```
+
 ## Add an online step
 
 Work done tenant by tenant (filling a new column, say) goes in `packages/db/online/NNNN_name.ts`
@@ -516,6 +533,11 @@ fake (`FAKE_EGRESS_DIR`) or `setEgressForTests` under `APP_ENV=test`.
 | `node tools/checks/findings.mjs --closed <step id>` | every finding of that step has `closedBy` naming a test file that contains its id |
 | `pnpm secrets:key [kid]` | prints one master key `<kid>:<base64>` for `TENANT_SECRETS_KEYS` (kid defaults to `k1`) |
 | `pnpm exec tsx tools/config/storage.ts --to-rows\|--to-patches\|--to-documents\|--check rows\|--check patches [--tenant <id>]` | moves one tenant's configuration between storage 1 and 2, converts its overrides to patches, or lists the tenants not done (part 4) |
+| `pnpm standby:check`, `pnpm standby:init [--names a,b] [--rebuild]` | the roles of each standby pair; sets up or rebuilds a standby (`docs/RUNBOOK.md`, "Set up the standby") |
+| `pnpm standby:migrate` | with a standby, instead of `pnpm db:migrate`: standbys first |
+| `pnpm standby:status`, `pnpm standby:watch [--once]`, `pnpm standby:resume` | state and lag; the watcher; restarting a stopped copy |
+| `pnpm standby:switch --disaster\|--planned`, `pnpm standby:cleanup --old-primary <name>` | switch-over and clean-up of the old primary (`docs/RUNBOOK.md`) |
+| `pnpm rehearse:standby [--log] [--gate]` | rehearses set-up, loss of the primary and the switch back on two private clusters |
 
 Browser suites share ports, the `erp_e2e` database and `apps/client/dist`: run them one at a
 time, never while `pnpm dev:stack --target e2e` runs. Stop every server you start.
@@ -1342,6 +1364,8 @@ part's number block is the one of your track.
    migration's own run made them), and `pnpm check` passes. If product code outside the package must
    name the table, extend the check `log-tables` (`tools/checks/log-tables.mjs`, with a fixture) rather
    than naming the table there.
+
+The standby needs nothing more for the parts: `pnpm db:parts` on the primary is safe while it copies, and the next sync makes the parts there.
 
 Dropping a part is not "dropping a table": the table stays, and only an old slice of it goes.
 

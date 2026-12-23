@@ -1,0 +1,1 @@
+job migrate must have "STANDBY_SOURCE_URLS: ${{ secrets.STANDBY_SOURCE_URLS }}" in its env

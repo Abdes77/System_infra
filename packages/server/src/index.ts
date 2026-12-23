@@ -67,6 +67,12 @@ export type {
 } from './middleware/context.ts';
 export { tenantContext, tenantOf } from './middleware/context.ts';
 export {
+  retryAfterOf,
+  SERVICE_RETRY_AFTER_SECONDS,
+  serviceUnavailable,
+  serviceUnavailableError,
+} from './middleware/errors.ts';
+export {
   hostingRefusal,
   hostingRefusalError,
   hostingRefusalResponse,

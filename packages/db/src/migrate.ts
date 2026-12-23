@@ -455,7 +455,27 @@ export async function migrate(options: MigrateOptions = {}): Promise<MigrateResu
   return result;
 }
 
+/** What `pnpm db:migrate` says when it refuses (docs/design/part-31.md 2.4). */
+export const STANDBY_REFUSAL =
+  'a standby is configured: run pnpm standby:migrate, which migrates it first';
+
+/**
+ * The refusal of `pnpm db:migrate` while a standby is configured (`STANDBY_URLS` non-empty; an
+ * empty CI secret counts as unset), else undefined: logical replication does not copy changes of
+ * structure, so the standby must be migrated before its primary, which `pnpm standby:migrate` does.
+ */
+export function standbyRefusal(env: Env): string | undefined {
+  const urls = env.STANDBY_URLS;
+  return typeof urls === 'string' && urls.trim() !== '' ? STANDBY_REFUSAL : undefined;
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  // Before any argument is read or connection made; the message names no value.
+  const refusal = standbyRefusal(process.env);
+  if (refusal) {
+    console.error(`migrate: ${refusal}`);
+    process.exit(1);
+  }
   try {
     const argv = process.argv.slice(2);
     await migrate({ target: targetFromArgs(argv), extraFiles: extraFilesFromArgs(argv) });
