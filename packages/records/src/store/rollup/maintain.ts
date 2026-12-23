@@ -318,6 +318,23 @@ export function contributionSql(rollup: RollupDefinition, type: RecordTypeDef): 
 }
 
 /**
+ * Runs one statement planned without a sort wherever another plan exists; the transaction's setting
+ * is put back after it. A statement that fails ends the transaction, and the setting with it.
+ */
+async function withoutSort<T>(tx: TenantWriteTx, run: () => Promise<T>): Promise<T> {
+  const set = (value: string) =>
+    tx.query<{ was: string }>(
+      `select s.was, set_config('enable_sort', $1, true)
+         from (select current_setting('enable_sort') as was offset 0) s`,
+      [value],
+    );
+  const [before] = await set('off');
+  const result = await run();
+  await set(before?.was ?? 'on');
+  return result;
+}
+
+/**
  * Makes the stored rows hold exactly what the records `ids` contribute now, whatever was applied
  * before; how many of them changed anything. A record changed when it is live and not a member, a
  * member and not live, or its version differs from its member's. The caller holds the lock.
@@ -332,6 +349,9 @@ export function contributionSql(rollup: RollupDefinition, type: RecordTypeDef): 
  * rollup for every batch. So members and rows are looked up one key at a time (the member by the
  * order of its primary key: its other index looks as good to such a plan and is not), and deleted
  * by their address (`ctid`, which nobody else moves under the lock) only when there is one to go.
+ * The order alone does not decide it: a rollup the statistics do not know counts as one member, and
+ * then reading it whole and sorting looks cheaper, for every single record. `withoutSort` excludes
+ * that plan; nothing else in the statement needs a sort.
  */
 export async function applyRecords(
   tx: TenantWriteTx,
@@ -343,13 +363,14 @@ export async function applyRecords(
     throw new RangeError(`applyRecords: at most ${TOTALS_BATCH} ids per call`);
   }
   if (ids.length === 0) return { applied: 0 };
-  const [r] = await tx.query<{
-    changed: number;
-    members: number;
-    rows: number;
-    broken: number;
-  }>(
-    `with live as materialized (
+  const [r] = await withoutSort(tx, () =>
+    tx.query<{
+      changed: number;
+      members: number;
+      rows: number;
+      broken: number;
+    }>(
+      `with live as materialized (
        select r.id, r.version, ${contributionSql(rollup, type)}
          from ${tableOf(type)} r
         where r.tenant_id = $1::uuid and r.type_id = $3::uuid and r.id = any($4::uuid[])
@@ -428,7 +449,8 @@ export async function applyRecords(
                      - count(*) filter (where at is not null and n = 0))::int as rows,
                     count(*) filter (where broken)::int as broken
                from next) x`,
-    [tx.tenantId, rollup.id, type.id, [...ids]],
+      [tx.tenantId, rollup.id, type.id, [...ids]],
+    ),
   );
   if (!r || r.changed === 0) return { applied: 0 };
   if (r.broken > 0) {

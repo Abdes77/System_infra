@@ -280,6 +280,34 @@ describe.each(STORAGES)('applying records, %s storage', (storage) => {
     expect((await rollupOf(db, keyed)).rowCount).toBe(2);
   });
 
+  it('a rollup the statistics do not know: only the members of the ids are read, not the whole rollup for each', async () => {
+    const db = await tenantDb();
+    const records = mixed(TOTALS_BATCH * 2);
+    await putRecords(db, type, records);
+    const id = await startRollup(db, def);
+    const ids = records.slice(0, 200).map((r) => r.id);
+    // All in one transaction: whenever the tables are analyzed, they do not know this rollup.
+    const read = await underLock(db, id, async (tx, r) => {
+      for (let i = 0; i < 2; i++) await buildBatch(tx, r, type);
+      const fetched = async () => {
+        const [row] = await tx.query<{ n: number; sort: string }>(
+          `select (idx_tup_fetch + seq_tup_read)::int as n, current_setting('enable_sort') as sort
+             from pg_stat_xact_user_tables
+            where relid = 'tenant.totals_rollup_members'::regclass`,
+        );
+        return row ?? { n: Number.NaN, sort: 'none' };
+      };
+      const before = await fetched();
+      expect(await applyRecords(tx, r, type, ids)).toEqual({ applied: 0 });
+      const after = await fetched();
+      expect(after.sort).toBe('on');
+      return after.n - before.n;
+    });
+    expect(read).toBeGreaterThanOrEqual(ids.length);
+    expect(read).toBeLessThanOrEqual(ids.length * 2);
+    expect(await faults(db, id)).toEqual(SOUND);
+  });
+
   it('build-stop: a build stopped after every batch, with records applied between, ends as an uninterrupted one', async () => {
     const db = await tenantDb();
     const records = mixed(TOTALS_BATCH * 2 + 300);
