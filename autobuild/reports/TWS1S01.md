@@ -51,3 +51,22 @@ For the chain session:
 - SQL does not refuse a custom name at or under the platform's own domain for websites (`SITES_DOMAIN`): it does not know that domain. S04's `reserved()` must, on all three surfaces.
 - `tools/domains/backfill.ts` (online step 0100) writes to `platform.tenant_domains` directly, without the lock on the hostname and without a look at portal or website names. That was so before this step.
 - `docs/THREAT_MODEL.md` (rows CF-2 and CF-8) and `docs/ARCHITECTURE.md` do not name the eight new functions yet; the brief gave neither file to this step.
+
+## After the merge of the bundle (added by the orchestrator, 23 December 2026)
+
+Tree: 419a5858e (S01 plus 80917a115, which holds main 507155d4). Typecheck, lint and check: ok each.
+
+`packages/server/test/isolation/offline.test.ts`, case "T21B grants", alone, one worker, alternating, in ms:
+
+| | 1 | 2 | 3 | 4 | 5 | 6 | average |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| without S01's change to `world.ts` | 3321 | 3486 | 4219 | 3374 | 3836 | 3675 | 3652 |
+| with it | 3300 | 3877 | 3687 | 3176 | 3998 | 3756 | 3632 |
+
+No added time is seen; 12 of 12 runs passed.
+
+One full `pnpm verify`, nothing else running: exit 1 in 2789 s; 75,881 tests passed, 17 failed in 3 files. `request-path`, `ai-eval`, `kpi.test.ts`, KINB9 and `offline` were green.
+
+- `packages/db/test/contract/sql-isolation.test.ts`: 4 cases, all time limits (5 s). Alone afterwards: red in 3 of 3 runs (4, 4 and 1 cases, all time limits); before the merge it had passed 3 of 3. Each case opens a new connection for each table and role (`seeded` times `client` and `migrator`), so its time grows with the number of tenant tables: 106 tables now, about 5 s.
+- `packages/server/test/inbox/send/window.test.ts`, KINB5 "through the job": time limit.
+- `apps/client/test/page-data-settings.test.tsx`: 12 cases. The first ended on its 5 s limit; the others failed on assertions, some with "Failed to fetch dynamically imported module". Alone afterwards: 12 of 12 passed, 3 of 3 runs. S01 changes nothing in `apps/client`.
