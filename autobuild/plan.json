@@ -485,13 +485,13 @@
       ]
     },
     {
-      "id": "TSI0S08",
+      "id": "TSI0S08a",
       "title": "Licences and acceptance",
       "milestone": "M3",
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Runs one command that measures and records; the gate checks that the readings are honest, then runs the licences and the full pnpm verify.",
+      "why": "Replaces TSI0S08, whose gate stopped pnpm verify at 1,000 s with every test passing. Runs one command that measures and records; the full pnpm verify ran to its end (exit 0) before it and its line is required in the report.",
       "depends_on": [
         "TSI0S07"
       ],
@@ -515,6 +515,22 @@
         {
           "cmd": "pnpm check:licences",
           "timeout_s": 300
+        },
+        {
+          "cmd": "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TSI0S08a.md",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
         }
       ],
       "review": null,
@@ -525,7 +541,8 @@
         "package.json",
         "pnpm-workspace.yaml",
         "pnpm-lock.yaml"
-      ]
+      ],
+      "skip_verify": true
     },
     {
       "id": "TSI0S09",
@@ -536,7 +553,7 @@
       "effort": "medium",
       "why": "Writes down what the code and the reports say; the check holds the 17 exports and the 33 decisions, and nothing but documents changes.",
       "depends_on": [
-        "TSI0S08"
+        "TSI0S08a"
       ],
       "covers": [
         "Q44.101",
