@@ -30,6 +30,7 @@
     "fx:load": "tsx tools/fx/load.ts",
     "ai:catalogue": "tsx tools/ai/block-catalogue.ts",
     "ai:eval": "node tools/ai-eval/run.mjs",
+    "ai:eval:inbox": "node tools/ai-eval/inbox.mjs",
     "jobs:rebuild": "tsx tools/jobs/rebuild.ts",
     "tenant:restore": "tsx tools/tenant-restore/cli.ts",
     "ai-evals": "tsx packages/ai-evals/src/cli.ts",
