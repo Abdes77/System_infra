@@ -120,6 +120,8 @@ TIMPRS02b copy the lines a user of the package can notice, and the last section,
 - G9. JSON, in the same scan before `JSON.parse`: more than 200,000 **different** keys in the whole file are `too_many_cells` (4.5 million different keys cost `JSON.parse` 620 MB; repeated keys are shared
   and cost little, so only different ones are counted). The scan keeps bounded numbers for the keys seen, never the keys themselves; a hash clash may only count too few. Fixed, not lowered by `limits`.
 - G10. A workbook that gives out nearly `maxUnpackedBytes` characters of different texts holds as many bytes: a valid file at a limit, measured in the near-limit list and not refused.
+- G11. Over the whole read of a zip, not for each entry alone: more than 20,000 archive entries in all (the zip's own and those of every workbook opened in it) are `too_many_entries`, beside `maxEntries` for each archive (a 1.1 MB
+  file with 4 million took 23 s); the JSON values G6 counts, and the different keys of G9, are added up over the entries, also of those that give no table (a 1.9 MB file took 7.7 s). 20,000 is fixed, not lowered by `limits`.
 
 ## Accepted deviations from design 14.2
 
@@ -130,3 +132,4 @@ Kept on purpose, no reason for BLOCKED; TIMPRS09 reports them to the chain sessi
 3. A CSV data row over `maxColumns` fields refuses the file (C3) where the design cuts longer rows; shorter excess is cut with the notice.
 4. `maxUnpackedBytes` also bounds the characters a workbook gives out (G7).
 5. A workbook with over 5,000,000 cell or row elements, empty ones included (G8), and a JSON file with over 200,000 different keys (G9) are refused.
+6. A zip is refused when it and the workbooks in it hold over 20,000 archive entries together (G11).
