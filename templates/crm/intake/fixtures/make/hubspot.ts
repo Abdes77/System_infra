@@ -2,22 +2,30 @@
 // object, `Record ID` first, the other properties by the alphabet, the associations last. Which
 // headers come from memory stands in the README of `templates/crm/intake`.
 
-import type { Cell, IntakeValue } from '../../../../../packages/intake/src/index.ts';
+import type { Cell } from '../../../../../packages/intake/src/index.ts';
 import { utf8 } from '../../../../../packages/intake-files/test/make/bytes.ts';
-import type { ExportColumn, VendorExport } from '../types.ts';
+import type { ExportColumn, ExportTable, VendorExport } from '../types.ts';
 import {
   blank,
+  columnsOf,
   csv,
   type Draft,
   draft,
   joinedAddress,
+  link,
+  newOption,
+  option,
   otherTable,
+  ownedBy,
   recordTable,
   rowAt,
   unreadable,
 } from './frame.ts';
 import {
+  amountText,
+  createdAt,
   dayAfter,
+  fullName,
   generator,
   nth,
   ORGANISATIONS,
@@ -28,14 +36,27 @@ import {
   type Sale,
   STAFF,
   wallTime,
+  ZONE,
 } from './people.ts';
 
-const ZONE = 'Europe/Stockholm';
+/** What differs between two accounts: the language of the headers and the words of the owner. */
+interface Account {
+  id: string;
+  language: VendorExport['language'];
+  /** The name of the table of each object, which is that of its file. */
+  tables: Record<'contacts' | 'companies' | 'deals' | 'leads' | 'tasks', string>;
+  /** That of the workspace. */
+  currency: Sale['currency'];
+  sales: Sale[];
+  /** A telephone number as this account writes it: only its own country's may be national. */
+  phone: (e164: string, i: number) => string;
+  pipelines: { sales: string; service: string };
+  serviceStages: Stage[];
+  taskKinds: [title: string, type: string][];
+}
+/** Name, probability and the option of the same name, if there is one. */
+type Stage = [name: string, probability: string, same?: string];
 
-const CONTACTS = 'hubspot-crm-exports-all-contacts-2025-03-14';
-const COMPANIES = 'hubspot-crm-exports-all-companies-2025-03-14';
-const DEALS = 'hubspot-crm-exports-all-deals-2025-03-14';
-const TASKS = 'hubspot-crm-exports-all-tasks-2025-03-14';
 const TICKETS = 'hubspot-crm-exports-all-tickets-2025-03-14';
 const OWN_SHEET = 'van-service-log';
 
@@ -44,41 +65,20 @@ const contactId = (i: number) => String(60_211_734_051 + i * 37);
 const companyId = (i: number) => String(18_844_120_907 + i * 53);
 const dealId = (i: number) => String(29_120_348_116 + i * 41);
 const taskId = (i: number) => String(74_471_092_833 + i * 29);
+const leadId = (i: number) => String(41_662_730_915 + i * 47);
 const ticketId = (i: number) => String(33_905_518_240 + i * 61);
 
-const link = (object: string, key: string): IntakeValue => ({ reference: { object, key } });
-const option = (optionId: string): IntakeValue => ({ option: { optionId } });
-const newOption = (word: string): IntakeValue => ({ option: { newOption: word } });
-
-/** The owner of a record: the field of the template and the system's own owner. */
-const ownedBy = (field: string, i: number): Draft['values'] => {
-  const user: IntakeValue = { user: { by: 'email', key: nth(STAFF, i).email } };
-  return { [field]: user, ownerId: user };
-};
-
 /** `Record ID` first, then the properties by the alphabet, then the associations. */
-function inOrder(columns: Record<string, ExportColumn['to']>): ExportColumn[] {
+function inOrder(columns: ExportColumn[]): ExportColumn[] {
   const place = (header: string) =>
-    header === 'Record ID' ? 0 : header.startsWith('Associated ') ? 2 : 1;
+    /^(?:Record|Post)[ -]ID$/.test(header) ? 0 : header.startsWith('Associated ') ? 2 : 1;
   const key = ({ header }: ExportColumn) => `${place(header)}${header.toLowerCase()}`;
-  return Object.entries(columns)
-    .map(([header, to]) => ({ header, to }))
-    .sort((a, b) => (key(a) < key(b) ? -1 : 1));
-}
-
-/** When a record was made, on the clock of the account. */
-function createdAt(seed: string): () => string {
-  const next = generator(seed);
-  return () =>
-    wallTime(
-      new Date(Date.UTC(2023, 1, 1) + Math.floor(next() * 500 * 1440) * 60_000).toISOString(),
-      ZONE,
-    );
+  return columns.toSorted((a, b) => (key(a) < key(b) ? -1 : 1));
 }
 
 // ---------- contacts ----------
 
-const CONTACT_COLUMNS = inOrder({
+const CONTACT_COLUMNS = columnsOf({
   'Record ID': 'sourceId',
   City: ['address'],
   'Company name': ['company_name'],
@@ -90,9 +90,9 @@ const CONTACT_COLUMNS = inOrder({
   'Job title': ['job_title'],
   'Last contacted': ['last_contacted'],
   'Last name': ['last_name'],
-  'Lead status': null,
+  'Lead status': ['lead_status'],
   'Lifecycle stage': ['lifecycle_stage'],
-  'Loyalty card no': null,
+  'Loyalty card no': 'own',
   'Mobile phone number': ['mobile_phone'],
   'Phone number': ['phone'],
   'Postal code': ['address'],
@@ -112,16 +112,13 @@ const LIFECYCLE = [
 ];
 const LEAD_STATUS = ['New', 'Open', 'In Progress', 'Connected'];
 const PHONE_STYLES: PhoneStyle[] = ['dashes', 'brackets', 'international', 'dashes'];
-/** National for an American number, with its country for every other. */
-const written = (e164: string, i: number) =>
-  phoneText(e164, e164.startsWith('+1') ? nth(PHONE_STYLES, i) : 'international');
-
-function contacts(): Draft[] {
+function contacts({ phone, tables }: Account): Draft[] {
   const created = createdAt('hubspot contacts');
   const rows = PEOPLE.map((person, i): Draft => {
     const at = person.organisation;
     const employer = at === null ? null : nth(ORGANISATIONS, at);
     const stage = nth(LIFECYCLE, i);
+    const status = i % 3 ? nth(LEAD_STATUS, i) : null;
     return draft(
       contactId(i),
       {
@@ -136,11 +133,11 @@ function contacts(): Draft[] {
         'Job title': person.title,
         'Last contacted': wallTime(person.lastTalk, ZONE),
         'Last name': person.last,
-        'Lead status': i % 3 ? nth(LEAD_STATUS, i) : null,
+        'Lead status': status,
         'Lifecycle stage': stage,
         'Loyalty card no': i % 4 ? null : `L-${1040 + i * 3}`,
-        'Mobile phone number': written(person.mobile, i + 1),
-        'Phone number': written(person.phone, i),
+        'Mobile phone number': phone(person.mobile, i + 1),
+        'Phone number': phone(person.phone, i),
         'Postal code': employer?.postalCode ?? null,
         'State/Region': employer?.state ?? null,
         'Street address': employer?.street ?? null,
@@ -165,10 +162,11 @@ function contacts(): Draft[] {
         job_title: person.title,
         last_contacted: person.lastTalk,
         last_name: person.last,
+        lead_status: status === null ? undefined : newOption(status),
         lifecycle_stage: newOption(stage),
         mobile_phone: person.mobile,
         phone: person.phone,
-        company: at === null ? undefined : link(COMPANIES, companyId(at)),
+        company: at === null ? undefined : link(tables.companies, companyId(at)),
       },
     );
   });
@@ -203,7 +201,7 @@ function contacts(): Draft[] {
     row.cells['Associated Company'] =
       `${row.cells['Associated Company']};${nth(ORGANISATIONS, second).name}`;
     row.cells['Associated Company IDs'] = key;
-    row.values.company = link(COMPANIES, key);
+    row.values.company = link(tables.companies, key);
     row.limit = 'ids-joined';
   }
   return rows;
@@ -211,16 +209,16 @@ function contacts(): Draft[] {
 
 // ---------- companies ----------
 
-const COMPANY_COLUMNS = inOrder({
+const COMPANY_COLUMNS = columnsOf({
   'Record ID': 'sourceId',
-  'Annual revenue': null,
+  'Annual revenue': ['annual_revenue'],
   City: ['address'],
   'Company domain name': null,
   'Company name': ['name'],
   'Company owner': ['owner', 'ownerId'],
   'Country/Region': ['address'],
   'Create date': null,
-  Description: null,
+  Description: ['description'],
   Industry: ['industry'],
   'Number of employees': ['employees'],
   'Phone number': ['phone'],
@@ -241,7 +239,7 @@ const INDUSTRY_OPTIONS: Record<string, string> = {
   Other: 'other',
 };
 
-function companies(): Draft[] {
+function companies({ phone, currency }: Account): Draft[] {
   const created = createdAt('hubspot companies');
   const next = generator('hubspot revenue');
   const rows = ORGANISATIONS.map((company, i): Draft => {
@@ -250,21 +248,23 @@ function companies(): Draft[] {
       [`https://www.${company.domain}`, company.domain, `http://${company.domain}/om-oss`],
       i,
     );
+    const revenue = i % 3 ? Math.floor(next() * 900 + 100) * 1000 : null;
+    const about = i % 4 === 2 ? `${company.industry}, founded by two friends.` : null;
     return draft(
       companyId(i),
       {
         'Record ID': companyId(i),
-        'Annual revenue': i % 3 ? String(Math.floor(next() * 900 + 100) * 1000) : null,
+        'Annual revenue': revenue === null ? null : String(revenue),
         City: company.city,
         'Company domain name': i % 9 === 8 ? null : company.domain,
         'Company name': company.name,
         'Company owner': nth(STAFF, i + 1).email,
         'Country/Region': company.country,
         'Create date': created(),
-        Description: i % 4 === 2 ? `${company.industry}, founded by two friends.` : null,
+        Description: about,
         Industry: company.industry,
         'Number of employees': String(company.staff),
-        'Phone number': written(company.phone, i + 2),
+        'Phone number': phone(company.phone, i + 2),
         'Postal code': company.postalCode,
         'State/Region': company.state,
         'Street address': company.street,
@@ -284,6 +284,8 @@ function companies(): Draft[] {
         ),
         industry: known === undefined ? newOption(company.industry) : option(known),
         employees: company.staff,
+        annual_revenue: revenue === null ? undefined : { amount: revenue * 100, currency },
+        description: about ?? undefined,
         phone: company.phone,
         website: website.startsWith('http') ? website : `https://${website}`,
       },
@@ -307,7 +309,7 @@ function companies(): Draft[] {
 
 // ---------- deals ----------
 
-const DEAL_COLUMNS = inOrder({
+const DEAL_COLUMNS = columnsOf({
   'Record ID': 'sourceId',
   Amount: ['amount'],
   'Close date': ['expected_close'],
@@ -319,50 +321,42 @@ const DEAL_COLUMNS = inOrder({
   'Deal owner': ['owner', 'ownerId'],
   'Deal probability': null,
   'Deal stage': ['stage'],
-  'Deal type': null,
+  'Deal type': ['deal_type'],
   Pipeline: ['pipeline'],
   'Associated Company': null,
   'Associated Company IDs': ['company'],
   'Associated Contact': null,
   'Associated Contact IDs': ['contact'],
 });
-/** Name, probability and the option of the same name, if there is one, by `Sale.step`. */
-const SALES_STAGES: [string, string, string?][] = [
+/** By `Sale.step`; those of `SERVICE_STAGES` are the account's own. */
+const SALES_STAGES: Stage[] = [
   ['Appointment scheduled', '0.2'],
   ['Qualified to buy', '0.4'],
   ['Presentation scheduled', '0.6'],
   ['Decision maker bought-in', '0.8'],
   ['Contract sent', '0.9'],
 ];
-const SERVICE_STAGES: [string, string, string?][] = [
+const SERVICE_STAGES: Stage[] = [
   ['Site visit booked', '0.1'],
   ['Qualified', '0.3', 'qualified'],
   ['Proposal', '0.5', 'proposal'],
   ['Negotiation', '0.7', 'negotiation'],
   ['Waiting for signature', '0.95'],
 ];
-const PIPELINES = { sales: 'Sales Pipeline', service: 'Service contracts' };
 
-function stageOf(sale: Sale, service: boolean): [string, string, string?] {
+function stageOf(sale: Sale, open: Stage[]): Stage {
   if (sale.state === 'won') return ['Closed won', '1', 'won'];
   if (sale.state === 'lost') return ['Closed lost', '0', 'lost'];
-  return nth(service ? SERVICE_STAGES : SALES_STAGES, sale.step);
+  return nth(open, sale.step);
 }
 
-/** Plain digits with a point; the decimals only where there are any. */
-function amountText({ amount, currency }: Sale): string {
-  if (currency === 'JPY') return String(amount);
-  return amount % 100 ? (amount / 100).toFixed(2) : String(amount / 100);
-}
-
-const fullName = (i: number) => `${nth(PEOPLE, i).first} ${nth(PEOPLE, i).last}`;
-
-function deals(): Draft[] {
+function deals({ sales, currency, tables, pipelines, serviceStages }: Account): Draft[] {
   const created = createdAt('hubspot deals');
-  const rows = SALES.map((sale, i): Draft => {
+  const rows = sales.map((sale, i): Draft => {
     const service = i % 3 === 1;
-    const pipeline = service ? PIPELINES.service : PIPELINES.sales;
-    const [stage, probability, same] = stageOf(sale, service);
+    const pipeline = service ? pipelines.service : pipelines.sales;
+    const type = i % 5 === 4 ? null : i % 2 ? 'Existing Business' : 'New Business';
+    const [stage, probability, same] = stageOf(sale, service ? serviceStages : SALES_STAGES);
     return draft(
       dealId(i),
       {
@@ -377,11 +371,11 @@ function deals(): Draft[] {
         'Deal owner': nth(STAFF, i).email,
         'Deal probability': probability,
         'Deal stage': stage,
-        'Deal type': i % 5 === 4 ? null : i % 2 ? 'Existing Business' : 'New Business',
+        'Deal type': type,
         Pipeline: pipeline,
         'Associated Company': nth(ORGANISATIONS, sale.organisation).name,
         'Associated Company IDs': companyId(sale.organisation),
-        'Associated Contact': fullName(sale.person),
+        'Associated Contact': fullName(nth(PEOPLE, sale.person)),
         'Associated Contact IDs': contactId(sale.person),
       },
       {
@@ -393,14 +387,15 @@ function deals(): Draft[] {
         ...ownedBy('owner', i),
         stage: same === undefined ? newOption(stage) : option(same),
         pipeline: newOption(pipeline),
-        company: link(COMPANIES, companyId(sale.organisation)),
-        contact: link(CONTACTS, contactId(sale.person)),
+        deal_type: type === null ? undefined : newOption(type),
+        company: link(tables.companies, companyId(sale.organisation)),
+        contact: link(tables.contacts, contactId(sale.person)),
       },
     );
   });
   // Without a currency the amount is in that of the workspace: only where that is true.
-  const dollars = SALES.flatMap(({ currency }, i) => (currency === 'USD' ? [i] : []));
-  blank(rows, dollars.slice(5, 9), 'Currency');
+  const usual = sales.flatMap((sale, i) => (sale.currency === currency ? [i] : []));
+  blank(rows, usual.slice(5, 9), 'Currency');
   blank(rows, [11], 'Deal name', 'name');
   blank(rows, [20], 'Deal stage', 'stage');
   blank(rows, [20], 'Deal probability');
@@ -422,14 +417,14 @@ function deals(): Draft[] {
 
 // ---------- tasks ----------
 
-const TASK_COLUMNS = inOrder({
+const TASK_COLUMNS = columnsOf({
   'Record ID': 'sourceId',
   'Assigned to': ['assignee', 'ownerId'],
   'Create date': null,
   'Due date': ['due'],
   Priority: ['priority'],
   'Task notes': ['description'],
-  'Task status': ['done'],
+  'Task status': ['done', 'status'],
   'Task title': ['title'],
   'Task type': ['activity_type'],
   'Associated Company': null,
@@ -439,7 +434,7 @@ const TASK_COLUMNS = inOrder({
   'Associated Deal': null,
   'Associated Deal IDs': ['deal'],
 });
-const TASK_KINDS: [title: string, type: string][] = [
+const TASK_KINDS: Account['taskKinds'] = [
   ['Call about the dates', 'Call'],
   ['Send the offer', 'Email'],
   ['Measure the rooms, all floors', 'To-do'],
@@ -454,21 +449,21 @@ const PRIORITIES: ([word: string, id: string] | null)[] = [
   ['Low', 'low'],
 ];
 
-function tasks(): Draft[] {
+function tasks({ sales, tables, taskKinds }: Account): Draft[] {
   const created = createdAt('hubspot tasks');
   const next = generator('hubspot due');
   const rows = Array.from({ length: 41 }, (_, i): Draft => {
     // A task of a sale, of its company and of its person, not always of all three.
-    const at = (i * 5) % SALES.length;
-    const sale = nth(SALES, at);
-    const [title, type] = nth(TASK_KINDS, i);
+    const at = (i * 5) % sales.length;
+    const sale = nth(sales, at);
+    const [title, type] = nth(taskKinds, i);
     const status = nth(TASK_STATUS, i);
     const priority = nth(PRIORITIES, i);
     const due = dayAfter(330 + Math.floor(next() * 200));
     const ofDeal = i % 4 !== 3;
     const ofCompany = i % 5 !== 2;
     const ofContact = i % 3 !== 1;
-    const text = nth(SALES, i + 3).text;
+    const text = nth(sales, i + 3).text;
     return draft(
       taskId(i),
       {
@@ -483,7 +478,7 @@ function tasks(): Draft[] {
         'Task type': type,
         'Associated Company': ofCompany ? nth(ORGANISATIONS, sale.organisation).name : null,
         'Associated Company IDs': ofCompany ? companyId(sale.organisation) : null,
-        'Associated Contact': ofContact ? fullName(sale.person) : null,
+        'Associated Contact': ofContact ? fullName(nth(PEOPLE, sale.person)) : null,
         'Associated Contact IDs': ofContact ? contactId(sale.person) : null,
         'Associated Deal': ofDeal ? sale.name : null,
         'Associated Deal IDs': ofDeal ? dealId(at) : null,
@@ -495,20 +490,77 @@ function tasks(): Draft[] {
         priority: priority ? option(priority[1]) : undefined,
         description: text,
         done: status === 'Completed',
+        status: newOption(status),
         activity_type: newOption(type),
-        company: ofCompany ? link(COMPANIES, companyId(sale.organisation)) : undefined,
-        contact: ofContact ? link(CONTACTS, contactId(sale.person)) : undefined,
-        deal: ofDeal ? link(DEALS, dealId(at)) : undefined,
+        company: ofCompany ? link(tables.companies, companyId(sale.organisation)) : undefined,
+        contact: ofContact ? link(tables.contacts, contactId(sale.person)) : undefined,
+        deal: ofDeal ? link(tables.deals, dealId(at)) : undefined,
       },
     );
   });
   blank(rows, [7, 29], 'Task title', 'title');
   blank(rows, [1, 18, 32], 'Task notes', 'description');
-  blank(rows, [13], 'Task status', 'done');
+  blank(rows, [13], 'Task status', 'done', 'status');
   blank(rows, [15], 'Task type', 'activity_type');
   blank(rows, [9, 24], 'Due date', 'due');
   blank(rows, [36], 'Assigned to', 'assignee', 'ownerId');
   blank(rows, [27], 'Create date');
+  return rows;
+}
+
+// ---------- leads ----------
+
+const LEAD_COLUMNS = columnsOf({
+  'Record ID': 'sourceId',
+  'Create date': null,
+  'Lead Label': ['lead_label'],
+  'Lead Name': ['name'],
+  'Lead Owner': ['assignee', 'ownerId'],
+  'Lead Pipeline': ['pipeline'],
+  'Lead Pipeline Stage': ['status'],
+  'Lead Type': ['lead_type'],
+});
+const LEAD_STAGES = ['New', 'Attempting', 'Connected', 'Qualified', 'Disqualified'];
+const LEAD_LABELS = ['Hot', 'Warm', null, 'Cold'];
+const LEAD_TYPES = ['New business', 'Re-attempting', null, 'Upsell'];
+const WISHES = ['nytt kök', 'målning av trapphus', 'byte av lås; tre dörrar', 'årlig service'];
+
+function leads(): Draft[] {
+  const created = createdAt('hubspot leads');
+  const next = generator('hubspot lead stages');
+  const rows = Array.from({ length: 41 }, (_, i): Draft => {
+    const name = `${fullName(nth(PEOPLE, i * 3 + 1))}, ${nth(WISHES, i)}`;
+    const stage = nth(LEAD_STAGES, Math.floor(next() * LEAD_STAGES.length));
+    const pipeline = i % 6 === 5 ? 'Mässan i Göteborg' : 'Lead pipeline';
+    const label = nth(LEAD_LABELS, i);
+    const type = nth(LEAD_TYPES, i + 1);
+    return draft(
+      leadId(i),
+      {
+        'Record ID': leadId(i),
+        'Create date': created(),
+        'Lead Label': label,
+        'Lead Name': name,
+        'Lead Owner': nth(STAFF, i + 1).email,
+        'Lead Pipeline': pipeline,
+        'Lead Pipeline Stage': stage,
+        'Lead Type': type,
+      },
+      {
+        name,
+        ...ownedBy('assignee', i + 1),
+        status: newOption(stage),
+        pipeline: newOption(pipeline),
+        lead_label: label === null ? undefined : newOption(label),
+        lead_type: type === null ? undefined : newOption(type),
+      },
+    );
+  });
+  blank(rows, [6, 24], 'Lead Name', 'name');
+  blank(rows, [3, 17], 'Lead Owner', 'assignee', 'ownerId');
+  blank(rows, [12], 'Lead Pipeline', 'pipeline');
+  blank(rows, [12, 30], 'Lead Pipeline Stage', 'status');
+  blank(rows, [21], 'Create date');
   return rows;
 }
 
@@ -539,7 +591,7 @@ function tickets(): Cell[][] {
     nth(FAULTS, i),
     i % 5 ? nth(STAFF, i).email : null,
     nth(['New', 'Waiting on contact', 'Closed'], i),
-    i % 6 ? fullName(i * 3) : null,
+    i % 6 ? fullName(nth(PEOPLE, i * 3)) : null,
     i % 6 ? contactId(i * 3) : null,
   ]);
 }
@@ -563,28 +615,54 @@ function vans(): Cell[][] {
 
 const file = (name: string) => `${name}.csv`;
 
+/** The table of one object, its columns in the order of an export. */
+function table(
+  { tables }: Account,
+  object: keyof Account['tables'],
+  type: string,
+  columns: ExportColumn[],
+  rows: Draft[],
+): ExportTable {
+  const name = tables[object];
+  return recordTable(
+    { file: file(name), name, profileTable: object, type },
+    inOrder(columns),
+    rows,
+  );
+}
+
+const exported = ({ id, language }: Account, tables: ExportTable[]): VendorExport => ({
+  id,
+  profile: 'hubspot',
+  language,
+  files: tables.map((made) => ({ name: made.file, content: utf8(csv(made)) })),
+  tables,
+});
+
 export function hubspotEn(): VendorExport {
-  const tables = [
-    recordTable(
-      { file: file(CONTACTS), name: CONTACTS, profileTable: 'contacts', type: 'contact' },
-      CONTACT_COLUMNS,
-      contacts(),
-    ),
-    recordTable(
-      { file: file(COMPANIES), name: COMPANIES, profileTable: 'companies', type: 'company' },
-      COMPANY_COLUMNS,
-      companies(),
-    ),
-    recordTable(
-      { file: file(DEALS), name: DEALS, profileTable: 'deals', type: 'deal' },
-      DEAL_COLUMNS,
-      deals(),
-    ),
-    recordTable(
-      { file: file(TASKS), name: TASKS, profileTable: 'tasks', type: 'task' },
-      TASK_COLUMNS,
-      tasks(),
-    ),
+  const account: Account = {
+    id: 'hubspot-en',
+    language: 'en',
+    tables: {
+      contacts: 'hubspot-crm-exports-all-contacts-2025-03-14',
+      companies: 'hubspot-crm-exports-all-companies-2025-03-14',
+      deals: 'hubspot-crm-exports-all-deals-2025-03-14',
+      leads: 'hubspot-crm-exports-all-leads-2025-03-14',
+      tasks: 'hubspot-crm-exports-all-tasks-2025-03-14',
+    },
+    currency: 'USD',
+    sales: SALES,
+    phone: (e164, i) =>
+      phoneText(e164, e164.startsWith('+1') ? nth(PHONE_STYLES, i) : 'international'),
+    pipelines: { sales: 'Sales Pipeline', service: 'Service contracts' },
+    serviceStages: SERVICE_STAGES,
+    taskKinds: TASK_KINDS,
+  };
+  return exported(account, [
+    table(account, 'contacts', 'contact', CONTACT_COLUMNS, contacts(account)),
+    table(account, 'companies', 'company', COMPANY_COLUMNS, companies(account)),
+    table(account, 'deals', 'deal', DEAL_COLUMNS, deals(account)),
+    table(account, 'tasks', 'task', TASK_COLUMNS, tasks(account)),
     otherTable(
       { file: file(TICKETS), name: TICKETS, profileTable: 'tickets' },
       TICKET_HEADERS,
@@ -595,12 +673,138 @@ export function hubspotEn(): VendorExport {
       SHEET_HEADERS,
       vans(),
     ),
-  ];
-  return {
-    id: 'hubspot-en',
-    profile: 'hubspot',
-    language: 'en',
-    files: tables.map((table) => ({ name: table.file, content: utf8(csv(table)) })),
-    tables,
+  ]);
+}
+
+// ---------- the same system in Swedish ----------
+
+/** The Swedish headers of each object; every other one stays English. */
+const SWEDISH: Record<keyof Account['tables'], Record<string, string>> = {
+  contacts: {
+    'Record ID': 'Post-ID',
+    'First name': 'Förnamn',
+    'Last name': 'Efternamn',
+    Email: 'E-post',
+    'Phone number': 'Telefonnummer',
+    'Job title': 'Jobbtitel',
+    'Company name': 'Företagsnamn',
+    'Contact owner': 'Kontaktägare',
+    // The customer's own, so in the customer's words.
+    'Loyalty card no': 'Stamkundskort',
+  },
+  companies: { 'Record ID': 'Post-ID' },
+  deals: { 'Record ID': 'Record-ID', Amount: 'Belopp', Currency: 'Valuta' },
+  leads: { 'Record ID': 'Record-ID' },
+  tasks: { 'Record ID': 'Record-ID' },
+};
+
+/** The table of one object with its Swedish headers. */
+function swedishTable(
+  account: Account,
+  object: keyof Account['tables'],
+  type: string,
+  columns: ExportColumn[],
+  rows: Draft[],
+): ExportTable {
+  const named = (header: string) => SWEDISH[object][header] ?? header;
+  return table(
+    account,
+    object,
+    type,
+    columns.map((column) => ({ ...column, header: named(column.header) })),
+    rows.map((row) => ({
+      ...row,
+      cells: Object.fromEntries(
+        Object.entries(row.cells).map(([header, cell]) => [named(header), cell]),
+      ),
+    })),
+  );
+}
+
+/** Contacts with the day they became a customer: in Swedish `Stängningsdatum`. */
+function contactsWithDay(account: Account): Draft[] {
+  const next = generator('hubspot customers since');
+  return contacts(account).map((row, i) => {
+    const since = /Customer|Evangelist/.test(nth(LIFECYCLE, i))
+      ? dayAfter(Math.floor(next() * 400))
+      : null;
+    return {
+      ...row,
+      cells: { ...row.cells, Stängningsdatum: since },
+      values: { ...row.values, customer_since: since ?? undefined },
+    };
+  });
+}
+
+/** The ranges the system offers, by the highest number of each. */
+const EMPLOYEE_RANGES: [most: number, range: string][] = [
+  [1, '1'],
+  [10, '2-10'],
+  [50, '11-50'],
+  [200, '51-200'],
+  [500, '201-500'],
+  [1000, '501-1000'],
+  [Number.POSITIVE_INFINITY, '1001+'],
+];
+
+function companiesWithRange(account: Account): Draft[] {
+  const rows = companies(account).map((row, i): Draft => {
+    const { staff } = nth(ORGANISATIONS, i);
+    const range = EMPLOYEE_RANGES.find(([most]) => staff <= most)?.[1] ?? '';
+    return {
+      ...row,
+      cells: { ...row.cells, 'Employee range': range },
+      values: { ...row.values, employee_range: newOption(range) },
+    };
+  });
+  blank(rows, [7, 12, 35], 'Employee range', 'employee_range');
+  return rows;
+}
+
+export function hubspotSv(): VendorExport {
+  const account: Account = {
+    id: 'hubspot-sv',
+    language: 'sv',
+    tables: {
+      contacts: 'hubspot-crm-exports-alla-kontakter-2025-03-14',
+      companies: 'hubspot-crm-exports-alla-foretag-2025-03-14',
+      deals: 'hubspot-crm-exports-alla-affarer-2025-03-14',
+      leads: 'hubspot-crm-exports-alla-leads-2025-03-14',
+      tasks: 'hubspot-crm-exports-alla-uppgifter-2025-03-14',
+    },
+    currency: 'SEK',
+    sales: SALES.map((sale) => ({ ...sale, currency: 'SEK' })),
+    phone: (e164, i) =>
+      phoneText(e164, e164.startsWith('+46') && i % 3 ? 'dashes' : 'international'),
+    pipelines: { sales: 'Sales Pipeline', service: 'Serviceavtal' },
+    serviceStages: [
+      ['Platsbesök bokat', '0.1'],
+      ['Qualified', '0.3', 'qualified'],
+      ['Proposal', '0.5', 'proposal'],
+      ['Negotiation', '0.7', 'negotiation'],
+      ['Väntar på underskrift', '0.95'],
+    ],
+    taskKinds: [
+      ['Ring om datumen', 'Call'],
+      ['Skicka offerten', 'Email'],
+      ['Mät rummen, alla våningar', 'To-do'],
+      ['Beställ handtag; kolla färgen', 'To-do'],
+      ['Tacka för besöket', 'Email'],
+    ],
   };
+  const contactColumns = [
+    ...CONTACT_COLUMNS,
+    ...columnsOf({ Stängningsdatum: ['customer_since'] }),
+  ];
+  const companyColumns = [
+    ...COMPANY_COLUMNS,
+    ...columnsOf({ 'Employee range': ['employee_range'] }),
+  ];
+  return exported(account, [
+    swedishTable(account, 'contacts', 'contact', contactColumns, contactsWithDay(account)),
+    swedishTable(account, 'companies', 'company', companyColumns, companiesWithRange(account)),
+    swedishTable(account, 'deals', 'deal', DEAL_COLUMNS, deals(account)),
+    swedishTable(account, 'leads', 'lead', LEAD_COLUMNS, leads()),
+    swedishTable(account, 'tasks', 'task', TASK_COLUMNS, tasks(account)),
+  ]);
 }

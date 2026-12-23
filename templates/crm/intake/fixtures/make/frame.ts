@@ -4,6 +4,7 @@
 import type { Cell, IntakeValue, RowIssue } from '../../../../../packages/intake/src/index.ts';
 import { utf8 } from '../../../../../packages/intake-files/test/make/bytes.ts';
 import type { ExpectedRow, ExportColumn, ExportTable, VendorExport } from '../types.ts';
+import { nth, STAFF } from './people.ts';
 
 /** One row while it is made. The cells are named by their header; one not named is empty. */
 export interface Draft {
@@ -20,6 +21,22 @@ export const draft = (
   cells: Draft['cells'],
   values: Draft['values'],
 ): Draft => ({ sourceId, cells, values, issues: [] });
+
+/** The headers of a table with what each fills; `own`: a column of the customer's own. */
+export const columnsOf = (columns: Record<string, ExportColumn['to'] | 'own'>): ExportColumn[] =>
+  Object.entries(columns).map(([header, to]) =>
+    to === 'own' ? { header, to: null, own: true } : { header, to },
+  );
+
+export const link = (object: string, key: string): IntakeValue => ({ reference: { object, key } });
+export const option = (optionId: string): IntakeValue => ({ option: { optionId } });
+export const newOption = (word: string): IntakeValue => ({ option: { newOption: word } });
+
+/** The owner of a record: the field of the template and the system's own owner. */
+export const ownedBy = (field: string, i: number): Draft['values'] => {
+  const user: IntakeValue = { user: { by: 'email', key: nth(STAFF, i).email } };
+  return { [field]: user, ownerId: user };
+};
 
 /** The rows named get no cell in `header`, so none of the values `keys` either. */
 export function blank(rows: Draft[], at: number[], header: string, ...keys: string[]): void {

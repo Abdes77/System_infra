@@ -19,7 +19,7 @@ import type {
   ExportTable,
   VendorExport,
 } from '../../templates/crm/intake/fixtures/types.ts';
-import { NEW_FIELDS } from './crm-new-fields.ts';
+import { NEW_FIELDS, NEW_REFERENCES } from './crm-new-fields.ts';
 import { targetsOf } from './template-intake.ts';
 
 const crm = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'templates', 'crm');
@@ -53,13 +53,12 @@ function fieldsOf(type: string, types: TargetType[]): Map<string, Field> | null 
   const fields = new Map<string, Field>([
     ['ownerId', { type: 'user', required: false, options: [] }],
   ]);
-  // The one new reference has the key of the type it points at.
   for (const [key, fieldType] of Object.entries(NEW_FIELDS[type] ?? {}))
     fields.set(key, {
       type: fieldType,
       required: false,
       options: [],
-      ...(fieldType === 'reference' && { referenceTo: key }),
+      ...(fieldType === 'reference' && { referenceTo: NEW_REFERENCES[type]?.[key] }),
     });
   for (const { key, writable, options = [], ...field } of target.fields)
     if (writable) fields.set(key, { ...field, options });
@@ -290,7 +289,9 @@ function columnFaults(table: ExportTable, fields: Map<string, Field>): string[] 
     faults.push(`rows: ${name}: no column that the profile does not list`);
   if (columns.filter(({ to }) => to === 'sourceId').length > 1)
     faults.push(`rows: ${name}: two columns of the row's own id`);
-  columns.forEach(({ header, to }, c) => {
+  columns.forEach(({ header, to, own }, c) => {
+    if (own && to !== null)
+      faults.push(`expected: ${name} ${header}: a column of the customer's own fills a field`);
     const cells = rows.map((row) => textOf(row[c]));
     const filled = cells.filter((cell) => cell !== '');
     const keys = Array.isArray(to) ? to : [];
@@ -622,9 +623,9 @@ const DAMAGES: [fault: string, damage: Damage, named: RegExp][] = [
   [
     'a key that is no field',
     (table) => {
-      expectedAt(table('contact'), 1).values.nickname = 'Colm';
+      expectedAt(table('contact'), 1).values.star_sign = 'Leo';
     },
-    /^expected: .*contacts.* row 2 nickname: is no field/,
+    /^expected: .*contacts.* row 2 star_sign: is no field/,
   ],
   [
     'a value of the wrong form',
@@ -752,6 +753,14 @@ const DAMAGES: [fault: string, damage: Damage, named: RegExp][] = [
       if (column) column.to = ['name'];
     },
     /^expected: .*tickets.*: a column fills a field of a table without records$/,
+  ],
+  [
+    "a field filled from a column of the customer's own",
+    (table) => {
+      const column = table('contact').columns.find(({ own }) => own);
+      if (column) column.to = ['first_name'];
+    },
+    /^expected: .*contacts.* Loyalty card no: a column of the customer's own fills a field$/,
   ],
 ];
 

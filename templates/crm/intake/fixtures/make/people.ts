@@ -368,3 +368,62 @@ export const SALES: Sale[] = (() => {
     };
   });
 })();
+
+// ---------- what several makers write ----------
+
+/** The time zone of the workspace, and of the clock of every old system. */
+export const ZONE = 'Europe/Stockholm';
+
+/** When a record was made, on the clock of the account: `YYYY-MM-DD HH:mm`. */
+export function createdAt(seed: string): () => string {
+  const next = generator(seed);
+  return () =>
+    wallTime(
+      new Date(Date.UTC(2023, 1, 1) + Math.floor(next() * 500 * 1440) * 60_000).toISOString(),
+      ZONE,
+    );
+}
+
+/** Plain digits with a point; the decimals only where there are any. */
+export function amountText({ amount, currency }: Pick<Sale, 'amount' | 'currency'>): string {
+  if (currency === 'JPY') return String(amount);
+  return amount % 100 ? (amount / 100).toFixed(2) : String(amount / 100);
+}
+
+export const fullName = ({ first, last }: Pick<Person, 'first' | 'last'>) => `${first} ${last}`;
+
+// ---------- for systems that link by name and hold the whole name in one column ----------
+
+/** A second organisation of a name that is there already (number 33), in another town. */
+export const SECOND_OF_A_NAME: Organisation = {
+  name: 'Marlpit Cleaning',
+  industry: 'Facilities Services',
+  domain: 'marlpitcleaning-west.example',
+  staff: 12,
+  street: '7 Juniper Street',
+  suite: null,
+  city: 'Denver',
+  state: 'CO',
+  postalCode: '80202',
+  country: 'United States',
+  phone: american(750),
+};
+
+/** Names of more than two words; the last person works at `SECOND_OF_A_NAME`. */
+export const LONGER_NAMES: Person[] = (
+  [
+    ['Elsa', 'von Tannhult', 'example.net'],
+    ['Pieter', 'van der Quistmeer', 'example.net'],
+    ['Mary Ellen', 'Prowse', 'example.org'],
+    ['Nils Olof', 'Tegelström', SECOND_OF_A_NAME.domain],
+  ] as const
+).map(([first, last, domain], i) => ({
+  first,
+  last,
+  title: nth(TITLES, i),
+  organisation: domain === SECOND_OF_A_NAME.domain ? ORGANISATIONS.length : null,
+  email: `${ascii(first)}.${ascii(last)}@${domain}`,
+  phone: american(760 + i * 2),
+  mobile: american(761 + i * 2),
+  lastTalk: `${dayAfter(260 + i * 19)}T09:15:00.000Z`,
+}));

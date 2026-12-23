@@ -5,10 +5,13 @@ import type { Cell, IntakeValue, RowIssue } from '../../../../packages/intake/sr
 export interface ExportColumn {
   header: string;
   /**
-   * The value keys the column fills, `ownerId` among them. `null`: no field, a question left
-   * open, or a column left to the rules.
+   * The value keys the column fills, `ownerId` among them. `null`: no field, for one of the
+   * reasons a profile may give (the old system's own, a duplicate, private, another scale), a
+   * second choice for a field that has its first, or a column of the customer's own.
    */
   to: string[] | 'sourceId' | 'currency' | null;
+  /** A column of the customer's own, which no profile names: `to` is `null`. */
+  own?: true;
 }
 
 export interface ExpectedRow {

@@ -13,8 +13,8 @@ No real export file was available. Every person, organisation, sale and text in 
 | Path in `fixtures/` | What it is |
 | --- | --- |
 | `types.ts` | The shape of an export, its tables and its expected rows |
-| `make/people.ts` | The invented people, organisations, sales and texts. Add to its end; what it gives already must not change |
-| `make/frame.ts` | What every maker uses: a row with its cells and expected values, a table, CSV |
+| `make/people.ts` | The invented people, organisations, sales and texts, and how several makers write them. Add to its end; what it gives already must not change |
+| `make/frame.ts` | What every maker uses: a row with its cells and expected values, the values of links, options and owners, a table, CSV |
 | `make/<system>.ts` | The exports of one system |
 | `index.ts` | `EXPORTS`: every export |
 | `files/<export>/` | The files, as written |
@@ -27,6 +27,8 @@ No real export file was available. Every person, organisation, sale and text in 
 Without a change of a maker this changes nothing. `tools/seed/crm-exports.test.ts` checks every export of `EXPORTS` for itself (counts, links, expected values, safe texts, the same bytes), and `tools/seed/crm-exports-score.ts` measures an import against them.
 
 Expected values are written from the invented person, not by the code of the import. The workspace is one in the United States with US dollars for an English export, one in Sweden with Swedish kronor for a Swedish one; both have the time zone Europe/Stockholm. An address is joined from its columns with a comma and a space in the order street, second line, city, state, postal code, country.
+
+A column has no field (`to: null`) only for a reason a profile may give: the old system's own bookkeeping, a duplicate, a private matter, a number on another scale, or a second choice for a field that has its first. A column of the customer's own is marked `own: true`; no profile names it. The other columns, with what each fills, are those of `autobuild/steps/timpp-noted.json`.
 
 ### hubspot-en
 
@@ -51,3 +53,69 @@ Headers that do not come from the vendor's help pages:
 | tickets | `Pipeline`, `Priority`, `Ticket description`, `Ticket name`, `Ticket owner`, `Ticket status` | memory |
 
 The file names, the words of the choices (stages, lifecycle stages, statuses, priorities, task types) and the forms of dates and amounts come from memory too.
+
+### hubspot-sv
+
+The same system with its headers in Swedish, from a second account that counts in Swedish kronor. Contacts, companies, deals, leads and tasks give records. What is said of `hubspot-en` holds here too, two contacts with two companies included.
+
+- The notes know Swedish names for few columns: `Post-ID` and `Record-ID` (each in some of the files), `Förnamn`, `Efternamn`, `E-post`, `Telefonnummer`, `Jobbtitel`, `Företagsnamn`, `Kontaktägare`, `Stängningsdatum` and `Belopp`. Every other header stays English, so labels of both languages stand in one file. No Swedish name was made up for them.
+- The words the system gives are not translated (`Closed won`, `Completed`, `High`); those the customer wrote are Swedish (`Serviceavtal`, `Platsbesök bokat`).
+- `Stängningsdatum` of a contact is the day the person became a customer. It is a day alone (`YYYY-MM-DD`), as `Due date` is; `Close date` and `Last contacted` have a time (`YYYY-MM-DD HH:mm`).
+- Swedish telephone numbers are written with and without the country, all others with it.
+- `Stamkundskort` is an invented property of the customer's own.
+
+Headers that do not come from the vendor's help pages, beside those listed for `hubspot-en`:
+
+| Table | Header | From |
+| --- | --- | --- |
+| deals | `Valuta` | memory |
+
+The words of the choices of leads (stages, labels, types), the name of their pipeline, the employee ranges and the file names come from memory too.
+
+### pipedrive-en
+
+People, organizations, deals, activities and notes give records.
+
+- **Links by name.** Files of people and deals name an organization and a person, not their ids. Two organizations are called `Marlpit Cleaning` (rows 34 and 45), and one person works at each. The plan can only give the name as the key, the same for both people; the load finds two records and leaves the link empty with the notice `ambiguous_reference`. The sale, the activities and the notes that name `Marlpit Cleaning` end the same way. Only a column with the id of the organization would tell them apart.
+- **`Deal - Stage` and `Deal - Status`** fill `stage` together. A sale that is won or lost keeps the stage it had, so the status decides: `won` or `lost`. An open sale has the word of its stage: `Qualified`, `Proposal` and `Negotiation` are options of the template, every other word is a new option without the status in it. One won sale has no stage and one open sale no status.
+- `Person - Name` holds the whole name. All but the last word is the first name; `von`, `van der` and the like belong to the last name.
+- Dates are in the form the user chose, `MM/DD/YYYY`, with a time `MM/DD/YYYY HH:mm` on the clock of the workspace. The notes do not say which form or zone an export has.
+- The owner columns hold e-mail addresses. The notes do not say whether an export has the address or the name of the user.
+- Several labels in one cell are joined by a comma and a space. Of a person's labels `Customer`, `VIP`, `Partner` and `Newsletter` are options of the template.
+- The text of notes is plain; the vendor also offers HTML.
+- `Person - Key box code`, `Organization - Snow clearing` and `Deal - Paint colour` are invented fields of the customer's own.
+
+No page of the vendor lists the headers. Those of the notes come from pages of third parties and are all marked [M] there. These come from memory alone:
+
+| Table | Header |
+| --- | --- |
+| people | `Person - ID`, `Person - Phone - Mobile`, `Person - Owner` |
+| organizations | `Organization - ID`, `Organization - Address`, `Organization - Label`, `Organization - Owner` |
+| deals | `Deal - Lost time`, `Deal - Lost reason`, `Deal - Label` |
+| activities, notes | every header, as listed below |
+
+The notes have no header of activities and notes, so the list of the noted columns has none either. What each becomes:
+
+| Table | Header | Goes to |
+| --- | --- | --- |
+| activities | `Activity - ID` | the id of the row |
+| activities | `Activity - Subject` | `title` |
+| activities | `Activity - Type` | `activity_type` |
+| activities | `Activity - Due date` | `due` |
+| activities | `Activity - Duration` | none: scale (hours and minutes, of every type; `call_seconds` means the seconds of a call) |
+| activities | `Activity - Done` | `done` (`Done` or `To do`) |
+| activities | `Activity - Marked as done time` | `completed_at` |
+| activities | `Activity - Assigned to user` | `assignee`, `ownerId` |
+| activities | `Activity - Priority` | `priority` |
+| activities | `Activity - Note` | `description` |
+| activities | `Activity - Add time` | none: system |
+| notes | `Note - ID` | the id of the row |
+| notes | `Note - Content` | `body` |
+| notes | `Note - Add time` | none: system |
+| notes | `Note - User` | `author`, `ownerId` |
+| activities, notes | `Deal - ID` | `deal`, by the id |
+| activities, notes | `Deal - Title` | none: duplicate |
+| activities, notes | `Organization - Name` | `company`, by the name |
+| activities, notes | `Person - Name` | `contact`, by the name |
+
+An export of activities probably also has a due time and a location. They are in no fixture: no field takes them, and none of the reasons fits. `Person - Email - Work` and `Person - Phone - Work`, the names some exports have in place of `Person - Email` and `Person - Phone`, are in no fixture either. The file names, the words of the choices and the form of the amounts come from memory too.

@@ -6118,6 +6118,12 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TIMPPS08a, chosen, an export that no profile recognises gets no plan and no rows: the rules of `proposePlan` are not tried in its place, because KIMP1a measures the profiles.
 - TIMPPS08a, chosen, the command shows and writes the figures in per cent with one decimal, rounded down, so that a miss never reads as 100 %; whether a target is met is decided by the scorer's own shares.
 - TIMPPS08a, chosen, `crm-exports-run.ts` also exports `readExport` and `planExport` (the first parts of `runExport`): `1a read:`, `1a plan:` and `left out:` look at the tables and the plan, which an `ExportRun` does not hold.
+- TIMPPS04a2, chosen, headers of `hubspot-sv`: only the Swedish names of the notes, and `Valuta`, which TIMPP-DETAILS D names for Swedish exports (marked memory); every other header stays English. A made-up translation would be proof of an alias nobody has seen.
+- TIMPPS04a2, chosen, headers of Pipedrive's activities and notes (all from memory): only those with a field or one of the four reasons; the due time and the location of an activity have neither, so they are named in the README and stand in no fixture. A deal is linked by `Deal - ID` there, since two deals may share a title and the id column is known from the deals file; organizations and people by name.
+- TIMPPS04a2, chosen, owner columns of Pipedrive hold e-mail addresses, as those of HubSpot do in the fixtures: the notes do not say, and only an address can be matched.
+- TIMPPS04a2, chosen, dates of `pipedrive-en`: `MM/DD/YYYY`, with a time `MM/DD/YYYY HH:mm` on the clock of the workspace; each user of the system sets the form, and the American one also proves that day and month are told apart.
+- TIMPPS04a2, chosen, helpers two makers need moved out of `make/hubspot.ts`: `link`, `option`, `newOption`, `ownedBy` and the new `columnsOf` to `make/frame.ts`; `createdAt`, `amountText`, `fullName` and `ZONE` to the end of `make/people.ts`. A copy in each maker would drift.
+- TIMPPS04a2, changed, `crm-exports.test.ts`, the damaged copy `a key that is no field`: it used `nickname`, which the longer list makes a new field of a contact; it now uses `star_sign`. The rule it proves is the same.
 ## Final build, track TADL
 
 - TADLS01: `docs/research/advertising-wire-linkedin.md` holds the exact shapes of LinkedIn's API version 202611 as read on 22 December 2026; later steps write fixtures from it. The points below are its "Settled questions" that decide code.
