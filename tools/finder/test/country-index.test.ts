@@ -710,6 +710,15 @@ describe('the builder refuses', () => {
     add({ category: null }).toThrow('place x has no category');
   });
 
+  it('a place without leaving anything of it in the sums', () => {
+    const finished = (one: ReturnType<typeof builder>) => one.finish([entryOf('8-140-75', 2)]);
+    const one = builder();
+    const other = { otherCategories: ['ghost', null] } as unknown as Partial<CataloguePlace>;
+    expect(() => one.add(place('x', other), '8-140-75')).toThrow('place x has no category');
+    expect(() => one.add(place('x', other), '8-1-1')).toThrow('place x has no category');
+    expect(finished(one)).toEqual(finished(builder()));
+  });
+
   it('squares that do not hold the places that were added', () => {
     const finish = (...squares: [string, number][]) =>
       expect(() => builder().finish(squares.map(([key, places]) => entryOf(key, places))));

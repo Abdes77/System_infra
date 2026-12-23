@@ -214,14 +214,15 @@ export function indexBuilder({ release, country }) {
       refuse(`place ${place.id} has no position: ${place.lat}, ${place.lng}`);
     if (typeof squareName !== 'string') refuse(`place ${place.id} has no square`);
 
+    // A place counts once in each of its categories, however often one is named.
+    const own = [...new Set([place.category, ...place.otherCategories])];
+    if (own.some((category) => typeof category !== 'string'))
+      refuse(`place ${place.id} has no category`);
+
+    // Nothing is added up before this line: a place that is refused leaves no trace.
     const square = numberIn(squares, squareName);
     placesIn[square] = (placesIn[square] ?? 0) + 1;
-    // A place counts once in each of its categories, however often one is named.
-    const own = new Set([place.category, ...place.otherCategories]);
-    const numbers = [...own].map((category) => {
-      if (typeof category !== 'string') refuse(`place ${place.id} has no category`);
-      return numberIn(categories, category);
-    });
+    const numbers = own.map((category) => numberIn(categories, category));
     const addTo = (entry) => {
       entry.places += 1;
       for (const number of numbers) countUp(entry.counts, number);
