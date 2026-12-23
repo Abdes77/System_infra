@@ -1,5 +1,6 @@
-// What may be sent, by the server's own rules (autobuild/steps/TWEM-wire.md, section 1). A broken
-// text or start form is answered by the server like any refusal, so the client checks first.
+// What may be sent, by the server's own rules (autobuild/steps/TWEM-wire.md, section 1, but lengths
+// are code points: the lines "contract drift:" of docs/DECISIONS.md). A broken text or start form is
+// answered by the server like any refusal, so the client checks first.
 //
 // EMAIL_PATTERN is copied from Zod 4.6.7 (zod/v4/core/regexes.js, `email`), MIT License,
 // Copyright (c) 2025 Colin McDonnell.
