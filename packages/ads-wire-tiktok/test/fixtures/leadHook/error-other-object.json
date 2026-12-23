@@ -1,0 +1,10 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1810521739537409",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "object 11 is a change of report figures."
+  },
+  "bodyText": "{\"request_id\":7500000000000000001,\"object\":11,\"entry\":[{\"data_level\":\"advertiser_id\"}]}",
+  "value": null
+}
