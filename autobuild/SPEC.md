@@ -165,6 +165,9 @@ Q41.9 (the checker and the writer; TADA uses them) and the text half of Q41.17.
     home"). `credit`: any rate, payment, loan term or down payment in the text is
     `credit_terms_missing`, because such a figure alone calls for the full terms by law. It is
     allowed only inside a proven claim that holds the whole wording.
+  - Claims of credentials and trust ("licensed", "insured", "certified", "trusted", "con licencia",
+    "autorizado") are `superlative_unproven` with rule ids `words.<language>.superlative_unproven.credential.*`,
+    lifted by a proven claim like the others (TADWS12b).
   - The category `political` gives one `political` error whatever the text says.
 - **Q41.309 Facts.** A price, percentage or number (any digits, with sign, currency or unit), and
   each match of a rule with `unlessProven: true`, is allowed only when its place in the line lies
@@ -382,6 +385,7 @@ Gates follow `autobuild/CHAIN_C.md` difference 8: the step's own tests plus `nod
 | TADWS10 | Write, check, repair | build | `ai/ads-text/index.ts` and its tests: each reason, each point of Q41.312, time, usage | opus, high | opus, high, independent; Fable owed | Q41.312, Q41.313 |
 | TADWS11 | Running the evaluation, KAD9 | build | `ads-text/{run,check,eval}.ts`, `ads-text.test.ts`, the branch in `cli.ts`, `tools/kpi/ads-text.mjs` with its test; first reading of KAD9 | opus, medium | opus, medium | Q41.314, Q41.315 |
 | TADWS12 | Harden | harden | by an agent that did not see the work: texts that slip past the checker (letters of another script, hidden characters, spaced words, split numbers, long inputs that make it slow: 100,000 characters within 200 ms), briefs that steer the model; each finding a named example or case, repaired | opus, high | opus, high, independent | Q41.306 to Q41.314 |
+| TADWS12b | Claims of credentials and trust need a proven fact | build | four word rules in English and Spanish; `credentials.test.ts`; examples | opus, high | opus, high | Q41.303, Q41.308 to Q41.310 |
 | TADWS13 | Licences, acceptance, documents | accept | `pnpm check:licences`, `THIRD_PARTY.md` if a file was copied; `pnpm accept:run --only verify,check:selftest --strict`; the KPI readings; the lines of Q41.316 | sonnet, high | sonnet, medium | Q41.316, and all |
 
 Order: as numbered. TADWS04 needs only TADWS01 and TADWS02 and may run beside TADWS03. TADWS08

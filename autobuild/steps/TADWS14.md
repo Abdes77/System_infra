@@ -44,7 +44,7 @@ lines are added; nothing other tracks wrote is changed.
 
 ## Interfaces
 
-- The architecture section: what the package is, the frozen types, the rule files, the order of the checks, what a proven claim lifts,
+- The architecture section: what the package is, the frozen types, the rule files, the order of the checks, what a proven claim lifts (a claim of one bare word such as "licensed" lifts nothing),
   the eight points of `writeAdTexts` in short, time and usage, the evaluation (recorded answers, manifest hashes, rounds, and that the prompt was tuned
   on the briefs it is measured on), KAD9.
 - The how-to for a rule: open the vendor's page, edit the JSON, `source`, a row in the research file, an example that fails and a near
@@ -57,11 +57,11 @@ lines are added; nothing other tracks wrote is changed.
 - The build report section: one paragraph (nothing changes for people using the app); the step table; the commands and results; the KPI
   table (KAD9a, KAD9b "recorded answers", KAD9c, the example set, KX1, KX2, K6 before and after, with what the merge of main changed, as TADWS13 reports it; K1 and K2 "not moved: no table,
   procedure or job"); `Limits of the recording:`; beside KAD9b
-  the reading of each round and the note of TADWS13: the prompt was tuned against these 60 briefs (improved after seeing misses on them), so the reading may
+  the reading of each round, that the rules of TADWS12b changed that of round 2 (as TADWS13 reports it), and the note of TADWS13: the prompt was tuned against these 60 briefs (improved after seeing misses on them), so the reading may
   flatter the prompt, and the live run `TADW-1` is the independent figure (keep "tuned against these 60 briefs" on one line; the gate looks for it);
   `Not verified:` (the live model, `TADW-1`; every unconfirmed rule; `pnpm test:e2e`, run at
   closing). The first cell of a row is never a bare suite or KPI id (write `KAD9 ad text`, `pnpm verify`). Every number is read from a file above.
-  Say "the track adds no security finding" (or name what `Open:` of TADWS12 holds); never put "none" and "open" in one sentence.
+  Say "the track adds no security finding" (or name what `Open:` of TADWS12 and TADWS12b holds); never put "none" and "open" in one sentence.
 
 ## Done when
 

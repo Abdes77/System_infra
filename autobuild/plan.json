@@ -2504,6 +2504,128 @@
       "skip_verify": true
     },
     {
+      "id": "TADWS12b",
+      "title": "Claims of credentials and trust need a proven fact",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Choosing word forms in two languages that catch the claim and spare the ordinary use is judgment, and the first-try rate has no room below it, so opus at high, with an opus review that brings its own lines.",
+      "depends_on": [
+        "TADWS12"
+      ],
+      "covers": [
+        "Q41.303",
+        "Q41.308",
+        "Q41.309",
+        "Q41.310"
+      ],
+      "checks": [
+        {
+          "cmd": "rm -f .tmp/ads-text-examples.json; pnpm test packages/ads-text && node -e \"const f=JSON.parse(require('fs').readFileSync('.tmp/ads-text-examples.json','utf8'));if(!(f.bad>=180&&f.good>=180&&f.goodRefused<=0.05*f.good&&Array.isArray(f.openCodes)&&f.badPassed===0&&f.openCodes.length===0)){console.error('example set not at its targets: '+JSON.stringify(f));process.exit(1)}\"",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node -e \"const fs=require('fs');const bad=[];for(const l of ['en','es']){const r=JSON.parse(fs.readFileSync('packages/ads-text/src/rules/words.'+l+'.json','utf8'));for(const k of ['word','phrase']){const id='words.'+l+'.superlative_unproven.credential.'+k;const x=r.find((e)=>e.id===id);if(!x||x.code!=='superlative_unproven'||x.unlessProven!==true||x.severity!=='error')bad.push(id)}}if(bad.length){console.error('missing or wrong: '+bad.join(', '));process.exit(1)}\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm test packages/server/test/ai packages/server/test/ai-eval",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/kpi/ads-text.mjs --gate",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "base=$(git log -1 -E --format=%H --grep='^TADWS09c3[a-z]?: '); test -n \"$base\" && git diff --quiet $base -- packages/server/test/ai-eval/ads-text/recorded/round-1",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "base=$(git log -1 -E --format=%H --grep='^TADWS09e3[a-z]?: '); test -n \"$base\" && git diff --quiet $base -- packages/server/test/ai-eval/ads-text/recorded/round-2",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "for l in 'Words:' 'Corrected expectations:' 'First try:' 'For the chain session:' 'Open:'; do grep -qF \"$l\" autobuild/reports/TADWS12b.md || { echo \"report lacks $l\"; exit 1; }; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "awk '/^## Final build, track TADW$/{s=1;next} /^## /{s=0} s' docs/DECISIONS.md | grep -q '^- TADWS12b'",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TADWS12b.md",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "mkdir -p .tmp; rm -f .tmp/proof.index; t=$(GIT_INDEX_FILE=.tmp/proof.index git add -A -- . ':!autobuild' ':!docs' && GIT_INDEX_FILE=.tmp/proof.index git write-tree); node -e \"const p=process.argv[1],bad=[];let j;try{j=JSON.parse(require('fs').readFileSync(p,'utf8'))}catch{console.error('no full pnpm verify was run on exactly these files ('+p+' is missing): run the script of the gate note');process.exit(1)}if(j.success!==true)bad.push('success is not true');if(j.numFailedTests!==0||j.numFailedTestSuites!==0)bad.push('failed tests '+j.numFailedTests);const e=(j.testResults||[]).find((r)=>String(r.name).endsWith('packages/ads-text/test/credentials.test.ts'));if(!e||e.status!=='passed')bad.push('no passing entry for packages/ads-text/test/credentials.test.ts');if(bad.length){console.error(bad.join('; '));process.exit(1)}\" \".tmp/tadw-proof/$t.json\"",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/db",
+        "packages/jobs",
+        "packages/records",
+        "packages/permissions",
+        "apps",
+        "templates",
+        "e2e",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept",
+        "tools/kpi/ai.mjs",
+        "vitest.config.ts",
+        "package.json",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "docs/design",
+        "docs/plan",
+        "docs/contracts",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/SPEC.md",
+        "CLAUDE.md",
+        "autobuild/specs",
+        "packages/config",
+        "packages/api-contract",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "tools/kpi",
+        "packages/server",
+        "packages/ads-text/src/types.ts",
+        "packages/ads-text/src/index.ts",
+        "packages/ads-text/src/check.ts",
+        "packages/ads-text/src/contacts.ts",
+        "packages/ads-text/src/count.ts",
+        "packages/ads-text/src/facts.ts",
+        "packages/ads-text/src/hidden.ts",
+        "packages/ads-text/src/lengths.ts",
+        "packages/ads-text/src/match.ts",
+        "packages/ads-text/src/readings.ts",
+        "packages/ads-text/src/style.ts"
+      ],
+      "skip_verify": true
+    },
+    {
       "id": "TADWS13",
       "title": "Acceptance run of track TADW",
       "milestone": "M5",
@@ -2523,7 +2645,8 @@
         "TADWS09f",
         "TADWS10b",
         "TADWS11",
-        "TADWS12"
+        "TADWS12",
+        "TADWS12b"
       ],
       "covers": [
         "Q41.301",
