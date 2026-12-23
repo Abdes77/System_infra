@@ -3,6 +3,14 @@
 export { type By, byOfActor } from './by.ts';
 export { ExperimentError } from './errors.ts';
 export { type GateAnswer, type GateTest, stageGate, startGate } from './gates.ts';
+export {
+  measurePaid,
+  measureRevenue,
+  measureSignedUp,
+  paidGoal,
+  revenueGoal,
+  signedUpGoal,
+} from './goals/revenue.ts';
 export { resendIndexRows } from './index-row.ts';
 export {
   defineTestKind,
