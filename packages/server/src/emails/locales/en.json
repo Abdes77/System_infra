@@ -122,6 +122,16 @@
     "effect": "Once linked, the single sign-on of {{tenant}} signs you in to {{tenant}} without a code.",
     "ignore": "If this was not you, ignore this email and give the code to nobody: nothing changes."
   },
+  "webhookPaused": {
+    "subject": "A webhook of {{tenant}} was paused",
+    "preview": "The webhook {{endpoint}} to {{host}} was paused",
+    "heading": "A webhook was paused",
+    "intro": "The webhook \"{{endpoint}}\" of {{tenant}}, which sends to {{host}}, was paused. Nothing is sent to it until it is resumed.",
+    "failing": "Reason: too many deliveries in a row failed. The receiving system did not answer with success, also after the retries.",
+    "failingAction": "What to do: make sure the system at {{host}} is running and answers with a 2xx status, then resume the webhook. Resuming sends what was held in the last 24 hours.",
+    "roleGone": "Reason: the role this webhook reads data with no longer exists.",
+    "roleGoneAction": "What to do: restore that role and resume the webhook, or remove the webhook and add it again with a role that exists."
+  },
   "staffAccess": {
     "subject": "{{staff}} from support signed in as {{user}}",
     "preview": "{{staff}} signed in as {{user}}",

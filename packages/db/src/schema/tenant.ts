@@ -2750,3 +2750,89 @@ export const directoryGroupMap = tenantSchema.table(
     ),
   ],
 );
+
+/**
+ * Where a workspace sends its events (docs/design/part-09.md §3.2, 0930_webhooks). `secretBox`
+ * holds the signing secrets sealed; `urlSince` is when `url` last changed.
+ */
+export const webhookEndpoints = tenantSchema.table(
+  'webhook_endpoints',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    name: text('name').notNull(),
+    url: text('url').notNull(),
+    host: text('host').notNull(),
+    events: text('events').array().notNull(),
+    typeIds: uuid('type_ids').array(),
+    roleId: uuid('role_id').notNull(),
+    secretBox: jsonb('secret_box').notNull(),
+    previousUntil: at('previous_until'),
+    status: text('status').notNull().default('active'),
+    pausedReason: text('paused_reason'),
+    consecutiveFailures: integer('consecutive_failures').notNull().default(0),
+    version: integer('version').notNull().default(1),
+    urlSince: at('url_since').notNull().defaultNow(),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    createdBy: uuid('created_by'),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('webhook_endpoints_name_length', sql`char_length(${t.name}) between 1 and 100`),
+    check(
+      'webhook_endpoints_url_check',
+      sql`${t.url} ~ '^https://' and char_length(${t.url}) <= 2000`,
+    ),
+    check('webhook_endpoints_events_count', sql`cardinality(${t.events}) between 1 and 20`),
+    check('webhook_endpoints_status_check', sql`${t.status} in ('active', 'paused', 'disabled')`),
+    check(
+      'webhook_endpoints_paused_reason_check',
+      sql`${t.pausedReason} in ('failing', 'role_gone')`,
+    ),
+    index('webhook_endpoints_active_idx').on(t.tenantId).where(sql`${t.status} = 'active'`),
+  ],
+);
+
+/** One row per event and endpoint (docs/design/part-09.md §3.2, 0930_webhooks, 0931). */
+export const webhookDeliveries = tenantSchema.table(
+  'webhook_deliveries',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    endpointId: uuid('endpoint_id').notNull(),
+    eventId: uuid('event_id').notNull(),
+    topic: text('topic').notNull(),
+    typeId: uuid('type_id'),
+    recordId: uuid('record_id'),
+    status: text('status').notNull().default('queued'),
+    attempts: smallint('attempts').notNull().default(0),
+    nextAt: at('next_at'),
+    outboxId: uuid('outbox_id'),
+    lastStatus: integer('last_status'),
+    lastCode: text('last_code'),
+    lastMs: integer('last_ms'),
+    payloadBytes: integer('payload_bytes'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    finishedAt: at('finished_at'),
+    deliveredAt: at('delivered_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check(
+      'webhook_deliveries_status_check',
+      sql`${t.status} in ('queued', 'held', 'delivered', 'failed', 'skipped', 'expired')`,
+    ),
+    check('webhook_deliveries_attempts_check', sql`${t.attempts} <= 7`),
+    uniqueIndex('webhook_deliveries_once_idx').on(t.tenantId, t.endpointId, t.eventId),
+    index('webhook_deliveries_list_idx').on(t.tenantId, t.endpointId, t.createdAt.desc(), t.id),
+    index('webhook_deliveries_age_idx').on(t.tenantId, t.createdAt),
+    index('webhook_deliveries_record_idx')
+      .on(t.tenantId, t.endpointId, t.recordId)
+      .where(sql`${t.deliveredAt} is not null`),
+    index('webhook_deliveries_due_idx')
+      .on(t.tenantId, t.nextAt, t.id)
+      .where(sql`${t.status} = 'queued'`),
+  ],
+);

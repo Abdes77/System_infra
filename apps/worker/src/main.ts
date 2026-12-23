@@ -1,8 +1,8 @@
 // `pnpm worker`: the client worker (docs/design/part-02.md sections 2.7 and 4, "Processes"). It
-// runs the jobs of queues `interactive`, `automation`, `bulk` and `pdf` as the client role,
-// dispatches the due pointers once a second, records the final failures, and writes its heartbeat
-// every 10 seconds. Start it with `node --import tsx` (the `tsx` command would put a wrapper
-// process in front of it). It refuses to start, with one line on stderr and exit code 1, under a
+// runs the jobs of queues `interactive`, `automation`, `bulk`, `pdf` and `webhooks` as the client
+// role, dispatches the due pointers once a second, records the final failures, and writes its
+// heartbeat every 10 seconds. Start it with `node --import tsx` (the `tsx` command would put a
+// wrapper process in front of it). It refuses to start, with one line on stderr and exit code 1, under a
 // database role that could see across tenants or without the queue's connection URL.
 import { assertSafeDbRole, setTransactionLimitMs, UnsafeDbRoleError } from '@erp/db';
 import { assertDispatchConfigured } from '@erp/db/queue';
@@ -28,7 +28,7 @@ registerServerJobs();
 const worker = await startWorker({
   role: 'client',
   kind: 'worker',
-  queues: ['interactive', 'automation', 'bulk', 'pdf'],
+  queues: ['interactive', 'automation', 'bulk', 'pdf', 'webhooks'],
   dispatch: true,
   build: process.env.BUILD_ID?.trim() || null,
 });

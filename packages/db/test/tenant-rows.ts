@@ -265,6 +265,27 @@ export const tenantRows: Record<string, TenantRowFactory> = {
     },
   }),
   workflow_usage: (tenantId) => ({ row: { tenant_id: tenantId, day: '2026-12-10' } }),
+  webhook_endpoints: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      name: 'Test endpoint',
+      url: 'https://hooks.example.com/in',
+      host: 'hooks.example.com',
+      events: ['record.created'],
+      role_id: newId(),
+      secret_box: { v: 1 },
+    },
+  }),
+  webhook_deliveries: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      endpoint_id: newId(),
+      event_id: newId(),
+      topic: 'record.created',
+    },
+  }),
   imports: (tenantId) => ({
     row: {
       tenant_id: tenantId,

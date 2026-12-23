@@ -254,6 +254,15 @@ export interface TenantIds {
   scimTokenId: string;
   /** A directory group of this tenant alone (`signin.directory*`), without members or an entry in the map. */
   directoryGroupId: string;
+  /**
+   * An active webhook endpoint of this tenant alone (T09ES04), acting as the owner's role; its
+   * name and address carry the sentinel, its secret is sealed.
+   */
+  webhookEndpointId: string;
+  /** A `failed` delivery of `webhookEndpointId` about `recordId`. */
+  webhookDeliveryId: string;
+  /** A second endpoint of the tenant, `paused`, with one `held` delivery about `recordId`. */
+  webhookPausedEndpointId: string;
 }
 export type IdKind = keyof TenantIds;
 

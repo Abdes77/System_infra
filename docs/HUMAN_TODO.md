@@ -873,6 +873,13 @@ copy"). When neither side can, the proof that the URL is a copy is the weaker on
 9.TKNW2-1 (from TKNW2S05b) **Live playbook research check.** Run `ANTHROPIC_API_KEY=<key> AI_MODEL=claude-opus-5-5 pnpm test:live playbooks` with the key of item 5.5. It researches one trade with the real model and its web search (some minutes, one generation's tokens), expects a draft that passes every rule and deletes its row. Item 5.5 sets the two variables in the client project; playbook generation needs them on the staff worker and in the admin project too. Generation runs only in the staff worker process (`pnpm worker:staff`), not in the admin cron: without that process a generation stays waiting, and without the variables the worker says `playbook research is off` and ends it `playbook_search_unavailable`.
    - Confirm: the command passes with no skip.
 
+9.24 (from T09ES09, track T09E) **Live webhook check.** `LIVE_WEBHOOK_URL=<a request bin you control>
+   pnpm test:live webhook` sends one signed `webhook.test` event through the gate. It is signed with a test
+   value of `packages/server/test/live/webhook.live.test.ts`, not with a workspace's secret. Skipped in the
+   build: no address was given.
+   - Confirm: the command passes and the bin shows one `POST` with `webhook-id`, `webhook-timestamp` and
+     `webhook-signature`.
+
 ## 10. CI workflow
 
 (from T01A) After a release that adds an online step, Claude Code runs `pnpm db:online` against
@@ -976,6 +983,9 @@ before it too).
 OIDC client secrets with it.** Move it to a key-management service when the first enterprise customer
 asks (decision 025).
    - Confirm: you know this; nothing to set now beyond item 5.6b.
+
+11.T09E-1 (from T09ES09, track T09E) The webhook signature was **not checked against the reference package** (`standardwebhooks` on npm): its source was read while planning and nothing of it was run. Check one real delivery with a Standard Webhooks library.
+   - Confirm: the library accepts the signature, or you wrote down the difference.
 
 ## 12. Before the first paying customer
 

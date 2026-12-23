@@ -32,6 +32,8 @@
 // (`portalHostFor`) the way a person signs in, by an emailed code (T20AS11, T20AS12, T20AS14).
 // Each tenant has a default legal entity, as provisioning makes it, and a manual USD to SEK rate of
 // its own (T14ES05, T14ES06).
+// Each tenant has two webhook endpoints with a sealed secret: an active one with a failed delivery
+// and a paused one with a held delivery (T09ES04).
 import { createHash } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -67,6 +69,7 @@ import {
   createConnection,
   googleCalendar,
   readConnection,
+  sealSecrets,
 } from '../../src/connectors/index.ts';
 import { permissionsVersion } from '../../src/context.ts';
 import { bindInbox, publishedSchema } from '../../src/inbox/binding.ts';
@@ -96,6 +99,7 @@ import {
   type TestApp,
   type TestSession,
 } from '../../src/testing.ts';
+import { newWebhookSecret } from '../../src/webhooks/sign.ts';
 import { definitionHash } from '../../src/workflows/runs.ts';
 import { defineFakeOAuthConnector } from '../connectors/oauth-fake.ts';
 import { SCHEDULE_WORLD_RULES } from '../isolation-inputs/schedule.ts';
@@ -1228,6 +1232,7 @@ async function buildTenant(
       [seeded.tenantId, apiKeyId, `${sentinel} caller`],
     ),
   );
+  const webhooks = await seedWebhooks(seeded.tenantId, sentinel, shared, recordId);
   // The customer portal's settings (T20AS11): an enabled row (version 1) whose title carries the
   // sentinel, so an answer that holds it shows it.
   await seedWorkflowRows(seeded.tenantId, [
@@ -1550,6 +1555,7 @@ async function buildTenant(
     portalHost,
     portalActiveUserId,
     apiKeyId,
+    ...webhooks,
   };
   const tenant: Tenant = {
     ids,
@@ -1635,6 +1641,9 @@ async function buildTenant(
       ids.portalUserId,
       ids.portalActiveUserId,
       ids.apiKeyId,
+      ids.webhookEndpointId,
+      ids.webhookDeliveryId,
+      ids.webhookPausedEndpointId,
       // The token of the portal session: an answer to A that holds B's shows it.
       portalSession.cookie.slice(portalSession.cookie.indexOf('=') + 1),
     ],
@@ -1643,6 +1652,66 @@ async function buildTenant(
   };
   await refresh(tenant);
   return { tenant, draftTypeId: draftType.id, dualId: user(plan.dualEmail) };
+}
+
+/**
+ * The outgoing webhooks of a tenant (T09ES04), written as rows: two endpoints for the shared type
+ * as the owner's role, their name and address carrying the sentinel, each with a sealed secret of
+ * its own. The first has a `failed` delivery; the second is `paused` and has a `held` one.
+ */
+async function seedWebhooks(
+  tenantId: string,
+  sentinel: string,
+  shared: World['shared'],
+  recordId: string,
+): Promise<Pick<TenantIds, 'webhookEndpointId' | 'webhookDeliveryId' | 'webhookPausedEndpointId'>> {
+  const ids = {
+    webhookEndpointId: newId(),
+    webhookDeliveryId: newId(),
+    webhookPausedEndpointId: newId(),
+  };
+  const host = `hooks.${sentinel}.example.test`;
+  const typeId = shared.sharedTypeId;
+  const endpoint = (id: string, name: string, state: Record<string, unknown> = {}) => ({
+    table: 'webhook_endpoints',
+    values: {
+      id,
+      name: `${sentinel} ${name}`,
+      url: `https://${host}/${sentinel}/${name}`,
+      host,
+      // Wants nothing a suite writes, so the jobs of other cases add no delivery.
+      events: ['webhooktest.nothing'],
+      type_ids: [typeId],
+      role_id: shared.roleId,
+      secret_box: sealSecrets(tenantId, id, { current: newWebhookSecret() }),
+      ...state,
+    },
+  });
+  const about = { topic: 'record.deleted', type_id: typeId, record_id: recordId };
+  await seedWorkflowRows(tenantId, [
+    endpoint(ids.webhookEndpointId, 'receiver'),
+    endpoint(ids.webhookPausedEndpointId, 'paused', {
+      status: 'paused',
+      paused_reason: 'failing',
+    }),
+    {
+      table: 'webhook_deliveries',
+      values: {
+        ...about,
+        id: ids.webhookDeliveryId,
+        endpoint_id: ids.webhookEndpointId,
+        status: 'failed',
+        attempts: 7,
+        last_status: 500,
+        last_code: 'http_500',
+      },
+    },
+    {
+      table: 'webhook_deliveries',
+      values: { ...about, endpoint_id: ids.webhookPausedEndpointId, status: 'held' },
+    },
+  ]);
+  return ids;
 }
 
 /**

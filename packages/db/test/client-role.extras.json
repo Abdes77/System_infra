@@ -176,5 +176,7 @@
   "SELECT, INSERT, UPDATE, DELETE on tenant.directory_users",
   "SELECT, INSERT, UPDATE, DELETE on tenant.directory_groups",
   "SELECT, INSERT, UPDATE, DELETE on tenant.directory_group_members",
-  "SELECT, INSERT, UPDATE, DELETE on tenant.directory_group_map"
+  "SELECT, INSERT, UPDATE, DELETE on tenant.directory_group_map",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.webhook_endpoints",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.webhook_deliveries"
 ]

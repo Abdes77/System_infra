@@ -151,7 +151,7 @@ describe('the classification of the contract', () => {
       ai.conversationGet money.packs.list
       money.packs.status money.packs.defaults knowledge.playbook.get
       publicApi.self publicApi.schema apiKeys.list apiKeys.usage
-      screens.check`.split(/\s+/);
+      screens.check webhooks.events webhooks.list webhooks.deliveries`.split(/\s+/);
     // What costs money: the AI, a plan or seat change and a workspace's Checkout (design part 6,
     // 4.3), and a crawl of a website (it reads pages and asks the model).
     const spends = [

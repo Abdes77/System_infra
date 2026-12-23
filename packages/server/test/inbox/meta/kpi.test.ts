@@ -61,9 +61,10 @@ const tenants: KpiTenant[] = [];
 
 async function kpiTenant(index: number): Promise<KpiTenant> {
   const t = await inboxTenant(`kinb4${index}`);
-  // Every job a stored message starts runs to its end: without the key the runner skips `inbox.reply`
-  // (the tenant's AI settings are off, so it answers nothing).
-  await grantFeatures(t.tenantId, ['inbox.ai.reply']);
+  // Every job a stored message starts runs to its end: without the keys the runner skips
+  // `inbox.reply` (the tenant's AI settings are off, so it answers nothing) and `webhooks.fanout`
+  // (the tenant has no endpoint, so it queues nothing).
+  await grantFeatures(t.tenantId, ['inbox.ai.reply', 'webhooks.core']);
   const whatsapp = await metaChannel(t, 'whatsapp', { externalId: uniqueGraphId() });
   const messenger = await metaChannel(t, 'messenger', { externalId: uniqueGraphId() });
   const instagram = await metaChannel(t, 'instagram', { externalId: uniqueGraphId() });

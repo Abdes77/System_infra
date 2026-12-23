@@ -109,6 +109,10 @@ not exists` (such as `0952_imports_schedule_idx.sql`) by itself: it drops an inv
 and builds it again, and it fails, instead of recording the file, when it cannot
 (`packages/db/src/migrate.ts`).
 
+Migration `0931_webhook_deliveries_due.sql` of track T09E (the index `webhook_deliveries_due_idx` on
+`tenant.webhook_deliveries`) is written that way too: after a failure run `pnpm db:migrate` again. Until
+the index exists webhooks are sent as usual; only the daily job `webhooks.cleanup` is slower.
+
 ### The configuration storage steps (0400 and 0401)
 
 `pnpm db:online` moves every tenant's configuration to rows (step `0400_config_object_rows`)
@@ -2900,3 +2904,54 @@ restore is not one: it rewinds all of the tenant's data.
 **After a tenant restore, re-run provisioning from the identity provider**, or save the group mapping
 again (`signin.directoryMapSet` with the map as it is recomputes every managed member): the restore
 brings back roles, units and groups the directory may have taken away since.
+
+## Webhooks: a paused endpoint (track T09E)
+
+The administrators of a workspace get a mail when an endpoint is paused. It names the endpoint, its
+host and the reason:
+
+- `failing`: ten deliveries in a row failed for good (seven attempts each, about 24 hours).
+- `role_gone`: the role the endpoint acts as is no longer in the published configuration.
+
+**Look.** `webhooks.list` shows each endpoint with `status`, `pausedReason`, `consecutiveFailures` and the
+delivered and failed counts of seven days. `webhooks.deliveries { endpointId }` lists the deliveries;
+read `lastStatus` and `lastCode` of each. `http_<status>` is the receiver's answer. Codes of the
+call: `timeout`, `connect_failed`, `tls`, `dns_failed`, `address_not_public`, `host_not_allowed`, `host_blocked`,
+`response_too_large`, `self_host` (the address is a workspace or the platform). Other codes:
+`not_visible`, `quota`, `workspace_off`, `endpoint_off`, `held_too_long`, `event_gone`, `stuck`,
+`interrupted`, `body_too_large`, `secrets_unavailable` (the sealing key of this environment cannot
+open the secret; check `TENANT_SECRETS_KEYS`). These procedures are called through the API:
+there is no screen yet (`autobuild/UI_DEFERRED.md`, row T09E).
+
+**Test and resume.** Fix the receiver. `webhooks.test { id }` sends one `webhook.test` at once, also to a
+paused endpoint, and answers status or code (10 an hour). For `role_gone`, publish the role again (same
+id) or make a new endpoint: a role cannot be changed on an endpoint. Then `webhooks.resume { id }`: it
+needs `manageMembers`, all rights of the endpoint's role and a sign-in of the last 15 minutes, and is
+refused to a support session.
+
+**What is lost.** Events held for more than 24 hours expire (`held_too_long`) at `resume`; the answer
+says how many were queued and how many expired. An `expired` or `failed` delivery can be sent again with
+`webhooks.redeliver { deliveryId }` while its row exists (90 days); a `record.*` event is then built from
+the record as it is now.
+
+**Raise a limit** with `overrides.setLimit { tenantId, key, value }` (permission `plans.write`), key
+`webhooks.endpoints` (default 10) or `webhooks.deliveries_month` (default 50,000, a positive whole number;
+a delivery over it fails with `quota` only where limits are enforced). `value: null` removes the
+override. A plan can set the same keys.
+
+**A secret leaked.** Call `webhooks.rotateSecret { id }` and give the receiver the new secret. For 24 hours
+every call carries both signatures, so the receiver switches without a gap. Have the receiver drop the
+old secret **at once**: whoever holds it can forge calls for as long as the receiver accepts it. When a
+token in the address leaked, change the address with `webhooks.update`. To stop everything,
+`webhooks.update { id, expectedVersion, status: 'disabled' }` (`version` of `webhooks.list`) or
+`webhooks.remove { id }`.
+
+**Webhooks without a worker host.** Today the calls are made by the every-minute cron call, in a pass of
+their own with what is left of its time after the other jobs and the sweep. A busy minute (more than
+about 8 seconds of other work) sends none. One receiver that hangs leaves one call a minute for all
+workspaces together until its endpoint pauses. Nothing is lost: deliveries wait. Hosting `apps/worker`
+ends both limits.
+
+**After a tenant restore**, a waiting delivery whose job was made after the restore point has lost it (the
+swap sets those events aside): it ends `expired`, `stuck`, at the first daily cleanup more than 24 hours
+after it was due, and is then sent again with `webhooks.redeliver`.

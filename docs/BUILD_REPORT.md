@@ -165,6 +165,8 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | portal:signin | `pnpm test packages/server/test/portal/signin.test.ts` | pass | 11.6 | KP2: the sign-in by emailed code (start, verify, sign-out, floor, throttles, session cookie) |
 | portal:containment | `pnpm test packages/server/test/portal/containment.test.ts` | pass | 8.1 | KP1: a portal user is never a member, a portal cookie never opens the member API or another tenant's portal |
 | portal:domains | `pnpm test packages/db/test/portal-domains.test.ts packages/server/test/portal/custom-host.test.ts packages/server/test/procedures/portal-domains.test.ts packages/server/test/domains/portal-rules.test.ts` | pass | 8.5 | T20E: one hostname in one table also under concurrency, the custom path of the portal host and its 30 s cache, `portalDomains.*` with the hosting mock's two projects, the 7-day expiry and the 48-hour deactivation of the portal path with their session removal |
+| kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | KX1, KX2 and KX7 (track T13E; reading of `docs/acceptance/suites.json` of 22 December 2026, row added by track T09E because the report check reads every entry) |
+| webhooks | `pnpm test packages/server/test/webhooks packages/server/test/procedures/webhooks.test.ts` | pass | 50.3 | T09E (KC2, KC3, KC4, a save gains no statement) |
 | script-sandbox:compile | `pnpm test packages/script-sandbox/test/compile.test.ts` | pass | 3 | the script compiler: 57 cases, every refusal code and its line and column (track T19A) |
 | script-sandbox:limits | `pnpm test packages/script-sandbox/test/local.test.ts packages/script-sandbox/test/config.test.ts` | pass | 6.1 | run limits and the local stand-in: 53 cases (CPU, wall clock, calls, output, memory, logs, configuration) (track T19A) |
 | kpi:logs | `pnpm kpi:logs --gate` | pass | 230.2 | KL1 and KL2 (track T11A; reading of `docs/acceptance/suites.json`, row added by track T14C because the report check reads every entry) |
@@ -5817,3 +5819,54 @@ Done: `autobuild/archive/T12E/reports/T12Emergemain2.review.md` (the whole track
 the second review (the first role of a map, a group patch of very many operations) were reviewed by
 nobody else. Still owed: each T12E row of `autobuild/FABLE_OWED.md` names the files neither report read
 whole, mostly test bodies, and the row "T12E plan review" stays.
+
+## Final build, track T09E
+
+Track T09E built outgoing webhooks: an administrator registers `https` addresses, chooses record events,
+record types and a role, and the platform sends signed calls that hold only what that role may see, with
+retries, a pause after repeated failure, a mail about it and a cleanup. Ten procedures `webhooks.*`
+(feature `webhooks.core`, off), two tenant tables, migrations `0930` and `0931`, three jobs and the work
+queue `webhooks`. `docs/ARCHITECTURE.md`, "Outgoing webhooks (track T09E)" describes the code,
+`docs/API.md`, "Webhooks" the calls, `docs/RUNBOOK.md` the operation, `docs/THREAT_MODEL.md` rows WH-1
+to WH-10 the risks.
+
+The step that registers the suite and records the readings (T09ES08b) was not built inside the run, because the step before it
+(T09ES08c) was blocked by a wrong check of its brief. Their work was done at the closing, after `main` (7e4746361) was merged, and every
+reading below was taken on the merged branch on 23 December 2026, on a 4-CPU container.
+
+| KPI | Target | Reading | `main` before | Verdict |
+| --- | --- | --- | --- | --- |
+| K1 | 0 leaks | 0 of 2,859 cases; tenant tables 108 of 108, procedures 260 of 260, jobs 58 of 58 | 0 | pass; 291 s, run without its 240 s suite limit, so the suite itself is not recorded as passed here |
+| K2 | 100 % | 19,158 of 19,158, the payload matrix included | 100 % | pass |
+| K3 | at most 300 and 1,000 ms; 0 extra statements in a save | list p95 47.0 ms, grouped total 605 ms; `extraStatements=0` | 47.7 and 553.3 ms | pass; the total is 9 % higher |
+| K4 | 0 failed of >= 5,000 | 0 of 5,238, no job lost or run twice; latency p95 8,186 ms (no target) | 0 of 5,114; p95 3,167 ms | pass; the latency under the upgrade is higher here |
+| K5 | at most 60 and 5 s | signup 7.22 s, provisioning 1.47 s | 6.11 and 1.3 s | inside the target, higher than `main`'s reading |
+| K6 | at most 150 ms and 350 kB | 74 ms, 321.32 kB | 76.7 ms, 319.73 kB | pass |
+| K7 | 100 % | 70 of 70 | 69 of 69 | pass |
+| KC2 planted secret outside its answers | 0 | found=0 | | pass |
+| KC3 hidden field in a payload | 0 | 154 cases, hidden=0 | | pass |
+| KC4 rows per endpoint and event with crashes | 1; at most one extra call per crash | rows=1, 20 extra calls for 20 crashes | | pass |
+| KA browser suite | 100 % | 190 of 190, 2,157 s | 190 | pass |
+| KB accessibility | 0 serious or critical | passed, 368 s | | pass |
+
+`pnpm verify`: exit 0 in 2,026 s. That is over the 1,000 s limit of its suite entry, by time only.
+
+**Repaired on the way.** `kpi:k2` did not fit its 100 s on this container: its longest file is split by storage, every case kept
+(T09ES08a). `e2e/admin/operations.spec.ts` expects the seven rows of `QUEUE_NAMES`; run alone it can fail at its first line about the
+workers, because it does not wait for their first heartbeat. The suite `webhooks` is registered with a limit of 120 s, with room made
+by measurement (`docs/DECISIONS.md`, "T09E closing"). What stays open outside the track is in `autobuild/FINDINGS.md`, T09E-F1 to F4.
+
+**What people notice.** Nothing until staff switch on `webhooks.core` for a workspace. There is no screen:
+endpoints are managed through the procedures. The staff operations page shows one more queue row,
+`webhooks`.
+
+**Deferred** (the T09E row of `autobuild/UI_DEFERRED.md`): the settings page `/settings/webhooks` with the
+secret shown once, test, rotate, disable and resume, deliveries with redeliver, its menu item and
+namespace, the usage metric in the staff tenant view, and the browser and accessibility tests of the page.
+
+**Not verified.** The signature was not checked against the reference package `standardwebhooks`, and no
+call was made to a real receiver (`docs/HUMAN_TODO.md` 9.24 and 11.T09E-1).
+
+**Independent review.** The reviews first owed to Fable (T09ES03 delivery, T09ES04 procedures, T09ES07 the whole path) and the closing
+merge were done on 23 December 2026 by a reviewer that did not see the work: approved, no fault in the product code
+(`autobuild/archive/T09E/reports/T09Eclosing.review.md`).

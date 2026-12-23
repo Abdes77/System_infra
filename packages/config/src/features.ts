@@ -384,6 +384,11 @@ export const FEATURES = [
     description:
       "Screens made of blocks for the assistant: figures, charts and lists put together on request, shown with the viewer's own rights; off unless granted",
   },
+  {
+    key: 'webhooks.core',
+    description:
+      "Outgoing webhooks: the workspace's events, sent signed to its own addresses with the rights of one role; off unless granted",
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

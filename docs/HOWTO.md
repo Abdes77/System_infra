@@ -129,8 +129,8 @@ replaces by the member's own ids before the condition is checked (`docs/ARCHITEC
 4. Add the tests: a row for each rule in `packages/permissions/test/vars.test.ts` (a place where it may
    stand, a place where it may not, 0, 1, 200, 201 and 10,001 ids), a row in
    `packages/permissions/test/policy-vars.test.ts`, and a role set that uses it in the scope matrix
-   (`packages/permissions/test/matrix/scopes-oracle.ts`, run by `scopes.test.ts`, read by
-   `pnpm kpi:k2 --gate`), with its two-tenant case in `packages/server/test/isolation/access-scopes.test.ts`.
+   (`packages/permissions/test/matrix/scopes-oracle.ts`, run by `scopes.test.ts` and
+   `scopes-table.test.ts`, read by `pnpm kpi:k2 --gate`), with its two-tenant case in `packages/server/test/isolation/access-scopes.test.ts`.
 5. The list of five names is pinned by `docs/contracts/permissions.md` §1.5 and §2.1 (`PolicyUser`): a new
    name changes that clause. Change it with its record line in `docs/DECISIONS.md` (the form of
    `docs/design/part-00.md`; `pnpm contract:record` writes it) and have it independently reviewed, as
@@ -2344,3 +2344,55 @@ The workspace needs the feature key `signin.scim` and a verified domain (the sec
 - **A kind (role, unit, user group) taken out of the map leaves people what they have.** To take a
   role away, keep a role entry for another group, or change it by hand after the kind is out.
 - A change of roles reaches open sessions within 30 s.
+
+## Add a webhook event
+
+An event is something a workspace can have sent to its own address. `docs/ARCHITECTURE.md`,
+"Outgoing webhooks (track T09E)" explains the pipeline.
+
+1. **Emit the outbox event** through `commitChange` or `ctx.commit`. The topic is exact (no `*`).
+   The payload holds ids only, for a record `typeId` and `id`.
+2. **Define it** with `defineWebhookEvent` in `packages/server/src/webhooks/events.ts`. A module of its
+   own works too when both the API process and the worker import it; it subscribes to the fan-out by
+   itself. A topic defined twice throws.
+3. **Name its feature.** The event is offered and sent only while the workspace has it. A new feature
+   key starts off.
+4. **Label** it in `packages/server/src/webhooks/locales/en.json` under the path of `labelKey`.
+5. **`subject`** returns the record the event is about, so an endpoint's record types filter it; `null`
+   means only endpoints of every type get it.
+6. **`payload`** returns `data`, or `null` when the role may not see what happened (the delivery is then
+   `skipped`). Read only through `ctx.store` and `ctx.policy`, which are the endpoint's role's.
+7. **Know what is lost.** An event whose topic does not start with `record.` cannot be rebuilt once
+   its outbox row is swept (about 14 days): a later `redeliver` ends `expired`, `event_gone`.
+8. **Test it** in `packages/server/test/webhooks/` (see `events.test.ts`; take a test event out again with
+   `removeWebhookEventForTests`): it reaches a subscribed endpoint, its body is what you expect, a
+   role without the right gets `skipped`, hidden fields are absent, and another tenant gets nothing.
+   Add record data to the matrix of `payload-matrix.test.ts`. Run
+   `pnpm test packages/server/test/webhooks` and `pnpm kpi:k1`.
+
+```ts
+defineWebhookEvent({
+  topic: 'invoice.sent',
+  feature: 'core', // the key of your module
+  labelKey: 'event.invoice.sent',
+  subject: (payload) => {
+    const { typeId, id } = payload as { typeId?: string; id?: string };
+    return typeId && id ? { typeId, recordId: id } : null;
+  },
+  payload: async ({ store, typeKeyOf, event }) => {
+    const { typeId, id } = event.payload as { typeId: string; id: string };
+    try {
+      const record = await store.get(typeId, id);
+      return record ? { typeId, typeKey: typeKeyOf(typeId), id, record: record as unknown as Json } : null;
+    } catch (error) {
+      if (error instanceof ForbiddenError || error instanceof NotFoundError) return null;
+      throw error;
+    }
+  },
+});
+```
+
+**Never put into a payload**: a secret, token or password; an address that carries a token; a field or
+record read around `ctx.store` (a raw query, `getTenantDb`, a cached copy); anything of another tenant;
+a value the role cannot see, also not as a total, a label or a name; and file contents (the body is
+limited to 256 KiB).

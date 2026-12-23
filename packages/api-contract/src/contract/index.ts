@@ -48,6 +48,7 @@ import { signinCompany } from './signin-sso.ts';
 import { signup } from './signup.ts';
 import { staffAccess } from './staff-access.ts';
 import { tenants } from './tenants.ts';
+import { webhooks } from './webhooks.ts';
 import { workflowHooks } from './workflow-hooks.ts';
 import { workflows } from './workflows.ts';
 
@@ -85,6 +86,7 @@ export const contract = {
   workflows,
   formulas,
   workflowHooks,
+  webhooks,
   approvals,
   device,
   design,
