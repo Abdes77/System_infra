@@ -4,8 +4,12 @@ import { type DefaultError, type UseMutationOptions, useMutation } from '@tansta
 import { useRef } from 'react';
 
 export interface Send<TData, TVariables> {
-  /** Sends the change; ignored while the one before is on its way. */
-  send: (variables: TVariables) => void;
+  /**
+   * Sends the change; ignored while the one before is on its way. `onSent` runs after a success
+   * and only while this form is still drawn: close the form there. In the options' `onSuccess`,
+   * which runs in any case, a late answer would close the form that was opened after this one.
+   */
+  send: (variables: TVariables, onSent?: (data: TData) => void) => void;
   working: boolean;
   /** Why the last one was refused; null while working and after a success. */
   error: unknown;
@@ -34,10 +38,10 @@ export function useSend<TData, TVariables = void>(
     },
   });
   return {
-    send: (variables) => {
+    send: (variables, onSent) => {
       if (flying.current) return;
       flying.current = true;
-      mutation.mutate(variables);
+      mutation.mutate(variables, { onSuccess: (data) => onSent?.(data) });
     },
     working: mutation.isPending,
     error: mutation.error,

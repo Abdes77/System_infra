@@ -65,7 +65,6 @@ function Form({ onClose, readOnly }: { onClose: () => void; readOnly?: boolean }
       saves.push(input);
       return save(input);
     },
-    onSuccess: onClose,
   });
   const conflict = useConflict(sending.error, () => current.refetch({ throwOnError: true }));
   return (
@@ -80,11 +79,14 @@ function Form({ onClose, readOnly }: { onClose: () => void; readOnly?: boolean }
       conflict={conflict}
       onClose={onClose}
       onSubmit={() =>
-        sending.send({
-          expectedVersion: current.data?.version ?? 0,
-          name,
-          ...(token === '' ? {} : { secrets: { token } }),
-        })
+        sending.send(
+          {
+            expectedVersion: current.data?.version ?? 0,
+            name,
+            ...(token === '' ? {} : { secrets: { token } }),
+          },
+          onClose,
+        )
       }
     >
       <input data-testid="name" value={name} onChange={(e) => setName(e.target.value)} />
@@ -367,6 +369,22 @@ describe('the drawer', () => {
     expect(saves).toHaveLength(1);
     await act(async () => sending.release({}));
     await settle();
+  });
+
+  it('leaves a form opened meanwhile alone when an earlier save, whose form was closed, succeeds', async () => {
+    const sending = held<unknown>();
+    save = () => sending.promise;
+    await openForm();
+    await press(button('Save it'));
+    await press(button('Cancel'));
+    await settle();
+    await press(button('Open'));
+    await settle();
+    await type(nameInput(), 'Another shop');
+    await act(async () => sending.release({}));
+    await settle();
+    expect(drawer()).not.toBeNull();
+    expect(nameInput().value).toBe('Another shop');
   });
 
   it('can be read but not saved in a read-only workspace', async () => {

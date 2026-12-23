@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T21:47:07Z",
   "runner": "01Mqro96RYMy5BxbNMWA2ouj",
   "lean": false,
-  "current": {
-    "id": "TUI18S02",
-    "phase": "review",
-    "attempt": 1,
-    "base": "e9ebdaa61a04d2fb7a500fefabb66f2c8af40a44",
-    "issued": false,
-    "issued_at": "2026-12-23T22:38:08Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI18S01": {
       "status": "done",
@@ -24,8 +15,12 @@
       "review": "applied"
     },
     "TUI18S02": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T23:36:50Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TUI18S03": {
       "status": "todo",
@@ -148,5 +143,6 @@
     "TUI18S25"
   ],
   "watchdog": "trig_01FeMPbbYJnvxAbN4YsPQzWF",
-  "runner_started_at": "2026-12-23T21:47:10Z"
+  "runner_started_at": "2026-12-23T21:47:10Z",
+  "reason": "briefs corrected between S02 and S03 (board orders 139 and 143)"
 }

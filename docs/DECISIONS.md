@@ -7849,3 +7849,4 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - TUI18S02: after a `CONFLICT` the save waits until the current version was read, the note says that saving again replaces the other person's change, and nothing typed is merged or dropped.
 - TUI18S02: the names of the three types and their fields in the catalog are those of the CRM template, so that they are what the administrator finds in Customize; a test compares the keys with the server's table.
 - TUI18S02: the title of a setup page is 26 px on 32 px as the boards draw it, not the 24 px of the Design page; phone buttons and inputs are 44 px high after board 19.
+- TUI18S02 (review): a drawer form closes itself through `send(variables, onSent)` of `parts/use-send.ts`, not through the mutation's `onSuccess`: that one also runs after its form is gone, and a late answer then closed the form opened meanwhile, with what was typed in it.
