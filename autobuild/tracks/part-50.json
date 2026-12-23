@@ -11,7 +11,7 @@
    ],
    "steps_estimate": 12,
    "branch": "claude/final-build-tprep1",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TPREP2",
@@ -22,7 +22,7 @@
    ],
    "steps_estimate": 14,
    "branch": "claude/final-build-tprep2",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TPREP3",
@@ -34,7 +34,7 @@
    ],
    "steps_estimate": 9,
    "branch": "claude/final-build-tprep3",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TPREP4",
@@ -46,7 +46,7 @@
    ],
    "steps_estimate": 9,
    "branch": "claude/final-build-tprep4",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TPREP5",
@@ -57,7 +57,7 @@
    ],
    "steps_estimate": 7,
    "branch": "claude/final-build-tprep5",
-   "priority": 3
+   "priority": 4
   }
  ]
 }

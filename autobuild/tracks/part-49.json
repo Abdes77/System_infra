@@ -10,7 +10,7 @@
    ],
    "steps_estimate": 12,
    "branch": "claude/final-build-tbuy1",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TBUY2",
@@ -21,7 +21,7 @@
    ],
    "steps_estimate": 13,
    "branch": "claude/final-build-tbuy2",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TBUY3",
@@ -34,7 +34,7 @@
    ],
    "steps_estimate": 11,
    "branch": "claude/final-build-tbuy3",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TBUY4",
@@ -46,7 +46,7 @@
    ],
    "steps_estimate": 9,
    "branch": "claude/final-build-tbuy4",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TBUY5",
@@ -58,7 +58,7 @@
    ],
    "steps_estimate": 6,
    "branch": "claude/final-build-tbuy5",
-   "priority": 3
+   "priority": 4
   }
  ]
 }

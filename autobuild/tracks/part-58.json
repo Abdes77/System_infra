@@ -8,7 +8,7 @@
    "needs": [],
    "steps_estimate": 12,
    "branch": "claude/final-build-tpo1",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TPO2",
@@ -19,7 +19,7 @@
    ],
    "steps_estimate": 12,
    "branch": "claude/final-build-tpo2",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TPO3",
@@ -30,7 +30,7 @@
    ],
    "steps_estimate": 12,
    "branch": "claude/final-build-tpo3",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TPO4",
@@ -41,7 +41,7 @@
    ],
    "steps_estimate": 6,
    "branch": "claude/final-build-tpo4",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TPO5",
@@ -53,7 +53,7 @@
    ],
    "steps_estimate": 10,
    "branch": "claude/final-build-tpo5",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TPO6",
@@ -64,7 +64,7 @@
    ],
    "steps_estimate": 10,
    "branch": "claude/final-build-tpo6",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TPO7",
@@ -75,7 +75,7 @@
    ],
    "steps_estimate": 8,
    "branch": "claude/final-build-tpo7",
-   "priority": 3
+   "priority": 2
   },
   {
    "id": "TPO8",
@@ -86,7 +86,7 @@
    ],
    "steps_estimate": 10,
    "branch": "claude/final-build-tpo8",
-   "priority": 3
+   "priority": 2
   }
  ]
 }

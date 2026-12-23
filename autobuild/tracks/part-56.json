@@ -13,7 +13,7 @@
    ],
    "steps_estimate": 14,
    "branch": "claude/final-build-tsho1",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TSHO2",
@@ -24,7 +24,7 @@
    ],
    "steps_estimate": 13,
    "branch": "claude/final-build-tsho2",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TSHO3",
@@ -41,7 +41,7 @@
    ],
    "steps_estimate": 15,
    "branch": "claude/final-build-tsho3",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TSHO4",
@@ -57,7 +57,7 @@
    ],
    "steps_estimate": 12,
    "branch": "claude/final-build-tsho4",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TSHO5",
@@ -72,7 +72,7 @@
    ],
    "steps_estimate": 14,
    "branch": "claude/final-build-tsho5",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TSHO6",
@@ -85,7 +85,7 @@
    ],
    "steps_estimate": 16,
    "branch": "claude/final-build-tsho6",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TSHO7",
@@ -97,7 +97,7 @@
    ],
    "steps_estimate": 16,
    "branch": "claude/final-build-tsho7",
-   "priority": 3
+   "priority": 4
   }
  ]
 }

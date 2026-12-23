@@ -53,3 +53,6 @@ As `docs/plan/OWNER_PLAN_2026-12-22.md`, "How a new part starts": each part is h
 
 `docs/REQUIREMENTS.md` section 25. Home: chain A. First cut: 8 tracks, 80 steps, 0.24 weeks of one account (`autobuild/tracks/part-58.json`). It stands on what exists: the sign-ins and adapters of advertising (part 41) for Meta, LinkedIn, TikTok and Google, the inbox channels (part 36) for comments, the knowledge base (part 45), the versions and guards of parts 43 and 44 for the automatic mode, and the kinds of post as data that an industry pack (part 48) can add to. It is used by the company itself, unlike advertising. It starts as the other parts do: held until its design is in the lane.
 
+## Changed on 23 December 2026: the order of starting
+
+The owner set a priority order (order 75 of the board): missing screens, getting customers, AI, industries, money, the rest. It replaces "no part comes first" wherever this page says it; `autobuild/COORDINATION.md` section 12 has the groups. Running tracks finish first; no place stays idle.

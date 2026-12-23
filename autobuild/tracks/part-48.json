@@ -8,7 +8,7 @@
    "needs": [],
    "steps_estimate": 14,
    "branch": "claude/final-build-tip1",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TIP2",
@@ -19,7 +19,7 @@
    ],
    "steps_estimate": 14,
    "branch": "claude/final-build-tip2",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TIP3",
@@ -30,7 +30,7 @@
    ],
    "steps_estimate": 9,
    "branch": "claude/final-build-tip3",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TIP4",
@@ -41,7 +41,7 @@
    ],
    "steps_estimate": 13,
    "branch": "claude/final-build-tip4",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TIP5",
@@ -53,7 +53,7 @@
    ],
    "steps_estimate": 8,
    "branch": "claude/final-build-tip5",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TIP6",
@@ -66,7 +66,7 @@
    ],
    "steps_estimate": 9,
    "branch": "claude/final-build-tip6",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TIP7",
@@ -77,7 +77,7 @@
    ],
    "steps_estimate": 14,
    "branch": "claude/final-build-tip7",
-   "priority": 3
+   "priority": 4
   }
  ]
 }

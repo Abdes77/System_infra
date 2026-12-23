@@ -337,6 +337,14 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       },
     };
   },
+  country_pack_entities: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      legal_entity_id: newId(),
+      pack_id: 'xa',
+      pack_version: '2026-01-01',
+    },
+  }),
   jobs_done: (tenantId) => ({
     row: { tenant_id: tenantId, outbox_id: newId(), job: 'test.job' },
   }),
