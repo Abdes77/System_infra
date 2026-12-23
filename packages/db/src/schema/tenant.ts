@@ -2149,6 +2149,7 @@ export const adsAdvertisers = tenantSchema.table(
     confirmedBy: uuid('confirmed_by'),
     confirmedAt: at('confirmed_at'),
     tradeAllowed: text('trade_allowed'),
+    noAnswerSince: at('no_answer_since'),
     version: integer('version').notNull().default(1),
     createdAt: at('created_at').notNull().defaultNow(),
     updatedAt: at('updated_at').notNull().defaultNow(),
@@ -2404,12 +2405,16 @@ export const adsDeposits = tenantSchema.table(
     ),
     check(
       'ads_deposits_sent_check',
-      sql`${t.state} not in ('sending', 'unknown') or num_nulls(${t.requestId}, ${t.sentAt}, ${t.balanceMinor}) = 0`,
+      sql`${t.cause} in ('outside', 'loss') or (${t.state} not in ('sending', 'unknown', 'done') and ${t.failedHow} is distinct from 'silence') or num_nulls(${t.requestId}, ${t.sentAt}, ${t.balanceMinor}) = 0`,
     ),
     check('ads_deposits_loss_done', sql`${t.cause} <> 'loss' or ${t.state} = 'done'`),
     check(
       'ads_deposits_outside_ended',
       sql`${t.cause} <> 'outside' or ${t.state} in ('done', 'failed')`,
+    ),
+    check(
+      'ads_deposits_outside_entry',
+      sql`${t.cause} <> 'outside' or ${t.transactionId} is not null`,
     ),
     check('ads_deposits_transfer_check', sql`${t.isTransfer} or ${t.cause} = 'outside'`),
     check('ads_deposits_failed_how_check', sql`${t.failedHow} in ('answer', 'silence', 'staff')`),

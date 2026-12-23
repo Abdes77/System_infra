@@ -33,6 +33,9 @@ create table tenant.ads_advertisers (
   confirmed_at timestamptz,
   -- The held trade that staff allowed for this tenant; another trade is checked again (Q41.1216).
   trade_allowed text,
+  -- Since when the provider of the wanted platforms answers null; null: it answered (Q41.1217). Set
+  -- and cleared by the job of the accounts, decision clock.
+  no_answer_since timestamptz,
   version int not null default 1,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
@@ -289,11 +292,16 @@ create table tenant.ads_deposits (
     else true end),
   constraint ads_deposits_state_check
     check (state in ('ready', 'sending', 'unknown', 'done', 'failed')),
-  constraint ads_deposits_sent_check check (state not in ('sending', 'unknown')
+  -- Also when it ended as done or in silence: an entry of the list is matched to a row by `sent_at`,
+  -- so without it the same money would be written once more as `outside`.
+  constraint ads_deposits_sent_check check (cause in ('outside', 'loss')
+    or (state not in ('sending', 'unknown', 'done') and failed_how is distinct from 'silence')
     or num_nulls(request_id, sent_at, balance_minor) = 0),
   constraint ads_deposits_loss_done check (cause <> 'loss' or state = 'done'),
   constraint ads_deposits_outside_ended
     check (cause <> 'outside' or state in ('done', 'failed')),
+  -- It is known again by its entry's id only: without it each read would write it anew.
+  constraint ads_deposits_outside_entry check (cause <> 'outside' or transaction_id is not null),
   constraint ads_deposits_transfer_check check (is_transfer or cause = 'outside'),
   constraint ads_deposits_failed_how_check check (failed_how in ('answer', 'silence', 'staff')),
   constraint ads_deposits_failed_check check ((state = 'failed') = (failed_how is not null)),

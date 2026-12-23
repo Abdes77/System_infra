@@ -70,7 +70,10 @@ const big = { text: 'x'.repeat(16_384 - 11) };
 /** `{"text": "..."}` is 12 bytes besides the text: 16,384 bytes in all is the limit. */
 const full = { text: 'x'.repeat(16_384 - 12) };
 const SENT = { request_id: '123456789', sent_at: T, balance_minor: 0 };
-const DONE = { state: 'done', ended_at: T };
+/** Done and sent by us; an entry of the list that is none of ours; what staff wrote off. */
+const DONE = { ...SENT, state: 'done', ended_at: T };
+const OUTSIDE = { cause: 'outside', state: 'done', ended_at: T, transaction_id: '1' };
+const LOSS = { cause: 'loss', state: 'done', ended_at: T };
 const FAILED = { state: 'failed', ended_at: T, failed_how: 'answer' };
 const PAGE = { identity_id: '1001' };
 
@@ -171,7 +174,7 @@ const BAD: Record<Table, Case[]> = {
     ['ads_balances_back_asked_check', { back_asked_minor: 0, back_asked_at: T }],
   ],
   ads_deposits: [
-    ['delta_check', { cause: 'outside', ...DONE, delta_minor: 0 }],
+    ['delta_check', { ...OUTSIDE, delta_minor: 0 }],
     ['moved_sign', { moved_minor: -5000 }],
     ['moved_sign', { moved_minor: 0 }],
     ['moved_sign', { cause: 'lower', delta_minor: -5, moved_minor: 5 }],
@@ -183,21 +186,29 @@ const BAD: Record<Table, Case[]> = {
       (cause): Case => ['cause_direction', { cause, delta_minor: 1 }],
     ),
     ['state_check', { state: 'open' }],
-    ...['sending', 'unknown'].flatMap((state): Case[] =>
+    ...[
+      { state: 'sending' },
+      { state: 'unknown' },
+      DONE,
+      { ...DONE, cause: 'lower', delta_minor: -5 },
+      { ...FAILED, failed_how: 'silence' },
+    ].flatMap((row): Case[] =>
       ['request_id', 'sent_at', 'balance_minor'].map((column) => [
         'sent_check',
-        { ...SENT, state, [column]: null },
+        { ...SENT, ...row, [column]: null },
       ]),
     ),
     ['loss_done', { ...SENT, cause: 'loss', state: 'unknown' }],
     ['loss_done', { ...FAILED, cause: 'loss' }],
-    ['outside_ended', { cause: 'outside', state: 'ready' }],
+    ['outside_ended', { ...OUTSIDE, state: 'ready', ended_at: null }],
+    ['outside_entry', { ...OUTSIDE, transaction_id: null }],
+    ['outside_entry', { ...FAILED, cause: 'outside', failed_how: 'staff' }],
     ['transfer_check', { ...DONE, is_transfer: false }],
     ['failed_how_check', { ...FAILED, failed_how: 'guess' }],
     ['failed_check', { ...FAILED, failed_how: null }],
     ['failed_check', { ...DONE, failed_how: 'silence' }],
     ['failed_check', { state: 'ready', failed_how: 'answer' }],
-    ['ended_check', { state: 'done' }],
+    ['ended_check', { ...DONE, ended_at: null }],
     ['ended_check', { ...FAILED, ended_at: null }],
     ...['ready', 'sending', 'unknown'].map(
       (state): Case => ['ended_check', { ...SENT, state, ended_at: T }],
@@ -226,6 +237,7 @@ const GOOD: Record<Table, JsonObject[]> = {
       sources: { legal_name: 'entity', region: 'stripe', website_url: 'knowledge', a: 'tenant' },
       confirmed_by: newId(),
       confirmed_at: T,
+      no_answer_since: T,
       trade_allowed: 'x'.repeat(60),
     },
   ],
@@ -273,17 +285,23 @@ const GOOD: Record<Table, JsonObject[]> = {
       moved_minor: -6,
     })),
     ...['sending', 'unknown'].map((state) => ({ ...SENT, state })),
-    { ...DONE, ...SENT, moved_minor: 5950, transaction_id: '7', note: 'x'.repeat(500) },
-    ...['answer', 'silence', 'staff'].map((failed_how) => ({ ...FAILED, failed_how, error: full })),
+    { ...DONE, moved_minor: 5950, transaction_id: '7', note: 'x'.repeat(500) },
+    ...['answer', 'silence', 'staff'].map((failed_how) => ({
+      ...SENT,
+      ...FAILED,
+      failed_how,
+      error: full,
+    })),
+    // Given up by the next claim before it was ever sent.
+    FAILED,
     // A loss and its reversal; an entry nobody can name, before and after staff settled it.
-    ...[-5, 5].map((delta_minor) => ({ ...DONE, cause: 'loss', delta_minor })),
+    ...[-5, 5].map((delta_minor) => ({ ...LOSS, delta_minor })),
     ...[-5, 5].map((delta_minor) => ({
-      ...DONE,
-      cause: 'outside',
+      ...OUTSIDE,
       delta_minor,
       is_transfer: false,
     })),
-    { ...FAILED, cause: 'outside', failed_how: 'staff', is_transfer: false },
+    { ...OUTSIDE, ...FAILED, failed_how: 'staff', is_transfer: false },
   ],
 };
 
@@ -335,7 +353,7 @@ describe('the shape of 4120', () => {
   it('has the columns the rules take as input (contract section 6, point 10), with their types', async () => {
     const at = 'timestamp with time zone';
     const want: Record<Table, Record<string, string>> = {
-      ads_advertisers: {},
+      ads_advertisers: { no_answer_since: at },
       ads_account_requests: {
         reason_since: at,
         last_complete_at: at,
@@ -577,7 +595,7 @@ describe('one open deposit for each account', () => {
         const out: string[] = [];
         for (const over of [
           { ...account, ...entry },
-          { ...account, ...entry, cause: 'outside', delta_minor: -1, is_transfer: false },
+          { ...account, ...OUTSIDE, ...entry, delta_minor: -1, is_transfer: false },
           { ...account, ...FAILED, transaction_id: '7001' },
           { ...account, ...DONE, transaction_id: '7002' },
           { ...account, ...DONE },
