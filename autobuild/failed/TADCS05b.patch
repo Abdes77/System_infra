@@ -1,0 +1,426 @@
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index dbaed48fc..44e01a20b 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -6385,3 +6385,4 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
+ - TADGS16b: no language is sent for a search campaign (Google matches by itself); a radius only on search, ages only on Google's steps.
+ - TADGS16b: a refusal costs one harmless read (one operation of the day) instead of a `TypeError`, so a plan Google cannot carry out ends as a failed change with a reason.
+ - TADGS16b: the field names in `test/fixtures/v26-fields.json`, taken by our script from Google's definition documents, are facts and not a copied file: no row in `THIRD_PARTY.md`.
++- TADCS05b: the codes set aside as a wire's own refusal are those it puts on one result (7 at Google, 8 at Microsoft, read from `results.ts` by a test); what a wire refuses in `build` (`too_many`, a bad goal name) is about the whole request and stays with the table's lines for requests. No line of the table changed: the 43 recorded answers of the two wires gave the states written before the run.
+diff --git a/packages/server/test/advertising/results/answers-expected.json b/packages/server/test/advertising/results/answers-expected.json
+index a84edee8f..2a6c1f84b 100644
+--- a/packages/server/test/advertising/results/answers-expected.json
++++ b/packages/server/test/advertising/results/answers-expected.json
+@@ -106,5 +106,219 @@
+   "tiktok/error-too-many-requests.json": {
+     "askTarget": false,
+     "rows": ["evt10000000000000000000000000000 ready"]
++  },
++  "google/answer-none-sent-status.json": {
++    "askTarget": false,
++    "rows": ["result-0001 refused not_supported", "result-0002 refused click_id_too_long"]
++  },
++  "google/answer-none-sent.json": {
++    "askTarget": false,
++    "rows": ["result-0001 refused not_supported", "result-0002 refused click_id_too_long"]
++  },
++  "google/answer-refused-and-failed.json": {
++    "askTarget": false,
++    "rows": [
++      "result-0001 refused not_supported",
++      "result-0002 ready",
++      "result-0003 refused INVALID_AD_IDENTIFIER_FOR_ACCOUNT"
++    ]
++  },
++  "google/answer-refused-click_id_too_long.json": {
++    "askTarget": false,
++    "rows": ["result-0001 refused click_id_too_long", "result-0002 sent"]
++  },
++  "google/answer-refused-currency_not_valid.json": {
++    "askTarget": false,
++    "rows": ["result-0001 refused currency_not_valid", "result-0002 sent"]
++  },
++  "google/answer-refused-in_future.json": {
++    "askTarget": false,
++    "rows": ["result-0001 skipped in_future", "result-0002 sent"]
++  },
++  "google/answer-refused-key_too_long.json": {
++    "askTarget": false,
++    "rows": [
++      "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk refused key_too_long",
++      "result-0002 sent"
++    ]
++  },
++  "google/answer-refused-no_match_key.json": {
++    "askTarget": false,
++    "rows": ["result-0001 skipped no_id", "result-0002 sent"]
++  },
++  "google/answer-refused-not_supported.json": {
++    "askTarget": false,
++    "rows": ["result-0001 refused not_supported", "result-0002 sent"]
++  },
++  "google/answer-refused-too_old.json": {
++    "askTarget": false,
++    "rows": ["result-0001 skipped too_old", "result-0002 sent"]
++  },
++  "google/answer-second-failed.json": {
++    "askTarget": false,
++    "rows": ["result-0001 ready", "result-0002 refused INVALID_CURRENCY_CODE", "result-0003 ready"]
++  },
++  "google/answer-several-failed.json": {
++    "askTarget": false,
++    "rows": [
++      "result-0001 refused EVENT_TIME_INVALID",
++      "result-0002 ready",
++      "result-0003 refused INVALID_AD_IDENTIFIER_FOR_ACCOUNT"
++    ]
++  },
++  "google/answer-short-path.json": {
++    "askTarget": false,
++    "rows": ["result-0001 refused INVALID_AD_IDENTIFIER_FOR_ACCOUNT", "result-0002 ready"]
++  },
++  "google/answer-terms.json": {
++    "askTarget": false,
++    "rows": ["result-0001 waiting account", "result-0002 ready"]
++  },
++  "google/answer-warnings.json": {
++    "askTarget": false,
++    "rows": ["result-0001 sent"]
++  },
++  "google/answer.json": {
++    "askTarget": false,
++    "rows": ["result-0001 sent", "result-0002 sent"]
++  },
++  "google/error-destination-and-event.json": {
++    "askTarget": false,
++    "rows": ["result-0001 ready", "result-0002 ready"]
++  },
++  "google/error-number-past-end.json": {
++    "askTarget": false,
++    "rows": ["result-0001 ready", "result-0002 ready"]
++  },
++  "google/error-quota-day.json": {
++    "askTarget": false,
++    "rows": ["result-0001 ready"]
++  },
++  "google/error-rate-minute.json": {
++    "askTarget": false,
++    "rows": ["result-0001 ready"]
++  },
++  "google/error-terms.json": {
++    "askTarget": false,
++    "rows": ["result-0001 waiting account"]
++  },
++  "google/error-too-new-event.json": {
++    "askTarget": false,
++    "rows": ["result-0001 ready", "result-0002 ready"]
++  },
++  "google/error-too-new.json": {
++    "askTarget": false,
++    "rows": ["result-0001 ready", "result-0002 ready"]
++  },
++  "google/error-transient.json": {
++    "askTarget": false,
++    "rows": ["result-0001 doubt"]
++  },
++  "google/error.json": {
++    "askTarget": false,
++    "rows": ["result-0001 ready", "result-0002 ready"]
++  },
++  "microsoft/answer-error-without-index.json": {
++    "askTarget": false,
++    "rows": ["result-1 doubt", "result-2 refused no_consent", "result-3 doubt"]
++  },
++  "microsoft/answer-errors-null.json": {
++    "askTarget": false,
++    "rows": ["result-1 sent", "result-2 sent"]
++  },
++  "microsoft/answer-refused-bad-time.json": {
++    "askTarget": false,
++    "rows": [
++      "result-1 refused bad_time",
++      "result-2 refused bad_time",
++      "result-3 refused bad_time",
++      "result-4 refused bad_time",
++      "result-5 refused bad_time"
++    ]
++  },
++  "microsoft/answer-refused-bad-value.json": {
++    "askTarget": false,
++    "rows": [
++      "result-1 refused bad_value",
++      "result-2 refused bad_value",
++      "result-3 refused bad_value"
++    ]
++  },
++  "microsoft/answer-refused-consent.json": {
++    "askTarget": false,
++    "rows": ["result-1 refused no_consent"]
++  },
++  "microsoft/answer-refused-for-two-reasons.json": {
++    "askTarget": false,
++    "rows": [
++      "result-1 refused no_consent",
++      "result-2 refused not_supported",
++      "result-3 skipped too_old",
++      "result-4 skipped in_future",
++      "result-5 refused bad_value",
++      "result-6 refused currency_mismatch"
++    ]
++  },
++  "microsoft/answer-refused-in-future.json": {
++    "askTarget": false,
++    "rows": ["result-1 skipped in_future"]
++  },
++  "microsoft/answer-refused-lost.json": {
++    "askTarget": false,
++    "rows": ["result-1 refused not_supported"]
++  },
++  "microsoft/answer-refused-no-match-key.json": {
++    "askTarget": false,
++    "rows": [
++      "result-1 skipped no_id",
++      "result-2 skipped no_id",
++      "result-3 skipped no_id",
++      "result-4 skipped no_id",
++      "result-5 skipped no_id"
++    ]
++  },
++  "microsoft/answer-refused-other-currency.json": {
++    "askTarget": false,
++    "rows": ["result-1 refused currency_mismatch", "result-2 refused currency_mismatch"]
++  },
++  "microsoft/answer-refused-too-old.json": {
++    "askTarget": false,
++    "rows": ["result-1 skipped too_old"]
++  },
++  "microsoft/answer-some-refused.json": {
++    "askTarget": false,
++    "rows": [
++      "result-1 refused no_consent",
++      "result-2 sent",
++      "result-3 refused not_supported",
++      "result-4 sent",
++      "result-5 skipped too_old",
++      "result-6 refused 5604",
++      "result-7 sent"
++    ]
++  },
++  "microsoft/answer.json": {
++    "askTarget": false,
++    "rows": ["result-1 sent", "result-2 sent"]
++  },
++  "microsoft/error-cut-body.json": {
++    "askTarget": false,
++    "rows": ["result-1 doubt", "result-2 refused no_consent", "result-3 doubt"]
++  },
++  "microsoft/error-empty-object.json": {
++    "askTarget": false,
++    "rows": ["result-1 doubt", "result-2 refused no_consent", "result-3 doubt"]
++  },
++  "microsoft/error-fault-for-all.json": {
++    "askTarget": false,
++    "rows": ["result-1 waiting account", "result-2 refused no_consent", "result-3 waiting account"]
++  },
++  "microsoft/error-fault-internal.json": {
++    "askTarget": false,
++    "rows": ["result-1 doubt", "result-2 refused no_consent", "result-3 doubt"]
++  },
++  "microsoft/error-front-server.json": {
++    "askTarget": false,
++    "rows": ["result-1 doubt", "result-2 refused no_consent", "result-3 doubt"]
+   }
+ }
+diff --git a/packages/server/test/advertising/results/answers.test.ts b/packages/server/test/advertising/results/answers.test.ts
+index 8130592a2..dae2d2919 100644
+--- a/packages/server/test/advertising/results/answers.test.ts
++++ b/packages/server/test/advertising/results/answers.test.ts
+@@ -485,7 +485,46 @@ describe('the fixtures of the wires', () => {
+   ) as Record<string, Expected>;
+   const found: string[] = [];
+ 
+-  for (const platform of ['meta', 'linkedin', 'tiktok'] as const) {
++  /** Each wire writes what it expects of its parser under a name of its own. */
++  interface Fixture {
++    input: { results: Sent[] } | Sent[];
++    value?: SendResultsOutput;
++    error?: WireError;
++    expected?: Answered;
++    result?: Answered;
++    answer?: Answered;
++  }
++  type Sent = { key: string; clickIds?: { msclkid?: string | null } };
++  type Answered = { value?: SendResultsOutput; error?: WireError };
++  const fixtureOf = (platform: ResultPlatform, name: string): Fixture =>
++    JSON.parse(
++      readFileSync(
++        new URL(
++          `../../../../ads-wire-${platform}/test/fixtures/sendResults/${name}`,
++          import.meta.url,
++        ),
++        'utf8',
++      ),
++    );
++  /** The answer of a fixture for rows as its input has them; Q41.1717 says which may go twice. */
++  const readFixture = (platform: ResultPlatform, name: string, more: Partial<SentRow> = {}) => {
++    const fixture = fixtureOf(platform, name);
++    const answered = fixture.expected ?? fixture.answer ?? fixture.result ?? fixture;
++    const outcome: SendOutcome = answered.value
++      ? { kind: 'ok', value: answered.value }
++      : { kind: 'error', error: answered.error as WireError };
++    const results = Array.isArray(fixture.input) ? fixture.input : fixture.input.results;
++    const rows = results.map(({ key, clickIds }) =>
++      row(key, {
++        repeatAllowed:
++          platform === 'microsoft' ? Boolean(clickIds?.msclkid) : platform !== 'linkedin',
++        ...more,
++      }),
++    );
++    return read(platform, rows, outcome);
++  };
++
++  for (const platform of PLATFORMS) {
+     const folder = fileURLToPath(
+       new URL(`../../../../ads-wire-${platform}/test/fixtures/sendResults/`, import.meta.url),
+     );
+@@ -493,15 +532,7 @@ describe('the fixtures of the wires', () => {
+       const id = `${platform}/${name}`;
+       found.push(id);
+       it(id, () => {
+-        const fixture = JSON.parse(readFileSync(`${folder}${name}`, 'utf8'));
+-        const answered = fixture.expected ?? fixture;
+-        const outcome: SendOutcome = answered.value
+-          ? { kind: 'ok', value: answered.value }
+-          : { kind: 'error', error: answered.error };
+-        const rows = (fixture.input.results as { key: string }[]).map(({ key }) =>
+-          row(key, { repeatAllowed: platform !== 'linkedin' }),
+-        );
+-        const answer = read(platform, rows, outcome);
++        const answer = readFixture(platform, name);
+         expect({
+           askTarget: answer.askTarget,
+           rows: answer.rows.map((one) =>
+@@ -516,6 +547,77 @@ describe('the fixtures of the wires', () => {
+   it('has an entry for every fixture and no other', () => {
+     expect(Object.keys(expected).sort()).toEqual(found.sort());
+   });
++
++  const was = { attempt: 2, maybeTakenBefore: BEFORE };
++  const hashesOnly = { repeatAllowed: false };
++  const told = (answer: BatchAnswer) =>
++    answer.rows.map((one) => [one.state, one.reason].filter(Boolean).join(' '));
++
++  it('Google terms on one entry: that row waits, the other is ready, in doubt when in question', () => {
++    for (const repeat of [{}, hashesOnly]) {
++      const never = readFixture('google', 'answer-terms.json', repeat);
++      expect(told(never)).toEqual(['waiting account', 'ready']);
++      expect(never.rows[1]).toMatchObject({ readyAt: NOW, counted: false });
++      const before = readFixture('google', 'answer-terms.json', { ...was, ...repeat });
++      expect(told(before)).toEqual(['waiting account', 'doubt']);
++      expect(before.rows.map((one) => one.takenCleared)).toEqual([false, false]);
++      expect(never.noteRateMs).toBeNull();
++    }
++  });
++
++  it('Microsoft 5615 without a named entry: 2 hours in doubt with a msclkid, else unsure', () => {
++    const name = 'answer-error-without-index.json';
++    for (const more of [{}, was]) {
++      const answer = readFixture('microsoft', name, more);
++      expect(told(answer)).toEqual([
++        'doubt',
++        more === was ? 'unsure no_consent' : 'refused no_consent',
++        'doubt',
++      ]);
++      expect(answer.rows[0]).toMatchObject({
++        readyAt: at(120),
++        counted: false,
++        takenCleared: false,
++      });
++      const hashed = readFixture('microsoft', name, { ...more, ...hashesOnly });
++      expect(told(hashed)).toEqual([
++        'unsure unknown_answer',
++        more === was ? 'unsure no_consent' : 'refused no_consent',
++        'unsure unknown_answer',
++      ]);
++    }
++  });
++
++  it('a fault of the whole request beside a refusal of the wire: the account waits', () => {
++    for (const repeat of [{}, hashesOnly]) {
++      const never = readFixture('microsoft', 'error-fault-for-all.json', repeat);
++      expect(told(never)).toEqual(['waiting account', 'refused no_consent', 'waiting account']);
++      const before = readFixture('microsoft', 'error-fault-for-all.json', { ...was, ...repeat });
++      expect(told(before)).toEqual(['waiting account', 'unsure no_consent', 'waiting account']);
++      expect(before.rows[0]?.takenCleared).toBe(false);
++    }
++  });
++
++  it('knows every code with which the wires of Google and Microsoft refuse a result', () => {
++    for (const [platform, count] of [
++      ['google', 7],
++      ['microsoft', 8],
++    ] as const) {
++      const source = readFileSync(
++        new URL(`../../../../ads-wire-${platform}/src/results.ts`, import.meta.url),
++        'utf8',
++      );
++      const codes = new Set(
++        [...source.matchAll(/\brefus(?:al|ed)\(\s*'(\w+)'/g)].map((match) => match[1] as string),
++      );
++      expect(codes.size).toBe(count);
++      for (const code of codes) {
++        // Only a refusal that the table knows as the wire's own is not an attempt.
++        const answer = read(platform, rowsOf(1), ok(error('invalid', code)));
++        expect([code, answer.rows[0]?.counted]).toEqual([code, false]);
++      }
++    }
++  });
+ });
+ 
+ /** The call `n` of a case. */
+diff --git a/autobuild/reports/TADCS05b.md b/autobuild/reports/TADCS05b.md
+new file mode 100644
+index 000000000..d5c0c6978
+--- /dev/null
++++ b/autobuild/reports/TADCS05b.md
+@@ -0,0 +1,40 @@
++STATUS: DONE
++
++# TADCS05b · The answers of Google and Microsoft
++
++The recorded answers of all five wires are now read by `answers.test.ts`. The expected states of the 43 `answer*` and `error*`
++fixtures of Google (25) and Microsoft (18) were written from Q41.1716 before the test was run, and all held on the first run, so
++`answers.ts` is unchanged.
++
++## Done when
++
++- Every fixture of the two folders is named in `answers-expected.json`, and one without an entry fails: the per-fixture test
++  compares with `expected[id]`, and `has an entry for every fixture and no other` compares both lists, now over all five folders.
++  `node autobuild/steps/tadc-checks.mjs tests packages/server/test/advertising/results/answers.test.ts` -> `Tests 128 passed (128)`,
++  `tadc-checks tests: ok`.
++- Every code the two wires refuse with by themselves is known to the table: test `knows every code with which the wires of Google
++  and Microsoft refuse a result` reads the codes from both `src/results.ts` (7 and 8) and shows each is read as the wire's own
++  refusal (not an attempt). None was missing. Same run.
++- `node autobuild/steps/tadc-checks.mjs scope TADCS05b` -> `tadc-checks scope: ok`.
++- `node autobuild/steps/tadc-checks.mjs needs tadg tadb` -> red, the known case of the brief's "State", output as it is:
++
++      tadc-checks needs: FAILED
++      - packages/ads-wire-google/src/index.ts is not in origin/main: TADG is not merged, or uses another name (TADCS01)
++      - packages/ads-wire-microsoft/src/index.ts is not in origin/main: TADB is not merged, or uses another name (TADCS01)
++
++- `node tools/verify.mjs --only typecheck` -> `verify: ok`, exit 0; `--only lint` -> `verify: ok`, exit 0; `--only check` ->
++  `check ok: ...`, `verify: ok`, exit 0.
++- `node autobuild/steps/tadc-checks.mjs names` printed: `docs/DECISIONS.md has no section "TADC: names that differ from the spec"
++  yet: TADCS01 writes it`.
++
++Also added: tests for `answer-terms`, `answer-error-without-index` and `error-fault-for-all`, never in question and in question,
++with a click id and with hashes only.
++
++Rule 14: nothing searched: the step only adds tests for the track's own decision table. Used what is there: the recorded fixtures
++of the two wires and the existing test helpers. Nothing copied.
++
++Provides: no new exports; `readAnswer` in `advertising/results/answers.ts` is unchanged.
++
++Deviations: none. The test's reader takes the Google fixtures' expected output from `answer` and Microsoft's from `result`, and
++says a Microsoft row may go twice only when it has a `msclkid` (Q41.1717). The refusals the two wires make in `build`
++(`too_many`, a bad goal name and the like) concern the whole request and are not in the per-result list (DECISIONS line).
