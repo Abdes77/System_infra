@@ -2,7 +2,8 @@
 
 Round one: three read-only critics (architecture; step design; model, effort and cost) read the plan of 30
 steps. Each finding was checked against the code and then applied or rejected. The plan now has 36 steps with new
-numbers; the numbers below are the numbers of today, also in the older rounds. `S08` means `TS10BS08`.
+numbers; the numbers below are the numbers of today, also in the older rounds. `S08` means `TS10BS08`. `S06`
+is `TS10BS06a` in the plan since round four.
 
 ## The hold after TS10BS07
 
@@ -160,6 +161,41 @@ Chain A confirmed that the restore functions also let `erp_admin` write `tenant.
 - **TRST1's tests** stay green, but two of their lists change ("every table but the seven names", in `functions.test.ts` and in the isolation file `tenant-restore.test.ts`): they assert the hole. The refused tables move to the cases that expect `invalid_table`; no other expectation changes.
 - **Reviews**: S07's own (independent, Opus at high, says whether the hole is closed) and isolation review 1 (S19: 3810, 3811, 3812, `errors.ts`, both test files; the question names both findings).
 - **The clause** in `tenancy.md` §2.5 comes with S09, because TS10A changes that file too and nothing reaches `main` in between.
+
+## Round four (23 December 2026, the gate of TS10BS06)
+
+The test check of the gates counted every test that did not pass as a failure, also the ones `main` itself skips. TS10BS06 had 3,817 passed, 0 failed and 4 skipped tests, and no builder could have passed it.
+
+**Tests main skips.** Every gate from `TS10BS06a` on now calls `autobuild/steps/ts10b-tests.mjs`. It accepts exactly the skips of `KNOWN_SKIPS`, each by file and full name, in the folders the gate runs, and nothing else:
+
+| File | Tests | Why skipped on `main` | Gates |
+| --- | --- | --- | --- |
+| `packages/records/test/org-unit-field/writes.test.ts` | 1 | runs for table storage only | `S06a`, `S15`, `S18`, `S19` |
+| `packages/records/test/totals-then-by.kpi.test.ts` | 1 | needs `KB1_RUN` | the same |
+| `packages/records/test/totals/sql-text.test.ts` | 2 | need `TOTALS_AT_PLAN=1` | the same |
+| `packages/jobs/test/schedules.test.ts` | 1 | needs `pnpm test:split` | `S08` |
+| `packages/jobs/test/split.test.ts` | 2 | need `pnpm test:split` | `S08` |
+
+- How the list was found: every `skip`, `todo`, `skipIf` and `runIf` in the tests of `packages` and `tools`, and the report of the full `pnpm verify` of 23 December 2026 (59,306 passed, 48 skipped). The other 41 are in live tests, KPI files and `packages/server-admin/test/jobs.test.ts`, which no gate runs. The branches of TS10A and TS10S add none.
+- The environments of the gates: `ERP_CONTRACT=1` changes nothing (`tools/contract-pending.json` is empty); `ERP_SLOW_TESTS=1` runs one new file. `packages/db/test/records-revert.test.ts` skips one test in the legacy layout only, and no such gate runs it there. `pnpm test:legacy`, `pnpm test:moved` and the acceptance run judge by exit code or by failed tests, so skips never stopped them.
+- A new skip, a known test that is gone, any other test that did not pass, a missing or skipped title of the step, and too few **passed** tests fail.
+- **Protection.** `ab.mjs` guards the plan and the `*.md` briefs, not a script. So each gate first compares the script's SHA-256 with the one in its own command in `plan.json`, which is guarded for builder and reviewer; and the script is in `protect` of each step, which puts it back after a build. It is in `autobuild/steps/` because `replan` in a rescue puts away everything of the working tree but the plan, the steps, the reports, `docs/DECISIONS.md` and `docs/HUMAN_TODO.md`.
+- **When the list must change** (a merge of `main` brings a new skip; `S08` looks for it), at a stop with no step current: change `KNOWN_SKIPS`, then
+
+      old=$(grep -o "[0-9a-f]\{64\}  autobuild/steps/ts10b-tests.mjs" autobuild/plan.json | head -1 | cut -c1-64)
+      new=$(sha256sum autobuild/steps/ts10b-tests.mjs | cut -c1-64)
+      sed -i "s/$old/$new/g" autobuild/plan.json && node autobuild/ab.mjs validate && node autobuild/ab.mjs replan
+
+**The rescue of TS10BS06.** Its replacement has a new id, `TS10BS06a`: a replacement with the same id could never be corrected again, while a new step made by a rescue may be corrected once by `pause`, edit, `replan`, `resume`. In both cases a second exhausted ladder blocks it and skips every later step that depends on it, so correct before that. What the orchestrator runs, with no agent and no gate running and `TS10BS06` in rescue (`<draft>` is the folder of the draft):
+
+1. `node autobuild/ab.mjs pause "the plan of TS10BS06 is corrected"`: else `replan` would issue the next step at once.
+2. Copy `<draft>/plan.json` to `autobuild/plan.json` and all of `<draft>/steps/` into `autobuild/steps/`; remove `autobuild/steps/TS10BS06.md`. Not `PLAN_REVIEW.md` yet: this `replan` would put it away with the builder's work.
+3. `node autobuild/ab.mjs validate`, then `node autobuild/ab.mjs replan`. It saves the builder's work as `autobuild/failed/TS10BS06.patch` (and as a stash), takes it out of the tree and commits. The report of TS10BS06 and its line in `docs/DECISIONS.md` stay and are committed.
+4. Check that `autobuild/failed/TS10BS06.patch` exists and `git apply --check` accepts it.
+5. Copy `<draft>/PLAN_REVIEW.md` to `autobuild/PLAN_REVIEW.md` and run `replan` once more: with no step current it only commits.
+6. `node autobuild/ab.mjs resume`, then `next`: it issues `TS10BS06a`.
+
+**The hold after TS10BS07 is unchanged**: `S07` follows `TS10BS06a`, and `pause` is given while the review of `S07` runs.
 
 ## Warnings `ab.mjs validate` still gives
 
