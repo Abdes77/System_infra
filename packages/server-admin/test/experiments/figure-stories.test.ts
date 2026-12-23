@@ -65,6 +65,14 @@ const FOUND_BY: Record<FigureFault, readonly string[]> = {
   no_new_verdict_after_a_drop: ['FS17'],
   counts_of_the_moment: ['FS14', 'FS15'],
   ended_test_counts_days: ['FS16'],
+  amount_below_zero_counts: ['FS03'],
+  unnamed_unit_never_missing: ['FS04'],
+  unit_not_counted_is_waited_for: ['FS12', 'FS13'],
+  missing_of_every_goal: ['FS13'],
+  rate_with_28_days: ['FS11'],
+  no_new_verdict_after_a_result: ['FS17'],
+  no_new_verdict_on_a_new_day: ['FS11'],
+  no_new_verdict_when_complete: ['FS12'],
 };
 
 describe('a faulty home', () => {

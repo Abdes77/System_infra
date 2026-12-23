@@ -99,10 +99,7 @@ export const UNITS: readonly FigureStory[] = [
   ),
 
   story('FS03', 'null, or what no value can be, is asked again after 6 hours', async (home) => {
-    const [units, more] = [
-      crowd('ab'.repeat(3), 1, { from: at(0), step: 0 }),
-      planned('a', iso(1)),
-    ];
+    const units = crowd('ab'.repeat(3), 1, { from: at(0), step: 0 });
     // No value, not named, no number, no share, below 0; the sixth has its value at once.
     const early = [null, undefined, Number.NaN, 0.5, -1, 1];
     const id = await home.open({ ...evenly, goals: [goal('chosen_1d')], units });
@@ -123,43 +120,51 @@ export const UNITS: readonly FigureStory[] = [
       ['chosen_1d', 1, 'b', 'units', 3, 3, 3, 3],
     ]);
 
-    // An amount is a whole number of cents.
-    const paid = await home.open({ ...evenly, goals: [money('paid_1d')], units: [more] });
-    home.answers(paid, () => 10.5);
+    // An amount is a whole number of cents, and never below 0.
+    const [half, below] = [planned('a', iso(1)), planned('a', iso(1))];
+    const paid = await home.open({ ...evenly, goals: [money('paid_1d')], units: [half, below] });
+    home.answers(paid, (_goal, unit) => (unit === half.unit ? 10.5 : -700));
     expect(await home.measureOnce(paid, at(2))).toBe(0);
-    await unitIs(home, paid, more, 0, iso(2, 6));
+    for (const unit of [half, below]) await unitIs(home, paid, unit, 0, iso(2, 6));
     await totalsAre(home, paid, []);
   }),
 
   story('FS04', 'null for 7 days is missing, and the next goal is still read', async (home) => {
     const never = planned('a', iso(0));
     const late = planned('b', iso(0));
+    // What the answer does not name, and what no value can be, is missing in the end like null.
+    const unnamed = planned('a', iso(0));
+    const wrong = planned('a', iso(0));
     const id = await home.open({
       ...evenly,
       goals: [money('paid_1d'), goal('stayed_2d', { afterHours: 48, role: 'guard' })],
-      units: [never, late],
+      units: [never, late, unnamed, wrong],
     });
-    home.answers(id, (key) => (key === 'paid_1d' ? null : 1));
+    const noValue = (unit: string) =>
+      unit === unnamed.unit ? undefined : unit === wrong.unit ? 0.5 : null;
+    home.answers(id, (key, unit) => (key === 'paid_1d' ? noValue(unit) : 1));
     expect(await home.measureOnce(id, at(1))).toBe(0);
     // The time of the goal is day 1 at 00:00, so its 7 days are over on day 8 at 00:00.
     expect(await home.measureOnce(id, at(7, 23, 59))).toBe(0);
     await unitIs(home, id, never, 0, iso(8, 5, 59));
     await totalsAre(home, id, []);
 
-    // After the 7 days a value is still a value; only null is missing.
-    home.answers(id, (key, unit) => (key === 'stayed_2d' ? 1 : unit === late.unit ? 700 : null));
-    expect(await home.measureOnce(id, at(8, 5, 59))).toBe(2);
+    // After the 7 days a value is still a value; only what has none is missing.
+    home.answers(id, (key, unit) =>
+      key === 'stayed_2d' ? 1 : unit === late.unit ? 700 : noValue(unit),
+    );
+    expect(await home.measureOnce(id, at(8, 5, 59))).toBe(4);
     // The next goal is due since day 2.
-    await unitIs(home, id, never, 1, iso(2));
-    await settles(home, id, at(8, 6), 2);
+    for (const unit of [never, unnamed, wrong]) await unitIs(home, id, unit, 1, iso(2));
+    await settles(home, id, at(8, 6), 4);
     await unitIs(home, id, never, 2, null);
     await totalsAre(home, id, [
-      // Nothing of the unit is in the goal's own totals: no row for `a`, in neither of the two.
-      ['paid_1d:missing', 1, 'a', 'units', 1, 0, 0, 0],
+      // Nothing of the three is in the goal's own totals: no row for `a`, in neither of the two.
+      ['paid_1d:missing', 1, 'a', 'units', 3, 0, 0, 0],
       // 700² = 490,000.
       ['paid_1d', 1, 'b', 'units', 1, 700, 490_000, 1],
       ['paid_1d:uncut', 1, 'b', 'units', 1, 700, 490_000, 1],
-      ['stayed_2d', 1, 'a', 'units', 1, 1, 1, 1],
+      ['stayed_2d', 1, 'a', 'units', 3, 3, 3, 3],
       ['stayed_2d', 1, 'b', 'units', 1, 1, 1, 1],
     ]);
   }),

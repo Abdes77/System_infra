@@ -121,7 +121,11 @@ export interface FiguresHome {
   ): Promise<void>;
   /** TAB2S04c. */
   report?(testId: string, now: Date): Promise<TestReportLike>;
-  /** Keeps verdict and split counts as a tick does, and closes the figures of an ended test. TAB2S04c. */
+  /**
+   * Keeps verdict and split counts as a tick does, and closes the figures of an ended test. TAB2S04c.
+   * That a verdict is worked out at most every five minutes is kept by the tick that calls it (TAB2S07a), not
+   * here: between two calls of a story lie more than five, so a home may count them or not.
+   */
   keep?(testId: string, now: Date): Promise<void>;
   /** The split counts kept so far, in any order. TAB2S04c. */
   kept?(

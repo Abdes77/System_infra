@@ -110,6 +110,10 @@ function leadIs(
   expect(found?.high, 'high').toBeCloseTo(high, digits);
 }
 
+/** The states of the verdicts kept so far, the oldest first. */
+const statesOf = async (home: VerdictHome, id: string) =>
+  (await home.keptVerdicts(id)).map((v) => v.state);
+
 const missingOf = (report: TestReportLike, key: string): number => report.missing[key] ?? 0;
 
 const keptOf = async (home: VerdictHome, id: string) =>
@@ -180,6 +184,12 @@ export const VERDICTS: readonly FigureStory[] = [
     says(over, { verdict: 'winner', winner: 'b', drop: [], waitingFor: null, days: 14 });
     leadIs(over, 'b', lead, 3);
 
+    // Day 14 begins and nothing else changes: that alone brings the new verdict.
+    await home.keep(id, at(13, 12));
+    expect(await statesOf(home, id)).toEqual(['too_early']);
+    await home.keep(id, at(14));
+    expect(await statesOf(home, id)).toEqual(['too_early', 'winner']);
+
     // A rate, tries and hits a platform told: judged by the sums of all sources and stages. Each of the three
     // parts has 90 tries a version, fewer than the 200 that count; even two of them have 180.
     const part = (no: number, version: VersionKey, hits: number): HandedRow => ({
@@ -193,7 +203,7 @@ export const VERDICTS: readonly FigureStory[] = [
       units: [],
       delivery: 'outside',
       minDays: 7,
-      maxDays: 28,
+      maxDays: 21,
     });
     await home.put(rate, {
       source: 'ads',
@@ -203,6 +213,9 @@ export const VERDICTS: readonly FigureStory[] = [
     const other = [part(2, 'a', 9), part(2, 'b', 18)];
     // 14 days, but 180 tries.
     says(await home.report(rate, at(14)), { verdict: 'too_early', winner: null });
+    // Its last day is day 21, that of this test: with these tries it ends without an answer.
+    says(await home.report(rate, at(20, 23)), { verdict: 'too_early', winner: null });
+    says(await home.report(rate, at(21)), { verdict: 'undecided', winner: null, drop: [] });
     await home.put(rate, { source: 'search', seq: 1, rows: other });
     // 27 of 270 and 54 of 270, together 81 of 540 = 0.15:
     // z = 0.1 / √(0.15 · 0.85 · 2 / 270) = 0.1 / 0.030732 = 3.25, more than 2.81. Not before day 7.
@@ -224,7 +237,10 @@ export const VERDICTS: readonly FigureStory[] = [
     ] as const;
 
     // As such a result is when it waits for staff.
-    const id = await home.open({ ...evenly, goals, units, state: 'waits', winner: 'b' });
+    // The visitor who became a person is never measured, so nothing waits for it.
+    const visitor = planned('b', iso(0, 12), { counted: false });
+    const all = [visitor, ...units];
+    const id = await home.open({ ...evenly, goals, units: all, state: 'waits', winner: 'b' });
     const book = values(units, {
       a: ofA,
       b: [
@@ -262,7 +278,7 @@ export const VERDICTS: readonly FigureStory[] = [
     // Σ(y − m)²: b  40 · 6.76 + 150 · 1.96 + 10 · 54.76 = 1,112, with a 3,040, times 4 is 12,160 million.
     // s² = 30.4 − 0.81 = 29.59 million, s = 5,439.67, R = 828.8: low 71.2, above 0 all the same; high 1,728.8.
     const second = crowd('ab', 200, { from: at(1) });
-    const hidden = await home.open({ ...evenly, goals, units: second });
+    const hidden = await home.open({ ...evenly, goals, units: second, intakeUntil: iso(20, 12) });
     answersFrom(home, hidden, {
       paid_1d: values(second, {
         a: ofA,
@@ -277,22 +293,30 @@ export const VERDICTS: readonly FigureStory[] = [
     const early = await home.report(hidden, at(15));
     leadIs(early, 'b', { units: 400, lead: 900, low: 71.2, high: 1_728.8, uncutLead: -600 }, 0);
     says(early, { verdict: 'too_early', winner: null, leadsDiffer: false });
-    // Intake ends on day 20 and no unit waits: nothing more will come.
-    says(await home.report(hidden, at(20)), {
+    // Intake ends on day 20 at 12:00 and no unit waits: nothing more will come. That alone, on the same day and
+    // with the same totals, brings a new verdict.
+    await home.keep(hidden, at(20, 6));
+    expect(await statesOf(home, hidden)).toEqual(['too_early']);
+    says(await home.report(hidden, at(20, 12)), {
       verdict: 'undecided',
       winner: null,
       waitingFor: null,
     });
+    await home.keep(hidden, at(20, 12));
+    expect(await statesOf(home, hidden)).toEqual(['too_early', 'undecided']);
   }),
 
   story('FS13', '3 % missing: too early, and undecided when complete', async (home) => {
     /** 200 units of each version, seen on day 1; of each `gone` never get a value. */
     const openWith = async (gone: number, extra: readonly PlannedUnit[] = []) => {
       const units = crowd('ab', 200, { from: at(1) });
+      // Never measured, so its row waits for ever; the test does not.
+      const visitor = planned('b', iso(1), { counted: false });
       const id = await home.open({
         ...evenly,
-        goals: [goal('chosen_1d')],
-        units: [...units, ...extra],
+        // Of `seen_1d` all 400 stay missing. It is only shown: the 2 % are those of the winner goal.
+        goals: [goal('chosen_1d'), goal('seen_1d', { role: 'shown' })],
+        units: [visitor, ...units, ...extra],
         intakeUntil: iso(16),
       });
       const none = 200 - gone;
@@ -310,10 +334,14 @@ export const VERDICTS: readonly FigureStory[] = [
       });
       answersFrom(home, id, {
         chosen_1d: new Map([...book, ...extra.map((u) => [u.unit, 0] as const)]),
+        seen_1d: new Map([
+          ...units.map((u) => [u.unit, null] as const),
+          ...extra.map((u) => [u.unit, 0] as const),
+        ]),
       });
       expect(await home.measureOnce(id, at(5))).toBe(2 * none);
-      // 7 days after the time of the goal, day 2: from day 9 on they are missing.
-      await settles(home, id, at(12), 2 * gone);
+      // 7 days after the time of the goals, day 2: from day 9 on they are missing. All 400 for `seen_1d`.
+      await settles(home, id, at(12), 2 * gone + 400);
       return id;
     };
 
@@ -327,15 +355,20 @@ export const VERDICTS: readonly FigureStory[] = [
     const open = await home.report(id, at(15));
     leadIs(open, 'b', { units: 388, lead: 0.3093, low: 0.16, high: 0.4586, uncutLead: null }, 3);
     says(open, { verdict: 'too_early', winner: null, units: { a: 194, b: 194 } });
-    expect(missingOf(open, 'chosen_1d')).toBe(12);
+    expect([missingOf(open, 'chosen_1d'), missingOf(open, 'seen_1d')]).toEqual([12, 400]);
 
     // Intake is over, but one unit still waits: not complete.
     says(await home.report(id, at(16)), { verdict: 'too_early', waitingFor: 'results' });
-    await settles(home, id, at(16, 10), 1);
+    await home.keep(id, at(16));
+    // One unit, two goals.
+    await settles(home, id, at(16, 10), 2);
     // 12 / (389 + 12) = 2.99 %. Nothing more will come.
     const complete = await home.report(id, at(16, 10));
     says(complete, { verdict: 'undecided', winner: null, waitingFor: null });
     says(complete, { units: { a: 195, b: 194 } });
+    // What is kept says the same as the report.
+    await home.keep(id, at(16, 10));
+    expect(await statesOf(home, id)).toEqual(['too_early', 'undecided']);
 
     // 8 of 400 are 2 %, which is not more than 2 %.
     const few = await home.report(await openWith(4), at(15));
@@ -648,6 +681,11 @@ export const VERDICTS: readonly FigureStory[] = [
         ],
       }),
     });
+    const none = { state: 'too_early', winner: null, drop: [], leadsDiffer: false };
+    const kept: unknown[] = [none];
+    await home.keep(id, at(3));
+    expect(await home.keptVerdicts(id)).toEqual(kept);
+    // From here to the drop only the results are new: no other day, no other unit.
     await settles(home, id, at(3), 500);
     const totals = await home.totals(id);
 
@@ -665,15 +703,12 @@ export const VERDICTS: readonly FigureStory[] = [
     leadIs(first, 'b', ofB, 3);
     leadIs(first, 'c', ofC, 3);
 
-    const none = { state: 'too_early', winner: null, drop: [], leadsDiffer: false };
-    const kept: unknown[] = [{ ...none, drop: [{ key: 'b', goal: 0 }] }];
+    kept.push({ ...none, drop: [{ key: 'b', goal: 0 }] });
     await home.keep(id, at(3, 10));
     expect(await home.keptVerdicts(id)).toEqual(kept);
 
-    // On the same day, without a new unit. Two minutes after the last verdict it is too soon for another one.
-    await home.drop(id, 'b', at(3, 10, 1));
-    await home.keep(id, at(3, 10, 2));
-    expect(await home.keptVerdicts(id)).toEqual(kept);
+    // On the same day, without a new unit.
+    await home.drop(id, 'b', at(3, 10, 10));
     await home.keep(id, at(3, 10, 20));
     kept.push(none);
     expect(await home.keptVerdicts(id)).toEqual(kept);

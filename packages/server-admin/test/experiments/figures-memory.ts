@@ -31,12 +31,26 @@ export type FigureFault =
   | 'dropped_version_judged'
   | 'no_new_verdict_after_a_drop'
   | 'counts_of_the_moment'
-  | 'ended_test_counts_days';
+  | 'ended_test_counts_days'
+  | 'amount_below_zero_counts'
+  | 'unnamed_unit_never_missing'
+  | 'unit_not_counted_is_waited_for'
+  | 'missing_of_every_goal'
+  | 'rate_with_28_days'
+  | 'no_new_verdict_after_a_result'
+  | 'no_new_verdict_on_a_new_day'
+  | 'no_new_verdict_when_complete';
 
 type Unit = PlannedUnit & { counted: boolean; goalsDone: number; dueAt: string | null };
 type Counts = Awaited<ReturnType<Required<FiguresHome>['kept']>>[number];
 /** One unit of a slice, as it was read, with what the kind answered. */
-type Asked = { unit: Unit; goalsDone: number; dueAt: string | null; value: number | null };
+type Asked = {
+  unit: Unit;
+  goalsDone: number;
+  dueAt: string | null;
+  value: number | null;
+  isNamed: boolean;
+};
 type Slice = { goal: Goal; asked: Asked[]; now: Date } | null;
 
 interface Test {
@@ -96,8 +110,8 @@ const winnerGoal = (test: Test): Goal => {
 };
 
 /** F5: what cannot be a value counts as null. */
-function resultOf(goal: Goal, value: number | null | undefined): number | null {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return null;
+function resultOf(goal: Goal, value: number | null | undefined, least = 0): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < least) return null;
   if (goal.measure === 'share' && value !== 0 && value !== 1) return null;
   return goal.measure === 'amount' && !Number.isInteger(value) ? null : value;
 }
@@ -136,8 +150,11 @@ export function figuresMemory(fault?: FigureFault): Required<FiguresHome> {
       .filter((u) => u.goalsDone === due[0]?.goalsDone)
       .slice(0, SLICE)
       .map((unit) => {
-        const value = resultOf(goal, test.answer(goal.key, unit.unit));
-        return { unit, goalsDone: unit.goalsDone, dueAt: unit.dueAt, value };
+        const answer = test.answer(goal.key, unit.unit);
+        const least = fault === 'amount_below_zero_counts' ? Number.NEGATIVE_INFINITY : 0;
+        const value = resultOf(goal, answer, least);
+        const isNamed = answer !== undefined;
+        return { unit, goalsDone: unit.goalsDone, dueAt: unit.dueAt, value, isNamed };
       });
     return { goal, asked, now };
   }
@@ -147,12 +164,13 @@ export function figuresMemory(fault?: FigureFault): Required<FiguresHome> {
     if (!slice) return 0;
     const { goal, asked, now } = slice;
     let settled = 0;
-    for (const { unit, goalsDone, dueAt, value } of asked) {
+    for (const { unit, goalsDone, dueAt, value, isNamed } of asked) {
       const moved = unit.goalsDone !== goalsDone || unit.dueAt !== dueAt || !unit.counted;
       if (moved && fault !== 'unit_counted_twice') continue;
       if (value === null) {
         const givenUp = Date.parse(unit.seenAt) + goal.afterHours * HOUR + 7 * DAY;
-        if (now.getTime() < givenUp) {
+        const isKept = fault === 'unnamed_unit_never_missing' && !isNamed;
+        if (now.getTime() < givenUp || isKept) {
           unit.dueAt = later(now.toISOString(), 6 * HOUR);
           continue;
         }
@@ -205,10 +223,12 @@ export function figuresMemory(fault?: FigureFault): Required<FiguresHome> {
     const from = test.state === 'watching' ? (watchFrom ?? startedAt) : startedAt;
     return (now - Date.parse(from)) / DAY;
   };
+  /** The units whose results are still to come, or came: one not counted is never measured. */
+  const measured = (test: Test): Unit[] =>
+    [...test.units.values()].filter((u) => u.counted || fault === 'unit_not_counted_is_waited_for');
   /** F12. */
   const completeAt = (test: Test, now: number): boolean =>
-    now >= Date.parse(test.input.intakeUntil) &&
-    ![...test.units.values()].some((u) => u.counted && u.dueAt !== null);
+    now >= Date.parse(test.input.intakeUntil) && !measured(test).some((u) => u.dueAt !== null);
 
   /** F9 to F13; `minDays` is another one only to ask whether nothing but days is lacking. */
   function judge(test: Test, now: number, minDays = test.input.minDays): Verdict {
@@ -216,7 +236,8 @@ export function figuresMemory(fault?: FigureFault): Required<FiguresHome> {
     const days = daysAt(test, now);
     if (goal.measure === 'rate') {
       const of = (key: VersionKey) => sumOf(test, goal.key, key);
-      return verdictOfRates(of('a'), of('b'), days, test.input.maxDays);
+      const maxDays = fault === 'rate_with_28_days' ? 28 : test.input.maxDays;
+      return verdictOfRates(of('a'), of('b'), days, maxDays);
     }
     const watching = test.state === 'watching';
     const left = test.versions
@@ -255,7 +276,8 @@ export function figuresMemory(fault?: FigureFault): Required<FiguresHome> {
     const { key } = winnerGoal(test);
     const units = (goal: string) =>
       test.versions.reduce((n, v) => n + sumOf(test, goal, v.key).n, 0);
-    const missing = units(missingOf(key));
+    const without = fault === 'missing_of_every_goal' ? test.input.goals.map((g) => g.key) : [key];
+    const missing = without.reduce((n, goal) => n + units(missingOf(goal)), 0);
     if (missing <= 0.02 * (units(key) + missing)) return verdict;
     const state = completeAt(test, now) ? 'undecided' : 'too_early';
     return { ...verdict, state, winner: null, leadsDiffer: false };
@@ -266,7 +288,7 @@ export function figuresMemory(fault?: FigureFault): Required<FiguresHome> {
     const goal = winnerGoal(test);
     if (goal.measure !== 'amount') return null;
     const place = inOrder(test).indexOf(goal);
-    const units = [...test.units.values()].filter((u) => u.counted);
+    const units = measured(test);
     if (!units.some((u) => u.goalsDone > place)) return null;
     const seen = (list: Unit[]) => list.map((u) => u.seenAt).sort();
     const oldest = seen(units.filter((u) => u.goalsDone <= place))[0];
@@ -312,10 +334,10 @@ export function figuresMemory(fault?: FigureFault): Required<FiguresHome> {
     if (test.worked && now - test.worked.at < KEEP_EVERY) return;
     const dropped = test.versions.filter((v) => v.droppedAt !== null).map((v) => v.key);
     const from = JSON.stringify([
-      test.totals,
+      fault === 'no_new_verdict_after_a_result' ? [] : test.totals,
       test.counts,
-      Math.floor(daysAt(test, now)),
-      completeAt(test, now),
+      fault === 'no_new_verdict_on_a_new_day' ? 0 : Math.floor(daysAt(test, now)),
+      fault === 'no_new_verdict_when_complete' ? false : completeAt(test, now),
       fault === 'no_new_verdict_after_a_drop' ? [] : dropped,
     ]);
     if (test.worked?.from === from) return;
