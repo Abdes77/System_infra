@@ -85,7 +85,8 @@ export function ConfirmCare({
       confirmDisabled={confirmDisabled || tooShort || tooLong}
       onClose={onClose}
       onConfirm={() => {
-        if (asked.current) return;
+        // A question that was answered stays drawn while it fades out: `open` holds a click there.
+        if (!open || asked.current) return;
         asked.current = true;
         onConfirm(reason === undefined ? '' : why);
       }}

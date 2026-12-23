@@ -404,7 +404,12 @@ export function ConfirmDialog({
   const focus = useReturnFocus();
   return (
     <Dialog open={open} onOpenChange={(next) => (next || busy ? undefined : onClose())}>
-      <DialogContent showCloseButton={false} className={cn('bg-card', TOUCH)} {...focus}>
+      <DialogContent
+        showCloseButton={false}
+        // Taller than a small phone with names, fields and a reason: it scrolls in itself.
+        className={cn('max-h-[calc(100dvh-2rem)] overflow-y-auto bg-card', TOUCH)}
+        {...focus}
+      >
         <DialogHeader>
           <DialogTitle className="font-bold">{title}</DialogTitle>
           <DialogDescription>{text}</DialogDescription>

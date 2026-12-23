@@ -155,6 +155,34 @@ describe('ConfirmCare', () => {
     expect(confirmed).toHaveBeenCalledTimes(2);
   });
 
+  it('takes no answer while an answered question fades out', async () => {
+    // happy-dom animates nothing; a browser keeps the closing dialog on screen for its fade.
+    const drawn = window.getComputedStyle.bind(window);
+    const fading = vi.spyOn(window, 'getComputedStyle').mockImplementation(
+      (el, pseudo) =>
+        new Proxy(drawn(el, pseudo), {
+          get: (of, key) =>
+            key === 'animationName'
+              ? el.getAttribute('data-state') === 'closed'
+                ? 'exit'
+                : 'enter'
+              : Reflect.get(of, key, of),
+        }),
+    );
+    try {
+      await ask();
+      await click(yes());
+      await change({ busy: true });
+      await change({ busy: false, open: false });
+      expect(dialogs()).toBe(1);
+      expect(dialog().dataset.state).toBe('closed');
+      await click(yes());
+      expect(confirmed).toHaveBeenCalledTimes(1);
+    } finally {
+      fading.mockRestore();
+    }
+  });
+
   it('holds still while busy, and can be asked again when that ends', async () => {
     await ask();
     await click(yes());
@@ -232,6 +260,12 @@ describe('the additions to the page parts', () => {
     await page.unmount();
     page = await draw({});
     expect(button(dialog(), 'End it').dataset.variant).toBe('default');
+  });
+
+  it('scrolls in itself when it is taller than the window', async () => {
+    page = await draw({});
+    expect(dialog().classList).toContain('max-h-[calc(100dvh-2rem)]');
+    expect(dialog().classList).toContain('overflow-y-auto');
   });
 
   it('gives the pages that are no StaffPage the same 44 px', async () => {
