@@ -4447,7 +4447,7 @@ Track TKNW2 builds the business facts in AI replies and the industry playbooks o
 
 Steps: TKNW2S01 look-up and facts in replies; TKNW2S02 tables; TKNW2S03 documents; TKNW2S05 research call; TKNW2S05b generation in the staff worker; TKNW2S06 staff procedures; TKNW2S07 tenant overrides; TKNW2S08 attack cases; TKNW2S09 acceptance; TKNW2S10 documents (the id TKNW2S04 is unused).
 
-Readings of TKNW2S09, taken from `docs/KPI_LOG.md`, `autobuild/kpi.json` and `autobuild/reports/TKNW2S09.review.md` (the step's own report was written before its gates ran):
+Readings of TKNW2S09, taken from `docs/KPI_LOG.md`, `autobuild/kpi.json` and `autobuild/archive/TKNW2/reports/TKNW2S09.review.md` (the step's own report was written before its gates ran):
 
 | Measure | Reading | Target | Verdict |
 | --- | --- | --- | --- |
@@ -4471,7 +4471,7 @@ Open notes (`autobuild/FINDINGS.md`):
 - TKNW2-08-3: `looksLikeInstruction` misses an instruction whose words are parted by invisible characters.
 - TKNW2-08-4: the playbook rules cost up to about half a second per read for a workspace with every section filled.
 
-Reviews: TKNW2S01 to TKNW2S09 (the steps above) were each reviewed by an agent that did not see the work, on Opus at `high` (`autobuild/reports/TKNW2S*.review.md`); the whole track was reviewed on Fable at `high` (`autobuild/reports/TKNW2-fable.review.md`), so no row is owed in `autobuild/FABLE_OWED.md`. They repaired three medium findings in the playbook rules (F-3710 to F-3712, all closed). No leak between tenants and no missing permission check was found.
+Reviews: TKNW2S01 to TKNW2S09 (the steps above) were each reviewed by an agent that did not see the work, on Opus at `high` (`autobuild/archive/TKNW2/reports/TKNW2S*.review.md`); the whole track was reviewed on Fable at `high` (`autobuild/archive/TKNW2/reports/TKNW2-fable.review.md`), so no row is owed in `autobuild/FABLE_OWED.md`. They repaired three medium findings in the playbook rules (F-3710 to F-3712, all closed). No leak between tenants and no missing permission check was found.
 
 More exactly: F-3710 was found and repaired by the attack step TKNW2S08 itself, F-3711 by its review and F-3712 by the Fable review. The Fable review ran within TKNW2S08, so it covers the code of the whole track; TKNW2S09 and TKNW2S10 came after it and changed records and documents only. The reviewers of TKNW2S01, S06, S07 and S08 had opened the report of the step before its diff, against their brief, and say so in their reviews: those four did not see the work being made, but were not blind to its claims. The Fable review formed its findings before it opened any report.
 
