@@ -4,6 +4,7 @@
 // platform and tenant database in one, so the phase makes real tables in them.
 import { inspect } from 'node:util';
 import { beforeAll, describe, expect, it } from 'vitest';
+import type { SqlRunner } from '../../src/contract.ts';
 import { copiedTables, copyTenant } from '../../src/copy/bulk.ts';
 import { catchUpRound, readHorizon } from '../../src/copy/catchup.ts';
 import { GeneratedFailedError, replayGenerated } from '../../src/copy/generated.ts';
@@ -15,7 +16,7 @@ import { verifyAndRepair } from '../../src/copy/verify.ts';
 import { applyGeneratedMigrations } from '../../src/generated/apply.ts';
 import { fieldColumn, generatedTableName, type TypeTablePlan } from '../../src/generated/plan.ts';
 import { newId } from '../../src/id.ts';
-import { newTenantId } from '../../src/testing.ts';
+import { newTenantId, pollUntil } from '../../src/testing.ts';
 import { requestPlanChange, seedPlanned, tableShape } from '../generated/support.ts';
 import {
   addRows,
@@ -287,6 +288,78 @@ describe('a tenant with a placed type', () => {
       expect(texts.filter((text) => text.includes(name))).toEqual([]);
     }
     expect(await rowsOfOthers()).toEqual(before);
+  });
+});
+
+describe('a replay beside the hourly phase', () => {
+  /** Resolves once a backend of the source, other than the one asking, is as `where` says. */
+  const seen = (lane: SqlRunner, where: string) =>
+    pollUntil(async () => {
+      const rows = await lane.query(
+        `select 1 from pg_stat_activity
+          where datname = current_database() and pid <> pg_backend_pid() and ${where}`,
+      );
+      return rows.length > 0;
+    });
+
+  it('waits for a first table the phase is just making, whose ledger row nobody sees yet', async () => {
+    const tenantId = newTenantId();
+    registerTenant(pair.source, tenantId);
+    const plan: TypeTablePlan = { v: 1, typeId: newId(), columns: [numeric()] };
+    const name = await seedPlanned(tenantId, plan, 'tenant', pair.source.db.env);
+    const [, holder, watcher] = pair.source.lanes as [SqlRunner, SqlRunner, SqlRunner];
+    // The phase makes the table, then stops before its commit: it may not write the placement.
+    await holder.query('begin');
+    await holder.query(`lock table ${PLACEMENTS} in share mode`);
+    let making: Promise<void> | undefined;
+    let running: ReturnType<typeof replay> | undefined;
+    try {
+      making = phase(pair.source, tenantId);
+      await seen(watcher, `wait_event_type = 'Lock'`);
+      expect(await ledger(pair.source, tenantId)).toEqual([]);
+      running = replay(tenantId);
+      const first = await Promise.race([
+        running.then(() => 'it ended'),
+        seen(watcher, `query like '%pg_try_advisory_lock%'`).then(() => 'it waits'),
+      ]);
+      expect(first).toBe('it waits');
+    } finally {
+      await holder.query('commit');
+      await Promise.allSettled([making, running]);
+    }
+    await making;
+    expect(await running).toEqual({ applied: [`g_${name}_create_1`], present: [] });
+    expect(await hasTable(pair.target, `tenant.${name}`)).toBe(true);
+    expect(await refusals(tenantId, true)).toEqual([]);
+  });
+
+  it('beside a standby refuses for such a table too, once it is made', async () => {
+    const tenantId = newTenantId();
+    registerTenant(pair.source, tenantId);
+    const plan: TypeTablePlan = { v: 1, typeId: newId(), columns: [numeric()] };
+    const name = await seedPlanned(tenantId, plan, 'tenant', pair.source.db.env);
+    const standby = { STANDBY_URLS: 'main=postgres://nobody@127.0.0.1:1/none' };
+    // Planned, and nothing makes it now: nothing to replay.
+    expect(await replay(tenantId, quiet, standby)).toEqual({ applied: [], present: [] });
+    const lock = "hashtextextended('erp:migrate:meta', 0)";
+    const [, holder, watcher] = pair.source.lanes as [SqlRunner, SqlRunner, SqlRunner];
+    await holder.query(`select pg_advisory_lock(${lock})`);
+    let refused: Promise<GeneratedFailedError> | undefined;
+    try {
+      refused = failure(replay(tenantId, quiet, standby));
+      await seen(watcher, `query like '%pg_try_advisory_lock%'`);
+      // What the phase leaves in the ledger when it ends.
+      await holder.query(
+        `insert into meta.generated_migrations (name, tenant_id, type_id, kind, sql, checksum)
+         values ($1, $2::uuid, $3::uuid, 'create', 'select 1', 'x')`,
+        [`g_${name}_create_1`, tenantId, plan.typeId],
+      );
+    } finally {
+      await holder.query(`select pg_advisory_unlock(${lock})`);
+      await Promise.allSettled([refused]);
+    }
+    expect((await refused)?.detail).toEqual(['standby_configured']);
+    expect(await ledger(pair.target, tenantId)).toEqual([]);
   });
 });
 

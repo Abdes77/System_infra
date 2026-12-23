@@ -5,7 +5,7 @@
 // one refusal for whatever goes wrong, and never beside a standby.
 import type { Env } from '../env.ts';
 import { type ReplayGeneratedResult, replayGeneratedMigrations } from '../generated/replay.ts';
-import { connect, standbyRefusal } from '../migrate.ts';
+import { connect, standbyRefusal, withTryLock } from '../migrate.ts';
 import type { Refusal } from './preflight.ts';
 
 export interface ReplayGeneratedCopyOptions {
@@ -42,15 +42,37 @@ function failed(cause: unknown): GeneratedFailedError {
   return new GeneratedFailedError(typeof code === 'string' && CODE.test(code) ? code : 'unknown');
 }
 
-/** The names of the tenant's rows in the ledger of one database. */
-async function ledgerOf(url: string, tenantId: string): Promise<string[]> {
+// The lock of the hourly phase and of the replay (../generated/replay.ts), waited for as long.
+const LOCK = 'erp:migrate:meta';
+const LOCK_WAIT = { ms: 60_000, busy: () => new GeneratedFailedError('lock_busy') };
+
+interface Ledger {
+  /** The names of the tenant's rows. */
+  names: string[];
+  /** A type of the tenant waits for its table: the hourly phase may be making it just now. */
+  planned: boolean;
+}
+
+/**
+ * The tenant's ledger in one database, read in one statement: a table the phase is making is
+ * either planned still or recorded. `settled`: under the lock of the phase, so nothing is being
+ * made.
+ */
+async function ledgerOf(url: string, tenantId: string, settled = false): Promise<Ledger> {
   const sql = connect(url);
+  const read = (): Promise<Ledger> =>
+    sql.begin(async (tx) => {
+      await tx.unsafe("select set_config('app.tenant_id', $1, true)", [tenantId]);
+      const [row] = await tx.unsafe(
+        `select array(select name from meta.generated_migrations where tenant_id = $1::uuid) as names,
+                exists (select from tenant.record_type_placements
+                         where tenant_id = $1::uuid and state = 'planned') as planned`,
+        [tenantId],
+      );
+      return { names: (row?.names ?? []) as string[], planned: row?.planned === true };
+    }) as Promise<Ledger>;
   try {
-    const rows = await sql.unsafe(
-      'select name from meta.generated_migrations where tenant_id = $1::uuid',
-      [tenantId],
-    );
-    return rows.map((row) => String(row.name));
+    return await (settled ? withTryLock(sql, LOCK, read, LOCK_WAIT) : read());
   } finally {
     await sql.end({ timeout: 5 });
   }
@@ -58,21 +80,23 @@ async function ledgerOf(url: string, tenantId: string): Promise<string[]> {
 
 /**
  * Makes in the target the tenant's generated tables, with their columns and indexes, that it lacks.
- * For a tenant without any, the target is not opened and no lock is taken. Throws
- * `GeneratedFailedError` and nothing else.
+ * Called when the move is `copying`: the phase begins nothing more for the tenant then, and what it
+ * began is waited for, by its lock. For a tenant without a generated table, made or planned, the
+ * target is not opened and no lock is taken. Throws `GeneratedFailedError` and nothing else.
  */
 export async function replayGenerated(
   options: ReplayGeneratedCopyOptions,
 ): Promise<ReplayGeneratedResult> {
   const { from, to, tenantId, log, env = process.env } = options;
   try {
-    const names = await ledgerOf(from, tenantId);
-    if (names.length === 0) return { applied: [], present: [] };
+    const { names, planned } = await ledgerOf(from, tenantId);
+    if (names.length === 0 && !planned) return { applied: [], present: [] };
     // A change of structure must reach a standby before its primary, and `pnpm standby:migrate`
     // leaves the generated migrations out.
     if (standbyRefusal(env)) {
-      const present = new Set(await ledgerOf(to, tenantId));
-      if (names.some((name) => !present.has(name))) {
+      const wanted = await ledgerOf(from, tenantId, true);
+      const present = new Set((await ledgerOf(to, tenantId)).names);
+      if (wanted.names.some((name) => !present.has(name))) {
         throw new GeneratedFailedError('standby_configured');
       }
     }

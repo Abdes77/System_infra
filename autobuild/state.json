@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T21:49:25Z",
   "runner": "016VpDmjsVmsr71SQ5n9LZEM",
   "lean": true,
-  "current": {
-    "id": "TS6DS01c",
-    "phase": "review",
-    "attempt": 1,
-    "base": "56480822698208ac4e342671d06e7e2b563c919c",
-    "issued": false,
-    "issued_at": "2026-12-23T19:12:04Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS6DS02": {
       "status": "done",
@@ -163,8 +154,12 @@
       "attempts": 0
     },
     "TS6DS01c": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T20:27:33Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TS6DS06b": {
       "status": "todo",
@@ -229,5 +224,6 @@
   ],
   "watchdog": "trig_01HTR5JaW3JU9pAEcdXsVohY",
   "runner_started_at": "2026-12-22T21:49:30Z",
-  "taken_over_at": "2026-12-23T13:46:30Z"
+  "taken_over_at": "2026-12-23T13:46:30Z",
+  "reason": "note lock_busy in TS6DS07a"
 }
