@@ -505,7 +505,7 @@ describe('the drain pass and a worker', () => {
   it('drain-live-worker: a fresh note keeps the pass from connecting; a stale, broken or future one, or that of another worker, does not', async () => {
     const trap = await at.trap();
     await at.setState(Y, 'disabled');
-    await at.register('t3', { url: trap.url });
+    await at.register('t3', { kind: 'dedicated', url: trap.url });
     const now = new Date();
     const worker = newId();
     const aged = (ageMs: number, serves = ['main', 't3']) => ({
@@ -532,6 +532,7 @@ describe('the drain pass and a worker', () => {
       expect(await pass(aged(0), { now: undefined })).toEqual(none);
       // Only what it names.
       expect(await pass(aged(0, ['main']))).toEqual({ any: false, ids: ['t3'], tried: true });
+      expect(seen.begun).toEqual([{ id: 't3', oneTenant: true }]);
       const others = [aged(30_000), aged(-60_001), '{"at":', 'null', { ...aged(0), at: 'soon' }];
       for (const note of [...others, { ...aged(0), serves: 'main,t3' }]) {
         expect(await pass(note), JSON.stringify(note)).toMatchObject(all);

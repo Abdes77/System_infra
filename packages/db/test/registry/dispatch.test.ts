@@ -345,6 +345,36 @@ describe('which databases a queue runs on', () => {
     }
   });
 
+  it('dispatch-list-hangs: a credential without an answer after 10 s fails the list, and the next list asks for it anew', async () => {
+    const added = id('a');
+    await register(added);
+    const lock = postgres(platformUrlFor('migrator', scratch).toString(), { max: 1 });
+    const waiting = () =>
+      Number(
+        superuserSql(
+          `select count(*) from pg_stat_activity
+            where datname = '${scratch}' and wait_event_type = 'Lock'`,
+        ),
+      );
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      await lock.unsafe('begin');
+      await lock.unsafe('lock table platform.database_credentials in access exclusive mode');
+      const first = rejection(queueDatabases({ env }));
+      await vi.waitFor(() => expect(waiting()).toBe(1));
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect((await first).code).toBe('TIMEOUT');
+      // The first read still hangs, as on a connection that died: the second does not wait for it.
+      const second = queueDatabases({ env });
+      await vi.waitFor(() => expect(waiting()).toBe(2));
+      await lock.unsafe('rollback');
+      expect((await second).map((d) => d.id)).toEqual(['main', added]);
+    } finally {
+      vi.useRealTimers();
+      await lock.end({ timeout: 5 });
+    }
+  });
+
   it('dispatch-states: preparing, disabled and retired databases are not served, active and draining are', async () => {
     const states: State[] = ['preparing', 'active', 'draining', 'disabled', 'retired'];
     for (const state of states) await register(id(state), { state });

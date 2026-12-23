@@ -26,7 +26,8 @@
 //                                   cache's). A credential that is
 //                                   missing or does not open leaves out its database only (one log
 //                                   line, looked at again after 60 s). An error of the platform
-//                                   rejects: the caller keeps the list it has. [] without a call when
+//                                   rejects, as does one credential without an answer for 10 s: the
+//                                   caller keeps the list it has. [] without a call when
 //                                   not configured.
 //
 // Opening
@@ -685,6 +686,31 @@ const queueMayRunOn = (entry: DatabaseEntry): boolean =>
 /** The ids of the environment this process has logged as missing from the registry's list. */
 const unlisted = new Set<string>();
 
+/** How long `queueDatabases` waits for the credential of one database. */
+const CREDENTIAL_WAIT_MS = 10_000;
+
+/**
+ * `dispatchCredentialOpens`, given up after `CREDENTIAL_WAIT_MS` with the code `TIMEOUT`. The read
+ * without an answer is then forgotten: it would be shared for as long as an opened credential (5
+ * minutes), so every list asked for meanwhile would hang on it though the platform answers again.
+ */
+async function credentialOpens(databaseId: string, env: Env): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      forgetCredential(databaseId, 'dispatch', env);
+      const error = new Error(`no credential of "${databaseId}" within ${CREDENTIAL_WAIT_MS} ms`);
+      reject(Object.assign(error, { code: 'TIMEOUT' }));
+    }, CREDENTIAL_WAIT_MS);
+  });
+  try {
+    // The race also handles a rejection that comes after the limit.
+    return await Promise.race([dispatchCredentialOpens(databaseId, env), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * The databases whose queue a worker serves; see the contract at the top of this file. The
  * registry's list leaves `retired` rows out, so a database of the environment that is not listed
@@ -718,7 +744,7 @@ export async function queueDatabases(
   // One at a time, for the reason `tenantDatabaseIds` gives (the 4 platform connections).
   for (const entry of listed) {
     if (named.has(entry.id) || !queueMayRunOn(entry)) continue;
-    if (!(await dispatchCredentialOpens(entry.id, env))) continue;
+    if (!(await credentialOpens(entry.id, env))) continue;
     found.push({ id: entry.id, kind: entry.kind, touchedAt: entry.touchedAt });
   }
   return found;
