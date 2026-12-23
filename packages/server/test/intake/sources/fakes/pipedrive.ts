@@ -1580,3 +1580,51 @@ export const pipedriveFake: SourceFake = {
   ],
   notices: [],
 };
+
+// ---------- a long list ----------
+
+/** The text that brings a person of the long list to about 1 KB; it is different in every row. */
+export const longText = (id: number): string => `K-${id}.`.repeat(160).slice(0, 640);
+
+export interface LongList {
+  /** How many persons there are; their ids are 1 to this number. */
+  rows: number;
+  /** Called for each good request for persons, before the answer: the id the page starts at. */
+  asked(first: number): void | Promise<void>;
+}
+
+/**
+ * The same vendor with a list of persons of any length. A person is made from its number when a page
+ * asks for it, and no list of them is held; everything but the persons is the ordinary fake.
+ */
+export function pipedriveLong({ rows, asked }: LongList): SourceFake {
+  const path = `${V2}/persons`;
+  const world = (): FakeWorld => {
+    const rest = pipedriveWorld();
+    return {
+      ...rest,
+      async answer(req, tokens) {
+        const { query } = req;
+        const known = Object.keys(query).every((name) => name === 'limit' || name === 'cursor');
+        const signedIn = tokens.has(req.headers['x-api-token'] ?? '');
+        if (req.path !== path || req.method !== 'GET' || !known || !signedIn) {
+          return rest.answer(req, tokens);
+        }
+        const limit = amount(query.limit, 100);
+        if (!(limit >= 1 && limit <= 500)) return refused(400, 'limit');
+        const place = query.cursor === undefined ? { path, after: 0 } : placeOf(query.cursor);
+        if (place === null || place.path !== path) return refused(400, 'Invalid cursor');
+        const after = place.after as number;
+        await asked(after + 1);
+        const end = Math.min(after + limit, rows);
+        const data = range(after + 1, end).map((id) =>
+          person(id, { custom_fields: { [CUSTOM.personNumber]: longText(id) } }),
+        );
+        const cursor = Buffer.from(JSON.stringify({ path, after: end })).toString('base64');
+        const next = end < rows ? cursor : null;
+        return json(200, { success: true, data, additional_data: { next_cursor: next } });
+      },
+    };
+  };
+  return { ...pipedriveFake, world };
+}

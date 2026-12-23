@@ -85,8 +85,12 @@
       "review": "applied"
     },
     "TIMPV1S07a": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T02:23:13Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "none"
     }
   },
   "known": [
