@@ -27,26 +27,28 @@
 import { ValidationError } from '@erp/db';
 import { NotFoundError } from '@erp/records';
 import { askModel, type ModelTurn, ModelUnavailableError } from '../adapters/model.ts';
-import { accessDigest } from '../ai/access.ts';
 import { PROPOSALS_PER_ANSWER } from '../ai/actions.ts';
 import {
+  actorOf,
   answerShown,
   appendExchange,
   type ConverseAnswer,
-  closeConversation,
+  closedFor,
+  closeQuietly,
   createConversation,
+  digestOf,
   type Exchange,
   findAsked,
   findConversation,
   groundsWithHistory,
   type HistoryMessage,
   listConversations,
+  readerOf,
   readHistory,
   readMessages,
   removeConversation,
   visibleMessages,
 } from '../ai/conversations.ts';
-import type { GroundsReader } from '../ai/grounds.ts';
 import { conversationDaysOf, MAX_CONVERSATION_MESSAGES } from '../ai/history.ts';
 import { runAsk } from '../ai/loop.ts';
 import { type AnswerPart, answerPartsOf } from '../ai/parts.ts';
@@ -84,44 +86,6 @@ const modelHistory = (history: readonly HistoryMessage[]) =>
 /** A write that failed on a message id already stored (`tenant.ai_messages` is unique on it). */
 const isUniqueViolation = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && (error as { code?: unknown }).code === '23505';
-
-/** The request's actor with the caller's user id, as the conversation writes take it. */
-const actorOf = (ctx: TenantContext) => ({ ...ctx.actor, userId: ctx.user.id });
-
-/** The caller's policy and own record store, which the grounds of stored answers are read with. */
-const readerOf = (ctx: TenantContext): GroundsReader => ({ policy: ctx.policy, store: ctx.store });
-
-/** The caller's access digest (§2.23) as this request sees it. */
-const digestOf = (ctx: TenantContext) => accessDigest(ctx.config.heldRoleIds, ctx.policy);
-
-/**
- * Whether the conversation is closed for the caller: closed before, or its stored access digest
- * differs from `digest`, which closes it now (`closeConversation`, one `commitChange`). Nothing of
- * its text is shown either way, so a failed close write does not fail the request (a read in the
- * read-only stage included): the next read or question finds the digest different and writes it.
- */
-async function closedFor(
-  ctx: TenantContext,
-  conversation: { id: string; closed: boolean; accessDigest: string },
-  digest: string,
-): Promise<boolean> {
-  if (conversation.closed) return true;
-  if (conversation.accessDigest === digest) return false;
-  await closeQuietly(ctx, conversation.id, digest);
-  return true;
-}
-
-/** `closeConversation`, its failure logged with the id only and not thrown. */
-async function closeQuietly(ctx: TenantContext, id: string, digest: string): Promise<void> {
-  try {
-    await closeConversation(ctx.db, actorOf(ctx), id, digest);
-  } catch (error) {
-    console.error('ai.conversation_close_failed', {
-      conversationId: id,
-      error: error instanceof Error ? error.name : 'unknown',
-    });
-  }
-}
 
 /** Writes the question and its answer: a new conversation, or the next exchange of one. */
 function storeExchange(

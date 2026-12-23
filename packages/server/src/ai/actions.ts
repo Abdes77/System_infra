@@ -1,18 +1,51 @@
 // The changes the assistant may propose (docs/design/part-13.md; track T13B): a create or an
 // update of a record, checked as the record store would check it and kept as a draft. Nothing is
-// written here: the draft is stored and shown by the conversation and runs only when the user
-// confirms it. The functions take only the caller's context and know no conversation, so another
-// loop (part 46) can use them.
+// written by a proposal: the draft is stored and shown by the conversation and runs only when the
+// user confirms it. The checks, the tools and `performAction` take only the caller's context and
+// know no conversation, so another loop (part 46) can use them.
+//
+// `confirmProposal` (T13BS03A) performs the stored action once: with the command id fixed at the
+// proposal, through the caller's own record store, between the two writes `beginProposal` and
+// `finishProposal` of `./proposals.ts`. Pressed twice, at the same time or after a crash in between,
+// it gives one record and one answer. No transaction is open while the action runs.
 import { schemas } from '@erp/api-contract';
 import { ForbiddenError, ValidationError, type ValidationIssue } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { checkWrite, NotFoundError, type RecordRow, type ValuesPatch } from '@erp/records';
+import {
+  ConflictError,
+  checkWrite,
+  NotFoundError,
+  type RecordRow,
+  type ValuesPatch,
+} from '@erp/records';
 import { canonicalJson } from '@erp/workflow';
 import { z } from 'zod';
 import type { ModelToolCall, ModelToolResult, ModelTools } from '../adapters/model.ts';
+import { previewAsked } from '../device/mode.ts';
+import { quotaRefusal } from '../limits/quota.ts';
 import type { TenantContext } from '../middleware/context.ts';
 import { cutAt, MAX_TEXT } from './clip.ts';
 import { failure } from './parts.ts';
+import {
+  actionOf,
+  beginProposal,
+  carriedOut,
+  finishProposal,
+  isBegun,
+  markDismissed,
+  ProposalRefusal,
+  type ProposalRow,
+  readProposals,
+  refuseUnlessProposed,
+  resultOf,
+  scopeOf,
+} from './proposals.ts';
+
+export {
+  ProposalRefusal,
+  type ProposalRefusalCode,
+  type ProposalRefusalData,
+} from './proposals.ts';
 
 export type ProposalAction =
   | { kind: 'create'; typeId: string; recordId: string; values: ValuesPatch }
@@ -23,6 +56,9 @@ export type ProposalAction =
       expectedVersion: number;
       values: ValuesPatch;
     };
+
+/** What an action gave: the record and the version it wrote, or the run it started. */
+export type ProposalResult = { recordId: string; version: number } | { runId: string };
 
 export interface ProposalDraft {
   id: string;
@@ -81,6 +117,14 @@ function sendsCutText(row: RecordRow, values: ValuesPatch): boolean {
   });
 }
 
+/** What `checkWrite` needs of the caller, as their record store was made. */
+const depsOf = (ctx: TenantContext) => ({
+  db: ctx.db,
+  schema: ctx.schema,
+  policy: ctx.policy,
+  actor: ctx.actor,
+});
+
 /**
  * Whether `request` could be written now with the caller's rights. A passed check gives the action
  * with the normalised values (a create gets its record id here) and the records it read.
@@ -91,11 +135,10 @@ export async function proposeChecks(
 ): Promise<Checked> {
   const type = ctx.config.recordTypes.find((t) => t.id === request.typeId);
   if (!type) return refused(failure('forbidden', 'the user may not change this record type'));
-  const deps = { db: ctx.db, schema: ctx.schema, policy: ctx.policy, actor: ctx.actor };
   let checked: Awaited<ReturnType<typeof checkWrite>>;
   try {
     checked = await checkWrite(
-      deps,
+      depsOf(ctx),
       request.kind === 'create'
         ? { action: 'create', typeId: type.id, values: request.values }
         : { action: 'update', typeId: type.id, id: request.id, values: request.values },
@@ -221,4 +264,144 @@ export async function runProposalTool(
   }
   const draft: ProposalDraft = { id: newId(), commandId: newId(), action: checked.action };
   return { result: proposed(draft.id), draft, read: checked.read };
+}
+
+// ---------- confirm and dismiss ----------
+
+/** The refusal of an action for an error of the record store; any other error is not one. */
+function refusalOf(error: unknown): ProposalRefusal | null {
+  if (error instanceof ForbiddenError) return new ProposalRefusal('forbidden', undefined, 'action');
+  if (error instanceof NotFoundError) return new ProposalRefusal('not_found', undefined, 'action');
+  if (error instanceof ConflictError) {
+    const { current, fields } = error;
+    return new ProposalRefusal('conflict', fields ? { current, fields } : { current }, 'action');
+  }
+  if (error instanceof ValidationError) {
+    return new ProposalRefusal('invalid', { issues: error.issues }, 'action');
+  }
+  return null;
+}
+
+/**
+ * Runs one action with a command id as the caller; knows no conversation and no proposal row. The
+ * action is checked again first, as it was when it was proposed: the store drops a value the
+ * caller may not set, and what runs is exactly what was shown or nothing. What the store or the
+ * check refuses is a `ProposalRefusal` with `from: 'action'`; any other error is thrown on.
+ */
+export async function performAction(
+  ctx: TenantContext,
+  commandId: string,
+  action: ProposalAction,
+): Promise<ProposalResult> {
+  try {
+    if (action.kind === 'create') {
+      const { typeId, recordId, values } = action;
+      await checkWrite(depsOf(ctx), { action: 'create', typeId, values });
+      const row = await ctx.store.create(typeId, { id: recordId, values, commandId });
+      return { recordId: row.id, version: row.version };
+    }
+    if (action.kind === 'update') {
+      const { typeId, recordId, expectedVersion, values } = action;
+      await checkWrite(depsOf(ctx), { action: 'update', typeId, id: recordId, values });
+      const row = await ctx.store.update(typeId, recordId, { expectedVersion, values, commandId });
+      return { recordId: row.id, version: row.version };
+    }
+  } catch (error) {
+    throw refusalOf(error) ?? error;
+  }
+  throw new ProposalRefusal('forbidden', undefined, 'action');
+}
+
+/** The features a proposal needs, as `ai.converse` needs them to make one. */
+const PROPOSAL_FEATURES = ['ai.chat', 'ai.history', 'ai.actions'];
+
+/** The refusals given before anything is read. */
+function refuseUnlessAllowed(ctx: TenantContext): void {
+  if (PROPOSAL_FEATURES.some((key) => !ctx.features.includes(key))) {
+    throw new ProposalRefusal('feature_off');
+  }
+  if (ctx.session.supportStaffId) throw new ProposalRefusal('support_session');
+  if (previewAsked(ctx.headers)) throw new ProposalRefusal('preview');
+  const { stage } = ctx.runtime.billing;
+  if (stage === 'restricted' || stage === 'shut') throw new ProposalRefusal('read_only');
+}
+
+/** The caller's own proposal `id`. */
+async function ownProposal(ctx: TenantContext, id: string): Promise<ProposalRow> {
+  const row = (await readProposals(ctx.db, ctx.user.id, [id])).get(id);
+  if (!row) throw new ProposalRefusal('not_found');
+  return row;
+}
+
+/**
+ * What a proposal that is done gave: the stored result of a confirmed one; one that was begun and
+ * carried out, but not marked, is marked now. Null when it is not done. Never performs the action.
+ */
+async function settle(ctx: TenantContext, row: ProposalRow): Promise<ProposalResult | null> {
+  if (!isBegun(row)) return resultOf(row);
+  const done = await ctx.db.read((tx) => carriedOut(tx, row));
+  return done && finishProposal(ctx, row, { done });
+}
+
+function refuseUnlessInScope(scope: Awaited<ReturnType<typeof scopeOf>>): void {
+  if (scope === 'closed') throw new ProposalRefusal('conversation_closed');
+  if (scope === 'withheld') throw new ProposalRefusal('answer_withheld');
+}
+
+/**
+ * Performs the caller's proposal `id` once and answers what it gave; a repeat answers the same,
+ * also past its hour. Only `{}` when the proposal is done and its conversation is no longer open to
+ * the person. Throws `ProposalRefusal`; one of the action itself leaves the proposal `failed`. Any
+ * other error marks nothing, and confirming again finishes it.
+ */
+export async function confirmProposal(
+  ctx: TenantContext,
+  id: string,
+): Promise<{ typeId?: string; recordId?: string; version?: number; runId?: string }> {
+  refuseUnlessAllowed(ctx);
+  const row = await ownProposal(ctx, id);
+  const answer = (result: ProposalResult) => ({
+    ...(row.typeId === null ? {} : { typeId: row.typeId }),
+    ...result,
+  });
+  const scope = await scopeOf(ctx, row);
+  const settled = await settle(ctx, row);
+  if (settled) return scope === 'closed' ? {} : answer(settled);
+  refuseUnlessInScope(scope);
+  refuseUnlessProposed(row);
+  if (row.kind === 'create') {
+    const quota = await quotaRefusal(
+      { tenantId: ctx.tenant.id, limits: ctx.limits, usage: ctx.usage },
+      'records.count',
+    );
+    if (quota) throw new ProposalRefusal('quota', quota);
+  }
+  const already = resultOf(await beginProposal(ctx, row));
+  if (already) return answer(already);
+  let refusal: ProposalRefusal | undefined;
+  const done = await performAction(ctx, row.commandId, actionOf(row)).catch((error: unknown) => {
+    if (!(error instanceof ProposalRefusal)) throw error;
+    refusal = error;
+  });
+  if (done) return answer((await finishProposal(ctx, row, { done })) ?? done);
+  const refused = refusal as ProposalRefusal;
+  const result = await finishProposal(ctx, row, { refused: refused.code });
+  if (!result) throw refused;
+  return answer(result);
+}
+
+/**
+ * Turns the caller's proposal `id` down; one that is dismissed already is left as it is. Throws
+ * `ProposalRefusal`: `not_open` also for one whose Confirm was pressed.
+ */
+export async function dismissProposal(ctx: TenantContext, id: string): Promise<void> {
+  refuseUnlessAllowed(ctx);
+  const row = await ownProposal(ctx, id);
+  if (row.state === 'dismissed') return;
+  const scope = await scopeOf(ctx, row);
+  const settled = await settle(ctx, row);
+  refuseUnlessInScope(scope);
+  if (settled || isBegun(row)) throw new ProposalRefusal('not_open');
+  refuseUnlessProposed(row);
+  await markDismissed(ctx, row);
 }

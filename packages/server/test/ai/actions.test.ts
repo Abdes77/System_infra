@@ -6,11 +6,15 @@
 // T13BS02C: `ai.converse` stores the proposals of an answer with it, and they are shown from their
 // rows as they are now (`ai/proposals.ts`). The model is the scripted stand-in of the adapter,
 // behind a spy that notes what each turn was given.
+//
+// T13BS03A: `confirmProposal` performs the stored action once and `dismissProposal` turns it down,
+// called as server functions with a member's context (no procedure calls them yet).
 import type { ConfigObject } from '@erp/config';
 import type { UsageItem } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
+import { commandIdOf } from '@erp/records';
 import { recordTablesOf } from '@erp/records/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -20,17 +24,31 @@ import {
   setMockFixtures,
 } from '../../src/adapters/model.ts';
 import {
+  confirmProposal,
+  dismissProposal,
+  type ProposalAction,
   type ProposalDraft,
+  ProposalRefusal,
+  performAction,
   proposalTools,
   proposeChecks,
   runProposalTool,
 } from '../../src/ai/actions.ts';
 import { clip } from '../../src/ai/clip.ts';
-import { createConversation } from '../../src/ai/conversations.ts';
+import {
+  closeConversation,
+  createConversation,
+  digestOf,
+  removeConversation,
+} from '../../src/ai/conversations.ts';
+import type { Grounds } from '../../src/ai/grounds.ts';
 import type { AnswerPart } from '../../src/ai/parts.ts';
 import { showParts } from '../../src/ai/proposals.ts';
+import { PREVIEW_HEADER, PREVIEW_VALUES } from '../../src/context.ts';
+import { quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
 import type { TenantContext } from '../../src/middleware/context.ts';
 import { testApp } from '../../src/testing.ts';
+import { UsageCounters } from '../../src/usage.ts';
 import {
   AMOUNT,
   answer,
@@ -64,6 +82,21 @@ vi.mock('../../src/adapters/model.ts', async (importOriginal) => {
   };
 });
 
+// What happens between the checks of a confirm and its first write (one test each).
+const between = vi.hoisted(() => ({ run: null as (() => Promise<unknown>) | null }));
+vi.mock('../../src/ai/proposals.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/ai/proposals.ts')>();
+  return {
+    ...real,
+    beginProposal: async (...args: Parameters<typeof real.beginProposal>) => {
+      const run = between.run;
+      between.run = null;
+      await run?.();
+      return real.beginProposal(...args);
+    },
+  };
+});
+
 const DESCRIPTION = objectOf('field', 'description', DEAL).id;
 const COMPANY_NAME = objectOf('field', 'name', COMPANY).id;
 const EMAIL = objectOf('field', 'email', COMPANY).id;
@@ -73,6 +106,7 @@ const OPEN = (objectOf('field', 'stage', DEAL).body as unknown as { options: { i
 const SECRET = '0190f300-0000-7000-8000-000000002101';
 const ROLE = '0190f300-0000-7000-8000-000000002102';
 const OWN_ROLE = '0190f300-0000-7000-8000-000000002103';
+const CREATE_ROLE = '0190f300-0000-7000-8000-000000002104';
 
 const secretField = {
   id: SECRET,
@@ -124,6 +158,19 @@ const ownRole = {
   },
 } as ConfigObject;
 
+/** Creates deals and reads none. */
+const createRole = {
+  id: CREATE_ROLE,
+  kind: 'role',
+  key: 'x_only_creates',
+  rev: 1,
+  body: {
+    name: { en: 'Only creates' },
+    grants: {},
+    rules: { [DEAL]: { read: { allow: false }, create: allow, update: { allow: false } } },
+  },
+} as ConfigObject;
+
 const usage: UsageItem[] = [];
 const app = testApp({
   usage: async (batch) => {
@@ -138,7 +185,7 @@ let admin: TenantContext;
 let toolsWithout: string[][];
 beforeAll(async () => {
   delete process.env.ANTHROPIC_API_KEY;
-  ws = await crmWorkspace('standard', [secretField, role, ownRole]);
+  ws = await crmWorkspace('standard', [secretField, role, ownRole, createRole]);
   await setUserRoles(
     ws.db,
     { userId: null, staffId: null, requestId: 'test.ai-actions' },
@@ -782,5 +829,581 @@ describe('a stored proposal is shown as it is now', () => {
     const res = await callAs(ws.members.admin, 'ai.conversationRemove', { id: conversationId });
     expect(res.status).toBe(200);
     expect(await rowsOf(conversationId)).toEqual([]);
+  });
+});
+
+// ---------- confirm and dismiss (T13BS03A) ----------
+
+const ACTIONS = ['ai.chat', 'ai.history', 'ai.actions'];
+const VALID = deal('Confirmed', { [AMOUNT]: EUR(900) });
+type StoreValues = ProposalAction['values'];
+
+const memberContext = (m: Member, more?: Parameters<typeof contextOf>[3]) =>
+  contextOf(ws, m, ACTIONS, more);
+const giveRoles = (m: Member, roles: string[]) =>
+  setUserRoles(
+    ws.db,
+    { userId: null, staffId: null, requestId: 'test.ai-actions' },
+    m.userId,
+    roles,
+  );
+
+/** An answer of `c`'s person with one proposal, stored as `ai.converse` stores it. */
+async function proposed(
+  c: TenantContext,
+  action: ProposalAction,
+  of: { grounds?: Grounds; overflow?: boolean } = {},
+) {
+  const draft: ProposalDraft = { id: newId(), commandId: newId(), action };
+  const { conversationId } = await createConversation(
+    ws.db,
+    { ...c.actor, userId: c.user.id },
+    {
+      accessDigest: digestOf(c),
+      messageId: newId(),
+      text: 'Please',
+      answer: {
+        parts: [{ kind: 'proposal', proposalId: draft.id }],
+        stopped: 'done',
+        grounds: of.grounds ?? {},
+        groundsOverflow: of.overflow ?? false,
+        model: 'stand-in',
+        tokens: 1,
+        proposals: [draft],
+      },
+      keepDays: 1,
+    },
+  );
+  return { ...draft, conversationId };
+}
+const createAction = (values: Record<string, unknown> = VALID): ProposalAction => ({
+  kind: 'create',
+  typeId: DEAL,
+  recordId: newId(),
+  values: values as StoreValues,
+});
+const updateAction = (
+  row: { id: string; version: number },
+  values: Record<string, unknown>,
+): ProposalAction => ({
+  kind: 'update',
+  typeId: DEAL,
+  recordId: row.id,
+  expectedVersion: row.version,
+  values: values as StoreValues,
+});
+/** What a confirm's write does, sent as the confirm sends it. */
+const carryOut = (c: TenantContext, p: Awaited<ReturnType<typeof proposed>>) =>
+  p.action.kind === 'create'
+    ? c.store.create(p.action.typeId, {
+        id: p.action.recordId,
+        values: p.action.values,
+        commandId: p.commandId,
+      })
+    : c.store.update(p.action.typeId, p.action.recordId, {
+        expectedVersion: p.action.expectedVersion,
+        values: p.action.values,
+        commandId: p.commandId,
+      });
+
+const rowOf = async (id: string) => {
+  const [row] = await asTenant<{ state: string; result: unknown; decided: boolean }>(
+    `select state, result, decided_at is not null as decided
+       from tenant.ai_proposals where tenant_id = $1 and id = $2`,
+    [id],
+  );
+  return row;
+};
+const UNTOUCHED = { state: 'proposed', result: null, decided: false };
+/** The audit rows of a proposal in the order they were written. */
+const auditOf = (id: string) =>
+  asTenant<{ action: string; actor_user_id: string; detail: Record<string, unknown> }>(
+    `select action, actor_user_id, detail from tenant.audit_log
+      where tenant_id = $1 and object_id = $2 order by at, id`,
+    [id],
+  );
+const actionsOf = async (id: string) => (await auditOf(id)).map((a) => a.action);
+const versionsOf = async (recordId: string) =>
+  (
+    await asTenant<{ version: number }>(
+      `select version from tenant.record_versions
+        where tenant_id = $1 and record_id = $2 order by version`,
+      [recordId],
+    )
+  ).map((r) => r.version);
+const refusal = async (run: Promise<unknown>) => {
+  const error = await run.then(
+    () => null,
+    (e: unknown) => e,
+  );
+  expect(error).toBeInstanceOf(ProposalRefusal);
+  const { code, from, data } = error as ProposalRefusal;
+  return { code, from, ...(data === undefined ? {} : { data }) };
+};
+const refusedWith = (code: string) => ({ code, from: 'proposal' });
+const failedWith = (code: string) => ({ code, from: 'action' });
+
+describe('confirmProposal and dismissProposal', () => {
+  let me: TenantContext;
+  beforeAll(async () => {
+    me = await memberContext(ws.members.admin);
+  });
+  beforeEach(() => {
+    between.run = null;
+  });
+
+  it('T13B case 1: another user of the tenant finds no proposal and changes nothing', async () => {
+    const p = await proposed(me, createAction());
+    const before = await written();
+    const other = await memberContext(ws.members.sales);
+    expect(await refusal(confirmProposal(other, p.id))).toEqual(refusedWith('not_found'));
+    expect(await refusal(dismissProposal(other, p.id))).toEqual(refusedWith('not_found'));
+    expect(await refusal(confirmProposal(me, newId()))).toEqual(refusedWith('not_found'));
+    expect(await rowOf(p.id)).toEqual(UNTOUCHED);
+    expect(await written()).toEqual(before);
+  });
+
+  it('T13B case 2: confirmed twice, and twice at once, gives one record and one answer', async () => {
+    // Proposed by the model, through the procedure.
+    const { message, conversationId } = await propose(ws.members.admin, [createCall(VALID)]);
+    const { proposalId } = only(message.parts);
+    const recordId = (await rowsOf(conversationId))[0]?.record_id as string;
+    const first = await confirmProposal(me, proposalId);
+    expect(first).toEqual({ typeId: DEAL, recordId, version: 1 });
+    expect((await me.store.get(DEAL, recordId))?.values).toMatchObject(VALID);
+    // A later save of the record does not change the answer.
+    await me.store.update(DEAL, recordId, { expectedVersion: 1, values: { [NAME]: 'Later' } });
+    expect(await confirmProposal(me, proposalId)).toEqual(first);
+    expect(await actionsOf(proposalId)).toEqual(['ai.action_start', 'ai.action_confirm']);
+    expect(await rowOf(proposalId)).toEqual({
+      state: 'confirmed',
+      result: { recordId, version: 1 },
+      decided: true,
+    });
+
+    const row = await stored({});
+    for (const action of [createAction(), updateAction(row, { [NAME]: 'At once' })]) {
+      const p = await proposed(me, action);
+      const answers = await Promise.all([
+        confirmProposal(me, p.id),
+        memberContext(ws.members.admin).then((again) => confirmProposal(again, p.id)),
+      ]);
+      const version = action.kind === 'create' ? 1 : row.version + 1;
+      const expected = { typeId: DEAL, recordId: action.recordId, version };
+      expect(answers).toEqual([expected, expected]);
+      expect(await versionsOf(action.recordId)).toHaveLength(version);
+      expect(await actionsOf(p.id)).toEqual(['ai.action_start', 'ai.action_confirm']);
+    }
+  });
+
+  it('T13B case 3: a forged row does no more than the person may do', async () => {
+    const mover = await memberContext(ws.mover);
+    const company = await admin.store.create(COMPANY, { values: { [COMPANY_NAME]: 'Kept' } });
+    const before = await written();
+    const forge = async (set: string) => {
+      const p = await proposed(mover, createAction());
+      await setProposal(p.id, set);
+      return p.id;
+    };
+    const readOnly = await forge(`"values" = "values" || '{"${PROBABILITY}": 5}'::jsonb`);
+    expect(await refusal(confirmProposal(mover, readOnly))).toEqual({
+      ...failedWith('invalid'),
+      data: { issues: [{ path: PROBABILITY, code: 'read_only_field' }] },
+    });
+    const noRight = await forge(
+      `kind = 'update', type_id = '${COMPANY}', record_id = '${company.id}', expected_version = 1,
+       "values" = '{"${COMPANY_NAME}": "Changed"}'`,
+    );
+    const unknownKind = await forge(`kind = 'workflow'`);
+    const noType = await forge(`type_id = '${newId()}'`);
+    for (const [id, code] of [
+      [noRight, 'forbidden'],
+      [unknownKind, 'forbidden'],
+      [noType, 'not_found'],
+    ] as const) {
+      expect(await refusal(confirmProposal(mover, id))).toEqual(failedWith(code));
+      expect(await rowOf(id)).toEqual({ state: 'failed', result: { code }, decided: true });
+      expect(await actionsOf(id)).toEqual(['ai.action_start', 'ai.action_fail']);
+      // Not tried again.
+      expect(await refusal(confirmProposal(mover, id))).toEqual(refusedWith('not_open'));
+    }
+    expect((await rowOf(readOnly))?.result).toEqual({ code: 'invalid' });
+    expect(await written()).toEqual(before);
+  });
+
+  it('T13B case 4: with other roles than when it was proposed nothing is done', async () => {
+    const sales = ws.members.sales;
+    const then = await memberContext(sales);
+    const p = await proposed(then, createAction());
+    const roles = then.config.heldRoleIds;
+    const before = await written();
+    await giveRoles(sales, [ROLE]);
+    try {
+      const now = await memberContext(sales);
+      expect(await refusal(confirmProposal(now, p.id))).toEqual(refusedWith('conversation_closed'));
+      expect(await refusal(dismissProposal(now, p.id))).toEqual(refusedWith('conversation_closed'));
+    } finally {
+      await giveRoles(sales, [...roles]);
+    }
+    // Closed for good, also for the roles it was made with.
+    expect(await refusal(confirmProposal(then, p.id))).toEqual(refusedWith('conversation_closed'));
+    expect(await rowOf(p.id)).toEqual(UNTOUCHED);
+    expect(await written()).toEqual(before);
+  });
+
+  it('T13B case 7: past its hour it is expired, and a confirmed one still answers', async () => {
+    const late = `expires_at = now() - interval '1 second'`;
+    const p = await proposed(me, createAction());
+    await setProposal(p.id, late);
+    expect(await refusal(confirmProposal(me, p.id))).toEqual(refusedWith('expired'));
+    expect(await refusal(dismissProposal(me, p.id))).toEqual(refusedWith('expired'));
+    expect(await rowOf(p.id)).toEqual(UNTOUCHED);
+    // Confirm was pressed and nothing came of it.
+    await setProposal(p.id, 'decided_at = now()');
+    expect(await refusal(confirmProposal(me, p.id))).toEqual(refusedWith('expired'));
+    expect(await me.store.get(DEAL, p.action.recordId)).toBeNull();
+
+    const done = await proposed(me, createAction());
+    const first = await confirmProposal(me, done.id);
+    await setProposal(done.id, late);
+    expect(await confirmProposal(me, done.id)).toEqual(first);
+  });
+
+  it('crash: a begun one whose record was written is answered, never performed again', async () => {
+    const expired = `, expires_at = now() - interval '1 second'`;
+    const states = {
+      'within the hour': '',
+      'past the hour': expired,
+      failed: `, state = 'failed', result = '{"code": "conflict"}'`,
+      'with the command log emptied': expired,
+    };
+    for (const [name, set] of Object.entries(states)) {
+      const row = await stored({});
+      for (const action of [createAction(), updateAction(row, { [NAME]: 'After a crash' })]) {
+        const p = await proposed(me, action);
+        await setProposal(p.id, `decided_at = now()${set}`);
+        const { version } = await carryOut(me, p);
+        // Someone saved the record since.
+        await admin.store.update(DEAL, action.recordId, {
+          expectedVersion: version,
+          values: { [DESCRIPTION]: 'since' },
+        });
+        if (name === 'with the command log emptied') {
+          await asTenant('delete from tenant.command_log where tenant_id = $1');
+        }
+        // Shown as done already, without a write.
+        const reference = [[{ kind: 'proposal' as const, proposalId: p.id }]];
+        const [[shown] = []] = await showParts(me, reference);
+        expect(shown, name).toMatchObject({ state: 'confirmed', recordId: action.recordId });
+        expect(shown, name).not.toHaveProperty('begun');
+        expect(shown, name).not.toHaveProperty('code');
+        expect((await rowOf(p.id))?.state).not.toBe('confirmed');
+
+        const expected = { typeId: DEAL, recordId: action.recordId, version };
+        expect(await confirmProposal(me, p.id), name).toEqual(expected);
+        expect(await confirmProposal(me, p.id), name).toEqual(expected);
+        expect(await versionsOf(action.recordId), name).toHaveLength(version + 1);
+        expect(await actionsOf(p.id), name).toEqual(['ai.action_confirm']);
+        expect(await rowOf(p.id)).toMatchObject({
+          state: 'confirmed',
+          result: { recordId: action.recordId, version },
+        });
+      }
+    }
+  });
+
+  it('crash: before the record was written, the next confirm writes it', async () => {
+    const p = await proposed(me, createAction());
+    const down = { ...me, store: { ...me.store, create: () => Promise.reject(new Error('down')) } };
+    await expect(confirmProposal(down, p.id)).rejects.toThrow('down');
+    // Nothing is marked but that it was begun.
+    expect(await rowOf(p.id)).toEqual({ ...UNTOUCHED, decided: true });
+    expect(await confirmProposal(me, p.id)).toMatchObject({ version: 1 });
+    expect(await actionsOf(p.id)).toEqual(['ai.action_start', 'ai.action_confirm']);
+  });
+
+  it('crash: with the roles lost since, the answer names nothing', async () => {
+    const sales = ws.members.sales;
+    const then = await memberContext(sales);
+    const crashed = await proposed(then, createAction());
+    await setProposal(crashed.id, 'decided_at = now()');
+    await carryOut(then, crashed);
+    const done = await proposed(then, createAction());
+    await confirmProposal(then, done.id);
+    const before = await written();
+    await giveRoles(sales, [ROLE]);
+    try {
+      const now = await memberContext(sales);
+      expect(await confirmProposal(now, crashed.id)).toEqual({});
+      expect(await confirmProposal(now, done.id)).toEqual({});
+    } finally {
+      await giveRoles(sales, [...then.config.heldRoleIds]);
+    }
+    expect(await written()).toEqual(before);
+    expect((await rowOf(crashed.id))?.state).toBe('confirmed');
+    expect(await actionsOf(crashed.id)).toEqual(['ai.action_confirm']);
+  });
+
+  it('grounds: values of a record that is out of reach now are not written', async () => {
+    const mine = await memberContext(ws.members.viewer);
+    const source = await mine.store.create(DEAL, { values: deal('Source') as never });
+    const grounds = { [DEAL]: [source.id] };
+    const kept = await proposed(mine, createAction(), { grounds });
+    const lost = await proposed(mine, createAction(), { grounds });
+    expect(await confirmProposal(mine, kept.id)).toMatchObject({ version: 1 });
+    const { records } = await recordTablesOf(ws.db);
+    await asTenant(`update ${records} set owner_id = $3 where tenant_id = $1 and id = $2`, [
+      source.id,
+      ws.members.admin.userId,
+    ]);
+    const before = await written();
+    expect(await refusal(confirmProposal(mine, lost.id))).toEqual(refusedWith('answer_withheld'));
+    expect(await refusal(dismissProposal(mine, lost.id))).toEqual(refusedWith('answer_withheld'));
+    expect(await rowOf(lost.id)).toEqual(UNTOUCHED);
+    // Grounds that could not all be noted cannot be checked.
+    const many = await proposed(mine, createAction(), { overflow: true });
+    expect(await refusal(confirmProposal(mine, many.id))).toEqual(refusedWith('answer_withheld'));
+    expect(await written()).toEqual(before);
+  });
+
+  it('performs nothing when the conversation is closed, removed or the proposal decided just before', async () => {
+    const before = await written();
+    const actor = { ...me.actor, userId: me.user.id };
+    const cases = [
+      ['conversation_closed', (c: string) => closeConversation(ws.db, actor, c, 'another digest')],
+      ['not_found', (c: string) => removeConversation(ws.db, actor, c)],
+      ['not_open', (_c: string, id: string) => dismissProposal(me, id)],
+    ] as const;
+    for (const [code, run] of cases) {
+      const p = await proposed(me, createAction());
+      between.run = () => run(p.conversationId, p.id);
+      expect(await refusal(confirmProposal(me, p.id))).toEqual(refusedWith(code));
+      expect(await actionsOf(p.id)).toEqual(code === 'not_open' ? ['ai.action_dismiss'] : []);
+    }
+    expect(await written()).toEqual(before);
+    // Another call finished it in between: its answer, not performed again.
+    const p = await proposed(me, createAction());
+    let first: unknown;
+    between.run = async () => {
+      first = await confirmProposal(me, p.id);
+    };
+    expect(await confirmProposal(me, p.id)).toEqual(first);
+    expect(await versionsOf(p.action.recordId)).toEqual([1]);
+  });
+
+  it('writes the audit row also when the conversation is removed while the action runs', async () => {
+    const actor = { ...me.actor, userId: me.user.id };
+    const p = await proposed(me, createAction());
+    const removing = {
+      ...me,
+      store: {
+        ...me.store,
+        create: async (...args: Parameters<typeof me.store.create>) => {
+          await removeConversation(ws.db, actor, p.conversationId);
+          return me.store.create(...args);
+        },
+      },
+    };
+    const result = { recordId: p.action.recordId, version: 1 };
+    expect(await confirmProposal(removing, p.id)).toEqual({ typeId: DEAL, ...result });
+    expect(await rowOf(p.id)).toBeUndefined();
+    expect((await auditOf(p.id)).at(-1)).toMatchObject({
+      action: 'ai.action_confirm',
+      detail: { proposalId: p.id, commandId: p.commandId, ...result },
+    });
+    // Refused after the removal: nothing to mark, nothing written.
+    const row = await stored({});
+    const u = await proposed(me, updateAction(row, { [NAME]: 'Mine' }));
+    await admin.store.update(DEAL, row.id, {
+      expectedVersion: row.version,
+      values: { [NAME]: 'Theirs' },
+    });
+    const refusing = {
+      ...me,
+      store: {
+        ...me.store,
+        update: async (...args: Parameters<typeof me.store.update>) => {
+          await removeConversation(ws.db, actor, u.conversationId);
+          return me.store.update(...args);
+        },
+      },
+    };
+    expect(await refusal(confirmProposal(refusing, u.id))).toMatchObject(failedWith('conflict'));
+    expect(await actionsOf(u.id)).toEqual(['ai.action_start']);
+  });
+
+  it('answers a person who may create but not read', async () => {
+    const limited = ws.members.limited;
+    await giveRoles(limited, [CREATE_ROLE]);
+    const c = await memberContext(limited);
+    const once = await proposed(c, createAction());
+    const result = (p: typeof once) => ({ typeId: DEAL, recordId: p.action.recordId, version: 1 });
+    expect(await confirmProposal(c, once.id)).toEqual(result(once));
+    expect(await confirmProposal(c, once.id)).toEqual(result(once));
+    // The command was carried out by a call that then died: the store answers the repeat with
+    // "not found", as it does without a proposal.
+    const replayed = await proposed(c, createAction());
+    between.run = () => carryOut(c, replayed);
+    expect(await confirmProposal(c, replayed.id)).toEqual(result(replayed));
+    expect(await rowOf(replayed.id)).toMatchObject({ state: 'confirmed' });
+    expect(await actionsOf(replayed.id)).toEqual(['ai.action_start', 'ai.action_confirm']);
+    expect(await refusal(performAction(c, replayed.commandId, replayed.action))).toEqual(
+      failedWith('not_found'),
+    );
+    const both = await proposed(c, createAction());
+    const answers = await Promise.all([confirmProposal(c, both.id), confirmProposal(c, both.id)]);
+    expect(answers).toEqual([result(both), result(both)]);
+  });
+
+  it('refuses an update of a field changed since, and merges any other', async () => {
+    const row = await stored({});
+    const clash = await proposed(me, updateAction(row, { [NAME]: 'Mine' }));
+    const merge = await proposed(me, updateAction(row, { [AMOUNT]: EUR(42) }));
+    const current = await admin.store.update(DEAL, row.id, {
+      expectedVersion: row.version,
+      values: { [NAME]: 'Theirs' },
+    });
+    expect(await refusal(confirmProposal(me, clash.id))).toEqual({
+      ...failedWith('conflict'),
+      data: { current, fields: [NAME] },
+    });
+    expect(await rowOf(clash.id)).toMatchObject({ state: 'failed', result: { code: 'conflict' } });
+    expect((await auditOf(clash.id)).at(-1)).toMatchObject({
+      action: 'ai.action_fail',
+      detail: { code: 'conflict' },
+    });
+    expect(await confirmProposal(me, merge.id)).toEqual({
+      typeId: DEAL,
+      recordId: row.id,
+      version: current.version + 1,
+    });
+    expect((await me.store.get(DEAL, row.id))?.values).toMatchObject({
+      [NAME]: 'Theirs',
+      [AMOUNT]: EUR(42),
+    });
+  });
+
+  it('leaves a create open while the quota of records is used up, and lets an update pass', async () => {
+    const full = await memberContext(ws.members.admin, {
+      limits: { 'records.count': 5, 'limits.enforce': 1 },
+    });
+    const day = new Date().toISOString().slice(0, 10);
+    const was = setQuotaUsage(
+      quotaUsageCache({
+        read: async () => [{ metric: 'records', latestDay: day, latest: 5, monthSum: 5 }],
+      }),
+    );
+    try {
+      const p = await proposed(me, createAction());
+      expect(await refusal(confirmProposal(full, p.id))).toEqual({
+        ...refusedWith('quota'),
+        data: { key: 'records.count', used: 5, limit: 5 },
+      });
+      expect(await rowOf(p.id)).toEqual(UNTOUCHED);
+      const row = await stored({});
+      const u = await proposed(me, updateAction(row, { [NAME]: 'Still' }));
+      expect(await confirmProposal(full, u.id)).toMatchObject({ recordId: row.id });
+      // Room again.
+      expect(await confirmProposal(me, p.id)).toMatchObject({ version: 1 });
+    } finally {
+      setQuotaUsage(was);
+    }
+  });
+
+  it('refuses before anything is read: features, a support session, a preview, a read-only tenant', async () => {
+    const p = await proposed(me, createAction());
+    const db = {
+      read: () => Promise.reject(new Error('read')),
+    } as unknown as TenantContext['db'];
+    const guarded: [string, Partial<Record<keyof TenantContext, unknown>>][] = [
+      ...ACTIONS.map((key): [string, { features: string[] }] => [
+        'feature_off',
+        { features: ACTIONS.filter((f) => f !== key) },
+      ]),
+      ['support_session', { session: { supportStaffId: newId() } }],
+      ['preview', { headers: new Headers({ [PREVIEW_HEADER]: PREVIEW_VALUES.readOnly }) }],
+      ['read_only', { runtime: { billing: { stage: 'restricted' } } }],
+      ['read_only', { runtime: { billing: { stage: 'shut' } } }],
+    ];
+    for (const [code, more] of guarded) {
+      const c = { ...me, ...more, db } as TenantContext;
+      expect(await refusal(confirmProposal(c, p.id))).toEqual(refusedWith(code));
+      expect(await refusal(dismissProposal(c, p.id))).toEqual(refusedWith(code));
+    }
+    expect(await rowOf(p.id)).toEqual(UNTOUCHED);
+  });
+
+  it('dismisses once; a begun or confirmed one is not dismissed', async () => {
+    const before = await written();
+    const p = await proposed(me, createAction());
+    await dismissProposal(me, p.id);
+    await dismissProposal(me, p.id);
+    expect(await rowOf(p.id)).toEqual({ state: 'dismissed', result: null, decided: true });
+    const audit = await auditOf(p.id);
+    expect(audit).toEqual([
+      {
+        action: 'ai.action_dismiss',
+        actor_user_id: me.user.id,
+        detail: {
+          conversationId: p.conversationId,
+          proposalId: p.id,
+          commandId: p.commandId,
+          kind: 'create',
+        },
+      },
+    ]);
+    expect(await refusal(confirmProposal(me, p.id))).toEqual(refusedWith('not_open'));
+    expect(await written()).toEqual(before);
+
+    const begun = await proposed(me, createAction());
+    await setProposal(begun.id, 'decided_at = now()');
+    expect(await refusal(dismissProposal(me, begun.id))).toEqual(refusedWith('not_open'));
+    expect(await rowOf(begun.id)).toEqual({ ...UNTOUCHED, decided: true });
+    // Carried out: marked as what it is.
+    await carryOut(me, begun);
+    expect(await refusal(dismissProposal(me, begun.id))).toEqual(refusedWith('not_open'));
+    expect((await rowOf(begun.id))?.state).toBe('confirmed');
+    expect(await refusal(dismissProposal(me, begun.id))).toEqual(refusedWith('not_open'));
+  });
+
+  it('the audit reads proposed by the assistant (Q13.79)', async () => {
+    const row = await stored({});
+    for (const action of [createAction(), updateAction(row, { [NAME]: 'Audited' })]) {
+      const p = await proposed(me, action);
+      const { version } = await confirmProposal(me, p.id);
+      const [start, confirm] = await auditOf(p.id);
+      const ids = {
+        conversationId: p.conversationId,
+        proposalId: p.id,
+        commandId: p.commandId,
+        kind: action.kind,
+      };
+      expect(start).toEqual({
+        action: 'ai.action_start',
+        actor_user_id: me.user.id,
+        detail: ids,
+      });
+      expect(confirm).toEqual({
+        action: 'ai.action_confirm',
+        actor_user_id: me.user.id,
+        detail: { ...ids, typeId: DEAL, recordId: action.recordId, version },
+      });
+      const ofRecord = (await auditOf(action.recordId)).at(-1);
+      expect(ofRecord).toMatchObject({
+        action: `record.${action.kind}`,
+        actor_user_id: me.user.id,
+        detail: { typeId: DEAL, version },
+      });
+      expect(await commandIdOf(ws.db, DEAL, action.recordId, version as number)).toBe(p.commandId);
+    }
+  });
+
+  it('asks no model and counts no request (Q13.77)', async () => {
+    const counters = new UsageCounters();
+    const c = await memberContext(ws.members.admin, { usage: counters });
+    await confirmProposal(c, (await proposed(c, createAction())).id);
+    await dismissProposal(c, (await proposed(c, createAction())).id);
+    expect(spied.turns).toEqual([]);
+    expect(counters.items(ws.tenantId, new Date())).toEqual([]);
   });
 });

@@ -30,6 +30,8 @@ import { newId } from '@erp/db/id';
 import type { JobContext } from '@erp/jobs';
 import { NotFoundError } from '@erp/records';
 import { decodeCursor, encodeCursor } from '../email/log.ts';
+import type { TenantContext } from '../middleware/context.ts';
+import { accessDigest } from './access.ts';
 import type { ProposalDraft } from './actions.ts';
 import {
   checkGrounds,
@@ -192,6 +194,47 @@ export async function closeConversation(
   } catch (error) {
     if (error instanceof NothingToClose) return false;
     throw error;
+  }
+}
+
+/** The request's actor with the caller's user id, as the conversation writes take it. */
+export const actorOf = (ctx: TenantContext) => ({ ...ctx.actor, userId: ctx.user.id });
+
+/** The caller's policy and own record store, which the grounds of stored answers are read with. */
+export const readerOf = (ctx: TenantContext): GroundsReader => ({
+  policy: ctx.policy,
+  store: ctx.store,
+});
+
+/** The caller's access digest (§2.23) as this request sees it. */
+export const digestOf = (ctx: TenantContext) => accessDigest(ctx.config.heldRoleIds, ctx.policy);
+
+/**
+ * Whether the conversation is closed for the caller: closed before, or its stored access digest
+ * differs from `digest`, which closes it now (`closeConversation`, one `commitChange`). Nothing of
+ * its text is shown either way, so a failed close write does not fail the request (a read in the
+ * read-only stage included): the next read or question finds the digest different and writes it.
+ */
+export async function closedFor(
+  ctx: TenantContext,
+  conversation: { id: string; closed: boolean; accessDigest: string },
+  digest: string,
+): Promise<boolean> {
+  if (conversation.closed) return true;
+  if (conversation.accessDigest === digest) return false;
+  await closeQuietly(ctx, conversation.id, digest);
+  return true;
+}
+
+/** `closeConversation`, its failure logged with the id only and not thrown. */
+export async function closeQuietly(ctx: TenantContext, id: string, digest: string): Promise<void> {
+  try {
+    await closeConversation(ctx.db, actorOf(ctx), id, digest);
+  } catch (error) {
+    console.error('ai.conversation_close_failed', {
+      conversationId: id,
+      error: error instanceof Error ? error.name : 'unknown',
+    });
   }
 }
 

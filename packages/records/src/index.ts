@@ -80,9 +80,11 @@ export {
 export {
   type AuditBackfillPage,
   backfillVersionsFromAudit,
+  type CommandWrite,
   commandIdOf,
   hasAuditAfter,
   versionActorOf,
+  versionOfCommand,
 } from './store/history.ts';
 export { createRecordStore } from './store/index.ts';
 export {

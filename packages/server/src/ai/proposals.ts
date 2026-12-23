@@ -5,11 +5,29 @@
 // read, so it has the state of now and only values of fields the person may write now. A confirmed
 // create or update is a copy of the record it wrote, and that record is not in the answer's
 // grounds: its values and record id are shown only while the person's own store returns the record.
-import type { TenantDb, TenantWriteTx } from '@erp/db';
-import { ForbiddenError } from '@erp/db';
-import { NotFoundError, type ValuesPatch } from '@erp/records';
+//
+// Confirm and dismiss (`confirmProposal`, `dismissProposal` of `./actions.ts`, T13BS03A) decide a
+// proposal in short writes here, each one `commitChange`. `beginProposal` sets `decided_at` before
+// the action runs and `finishProposal` marks it after; the action itself is between the two, in a
+// transaction of its own. After a crash in between, the row is begun (`isBegun`) and the history of
+// the record says whether the action was carried out (`carriedOut`): the record's version with the
+// proposal's command id, which outlives the 14 days of the command log. Audit details and events
+// hold ids, never values.
+import {
+  commitChange,
+  ForbiddenError,
+  type SqlRunner,
+  type TenantDb,
+  type TenantReadTx,
+  type TenantWriteTx,
+  type ValidationIssue,
+} from '@erp/db';
+import { NotFoundError, type RecordRow, type ValuesPatch, versionOfCommand } from '@erp/records';
+import type { QuotaRefusal } from '../limits/quota.ts';
 import type { TenantContext } from '../middleware/context.ts';
-import type { ProposalDraft } from './actions.ts';
+import type { ProposalAction, ProposalDraft, ProposalResult } from './actions.ts';
+import { actorOf, closedFor, digestOf, findConversation, readerOf } from './conversations.ts';
+import { checkGrounds, type Grounds } from './grounds.ts';
 import type { AnswerPart, StoredPart } from './parts.ts';
 
 /** How long a proposal can be confirmed. */
@@ -20,12 +38,18 @@ type ProposalPart = Extract<AnswerPart, { kind: 'proposal' }>;
 /** A proposal as stored; `state` is the stored one, `pastExpiry` by the database's clock. */
 export interface ProposalRow {
   id: string;
+  conversationId: string;
+  messageSeq: number;
+  userId: string;
   kind: ProposalPart['action'];
   typeId: string | null;
   recordId: string | null;
+  expectedVersion: number | null;
   values: ValuesPatch | null;
+  commandId: string;
   state: ProposalPart['state'];
-  result: { code?: string } | null;
+  /** Of a confirmed one what it gave, of a failed one why. */
+  result: ProposalResult | { code: string } | null;
   /** Confirm was pressed, or the proposal is decided. */
   decided: boolean;
   expiresAt: string;
@@ -65,6 +89,49 @@ export async function insertProposals(
   }
 }
 
+interface RawProposal extends Record<string, unknown> {
+  id: string;
+  conversation_id: string;
+  message_seq: number;
+  user_id: string;
+  kind: ProposalRow['kind'];
+  type_id: string | null;
+  record_id: string | null;
+  expected_version: number | null;
+  values: unknown;
+  command_id: string;
+  state: ProposalRow['state'];
+  result: unknown;
+  decided: boolean;
+  expires_at: string;
+  past_expiry: boolean;
+}
+
+const SELECT_PROPOSALS = `
+  select id, conversation_id, message_seq, user_id, kind, type_id, record_id, expected_version,
+         "values", command_id, state, result, decided_at is not null as decided,
+         to_char(expires_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as expires_at,
+         expires_at <= now() as past_expiry
+    from tenant.ai_proposals`;
+
+const rowOf = (r: RawProposal): ProposalRow => ({
+  id: r.id,
+  conversationId: r.conversation_id,
+  messageSeq: r.message_seq,
+  userId: r.user_id,
+  kind: r.kind,
+  typeId: r.type_id,
+  recordId: r.record_id,
+  expectedVersion: r.expected_version,
+  values: json<ValuesPatch | null>(r.values),
+  commandId: r.command_id,
+  state: r.state,
+  result: json<ProposalRow['result']>(r.result),
+  decided: r.decided,
+  expiresAt: r.expires_at,
+  pastExpiry: r.past_expiry,
+});
+
 /** The proposals of `userId` among `ids`, by id; another user's or an unknown id is not in it. */
 export async function readProposals(
   db: TenantDb,
@@ -73,46 +140,334 @@ export async function readProposals(
 ): Promise<Map<string, ProposalRow>> {
   if (ids.length === 0) return new Map();
   const rows = await db.read((tx) =>
-    tx.query<{
-      id: string;
-      kind: ProposalRow['kind'];
-      type_id: string | null;
-      record_id: string | null;
-      values: unknown;
-      state: ProposalRow['state'];
-      result: unknown;
-      decided: boolean;
-      expires_at: string;
-      past_expiry: boolean;
-    }>(
-      `select id, kind, type_id, record_id, "values", state, result,
-              decided_at is not null as decided,
-              to_char(expires_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as expires_at,
-              expires_at <= now() as past_expiry
-         from tenant.ai_proposals
+    tx.query<RawProposal>(
+      `${SELECT_PROPOSALS}
         where tenant_id = $1::uuid and user_id = $2::uuid
           and id in (select jsonb_array_elements_text($3::jsonb)::uuid)`,
       [tx.tenantId, userId, JSON.stringify([...new Set(ids)])],
     ),
   );
-  return new Map(
-    rows.map((r) => [
-      r.id,
-      {
-        id: r.id,
-        kind: r.kind,
-        typeId: r.type_id,
-        recordId: r.record_id,
-        values: json<ValuesPatch | null>(r.values),
-        state: r.state,
-        result: json<ProposalRow['result']>(r.result),
-        decided: r.decided,
-        expiresAt: r.expires_at,
-        pastExpiry: r.past_expiry,
-      },
-    ]),
-  );
+  return new Map(rows.map((r) => [r.id, rowOf(r)]));
 }
+
+// ---------- confirm and dismiss (T13BS03A) ----------
+
+/** Why a proposal could not be confirmed or dismissed. */
+export type ProposalRefusalCode =
+  | 'feature_off'
+  | 'support_session'
+  | 'preview'
+  | 'read_only'
+  | 'not_found'
+  | 'conversation_closed'
+  | 'answer_withheld'
+  | 'not_open'
+  | 'expired'
+  | 'quota'
+  | 'forbidden'
+  | 'conflict'
+  | 'invalid';
+
+/** `quota`: the quota; `conflict`: the record as the person may see it; `invalid`: the issues. */
+export type ProposalRefusalData =
+  | QuotaRefusal
+  | { current: RecordRow; fields?: string[] }
+  | { issues: ValidationIssue[] };
+
+/**
+ * A refused confirm or dismiss. `from` is `action` when the action itself was refused (the
+ * proposal is then `failed` with the code), so its `not_found` (the record or its type is gone) is
+ * told from the one of a proposal that is not the caller's.
+ */
+export class ProposalRefusal extends Error {
+  constructor(
+    readonly code: ProposalRefusalCode,
+    readonly data?: ProposalRefusalData,
+    readonly from: 'proposal' | 'action' = 'proposal',
+  ) {
+    super(`the proposal was refused: ${code}`);
+    this.name = 'ProposalRefusal';
+  }
+}
+
+/**
+ * Whether the grounds of the answer that made the proposal still hold: its values may be copied
+ * from what the answer read. When the grounds overflowed they cannot be checked, so only a
+ * proposal without values holds.
+ */
+async function proposalHeld(ctx: TenantContext, row: ProposalRow): Promise<boolean> {
+  const [message] = await ctx.db.read((tx) =>
+    tx.query<{ grounds: unknown; grounds_overflow: boolean }>(
+      `select grounds, grounds_overflow from tenant.ai_messages
+        where tenant_id = $1::uuid and conversation_id = $2::uuid and seq = $3`,
+      [tx.tenantId, row.conversationId, row.messageSeq],
+    ),
+  );
+  if (!message) return false;
+  if (message.grounds_overflow) return row.values === null;
+  return checkGrounds(readerOf(ctx), json<Grounds | null>(message.grounds) ?? {});
+}
+
+/**
+ * Whether the person may still act on the proposal: `closed` when its conversation is not theirs,
+ * gone or closed, or its access digest is not the caller's (which closes it now); `withheld` when
+ * the grounds of its answer no longer hold; otherwise `open`.
+ */
+export async function scopeOf(
+  ctx: TenantContext,
+  row: ProposalRow,
+): Promise<'open' | 'closed' | 'withheld'> {
+  const conversation = await findConversation(ctx.db, ctx.user.id, row.conversationId);
+  if (!conversation || (await closedFor(ctx, conversation, digestOf(ctx)))) return 'closed';
+  return (await proposalHeld(ctx, row)) ? 'open' : 'withheld';
+}
+
+/**
+ * Whether Confirm was pressed and the outcome may not be marked yet. A `failed` one counts: a call
+ * may have marked it while another, which then died, wrote the record.
+ */
+export const isBegun = (row: ProposalRow): boolean =>
+  row.decided && (row.state === 'proposed' || row.state === 'failed');
+
+type TenantRunner = SqlRunner & Pick<TenantReadTx, 'tenantId'>;
+
+/** What the actions of `rows` gave, by proposal id; one that was not carried out is not in it. */
+async function allCarriedOut(
+  runner: TenantRunner,
+  rows: readonly ProposalRow[],
+): Promise<Map<string, ProposalResult>> {
+  const writes = rows.flatMap(({ commandId, typeId, recordId, userId }) =>
+    typeId === null || recordId === null ? [] : [{ commandId, typeId, recordId, userId }],
+  );
+  const versions = await versionOfCommand(runner, writes);
+  const done = new Map<string, ProposalResult>();
+  for (const { id, commandId, recordId } of rows) {
+    const version = versions.get(commandId);
+    if (version !== undefined && recordId !== null) done.set(id, { recordId, version });
+  }
+  return done;
+}
+
+/** What the proposal's action gave: the version of the record its command wrote; null when none. */
+export async function carriedOut(
+  runner: TenantRunner,
+  row: ProposalRow,
+): Promise<ProposalResult | null> {
+  return (await allCarriedOut(runner, [row])).get(row.id) ?? null;
+}
+
+/** What a confirmed row gave; null for any other. */
+export const resultOf = (row: ProposalRow): ProposalResult | null =>
+  row.state === 'confirmed' && row.result && !('code' in row.result) ? row.result : null;
+
+/** Refuses a proposal that is decided, or past its hour by the database's clock. */
+export function refuseUnlessProposed(row: ProposalRow): void {
+  if (row.state !== 'proposed') throw new ProposalRefusal('not_open');
+  if (row.pastExpiry) throw new ProposalRefusal('expired');
+}
+
+/** The action of each write of a proposal, and the topic of its event. */
+const TOPICS = {
+  'ai.action_start': 'ai.action_started',
+  'ai.action_confirm': 'ai.action_confirmed',
+  'ai.action_fail': 'ai.action_failed',
+  'ai.action_dismiss': 'ai.action_dismissed',
+} as const;
+
+/** Thrown inside `decide`'s write when there is nothing to write; never leaves it. */
+class NothingToWrite extends Error {}
+
+/**
+ * One write of a proposal in one `commitChange`. `check` takes the locks, throws a refusal and
+ * answers false when there is nothing to write; then nothing is, no audit row either. `set` is the
+ * update of the row (none when it is gone); `detail` adds to the ids of the audit row.
+ */
+async function decide(
+  ctx: TenantContext,
+  row: ProposalRow,
+  action: keyof typeof TOPICS,
+  write: {
+    check(tx: TenantWriteTx): Promise<boolean>;
+    set: string;
+    result?: () => ProposalResult | { code: string };
+    detail?: () => Record<string, string | number>;
+  },
+): Promise<void> {
+  const { id, conversationId, commandId, kind } = row;
+  try {
+    await commitChange(ctx.db, {
+      actor: actorOf(ctx),
+      action,
+      object: { kind: 'ai_proposal', id },
+      authorize: async () => {},
+      validate: async (tx) => {
+        if (!(await write.check(tx))) throw new NothingToWrite();
+      },
+      apply: async (tx) => {
+        const result = write.result?.();
+        await tx.query(
+          `update tenant.ai_proposals
+              set ${write.set}, result = $3::jsonb, decided_at = coalesce(decided_at, now())
+            where tenant_id = $1::uuid and id = $2::uuid`,
+          [tx.tenantId, id, result ? JSON.stringify(result) : null],
+        );
+      },
+      audit: () => ({ conversationId, proposalId: id, commandId, kind, ...write.detail?.() }),
+      events: () => [
+        {
+          topic: TOPICS[action],
+          payload: { conversationId, proposalId: id, userId: ctx.user.id },
+        },
+      ],
+    });
+  } catch (error) {
+    if (!(error instanceof NothingToWrite)) throw error;
+  }
+}
+
+/** The caller's proposal as it is now, locked; null when it is gone. */
+async function lockProposal(tx: TenantWriteTx, row: ProposalRow): Promise<ProposalRow | null> {
+  const [raw] = await tx.query<RawProposal>(
+    `${SELECT_PROPOSALS}
+      where tenant_id = $1::uuid and id = $2::uuid and user_id = $3::uuid
+        for update`,
+    [tx.tenantId, row.id, row.userId],
+  );
+  return raw ? rowOf(raw) : null;
+}
+
+/**
+ * Locks the conversation, then the proposal (the order of `removeConversation` and its cascade),
+ * and answers the proposal as it is now. Refuses `not_found` when it is gone and
+ * `conversation_closed` when the conversation was closed or its digest is not the caller's.
+ */
+async function lockOpen(
+  tx: TenantWriteTx,
+  ctx: TenantContext,
+  row: ProposalRow,
+): Promise<ProposalRow> {
+  const [conversation] = await tx.query<{ closed: boolean; access_digest: string }>(
+    `select closed_at is not null as closed, access_digest
+       from tenant.ai_conversations
+      where tenant_id = $1::uuid and id = $2::uuid and user_id = $3::uuid
+        for update`,
+    [tx.tenantId, row.conversationId, row.userId],
+  );
+  const now = await lockProposal(tx, row);
+  if (!conversation || !now) throw new ProposalRefusal('not_found');
+  if (conversation.closed || conversation.access_digest !== digestOf(ctx)) {
+    throw new ProposalRefusal('conversation_closed');
+  }
+  return now;
+}
+
+/**
+ * Marks that the action of the proposal starts (`decided_at`, audit `ai.action_start`), or refuses
+ * it. Nothing is written when another call began it or finished it. Answers the row as it was found:
+ * a `confirmed` one has its result and is not to be performed again.
+ */
+export async function beginProposal(ctx: TenantContext, row: ProposalRow): Promise<ProposalRow> {
+  let found = row;
+  await decide(ctx, row, 'ai.action_start', {
+    check: async (tx) => {
+      found = await lockOpen(tx, ctx, row);
+      if (found.state === 'confirmed') return false;
+      refuseUnlessProposed(found);
+      return !isBegun(found);
+    },
+    set: `state = 'proposed'`,
+  });
+  return found;
+}
+
+/**
+ * Marks the outcome of a begun proposal; answers what the action gave, or null when it was refused
+ * and is `failed`. A refused action whose command did write (`store.create` answers a repeat with
+ * `NotFoundError` to a person who may create but not read) is done. The first result stays: a row
+ * confirmed meanwhile keeps its own, and its one audit row.
+ */
+export async function finishProposal(
+  ctx: TenantContext,
+  row: ProposalRow,
+  outcome: { done: ProposalResult } | { refused: ProposalRefusalCode },
+): Promise<ProposalResult | null> {
+  const done = 'done' in outcome ? outcome.done : await markFailed(ctx, row, outcome.refused);
+  return done && markConfirmed(ctx, row, done);
+}
+
+/** Marks the proposal `failed`, unless its action was carried out: then what it gave. */
+async function markFailed(
+  ctx: TenantContext,
+  row: ProposalRow,
+  code: ProposalRefusalCode,
+): Promise<ProposalResult | null> {
+  let done: ProposalResult | null = null;
+  await decide(ctx, row, 'ai.action_fail', {
+    check: async (tx) => {
+      const now = await lockProposal(tx, row);
+      done = (now && resultOf(now)) ?? (await carriedOut(tx, row));
+      return done === null && now?.state === 'proposed';
+    },
+    set: `state = 'failed'`,
+    result: () => ({ code }),
+    detail: () => ({ code }),
+  });
+  return done;
+}
+
+/**
+ * Marks the proposal `confirmed` and writes the audit row of what was done, also when the row is
+ * gone (its conversation was removed while the action ran). The version is the one the command
+ * wrote: the answer to a repeated command is the record as it is now, which may be a later one.
+ */
+async function markConfirmed(
+  ctx: TenantContext,
+  row: ProposalRow,
+  done: ProposalResult,
+): Promise<ProposalResult> {
+  let result = done;
+  await decide(ctx, row, 'ai.action_confirm', {
+    check: async (tx) => {
+      const now = await lockProposal(tx, row);
+      const stored = now && resultOf(now);
+      result = stored ?? (await carriedOut(tx, row)) ?? done;
+      return now?.state !== 'confirmed';
+    },
+    set: `state = 'confirmed'`,
+    result: () => result,
+    detail: () => ({ ...(row.typeId === null ? {} : { typeId: row.typeId }), ...result }),
+  });
+  return result;
+}
+
+/** Marks the proposal `dismissed`; nothing is written when it is already, a begun one is refused. */
+export async function markDismissed(ctx: TenantContext, row: ProposalRow): Promise<void> {
+  await decide(ctx, row, 'ai.action_dismiss', {
+    check: async (tx) => {
+      const now = await lockOpen(tx, ctx, row);
+      if (now.state === 'dismissed') return false;
+      if (isBegun(now)) throw new ProposalRefusal('not_open');
+      refuseUnlessProposed(now);
+      return true;
+    },
+    set: `state = 'dismissed'`,
+  });
+}
+
+/**
+ * The action as stored. The kind is not narrowed: `performAction` refuses one it does not know,
+ * and the record store checks the rest again.
+ */
+export const actionOf = (row: ProposalRow): ProposalAction =>
+  ({
+    kind: row.kind,
+    typeId: row.typeId,
+    recordId: row.recordId,
+    ...(row.kind === 'update' ? { expectedVersion: row.expectedVersion } : {}),
+    values: row.values,
+  }) as ProposalAction;
+
+// ---------- showing ----------
 
 /** The records the confirmed proposals wrote that the person's own store returns now. */
 async function readableRecords(
@@ -145,7 +500,7 @@ function partOf(ctx: TenantContext, row: ProposalRow, readable: ReadonlySet<stri
     state,
     expiresAt: row.expiresAt,
     ...(state === 'proposed' && row.decided ? { begun: true } : {}),
-    ...(state === 'failed' && row.result?.code !== undefined ? { code: row.result.code } : {}),
+    ...(state === 'failed' && row.result && 'code' in row.result ? { code: row.result.code } : {}),
   };
   const type = ctx.config.recordTypes.find((t) => t.id === row.typeId);
   if (!type) return part;
@@ -167,8 +522,9 @@ function partOf(ctx: TenantContext, row: ProposalRow, readable: ReadonlySet<stri
 
 /**
  * The stored parts of messages as the person is shown them, one list per message: the part of a
- * proposal is made from its row as it is now, and left out when this user has no such row. Give it
- * only parts of messages the person may see (`visibleMessages`, `answerShown`).
+ * proposal is made from its row as it is now, and left out when this user has no such row. A begun
+ * one whose action was carried out is shown `confirmed`; the row is left for the next confirm. Give
+ * it only parts of messages the person may see (`visibleMessages`, `answerShown`).
  */
 export async function showParts(
   ctx: TenantContext,
@@ -176,6 +532,14 @@ export async function showParts(
 ): Promise<AnswerPart[][]> {
   const ids = parts.flat().flatMap((p) => (p.kind === 'proposal' ? [p.proposalId] : []));
   const rows = await readProposals(ctx.db, ctx.user.id, ids);
+  const begun = [...rows.values()].filter(isBegun);
+  if (begun.length > 0) {
+    const done = await ctx.db.read((tx) => allCarriedOut(tx, begun));
+    for (const row of begun) {
+      const result = done.get(row.id);
+      if (result) rows.set(row.id, { ...row, state: 'confirmed', result });
+    }
+  }
   const readable = await readableRecords(ctx, rows.values());
   return parts.map((message) =>
     message.flatMap((p): AnswerPart[] => {
