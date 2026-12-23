@@ -155,6 +155,82 @@ describe('shutdown', () => {
     expect(got).toBeGreaterThan(size); // the body and its headers
   });
 
+  it('answers every request pipelined on one connection, begun before or after the call', async () => {
+    const open: ServerResponse[] = [];
+    const { server, port } = await listen((req, res) => {
+      if (req.url === '/first') echo(req, res);
+      else open.push(res);
+    });
+    trackAnswers(server);
+    const client = await new Client(port).idleAfter();
+    client.socket.write(get('/a') + get('/b'));
+    while (open.length < 2) await once(server, 'request');
+    const stopping = shutdown(server);
+    client.socket.write(get('/c'));
+    while (open.length < 3) await once(server, 'request');
+    for (const res of open) res.end(`answer ${res.req.url}`);
+    await stopping;
+    await client.closed;
+    expect(client.error).toBeNull();
+    expect(client.received.match(/answer \/[abc]/g)).toEqual([
+      'answer /a',
+      'answer /b',
+      'answer /c',
+    ]);
+    expect(client.received.match(/connection: close/gi)).toHaveLength(1);
+  });
+
+  it('does not close with an answer when a later one on its connection has begun', async () => {
+    const open: ServerResponse[] = [];
+    const { server, port } = await listen((_req, res) => {
+      open.push(res);
+    });
+    trackAnswers(server);
+    const client = new Client(port);
+    client.socket.write(get('/a') + get('/b'));
+    while (open.length < 2) await once(server, 'request');
+    open[1]?.writeHead(200, { 'content-length': 9 });
+    const stopping = shutdown(server);
+    for (const res of open) res.end(`answer ${res.req.url}`);
+    await stopping;
+    await client.closed;
+    expect(client.received.match(/answer \/[ab]/g)).toEqual(['answer /a', 'answer /b']);
+  });
+
+  it('forgets the answers of a client that went away, those waiting behind another too', async () => {
+    let asked = 0;
+    const { server, port } = await listen(() => {
+      asked++;
+    });
+    const { open } = trackAnswers(server);
+    const gone = once(server, 'connection').then(([socket]) => once(socket as Socket, 'close'));
+    const client = new Client(port);
+    client.socket.write(get('/a') + get('/b') + get('/c'));
+    while (asked < 3) await once(server, 'request');
+    expect(open.size).toBe(1);
+    client.socket.destroy();
+    await gone;
+    expect(open.size).toBe(0);
+  });
+
+  it('keeps idle connections while every turn of the loop is long, for two seconds', async () => {
+    const { server, port } = await listen(echo);
+    const client = await new Client(port).idleAfter();
+    let busy = true;
+    const hold = () => {
+      const until = performance.now() + 8;
+      while (performance.now() < until);
+      if (busy) setImmediate(hold);
+    };
+    hold();
+    const from = performance.now();
+    await shutdown(server, 60_000);
+    busy = false;
+    expect(performance.now() - from).toBeGreaterThan(1_500);
+    await client.closed;
+    expect(client.error).toBeNull();
+  }, 30_000);
+
   it('closes an idle kept-alive connection and then ends, long before the limit', async () => {
     const { server, port } = await listen(echo);
     const client = await new Client(port).idleAfter();

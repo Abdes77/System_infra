@@ -8,26 +8,55 @@ export const SHUTDOWN_GRACE_MS = 30_000;
 const SWEEP_MS = 100;
 /** The longest turn of the event loop after which idle connections may be closed (`closeIdle`). */
 const QUIET_TURN_MS = 5;
+/** After this many sweeps that met a longer turn (two seconds) any turn will do. */
+const MAX_BUSY_TURNS = 20;
 /** Node's default length of the queue of connections that wait to be accepted (`listen`). */
 const BACKLOG = 511;
 
-/** The answers of a server that have not left the process yet. */
-const answers = new WeakMap<Server, Set<ServerResponse>>();
+/** Per open connection of a server its answers that have not left the process, oldest first. */
+interface Answers {
+  open: Map<ServerResponse['req']['socket'], Set<ServerResponse>>;
+  stopping: boolean;
+}
+const tracked = new WeakMap<Server, Answers>();
 
 /**
- * Notes every answer of `server` until its last byte is with the kernel, so that `shutdown` knows
- * the ones begun before it. Call it before the server takes requests; `stopOnSignals` does.
+ * Has the connection closed with the newest of its answers. Never with an earlier one: a client
+ * may send several requests before it reads (pipelining), and the answers after it would be lost.
  */
-export function trackAnswers(server: Server): Set<ServerResponse> {
-  const known = answers.get(server);
+function closeWithNewest(answers: Set<ServerResponse>): void {
+  const newest = [...answers].at(-1);
+  for (const res of answers) {
+    if (res.headersSent) continue;
+    if (res === newest) res.setHeader('connection', 'close');
+    else res.removeHeader('connection');
+  }
+}
+
+/**
+ * Notes every answer of `server` until its last byte is with the kernel or its connection is
+ * gone, so that `shutdown` knows the ones begun before it. Call it before the server takes
+ * requests; `stopOnSignals` does.
+ */
+export function trackAnswers(server: Server): Answers {
+  const known = tracked.get(server);
   if (known) return known;
-  const open = new Set<ServerResponse>();
-  answers.set(server, open);
-  server.prependListener('request', (_req, res) => {
-    open.add(res);
-    res.once('close', () => open.delete(res));
+  const state: Answers = { open: new Map(), stopping: false };
+  tracked.set(server, state);
+  server.prependListener('request', ({ socket }, res) => {
+    let answers = state.open.get(socket);
+    if (!answers) {
+      answers = new Set();
+      state.open.set(socket, answers);
+      // An answer that waits behind another never says `close` when the client goes away.
+      socket.once('close', () => state.open.delete(socket));
+    }
+    const own = answers;
+    own.add(res);
+    res.once('close', () => own.delete(res));
+    if (state.stopping) closeWithNewest(own);
   });
-  return open;
+  return state;
 }
 
 /**
@@ -45,21 +74,21 @@ export function trackAnswers(server: Server): Set<ServerResponse> {
  * What remains is HTTP's own race (RFC 9112 section 9.3.1): a client may send on an idle
  * connection in the moment the server closes it. That request was never read, so the client or
  * the proxy may send it again.
+ *
+ * Without `trackAnswers` from the start (`stopOnSignals` calls it) the answers begun before this
+ * call are not known: a finished one that a slow client is still reading can then be cut.
  */
 export function shutdown(server: Server, graceMs = SHUTDOWN_GRACE_MS): Promise<void> {
-  const open = trackAnswers(server);
-  // A connection whose answer has not begun is closed with it instead of kept alive.
-  const last = (res: ServerResponse) => {
-    if (!res.headersSent) res.setHeader('connection', 'close');
-  };
-  for (const res of open) last(res);
-  server.prependListener('request', (_req, res) => last(res));
+  const state = trackAnswers(server);
+  state.stopping = true;
+  for (const answers of state.open.values()) closeWithNewest(answers);
+  let busyTurns = 0;
 
   /**
    * Closes the idle connections right after the event loop has read all that had arrived. Between
    * two `setImmediate` callbacks the loop polls exactly once and reads every readable connection;
    * a request read there makes its connection busy. Only what arrives after that look can be
-   * missed, so a turn that took long is not used. While an answer is open the process cannot end
+   * missed, so a turn that took long is not used, unless there was no other for a while. While an answer is open the process cannot end
    * and nothing is closed: Node also calls a connection idle whose finished answer is still being
    * sent to a slow client, and would cut it.
    */
@@ -67,7 +96,9 @@ export function shutdown(server: Server, graceMs = SHUTDOWN_GRACE_MS): Promise<v
     await afterPoll();
     const from = performance.now();
     await afterPoll();
-    if (open.size === 0 && performance.now() - from <= QUIET_TURN_MS) server.closeIdleConnections();
+    const quiet = performance.now() - from <= QUIET_TURN_MS;
+    for (const answers of state.open.values()) if (answers.size > 0) return;
+    if (quiet || ++busyTurns > MAX_BUSY_TURNS) server.closeIdleConnections();
   };
 
   return new Promise((resolve) => {
@@ -89,6 +120,8 @@ export function shutdown(server: Server, graceMs = SHUTDOWN_GRACE_MS): Promise<v
  * Accepts the connections that already wait in the kernel's queue: closing the listener resets
  * them. The loop accepts one per turn, in the order they came, so the queue is empty after a turn
  * that brought none, and after `BACKLOG` + 1 turns at most all that waited at the call are in.
+ * Connections that come after the signal faster than one per turn are reset when the listener
+ * closes, as with any listener.
  */
 async function acceptWaiting(server: Server): Promise<void> {
   let came = true;
