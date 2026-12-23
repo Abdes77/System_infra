@@ -249,13 +249,14 @@ async function plantVersion(
   entries: { id: string; entry: unknown }[],
   from = 2,
   pins: Pin[] = [pin],
+  format: number = CONFIG_SCHEMA_VERSION,
 ): Promise<void> {
   await plant(db, async (tx) => {
     const doc =
       storage === 2
         ? { schemaVersion: 2, stored: 'rows' }
         : {
-            schemaVersion: CONFIG_SCHEMA_VERSION,
+            schemaVersion: format,
             objects: entries.flatMap((e) => (e.entry === null ? [] : [e.entry])),
           };
     await tx.query(
@@ -263,7 +264,7 @@ async function plantVersion(
        values ($1::uuid, $2, $3::jsonb, $4::jsonb, 'publish')`,
       [tx.tenantId, from, JSON.stringify(doc), JSON.stringify(pins)],
     );
-    if (storage === 2) await plantRevs(tx, from, entries);
+    if (storage === 2) await plantRevs(tx, from, entries, format);
     await tx.query(
       `update tenant.config_state set published_version = $2 where tenant_id = $1::uuid`,
       [tx.tenantId, from],
@@ -275,18 +276,13 @@ async function plantRevs(
   tx: TenantWriteTx,
   version: number,
   entries: { id: string; entry: unknown }[],
+  format: number = CONFIG_SCHEMA_VERSION,
 ): Promise<void> {
   for (const { id, entry } of entries) {
     await tx.query(
       `insert into tenant.config_object_revs (tenant_id, object_id, from_version, format, entry)
        values ($1::uuid, $2::uuid, $3, $4, $5::jsonb)`,
-      [
-        tx.tenantId,
-        id,
-        version,
-        CONFIG_SCHEMA_VERSION,
-        entry === null ? null : JSON.stringify(entry),
-      ],
+      [tx.tenantId, id, version, format, entry === null ? null : JSON.stringify(entry)],
     );
   }
 }
@@ -298,12 +294,13 @@ async function plantDraft(
   base: ConfigObject[],
   objects: ConfigObject[],
   pins: Pin[] = [pin],
+  format: number = CONFIG_SCHEMA_VERSION,
 ): Promise<void> {
   await plant(db, async (tx) => {
     const doc =
       storage === 2
         ? { schemaVersion: 2, stored: 'rows' }
-        : { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [...base, ...objects] };
+        : { schemaVersion: format, objects: [...base, ...objects] };
     await tx.query(
       `update tenant.config_state
           set draft = $2::jsonb, draft_pins = $3::jsonb, draft_base_version = 1,
@@ -316,7 +313,7 @@ async function plantDraft(
       await tx.query(
         `insert into tenant.config_draft_entries (tenant_id, object_id, format, entry)
          values ($1::uuid, $2::uuid, $3, $4::jsonb)`,
-        [tx.tenantId, object.id, CONFIG_SCHEMA_VERSION, JSON.stringify(object)],
+        [tx.tenantId, object.id, format, JSON.stringify(object)],
       );
     }
   });
@@ -498,6 +495,35 @@ describe('a configuration that cannot be read', () => {
   });
 });
 
+describe.each([1, 2] as const)('a format this build does not know, storage %i', (storage) => {
+  // Of a later build: the data source names its connection in a member nobody here knows.
+  const later = (key: string) => source({ ...sourceBodyOf('unused'), connection: { key } });
+
+  it('U-29 throws for the published version, and never answers it as no use', async () => {
+    const db = await workspace([], storage);
+    const conn = await connection(db);
+    await plantVersion(db, storage, [entryOf(later(conn.key))], 2, [pin], 99);
+    resetLoaderCaches();
+    await expect(usesOf(db, conn.id)).rejects.toBeInstanceOf(ConfigFormatError);
+  });
+
+  it('U-29 throws for the draft', async () => {
+    const db = await workspace([], storage);
+    const conn = await connection(db);
+    await plantDraft(db, storage, [], [later(conn.key)], [pin], 99);
+    await expect(usesOf(db, conn.id)).rejects.toBeInstanceOf(ConfigFormatError);
+  });
+
+  it('U-29 still counts a broken entry of format 1, which this build knows', async () => {
+    const db = await workspace([], storage);
+    const conn = await connection(db);
+    const entry = entryOf(source(sourceBodyOf(conn.key, { broken: true })));
+    await plantVersion(db, storage, [entry], 2, [pin], 1);
+    resetLoaderCaches();
+    expect(await usesOf(db, conn.id)).toEqual(sources(1));
+  });
+});
+
 describe('the other kinds', () => {
   it('U-10 counts the scheduling link', async () => {
     const conn = newId();
@@ -527,7 +553,7 @@ describe('the other kinds', () => {
     expect(await usesOf(getTenantDb(bare.tenantId), newId())).toEqual([]);
   });
 
-  it('U-13 takes the id in upper case, and answers nothing for no UUID', async () => {
+  it('U-13 takes the id in upper case, and throws for no UUID', async () => {
     const conn = newId();
     const db = await workspace([using(conn)]);
     await addChannel(db, conn);
@@ -536,7 +562,9 @@ describe('the other kinds', () => {
       { kind: 'workflow', count: 1 },
     ]);
     for (const text of ['', 'not-a-uuid', `${conn} `, `${conn}' or 1=1 --`]) {
-      expect(await usesOf(db, text)).toEqual([]);
+      await expect(usesOf(db, text)).rejects.toThrow(
+        /^connectionUses: the connection id is no UUID$/,
+      );
     }
   });
 });
@@ -638,6 +666,29 @@ describe('data sources', () => {
     await expect(loadConfigInput(db.tenantId)).rejects.toBeInstanceOf(ConfigFormatError);
     expect(await usesOf(db, conn.id)).toEqual(sources(3));
     expect(await usesOf(db, other.id)).toEqual(sources(1));
+  });
+
+  it('U-30 counts the connection a patch brings in, not the one it replaces', async () => {
+    const db = await workspace([], 2);
+    const before = await connection(db);
+    const after = await connection(db);
+    const below = source(sourceBodyOf(before.key));
+    const templatePin = await publishTemplate([below]);
+    const patch = {
+      id: below.id,
+      kind: below.kind,
+      key: below.key,
+      rev: 2,
+      base: { layer: templatePin.templateId, rev: 1 },
+      patch: { set: { '/connectionKey': after.key } },
+    } as unknown as ConfigObject;
+    await plantVersion(db, 2, [entryOf(patch)], 2, [templatePin]);
+    resetLoaderCaches();
+    // The loader reads it: the patch is in force.
+    const live = effectiveConfig(await loadConfigInput(db.tenantId)).objects;
+    expect(live.find((o) => o.id === below.id)?.body).toMatchObject({ connectionKey: after.key });
+    expect(await usesOf(db, after.id)).toEqual(sources(1));
+    expect(await usesOf(db, before.id)).toEqual([]);
   });
 
   it.each([1, 2] as const)('U-25 counts one of the template, storage %i', async (storage) => {
@@ -761,6 +812,21 @@ describe('the registry', () => {
       expect(() => tableUse('test_table', table)).toThrow(TypeError);
     }
   });
+
+  it.each([Number.NaN, undefined, null, -1, 1.5, Number.POSITIVE_INFINITY, '3', 'planted'])(
+    'U-31 throws for a count of %s, naming the kind and not the value',
+    async (value) => {
+      const db = await workspace();
+      defineConnectionUse({ kind: 'test_miscounts', count: async () => value as number });
+      try {
+        await expect(usesOf(db, newId())).rejects.toThrow(
+          /^connectionUses: the kind test_miscounts gave no count$/,
+        );
+      } finally {
+        removeConnectionUseForTests('test_miscounts');
+      }
+    },
+  );
 
   it('U-15 answers kinds and numbers and nothing else', async () => {
     const conn = newId();

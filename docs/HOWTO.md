@@ -500,10 +500,18 @@ registered at the end of that file.
    For what the loader cannot apply or read, `names` gets the stored patch (`{ set: { '/member': … } }`)
    or the whole stored entry instead of a body: judge a form that is no valid body by its text, as
    `workflowNames` does, or by its members wherever they stand, as `dataSourceNames` does for a
-   connection named by its key, or such a use is left out without an error.
+   connection named by its key, or such a use is left out without an error. `configUse`,
+   `connectionUses`, `defineConnectionUse` and `tableUse` come from
+   `packages/server/src/connectors/index.ts`. Where to register: at the end of `uses.ts`, when your
+   `count` needs only `@erp/*` packages and SQL. The registry is complete only when every registration
+   is loaded, and that file is loaded with `connectionUses` itself. A `count` that needs other code of
+   the server registers in a module of its own, and every module that asks `connectionUses` must
+   import that one: nothing fails when it is forgotten, the use is just missing from the answer.
 3. A `count` counts only this workspace (`ctx.db`, with `tenant_id` in the query) and answers a
-   number: no name, id or text of what uses the connection. `connectionUses` judges no person: a
+   whole number of 0 or more, else `connectionUses` throws: no name, id or text of what uses the connection. `connectionUses` judges no person: a
    procedure that answers it asks for `config.edit.workflows` first. The same kind twice stops the start.
+   `removeConnectionUseForTests` is for tests only: it stays in `uses.ts`, beside the private map it
+   changes and because `uses.test.ts` imports it there, and `index.ts` does not export it.
 
 The catalog test in `packages/server/test/connectors/uses.test.ts` reads the tenant databases and
 fails for a table with a `connection_id` that is neither registered nor an exception, until this is

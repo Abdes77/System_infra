@@ -505,6 +505,53 @@ describe('a line with the version its row was decided on', () => {
     });
   });
 
+  it('IV-15 a line with a member nobody knows: invalid_row, nothing written or created', async () => {
+    const decided = await deal('Member 1');
+    await edit(decided, { [NAME]: 'Member 1 by the person' });
+    const live = await liveDeals();
+    const bare = line([decided.id, 'Member 1 by the file', 'won']);
+    const members = [
+      '"Version":1',
+      '"version ":1',
+      '"expectedVersion":1',
+      '"version":1,"note":null',
+    ];
+    const lines = members.map((member) => `${bare.slice(0, -1)},${member}}`);
+    // The same misspelt member on a line that would create.
+    lines.push(`${line([newId(), 'Member 2 by the file', 'won']).slice(0, -1)},"Version":1}`);
+    const state = await imported(lines);
+    expect(state).toEqual(ended(lines.map((_, i) => refused(i + 2, 'invalid_row'))));
+    expect(await storedDeal(decided.id)).toMatchObject({
+      version: 2,
+      data: { [NAME]: 'Member 1 by the person' },
+    });
+    expect(await liveDeals()).toBe(live);
+  });
+
+  it('IV-16 runs of one import at the same time write every row once, no false conflict', async () => {
+    const rows = await Promise.all(Array.from({ length: 12 }, (_, i) => deal(`Twin ${i}`)));
+    // The last one was changed since: refused, once.
+    const last = rows.at(-1) as RecordRow;
+    await edit(last, { [NAME]: 'Twin 11 by the person' });
+    const id = await store(rows.map((r, i) => line([r.id, `Twin ${i} by the file`, 'won'], 1)));
+    await Promise.all([run(id), run(id), run(id)]);
+    // The runs did meet: more than one of them sent the same row to the store.
+    expect(hooks.writes).toBeGreaterThan(11);
+    expect(await stateOf(id)).toEqual(ended([refused(13, 'conflict')], { updated: 11 }));
+    const now = await storedDeals(rows.map((r) => r.id));
+    for (const [i, r] of rows.slice(0, -1).entries()) {
+      expect(now.get(r.id)).toMatchObject({
+        version: 2,
+        data: { [NAME]: `Twin ${i} by the file` },
+      });
+      expect(await historyOf(r.id)).toHaveLength(2);
+    }
+    expect(now.get(last.id)).toMatchObject({
+      version: 2,
+      data: { [NAME]: 'Twin 11 by the person' },
+    });
+  });
+
   it('IV-13 a version on a line whose cells are all blank: invalid_row, never skipped', async () => {
     // Without a version the blank line is skipped (row 4), as before.
     const blank = ['', ' ', ''];
@@ -937,6 +984,33 @@ describe('what must not change', () => {
       [id, 'Started 1', 'lead'],
       ['', 'Started 2', 'lead'],
     ]);
+  });
+
+  it('IVC-08 records.importCsv takes no version, from a column or beside the file', async () => {
+    const decided = await deal('Direct csv 1');
+    await edit(decided, { [NAME]: 'Direct csv 1 by the person' });
+    const app = testApp();
+    const send = async (csv: string, more: Record<string, unknown> = {}) =>
+      answer<{ created: number; updated: number; errors: State['errors'] }>(
+        app.as(ws.mover.session, ws.host).call('records.importCsv', {
+          typeId: DEAL,
+          mode: 'upsert',
+          dryRun: false,
+          csv,
+          ...more,
+        }),
+      );
+    const column = await send(`id,name,stage,version\n${decided.id},Direct csv file,won,1\n`);
+    expect(column.data.errors).toEqual([{ row: 1, field: 'version', message: 'unknown_column' }]);
+    expect(await storedDeal(decided.id)).toMatchObject({ version: 2 });
+    // The old version beside the file is not used: the row is written at the present one.
+    const beside = await send(`id,name,stage\n${decided.id},Direct csv file,won\n`, { version: 1 });
+    expect(beside.data).toMatchObject({ created: 0, updated: 1, errors: [] });
+    expect(await storedDeal(decided.id)).toMatchObject({
+      version: 3,
+      data: { [NAME]: 'Direct csv file' },
+    });
+    expect((await historyOf(decided.id)).at(-1)).toMatchObject({ version: 3, base_version: null });
   });
 
   it('IVC-07 an id cell that is no UUID: invalid_id with and without a version', async () => {

@@ -4435,7 +4435,8 @@ One full `pnpm verify` exited 0 in 1,674 s: 1,472 test files and 55,660 tests pa
   `platform` that no `count` of its own reads.
 - **Landed after T09F.** Both tracks change the same two import files; the merge keeps T09F's lines
   as they are. The merged writer and the two registrations had an independent review of their own
-  (`autobuild/archive/TIMPDW/reports/TIMPDW-merge-review.md`).
+  (`autobuild/archive/TIMPDW/reports/TIMPDW-merge-review.md`), then one on the stronger model
+  (`TIMPDW.fable-review.md` there: no must-finding; its repairs are made).
 
 **Steps and reviews.** TIMPDWS01 (tests first), TIMPDWS02a (the version; TIMPDWS02 was stopped by
 a test limit that `main` has since repaired), TIMPDWS03 (`uses.ts`), TIMPDWS04 (independent
@@ -4454,6 +4455,19 @@ pass unedited.
 
 Screens this track owes: none. Whether removing a connection in use warns first is the owner's
 choice (above); `connectionUses` gives such a warning its numbers.
+
+**What the next track must know.**
+
+- The import keeps only the first 100 row errors. A writer of changes reads what became of its lines
+  from `tenant.command_log`, so it keeps its own command ids.
+- Two lines of one import that change the same record at the same version conflict with each other.
+- The person in `created_by` of an import can cancel it, a batch of changes too.
+- A stored line with a member other than `commandId`, `cells` and `version` is `invalid_row`.
+- `connectionUses` is a snapshot outside any lock. "Remove unless used" needs a guard of its own.
+- One answer of it takes about 80 to 100 ms: it is not asked once per row of a list.
+- It judges no person: the caller checks `config.edit.workflows` first.
+- It throws for a configuration it cannot read, one of a later format too, and for an id that is no
+  UUID. The caller must not turn that into "no use".
 
 Not verified: GitHub's checks; no caller of `connectionUses` and no writer of a line with `version`
 exists yet, so both are proven by tests only.

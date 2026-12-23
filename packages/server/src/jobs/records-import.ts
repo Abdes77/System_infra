@@ -30,7 +30,9 @@
 // the store merges or refuses (`conflict`, records.md §6.9), and never creates a record: one that
 // is gone or not readable is `not_found`. A version on a line without an id, on a blank line, in an
 // import that is not `upsert` or in one with a match field (the record found by the field need not
-// be the one the row was decided on), or one that is no whole number of 1 or more, is `invalid_row`.
+// be the one the row was decided on), or one that is no whole number of 1 or more, is `invalid_row`;
+// one above 2,147,483,647, more than a record's version can be, is `out_of_range`. A line with any
+// other member is `invalid_row` too: a misspelt `version` must not become a write without one.
 // `importStart` writes no version and its input knows none; only a later module of the server that
 // stores its own lines may, nothing outside the server.
 //
@@ -150,11 +152,14 @@ const errorsOf = (value: unknown): ImportError[] =>
 const headerOf = (value: unknown): string[] =>
   Array.isArray(value) ? value.map((c) => (typeof c === 'string' ? c : String(c))) : [];
 
+const LINE_MEMBERS: readonly string[] = ['commandId', 'cells', 'version'];
+
 /**
  * A stored line: `{ commandId, cells }` as `importStart` writes it, or with a `version` as well (a
  * later module of the server). A command id or cells of another shape are kept null. A `version`
  * that is present (null too) and no whole number of 1 or more makes the line unreadable: its cells
- * are null, and its command id is kept, because `commandIdsOf` counts with it.
+ * are null, and its command id is kept, because `commandIdsOf` counts with it. So does a member
+ * that is none of the three: nobody here knows what it was to say.
  */
 function lineOf(index: number, value: unknown): Line {
   const v = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>;
@@ -166,7 +171,9 @@ function lineOf(index: number, value: unknown): Line {
   const { version: given } = v;
   const version =
     typeof given === 'number' && Number.isSafeInteger(given) && given >= 1 ? given : undefined;
-  const readable = given === undefined || version !== undefined;
+  const readable =
+    (given === undefined || version !== undefined) &&
+    Object.keys(v).every((member) => LINE_MEMBERS.includes(member));
   return { index, commandId, cells: readable ? cells : null, version };
 }
 

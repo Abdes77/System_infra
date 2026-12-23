@@ -11,6 +11,7 @@ import {
   dataSourceObjectBodySchema,
   effectiveConfig,
   isPatchEntry,
+  migrateConfigDoc,
   OBJECT_KINDS,
   type ObjectKind,
   type Pin,
@@ -67,7 +68,7 @@ export function defineConnectionUse(use: ConnectionUse): ConnectionUse {
   return use;
 }
 
-/** For tests only: takes a kind a test defined out again. */
+/** For tests only, and not in `index.ts`: takes a kind a test defined out again. */
 export function removeConnectionUseForTests(kind: string): void {
   uses.delete(kind);
 }
@@ -88,8 +89,9 @@ export function unregisteredConnectionTables(tables: readonly string[]): string[
 
 /**
  * What uses the connection in this workspace, by kind: only counts above 0, sorted by kind.
- * A text that is no UUID names no connection. A count that fails throws: what cannot be read is
- * never answered as "no use".
+ * An id that is no UUID throws, and so does a count that fails or gives anything but a whole number
+ * of 0 or more: what cannot be read is never answered as "no use". What it throws may name a
+ * template version; it is for the log, not for an answer to a person.
  *
  * It judges no person: a procedure that answers this asks for the grant `config.edit.workflows`
  * first (D17).
@@ -98,11 +100,16 @@ export async function connectionUses(
   ctx: ConnectionUseContext,
   connectionId: string,
 ): Promise<ConnectionUseCount[]> {
-  if (!UUID.test(connectionId)) return [];
+  if (!UUID.test(connectionId)) {
+    throw new TypeError('connectionUses: the connection id is no UUID');
+  }
   const id = connectionId.toLowerCase();
   const found: ConnectionUseCount[] = [];
   for (const use of uses.values()) {
-    const count = await use.count(ctx, id);
+    const count: unknown = await use.count(ctx, id);
+    if (typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0) {
+      throw new Error(`connectionUses: the kind ${use.kind} gave no count`);
+    }
     if (count > 0) found.push({ kind: use.kind, count });
   }
   return found.sort((a, b) => (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0));
@@ -196,22 +203,38 @@ interface StoredConfig {
   pins: Pin[];
 }
 
+/** An entry row of storage 2, in the format it was written in (null: the object is gone). */
+interface EntryRow {
+  id: string;
+  format: number;
+  entry: unknown;
+}
+
+/**
+ * Throws `ConfigFormatError` for a format this build does not know: a later build may name a
+ * connection in a way nobody here can see, so its text is not judged.
+ */
+function knownFormat(schemaVersion: unknown): void {
+  migrateConfigDoc({ schemaVersion, objects: [] });
+}
+
 /**
  * The entries of a stored document: its `objects`, or for the marker of storage 2
- * (`{ stored: 'rows' }`) what `rows` reads. Any other form is refused.
+ * (`{ stored: 'rows' }`) what `rows` reads. Any other form, and an unknown format, is refused.
  */
-async function entriesOfStored(
-  stored: unknown,
-  rows: () => Promise<{ id: string; entry: unknown }[]>,
-): Promise<Entries> {
+async function entriesOfStored(stored: unknown, rows: () => Promise<EntryRow[]>): Promise<Entries> {
   const entries: Entries = new Map();
+  if (isObject(stored)) knownFormat(stored.schemaVersion);
   if (isObject(stored) && Array.isArray(stored.objects)) {
     for (const entry of stored.objects) {
       const id = String(isObject(entry) ? entry.id : entry);
       entries.set(id, [...(entries.get(id) ?? []), entry]);
     }
   } else if (isObject(stored) && stored.stored === 'rows') {
-    for (const row of await rows()) entries.set(row.id, [row.entry]);
+    for (const row of await rows()) {
+      if (row.entry !== null) knownFormat(row.format);
+      entries.set(row.id, [row.entry]);
+    }
   } else {
     throw new Error('a stored configuration document cannot be read');
   }
@@ -247,8 +270,8 @@ async function storedObjects(db: TenantDb, side: Side, kind: ObjectKind): Promis
       );
       if (!row) throw new Error('a stored configuration version is missing');
       const entries = await entriesOfStored(row.doc, () =>
-        tx.query<{ id: string; entry: unknown }>(
-          `select distinct on (object_id) object_id::text as id, entry
+        tx.query<EntryRow & Record<string, unknown>>(
+          `select distinct on (object_id) object_id::text as id, format, entry
              from tenant.config_object_revs
             where tenant_id = $1::uuid and from_version <= $2
             order by object_id, from_version desc`,
@@ -261,8 +284,8 @@ async function storedObjects(db: TenantDb, side: Side, kind: ObjectKind): Promis
     if (state.draft === null || state.draft_base_version === null) return none;
     const draftPins = state.draft_pins ?? [];
     const draft = await entriesOfStored(state.draft, () =>
-      tx.query<{ id: string; entry: unknown }>(
-        `select object_id::text as id, entry from tenant.config_draft_entries
+      tx.query<EntryRow & Record<string, unknown>>(
+        `select object_id::text as id, format, entry from tenant.config_draft_entries
           where tenant_id = $1::uuid`,
         [tx.tenantId],
       ),
