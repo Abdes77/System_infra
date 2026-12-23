@@ -4471,6 +4471,8 @@ Known and not repaired (each with a line in `autobuild/FINDINGS.md`):
 - TSCH2-08a-1: the hold of a past meeting that a member moved ahead stays in the past, so a member who cannot read that booking can book the time again.
 - TSCH2-10-2: `schedule.slots` has no bound on far-off dates.
 
+What they can lead to (TSCH2S08b, TSCH2S08a): after TSCH2-07b-2, TSCH2-10-1 or TSCH2-08a-1 a member whose role reads only their own bookings can book a time that is taken, so two bookings at one time are possible; a lead, a visitor, the AI and a member who can read the other booking are refused. TSCH2-10-2 ends in an unexpected error for the member who asks, nothing else.
+
 Not verified: live Google and Microsoft (no account or app exists; `docs/HUMAN_TODO.md`, 12.TSCH2-1 and 12.TSCH2-2) and a real model (12.TSCH2-3). The connectors and the flow are proven against fakes and scripted models.
 
 `node tools/checks/report.mjs --extras` fails on main for a reason outside this track (`no row for suite kpi:ai`, recorded by T13E):

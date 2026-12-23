@@ -2250,6 +2250,8 @@ Read the row of `tenant.schedule_calendars` for the tenant (`schedule.calendars.
 3. Read the sign-in with `connections.oauth.status` for the connection id. To sign in again call `schedule.calendars.connect` with the same connection: the chosen calendar stays. If another account signs in, the old calendar is refused: choose one of the new account.
 4. Otherwise choose another calendar (`schedule.calendars.choose`) or `schedule.calendars.disconnect`, which frees the blocked times at once.
 
+A sign-in that ended shows as `oauth_refresh_failed` (the vendor no longer renews the access; "Connections: an OAuth refresh failed"), or `oauth_not_connected` when nobody finished the sign-in. A code in `error_code` need not be cleared by hand: the run every 300 seconds tries again, and a read that works removes it. After a renewed sign-in with the same connection nothing starts that run earlier, so the blocked times are free again within 300 seconds.
+
 **If building the index of migration `3733_schedule_holds_caller_idx` is cut off,** drop the invalid index before you run the migration again: `drop index concurrently tenant.schedule_holds_caller_idx;`, then `pnpm db:migrate`. The file says `if not exists`, so a second run would skip the invalid index and record the file as applied.
 
 ## Scheduling: a booking's event was not written
@@ -2267,11 +2269,18 @@ A refusal of the connection (`401`, `403`) is stored on the calendar's row inste
 
 Repair the cause, then clear the code so that the job tries again. The table forces row security, so set the tenant first, in the tenant's database:
 
+Use the direct address, never the pooled one, and run the lines as one session that you close afterwards: the tenant set here stays set for the session.
+
 ```sql
 select set_config('app.tenant_id', '<tenant id>', false);
 update tenant.schedule_holds set calendar_error_code = null
  where tenant_id = '<tenant id>' and booking_id = '<booking id>';
 ```
+
+The next run (within 300 seconds) takes the hold again, a confirmed one only while its meeting has not ended. Two cases need something else:
+
+- `schedule_calendar_event_deleted` at Google: clearing brings the same code back, because the event's id is made from the booking's and Google keeps the id of a deleted event. The booking stands and blocks its time without the event; add one by hand if the team wants to see it.
+- A code on a hold in state `cancelled`: the delete failed, so the event of the cancelled booking is still in the calendar. Clear the code, or delete the event by hand and leave the code.
 
 ## Scheduling: calendar events left behind
 
@@ -2281,6 +2290,8 @@ An event is left out of the busy time only while its id is on a hold of the tena
 - after `schedule.calendars.choose`, `connect` of another calendar or `disconnect`, the events in the old calendar stay, and block again when that calendar is chosen again.
 
 Find the event in the calendar (it carries the title, the time and the customer's details) and delete it.
+
+Delete only the event of a booking that is cancelled, moved or gone. When a Google calendar is chosen again, the job finds the events of the bookings that still stand by their ids and takes them back; one deleted by hand would not be made again (`schedule_calendar_event_deleted`).
 
 ## Scheduling: known limits of calendar events
 

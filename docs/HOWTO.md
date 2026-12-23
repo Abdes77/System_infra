@@ -1597,6 +1597,7 @@ The package is `packages/ads-wire-meta` (what it does: `docs/ARCHITECTURE.md`, "
    `docs/DECISIONS.md`.
 7. **Live check.** `node tools/ads/live-meta.mjs` (TADF2 builds it) against a real account before the new version
    serves customers; see `docs/HUMAN_TODO.md`, TADF-1.
+
 ## Connect a Google or Microsoft calendar
 
 A workspace links one calendar; its busy time is taken out of the free slots and each booking gets an event in it. There is no screen yet (`autobuild/UI_DEFERRED.md`): call the procedures through the API.
@@ -1608,6 +1609,8 @@ A workspace links one calendar; its busy time is taken out of the free slots and
 5. **Sign in.** `schedule.calendars.connect { connectionId }` answers `{ url }`: open it in the same member's browser session; the vendor redirects back.
 6. **Choose.** `schedule.calendars.list` shows the link and the calendars of the account; `schedule.calendars.choose { calendarId }` takes one that may be written. Its busy time is read at once, and the coming bookings get an event in it.
 7. **Disconnect.** `schedule.calendars.disconnect` removes the link; the events stay in the calendar, and the connection and its sign-in stay.
+
+The schedule must be bound to its booking type (`schedule.settings.bind`): without that there are no free times and no booking gets an event. With `DEPLOY_MODE=test` the redirect URL has no `app.`: `https://<APP_DOMAIN>/api/connections/oauth/callback`.
 
 `connect` with the connection already linked is a renewed sign-in and keeps the chosen calendar; after `connect` with another connection a calendar must be chosen again.
 
@@ -1633,6 +1636,8 @@ await cancelBookings(user, { bookingId }, now);
 ```
 
 A refusal is an answer, `{ status: 'refused', code }`: `schedule_unavailable`, `schedule_no_times`, `schedule_slot_not_offered`, `schedule_slot_taken`, `schedule_slot_unavailable`, `schedule_day_full`, `schedule_caller_booked` (with the `booking` when its record can be read) and `schedule_nothing_to_cancel`. A malformed proof is a `ForbiddenError`, a malformed input a `ValidationError`.
+
+What a user's own record store refuses is thrown, not answered: `NotFoundError` for a booking they may not read, `ForbiddenError` for one they may not create or update, `ConflictError` when it changed at the same moment. For a user `liveBooking` always answers `booking: null`: they read bookings through their own store.
 
 | Rule | `inbox_lead` | `website_visitor` | `user` |
 | --- | --- | --- | --- |
