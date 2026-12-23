@@ -31,7 +31,7 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-23T15:53:19.882Z",
+   "beat": "2026-12-23T15:53:22.602Z",
    "slots": 13,
    "read": 53
   },
@@ -360,8 +360,8 @@
   "TADI": {
    "chain": "c",
    "at": "2026-12-23T15:51:52.874Z",
-   "branch": "claude/final-build-tadi-c",
-   "from": "e"
+   "session": "session_01Mqro992Mfr7fzaaZ3ARCmh",
+   "branch": "claude/final-build-tadi-c"
   },
   "TS7B": {
    "chain": "a",
