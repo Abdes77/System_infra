@@ -1,48 +1,51 @@
 {
- "about": "The tracks of part 57, figures and advice (docs/REQUIREMENTS.md section 24; the owner's plan of 23 December 2026, docs/plan/OWNER_PLAN_2026-12-23.md). Home: chain C. These tracks are the first cut, with estimates, so that the part is on the board and in the progress report; the chain that designs the part (docs/design/part-57.md) corrects them in the pull request of its design. Source: docs/research/dealership/ (inventory.md lists every feature with what the platform already has). The numbers after \"B:\" are the requirements of the build report there. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "about": "The tracks of part 57, figures and advice (docs/REQUIREMENTS.md section 24; the owner's plan of 23 December 2026, docs/plan/OWNER_PLAN_2026-12-23.md). Home: chain C. Design: docs/design/part-57.md; its review: docs/design/part-57-review.md; one spec per track: autobuild/specs/TFIG1 to TFIG9. The design cut the five tracks of the first plan into nine (its section 11 says why). Every track is held by the owner's order 61 until the interface of the unit record (part 48: TIP1, TIP2, and TIP3 for TFIG2, TFIG4 and TFIG7) is in main or in the lane. Truly in need of nothing of part 48: all of TFIG1, TFIG6, TFIG8 and TFIG9 (a pack only adds its own series), steps TFIG7S01 and S02, and steps TFIG5S01, S02, S03 and S06; they stay held until the chain lifts the order for them. Migrations: TFIG1 5700 to 5709 (5700, 5701; 5702 only if the shared stop platform.module_stops of docs/design/part-55.md D27 is not in main yet), TFIG6 5710 to 5719 (5710, 5711), TFIG2 5720 to 5729 (5720 only for an index part 49 lacks), TFIG7 5730 to 5739 (none), TFIG3 5740 to 5749 (none), TFIG8 5750 to 5759 (none), TFIG4 5760 to 5769 (5760), TFIG9 5770 to 5779 (5770, platform), TFIG5 5780 to 5789 (5780); 5790 to 5799 spare. Feature keys, all off at the start: reports.schedule, reports.summary, figures.core, figures.plans, figures.sales, figures.units, figures.stock, figures.calculators, figures.work, figures.group, figures.advice, figures.statistic, help.articles, help.first_steps. Keys of the shared stop for all tenants: figures.reports, figures.summary, figures.pages, figures.statistic. Requirement ids Q57.1 to Q57.116. Source: docs/research/dealership/ (inventory.md lists every feature with what the platform already has). The numbers after \"B:\" are the requirements of the build report there. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
  "tracks": [
   {
    "id": "TFIG1",
    "part": 57,
-   "name": "Reports sent by e-mail on a schedule with a short AI summary, and targets, budgets and scenarios per person, branch and company (B: 18.04, 18.05)",
+   "name": "Reports sent by e-mail on a schedule, each made with its reader's rights, with what is missing and a short summary picked by AI (B: 18.04)",
    "needs": [],
-   "steps_estimate": 12,
+   "steps_estimate": 14,
    "branch": "claude/final-build-tfig1",
    "priority": 3
   },
   {
    "id": "TFIG2",
    "part": 57,
-   "name": "Results per sale and seller with margin and extras, plan against outcome per unit down to the entry, stock age and tied-up money with thresholds, and a calculator for faster turnover (B: 18.06, 18.07, 18.08, 18.11)",
+   "name": "Results per sale and seller with margin and extras, and plan against outcome per unit down to the entry (B: 18.06, 18.07)",
    "needs": [
+    "TFIG6",
+    "TIP3",
     "TBUY1",
-    "TSAL2"
+    "TSAL2",
+    "TS9B"
    ],
-   "steps_estimate": 14,
+   "steps_estimate": 10,
    "branch": "claude/final-build-tfig2",
    "priority": 3
   },
   {
    "id": "TFIG3",
    "part": 57,
-   "name": "Figures of jobs, hours and parts, and totals over several legal entities of one tenant with the sales between them taken out (B: 18.10)",
+   "name": "Figures of jobs, hours and parts, each traced to its entries (B: 18.10)",
    "needs": [
+    "TFIG6",
     "TWRK3",
-    "TWRK4",
-    "T14F",
-    "T18R"
+    "TWRK4"
    ],
-   "steps_estimate": 11,
+   "steps_estimate": 8,
    "branch": "claude/final-build-tfig3",
    "priority": 3
   },
   {
    "id": "TFIG4",
    "part": 57,
-   "name": "Exceptions and advice with evidence (old stock, low margin, unbilled work), and own sales against a public statistic of the trade chosen by the industry pack, behind an adapter (B: 17.08, 18.09)",
+   "name": "Exceptions and advice with evidence (old stock, prices, thin margin, overrun, unbilled work, purchasing gap), decided by a person (B: 17.08)",
    "needs": [
     "TFIG2",
-    "TFIG3"
+    "TFIG3",
+    "TFIG7"
    ],
    "steps_estimate": 11,
    "branch": "claude/final-build-tfig4",
@@ -55,8 +58,55 @@
    "needs": [
     "TIP4"
    ],
-   "steps_estimate": 7,
+   "steps_estimate": 10,
    "branch": "claude/final-build-tfig5",
+   "priority": 3
+  },
+  {
+   "id": "TFIG6",
+   "part": 57,
+   "name": "Targets, budgets and scenarios per person, branch and company, with the package @erp/figures and the setting that says what a sale is (B: 18.05)",
+   "needs": [
+    "TFIG1"
+   ],
+   "steps_estimate": 11,
+   "branch": "claude/final-build-tfig6",
+   "priority": 3
+  },
+  {
+   "id": "TFIG7",
+   "part": 57,
+   "name": "Stock age and tied-up money with limits, and calculators for faster turnover and more billed hours (B: 18.08, 18.11)",
+   "needs": [
+    "TFIG6",
+    "TIP3"
+   ],
+   "steps_estimate": 9,
+   "branch": "claude/final-build-tfig7",
+   "priority": 3
+  },
+  {
+   "id": "TFIG8",
+   "part": 57,
+   "name": "Totals over several legal entities of one tenant for management, with the sales between them taken out (B: 18.11, group totals)",
+   "needs": [
+    "TFIG6",
+    "T14F",
+    "T18R"
+   ],
+   "steps_estimate": 9,
+   "branch": "claude/final-build-tfig8",
+   "priority": 3
+  },
+  {
+   "id": "TFIG9",
+   "part": 57,
+   "name": "Own sales against a public statistic of the trade chosen by the industry pack, behind an adapter with a stand-in (B: 18.09)",
+   "needs": [
+    "TFIG6"
+   ],
+   "steps_estimate": 8,
+   "branch": "claude/final-build-tfig9",
    "priority": 3
   }
  ]
