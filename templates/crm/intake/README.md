@@ -155,3 +155,44 @@ One zip as the data backup writes it, one CSV a module: `Accounts_001`, `Contact
 - Deleted rows are in no fixture.
 
 Every header comes from the notes, where all are marked [M] (only `Deal Name`, `Potential Name` and `Lead Owner` were confirmed as labels), except `Currency`, which is from memory. The names of the files and of the zip, the `zcrm_` prefix, the yes and no form, the date forms, the comma between tags and the words of the choices come from memory too.
+
+### jobber
+
+One CSV, `clients.csv`, one row a client and property. Every client is a contact.
+
+- One client has two properties and so stands on two rows, each with its own `J-ID`; both are marked `limit: 'client-rows'`. A `J-ID` that ends in `_` has no property.
+- Two clients are companies without a person's name: they have no `last_name`.
+- One cell holds two e-mail addresses divided by a comma (`invalid_email`), one two telephone numbers divided by a semicolon (`invalid_phone`).
+- The columns of the service address fill `address`, those of the billing address `billing_address`. `Account Balance` and `Note`, which only some accounts have, are not in the file.
+- `CFT[Gate code]` and `CFT[Pet name]` are invented fields of the customer's own.
+
+No header comes from memory: all are from the note (`jobber.md` 2.3, a third party's account of a real export). The file name, the tags joined by a comma, the words of titles, tags and lead sources and the form of `Created Date` come from memory.
+
+### google-contacts-new and google-contacts-old
+
+The newer and the older header set of Google's own CSV. The same invented address book is in every address book export: among it a contact known by one word, two that are a company only, and a colleague whose address is an Exchange path (`/o=…`, `invalid_email`).
+
+- `Labels` and `Group Membership` hold names divided by ` ::: ` and fill `labels` as text.
+- `Address n - Formatted` fills the address; its parts are the second choice.
+- One cell holds two addresses and one two telephone numbers, divided by ` ::: `.
+- `Kundnummer (egen)` is an invented field of the customer's own.
+
+The note marks these headers [M] (from memory, not seen): `Language`, `Photo`, `IM 1 - Type`, `IM 1 - Service`, `IM 1 - Value`, `Event 1 - Type`, `Event 1 - Value`, `Event 2 - Type`, `Event 2 - Value`. The second of `Relation`, `Website`, `Event` and `Custom Field`, `Address 2`, and e-mails and telephones 4 and 5 follow the numbering of the note. The file names, the words of labels, priority and sensitivity, and the `* ` in front of a main address's label come from memory or the note's [M] rows.
+
+### google-contacts-outlook, outlook-contacts-en, outlook-contacts-sv, outlook-contacts-web, outlook-contacts-web-sv
+
+One table each, all for the profile `outlook-contacts`.
+
+| Export | Form |
+| --- | --- |
+| `google-contacts-outlook` | Google's Outlook form: English, `Business Country` and `Home Country`, and the whole `Business Address`, `Home Address` and `Other Address` beside their parts |
+| `outlook-contacts-en` | Classic, the 92 columns of the note and one of the customer's own, UTF-8 |
+| `outlook-contacts-sv` | The same with the note's Swedish headers, in Windows-1252 |
+| `outlook-contacts-web` | Web, the 61 columns and one of the customer's own, UTF-8 with a mark |
+| `outlook-contacts-web-sv` | The web form with the Swedish headers the notes know for it (`Förnamn`, `Mellannamn`, `Efternamn`, `Titel`; `Suffix` is the same), the others English |
+
+- A row with only a box number in one of the three addresses has no other part of that address, so the order of a box among the parts is not judged.
+- `E-mail Type` is `EX` for the colleague inside Exchange.
+- `Loyalty card` (`Stamkundskort`) is an invented field of the customer's own.
+
+The note marks the list of Google's Outlook form [M] as a whole: every header of `google-contacts-outlook` is from the notes, marked [M], `Business Country`, `Home Country`, `Business Address`, `Home Address` and `Other Address` among them. The headers of the other four exports are from the note's lists. The file names, the forms of dates, `Sant` and `Falskt` for yes and no in a Swedish file, and the words of categories, priority and sensitivity come from memory.

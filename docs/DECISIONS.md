@@ -6129,6 +6129,11 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TIMPPS04b, chosen, columns with the condition `if used` are in neither export, except `CurrencyIsoCode` on the opportunities; the `Recurrence…` columns (`memory`) are in `Task.csv`.
 - TIMPPS04b, chosen, a `Last Activity Time` of Zoho is a date and time that fills the date field `last_activity`: the day on the clock of the workspace is expected.
 - TIMPPS04b, chosen in review, the invented ids of Zoho have 19 digits, as an id of 64 bits can have; and a prospect shares no telephone number with another person or organisation, so that later work on duplicates finds none that nobody meant.
+- TIMPPS04c, chosen, an eighth export `outlook-contacts-web-sv` beside the seven of the brief: the list gives the web form five Swedish names and `timpp-noted.ts` demands them in a Swedish table of `contacts-web`, which one table with English headers cannot hold.
+- TIMPPS04c, chosen, "92 columns" and "61 columns" are the vendor's: each file has one column of the customer's own besides, which the checker demands of every export.
+- TIMPPS04c, chosen, a `PO Box` of an Outlook address stands only in rows where that address has no other part: the list puts the box after the country and the details say street parts first, so the fixtures do not decide the order.
+- TIMPPS04c, chosen, the address books share one invented set of contacts and the helpers in `make/google-contacts.ts`; `assemble` of `make/salesforce.ts` is used unchanged, and names of several columns are joined with a space afterwards.
+- TIMPPS04c, chosen, yes and no of `Private` are `True`/`False`, in Swedish `Sant`/`Falskt`; Jobber's tags are divided by a comma and Outlook's categories by `;`: the notes do not say, or say it depends on the computer.
 ## Final build, track TADL
 
 - TADLS01: `docs/research/advertising-wire-linkedin.md` holds the exact shapes of LinkedIn's API version 202611 as read on 22 December 2026; later steps write fixtures from it. The points below are its "Settled questions" that decide code.
