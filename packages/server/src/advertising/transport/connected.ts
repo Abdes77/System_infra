@@ -67,24 +67,33 @@ export function registerPlatformStop(
 
 /**
  * The features of the tenant, then the platform, then its stop; null when all allow the call.
- * `safety` is no way round any of them. A check of the stop that answers anything but `false`
- * stops, and one that throws ends the call: nothing has been sent.
+ * `safety` is no way round any of them. `reduces`, the answer of `onlyReduces` and of nothing else,
+ * skips the features: a pause must leave at every billing stage. A check of the stop that answers
+ * anything but `false` stops, and one that throws ends the call: nothing has been sent.
  */
 export async function closedFor(
   tenantId: string,
   platform: AdsPlatform,
   origin: 'managed' | 'connected',
+  reduces = false,
 ): Promise<NotSent | null> {
+  if (!reduces && !(await hasFeatures(tenantId, platform, origin))) return notSent('feature_off');
+  if (!platformAvailable(platform).ok) return notSent('not_available');
+  return stopOf(platform);
+}
+
+async function hasFeatures(
+  tenantId: string,
+  platform: AdsPlatform,
+  origin: 'managed' | 'connected',
+): Promise<boolean> {
   const state = await runtime.get(tenantId);
   const needed = [
     'advertising.core',
     `advertising.${platform}`,
     ...(origin === 'managed' ? ['advertising.managed'] : ['connectors.core', 'connectors.oauth']),
   ];
-  if (state === null || !needed.every((key) => state.features.includes(key)))
-    return notSent('feature_off');
-  if (!platformAvailable(platform).ok) return notSent('not_available');
-  return stopOf(platform);
+  return state !== null && needed.every((key) => state.features.includes(key));
 }
 
 /** The stop as it is now. */
@@ -167,6 +176,8 @@ export interface Connection {
   actor: Actor;
   platform: BuiltAdsPlatform;
   connectionId: string;
+  /** The answer of `onlyReduces` for the request the token is for; left out: no. */
+  reduces?: boolean;
 }
 
 /** Answers of `refreshConnection` and of the gate that stand for a wait, or for a missing part. */
@@ -233,10 +244,25 @@ async function refresh(
   return (REFUSALS[result.code] ?? bug)(result.code);
 }
 
-/** The token for the first try: whose connection it is comes before any call to refresh it. */
+/**
+ * The token for the first try: whose connection it is comes before any call to refresh it.
+ *
+ * `refreshConnection` asks the features too, even when the token is still good. A request that only
+ * reduces spending then takes the token as long as it lives. It is never renewed without the
+ * features: once it has run out, such a request is `feature_off` as well.
+ */
 async function firstToken(call: Connection): Promise<Token | NotSent> {
   const held = await readToken(call);
-  return 'kind' in held ? held : refresh(call, held, REFRESH_WITHIN_SECONDS);
+  if ('kind' in held) return held;
+  const token = await refresh(call, held, REFRESH_WITHIN_SECONDS);
+  const isOff = 'kind' in token && token.reason === 'feature_off';
+  return isOff && call.reduces === true && (await stillLives(call)) ? held : token;
+}
+
+async function stillLives(call: Connection): Promise<boolean> {
+  const status = await readOAuthStatus(call.db, call.connectionId);
+  if (status === null || !status.connected) return false;
+  return status.expiresAt === null || status.expiresAt.getTime() > Date.now();
 }
 
 /**

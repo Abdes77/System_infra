@@ -36,6 +36,7 @@ import {
   sealSecrets,
   storeTokens,
 } from '../../../src/connectors/index.ts';
+import { runtimeReader } from '../../../src/middleware/tenant-state.ts';
 import { seedTenant } from '../../../src/testing.ts';
 import { overrideFeatures } from '../../permissions/support.ts';
 import { SAMPLES, type Sample } from './requests.ts';
@@ -163,6 +164,102 @@ export async function adsTenant(change: Record<string, boolean> = {}): Promise<A
     tenantId,
     db: getTenantDb(tenantId),
     actor: { userId: users[owner] ?? null, staffId: null, requestId: `req-${tag()}` },
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Workspaces at each billing stage (TADHS16e)
+// ---------------------------------------------------------------------------------------------
+
+/** Each with the state that `billing_state` gives it, and whether its features are still there. */
+const STAGES = {
+  unpaid: { state: 'past_due', isOn: true, overdueDays: 2 },
+  'read-only': { state: 'restricted', isOn: false, overdueDays: 20 },
+  locked: { state: 'shut', isOn: true, overdueDays: 60 },
+  closing: { state: 'closed', isOn: true, overdueDays: null },
+  'advertising not in the plan': { state: 'active', isOn: false, overdueDays: null },
+} as const;
+export type Stage = keyof typeof STAGES;
+export const STAGE_NAMES = Object.keys(STAGES) as Stage[];
+/** The stages at which the door refuses what is no pause. */
+export const WITHOUT_FEATURES = STAGE_NAMES.filter((stage) => !STAGES[stage].isOn);
+
+export interface StagedTenants {
+  /** Moves the workspace of the stage there, for good; asked again it does nothing. */
+  at(stage: Stage): Promise<AdsTenant>;
+  /** The workspace of the stage, for what is made before it gets there. */
+  tenants: Readonly<Record<Stage, AdsTenant>>;
+  /** Undoes what other tests can see. */
+  close(): Promise<void>;
+}
+
+/**
+ * One workspace per stage with every feature from its plan and none by an override, so that the
+ * billing state and the plan alone take features away, as they do outside a test. Read-only keeps
+ * the features its billing policy names; this one names `core`.
+ */
+export async function stagedTenants(): Promise<StagedTenants> {
+  const plan = `plan${tag()}`;
+  const without = `plan${tag()}`;
+  const policy = `ro-${tag()}`;
+  const sql = (text: string, values: unknown[]) =>
+    withConn('migrator', 'platform', (c) => c.query(text, values));
+  const made: [Stage, AdsTenant][] = [];
+  for (const stage of STAGE_NAMES) {
+    const owner = `owner${tag()}@example.test`;
+    const { tenantId, users } = await seedTenant({
+      subdomain: `ads${tag()}`,
+      plan,
+      users: [owner],
+    });
+    const actor = { userId: users[owner] ?? null, staffId: null, requestId: `req-${tag()}` };
+    made.push([stage, { tenantId, db: getTenantDb(tenantId), actor }]);
+  }
+  for (const key of Object.keys(ALL_ON)) {
+    await sql('insert into platform.features (key) values ($1) on conflict do nothing', [key]);
+    await sql('insert into platform.plan_features (plan_key, feature_key) values ($1, $2)', [
+      plan,
+      key,
+    ]);
+  }
+  await sql('insert into platform.plans (key, name) values ($1, $1)', [without]);
+  await sql(
+    'insert into platform.billing_policy (key, name, readonly_features) values ($1, $1, $2)',
+    [policy, ['core']],
+  );
+  await sql('update platform.plans set billing_policy = $2 where key = $1', [plan, policy]);
+
+  const tenants = Object.fromEntries(made) as Record<Stage, AdsTenant>;
+  const moved = new Set<Stage>();
+  return {
+    tenants,
+    async at(stage) {
+      const tenant = tenants[stage];
+      if (moved.has(stage)) return tenant;
+      const { state, isOn, overdueDays } = STAGES[stage];
+      const { tenantId } = tenant;
+      if (overdueDays !== null)
+        await sql(
+          `insert into platform.tenant_billing (tenant_id, past_due_since)
+           values ($1::uuid, now() - make_interval(days => $2::int))
+           on conflict (tenant_id) do update set past_due_since = excluded.past_due_since`,
+          [tenantId, overdueDays],
+        );
+      else if (stage === 'closing')
+        await sql(`update platform.tenants set status = 'closed' where id = $1::uuid`, [tenantId]);
+      else await sql('select platform_api.tenant_set_plan($1::uuid, $2)', [tenantId, without]);
+      moved.add(stage);
+      // Read as the door reads it: a stage that is not the one named would prove nothing.
+      const now = await runtimeReader().get(tenantId);
+      const isThere = Object.keys(ALL_ON).map((key) => now?.features.includes(key));
+      if (now?.billing.state !== state || isThere.some((on) => on !== isOn))
+        throw new Error(`the workspace is not at the stage ${stage}`);
+      return tenant;
+    },
+    async close() {
+      await sql('update platform.plans set billing_policy = null where key = $1', [plan]);
+      await sql('delete from platform.billing_policy where key = $1', [policy]);
+    },
   };
 }
 
@@ -372,6 +469,22 @@ export const alarmsOf = (tenantId: string): Promise<Record<string, number>> =>
       [tenantId],
     );
     return Object.fromEntries(rows.map((row) => [row.platform, row.count]));
+  });
+
+/** A sample as its binding hands it in: the row is the caller's, every id is vouched for. */
+export const sampleInput = (
+  tenant: AdsTenant,
+  row: AccountRef,
+  sample: Sample,
+  change: Partial<SendInput> = {},
+): SendInput =>
+  inputFor(tenant, row, {
+    request: sample.request,
+    accountOf: () => (sample.accountOf === 'throws' ? null : sample.accountOf),
+    objects: { ids: [...sample.objects, ...sample.identities], owned: async () => true },
+    // Many cases in one second: a share of the tenant would hold them up.
+    priority: 'safety',
+    ...change,
   });
 
 // ---------------------------------------------------------------------------------------------

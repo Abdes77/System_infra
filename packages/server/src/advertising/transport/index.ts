@@ -27,6 +27,7 @@ import { paceKeyOf } from './pacing.ts';
 import { isPageId, sendAsPage } from './page.ts';
 import type { BuiltAdsPlatform } from './platforms.ts';
 import { staysInAccount } from './reach.ts';
+import { onlyReduces } from './reduces.ts';
 import { checkRequest, copyOf } from './request.ts';
 import type { AdsPlatform, WireRequest, WireResponse } from './wire-types.ts';
 
@@ -124,7 +125,9 @@ async function sendForRow(
   as: { pageId: string } | undefined,
 ): Promise<SendAnswer> {
   const { db, actor, hosts, request, cost, priority } = input;
-  const closed = await closedFor(db.tenantId, row.platform, row.origin);
+  // A pause or a removal leaves whatever the plan or the billing stage is; all else below holds for it.
+  const reduces = onlyReduces(row.platform, request);
+  const closed = await closedFor(db.tenantId, row.platform, row.origin, reduces);
   if (closed !== null) return closed;
   // `closedFor` lets only a platform that is built pass.
   const platform = row.platform as BuiltAdsPlatform;
@@ -151,7 +154,7 @@ async function sendForRow(
   const source =
     connectionId === null
       ? await managedSource(platform, row)
-      : connectionSource({ db, actor, platform, connectionId });
+      : connectionSource({ db, actor, platform, connectionId, reduces });
   if ('kind' in source) return source;
   const { tenantId } = db;
   const paceKey = paceKeyOf(platform, row.externalId, request.url);

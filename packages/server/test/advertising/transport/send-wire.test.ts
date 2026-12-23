@@ -19,7 +19,9 @@ import {
   registerPlatformStop,
   type SendAnswer,
   type SendInput,
+  sendDiscovery,
   sendWire,
+  sendWireAsPage,
 } from '../../../src/advertising/transport/index.ts';
 import { setPaceScopeForTests } from '../../../src/advertising/transport/pacing.ts';
 import {
@@ -33,12 +35,13 @@ import {
   getConnector,
   updateConnection,
 } from '../../../src/connectors/index.ts';
-import { SAMPLES } from './requests.ts';
+import { foreignId, RAISING, REDUCING, SAMPLES, type Sample } from './requests.ts';
 import {
   type AdsTenant,
   ALL_ON,
   adsTenant,
   alarmsOf,
+  discoveryFor,
   inputFor,
   mark,
   PLATFORMS,
@@ -48,9 +51,15 @@ import {
   reply,
   rowOf,
   type SignIn,
+  STAGE_NAMES,
+  type Stage,
+  type StagedTenants,
+  sampleInput,
   signIn,
+  stagedTenants,
   startPlatforms,
   stubAds,
+  WITHOUT_FEATURES,
 } from './support.ts';
 
 /** The database as it is, but for one case an alarm that cannot be noted; what pacing asked it. */
@@ -316,6 +325,187 @@ describe('a workspace that is unpaid or closed', () => {
       const input = inputFor(own2, rowOf('meta', connectionId), { priority: 'safety' });
       expect((await sendWire(input)).kind, what).toBe('answered');
     }
+  });
+});
+
+describe('a pause or a removal at every billing stage', () => {
+  let staged: StagedTenants;
+  /** The sign-ins of the workspace of a stage, made while it had every feature. */
+  const held = {} as Record<Stage, Record<BuiltAdsPlatform, SignIn>>;
+  const bare = 'advertising not in the plan';
+
+  beforeAll(async () => {
+    staged = await stagedTenants();
+    for (const stage of STAGE_NAMES) {
+      const made = {} as Record<BuiltAdsPlatform, SignIn>;
+      for (const platform of PLATFORMS)
+        made[platform] = await signIn(staged.tenants[stage], platform);
+      held[stage] = made;
+    }
+  }, 120_000);
+  afterAll(() => staged?.close());
+
+  const rowFor = (stage: Stage, sample: Sample): AccountRef =>
+    rowOf(sample.platform, held[stage][sample.platform].connectionId, {
+      externalId: sample.account,
+      parentExternalId: sample.manager,
+    });
+
+  describe.each(STAGE_NAMES)('%s', (stage) => {
+    it.each(PLATFORMS)('%s: every plain pause and removal leaves', async (platform) => {
+      const at = await staged.at(stage);
+      expect(REDUCING[platform].length).toBeGreaterThan(4);
+      for (const sample of REDUCING[platform]) {
+        // Meta: one change of an object in 30 seconds.
+        setPaceScopeForTests(`${newId()}:`);
+        world.api.length = 0;
+        const answer = await sendWire(sampleInput(at, rowFor(stage, sample), sample));
+        expect(answer, String(sample.request.body)).toMatchObject({ kind: 'answered' });
+        expect(world.api.map(({ method, body }) => [method, body])).toEqual([
+          [sample.request.method, sample.request.body ?? ''],
+        ]);
+      }
+      expect(world.tokens).toHaveLength(0);
+      expect(log).not.toHaveBeenCalled();
+    });
+  });
+
+  it.each(WITHOUT_FEATURES)('%s: a read and a start stay in', async (stage) => {
+    const at = await staged.at(stage);
+    for (const platform of PLATFORMS) {
+      const read = rowOf(platform, held[stage][platform].connectionId);
+      expect(await sendWire(inputFor(at, read, { priority: 'safety' }))).toEqual(
+        refused('feature_off'),
+      );
+    }
+    nothingSent();
+  });
+
+  it.each(PLATFORMS)(
+    '%s: whatever is more than a pause stays in, both origins',
+    async (platform) => {
+      const at = await staged.at(bare);
+      const creations = SAMPLES[platform]
+        .filter(({ operation, kind }) => /^create/.test(operation) && kind !== 'manager')
+        .map((sample) => ({ what: sample.operation, sample }));
+      expect(creations.length).toBeGreaterThan(2);
+      for (const { what, sample } of [...RAISING[platform], ...creations]) {
+        const own = rowFor(bare, sample);
+        for (const row of [own, { ...own, origin: 'managed' as const, connectionId: null }])
+          expect(await sendWire(sampleInput(at, row, sample)), what).toEqual(
+            refused('feature_off'),
+          );
+      }
+      nothingSent();
+      expect(await alarmsOf(at.tenantId)).toEqual({});
+    },
+  );
+
+  it.each(PLATFORMS)('%s: a pause of another tenant’s object or account', async (platform) => {
+    // A workspace of its own: its alarms are counted.
+    const off = await adsTenant(Object.fromEntries(Object.keys(ALL_ON).map((key) => [key, false])));
+    const { connectionId } = await signIn(off, platform);
+    let sent = 0;
+    for (const sample of REDUCING[platform]) {
+      const row = rowOf(platform, connectionId, {
+        externalId: sample.account,
+        parentExternalId: sample.manager,
+      });
+      const cases: [AccountRef, Partial<SendInput>][] = [
+        [row, { objects: { ids: sample.objects, owned: async () => false } }],
+        [row, { objects: { ids: sample.objects.map(foreignId), owned: async () => true } }],
+        [row, { accountOf: () => foreignId(sample.account) }],
+      ];
+      // Meta's request names the object alone.
+      if (platform !== 'meta')
+        cases.push([{ ...row, externalId: foreignId(sample.account) }, { accountOf: () => null }]);
+      for (const [asked, change] of cases) {
+        expect(await sendWire(sampleInput(off, asked, sample, change))).toEqual(
+          refused('wrong_account'),
+        );
+        sent += 1;
+      }
+    }
+    nothingSent();
+    expect(await alarmsOf(off.tenantId)).toEqual({ [platform]: sent });
+  });
+
+  it.each(PLATFORMS)('%s: not while it is stopped or not available', async (platform) => {
+    const at = await staged.at(bare);
+    const [sample] = REDUCING[platform];
+    if (sample === undefined) throw new Error('no sample');
+    const pause = () => sendWire(sampleInput(at, rowFor(bare, sample), sample));
+    registerPlatformStop(async (stopped) => stopped === platform);
+    expect(await pause()).toEqual(refused('platform_stopped', 60_000));
+    registerPlatformStop(null);
+    vi.stubEnv(ADS_PLATFORMS[platform].env[0] ?? '', '');
+    expect(await pause()).toEqual(refused('not_available'));
+    nothingSent();
+  });
+
+  it('with the token of a Page too, and nothing else of a Page', async () => {
+    const at = await staged.at(bare);
+    const page = '777000111';
+    world.onApi = (req) =>
+      reply(
+        200,
+        req.method === 'GET' ? { id: page, access_token: mark('page').replace('é', 'e') } : {},
+      );
+    const [sample] = REDUCING.meta;
+    if (sample === undefined) throw new Error('no sample');
+    const objects = { ids: [...sample.objects, page], owned: async () => true };
+    const input = { ...sampleInput(at, rowFor(bare, sample), sample, { objects }), pageId: page };
+    expect((await sendWireAsPage(input)).kind).toBe('answered');
+    expect(world.api.map(({ method }) => method)).toEqual(['GET', 'POST']);
+    world.api.length = 0;
+    const body = '{"status":"ACTIVE"}';
+    const start = { ...input, request: { ...sample.request, body } };
+    expect(await sendWireAsPage(start)).toEqual(refused('feature_off'));
+    nothingSent();
+  });
+
+  it('not through discovery, which only reads', async () => {
+    const at = await staged.at(bare);
+    for (const platform of PLATFORMS)
+      for (const { request } of REDUCING[platform]) {
+        const { connectionId } = held[bare][platform];
+        const input = discoveryFor(at, platform, connectionId, { request });
+        expect(await sendDiscovery(input)).toEqual(refused('feature_off'));
+      }
+    nothingSent();
+  });
+
+  describe.each(WITHOUT_FEATURES)('%s: the token of the sign-in', (stage) => {
+    const [pause] = REDUCING.google;
+    if (pause === undefined) throw new Error('no sample');
+    const sendWith = async (connectionId: string) => {
+      const row = { ...rowFor(stage, pause), connectionId };
+      return sendWire(sampleInput(await staged.at(stage), row, pause));
+    };
+    /** Signs in as if it had been before the stage: `createConnection` itself asks no plan. */
+    const signedIn = async (endsInMs: number | null) =>
+      signIn(await staged.at(stage), 'google', endsInMs);
+
+    it('is used as long as it lives, also in its last minutes', async () => {
+      for (const endsInMs of [4 * MINUTE, null]) {
+        const { connectionId, access } = await signedIn(endsInMs);
+        world.api.length = 0;
+        expect((await sendWith(connectionId)).kind).toBe('answered');
+        expect(bearer(0)).toBe(onTheWire(access));
+      }
+      expect(world.tokens).toHaveLength(0);
+    });
+
+    // `refreshConnection` (`connectors/oauth/refresh.ts`) renews nothing without the features.
+    it('is not renewed once it has run out, or was refused', async () => {
+      const over = await signedIn(-1_000);
+      expect(await sendWith(over.connectionId)).toEqual(refused('feature_off'));
+      nothingSent();
+      world.onApi = () => reply(401);
+      const dead = await signedIn(60 * MINUTE);
+      expect(await sendWith(dead.connectionId)).toEqual(refused('feature_off'));
+      expect([world.api.length, world.tokens.length]).toEqual([1, 0]);
+    });
   });
 });
 

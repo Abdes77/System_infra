@@ -28,7 +28,7 @@ import {
 } from '../../../src/advertising/transport/platforms.ts';
 import { secretForms } from '../../../src/advertising/transport/secrets.ts';
 import type { WireRequest } from '../../../src/advertising/transport/wire-types.ts';
-import { foreignId, SAMPLES, type Sample } from './requests.ts';
+import { foreignId, RAISING, REDUCING, SAMPLES, type Sample } from './requests.ts';
 import {
   type AdsTenant,
   adsTenant,
@@ -45,10 +45,15 @@ import {
   REFRESHABLE,
   reply,
   rowOf,
+  STAGE_NAMES,
+  type StagedTenants,
+  sampleInput,
   signIn,
+  stagedTenants,
   startPlatforms,
   stubAds,
   stubManagerKey,
+  WITHOUT_FEATURES,
 } from './support.ts';
 
 const MINUTE = 60_000;
@@ -511,6 +516,96 @@ describe('with a row of our manager', () => {
     return inputOf(s, {}, tenant);
   }
   const without = ({ target: _, ...input }: ManagerInput): ManagerInput => input;
+
+  describe('a pause or a removal at every billing stage', () => {
+    let staged: StagedTenants;
+    beforeAll(async () => {
+      staged = await stagedTenants();
+    }, 60_000);
+    afterAll(() => staged?.close());
+    const rowFor = (sample: Sample): AccountRef =>
+      managedRow(sample.platform, {
+        externalId: sample.account,
+        parentExternalId: sample.manager,
+      });
+
+    describe.each(STAGE_NAMES)('%s', (stage) => {
+      it.each(PLATFORMS)('%s: leaves with our credential', async (platform) => {
+        const { access } = await putManager(platform);
+        const at = await staged.at(stage);
+        for (const sample of REDUCING[platform]) {
+          // Meta: one change of an object in 30 seconds.
+          setPaceScopeForTests(`${newId()}:`);
+          world.api.length = 0;
+          const answer = await sendWire(sampleInput(at, rowFor(sample), sample));
+          expect(answer, String(sample.request.body)).toMatchObject({ kind: 'answered' });
+          expect(world.api.map(({ body }) => body)).toEqual([sample.request.body ?? '']);
+          expect(tokenAt(0)).toBe(access);
+        }
+        expect(log).not.toHaveBeenCalled();
+      });
+    });
+
+    it.each(PLATFORMS)(
+      '%s: neither another tenant’s nor one nobody vouched for',
+      async (platform) => {
+        await putManager(platform);
+        const off = await adsTenant({ 'advertising.core': false, 'advertising.managed': false });
+        for (const sample of REDUCING[platform]) {
+          const row = rowFor(sample);
+          const cases: Parameters<typeof sampleInput>[3][] = [
+            { objects: { ids: sample.objects, owned: async () => false } },
+            { objects: { ids: sample.objects.map(foreignId), owned: async () => true } },
+            { objects: undefined as never },
+          ];
+          for (const change of cases) {
+            const input = sampleInput(off, row, sample, change);
+            await wrongAccount(off, platform, () => sendWire(input), 'a pause', row.id);
+          }
+        }
+      },
+    );
+
+    it.each(WITHOUT_FEATURES)(
+      '%s: a start, and every call of our manager, stay in',
+      async (stage) => {
+        const at = await staged.at(stage);
+        for (const platform of PLATFORMS) {
+          await putManager(platform);
+          for (const { what, sample } of RAISING[platform])
+            expect(await sendWire(sampleInput(at, rowFor(sample), sample)), what).toEqual(
+              refused('feature_off'),
+            );
+          for (const { request, account, accountOf } of [
+            ...REDUCING[platform],
+            ...SAMPLES[platform].filter((s) => s.kind === 'manager'),
+          ])
+            expect(
+              await sendManager({
+                platform,
+                tenantId: at.tenantId,
+                hosts: ADS_PLATFORMS[platform].hosts,
+                request,
+                accountOf: () => (accountOf === 'throws' ? null : accountOf),
+                target: { id: account, owned: async () => true },
+              }),
+            ).toEqual(refused('feature_off'));
+        }
+        nothingSent();
+      },
+    );
+
+    it.each(PLATFORMS)('%s: not while it is stopped', async (platform) => {
+      await putManager(platform);
+      const at = await staged.at('advertising not in the plan');
+      registerPlatformStop(async () => true);
+      for (const sample of REDUCING[platform])
+        expect(await sendWire(sampleInput(at, rowFor(sample), sample))).toEqual(
+          refused('platform_stopped', MINUTE),
+        );
+      nothingSent();
+    });
+  });
 
   describe('sendManager', () => {
     beforeEach(async () => {

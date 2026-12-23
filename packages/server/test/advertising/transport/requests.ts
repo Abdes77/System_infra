@@ -2999,3 +2999,449 @@ export const SAMPLES: Readonly<Record<BuiltAdsPlatform, readonly Sample[]>> = {
   tiktok: TIKTOK,
   linkedin: LINKEDIN,
 };
+
+// ---------------------------------------------------------------------------------------------
+// What only reduces spending, and what looks like it (step TADHS16e)
+// ---------------------------------------------------------------------------------------------
+
+const gUpdate = (type: string, collection: string, id: string, fields: object, mask: string) => ({
+  [`${type}Operation`]: {
+    update: { resourceName: resource(collection, id), ...fields },
+    updateMask: mask,
+  },
+});
+const gPause = (type: string, collection: string, id: string) =>
+  gUpdate(type, collection, id, { status: 'PAUSED' }, 'status');
+const gRemove = (type: string, collection: string, id: string) => ({
+  [`${type}Operation`]: { remove: resource(collection, id) },
+});
+const gAdId = `${G.adGroup}~${G.ad}`;
+
+const msStatus = (method: 'PUT' | 'DELETE', path: string, body: object, objects: string[]) =>
+  microsoft('setStatus', 'campaign', method, path, body, { objects, page: B_CAMPAIGN });
+const ttStatus = (kind: string, ids: string, objects: string[], status: string) =>
+  ttPost(
+    'setStatus',
+    `/smart_plus/${kind}/status/update/`,
+    { ...adv, [ids]: objects, operation_status: status },
+    { objects, page: TT_AD },
+  );
+const liStatusOf = (path: string, id: string, set: object) =>
+  linkedin('setStatus', 'POST', `${inAccount}/${path}`, patch(set), {
+    objects: [id],
+    restli: PARTIAL,
+    page: LI_GROUPS,
+  });
+const liCreative = `creatives/${eUrn('sponsoredCreative', L.creative)}`;
+
+/** The kinds and words that `SAMPLES` leaves out, and several objects at once. */
+const MORE_REDUCING: Readonly<Record<BuiltAdsPlatform, readonly Sample[]>> = {
+  google: [
+    gMutate('setStatus', [gPause('adGroup', 'adGroups', G.adGroup)], [G.adGroup]),
+    gMutate('setStatus', [gPause('adGroupAd', 'adGroupAds', gAdId)], [G.adGroup, G.ad]),
+    gMutate('setStatus', [gRemove('campaign', 'campaigns', G.campaign)], [G.campaign]),
+    gMutate('setStatus', [gRemove('adGroup', 'adGroups', G.adGroup)], [G.adGroup]),
+    gMutate('setStatus', [gRemove('adGroupAd', 'adGroupAds', gAdId)], [G.adGroup, G.ad]),
+    gMutate('setStatus', [gRemove('assetGroup', 'assetGroups', G.assetGroup)], [G.assetGroup]),
+    gMutate(
+      'setStatus',
+      [gPause('campaign', 'campaigns', G.campaign), gRemove('adGroupAd', 'adGroupAds', gAdId)],
+      [G.campaign, G.adGroup, G.ad],
+    ),
+  ],
+  meta: [
+    meta('setStatus', 'POST', F.adSet, '', { status: 'PAUSED' }, { objects: [F.adSet] }),
+    meta('setStatus', 'POST', F.ad, '', { status: 'PAUSED' }, { objects: [F.ad] }),
+    meta('setStatus', 'POST', F.campaign, '', { status: 'ARCHIVED' }, { objects: [F.campaign] }),
+  ],
+  microsoft: [
+    msStatus(
+      'PUT',
+      'AdGroups',
+      { CampaignId: MS.campaign, AdGroups: [{ Id: MS.adGroup, Status: 'Paused' }] },
+      [MS.campaign, MS.adGroup],
+    ),
+    msStatus(
+      'PUT',
+      'Keywords',
+      {
+        AdGroupId: MS.adGroup,
+        Keywords: [MS.keyword, MS.ad].map((Id) => ({ Id, Status: 'Paused' })),
+      },
+      [MS.adGroup, MS.keyword, MS.ad],
+    ),
+    msStatus('DELETE', 'Ads', { AdGroupId: MS.adGroup, AdIds: [MS.ad, MS.keyword] }, [
+      MS.adGroup,
+      MS.ad,
+      MS.keyword,
+    ]),
+  ],
+  tiktok: [
+    ttStatus('campaign', 'campaign_ids', [T.campaign, T.adGroup], 'DISABLE'),
+    ttStatus('campaign', 'campaign_ids', [T.campaign], 'DELETE'),
+    ttStatus('adgroup', 'adgroup_ids', [T.adGroup], 'DISABLE'),
+    ttStatus('adgroup', 'adgroup_ids', [T.adGroup], 'DELETE'),
+    ttStatus('ad', 'smart_plus_ad_ids', [T.ad], 'DISABLE'),
+  ],
+  linkedin: [
+    liStatusOf(`adCampaignGroups/${L.group}`, L.group, { status: 'PENDING_DELETION' }),
+    liStatusOf(`adCampaigns/${L.adGroup}`, L.adGroup, { status: 'PAUSED' }),
+    liStatusOf(`adCampaigns/${L.adGroup}`, L.adGroup, { status: 'PENDING_DELETION' }),
+    liStatusOf(liCreative, L.creative, { intendedStatus: 'PAUSED' }),
+  ],
+};
+
+/**
+ * Whether a sample of `SAMPLES` is a plain pause or removal. Google's keyword is none: an excluded
+ * keyword has the same resource name, and without it more people see the ads.
+ */
+const isReducing = ({ operation, request }: Sample): boolean =>
+  operation === 'setStatus' &&
+  !/"(?:ENABLED|ACTIVE|Active|ENABLE)"|adGroupCriterion/.test(String(request.body));
+
+const byPlatform = <T>(
+  of: (platform: BuiltAdsPlatform) => readonly T[],
+): Readonly<Record<BuiltAdsPlatform, readonly T[]>> => ({
+  google: of('google'),
+  meta: of('meta'),
+  microsoft: of('microsoft'),
+  tiktok: of('tiktok'),
+  linkedin: of('linkedin'),
+});
+
+/** Every plain pause and removal: those of `SAMPLES` first. */
+export const REDUCING = byPlatform((p) => [...SAMPLES[p].filter(isReducing), ...MORE_REDUCING[p]]);
+
+export interface Attack {
+  what: string;
+  /** As the caller hands it in, with every id it names; the request is the changed one. */
+  sample: Sample;
+}
+
+/** The body of a sample with another text in place of `from`, which must stand in it. */
+function withText(sample: Sample, what: string, from: string, to: string): Attack {
+  const body = String(sample.request.body);
+  if (!body.includes(from)) throw new Error(`${what}: no ${from} in ${body}`);
+  return {
+    what,
+    sample: { ...sample, request: { ...sample.request, body: body.replace(from, to) } },
+  };
+}
+const withUrl = (sample: Sample, what: string, change: (url: string) => string): Attack => ({
+  what,
+  sample: { ...sample, request: { ...sample.request, url: change(sample.request.url) } },
+});
+const withHeader = (sample: Sample, name: string, value: string): Attack => {
+  const headers = { ...sample.request.headers, [name]: value };
+  return {
+    what: `the header ${name}`,
+    sample: { ...sample, request: { ...sample.request, headers } },
+  };
+};
+const attack = (what: string, sample: Sample): Attack => ({ what, sample });
+
+/** The forms that every platform has, for a pause whose status is written `<member>: <word>`. */
+function spellings(pause: Sample, member: string, word: string, start: string): Attack[] {
+  const status = `"${member}":"${word}"`;
+  const other = `"${member}":"${start}"`;
+  const upper = `"${swapFirst(member)}":"${start}"`;
+  const to = (what: string, text: string) => withText(pause, what, status, text);
+  const more = pause.request.url.includes('?') ? '&' : '?';
+  return [
+    to('active', other),
+    to('the status twice, active last', `${status},${other}`),
+    to('the status twice, active first', `${other},${status}`),
+    to('active under the same name in another case', `${status},${upper}`),
+    to('only under a name in another case', `"${swapFirst(member)}":"${word}"`),
+    to('the word in another case', `"${member}":"${swapName(word)}"`),
+    to('a word nobody knows', `"${member}":"STOPPED"`),
+    to('no word', `"${member}":null`),
+    to('a list of words', `"${member}":["${word}"]`),
+    to('a space in the body', `${status} `),
+    withUrl(pause, 'active in the query', (url) => `${url}${more}${member}=${start}`),
+    withUrl(pause, 'the pause in the query too', (url) => `${url}${more}${member}=${word}`),
+    withUrl(pause, 'a slash at the end of the path', (url) => url.replace(/\/?(?=\?|$)/, '//')),
+    withHeader(pause, 'x-other', 'active'),
+    {
+      what: 'no body',
+      sample: { ...pause, request: { ...pause.request, body: '' } },
+    },
+  ];
+}
+
+/** Members beside the status, each of which can raise what is spent. */
+const beside = (pause: Sample, status: string, members: Record<string, unknown>): Attack[] =>
+  Object.entries(members).map(([name, value]) =>
+    withText(
+      pause,
+      `${name} beside the pause`,
+      status,
+      `${status},${JSON.stringify(name)}:${JSON.stringify(value)}`,
+    ),
+  );
+
+const pauseOf = {
+  google: gMutate('setStatus', [gPause('campaign', 'campaigns', G.campaign)], [G.campaign]),
+  meta: meta('setStatus', 'POST', F.campaign, '', { status: 'PAUSED' }, { objects: [F.campaign] }),
+  microsoft: msStatus(
+    'PUT',
+    'Campaigns',
+    { ...account, Campaigns: [{ Id: MS.campaign, Status: 'Paused' }] },
+    [MS.campaign],
+  ),
+  tiktok: ttStatus('campaign', 'campaign_ids', [T.campaign], 'DISABLE'),
+  linkedin: liStatusOf(`adCampaigns/${L.adGroup}`, L.adGroup, { status: 'PAUSED' }),
+};
+
+const gAttack = (what: string, operations: object[], objects: string[], more: object = {}) =>
+  attack(what, gMutate('setStatus', operations, objects, more));
+const gCampaign = (fields: object, mask: string) =>
+  gUpdate('campaign', 'campaigns', G.campaign, fields, mask);
+
+/**
+ * What is no plain pause or removal although it looks like one: refused for a workspace without the
+ * features. What makes something new is in `SAMPLES` (every `create...`, all of them paused).
+ */
+export const RAISING: Readonly<Record<BuiltAdsPlatform, readonly Attack[]>> = {
+  google: [
+    ...spellings(pauseOf.google, 'status', 'PAUSED', 'ENABLED'),
+    ...beside(pauseOf.google, '"status":"PAUSED"', {
+      endDateTime: '2027-12-31 23:59:59',
+      campaignBudget: resource('campaignBudgets', G.budget),
+      targetCpa: { targetCpaMicros: '90000000' },
+    }),
+    gAttack(
+      'a budget in the update and in its mask',
+      [
+        gCampaign(
+          { status: 'PAUSED', campaignBudget: resource('campaignBudgets', G.budget) },
+          'status,campaignBudget',
+        ),
+      ],
+      [G.campaign, G.budget],
+    ),
+    gAttack(
+      'a field cleared by the mask alone',
+      [gCampaign({ status: 'PAUSED' }, 'status,endDateTime')],
+      [G.campaign],
+    ),
+    gAttack('a mask of everything', [gCampaign({ status: 'PAUSED' }, '*')], [G.campaign]),
+    gAttack(
+      'a budget raised beside a pause',
+      [
+        gPause('campaign', 'campaigns', G.campaign),
+        gUpdate(
+          'campaignBudget',
+          'campaignBudgets',
+          G.budget,
+          { amountMicros: '9' },
+          'amountMicros',
+        ),
+      ],
+      [G.campaign, G.budget],
+    ),
+    gAttack(
+      'one to pause and one to start',
+      [
+        gPause('campaign', 'campaigns', G.campaign),
+        gUpdate('adGroup', 'adGroups', G.adGroup, { status: 'ENABLED' }, 'status'),
+      ],
+      [G.campaign, G.adGroup],
+    ),
+    gAttack(
+      'two operations in one',
+      [
+        {
+          ...gPause('campaign', 'campaigns', G.campaign),
+          ...gUpdate('adGroup', 'adGroups', G.adGroup, { status: 'ENABLED' }, 'status'),
+        },
+      ],
+      [G.campaign, G.adGroup],
+    ),
+    gAttack(
+      'a removal and a start in one operation',
+      [
+        {
+          campaignOperation: {
+            ...gRemove('campaign', 'campaigns', G.campaign).campaignOperation,
+            ...gCampaign({ status: 'ENABLED' }, 'status').campaignOperation,
+          },
+        },
+      ],
+      [G.campaign],
+    ),
+    gAttack(
+      'a new campaign that is paused',
+      [
+        gPause('campaign', 'campaigns', G.campaign),
+        { campaignOperation: { create: { name: NAME, status: 'PAUSED' } } },
+      ],
+      [G.campaign],
+    ),
+    gAttack(
+      'the end of an excluded keyword, or of any other',
+      [gRemove('adGroupCriterion', 'adGroupCriteria', `${G.adGroup}~${G.criterion}`)],
+      [G.adGroup, G.criterion],
+    ),
+    gAttack(
+      'the end of an excluded place',
+      [gRemove('campaignCriterion', 'campaignCriteria', `${G.campaign}~${G.criterion}`)],
+      [G.campaign, G.criterion],
+    ),
+    gAttack(
+      'an excluded place under the name of a campaign',
+      [gRemove('campaign', 'campaignCriteria', `${G.campaign}~${G.criterion}`)],
+      [G.campaign, G.criterion],
+    ),
+    gAttack('no object', [], []),
+    gAttack('partial failure', [gPause('campaign', 'campaigns', G.campaign)], [G.campaign], {
+      partialFailure: true,
+    }),
+  ],
+  meta: [
+    ...spellings(pauseOf.meta, 'status', 'PAUSED', 'ACTIVE'),
+    ...beside(pauseOf.meta, '"status":"PAUSED"', {
+      daily_budget: '900000',
+      lifetime_budget: '900000',
+      bid_amount: 900,
+      spend_cap: '900000',
+      end_time: '2027-12-31T23:59:59+0000',
+      adsets: [{ id: F.adSet, status: 'ACTIVE' }],
+    }),
+    withText(pauseOf.meta, 'deleted', 'PAUSED', 'DELETED'),
+    withUrl(pauseOf.meta, 'the list of the campaign', (url) => url.replace('?', '/adsets?')),
+    withUrl(pauseOf.meta, 'another version', (url) => url.replace('v27.0', 'v26.0')),
+    attack(
+      'the account itself',
+      meta('setStatus', 'POST', act, '', { status: 'PAUSED' }, { objects: [] }),
+    ),
+  ],
+  microsoft: [
+    ...spellings(pauseOf.microsoft, 'Status', 'Paused', 'Active'),
+    ...beside(pauseOf.microsoft, '"Status":"Paused"', {
+      DailyBudget: 900,
+      BiddingScheme: { Type: 'MaxClicks' },
+      EndDate: { Day: 31, Month: 12, Year: 2027 },
+    }),
+    attack(
+      'one to pause and one to start',
+      msStatus(
+        'PUT',
+        'AdGroups',
+        {
+          CampaignId: MS.campaign,
+          AdGroups: [
+            { Id: MS.adGroup, Status: 'Paused' },
+            { Id: MS.ad, Status: 'Active' },
+          ],
+        },
+        [MS.campaign, MS.adGroup, MS.ad],
+      ),
+    ),
+    attack(
+      'a removal with a list to start',
+      msStatus(
+        'DELETE',
+        'Campaigns',
+        {
+          ...account,
+          CampaignIds: [MS.campaign],
+          Campaigns: [{ Id: MS.campaign, Status: 'Active' }],
+        },
+        [MS.campaign],
+      ),
+    ),
+    attack('no object', msStatus('DELETE', 'Campaigns', { ...account, CampaignIds: [] }, [])),
+    attack(
+      'the end of an excluded keyword',
+      msStatus(
+        'DELETE',
+        'EntityNegativeKeywords',
+        { AdGroupId: MS.adGroup, KeywordIds: [MS.keyword] },
+        [MS.adGroup, MS.keyword],
+      ),
+    ),
+    attack(
+      'the end of an excluded place',
+      msStatus(
+        'DELETE',
+        'CampaignCriterions',
+        { CampaignId: MS.campaign, AdGroupIds: [MS.adGroup] },
+        [MS.campaign, MS.adGroup],
+      ),
+    ),
+    attack(
+      'the same as something new',
+      microsoft(
+        'setStatus',
+        'campaign',
+        'POST',
+        'Campaigns',
+        { ...account, Campaigns: [{ Id: MS.campaign, Status: 'Paused' }] },
+        { objects: [MS.campaign], page: B_CAMPAIGN },
+      ),
+    ),
+  ],
+  tiktok: [
+    ...spellings(pauseOf.tiktok, 'operation_status', 'DISABLE', 'ENABLE'),
+    ...beside(pauseOf.tiktok, '"operation_status":"DISABLE"', {
+      budget: 900,
+      bid_price: 9,
+      schedule_end_time: '2027-12-31 23:59:59',
+      adgroup_ids: [T.adGroup],
+      campaign_list: [{ campaign_id: T.campaign, operation_status: 'ENABLE' }],
+    }),
+    attack('no object', ttStatus('campaign', 'campaign_ids', [], 'DISABLE')),
+    withUrl(pauseOf.tiktok, 'the address of a change', (url) => url.replace('/status/', '/')),
+    withUrl(pauseOf.tiktok, 'the address of a budget', (url) =>
+      url.replace('/status/', '/budget/'),
+    ),
+  ],
+  linkedin: [
+    ...spellings(pauseOf.linkedin, 'status', 'PAUSED', 'ACTIVE'),
+    ...beside(pauseOf.linkedin, '"status":"PAUSED"', {
+      dailyBudget: { amount: '900', currencyCode: 'USD' },
+      unitCost: { amount: '9', currencyCode: 'USD' },
+      runSchedule: { end: 1_830_000_000_000 },
+    }),
+    withText(
+      pauseOf.linkedin,
+      'an amount deleted beside the pause',
+      '"$set":{"status":"PAUSED"}',
+      '"$set":{"status":"PAUSED"},"$delete":["totalBudget"]',
+    ),
+    attack(
+      'one to pause and one to start',
+      linkedin(
+        'setStatus',
+        'POST',
+        `${inAccount}/adCampaigns?ids=List(${L.adGroup},${L.group})`,
+        {
+          entities: {
+            [L.adGroup]: patch({ status: 'PAUSED' }),
+            [L.group]: patch({ status: 'ACTIVE' }),
+          },
+        },
+        { objects: [L.adGroup, L.group], restli: 'BATCH_PARTIAL_UPDATE', page: LI_CAMPAIGNS },
+      ),
+    ),
+    attack(
+      'the status of an ad on something else',
+      liStatusOf(`adCampaigns/${L.adGroup}`, L.adGroup, { intendedStatus: 'PAUSED' }),
+    ),
+    attack(
+      'both names of the status',
+      liStatusOf(liCreative, L.creative, { intendedStatus: 'PAUSED', status: 'ACTIVE' }),
+    ),
+    ...(['BATCH_CREATE', 'BATCH_PARTIAL_UPDATE'] as const).map((restli) => ({
+      what: `the kind of call ${restli}`,
+      sample: linkedin(
+        'setStatus',
+        'POST',
+        `${inAccount}/adCampaigns/${L.adGroup}`,
+        patch({ status: 'PAUSED' }),
+        { objects: [L.adGroup], restli, page: LI_CAMPAIGNS },
+      ),
+    })),
+  ],
+};
