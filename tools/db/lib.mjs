@@ -103,3 +103,18 @@ export function lockedSql(kind, sql) {
   if (!Number.isInteger(key)) throw new Error(`unknown test lock "${kind}"`);
   return `select pg_advisory_xact_lock(${TEST_LOCKS.namespace}, ${key});\n${sql}`;
 }
+
+/**
+ * Runs `fn` over `items`, started in their order and at most `limit` at a time; settles when every call
+ * has settled, or with the first error when a call throws.
+ */
+export async function inParallel(items, limit, fn) {
+  let next = 0;
+  const lane = async () => {
+    while (next < items.length) {
+      const i = next++;
+      await fn(items[i], i);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, lane));
+}

@@ -23,7 +23,8 @@ import {
 } from '../../packages/db/src/standby-registry.ts';
 import { placeOf, secretsOf } from '../backup/restore.mjs';
 import { cleaner, parseDatabases } from '../backup/run.mjs';
-import { closeDb, withDeadline } from './connect.mjs';
+import { inParallel } from '../db/lib.mjs';
+import { closeDb, LOOK_AT_ONCE, withDeadline } from './connect.mjs';
 import { openApplicationRoles } from './fence.mjs';
 import { askSides, readSideState } from './registry.mjs';
 import { checkStandbyLogins } from './roles.mjs';
@@ -76,10 +77,10 @@ function saysOf(state) {
  * Which of the two databases of the pair `name` this run opened at `openedAt`: `{ opened, left }`, each
  * `{ side, url, sql, state }`, with `sql` open. `urls` are `{ primary, standby }` as the environment or the
  * registry names them now, which may be turned round already. The opened side must answer and say that it
- * is this pair's primary since that very time; only the other may be silent. Anything else is a refusal,
- * with both connections closed.
+ * is this pair's primary since that very time; only the other may be silent, and is then one of
+ * `silent` for whoever asks later. Anything else is a refusal, with both connections closed.
  */
-async function openedSide(name, urls, openedAt, { connect, clean }) {
+async function openedSide(name, urls, openedAt, { connect, clean, silent }) {
   const asked = await askSides([urls.primary, urls.standby], { connect, clean, application: APP });
   const sides = asked.map((s, i) => ({ ...s, side: i === 0 ? 'primary' : 'standby' }));
   try {
@@ -105,6 +106,7 @@ async function openedSide(name, urls, openedAt, { connect, clean }) {
         `the other side of "${name}" is not the one this switch left: it ${saysOf(left.state)}, the opened one ${saysOf(opened.state)}`,
       );
     }
+    if (left.state.silent !== undefined) silent?.add(left.url);
     return { opened, left };
   } catch (e) {
     await Promise.all(sides.map((s) => closeDb(s.sql)));
@@ -130,11 +132,14 @@ export async function openedSideOf(pair, openedAt, ctx) {
  * fence the live side, end the copy of the other and open it. `ctx`: `connect`, `clean`, `recorded`.
  */
 export async function assertStandbysOf(pairs, ctx) {
-  const urls = pairs.map((p) => p.standbyUrl);
-  const sides = await askSides(urls, { ...ctx, application: APP });
-  await Promise.all(sides.map((s) => closeDb(s.sql)));
+  const states = [];
+  await inParallel(pairs, LOOK_AT_ONCE, async (pair, i) => {
+    const [side] = await askSides([pair.standbyUrl], { ...ctx, application: APP });
+    states[i] = side.state;
+    await closeDb(side.sql);
+  });
   pairs.forEach(({ name }, i) => {
-    const { state } = sides[i];
+    const state = states[i];
     const seenAt = ctx.recorded('preflight', name)?.seenAt;
     if (stillItsStandby(name, state, seenAt)) return;
     throw new StandbyError(
@@ -228,7 +233,7 @@ async function swapRegistered(pair, platform, ctx) {
         const urls = [...registry.values(), ...standby.values()];
         const known = cleaner(urls.flatMap((url) => secretsOf(url)));
         clean = (text) => ctx.clean(known(text));
-        const using = { connect: ctx.connect, clean };
+        const using = { connect: ctx.connect, clean, silent: ctx.silent };
         await assertPlatformWritable(tx);
         const { opened, left } = await openedSide(
           pair.name,
@@ -268,8 +273,33 @@ async function swapRegistered(pair, platform, ctx) {
   }
 }
 
+/**
+ * The sides of the platform's pair of this run, looked for once in a run, whichever pair asks first: with
+ * the old region gone each look takes the time it takes to give up on it.
+ */
+function platformSides(ctx) {
+  const { registry } = ctx;
+  if (registry.sides === undefined) {
+    const { platformPair } = registry;
+    const looking = openedSideOf(
+      platformPair,
+      ctx.recorded('open', platformPair.name)?.openedAt,
+      ctx,
+    );
+    registry.sides = looking;
+    // A failed look is not remembered.
+    looking.catch(() => {
+      registry.sides = undefined;
+    });
+  }
+  return registry.sides;
+}
+
 async function recordSwitched(pair, platform, ctx) {
-  const { leftUrl } = await openedSideOf(pair, ctx.recorded('open', pair.name)?.openedAt, ctx);
+  const { leftUrl } =
+    pair === ctx.registry.platformPair
+      ? await platformSides(ctx)
+      : await openedSideOf(pair, ctx.recorded('open', pair.name)?.openedAt, ctx);
   await platform.begin(async (tx) => {
     await assertPlatformWritable(tx);
     await markStandbySwitched(tx, pair.databaseId);
@@ -281,20 +311,16 @@ async function recordSwitched(pair, platform, ctx) {
 /**
  * Stage `registry` of one pair, on the platform's primary of now: the side this run opened when the
  * platform's pair is in the run (`ctx.registry.platformPair`), else the one the registry was read on.
- * `ctx`: `connect`, `clean`, `recorded(stage, name)` (what the state file holds) and `registry` (`{ env,
- * platform, platformPair }`). Returns `{ result: 'swapped' | 'unchanged' | 'recorded', missing?, backup? }`:
+ * `ctx`: `connect`, `clean`, `silent` (`connectKnowing`), `recorded(stage, name)` (what the state file holds)
+ * and `registry` (`{ env, platform, platformPair }`). Several pairs may be swapped at the same time: each
+ * locks the rows of its own database only. Returns `{ result: 'swapped' | 'unchanged' | 'recorded', missing?, backup? }`:
  * `missing` the roles the registry has no credential for any more, `backup` that BACKUP_DATABASES names
  * the old side. Repeat-safe.
  */
 export async function swapPair(pair, ctx) {
   const { registry } = ctx;
-  const { platformPair } = registry;
-  // Found once in a run: with the old region gone, each look takes the time it takes to give up on it.
-  if (platformPair && registry.url === undefined) {
-    const openedAt = ctx.recorded('open', platformPair.name)?.openedAt;
-    registry.url = (await openedSideOf(platformPair, openedAt, ctx)).url;
-  }
-  const platform = ctx.connect(registry.url ?? registry.platform.url, APP);
+  const { url } = registry.platformPair ? await platformSides(ctx) : registry.platform;
+  const platform = ctx.connect(url, APP);
   try {
     return await (pair.registered ? swapRegistered : recordSwitched)(pair, platform, ctx);
   } finally {

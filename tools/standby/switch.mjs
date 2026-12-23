@@ -68,6 +68,14 @@
 // driver `vercel` is also refused, before stage 1, when a project's production deployment runs in
 // STANDBY_HOSTING_REGION already (`assertRegionMoves`): the variable still names the last switch's.
 //
+// The preflight and each stage up to `open`, and `registry`, work on LOOK_AT_ONCE pairs at the same time;
+// a stage begins only when the one before has ended for every pair, so nothing opens while a fence is
+// under way. In `open` and `registry` the platform's pair of a run over the registry goes first, alone.
+// Once a pair has failed no other is started; those under way end, and what they did is in the state file
+// (`partial`), so that `--resume` does the rest of the stage. A lost side costs a run its full wait
+// in the fence only, where it decides whether the side can still write: the preflight of a
+// disaster gives it 5 s, and a stage after the fence asks it again for ASK_AGAIN_SECONDS.
+//
 // Without `--confirm` repeating exactly the names of the run, the plan is printed and nothing is
 // changed (nor, without the registry, any connection opened); `--dry-run` also runs the read-only
 // preflight. Every finished stage is written
@@ -80,10 +88,11 @@ import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'nod
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { unsafeRoleReason } from '../../packages/db/src/role-safety.ts';
-import { root as repoRoot } from '../db/lib.mjs';
+import { inParallel, root as repoRoot } from '../db/lib.mjs';
 import { logRow, stepTag } from '../kpi/k3.mjs';
 import { afterStage, parseAfterSwitch } from './after-switch.mjs';
 import { loadStandbyConfig, requireSource, StandbyConfigError, standbyEnv } from './config.mjs';
+import { answeringWithin, connectKnowing, LOOK_AT_ONCE } from './connect.mjs';
 import {
   DEFAULT_TERMINATE_MS,
   endApplicationBackends,
@@ -106,7 +115,7 @@ import {
   vercelDriver,
 } from './hosting.mjs';
 import { waitFor } from './pg-local.mjs';
-import { commandConfig, REGISTRY_USAGE, takeRegistryArgs } from './registry.mjs';
+import { commandConfig, REGISTRY_USAGE, SIDE_TIMEOUT_MS, takeRegistryArgs } from './registry.mjs';
 import {
   checkPairRoles,
   checkStandbyLogins,
@@ -163,8 +172,6 @@ export const DEFAULT_WAITS = Object.freeze({
   finalBeatMs: 120_000,
   slotMs: 30_000,
 });
-/** How many pairs the look of a disaster switch over the registry reads at the same time. */
-const LOOK_AT_ONCE = 12;
 /** KSB2: a disaster switch's scripted stages take at most this long (design section 9). */
 export const DISASTER_TARGET_SECONDS = 300;
 /** KSB3: a planned switch pauses the platform (stages 2 to 7) at most this long. */
@@ -279,7 +286,8 @@ export function newState(mode, names, now = new Date()) {
 /**
  * The state of `path`, checked: its kind, version and mode, its names a list, its stages the first
  * stages of the mode in their order, each once and none skipped (a resume never runs past a
- * stage, such as the fence, that did not finish). Throws a StandbyError naming what is wrong.
+ * stage, such as the fence, that did not finish); its `partial`, the pairs a stopped stage had done, is of
+ * the stage that comes next. Throws a StandbyError naming what is wrong.
  */
 export function readState(path, mode) {
   const refuse = (why) => new StandbyError('STATE', `the state file ${path} ${why}`);
@@ -320,6 +328,21 @@ export function readState(path, mode) {
   state.stages.forEach((stage, i) => {
     if (stage.id !== ids[i]) throw refuse(`skips the stage "${ids[i]}"`);
   });
+  const { partial } = state;
+  if (partial !== undefined) {
+    const id = ids[state.stages.length];
+    const result = partial?.result;
+    if (
+      partial?.id !== id ||
+      id === 'preflight' ||
+      !Object.hasOwn(STAGE_FNS, id) ||
+      typeof result !== 'object' ||
+      result === null ||
+      !Object.keys(result).every((name) => state.names.includes(name))
+    ) {
+      throw refuse('has a part of a stage that is not the next one');
+    }
+  }
   if (typeof state.dataUpTo !== 'object' || state.dataUpTo === null) state.dataUpTo = {};
   return state;
 }
@@ -520,7 +543,13 @@ async function preflight(pair, ctx) {
       await waitForBeat(replicator, pair, seq, ctx.waits.preflightBeatMs, 'the preflight beat');
       status = await standbyStatus(pair, { clean: ctx.clean, beatIntervalSeconds: 0 });
     } else {
-      status = await standbyStatus(pair, { clean: ctx.clean });
+      // In a disaster the primary only adds a word to the state file: it is not waited for as long as
+      // the driver would. The data-up-to time is the standby's.
+      const primaryUrl =
+        ctx.mode === 'disaster'
+          ? answeringWithin(pair.primaryUrl, SIDE_TIMEOUT_MS / 1000)
+          : pair.primaryUrl;
+      status = await standbyStatus({ ...pair, primaryUrl }, { clean: ctx.clean });
     }
     if (ctx.mode === 'planned') {
       if (status.state !== 'streaming') {
@@ -572,7 +601,9 @@ async function preflight(pair, ctx) {
 /**
  * Stage `fence` of one pair: `{ result: 'fenced', ended }`. In disaster mode a fence that did not
  * succeed does not stop the switch: `unreachable` only when no server answered, else `failed` (the
- * old primary is there and may still take writes), both with the cleaned reason.
+ * old primary is there and may still take writes), both with the cleaned reason. It waits its full time
+ * also for a side the preflight found silent: one that answers late would else go on taking writes. Who is
+ * `unreachable` here is one of `ctx.silent` for the later stages.
  */
 async function fence(pair, ctx) {
   const label = `the old primary of "${pair.name}"`;
@@ -595,6 +626,7 @@ async function fence(pair, ctx) {
       });
     } catch (e) {
       const nobody = !answered && (expired || noServerAnswered(e));
+      if (nobody) ctx.silent?.add(pair.primaryUrl);
       return {
         result: nobody ? 'unreachable' : 'failed',
         reason: cleanError(e, ctx.clean).message,
@@ -915,7 +947,10 @@ async function recheckOldPrimary(pair, ctx) {
     try {
       await primary`select 1`;
     } catch (e) {
-      if (ctx.fenced?.has(pair.name) && noServerAnswered(e)) return 'unreachable';
+      if (ctx.fenced?.has(pair.name) && noServerAnswered(e)) {
+        ctx.silent?.add(pair.primaryUrl);
+        return 'unreachable';
+      }
       throw e;
     }
     const still = await openApplicationRoles(primary);
@@ -1407,32 +1442,37 @@ function resumePairs(config, state) {
  */
 async function lookAt(pairs, platformName, preflightFn, ctx) {
   const startedAt = new Date();
-  const lost = [];
-  const result = {};
+  const reasons = new Map();
+  const seen = new Map();
+  let fatal;
   const one = async (pair) => {
+    if (fatal) return;
     try {
-      result[pair.name] = await withDeadline(
-        ctx.waits.lookMs,
-        `the preflight of "${pair.name}"`,
-        () => preflightFn(pair, ctx),
+      const found = await withDeadline(ctx.waits.lookMs, `the preflight of "${pair.name}"`, () =>
+        preflightFn(pair, ctx),
       );
+      seen.set(pair.name, found);
     } catch (e) {
       const reason = cleanError(e, ctx.clean).message;
       if (pair.name === platformName) {
-        throw new StandbyError(
+        fatal = new StandbyError(
           'PREFLIGHT',
           `the pair of the platform database, "${pair.name}", cannot be switched, and no database without it: ${reason}; nothing was changed`,
         );
+        return;
       }
       // Where the apps look for a database of the environment is not the registry's to say.
       const hosted = pair.registered ? '' : '; give its SWITCH_ variables the address it has now';
-      lost.push({ databaseId: databaseIdOf(pair), reason: `${reason}${hosted}` });
+      reasons.set(pair.name, `${reason}${hosted}`);
     }
   };
-  for (let i = 0; i < pairs.length; i += LOOK_AT_ONCE) {
-    await Promise.all(pairs.slice(i, i + LOOK_AT_ONCE).map(one));
-  }
-  const left = pairs.filter((p) => result[p.name] !== undefined);
+  await inParallel(pairs, LOOK_AT_ONCE, one);
+  if (fatal) throw fatal;
+  const lost = pairs
+    .filter((p) => reasons.has(p.name))
+    .map((p) => ({ databaseId: databaseIdOf(p), reason: reasons.get(p.name) }));
+  const left = pairs.filter((p) => seen.has(p.name));
+  const result = Object.fromEntries(left.map((p) => [p.name, seen.get(p.name)]));
   return { pairs: left, lost, result, startedAt, ms: Date.now() - startedAt.getTime() };
 }
 
@@ -1494,7 +1534,7 @@ export async function runSwitch(options = {}) {
     argv = [],
     env = process.env,
     log = console.log,
-    connect = connectDb,
+    connect: connectWith = connectDb,
     stageFns = {},
     targets = [],
     hosting: hostingOptions = {},
@@ -1509,6 +1549,9 @@ export async function runSwitch(options = {}) {
   const args = parseSwitchArgs(argv, say);
   if (!args) return 2;
   const { mode } = args;
+  // The URLs of the old sides that did not answer this run, in memory only.
+  const silent = new Set();
+  const connect = connectKnowing(connectWith, silent);
   let state;
   let statePath;
   try {
@@ -1588,15 +1631,13 @@ export async function runSwitch(options = {}) {
     const turned = new Set();
     if (over && state) {
       const recorded = (stage, name) => state.stages.find((s) => s.id === stage)?.result?.[name];
-      const asking = { connect, clean, recorded };
+      const asking = { connect, clean, silent, recorded };
       if (!state.stages.some((s) => s.id === 'open')) await assertStandbysOf(pairs, asking);
       else {
         const own = pairs.filter((p) => !p.registered);
-        const sides = await Promise.all(
-          own.map((p) => openedSideOf(p, recorded('open', p.name)?.openedAt, asking)),
-        );
-        own.forEach((p, i) => {
-          if (sides[i].side === 'primary') turned.add(p.name);
+        await inParallel(own, LOOK_AT_ONCE, async (p) => {
+          const { side } = await openedSideOf(p, recorded('open', p.name)?.openedAt, asking);
+          if (side === 'primary') turned.add(p.name);
         });
       }
     }
@@ -1660,6 +1701,7 @@ export async function runSwitch(options = {}) {
       mode,
       clean,
       connect,
+      silent,
       log: say,
       waits: allWaits,
       sequenceMargin: config.sequenceMargin,
@@ -1723,15 +1765,19 @@ export async function runSwitch(options = {}) {
         refused = true;
         say(`standby:switch --dry-run hosting: ${cleanError(e, clean).message}`);
       }
-      for (const pair of pairs) {
+      const found = new Map();
+      await inParallel(pairs, LOOK_AT_ONCE, async (pair) => {
         try {
           const r =
             looked?.result[pair.name] ?? (await fns.preflight(pair, { ...ctx, readOnly: true }));
-          say(`standby:switch --dry-run preflight ${pair.name}: ${describe('preflight', r)}`);
+          found.set(pair.name, describe('preflight', r));
         } catch (e) {
           failed = true;
-          say(`standby:switch --dry-run preflight ${pair.name}: ${cleanError(e, clean).message}`);
+          found.set(pair.name, cleanError(e, clean).message);
         }
+      });
+      for (const name of names) {
+        say(`standby:switch --dry-run preflight ${name}: ${found.get(name)}`);
       }
       say(
         failed
@@ -1793,6 +1839,72 @@ function fencedPairs(state) {
   return new Set(state.names.filter((name) => result[name]?.result === 'fenced'));
 }
 
+/**
+ * What a resumed run keeps of the stage `id`, stopped among its pairs: `{ result, ms, startedAt }`. An old
+ * primary that was not fenced is asked again, because it may be back. Of `registry` nothing is taken over:
+ * whether a pair was swapped is read from the databases, never from the file, and one that was stays as it
+ * is (`unchanged`).
+ */
+function keptOf(state, id) {
+  const { partial } = state;
+  if (partial?.id !== id) return { result: {}, ms: 0 };
+  const kept = Object.entries(partial.result).filter(
+    ([, r]) => id !== 'registry' && (id !== 'fence' || r?.result === 'fenced'),
+  );
+  return { ...partial, ms: Number(partial.ms) || 0, result: Object.fromEntries(kept) };
+}
+
+/**
+ * One database stage over `pairs`, LOOK_AT_ONCE at a time, but for `first`, which goes alone before the
+ * others. `kept` are the results of the pairs that are done already, `run(pair)` does one, `save(result)`
+ * records what is done so far, `line(name, r)` prints a pair. After a failure, of a pair or of `save`, no
+ * other pair is started and those under way end. Returns `{ result, failures, unsaved }`; the lines, the
+ * results and the failures (`{ name, error }`) stand in the order of `pairs`, whichever ended first.
+ */
+async function overPairs(pairs, { first, kept, run, save, line }) {
+  const done = new Map(Object.entries(kept));
+  const failed = new Map();
+  let unsaved;
+  let shown = 0;
+  const show = (ended) => {
+    for (; shown < pairs.length; shown++) {
+      const { name } = pairs[shown];
+      if (!done.has(name) && !ended) return;
+      if (done.has(name) && !Object.hasOwn(kept, name)) line(name, done.get(name));
+    }
+  };
+  const result = () =>
+    Object.fromEntries(
+      pairs.filter((p) => done.has(p.name)).map((p) => [p.name, done.get(p.name)]),
+    );
+  const one = async (pair) => {
+    if (failed.size > 0 || unsaved || done.has(pair.name)) return;
+    try {
+      done.set(pair.name, await run(pair));
+    } catch (error) {
+      failed.set(pair.name, error);
+      return;
+    }
+    show(false);
+    try {
+      save(result());
+    } catch (error) {
+      unsaved = error;
+    }
+  };
+  if (first) await one(first);
+  await inParallel(
+    pairs.filter((p) => p !== first),
+    LOOK_AT_ONCE,
+    one,
+  );
+  show(true);
+  const failures = pairs
+    .filter((p) => failed.has(p.name))
+    .map((p) => ({ name: p.name, error: failed.get(p.name) }));
+  return { result: result(), failures, unsaved };
+}
+
 async function execute({
   mode,
   pairs,
@@ -1812,8 +1924,8 @@ async function execute({
   const state = resumed ?? { ...newState(mode, names), ...fields };
   const ids = switchStages(mode, state);
   let written = Boolean(resumed);
-  const stopped = (id, message) => {
-    say(`standby:switch stopped at ${id}: ${message}`);
+  const stopped = (...causes) => {
+    for (const [at, message] of causes) say(`standby:switch stopped at ${at}: ${message}`);
     say(
       written
         ? `standby:switch: the finished stages are in ${statePath}; fix the cause, then run again with --resume`
@@ -1829,6 +1941,7 @@ async function execute({
     let result;
     let status;
     let cleared = [];
+    const kept = keptOf(state, id);
     if (HOSTING_STAGES.includes(id)) {
       const hosting = ctx.hosting;
       // Over the registry the after-commands belong to every switch, also in a region without a target.
@@ -1867,7 +1980,7 @@ async function execute({
             });
           }
         } catch (e) {
-          return stopped(id, cleanError(e, ctx.clean).message);
+          return stopped([id, cleanError(e, ctx.clean).message]);
         }
         for (const [name, r] of Object.entries(result)) {
           say(`standby:switch ${id} ${name}: ${describe(id, r)}`);
@@ -1887,34 +2000,66 @@ async function execute({
       }
       result = { totalSeconds: report.totalSeconds, pauseSeconds: report.pauseSeconds };
     } else {
-      result = {};
       const stageCtx = {
         ...ctx,
         fenced: fencedPairs(state),
         recorded: (stage, name) => state.stages.find((s) => s.id === stage)?.result?.[name],
       };
-      for (const pair of pairs) {
-        try {
-          result[pair.name] =
-            (id === 'preflight' && looked?.result[pair.name]) || (await fns[id](pair, stageCtx));
-        } catch (e) {
-          const message =
-            e instanceof StandbyRoleError ? ctx.clean(e.message) : cleanError(e, ctx.clean).message;
-          return stopped(`${id} of "${pair.name}"`, message);
-        }
-        say(`standby:switch ${id} ${pair.name}: ${describe(id, result[pair.name])}`);
+      // What a stopped run recorded stays in the file until the pair is through again.
+      const before = state.partial?.result;
+      const out = await overPairs(pairs, {
+        // Whoever reads the registry on the opened side finds it there, and a run whose platform cannot
+        // be opened or turned round stops before any other pair, as when it was one after the other.
+        first: ['open', 'registry'].includes(id) ? ctx.registry?.platformPair : undefined,
+        kept: kept.result,
+        run: async (pair) =>
+          (id === 'preflight' && looked?.result[pair.name]) || (await fns[id](pair, stageCtx)),
+        save: (part) => {
+          // There is no state file before the preflight has passed, and it changes nothing.
+          if (id === 'preflight') return;
+          const all = { ...before, ...part };
+          state.partial = {
+            id,
+            startedAt: kept.startedAt ?? startedAt.toISOString(),
+            ms: kept.ms + Date.now() - started.getTime(),
+            result: Object.fromEntries(
+              names.filter((n) => Object.hasOwn(all, n)).map((n) => [n, all[n]]),
+            ),
+          };
+          writeState(statePath, state, { create: false });
+        },
+        line: (name, r) => say(`standby:switch ${id} ${name}: ${describe(id, r)}`),
+      });
+      if (out.unsaved) {
+        say(
+          `standby:switch: the state file ${statePath} could not be written (${cleanError(out.unsaved, ctx.clean).message}); stopped in ${id}`,
+        );
       }
+      if (out.failures.length > 0) {
+        const messageOf = (e) =>
+          e instanceof StandbyRoleError ? ctx.clean(e.message) : cleanError(e, ctx.clean).message;
+        return stopped(
+          ...out.failures.map(({ name, error }) => [`${id} of "${name}"`, messageOf(error)]),
+        );
+      }
+      if (out.unsaved) return 1;
+      result = out.result;
       for (const [name, r] of Object.entries(result)) {
         if (r && typeof r === 'object' && typeof r.dataUpTo === 'string')
           state.dataUpTo[name] = r.dataUpTo;
       }
     }
     const finishedAt = new Date();
+    delete state.partial;
     state.stages.push({
       id,
-      startedAt: startedAt.toISOString(),
+      startedAt: kept.startedAt ?? startedAt.toISOString(),
       finishedAt: finishedAt.toISOString(),
-      ms: finishedAt.getTime() - started.getTime() + (id === 'preflight' && looked ? looked.ms : 0),
+      ms:
+        kept.ms +
+        finishedAt.getTime() -
+        started.getTime() +
+        (id === 'preflight' && looked ? looked.ms : 0),
       ...(status ? { status } : {}),
       ...(id === 'hosting' && ctx.hosting?.leftOut.length > 0
         ? { leftOut: ctx.hosting.leftOut }

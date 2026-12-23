@@ -9,7 +9,7 @@
 //     tenant failed or is left, or when the guard refused.
 import { pathToFileURL } from 'node:url';
 import { localDbEnv } from '../../packages/db/src/env.ts';
-import { literal, lockedSql, psql, TEST_LOCKS } from './lib.mjs';
+import { inParallel, literal, lockedSql, psql, TEST_LOCKS } from './lib.mjs';
 
 export const STALE_AFTER_MINUTES = 5;
 
@@ -332,18 +332,6 @@ export async function deleteClosedTestTenants(options = {}) {
       hasOpenRestoreRun,
     });
   });
-}
-
-/** Runs `fn` over `items`, at most `limit` at a time; settles when every call has settled. */
-async function inParallel(items, limit, fn) {
-  let next = 0;
-  const lane = async () => {
-    while (next < items.length) {
-      const i = next++;
-      await fn(items[i], i);
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, lane));
 }
 
 /** The body of `deleteClosedTestTenants`, under its lock. */

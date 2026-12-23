@@ -4,6 +4,14 @@ import postgres from 'postgres';
 import { StandbyError } from './secrets.mjs';
 
 /**
+ * How many pairs a switch-over works on at the same time. A pair holds at most four connections to one
+ * server at once, so a run holds at most 48 there.
+ */
+export const LOOK_AT_ONCE = 12;
+/** How long a server that this run has found gone is waited for when a later stage asks it again. */
+export const ASK_AGAIN_SECONDS = 3;
+
+/**
  * A connection of the standby commands: one at a time, no prepared statements (a host's pooler
  * is refused by the configuration, but the statements here are mostly one-off), no notices.
  * The connect timeout is the URL's `connect_timeout` when it has one.
@@ -17,6 +25,30 @@ export function connectDb(url, application = 'erp-standby') {
     onnotice: () => {},
     connection: { application_name: application },
   });
+}
+
+/** `url` with a connect timeout of `seconds`, or its own when that is shorter. */
+export function answeringWithin(url, seconds) {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return url;
+  }
+  const own = Number(u.searchParams.get('connect_timeout'));
+  if (own > 0 && own <= seconds) return url;
+  u.searchParams.set('connect_timeout', String(seconds));
+  return u.toString();
+}
+
+/**
+ * `connect`, waiting only ASK_AGAIN_SECONDS for a server to answer when the URL is one of `silent`: the
+ * sides of which this run has heard already that nobody answers. A side that is back answers within that;
+ * once it has, nothing is shorter than for any other.
+ */
+export function connectKnowing(connect, silent) {
+  return (url, application) =>
+    connect(silent.has(url) ? answeringWithin(url, ASK_AGAIN_SECONDS) : url, application);
 }
 
 /** Ends a connection without waiting long and without letting an error of the end escape. */
