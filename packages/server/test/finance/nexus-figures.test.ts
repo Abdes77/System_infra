@@ -64,7 +64,7 @@ function packOf(...rules: Partial<NexusRule>[]): CountryPack {
   return { tax: { regions, nexus } } as unknown as CountryPack;
 }
 
-/** Whether 500 and 1000 sales, and 9 and 10 invoices, reach a rule of the previous year. */
+/** Whether 999 and 1000 sales, with 9 and then 10 invoices, reach a rule of the previous year. */
 function reachedByFour(rule: Partial<NexusRule>): boolean[] {
   const pack = packOf(rule);
   return [row('S0', 999, 9), row('S0', 1000, 9), row('S0', 999, 10), row('S0', 1000, 10)].map(
@@ -214,6 +214,12 @@ describe('nexus figures', () => {
     const figures = nexusAnswer(plan, totalsOf(plan, { [THIS_YEAR]: rows }), ['OR']);
     expect(figures.filter((f) => f.reached || f.registered)).toEqual([]);
     expect(figures.every((f) => f.ranges.every((r) => r.sales === 0))).toBe(true);
+    // `salesTax: false` alone keeps a state out: the pack has no OR rule, so one is given here.
+    const pack = packOf({}, {});
+    const second = pack.tax?.regions?.[1];
+    if (second === undefined) throw new Error('no second region');
+    second.salesTax = false;
+    expect(planOn(DAY, pack).regions.map((r) => r.code)).toEqual(['S0']);
   });
 
   it('KN2 12: a registered state is reached all the same and raises no alert', () => {
