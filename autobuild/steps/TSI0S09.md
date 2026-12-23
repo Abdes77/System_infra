@@ -21,16 +21,14 @@ Somebody who builds TSI1, TSI2 or TSI3 finds in `docs/ARCHITECTURE.md` what the 
 
 ## Interfaces
 
-- The section, at most 120 lines: what the package is and that it has no clock, no chance and no input of its own; the files of `src`; a table of the 17 exports (question, what the caller hands in, the rule that decides in one line); what a caller must do itself (the age of a remembered state, drawing the arm, counting different units, leaving out the tenant with the most, storing the tenants' changes once, both lines of defence); what may change and what may not (`RARER_LEAST` only upwards, `a` stays, cases are the specification); how it is proven (cases, properties, KSI 1, KSI 2 with the readings of `autobuild/kpi.json`, the eight planted faults) and the commands.
-- The decisions: one line each, date first, `track TSI0, P<n>: <choice>. Rejected: <what and why>`. P1 to P28 as far as they still hold in the code (look; a reviewer may have changed one), then the reviewers' findings, then builders' deviations. Every `Number wrong:` is a line that begins with `For the chain session:`.
+- The section, at most 120 lines: what the package is and that it has no clock, no chance and no input of its own; the files of `src`; a table of the 17 exports (question, what the caller hands in, the rule that decides in one line); what a caller must do itself (the age of a remembered state; drawing the arm, and not drawing when `choose` with the arm `new` answers `counted: false`; asking `shouldReturn` twice while a trial is in stage 1 to 3; closing a grade's draw at 60 pairs; counting different units; leaving out the tenant with the most; for tenants: arm = `place < tenantsOnNew(stage, tenants)`, change = `(after − before) / before`, `before` zero and tenant number one not handed in, a leaver with the worst change at the end of the stage it left and without an arm later, the changes stored once; both lines of defence); what may change and what may not (`RARER_LEAST` only upwards, `a` stays, cases are the specification); how it is proven (cases, properties, KSI 1, KSI 2 with the readings of `autobuild/kpi.json` and every kind of missed cell with its number, the eight planted faults) and the commands.
+- The decisions: one line each, date first, `track TSI0, P<n>: <choice>. Rejected: <what and why>`. P1 to P33 as far as they still hold in the code (look; a reviewer may have changed one), then the reviewers' findings, then builders' deviations. Every `Number wrong:` is a line that begins with `For the chain session:`.
 - Plain words, short sentences. State only what the code does today.
 
 ## Done when
 
-- `node -e "const t=require('fs').readFileSync('docs/ARCHITECTURE.md','utf8');const s=t.split('## Automations with versions (track TSI0)')[1]||'';const x='defineAutomation checkContent differences mayAct drawOpen choose harm harmOfTenants tenantsOnNew splitByChance splitLeast shouldReturn burstLeast nextStep stageMost STAGES tenantOrder'.split(' ').filter(n=>!s.includes('\`'+n));if(!s||x.length||!t.includes('automations   -> (none)')){console.error('missing',x);process.exit(1)}"` exits 0
-- `node -e "const t=require('fs').readFileSync('docs/DECISIONS.md','utf8').split('## Track TSI0 (the guards as arithmetic)')[1]||'';for(let i=1;i<=28;i++)if(!new RegExp('P'+i+'\\\\b').test(t)){console.error('P'+i);process.exit(1)}"` exits 0
-- `git diff --numstat docs/ARCHITECTURE.md docs/DECISIONS.md` shows no deleted line
-- `node tools/verify.mjs --only typecheck`, `--only lint` and `--only check` exit 0
+- `node autobuild/steps/tsi0-checks.mjs docs` passes: the section with its heading as above names all 17 exports in backticks, the import list has the line, the block of decisions names P1 to P33, no line of `docs` is deleted
+- `node tools/verify.mjs --only check` exits 0
 
 The full `pnpm verify` ran in S08 and is not repeated: only documents change.
 

@@ -16,13 +16,13 @@
 
 ## Do not change
 
-- packages/automations/test/cases (the specification of this step), `src/contract.ts`, `src/index.ts`, `test/pure.test.ts`, every other file of `src`: S05 may be built beside you. When a case contradicts the design: `STATUS: BLOCKED`, line `Case wrong: <id>, <clause>, <why>`; never edit it, never bend the code to it.
+- packages/automations/test/cases (the specification of this step), `src/contract.ts`, `src/index.ts`, `test/pure.test.ts`, every other file of `src` and `test`. When cases contradict the design: build everything else first, run every check, and then report **all** wrong cases at once, `STATUS: BLOCKED` and for each a line `Case wrong: <id>, <clause>, <why>`; never edit one, never bend the code to it.
 
 ## Rules
 
 **Q44.102.** "`defineAutomation` throws on: a key of another form; no parts or more than 24; two parts with one key; a base that `checkContent` refuses; more than four figures; not exactly one figure that names the winner; no early figure, or one with `after` over 72 (unit tenant: 720); a limit whose `act` is not in `acts`; a number part without a finite range; a text part over 8,000 characters. The returned object is frozen." From Q44.104: also a `never` without `why` (empty or blanks), and a `never` whose value is `{ staff: true }`.
 - Key: `^[a-z]+(\.[a-z_]+)+$`, at most 60 characters. Part key: `^[a-z][a-zA-Z0-9_]*$`, at most 60. `format`: a whole number from 1.
-- Also refused, because the answer would be ambiguous: two limits with one `code`, two figures with one `key`, more than two or repeated `quietEnds`, `min` over `max`, `decimals` not whole from 0 to 6, `maxChars` or `maxItems` not whole from 1 (`maxChars` at most 8,000 in `text` and `texts`), a choice without options, `after` not finite or not above 0, a fixed value the `op` cannot use (below).
+- Also refused, because the answer would be ambiguous: two limits with the same `code`, `act`, `fact` and `op` (the same code for another act, fact or op is allowed, P30), two figures with one `key`, more than two or repeated `quietEnds`, `min` over `max`, `decimals` not whole from 0 to 6, `maxChars` or `maxItems` not whole from 1 (`maxChars` at most 8,000 in `text` and `texts`), a choice without options, `after` not finite or not above 0, a fixed value the `op` cannot use (below).
 - Returned is a deeply frozen copy; the caller's object stays as it was. The message names the automation's key and the first thing that is wrong.
 
 **Q44.103.** "`checkContent` takes anything and never throws. It refuses an unknown part, a missing part, a value of another kind, a number outside its range or with more decimals, a choice not in the list, and a content over 64 KB. In texts it refuses, each with its own code: a link or `www.`, an e-mail address, a telephone number (seven digits or more, with the usual signs between), an amount of money (a number beside a currency sign or code), `{name}` that is not declared, a word with an underscore that is not in `toolNames`, `<`, `>`, three backticks, characters that cannot be seen, and direction marks. It answers all problems, not the first."
@@ -54,14 +54,17 @@
 
 ## Done when
 
-- `pnpm exec vitest run packages/automations/test/cases/define.run.test.ts`, then the same for `content.run.test.ts` and `limits.run.test.ts`: every case passes, unchanged
-- `pnpm exec vitest run packages/automations/test/content.test.ts` passes, with `fast-check` (5.0.1, in the catalog; `seed` fixed and printed by a failure): for `fc.anything()` and for contents made from a definition, `checkContent` never throws; what it accepts it accepts again, unchanged; a forbidden piece put at a random place of an allowed text is always found
-- `pnpm exec vitest run packages/automations/test/define.test.ts` and `… test/limits.test.ts` pass: the definition of `starts.json` with one random fault put in throws; for random facts `mayAct` answers `ok` exactly when a second, plain evaluation in the test says that no limit refuses
-- `pnpm exec vitest run packages/automations/test/pure.test.ts` and `… test/surface.test.ts` pass
-- no regular expression takes more than 50 ms on 8,000 repeated characters of `a`, `1`, ` `, `{`, `_` or `.` (a test)
+- `node autobuild/steps/tsi0-checks.mjs tests cases/define.run cases/content.run cases/limits.run define content limits pure surface` passes (one vitest run of `packages/automations/test/<name>.test.ts`); every case unchanged
+- `test/content.test.ts` holds, with `fast-check` (5.0.1, in the catalog; `seed` fixed and printed by a failure): for `fc.anything()` and for contents made from a definition, `checkContent` never throws; what it accepts it accepts again, unchanged; a forbidden piece put at a random place of an allowed text is always found
+- `test/define.test.ts` and `test/limits.test.ts` hold: the definition of `starts.json` with one random fault put in throws; for random facts `mayAct` answers `ok` exactly when a second, plain evaluation in the test says that no limit refuses
+- each `it` takes about 1 s at most alone. No regular expression backtracks: a test gives 200 ms (a sound one needs under 5) to 8,000 repeated characters of `a`, `1`, ` `, `{`, `_` or `.` (a test)
 - `node tools/verify.mjs --only typecheck`, `--only lint` and `--only check` exit 0
 
 The full `pnpm verify` is not run in this step (one at the end of the track, S08).
+
+## For the reviewer
+
+Do not run `pnpm verify`, whatever your prompt says: only the commands of "Done when". Look for a text that should be refused and passes (each code of the table, both forms of the text, list items), a value that makes `checkContent` throw, a definition that weakens a `never`, an act that passes a limit because a fact or a staff value is odd. Then for harmless texts that are refused: a base prompt of ordinary instructions must pass.
 
 ## Out of scope
 

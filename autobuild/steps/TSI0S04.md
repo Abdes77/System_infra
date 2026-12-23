@@ -16,7 +16,7 @@
 
 ## Do not change
 
-- packages/automations/test/cases (the specification of this step), `src/contract.ts`, `src/index.ts`, every other file of `src`: S05 or S06 may be built beside you. When a case contradicts the design: `STATUS: BLOCKED`, line `Case wrong: <id>, <clause>, <why>`; never edit it.
+- packages/automations/test/cases (the specification of this step), `src/contract.ts`, `src/index.ts`, every other file of `src` and `test`. When cases contradict the design: build everything else first, run every check, and then report **all** wrong cases at once, `STATUS: BLOCKED` and for each a line `Case wrong: <id>, <clause>, <why>`; never edit one.
 
 ## Rules
 
@@ -41,15 +41,16 @@ The conditions, by name:
 
 "A version in state `refused` or `returned` is never answered, wherever it appears in `state`; the process's own base is the last resort, also when it was returned and the process cannot know."
 
-`content` is what `checkContent` returned. **`counted`**: `state` is not null, the arm is not null, the trial **fits** and **gives**, and the version answered has the `number` of the arm's version (`new`: `candidate`, `old`: `against`). So while the new version is not given out, the old side is not counted either (P8); a cap that is reached does not stop the counting of units drawn before.
+`content` is what `checkContent` returned. **`counted`**: `state` is not null, the arm is not null, the trial **fits** and **gives**, **both** `candidate` and `against` can be read by this process (step 6's test, P29), and the version answered has the `number` of the arm's version (`new`: `candidate`, `old`: `against`). So while the new version is not given out, the old side is not counted either (P8), and a process that cannot read one of the two counts neither; a cap that is reached does not stop the counting of units drawn before.
+
+`drawOpen` has no definition and cannot see that a version is unreadable: the comment above it tells the caller not to draw then, which it learns from `choose(def, state, { …input, arm: 'new' }).counted`.
 
 Write `gives` once and use it in both functions. No condition is written twice.
 
 ## Done when
 
-- `pnpm exec vitest run packages/automations/test/cases/choose.run.test.ts`: all 80 cases pass, unchanged
-- `pnpm exec vitest run packages/automations/test/choose.test.ts` passes, with `fast-check` (seed fixed) over random states, also states that do not fit together, at least 20,000 runs in all, under 5 s: the answer always passes `checkContent` with the definition's format; it is never the content of a `refused` or `returned` row (unless that is the own base with number 0); a candidate of stage 1 to 3 is never answered while frozen, silent, on another revision, or for a tenant that does not take part; `counted` is never true for one arm in a state where it could not be true for the other, apart from versions that cannot be read; `drawOpen` true means that `choose` gives an arm `new` the candidate when it can be read; the arguments are not changed
-- `pnpm exec vitest run packages/automations/test/pure.test.ts` passes
+- `node autobuild/steps/tsi0-checks.mjs tests cases/choose.run choose cases/define.run cases/content.run cases/limits.run define content limits pure surface` passes (one vitest run of `packages/automations/test/<name>.test.ts`); every case unchanged
+- `test/choose.test.ts` holds, with `fast-check` (seed fixed) over random states, also states that do not fit together, at least 20,000 runs in all, each `it` about 1 s at most alone: the answer always passes `checkContent` with the definition's format; it is never the content of a `refused` or `returned` row (unless that is the own base with number 0); a candidate of stage 1 to 3 is never answered while frozen, silent, on another revision, or for a tenant that does not take part; `counted` is never true for one arm in a state where it is not true for the other, unreadable versions included; `drawOpen` true means that `choose` gives an arm `new` the candidate when it can be read; the arguments are not changed
 - `node tools/verify.mjs --only typecheck`, `--only lint` and `--only check` exit 0
 
 The full `pnpm verify` is not run in this step. This step has no review of its own: the Fable review of S06 reads it with the rest of `src`.
