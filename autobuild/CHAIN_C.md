@@ -956,5 +956,15 @@ check-in it created itself).
   shutdown.ts is built** (head 5ccf23f8, verify exit 0, review approve; order 129) but main's
   commit 8cf26cba6 changed the same file: it merges main now and gets an independent review of
   the merge (sign-in timing) before the pull request is opened.
+- 23 December 2026, 22:25 UTC: **pull request 178 is the repair of shutdown.ts** (head 50225a2f,
+  holds main 406ae980, merged with pull request 169's sign-in change, both reviews "approve";
+  Ready checks here in a clean tree: typecheck, lint, check, frozen, e2e-gate ok, 425 of 425 in
+  packages/server test/shutdown and test/auth, run from the repository root: the root loads
+  .env.test, a run inside the package fails for AUTH_SECRET). In the lane at place 17 without
+  `--repair` (main is not red); its session is archived. Two weaknesses of main's
+  after-answer.ts went to chain A by order 136. When 178 is in main: wake T15K ("T15K, go on").
+  **Pull request 158 is red at the head by its merge**: main's intake matching (MATCH_TYPES,
+  pull request 122) has no entry for T14F's field type legalEntity; T14F repairs it with an
+  independent review (order 137). TUI18's plan: order 130.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
