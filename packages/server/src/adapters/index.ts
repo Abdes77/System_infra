@@ -158,6 +158,7 @@ export {
 export {
   assertTaxProviderConfig,
   setTaxProviderForTests,
+  TAX_PROVIDER_OFF_WARNING,
   taxProviderAdapter,
 } from './tax-provider-choice.ts';
 export {

@@ -1,16 +1,21 @@
 // The choice of the tax provider, the start-up check and the test seam (design part 15, T15PS05).
-// The matrix is APP_ENV x VERCEL_ENV x TAX_PROVIDER x key; the entries that must refuse to start
-// without the key are started in a child process (APP_ENV=staging, no STRIPE_TAX_API_KEY).
-import { spawnSync } from 'node:child_process';
+// The matrix is APP_ENV x VERCEL_ENV x TAX_PROVIDER x key; the five entries are started in a child
+// process without STRIPE_TAX_API_KEY (they start, say once that the provider is off, and it is) and
+// with a malformed one (they refuse). autobuild/COORDINATION.md, section 7.
+import { spawn, spawnSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { closedQueueEnv } from '@erp/db/testing';
+import type { Egress } from '@erp/egress';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { setEgressForTests } from '../../src/adapters/egress.ts';
 import {
   assertTaxProviderConfig,
   fakeTaxProvider,
   setTaxProviderForTests,
+  TAX_PROVIDER_OFF_WARNING,
   type TaxProvider,
   taxProviderAdapter,
 } from '../../src/adapters/index.ts';
@@ -32,6 +37,63 @@ afterAll(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 afterEach(() => setTaxProviderForTests(null));
+
+const ACCOUNT = 'acct_1234567890abcdef';
+const REQUEST = {
+  currency: 'USD',
+  taxDate: '2026-12-20',
+  customer: {
+    line1: '1 Main St',
+    city: 'Los Angeles',
+    region: 'CA',
+    postalCode: '90001',
+    country: 'US',
+    exempt: false,
+  },
+  lines: [{ reference: 'l-1', amount: 10000, quantity: '1', taxCode: 'txcd_99999999' }],
+};
+
+/** What the start-up check throws ('' when it returns) and every line it writes to the console. */
+function startUp(env: Record<string, string | undefined>): { message: string; lines: unknown[][] } {
+  const lines: unknown[][] = [];
+  const spies = (['log', 'info', 'warn', 'error'] as const).map((method) =>
+    vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
+      lines.push(args);
+    }),
+  );
+  try {
+    assertTaxProviderConfig(env);
+    return { message: '', lines };
+  } catch (error) {
+    return { message: (error as Error).message, lines };
+  } finally {
+    for (const spy of spies) spy.mockRestore();
+  }
+}
+
+/** Every call of the provider answers `key_missing`, and the outgoing-call gate is never asked. */
+async function expectOff(p: TaxProvider): Promise<void> {
+  const request = vi.fn(async () => {
+    throw new Error('a call without a key reached the gate');
+  });
+  setEgressForTests({ request } as unknown as Egress);
+  try {
+    const off = { ok: false, kind: 'unavailable', detail: 'key_missing' };
+    const reference = 'inv-1';
+    expect(await p.calculate(ACCOUNT, REQUEST)).toEqual(off);
+    expect(await p.recordTransaction(ACCOUNT, { calculationId: 'taxcalc_x', reference })).toEqual(
+      off,
+    );
+    expect(await p.reverseTransaction(ACCOUNT, { transactionId: 'tax_x', reference })).toEqual(off);
+    const lines = [{ reference: 'l-1', amount: 100 }];
+    expect(
+      await p.reverseTransaction(ACCOUNT, { transactionId: 'tax_x', reference, lines }),
+    ).toEqual(off);
+    expect(request).not.toHaveBeenCalled();
+  } finally {
+    setEgressForTests(null);
+  }
+}
 
 type Row = { app: string; vercel: string; tax: string };
 const APP_ENVS = ['development', 'test', 'staging', 'production', ''];
@@ -59,7 +121,7 @@ describe('the choice matrix', () => {
   for (const r of rows) {
     for (const withKey of [true, false]) {
       const name = `APP_ENV=${r.app || '(empty)'} VERCEL_ENV=${r.vercel || '(empty)'} TAX_PROVIDER=${r.tax || '(empty)'} key=${withKey}`;
-      it(name, () => {
+      it(name, async () => {
         const env = {
           APP_ENV: r.app,
           VERCEL_ENV: r.vercel,
@@ -69,12 +131,8 @@ describe('the choice matrix', () => {
         const want = expected(r);
         if (want === 'invalid' || want === 'fake_in_production') {
           expect(() => taxProviderAdapter(env)).toThrow();
-          let message = '';
-          try {
-            assertTaxProviderConfig(env);
-          } catch (error) {
-            message = (error as Error).message;
-          }
+          const { message, lines } = startUp(env);
+          expect(lines).toEqual([]);
           expect(message).toContain('TAX_PROVIDER');
           expect(message).not.toContain(KEY);
           expect(message).not.toContain('bogus');
@@ -82,15 +140,11 @@ describe('the choice matrix', () => {
         }
         expect(taxProviderAdapter(env).provider).toBe(want === 'fake' ? 'fake' : 'stripe_tax');
         if (want === 'stripe' && !withKey) {
-          let message = '';
-          try {
-            assertTaxProviderConfig(env);
-          } catch (error) {
-            message = (error as Error).message;
-          }
-          expect(message).toContain('STRIPE_TAX_API_KEY');
+          // The process starts, says once that the provider is off, and it is off.
+          expect(startUp(env)).toEqual({ message: '', lines: [[TAX_PROVIDER_OFF_WARNING]] });
+          await expectOff(taxProviderAdapter(env));
         } else {
-          expect(() => assertTaxProviderConfig(env)).not.toThrow();
+          expect(startUp(env)).toEqual({ message: '', lines: [] });
         }
       });
     }
@@ -108,18 +162,19 @@ describe('the choice matrix', () => {
     ).toBe('stripe_tax');
   });
 
-  it('the message of the key refusal holds no value of the environment', () => {
+  it('a blank key is no key: one line that names the variable and holds no value', async () => {
     const env = { APP_ENV: 'staging', TAX_PROVIDER: 'stripe', STRIPE_TAX_API_KEY: '  ' };
-    expect(() => assertTaxProviderConfig(env)).toThrow('STRIPE_TAX_API_KEY');
+    expect(startUp(env)).toEqual({
+      message: '',
+      lines: [['tax provider off: STRIPE_TAX_API_KEY is not set']],
+    });
+    await expectOff(taxProviderAdapter(env));
   });
 
   it('a stripe provider without a key answers unavailable and never calls out', async () => {
     const p = taxProviderAdapter({ APP_ENV: 'staging', TAX_PROVIDER: 'stripe' });
-    const answer = await p.recordTransaction('acct_1234567890abcdef', {
-      calculationId: 'taxcalc_x',
-      reference: 'inv-1',
-    });
-    expect(answer).toMatchObject({ ok: false, kind: 'unavailable' });
+    expect(p.provider).toBe('stripe_tax');
+    await expectOff(p);
   });
 });
 
@@ -130,20 +185,7 @@ describe('the fake of the process', () => {
     expect(taxProviderAdapter(env)).toBe(a);
     expect(taxProviderAdapter({ APP_ENV: 'test' })).toBe(a);
     // Another provider over the same folder sees what this one stored (processes share it).
-    const request = {
-      currency: 'USD',
-      taxDate: '2026-12-20',
-      customer: {
-        line1: '1 Main St',
-        city: 'Los Angeles',
-        region: 'CA',
-        postalCode: '90001',
-        country: 'US',
-        exempt: false,
-      },
-      lines: [{ reference: 'l-1', amount: 10000, quantity: '1', taxCode: 'txcd_99999999' }],
-    };
-    const calc = await a.calculate('acct_1234567890abcdef', request);
+    const calc = await a.calculate('acct_1234567890abcdef', REQUEST);
     expect(calc.ok).toBe(true);
     if (!calc.ok) return;
     const other = fakeTaxProvider({ dir });
@@ -172,7 +214,13 @@ describe('the test seam', () => {
 
   it('does not change the start-up check', () => {
     setTaxProviderForTests(stub);
-    expect(() => assertTaxProviderConfig({ APP_ENV: 'staging' })).toThrow('STRIPE_TAX_API_KEY');
+    expect(startUp({ APP_ENV: 'staging' })).toEqual({
+      message: '',
+      lines: [[TAX_PROVIDER_OFF_WARNING]],
+    });
+    expect(startUp({ APP_ENV: 'staging', STRIPE_TAX_API_KEY: 'sk_test_a b' }).message).toContain(
+      'STRIPE_TAX_API_KEY',
+    );
   });
 
   it('is refused unless APP_ENV is test', () => {
@@ -190,40 +238,81 @@ describe('the test seam', () => {
   });
 });
 
-describe('the entries refuse to start without the key (APP_ENV=staging)', () => {
+describe('the entries without the key, and with a malformed one', () => {
   const root = resolve(__dirname, '../../../..');
+  const MALFORMED = 'sk_test_planted bad';
+  const envOf = (extra: Record<string, string>) => ({
+    ...process.env,
+    APP_ENV: 'staging',
+    TAX_PROVIDER: '',
+    STRIPE_TAX_API_KEY: '',
+    VERCEL_ENV: '',
+    AUTH_SECRET: 'a-secret-for-this-test-only-0123456789',
+    PORTAL_DOMAIN: 'portal.example.test',
+    PORT: '0',
+    ...extra,
+  });
   const child = (entry: string, extra: Record<string, string> = {}) =>
     spawnSync(process.execPath, ['--import', 'tsx', resolve(root, entry)], {
       cwd: root,
-      env: {
-        ...process.env,
-        APP_ENV: 'staging',
-        TAX_PROVIDER: '',
-        STRIPE_TAX_API_KEY: '',
-        VERCEL_ENV: '',
-        AUTH_SECRET: 'a-secret-for-this-test-only-0123456789',
-        PORTAL_DOMAIN: 'portal.example.test',
-        PORT: '0',
-        ...extra,
-      },
+      env: envOf(extra),
       encoding: 'utf8',
       timeout: 60_000,
     });
-  const refuses = (run: ReturnType<typeof child>, prefix: string) => {
-    expect(run.status).not.toBe(0);
-    expect(run.stderr).toContain(prefix);
-    expect(run.stderr).toContain('STRIPE_TAX_API_KEY');
-    expect(run.stdout).not.toContain('listening');
+
+  /** Starts an entry and waits until it says it runs; fails when it ends first. */
+  const starts = async (entry: string, marker: string, extra: Record<string, string> = {}) => {
+    const run = spawn(process.execPath, ['--import', 'tsx', resolve(root, entry)], {
+      cwd: root,
+      env: envOf(extra),
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    const closed = new Promise<void>((done) => run.once('close', () => done()));
+    let stdout = '';
+    let stderr = '';
+    try {
+      await new Promise<void>((done, fail) => {
+        const timer = setTimeout(() => fail(new Error(`no start: ${stdout}${stderr}`)), 60_000);
+        run.stderr.on('data', (d) => {
+          stderr += String(d);
+        });
+        run.stdout.on('data', (d) => {
+          stdout += String(d);
+          if (stdout.includes(marker)) {
+            clearTimeout(timer);
+            done();
+          }
+        });
+        run.once('close', (code) => {
+          clearTimeout(timer);
+          fail(new Error(`exited ${code}: ${stdout}${stderr}`));
+        });
+      });
+    } finally {
+      run.kill('SIGKILL');
+      await closed;
+    }
+    saysOffOnce(stdout, stderr);
+  };
+  const saysOffOnce = (stdout: string, stderr: string) => {
+    expect(`${stdout}\n${stderr}`.split(TAX_PROVIDER_OFF_WARNING)).toHaveLength(2);
+    expect(stderr).not.toContain('refuses to start');
   };
 
   it(
-    'the client API entry',
-    () => refuses(child('apps/client/server/index.ts'), 'client API refuses to start'),
+    'the client API entry starts and says once that the provider is off',
+    () => starts('apps/client/server/index.ts', 'client API listening'),
     SPAWN_TIMEOUT,
   );
   it(
-    'the portal API entry',
-    () => refuses(child('apps/portal/server/index.ts'), 'portal API refuses to start'),
+    'the portal API entry starts and says once that the provider is off',
+    () => starts('apps/portal/server/index.ts', 'portal API listening'),
+    SPAWN_TIMEOUT,
+  );
+  it(
+    'the worker starts and says once that the provider is off',
+    // A closed port in place of the queue: this worker takes no job of the shared test database.
+    () => starts('apps/worker/src/main.ts', 'worker.started', closedQueueEnv()),
     SPAWN_TIMEOUT,
   );
   it(
@@ -243,36 +332,48 @@ describe('the entries refuse to start without the key (APP_ENV=staging)', () => 
     },
     SPAWN_TIMEOUT,
   );
-  it(
-    'the worker',
-    () => refuses(child('apps/worker/src/main.ts'), 'worker refuses to start'),
-    SPAWN_TIMEOUT,
-  );
 
   for (const app of ['client', 'portal']) {
     it(
-      `importing the ${app} hosted function fails naming the variable`,
+      `the ${app} hosted function loads in Vercel production and says once that the provider is off`,
       () => {
-        const run = spawnSync(
-          process.execPath,
-          ['--import', 'tsx', resolve(root, `apps/${app}/server/hosted.ts`)],
-          {
-            cwd: root,
-            env: {
-              ...process.env,
-              APP_ENV: 'staging',
-              TAX_PROVIDER: '',
-              STRIPE_TAX_API_KEY: '',
-              VERCEL_ENV: '',
-              AUTH_SECRET: 'a-secret-for-this-test-only-0123456789',
-              PORTAL_DOMAIN: 'portal.example.test',
-            },
-            encoding: 'utf8',
-            timeout: 60_000,
-          },
-        );
+        // The module only loads (nothing listens), so the process ends by itself, with exit code 0.
+        const run = child(`apps/${app}/server/hosted.ts`, {
+          APP_ENV: 'production',
+          VERCEL_ENV: 'production',
+          APP_DOMAIN: 'app.example.test',
+          TENANT_DOMAIN: 'ws.example.test',
+        });
+        expect(run.stderr).not.toContain('Error');
+        expect(run.stderr).not.toContain('refusing to serve');
+        expect(run.status).toBe(0);
+        saysOffOnce(run.stdout, run.stderr);
+      },
+      SPAWN_TIMEOUT,
+    );
+  }
+
+  for (const [entry, prefix] of [
+    ['apps/client/server/index.ts', 'client API refuses to start'],
+    ['apps/portal/server/index.ts', 'portal API refuses to start'],
+    ['apps/worker/src/main.ts', 'worker refuses to start'],
+    ['apps/client/server/hosted.ts', ''],
+    ['apps/portal/server/hosted.ts', ''],
+  ] as const) {
+    it(
+      `${entry} refuses to start with a malformed key, naming only the variable`,
+      () => {
+        const run = child(entry, { STRIPE_TAX_API_KEY: MALFORMED });
         expect(run.status).not.toBe(0);
+        expect(run.status).not.toBeNull();
+        expect(run.stderr).toContain(prefix);
         expect(run.stderr).toContain('STRIPE_TAX_API_KEY');
+        for (const text of [run.stderr, run.stdout]) {
+          expect(text).not.toContain('sk_test');
+          expect(text).not.toContain(TAX_PROVIDER_OFF_WARNING);
+          expect(text).not.toContain('listening');
+          expect(text).not.toContain('worker.started');
+        }
       },
       SPAWN_TIMEOUT,
     );

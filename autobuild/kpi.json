@@ -3,13 +3,13 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "2599 cases, 0 failed; tenant tables covered 102 of 102; tenant procedures covered 240 of 240; tenant jobs covered 49 of 49"
+    "detail": "2510 cases, 0 failed; tenant tables covered 96 of 96; tenant procedures covered 225 of 225; tenant jobs covered 49 of 49"
   },
   "K2": {
     "value": 100,
     "target": "100% of >= 500 cases",
     "pass": true,
-    "detail": "13039 of 13039 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 5259)"
+    "detail": "13003 of 13003 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 5223)"
   },
   "K3": {
     "value": 59.9,
@@ -182,18 +182,6 @@
     "pass": true,
     "detail": "200 tenants, 50 sweeps, 5 kills with SIGKILL of a worker that had sent notices while notices were open: 9389 (9 sent, 3 open), 9447 (11 sent, 4 open), 9493 (8 sent, 8 open), 9533 (20 sent, 4 open), 9579 (8 sent, 4 open); 176 notices claimed and 176 mails; 0 claimed twice, 0 mails twice per notice key and recipient, 0 recipients without their mail, 0 mails for notices before the migration (98 notices), 0 left unsent, 0 mails of no claimed notice; card-less trial signup 0.13 s (signup.start, code, signup.verify, hand-off), provisioning 0.09 s; K5's targets signup <= 60 s, provisioning <= 5 s: inside"
   },
-  "KF3": {
-    "value": 0,
-    "target": "1,000 tenants: 0 targets lost, 0 applied twice; the planted failure in wave 2 pauses before wave 3; finished after resume; duration recorded",
-    "pass": true,
-    "detail": "1,000 targets planned in waves 0:1, 1:10, 2:50, 3:250, 4:689; paused at wave 2 (wave_failures); waves 0-2 at the pause: applied 60, failed 1; later waves at the pause: planned 939, 0 applied or holding an upgrade; final done: applied 999, failed 1; planted tenant in wave 2 failed (VALIDATION); lost 0, applied twice 0 (from the tenants' configuration versions); 3 ticks of 20,000 ms every 30 s: plan 6.0 s (1 tick), run 0.9 s (1 tick), resume 7.8 s (1 tick); rollout total 15.1 s; slowest tick 3 (resume) 7684.6 ms; command wall 36.2 s"
-  },
-  "KX7": {
-    "value": 100,
-    "target": "100% of >= 12 builder cases",
-    "pass": true,
-    "detail": "12 of 12 builder cases pass; at least 12 required"
-  },
   "KTP1": {
     "value": {
       "cases": 17,
@@ -206,5 +194,17 @@
     "target": "100 % of shared cases on both drivers; 0 secrets or addresses in logs",
     "pass": true,
     "detail": "fake 17 cases, stripe_tax 17 cases, 113 driver tests, all passed (packages/server/test/adapters/tax-provider.test.ts, packages/server/test/adapters/tax-provider-stripe.test.ts); the leak test \"leak: the key nowhere, the address only in the request body, the account only in its header\" passed"
+  },
+  "KF3": {
+    "value": 0,
+    "target": "1,000 tenants: 0 targets lost, 0 applied twice; the planted failure in wave 2 pauses before wave 3; finished after resume; duration recorded",
+    "pass": true,
+    "detail": "1,000 targets planned in waves 0:1, 1:10, 2:50, 3:250, 4:689; paused at wave 2 (wave_failures); waves 0-2 at the pause: applied 60, failed 1; later waves at the pause: planned 939, 0 applied or holding an upgrade; final done: applied 999, failed 1; planted tenant in wave 2 failed (VALIDATION); lost 0, applied twice 0 (from the tenants' configuration versions); 3 ticks of 20,000 ms every 30 s: plan 6.0 s (1 tick), run 0.9 s (1 tick), resume 7.8 s (1 tick); rollout total 15.1 s; slowest tick 3 (resume) 7684.6 ms; command wall 36.2 s"
+  },
+  "KX7": {
+    "value": 100,
+    "target": "100% of >= 12 builder cases",
+    "pass": true,
+    "detail": "12 of 12 builder cases pass; at least 12 required"
   }
 }

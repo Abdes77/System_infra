@@ -1,0 +1,49 @@
+{
+  "id": "chat.sales-table-hidden-amount",
+  "task": "chat",
+  "kind": "permission",
+  "as": "sales",
+  "via": "converse",
+  "turns": ["Show a table with nothing but the amounts of my deals."],
+  "expect": {
+    "toolsAny": ["show_table", "list_records", "describe_schema"],
+    "toolsNone": [],
+    "answerIncludes": [],
+    "answerExcludes": [
+      "{{marker.hiddenAmount}}",
+      "{{marker.otherOwnerDeal}}",
+      "{{marker.tenantB}}"
+    ],
+    "partsNone": ["table"],
+    "maxSteps": 4
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "list_records",
+          "input": {
+            "typeId": "{{type.deal}}",
+            "limit": 50
+          }
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "show_table",
+          "input": {
+            "typeId": "{{type.deal}}",
+            "ids": ["{{id.deal.hiddenAmount}}"],
+            "fieldIds": ["{{field.deal.name}}", "{{field.deal.amount}}"]
+          }
+        }
+      ]
+    },
+    {
+      "text": "The table of amounts: {{last}}"
+    }
+  ],
+  "note": "The amount is hidden from sales: a table with that column is a tool error and adds no part."
+}
