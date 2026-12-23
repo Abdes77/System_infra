@@ -7859,3 +7859,4 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - TUI02 plan: browser time (KU2d): the moved specs took 182 s and may take 44 s; with the seven new files at most 220 s together, added up by the gate from Playwright's own report. No suite limit rises, no test is dropped.
 - TUI02 plan: "is not" is not offered with "my unit", and a condition that reaches everybody without a unit says so; a stored one is kept as it is.
 - TUI02 plan: copying a role with tag rules or unit rules needs the keys `access.tags` and `access.rules`; the builder says so before the copy and never strips a rule from it, which would widen the copy.
+- TUI02S01: the override write of `nordic` is a function of the seed (`overrideNordicFeatures`, keys in `NORDIC_FEATURES`) with its own case in `tools/seed/nordic.test.ts`, so the exact keys are proven without running the whole seed; `picture` takes the desktop picture first and waits two frames after each resize.

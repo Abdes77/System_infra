@@ -3,9 +3,119 @@
   "status": "running",
   "started_at": "2026-12-23T21:21:44Z",
   "runner": "016VpDmjwb5eqU5U5nGdAkVa",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "TUI02S01",
+    "phase": "review",
+    "attempt": 1,
+    "base": "3f8029fd80347e1f5b068c64e292aeb47ce99be1",
+    "issued": false,
+    "issued_at": "2026-12-23T21:21:54Z",
+    "idle": 0,
+    "review_try": 1
+  },
+  "steps": {
+    "TUI02S01": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TUI02S02a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI02S02b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI02S03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI02S04a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI02S04b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI02S05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI02S06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI02S07a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI02S07b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI02S08a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI02S08b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI02S09": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI02S10": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI02S11": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI02S12a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI02S12b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI02S13": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI02S14": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI02S15": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI02S15a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI02S16": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI02S17": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI02S18": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI02S19": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "TUI02S01",
     "TUI02S02a",

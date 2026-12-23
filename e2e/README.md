@@ -15,6 +15,7 @@ Rules every test in `e2e/` follows. Run them with `pnpm test:e2e [files]`. `e2e/
   next key; the drag library listens for arrow keys only from the task after the lift.
 - A save that the page then edits again (the builder's draft): wait for the save's answer and for the page to show it before the next edit, never a pause (track TFX1).
 - Role changes are made on `sales2@acme.test` only; every other seeded user keeps its role.
+- Tests of units, roles, access, the network list and the audit log run on `nordic`, which has the keys already, never with `withPlan` (it waits for the 30 s plan cache). A member's roles and units are cached for 30 s from their first request: set roles and units before the member's first request (before that member signs in), and nothing has to be waited for. Put back what a test changed.
 - `signIn(page, email, host)` leaves the session in the browser; `call(page, host, 'me.get')`.
 - Workspace hosts look like `acme.ws.localhost:3000` (`tenantHost('acme')` in `e2e/helpers.ts`; the platform is `app.localhost:3000`, staff `localhost:3001`); the sign-in code arrives in the fake inbox.
 
@@ -22,10 +23,13 @@ Rules every test in `e2e/` follows. Run them with `pnpm test:e2e [files]`. `e2e/
 | --- | --- | --- |
 | acme (CRM, logo and colours) | `acme.ws.localhost:3000` | `admin@acme.test` (admin), `sales@acme.test` (sales), `viewer@acme.test` (viewer), `sales2@acme.test` (sales, for role changes) |
 | globex (CRM) | `globex.ws.localhost:3000` | `admin@globex.test`, `sales@globex.test`, `viewer@globex.test` |
+| nordic (CRM, has `org.units`, `access.rules`, `access.explain`, `signin.network`, `audit.log`, `builder.role_preview`) | `nordic.ws.localhost:3000` | `admin@nordic.test` (admin), `sales@nordic.test` (sales), `viewer@nordic.test` (viewer), `branch@nordic.test` (sales) |
 | gallery (CRM + `item`, 30 items, has `calendar.view`) | `gallery.ws.localhost:3000` | `admin@gallery.test` (admin), `member@gallery.test` (member) |
 | acme and globex | both hosts | `multi@demo.test` (viewer in both) |
 
 acme and globex have the features `builder.role_preview` ("View as" in the builder's preview), `builder.role_apps` (a home page, an order and blocks per role in the builder) and `builder.theme` (a theme the workspace edits: name, colours, logo and app icon) by override; no plan has them.
 
-Ten records per record type in acme and globex. The gallery has one page per file in
+Ten records per record type in acme, globex and nordic. The gallery has one page per file in
 `e2e/fixtures/gallery/`; see the README there.
+
+`picture(page, name)` of `e2e/pictures.ts` is for pictures inside a flow: it fails when the open page scrolls sideways at 390 by 844 and puts the viewport back; with `PICTURES_DIR` set it also writes `<name>-desktop.jpg` (1440 by 900) and `<name>-phone.jpg` (390 by 844) of the visible page. It does not replace the command `test:pictures` that track TUI01 brings.
