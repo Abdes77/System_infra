@@ -1,9 +1,8 @@
-# TS7BS16 · The isolation cases of regions (needs main with TS6A, TS7A, TS6B)
+# TS7BS16 · The isolation cases of regions
 
-**Needs TS6A, TS7A and TS6B in `main`, and `main` merged into this branch.** First run
-`ls packages/db/src/registry.ts packages/db/src/registry-write.ts tools/db/create.mjs tools/deploy/regions.mjs`: if one is missing,
-write `STATUS: BLOCKED` with that reason and change nothing. Names below were read on those tracks' branches (TS6B: partly in
-its plan only) before the merge; where the merged code differs, the code wins and the difference goes under "Deviations".
+**Needs tracks TS6A and TS7A, both merged into this branch** (97c0c027 and 3e2d258f), and TS7BS13 and TS7BS15 done; nothing of TS6B. First run
+`ls packages/db/src/region-scope.ts packages/db/test/regions/two-regions.ts packages/server/test/regions/database-loops.test.ts packages/server/test/regions/provision.test.ts`: if one is missing,
+write `STATUS: BLOCKED` with that reason and change nothing. Names below were compared with the merged code on 23 December 2026 (autobuild/reports/TS7B-name-check.md); where the code differs all the same, the code wins and the difference goes under "Deviations".
 
 ## Outcome
 
@@ -13,7 +12,7 @@ its plan only) before the merge; where the merged code differs, the code wins an
 
 - packages/server/test/isolation/hosting.test.ts (its frame and how it names cases); packages/db/test/regions/two-regions.ts
 - packages/server/src/regions/guard.ts, packages/db/src/{region-scope,region-sweep,regions}.ts, packages/server/src/provision.ts, packages/server/src/routes/cron.ts; packages/db/migrations/platform/3110_regions.sql, 3111_provision_tenant_region.sql
-- autobuild/reports/TS7BS03.review.md, TS7BS03b.review.md, TS7BS04.review.md, TS7BS09.review.md, TS7BS12.review.md, TS7BS13.review.md (what they left open)
+- autobuild/reports/TS7BS02.review.md, TS7BS03.review.md, TS7BS03b.review.md, TS7BS04.review.md, TS7BS09.review.md, TS7BS12.review.md, TS7BS13.review.md (what they left open). A removed founder who comes back in is track T12D's repair, not this step's
 
 ## Owns
 
@@ -53,7 +52,7 @@ Earlier steps wrote theirs where they built the rule: `signup_set_region` (TS7BS
 
 ## Out of scope
 
-New features; the independent security review, which comes after this step. Rule 14: nothing generic.
+New features; what TS6B brings (TS7BS16b runs these cases, K1 and K2 again on the joined code); the independent security review, which comes after TS7BS11b. Rule 14: nothing generic.
 
 ## For the reviewer
 

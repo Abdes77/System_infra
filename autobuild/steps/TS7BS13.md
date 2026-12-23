@@ -1,9 +1,9 @@
-# TS7BS13 · Loops over databases stay in the deployment's region (needs main with TS6A, TS7A, TS6B)
+# TS7BS13 · Loops over databases stay in the deployment's region
 
-**Needs TS6A, TS7A and TS6B in `main`, and `main` merged into this branch.** First run
-`ls packages/db/src/registry.ts packages/db/src/registry-write.ts tools/db/create.mjs tools/deploy/regions.mjs`: if one is missing,
-write `STATUS: BLOCKED` with that reason and change nothing. Names below were read on those tracks' branches (TS6B: partly in
-its plan only) before the merge; where the merged code differs, the code wins and the difference goes under "Deviations".
+**Needs tracks TS6A and TS7A, both merged into this branch** (97c0c027 and 3e2d258f), and TS7BS12 done. First run
+`ls packages/db/src/region-scope.ts packages/db/src/region-sweep.ts packages/db/test/regions/two-regions.ts packages/db/src/role-safety.ts`: if one is missing,
+write `STATUS: BLOCKED` with that reason and change nothing. Names below were compared with the merged code on 23 December 2026 (autobuild/reports/TS7B-name-check.md); where the code differs all the same, the code wins and the difference goes under "Deviations".
+**Track TS6B is not in this branch and this step does not wait for it.** Build nothing its plan builds: `packages/db/src/{registry-write,migrate-targets,versions,create}.ts`, `packages/db/src/hosts/**`, `tools/db/{create,versions}.mjs`, `pnpm db:migrate --all`; TS7BS16b joins the two.
 
 ## Outcome
 
@@ -12,8 +12,8 @@ The drain pass, the worker, the feed's expiry and the readiness facts touch only
 ## Read
 
 - packages/db/src/region-sweep.ts, packages/db/src/regions.ts (`servedDatabaseRegions`), packages/db/src/registry.ts (`tenantDatabaseIds`: ids of the environment are always in its answer, whatever `region` says), packages/db/src/queue.ts (`dispatchDatabaseIds`, `openQueue`)
-- packages/jobs/src/drain.ts lines 100 to 215, packages/jobs/src/worker.ts lines 195 to 215 and 345 to 370 (with track TS6C in main: its list of lanes instead), packages/server/src/feed/expire-job.ts, packages/server/src/health/facts.ts lines 150 to 185
-- packages/db/src/role-safety.ts (`assertSafeDbRole`, `assertSafeDbRoleAt`); packages/db/test/regions/two-regions.ts; packages/server/test/regions/loops.test.ts; tools/checks/region-sweeps.mjs
+- packages/jobs/src/drain.ts lines 100 to 215, packages/jobs/src/worker.ts lines 195 to 215 and 345 to 370 (track TS6C is not in this branch: its list of lanes is joined when it comes), packages/server/src/feed/expire-job.ts, packages/server/src/health/facts.ts lines 150 to 185
+- packages/db/src/role-safety.ts (`assertSafeDbRole`, and its private `check` and `unsafeReason`, which take URLs); packages/db/test/regions/two-regions.ts; packages/server/test/regions/loops.test.ts; tools/checks/region-sweeps.mjs
 
 ## Owns
 
@@ -26,12 +26,14 @@ The drain pass, the worker, the feed's expiry and the readiness facts touch only
 
 ## Interfaces
 
-- `servedDatabaseIds(opts?: { role?: DbRole; env?: Env }): Promise<string[]>`: `tenantDatabaseIds({ region })` once per region of `servedDatabaseRegions(appRegion(env))`, joined, then without the ids of the environment whose listed region is not served (an id without a row stays in the control plane's deployment, as TS7BS12 says). Never unfiltered first: that opens the sealed credential of every database, and one that does not open would take the whole list down. Role `admin`: `tenantDatabaseIds` as it is.
-- `servedDispatchIds(env?): Promise<string[]>`: `dispatchDatabaseIds` (or what replaced it) filtered the same way; the registry is read as `client`, because `erp_dispatch` reaches no platform database.
+- `localDatabaseIds(opts?: { role?: DbRole; env?: Env }): Promise<string[]>`: `tenantDatabaseIds({ region })` once per region of `servedDatabaseRegions(appRegion(env))`, joined, then without the ids of the environment whose listed region is not served (an id without a row stays in the control plane's deployment, as TS7BS12 says). Never unfiltered first: that opens the sealed credential of every database, and one that does not open would take the whole list down. Role `admin`: `tenantDatabaseIds` as it is.
+- (The names: as `sweepLocalTenants`. Not `servedDatabaseIds`: TS6B's staff code gives that name to another list, the databases in state `active` or `draining`.)
+- `localDispatchIds(env?): Promise<string[]>`: `dispatchDatabaseIds` filtered the same way; the registry is read as `client`, because `erp_dispatch` reaches no platform database.
 - The list cannot be read: one log line `regions.list_failed` and the ids the environment names, as the feed's expiry does today. Those are this deployment's own databases by configuration (docs/RUNBOOK.md); the guard of TS7BS12 still refuses a tenant of another region.
-- `drainOnce` and `startWorker`: default list `servedDispatchIds()` for role `client`, all ids for `admin`; a given `databaseIds` stays as given. A deployment with no database yet answers `ran: false` or waits; it does not throw. `feed-expire` and `queueFacts` use the served lists.
-- `assertSafeDbRole('client')` in a regional deployment also checks the opened credentials of `servedDatabaseIds()` with `assertSafeDbRoleAt`: such a deployment names no tenant URL, so today only the platform connection is looked at. An unsafe role refuses, as for `main`; a database or list that cannot be reached is one log line, not a refusal, so no app stays down for it. In the EU nothing changes.
-- The check `region-sweeps` also fails on `tenantDatabaseIds(`, `configuredDatabaseIds(` and `dispatchDatabaseIds(` in its four folders (the fallback in expire-job.ts moves into region-sweep.ts). Fixtures `direct-databases`, `direct-dispatch`.
+- `drainOnce` and `startWorker`: default list `localDispatchIds()` for role `client`, all ids for `admin`; a given `databaseIds` stays as given. A deployment with no database yet answers `ran: false` or waits; it does not throw. With an `APP_REGION` that is unfit (`appRegionProblem`) the lists are empty and one log line gives that text, never the value: today such a worker drains whatever dispatch URLs it was given (review of TS7BS02).
+- `feed-expire` and `queueFacts` use the local lists. Since TS6A `feed-expire` lists the registry's databases of **every** region (`tenantDatabaseIds({ role: 'client' })`), so a deployment that holds the credential expires another region's feed; this closes it. The header of expire-job.ts and the comment of its option `databaseIds` say "for the whole installation": correct them.
+- `assertSafeDbRole('client')` in a regional deployment also checks the client credential (`databaseUrl(id, 'client')`) of each id of `localDatabaseIds()`, one by one, with the private `check` of the same file: such a deployment names no tenant URL, so today only the platform connection is looked at. An unsafe role refuses, as for `main`; a database or list that cannot be reached is one log line, not a refusal, so no app stays down for it. In the EU nothing changes. Put the code inside or right above `assertSafeDbRole` and export nothing new: TS6B appends an exported `assertSafeDbRoleAt` at the end of this file for its own commands (it is on its branch), and TS7BS16b looks that both use the one `check`.
+- The check `region-sweeps` also fails on `tenantDatabaseIds(`, `configuredDatabaseIds(` and `dispatchDatabaseIds(` in its four folders (the fallback in expire-job.ts moves into region-sweep.ts). `packages/jobs/src/testing.ts` is a test helper and calls `dispatchDatabaseIds`: the check leaves out exactly that file, by name and with the reason. Fixtures `direct-databases`, `direct-dispatch`.
 
 ## Rules
 

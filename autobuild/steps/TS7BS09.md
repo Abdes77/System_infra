@@ -1,9 +1,8 @@
-# TS7BS09 · The region of a new tenant (needs main with TS6A, TS7A, TS6B)
+# TS7BS09 · The region of a new tenant
 
-**Needs TS6A, TS7A and TS6B in `main`, and `main` merged into this branch.** First run
-`ls packages/db/src/registry.ts packages/db/src/registry-write.ts tools/db/create.mjs tools/deploy/regions.mjs`: if one is missing,
-write `STATUS: BLOCKED` with that reason and change nothing. Names below were read on those tracks' branches (TS6B: partly in
-its plan only) before the merge; where the merged code differs, the code wins and the difference goes under "Deviations".
+**Needs tracks TS6A and TS7A, both merged into this branch** (97c0c027 and 3e2d258f), and TS7BS08 done. First run
+`ls packages/db/migrations/platform/3110_regions.sql packages/db/migrations/platform/3002_database_placement.sql packages/db/test/registry/placement.test.ts packages/db/test/registry/scratch.ts`: if one is missing,
+write `STATUS: BLOCKED` with that reason and change nothing. Names below were compared with the merged code on 23 December 2026 (autobuild/reports/TS7B-name-check.md); where the code differs all the same, the code wins and the difference goes under "Deviations".
 
 ## Outcome
 
@@ -15,7 +14,7 @@ the newest body is in one file now (2004), no branch replaces it, TS6A leaves it
 ## Read
 
 - packages/db/migrations/platform/2004_portal_domains_provision_merge.sql (whole; `git grep -l "function platform_api.provision_tenant" packages/db/migrations` must name no newer file: if it does, that body is the one to start from), 3002_database_placement.sql, 3110_regions.sql
-- packages/db/test/registry/placement.test.ts lines 1 to 140, packages/db/test/registry/scratch.ts, packages/db/test/regions/scratch.ts
+- packages/db/test/registry/placement.test.ts lines 1 to 140, packages/db/test/registry/scratch.ts (`createScratch` answers a name and takes only prefixes `erp_ts6a_<word>_`), packages/db/test/regions/scratch.ts (`regionScratch()`, the helper to use here)
 - docs/contracts/tenancy.md §3, row `provision_tenant`; docs/HOWTO.md "How to add a definer function" (rules 1, 2 and 5) and "How to change a frozen contract"
 
 ## Owns
@@ -60,7 +59,7 @@ So the rule of track T01A holds (numbered after 0126, in this part's block, F-02
 - the same file: an update of `platform.databases.region` is refused for the migrator and `erp_admin`, an update of other columns and one that sets the same region pass
 - `signup.start` and `tenants.create` with `na` open and no accepting database (none, closed, draining): `region_closed`, no signup row, no user, one log line; with one: as before
 - `pnpm test:contract packages/db/test/contract/platform-api.test.ts` passes unchanged; `pnpm test packages/db/test/security`, `pnpm test packages/server/test/security/F-02-branding-set.test.ts`, `pnpm test packages/db/test/registry/placement.test.ts`, `pnpm test packages/db/test/portal-domains.test.ts packages/db/test/platform` and `pnpm test packages/server-admin/test/tenants/region.test.ts packages/server/test/signup` pass
-- `pnpm db:migrate` exits 0 twice in a row. (K4, which holds back 3110 to 3112 and applies them under load, is the gate's: do not run it)
+- `pnpm db:migrate` exits 0 twice in a row. (K4 is the gate's: do not run it. `pnpm kpi:k4` runs `pnpm rehearse:upgrade`, which holds back every migration `main` does not have, 3000 to 3112, and applies them under load. It is also the first run of that rehearsal since its proxy moved to tools/dev/forward.mjs in the review of TS7BS07: a failure of the proxy in the gate's log is repaired there, with a case in tools/rehearse/test/switch.test.ts)
 - the §3 row with its record line; docs/DECISIONS.md: no trigger for the region, and why; the fixed region of a database
 
 ## Out of scope

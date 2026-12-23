@@ -1,9 +1,8 @@
-# TS7BS17 · Repairs of the independent security review (needs main with TS6A, TS7A, TS6B)
+# TS7BS17 · Repairs of the independent security review
 
-**Needs TS6A, TS7A and TS6B in `main`, and `main` merged into this branch.** First run
-`ls packages/db/src/registry.ts packages/db/src/registry-write.ts tools/db/create.mjs tools/deploy/regions.mjs`: if one is missing,
-write `STATUS: BLOCKED` with that reason and change nothing. Names below were read on those tracks' branches (TS6B: partly in
-its plan only) before the merge; where the merged code differs, the code wins and the difference goes under "Deviations".
+**Needs TS6A, TS7A and TS6B merged into this branch, and TS7BS16b done.** First run
+`ls packages/db/src/registry-write.ts packages/db/src/migrate-targets.ts packages/db/src/create.ts packages/db/src/hosts/regions.ts tools/db/create.mjs`: if one is missing,
+write `STATUS: BLOCKED` with that reason and change nothing. TS6B's names were read on its branch and in its plan on 23 December 2026, compared again in autobuild/reports/TS7B-name-check-2.md; where the merged code differs, the code wins and the difference goes under "Deviations".
 
 ## Outcome
 

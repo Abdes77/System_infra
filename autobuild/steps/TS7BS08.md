@@ -1,36 +1,34 @@
-# TS7BS08 · STOP until TS6A, TS7A and TS6B are in main; join the early steps to the merged code
+# TS7BS08 · Join the early steps to the merged registry and standby (TS6A, TS7A)
 
-**Needs TS6A, TS7A and TS6B in `main`, and `main` merged into this branch.** First run
-`ls packages/db/src/registry.ts packages/db/src/registry-write.ts tools/db/create.mjs tools/deploy/regions.mjs`: if one is missing,
-write `STATUS: BLOCKED` with that reason and change nothing. Names below were read on those tracks' branches (TS6B: partly in
-its plan only) before the merge; where the merged code differs, the code wins and the difference goes under "Deviations".
-The orchestrator pauses the run before this step and merges `main` (autobuild/steps/ORCHESTRATOR_NOTES.md, stop 1), and has a read-only agent write the list of names that differ, autobuild/reports/TS7B-name-check.md.
+**Needs tracks TS6A and TS7A, both merged into this branch** (97c0c027 and 3e2d258f). First run
+`ls packages/db/src/registry.ts packages/db/src/region-sweep.ts packages/db/test/regions/scratch.ts packages/db/test/registry/scratch.ts tools/standby/tables.mjs tools/deploy/regions.mjs`: if one is missing,
+write `STATUS: BLOCKED` with that reason and change nothing. Names below were compared with the merged code on 23 December 2026 (autobuild/reports/TS7B-name-check.md); where the code differs all the same, the code wins and the difference goes under "Deviations".
+The merges, their conflicts and a full `pnpm verify` on the merged tree are done and reported (autobuild/reports/TS7B-merge-TS6A.md, TS7B-merge-TS7A.md): do not repeat them. Track TS6B is not in this branch and is not waited for; TS7BS16b joins it.
 
 ## Outcome
 
-What the early steps built without the three tracks works with their code (one that was blocked is left out here), and the briefs TS7BS09 to TS7BS19 name things as they are now. No new behaviour.
+A regional deployment, which TS7BS02 built before the registry existed, works through TS6A's registry with a platform URL and sealed credentials only: proven function by function, because every later step stands on it. No new behaviour.
 
 ## Read
 
-- autobuild/reports/TS7B-name-check.md, and only the files it points at; the lines after "Deviations:" of autobuild/reports/TS7BS0*.md
-- packages/db/src/registry.ts, packages/db/src/env.ts, packages/db/src/regions.ts, packages/db/src/region-sweep.ts; packages/db/test/regions/scratch.ts, packages/db/test/registry/scratch.ts; tools/standby/tables.mjs (its header)
+- packages/db/src/registry.ts, packages/db/src/env.ts, packages/db/src/regions.ts; packages/db/src/queue.ts lines 600 to 630; packages/db/src/change-feed.ts lines 140 to 160 (`configuredDatabaseIds`)
+- packages/db/test/regions/{env.test,scratch}.ts, packages/db/test/registry/sealed-path.test.ts lines 1 to 130 (how a test seals a credential with tools/db/databases.mjs); the lines after "Deviations:" of autobuild/reports/TS7BS02.md and TS7BS04.md
 
 ## Owns
 
-- repairs in the files TS7BS01 to TS7BS07 own; packages/db/test/regions/scratch.ts (use the merged `createScratch` or its successor where it does the same); packages/db/test/regions/registry-env.test.ts (new); docs/DECISIONS.md
+- packages/db/test/regions/registry-env.test.ts (new); repairs in the files TS7BS01 to TS7BS07 own that a case of it shows; docs/DECISIONS.md
 - only if a migration of this track cannot live beside the merged ones: a new additive platform file 3113
 
 ## Do not change
 
-- anything the three tracks brought (a fault there goes into the report for the trunk); every existing migration; packages/*/test/contract/**, docs/contracts/** (the merge's record line was written with the merge); autobuild/** but your report
+- anything TS6A or TS7A brought (a fault there goes into the report for the trunk); every existing migration; packages/*/test/contract/**, docs/contracts/**; autobuild/** but your report
+- packages/db/test/regions/scratch.ts and packages/db/test/registry/scratch.ts. They are not one helper: `createScratch(prefix)` takes only prefixes `erp_ts6a_<word>_` and answers a name, `regionScratch()` answers the variables for `vi.stubEnv` (with a further tenant database emptied), a statement function and `drop()`. Both stay.
 
 ## What to do
 
-1. **Seams.** In a deployment without `main` (TS7BS02): `environmentUrl`, `tenantDatabaseIds`, `configuredDatabaseIds`, `databaseUrl` and the role `dispatch` answer from the registry or not at all, and never throw for the missing `main`. `agree.test.ts` also compares `platform.regions` with the regions tests register.
-   `sweepLocalTenants` and any newer loop: if track TS6C is in `main`, its `database_tenants` walks of packages/jobs stay (they are per database) and its fallback on `sweep_tenants` goes through `sweepLocalTenants`.
-2. **Migrations.** `3110` and `3112` apply on a database that has `3000` to `3111` of the other tracks, and the other way round; the standby's table list (tools/standby/tables.mjs) knows `platform.regions` (it has a primary key, so it is copied).
-3. **Regions in use.** List the rows of `platform.databases` and `platform.tenants` in the test databases, and the regions the merged tests and tools write, that `platform.regions` does not name (none is expected; TS7BS11 refuses new ones).
-4. **Judge the list** of autobuild/reports/TS7B-name-check.md: it covers TS7BS09 to TS7BS19 and the prompt of the security review. Report: `Names compared:` (each difference: right, or what is true) and `Plan changes needed:` (per file: old text, new text; or `none`). Do not edit a brief.
+1. **Seams.** In a deployment without `main` (`APP_REGION=na`, a platform URL, `DATABASE_SECRET_KEYS`, no tenant URL): `environmentUrl`, `tenantDatabaseIds`, `configuredDatabaseIds`, `databaseUrl` and `dispatchDatabaseIds` answer from the registry or not at all, and never throw for the missing `main`; `openTenantPool` reaches a database by its sealed credential. Under `eu` each answers as before.
+2. **Repair by the cause** what a case shows, in the files named under "Owns". Expect none or little: say so if nothing had to change.
+3. The report has a line `Plan changes needed:` (per brief of TS7BS09 to TS7BS16: old text, new text; or `none`). Do not edit a brief.
 
 ## Rules
 
@@ -47,17 +45,17 @@ What the early steps built without the three tracks works with their code (one t
   `.tmp/ts7b-verify.log` and nothing else beside it, wait for it), and the report has a line `Verify: exit 0 in <seconds> s`. A failing
   test your change cannot touch: run it alone, note it under `Flaky:`, run the full verify again
 - `pnpm db:setup && pnpm db:migrate && pnpm db:migrate --target multi` exits 0
-- `pnpm test packages/db/test/regions/registry-env.test.ts` proves item 1, one case per function: `environmentUrl`, `tenantDatabaseIds`, `configuredDatabaseIds`, `databaseUrl`, `dispatchDatabaseIds` under `APP_REGION=na` with a platform URL only (no error that names `TENANT_DATABASE_URL`; `main` unknown; a sealed credential is found), and each under `eu` as before
+- `pnpm test packages/db/test/regions/registry-env.test.ts` proves item 1, one case per function, in `na` (no error that names `TENANT_DATABASE_URL`; `main` unknown; a sealed credential is found and its database read; without the key one error that names the reason and no URL, as packages/db/test/registry/sealed-path.test.ts expects it; the sealed database is registered with region `na`, so that the guard of TS7BS12 leaves the case as it is) and under `eu` as before
 - `pnpm test packages/db/test/regions`, `pnpm test packages/server/test/regions packages/jobs/test/region-loops.test.ts` and `pnpm test packages/db/test/registry` pass
 - `node tools/checks/frozen.mjs` exits 0
-- the report has `Names compared:` and `Plan changes needed:`
+- the report has `Plan changes needed:`
 
 ## Out of scope
 
-Everything TS7BS09 to TS7BS16 build; the router (TS7BS15 uses it). Rule 14: no search.
+Everything TS7BS09 to TS7BS16 build; which regions a list may name (TS7BS13). Rule 14: no search.
 
 ## For the reviewer
 
 - You did not see the work. Run the commands of "Done when" but neither the full `pnpm verify` nor a `kpi:*` command (the gate runs those right after you); instead `node tools/verify.mjs --only typecheck`,
   `--only lint` and `--only check`. A second implementation of something the repository has is a finding you must fix.
-- Take five names the list does not mention and look them up yourself: a wrong one costs a step.
+- Would each case fail if `loadDbEnv` asked for `main` again? Try it once in your working copy and put it back.

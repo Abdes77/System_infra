@@ -43,21 +43,21 @@
       "id": "K1",
       "name": "Isolation leaks",
       "target": "0; every tenant table and procedure covered",
-      "how": "pnpm kpi:k1 --gate",
+      "how": "pnpm kpi:k1 --gate (again in the gates of TS7BS16b and TS7BS17, and in the strict run)",
       "step": "TS7BS16"
     },
     {
       "id": "K2",
       "name": "Permission matrix",
       "target": "100 %",
-      "how": "pnpm kpi:k2 --gate",
+      "how": "pnpm kpi:k2 --gate (again in the gates of TS7BS16b and TS7BS17, and in the strict run)",
       "step": "TS7BS16"
     },
     {
       "id": "K4",
       "name": "Requests failed during an upgrade",
       "target": "0 of at least 5,000",
-      "how": "pnpm kpi:k4 --gate in the gate of TS7BS09 (it holds back 3110 to 3112) and in the strict run",
+      "how": "pnpm kpi:k4 --gate (it runs pnpm rehearse:upgrade) in the gate of TS7BS09, with every migration main does not have held back, and in the strict run",
       "step": "TS7BS18"
     },
     {
@@ -71,7 +71,7 @@
       "id": "E2E",
       "name": "Browser and accessibility suites",
       "target": "100 % pass, no new browser test",
-      "how": "pnpm test:e2e in the strict run",
+      "how": "pnpm test:e2e and pnpm test:pwa in the strict run",
       "step": "TS7BS18"
     }
   ],
@@ -82,7 +82,7 @@
     },
     {
       "id": "M2",
-      "title": "Joined to the registry: placement, the pool guard, loops over databases"
+      "title": "Joined to the registry (TS6A) and the standby (TS7A): placement, the pool guard, loops over databases"
     },
     {
       "id": "M3",
@@ -90,7 +90,7 @@
     },
     {
       "id": "M4",
-      "title": "Isolation cases, security review, acceptance, documents"
+      "title": "Isolation cases; joined to TS6B; security review, acceptance, documents"
     }
   ],
   "steps": [
@@ -601,12 +601,12 @@
     },
     {
       "id": "TS7BS08",
-      "title": "STOP until TS6A, TS7A and TS6B are in main; join the early steps to the merged code",
+      "title": "Join the early steps to the merged registry and standby (TS6A, TS7A)",
       "milestone": "M2",
       "kind": "integrate",
       "model": "opus",
       "effort": "high",
-      "why": "Seams between the early steps and three tracks written meanwhile, and a list of changed names to judge (a Sonnet agent collected it); judgment on what replaced a missing name; Opus review.",
+      "why": "Seams between the early steps and the registry that was merged after them, on the paths every tenant connection takes; Opus review.",
       "depends_on": [
         "TS7BS01",
         "TS7BS02",
@@ -618,7 +618,7 @@
         "Q31.42"
       ],
       "checks": [
-        "ls packages/db/src/registry.ts packages/db/src/registry-write.ts tools/db/create.mjs tools/deploy/regions.mjs",
+        "ls packages/db/src/registry.ts packages/db/src/region-sweep.ts packages/db/test/regions/scratch.ts packages/db/test/registry/scratch.ts tools/standby/tables.mjs tools/deploy/regions.mjs",
         "test -s autobuild/reports/TS7B-name-check.md",
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:setup && pnpm db:migrate && pnpm db:migrate --target multi",
@@ -640,7 +640,7 @@
           "cmd": "pnpm test packages/db/test/registry",
           "timeout_s": 600
         },
-        "grep -q \"Names compared:\" autobuild/reports/TS7BS08.md && grep -q \"Plan changes needed:\" autobuild/reports/TS7BS08.md",
+        "grep -q \"Plan changes needed:\" autobuild/reports/TS7BS08.md",
         "grep -q \"^Verify: exit 0\" autobuild/reports/TS7BS08.md",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -674,7 +674,7 @@
     },
     {
       "id": "TS7BS09",
-      "title": "The region of a new tenant: provision_tenant uses its signup's region (needs main with TS6A, TS7A, TS6B)",
+      "title": "The region of a new tenant: provision_tenant uses its signup's region",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
@@ -687,7 +687,7 @@
         "Q31.41"
       ],
       "checks": [
-        "ls packages/db/src/registry.ts packages/db/src/registry-write.ts tools/db/create.mjs tools/deploy/regions.mjs",
+        "ls packages/db/migrations/platform/3110_regions.sql packages/db/migrations/platform/3002_database_placement.sql packages/db/test/registry/placement.test.ts packages/db/test/registry/scratch.ts",
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate",
           "timeout_s": 900
@@ -758,7 +758,7 @@
     },
     {
       "id": "TS7BS10",
-      "title": "Two regions for tests and for a local run (needs main with TS6A, TS7A, TS6B)",
+      "title": "Two regions for tests and for a local run",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
@@ -771,7 +771,7 @@
         "Q31.42"
       ],
       "checks": [
-        "ls packages/db/src/registry.ts packages/db/src/registry-write.ts tools/db/create.mjs tools/deploy/regions.mjs",
+        "ls packages/db/src/registry.ts packages/db/src/seal.ts tools/db/databases.mjs packages/db/test/registry/scratch.ts packages/db/test/registry/sealed-path.test.ts",
         {
           "cmd": "pnpm test packages/db/test/regions/two-regions.test.ts",
           "timeout_s": 600
@@ -818,68 +818,8 @@
       "skip_verify": true
     },
     {
-      "id": "TS7BS11",
-      "title": "The North American region at Neon, databases only in known regions, and pnpm regions:set (needs main with TS6A, TS7A, TS6B)",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "Writes to the registry of databases and to the switch that lets people sign up in a region, across packages/db and tools (section 13: on the database, across packages); Opus review.",
-      "depends_on": [
-        "TS7BS08"
-      ],
-      "covers": [
-        "Q31.42"
-      ],
-      "checks": [
-        "ls packages/db/src/registry.ts packages/db/src/registry-write.ts tools/db/create.mjs tools/deploy/regions.mjs",
-        {
-          "cmd": "pnpm test tools/regions/test/set.test.ts",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "pnpm test packages/db/test/regions/add-database.test.ts",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "pnpm test packages/db/test/hosts/regions.test.ts",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "pnpm test tools/db/databases.test.ts",
-          "timeout_s": 600
-        },
-        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7BS11.md",
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "protect": [
-        "packages/db/test/contract",
-        "packages/server/test/contract",
-        "docs/contracts",
-        "packages/db/migrations/platform/3110_regions.sql",
-        "packages/db/migrations/platform/3112_tenants_region_idx.sql",
-        "tools/db/databases.test.ts"
-      ],
-      "skip_verify": true
-    },
-    {
       "id": "TS7BS12",
-      "title": "The pool guard, and provisioning across regions (needs main with TS6A, TS7A, TS6B)",
+      "title": "The pool guard, and provisioning across regions",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
@@ -899,7 +839,7 @@
         "Q31.46"
       ],
       "checks": [
-        "ls packages/db/src/registry.ts packages/db/src/registry-write.ts tools/db/create.mjs tools/deploy/regions.mjs",
+        "ls packages/db/src/registry.ts packages/db/src/region-sweep.ts packages/db/test/regions/two-regions.ts packages/db/migrations/platform/3111_provision_tenant_region.sql",
         {
           "cmd": "pnpm test packages/db/test/regions/guard.test.ts",
           "timeout_s": 600
@@ -979,12 +919,12 @@
     },
     {
       "id": "TS7BS13",
-      "title": "Loops over databases stay in the region of the deployment (needs main with TS6A, TS7A, TS6B)",
+      "title": "Loops over databases stay in the region of the deployment",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "The worker, the drain and the cron over a list that differs per deployment and may be unreadable: and the role check of a deployment without a tenant URL: across three packages; Opus review.",
+      "why": "The worker, the drain and the cron over a list that differs per deployment and may be unreadable, and the role check of a deployment without a tenant URL, across three packages; Opus review.",
       "depends_on": [
         "TS7BS04",
         "TS7BS12"
@@ -993,7 +933,7 @@
         "Q31.44"
       ],
       "checks": [
-        "ls packages/db/src/registry.ts packages/db/src/registry-write.ts tools/db/create.mjs tools/deploy/regions.mjs",
+        "ls packages/db/src/region-scope.ts packages/db/src/region-sweep.ts packages/db/test/regions/two-regions.ts packages/db/src/role-safety.ts",
         {
           "cmd": "pnpm test packages/server/test/regions/database-loops.test.ts",
           "timeout_s": 600
@@ -1053,8 +993,62 @@
       "skip_verify": true
     },
     {
+      "id": "TS7BS11",
+      "title": "pnpm regions:set: open and close a region for new tenants",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Writes the switch that lets people sign up and pay in a region, and refuses when nothing could take them (section 13: on the database); Opus review.",
+      "depends_on": [
+        "TS7BS08"
+      ],
+      "covers": [
+        "Q31.42"
+      ],
+      "checks": [
+        "ls packages/db/migrations/platform/3110_regions.sql packages/db/migrations/platform/3000_database_registry.sql tools/db/databases.mjs packages/db/test/regions/scratch.ts",
+        {
+          "cmd": "pnpm test tools/regions/test/set.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test tools/db/databases.test.ts",
+          "timeout_s": 600
+        },
+        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7BS11.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "packages/db/migrations/platform/3110_regions.sql",
+        "packages/db/migrations/platform/3112_tenants_region_idx.sql",
+        "tools/db/databases.test.ts",
+        "tools/db/databases.mjs",
+        "packages/db/src"
+      ],
+      "skip_verify": true
+    },
+    {
       "id": "TS7BS14",
-      "title": "The North American deployment in CI, and the switch-over that knows it (needs main with TS6A, TS7A, TS6B)",
+      "title": "The North American deployment in CI, and the switch-over that knows it",
       "milestone": "M3",
       "kind": "build",
       "model": "opus",
@@ -1067,7 +1061,7 @@
         "Q31.47"
       ],
       "checks": [
-        "ls packages/db/src/registry.ts packages/db/src/registry-write.ts tools/db/create.mjs tools/deploy/regions.mjs",
+        "ls tools/deploy/regions.mjs tools/standby/targets.json tools/standby/hosting.mjs tools/standby/after-switch.mjs tools/standby/test/fake-vercel.ts",
         {
           "cmd": "pnpm test tools/standby/test/regions.test.ts",
           "timeout_s": 600
@@ -1112,7 +1106,7 @@
     },
     {
       "id": "TS7BS15",
-      "title": "pnpm dev:stack --regions, and a signup in North America from start to record (needs main with TS6A, TS7A, TS6B)",
+      "title": "pnpm dev:stack --regions, and a signup in North America from start to record",
       "milestone": "M3",
       "kind": "integrate",
       "model": "opus",
@@ -1120,7 +1114,7 @@
       "why": "Five processes and three databases run as one, and the end-to-end proof of the track (KRG3); seams need judgment; Opus review.",
       "depends_on": [
         "TS7BS07",
-        "TS7BS11",
+        "TS7BS10",
         "TS7BS12",
         "TS7BS13"
       ],
@@ -1130,7 +1124,7 @@
         "Q31.44"
       ],
       "checks": [
-        "ls packages/db/src/registry.ts packages/db/src/registry-write.ts tools/db/create.mjs tools/deploy/regions.mjs",
+        "ls tools/dev/region-router.mjs tools/db/regions-target.mjs packages/db/src/region-scope.ts packages/db/test/regions/two-regions.ts",
         {
           "cmd": "ERP_SLOW_TESTS=1 pnpm test tools/dev/test/regions-signup.slow.test.ts",
           "timeout_s": 900
@@ -1176,7 +1170,7 @@
     },
     {
       "id": "TS7BS16",
-      "title": "The isolation cases of regions (needs main with TS6A, TS7A, TS6B)",
+      "title": "The isolation cases of regions",
       "milestone": "M4",
       "kind": "test",
       "model": "opus",
@@ -1192,7 +1186,7 @@
         "Q31.44"
       ],
       "checks": [
-        "ls packages/db/src/registry.ts packages/db/src/registry-write.ts tools/db/create.mjs tools/deploy/regions.mjs",
+        "ls packages/db/src/region-scope.ts packages/db/test/regions/two-regions.ts packages/server/test/regions/database-loops.test.ts packages/server/test/regions/provision.test.ts",
         {
           "cmd": "pnpm test packages/server/test/isolation/regions.test.ts",
           "timeout_s": 600
@@ -1243,16 +1237,181 @@
       "skip_verify": true
     },
     {
+      "id": "TS7BS16b",
+      "title": "STOP until TS6B is merged; join the finished steps to TS6B's code",
+      "milestone": "M4",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Seams between nine finished steps and a track written meanwhile, on the isolation path (guard, role check, lists, provisioning), and a list of changed names to judge; Opus review, then Fable at stop 2.",
+      "depends_on": [
+        "TS7BS11",
+        "TS7BS13",
+        "TS7BS14",
+        "TS7BS16"
+      ],
+      "covers": [
+        "Q31.42",
+        "Q31.43",
+        "Q31.44",
+        "Q31.47",
+        "Q31.49"
+      ],
+      "checks": [
+        "ls packages/db/src/registry-write.ts packages/db/src/migrate-targets.ts packages/db/src/create.ts packages/db/src/hosts/regions.ts tools/db/create.mjs",
+        "test -s autobuild/reports/TS7B-merge-TS6B.md",
+        "test -s autobuild/reports/TS7B-name-check-2.md",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:setup && pnpm db:migrate && pnpm db:migrate --target multi --all",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test tools/db/test/regions-target.slow.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/db/test/regions packages/db/test/registry packages/db/test/hosting",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/db/test/hosts packages/db/test/migrate tools/db/create.slow.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test packages/server/test/regions packages/jobs/test/region-loops.test.ts packages/jobs/test/region-databases.test.ts packages/server/test/signup packages/server-admin/test/tenants",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/isolation/regions.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test tools/dev/test/regions-signup.slow.test.ts",
+          "timeout_s": 900
+        },
+        "node tools/checks/ci-workflow.mjs && node tools/checks/region-sweeps.mjs",
+        {
+          "cmd": "pnpm test tools/checks/test/ci-workflow tools/standby/test/regions.test.ts tools/standby/test/migrate.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 600
+        },
+        "node tools/checks/frozen.mjs",
+        "grep -q \"Names compared:\" autobuild/reports/TS7BS16b.md && grep -q \"Plan changes needed:\" autobuild/reports/TS7BS16b.md",
+        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7BS16b.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "packages/db/migrations/platform/3110_regions.sql",
+        "packages/db/migrations/platform/3112_tenants_region_idx.sql",
+        "packages/db/migrations/platform/3111_provision_tenant_region.sql",
+        "packages/db/migrations/platform/3000_database_registry.sql",
+        "packages/db/migrations/platform/3002_database_placement.sql",
+        "packages/db/migrations/platform/3010_database_versions.sql",
+        "packages/db/migrations/platform/3100_standby.sql"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TS7BS11b",
+      "title": "Neon's North American region, and databases only in known regions",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Changes what may enter the registry of databases, in the file every creation goes through; Opus review.",
+      "depends_on": [
+        "TS7BS11",
+        "TS7BS16b"
+      ],
+      "covers": [
+        "Q31.42"
+      ],
+      "checks": [
+        "ls packages/db/src/registry-write.ts packages/db/src/migrate-targets.ts packages/db/src/create.ts packages/db/src/hosts/regions.ts tools/db/create.mjs",
+        {
+          "cmd": "pnpm test tools/regions/test/set.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test packages/db/test/regions/add-database.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test packages/db/test/hosts/regions.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test tools/db/databases.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/db/test/hosts tools/db/create.slow.test.ts",
+          "timeout_s": 900
+        },
+        "grep -q \"^Verify: exit 0\" autobuild/reports/TS7BS11b.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "packages/db/migrations/platform/3110_regions.sql",
+        "packages/db/migrations/platform/3112_tenants_region_idx.sql",
+        "packages/db/migrations/platform/3111_provision_tenant_region.sql"
+      ],
+      "skip_verify": true
+    },
+    {
       "id": "TS7BS17",
-      "title": "Repairs of the independent security review (needs main with TS6A, TS7A, TS6B)",
+      "title": "Repairs of the independent security review",
       "milestone": "M4",
       "kind": "harden",
       "model": "opus",
       "effort": "high",
       "why": "Repairs what the one Fable review found (REQUIREMENTS section 12, COORDINATION section 13). That review is a read-only agent the orchestrator starts at stop 2 of autobuild/steps/ORCHESTRATOR_NOTES.md, so Fable neither builds nor stands in the retry ladder; Opus reviews each repair.",
       "depends_on": [
-        "TS7BS14",
-        "TS7BS16"
+        "TS7BS11b",
+        "TS7BS16b"
       ],
       "covers": [
         "Q31.43",
@@ -1260,7 +1419,7 @@
         "Q31.49"
       ],
       "checks": [
-        "ls packages/db/src/registry.ts packages/db/src/registry-write.ts tools/db/create.mjs tools/deploy/regions.mjs",
+        "ls packages/db/src/registry-write.ts packages/db/src/migrate-targets.ts packages/db/src/create.ts packages/db/src/hosts/regions.ts tools/db/create.mjs",
         "test -s autobuild/reports/TS7B-security-review.md",
         "test $(grep -c \"^F[0-9]*:\" autobuild/reports/TS7BS17.md) -eq $(grep -c \"^F[0-9]* |\" autobuild/reports/TS7B-security-review.md)",
         {
@@ -1318,7 +1477,7 @@
     },
     {
       "id": "TS7BS18",
-      "title": "Acceptance: run and record (needs main with TS6A, TS7A, TS6B)",
+      "title": "Acceptance: run and record",
       "milestone": "M4",
       "kind": "accept",
       "model": "sonnet",
@@ -1340,10 +1499,10 @@
         "Q31.49"
       ],
       "checks": [
-        "ls packages/db/src/registry.ts packages/db/src/registry-write.ts tools/db/create.mjs tools/deploy/regions.mjs",
+        "ls packages/db/src/registry-write.ts packages/db/src/migrate-targets.ts packages/db/src/create.ts packages/db/src/hosts/regions.ts tools/db/create.mjs",
         "grep -q \"^Verify: exit 0\" autobuild/reports/TS7BS18.md",
         "node -e \"const j=require('./.tmp/verify/vitest.json');process.exit(j.success&&j.testResults.length>1200?0:1)\"",
-        "node -e \"const t=1e3*require('child_process').execSync('git log -1 --format=%ct');const o=require('./docs/acceptance/suites.json');const n='regions-guard regions-signup kpi:k1 kpi:k2 kpi:k4 frozen:reviewed e2e-gate:reviewed test:e2e'.split(' ');process.exit(n.every(i=>o.some(s=>s.id===i&&s.result==='pass'&&Date.parse(s.at)>t))?0:1)\"",
+        "node -e \"const t=1e3*require('child_process').execSync('git log -1 --format=%ct');const o=require('./docs/acceptance/suites.json');const n='regions-guard regions-signup registry hosting standby rehearse:standby test:pwa kpi:k1 kpi:k2 kpi:k4 frozen:reviewed e2e-gate:reviewed test:e2e'.split(' ');process.exit(n.every(i=>o.some(s=>s.id===i&&s.result==='pass'&&Date.parse(s.at)>t))?0:1)\"",
         "node -e \"const x=require('child_process').execSync,f=p=>JSON.parse(require('fs').readFileSync(p)),n=f('tools/accept/suites.json').suites,w=JSON.parse(x('git show HEAD:tools/accept/suites.json')).suites,m=f('docs/acceptance/suites.json'),b=[];for(const o of w){const s=n.find(s=>s.id===o.id);if(!s||s.minPassed!==o.minPassed||s.command!==o.command||s.extras!==o.extras)b.push(o.id+' removed or changed')}for(const s of n){const o=w.find(o=>o.id===s.id),k=m.find(k=>k.id===s.id);if(o&&o.timeout===s.timeout)continue;if(o&&s.timeout>o.timeout&&s.id!=='kpi:k1')b.push(s.id+' raised');if(!k||k.result!=='pass'||s.timeout<1.5*k.seconds)b.push(s.id+' under 1.5 x measured')}if(b.length){console.error(b.join('; '));process.exit(1)}\"",
         "node -e \"const x=require('child_process').execSync,r=p=>require('fs').readFileSync(p,'utf8'),n=JSON.parse(r('autobuild/kpi.json')),w=JSON.parse(x('git show origin/main:autobuild/kpi.json')),t=r('autobuild/reports/TS7BS18.md'),b=[];for(const k of ['K3','K5','K6','K7']){const l=t.split('\\n').find(l=>l.startsWith(k+': '));if(!l){b.push(k+' has no line in the report');continue}if(l.includes('not measured'))continue;const a=n[k],o=w[k];if(!a||!a.pass)b.push(k+' misses its target');else if(k==='K7'?a.value<o.value:k==='K6'?a.value.navP95Ms>o.value.navP95Ms*1.25+5||a.value.shellKb>o.value.shellKb+0.5:a.value>o.value*1.25+0.5)b.push(k+' is worse than main')}if(b.length){console.error(b.join('; '));process.exit(1)}\"",
         "grep -q \"^Test time: \" autobuild/reports/TS7BS18.md",
@@ -1389,7 +1548,7 @@
     },
     {
       "id": "TS7BS19",
-      "title": "Documents of track TS7B, added lines only (needs main with TS6A, TS7A, TS6B)",
+      "title": "Documents of track TS7B, added lines only",
       "milestone": "M4",
       "kind": "docs",
       "model": "sonnet",
@@ -1402,7 +1561,7 @@
         "Q31.50"
       ],
       "checks": [
-        "ls packages/db/src/registry.ts packages/db/src/registry-write.ts tools/db/create.mjs tools/deploy/regions.mjs",
+        "ls packages/db/src/registry-write.ts packages/db/src/migrate-targets.ts packages/db/src/create.ts packages/db/src/hosts/regions.ts tools/db/create.mjs",
         "git diff --numstat $(git merge-base HEAD origin/main) -- docs/ARCHITECTURE.md docs/RUNBOOK.md docs/HOWTO.md docs/HUMAN_TODO.md docs/THREAT_MODEL.md docs/BUILD_REPORT.md | awk '$2>0{b=1;print}END{exit b}'",
         "grep -q \"^## Open the North American region\" docs/RUNBOOK.md && grep -q \"^## A request reached the wrong region\" docs/RUNBOOK.md && grep -q \"^## Add a region\" docs/HOWTO.md",
         "grep -q \"9.TS7B-1\" docs/HUMAN_TODO.md && grep -q \"^## Final build, track TS7B\" docs/BUILD_REPORT.md",

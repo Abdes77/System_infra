@@ -1,9 +1,9 @@
-# TS7BS12 · The pool guard, and provisioning across regions (needs main with TS6A, TS7A, TS6B)
+# TS7BS12 · The pool guard, and provisioning across regions
 
-**Needs TS6A, TS7A and TS6B in `main`, and `main` merged into this branch.** First run
-`ls packages/db/src/registry.ts packages/db/src/registry-write.ts tools/db/create.mjs tools/deploy/regions.mjs`: if one is missing,
-write `STATUS: BLOCKED` with that reason and change nothing. Names below were read on those tracks' branches (TS6B: partly in
-its plan only) before the merge; where the merged code differs, the code wins and the difference goes under "Deviations".
+**Needs tracks TS6A and TS7A, both merged into this branch** (97c0c027 and 3e2d258f), and TS7BS09 and TS7BS10 done. First run
+`ls packages/db/src/registry.ts packages/db/src/region-sweep.ts packages/db/test/regions/two-regions.ts packages/db/migrations/platform/3111_provision_tenant_region.sql`: if one is missing,
+write `STATUS: BLOCKED` with that reason and change nothing. Names below were compared with the merged code on 23 December 2026 (autobuild/reports/TS7B-name-check.md); where the code differs all the same, the code wins and the difference goes under "Deviations".
+**Track TS6B is not in this branch and this step does not wait for it.** Build nothing its plan builds: `packages/db/src/{registry-write,migrate-targets,versions,create}.ts`, `packages/db/src/hosts/**`, `tools/db/{create,versions}.mjs`, `pnpm db:migrate --all`; TS7BS16b joins the two.
 
 ## Outcome
 
@@ -13,16 +13,16 @@ Guard and exception share one invariant, so they are one step.
 ## Read
 
 - packages/db/src/tenant-db.ts (`openTenantPool`, `tenantPool`, `databaseIdOf`, `routedTransaction`), packages/db/src/registry.ts (`listDatabases`, `knownDatabaseKind` and its map: the pattern), packages/db/src/regions.ts; callers of a client pool outside a transaction: `expireFeed`, `readFeedHeads` in packages/db/src/change-feed.ts
-- packages/server/src/provision.ts (whole), packages/server/src/regions/workspace-host.ts, packages/server/src/procedures/signup.ts lines 205 to 290
-- packages/server/src/middleware/hosting.ts, `app.onError` of packages/server/src/app.ts, the interceptor of packages/server/src/middleware/rpc.ts, `onError` of packages/server/src/portal/app.ts; packages/server/src/regions/guard.ts
+- packages/server/src/provision.ts (whole), packages/server/src/regions/workspace-host.ts, packages/server/src/procedures/signup.ts (`ready`, and the handler `status` to its end)
+- packages/server/src/middleware/hosting.ts, `app.onError` of packages/server/src/app.ts, the interceptor of packages/server/src/middleware/rpc.ts, `onError` of packages/server/src/portal/app.ts and the interceptor of portal/rpc.ts; packages/server/src/regions/guard.ts; docs/DECISIONS.md, the line `- TS7B merge of TS7A (3e2d258f)` (`grep`; the order of these answers)
 - packages/db/test/regions/two-regions.ts; packages/db/test/hosting/round-trips.test.ts lines 1 to 60 (a recording mock of `postgres`); docs/contracts/tenancy.md §4.1
 
 ## Owns
 
 - packages/db/src/{tenant-db,registry,contract,index}.ts, packages/db/src/region-scope.ts (new), packages/db/test/write-path/exports.test.ts (own lines)
-- packages/server/src/provision.ts, packages/server/src/regions/guard.ts, packages/server/src/middleware/hosting.ts, packages/server/src/{app,middleware/rpc,portal/app}.ts
+- packages/server/src/provision.ts, packages/server/src/regions/guard.ts, packages/server/src/middleware/hosting.ts, packages/server/src/{app,middleware/rpc,portal/app,portal/rpc}.ts; only when T12D is in the tree (last item of "Interfaces"): packages/server/src/auth/handoff.ts (`founderAtRedeem`)
 - packages/db/test/regions/guard.test.ts, packages/server/test/regions/pool-guard.test.ts, packages/server/test/regions/provision.test.ts, packages/server/test/regions/cross-region-callers.test.ts (new); packages/server/test/isolation/regions.test.ts (two cases)
-- packages/server/test/regions/{host-guard,handoff,hosting,loops}.test.ts and packages/jobs/test/region-loops.test.ts: early steps put a `na` tenant into `main`'s database, which this guard refuses under `APP_REGION=na`. Those cases move to `twoRegions()`; no assertion is dropped or loosened
+- packages/server/test/regions/{host-guard,handoff,hosting,loops,unavailable}.test.ts and packages/jobs/test/region-loops.test.ts: early steps put a `na` tenant into `main`'s database, which this guard refuses under `APP_REGION=na`. Those cases move to `twoRegions()`; no assertion is dropped or loosened
 - packages/db/test/registry/pools.test.ts, packages/db/test/registry/hardening.test.ts, packages/db/test/env-urls.test.ts: only the edits named under "Existing tests"
 - docs/contracts/tenancy.md §4.1, tools/contract-frozen.json, docs/DECISIONS.md
 
@@ -41,13 +41,15 @@ Guard and exception share one invariant, so they are one step.
 - `withCrossRegion<T>(purpose: 'provision', fn: () => Promise<T>): Promise<T>` in region-scope.ts, an `AsyncLocalStorage` scope: inside it, and only there, the guard lets another region pass. It ends with `fn`; work `fn` leaves behind (a timer, a promise not awaited) is refused again. Exported from `@erp/db`.
   Entering it is refused unless the deployment is the control plane's (`appRegion()` is `CONTROL_PLANE_REGION`) or the process role is `admin`.
   `cross-region-callers.test.ts` reads the sources of apps/** and packages/** and fails when `withCrossRegion` is named anywhere but packages/server/src/provision.ts, region-scope.ts, index.ts and tests.
-- A `WrongRegionError` that reaches the client API, its RPC stage or the portal API is the same `404 NOT_FOUND` as an unknown host, logged with `misrouted` (TS7BS03), never reported as a failure. That covers the open webhook routes, whose tenant comes from a provider's id. No new error code in the API contract.
+- A `WrongRegionError` that reaches the client API, its RPC stage or the portal API is the same `404 NOT_FOUND` as an unknown host, logged with `misrouted` (TS7BS03), never reported as a failure. It is looked for right after `hostingRefusal` and before the report and `isDbUnavailable`. A list that cannot be read because the platform database is away stays what TS7A made of a lost connection, `503 SERVICE_UNAVAILABLE` (`isDbUnavailable`; the scrubbed error keeps its code). The 404 covers the open webhook routes, whose tenant comes from a provider's id. No new error code in the API contract.
 - `provision` refuses at its very start, before anything is written, with a new `ProvisionRefusal` `not_control_plane` in a regional deployment under role `client`: signups and payments belong to the EU until TS7E, and a project set to `na` by mistake must not create tenants.
 - `provisionRun`: right after `provision_tenant`, `resolve_host(host)` gives the region; `attachWorkspaceHost(host, region)` comes next, before the organization exists, so a hosting failure leaves the signup "paid" for its owner and `resumeProvision` tries again. Everything after it runs inside `withCrossRegion('provision', …)` when the region is not served here, and without it when it is.
   `signup.status` keeps answering from the platform database.
-- **The founder repair of track T12D (in main before this step) stays whole.** The first configuration version is written last, after membership, `admin` role and default entity, and marks a finished provisioning (`provisionState`): what this step adds goes before it, and nothing writes it earlier.
-  A provisioned signup is resumed only while its organization or first configuration is missing, never because the founder is not a member. `provisionState` opens the tenant's database itself, also from `resumeProvision` and from `ready()` in signup.ts, before any run starts: for a tenant of a region not served here put that read in `withCrossRegion('provision', …)` inside `provisionState`, so that no other file names the scope, or the guard refuses it. Where `ready()` of TS7BS03b already answers such a tenant without its database, that stays.
-  Add to provision.test.ts: the founder of a finished `na` workspace who is removed stays out after `signup.status` is called again past the waiting time.
+- **The founder repair of track T12D** (pull request 134, claude/final-build-t12d-a; it waits in the lane). Look first: `grep -n "export async function provisionState" packages/server/src/provision.ts`.
+  *It prints a line:* the repair stays whole. The first configuration version is written last, after membership, `admin` role and default entity, and marks a finished provisioning: what this step adds goes before it, and nothing writes it earlier. The address is attached only while the state is `unfinished`, before the workspace is made.
+  A provisioned signup is resumed only while its organization or first configuration is missing, never because the founder is not a member. `provisionState` opens the tenant's database itself, also from `resumeProvision` and from `ready()` in signup.ts, before any run starts: for a tenant of a region not served here put that read in `withCrossRegion('provision', …)` inside `provisionState`, so that no other file names the scope, or the guard refuses it.
+  `founderAtRedeem` also asks for membership (`isMember`): a founder who was removed and only invited again comes in as any invited person does (review of TS7BS03b). Tests: the founder of a finished `na` workspace who is removed stays out after `signup.status` is called again past the waiting time (provision.test.ts), and the invited founder in handoff.test.ts.
+  *It prints nothing:* build on today's `provisionRun`, leave `ready()`, `resumeProvision` and `founderAtRedeem` as they are, write none of T12D's repair and none of these two tests, and put the line `T12D: not in the tree, to be joined by TS7BS16b` into the report. (Today's code gives a removed founder the membership back, in every region; that is T12D's to end.)
 
 ## Existing tests that change, and nothing else in them
 

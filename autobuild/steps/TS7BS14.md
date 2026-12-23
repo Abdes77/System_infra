@@ -1,9 +1,9 @@
-# TS7BS14 · The North American deployment in CI, and the switch-over that knows it (needs main with TS6A, TS7A, TS6B)
+# TS7BS14 · The North American deployment in CI, and the switch-over that knows it
 
-**Needs TS6A, TS7A and TS6B in `main`, and `main` merged into this branch.** First run
-`ls packages/db/src/registry.ts packages/db/src/registry-write.ts tools/db/create.mjs tools/deploy/regions.mjs`: if one is missing,
-write `STATUS: BLOCKED` with that reason and change nothing. Names below were read on those tracks' branches (TS6B: partly in
-its plan only) before the merge; where the merged code differs, the code wins and the difference goes under "Deviations".
+**Needs tracks TS6A and TS7A, both merged into this branch** (97c0c027 and 3e2d258f), and TS7BS08 done. First run
+`ls tools/deploy/regions.mjs tools/standby/targets.json tools/standby/hosting.mjs tools/standby/after-switch.mjs tools/standby/test/fake-vercel.ts`: if one is missing,
+write `STATUS: BLOCKED` with that reason and change nothing. Names below were compared with the merged code on 23 December 2026 (autobuild/reports/TS7B-name-check.md); where the code differs all the same, the code wins and the difference goes under "Deviations".
+**Track TS6B is not in this branch and this step does not wait for it.** Its step TS6BS08 changes the job `migrate`, the part of ci-workflow.mjs on that job, every fixture of ci-workflow (each holds a whole ci.yml) and `pnpm standby:migrate --all`: touch none of these; keep your changes to ci-workflow.mjs and its test in one block of their own on job `deploy`, and make no more fixtures than are named here. TS7BS16b joins the two.
 
 ## Outcome
 
@@ -13,17 +13,17 @@ Once the owner has a second Vercel project, the job `deploy` deploys the tested 
 ## Read
 
 - .github/workflows/ci.yml, job `deploy`; tools/checks/ci-workflow.mjs (job `deploy` part) and three of its fixtures; tools/checks/deploy-config.mjs lines 1 to 50; tools/deploy/regions.mjs lines 1 to 40
-- tools/standby/targets.json; tools/standby/hosting.mjs lines 1 to 225, 270 to 420 and 525 to 580; where tools/standby/switch.mjs uses `prepareHosting` and `assertRegionMoves`; tools/standby/test/hosting.test.ts lines 1 to 120
+- tools/standby/targets.json; tools/standby/hosting.mjs lines 1 to 225, 270 to 420 and 525 to 580; where tools/standby/switch.mjs uses `prepareHosting`, `assertRegionMoves` and `afterStage`, and its `reportOf`; tools/standby/after-switch.mjs (whole); tools/jobs/rebuild.ts (header); tools/standby/test/hosting.test.ts lines 1 to 120
 - packages/db/src/regions.ts (`REGIONS.na.hostingRegion`); docs/HOWTO.md "Add a check"
 
 ## Owns
 
 - .github/workflows/ci.yml (job `deploy` only); tools/checks/ci-workflow.mjs, fixtures `tools/checks/fixtures/ci-workflow/deploy-na-*`, tools/checks/test/ci-workflow/**
-- tools/standby/targets.json, tools/standby/hosting.mjs, tools/standby/roles.mjs (`runCheck` or what `pnpm standby:check` calls) and, only as far as needed, switch.mjs; tools/standby/test/regions.test.ts (new); .env.example (comments, `SWITCH_CLIENT_NA_PLATFORM_DATABASE_URL` if its neighbours are listed); docs/DECISIONS.md
+- tools/standby/targets.json, tools/standby/hosting.mjs, tools/standby/after-switch.mjs, tools/standby/roles.mjs (`runCheck` or what `pnpm standby:check` calls) and, only as far as needed, switch.mjs; tools/standby/test/regions.test.ts (new), tools/standby/test/hosting.test.ts (the one case named below); .env.example (comments, `SWITCH_CLIENT_NA_PLATFORM_DATABASE_URL` if its neighbours are listed); docs/DECISIONS.md
 
 ## Do not change
 
-- apps/*/vercel.json (they keep `fra1`), the existing cases of tools/standby/test/**, the jobs `verify`, `e2e` and `migrate`
+- apps/*/vercel.json (they keep `fra1`), the existing cases of tools/standby/test/**, with one exception: in hosting.test.ts "lists client and admin on the driver vercel, as design 2.8" expects exactly those two names; it then expects `client`, `admin`, `client-na`, and its loop keeps every assertion for the first two; the jobs `verify`, `e2e` and `migrate`
 
 ## Interfaces
 
@@ -34,6 +34,8 @@ Once the owner has a second Vercel project, the job `deploy` deploys the tested 
 - Never forgotten in a disaster: the variable lives with the operator, not only as a GitHub secret. `pnpm standby:check` fails with "VERCEL_CLIENT_NA_PROJECT_ID is not set, but region na is open or has tenants" when `platform.regions` or `platform.tenants` of the primary say so; the switch repeats a left-out target in its final summary ("client-na was not switched: …"), which is where the operator looks last. It does not stop the switch.
 - `hosting.mjs`: `checkTargets` accepts and checks `region`, `hostingRegion` and `optional`. `prepareHosting`: an `optional` target whose `project` variable is empty is left out, with one log line naming it; as soon as that variable is set, every other value it needs is required like any target's, so a real North American project is not half-switched.
   A target with `hostingRegion` is deployed there, whatever STANDBY_HOSTING_REGION says, through the API and through the command line fallback; `assertRegionMoves` leaves it out. A target without it behaves as today.
+- **The after-commands, per region.** `pnpm jobs:rebuild` visits only the tenants of the region its `APP_REGION` names (TS7BS04), so today it takes whatever the operator's shell says. `afterEnv` sets `APP_REGION` to the `region` of the target the plain variables come from (`client`, first in the file: `eu`; `prepareHosting` passes `region` on; targets that name none, as the rehearsal's and some tests', change nothing). When a target of another region was switched, `afterStage` runs `jobs:rebuild` once more for each such region, last: `APP_REGION=<region>`, that target's `PLATFORM_DATABASE_URL`, and no `TENANT_DATABASE_URL`, `CLIENT_TENANT_DATABASE_URL` or `_<ID>` form of them.
+  A failure of this extra run is one line in the report of the switch with the command to run by hand, never a stop: the job pointers live in the tenant databases, which this switch did not move there. `feed:reset -- --all` goes over all regions as the migrator and is not repeated; it reaches a database only the registry knows with `DATABASE_SECRET_KEYS` in the operator's shell and stops the stage without it, so `standby:check` also fails, naming that variable, when region `na` has tenants and it is not set.
 
 ## Rules
 
@@ -50,7 +52,7 @@ Once the owner has a second Vercel project, the job `deploy` deploys the tested 
 - `pnpm verify` exits 0: one full run to its end by the builder (15 to 30 minutes: start it in the background with its output in
   `.tmp/ts7b-verify.log` and nothing else beside it, wait for it), and the report has a line `Verify: exit 0 in <seconds> s`. A failing
   test your change cannot touch: run it alone, note it under `Flaky:`, run the full verify again
-- `pnpm test tools/standby/test/regions.test.ts`: without the variable the plan, the calls and the messages equal today's; with it but without `SWITCH_CLIENT_NA_PLATFORM_DATABASE_URL` a refusal before stage 1 that names it; with both: `PLATFORM_DATABASE_URL` set, region `iad1`, no `TENANT_DATABASE_URL`, health of `na.<domain>`; the command line fallback uses `iad1`; no value in a message
+- `pnpm test tools/standby/test/regions.test.ts`: without the variable the plan, the calls and the messages equal today's; with it but without `SWITCH_CLIENT_NA_PLATFORM_DATABASE_URL` a refusal before stage 1 that names it; with both: `PLATFORM_DATABASE_URL` set, region `iad1`, no `TENANT_DATABASE_URL`, health of `na.<domain>`; the command line fallback uses `iad1`; no value in a message; the after-commands: `APP_REGION=eu` for the EU run whatever the shell says, one more `jobs:rebuild` with `APP_REGION=na` only when `client-na` was switched, and its failure ends in the report while the stage `health` still runs
 - the same file: `standby:check` with `na` closed and empty, open, closed with a tenant, each with and without the variable; the summary names a left-out target
 - `pnpm test tools/standby/test/hosting.test.ts tools/standby/test/switch.test.ts tools/standby/test/roles.test.ts` and `pnpm test tools/checks/test/ci-workflow` pass
 - `node tools/checks/ci-workflow.mjs`, `node tools/checks/deploy-config.mjs` and `pnpm check:selftest` exit 0

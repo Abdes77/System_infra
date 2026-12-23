@@ -1,9 +1,8 @@
-# TS7BS15 · `pnpm dev:stack --regions`, and a signup in North America from start to record (needs main with TS6A, TS7A, TS6B)
+# TS7BS15 · `pnpm dev:stack --regions`, and a signup in North America from start to record
 
-**Needs TS6A, TS7A and TS6B in `main`, and `main` merged into this branch.** First run
-`ls packages/db/src/registry.ts packages/db/src/registry-write.ts tools/db/create.mjs tools/deploy/regions.mjs`: if one is missing,
-write `STATUS: BLOCKED` with that reason and change nothing. Names below were read on those tracks' branches (TS6B: partly in
-its plan only) before the merge; where the merged code differs, the code wins and the difference goes under "Deviations".
+**Needs tracks TS6A and TS7A, both merged into this branch** (97c0c027 and 3e2d258f), and TS7BS13 done; nothing of TS6B. First run
+`ls tools/dev/region-router.mjs tools/db/regions-target.mjs packages/db/src/region-scope.ts packages/db/test/regions/two-regions.ts`: if one is missing,
+write `STATUS: BLOCKED` with that reason and change nothing. Names below were compared with the merged code on 23 December 2026 (autobuild/reports/TS7B-name-check.md); where the code differs all the same, the code wins and the difference goes under "Deviations".
 
 ## Outcome
 
@@ -13,7 +12,7 @@ One command runs the EU and the North American API processes behind the router, 
 ## Read
 
 - tools/dev/stack.mjs, tools/dev/lib.mjs, tools/dev/region-router.mjs, tools/db/regions-target.mjs; tools/seed/platform.mjs, tools/seed/templates.mjs (the CRM template and the plan a signup needs)
-- tools/stripe-mock/server.mjs lines 1 to 90 and packages/server/test/signup/support.ts (`payCheckout`); e2e/signup.spec.ts lines 27 to 87 (the steps of the flow); how a test reads a sign-in code (`readFakeInboxSince` in packages/server/src/adapters/email.ts)
+- tools/stripe-mock/server.mjs (header) and packages/server/test/signup/support.ts (`payCheckout`); e2e/signup.spec.ts, its first test (the steps of the flow); how a test reads a sign-in code (`readFakeInboxSince` in packages/server/src/adapters/email.ts)
 - packages/api-contract/src/contract/signup.ts; packages/server/src/routes/handoff.ts (header comment)
 
 ## Owns

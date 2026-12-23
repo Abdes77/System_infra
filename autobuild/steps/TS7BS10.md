@@ -1,9 +1,9 @@
-# TS7BS10 · Two regions for tests and for a local run (needs main with TS6A, TS7A, TS6B)
+# TS7BS10 · Two regions for tests and for a local run
 
-**Needs TS6A, TS7A and TS6B in `main`, and `main` merged into this branch.** First run
-`ls packages/db/src/registry.ts packages/db/src/registry-write.ts tools/db/create.mjs tools/deploy/regions.mjs`: if one is missing,
-write `STATUS: BLOCKED` with that reason and change nothing. Names below were read on those tracks' branches (TS6B: partly in
-its plan only) before the merge; where the merged code differs, the code wins and the difference goes under "Deviations".
+**Needs tracks TS6A and TS7A, both merged into this branch** (97c0c027 and 3e2d258f), and TS7BS08 done. First run
+`ls packages/db/src/registry.ts packages/db/src/seal.ts tools/db/databases.mjs packages/db/test/registry/scratch.ts packages/db/test/registry/sealed-path.test.ts`: if one is missing,
+write `STATUS: BLOCKED` with that reason and change nothing. Names below were compared with the merged code on 23 December 2026 (autobuild/reports/TS7B-name-check.md); where the code differs all the same, the code wins and the difference goes under "Deviations".
+**Track TS6B is not in this branch and this step does not wait for it.** Build nothing its plan builds: `packages/db/src/{registry-write,migrate-targets,versions,create}.ts`, `packages/db/src/hosts/**`, `tools/db/{create,versions}.mjs`, `pnpm db:migrate --all`; TS7BS16b joins the two.
 
 ## Outcome
 
@@ -12,8 +12,8 @@ Tests and a local run can have an EU and a North American tenant database behind
 ## Read
 
 - packages/db/test/regions/scratch.ts; packages/db/test/registry/{scratch,sealed-path.test}.ts (how a test gives a database an own id, `hosting.settings`, and a sealed credential); packages/db/test/multi.ts
-- packages/db/src/registry-write.ts (`addDatabase`, `setCredential`, `setDatabase`), packages/db/src/seal.ts (exports), packages/db/src/env.ts lines 14 to 30 and 165 to 225, packages/db/src/migrate-targets.ts (`registryEnv`)
-- tools/db/lib.mjs, tools/db/setup.mjs, tools/db/local-env.test.ts; packages/db/src/migrate.ts (`migrate` with `target` and `databaseId`)
+- tools/db/databases.mjs (`addDatabase`, `setCredential`, `setDatabase`, `requireMigrated`: exported there today, and still when TS6B has moved them to packages/db/src/registry-write.ts, so import them from tools/db/databases.mjs only), packages/db/src/seal.ts (exports), packages/db/src/env.ts lines 21 to 32 and 158 to 260
+- tools/db/lib.mjs, tools/db/setup.mjs, tools/db/local-env.test.ts; packages/db/src/migrate.ts from `migrate(` on (it migrates the platform database and every tenant database the given environment names, and writes each one's own id)
 
 ## Owns
 
@@ -27,10 +27,10 @@ Tests and a local run can have an EU and a North American tenant database behind
 ## Interfaces
 
 - `twoRegions(): Promise<{ stub(region: 'eu' | 'na'): Record<string, string | undefined>; env(region): Env; createTenant(region: 'eu' | 'na' | 'ca'): Promise<TestTenant>; naDatabase: string; euDatabase: string; sql(where: 'platform' | 'eu' | 'na', text, params?); drop(): Promise<void> }>` in packages/db/test/regions/two-regions.ts.
-  Two copies of the scratch template: the first is the platform and tenant database `main` (region `eu`), the second is tenant database `na1` (region `na`, shared, active, accepting; own id `na1` in `hosting.settings`), registered with `registry-write.ts` and a key made in the file, credentials for `client`, `admin` and `migrator` (local passwords). `regions.na` is open there. `createTenant('ca')` adds, on first use, a third copy as database `ca1` (region `ca`, which `na` serves).
+  Two copies of the scratch template: the first is the platform and tenant database `main` (region `eu`), the second is tenant database `na1` (region `na`, shared, active, accepting; own id `na1` in `hosting.settings`), registered with the functions of tools/db/databases.mjs and a key made in the file, credentials for `client`, `admin` and `migrator` (local passwords). `regions.na` is open there. `createTenant('ca')` adds, on first use, a third copy as database `ca1` (region `ca`, which `na` serves).
   `stub('na')`: `APP_REGION=na`, the platform URLs, `DATABASE_SECRET_KEYS`, `DISPATCH_TENANT_DATABASE_URL_NA1` and **no** `*_TENANT_DATABASE_URL` (each `undefined`, so `vi.stubEnv` removes it). `stub('eu')`: today's variables with `main`, and the key.
 - Target `regions` of packages/db/src/env.ts: platform `erp_reg_platform`, `main` = `erp_reg_eu`; tools/db/lib.mjs creates these and `erp_reg_na`. `localDbEnv('regions')` names no `na1`.
-- `ensureRegionsTarget({ log? })` in tools/db/regions-target.mjs (also a command, `tsx tools/db/regions-target.mjs`): migrates platform and `main`, registers `na1` (host `local`, region `na`) with sealed credentials under the exported local key `LOCAL_DATABASE_SECRET_KEYS` (public, for a development machine only, as `LOCAL_TENANT_SECRETS_KEYS` of tools/dev/lib.mjs), migrates it, sets it active and accepting, opens `na` in **this** platform database. Safe to run again; it refuses any other target and `APP_ENV=production`; exports `regionsTargetEnv(region)` with the variables of one API process.
+- `ensureRegionsTarget({ log? })` in tools/db/regions-target.mjs (also a command, `tsx tools/db/regions-target.mjs`): migrates platform and `main`, registers `na1` (host `local`, region `na`) with sealed credentials for `client`, `admin` and `migrator` under the exported local key `LOCAL_DATABASE_SECRET_KEYS` (public, for a development machine only, as `LOCAL_TENANT_SECRETS_KEYS` of tools/dev/lib.mjs), migrates it (one `migrate({ env })` whose environment is `localDbEnv('regions')` plus `MIGRATOR_TENANT_DATABASE_URL_NA1`; the option for one database is TS6B's), sets it active and accepting, opens `na` in **this** platform database. Safe to run again; it refuses any other target and `APP_ENV=production`; exports `regionsTargetEnv(region)` with the variables of one API process.
 - The spec lets `pnpm db:setup` register the target. It only creates the three empty databases: it runs before any migration (CI: setup, then migrate), so there is no registry to write to yet. `ensureRegionsTarget` does the rest on first use.
 
 ## Rules
@@ -41,7 +41,7 @@ Tests and a local run can have an EU and a North American tenant database behind
   from starting. No log line, error or answer holds a URL with a password, a key or a sealed value.
 - The report ends with three lines, each filled or `none`: `For docs:` (what ARCHITECTURE, HOWTO or RUNBOOK must say, with exact names), `For HUMAN_TODO:`, `For THREAT_MODEL:`. TS7BS19 collects them.
 - Send long output to `.tmp/` and show its last 15 lines. A test runs beside the whole suite: own tenants, own ids, no wall-clock sleep.
-- Roles belong to the whole local server: never create, alter or drop an `erp_*` role. Every scratch database is dropped in `drop()`, and older ones of a killed run first, as scratch.ts does.
+- Roles belong to the whole local server: never create, alter or drop an `erp_*` role. Every scratch database is dropped in `drop()`, and older ones of a killed run first, by the time in the name, as `createScratch` of packages/db/test/registry/scratch.ts does (that helper itself takes only its own prefixes: do not change it).
 - A test that migrates a database is a `*.slow.test.ts`; the fixture copies the template and stays under 5 s.
 
 ## Done when
@@ -49,14 +49,14 @@ Tests and a local run can have an EU and a North American tenant database behind
 - `pnpm verify` exits 0: one full run to its end by the builder (15 to 30 minutes: start it in the background with its output in
   `.tmp/ts7b-verify.log` and nothing else beside it, wait for it), and the report has a line `Verify: exit 0 in <seconds> s`. A failing
   test your change cannot touch: run it alone, note it under `Flaky:`, run the full verify again
-- `pnpm test packages/db/test/regions/two-regions.test.ts`: a tenant of each region is read and written through `getTenantDb` in its own database under both environments (there is no guard yet); the `na` environment has no `main`; no URL or key in an error; the wall time of the fixture is in the report
-- `ERP_SLOW_TESTS=1 pnpm test tools/db/test/regions-target.slow.test.ts`: first run, second run, refusals; `pnpm db:migrate --target regions --all` with the local key exits 0 for `main` and `na1`
+- `pnpm test packages/db/test/regions/two-regions.test.ts`: a tenant of each region is read and written through `getTenantDb` in its own database as `client` under its own region's environment, and both as `admin` under the `eu` one (as `client` under the other region's environment is not tested: TS7BS12 forbids it, and this file must stay as it is then); the `na` environment has no `main`; no URL or key in an error; the wall time of the fixture is in the report
+- `ERP_SLOW_TESTS=1 pnpm test tools/db/test/regions-target.slow.test.ts`: first run, second run, refusals; after it both tenant databases answer their own id and nothing pending (`readDatabaseIdentity` of migrate.ts); `pnpm db:migrate --target regions` exits 0 for the platform and `main` (`--all`, which also takes `na1`, comes with TS6B: TS7BS16b)
 - `pnpm db:setup` exits 0 twice; `pnpm test tools/db/local-env.test.ts` passes
 - docs/DECISIONS.md: who registers the target and why, the public local key
 
 ## Out of scope
 
-The guard (TS7BS12), the stack (TS7BS15), `pnpm db:create` (TS6B). Rule 14: no search.
+The guard (TS7BS12), the stack (TS7BS15), `pnpm db:create` and `--all` (TS6B). Rule 14: no search.
 
 ## For the reviewer
 
