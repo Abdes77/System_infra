@@ -74,6 +74,7 @@ and the suite still has to run to its end with 0 leaks.
   (`askTaxProvider`), and computes from the kept answer inside it (`computeProviderInvoice`). If T15I changes that function, look at T15US06 again.
 - What T15I answered on 23 December 2026 is in the briefs, but not yet in its code: `preparePosting` and `writePosting` with room between, `tax_engine_missing` for any engine but `pack`, the command claimed only inside the change, `taxRowKey` and `basesOf` in a new rows.ts (its place is assumed to be
   packages/server/src/invoicing/), one caller of `creditAmounts` in compute.ts, buyer fields of a credit note from the invoice, `credit_mismatch`, `hidden_field`, locks in ascending id order. The proofs of T15US07 and T15US09 test these names. Compare them at the merge.
+- Order 79 of the board (23 December 2026): the rule "no new UI until the mock-ups" is over. Rows already in `autobuild/UI_DEFERRED.md` stay and are built by part 59. Nothing changes here until the chain session writes that pull request 159 is in main; from then on steps not yet built build their screens with the feature and add no new rows. The "ready" message lists this track's deferred rows.
 
 ## Points only the owner could settle, with the default that is built
 

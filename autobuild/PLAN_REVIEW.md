@@ -64,3 +64,4 @@ below are the new ones. None of the 45 findings is rejected; where the correctio
 - "T15US04a: brief is over 140 lines": the brief must leave no money decision open, so its rules and worked figures are written out; the code is four small pure files.
 - "milestone M1 has 7 steps but no integrate step": its parts first meet in the engine (T15US06); there is nothing to walk through before.
 - "milestone M2 has 7 steps but no integrate step": T15US14 is the walk through the whole track, after the isolation cases and hardening, so it runs on the final code.
+- "T15US04b: 10 Done when items": they are cases of one loop in one small file; splitting them would put one function in two steps.
