@@ -9,6 +9,7 @@ import { registerInboxJobs } from '../inbox/jobs.ts';
 import { registerKnowledgeJobs } from '../knowledge/jobs.ts';
 import { over } from '../limits/mode.ts';
 import { reportError } from '../middleware/report.ts';
+import { registerOriginJobs } from '../origins/jobs.ts';
 import { registerScheduleJobs } from '../schedule/jobs.ts';
 import { registerWorkflowJobs } from '../workflows/index.ts';
 import { registerBillingNoticeJob } from './billing-notice.ts';
@@ -89,5 +90,6 @@ export function registerServerJobs(): void {
   registerReportsExportJobs();
   registerConnectionsOAuthRefreshJob();
   registerLifecycleSweepJob();
+  registerOriginJobs();
   registerOutboxHandlers(outboxHandlers);
 }

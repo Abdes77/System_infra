@@ -6,7 +6,7 @@
 // The tenant is the transaction's. The record is never opened: the caller has just made it, and a row
 // of a record that does not exist is read by nobody (`read.ts`). Errors name a member and never its
 // value: click ids and addresses belong to a person.
-import { type TenantWriteTx, writeEvent } from '@erp/db';
+import { type TenantReadTx, type TenantWriteTx, writeEvent } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { isTimeZone } from '@erp/money';
 import { countDay, countLead } from './count.ts';
@@ -165,8 +165,15 @@ function checked(row: OriginRowInput) {
 
 // ---------- writing ----------
 
-/** One writer per record until the transaction ends: whoever waits sees what the one before wrote. */
-async function lockRecord(tx: TenantWriteTx, typeId: string, recordId: string): Promise<void> {
+/**
+ * One writer per record until the transaction ends: whoever waits sees what the one before wrote.
+ * The ids are in lower case. A transaction that also locks a lead's receipt locks that first.
+ */
+export async function lockRecord(
+  tx: TenantReadTx,
+  typeId: string,
+  recordId: string,
+): Promise<void> {
   await tx.query(
     `select pg_advisory_xact_lock(
        hashtextextended('tenant.record_origins:' || $1 || ':' || $2 || ':' || $3, 0))`,
