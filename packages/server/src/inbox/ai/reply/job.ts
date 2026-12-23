@@ -21,7 +21,9 @@
 //   5-6. The decision (`generate.ts`): without a model call after hours or with nothing to
 //      answer; else one model turn within `REPLY_MODEL_BUDGET_MS`, then the guard.
 //   7. Commit (`commit.ts`). An aborted or failed model call gives the lease back, writes nothing
-//      else and throws (the queue retries); the last attempt records `failed` and hands over.
+//      else and throws (the queue retries); the last attempt records `failed` and hands over. A
+//      message whose record type is being moved is no failure: `again` after
+//      `REPLY_MOVING_WAIT_SECONDS`, on any attempt.
 // TINB3S07: an event `job.inbox.reply { conversationId, optOut, seq }` (the ingest's, after a stop
 // or start word changed the identity) is answered once with the catalog confirmation instead
 // (`answerOptOut` of `../../handoff/opt-out.ts`); a handover or the daily AI limit tells the
@@ -81,6 +83,14 @@ export { INBOX_REPLY_JOB, REPLY_LEASE_SECONDS, replyHooks };
 
 /** The most time one model call of a turn may take; inside the run's 20 s and the 60 s lease. */
 export const REPLY_MODEL_BUDGET_MS = 15_000;
+
+/**
+ * The wait of a turn whose message record was refused because its type is being moved. Longer than
+ * the error's own 5 seconds: the refusal comes after the model call, so every run costs one call of
+ * the tenant's daily AI limit, and a type that moves back can take minutes. Past that limit a turn
+ * ends without an answer (`limit`), so runs 5 seconds apart would leave customers unanswered.
+ */
+export const REPLY_MOVING_WAIT_SECONDS = 60;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -191,6 +201,11 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
     }
     await undoQueued(ctx, conversationId, turnId);
     await giveUp(ctx, records, claim, error);
+    if (error instanceof RecordTypeMovingError) {
+      return {
+        again: { afterSeconds: Math.max(error.retryAfterSeconds, REPLY_MOVING_WAIT_SECONDS) },
+      };
+    }
     throw error;
   }
 }
@@ -204,7 +219,7 @@ async function activeRuntime(tenantId: string): Promise<TenantRuntime | null> {
 /**
  * A failed run: the lease back, and on the last attempt the turn `failed` and handed over. A
  * message whose record type is being moved (`RecordTypeMovingError`) is no failure on any
- * attempt: only the lease goes back, and the runner runs the turn again without using one.
+ * attempt: only the lease goes back, and the turn runs again later without using one.
  */
 async function giveUp(
   ctx: JobContext,

@@ -49,7 +49,7 @@ const movingData = ({ typeId, retryAfterSeconds }: RecordTypeMovingError) => ({
 
 /**
  * `503 RECORD_TYPE_MOVING` (docs/design/part-33.md, "Writes in the window"): the record type of
- * the write is being moved; nothing was written. `Retry-After` repeats the wait of the body.
+ * the write is being moved; the refused record was not written. `Retry-After` repeats the wait of the body.
  */
 export function recordTypeMovingResponse(
   error: RecordTypeMovingError,

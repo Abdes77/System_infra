@@ -13,7 +13,11 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { modelHooks } from '../../src/adapters/model.ts';
 import { inboxModelHooks } from '../../src/inbox/ai/model.ts';
 import { replyHooks } from '../../src/inbox/ai/reply/claim.ts';
-import { INBOX_REPLY_JOB, runReply } from '../../src/inbox/ai/reply/job.ts';
+import {
+  INBOX_REPLY_JOB,
+  REPLY_MOVING_WAIT_SECONDS,
+  runReply,
+} from '../../src/inbox/ai/reply/job.ts';
 import { MemoryTestTransport } from '../../src/inbox/channels/test/transport.ts';
 import { ingestStaged } from '../../src/inbox/ingest.ts';
 import { queueOutbound } from '../../src/inbox/outbound.ts';
@@ -359,9 +363,15 @@ describe('RECORD_TYPE_MOVING in the inbox', () => {
     const conversationId = await conversation('Do you fix roofs?');
     const event = { conversationId };
     moving.add(t.bindings.inbox_message.typeId);
-    await expect(runReply(lastAttempt(t.db, INBOX_REPLY_JOB, event))).rejects.toBeInstanceOf(
-      RecordTypeMovingError,
-    );
+    // Each run costs a model call before the store refuses, so the turn waits longer than the 5
+    // seconds of the error: a type that moves for minutes must not use up the daily AI limit.
+    expect(REPLY_MOVING_WAIT_SECONDS).toBe(60);
+    for (let run = 1; run <= 2; run++) {
+      expect(await runReply(lastAttempt(t.db, INBOX_REPLY_JOB, event))).toEqual({
+        again: { afterSeconds: REPLY_MOVING_WAIT_SECONDS },
+      });
+      expect((modelHooks.languageModel as MockLanguageModelV4).doGenerateCalls).toHaveLength(run);
+    }
     // Nobody answered yet: no message, no hold of the lead, the lease given back.
     expect(await outOf(conversationId)).toEqual([]);
     expect(await threadOf(conversationId)).toEqual({ handled: 0, lease: null, paused: null });
