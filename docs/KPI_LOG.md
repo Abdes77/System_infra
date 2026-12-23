@@ -1741,3 +1741,9 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | S083 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 40 ms, p95 2228 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-22 | S083 | K4 | 0 failed of 5110; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 89 ms, p95 4135 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-23 | S083 | K4 | 0 failed of 5101; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 36 ms, p95 2183 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-22 | TADLS15 | K6 | navigation p95 75.2 ms; shell 319.71 kB gzip | target met; visited p95 75.2 ms, hovered p95 47 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-22 | TADFS15 | K6 | navigation p95 98.9 ms; shell 319.71 kB gzip | target met; visited p95 98.9 ms, hovered p95 43.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-22 | TADFS15 | KAD14 | 31 of 31 operations (100 %) | target met; `packages/ads-wire-meta/test/conformance.test.ts`, fixtures only: Meta was not called |
+| 2026-12-22 | TADTS15 | KAD14 | 100 % (28 of 28) | target met |
+| 2026-12-22 | S081 | K6 | navigation p95 63 ms; shell 319.71 kB gzip | target met; visited p95 63 ms, hovered p95 28.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-22 | TADL | K6 | navigation p95 80.3 ms; shell 319.71 kB gzip | target met; visited p95 80.3 ms, hovered p95 46.9 ms; browser test e2e/perf/navigation.spec.ts |

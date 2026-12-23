@@ -6,7 +6,7 @@
 > this design are dropped. Every staff access is recorded in the tenant's audit log and the
 > tenant's admins are told. See the current `autobuild/archive/T12G/SPEC.md` and
 > `autobuild/specs/T12H/SPEC.md` (and, for part 19, the `memberId` in place of a grant in
-> `autobuild/specs/T19A`, `T19B`, `T19C`), which win over the sections of this design that
+> `autobuild/archive/T19A`, `T19B`, `T19C`), which win over the sections of this design that
 > describe grants.
 
 Tracks: T12A, T12B, T12C, T12D, T12E, T12F, T12G, T12H, T12I (section 11 says why nine).

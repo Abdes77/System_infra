@@ -1,0 +1,84 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1737115687501826",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "No rows yet, and still a nextCursor."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T00:00:00Z"
+  },
+  "input": {
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261222000000000000000000000001",
+      "data": {
+        "list": [
+          {
+            "bc_info": {
+              "bc_id": "7200000000000000001",
+              "company": "MARKED-FIRM",
+              "currency": "USD",
+              "name": "North",
+              "organization_type": "STANDARD",
+              "registered_area": "US",
+              "status": "ENABLE",
+              "timezone": "America/New_York",
+              "type": "SELF_SERVICE",
+              "verification_status": "NOT_SUBMITTED"
+            },
+            "ext_user_role": {
+              "finance_role": "MANAGER"
+            },
+            "user_role": "ADMIN"
+          },
+          {
+            "bc_info": {
+              "bc_id": "7200000000000000002",
+              "company": "MARKED-FIRM",
+              "currency": "USD",
+              "name": "South",
+              "organization_type": "STANDARD",
+              "registered_area": "US",
+              "status": "ENABLE",
+              "timezone": "America/New_York",
+              "type": "SELF_SERVICE",
+              "verification_status": "NOT_SUBMITTED"
+            },
+            "ext_user_role": {
+              "finance_role": "MANAGER"
+            },
+            "user_role": "STANDARD"
+          }
+        ],
+        "page_info": {
+          "page": 1,
+          "page_size": 50,
+          "total_number": 52,
+          "total_page": 2
+        },
+        "parent_bc": {
+          "bc_info": {}
+        }
+      }
+    }
+  },
+  "value": {
+    "items": [],
+    "nextCursor": "assets:7200000000000000001.7200000000000000002:1:2"
+  }
+}

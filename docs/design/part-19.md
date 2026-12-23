@@ -6,7 +6,7 @@
 > this design are dropped. Every staff access is recorded in the tenant's audit log and the
 > tenant's admins are told. See the current `autobuild/archive/T12G/SPEC.md` and
 > `autobuild/specs/T12H/SPEC.md` (and, for part 19, the `memberId` in place of a grant in
-> `autobuild/specs/T19A`, `T19B`, `T19C`), which win over the sections of this design that
+> `autobuild/archive/T19A`, `T19B`, `T19C`), which win over the sections of this design that
 > describe grants.
 
 Part 19 of `docs/plan/BUILD_ORDER.md`: work group F18 of `docs/plan/ROADMAP.md` (staff scripts,
@@ -19,11 +19,11 @@ and 34 were read for what they build first.
 
 | Track | Holds | Needs | Steps | Migrations | Spec |
 | --- | --- | --- | ---: | --- | --- |
-| T19A | The sandbox adapter and its local stand-in, the script runtime and SDK, the compiler, the Cloudflare worker sources, the script tables and their two platform functions | none (starts today) | 13 | platform `1900`, `1901`; tenant `1910` | `autobuild/specs/T19A/SPEC.md` |
+| T19A | The sandbox adapter and its local stand-in, the script runtime and SDK, the compiler, the Cloudflare worker sources, the script tables and their two platform functions | none (starts today) | 13 | platform `1900`, `1901`; tenant `1910` | `autobuild/archive/T19A/SPEC.md` |
 | T19B | The staff side of scripts: authoring, versions, approval and step-up, activation by the script tick, kill switches, the tenant switch, the staff screens | T19A, T12H, T08A, T08C | 14 | none | `autobuild/specs/T19B/SPEC.md` |
 | T19C | Running scripts in the tenant: the run token, `runScript`, connector calls from scripts, the workflow step and the data source kind, test runs, the tenant's Scripts page, meters, cleanup | T19B, T08E, T09A, T09F | 15 | none | `autobuild/specs/T19C/SPEC.md` |
 | T19S | The console layout per staff role: staff block types, the host hook, the console document with draft, publish and rollback, the console editor, every console screen rebuilt as a block | T19B, T12I, T06B, T09A, T09C | 16 | platform `1940` | `autobuild/specs/T19S/SPEC.md` |
-| T19W | The staff workspace: the third app `apps/workspace` for tenant number one, its address, the split of `blocks-staff`, the first workspace block | T01A, T01C, T04 | 9 | none | `autobuild/specs/T19W/SPEC.md` |
+| T19W | The staff workspace: the third app `apps/workspace` for tenant number one, its address, the split of `blocks-staff`, the first workspace block | T01A, T01C, T04 | 9 | none | `autobuild/archive/T19W/SPEC.md` |
 
 Requirement ids per track: T19A `Q19.1` to `Q19.12`, T19B `Q19.20` to `Q19.34`, T19C `Q19.40`
 to `Q19.56`, T19S `Q19.60` to `Q19.75`, T19W `Q19.80` to `Q19.88`. Repair numbers: T19A `1902`

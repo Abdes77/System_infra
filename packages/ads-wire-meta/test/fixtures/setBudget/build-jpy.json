@@ -1,0 +1,28 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/get-started/manage-campaigns",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page shows daily_budget on a campaign. JPY has offset 1 on the page of currencies: 3000 is 3,000 yen, with us and at Meta.",
+  "ctx": {
+    "currency": "JPY",
+    "currencyDigits": 0,
+    "timeZone": "Asia/Tokyo"
+  },
+  "input": {
+    "kind": "campaign",
+    "id": "4001",
+    "dailyMinor": 3000
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://graph.facebook.com/v27.0/4001?appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}",
+      "content-type": "application/json"
+    },
+    "body": {
+      "daily_budget": 3000
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}
