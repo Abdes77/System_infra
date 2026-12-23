@@ -3,6 +3,8 @@
 // required and how long sessions last; those procedures need the grant `manageMembers`.
 // On the platform address (scope `app`): the person's own credentials and devices (`account`,
 // `devices`, `deviceEnd`, `devicesEndOthers`); no answer ever holds a token, key or secret.
+// The network allow-list (`networkGet`, `networkSet`; docs/design/part-12.md) names `core`: the
+// handlers ask for `signin.network`, so that a kept list can be repaired while the key is off.
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
 
@@ -94,6 +96,29 @@ export const signin = {
         sessionsEnded: z.number().int(),
       }),
     ),
+  /**
+   * The workspace's allow-list: the stored ranges, their `version` (0 without a list), `active`
+   * (the tenant holds `signin.network` now) and the `address` the server sees for this request.
+   * `NOT_FOUND` without the key and without a kept list.
+   */
+  networkGet: procedure({ ...manage, feature: 'core', effect: 'read' }).output(
+    z.object({
+      cidrs: z.array(z.string()),
+      version: z.number().int(),
+      active: z.boolean(),
+      address: z.string().nullable(),
+    }),
+  ),
+  /**
+   * Saves the allow-list, ranges `<address>/<prefix>`; an empty list removes the restriction
+   * (`version` 0). `version` is the one read, absent without a list. `NOT_FOUND` as `networkGet`,
+   * `FORBIDDEN` for a support session, `SIGNIN_REQUIRED` (`reason: 'fresh'`) for a sign-in older
+   * than 15 minutes, `CONFLICT` for a stale `version`, `VALIDATION` with `too_many_ranges` (more
+   * than 50), `invalid_cidr` or `would_lock_out` (the caller's address is in no range).
+   */
+  networkSet: procedure({ ...manage, feature: 'core', effect: 'change' })
+    .input(z.object({ cidrs: z.array(z.string()), version: z.number().int().optional() }))
+    .output(z.object({ cidrs: z.array(z.string()), version: z.number().int() })),
   /** Signs a member out of this workspace: `NOT_FOUND` for a person who is no member of it. */
   sessionsEnd: procedure({ ...manage, feature: 'core', effect: 'change', lockExempt: true })
     .input(z.object({ userId: z.string() }))

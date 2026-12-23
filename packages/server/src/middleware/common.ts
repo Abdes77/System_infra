@@ -73,8 +73,9 @@ export const ORIGIN_EXEMPT_ROUTES: ReadonlySet<string> = new Set(['POST /api/sso
 
 /**
  * State-changing calls started from another hostname are refused before anything runs (F-08); a
- * request without `origin` (Stripe, cron, tests) passes, and so does one to a route in `exempt`.
- * Ports are ignored.
+ * request without `origin` (Stripe, cron, tests) passes, and so does one to a route in `exempt`, each
+ * an exact `<METHOD> <path>` that has a check of its own instead: `ORIGIN_EXEMPT_ROUTES` and the
+ * website chat's calls (`app.ts`); none by default. Ports are ignored.
  */
 export function originStage(exempt: ReadonlySet<string> = new Set()): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
@@ -82,8 +83,8 @@ export function originStage(exempt: ReadonlySet<string> = new Set()): Middleware
     if (
       origin !== undefined &&
       !SAFE_METHODS.has(c.req.method) &&
-      foreignOrigin(origin, hostnameOf(c.req.raw)) &&
-      !exempt.has(`${c.req.method} ${c.req.path}`)
+      !exempt.has(`${c.req.method} ${c.req.path}`) &&
+      foreignOrigin(origin, hostnameOf(c.req.raw))
     ) {
       return errorResponse('FORBIDDEN', undefined, c.get('requestId'));
     }

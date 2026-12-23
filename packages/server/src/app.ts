@@ -6,7 +6,7 @@
 //   9 usage: one usage_add call when a request of a tenant ends (after the host stage)
 // With the option `workspace` (the staff workspace's address, design part 19, 2.36) the app serves
 // that one hostname as an alias of one tenant's host: see middleware/workspace.ts.
-import { TenantBusyError } from '@erp/db';
+import { isDbUnavailable, TenantBusyError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { AttributeCache, RoleCache } from '@erp/permissions/server';
 import type { Router } from '@orpc/server';
@@ -36,17 +36,24 @@ import {
   errorResponse,
   fail,
   internalError,
+  serviceUnavailable,
   tenantBusyResponse,
   tooLarge,
 } from './middleware/errors.ts';
 import { hostStage } from './middleware/host.ts';
+import {
+  hostingRefusal,
+  hostingRefusalResponse,
+  logDatabaseMismatch,
+} from './middleware/hosting.ts';
+import { networkGate } from './middleware/network.ts';
 import { type ErrorReporter, reportError } from './middleware/report.ts';
 import {
   OPEN_ROUTE_LIMITS,
   type OpenRouteLimit,
   routeLimiter,
 } from './middleware/route-limiter.ts';
-import { RPC_PREFIX, rpcStage } from './middleware/rpc.ts';
+import { type AuthorizeDeps, RPC_PREFIX, rpcStage } from './middleware/rpc.ts';
 import { type RuntimeReader, runtimeReader } from './middleware/tenant-state.ts';
 import { usageStage } from './middleware/usage.ts';
 import {
@@ -58,6 +65,8 @@ import {
   workspaceAlias,
 } from './middleware/workspace.ts';
 import { procedures } from './procedures/index.ts';
+import { mountAuditExport } from './routes/audit-export.ts';
+import { INBOX_WIDGET_MESSAGES_PATH, INBOX_WIDGET_SESSION_PATH } from './routes/inbox-widget.ts';
 import { type RouteModule, routes } from './routes/index.ts';
 import { errorAnswer, SCIM_BODY_BYTES, SCIM_PATH, scimTooLarge } from './scim/errors.ts';
 import { SAML_ACS_BODY_BYTES, SAML_ACS_PATH } from './sso/saml.ts';
@@ -136,6 +145,18 @@ const isLocalUpload = (method: string, path: string): boolean =>
   localObjectStore() !== null;
 
 /**
+ * Exempt from the own-host origin guard (F-08), beside the one route of `ORIGIN_EXEMPT_ROUTES`
+ * (./middleware/common.ts), as exact method and path: the website chat's two POST routes
+ * (TINB2S18), which a tenant's own website calls from its origin and which check that origin
+ * against the channel's allowed origins instead. They read no cookie and act only for the bearer
+ * token or public key the request carries. No prefix matches.
+ */
+const ORIGIN_CHECKED_ROUTES: ReadonlySet<string> = new Set([
+  `POST ${INBOX_WIDGET_SESSION_PATH}`,
+  `POST ${INBOX_WIDGET_MESSAGES_PATH}`,
+]);
+
+/**
  * No body of more than 2 MB is read (F-09); a CSV import 12 MB, the stand-in upload 25 MB, a SAML
  * answer 256 KB, a SCIM request 1 MB.
  */
@@ -204,8 +225,12 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   // The workspace's address: every other hostname answers 404 on every path.
   if (alias) app.use('*', otherHostRefusal(alias));
   // State-changing calls started from another hostname are refused before anything runs (F-08).
-  app.use('/api/*', originStage(ORIGIN_EXEMPT_ROUTES));
+  // Only the exact calls of these two sets are exempt; where each is named, it is said what they check
+  // themselves instead.
+  app.use('/api/*', originStage(new Set([...ORIGIN_CHECKED_ROUTES, ...ORIGIN_EXEMPT_ROUTES])));
   app.use('/api/*', bodyLimitStage(bodyLimitOf, bodyTooLarge));
+  // A connection failure of the database before a procedure ran (host stage, session, tenant
+  // state, access) is `SERVICE_UNAVAILABLE` (design part 31, 2.10); every other error a 500.
   app.onError((error, c) => {
     const requestId = c.get('requestId') ?? newId();
     // The cap on database work refused a transaction of a route outside `/api/rpc` (design part
@@ -213,8 +238,11 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
     if (error instanceof TenantBusyError) {
       return tenantBusyResponse(error.retryAfterSeconds, requestId);
     }
+    // The tenant's database refuses the request (a move or restore): an answer to retry, not a failure.
+    if (hostingRefusal(error)) return hostingRefusalResponse(requestId);
+    logDatabaseMismatch(error);
     Promise.resolve(report(error, { requestId })).catch(() => {});
-    return internalError(requestId);
+    return isDbUnavailable(error) ? serviceUnavailable(requestId) : internalError(requestId);
   });
   app.notFound((c) => errorResponse('NOT_FOUND', undefined, c.get('requestId')));
 
@@ -259,26 +287,34 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
 
   for (const m of modules) if (m.stage === 'host') m.mount(app, { auth: deps.auth });
 
-  // 4. sign-in: only the allow-listed paths reach the library.
+  // 4. sign-in: only the allow-listed paths reach the library, and from outside a tenant's
+  // network allow-list no session of it is made or used (`networkGate`).
   if (alias) {
     // No Stripe event is taken on the workspace's address (the allow-list itself is frozen).
     app.all('/api/auth/*', (c, next) =>
       routeOf(c.req.raw) === STRIPE_WEBHOOK_ROUTE ? fail(c, 'NOT_FOUND') : next(),
     );
   }
-  app.all('/api/auth/*', (c) => authRouter(auth).fetch(c.req.raw));
+  app.all('/api/auth/*', (c) =>
+    authRouter(auth, networkGate({ runtime, auth }, c.get('host'))).fetch(c.req.raw),
+  );
 
-  // 5 to 7. session, membership, tenant state, feature, the oRPC router.
+  // 5 to 7. session, membership, tenant state, feature: one set of checks
+  // (`authorizeProcedure`) for the oRPC router and the signed-in routes outside it.
+  const checks: AuthorizeDeps = {
+    auth,
+    runtime,
+    holdsGrant: deps.holdsGrant,
+    roles: deps.roles,
+    attributes: deps.attributes,
+    report,
+  };
+  mountAuditExport(app, '/api/audit/export', checks);
   app.all(
     '/api/rpc/*',
     rpcStage({
+      ...checks,
       router: deps.router ?? (procedures as unknown as Router<never, RequestContext>),
-      auth,
-      runtime,
-      holdsGrant: deps.holdsGrant,
-      roles: deps.roles,
-      attributes: deps.attributes,
-      report,
     }),
   );
   app.all('/api/*', (c) => fail(c, 'NOT_FOUND'));

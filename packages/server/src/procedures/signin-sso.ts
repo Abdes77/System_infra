@@ -19,8 +19,14 @@
 // T12ES13): the same feature, and a fresh sign-in for the write. The rules, the store and what a map
 // does to the members are `../scim/mapping.ts`; the roles go through the role check of
 // `members.setRoles`.
+//
+// Nobody hands out this way what they do not hold (the delegation rule of `members.*`, 2.13;
+// `../delegation.ts`), `exceeds_own_rights` at `roleIds.<role id>`: the default roles of a connection
+// saved with roles or active; every role a new map gives or takes; and, for a token, every role the
+// map gives, since whoever holds the token says who is in the groups.
 import { ValidationError, type ValidationIssue } from '@erp/db';
 import { assertFreshSignIn, SIGNIN_FRESH_SECONDS } from '../auth/index.ts';
+import { coverageOf } from '../delegation.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import {
   listDirectoryGroups,
@@ -126,6 +132,23 @@ function checkRoleTargets(t: TenantContext, entries: readonly MapEntry[], errors
   for (const roleIds of byGroup.values()) checkRoles(t, roleIds, errors);
 }
 
+/** Whether the configuration still defines the role; a map may name one that is gone, which gives nothing. */
+const isRole = (t: TenantContext, id: string): boolean => knownRoles(t, [id]).issues.length === 0;
+
+/** Throws `exceeds_own_rights` for each role given or taken that the member `t` is of does not cover. */
+async function coverage(t: TenantContext) {
+  const uncovered = await coverageOf(t.db, t.user.id);
+  return ({ given = [], taken = [] }: { given?: readonly string[]; taken?: readonly string[] }) => {
+    // Asked one by one: a role moved from one group to another is given and taken.
+    const issues = [
+      ...uncovered({ before: [], after: given }),
+      ...uncovered({ before: taken, after: [] }),
+    ];
+    const byPath = new Map(issues.map((issue) => [issue.path, issue]));
+    if (byPath.size > 0) throw new ValidationError([...byPath.values()]);
+  };
+}
+
 export const signinCompany = {
   domainAdd: impl.signin.domainAdd.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
@@ -185,9 +208,12 @@ export const signinCompany = {
       // A support session ends after an hour; an identity provider its staff member names does not.
       if (tenantContext(context).actor.staffId) throw errors.FORBIDDEN();
       const t = freshContext(context);
-      const saved = await saveSsoConnection(t.db, t.actor, input, (ids) =>
-        checkRoles(t, ids, errors),
-      );
+      const assertCovers = await coverage(t);
+      const saved = await saveSsoConnection(t.db, t.actor, input, (ids) => {
+        const given = checkRoles(t, ids, errors);
+        assertCovers({ given });
+        return given;
+      });
       return connectionView(saved, await activeHosts(t.tenant.id));
     }),
   ),
@@ -218,6 +244,9 @@ export const signinCompany = {
       // A support session ends after an hour; the token its staff member would see does not.
       if (tenantContext(context).actor.staffId) throw errors.FORBIDDEN();
       const t = freshContext(context);
+      const map = await readDirectoryMap(t.db);
+      const given = map.filter((e) => e.targetKind === 'role').map((e) => e.targetId);
+      (await coverage(t))({ given: [...new Set(given)].filter((id) => isRole(t, id)) });
       return createScimToken(t.db, t.actor, input.name);
     }),
   ),
@@ -241,8 +270,12 @@ export const signinCompany = {
   directoryMapSet: impl.signin.directoryMapSet.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
       const t = freshContext(context);
-      const entries = await saveDirectoryMap(t.db, t.actor, input.entries, (wanted) =>
-        checkRoleTargets(t, wanted, errors),
+      const entries = await saveDirectoryMap(
+        t.db,
+        t.actor,
+        input.entries,
+        (wanted) => checkRoleTargets(t, wanted, errors),
+        await coverage(t),
       );
       await recomputeMembers(t.db, t.actor, 'all', { auth: t.auth });
       return { entries };

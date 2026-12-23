@@ -3,6 +3,7 @@
 // of TENANT_SECRETS_KEYS with HKDF-SHA256 and never stored; without the variable nothing is
 // sealed or opened. No key, value or box content ever reaches a thrown message or a log line.
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
+import { decodeBase64Strict as decodeBase64, parseKeyRing, type RingKey } from '@erp/db';
 
 /** A sealed map of secret names to values; every part but `v` and `kid` is base64. */
 export type SecretBox = { v: 1; kid: string; iv: string; tag: string; data: string };
@@ -17,45 +18,24 @@ export class SecretsUnavailableError extends Error {
 }
 
 const SALT = 'erp-tenant-secrets-v1';
-const KID = /^[a-z0-9]{1,16}$/;
-const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 const IV_BYTES = 12;
 const TAG_BYTES = 16;
 const KEY_BYTES = 32;
 // One message for every box that does not open: which check failed would help an attacker.
 const CANNOT_OPEN = 'the secret box cannot be opened';
 
-type MasterKey = { kid: string; key: Buffer };
-
-/** Bytes of a strict base64 text (canonical: re-encoding gives the same text), else null. */
-function decodeBase64(text: unknown): Buffer | null {
-  if (typeof text !== 'string' || !BASE64.test(text) || text.length % 4 !== 0) return null;
-  const bytes = Buffer.from(text, 'base64');
-  return bytes.toString('base64') === text ? bytes : null;
-}
+type MasterKey = RingKey;
 
 /** The master keys of TENANT_SECRETS_KEYS, read at each call; the first seals. */
 function masterKeys(): MasterKey[] {
   const raw = process.env.TENANT_SECRETS_KEYS?.trim() ?? '';
   if (raw === '') throw new SecretsUnavailableError('TENANT_SECRETS_KEYS is not set');
-  const keys: MasterKey[] = [];
-  raw.split(',').forEach((part, i) => {
-    const entry = part.trim();
-    const at = `TENANT_SECRETS_KEYS entry ${i + 1}`;
-    const colon = entry.indexOf(':');
-    if (colon < 0) throw new SecretsUnavailableError(`${at} is not <kid>:<base64 of 32 bytes>`);
-    const kid = entry.slice(0, colon);
-    if (!KID.test(kid)) throw new SecretsUnavailableError(`${at} has a kid outside [a-z0-9]{1,16}`);
-    const key = decodeBase64(entry.slice(colon + 1));
-    if (key === null || key.length !== KEY_BYTES) {
-      throw new SecretsUnavailableError(`${at} is not the base64 of exactly 32 bytes`);
-    }
-    if (keys.some((k) => k.kid === kid)) {
-      throw new SecretsUnavailableError(`${at} repeats a kid of an earlier entry`);
-    }
-    keys.push({ kid, key });
-  });
-  return keys;
+  // The key-ring rules live once, in @erp/db (seal.ts); only the name and the error are ours.
+  return parseKeyRing(
+    'TENANT_SECRETS_KEYS',
+    raw,
+    (message) => new SecretsUnavailableError(message),
+  );
 }
 
 /**

@@ -76,7 +76,7 @@ export async function provisionUser(
   if (await isMember(tenantId, userId, auth)) return;
   await seated(() => requireRoom(tenantId, () => invitedHere(tenantId, userId, auth), auth));
   // What an unfinished removal left behind is not given back with the membership.
-  await removeAccess(tenantId, userId, actor);
+  await removeAccess(tenantId, userId, actor, auth);
   await seated(() => addMembership(tenantId, userId, auth, actor));
   await betweenDatabases?.();
 }
@@ -188,7 +188,7 @@ async function removePerson(
     for (const invitation of cancelled) await recordInvitation(tenantId, actor, invitation);
   }
   await betweenDatabases?.();
-  await removeAccess(tenantId, userId, actor);
+  await removeAccess(tenantId, userId, actor, auth);
 }
 
 /**

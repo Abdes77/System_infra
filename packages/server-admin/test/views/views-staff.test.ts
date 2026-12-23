@@ -15,6 +15,7 @@ import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant } from '@erp/db/testing';
 import type { RoleCache } from '@erp/permissions/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { staffAuditScope } from '../../src/audit.ts';
 import type { AdminContext } from '../../src/procedures/base.ts';
 import { staffTenantContext } from '../../src/procedures/tenant-config.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
@@ -270,13 +271,19 @@ describe('tenantConfig.draftApply and the feature rule of views', () => {
     await ok(call('upgrades.apply', { tenantIds: [tenantId], target: { templateId, version: 2 } }));
     await setFeature(tenantId, true);
     try {
+      const requestId = 'views-staff-context';
       const context = {
-        requestId: 'views-staff-context',
+        requestId,
         staff: { staffId: owner.staffId, roleKey: 'owner', secondFactor: true },
         permissions: [],
-        audit: {},
+        audit: staffAuditScope({
+          staffId: owner.staffId,
+          procedure: 'tenantConfig.draftGet',
+          input: { tenantId },
+          requestId,
+        }),
       } as unknown as AdminContext;
-      const ctx = await staffTenantContext(tenantId, context, {});
+      const ctx = await staffTenantContext(tenantId, context, {}, 'config_read');
       expect(ctx.features).toContain(VIEWS);
       expect(ctx.config.recordTypes).toEqual([]);
       expect('views' in ctx.config).toBe(false);

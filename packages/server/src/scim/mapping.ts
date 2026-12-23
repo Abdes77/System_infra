@@ -23,13 +23,8 @@ import {
   type ValidationIssue,
 } from '@erp/db';
 import { ORG_LIMIT_DEFAULTS, rolesPerUserLimit } from '@erp/permissions';
-import {
-  getUserRoleIds,
-  removeOrgMember,
-  setMembership,
-  setUserRoles,
-} from '@erp/permissions/server';
-import { type ClientAuth, isMember } from '../auth/index.ts';
+import { removeOrgMember, setMembership, setUserRoles } from '@erp/permissions/server';
+import { type ClientAuth, clearLeftRoles, isMember, NoMember } from '../auth/index.ts';
 import { runtimeReader } from '../middleware/tenant-state.ts';
 import { FEATURE_SCIM } from '../sso/features.ts';
 
@@ -132,11 +127,21 @@ export async function managedMoves(
 
 // ---------- the recomputation ----------
 
-/** Takes the person's roles, units and groups in the tenant; writes nothing when there are none. */
-export async function removeAccess(tenantId: string, userId: string, actor: Actor): Promise<void> {
+/**
+ * Takes the roles, units and groups of somebody who is no member (any more); a member keeps theirs.
+ * Writes nothing when there are none. The roles go under the lock of role assignments
+ * (../auth/left-roles.ts), so a write by hand that still saw the member is not missed.
+ */
+export async function removeAccess(
+  tenantId: string,
+  userId: string,
+  actor: Actor,
+  auth?: ClientAuth,
+): Promise<void> {
   const db = getTenantDb(tenantId);
-  if ((await getUserRoleIds(db, userId)).length > 0) await setUserRoles(db, actor, userId, []);
-  await removeOrgMember(db, actor, userId);
+  const isMemberNow = () => isMember(tenantId, userId, auth);
+  await clearLeftRoles(db, actor, userId, isMemberNow);
+  if (!(await isMemberNow())) await removeOrgMember(db, actor, userId);
 }
 
 interface Unit {
@@ -314,16 +319,29 @@ async function readPeople(
 const lostRace = (error: unknown): boolean =>
   error instanceof ValidationError || (error as { code?: unknown } | null)?.code === '23505';
 
-/** Writes what differs; the kinds the directory does not decide keep what they have. */
+/**
+ * Writes what differs; the kinds the directory does not decide keep what they have. Throws `NoMember`
+ * when `isMemberNow`, asked under the lock of role assignments, says so: a role is written to nobody
+ * else (../auth/left-roles.ts).
+ */
 async function writePerson(
   db: TenantDb,
   actor: Actor,
   userId: string,
   { wanted, held }: { wanted: Wanted; held: Held },
   limits: Limits,
+  isMemberNow: () => Promise<boolean>,
 ): Promise<void> {
   if (wanted.roles && differs(wanted.roles, held.roles)) {
-    await setUserRoles(db, actor, userId, wanted.roles, { max: limits.roles });
+    await setUserRoles(db, actor, userId, wanted.roles, {
+      max: limits.roles,
+      // Neither the delegation rule nor `last_admin` is asked: the directory decides, and who saved the
+      // map was asked (`signin.directoryMapSet`).
+      decide: async () => {
+        if (!(await isMemberNow())) throw new NoMember();
+        return { keepHeld: [], issues: [] };
+      },
+    });
   }
   if (!differs(wanted.units, held.units) && !differs(wanted.groups, held.groups)) return;
   // One write for both. Units the directory does not decide are given back as they were read, and
@@ -354,6 +372,9 @@ async function settle(
   /** Those this call wrote something for: read again until nothing differs. */
   let open = slice;
   const written = new Set<string>();
+  // Whoever joins is no member yet: the membership follows (../sso/membership.ts).
+  const isMemberNow = async (userId: string) =>
+    joining || (await isMember(db.tenantId, userId, auth));
   for (let round = 0; round < ROUNDS; round += 1) {
     const people = await readPeople(db, open, rules.roles, rules.limits);
     const again: string[] = [];
@@ -367,8 +388,8 @@ async function settle(
       if (!wrong && !written.has(userId)) continue;
       // Asked only of those who get something. A person an administrator removed keeps their row in
       // the directory and gets nothing; what was written while they were being removed goes again.
-      if (!joining && !(await isMember(db.tenantId, userId, auth))) {
-        if (written.has(userId)) await removeAccess(db.tenantId, userId, actor);
+      if (!(await isMemberNow(userId))) {
+        if (written.has(userId)) await removeAccess(db.tenantId, userId, actor, auth);
         continue;
       }
       if (!wrong) continue;
@@ -378,9 +399,13 @@ async function settle(
       const now = (await readPeople(db, [userId], rules.roles, rules.limits)).get(userId);
       if (!now) continue;
       written.add(userId);
-      await writePerson(db, actor, userId, now, rules.limits).catch((error: unknown) => {
-        if (!lostRace(error) || round === ROUNDS - 1) throw error;
-      });
+      await writePerson(db, actor, userId, now, rules.limits, () => isMemberNow(userId)).catch(
+        (error: unknown) => {
+          // Removed meanwhile: the next round finds no member.
+          if (error instanceof NoMember) return;
+          if (!lostRace(error) || round === ROUNDS - 1) throw error;
+        },
+      );
     }
     if (again.length === 0) return;
     open = again;
@@ -540,9 +565,33 @@ async function targetIssues(
   ]);
 }
 
+/** What a saved map changes of who holds which role. */
+export interface RoleMapChange {
+  /** The roles of the entries that are new. */
+  given: string[];
+  /**
+   * The roles of the entries that go. When the map names roles for the first time, also every role the
+   * managed members hold: from then on they hold what the map gives and nothing else.
+   */
+  taken: string[];
+}
+
+/** The roles the members the directory manages hold now. */
+async function managedRoles(tx: TenantReadTx): Promise<string[]> {
+  const rows = await tx.query<{ id: string }>(
+    `select distinct ur.role_id::text as id
+       from tenant.user_roles ur
+       join tenant.directory_users du on du.tenant_id = ur.tenant_id and du.user_id = ur.user_id
+      where ${MANAGED}`,
+    [tx.tenantId],
+  );
+  return rows.map((r) => r.id);
+}
+
 /**
  * Replaces the whole map and answers it as stored; one that is stored already writes nothing.
- * `checkRoleTargets` throws for a role that may not be given. Throws `ValidationError`: `too_many`
+ * `checkRoleTargets` throws for a role that may not be given, `checkChange` for a change of roles the
+ * caller may not make; it is asked under the lock of the map, of what is stored then. Throws `ValidationError`: `too_many`
  * (path `entries`), `unknown_group` (`entries.<i>.groupId`), `unknown_target`
  * (`entries.<i>.targetId`). The caller recomputes the members (`recomputeMembers`).
  */
@@ -551,6 +600,7 @@ export async function saveDirectoryMap(
   actor: Actor,
   input: readonly MapEntry[],
   checkRoleTargets: (entries: readonly MapEntry[]) => void,
+  checkChange: (change: RoleMapChange) => void,
 ): Promise<MapEntry[]> {
   if (input.length > MAX_MAP_ENTRIES) {
     throw new ValidationError([{ path: 'entries', code: 'too_many' }]);
@@ -583,6 +633,12 @@ export async function saveDirectoryMap(
         const added = [...wanted.values()].filter((e) => !held.has(entryKey(e)));
         const removed = stored.filter((e) => !wanted.has(entryKey(e)));
         if (added.length + removed.length === 0) throw new Unchanged();
+        const rolesOf = (list: readonly MapEntry[]) => [
+          ...new Set(list.filter((e) => e.targetKind === 'role').map((e) => e.targetId)),
+        ];
+        const given = rolesOf(added);
+        const first = given.length > 0 && rolesOf(stored).length === 0;
+        checkChange({ given, taken: first ? await managedRoles(tx) : rolesOf(removed) });
         await tx.query('delete from tenant.directory_group_map where tenant_id = $1::uuid', [
           tx.tenantId,
         ]);

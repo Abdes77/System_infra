@@ -1,0 +1,68 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1740218420781057",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "The row's own Business Center goes into the id."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": "7100000000000000001",
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T00:00:00Z"
+  },
+  "input": {
+    "cursor": "center:1"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261222000000000000000000000001",
+      "data": {
+        "page_info": {
+          "page": 1,
+          "page_size": 100,
+          "total_number": 101,
+          "total_page": 2
+        },
+        "identity_list": [
+          {
+            "ads_only_mode": false,
+            "profile_image": "https://example.com/a.jpg",
+            "identity_type": "BC_AUTH_TT",
+            "identity_id": "7300000000000000005",
+            "can_pull_video": true,
+            "display_name": "Fjord Dental",
+            "identity_authorized_bc_id": "7100000000000000001",
+            "can_push_video": true,
+            "can_use_live_ads": true,
+            "can_manage_message": true,
+            "can_use_series": true,
+            "can_use_showcase": true,
+            "available_status": "AVAILABLE",
+            "is_gpppa": false,
+            "username": "made.up"
+          }
+        ]
+      }
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "id": "BC_AUTH_TT:7300000000000000005:7100000000000000001",
+        "name": "Fjord Dental",
+        "kind": "identity"
+      }
+    ],
+    "nextCursor": "center:2"
+  }
+}

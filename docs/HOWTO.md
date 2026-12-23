@@ -32,9 +32,10 @@ Where the definitions live now (track T10A): the pure halves are in `packages/pr
 Use this when a background job or a part of the server needs a PDF or an e-mail made from a template, as the person it is for (part 15's invoices and e-mails).
 
 1. Import from `@erp/server/print`. Call `renderDocumentPdf(db, { tenantId, userId, pageId, recordId, lang?, timeZone?, strict? })` outside any transaction: it reads as the person (`printAccess`, never as the system), builds the document and calls the renderer, and it takes seconds. It returns the PDF bytes with the notices and the `permVersion` of the access it used.
+   A file is an export: a record whose type the person may read but not export (`exportAccess`, `docs/contracts/permissions.md` §3.11) is not in it.
 2. It throws `PrintRenderError` (`print_member_missing`, `print_template_missing`, `print_record_missing`) and `PdfRendererError` (`renderer_missing`, `renderer_refused`, `renderer_failed`, `renderer_timeout`). Let `renderer_failed` and `renderer_timeout` reach the queue so it tries again.
 3. Pass `strict: true` for a document that must be whole (an invoice): a field the person may not see (`print_hidden_field`) or an image that could not be inlined (`print_image_missing`) throws `PrintStrictError` with the field ids instead of printing blank.
-4. For an e-mail call `renderEmailTemplate`; it gives the subject, HTML and text of a page whose root is `email.document`, built for the recipient.
+4. For an e-mail call `renderEmailTemplate`; it gives the subject, HTML and text of a page whose root is `email.document`, built for the recipient under the same `export` rules as a file.
 5. To keep the file for a person, call `createOutput` inside your change and queue the job `print.render` with the output id (see `procedures/print.ts` for how `print.render` does it); the job writes the file, the audit row and the event, and the person finds it under `print.outputList`. Do not write to `tenant.print_outputs` any other way.
 
 ## How to build a report page
@@ -179,6 +180,23 @@ Add the next numbered, additive `.sql` file under `packages/db/migrations/platfo
 protected with `tenant_fn.protect`; add its row factory to `packages/db/test/tenant-rows.ts`.
 Run `pnpm db:migrate`. Never edit a migration that was applied.
 A new tenant table also needs its restore kind: see "Add a tenant table".
+
+The standby copies rows, not structure (`docs/RUNBOOK.md`, "Set up the standby"). A new column on a table with rows whose default is made on the spot (`now()`, `gen_random_uuid()`, `nextval()`, an identity) gets other values on each side and nothing copies them; `pnpm check:migrations` refuses it (`pnpm standby:init --rebuild` makes a pair equal again). Add the column without a default, then set the default. How the existing rows are filled depends on the table:
+
+- A platform table: an `update` in the same migration, between the two. The standby gets the values by the copy.
+
+  ```sql
+  alter table platform.things add column seen_at timestamptz;
+  update platform.things set seen_at = now();
+  alter table platform.things alter column seen_at set default now();
+  ```
+
+- A tenant table: an online step ("Add an online step"), which fills them with `forEachTenant` on the primary; the standby gets them by the copy. The migration holds no `update`: it would change no row and raise no error, because `tenant_fn.protect` forces row security on `erp_migrator` too, and a migration has no tenant.
+
+  ```sql
+  alter table tenant.things add column seen_at timestamptz;
+  alter table tenant.things alter column seen_at set default now();
+  ```
 
 ## Add an online step
 
@@ -421,6 +439,8 @@ A connector is one file in `packages/server/src/connectors/types/` that calls `d
    `packages/server/test/connectors/` does: one case for each operation, a refusal case, and a
    check that no secret appears in the answer. Then run `pnpm verify`.
 
+An operation gives rows to data sources and scheduled imports only when it has `rows` (`ConnectorOperation.rows`, asked with the input) and only reads; give none to an operation that sends, changes or deletes anything outside.
+
 ## Add a connector with OAuth
 
 A connector signs in with OAuth 2 when its `defineConnector` call has an `oauth` member
@@ -516,6 +536,11 @@ fake (`FAKE_EGRESS_DIR`) or `setEgressForTests` under `APP_ENV=test`.
 | `node tools/checks/findings.mjs --closed <step id>` | every finding of that step has `closedBy` naming a test file that contains its id |
 | `pnpm secrets:key [kid]` | prints one master key `<kid>:<base64>` for `TENANT_SECRETS_KEYS` (kid defaults to `k1`) |
 | `pnpm exec tsx tools/config/storage.ts --to-rows\|--to-patches\|--to-documents\|--check rows\|--check patches [--tenant <id>]` | moves one tenant's configuration between storage 1 and 2, converts its overrides to patches, or lists the tenants not done (part 4) |
+| `pnpm standby:check`, `pnpm standby:init [--names a,b] [--rebuild]` | the roles of each standby pair; sets up or rebuilds a standby (`docs/RUNBOOK.md`, "Set up the standby") |
+| `pnpm standby:migrate` | with a standby, instead of `pnpm db:migrate`: standbys first |
+| `pnpm standby:status`, `pnpm standby:watch [--once]`, `pnpm standby:resume` | state and lag; the watcher; restarting a stopped copy |
+| `pnpm standby:switch --disaster\|--planned`, `pnpm standby:cleanup --old-primary <name>` | switch-over and clean-up of the old primary (`docs/RUNBOOK.md`) |
+| `pnpm rehearse:standby [--log] [--gate]` | rehearses set-up, loss of the primary and the switch back on two private clusters |
 
 Browser suites share ports, the `erp_e2e` database and `apps/client/dist`: run them one at a
 time, never while `pnpm dev:stack --target e2e` runs. Stop every server you start.
@@ -560,6 +585,33 @@ the Chromium that `tools/e2e/browser.mjs` chooses: with `E2E_BROWSER` unset the 
 one at `/opt/pw-browsers/chromium` (never run `playwright install` on the build machine); with
 `E2E_BROWSER=bundled`, as in job `e2e` of `.github/workflows/ci.yml`, the one that
 `pnpm exec playwright install --with-deps chromium` installed.
+
+## Add a named action
+
+A named action is a right finer than `read`, `create`, `update` and `delete`, such as `export` or
+`approve`, kept per record type in a role (`docs/ARCHITECTURE.md` section 7, "Tags, named actions and
+the delegation rule (track T12D)").
+
+1. **The key.** `^[a-z][a-z0-9_]{0,39}$`, not one of the four actions, at most 20 per type rule
+   (`NAMED_ACTION_PATTERN`, `NAMED_ACTIONS_MAX` in `packages/permissions/src/contract.ts`). It is
+   a plain verb the module adds, such as `approve` or `post` (design part 12, 2.14), and counts only
+   for the record types whose rules name it.
+2. **Check it in the module.** Before the module acts on a record, ask the request's own store:
+   `await ctx.store.allows(typeId, key, recordId)`, and throw `ForbiddenError` when it answers `false`.
+   To act on many records, list them with `action: key` (the store's `list`), which keeps only those on
+   which `read` and the action both hold. Without `recordId`, `allows` only says that the type's rule
+   can allow: a conditional rule still needs the check per record. Never filter fetched rows yourself.
+3. **It needs `read`.** A named action on a record the member may not read is refused.
+4. **A role without the key is refused**, unless the key is `export`, which then equals the role's
+   `read`. So a new key gives nothing to anybody until a role names it: add the rule under
+   `actions.<key>` in the templates that should have it (or through `builder.draftApply`). A rule
+   with `via`, or with a `when` that names a role variable, needs the feature `access.rules`.
+5. `covers` (nobody hands out or publishes an action they do not hold) and `access.explain` pick the
+   key up from the roles; nothing to register.
+6. **Tests.** Add the key to the named-action matrix (`KEYS` and the role sets of
+   `packages/permissions/test/matrix/actions-oracle.ts`, run by `actions.test.ts`), and in the module a
+   test of a refused member and of a condition that admits one record and not another. Run
+   `pnpm kpi:k2 --gate` and `pnpm verify`.
 
 ## After merging main
 
@@ -813,6 +865,8 @@ and so on.
   `offDeviceFields` (`packages/server/src/device/digest.ts`), which `device.open` returns in
   `types`. `persistQueries` removes those values before sealing and keeps no labels of such a type.
   The tag itself is set by the part that tags fields; there is none yet on this branch.
+  Since track T12D it is the field's `tags` in the configuration (`docs/contracts/configuration.md`
+  §2.3); a computed field carries the tags of the fields its formula reads (§3.6).
 - To store a new kind: add its key to `shapeOf`, give its entries a version the server can
   confirm (an id and a version listed in the sealed index and re-checked through `getMany`, which
   is the rule of `docs/contracts/permissions.md` §5.3), keep it within 1 MB, and add a case to
@@ -907,6 +961,18 @@ Keep a totals statement parallel safe and its per-row work small: `totals` runs 
 5. Route: a webhook channel needs a route kind and a claim: `platform_api.inbox_route_claim(tenant, kind, externalId, channelId)` when the channel is created (it is done by `inbox.channels.create` for the kinds it lists), `inbox_route_find(kind, externalId)` in the route, and a Hono route in `packages/server/src/routes/inbox-hooks.ts` that reads the account id from the unproven body for the lookup only, verifies the signature with the channel's secret, then stages. Unknown account, feature off and bad signature all answer 401 and write nothing. Mount the route in the server's route list with the feature keys it needs.
 6. Isolation: add the new procedure inputs to `packages/server/test/isolation-inputs/inbox.ts`, a job to `packages/server/test/isolation-jobs/inbox.ts`, attack cases to `packages/server/test/isolation/inbox.test.ts` (a webhook naming A's account lands only in A; B's secret fails), the new table (if any) to `packages/db/test/client-role.extras.json`, and the permission cases to `part-36.test.ts`. Run `pnpm kpi:k1 --gate`.
 7. Text and docs: error texts go in the catalog (`inbox/locales/en.json`); a ported file gets its `THIRD_PARTY.md` row; a live check with an account that does not exist yet goes in `docs/HUMAN_TODO.md` with its `pnpm test:live` command.
+8. Ownership: a channel's account must be proven before its route is claimed (mailbox verification, provider account check with the connection's own token; `inbox/channels/store.ts`). Never claim on what the form says.
+
+## Connect a Meta channel
+
+WhatsApp, Messenger and Instagram use the platform's one Meta app (track TINB2; `docs/HUMAN_TODO.md` 9.TINB2-2). The tenant needs `connectors.core`, `inbox.core`, `inbox.whatsapp` or `inbox.meta`, and a bound inbox (`inbox.settings.bind`; bind again after a CRM template upgrade to get templates and attachments).
+
+1. Platform, once: set `META_APP_ID`, `META_APP_SECRET` and `META_WEBHOOK_VERIFY_TOKEN` on the server.
+2. In the Meta app's webhook settings, enter the callback URL `https://<app host>/api/inbox/hooks/meta` and the same verify token.
+3. Subscribe the customer's WhatsApp Business account or Page to the app (in Meta's dashboard or Graph API; the inbox does not do it). Subscribe the events the inbox reads. WhatsApp: `messages`, `message_template_status_update`, `account_update`, `phone_number_quality_update`, and `smb_message_echoes` for a number also used in the WhatsApp Business app. Messenger and Instagram: messages, postbacks, reactions, deliveries, reads, message echoes, policy enforcement and standby.
+4. `connections.create` with the token. WhatsApp: connector `whatsapp_cloud`, settings `phoneNumberId` and `businessAccountId`, secret `accessToken`. Messenger and Instagram: connector `meta_messaging`, settings `pageId` (and `instagramAccountId`), secret `pageAccessToken`.
+5. `inbox.channels.create` with `kind` (`whatsapp`, `messenger` or `instagram`), `name`, `externalId` (the phone number id, the Page id or the Instagram account id) and `connectionId`. It proves the account with the token before it claims the route: `inbox_connection_invalid` (wrong connector, inactive, or another account), `inbox_account_unproven` (the token does not reach that account), `inbox_route_taken` (another workspace holds it). A WhatsApp channel then syncs its templates.
+   `inbox_route_taken` also comes when another channel of the same workspace holds the account, and when another workspace holds the WhatsApp business account or the other half of a Page and its Instagram account.
 
 ## Put the route limiter in front of a new open route
 
@@ -1039,6 +1105,17 @@ sends the person to `/login?next=<path>` and the action is tried again after the
 A procedure that needs this names no new feature key by itself, but add a case to its test: one
 call with a session whose `authenticatedAt` is older than the window gets `SIGNIN_REQUIRED`, one
 with a fresh session succeeds. Never compute the age from request input.
+
+## Add a way in that takes or makes a session
+
+A tenant's network allow-list (track T12F) holds only if every way in asks it. For a new route or
+server call that reads or creates a session on a tenant host: use `authenticate`
+(`packages/server/src/middleware/session.ts`), or call `networkRefuses`
+(`packages/server/src/network-policy.ts`) yourself, after the tenant check and before anything is
+done for the session, and answer `403 NETWORK_NOT_ALLOWED`. A session made by a server call has no
+route, so the session hook does not check it: that caller must. Add a new route module to the table
+`MODULES`, and a new caller of `getSession` or of a function that makes a session also to the list of
+case `T12F harden 9`, both in `packages/server/test/network/harden.test.ts` (they fail until then).
 
 ## Write and run a script locally
 
@@ -1343,6 +1420,8 @@ part's number block is the one of your track.
    name the table, extend the check `log-tables` (`tools/checks/log-tables.mjs`, with a fixture) rather
    than naming the table there.
 
+The standby needs nothing more for the parts: `pnpm db:parts` on the primary is safe while it copies, and the next sync makes the parts there.
+
 Dropping a part is not "dropping a table": the table stays, and only an old slice of it goes.
 
 ## Make a procedure public
@@ -1564,6 +1643,30 @@ meanings of its contract are design `part-41.md` section 14.6. Work in this orde
 
 A changed default will reach every policy of TADP that does not set that parameter itself.
 
+## Move the LinkedIn wire to a new monthly version
+
+The package is `packages/ads-wire-linkedin` (`docs/ARCHITECTURE.md`, "LinkedIn ads wire"). LinkedIn
+releases a version each month and ends each about a year later; 202611 ends on 16 November 2027, after
+which its calls answer 426. Move some weeks before. Nothing here calls LinkedIn's API. In this order:
+
+1. Read the pages again with `?view=li-lms-<yyyy-mm>` of the new version: versioning, recent changes and
+   migrations first, then every `page` in `src/notes.ts` (`WIRE_NOTES`), error responses, rate limits,
+   the URN forms of the targeting facets, the supported currencies and the language codes. Write what
+   changed in `docs/research/advertising-wire-linkedin.md`.
+2. Fixtures first: change `test/fixtures/<operation>/` from the pages, with the new day in `read`, and the
+   header `LinkedIn-Version` in the build fixtures. Run the tests and see them fail.
+3. Change the constants `apiVersion` and `apiVersionSunset` in `src/constants.ts`, the view in
+   `src/notes.ts` (`VIEW`), and the tests that hold the old values (`test/surface.test.ts`,
+   `test/conformance.test.ts`, `test/restli.test.ts`).
+4. Change the code where the pages changed. Lists copied from pages are in `src/vendor/` and in
+   `src/manager.ts` (the currencies). `src/wire.ts` does not change with a vendor's version.
+5. Bring `WIRE_NOTES` up to date for each operation: `page`, `read`, `confirmed`, `note`. If a result grew,
+   `test/max-results.test.ts` gives the new `maxResults`.
+6. Run `pnpm test packages/ads-wire-linkedin` (it prints "KAD14 28 of 28"), then `pnpm verify`, and add a
+   line to `docs/DECISIONS.md`.
+7. The live check, with the owner's test account: `node tools/ads/live-linkedin.mjs` (TADL2 builds it;
+   `docs/HUMAN_TODO.md`, line 41-TADL-1).
+
 ## Move the Meta wire to a new API version
 
 The package is `packages/ads-wire-meta` (what it does: `docs/ARCHITECTURE.md`, "Wire: Meta"). It is on
@@ -1587,3 +1690,234 @@ The package is `packages/ads-wire-meta` (what it does: `docs/ARCHITECTURE.md`, "
    `docs/DECISIONS.md`.
 7. **Live check.** `node tools/ads/live-meta.mjs` (TADF2 builds it) against a real account before the new version
    serves customers; see `docs/HUMAN_TODO.md`, TADF-1.
+
+## Follow a new TikTok API version
+
+The package is `packages/ads-wire-tiktok` (`docs/ARCHITECTURE.md`, "The TikTok wire"). It is on `v1.3`, for which
+TikTok names no end (doc 1740578661644289, read 22 December 2026). Look there first.
+
+1. Read a page by program, without signing in:
+   `https://business-api.tiktok.com/gateway/api/doc/client/node/get/?doc_id=<id>&language=ENGLISH` (`data.content`).
+   Read the tables, notes and examples themselves, not a summary. Find a page by title in
+   `https://business-api.tiktok.com/gateway/api/doc/client/platform/tree/get/`. Call nothing under `/open_api/`.
+2. The ids stand in `docs/research/advertising-wire-tiktok.md` (per operation), in `WIRE_NOTES` (`src/notes.ts`)
+   and in `source.page` of every fixture.
+3. Compare each page with the fixtures of its operation (`test/fixtures/<operation>/`): path, method, fields,
+   enumerations, answer fields, codes. Change the fixture first, with the new day in `source.read`, and see it fail.
+4. Then change `src`, the note of the operation and the research document. A new version number stands in
+   `src/index.ts` (`apiVersion`, `apiVersionSunset`), `src/request.ts` (`BASE`), `src/account-of.ts` (`URL_FORM`) and
+   the fixtures' addresses.
+5. A point no page settles stays `confirmed: false` and gets a `TADT-5` line in `docs/HUMAN_TODO.md`.
+6. Run `pnpm test packages/ads-wire-tiktok` (add `--reporter=default --silent=false` for the KAD14 table), then
+   `pnpm verify`.
+
+## Add a component to answers
+
+A component is what an answer of `ai.converse` shows after its text (`docs/ARCHITECTURE.md`,
+section 28). It holds references only (ids, field ids, a query), never record values.
+
+1. **The part.** Add a new kind to `AnswerPart` in `packages/api-contract/src/schemas/ai.ts`: its
+   schema in `answerPartSchema`, with limits as constants there. Mirror it in `AskPart` of
+   `packages/blocks/src/hooks.ts`; the type test in `packages/runtime/test/data/ask.test.tsx` fails
+   when the two differ.
+2. **The display tool and its checks** in `packages/server/src/ai/parts.ts`: an entry of
+   `DISPLAY_TOOLS` (Zod input, no `execute`) and its own `case` in `checkDisplayCall`. The last
+   branch there is the chart's `default`, so do not rely on it. Check with the caller's `config`,
+   `policy` and `store` only: the type is readable, every field is one the caller sees, a query is
+   accepted by the store. A failed check returns a tool error and no part.
+3. **Offer it.** `packages/server/src/ai/loop.ts` offers every entry of `DISPLAY_TOOLS` when display
+   is on; name the new tool and when to use it in `DISPLAY_SYSTEM_PROMPT`. If the tool gives the
+   model record data, note those records in the grounds, or the stored answer is shown after the
+   user lost them.
+4. **The limit.** An answer holds at most six components (`MAX_ANSWER_COMPONENTS`), all kinds
+   together; a seventh call gets `too_many_parts`.
+5. **Tests** in `packages/server/test/ai/parts.test.ts` and `loop.test.ts`: each failing check is a
+   tool error that adds no part, and a passing call adds it.
+6. **An evaluation case** under `packages/server/test/ai-eval/cases/chat/` with `partsInclude`
+   naming the new kind (the kinds are listed in `case.ts`), and let `runner.ts` read the new
+   component again as the screen would. Run `pnpm kpi:ai --gate`.
+7. **The screen part waits for the owner's mockups:** add its line to `autobuild/UI_DEFERRED.md`.
+
+## Make a heavy read use the reporting copy
+
+**When.** A large export or report that may show data a few minutes old. Never an interactive read
+(a list, totals, search, one record: a person expects to see their own save), and never a read that
+decides a write.
+
+**How** (as `records.exportCsv` does it, `packages/server/src/procedures/csv.ts`):
+
+1. Take a second handle, `getTenantDb(db.tenantId, undefined, { copy: 'reporting' })`, and keep the
+   request's `db` for everything that writes (the audit of the export included): a reporting handle
+   never writes.
+2. Read record data through a second record store built with the request's own dependencies and only
+   the handle changed: `createRecordStore({ ...storeDeps, db: copy.db })`. Never build the policy or
+   the actor again. Other queries of the same result go through the same reporting handle.
+3. `fn` of `read` can run twice (once more on the database itself after a recovery conflict or a lost
+   connection), so it only reads and starts no side effect.
+4. Answer with `asOf`: the earliest `tx.asOf` over all the transactions of the result, as
+   `trackingAsOf` in `csv.ts` keeps it (move it where both callers can use it rather than writing it
+   again). Show "Data as of" where the result is shown or in the file.
+5. Handle what a copy that is behind may refuse: `records.exportCsv` reads again from the database
+   itself on `field_not_ready` or `FILTER_INDEX_FILLING`.
+6. A wrapper of a handle keeps `TenantDb.copy` (`{ ...db }`). Keep no answer of the copy in a
+   process-wide memory that reads of the database itself use.
+
+**Test it.** `reportingStandInEnv()` (`@erp/db/testing`) with `vi.stubEnv` points the copy at the test
+database under `application_name=erp_reporting`; `current_setting('application_name')` or
+`tx.source` shows where a read ran; `setReportingProbeForTests` forces `lag` or `error` (pass `null`
+afterwards) and `endReportingPools()` closes the pools. Compare the result through the copy with the
+result on the database itself for a caller with a hidden field and a read condition. Put the
+isolation cases beside the K1 cases in `packages/server/test/isolation/reporting-copy.test.ts`, and
+run `pnpm kpi:k1 --gate`. A real standby: `pnpm test:replica`.
+
+## Add a data source kind
+
+A data source kind is where rows come from. `connector` is the one there is (`packages/server/src/datasources/connector-kind.ts`).
+
+1. Write a file beside it in `packages/server/src/datasources/` with `kind`, `feature`, `state` and `rows` (the interface `DataSourceKind` in `kinds.ts`). `state` is asked on every call before the cache: answer everything the rows depend on besides body and params (the connector kind answers the connection's id and pin), or `{ error: '<code>' }`. `rows` gets at most `maxRows` rows and whether there are more, or `{ error }`. Never put a value, a host or a secret into an error.
+2. Register it with `defineDataSourceKind` in `packages/server/src/datasources/index.ts`. Add its feature key (see "Add a feature key"). `dataSources.rows` needs `datasources.core` as well as the kind's feature.
+3. Widen the body in `@erp/config` (`DataSourceBody` in `contract.ts`, its schema in `format/schema.ts`; today `kind` is only `'connector'`). The body is a frozen contract: change clause §2.12 of `docs/contracts/configuration.md` with its record line (see "How to change a frozen contract"). Send nothing of where the rows come from to the browser.
+4. Copy `packages/server/test/datasources/procedure.test.ts` for the refusals and the answer, and `cache.test.ts` and `leak.test.ts` for the cache across tenants and for secrets.
+5. Source and quota: a kind that calls through `connectorRows` records its call with a `source` (`connector_calls.source`; the types of `connectorRows` allow `datasource` and `import`, the column also holds `script`). The procedure counts every call that left the platform in the quota `datasources.calls_month`; if your kind has error codes of its own for calls it made, add them to `callLeft` in `limits.ts`.
+
+## Register a database and its credentials
+
+A further tenant database (track TS6A; `docs/ARCHITECTURE.md` section 3). The commands run as
+the migrator: set `MIGRATOR_PLATFORM_DATABASE_URL` and `MIGRATOR_TENANT_DATABASE_URL` (direct
+addresses) and `DATABASE_SECRET_KEYS`, or pass `--target <t>` for a local target. No command
+prints a URL, password or key.
+
+1. Create the database and its roles as for `main` (`docs/HUMAN_TODO.md` section 3).
+2. `pnpm db:databases add --id <id> --kind shared --region eu --host neon` (also `--note`; kinds
+   `shared`, `dedicated`, `restore`; hosts `neon`, `postgres`, `local`). The row is `preparing`
+   and does not accept tenants. The id is lower case, digits and `_`, at most 31 characters.
+3. Migrate it with its environment URL: `export MIGRATOR_TENANT_DATABASE_URL_<ID>=<direct
+   address>`, then `pnpm db:migrate`. This applies the tenant migrations and writes the
+   database's own id (`--all` comes with TS6B). `pnpm db:migrate` does not read sealed
+   credentials, so every later release needs this variable too: the CI job `migrate`
+   (`.github/workflows`) passes only the platform URL and `main`'s, so store the address as a
+   GitHub Actions secret and add it to the `env` of that job before the database takes tenants.
+4. Store one credential per role, from standard input only, for `client` and `admin` (the pooled
+   URL) and `migrator` (the direct URL). The user of the URL must be `erp_<role>`. Every process
+   that opens tenant databases needs the same `DATABASE_SECRET_KEYS`: the client, staff and
+   portal projects and both job workers.
+
+   ```
+   read -rs DB_URL
+   printf '%s' "$DB_URL" | pnpm db:databases set-credential --id <id> --role client
+   unset DB_URL
+   ```
+
+5. `pnpm db:databases set --id <id> --state active --accepts-new true`. Both switches are
+   refused unless the database, reached as the migrator, holds `<id>` as its own id and has no
+   pending tenant migration.
+6. `pnpm db:databases list` shows every row with the roles that have a credential.
+   `pnpm isolation:probe --role client` checks the databases the role reaches; run it for each
+   new database (the start-up role check covers only environment URLs). It connects as the role
+   it checks, so it also needs `CLIENT_PLATFORM_DATABASE_URL` and `CLIENT_TENANT_DATABASE_URL`.
+
+Placement: a new tenant stays on the database it names (`main` at signup) while that one is
+active and accepting, so a new shared database receives tenants only after `pnpm db:databases
+set --id main --accepts-new false`, and only tenants of its own region. Do that only while
+another shared database of `main`'s region is active and accepting: with none, every signup
+fails with `NO_DATABASE`. To stop placing tenants on a shared database use `set --id
+<id> --accepts-new false`. A dedicated database takes only a tenant whose row names it: one
+tenant, once it is `active`, whatever `accepts_new` says. `--state disabled` and `retired` are refused while a tenant points
+at the database. Until TS6C the worker reaches only databases named by
+`DISPATCH_TENANT_DATABASE_URL_<ID>`, so a tenant on any other database gets no background work.
+
+An environment URL (`TENANT_DATABASE_URL_<ID>`, or the role-prefixed form) still wins over the
+stored credential.
+
+A test reaches a second database through the local target `multi` (`erp_multi_platform`,
+`erp_multi_a` as `main`, `erp_multi_b` as `b`): `pnpm db:setup` creates it, the test global
+setup migrates it once per run, registers `b` and sets the run's `logs` flag on both, and
+`packages/db/test/multi.ts` gives `multiEnv()` and
+`createMultiTenant(env, 'b')`.
+
+## Write a test that makes a generated table
+
+A generated table (`tenant.rt_m_<40 hex>`) never goes into the `test` database: the frozen catalog
+tests read every table of its schema `tenant`.
+
+1. Use the local target `moved` (`erp_moved_platform`, `erp_moved_tenant`), never `test`, through
+   `packages/db/test/generated/support.ts`: `ensureMoved()`, `movedEnv()`, `movedTenant()`,
+   `seedPlanned()`, `asMovedTenant()`.
+2. Make your own tenants and give their ids as `tenantIds` to `applyGeneratedMigrations` (or
+   `generatedTenantIds` to `migrate`), so the phase touches only your rows. The database is shared
+   with other test files.
+3. In `afterAll`, remove what you made with the helpers: `dropGeneratedTables(tables)`,
+   `deleteMovedRows(tenantIds)`, `deleteMovedTenants(tenantIds)`. Product code never drops a
+   generated table; this is test clean-up.
+4. `packages/db/test/generated/no-generated-in-test.test.ts` fails and names the table when an
+   `rt_m_` table is found in a tenant database of the `test` target.
+5. The one exception: tests of parity and replay (and any that change the records table) run on
+   scratch databases copied from the template (`scratchTenantDatabase(<own prefix>)`), dropped in
+   `afterAll`.
+
+## Use the widget client
+
+`@erp/inbox-widget-client` is the logic of the website chat in the visitor's browser (`docs/ARCHITECTURE.md`, "Website chat client"). It has no screen.
+
+**1. Make a widget channel.** The tenant needs the features `inbox.core` and `inbox.widget` and a bound inbox (`inbox.settings.bind`); the caller needs the grant `customize`. Call `inbox.channels.create` with `{ kind: 'widget', name, settings: { allowedOrigins: ['https://www.example.com'], greeting } }`: no `externalId`, no `secrets`. `allowedOrigins` holds at most 10 exact `https://` origins (the site the chat stands on; `http://` only under `APP_ENV=test`), `greeting` is optional, 1 to 500 characters. The answer's `externalId` is the public widget key (`wpk_...`). `inbox.channels.update` replaces the whole `settings`. `inbox.widget.rotateKey` gives a new signing secret and ends every visitor session; the public key stays.
+
+**2. Build the script.** `pnpm build:widget` writes `packages/inbox-widget-client/dist/widget.js`, which defines `window.VanyreWidget.createClient`. No route serves it yet. The page must stand on **another origin** than the API: a `GET` from the API's own origin carries no `Origin` header and is refused.
+
+**3. Create the client** when the page loads; it does nothing by itself.
+
+```js
+const chat = VanyreWidget.createClient({ baseUrl: 'https://<app host>', key: 'wpk_...' });
+const unsubscribe = chat.onMessages((messages, status) => render(messages, status));
+
+const seen = () => chat.setVisible(document.visibilityState === 'visible');
+document.addEventListener('visibilitychange', seen);
+window.addEventListener('online', seen);
+seen();
+```
+
+A wrong address or key is a programmer's mistake and throws a `TypeError`. In code with a bundler use `createWidgetClient({ baseUrl, key, storage, fetch, clock })`.
+
+**4. Show the start form, then call `start`, and only when the visitor opens the chat.** The server allows 10 new sessions an hour per address and key. A resumed session does not count, but the visitors of one office or mobile network share an address, so a `start` for everyone who only looks at the page would use them up.
+
+```js
+const { greeting, resumed, profileTaken } = await chat.start({ name, email, phone });
+```
+
+All three members are optional; leave an empty field out (`name: value.trim() || undefined`), because an empty text is refused as `invalid_input`. The server stores them only with a **new** session: details typed after the chat was opened are **not** taken by a resumed session. `profileTaken` is then `false`, as it is when no details were given. So show the form before `start`, and do not tell the visitor they were saved when `profileTaken` is `false`.
+
+**5. Messages.**
+
+- `onMessages` calls the listener at once and on each change with the whole ordered list and the status (`idle`, `starting`, `live`, `reconnecting`, `refused`, `stopped`). Each message is `{ id, author, body, at, state }`; `author` is `customer`, `member` or `ai`; `state` is `sent`, `sending` or `failed`. It returns the function that ends it.
+- **Show `body` as text, never as HTML** (`textContent`): it is whatever a person wrote. Show `greeting` the same way.
+- `await chat.send(text)` adds the message at once. A send that is rejected after that leaves it in the list as `failed`, and the error has `localId`. A text rejected as `invalid_input`, or a send rejected as `not_started`, adds nothing to the list: keep the words in the input field.
+- `chat.retry(id)` sends a `failed` message again; `chat.discard(id)` removes it. A message whose answer was lost is never sent again by itself, because it may be stored: let the visitor decide.
+- `chat.setVisible(false)` slows polling to every 30 s; `setVisible(true)`, also when already visible, asks now (for `visibilitychange` and `online`).
+- `chat.stop()` ends polling and rejects waiting sends; the token stays in the storage, and `start` goes on again.
+
+**6. Lengths.** A text is 1 to 2,000 characters and a name 1 to 80, both after trimming (a name also after each run of spaces became one), counted in **code points**. Do not use the `maxlength` attribute or `value.length`: they count UTF-16 units and stop an emoji text at half. Count `[...value.trim()].length`.
+
+**7. Error codes.** `WidgetClientError` carries only a `code` (and `field`, `retryAfterMs`, `localId` where they apply); the screen has the words.
+
+| Code | Meaning | What the screen does |
+| --- | --- | --- |
+| `invalid_input` | the text or a form field (`field`) breaks the rules; nothing was called. Also `retry` of an id that is no failed message | mark the field |
+| `not_started` | `send` or `retry` before a good `start` | call `start` first |
+| `limited` | the server's `429` | wait `retryAfterMs`, then let the visitor try again |
+| `refused` | a `401` the script could read. On another site a refusal usually arrives as `unreachable` | say the chat is not available |
+| `unreachable` | no readable answer: offline, a timeout, a refusal without CORS headers, the limiter, or a page that broke a built-in | offer to try again |
+| `server` | an answer the client cannot use | offer to try again |
+| `stopped` | `stop` was called | nothing |
+
+A failed `start` leaves the status `idle`, or `refused`.
+
+**8. When a contract test goes red** (`pnpm test packages/inbox-widget-client packages/server/test/inbox/widget/client-contract.test.ts`), the server and the client differ. Decide which is meant. If the server's change is meant, change in this order: the case (`src/testing/contract-cases.ts`), the fake (`src/testing/fake-server.ts`), the client (`src/`), and write a `contract drift:` line in `docs/DECISIONS.md`. Never loosen a case to get a pass.
+
+**Known limits.**
+
+- While one message is stuck on its way the server repeats the ones after it; the client drops the repeats, but more than 100 newer messages do not show until it is settled.
+- After a conversation was closed, a reload shows only the new one.
+- A message the server put aside (a blocked sender, a payload it cannot use) stays `sent` and is never listed.
+- No images go to or from the visitor in this client; a member's image to a website visitor is refused by the server.
+- An e-mail address or phone number typed in is **unproven**: it is never a sign-in and is never shown as verified.
+- A session revoked (by `inbox.widget.rotateKey` or a change of its row) before its first good list or send leaves the page `reconnecting`, its sends failing with `unreachable` (the words stay as `failed`), until the 12-hour renewal, `stop` and `start`, or a reload, which loses the failed words (finding F-TWEM-1).
+- The assistant can stop answering for the day, without an error, when the website chats have used their half of the workspace's daily AI requests.

@@ -1,6 +1,6 @@
 // Sign-in by company (track T12E, docs/design/part-12.md 3.1 and 3.2, step T12ES03): the ten
 // tables of tenant migration 1210 (isolation, checks, keys, the two new `signin_policy` columns)
-// and the two functions of platform migration 1204 (`signin_sessions_end_method`,
+// and the two functions of platform migration 1206 (`signin_sessions_end_method`,
 // `signin_sessions_sso_required`) plus the `sso` second factor of `apply_policy` and `end_weak`.
 // Fixtures are written as erp_migrator; every id comes from newId().
 import { readFileSync } from 'node:fs';
@@ -197,7 +197,7 @@ describe('the ten tables of migration 1210', () => {
   });
 });
 
-describe('the sign-in functions of migration 1204, as erp_client', () => {
+describe('the sign-in functions of migration 1206, as erp_client', () => {
   let tenantA: string;
   let tenantB: string;
 
@@ -612,10 +612,10 @@ describe('the sign-in functions of migration 1204, as erp_client', () => {
       return m[1].replace(/\s+/g, ' ').trim();
     };
     const old = migrationText('platform/0501_signin_functions.sql');
-    const now = migrationText('platform/1204_signin_company.sql');
+    const now = migrationText('platform/1206_signin_company.sql');
 
     it.each(['signin_sessions_apply_policy', 'signin_sessions_end_weak'])(
-      '%s of 1204 is the body of 0501 with sso added to the factor list, and nothing else',
+      '%s of 1206 is the body of 0501 with sso added to the factor list, and nothing else',
       (name) => {
         const before = body(old, name);
         const after = body(now, name);

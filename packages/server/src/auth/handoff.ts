@@ -98,7 +98,24 @@ async function sessionFor(
     'SameSite=Lax',
   ];
   if (cookie.attributes.secure) parts.push('Secure');
-  return { sessionId: session.id, setCookie: parts.join('; ') };
+  const made: HandoffSession = { sessionId: session.id, setCookie: parts.join('; ') };
+  tokens.set(made, session.token);
+  return made;
+}
+
+/** The token of each session this module made, for `deleteHandoffSession`; never handed out. */
+const tokens = new WeakMap<HandoffSession, string>();
+
+/**
+ * Deletes a session `createHandoffSession` or `createSupportSession` made, through the sign-in
+ * library (the redeem's late refusal, T12GS01: the cookie of it is then never sent).
+ */
+export async function deleteHandoffSession(made: HandoffSession, auth?: ClientAuth): Promise<void> {
+  const token = tokens.get(made);
+  if (token === undefined) throw new Error('deleteHandoffSession: not a session of this module');
+  const context = await instanceOf(auth ?? createAuth()).$context;
+  await context.internalAdapter.deleteSession(token);
+  tokens.delete(made);
 }
 
 /**
@@ -234,10 +251,16 @@ export function handoffRefusal(
 /**
  * The tenant's effective policy as the instance `auth` sees it (its `builtMethods` and
  * `tenantFeatures`; the shared instance without one), so the hand-off checks what the session
- * hook will check.
+ * hook will check. `features`: the tenant's features when the caller has just read them
+ * (`tenantFeaturesOf`), so they are not read twice.
  */
-export function handoffPolicy(tenantId: string, auth?: ClientAuth): Promise<PolicyOf> {
-  return policyOf(tenantId, depsOf(auth ?? createAuth()));
+export function handoffPolicy(
+  tenantId: string,
+  auth?: ClientAuth,
+  features?: readonly string[],
+): Promise<PolicyOf> {
+  const deps = depsOf(auth ?? createAuth());
+  return policyOf(tenantId, features ? { ...deps, tenantFeatures: async () => features } : deps);
 }
 
 /**

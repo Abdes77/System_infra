@@ -277,12 +277,8 @@ export interface PolicyOf {
   version: number;
 }
 
-/** The features the policy reads: `deps.tenantFeatures`, else those of `tenant_runtime`. */
-export async function policyFeatures(
-  tenantId: string,
-  deps: Pick<AuthDeps, 'tenantFeatures'> = {},
-): Promise<readonly string[]> {
-  if (deps.tenantFeatures) return deps.tenantFeatures(tenantId);
+/** The tenant's features as `tenant_runtime` gives them. */
+async function runtimeFeatures(tenantId: string): Promise<readonly string[]> {
   const runtime = await platformApi().tenant_runtime(tenantId);
   return runtime?.features ?? [];
 }
@@ -294,6 +290,18 @@ export async function policyFeatures(
 export async function ssoActive(tenantId: string, features: readonly string[]): Promise<boolean> {
   if (!features.includes(FEATURE_SSO)) return false;
   return (await activeConnections(getTenantDb(tenantId))).length > 0;
+}
+
+/**
+ * The tenant's features as `policyOf` reads them: `deps.tenantFeatures` when given (default:
+ * `tenant_runtime`). A caller that needs them too reads them here once and passes the answer to
+ * `policyOf` as `deps.tenantFeatures`.
+ */
+export function tenantFeaturesOf(
+  tenantId: string,
+  deps: Pick<AuthDeps, 'tenantFeatures'> = {},
+): Promise<readonly string[]> {
+  return (deps.tenantFeatures ?? runtimeFeatures)(tenantId);
 }
 
 /**
@@ -310,7 +318,7 @@ export async function policyOf(
 ): Promise<PolicyOf> {
   const deployed = deployedMethods(env, deps.builtMethods);
   if (tenantId === null) return { policy: effectivePolicy(null, null, deployed), version: 0 };
-  const features = await policyFeatures(tenantId, deps);
+  const features = await tenantFeaturesOf(tenantId, deps);
   let row: SigninPolicyRow | null = null;
   if (features.includes(FEATURE_SIGNIN_POLICY)) {
     row = await getTenantDb(tenantId).read(async (tx) => {

@@ -12,10 +12,22 @@
 // - `GET /api/sso/saml/metadata/<id>`: our metadata for a draft or active SAML connection of this
 //   tenant (else 404), as the identity provider's admin loads it.
 //
+// The three ways that end in a session (both answers of a provider and the confirmation) first ask the
+// tenant's network allow-list (tenancy.md §6.2): the session hook sees no address in the server call
+// that makes the session. From outside the answer is `403 NETWORK_NOT_ALLOWED` before anything else is
+// looked at: no code mailed, nobody made, nothing used up, so the same request works from inside. The
+// start and the metadata make no session and are not asked, as a request for a mailed code is not.
+//
 // A refusal of the start or of an answer goes to `/login?error=<code>`: the code only. No refusal creates a
-// session. Who the person is, their membership and the session are ../sso/identity.ts,
+// session. A database that lost the connection, moves or is busy refuses nobody: the app answers that. Who the person is, their membership and the session are ../sso/identity.ts,
 // ../sso/membership.ts and `createSsoSession`; no protocol has rules of its own.
-import { getTenantDb, normaliseHost, TenantBusyError } from '@erp/db';
+import {
+  DatabaseMismatchError,
+  getTenantDb,
+  isDbUnavailable,
+  normaliseHost,
+  TenantBusyError,
+} from '@erp/db';
 import type { APIError } from 'better-auth/api';
 import type { Context } from 'hono';
 import { scrubError, scrubSecrets } from '../adapters/scrub.ts';
@@ -23,13 +35,16 @@ import {
   type ClientAuth,
   createSsoSession,
   isHookRefusal,
-  policyFeatures,
   signinDeps,
+  tenantFeaturesOf,
 } from '../auth/index.ts';
 import { secureCookies } from '../auth/instance.ts';
+import { afterSpent } from '../auth/unavailable.ts';
 import { resolveWorkspace } from '../domain.ts';
 import type { AppEnv, HostInfo, TenantInfo } from '../middleware/context.ts';
 import { fail } from '../middleware/errors.ts';
+import { hostingRefusal } from '../middleware/hosting.ts';
+import { networkRefuses } from '../network-policy.ts';
 import { getConnection, type SsoConnection, type SsoProtocolName } from '../sso/connections.ts';
 import { FEATURE_SSO } from '../sso/features.ts';
 import { confirmLink, resolveIdentity } from '../sso/identity.ts';
@@ -40,6 +55,7 @@ import { SsoRefused } from '../sso/refusal.ts';
 import { SAML_ACS_PATH, SAML_METADATA_PATH, samlMetadata } from '../sso/saml.ts';
 import { clearSsoState, readSsoState, SSO_PATH, writeSsoState } from '../sso/state.ts';
 import { safeNext } from './handoff.ts';
+import { PRIVATE, privately } from './oauth-callback.ts';
 import type { RouteModule } from './types.ts';
 
 export const SSO_START_PATH = `${SSO_PATH}/start`;
@@ -59,18 +75,20 @@ export async function ownTenant(host: HostInfo): Promise<TenantInfo | null> {
 
 type Ctx = Context<AppEnv>;
 
-/** The tenant of a single sign-on route, or null: the route answers 404. */
-async function ssoTenant(c: Ctx, auth: ClientAuth | undefined): Promise<TenantInfo | null> {
+/** The tenant of a single sign-on route with its features, or null: the route answers 404. */
+async function ssoTenant(
+  c: Ctx,
+  auth: ClientAuth | undefined,
+): Promise<{ tenant: TenantInfo; features: readonly string[] } | null> {
   const tenant = await ownTenant(c.get('host'));
   if (!tenant) return null;
-  const features = await policyFeatures(tenant.id, signinDeps(auth));
-  return features.includes(FEATURE_SSO) ? tenant : null;
+  const features = await tenantFeaturesOf(tenant.id, signinDeps(auth));
+  return features.includes(FEATURE_SSO) ? { tenant, features } : null;
 }
 
 /** Nothing of these answers is kept, and no address with a code or a state in it is passed on. */
-function privately(c: Ctx): void {
-  c.header('cache-control', 'no-store');
-  c.header('referrer-policy', 'no-referrer');
+function answerPrivately(c: Ctx): void {
+  for (const [name, value] of Object.entries(PRIVATE)) c.header(name, value);
 }
 
 /**
@@ -106,11 +124,19 @@ function refusalCode(error: unknown): string | null {
 }
 
 /**
- * Back to the sign-in page. A refusal of the cap on database work (tenancy.md §4.1) is no refusal of
- * the sign-in: the app answers it, `429 TENANT_BUSY` (../app.ts).
+ * Whether the error says something of the tenant's database and nothing of the person: the cap on
+ * database work, a lost connection, a tenant on the move, a wrong route. The app has the one answer
+ * to each (../app.ts): `429 TENANT_BUSY`, `503 SERVICE_UNAVAILABLE`, `503 TENANT_MOVING`, 500.
  */
+const ofTheDatabase = (error: unknown): boolean =>
+  error instanceof TenantBusyError ||
+  error instanceof DatabaseMismatchError ||
+  hostingRefusal(error) !== null ||
+  isDbUnavailable(error);
+
+/** Back to the sign-in page, with the code of the refusal. */
 function refuse(c: Ctx, error: unknown): Response {
-  if (error instanceof TenantBusyError) throw error;
+  if (ofTheDatabase(error)) throw error;
   const code = refusalCode(error);
   if (code === null) console.error(`sso: ${scrubError(error)}`);
   return c.redirect(`/login?error=${encodeURIComponent(code ?? 'sso_error')}`);
@@ -156,7 +182,6 @@ async function answered(
   input: URLSearchParams,
   auth: ClientAuth | undefined,
 ): Promise<Response> {
-  privately(c);
   clearSsoState(c, name);
   try {
     const began = readSsoState(c.req.header('cookie'), tenant.host, name);
@@ -181,13 +206,30 @@ export const ssoRoute: RouteModule = {
   mount(app, deps) {
     const auth = deps?.auth;
 
+    /**
+     * A route that ends in a session: `run` gets the tenant, unless its network allow-list refuses the
+     * request. Nothing of the request is read before, and its state cookie stays.
+     */
+    const signingIn =
+      (run: (c: Ctx, tenant: TenantInfo) => Promise<Response>) =>
+      async (c: Ctx): Promise<Response> => {
+        const found = await ssoTenant(c, auth);
+        if (!found) return fail(c, 'NOT_FOUND');
+        const { tenant, features } = found;
+        if (await networkRefuses({ tenantId: tenant.id, features, request: c.req.raw })) {
+          return privately(fail(c, 'NETWORK_NOT_ALLOWED'));
+        }
+        answerPrivately(c);
+        return run(c, tenant);
+      };
+
     app.get(SSO_START_PATH, async (c) => {
-      const tenant = await ssoTenant(c, auth);
+      const tenant = (await ssoTenant(c, auth))?.tenant;
       if (!tenant) return fail(c, 'NOT_FOUND');
       const found = await getConnection(getTenantDb(tenant.id), c.req.query('connection') ?? '');
       const connection = found?.status === 'active' ? found : null;
       if (!connection) return fail(c, 'NOT_FOUND');
-      privately(c);
+      answerPrivately(c);
       try {
         const ctx = contextOf(c, tenant);
         const { url, state } = await protocolOf(connection).start(connection, ctx);
@@ -204,49 +246,50 @@ export const ssoRoute: RouteModule = {
       }
     });
 
-    app.get(OIDC_CALLBACK_PATH, async (c) => {
-      const tenant = await ssoTenant(c, auth);
-      if (!tenant) return fail(c, 'NOT_FOUND');
-      return answered(c, tenant, 'oidc', new URL(c.req.url).searchParams, auth);
-    });
+    app.get(
+      OIDC_CALLBACK_PATH,
+      signingIn((c, tenant) => answered(c, tenant, 'oidc', new URL(c.req.url).searchParams, auth)),
+    );
 
-    app.post(SAML_ACS_PATH, async (c) => {
-      const tenant = await ssoTenant(c, auth);
-      if (!tenant) return fail(c, 'NOT_FOUND');
-      const form = new URLSearchParams(await c.req.text());
-      return answered(c, tenant, 'saml', form, auth);
-    });
+    app.post(
+      SAML_ACS_PATH,
+      signingIn(async (c, tenant) =>
+        answered(c, tenant, 'saml', new URLSearchParams(await c.req.text()), auth),
+      ),
+    );
 
     app.get(`${SAML_METADATA_PATH}/:connectionId`, async (c) => {
-      const tenant = await ssoTenant(c, auth);
+      const tenant = (await ssoTenant(c, auth))?.tenant;
       if (!tenant) return fail(c, 'NOT_FOUND');
       const found = await getConnection(getTenantDb(tenant.id), c.req.param('connectionId'));
       if (found?.protocol !== 'saml' || found.status === 'disabled') return fail(c, 'NOT_FOUND');
-      privately(c);
+      answerPrivately(c);
       return c.body(samlMetadata(found.id, contextOf(c, tenant)), 200, {
         'content-type': 'application/samlmetadata+xml; charset=utf-8',
       });
     });
 
-    app.post(SSO_CONFIRM_PATH, async (c) => {
-      const tenant = await ssoTenant(c, auth);
-      if (!tenant) return fail(c, 'NOT_FOUND');
-      privately(c);
-      const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
-      const { id, code, next } = body ?? {};
-      try {
-        if (typeof id !== 'string' || typeof code !== 'string') {
-          throw new SsoRefused('sso_code_invalid');
+    app.post(
+      SSO_CONFIRM_PATH,
+      signingIn(async (c, tenant) => {
+        const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+        const { id, code, next } = body ?? {};
+        try {
+          if (typeof id !== 'string' || typeof code !== 'string') {
+            throw new SsoRefused('sso_code_invalid');
+          }
+          const db = getTenantDb(tenant.id);
+          const { userId, connection } = await confirmLink(db, tenant.id, id, code.trim(), auth);
+          // The code is used up: "try again" would be the wrong thing to say from here on. The identity
+          // is linked, so signing in again through the provider needs no code.
+          await afterSpent('sso confirm', () => signIn(c, tenant, userId, connection, auth));
+          return c.json({ next: safeNext(typeof next === 'string' ? next : null) });
+        } catch (error) {
+          const refused = refusalCode(error);
+          if (refused === null) throw error;
+          return c.json({ code: refused }, refused === 'sso_code_invalid' ? 400 : 403);
         }
-        const db = getTenantDb(tenant.id);
-        const { userId, connection } = await confirmLink(db, tenant.id, id, code.trim(), auth);
-        await signIn(c, tenant, userId, connection, auth);
-        return c.json({ next: safeNext(typeof next === 'string' ? next : null) });
-      } catch (error) {
-        const refused = refusalCode(error);
-        if (refused === null) throw error;
-        return c.json({ code: refused }, refused === 'sso_code_invalid' ? 400 : 403);
-      }
-    });
+      }),
+    );
   },
 };

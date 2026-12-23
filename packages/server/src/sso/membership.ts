@@ -7,12 +7,13 @@ import { loadConfigInput } from '@erp/config/server';
 import { type Actor, getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { rolesPerUserLimit } from '@erp/permissions';
-import { getUserRoleIds, setUserRoles } from '@erp/permissions/server';
+import { removeOrgMember, setUserRoles } from '@erp/permissions/server';
 import { APIError } from 'better-auth/api';
 import type { RequestActor } from '../auth/changes.ts';
 import {
   addOrganizationMember,
   type ClientAuth,
+  clearLeftRoles,
   countSeats,
   invitedHere,
   isMember,
@@ -112,16 +113,33 @@ const codeOf = (error: unknown): unknown =>
     ? (error.body as { code?: unknown } | undefined)?.code
     : (error as { code?: unknown } | null)?.code;
 
-/** Exactly these roles: roles an unfinished removal left behind are not given back. */
-async function giveRoles(db: TenantDb, userId: string, roleIds: readonly string[]): Promise<void> {
-  if (roleIds.length === 0 && (await getUserRoleIds(db, userId)).length === 0) return;
+/** Somebody else made the person a member meanwhile: they have their roles from there. */
+class AlreadyMember extends Error {}
+
+/**
+ * Exactly these roles for somebody about to join: roles an unfinished removal left behind are not
+ * given back. That they are no member yet is asked under the lock of role assignments
+ * (../auth/left-roles.ts), so the roles of a member are never replaced here.
+ */
+async function giveRoles(
+  db: TenantDb,
+  userId: string,
+  roleIds: readonly string[],
+  auth: ClientAuth | undefined,
+): Promise<void> {
   const actor: Actor = { userId, staffId: null, requestId: newId() };
-  try {
-    await setUserRoles(db, actor, userId, roleIds);
-  } catch (error) {
-    // `23505`: a sign-on of this person beside this one has just written them.
-    if (codeOf(error) !== '23505') throw error;
-  }
+  const isMemberNow = () => isMember(db.tenantId, userId, auth);
+  // So do the units and groups such a removal left: role rules read them.
+  if (!(await isMemberNow())) await removeOrgMember(db, actor, userId);
+  if (roleIds.length === 0) return clearLeftRoles(db, actor, userId, isMemberNow);
+  await setUserRoles(db, actor, userId, roleIds, {
+    decide: async () => {
+      if (await isMemberNow()) throw new AlreadyMember();
+      return { keepHeld: [], issues: [] };
+    },
+  }).catch((error: unknown) => {
+    if (!(error instanceof AlreadyMember)) throw error;
+  });
 }
 
 /**
@@ -186,7 +204,7 @@ export async function ensureMembership(
   // database work, say), the next sign-on does both again. The other way round it would find a member
   // and leave them without roles, or with those an unfinished removal left behind.
   // Someone the directory still manages (its tokens are revoked) has what its map gives instead.
-  await giveRoles(db, userId, await rolesOfJoining(db, userId, roleIds));
+  await giveRoles(db, userId, await rolesOfJoining(db, userId, roleIds), auth);
   const actor: Actor = { userId, staffId: null, requestId: newId() };
   await recomputeMembers(db, actor, { by: 'user_id', ids: [userId] }, { auth, joining: true });
   // False: a sign-on beside this one added them, and gave the roles too.

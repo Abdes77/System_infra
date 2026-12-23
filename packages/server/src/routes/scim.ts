@@ -10,11 +10,14 @@
 // 4. the tenant's budget of requests a minute (`429`). Only requests with a valid token reach it, so a
 //    flood of bad tokens never spends it.
 //
+// The tenant's network allow-list (tenancy.md §6.2) is not asked: it says from where members use the
+// workspace. The directory's calls come from its vendor's cloud, carry no session and make none.
+//
 // The answers and the error shape are ../scim/errors.ts; the resources are ../scim/users.ts and
 // ../scim/groups.ts. A body over 1 MB is refused by the app's body limit (../app.ts).
 import { getTenantDb, TenantBusyError } from '@erp/db';
 import type { Context } from 'hono';
-import { policyFeatures, signinDeps } from '../auth/index.ts';
+import { signinDeps, tenantFeaturesOf } from '../auth/index.ts';
 import type { AppEnv } from '../middleware/context.ts';
 import { fail } from '../middleware/errors.ts';
 import { createMemoryRateLimiter, failedAuthLimiter } from '../middleware/route-limiter.ts';
@@ -120,7 +123,7 @@ export function scimRouteWith({
       async function gate(c: Context<AppEnv>): Promise<Request | null> {
         const tenant = await ownTenant(c.get('host'));
         if (!tenant) return null;
-        const features = await policyFeatures(tenant.id, signinDeps(auth));
+        const features = await tenantFeaturesOf(tenant.id, signinDeps(auth));
         if (!features.includes(FEATURE_SCIM)) return null;
         const bearer = bearerOf(c.req.header('authorization'));
         const token = bearer === null ? null : await findScimToken(tenant.id, bearer);
@@ -142,7 +145,9 @@ export function scimRouteWith({
             return request ? await handler(c, request) : fail(c, 'NOT_FOUND');
           } catch (error) {
             if (error instanceof ScimError) return errorAnswer(error);
-            // The cap on database work (docs/contracts/tenancy.md §4.1); anything else is the app's.
+            // The cap on database work (docs/contracts/tenancy.md §4.1). Anything else is the app's: a
+            // lost database connection is its 503 `SERVICE_UNAVAILABLE`, a tenant on the move its 503
+            // `TENANT_MOVING`, both with `Retry-After`, by which a directory tries again.
             if (error instanceof TenantBusyError) {
               return errorAnswer(tooManyScimRequests(error.retryAfterSeconds));
             }

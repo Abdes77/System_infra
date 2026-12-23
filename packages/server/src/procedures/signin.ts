@@ -18,6 +18,7 @@
 // - `deviceEnd`: `signin_session_end_one`; another person's session id ends nothing (`ended: false`).
 // - `devicesEndOthers`: `signin_sessions_end_others`, this session's token kept.
 // No table SQL on `auth`; no token, key or secret in any answer.
+// `networkGet` and `networkSet` of the network allow-list are in `signin-network.ts`.
 import { SIGNIN_FIRST_FACTORS } from '@erp/api-contract';
 import { commitChange, platformApi, type SigninSession } from '@erp/db';
 import { accountFacts } from '../auth/account.ts';
@@ -30,7 +31,6 @@ import {
   FEATURE_SIGNIN_METHODS,
   findMember,
   isMember,
-  MemberError,
   NULL_METHODS,
   type PolicyFacts,
   SIGNIN_FRESH_SECONDS,
@@ -52,8 +52,7 @@ import {
 import { SSO_METHOD } from '../sso/connections.ts';
 import { verifiedDomains } from '../sso/domains.ts';
 import { impl } from './base.ts';
-
-type Raise = Record<string, (options?: { data?: unknown }) => Error>;
+import { assertFreshAdmin, type Issue, mapped, StaleVersion } from './signin-shared.ts';
 
 const MINUTE = 60;
 const HOUR = 3600;
@@ -79,11 +78,6 @@ export type PolicyInput = {
 
 /** The stored row, with what `policyGet` and the version check read. */
 type StoredRow = SigninPolicyRow & { version: number };
-
-interface Issue {
-  path: string;
-  code: string;
-}
 
 /** The policy of a stored row. */
 function fromRow(row: SigninPolicyRow): PolicyInput {
@@ -254,24 +248,6 @@ export function policyIssues(
   return issues;
 }
 
-/** The version the caller read is no longer the stored one. */
-class StaleVersion extends Error {}
-
-/** The contract error for what the sign-in library refused; else rethrown. */
-async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
-  const raise = errors as Raise;
-  try {
-    return await run();
-  } catch (error) {
-    if (error instanceof StaleVersion) throw raise.CONFLICT?.({ data: { reason: 'version' } });
-    if (error instanceof MemberError) {
-      if (error.reason === 'forbidden') throw raise.FORBIDDEN?.();
-      throw raise.NOT_FOUND?.();
-    }
-    throw error;
-  }
-}
-
 /** An id as the product gives it out: the database reads other spellings, a comparison does not. */
 const USER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -398,11 +374,7 @@ export const signin = {
   policySet: impl.signin.policySet.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
       const t = tenantContext(context);
-      // The step-up of design 2.7: an absent sign-in time (a context without a sign-in) is stale.
-      assertFreshSignIn(
-        { authenticatedAt: t.session.authenticatedAt ?? new Date(0) },
-        SIGNIN_FRESH_SECONDS,
-      );
+      assertFreshAdmin(t);
       const [situation, row] = await Promise.all([situationOf(t), storedRow(t)]);
       const current = row?.version ?? 0;
       if (input.version !== current) throw new StaleVersion();

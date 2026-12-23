@@ -9,8 +9,12 @@
 //    server call gives them (a support session: `{support}`). `sso` comes from such a call only
 //    (`createSsoSession`): never without a tenant and host, never through a hand-off (§6.8).
 // 3. Rule R-A: a person with an authenticator and no second factor in `methods` is refused.
-// 4. The host's policy (`policyOf`) must accept the first factor (else `method_not_allowed`). Where it
-//    requires company sign-on of this person (`mustUseSso`), only `sso` will do (`sso_required`).
+// 4. A session a route creates or replaces on a tenant host: the tenant's network allow-list must
+//    hold the request's address (else `NETWORK_NOT_ALLOWED`, §6.2). The second layer behind the
+//    app's `networkGate`, so no later route can forget it. A server call carries no address: the
+//    hand-off's route checks. Then the host's policy (`policyOf`) must accept the first factor
+//    (else `method_not_allowed`). Where it requires company sign-on of this person (`mustUseSso`),
+//    only `sso` will do (`sso_required`).
 // 5. Rule R-B (design 2.10): on a host whose policy requires a second factor, a session without
 //    one is enrolment-only (`pending = 'second-factor'`) when it comes from the emailed code or a
 //    password; from anywhere else (a hand-off, a provider) it is refused. Otherwise `pending` null.
@@ -50,11 +54,13 @@
 // account to a person who has an authenticator (rule 6, R-A, which the session hook enforces for a
 // known account too). A refusal at the callback ends at the platform's `/login` with its code and
 // message (the library's `onAPIError.errorURL`).
+import { ERRORS } from '@erp/api-contract';
 import { normaliseHost, platformApi } from '@erp/db';
 import { ORPCError } from '@orpc/server';
 import { APIError } from 'better-auth/api';
 import { scrubError } from '../adapters/scrub.ts';
 import { resolveWorkspace } from '../domain.ts';
+import { networkRefuses } from '../network-policy.ts';
 import { SSO_METHOD } from '../sso/connections.ts';
 import {
   limitsFor,
@@ -63,6 +69,7 @@ import {
   type PolicyUser,
   policyOf,
   survivesMethodCut,
+  tenantFeaturesOf,
 } from './signin-policy.ts';
 import {
   assertFreshSignIn,
@@ -101,6 +108,7 @@ import {
   writeStep,
 } from './signin-step.ts';
 import type { AuthDeps, SecurityNotice } from './types.ts';
+import { noting } from './unavailable.ts';
 
 /** The context the library passes to its hooks, as far as these hooks read it. */
 export interface SessionHookContext {
@@ -111,6 +119,13 @@ export interface SessionHookContext {
   context?: {
     session?: { session?: SessionRowLike | null } | null;
     internalAdapter?: SessionAdapter;
+    /** The library's adapter, to read the person's authenticator (model `twoFactor`). */
+    adapter?: {
+      findOne<T>(input: {
+        model: string;
+        where: { field: string; value: string }[];
+      }): Promise<T | null>;
+    };
   };
 }
 
@@ -119,6 +134,8 @@ export interface SessionAdapter {
   /** The user row; `twoFactorEnabled` is the two-factor plugin's field. */
   findUserById(userId: string): Promise<object | null>;
   deleteSession(token: string): Promise<unknown>;
+  /** Used to take back an enrolment whose session is refused. */
+  updateUser?(userId: string, data: { twoFactorEnabled: boolean }): Promise<unknown>;
 }
 
 /** The hostname of the request a hook runs for, or null for a call from server code. */
@@ -180,6 +197,18 @@ interface Seen {
   /** The person, when the session holds no `sso`: the after hook asks `mustUseSso` again. */
   withoutSso: PolicyUser | null;
   at: number;
+}
+
+/** Whether the person's authenticator is confirmed by now (its first code was right). */
+async function authenticatorConfirmed(
+  ctx: SessionHookContext | null | undefined,
+  userId: string,
+): Promise<boolean> {
+  const found = await ctx?.context?.adapter?.findOne<{ verified?: boolean | null }>({
+    model: 'twoFactor',
+    where: [{ field: 'userId', value: userId }],
+  });
+  return found?.verified === true;
 }
 
 /** A before hook whose insert failed never reaches the after hook: its entry goes after a minute. */
@@ -305,11 +334,34 @@ export function sessionCreateHooks(
       }
     }
 
-    // 4. The host's policy must accept a first factor of the session, as `satisfies` of
+    // 4. The host's policy, and first the network allow-list (§6.2): one reading of the features
+    // serves both.
+    const features = tenantId === null ? [] : await noting(() => tenantFeaturesOf(tenantId, deps));
+    const { policy, version } = await noting(() =>
+      policyOf(tenantId, { ...deps, tenantFeatures: async () => features }),
+    );
+    if (route !== undefined && tenantId !== null) {
+      const request = { headers: ctx?.request?.headers ?? ctx?.headers ?? new Headers() };
+      if (await noting(() => networkRefuses({ tenantId, features, request }))) {
+        // At the first enrolment code the library marks the person as having an authenticator
+        // before it asks for the new session, and confirms the authenticator after it. Refused in
+        // between, the mark alone would stay: the old session would count as absent (R-A) and no
+        // code could complete a sign-in. So it is taken back, unless the same enrolment was
+        // confirmed from inside meanwhile: then the mark is that one's and stays.
+        if (
+          replacing &&
+          route === VERIFY_TOTP_ROUTE &&
+          !(await authenticatorConfirmed(ctx, given.userId))
+        ) {
+          await (await adapter(ctx)).updateUser?.(given.userId, { twoFactorEnabled: false });
+        }
+        throw refuse('NETWORK_NOT_ALLOWED', ERRORS.NETWORK_NOT_ALLOWED.message);
+      }
+    }
+    // The host's policy must accept a first factor of the session, as `satisfies` of
     // ./signin-policy.ts and `signin_sessions_apply_policy` read it: a session that proved the
     // emailed code and then registered a passkey (design 2.11) holds both, and a passkeys-only
     // host accepts it.
-    const { policy, version } = await policyOf(tenantId, deps);
     const withoutSso = effective.includes(SSO_METHOD)
       ? null
       : { id: given.userId, email: user?.email ?? null };
