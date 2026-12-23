@@ -189,6 +189,10 @@ export interface TenantIds {
   scheduleSettingsVersion: number;
   /** A `calendly` connection of this tenant alone, its token sealed; no link made with it. */
   scheduleCalendlyConnectionId: string;
+  /** A `google_calendar` connection of this tenant alone, not signed in and not linked. */
+  scheduleCalendarConnectionId: string;
+  /** The id of a calendar of the tenant's Google account; it carries the sentinel. */
+  scheduleCalendarId: string;
   /** The tenant's default legal entity (`tenant.legal_entities`), its name holding the sentinel. */
   entityId: string;
   /** Read again before every call: the `version` of `entityId`. */

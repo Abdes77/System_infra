@@ -1,17 +1,25 @@
 // `schedule`: meeting scheduling (docs/design/part-37.md sections 4 and 5; autobuild/SPEC.md
 // Q37.33, Q37.35 and Q37.38; step TSCHS09). Thin handlers over `../schedule/*`. The request path
-// has checked the procedure's feature key (`schedule.core`, or `schedule.calendly` for
-// `schedule.calendly.*`) and, for the administrator procedures, the grant `customize` before a
-// handler runs. The member procedures (`slots`, `book`, `cancel`, `bookings.upcoming`) read and
+// has checked the procedure's feature key (`schedule.core`, `schedule.calendly` for
+// `schedule.calendly.*`, `schedule.calendars` for `schedule.calendars.*`) and, for the
+// administrator procedures, the grant `customize` before a handler runs. `calendars.connect` also
+// asks for the grant of `connections.oauth.start`, whose sign-in it starts. The member procedures (`slots`, `book`, `cancel`, `bookings.upcoming`) read and
 // write booking records only through the caller's own `ctx.store` (source `manual`), never the
 // schedule's system store: a booking the caller may not read is `NOT_FOUND`, one they may not
 // create or update `FORBIDDEN`. Errors are mapped as `procedures/inbox.ts` maps them. No answer
 // holds a route key, a subscription URI, a signing key or a token.
+import { ForbiddenError } from '@erp/db';
 import { NotFoundError, type RecordStore } from '@erp/records';
 import { publishedSchema } from '../binding/by-keys.ts';
-import { ConnectionNotFoundError, SecretsUnavailableError } from '../connectors/index.ts';
+import {
+  ConnectionInputError,
+  ConnectionNotFoundError,
+  SecretsUnavailableError,
+} from '../connectors/index.ts';
+import { holdsGrant } from '../context.ts';
 import { readable } from '../inbox/leads.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import { stageRefusal } from '../middleware/stage.ts';
 import {
   bindSchedule,
   readScheduleBinding,
@@ -26,6 +34,12 @@ import {
   upcomingBookings,
 } from '../schedule/book.ts';
 import { readCalendarBusy } from '../schedule/calendars/busy.ts';
+import {
+  chooseCalendar,
+  connectCalendar,
+  disconnectCalendar,
+  listCalendarLink,
+} from '../schedule/calendars/link.ts';
 import {
   type CalendlyRow,
   connectCalendly,
@@ -67,6 +81,9 @@ function scheduleError(errors: unknown, error: unknown): Error | null {
   }
   if (error instanceof SecretsUnavailableError)
     return validation('calendly', 'secrets_unavailable');
+  if (error instanceof ConnectionInputError) {
+    return raise.VALIDATION?.({ data: { issues: error.issues } }) ?? null;
+  }
   if (error instanceof ConnectionNotFoundError) return raise.NOT_FOUND?.() ?? null;
   return null;
 }
@@ -174,6 +191,48 @@ export const schedule = {
         await disconnectCalendly(t.db, t.actor);
         return calendlyOf(await readCalendly(t.db));
       });
+    }),
+  },
+
+  calendars: {
+    list: impl.schedule.calendars.list.handler(async ({ context, errors }) => {
+      const t = tenantContext(context);
+      return guarded(errors, () =>
+        listCalendarLink(t.db, t.actor, {
+          features: t.features,
+          // A call to the vendor writes (its record, a refreshed token): not while read-only.
+          mayCall: stageRefusal({ effect: 'change' }, t.runtime.billing.stage) === null,
+        }),
+      );
+    }),
+
+    connect: impl.schedule.calendars.connect.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return guarded(errors, async () => {
+        if (!(await holdsGrant(t, 'config.edit.workflows'))) throw new ForbiddenError();
+        return connectCalendar(t.db, t.actor, {
+          connectionId: input.connectionId,
+          userId: t.user.id,
+          host: t.tenant.host,
+          features: t.features,
+        });
+      });
+    }),
+
+    choose: impl.schedule.calendars.choose.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return guarded(errors, () =>
+        chooseCalendar(t.db, t.actor, {
+          calendarId: input.calendarId,
+          features: t.features,
+          now: new Date(),
+        }),
+      );
+    }),
+
+    disconnect: impl.schedule.calendars.disconnect.handler(async ({ context, errors }) => {
+      const t = tenantContext(context);
+      return guarded(errors, () => disconnectCalendar(t.db, t.actor));
     }),
   },
 

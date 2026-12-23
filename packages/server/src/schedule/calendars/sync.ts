@@ -12,6 +12,8 @@
 //    not ended gets its event, a cancelled one loses it. Each hold is read when its turn comes, and
 //    both writes are safe to repeat, so runs at the same time make one event and delete it once. A
 //    hold cancelled while its event was made keeps the id, and a later run deletes the event.
+//    A run writes to holds only while its calendar is still the tenant's: when another is chosen
+//    meanwhile (link.ts), it stops and deletes the event it was making.
 // The cache comes first: a booking whose event keeps failing must not leave the calendar unread.
 //
 // A failed call: a transient one is thrown and the queue tries the run again; one about the event
@@ -130,19 +132,31 @@ const writeRow = (run: Run, detail: JsonObject, set: string, values: unknown[], 
       ),
   );
 
-/** A write to the event columns of one hold. */
+/**
+ * A write to the event columns of one hold; null, and nothing written, when the tenant's calendar
+ * is no longer the run's. The calendar's row is locked first, as `chooseCalendar` does, so the
+ * event of the old calendar is never kept on a hold that waits for its event in the new one.
+ */
 const writeHoldEvent = <T>(
   run: Run,
   hold: HoldToSync,
   detail: JsonObject,
   apply: (tx: TenantWriteTx) => Promise<T>,
-) =>
+): Promise<T | null> =>
   write(
     run.ctx,
     'schedule.calendars.event',
     { kind: 'schedule_booking', id: hold.bookingId },
     { bookingId: hold.bookingId, ...detail },
-    apply,
+    async (tx) => {
+      const chosen = await tx.query(
+        `select 1 from tenant.schedule_calendars
+          where tenant_id = $1::uuid and connection_id = $2::uuid and calendar_id = $3
+          for share`,
+        [tx.tenantId, run.row.connectionId, run.row.calendarId],
+      );
+      return chosen.length === 0 ? null : apply(tx);
+    },
   );
 
 /**
@@ -340,9 +354,19 @@ async function writeEvents(run: Run): Promise<boolean> {
             and ((state = 'cancelled' and calendar_event_id is not null)
                  or (state = 'confirmed' and calendar_event_id is null and ends_at > $3::timestamptz
                      and source in ('manual', 'ai') and type_id = $4::uuid))
+            and exists (select 1 from tenant.schedule_calendars
+                         where tenant_id = $1::uuid and connection_id = $5::uuid
+                           and calendar_id = $6)
           order by created_at, booking_id
           limit 1`,
-        [tx.tenantId, seen, run.now.toISOString(), typeId],
+        [
+          tx.tenantId,
+          seen,
+          run.now.toISOString(),
+          typeId,
+          run.row.connectionId,
+          run.row.calendarId,
+        ],
       ),
     );
     if (hold === undefined) return false;

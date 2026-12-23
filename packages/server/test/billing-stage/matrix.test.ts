@@ -141,6 +141,7 @@ describe('the classification of the contract', () => {
       billing.preview records.computed formulas.check formulas.functions formulas.plans
       formulas.status offline.policy offline.devices offline.devicesAll settings.module.get
       design.settingsGet schedule.settings.get schedule.slots schedule.bookings.upcoming
+      schedule.calendars.list
       inbox.ai.settings.get knowledge.sources.list knowledge.items.list knowledge.search
       changes.since portalSettings.get portalUsers.list portalDomains.list signin.policyGet signin.account
       signin.devices money.context money.entities.list money.currencies.list

@@ -19,8 +19,8 @@
 // queued step run, an open approval of that run with the owner as its assignee, an incoming-call
 // hook and a schedule row of the workflow (T08ES03). Each tenant's schedule is bound to the CRM
 // booking type (the shared role reads and writes bookings), has meeting rules with a slot every 30
-// minutes, one meeting its owner booked through `schedule.book`, and a `calendly` connection with
-// its token sealed, not linked (TSCHS09). Each tenant has a customer portal: an enabled
+// minutes, one meeting its owner booked through `schedule.book`, a `google_calendar` connection
+// not signed in (TSCH2S06), and a `calendly` connection with its token sealed, not linked (TSCHS09). Each tenant has a customer portal: an enabled
 // settings row, an invited portal user, and an active one signed in on the tenant's portal host
 // (`portalHostFor`) the way a person signs in, by an emailed code (T20AS11, T20AS12, T20AS14).
 // Each tenant has a default legal entity, as provisioning makes it, and a manual USD to SEK rate of
@@ -52,7 +52,7 @@ import { heldConn } from '../../../db/test/held-conn.ts';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import { storeFile } from '../../src/adapters/files.ts';
 import { setPushLookup } from '../../src/adapters/push.ts';
-import { createConnection } from '../../src/connectors/index.ts';
+import { createConnection, googleCalendar } from '../../src/connectors/index.ts';
 import { permissionsVersion } from '../../src/context.ts';
 import { bindInbox, publishedSchema } from '../../src/inbox/binding.ts';
 import { createChannel } from '../../src/inbox/channels/store.ts';
@@ -1255,6 +1255,8 @@ async function buildTenant(
     scheduleSlotId: schedule.slotId,
     scheduleSettingsVersion: 0,
     scheduleCalendlyConnectionId: schedule.calendlyConnectionId,
+    scheduleCalendarConnectionId: schedule.calendarConnectionId,
+    scheduleCalendarId: `calendar@${sentinel}.example.test`,
     portalSettingsVersion: 1,
     portalUserId,
     portalUserVersion: 1,
@@ -1325,6 +1327,7 @@ async function buildTenant(
       ids.offlineDeviceId,
       ids.scheduleBookingId,
       ids.scheduleCalendlyConnectionId,
+      ids.scheduleCalendarConnectionId,
       ids.portalUserId,
       ids.portalActiveUserId,
       // The token of the portal session: an answer to A that holds B's shows it.
@@ -1341,14 +1344,20 @@ async function buildTenant(
  * The schedule of a tenant (TSCHS09): bound to the CRM booking type, `SCHEDULE_WORLD_RULES` saved,
  * one meeting booked by the owner through `schedule.slots` and `schedule.book` (its title and
  * customer carry the sentinel), and a `calendly` connection with the test token sealed in its box,
- * not linked (the valid calls of `schedule.calendly.*` link it against the fake of Calendly).
- * Answers the booking, a second free slot and the connection.
+ * not linked (the valid calls of `schedule.calendly.*` link it against the fake of Calendly), and a
+ * `google_calendar` connection without tokens, not linked (`schedule.calendars.*`; without a token
+ * no job calls the vendor for it). Answers the booking, a second free slot and the connections.
  */
 async function seedSchedule(
   db: TenantDb,
   as: ReturnType<TestApp['as']>,
   sentinel: string,
-): Promise<{ bookingId: string; slotId: string; calendlyConnectionId: string }> {
+): Promise<{
+  bookingId: string;
+  slotId: string;
+  calendlyConnectionId: string;
+  calendarConnectionId: string;
+}> {
   await bindSchedule(db, actor, await publishedSchema(db.tenantId));
   const { version } = await readScheduleSettings(db);
   await setScheduleSettings(db, actor, SCHEDULE_WORLD_RULES, version);
@@ -1371,7 +1380,25 @@ async function seedSchedule(
     );
   }
   const calendlyConnectionId = await addCalendlyConnection(db, actor);
-  return { bookingId: (booked.data as { id: string }).id, slotId: second.id, calendlyConnectionId };
+  const calendarConnectionId = newId();
+  await createConnection(
+    db,
+    actor,
+    {
+      id: calendarConnectionId,
+      key: `g_${sentinel}`,
+      name: `${sentinel} google calendar`,
+      connector: googleCalendar.key,
+      settings: {},
+    },
+    { features: FEATURE_KEYS },
+  );
+  return {
+    bookingId: (booked.data as { id: string }).id,
+    slotId: second.id,
+    calendlyConnectionId,
+    calendarConnectionId,
+  };
 }
 
 /**
@@ -1583,7 +1610,8 @@ export async function refresh(t: Tenant): Promise<void> {
 
 /**
  * The fake code-flow connector of the suite (`connections.oauth.*`) and its client id and secret,
- * so `connections.oauth.start` of A's own connection answers its URL.
+ * so `connections.oauth.start` of A's own connection answers its URL; and the client of the
+ * `google_calendar` connector, for `schedule.calendars.connect`.
  */
 const OAUTH_PROBE = defineFakeOAuthConnector({
   key: 'oauth_probe',
@@ -1591,11 +1619,12 @@ const OAUTH_PROBE = defineFakeOAuthConnector({
   flow: 'code',
 });
 function configureOAuth(): void {
-  const oauth = OAUTH_PROBE.oauth;
-  if (oauth === undefined) throw new Error('the connector oauth_probe has no oauth');
-  // The variables the connector names (`OAUTH_FAKE_OAUTH_PROBE_*`), test values only.
-  process.env[oauth.clientIdEnv] = 'k1-oauth-probe-client';
-  process.env[oauth.clientSecretEnv] = 'k1-oauth-probe-secret';
+  for (const { key, oauth } of [OAUTH_PROBE, googleCalendar]) {
+    if (oauth === undefined) throw new Error(`the connector ${key} has no oauth`);
+    // The variables the connector names (`OAUTH_FAKE_OAUTH_PROBE_*`), test values only.
+    process.env[oauth.clientIdEnv] = 'k1-oauth-probe-client';
+    process.env[oauth.clientSecretEnv] = 'k1-oauth-probe-secret';
+  }
 }
 
 /**

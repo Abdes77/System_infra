@@ -1,8 +1,9 @@
 // `schedule`: meeting scheduling (docs/design/part-37.md sections 4 and 5; autobuild/SPEC.md
 // Q37.33, Q37.35 and Q37.38; step TSCHS09). The administrator procedures need the grant
 // `customize`: the meeting rules and the binding to the booking type (`schedule.settings.*`,
-// feature `schedule.core`) and the Calendly link (`schedule.calendly.*`, feature
-// `schedule.calendly`). The member procedures (`schedule.slots`, `schedule.book`,
+// feature `schedule.core`), the Calendly link (`schedule.calendly.*`, feature
+// `schedule.calendly`) and the tenant's Google or Microsoft calendar (`schedule.calendars.*`,
+// feature `schedule.calendars`; TSCH2S06, Q37.54). The member procedures (`schedule.slots`, `schedule.book`,
 // `schedule.cancel`, `schedule.bookings.upcoming`, feature `schedule.core`) have no grant: every
 // booking record is read and written through the caller's own record store, so a member who may
 // not read a booking gets `NOT_FOUND` and one who may not create or update it gets `FORBIDDEN`.
@@ -20,6 +21,11 @@ const calendlyAdmin = {
   scope: 'tenant',
   grant: 'customize',
 } as const;
+const calendarsAdmin = {
+  feature: 'schedule.calendars',
+  scope: 'tenant',
+  grant: 'customize',
+} as const;
 /** The member procedures: no grant; the record rights of the caller's store decide. */
 const member = { feature: 'schedule.core', scope: 'tenant' } as const;
 
@@ -27,6 +33,9 @@ const member = { feature: 'schedule.core', scope: 'tenant' } as const;
 export const SCHEDULE_SLOT_DAYS_MAX = 31;
 /** The largest page of `schedule.bookings.upcoming`. */
 export const SCHEDULE_UPCOMING_LIMIT_MAX = 100;
+
+/** The longest id of an outside calendar. */
+export const SCHEDULE_CALENDAR_ID_MAX = 500;
 
 /** A problem of the binding, by key (`schedule_booking`, `schedule_booking.starts_at`). */
 export const scheduleBindingIssueSchema = z.object({ code: z.string(), key: z.string() });
@@ -51,6 +60,30 @@ export const scheduleCalendlySchema = z.object({
   connectionId: z.string().nullable(),
   syncedAt: z.string().nullable(),
   errorCode: z.string().nullable(),
+});
+
+/**
+ * The tenant's calendar link: the connection, the chosen calendar and its zone, when its busy time
+ * was last read, the code of the last refusal, and whether the connection is signed in. Never a
+ * token.
+ */
+export const scheduleCalendarLinkSchema = z.object({
+  connected: z.boolean(),
+  provider: z.enum(['google_calendar', 'microsoft_calendar']).nullable(),
+  connectionId: z.string().nullable(),
+  calendarId: z.string().nullable(),
+  timeZone: z.string().nullable(),
+  syncedAt: z.string().nullable(),
+  errorCode: z.string().nullable(),
+  signedIn: z.boolean(),
+});
+
+/** One calendar of the signed-in account; only one with `canWrite` can be chosen. */
+export const scheduleCalendarSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  primary: z.boolean(),
+  canWrite: z.boolean(),
 });
 
 /** The schedule's settings as the administrator sees them. */
@@ -108,6 +141,44 @@ export const schedule = {
      * `VALIDATION` `schedule_calendly_call_failed` and changes nothing, so the call can be repeated.
      */
     disconnect: procedure({ ...calendlyAdmin, effect: 'change' }).output(scheduleCalendlySchema),
+  },
+  calendars: {
+    /**
+     * The calendar link and the calendars of its account. `calendars` is null when the connection
+     * is not signed in, in a read-only workspace, and, with `errorCode`
+     * `schedule_calendar_call_failed`, when the vendor refused or failed.
+     */
+    list: procedure({ ...calendarsAdmin, effect: 'read' }).output(
+      scheduleCalendarLinkSchema.extend({ calendars: z.array(scheduleCalendarSchema).nullable() }),
+    ),
+    /**
+     * Links a `google_calendar` or `microsoft_calendar` connection of the tenant, in place of any
+     * other, and answers the vendor's sign-in URL. The caller also needs the grant
+     * `config.edit.workflows` (`FORBIDDEN`), as for `connections.oauth.start`. `NOT_FOUND` for no
+     * connection of the tenant. `VALIDATION` codes at `connectionId`:
+     * `schedule_calendar_connector`, and those of `connections.oauth.start` (`oauth_off` also when
+     * the workspace does not have `connectors.oauth`).
+     */
+    connect: procedure({ ...calendarsAdmin, effect: 'change' })
+      .input(z.object({ connectionId: z.string() }))
+      .output(z.object({ url: z.string() })),
+    /**
+     * Chooses the calendar whose busy time counts and which gets the booked meetings; both are
+     * brought up to date at once. Events already in another calendar stay there. `VALIDATION`
+     * codes `schedule_calendar_not_connected` and `schedule_calendar_call_failed` (the call's code
+     * in `message`) at `calendar`, `schedule_calendar_unknown` at `calendarId` for a calendar the
+     * account does not have or may not write to.
+     */
+    choose: procedure({ ...calendarsAdmin, effect: 'change' })
+      .input(z.object({ calendarId: z.string().min(1).max(SCHEDULE_CALENDAR_ID_MAX) }))
+      .output(scheduleCalendarLinkSchema),
+    /**
+     * Removes the link; the connection and the events in the calendar stay. A tenant without a
+     * link changes nothing.
+     */
+    disconnect: procedure({ ...calendarsAdmin, effect: 'change' }).output(
+      scheduleCalendarLinkSchema,
+    ),
   },
   /**
    * The free meeting times from `from` (default now) on, for `days` local days (default up to the
