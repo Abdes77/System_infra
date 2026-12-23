@@ -1,13 +1,17 @@
 // @vitest-environment node
 // Files that hold nearly nothing and yet kept a read busy for seconds: the fixed numbers of
-// TIMPR-DETAILS.md G8, G9 and G11, each exactly at the number and one above it.
+// TIMPR-DETAILS.md G8, G9, G11 and G12, each exactly at the number and one above it.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { openArchive } from '../src/archive.ts';
 import { type ReadLimits, readSource } from '../src/index.ts';
+import { Budget, effectiveLimits } from '../src/limits.ts';
+import { Notices } from '../src/notices.ts';
+import { readZip } from '../src/zip.ts';
 import { archive, type Entry, repeatedly, zipped } from './make/archive.ts';
 import { utf8 } from './make/bytes.ts';
 import { parts, row, rows, text, texts } from './make/workbook.ts';
@@ -68,6 +72,36 @@ describe('elements of a workbook without a value', () => {
     },
     SPAWN_TIMEOUT,
   );
+});
+
+describe('elements of a workbook of any name', () => {
+  // 120 million `<x/>` in 0.5 MB of file took 7.0 s. A budget that has already given most of them
+  // stands for that file here: reading 40 million twice would take 6 s.
+  it('are read up to 40,000,000 in every part of all workbooks of a zip together', async () => {
+    const files = parts({
+      sheets: [{ name: 'S', rows: rows(texts('a')), after: '<x:y/><z><x/></z>' }],
+      shared: ['<t>a</t>'],
+      formats: [14],
+    });
+    const isRead = (name: string) => /^(?:_rels|xl)\//.test(name);
+    const count = files
+      .filter(([name]) => isRead(name))
+      .flatMap(([, content]) => String(content).match(/<[a-z]/gi) ?? []).length;
+    expect(count).toBeGreaterThan(30);
+    const zip = zipped(['a.xlsx', 'b.xlsx'].map((name) => [name, zipped(files)]));
+
+    const readAfter = async (taken: number) => {
+      const budget = new Budget(effectiveLimits({ maxCells: 0 }));
+      budget.takeElements(taken);
+      await readZip(await openArchive(zip, budget), budget, new Notices());
+      return budget.left.elements;
+    };
+    expect(await readAfter(40_000_000 - 2 * count)).toBe(0);
+    await expect(readAfter(40_000_000 - 2 * count + 1)).rejects.toMatchObject({
+      code: 'too_many_cells',
+      detail: 'elements',
+    });
+  });
 });
 
 describe('different keys of JSON', () => {

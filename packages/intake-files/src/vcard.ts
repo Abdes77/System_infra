@@ -59,6 +59,8 @@ const PROPERTIES = new Map<string, Column | null>([
 /** Words that say how a value is written, whether after `ENCODING=` or alone (2.1). */
 const ENCODINGS = new Set(['quoted-printable', 'base64', 'b', '7bit', '8bit']);
 const BOUNDARY = /^(begin|end):vcard[ \t]*$/i;
+/** The first letters of a boundary; most other lines are told apart by them. */
+const BOUNDARY_LETTERS = new Set(['b', 'B', 'e', 'E']);
 /** A UTF-8 byte order mark, one character a byte: of a file, or of one joined onto another. */
 const MARK = '\u00ef\u00bb\u00bf';
 // biome-ignore lint/suspicious/noControlCharactersInRegex: all ASCII, the control characters too.
@@ -149,10 +151,12 @@ function unquoted(text: string): Buffer {
 /** The name `iconv-lite` knows a charset by, or `null`. */
 function knownCharset(charset: string): string | null {
   if (charset.length > 40) return null;
-  // As `iconv-lite` itself reads a name. It looks it up in a plain object, which has a `constructor`.
+  // As `iconv-lite` itself reads a name.
   const plain = charset.toLowerCase().replace(/:\d{4}$|[^0-9a-z]/g, '');
   if (['iso88591', 'latin1', 'usascii', 'ascii'].includes(plain)) return ANSI;
-  return plain !== 'constructor' && iconv.encodingExists(plain) ? plain : null;
+  // Looked up here, since `encodingExists` of a name that is none makes an error of some 10 us. The
+  // table is there once a codec was asked for (`Charsets`).
+  return Object.hasOwn(iconv.encodings ?? {}, plain) ? plain : null;
 }
 
 /** What a property says before its colon. */
@@ -311,16 +315,21 @@ class Charsets {
   /** The whole file, one character a byte. */
   readonly view: string;
   readonly #encoding: string;
+  readonly #budget: Budget;
   /** The file was UTF-16: its text is Unicode already, whatever a property says. */
   readonly #isUnicode: boolean;
 
-  constructor(bytes: Uint8Array, { text, encoding }: Decoded) {
+  constructor(bytes: Uint8Array, { text, encoding }: Decoded, budget: Budget) {
+    this.#budget = budget;
+    iconv.encodingExists('utf8');
     this.#isUnicode = encoding.startsWith('utf-16');
     this.#encoding = this.#isUnicode ? 'utf-8' : encoding;
+    // Only text of ASCII alone has a character for each byte in UTF-8; it need not be held twice.
+    const isAscii = encoding === 'utf-8' && text.length === bytes.length;
     const file = this.#isUnicode
       ? Buffer.from(text, 'utf8')
       : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    this.view = file.toString('latin1');
+    this.view = isAscii ? text : file.toString('latin1');
   }
 
   decode(raw: string, { encoding, charset }: Head, at: number): string {
@@ -328,6 +337,7 @@ class Charsets {
     const isBase64 = encoding === 'base64' || encoding === 'b';
     const isWrapped = isQuoted || isBase64;
     if (!isWrapped && !BEYOND_ASCII.test(raw)) return raw;
+    this.#budget.takeDecoded();
     const bytes = isQuoted
       ? unquoted(raw)
       : Buffer.from(raw, isBase64 ? 'base64' : ('latin1' as const));
@@ -341,7 +351,7 @@ class Charsets {
   /** Once for a file, with what stands around the first such value: a short one alone says little. */
   #guess(at: number): string {
     if (!this.guessed) {
-      const found = decodeText(unquoted(this.view.slice(at, at + SAMPLE)))?.encoding;
+      const found = decodeText(unquoted(this.view.slice(at, at + SAMPLE)), this.#budget)?.encoding;
       this.guessed = !found || found.startsWith('utf') ? ANSI : found;
     }
     return this.guessed;
@@ -454,7 +464,7 @@ export function readVcard(
     columns: [...COLUMNS],
     rows: [],
   };
-  const charsets = new Charsets(bytes, decoded);
+  const charsets = new Charsets(bytes, decoded, budget);
 
   let card: Card | undefined;
   let line: Line | undefined;
@@ -485,21 +495,24 @@ export function readVcard(
     if (!values.size) return;
     budget.takeCells(COLUMNS.length);
     dropped += done.dropped;
-    table.rows.push(
-      COLUMNS.map((column): Cell => {
-        const value = values.get(column);
-        if (!value) return null;
-        if (value.length > maxCellChars) cuts++;
-        return ownText(cutText(value, maxCellChars));
-      }),
-    );
+    const row = COLUMNS.map((column): Cell => {
+      const value = values.get(column);
+      if (!value) return null;
+      if (value.length > maxCellChars) cuts++;
+      // A `maxCellChars` of 0 or 1 may leave nothing of it, or of the card.
+      return ownText(cutText(value, maxCellChars)) || null;
+    });
+    if (row.some(Boolean)) table.rows.push(row);
   };
 
   // White space may stand before the first card, also on its line (B4).
   const start = Math.max(charsets.view.search(/BEGIN:VCARD/i), 0);
   for (const [physical, at] of linesOf(charsets.view, start)) {
     const text = physical.startsWith(MARK) ? physical.slice(MARK.length) : physical;
-    const boundary = BOUNDARY.exec(text)?.[1]?.toLowerCase();
+    budget.takeLine();
+    const boundary = BOUNDARY_LETTERS.has(text.charAt(0))
+      ? BOUNDARY.exec(text)?.[1]?.toLowerCase()
+      : undefined;
     // A boundary ends even a soft break, so that one bad value does not take the next card along.
     if (!boundary && line) {
       const first = text.charCodeAt(0);

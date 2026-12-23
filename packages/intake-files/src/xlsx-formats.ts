@@ -30,13 +30,16 @@ function kindOfCode(code: string): NumberKind {
 export class NumberFormats implements XmlEvents {
   /** The workbook's own codes by number. */
   readonly #codes = new Map<number, string>();
+  /** Formats read, also those of a number that has one: 10 million of one number took 6.7 s. */
+  #read = 0;
   /** The number of the format of each cell style, and of the styles these build on. */
   readonly #cells: number[] = [];
   readonly #bases: number[] = [];
   readonly #kinds = new Map<string, NumberKind>();
 
   open(name: string, parent: string, attribute: (name: string) => string | undefined): void {
-    if (name === 'numFmt' && parent === 'numFmts' && this.#codes.size < MOST_FORMATS) {
+    if (name === 'numFmt' && parent === 'numFmts' && this.#read < MOST_FORMATS) {
+      this.#read++;
       const code = attribute('formatCode') ?? '';
       // One that is too long is no date, like the empty one, and is not kept.
       this.#codes.set(
@@ -114,7 +117,8 @@ export function isoText(text: string): string | null {
   if (!date && !time) return null;
   const exact = Date.parse(`${date ?? '1970-01-01'}T${time ?? '00:00'}Z`);
   // `Date.parse` takes 30 February for 1 March.
-  if (Number.isNaN(exact) || (date && !new Date(exact).toISOString().startsWith(date))) return null;
+  if (Number.isNaN(exact) || (date && new Date(exact).getUTCDate() !== Number(date.slice(8))))
+    return null;
   const rounded = Math.round(exact / 1_000);
   if (!date) return clock(Math.min(rounded, DAY - 1)) + zone;
   const whole = new Date(rounded * 1_000).toISOString();

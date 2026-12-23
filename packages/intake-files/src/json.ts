@@ -211,10 +211,14 @@ function buildTable(
     return cutText(text, maxCellChars);
   };
   const { list } = source.columns;
-  const raw = list.map(({ key, inner }) => (inner === undefined ? key : `${key}.${inner}`));
+  // Of a long key only what is kept: 500 names made of it would each be a copy of all of it.
+  const start = (key: string) => key.slice(0, maxCellChars + 1);
+  const raw = list.map(({ key, inner }) => (inner === undefined ? key : `${start(key)}.${inner}`));
   // Trailing columns with neither a name nor a value are dropped (A2).
   let width = list.length;
   while (width > 0 && !raw[width - 1] && !list[width - 1]?.filled) width--;
+  const given = raw.slice(0, width);
+  budget.takeNames(given);
   const name = short(prefix + (source.name || 'table'));
   if (!width) {
     notices.add('empty_table_dropped', { table: { name } });
@@ -230,13 +234,18 @@ function buildTable(
       const at = source.columns.find(key, inner)?.index;
       const text = cellText(value);
       if (at === undefined || text === null) continue;
-      row[at] = short(text);
+      const cell = short(text);
+      // A number may be 60 times longer than the file has it: `1e300`.
+      budget.takeCharacters(cell.length);
+      // A `maxCellChars` of 0 or 1 may leave nothing of it.
+      if (!cell) continue;
+      row[at] = cell;
       hasValue = true;
     }
     if (hasValue) rows.push(row);
   }
 
-  const { names, changed } = columnNames(raw.slice(0, width).map(short));
+  const { names, changed } = columnNames(given.map(short));
   const table: SourceTable = { name, columns: names, rows };
   if (changed) notices.add('header_renamed', { table, count: changed });
   if (cuts) notices.add('cell_cut', { table, count: cuts });

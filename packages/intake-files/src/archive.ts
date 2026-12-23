@@ -81,7 +81,9 @@ async function* directory(file: Buffer, budget: Budget, zip: yauzl.ZipFile): Asy
     at() + DIRECTORY_HEADER_SIZE <= file.length &&
     file.readUInt32LE(at()) === DIRECTORY_HEADER
   ) {
-    budget.takeEntry();
+    // Of its name, its extra fields and its comment.
+    const sizes = [28, 30, 32].map((field) => file.readUInt16LE(at() + field));
+    budget.takeEntry(sizes.reduce((sum, size) => sum + size, DIRECTORY_HEADER_SIZE));
     count++;
     // Strong encryption hides more than the content, and `yauzl` refuses the whole archive for it.
     if (file.readUInt16LE(at() + 8) & 0x40) throw new EntryFault('encrypted');
@@ -171,13 +173,24 @@ async function* piecesOf(entry: Listed, budget: Budget, upTo: number): AsyncGene
 }
 
 async function unpacked(entry: Listed, budget: Budget, upTo: number): Promise<Uint8Array> {
-  const pieces: Uint8Array[] = [];
-  for await (const piece of piecesOf(entry, budget, upTo)) pieces.push(piece);
-  return joined(pieces).subarray(0, upTo);
+  // Exactly so much is given, unless `piecesOf` throws; the budget has room for it.
+  const most = Math.min(entry.declared, upTo);
+  let first: Uint8Array | undefined;
+  /** Written into as the pieces come: joined at the end, all of them would be held twice. */
+  let all: Uint8Array | undefined;
+  let length = 0;
+  for await (const piece of piecesOf(entry, budget, upTo)) {
+    if (first) {
+      if (!all) {
+        all = Buffer.allocUnsafeSlow(most);
+        all.set(first);
+      }
+      all.set(piece.subarray(0, most - length), length);
+    } else first = piece;
+    length += piece.length;
+  }
+  return (all ?? first ?? new Uint8Array()).subarray(0, upTo);
 }
-
-const joined = (pieces: Uint8Array[]): Uint8Array =>
-  pieces.length === 1 && pieces[0] ? pieces[0] : Buffer.concat(pieces);
 
 // The names stay bytes, or `yauzl` refuses the archive for one like `../x.csv`.
 const opened = (file: Buffer): Promise<yauzl.ZipFile> =>

@@ -141,7 +141,7 @@ export function scanJson(
       if (key === undefined) return 'invalid';
       if (depth === 1 && ++keys > limits.maxTables * KEYS_PER_TABLE)
         throw new ReadStop('too_many_tables', 'maxTables');
-      budget.takeKey(numberOf(key));
+      budget.takeKey(numberOf(key), key.length);
       due = 'value';
       continue;
     }
