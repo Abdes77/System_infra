@@ -31,7 +31,7 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-23T15:53:22.602Z",
+   "beat": "2026-12-23T15:53:25.419Z",
    "slots": 13,
    "read": 53
   },
@@ -416,8 +416,8 @@
   "TSI0": {
    "chain": "c",
    "at": "2026-12-23T15:51:56.181Z",
-   "branch": "claude/final-build-tsi0-c",
-   "from": "e"
+   "session": "session_01Mqro98bKnaMzMzcPfVzQPJ",
+   "branch": "claude/final-build-tsi0-c"
   },
   "TLFR": {
    "chain": "e",
