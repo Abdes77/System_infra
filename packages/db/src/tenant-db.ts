@@ -20,6 +20,7 @@ import { TenantNotFoundError, TransactionTimeoutError } from './contract.ts';
 import { assertNotDispatch, currentDbRole } from './db-role.ts';
 import { commandEnv, type Env, platformUrlOf, tenantUrlOf } from './env.ts';
 import { platformApi } from './platform-api.ts';
+import { recordsLockKey } from './tenant-lock.ts';
 import { takeTenantWorkPlace } from './tenant-work.ts';
 
 export type Sql = ReturnType<typeof postgres>;
@@ -179,12 +180,11 @@ const STORAGE_COLUMNS = `(select s.value from tenant.storage_state s
        and s.key = 'records') as records_state,
    (select d.value from storage.defaults d where d.key = 'records') as records_default`;
 /**
- * The shared records lock of a tenant, held until the transaction ends. The online step takes
- * the same key exclusively for its flip (design part-02 2.15, section 3). `$n` is the tenant id;
- * the cast makes its text the canonical lower-case form `tenant_id::text` gives in SQL.
+ * The shared records lock of a tenant, held until the transaction ends; `$n` is the tenant id.
+ * tenant-lock.ts holds the key and takes it exclusively (design part-02 2.15, section 3).
  */
 const sharedRecordsLock = (n: number): string =>
-  `pg_advisory_xact_lock_shared(hashtextextended('erp.records:' || ($${n}::uuid)::text, 0))`;
+  `pg_advisory_xact_lock_shared(${recordsLockKey(n)})`;
 
 /** The state from the prologue's row; an unknown or missing value throws. */
 function storageOf(row: Row | undefined): TenantStorage {

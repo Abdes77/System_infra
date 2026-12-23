@@ -5983,3 +5983,9 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADFS15: the full `pnpm verify` ran to its end in this step, twice, by the builder: run 1 exit 1 after 1933.2 s (three 5 s timeouts in two files outside the package, both pass alone, findings TADF-15-1 and TADF-15-2), run 2 exit 0 in 1735.4 s; the gate checks the record of run 2 and does not repeat it.
 - TADFS16: ARCHITECTURE "Wire: Meta" also lists what `build` refuses and the reasons a result is refused, so that TADF2 can use the package without reading it; the lines TADF-1 and TADF-2 carry no usual time, because no source says how long the check takes.
 - TADFS16 (review): ARCHITECTURE tells the binding never to take `cap: null` for "nothing spent": `getAccount` names the spending only beside a cap, so the `spentMinor` of an account's first cap comes from elsewhere (0 for a new account of ours, else the account's figures); recorded as a third gap in the contract, which stays as it is.
+
+## Final build, track TS10B
+
+- TS10BS01: the split engine sets `lock_timeout` 500 ms again behind the lock for its begin, flip and adoption, and the revert sets its 10 s before it: `lockTenantRecords` puts the former value back, which is none for the migrator, and a flip that waits for a row without end would hold every writer of the tenant. So its statements behave as before.
+- TS10BS01: `maxWaitMs` counts attempts and pauses together; the last pause and the last lock wait are cut to what is left. A change that failed with 55P03 or 40P01 behind the lock when the time is over also ends in `FenceNotGrantedError`, with the failure as `cause`.
+- TS10BS01: an abort is looked at before each attempt, in the pauses and once the lock is granted. A change already running behind the lock is finished: that is short, and the answer then says what is written. `commitRetrying` also takes `pauseMs`, which cuts the pause and keeps the tests short.

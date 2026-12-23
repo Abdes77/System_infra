@@ -242,7 +242,14 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
       expect(Object.keys(storageModule)).not.toContain(name);
     }
     expect(Object.keys(storageModule).sort()).toEqual([
+      // TS10BS01: the exclusive records lock of a tenant and the changes behind it (tenant-lock.ts).
+      // They open no transaction: the caller hands in its own `commitChange`.
+      'FenceNotGrantedError',
+      'commitFenced',
+      'commitRetrying',
+      'lockTenantRecords',
       'recordStorageDefault',
+      'recordsLockKey',
       'setRecordStorage',
       'setRecordStorageDefault',
     ]);

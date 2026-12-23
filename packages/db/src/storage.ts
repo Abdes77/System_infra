@@ -3,10 +3,23 @@
 // `commitChange` (tenancy.md §5.1: the one writable tenant transaction, with its audit row and
 // event), the default of one tenant database by a plain statement (`storage.defaults` is not a
 // tenant table). The product reads the state from `tx.storage` and `currentTenantStorage()`.
+// Also the exclusive records lock of a tenant and the changes that run behind it (tenant-lock.ts).
 import type { RecordStorage } from './contract.ts';
 import type { Env } from './env.ts';
 import { tenantDbFor, tenantPool } from './tenant-db.ts';
 import { commitChange } from './write-path.ts';
+
+export {
+  type Commit,
+  type CommitFencedOptions,
+  type CommitRetryingOptions,
+  commitFenced,
+  commitRetrying,
+  type Fenced,
+  FenceNotGrantedError,
+  lockTenantRecords,
+  recordsLockKey,
+} from './tenant-lock.ts';
 
 const TENANT_STATES: readonly string[] = ['legacy', 'copying', 'split'] satisfies RecordStorage[];
 /** A database default is never `copying`: that state belongs to one tenant being moved. */

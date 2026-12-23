@@ -5167,6 +5167,13 @@ of that tenant wait meanwhile, within their statement timeout (SQLSTATE `57014`)
 deadline (`TransactionTimeoutError`). Reads take no lock and read the state in their second
 statement. Migrator transactions take no shared lock and have no limits.
 
+`packages/db/src/tenant-lock.ts` (TS10BS01, exported from `@erp/db/storage`) holds that key and is
+the one place that takes it exclusively: `lockTenantRecords(tx, 'exclusive', { timeoutMs })` puts
+the transaction's `lock_timeout` back after the wait, `commitFenced(commit, change, options)` runs a
+change behind the lock (500 ms per attempt, up to 600 attempts), `commitRetrying` runs one again
+without the lock. Since then the pause between two attempts, also of the online step below, is
+random between 100 and 300 ms.
+
 ### 3. The triggers on the old tables
 
 Function `tenant_fn.records_legacy_guard()` with statement-level `after` triggers
