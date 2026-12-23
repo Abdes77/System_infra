@@ -4,8 +4,8 @@ Track TS7C gives every database of the registry (TS6A, TS6B) a standby run by th
 files join a switch-over. Nothing changes for people using the app while no standby is configured.
 
 **Which text wins:** the code on this branch; then this file and your brief; then `autobuild/SPEC.md`; then
-`docs/design/part-31.md`. The briefs were written on 22 December 2026 against `claude/final-build-ts6a` (9f7967a79), `claude/final-build-ts7a`
-(b1de598a5) and, for TS6B, its first two steps (6a0b985fd) and its briefs. TS7CS02 compared them with the merged code; what still differs goes under `Deviations:`.
+`docs/design/part-31.md`. The briefs were written on 22 December 2026 against `claude/final-build-ts6a`, `claude/final-build-ts7a`
+and TS6B's briefs. The early ones (TS7CS03, 04, 08, 09a, 09b) were compared on 23 December with the finished code of TS6A (1d8fa6c3a) and TS7A (3e2d258fb); the later ones TS7CS02b compares with TS6B's; what still differs goes under `Deviations:`.
 
 ## 1. Working rules
 
@@ -25,6 +25,7 @@ files join a switch-over. Nothing changes for people using the app while no stan
 - Nothing is created at a real host and no live key is used: unset `NEON_API_KEY` and `VERCEL_TOKEN` in every command. Neon only through `tools/neon-mock`.
 - **No message, log line, error, stack, state file or report carries a URL, a password, a key or a sealed value.** `loadStandbyConfig` builds its cleaner from the
   environment; URLs opened from the registry are not in it, so every command that reads the registry uses the cleaner of its loaded configuration.
+- The shared test platform database holds rows of other tests in `platform.databases` (`dbflt…`, `rgflt…`, active, without a credential: finding TS6A-F6). Never assert a whole list or a count there, and never run a command over every registry database there: use a private cluster, a scratch platform database (`createScratch('erp_ts6a_<letters>_')` of packages/db/test/registry/scratch.ts) or injected rows.
 - **Never create, alter or drop an `erp_*` role on the shared local cluster**, and never create `erp_replicator` there: a test of TS6A then fails for everyone. Roles are made on
   private clusters (`tools/standby/pg-local.mjs`), or with scratch names. The shared cluster has `wal_level = replica`; nothing here changes that.
 - A frozen file (`packages/*/test/contract/**`, `docs/contracts/**`) changes only where your brief names it. A test of TS6A, TS6B or TS7A may gain cases; an assertion is never loosened.

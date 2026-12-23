@@ -8,7 +8,7 @@ What the track adds: every tenant database of the registry can have a standby at
 
 Read the code itself, not the reports about it, as one path from the operator's command to a tenant's request after the switch and back again:
 
-- packages/db/migrations/platform/3105_database_standbys.sql (and any 3106 to 3109); packages/db/src/seal.ts, registry-write.ts, registry.ts, tenant-db.ts (`isAuthFailure`, `sealedPool`, `poolAfterAuthFailure`, `inTenantTransaction`), connection-failure.ts
+- packages/db/migrations/platform/3105_database_standbys.sql (and any 3106 to 3109); packages/db/src/seal.ts, standby-registry.ts, registry-write.ts, registry.ts, tenant-db.ts (`isAuthFailure`, `sealedPool`, `poolAfterAuthFailure`, `inTenantTransaction`), connection-failure.ts
 - packages/db/src/hosts/roles.ts, index.ts, local.ts, postgres.ts, neon.ts, regions.ts; packages/db/src/create-standby.ts, create.ts (`removeDatabase`); tools/db/create.mjs
 - tools/standby/registry.mjs, switch.mjs, swap.mjs, after-switch.mjs, cleanup.mjs, watch.mjs, setup.mjs, roles.mjs, secrets.mjs, hosting.mjs (`prepareHosting`: which value reaches which program)
 - the tests tools/standby/test/{registry,registry-commands,switch-registry,isolation-registry,switch-region-lost,no-leak}*.ts, packages/db/test/registry/standby-seal.test.ts, fenced.slow.test.ts, packages/db/test/hosts/standby*.ts: whether they prove what they say

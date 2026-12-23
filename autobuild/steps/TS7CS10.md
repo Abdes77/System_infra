@@ -1,6 +1,6 @@
 # TS7CS10 · The rehearsal across the registry (KSB6)
 
-**Needs TS6A, TS6B and TS7A merged here** (`node autobuild/steps/ts7c-checks.mjs ready`; when it fails, write `STATUS: BLOCKED` with that one reason and change nothing).
+**Needs TS6A, TS6B and TS7A merged here** (`node autobuild/steps/ts7c-checks.mjs ready all`; when it fails, write `STATUS: BLOCKED` with that one reason and change nothing).
 
 ## Outcome
 
@@ -19,6 +19,7 @@
 
 - Without `--registry` the command does exactly what it does today (KSB1 to KSB3).
 - With it, on clusters A (`eu`) and B (standbys), in this order:
+  0. Both clusters lose what `pg-local.mjs` gives beyond `pnpm db:setup`: `erp_replicator` is dropped, `pg_signal_backend` is taken from `erp_migrator`. From here on `--with-standby` alone makes them, so the way back in 6 proves `ensureStandbyRoles`.
   1. A holds the platform database, `main` (both by the environment) and `b`, made by the command itself: `pnpm db:create --id b --kind dedicated --region eu --host local --with-standby --standby-host local --standby-region local-b`, in process. `standby:init --registry` for the other two. Two tenants, one in `main`, one in `b`, each with a member and records; the client API in process, as today.
   2. Reading 1: `standby:status --registry` says `streaming` for all three and nothing is unprotected.
   3. Reading 2: `pnpm db:migrate --all` with an extra migration file; the order of its first statement on each database, from the servers' logs.

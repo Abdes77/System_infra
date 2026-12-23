@@ -1,8 +1,8 @@
 # TS7CS07 · `pnpm db:create ... --with-standby`
 
-**Needs TS6A, TS6B and TS7A merged here** (`node autobuild/steps/ts7c-checks.mjs ready`; when it fails, write `STATUS: BLOCKED` with that one reason and change nothing).
+**Needs TS6A, TS6B and TS7A merged here** (`node autobuild/steps/ts7c-checks.mjs ready all`; when it fails, write `STATUS: BLOCKED` with that one reason and change nothing).
 
-The names of TS6B below come from its briefs `TS6BS10` and `TS6BS11` (autobuild/archive/TS6B/steps/), corrected by TS7CS02; the merged code wins.
+The names of TS6B below come from its briefs `TS6BS10` and `TS6BS11` (autobuild/archive/TS6B/steps/), corrected by TS7CS02b; the merged code wins.
 
 ## Outcome
 
@@ -11,7 +11,7 @@ One command gives a tenant database its standby, whether the database is new or 
 ## Read
 
 - autobuild/steps/TS7C-common.md; packages/db/src/create.ts, tools/db/create.mjs, tools/db/create.test.ts lines 1 to 60, packages/db/test/hosts/create.slow.test.ts lines 1 to 100
-- packages/db/src/hosts/roles.ts and index.ts (TS7CS06), registry-write.ts (TS7CS03), migrate.ts (`standbyOnly`, TS7CS05a); tools/standby/registry.mjs, roles.mjs (`checkStandbyLogins`, TS7CS04), setup.mjs (`standbyInit`), config.mjs (the environment's maps)
+- packages/db/src/hosts/roles.ts and index.ts (TS7CS06), standby-registry.ts (TS7CS03), registry-write.ts (TS6B), migrate.ts (`standbyOnly`, TS7CS05a); tools/standby/registry.mjs, roles.mjs (`checkStandbyLogins`, TS7CS04), setup.mjs (`standbyInit`), config.mjs (the environment's maps)
 
 ## Owns
 
@@ -29,7 +29,7 @@ pnpm db:create --id <id> [--kind ... --region ... --host ...] --with-standby --s
 - Refused without a trace, before anything is made: `platform` and an id the environment names ("its standby comes from STANDBY_URLS"); no `DATABASE_SECRET_KEYS`; a standby row in state `streaming`, `copying`, `disabled` or `switched` (the first answers "has its standby already", exit 0); a region the host refuses; at Neon, a primary project whose logical replication is off, without `--allow-restart`
   ("Neon restarts the database once and the setting cannot be undone: run again with --allow-restart at a quiet hour").
 - Stages, each safe to repeat, the row of `platform.database_standbys` in state `preparing` until the copy starts:
-  0. **The password of `erp_replicator` belongs to the server, not to the pair.** Before the role is touched on either server: does another pair use the same host and port (the environment's maps, the opened registry and standby credentials)? Then its password, once it has logged in, is reused for this pair and the role's password is not changed; when none of them logs in, stop and name that pair. A new password would break the running copy of the other databases there. TS6B's rule of one server per database does not catch it on loopback.
+  0. **The password of `erp_replicator` belongs to the server, not to the pair.** Before the role is touched on either server: does another pair use the same host and port (the environment's maps, the opened registry and standby credentials)? Then its password, once it has logged in, is reused for this pair and the role's password is not changed; a server without the role gets it made with that pair's password, so that the pair's own URLs are right; when the role exists and none of them logs in, stop and name that pair. A new password would break the running copy of the other databases there. TS6B's rule of one server per database does not catch it on loopback.
   1. `registered`: the row with host and region (a `retired` row is taken up again and starts from nothing; a `preparing` one must have the same host and region).
   2. `primary`: at Neon `enableLogicalReplication` with the flag; `ensureStandbyRoles` there; then `show wal_level` must be `logical`, else a stop that says what to set at the host; the credential `replicator` sealed in `platform.database_credentials`.
   3. `host`: the empty database, `provider_ref` saved at once.

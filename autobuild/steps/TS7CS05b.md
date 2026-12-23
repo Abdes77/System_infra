@@ -1,14 +1,14 @@
 # TS7CS05b · Standbys in `pnpm db:versions`, and the release
 
-**Needs TS6A, TS6B and TS7A merged here** (`node autobuild/steps/ts7c-checks.mjs ready`; when it fails, write `STATUS: BLOCKED` with that one reason and change nothing).
+**Needs TS6A, TS6B and TS7A merged here** (`node autobuild/steps/ts7c-checks.mjs ready all`; when it fails, write `STATUS: BLOCKED` with that one reason and change nothing).
 
-The names of TS6B below come from its brief `TS6BS08` (autobuild/archive/TS6B/steps/), corrected by TS7CS02; the merged code wins.
+The names of TS6B below come from its brief `TS6BS08` (autobuild/archive/TS6B/steps/), corrected by TS7CS02b; the merged code wins.
 
 ## Outcome
 
 `pnpm db:versions` lists each standby with its own status, and the release in CI migrates every standby and every database with one command and then waits for the gate (Q31.32; design 2.4, 2.13).
 
-**The interim this step replaces.** TS7A's check wanted `pnpm standby:migrate`, TS6B's `pnpm db:migrate --all`; the chains agreed that TS6B lands with: job `migrate` runs `pnpm standby:migrate --all` (it passes `--all` through while no standby is set, and refuses when `STANDBY_URLS` is set and registry rows exist), then `pnpm db:versions --gate`, and one rule in `ci-workflow.mjs` requires exactly that. TS7CS02 wrote here what was really merged.
+**The interim this step replaces.** TS7A's check wanted `pnpm standby:migrate`, TS6B's `pnpm db:migrate --all`; the chains agreed that TS6B lands with: job `migrate` runs `pnpm standby:migrate --all` (it passes `--all` through while no standby is set, and refuses when `STANDBY_URLS` is set and registry rows exist), then `pnpm db:versions --gate`, and one rule in `ci-workflow.mjs` requires exactly that. TS7CS02b wrote here what was really merged.
 Whatever it is, the end state below is the same; when the merge brought something else, get there from that and say so under `Deviations:`.
 
 ## Read
@@ -31,7 +31,7 @@ Whatever it is, the end state below is the same; when the merge brought somethin
 
 ## Tests
 
-`standby-versions.slow.test.ts` (two private clusters, environment pair `main` with the platform in it, registry pair `b`): a standby `ok`, `behind`, `changed`, `unreachable`, each with the gate's exit code and the ids it names; `switched` with its cluster stopped passes the gate, for the environment pair and for `b`; `--json`; no URL or password in any output. The check's own tests: the real workflow passes, each fixture fails with its one line.
+`standby-versions.slow.test.ts` (two private clusters, environment pair `main` with the platform in it, registry pair `b`): a standby `ok`, `behind`, `changed`, `unreachable`, each with the gate's exit code and the ids it names; `switched` with its cluster stopped passes the gate, for the environment pair and for `b`, with the old variables and with the new; `--json`; no URL or password in any output. The check's own tests: the real workflow passes, each fixture fails with its one line.
 
 ## Done when
 

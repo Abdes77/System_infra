@@ -1,6 +1,6 @@
 # TS7CS11 · Isolation cases, no secret in the new commands, the track run together
 
-**Needs TS6A, TS6B and TS7A merged here** (`node autobuild/steps/ts7c-checks.mjs ready`; when it fails, write `STATUS: BLOCKED` with that one reason and change nothing).
+**Needs TS6A, TS6B and TS7A merged here** (`node autobuild/steps/ts7c-checks.mjs ready all`; when it fails, write `STATUS: BLOCKED` with that one reason and change nothing).
 
 ## Outcome
 

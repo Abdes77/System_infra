@@ -1,6 +1,6 @@
 # TS7CS09b · The switch-over of a region and the swap of the credentials
 
-**Needs TS6A, TS6B and TS7A merged here** (`node autobuild/steps/ts7c-checks.mjs ready`; when it fails, write `STATUS: BLOCKED` with that one reason and change nothing).
+**Needs TS6A and TS7A merged here** (`node autobuild/steps/ts7c-checks.mjs ready early`; when it fails, write `STATUS: BLOCKED` with that one reason and change nothing). Track TS6B is not here yet: import nothing of it (`registry-write.ts`, `migrate-targets.ts`, `versions.ts`, `create.ts`, `hosts/`), and change none of the files it is moving or rewriting: `tools/db/databases.mjs`, `packages/db/src/migrate.ts`, `.github/**`, `tools/checks/ci-workflow.mjs`. The names below were read on 23 December 2026 in the finished code of TS6A (1d8fa6c3a) and TS7A (3e2d258fb).
 
 ## Outcome
 
@@ -10,12 +10,12 @@ This decides which database a tenant's request reaches: an independent security 
 ## Read
 
 - autobuild/steps/TS7C-common.md (section 2); tools/standby/switch.mjs (header, `switchStages`, `readState`, `cleanupDecision`, `open`, `reportOf`, `runSwitch`, `execute`), registry.mjs, after-switch.mjs (`afterEnv`), config.mjs (`standbyEnv`), hosting.mjs (`prepareHosting`)
-- packages/db/src/registry-write.ts, seal.ts, registry.ts (`forgetCredential`); tools/db/feed-reset.mjs, tools/jobs/rebuild.ts (headers: how each finds its databases)
+- packages/db/src/standby-registry.ts, seal.ts, registry.ts (`forgetCredential`); tools/db/feed-reset.mjs, tools/jobs/rebuild.ts (headers: how each finds its databases)
 - tools/standby/test/switch.test.ts lines 1 to 120, switch-back.slow.test.ts lines 1 to 120, switch-lost-primary.slow.test.ts lines 1 to 80
 
 ## Owns
 
-- tools/standby/switch.mjs, tools/standby/swap.mjs (new), tools/standby/after-switch.mjs, tools/standby/config.mjs (`standbyEnv` without `main`), tools/standby/registry.mjs; packages/db/src/registry-write.ts (`swapStandbyCredentials`); repairs in tools/standby/cleanup.mjs and tools/standby/setup.mjs that the way back shows
+- tools/standby/switch.mjs, tools/standby/swap.mjs (new), tools/standby/after-switch.mjs, tools/standby/config.mjs (`standbyEnv` without `main`), tools/standby/registry.mjs; packages/db/src/standby-registry.ts (`swapStandbyCredentials`); repairs in tools/standby/cleanup.mjs and tools/standby/setup.mjs that the way back shows
 - tools/standby/test/switch-registry.test.ts, tools/standby/test/switch-registry.slow.test.ts, tools/standby/test/switch-region-lost.slow.test.ts (new); docs/DECISIONS.md (new lines at the end)
 
 ## Interfaces
@@ -34,9 +34,9 @@ This decides which database a tenant's request reaches: an independent security 
 ## Tests
 
 `switch-registry.test.ts` (ordinary, stages and connections injected): options, plan and state file with and without the registry; a resume after each stage; each refusal of planned mode and the same case left out in disaster mode (missing credential, `copying`, `switched`, unreachable; the platform's pair fatal); **the opened side does not answer in stage `registry` while the old one says `primary`** (a failed fence): stopped, nothing written; `migratorEnv` without registered pairs and without `main`; no target in the region; no secret in any line.
-`switch-registry.slow.test.ts` (clusters A and B; platform, `main` by the environment, `b` by the registry; on both clusters `erp_replicator` and the memberships are removed first and made by `ensureStandbyRoles` alone, because `pg-local.mjs` gives both sides' rights): a planned switch of `eu` with a target of driver `manual`, stopped at `hosting`, then `--resume`: the feed epoch of `b`'s tenant is raised and the pointer of an unprocessed outbox row is there **on B**, both unchanged on A; that tenant reads and writes through `getTenantDb` on B in a process that had its pool open; the old side refuses `erp_client` and `erp_admin`; each value opens only in its new place;
+`switch-registry.slow.test.ts` (clusters A and B; platform, `main` by the environment, `b` by the registry, with the fixture of TS7CS04): a planned switch of `eu` with a target of driver `manual`, stopped at `hosting`, then `--resume`: the feed epoch of `b`'s tenant is raised and the pointer of an unprocessed outbox row is there **on B**, both unchanged on A; that tenant reads and writes through `getTenantDb` on B in a process that had its pool open; the old side refuses `erp_client` and `erp_admin`; each value opens only in its new place;
 stopped between two swaps, and after the commit but before the file, then `--resume`: right and only once; a wrong `client` password in the standby's table: planned refused before the fence; then the way back: cleanup, `standby:init --registry --rebuild`, a planned switch, the credentials where they started; `--region na`: `b` in `eu` and the platform stay.
-`switch-region-lost.slow.test.ts`: A stopped, a second registry database `c` whose standby is broken: the registry is read from the platform's standby, platform, `main` and `b` are served on B, `c` is named as lost, exit 0; a second disaster switch with `b` still `switched` does not stop on it; the region stays down: `status`, `pnpm db:migrate --all` and `pnpm db:versions --gate` work with the old variables and with the new.
+`switch-region-lost.slow.test.ts`: A stopped, a second registry database `c` whose standby is broken: the registry is read from the platform's standby, platform, `main` and `b` are served on B, `c` is named as lost, exit 0; a second disaster switch with `b` still `switched` does not stop on it; the region stays down: `standby:status --registry` and `standby:watch --registry --once` answer within seconds with the old variables and with the new (migrations and versions in the same state: TS7CS05a, TS7CS05b).
 
 ## Done when
 
@@ -49,7 +49,7 @@ The gate also runs `pnpm kpi:k1 --gate`; you need not.
 
 ## Out of scope
 
-The refetch (TS7CS09a), the targets' own rules (TS7CS08), the rehearsal (TS7CS10), automatic switching. Rule 14: no search.
+A way back on roles made by the command alone (`pg-local.mjs` gives both sides' rights): TS7CS10. The refetch (TS7CS09a), the targets' own rules (TS7CS08), the rehearsal (TS7CS10), automatic switching. Rule 14: no search.
 
 ## For the reviewer
 

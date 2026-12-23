@@ -67,3 +67,25 @@ Typecheck, lint and check run at the same time (`static`: 88 to 106 s instead of
 ## Warnings of `ab.mjs validate`
 
 "the last step should be kind accept": stays. `autobuild/CHAIN.md` puts the documents after the acceptance run, and TS7CS14 changes no code.
+
+## Replan of 23 December 2026
+
+TS6A (1d8fa6c3a) and TS7A (3e2d258fb) are finished and merged into this branch as their own heads; TS6B is still being built. So everything that needs only the first two is built before TS6B. TS7CS01 is done and unchanged. The plan has 17 steps: TS7CS02 became TS7CS02a and TS7CS02b (in the tables above "TS7CS02" means TS7CS02b, and the stops 2, 3 and 4 are now 3, 4 and 5).
+
+**Order:** 01 · 02a, 03, 04, 08, 09a, 09b · hold for TS6B · 02b · 05a, 05b, 06, 07, 10, 11 · security review · 12, 13, 14.
+
+**Each early step against the finished code** (read on the two commits and on a trial merge of them; every path and every existing name in the five briefs was looked up there):
+
+| Step | Holds early? | What was changed |
+| --- | --- | --- |
+| TS7CS03 | yes, but for two seams | `registry-write.ts` is TS6B's (TS6BS06 moves the writes of `tools/db/databases.mjs` into it), so the standby rows and credentials get a file of their own, `packages/db/src/standby-registry.ts`. Resealing on `pnpm db:databases reseal` and the one opener for registry credentials wait for TS7CS02b. The sentence in tenancy §1.7 is written now: TS6A's is in the tree and TS6B protects that file |
+| TS7CS04 | yes | `recordStandbyStatus` in `standby-registry.ts`; the fixture says how a registry database gets its own id without TS6B |
+| TS7CS08 | yes | needs TS7A only; its case that lists the targets, and the planned switches over the whole list, are named |
+| TS7CS09a | yes | the finished code has two callers of the predicate; for a single statement outside a transaction only errors of connecting may be repeated, because a connection that breaks later may have carried the statement |
+| TS7CS09b | yes, added to the proposed group | the swap needs the tables of TS6A and the engine of TS7A. Three things needed TS6B and moved: a way back on roles made only by `ensureStandbyRoles` is proven in TS7CS10 (which first takes away what `pg-local.mjs` gives), `pnpm db:migrate --all` with a region down in TS7CS05a, `pnpm db:versions` in TS7CS05b |
+
+**After TS6B, and why:** TS7CS05a (`migrationTargets`, `--all`), TS7CS05b (`versions.ts`, the CI interim), TS7CS06 (`hosts/`, `DATABASE_ROLES`), TS7CS07 (`create.ts`, `pnpm db:create`), TS7CS10 (makes its database with that command), TS7CS11 to TS7CS14 (the whole track).
+
+**The first merge** touches the path of every tenant request, sign-in and the portal. TS7CS02a is its independent review (`TS7C-merge-1.md`, a verdict for each of 22 files, checked by `ts7c-checks.mjs merge`) and runs the tests of both tracks together. It stays a step of its own: no later step reads those files, and its repairs get a second reviewer. The merge of TS6B gets the same (`TS7C-merge-2.md`, 11 files), by an agent the orchestrator starts before `resume`, and TS7CS02b fails without it.
+
+**Checks:** `ready` asks for the moment (`early`: TS6A, TS7A; `all`: TS6B too) and refuses to run without one; the lists of files are as before. New: `merge`. `docs` and `suites` compare with the last merge instead of main alone, because tracks now come in before they are in main; a line or a suite of main or of a merged track must still be there (tried on a small repository). No rule was softened, no minimum of tests lowered; the cases that moved out of TS7CS09b are named in TS7CS05a, TS7CS05b and TS7CS10.

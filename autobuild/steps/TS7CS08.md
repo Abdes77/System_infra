@@ -1,6 +1,6 @@
 # TS7CS08 · The job workers and the files as targets of the switch-over
 
-**Needs TS6A, TS6B and TS7A merged here** (`node autobuild/steps/ts7c-checks.mjs ready`; when it fails, write `STATUS: BLOCKED` with that one reason and change nothing).
+**Needs TS6A and TS7A merged here** (`node autobuild/steps/ts7c-checks.mjs ready early`; when it fails, write `STATUS: BLOCKED` with that one reason and change nothing). Track TS6B is not here yet: import nothing of it (`registry-write.ts`, `migrate-targets.ts`, `versions.ts`, `create.ts`, `hosts/`), and change none of the files it is moving or rewriting: `tools/db/databases.mjs`, `packages/db/src/migrate.ts`, `.github/**`, `tools/checks/ci-workflow.mjs`. The names below were read on 23 December 2026 in the finished code of TS6A (1d8fa6c3a) and TS7A (3e2d258fb).
 
 ## Outcome
 
@@ -13,13 +13,13 @@
 
 ## Owns
 
-- tools/standby/switch.mjs, only the call of `prepareHosting`, the option `--no-workers`, `planLines`, `describe` and `reportOf`; tools/standby/hosting.mjs, tools/standby/targets.json, tools/standby/test/targets.test.ts (new), tools/standby/test/hosting.test.ts (added cases, or a count that grew with the list), and the existing tests that run a planned switch over the committed list (no-leak.slow.test.ts for one): they get `--no-workers` and keep every assertion; docs/DECISIONS.md (new lines at the end)
+- tools/standby/switch.mjs, only the call of `prepareHosting`, the option `--no-workers`, `planLines`, `describe` and `reportOf`; tools/standby/hosting.mjs, tools/standby/targets.json, tools/standby/test/targets.test.ts (new), tools/standby/test/hosting.test.ts (added cases; its case "lists client and admin on the driver vercel" gets the two new targets and keeps every assertion on the first two), and the existing tests that run a planned switch over the committed list (no-leak.slow.test.ts for one): they get `--no-workers` and keep every assertion (`mode` missing in a direct call means: left out, not refused, so the calls of hosting.test.ts stay); docs/DECISIONS.md (new lines at the end)
 
 ## Interfaces
 
 - A target may have `optionalVariables: string[][]`, groups of variables: a group whose `SWITCH_` values are all missing is left out with one line ("client: FILES_S3_BUCKET and FILES_S3_REGION keep their values: no SWITCH_CLIENT_FILES_S3_BUCKET is set"); a group with some but not all is refused before stage 1, naming the missing ones.
 - A target may have `optional: true`: when none of its `SWITCH_<TARGET>_` values is set, a **disaster** switch leaves it out with one line ("worker: nothing is switched for it; when it runs, stop it and start it with the new settings by hand"). A **planned** switch refuses before stage 1, naming the target, unless `--no-workers` says that none runs. When some are set, the missing ones are refused in both modes.
-- `prepareHosting` answers what it left out (`leftOut: [{ target, line }]`); the plan prints it, the stage `hosting` records it in the state file, and `reportOf` repeats it, also after a `--resume`.
+- `prepareHosting(targets, env, { …, mode })` answers what it left out (`leftOut: [{ target, line }]`); the plan prints it, the stage `hosting` records it in the state file, and `reportOf` repeats it, also after a `--resume`.
 - `healthUrl` may be missing for driver `manual` only; the health stage then records `none` for it with the line "look at Operations in the staff app: each worker seen less than 30 seconds ago", and `describe` prints that line for it, not "answered 200".
 - `targets.json`, after `client` and `admin`:
   - `client`, `admin`: `optionalVariables: [["FILES_S3_BUCKET", "FILES_S3_REGION"]]`. The access key stays: the replica bucket is in the same AWS account (docs/HUMAN_TODO.md).

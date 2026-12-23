@@ -1,8 +1,8 @@
 # TS7CS06 · Roles and hosts for a standby
 
-**Needs TS6A, TS6B and TS7A merged here** (`node autobuild/steps/ts7c-checks.mjs ready`; when it fails, write `STATUS: BLOCKED` with that one reason and change nothing).
+**Needs TS6A, TS6B and TS7A merged here** (`node autobuild/steps/ts7c-checks.mjs ready all`; when it fails, write `STATUS: BLOCKED` with that one reason and change nothing).
 
-The names of TS6B below come from its code of TS6BS01 and its briefs `TS6BS02`, `TS6BS04`, `TS6BS05` (autobuild/archive/TS6B/steps/), corrected by TS7CS02; the merged code wins.
+The names of TS6B below come from its code of TS6BS01 and its briefs `TS6BS02`, `TS6BS04`, `TS6BS05` (autobuild/archive/TS6B/steps/), corrected by TS7CS02b; the merged code wins.
 
 ## Outcome
 

@@ -1,6 +1,6 @@
 # TS7CS04 · Every standby command over the registry: `--registry` and `--region`
 
-**Needs TS6A, TS6B and TS7A merged here** (`node autobuild/steps/ts7c-checks.mjs ready`; when it fails, write `STATUS: BLOCKED` with that one reason and change nothing).
+**Needs TS6A and TS7A merged here** (`node autobuild/steps/ts7c-checks.mjs ready early`; when it fails, write `STATUS: BLOCKED` with that one reason and change nothing). Track TS6B is not here yet: import nothing of it (`registry-write.ts`, `migrate-targets.ts`, `versions.ts`, `create.ts`, `hosts/`), and change none of the files it is moving or rewriting: `tools/db/databases.mjs`, `packages/db/src/migrate.ts`, `.github/**`, `tools/checks/ci-workflow.mjs`. The names below were read on 23 December 2026 in the finished code of TS6A (1d8fa6c3a) and TS7A (3e2d258fb).
 
 ## Outcome
 
@@ -15,11 +15,12 @@
 
 ## Owns
 
-- packages/db/src/registry-write.ts (`recordStandbyStatus(sql, rows)`: the watcher's one statement); tools/standby/{roles,setup,status,watch,cleanup,registry}.mjs; tools/standby/switch.mjs only to export `dropOldSlot` or split what the retirement shares; tools/standby/Dockerfile (comment)
+- packages/db/src/standby-registry.ts (`recordStandbyStatus(sql, rows)`: the watcher's one statement); tools/standby/{roles,setup,status,watch,cleanup,registry}.mjs; tools/standby/test/support.ts (the fixture below); tools/standby/switch.mjs only to export `dropOldSlot` or split what the retirement shares; tools/standby/Dockerfile (comment)
 - tools/standby/test/registry-commands.test.ts, tools/standby/test/registry-commands.slow.test.ts (new); docs/DECISIONS.md (new lines at the end)
 
 ## Interfaces
 
+- Fixture of the slow test: the registry database `b` is migrated on both clusters with an environment that names it (`MIGRATOR_TENANT_DATABASE_URL_B`), so that it holds its own id; then the variable goes, and only its row and its sealed credentials (`addDatabase`, `setCredential` of tools/db/databases.mjs) lead to it. Put this into tools/standby/test/support.ts for TS7CS09b.
 - One helper in `registry.mjs`, `commandConfig(env, { registry, region, disaster })`: `loadStandbyConfig(env)` without the options, else `loadRegistryConfig`. Every command calls it, and from then on prints through **the configuration's** `clean`, not `standbyCleaner(env)`: an opened registry URL is unknown to the environment's cleaner. `--region` takes `^[a-z][a-z0-9-]{1,15}$`; a region without a pair is refused naming the regions that have one. `--names` selects among the pairs as today.
 - **`standby:status --registry`** also prints one line `<id>: no standby` for each `unprotected` database and then exits 1 (`--json`: `unprotected`).
 - **`standby:init --registry`**: afterwards the row says `streaming`, `lag_seconds` 0, `checked_at` now, `error` null. An environment pair has no row yet: init makes it, `host` `local` for a loopback address, else `postgres`, `region` `environment`.

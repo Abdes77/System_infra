@@ -1,6 +1,6 @@
 # TS7CS03 · Sealed standby credentials and the pairs from the registry
 
-**Needs TS6A, TS6B and TS7A merged here** (`node autobuild/steps/ts7c-checks.mjs ready`; when it fails, write `STATUS: BLOCKED` with that one reason and change nothing).
+**Needs TS6A and TS7A merged here** (`node autobuild/steps/ts7c-checks.mjs ready early`; when it fails, write `STATUS: BLOCKED` with that one reason and change nothing). Track TS6B is not here yet: import nothing of it (`registry-write.ts`, `migrate-targets.ts`, `versions.ts`, `create.ts`, `hosts/`), and change none of the files it is moving or rewriting: `tools/db/databases.mjs`, `packages/db/src/migrate.ts`, `.github/**`, `tools/checks/ci-workflow.mjs`. The names below were read on 23 December 2026 in the finished code of TS6A (1d8fa6c3a) and TS7A (3e2d258fb).
 
 ## Outcome
 
@@ -10,22 +10,22 @@ A value sealed for a standby does not open as a registry credential, nor the oth
 ## Read
 
 - autobuild/steps/TS7C-common.md (whole; section 2 is settled)
-- packages/db/src/seal.ts (`credentialAad`, `sealSecret`, `openSecret`, `loadSecretKeys`), packages/db/src/registry-write.ts (`setCredential`, `openCredential`, `listDatabaseRows`), packages/db/src/schema/platform.ts (`databaseCredentials`, `databaseVersions`), packages/db/test/registry/seal.test.ts, scratch.ts
+- packages/db/src/seal.ts (`credentialAad`, `sealSecret`, `openSecret`, `loadSecretKeys`), packages/db/src/schema/platform.ts lines 20 to 90 (`databases`, `databaseCredentials`); tools/db/databases.mjs, only as the pattern and for the tests (`addDatabase`, `setCredential`, `resealCredentials`, `migratorUrl`), packages/db/test/registry/seal.test.ts, scratch.ts
 - packages/db/migrations/platform/3105_database_standbys.sql
 - tools/standby/config.mjs, secrets.mjs, roles.mjs (`connectDb`, `closeDb`); tools/standby/test/config.test.ts lines 1 to 60, support.ts, pg-local.mjs (`startCluster`, `envOf`)
 - docs/HOWTO.md "How to change a frozen contract"; docs/contracts/tenancy.md §1.7
 
 ## Owns
 
-- tools/standby/registry.mjs, tools/standby/test/registry.test.ts, tools/standby/test/registry.slow.test.ts, packages/db/test/registry/standby-seal.test.ts (new)
-- packages/db/src/seal.ts, registry-write.ts, schema/platform.ts, packages/db/test/write-path/exports.test.ts (own lines); tools/standby/config.mjs (only the exports and the option named below)
+- tools/standby/registry.mjs, tools/standby/test/registry.test.ts, tools/standby/test/registry.slow.test.ts, packages/db/test/registry/standby-seal.test.ts, packages/db/src/standby-registry.ts (new)
+- packages/db/src/seal.ts, packages/db/src/schema/platform.ts (at the end of the file: TS6B adds a table beside `databases`), packages/db/test/write-path/exports.test.ts (own lines, if it asks for them); tools/standby/config.mjs (only the exports and the option named below)
 - docs/contracts/tenancy.md §1.7 with tools/contract-frozen.json; docs/DECISIONS.md (new lines at the end)
 
 ## Interfaces
 
 - `seal.ts`: `standbyCredentialAad(databaseId, role)` = `erp-standby-credential:v1:<database id>:<role>`, with the refusals of `credentialAad` (one shared check).
-- `registry-write.ts` (owner code, on a migrator connection): `StandbyRow`; `listStandbyRows(sql)`; `saveStandby(sql, { id, host, region, state?, providerRef?, error? })` (insert or update, `updated_at`); `setStandbyCredential(sql, { id, role }, url, keys)`; `openStandbyCredential(sql, { id, role }, keys)`, both like their twins for `database_credentials`. `resealCredentials` reseals `standby_credentials` too, each value under its own additional data.
-- `schema/platform.ts`: `databaseStandbys` and `standbyCredentials`, column for column as 3105.
+- `packages/db/src/standby-registry.ts` (owner code on a migrator connection, not exported from `index.ts`; its header says so. A file of its own, because TS6B is moving the writes of `tools/db/databases.mjs` into its `registry-write.ts` at the same time): `StandbyRow`; `listStandbyRows(sql)`; `saveStandby(sql, { id, host, region, state?, providerRef?, error? })` (insert or update, `updated_at`); `setStandbyCredential(sql, { id, role }, url, keys)`; `openStandbyCredential(sql, { id, role }, keys)` with the rules of `setCredential` and `resealCredentials` in tools/db/databases.mjs (keys needed, upsert, the key id stored); `openCredentials(sql, id, keys, table)`: every role of one id on either table, opened under that table's additional data, one error naming id and role; `resealStandbyCredentials(sql, keys)` in one transaction. TS7CS02b lets `pnpm db:databases reseal` call it and puts TS6B's `openCredential` in place of the registry half.
+- `schema/platform.ts`: `databaseStandbys` and `standbyCredentials`, column for column as 3105, with its checks.
 - `registry.mjs`:
   - `CONTROL_PLANE_REGION = 'eu'`, `servingRegion(region)` (section 2, item 3; the header says TS7B replaces both).
   - `loadRegistryConfig(env, { region, disaster = false, purpose = 'use', connect })`: resolves to the shape of `loadStandbyConfig` (`pairs`, `lagLimitSeconds`, `sequenceMargin`, `heartbeatUrl`, `hostingRegion`, `clean`) plus `unprotected: string[]`, `lost: { databaseId, reason }[]` and `platform` (which side was read). `registryPairs({ env, region, … })` is its `pairs`.
@@ -48,7 +48,7 @@ A value sealed for a standby does not open as a registry credential, nor the oth
 
 ## Tests
 
-`standby-seal.test.ts` (ordinary, scratch rows on the shared platform database): a standby value copied into `database_credentials` does not open there and the reverse; another id or role does not open; `saveStandby` twice; `resealCredentials` with a new first key; `42501` of `erp_admin` and `erp_client` through these functions' tables. `registry.test.ts` (ordinary, no
+`standby-seal.test.ts` (ordinary, scratch rows on the shared platform database): a standby value copied into `database_credentials` does not open there and the reverse; another id or role does not open; `saveStandby` twice; `resealStandbyCredentials` with a new first key, and one value that opens with no key stops it with nothing changed; `42501` of `erp_admin` and `erp_client` through these functions' tables. `registry.test.ts` (ordinary, no
 database: rows and opener injected): each rule of the pair list, region `eu`, `na` (with a `ca` database), an id the environment names, `_` to `-`, `retired`, `preparing`, `unprotected`, a missing role, two pairs on one place, the cleaner. `registry.slow.test.ts` (two private clusters, platform and `b`): the pairs open and connect; every row of the table above, with a cluster really stopped and the time measured (no command waits longer than about 6 seconds); with
 `disaster` a registry database whose credential does not open is in `lost` and the others are pairs; a `switched` row with and without `purpose: 'rebuild'`, registered and of the environment.
 

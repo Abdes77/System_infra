@@ -1,8 +1,8 @@
 # TS7CS05a · Each standby before its primary: `migrationTargets` and `pnpm db:migrate --all`
 
-**Needs TS6A, TS6B and TS7A merged here** (`node autobuild/steps/ts7c-checks.mjs ready`; when it fails, write `STATUS: BLOCKED` with that one reason and change nothing).
+**Needs TS6A, TS6B and TS7A merged here** (`node autobuild/steps/ts7c-checks.mjs ready all`; when it fails, write `STATUS: BLOCKED` with that one reason and change nothing).
 
-The names of TS6B below come from its briefs `TS6BS07` and `TS6BS09` (autobuild/archive/TS6B/steps/), corrected by TS7CS02; the merged code wins.
+The names of TS6B below come from its briefs `TS6BS07` and `TS6BS09` (autobuild/archive/TS6B/steps/), corrected by TS7CS02b; the merged code wins.
 
 ## Outcome
 
@@ -34,13 +34,13 @@ One command, `pnpm db:migrate --all`, migrates every database of the platform, e
 - `migrate({ databaseId, standbyOnly: true })`: the registered standby of that id alone, in any state but `retired` (TS7CS07 migrates a new one before its first copy). `standby.state.role` there must be `none`, or `standby` without a subscription. An old side may lack migrations made after the switch, which `standby:init` refuses: so `standby:init --registry --rebuild` first runs this on a cleaned old side; init empties its tables afterwards anyway.
 - The package may not import `tools/`. So `tools/db/migrate.mjs` is the command (`"db:migrate": "tsx tools/db/migrate.mjs"`): with `--all` or `--database` it passes the steps of tools/standby in; every other call goes to the present command of `migrate.ts` unchanged, `--target` and `--extra` included. `packages/db/src/migrate.ts` exports its command as a function for it; there is no second parser.
 - `pnpm db:migrate` **without** `--all` or `--database` keeps TS7A's refusal while `STANDBY_URLS` is set, and refuses with the same sentence, naming `pnpm db:migrate --all`, while a database it would migrate has a registered standby that is not `retired`.
-- `pnpm standby:migrate` without the options stays as it is. `standby:migrate --registry` is `pnpm db:migrate --all`; `--region <r>` the pairs of that region only. If the merge brought the interim `standby:migrate --all` (see TS7CS05b), it is the same call from now on and its refusal while registry rows exist goes: the case it refused is now handled.
+- `pnpm standby:migrate` without the options stays as it is. `standby:migrate --registry` is `pnpm db:migrate --all`; `--region <r>` the pairs of that region only. The interim `standby:migrate --all` of TS6BS08 (see TS7CS05b) is the same call from now on; its refusal "the registry holds databases without a standby" goes with its seam `registryIdsFn`: a database without a standby is migrated alone. Its other tests stay.
 
 ## Tests
 
 `standby-order.slow.test.ts` on two private clusters, A with platform, `main` and `b`, B with their standbys (environment pairs `platform` and `main`, registry pair `b`): the order of the first statement of a new migration file (`--extra`) on each database, read from the servers' own logs (`log_statement = ddl`, `log_line_prefix` with a time in milliseconds and the database) and not from our lines; a second run applies nothing; a file that seeds rows leaves the pairs streaming and equal (`tableDigests`);
 `hosting.settings` says `b` on both sides and `platform.database_versions` has no row for a standby; `--database b`; the refusals of the plain command by variable and by registry row; `migrationTargets` with `STANDBY_URLS` and no map; `migratorDatabaseIds` without standbys.
-`standby-lost.slow.test.ts`: the standby of `b` stopped: `b` is not migrated, `main` is, exit 1; after a switch, the old cluster stopped and the rows of `platform`, `main` and `b` `switched`: every primary is migrated, exit 0; the old side back, lacking two migrations: cleaned, then `standby:init --registry --rebuild` streams. `tools/db/migrate.test.ts` (ordinary): which call goes where, options passed on, no secret printed.
+`standby-lost.slow.test.ts`: the standby of `b` stopped: `b` is not migrated, `main` is, exit 1; after a switch, the old cluster stopped and the rows of `platform`, `main` and `b` `switched`: every primary is migrated, exit 0, with the old variables and with the new, and no wait over 10 seconds; the old side back, lacking two migrations: cleaned, then `standby:init --registry --rebuild` streams. `tools/db/migrate.test.ts` (ordinary): which call goes where, options passed on, no secret printed.
 
 ## Done when
 

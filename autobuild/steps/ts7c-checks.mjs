@@ -3,9 +3,11 @@
 // checks are fixed for the whole run. Each subcommand exits 1 with one line per problem, or 0 with
 // one short line.
 //
-//   node autobuild/steps/ts7c-checks.mjs early            the early step touched its own files only
-//   node autobuild/steps/ts7c-checks.mjs ready            tracks TS6A, TS6B and TS7A are merged here
-//   node autobuild/steps/ts7c-checks.mjs briefs           the corrected copies of TS7CS02 are valid
+//   node autobuild/steps/ts7c-checks.mjs early            step TS7CS01 touched its own files only
+//   node autobuild/steps/ts7c-checks.mjs ready early      tracks TS6A and TS7A are merged here
+//   node autobuild/steps/ts7c-checks.mjs ready all        tracks TS6A, TS7A and TS6B are merged here
+//   node autobuild/steps/ts7c-checks.mjs merge <name>     the review of a merge judged every file it must
+//   node autobuild/steps/ts7c-checks.mjs briefs           the corrected copies of TS7CS02b are valid
 //   node autobuild/steps/ts7c-checks.mjs static           typecheck, lint and check, side by side
 //   node autobuild/steps/ts7c-checks.mjs report <step>    the report line of a full `pnpm verify`
 //   node autobuild/steps/ts7c-checks.mjs tests <file>[:<min>] | <folder> ...
@@ -48,6 +50,14 @@ const isCode = (f) => !f.startsWith('autobuild/') && !f.startsWith('docs/');
 /** The time of the last commit that changed anything outside autobuild/: a commit of state.json voids no record. */
 const lastChange = () => Number(git('log', '-1', '--format=%ct', '--', '.', ':!autobuild')) * 1000;
 
+/**
+ * The tree this track's own work is compared with: the last merge on this branch (main, or a track it
+ * needs, whose head comes in before it is in main), else the point where the branch left main.
+ */
+const lastMerge = () =>
+  git('log', '--first-parent', '--merges', '-1', '--format=%H', `${git('merge-base', 'origin/main', 'HEAD').trim()}..HEAD`).trim() ||
+  git('merge-base', 'origin/main', 'HEAD').trim();
+
 function finish(bad, ok) {
   if (bad.length > 0) {
     for (const line of bad) console.error(`ts7c ${cmd}: ${line}`);
@@ -58,7 +68,7 @@ function finish(bad, ok) {
 
 // ---------- the needs ----------
 
-/** What the three needs bring. TS6B's names come from its briefs: see ORCHESTRATOR_NOTES.md, stop 1. */
+/** What the three needs bring. TS6B's names come from its briefs: see ORCHESTRATOR_NOTES.md, stop 2. */
 const NEEDS = {
   TS6A: [
     'autobuild/archive/TS6A',
@@ -93,20 +103,94 @@ const NEEDS = {
   ],
 };
 
-function ready() {
+/** The two moments of the track: its first group builds on TS6A and TS7A, the rest on TS6B as well. */
+const MOMENTS = { early: ['TS6A', 'TS7A'], all: ['TS6A', 'TS7A', 'TS6B'] };
+
+function ready(moment) {
+  if (!Object.hasOwn(MOMENTS, moment ?? '')) {
+    console.error('usage: node autobuild/steps/ts7c-checks.mjs ready early | all');
+    process.exit(2);
+  }
   const bad = [];
-  for (const [track, files] of Object.entries(NEEDS)) {
-    const missing = files.filter((f) => !existsSync(at(f)));
+  for (const track of MOMENTS[moment]) {
+    const missing = NEEDS[track].filter((f) => !existsSync(at(f)));
     if (missing.length > 0) {
       bad.push(
         `track ${track} is not merged into this branch (missing: ${missing.join(', ')}); do not build this step`,
       );
     }
   }
-  finish(bad, 'tracks TS6A, TS6B and TS7A are in this branch');
+  finish(bad, `tracks ${MOMENTS[moment].join(', ')} are in this branch`);
 }
 
-/** The files of the one early step; nothing of the three needs may be touched before the merge. */
+/** The files the review of a merge gives a verdict on, besides whatever it finds itself. */
+const MERGED = {
+  'TS7C-merge-1': [
+    'packages/server/src/middleware/rpc.ts',
+    'packages/server/src/app.ts',
+    'packages/server/src/index.ts',
+    'packages/server-admin/src/app.ts',
+    'packages/server/src/portal/app.ts',
+    'packages/server/src/portal/rpc.ts',
+    'packages/server/src/portal/signin.ts',
+    'packages/api-contract/src/errors.ts',
+    'packages/api-contract/openapi/v1.json',
+    'packages/api-contract/test/contract.test.ts',
+    'packages/db/src/tenant-db.ts',
+    'packages/db/src/platform-api.ts',
+    'packages/db/src/migrate.ts',
+    'packages/db/src/index.ts',
+    'packages/db/src/testing.ts',
+    'packages/db/src/dated-parts.ts',
+    'packages/db/test/write-path/exports.test.ts',
+    'tools/checks/ci-workflow.mjs',
+    '.github/workflows/ci.yml',
+    'docs/contracts/tenancy.md',
+    'tools/accept/suites.json',
+    'package.json',
+  ],
+  'TS7C-merge-2': [
+    'packages/db/src/migrate.ts',
+    'packages/db/src/schema/platform.ts',
+    'packages/db/src/index.ts',
+    'packages/db/src/tenant-db.ts',
+    'packages/db/test/write-path/exports.test.ts',
+    'tools/checks/ci-workflow.mjs',
+    '.github/workflows/ci.yml',
+    'tools/standby/migrate.mjs',
+    'docs/contracts/tenancy.md',
+    'tools/accept/suites.json',
+    'package.json',
+  ],
+};
+
+function merge(name) {
+  if (!Object.hasOwn(MERGED, name ?? '')) {
+    console.error(`usage: node autobuild/steps/ts7c-checks.mjs merge ${Object.keys(MERGED).join(' | ')}`);
+    process.exit(2);
+  }
+  const file = `autobuild/reports/${name}.md`;
+  const body = text(file);
+  if (body === null) finish([`${file} is missing: the merge has no independent review`], '');
+  const bad = [];
+  for (const head of ['Merges reviewed:', 'Files:', 'Findings:', 'Not checked:']) {
+    if (!new RegExp(`^#*\\s*${head}`, 'm').test(body)) bad.push(`${file} has no part "${head}"`);
+  }
+  const escaped = (f) => f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  for (const f of MERGED[name]) {
+    if (!new RegExp(`^[-*] \`?${escaped(f)}\`?: (right|repaired)\\b`, 'm').test(body)) bad.push(`${file} has no line "- ${f}: right" or "- ${f}: repaired: ..."`);
+  }
+  const found = body.split('\n').filter((l) => /^[-*]?\s*M\d+ \|/.test(l));
+  for (const line of found) {
+    const cells = line.split('|').map((x) => x.trim());
+    if (!/^(critical|high|medium|low)$/i.test(cells[1] ?? '')) bad.push(`${file}: ${cells[0]} has no severity`);
+    else if (/^(critical|high)$/i.test(cells[1]) && !/^repaired in \S+/.test(cells.at(-1))) bad.push(`${file}: ${cells[0]} is ${cells[1]} and not repaired`);
+  }
+  if (found.length === 0 && !/Findings:\s*\n*\s*none\b/i.test(body)) bad.push(`${file} has neither a finding nor "none" under "Findings:"`);
+  finish(bad, `${MERGED[name].length} merged files judged, ${found.length} finding(s)`);
+}
+
+/** The files of step TS7CS01; nothing of the three needs may be touched before the merge. */
 const EARLY = [
   /^packages\/db\/migrations\/platform\/3105_database_standbys\.sql$/,
   /^packages\/db\/test\/platform\/database-standbys\.test\.ts$/,
@@ -122,13 +206,15 @@ function early() {
   ].filter(Boolean);
   const bad = changed
     .filter((f) => !EARLY.some((r) => r.test(f)))
-    .map((f) => `${f} was changed; the early step owns its migration and its test only`);
-  finish(bad, `${changed.length} changed file(s), none outside the early step`);
+    .map((f) => `${f} was changed; TS7CS01 owns its migration and its test only`);
+  finish(bad, `${changed.length} changed file(s), none outside TS7CS01`);
 }
 
-// ---------- the corrected briefs of TS7CS02 ----------
+// ---------- the corrected briefs of TS7CS02b ----------
 
-const COPIES = 'autobuild/reports/TS7CS02-briefs';
+const COPIES = 'autobuild/reports/TS7CS02b-briefs';
+/** The step that corrects the briefs; those after it are looked at. */
+const JOIN = 'TS7CS02b';
 
 /** The part of a brief under `## <head>`. */
 const part = (body, head) => (body.split(new RegExp(`^## ${head}\\b.*$`, 'm'))[1] ?? '').split(/^## /m)[0];
@@ -151,10 +237,11 @@ function unknownPaths(dir, plan) {
   const bad = [];
   const owned = [];
   const scripts = JSON.parse(text('package.json')).scripts;
-  for (const step of plan.steps) {
+  const join2 = plan.steps.findIndex((s) => s.id === JOIN);
+  for (const [i, step] of plan.steps.entries()) {
     const body = readFileSync(join(dir, `autobuild/steps/${step.id}.md`), 'utf8');
     owned.push(...pathsOf(part(body, 'Owns')).filter((f) => !existsSync(at(f))));
-    if (['TS7CS01', 'TS7CS02'].includes(step.id)) continue;
+    if (i <= join2) continue;
     const commands = step.checks.map((c) => (typeof c === 'string' ? c : c.cmd));
     const wanted = {
       Read: pathsOf(part(body, 'Read')),
@@ -181,8 +268,8 @@ function unknownPaths(dir, plan) {
 function briefs() {
   const bad = [];
   const plan = JSON.parse(text('autobuild/plan.json'));
-  const later = plan.steps.map((s) => s.id).filter((id) => !['TS7CS01', 'TS7CS02'].includes(id));
-  const own = text('autobuild/reports/TS7CS02.md') ?? '';
+  const later = plan.steps.map((s) => s.id).slice(plan.steps.findIndex((s) => s.id === JOIN) + 1);
+  const own = text(`autobuild/reports/${JOIN}.md`) ?? '';
   for (const head of ['Compared:', 'Plan changes needed:', 'Open:']) {
     if (!new RegExp(`^#*\\s*${head}`, 'm').test(own)) bad.push(`the report has no part "${head}"`);
   }
@@ -378,6 +465,7 @@ const RELOOK = 'autobuild/reports/TS7C-security-relook.md';
 const REVIEWED = [
   'packages/db/migrations/platform/3105_database_standbys.sql',
   'packages/db/src/seal.ts',
+  'packages/db/src/standby-registry.ts',
   'packages/db/src/registry-write.ts',
   'packages/db/src/tenant-db.ts',
   'packages/db/src/hosts/roles.ts',
@@ -400,7 +488,7 @@ function findings(step, which) {
   const file = second ? RELOOK : SECURITY;
   const letter = second ? 'G' : 'F';
   const review = text(file);
-  if (review === null) finish([`${file} is missing: the orchestrator starts that review before this step (autobuild/steps/ORCHESTRATOR_NOTES.md, stops 3 and 4)`], '');
+  if (review === null) finish([`${file} is missing: the orchestrator starts that review before this step (autobuild/steps/ORCHESTRATOR_NOTES.md, stops 4 and 5)`], '');
   const own = text(`autobuild/reports/${step}.md`);
   if (own === null) finish([`autobuild/reports/${step}.md is missing`], '');
   for (const head of second ? ['Findings:'] : ['Read:', 'Findings:', 'Answers:', 'Not checked:']) {
@@ -431,7 +519,7 @@ function relook() {
   if (!from) finish([`neither review has a line "Head reviewed: <commit>"`], '');
   const bad = second === null ? [] : modelProblems(RELOOK, second);
   const changed = git('diff', '--name-only', from, 'HEAD', '--', ...core).split('\n').filter(Boolean);
-  if (changed.length > 0) bad.push(`changed since the last independent look (${from}, now ${git('rev-parse', 'HEAD').trim()}): ${changed.join(', ')}; see autobuild/steps/ORCHESTRATOR_NOTES.md, stop 4`);
+  if (changed.length > 0) bad.push(`changed since the last independent look (${from}, now ${git('rev-parse', 'HEAD').trim()}): ${changed.join(', ')}; see autobuild/steps/ORCHESTRATOR_NOTES.md, stop 5`);
   finish(bad, `no file of the isolation path changed since ${from.slice(0, 9)}`);
 }
 
@@ -468,15 +556,15 @@ function suites() {
   const list = JSON.parse(text('tools/accept/suites.json')).suites;
   const entries = JSON.parse(text('docs/acceptance/suites.json') ?? '[]');
   const since = lastChange();
-  const base = git('merge-base', 'origin/main', 'HEAD').trim();
+  const base = lastMerge();
   for (const old of JSON.parse(git('show', `${base}:tools/accept/suites.json`)).suites) {
     const now = list.find((s) => s.id === old.id);
     if (!now) {
-      bad.push(`suite ${old.id} of main is gone`);
+      bad.push(`suite ${old.id}, there before this step, is gone`);
       continue;
     }
     for (const key of ['command', 'minPassed', 'extras']) {
-      if (JSON.stringify(now[key]) !== JSON.stringify(old[key])) bad.push(`suite ${old.id}: "${key}" differs from main's`);
+      if (JSON.stringify(now[key]) !== JSON.stringify(old[key])) bad.push(`suite ${old.id}: "${key}" differs from before`);
     }
     if (now.timeout < old.timeout) {
       const entry = entries.find((e) => e.id === old.id);
@@ -553,18 +641,28 @@ function docs() {
     const body = text(file) ?? '';
     for (const p of parts) if (!body.includes(p)) bad.push(`${file} does not say "${p}"`);
   }
-  // Against main, not against the last commit: a reviewer may correct this step's own lines.
-  const base = git('merge-base', 'origin/main', 'HEAD').trim();
+  // A line of main or of a track that was merged must still be there; this track's own lines may be corrected.
+  const from = lastMerge();
+  const sources = [
+    git('merge-base', 'origin/main', 'HEAD').trim(),
+    ...git('log', '--first-parent', '--merges', '--format=%P', `${git('merge-base', 'origin/main', 'HEAD').trim()}..HEAD`).split('\n').filter(Boolean).flatMap((l) => l.split(' ').slice(1)),
+  ];
+  const fileAt = (ref, file) => {
+    const r = spawnSync('git', ['show', `${ref}:${file}`], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+    return r.status === 0 ? r.stdout.split('\n') : [];
+  };
   for (const file of ['docs/ARCHITECTURE.md', 'docs/HOWTO.md', 'docs/RUNBOOK.md', 'docs/THREAT_MODEL.md', 'docs/HUMAN_TODO.md', 'docs/DECISIONS.md']) {
-    const removed = Number(git('diff', '--numstat', base, '--', file).split('\t')[1] ?? 0);
-    if (removed > 0) bad.push(`${file} lost or changed ${removed} line(s) of main; this track only adds lines`);
+    const theirs = new Set(sources.flatMap((ref) => fileAt(ref, file)).filter((l) => l.trim()));
+    const removed = git('diff', '-U0', from, '--', file).split('\n').filter((l) => /^-(?!-- )/.test(l)).map((l) => l.slice(1)).filter((l) => theirs.has(l));
+    if (removed.length > 0) bad.push(`${file} lost or changed ${removed.length} line(s) of main or another track; this track only adds lines (first: ${removed[0].slice(0, 80)})`);
   }
   finish(bad, 'the lines of Q31.37 are there, no line was changed');
 }
 
 const commands = {
   early,
-  ready,
+  ready: () => ready(rest[0]),
+  merge: () => merge(rest[0]),
   briefs,
   static: statics,
   report: () => report(rest[0]),
