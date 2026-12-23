@@ -14,11 +14,16 @@
 //
 // T13BS04B: the start of a button workflow, listed, proposed and confirmed. The workflows are
 // published last, on apps of their own: until then the tenant has no `workflows.core`.
+//
+// T13BS07: the attacks of docs/THREAT_MODEL.md ("The assistant proposes, the person confirms") that
+// the tests above did not hold: a confirm against a dismiss, the end of the hour, a configuration
+// changed since, another tenant's proposal, and what audit rows, events and logs say.
+import { format } from 'node:util';
 import type { ConfigObject } from '@erp/config';
 import { applyDraftOps, getDraft, publish } from '@erp/config/server';
-import { platformApi, type UsageItem } from '@erp/db';
+import { getTenantDb, platformApi, type UsageItem } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { createTestTenant, withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import { commandIdOf } from '@erp/records';
 import { recordTablesOf } from '@erp/records/testing';
@@ -50,8 +55,8 @@ import {
 } from '../../src/ai/conversations.ts';
 import type { Grounds } from '../../src/ai/grounds.ts';
 import type { AnswerPart } from '../../src/ai/parts.ts';
-import { showParts } from '../../src/ai/proposals.ts';
-import { PREVIEW_HEADER, PREVIEW_VALUES } from '../../src/context.ts';
+import { readProposals, showParts } from '../../src/ai/proposals.ts';
+import { PREVIEW_HEADER, PREVIEW_ROLES_HEADER, PREVIEW_VALUES } from '../../src/context.ts';
 import { quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
 import type { TenantContext } from '../../src/middleware/context.ts';
 import { ai } from '../../src/procedures/ai.ts';
@@ -117,6 +122,10 @@ const SECRET = '0190f300-0000-7000-8000-000000002101';
 const ROLE = '0190f300-0000-7000-8000-000000002102';
 const OWN_ROLE = '0190f300-0000-7000-8000-000000002103';
 const CREATE_ROLE = '0190f300-0000-7000-8000-000000002104';
+/** A field of deals and a record type that one test takes out of the published configuration. */
+const OLD_FIELD = '0190f300-0000-7000-8000-000000002105';
+const OLD_TYPE = '0190f300-0000-7000-8000-000000002106';
+const OLD_TYPE_NAME = '0190f300-0000-7000-8000-000000002107';
 
 const secretField = {
   id: SECRET,
@@ -129,6 +138,26 @@ const secretField = {
     name: { en: 'Secret code' },
     order: 100,
     defaultValue: { formula: `IF(name = "boom", "${'x'.repeat(501)}", "fine")` },
+  },
+} as ConfigObject;
+const textField = (id: string, key: string, typeId: string) =>
+  ({
+    id,
+    kind: 'field',
+    key,
+    rev: 1,
+    body: { typeId, type: 'text', name: { en: key }, order: 110 },
+  }) as ConfigObject;
+const oldType = {
+  id: OLD_TYPE,
+  kind: 'record_type',
+  key: 'x_old',
+  rev: 1,
+  body: {
+    name: { en: 'Old' },
+    pluralName: { en: 'Olds' },
+    storage: 'json',
+    labelFieldId: OLD_TYPE_NAME,
   },
 } as ConfigObject;
 const allow = { allow: true };
@@ -148,6 +177,7 @@ const role = {
         fields: { [SECRET]: 'hidden', [PROBABILITY]: 'readonly' },
       },
       [COMPANY]: { read: allow, create: allow, update: { allow: false } },
+      [OLD_TYPE]: { read: allow, create: allow, update: allow },
     },
   },
 } as ConfigObject;
@@ -197,7 +227,15 @@ let toolsWithout: string[][];
 const answersWithout: { status: number; data: unknown }[] = [];
 beforeAll(async () => {
   delete process.env.ANTHROPIC_API_KEY;
-  ws = await crmWorkspace('standard', [secretField, role, ownRole, createRole]);
+  ws = await crmWorkspace('standard', [
+    secretField,
+    textField(OLD_FIELD, 'x_old_note', DEAL),
+    oldType,
+    textField(OLD_TYPE_NAME, 'x_old_name', OLD_TYPE),
+    role,
+    ownRole,
+    createRole,
+  ]);
   await setUserRoles(
     ws.db,
     { userId: null, staffId: null, requestId: 'test.ai-actions' },
@@ -869,11 +907,11 @@ const giveRoles = (m: Member, roles: string[]) =>
 async function proposed<A extends ProposalAction>(
   c: TenantContext,
   action: A,
-  of: { grounds?: Grounds; overflow?: boolean } = {},
+  of: { grounds?: Grounds; overflow?: boolean; db?: TenantContext['db'] } = {},
 ) {
   const draft = { id: newId(), commandId: newId(), action };
   const { conversationId } = await createConversation(
-    ws.db,
+    of.db ?? ws.db,
     { ...c.actor, userId: c.user.id },
     {
       accessDigest: digestOf(c),
@@ -959,6 +997,27 @@ const refusal = async (run: Promise<unknown>) => {
 };
 const refusedWith = (code: string) => ({ code, from: 'proposal' });
 const failedWith = (code: string) => ({ code, from: 'action' });
+
+/** How many versions of records a command wrote. */
+const writesOf = async (commandId: string) => {
+  const [row] = await asTenant<{ n: number }>(
+    `select count(*)::int as n from tenant.record_versions
+      where tenant_id = $1 and command_id = $2`,
+    [commandId],
+  );
+  return row?.n;
+};
+/** `c` with a store that runs `first` before it creates a record. */
+const storeWith = (c: TenantContext, first: () => Promise<unknown>): TenantContext => ({
+  ...c,
+  store: {
+    ...c.store,
+    create: async (...args: Parameters<typeof c.store.create>) => {
+      await first();
+      return c.store.create(...args);
+    },
+  },
+});
 
 describe('confirmProposal and dismissProposal', () => {
   let me: TenantContext;
@@ -1415,6 +1474,91 @@ describe('confirmProposal and dismissProposal', () => {
     }
   });
 
+  it('a confirm and a dismiss at the same moment: one wins, and the record exists only with it', async () => {
+    for (let round = 0; round < 8; round += 1) {
+      const action =
+        round % 4 < 2 ? createAction() : updateAction(await stored({}), { [NAME]: 'Raced' });
+      const p = await proposed(me, action);
+      const confirming = () => confirmProposal(me, p.id);
+      const dismissing = () => dismissProposal(me, p.id);
+      const inOrder = round % 2 === 0 ? [confirming, dismissing] : [dismissing, confirming];
+      const ended = await Promise.allSettled(inOrder.map((run) => run()));
+      const lost = ended.flatMap((e) => (e.status === 'rejected' ? [e.reason] : []));
+      expect(lost.map((e: ProposalRefusal) => [e.code, e.from])).toEqual([
+        ['not_open', 'proposal'],
+      ]);
+      const state = (await rowOf(p.id))?.state;
+      const confirmed = ended[inOrder.indexOf(confirming)]?.status === 'fulfilled';
+      expect(state).toBe(confirmed ? 'confirmed' : 'dismissed');
+      expect(await actionsOf(p.id)).toEqual(
+        confirmed ? ['ai.action_start', 'ai.action_confirm'] : ['ai.action_dismiss'],
+      );
+      expect(await writesOf(p.commandId)).toBe(confirmed ? 1 : 0);
+    }
+    // While the action runs a dismiss is too late.
+    const p = await proposed(me, createAction());
+    let late: unknown;
+    const busy = storeWith(me, async () => {
+      late = await refusal(dismissProposal(me, p.id));
+    });
+    expect(await confirmProposal(busy, p.id)).toMatchObject({ version: 1 });
+    expect(late).toEqual(refusedWith('not_open'));
+    expect((await rowOf(p.id))?.state).toBe('confirmed');
+  });
+
+  it('a confirm at the moment the hour ends: refused before it begins, finished once it has', async () => {
+    const end = 'expires_at = now()';
+    const before = await written();
+    // The hour ends between the checks and the first write.
+    const p = await proposed(me, createAction());
+    between.run = () => setProposal(p.id, end);
+    expect(await refusal(confirmProposal(me, p.id))).toEqual(refusedWith('expired'));
+    expect(await rowOf(p.id)).toEqual(UNTOUCHED);
+    expect(await actionsOf(p.id)).toEqual([]);
+    expect(await written()).toEqual(before);
+    // It ends while the action runs: the person pressed in time.
+    const running = await proposed(me, createAction());
+    let meanwhile: unknown;
+    const busy = storeWith(me, async () => {
+      await setProposal(running.id, end);
+      meanwhile = await refusal(confirmProposal(me, running.id));
+    });
+    const done = { typeId: DEAL, recordId: running.action.recordId, version: 1 };
+    expect(await confirmProposal(busy, running.id)).toEqual(done);
+    expect(meanwhile).toEqual(refusedWith('expired'));
+    expect(await confirmProposal(me, running.id)).toEqual(done);
+    expect(await versionsOf(running.action.recordId)).toEqual([1]);
+  });
+
+  it('a failed one that was not carried out stays failed, also when it would pass now', async () => {
+    const before = await written();
+    for (const code of ['forbidden', 'invalid', 'conflict', 'not_found']) {
+      const p = await proposed(me, createAction());
+      const failed = { state: 'failed', result: { code }, decided: true };
+      await setProposal(
+        p.id,
+        `state = 'failed', result = '${JSON.stringify({ code })}', decided_at = now()`,
+      );
+      expect(await refusal(confirmProposal(me, p.id))).toEqual(refusedWith('not_open'));
+      expect(await refusal(dismissProposal(me, p.id))).toEqual(refusedWith('not_open'));
+      expect(await rowOf(p.id)).toEqual(failed);
+      expect(await actionsOf(p.id)).toEqual([]);
+    }
+    expect(await written()).toEqual(before);
+  });
+
+  it('marked failed by another call while the action still ran, it is confirmed with its one record', async () => {
+    const p = await proposed(me, createAction());
+    const busy = storeWith(me, () =>
+      setProposal(p.id, `state = 'failed', result = '{"code": "forbidden"}'`),
+    );
+    const done = { typeId: DEAL, recordId: p.action.recordId, version: 1 };
+    expect(await confirmProposal(busy, p.id)).toEqual(done);
+    expect(await confirmProposal(me, p.id)).toEqual(done);
+    expect((await rowOf(p.id))?.state).toBe('confirmed');
+    expect(await writesOf(p.commandId)).toBe(1);
+  });
+
   it('asks no model and counts no request (Q13.77)', async () => {
     const counters = new UsageCounters();
     const c = await memberContext(ws.members.admin, { usage: counters });
@@ -1542,7 +1686,12 @@ describe('ai.actionConfirm and ai.actionDismiss', () => {
     const p = await proposed(me, createAction());
     const support = await supportSession(app, ws.members.admin.userId, ws);
     await bothRefuse(p.id, invalid('support_session'), { by: support });
-    for (const value of Object.values(PREVIEW_VALUES)) {
+    const asRoles = { [PREVIEW_ROLES_HEADER]: ROLE_IDS.sales };
+    const previews = Object.values(PREVIEW_VALUES).flatMap((value) => [
+      { [PREVIEW_HEADER]: value },
+      { [PREVIEW_HEADER]: value, ...asRoles },
+    ]);
+    for (const preview of previews) {
       for (const procedure of DECIDE) {
         const res = await app.fetch(
           new Request(`https://${ws.host}/api/rpc/${procedure.replace('.', '/')}`, {
@@ -1551,7 +1700,7 @@ describe('ai.actionConfirm and ai.actionDismiss', () => {
               origin: `https://${ws.host}`,
               cookie: ws.members.admin.session.cookie,
               'content-type': 'application/json',
-              [PREVIEW_HEADER]: value,
+              ...preview,
             },
             body: JSON.stringify({ json: { proposalId: p.id } }),
           }),
@@ -1563,6 +1712,23 @@ describe('ai.actionConfirm and ai.actionDismiss', () => {
       }
     }
     expect(await rowOf(p.id)).toEqual(UNTOUCHED);
+  });
+
+  it("another tenant's proposal is NOT_FOUND on this host, also of the same person", async () => {
+    const other = await createTestTenant();
+    const db = getTenantDb(other.tenantId);
+    const p = await proposed(me, createAction(), { db });
+    const theirs = async () => (await readProposals(db, me.user.id, [p.id])).get(p.id);
+    const row = await theirs();
+    expect(row).toMatchObject({ state: 'proposed', decided: false, userId: me.user.id });
+    const before = await written();
+    for (const procedure of DECIDE) {
+      expect(refusedOf(await send(procedure, p.id)), procedure).toEqual(NOT_FOUND);
+    }
+    expect(await theirs()).toEqual(row);
+    expect(await auditOf(p.id)).toEqual([]);
+    expect(await written()).toEqual(before);
+    expect(await writesOf(p.commandId)).toBe(0);
   });
 
   it('refuse a tenant without the features of the conversation', async () => {
@@ -1683,6 +1849,151 @@ describe('ai.actionConfirm and ai.actionDismiss', () => {
     });
     expect(JSON.stringify(conflict)).not.toContain('not for the mover');
     expect(await rowOf(clash.id)).toMatchObject({ state: 'failed', result: { code: 'conflict' } });
+  });
+
+  it('confirm never names a hidden field whose default is no longer valid', async () => {
+    const mover = await memberContext(ws.mover);
+    const p = await proposed(mover, createAction());
+    // As if the default had been published since: it is not valid for a deal of this name.
+    await setProposal(p.id, `"values" = "values" || '{"${NAME}": "boom"}'::jsonb`);
+    const res = await send('ai.actionConfirm', p.id, { by: ws.mover.session });
+    expect(refusedOf(res)).toEqual(invalid('invalid', 'values'));
+    expect(JSON.stringify(res)).not.toContain(SECRET);
+    expect(await writesOf(p.commandId)).toBe(0);
+    // Someone who sees the field is told which one it is.
+    const seen = await proposed(me, createAction(deal('boom')));
+    expect(refusedOf(await send('ai.actionConfirm', seen.id))).toMatchObject({
+      status: 422,
+      data: { issues: [{ path: SECRET }] },
+    });
+  });
+
+  it('audit rows, events and logs hold ids and codes, never a value', async () => {
+    const MARK = 'Marker-7f3a';
+    const lines: string[] = [];
+    const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((method) =>
+      vi.spyOn(console, method).mockImplementation((...args) => {
+        lines.push(format(...args));
+      }),
+    );
+    const outs = [process.stdout, process.stderr].map((stream) =>
+      vi.spyOn(stream, 'write').mockImplementation((chunk) => {
+        lines.push(String(chunk));
+        return true;
+      }),
+    );
+    const ids: string[] = [];
+    try {
+      const values = deal(`${MARK} deal`, { [DESCRIPTION]: `${MARK} text` });
+      const row = await stored({});
+      const clash = await proposed(me, updateAction(row, { [NAME]: `${MARK} mine` }));
+      await admin.store.update(DEAL, row.id, {
+        expectedVersion: row.version,
+        values: { [NAME]: `${MARK} theirs` },
+      });
+      const wrong = await proposed(me, createAction(values));
+      await setProposal(wrong.id, `"values" = "values" || '{"${AMOUNT}": "${MARK}"}'::jsonb`);
+      const done = await proposed(me, createAction(values));
+      const dismissed = await proposed(me, createAction(values));
+      ids.push(clash.id, wrong.id, done.id, dismissed.id);
+      const statuses = [
+        await send('ai.actionConfirm', clash.id),
+        await send('ai.actionConfirm', wrong.id),
+        await send('ai.actionConfirm', done.id),
+        await send('ai.actionDismiss', dismissed.id),
+      ].map((r) => r.status);
+      expect(statuses).toEqual([409, 422, 200, 200]);
+    } finally {
+      for (const s of [...spies, ...outs]) s.mockRestore();
+    }
+    expect(lines.join('\n')).not.toContain(MARK);
+
+    const audit = await asTenant<{ action: string; detail: Record<string, unknown> }>(
+      `select action, detail from tenant.audit_log
+        where tenant_id = $1 and object_id in (select jsonb_array_elements_text($2::jsonb))`,
+      [JSON.stringify(ids)],
+    );
+    const events = await asTenant<{ topic: string; payload: Record<string, unknown> }>(
+      `select topic, payload from tenant.outbox
+        where tenant_id = $1 and payload ->> 'proposalId'
+                in (select jsonb_array_elements_text($2::jsonb))`,
+      [JSON.stringify(ids)],
+    );
+    const started = ['start', 'start', 'start'];
+    expect(audit.map((a) => a.action).sort()).toEqual(
+      ['confirm', 'dismiss', 'fail', 'fail', ...started].map((a) => `ai.action_${a}`),
+    );
+    expect(events.map((e) => e.topic).sort()).toEqual(
+      ['confirmed', 'dismissed', 'failed', 'failed', ...started.map((s) => `${s}ed`)].map(
+        (t) => `ai.action_${t}`,
+      ),
+    );
+    const names = ['conversationId', 'proposalId', 'commandId', 'kind'];
+    const details = [...names, 'typeId', 'recordId', 'version', 'code'];
+    const ID_OR_CODE = /^([0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|[a-z_]{1,20}|\d+)$/;
+    for (const [said, allowed] of [
+      ...audit.map((a) => [a.detail, details] as const),
+      ...events.map((e) => [e.payload, ['conversationId', 'proposalId', 'userId']] as const),
+    ]) {
+      expect(allowed).toEqual(expect.arrayContaining(Object.keys(said)));
+      for (const value of Object.values(said)) expect(String(value)).toMatch(ID_OR_CODE);
+    }
+  });
+
+  // Last: it changes the published configuration.
+  it('a proposal whose field or type is no longer published writes nothing', async () => {
+    const mover = await memberContext(ws.mover);
+    const row = await stored({});
+    const note = { [OLD_FIELD]: 'Old note' };
+    const proposals = [
+      [ws.members.admin, await proposed(me, createAction({ ...VALID, ...note }))],
+      [ws.members.admin, await proposed(me, updateAction(row, { [NAME]: 'New name', ...note }))],
+      [
+        ws.mover,
+        await proposed(mover, {
+          kind: 'create',
+          typeId: OLD_TYPE,
+          recordId: newId(),
+          values: { [OLD_TYPE_NAME]: 'Old' },
+        }),
+      ],
+    ] as const;
+    // They would pass now.
+    for (const [m, { action }] of proposals) {
+      const request = { ...action, id: action.recordId };
+      expect(await proposeChecks(m === ws.mover ? mover : me, request)).toMatchObject({ ok: true });
+    }
+    const seeder = { userId: null, staffId: null, requestId: 'test.ai-actions' };
+    // A role may not name a type that is gone, so its rule goes with it.
+    const { [OLD_TYPE]: _rule, ...rules } = (role.body as { rules: Record<string, unknown> }).rules;
+    const ops = [
+      { op: 'update', id: ROLE, body: { ...(role.body as object), rules } },
+      ...[OLD_FIELD, OLD_TYPE_NAME, OLD_TYPE].map((id) => ({ op: 'remove', id })),
+    ];
+    const draft = await getDraft(ws.db);
+    const view = await applyDraftOps(ws.db, seeder, {
+      expectedRev: draft?.rev ?? 0,
+      ops: ops as never,
+    });
+    await publish(ws.db, seeder, { baseVersion: view.baseVersion, expectedRev: view.rev });
+    const before = await written();
+    const answers = [];
+    for (const [m, p] of proposals) {
+      answers.push(refusedOf(await send('ai.actionConfirm', p.id, { by: m.session })));
+      expect(await writesOf(p.commandId)).toBe(0);
+    }
+    // What is left of the values is not written without the field that is gone.
+    const unknown = invalid('unknown_field', OLD_FIELD);
+    expect(answers).toEqual([unknown, unknown, invalid('conversation_closed')]);
+    const [created, updated, ofType] = proposals.map(([, p]) => p.id);
+    for (const id of [created, updated]) {
+      expect(await rowOf(id as string)).toMatchObject({
+        state: 'failed',
+        result: { code: 'invalid' },
+      });
+    }
+    expect(await rowOf(ofType as string)).toEqual(UNTOUCHED);
+    expect(await written()).toEqual(before);
   });
 });
 
@@ -2075,6 +2386,21 @@ describe('the start of a workflow', () => {
     expect(await rowOf(p.id)).toMatchObject({ state: 'failed', result: { code: 'limit_runs' } });
     expect(await runsOf(p.commandId)).toEqual([]);
     expect(await written()).toEqual(before);
+  });
+
+  it('two confirms at once for the last run of the month give that one run to both', async () => {
+    const p = await proposed(me, startOf(W.bare));
+    const runs = Number((await written())?.runs);
+    const last = await flowContext(ws.members.admin, {
+      limits: { 'workflows.runsPerMonth': runs + 1 },
+    });
+    const both = await Promise.all([confirmProposal(last, p.id), confirmProposal(last, p.id)]);
+    const [started, ...more] = await runsOf(p.commandId);
+    expect(more).toEqual([]);
+    expect(both).toEqual([{ runId: started?.id }, { runId: started?.id }]);
+    expect((await rowOf(p.id))?.state).toBe('confirmed');
+    // Used up now, and still answered.
+    expect(await confirmProposal(last, p.id)).toEqual({ runId: started?.id });
   });
 
   it('leaves the proposal open when the start says the workspace is read-only', async () => {

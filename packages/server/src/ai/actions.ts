@@ -351,10 +351,37 @@ export async function runProposalTool(
 // ---------- confirm and dismiss ----------
 
 /**
+ * The issues of a refused create or update as the person may be told them. One at a field that is
+ * hidden from them and that the proposal does not name as unknown (the default of a hidden field,
+ * no longer valid) loses its path and code, as `toldIssues` does when a change is proposed.
+ */
+function toldAtConfirm(
+  ctx: TenantContext,
+  action: ProposalAction,
+  issues: readonly ValidationIssue[],
+): ValidationIssue[] {
+  if (action.kind === 'workflow') return [...issues];
+  const fieldsIn = (types: readonly { id: string; fields: readonly { id: string }[] }[]) =>
+    new Set(types.find((t) => t.id === action.typeId)?.fields.map((f) => f.id));
+  const readable = fieldsIn(ctx.config.recordTypes);
+  const all = fieldsIn(ctx.schema.types);
+  const hidden = ({ path, code }: ValidationIssue) =>
+    all.has(path) &&
+    !readable.has(path) &&
+    !(code === 'unknown_field' && Object.hasOwn(action.values, path));
+  const told = issues.filter((issue) => !hidden(issue));
+  return told.length === issues.length ? told : [...told, { path: 'values', code: 'invalid' }];
+}
+
+/**
  * The refusal of an action for an error of the record store or of the start of a workflow; any
  * other error is not one.
  */
-function refusalOf(error: unknown): ProposalRefusal | null {
+function refusalOf(
+  ctx: TenantContext,
+  action: ProposalAction,
+  error: unknown,
+): ProposalRefusal | null {
   if (error instanceof ButtonStartError) {
     return new ProposalRefusal(error.refusal, undefined, 'action');
   }
@@ -365,7 +392,11 @@ function refusalOf(error: unknown): ProposalRefusal | null {
     return new ProposalRefusal('conflict', fields ? { current, fields } : { current }, 'action');
   }
   if (error instanceof ValidationError) {
-    return new ProposalRefusal('invalid', { issues: error.issues }, 'action');
+    return new ProposalRefusal(
+      'invalid',
+      { issues: toldAtConfirm(ctx, action, error.issues) },
+      'action',
+    );
   }
   return null;
 }
@@ -405,7 +436,7 @@ export async function performAction(
       return await startButton(ctx, { workflowId, recordId, commandId });
     }
   } catch (error) {
-    throw refusalOf(error) ?? error;
+    throw refusalOf(ctx, action, error) ?? error;
   }
   throw new ProposalRefusal('forbidden', undefined, 'action');
 }

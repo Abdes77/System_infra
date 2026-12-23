@@ -148,7 +148,12 @@ export const ai = {
    * Refused by the record store, after which the proposal has failed and is `not_open`:
    * - `FORBIDDEN`: the caller may not make the change, or the record or its type is gone;
    * - `CONFLICT` `{ current, fields? }`: someone else changed the record meanwhile;
-   * - `VALIDATION` with the store's issues: a value is not, or no longer, valid.
+   * - `VALIDATION` with the store's issues: a value is not, or no longer, valid (an issue at a
+   *   field hidden from the caller is told as `{ path: 'values', code: 'invalid' }`).
+   * Refused by the start of a workflow, after which the proposal has failed too:
+   * - `FORBIDDEN`: the caller may not start it, or it, its record or its feature is gone or off;
+   * - `VALIDATION` `{ path: 'proposalId', code: 'limit_runs' }`: the month's runs are used up;
+   * - `CONFLICT` `{ reason: 'command_used' }`: another person used the command id.
    */
   actionConfirm: procedure({ ...actions, effect: 'change' })
     .input(z.object({ proposalId: z.uuid() }))
