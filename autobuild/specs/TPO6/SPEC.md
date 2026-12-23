@@ -1,6 +1,6 @@
 # Spec of track TPO6: comments and answers
 
-Part 58, posting on a company's channels (`docs/REQUIREMENTS.md` section 25). Design: `docs/design/part-58.md`; **read sections 2 (D15 to D17, D24), 3.2, 7.3, 7.8, 8, 9 of it.** What strangers write in public comes in, reaches the right company once, and can do nothing but be read.
+Part 58, posting on a company's channels (`docs/REQUIREMENTS.md` section 25). Design: `docs/design/part-58.md`; **read sections 2 (D15 to D17, D24), 3.2, 7.3, 7.8, 8, 9, 14 of it.** What strangers write in public comes in, reaches the right company once, and can do nothing but be read.
 
 Step ids are `TPO6S01` and so on; requirement ids `Q58.601` to `Q58.612`. Migrations: 5850 to 5859. Feature keys: `posts.comments`. Branch `claude/final-build-tpo6`.
 Needs: TPO2, TADI, TUI17.
@@ -40,15 +40,15 @@ Needs: TPO2, TADI, TUI17.
 - **Q58.608 The AI.** `auto` refused by the store for these kinds, `draft` allowed. A comment is data for the draft, as every message.
 - **Q58.609 LinkedIn, YouTube.** `posts.comments.list`, `.answer`; 5851 with `text_until`, `name_until` **in every query**, each row written after its `post_expiry_put`; a live read when a screen opens; no AI. A test writes one LinkedIn comment and searches every table, the outbox, the change feed, logs and exports for its words.
 - **Q58.610 Life spans.** The function `comments` of TPO1's sweep (feature off, tenant closed: still run); the same emptying in the change that switches `posts.comments` or a channel's `comments` off or removes the channel; `held` comments emptied after 30 days, the number kept. `erasePostPerson(tx, …)` in the list of T12I.
-- **Q58.611 Rights.** LinkedIn and YouTube lists and all answers: `answer_comments`; inbox conversations: the inbox's own rights as well.
-- **Q58.612 Screens.** Screen 6: in the conversation of TUI17 the post it stands under and "Everybody can read your answer" above the reply box, no private answer offered, held people; block `postComments` for LinkedIn and YouTube with the sentence on the 48 hours. No box without `can.answer`. Browser file `e2e/posts-comments.spec.ts`, scans.
+- **Q58.611 Rights.** LinkedIn and YouTube lists and all answers: `answer_comments`; inbox conversations: the inbox's own rights as well. `posts.comments.list`, `.answer` and `.takeHeld` are refused with `channel_not_yours` for a channel outside the caller's units; a list over all channels leaves those out. Comments are switched by `posts.channels.set({ commentsWanted })`; `posts.channels.removePreview` gets the number of comments that will be deleted.
+- **Q58.612 Screens.** Screen 6: in the conversation of TUI17 the post it stands under and "Everybody can read your answer" above the reply box, no private answer offered, held people; block `postComments` for LinkedIn and YouTube with the sentence on the 48 hours. Without `can.answer` the list is not there: one sentence names who answers. The tab *Comments* in `templates/crm/objects/pages.json`. The two places in the conversation of TUI17 are a request on the board (design section 13). Browser file `e2e/posts-comments.spec.ts`, scans.
 
 ## KPIs of this track
 
 | KPI | Measures | Target | Command |
 | --- | --- | --- | --- |
 | KPO8 | webhook to inbox; doubled or lost with repeated and mixed-up notices; LinkedIn text or name readable or stored past its hour, also with the feature off, the channel removed, the tenant closed | p95 at most 60 s; 0; 0 | `node tools/kpi/posts.mjs --only KPO8 --gate` |
-| K1, K2 | cases 1, 16 to 18, 16a, 18b | pass | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
+| K1, K2 | cases 1, 14d, 16 to 18, 16a, 18b | pass | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
 
 ## What changes for people using the app
 

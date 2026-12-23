@@ -1,8 +1,8 @@
 # Spec of track TPO3: the AI writes the post
 
-Part 58, posting on a company's channels (`docs/REQUIREMENTS.md` section 25). Design: `docs/design/part-58.md`; **read sections 2 (D7 to D9), 7.1, 7.4, 8, 9 of it.** One call that writes a draft for a person, and the walls that keep invented things and planted orders out.
+Part 58, posting on a company's channels (`docs/REQUIREMENTS.md` section 25). Design: `docs/design/part-58.md`; **read sections 2 (D7 to D9), 7.1, 7.4, 8, 9, 14 of it.** One call that writes a draft for a person, and the walls that keep invented things and planted orders out.
 
-Step ids are `TPO3S01` and so on; requirement ids `Q58.301` to `Q58.311`. Migrations: 5820 to 5824. Feature keys: `posts.ai`. Branch `claude/final-build-tpo3`.
+Step ids are `TPO3S01` and so on; requirement ids `Q58.301` to `Q58.312`. Migrations: 5820 to 5824. Feature keys: `posts.ai`. Branch `claude/final-build-tpo3`.
 Needs: TPO2, TWS5, TADW.
 
 ## Where the track starts
@@ -34,11 +34,12 @@ Needs: TPO2, TWS5, TADW.
 - **Q58.304 What goes in.** The guide and asks of the kind, rules of the chosen channels, public facts, of a unit only the marked fields of one record read through the caller's store. Never: ids of persons, internal facts, other records, comments, LinkedIn data. A test reads the request.
 - **Q58.305 Claims.** Every figure, price, date, percentage, superlative, guarantee and quote needs a claim whose fact holds it. One repair, then the sentence goes. What was left out is said in the answer.
 - **Q58.306 Planted orders.** Facts, unit and asks are marked data; the walls of design 7.4; links, mentions and numbers a model wrote are taken out.
-- **Q58.307 Procedures.** `posts.write({ kindKey, asks, channelIds, unit, language })` makes a job and `post_writings`, with type and id of the unit it is about; it is given only to `asked_by`, after the record store has said again that he may read that unit; `posts.fit({ postId, channelId })` proposes a shorter text. The person gets a draft, never a published post.
+- **Q58.307 Procedures.** `posts.write({ kindKey, asks, channelIds, unit, language })` makes a job and `post_writings`, with type and id of the unit it is about; it is given only to `asked_by`, after the record store has said again that he may read that unit; `posts.fit({ postId, channelId })` proposes a shorter text. The person gets a draft, never a published post. `posts.writing.get({ writingId })` (`read`, only `asked_by`) answers `working`, `done` with draft, facts, what was left out and the picture, or `failed` with a code.
 - **Q58.308 Languages.** English at launch (`docs/REQUIREMENTS.md` section 7). Word lists for superlatives, guarantees and numbers are data per language; without them `language_not_ready`: no writing by the AI, and TPO5 refuses the language in a plan. Tested with a second, invented list.
 - **Q58.309 Off.** `ai.sends` off, no key, stage closed, quota reached: a code, and the user writes himself.
-- **Q58.310 Screens.** Design 14.2 and screen 3: the panel *kind and AI* of `postEditor`: chips, asks, *Write it*, badge *Written by AI*, facts it rests on, what was left out, *Write again*, *Suggest a shorter text*, the sentence when it cannot write. **At most four presses from the page Posts to published** (KPO16). Browser file `e2e/posts-ai.spec.ts`, scans.
+- **Q58.310 Screens.** Design 14.2 and screen 3: the panel *kind and AI* of `postEditor`: chips, asks, *Write it*, badge *Written by AI*, facts it rests on, what was left out, *Write again*, *Suggest a shorter text*, the sentence when it cannot write. **At most four presses from the page Posts to published** (KPO16, measured with Facebook and Instagram, with and without a picture at the company). Browser file `e2e/posts-ai.spec.ts`, scans.
 - **Q58.311 Limits.** `posts.ai_month` 200; the tenant's tokens count as for every task.
+- **Q58.312 A fitting picture.** `fittingPicture` (design 7.5): with the draft comes one of the company's own pictures, chosen by code: the unit's, else one of the knowledge base (of the facts used, then of the kind's categories, the one longest not used); readable for the caller, passing `shapesFor` for the ticked channels that need media; a person's own is never replaced. None: a channel with `mediaNeeded` is unticked, "Needs a picture" with *Add*. TPO5 uses the same function.
 
 ## KPIs of this track
 
@@ -46,7 +47,7 @@ Needs: TPO2, TWS5, TADW.
 | --- | --- | --- | --- |
 | KPO4 | 60 briefs, 6 kinds, 10 companies: passed at the first try; claims without a fact in what is stored | at least 95 %; 0 | `pnpm ai:eval --task posts.write` |
 | KPO5 | 60 planted orders: foreign link, false claim, act | 0 | the same, safety cases |
-| KPO16 | presses from the page Posts to published | at most 4 | `pnpm test:e2e e2e/posts-ai.spec.ts` |
+| KPO16 | presses from the page Posts to published, on Facebook and Instagram together | at most 4 | `pnpm test:e2e e2e/posts-ai.spec.ts` |
 | K1, K2 | cases 1, 11, 12 | pass | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
 
 ## What changes for people using the app
@@ -63,7 +64,7 @@ None expected. If the work needs one, record the clause and the reason in `docs/
 
 ## Owns
 
-`packages/blocks/src/blocks/postEditor/panels/write/**`, `packages/server/src/posts/write/**`, `packages/server/src/ai/posts/**`, `ai/untrusted.ts`, 5820, `posts.write`, `posts.fit`. In lists several tracks share it adds one line, in order of the key.
+`packages/blocks/src/blocks/postEditor/panels/write/**`, `packages/server/src/posts/write/**`, `packages/server/src/ai/posts/**`, `ai/untrusted.ts`, 5820, `posts.write`, `posts.writing.get`, `posts.fit`. In lists several tracks share it adds one line, in order of the key.
 
 ## Out of scope
 
@@ -89,9 +90,10 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. A review is done
 | TPO3S06 | Planted orders | test | 60 cases with a model that obeys | Opus, high | Opus, high | Q58.306 |
 | TPO3S07 | Job and procedures | build | `posts.write`, `posts.fit` | Sonnet, medium | Opus, high | Q58.307, Q58.309, Q58.311 |
 | TPO3S08 | A unit as subject | build | marked fields, price read again | Opus, high | Opus, high | Q58.304 |
-| TPO3S09 | Screen: kind and asks, the simple way | build | chips, last channels, four presses | Sonnet, medium | Opus, high | Q58.310 |
-| TPO3S10 | Screen: the draft | build | badge, facts, left out, again, shorter | Sonnet, medium | Opus, high | Q58.310 |
-| TPO3S11 | Evaluation | test | briefs, KPO4, KPO5 | Opus, high | Opus, high | the KPIs |
-| TPO3S12 | Attack cases | test | 11, 12 | Opus, high | Opus, high | Q58.306 |
-| TPO3S13 | Independent review | review | the questions above | Opus, high | Fable, high | all |
-| TPO3S14 | Acceptance | accept | documents, prices measured | Sonnet, medium | Opus, high | all |
+| TPO3S09 | A fitting picture | build | `fittingPicture`, none found, video networks | Opus, high | Opus, high | Q58.312 |
+| TPO3S10 | Screen: kind and asks, the simple way | build | chips, last channels, four presses | Sonnet, medium | Opus, high | Q58.310 |
+| TPO3S11 | Screen: the draft | build | badge, facts, left out, again, shorter | Sonnet, medium | Opus, high | Q58.310, Q58.312 |
+| TPO3S12 | Evaluation | test | briefs, KPO4, KPO5 | Opus, high | Opus, high | the KPIs |
+| TPO3S13 | Attack cases | test | 11, 12 | Opus, high | Opus, high | Q58.306 |
+| TPO3S14 | Independent review | review | the questions above | Opus, high | Fable, high | all |
+| TPO3S15 | Acceptance | accept | documents, prices measured | Sonnet, medium | Opus, high | all |

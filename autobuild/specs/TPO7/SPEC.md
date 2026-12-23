@@ -1,6 +1,6 @@
 # Spec of track TPO7: results
 
-Part 58, posting on a company's channels (`docs/REQUIREMENTS.md` section 25). Design: `docs/design/part-58.md`; **read sections 2 (D18, D19), 3.1, 3.2, 7.9, 8, 9 of it.** What a post did, without a figure anybody made up.
+Part 58, posting on a company's channels (`docs/REQUIREMENTS.md` section 25). Design: `docs/design/part-58.md`; **read sections 2 (D18, D19), 3.1, 3.2, 7.9, 8, 9, 14 of it.** What a post did, without a figure anybody made up.
 
 Step ids are `TPO7S01` and so on; requirement ids `Q58.701` to `Q58.706`. Migrations: 5860 to 5869. Feature keys: `posts.results`. Branch `claude/final-build-tpo7`.
 Needs: TPO2, TADI.
@@ -31,7 +31,7 @@ Needs: TPO2, TADI.
 - **Q58.703 Leads.** 5861; job `posts.leads`: new origins with a known code of this tenant; the first post of a lead counts; a deleted lead is taken out.
 - **Q58.704 Reading.** `posts.results({ from, to, by })` per post, channel, kind: leads and their amounts only those the caller may read; each figure with its time and source; what cannot be known is named.
 - **Q58.705 For the calendar and the plan.** `resultsOfKinds(db)` for a screen and for the choice of kinds by code (TPO5 may use it when merged): shares, not a model's opinion.
-- **Q58.706 Screen.** Screen 7, block `postResults`: posts, visits, leads; per post and channel; "not given"; time of the reading; no sum of unlike figures; leads only those the person may read. Its three figures go into the card of screen 5. Browser file `e2e/posts-results.spec.ts`, scans.
+- **Q58.706 Screen.** Screen 7, block `postResults`: posts, visits, leads; per post and channel; "not given"; time of the reading; no sum of unlike figures; leads only those the person may read. Its three figures go into `postPlans/figures`, the card of screen 5, filled by whichever of TPO5 and TPO7 merges second. The tab *Results* in `templates/crm/objects/pages.json`. Browser file `e2e/posts-results.spec.ts`, scans.
 
 ## KPIs of this track
 

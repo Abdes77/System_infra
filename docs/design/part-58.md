@@ -12,7 +12,7 @@ A company writes a post once and puts it on all its channels.
 - **Nothing invented.** Every price, figure and promise must be in a fact of the company, and is checked again just before sending. A picture by the AI is marked where the channel asks for it, and never shows a real person or a unit the company does not have.
 - **Comments** on Facebook and Instagram arrive in the inbox under the person, and the answer goes back.
 - **Three things the platforms do not allow as asked** (section 3.2). LinkedIn forbids automatic posting: there the automatic mode prepares the post and a person presses the button. TikTok asks for a person's choices at every post: the same. LinkedIn forbids keeping its members' comments and making leads of them: they are shown and answered in a list of their own, not kept. **Three more limits are our own choice, not forced**: no planning ahead on LinkedIn until LinkedIn has answered, YouTube's comments in the same list as LinkedIn's, no comments from X.
-- 17 tracks, 193 steps with their screens (first cut: 8 and 80). TPO9 needs nothing and starts first; the wires follow at once. Everything is off until staff switch it on, and each channel until its platform has approved the app.
+- 17 tracks, 196 steps with their screens (first cut: 8 and 80). TPO9 needs nothing and starts first; the wires follow at once. Everything is off until staff switch it on, and each channel until its platform has approved the app.
 
 Words: a **network** is Facebook, LinkedIn and so on; a **channel** is one page, account or place of the company on a network; a **post** is what the company wants to say; a **version** is its exact content at one moment; a **target** is one post on one channel; a **unit** is what part 48 calls a unit; a **wire** is the package that knows a network's language.
 
@@ -148,7 +148,7 @@ Every tenant table: primary key starting with `tenant_id`, `tenant_fn.protect`, 
 | platform 5804 | `platform.post_costs`, `platform.post_cost_limits` | what X and the maker of pictures cost the owner's company: `month`, `purpose` (`x`, `pictures`), `tenant_id`, `reserved_micro_usd`, `cost_micro_usd`; staff's ceiling per purpose and month; `platform_api.post_cost_begin`, `post_cost_end` | outside | TPO1 |
 | platform 5805 | `platform.post_expiries` | key `(tenant_id, what)`; `what` (`comments`, `figures`, `renditions`), `due_at`, the earliest time due: where the sweep of D24 has to look; no content; `platform_api.post_expiry_put` | outside | TPO1 |
 | tenant 5810 | `tenant.post_settings` | one row: `bindings jsonb`, `roles_given_at`, `automatic_stopped_at`, `stopped_by`, `time_zone`, `link_base`, `rev` | keep | TPO2 |
-| tenant 5811 | `tenant.post_items` | key `(tenant_id, post_id)`, `post_id` is the record's id; `type_id`, `origin` (`person`, `automatic`), `kind_key`, `state`, `version_id`, `publish_at`, `released_by`, `released_at`, `released_sha256`, `link_code`, `plan_id`, `slot_at`, `rev`; unique `(tenant_id, link_code)`, `(tenant_id, plan_id, slot_at)` | keep | TPO2 |
+| tenant 5811 | `tenant.post_items` | key `(tenant_id, post_id)`, `post_id` is the record's id; `type_id`, `origin` (`person`, `automatic`), `kind_key`, `state`, `version_id`, `publish_at`, `released_by`, `released_at`, `released_sha256`, `asked_by`, `asked_at` (a writer asks for the release), `link_code`, `plan_id`, `slot_at`, `rev`; unique `(tenant_id, link_code)`, `(tenant_id, plan_id, slot_at)` | keep | TPO2 |
 | tenant 5812 | `tenant.post_versions` | `id`, `type_id`, `post_id`, `number`, `doc jsonb` (at most 256 kB), `sha256`, `written_by` (`person`, `ai`, `automatic`), `automation` (`posts.write@3`), `at`; never updated, by trigger | keep | TPO2 |
 | tenant 5813 | `tenant.post_targets` | `id`, `post_id`, `channel_id`, `network`, `version_id`, `sha256`, `state`, `once` (which way of section 6), `prepared jsonb` (ids of uploads and drafts), `external_id`, `url`, `claimed_at`, `attempts`, `looks`, `look_at`, `by_person_only` (after a stop), `published_at`, `removed_at`, `error_code`; unique `(tenant_id, post_id, channel_id)` and `(tenant_id, channel_id, external_id)` where not null | keep | TPO2 |
 | tenant 5814 | `tenant.post_attempts` | `id`, `target_id`, `op`, `key`, `state` (`sending`, `answered`, `refused`, `lost`), `status`, `code`, `sent_at`, `ended_at`; kept 13 months | keep | TPO2 |
@@ -191,11 +191,15 @@ Moves are compare-and-set on the row and are listed in one pure table (`nextTarg
 
 **Release.** `posts.publish` needs the hash the caller saw. A post changed after its release falls back to `draft`.
 
+**Asking for the release.** Who may write and not publish asks with `posts.save({ …, asksRelease: true })`: `asked_by` and `asked_at` are set and nothing else: **the state stays `draft`** (`ready` always means released). `posts.list` answers it as `asksRelease`. A change of the text, by whomever, and a release clear both. It gives no right and starts nothing.
+
 ## 6. Exactly once
 
 One job `posts.send` per target (queue `interactive`; figures, slots and clean-up run on `automation`; key `target id + op`). It runs with no transaction open while it calls.
 
 **The gate** (`mayPublish`, one function). It runs directly before every call that can make something public: the first sending, the second step of `two_step`, the repeat with a key, the retry after 429 or `not_sent`, and *send it again* by a person. It asks: record not deleted (after a restore it may be gone), post released with this hash, the person who released it still holds `publish`, switch, feature, the billing stage (in `restricted` and `shut` nothing goes out), channel, plan's stop, the check (section 7) on today's facts, the limits of section 8. Anything against it: `held`, never sent.
+
+**After payment** `posts.sweep` puts a target that is `held` with the code `stage` back to `waiting` as soon as the stage allows changes again; it passes the gate anew, and a late one becomes `held` with `too_late`. **Except after a stop**: an automatic target while the automatic mode is stopped, or made before the last stop, and every one with `by_person_only`, stays `held` (code `stopped`).
 
 1. **The gate.**
 2. **Prepare**: make the renditions, upload what the network wants first. Ids go into `prepared`, each in its own `commitChange`. Uploads nobody sees may happen twice without harm.
@@ -220,6 +224,8 @@ One job `posts.send` per target (queue `interactive`; figures, slots and clean-u
 **After a stop** (7.7) an automatic target in `sending` or `unsure` keeps being looked for, so that the company knows what stands on its page, but `by_person_only` is set: no second step, no key, no retry goes out until a person presses.
 
 **Removing** covers every target that is or may be public. `waiting`, `needs_yes`, `held`: given up at once. `sending`, `unsure`: looked for first, removed when found; still not found after the fourth look: said, with the address of the page. `published`: removed. It repeats without harm: gone already counts as removed. A network without a delete (TikTok) gives `remove_failed` with `by_hand` and the address.
+
+**Removing for a company that has not paid.** A read-only policy with `readonly_features` takes `connectors.core`, `connectors.oauth` and `posts.<network>` away (`applyReadOnly` in `middleware/allowance.ts`); `oauthFlowUsable` would then refuse the token and the post would stay. So `posts.remove`, and `posts.look` **only when it looks for a removal**, take the tenant's features **as they are before the read-only policy** (`featuresForRemoval(tenantId)`: the trial's rule applied, `applyReadOnly` not), and hand them to the sender and to the renewal of the token. The function is called at these two places only, and only for the operations `remove` and `look`; a feature staff took from the tenant stays away.
 
 ## 7. The parts
 
@@ -305,6 +311,7 @@ A wire is pure: it builds requests and reads answers, opens no connection, holds
 
 `posts.channels.connect({ network })` answers the address of the sign-in, by `startOAuthFlow`. New connectors: `meta_social` (Facebook and Instagram, one sign-in), `linkedin_social`, `google_business`; later `tiktok_social`, `x_social`, `youtube`. After it `posts.channels.found` lists what the person may post for, and `posts.channels.add` makes a channel of each one he ticks. Nothing of the list is stored: `add` asks the network again and takes only an account that stands in that answer.
 
+- **Way back**: the caller of `startOAuthFlow` on the server names a **key**, `connections` or `post_channels`, never a path; it is sealed with the state, and the finish turns it into a constant (`/settings/connections`, `/settings/post-channels`). No procedure takes it as input. Every `FinishOutcome` that is sent back and whose box was opened carries it, failures before the state is taken included. An unknown key, a state from before this change, a box that does not open and a thrown error go to `/settings/connections`; `400` and `403` stay as they are. The address carries only `oauth` and `code`, as today.
 - **Reuse**: a tenant with an advertising connection of the network is offered it first; it is accepted when `granted` covers the permissions, otherwise the same person signs in once more.
 - **The adding person** must be allowed by the network (it lists only his pages) and by us (grant `customize`).
 - **Token**: sealed in the connection's box. The daily job `posts.channels.check` asks the network; it warns 30 and 7 days before a sign-in ends (LinkedIn: 365 days) and sets `sign_in_again` when it is refused.
@@ -312,7 +319,7 @@ A wire is pure: it builds requests and reads answers, opens no connection, holds
 - **Taking away** removes the channel and its secrets when no other channel uses the connection. A grant is revoked at the vendor **only when no other connection of this tenant to the same vendor exists**: Google's revoke ends every permission the person gave our project, advertising's included, and Meta's works the same way. Otherwise the answer names the page where he can take it away himself.
 - **Removing an advertising connection** that a channel uses sets the channel to `sign_in_again` in the same change, and the answer says so beforehand. In practice only Meta's advertising connection can be used for posting as it is; LinkedIn's lacks the permissions for comments and Google's has another scope.
 - **One page in two workspaces** is allowed for posting, since each brings its own sign-in. Comments go to one: `platform.inbox_routes` is unique. Who did not get the route keeps `comments_wanted`; the daily check claims it as soon as it is free, and an admin can press for it. So when a company takes its page from an agency, the agency's dead sign-in frees the comments.
-- **Branches** (D26): `org_unit_ids` of a channel, set by an admin. `posts.publish`, `plan` and `edit` refuse a channel outside the releaser's units (`channel_not_yours`); a member without units has only the channels open to all. The same holds for the automatic mode: `posts.auto.plans.save`, `posts.auto.start` and the consent refuse a channel outside the member's units with `channel_not_yours`.
+- **Branches** (D26): `org_unit_ids` of a channel, set by an admin. `posts.publish`, `plan` and `edit` refuse a channel outside the releaser's units (`channel_not_yours`); a member without units has only the channels open to all. The same holds for the automatic mode: `posts.auto.plans.save`, `posts.auto.start` and the consent refuse a channel outside the member's units with `channel_not_yours`. **And for everything that acts on a channel or shows what strangers wrote there**: `posts.answerUnsure`, `posts.remove`, `posts.move`, `posts.unplan`, `posts.comments.list`, `.answer`, `.takeHeld`. A post can stand on channels of two branches: `remove` takes back the targets of his units, lists the others as `not_yours`, and is refused when none is left; `move` and `unplan` concern the whole post and are refused when one waiting target is not his. The stop concerns the whole company and asks no unit. An admin who has to act on a branch's channel puts it into his units first (`posts.channels.set`), which the audit shows.
 
 ### 7.4 The writer (TPO3)
 
@@ -333,6 +340,8 @@ Models are named by the task's settings, on the route the tenant has (EU where c
 ### 7.5 Pictures (TPO2, TPO13)
 
 The company's own: a file, a record's attachment the caller may read, a picture of the knowledge base (`readKnowledge` with `images`). Every one is made again as JPEG in the shapes the channels need; position and camera data are gone. When the proportions do not fit, at most 15 % is cut off, evenly at both sides; beyond that the picture is set on a plain ground in the company's colour. The user sees the result before he publishes and can choose the other way. Networks that fetch (Instagram, Google) get a signed address of the store for one hour, made at the moment of use and never logged. Videos are sent as they are when container, codec, length and size fit (at most 25 MB, today's limit of a file), else refused with the reason.
+
+**A fitting picture by itself** (`fittingPicture`, TPO3): *Write it* also puts one of the company's own pictures into the draft, chosen by code: the unit's own first, else one of the knowledge base among the pictures of the facts used, then of the kind's categories, the one longest not used. It must be readable for the caller and pass `shapesFor` for every ticked channel that needs media. A picture a person has put in is never replaced. **Is there none, a channel with `mediaNeeded` is unticked** and says "Needs a picture" (a network of videos: "Needs a video") with *Add*; the others stay ticked. The automatic mode uses the same function; such a channel is then left out of that slot, with its code.
 
 **Kept no longer than needed**: the shapes made for a channel are deleted 7 days after all targets of the post are final (`published`, `removed`, `refused`, `given_up`, `lapsed`); the sweep of D24 does it. The company's own file stays.
 
@@ -370,7 +379,7 @@ The automatic return of part 44 puts the previous version back; planned posts of
 
 **Stopping.** `posts.auto.stop` sets `automatic_stopped_at` in one transaction, in which every automatic target not yet `sending` becomes `held`, and every one in `sending` or `unsure` gets `by_person_only`. The gate reads both before every call, so nothing leaves later than the calls already under way (at most 20 seconds), and nothing lost is made good afterwards without a person. Staff: `post_switches`, for one tenant, one network or all, read at most 10 seconds old.
 
-**Taking back.** `posts.remove({ postIds })`, or `{ automaticSince }` for all automatic posts since a time: one action, first the number and list, then one job per target. What a network cannot delete is listed with its address.
+**Taking back.** `posts.remove({ postIds })`, or `{ automaticSince }` for all automatic posts since a time: one action, first the number and list (`posts.removePreview`), then one job per target. What a network cannot delete is listed with its address.
 
 ### 7.8 Comments (TPO6)
 
@@ -396,18 +405,27 @@ The link of a post is the company's own address with `utm_source=<network>`, `ut
 
 | Procedure | Right | Feature | Track |
 | --- | --- | --- | --- |
-| `posts.channels.list`, `.found` | grant `customize` for `found`; `list` for who may read a post; answers per channel why it cannot be used by the caller | `posts.core` | TPO1 |
-| `posts.list` (filters of screen 2, 50 a page, ids checked by the record store) | read `post`; answers `can` per post | `posts.core` | TPO2 |
-| `posts.channels.connect`, `.add`, `.pause`, `.remove`, `.test` | grant `customize` | `posts.core` and `posts.<network>` | TPO1 |
+| `posts.channels.list` (`read`) | who may read a post; before the type is bound, grant `customize`. **Without `customize`: only id, network, name, usable or not, and the reason**; "Belongs to another branch", with the branch's name only when he may see that unit. With `customize` also the rest of the row and `unfinished`: sign-ins without a channel yet, with their `connectionId` | `posts.core` | TPO1 |
+| `posts.channels.found({ connectionId })` (`read`; asks the network, stores nothing) | grant `customize` | `posts.core` and `posts.<network>` | TPO1 |
+| `posts.channels.set({ channelId, orgUnitIds?, automatic?, commentsWanted?, rev })` (`change`): branches, automatic posting allowed or not, comments on or off (*Try to take them over* sends it again). `commentsWanted` needs `posts.comments` besides; `automatic: false` holds the automatic targets of the channel | grant `customize` | `posts.core` | TPO1; TPO6 comments |
+| `posts.channels.removePreview({ channelId })` (`read`): planned posts that will be held, comments that will be deleted, whether the permission has to be taken away by hand | grant `customize` | `posts.core` | TPO1; TPO2 the posts, TPO6 the comments |
+| `posts.list` (`read`; filters of screen 2, 50 a page, ids checked by the record store) | read `post`; answers `can` per post, `blocked`, and to who cannot publish `publishers`: at most three names of who can. **Before the type is bound: `{ status: 'not_bound', can: { bind }, admins }`** to every signed-in member, at most three names, nothing else | `posts.core` | TPO2 |
+| `posts.channels.connect({ network } or { channelId })` (`change`; with `channelId`: sign in again for this channel, its own connection), `.add`, `.pause`, `.remove`, `.test` | grant `customize` | `posts.core` and `posts.<network>` | TPO1 |
 | `posts.settings.get`, `.bind`, `.set` (`bind` also names the record type of the units and its public fields) | grant `customize` | `posts.core` | TPO2 |
 | `posts.kinds.list`; `posts.rules` | read `post` | `posts.core` | TPO2 |
-| `posts.save` (the version first, then the record with a fixed command id; the sweep finishes a killed one), `posts.get`, `posts.check`, `posts.fit` | create or update `post`; read | `posts.core` | TPO2; `fit` TPO3 |
+| `posts.save` (the version first, then the record with a fixed command id; the sweep finishes a killed one; `asksRelease`), `posts.get` (with `can`, `blocked`, `publishers`), `posts.check`, `posts.fit` | create or update `post`; read | `posts.core` | TPO2; `fit` TPO3 |
 | `posts.publish`, `posts.edit`, `posts.answerUnsure` | action `publish` on this record | `posts.core` | TPO2 |
-| `posts.remove` (`lockExempt`) | action `remove_published` on this record | `posts.core` | TPO2 |
-| `posts.write` | create or update `post` | `posts.ai` | TPO3 |
+| `posts.remove` (`change`, `lockExempt`) | action `remove_published` on this record; per target the units of its channel | `posts.core` | TPO2 |
+| `posts.removePreview` (`read`; the same input): every target with what will happen to it: `delete`, `give_up`, `look_first`, `by_hand` with its address, `not_yours` | the same | `posts.core` | TPO2; `automaticSince` TPO5 |
+| `posts.delete` (`change`): the record of a post without a live target | delete `post` | `posts.core` | TPO2 |
+| `posts.write` (`change`; makes a job, answers `writingId`) | create or update `post` | `posts.ai` | TPO3 |
+| `posts.writing.get({ writingId })` (`read`): `working`, `done` with the draft, its facts, what was left out and the picture, or `failed` with a code | only `asked_by`, and the unit readable for him now | `posts.ai` | TPO3 |
 | `posts.pictures.make`, `.get` | the same | `posts.ai_pictures` | TPO13 |
 | `posts.plan`, `.unplan`, `.move`, `.calendar` | action `publish`; read | `posts.planning` | TPO4 |
-| `posts.auto.plans.*`, `.start`, `.preview`, `.slots` | action `automate` on the type | `posts.automatic` | TPO5 |
+| `posts.auto.plans.list`, `posts.auto.slots` | `automate` or `publish` on the type | `posts.automatic` | TPO5 |
+| `posts.auto.plans.save`, `.plans.remove`, `.start`, `.preview` | action `automate` on the type | `posts.automatic` | TPO5 |
+| `posts.auto.consent({ channelId, textRev, given })`: gives or takes back the consent of D14; `given: false` holds the automatic targets of that channel in the same change | `automate`, a signed-in member, a channel of his units | `posts.automatic` | TPO5 |
+| `posts.auto.leaveOut({ planId, slotAt, rev })`: the slot becomes `skipped` with `left_out`, its target `given_up`; refused once a target is `sending` | `automate` | `posts.automatic` | TPO5 |
 | `posts.auto.stop` | `automate`, `publish` or grant `customize`; **works with the feature off and in the stage `restricted`** (`lockExempt`) | `posts.core` | TPO5 |
 | `posts.comments.list`, `.answer`, `.takeHeld` | action `answer_comments` | `posts.comments` | TPO6 |
 | `posts.results` | read `post` | `posts.results` | TPO7 |
@@ -451,7 +469,9 @@ The link of a post is the company's own address with `utm_source=<network>`, `ut
 | 14a | A member of the owner's staff in a support sign-in, a preview, a portal visitor: publish, release, consent, start the automatic mode | refused | TPO2, TPO5 |
 | 14b | An API key, a workflow or a script with `publish` releases on LinkedIn or TikTok, consents, or posts 50 times a day | refused: `needs_yes` takes a release only from a signed-in member; else at most 3 a day and channel, counted with the automatic ones | TPO2, TPO5 |
 | 14c | A stop while a target is `sending`, `unsure`, between the two steps, waiting after 429; then *send it again* by somebody without `publish` | nothing leaves; refused | TPO2, TPO5 |
-| 14d | A member of branch A releases on branch B's channel; saves or starts an automatic plan with it; gives the consent for it | refused, `channel_not_yours` | TPO2, TPO5 |
+| 14d | A member of branch A releases on branch B's channel; answers its unsure post, takes it back, moves it; reads or answers its comments, lets held people in; saves or starts an automatic plan with it; gives the consent for it | refused, `channel_not_yours`; a post on both channels: only A's target is taken back | TPO2, TPO4, TPO5, TPO6 |
+| 14e | A company in `restricted` under a policy with `readonly_features: []`, its token expired: take back; stop; every other procedure; planned posts at their time | taken back, the token renewed for it; stopped; `TENANT_READ_ONLY`; `held` with `stage` | TPO2, TPO5 |
+| 14f | Somebody without `publish` sets `asksRelease`, then changes the text | the state is `draft` all the time, nothing is sent; the asking is gone | TPO2 |
 | 15 | A version that wants another channel, kind, time or more posts | no field for it; `mayAct` refuses | TPO5 |
 | 16 | A webhook with a false signature, for a page of nobody, for B's page, sent twice, 10,000 at once | 401; dropped; B only; one message; the cap of D17 | TPO6 |
 | 16a | Agency A's sign-in dies or its channel is paused or removed; company B connects the same page | from the first signal that sees the dead sign-in, not one more comment reaches A: any call for the channel answered `sign_in`, a refused renewal of the token, at the latest the daily check. B has the route within a day after that, or at once by a press | TPO1, TPO6 |
@@ -494,10 +514,10 @@ The link of a post is the company's own address with `utm_source=<network>`, `ut
 | KPO13 | The writer before and after it became version 1 | the same requests, byte for byte | TPO14 | `pnpm test packages/server/test/posts/versions.test.ts` |
 | KPO14 | Planned posts of a returned version that were sent, 1,000 histories | 0 | TPO14 | `… --only KPO14 --gate` |
 | KPO15 | Money spent on X or pictures over staff's ceiling, 1,000 histories with kills and two at once, reads counted | 0 | TPO1 | `… --only KPO15 --gate` |
-| KPO16 | From the page Posts to *published*: presses, with a kind that asks nothing | at most 4, *New post* included | TPO3 | `pnpm test:e2e e2e/posts-ai.spec.ts` |
+| KPO16 | From the page Posts to *published*: presses, with a kind that asks nothing, **on Facebook and Instagram together**, at a company with pictures; the same without any picture: published on Facebook, Instagram unticked with its reason | at most 4, *New post* included | TPO3 | `pnpm test:e2e e2e/posts-ai.spec.ts` |
 | KPO17 | Every screen of section 14 in its states, English and right to left, desktop and 390 px: serious accessibility findings; sideways scrolling | 0; 0 | each | `pnpm test:a11y e2e/a11y/posts.spec.ts` |
 | K6 | The app's first load with the six blocks registered | at most 1.0 kB more | TPO2 | `pnpm kpi:k6` |
-| K1, K2 | Isolation, permissions | pass | each | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
+| K1, K2 | Isolation, permissions; `can` and `blocked` against every procedure of the part, over role, stage and kind of session: differences | pass; 0 | each | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
 
 After launch, from data that exists: share of posts published without a person's help, share of automatic posts removed within 7 days, posts per active company and week.
 
@@ -510,8 +530,8 @@ After launch, from data that exists: share of posts published without a person's
 | TPO10 | Wire: Facebook and Instagram | TPO9 | 12 |
 | TPO11 | Wire: LinkedIn | TPO9 | 9 |
 | TPO12 | Wire: Google Business Profile | TPO9 | 7 |
-| TPO2 | The post: versions, targets, exactly once, pictures, limits, removing | TPO1, TWS18 | 26 |
-| TPO3 | The AI writes | TPO2, TWS5, TADW | 14 |
+| TPO2 | The post: versions, targets, exactly once, pictures, limits, removing | TPO1, TWS18 | 28 |
+| TPO3 | The AI writes | TPO2, TWS5, TADW | 15 |
 | TPO13 | Pictures by the AI, on a stand-in | TPO2 | 9 |
 | TPO17 | Pictures by the AI: the chosen provider | TPO13; the owner's answer 12.TPO-7 | 3 |
 | TPO4 | Planning ahead | TPO2 | 9 |
@@ -523,9 +543,11 @@ After launch, from data that exists: share of posts published without a person's
 | TPO15 | X | TPO2 | 7 |
 | TPO16 | YouTube | TPO1 | 8 |
 
-193 steps, 23 of them screens. The ids TPO1 to TPO8 keep their subjects. **Side by side**: after TPO9: TPO10, TPO11, TPO12, and TPO1 when TADH is merged. After TPO1: TPO2, TPO16. After TPO2: TPO3, TPO4, TPO8, TPO13, TPO15, TPO7 when TADI is merged, and TPO6 when TADI and the conversation of the inbox (TUI17, part 59) are. TikTok and X need the post itself: a person's choices and press, and the key of an attempt, live there. No other track needs a wire: all are proven on the stand-in networks, and a wire is entered in `posts/wires.ts` with one line by whichever of the two merges second. `posts/wires.ts` and `posts/jobs.ts` belong to TPO1. The order for a first use by a company: TPO9, TPO1, TPO10, TPO2.
+196 steps, 25 of them screens. The ids TPO1 to TPO8 keep their subjects. **Side by side**: after TPO9: TPO10, TPO11, TPO12, and TPO1 when TADH is merged. After TPO1: TPO2, TPO16. After TPO2: TPO3, TPO4, TPO8, TPO13, TPO15, TPO7 when TADI is merged, and TPO6 when TADI and the conversation of the inbox (TUI17, part 59) are. TikTok and X need the post itself: a person's choices and press, and the key of an attempt, live there. No other track needs a wire: all are proven on the stand-in networks, and a wire is entered in `posts/wires.ts` with one line by whichever of the two merges second. `posts/wires.ts` and `posts/jobs.ts` belong to TPO1. The order for a first use by a company: TPO9, TPO1, TPO10, TPO2.
 
-**Files two tracks touch**, one line per entry in order of the key: `packages/config/src/features.ts`, `packages/server/src/{jobs/index,posts/wires,posts/jobs}.ts`, `connectors/types/index.ts`, `tenant-tables.ts`, `AI_TASKS`, `knowledge/readers.ts`, `notifications/kinds.ts`, `tools/kpi/posts/` (one file per KPI), `packages/blocks/src/standard.ts`, `packages/blocks/src/hooks.ts` and the runtime's side of `posts` (TPO2 makes them, the others add their members), `e2e/a11y/posts.spec.ts`, `packages/i18n/locales/en.json`. The editor `postEditor` belongs to TPO2; TPO3, TPO4, TPO8 and TPO13 each add one file to `postEditor/panels/` and one line to its list.
+**Files two tracks touch**, one line per entry in order of the key: `packages/config/src/features.ts`, `packages/server/src/{jobs/index,posts/wires,posts/jobs}.ts`, `connectors/types/index.ts`, `tenant-tables.ts`, `AI_TASKS`, `knowledge/readers.ts`, `notifications/kinds.ts`, `tools/kpi/posts/` (one file per KPI), `templates/crm/objects/pages.json` (TPO2 brings the pages with the tab *Posts*; TPO4, TPO5, TPO6 and TPO7 each add their one tab, in the order of 14.1), `packages/blocks/src/standard.ts`, `packages/blocks/src/hooks.ts` and the runtime's side of `posts` (TPO2 makes them, the others add their members), `e2e/a11y/posts.spec.ts`, `packages/i18n/locales/en.json`. The editor `postEditor` belongs to TPO2; TPO3, TPO4, TPO8 and TPO13 each add one file to `postEditor/panels/` and one line to its list. The card of screen 5 has a part `postPlans/figures`: TPO5 leaves it, empty without `posts.results`; **whichever of TPO5 and TPO7 merges second fills it.**
+
+**Lines in files of others** that TPO1 changes: `connectors/oauth/{start,callback}.ts`, `routes/oauth-callback.ts`, `apps/client/src/router.tsx`, `apps/admin/src/{router,views/shell}.tsx`.
 
 ## 13. Asked of other parts
 
@@ -543,8 +565,8 @@ After launch, from data that exists: share of posts published without a person's
 | TADI (41) | `subscribeLeads` through `pageFields` (TPO6 changes the call) |
 | Who changes a tenant's features (staff side, T11) | Calls the list of functions "feature taken away", where this part has its emptying (TPO1 adds the list if there is none) |
 | T12I (12) | `erasePostPerson` in its list |
-| TUI17 (59) | The conversation has a place above the messages for what it is about, and a sentence above the reply box that a channel gives; TPO6 fills both |
-| TUI01 (59) | The requests of 14.5 |
+| TUI17 (59), as a request on the board | The conversation has a place above the messages for what it is about, and a sentence above the reply box that a channel gives; TPO6 fills both |
+| The track that changes the shared shell, named on the board | The requests R1 to R5 of 14.5 |
 | TAS8 (46) | Classes for `posts.*`: `publish`, `remove`, `edit`, `comments.answer`, `auto.start` always ask |
 
 ## 14. Screens
@@ -553,11 +575,11 @@ The owner confirmed on 23 December 2026 that screens are built now (`docs/REQUIR
 
 ### 14.1 How they are built
 
-- **Everyday screens are blocks on pages** of the company's app, as everything else a user sees: six block types in `packages/blocks/src/blocks/` (`postList`, `postEditor`, `postCalendar`, `postPlans`, `postComments`, `postResults`), each with its feature key, on two pages the template brings: **Posts** (`tabs` block: Posts, Calendar, Automatic, Comments, Results) and **Post** (one parameter, the id). So a role's app, a user's own app (part 47) and the builder work with them, and the menu item is an ordinary `nav_item` with a page: nothing in the shell changes. They get data only through a new member `posts` of `BlockRuntime` and the hook `usePosts()` (`packages/blocks/src/hooks.ts`; the runtime's side in `packages/runtime`), as the chat does with `useAsk`. Their code is loaded with the page, not at the start (K6).
+- **Everyday screens are blocks on pages** of the company's app, as everything else a user sees: six block types in `packages/blocks/src/blocks/` (`postList`, `postEditor`, `postCalendar`, `postPlans`, `postComments`, `postResults`), each with its feature key, on two pages the template brings: **Posts** (`tabs` block: Posts, Calendar, Automatic, Comments, Results) and **Post** (one parameter, the id). So a role's app, a user's own app (part 47) and the builder work with them, and the menu item is an ordinary `nav_item` with a page: nothing in the shell changes. Each tab comes with the track that builds it. **The `tabs` block hides a tab when it holds blocks and the features of all of them are off** (TPO2; today it would show an empty tab); the first tab left is then the open one, with none left the block draws nothing, and the builder shows every tab. They get data only through a new member `posts` of `BlockRuntime` and the hook `usePosts()` (`packages/blocks/src/hooks.ts`; the runtime's side in `packages/runtime`), as the chat does with `useAsk`. Their code is loaded with the page, not at the start (K6).
 - **Settings and staff pages are routes**, as `/settings/connections` and `/operations` are: `/settings/post-channels` in `apps/client`, `/posts` and a tab of a tenant in `apps/admin`.
 - **Parts**: `Card`, `Table`, `Tabs`, `Sheet`, `Dialog`, `Badge`, `Alert`, `Button`, `Checkbox`, `Switch`, `Select`, `Textarea`, `Popover`, `Skeleton`, `Tooltip`, `sonner` of `@erp/ui`; `FieldInput` for dates and files; the month, week and agenda of the calendar block. AI items carry the badge variant `signal` (amber), nothing else does.
-- **What a person may do comes from the server.** `posts.list`, `posts.get`, `posts.channels.list` answer `can: { edit, publish, remove, plan, automate, answer, connect }` for this record, and per channel a reason when it cannot be used (`not_yours`, `sign_in_again`, `paused`, `needs_person`). The screen computes no right. A button the person may never use is not there; one that is only blocked now stands there, disabled, with the reason in words beside it (not only in a tooltip). The procedure checks again, always.
-- **States every screen has**: *loading* (skeleton in the shape of the content, the page before stays until data is in), *empty* (one sentence and the one next step), *error* (what failed in our words, "Try again", what was typed stays), *locked* (feature or plan: request R2 to TUI01; billing stage: 14.4), *not connected* (14.3, 1).
+- **What a person may do comes from the server.** `posts.list`, `posts.get`, `posts.channels.list` answer `can: { edit, publish, remove, plan, automate, stop, answer, connect }` and `blocked: 'stage' | 'support' | null`. **`can` is what the procedure would answer now**: right, billing stage and kind of session together, by one function (`posts/can.ts`) from the same meta and the same rules the procedures use. In a support sign-in (and a preview) all are false, `blocked: 'support'`, whatever the stage. In `restricted` all are false but `stop` and `remove`, which follow the right alone, `blocked: 'stage'`. Per channel, and per target of a post, stands a reason when it cannot be used (`not_yours`, `sign_in_again`, `paused`, `needs_person`), and per target its own `can: { remove, move, answerUnsure }`. The screen computes no right. A button whose `can` is false is not there; `blocked` is said once at the top of the page ("Your company's account is limited: you can stop and take back"); a channel that is only blocked now stands there, disabled, with the reason in words beside it (not only in a tooltip). **A test asks every procedure for every role, stage and kind of session and compares the answer with `can`** (K2). The procedure checks again, always.
+- **States every screen has**: *loading* (skeleton in the shape of the content, the page before stays until data is in), *empty* (one sentence and the one next step), *error* (what failed in our words, "Try again", what was typed stays), *locked* (feature or plan: request R2 of 14.5; billing stage: 14.4), *not connected* (14.3, 1).
 - **Phone** (360 px and up): one column; tables become cards; the main button sticks to the bottom above the bottom bar; no sideways scrolling but in a tab row.
 - **Keyboard and screen reader**: all by Tab and Enter; focus goes to the opened sheet and back; a change that arrives by itself (a post becomes *published*) is said in a polite live region, once; states are icon and word, never colour alone; the character count is read when it passes 90 % and when it is over. WCAG 2.2 AA.
 - **Texts** from the catalog (`posts:` in `packages/i18n/locales`), names of kinds as language maps; `start` and `end`, never left and right; dates and times in the person's language, the company's zone said beside a planned time.
@@ -569,58 +591,58 @@ The owner confirmed on 23 December 2026 that screens are built now (`docs/REQUIR
 
 1. *New post* opens the page Post, cursor on the kinds.
 2. The kinds are chips; one tap. If the kind asks something, its fields appear under it (an offer: what, how much, until when). The channels used last time are ticked; the first time all that can be used.
-3. *Write it* fills the text. It can be changed at once, for all channels together.
+3. *Write it* fills the text **and puts in a fitting picture of the company's own** (7.5), since Instagram takes no post without one. Both can be changed at once. When the company has no fitting picture, Instagram is unticked and says "Needs a picture", with *Add* beside it.
 4. *Publish on …* names the channels it will use and how many. No second question, unless something needs one: a channel that is late, a claim to confirm.
 
 Under "More": a text of its own per channel, pictures, a link, *Later …*, what each channel will show. Who wants to write by himself skips 2 and 3 and types.
 
 ### 14.3 The screens
 
-**1. Channels** (`/settings/post-channels`, TPO1). *Who*: grant `customize`; everybody else gets the not-found page. *Uses*: cards per channel, `Sheet`, `Table`, `Badge`; mock-ups 21 v2, 28. *Calls*: `posts.channels.*`, `posts.settings.get`.
+**1. Channels** (`/settings/post-channels`, TPO1). *Who*: grant `customize`; everybody else gets the not-found page. *Uses*: cards per channel, `Sheet`, `Table`, `Badge`; mock-ups 21 v2, 28. *Calls*: `posts.channels.*` only.
 
 | Part | What it shows |
 | --- | --- |
 | Before the first channel | "Connect the pages your company posts on." One card per network with *Connect*. A network whose feature is off is not shown; one our company is not approved for yet says "Not available yet", without a button |
-| Connect | A sentence on what the network will ask, then its own sign-in in the same window. The way back is this page: the sealed state of the sign-in gets a target from a closed list (today it always ends on `/settings/connections`) |
+| Connect | A sentence on what the network will ask, then its own sign-in in the same window. The way back is this page: 7.3, "Way back". After a failure it says in words what happened, from `?oauth=failed&code=` through the catalog (an unknown code: "The sign-in did not work"), with *Try again*; after a success it opens what was found (`unfinished` of `posts.channels.list`) |
 | What was found | The pages and accounts of that sign-in, with picture and name, all unticked; *Add 2 channels*. Nothing found: why (no right on a page, no professional account), with what to do at the network |
 | A channel | Name, network, state in words, "Sign-in ends on 3 March", who connected it, branches that may use it (D26), comments on or off, automatic posting allowed or not (screen 5) |
-| States | *Connected* · *Sign-in ends in 7 days* · **Sign in again** (what stopped: "3 planned posts are held, comments no longer arrive", the button does the sign-in and nothing else) · *Paused* · *Comments are received by another workspace* (*Try to take them over*) |
-| Remove | What it does, in numbers (planned posts held, comments deleted); says when the permission has to be taken away at the network by hand |
+| States | *Connected* · *Sign-in ends in 7 days* · **Sign in again** (what stopped: "Nothing is posted here until then, comments no longer arrive"; the button does the sign-in and nothing else; the number, "3 planned posts are held", comes with TPO2) · *Paused* · *Comments are received by another workspace* (*Try to take them over*) |
+| Remove | What it does (`posts.channels.removePreview`), in numbers as soon as TPO2 (planned posts held) and TPO6 (comments deleted) give them; says when the permission has to be taken away at the network by hand |
 
 *Phone*: cards under each other. *Test*: `e2e/posts-channels.spec.ts`: connect, choose, add, lose the sign-in, sign in again, remove.
 
-**2. Posts** (page Posts, block `postList`, TPO2). *Who*: who may read `post`. *Uses*: `Table` on the desktop, cards on the phone, filter chips; mock-ups 13, 19. *Calls*: `posts.list`, `posts.remove`, `posts.answerUnsure`.
+**2. Posts** (page Posts, block `postList`, TPO2). *Who*: who may read `post`. *Uses*: `Table` on the desktop, cards on the phone, filter chips; mock-ups 13, 19. *Calls*: `posts.list`, `posts.removePreview`, `posts.remove`, `posts.answerUnsure`, `posts.settings.bind`.
 
-- Columns: title with picture, one small sign per channel with its state in words on focus and hover, when, who or *Automatic* (amber). Filters: *All, Waiting for you, Planned, Published, Drafts*. "Waiting for you" stands first when it is not empty: posts that need a press, posts nobody could find, channels that refused.
+- Columns: title with picture, one small sign per channel with its state in words on focus and hover, when, who or *Automatic* (amber). Filters: *All, Waiting for you, Planned, Published, Drafts*. "Waiting for you" stands first when it is not empty: posts that need a press, drafts whose writer asks for the release ("Anna asks you to publish this"), posts nobody could find, channels that refused.
 - **Take back**: in the row's menu and on the post; for several by ticking. The question shows the list and what cannot be deleted by us (TikTok, with its address). Only with `can.remove`.
-- *Empty, no channel*: "Connect your first channel" with the button for who may; for the others "Ask {name} to connect a channel", and they can write drafts. *Empty, with channels*: *New post*. *Not set up* (no binding): who holds `customize` sees *Set up posting*, which says **which roles will be allowed to publish** and does it with one press (`posts.settings.bind`); the others see who can do it.
+- *Empty, no channel*: "Connect your first channel" with the button for who may; for the others "Ask {name} to connect a channel", and they can write drafts. *Empty, with channels*: *New post*. *Not set up* (`posts.list` answers `not_bound`): who holds `customize` sees *Set up posting*, which says **which roles will be allowed to publish** and does it with one press (`posts.settings.bind`); the others see who can do it.
 - *Test*: `e2e/posts-list.spec.ts`: states, filter, taking back two posts, one that cannot be deleted.
 
-**3. A post** (page Post, block `postEditor`; TPO2 the editor by hand, TPO3 kinds and the AI, TPO13 its pictures, TPO4 *Later*, TPO8 TikTok's choices). *Who*: read shows it, `can.edit` opens it. *Uses*: form parts, `Tabs` per channel, `Sheet` on the phone; mock-ups 24, 25. *Calls*: `posts.kinds.list`, `posts.rules`, `posts.get`, `posts.save`, `posts.check`, `posts.fit`, `posts.write`, `posts.pictures.*`, `posts.publish`, `posts.plan`, `posts.edit`.
+**3. A post** (page Post, block `postEditor`; TPO2 the editor by hand, TPO3 kinds and the AI, TPO13 its pictures, TPO4 *Later*, TPO8 TikTok's choices). *Who*: read shows it, `can.edit` opens it. *Uses*: form parts, `Tabs` per channel, `Sheet` on the phone; mock-ups 24, 25. *Calls*: `posts.kinds.list`, `posts.rules`, `posts.get`, `posts.save`, `posts.check`, `posts.fit`, `posts.write`, `posts.writing.get`, `posts.pictures.*`, `posts.publish`, `posts.plan`, `posts.edit`.
 
 - **Two columns** on the desktop: writing at the start, what each channel will show at the end; on the phone *Preview* is a sheet.
 - **Text**: one for all; a tab per ticked channel appears with *Change only here*. Under it the count against that channel's limit and what fits: "Instagram: 2,140 of 2,200", "Links cannot be opened in Instagram captions; the link is left out there". Too long: how many characters over, *Suggest a shorter text*. Nothing is cut in silence.
-- **The AI** (TPO3): *Write it*; while it writes a line says so and the page can be left; the draft carries the amber badge *Written by AI, please check*; under it "Rests on 3 facts", which opens them with their source; what was left out and why. *Write again* keeps the version before. Without a model, with `ai.sends` off, or a language without lists: the field stays, one sentence says why.
+- **The AI** (TPO3): *Write it*; while it writes a line says so and the page can be left; the draft carries the amber badge *Written by AI, please check*; under it "Rests on 3 facts", which opens them with their source; what was left out and why; the picture it put in, with *Another* and *Remove*. *Write again* keeps the version before. Without a model, with `ai.sends` off, or a language without lists: the field stays, one sentence says why.
 - **Pictures**: from the company's files, from the record it is about, *Upload*, and where the kind allows it *Make one* (TPO13: style, own words, two at most, badge). Each shows how it will be cut per channel; the other way can be chosen. Alternative text is asked for, filled by the AI, and can be changed. A video says at once when it is too long or too large.
-- **Channels**: ticks with name; one that cannot be used now is greyed with its reason and the way out for who may ("Sign in again").
+- **Channels**: ticks with name; one that needs a picture and has none is unticked, "Needs a picture", *Add*; one that cannot be used now is greyed with its reason and the way out for who may ("Sign in again").
 - **Publish**: names the channels. LinkedIn and TikTok say "needs your press"; for TikTok the person chooses who sees it, comment, duet and stitch, and confirms its music rule, with nothing chosen beforehand (TPO8). A price note on X: "This post costs one of your 30 posts on X this month".
 - **Problems** (`posts.check`) stand at the field they are about, errors before warnings; *I confirm this* for a claim in one's own text.
 - **After publishing** the same page shows one line per channel: *Waiting, Sending, Published* with *Open*, *Refused* with the reason in our words, **"We could not find out"** with three buttons: *It is there* (address), *Send it again*, *Leave it*. *Take back* and, where the network allows it, *Change the text*.
-- **Without the right to publish**: *Save* instead of *Publish*, and "Only {names} can publish", at most three names. **Changed after the release**: "Changing takes the release back".
+- **Without the right to publish**: *Save* and *Ask for the release* instead of *Publish*, and "Only {names} can publish", at most three names (`publishers`). **Changed after the release**: "Changing takes the release back".
 - Leaving with unsaved text asks; it is saved every few seconds as a draft.
 - *Test*: `e2e/posts-write.spec.ts` (by hand, per channel, too long, publish, unsure), `e2e/posts-ai.spec.ts` (three presses, facts, no model), `e2e/posts-pictures.spec.ts`, `e2e/posts-tiktok.spec.ts`.
 
 **4. Calendar** (tab, block `postCalendar`, TPO4). *Who*: read; moving needs `can.plan`. *Uses*: month, week and agenda, the drag and the move dialog of the calendar block, fed by `posts.calendar` and `posts.move` (the block itself writes records, which would publish nothing: section 4); mock-up 23. *Shows*: planned and published posts, automatic ones with the amber badge, what waits for a press; the zone above. A press on a day starts a post for that day. A time that is asked back because the clocks change shows both. LinkedIn: "will wait for your press at that time". *Phone*: the agenda first. *Keyboard*: moving with the dialog, as in the calendar block. *Empty*: "Nothing planned. Posting at once needs no plan." *Test*: `e2e/posts-calendar.spec.ts`.
 
-**5. Automatic** (tab, block `postPlans`, TPO5). *Who*: seen by who holds `automate` or `publish`; changed with `automate`. The screen has the form the owner confirmed for every automation (section 23): **one card**: on or off, how often, what it did (posts, visits, leads; TPO7), what it may cost, and the stop switch. *Calls*: `posts.auto.*`, `posts.remove`. *Uses*: `Card`, `Switch`, form parts; mock-ups 26, 25.
+**5. Automatic** (tab, block `postPlans`, TPO5). *Who*: seen by who holds `automate` or `publish`; changed with `automate`. The screen has the form the owner confirmed for every automation (section 23): **one card**: on or off, how often, what it did (posts, visits, leads; TPO7), what it may cost, and the stop switch. *Calls*: `posts.auto.*`, `posts.removePreview`, `posts.remove`. *Uses*: `Card`, `Switch`, form parts; mock-ups 26, 25.
 
-- **The stop** is the first control, red outline, one press, no question: "Automatic posting has stopped. 4 posts are held." Everyone who may publish sees it. Next to it *Take back automatic posts* (since when, the list, then once more).
-- *What is coming*: the next posts with the hour until which they can be changed, *Change*, *Leave out*. *What was left out* and why ("nothing new to say").
+- **The stop** is the first control, red outline, one press, no question: "Automatic posting has stopped. 4 posts are held." Everyone who may publish sees it. **It also stands above the list of posts** (screen 2, feature `posts.core`) whenever automatic posting is on and this tab is not there: a read-only policy or staff may have taken `posts.automatic`, and with it the tab. Next to it *Take back automatic posts* (since when, the list, then once more).
+- *What is coming*: the next posts with the hour until which they can be changed, *Change*, *Leave out* (`posts.auto.leaveOut`). *What was left out* and why ("nothing new to say").
 - *Set up*: kinds (one that asks for a price or date is greyed with "Needs an entry with an end date" and *Add one*), channels, how many a week (the sum over all plans beside it), days, hours, an example before it starts.
-- **Consent**: per channel, the sentence in full, a tick of its own, the name and date afterwards; LinkedIn and TikTok say "prepared, waits for your press" and need none.
+- **Consent**: per channel, the sentence in full, a tick of its own (`posts.auto.consent`), the name and date afterwards; LinkedIn and TikTok say "prepared, waits for your press" and need none.
 - *Not connected*, *no right* ("{names} decide this"), *held by staff* ("Paused by the platform", with since when). *Test*: `e2e/posts-automatic.spec.ts`: start, stop during sending, start again, take back.
 
-**6. Comments** (TPO6). *Facebook, Instagram*: **no screen of its own**: the conversation of the inbox (TUI17) shows above the messages the post they stand under, with its address, and the reply box says **"Everybody can read your answer"**; a draft of the AI has its badge and needs the press; the choice of platform does not offer a private answer. *LinkedIn, YouTube* (tab, block `postComments`): the posts with new comments, the comments under each, an answer box with the same sentence, and "LinkedIn lets us show these for 48 hours; older ones are on LinkedIn" with the link. *Who*: `can.answer`; who may only read sees no box. *Held people* (D17): "138 more people commented", *Let them in*. *Empty, not connected, sign-in lost* as above. *Test*: `e2e/posts-comments.spec.ts`: a comment arrives, is answered publicly, "stop" is not answered, a LinkedIn text is gone after its hour.
+**6. Comments** (TPO6). *Facebook, Instagram*: **no screen of its own**: the conversation of the inbox (TUI17) shows above the messages the post they stand under, with its address, and the reply box says **"Everybody can read your answer"**; a draft of the AI has its badge and needs the press; the choice of platform does not offer a private answer. *LinkedIn, YouTube* (tab, block `postComments`): the posts with new comments, the comments under each, an answer box with the same sentence, and "LinkedIn lets us show these for 48 hours; older ones are on LinkedIn" with the link. *Who*: `can.answer`. Without it the list of LinkedIn and YouTube is not there: the tab holds one sentence, "{names} answer comments", since `posts.comments.list` is for who holds the right. *Held people* (D17): "138 more people commented", *Let them in*. *Empty, not connected, sign-in lost* as above. *Test*: `e2e/posts-comments.spec.ts`: a comment arrives, is answered publicly, "stop" is not answered, a LinkedIn text is gone after its hour.
 
 **7. Results** (tab, block `postResults`, TPO7). *Who*: read; leads and amounts only those the person may read. *Uses*: `figure` and `chart` parts, `Table`; mock-up 26. *Shows*: posts, visits, leads; per post and channel what the network gives, "not given by Google" where it gives nothing, the time of the reading, no sum of figures that mean different things. *Empty*: "The first figures come about an hour after a post." Without a website connected: one line that says what is missing. *Test*: `e2e/posts-results.spec.ts`.
 
@@ -640,16 +662,16 @@ Read once more as each of five people. What was found is in the text above and i
 | Who | Found | Settled |
 | --- | --- | --- |
 | The admin on the first day | Three things stood in his way at once: the binding, the channels, the rights | One order: *Set up posting* (says who may publish), then *Connect*, then *New post*. Each empty state has only the next step |
-| Someone who writes and may not publish | A greyed *Publish* without a word, and nobody to ask | *Save*, and the names of who can publish. A draft appears for them under *Waiting for you* once it is marked *Ready* (`posts.save` with `ready`) |
-| Someone of branch A | A channel of branch B in the list, refused after writing | Shown greyed with "Belongs to branch B"; not ticked, not counted |
-| Staff in a support sign-in | All buttons, each refused | No button that changes anything; the banner of the support sign-in says why |
-| A company that has not paid | *Restricted* refuses every change (`stageRefusal`), so also the stop and taking back, while planned and automatic posts went on | `posts.auto.stop` and `posts.remove` are marked `lockExempt`; and **the gate of section 6 asks the stage: in `restricted` and `shut` nothing goes out** (`held`, code `stage`). When it has paid, what is not late goes on |
+| Someone who writes and may not publish | A greyed *Publish* without a word, and nobody to ask | *Save*, and the names of who can publish. *Ask for the release* (`posts.save` with `asksRelease`) puts the draft under *Waiting for you* of those who can; it stays a draft, and changing the text takes the asking back |
+| Someone of branch A | A channel of branch B in the list, refused after writing | Shown greyed with "Belongs to another branch" (its name only when he may see that unit); not ticked, not counted; its comments are not shown, and a post on both can be taken back only from his own |
+| Staff in a support sign-in | All buttons, each refused | No button that changes anything (`blocked: 'support'`); the banner of the support sign-in says why |
+| A company that has not paid | *Restricted* refuses every change (`stageRefusal`), so also the stop and taking back, while planned and automatic posts went on | `posts.auto.stop` and `posts.remove` are marked `lockExempt`; and **the gate of section 6 asks the stage: in `restricted` and `shut` nothing goes out** (`held`, code `stage`). When it has paid, what is not late goes on (`posts.sweep`, section 6), except after a stop. **In `shut` the app shows only the bill**: nothing goes out there either, and stopping and taking back have no screen; staff can switch the company's posting off (`posts.switch`), and what is public is taken off at the network or after payment |
 
 And: a right taken away while the page is open changes the buttons within 30 seconds (the shell reads `me` that often) and is refused by the server at once, with "You may no longer publish. Your text is saved."; two people in one post: the second save says who changed it and keeps his text; the stop works while the page of the plan fails to load, since it is asked apart.
 
-### 14.5 Requests to TUI01 (part 59)
+### 14.5 Requests to the track that changes the shared shell
 
-The shared shell, navigation and tokens belong to TUI01. No track of this part waits for these: until then *Channels* is reached from the page Posts.
+The shared shell, navigation and tokens are changed by one track, **the track that changes the shared shell, named on the board**. No track of this part waits for these: until then *Channels* is reached from the page Posts.
 
 | # | Request | Why |
 | --- | --- | --- |
@@ -692,7 +714,7 @@ For the owner, in his list (`docs/HUMAN_TODO.md`, "Part 58"): the approvals 12.T
 
 ## 17. Corrections to other documents
 
-- `docs/plan/OWNER_PLAN_2026-12-23.md` says 8 tracks and 80 steps for this part: 17 and 193, about 0.58 weeks of one account.
+- `docs/plan/OWNER_PLAN_2026-12-23.md` says 8 tracks and 80 steps for this part: 17 and 196, about 0.59 weeks of one account.
 - `docs/REQUIREMENTS.md` section 25 asks for comments "in the inbox under the person who wrote it" and for an automatic mode without exception. For LinkedIn both contradict its terms (3.2); the requirement itself says "Only the front door", which decides.
 - Design 41 reads `platform` in `record_origins` as "null when no advertisement brought the person": right for unpaid posts too.
 - `autobuild/tracks/part-51.json`, TLST7: section 13.
@@ -731,4 +753,22 @@ For the owner, in his list (`docs/HUMAN_TODO.md`, "Part 58"): the approvals 12.T
 
 One finding is built otherwise than worded: an answer of the owner in the catalog holds back a whole track, so what waits for the provider of pictures (12.TPO-7) is a small track of its own (TPO17), and TPO13 can be built.
 
-**Screens** (23 December 2026, after the owner lifted the rule of 9 December): section 14 with eight screens, 23 steps, and a pass of its own on what a person meets first and on rights seen on the screen (14.4). It found two faults behind the screens: a company that has not paid could neither stop nor take back while its posts went on, and a sign-in always came back to the page of the connections.
+**Screens** (23 December 2026, after the owner lifted the rule of 9 December): section 14 with eight screens, and a pass of its own on what a person meets first and on rights seen on the screen (14.4). It found two faults behind the screens: a company that has not paid could neither stop nor take back while its posts went on, and a sign-in always came back to the page of the connections.
+
+**The independent review of the screens** (23 December 2026) answered: changes needed, small ones. All fifteen are taken:
+
+| # | Found | Changed |
+| --- | --- | --- |
+| 1 | "Ready" of a writer clashed with the state `ready` | `asksRelease`, `asked_by`, `asked_at`; section 5, case 14f |
+| 2 | The simple way failed on channels that need a picture | *Write it* puts one in, else the channel is unticked; 7.5, 14.2, KPO16 with Facebook and Instagram |
+| 3 | Who may only publish could not see the plans; readers were promised a list of comments they may not have | Section 8, screens 5 and 6 |
+| 4 | `can` did not know the stage and the support sign-in | One function, `blocked`, a test against the procedures; 14.1, K2 |
+| 5 | Taking back failed under a read-only policy, for want of the token. The same policy hides the tab with the stop (found while repairing) | `featuresForRemoval`; section 6, case 14e; the stop also stands above the list of posts, screen 5 |
+| 6 | Branches held only for publishing | 7.3, case 14d, `can` per target |
+| 7 | Calls the screens need were missing | Section 8: `channels.set`, `connect`, `found`, two previews, `writing.get`, `auto.consent`, `auto.leaveOut`, `publishers`, `not_bound` |
+| 8 | The requests named a track that does not own the shell | 14.5 and section 13: the track named on the board |
+| 9, 10 | The template's pages and the card's figures had no rule between tracks; empty tabs | Section 12, 14.1 |
+| 11 | The way back was a path, and only for a success | A sealed key; 7.3 |
+| 12 | `shut` was not spoken of, and nothing woke posts after payment | 14.4, section 6 |
+| 13, 14 | The first screen used what a later track builds; the list of channels told readers too much | Screen 1, section 8 |
+| 15 | Files of others missing in the list | Section 12, Owns of TPO1 |

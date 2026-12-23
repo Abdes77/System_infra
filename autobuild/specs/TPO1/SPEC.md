@@ -1,6 +1,6 @@
 # Spec of track TPO1: connecting channels
 
-Part 58, posting on a company's channels (`docs/REQUIREMENTS.md` section 25). Design: `docs/design/part-58.md`; **read sections 2 (D3, D4, D22, D24, D26), 3, 4, 7.2, 7.3, 7.8 (life spans), 8, 9 of it.** A company signs in once per network and ticks the pages, accounts and places it posts on. This track also holds the only way a request with a token leaves.
+Part 58, posting on a company's channels (`docs/REQUIREMENTS.md` section 25). Design: `docs/design/part-58.md`; **read sections 2 (D3, D4, D22, D24, D26), 3, 4, 7.2, 7.3, 7.8 (life spans), 8, 9, 14 of it.** A company signs in once per network and ticks the pages, accounts and places it posts on. This track also holds the only way a request with a token leaves.
 
 Step ids are `TPO1S01` and so on; requirement ids `Q58.101` to `Q58.114`. Migrations: 5800 to 5809. Feature keys: `posts.core` and one key per network, all off. Branch `claude/final-build-tpo1`.
 Needs: TPO9, TADH.
@@ -33,16 +33,16 @@ Needs: TPO9, TADH.
 - **Q58.101 One sender.** The neutral half moves to `packages/server/src/connectors/send/`: `Call.platform` becomes a vendor key, the caller passes the features it needs. Advertising imports it from there; its tests are not changed. No behaviour changes.
 - **Q58.102 Pacing.** 5801 replaces the closed lists by the pattern `^[a-z][a-z0-9_]{0,39}$`, unless TADH did it first. A vendor key names an app: `meta`, `linkedin` are shared with advertising; `tiktok_social`, `google_business`, `youtube`, `x` are their own; `safety` calls of advertising keep going first.
 - **Q58.103 Connectors.** `meta_social` (Login for Business, `config_id` from `POSTS_META_CONFIG_ID`), `linkedin_social`, `google_business`, each with its dialect, hosts, permissions of design 3.1 and environment names. Without the variables a network says `not_configured`; no app stops.
-- **Q58.104 Channels.** 5802 and `posts/channels/store.ts`. `connect`, `found`, `add`, `pause`, `remove`, `test`, `list` as design 8. `found` asks the network and stores nothing; `add` asks again and takes only an account in that answer. `org_unit_ids` set by an admin (D26).
+- **Q58.104 Channels.** 5802 and `posts/channels/store.ts`. `connect({ network } or { channelId })`, `found({ connectionId })`, `set`, `add`, `pause`, `remove`, `removePreview`, `test`, `list` as design 8. `list` without `customize` answers only id, network, name, usable or not and the reason, another branch without its name unless the caller may see that unit; with it also `unfinished`, the sign-ins without a channel yet. `found` asks the network and stores nothing; `add` asks again and takes only an account in that answer. `set({ orgUnitIds, automatic, commentsWanted, rev })` is an admin's (D26). `yoursOf(caller, channel)` is the one function for `channel_not_yours`, here for all later tracks.
 - **Q58.105 Reuse.** `usableConnections(tenant, network)` offers an advertising connection whose `granted` permissions cover those needed. Removing such a connection sets the channel to `sign_in_again` in the same change.
-- **Q58.106 Sending for a channel.** `posts/transport.ts`: `sendForChannel(db, channelId, wire, request)`: features, `post_switches`, channel active, `accountOf` equals the channel's account, hosts; then the sender. A request with `uploadOf` is taken only for the very address this target was given, on one of `uploadHosts`. At most 6,291,456 bytes and 15 seconds a request (the egress gate). Answers `answered`, `not_sent` with a reason, or `lost`. A foreign account raises the alarm `wrong_account`.
+- **Q58.106 Sending for a channel.** `posts/transport.ts`: `sendForChannel(db, channelId, wire, request)`: features, `post_switches`, channel active, `accountOf` equals the channel's account, hosts; then the sender. The features are an argument: TPO2 passes those of `featuresForRemoval` for a removal (design section 6), and they reach the renewal of the token too. A request with `uploadOf` is taken only for the very address this target was given, on one of `uploadHosts`. At most 6,291,456 bytes and 15 seconds a request (the egress gate). Answers `answered`, `not_sent` with a reason, or `lost`. A foreign account raises the alarm `wrong_account`.
 - **Q58.107 Health.** Daily job `posts.channels.check`; 5803 keeps the end of a refresh token; warnings 30 and 7 days before; `sign_in_again` with the notices of design 7.3. The daily check is the last of three signals: a call answered `sign_in` and a refused renewal of the token set it at once. Turning a channel to `sign_in_again`, `paused` or `removed` calls the list `onChannelDown` in the same change; TPO6 puts the route of the comments there. A channel with `comments_wanted` asks for its route again each day.
 - **Q58.108 Taking away.** Secrets deleted when no channel uses the connection; revoked at the vendor only when this tenant has no other connection there; else the answer names the page to do it by hand.
 - **Q58.109 Switches.** 5800, `platform_api.post_switch`, staff procedure `posts.switch`, permissions `posts.read`, `posts.manage`; read at most 10 seconds old; not readable means nothing is sent.
 - **Q58.110 Ceiling of costs.** 5804, `post_cost_begin` (null: over the ceiling or none set), `post_cost_end`; staff procedure `posts.costs.set`. Two at once never pass it together. Reads that cost are reserved too: the daily check, `found`, looks (X).
 - **Q58.111 What must be gone.** 5805 `platform.post_expiries`, key `(tenant_id, what)`, with `post_expiry_put`: the put comes **before** the tenant's row is written, and a put without a row is harmless; a failed put means no row; a put keeps the earlier time; the sweep sets it to the earliest row left or deletes it; the part `posts` of the fleet tick, `packages/server-admin/src/posts/expire.ts`: every 10 minutes the due rows, each kind by a function registered under its name (`comments`: TPO6, `figures`: TPO7, `renditions`: TPO2), **for every tenant that still exists, closed ones and those without the feature included**. The same functions run when a feature is taken from a tenant: the staff side calls `onFeatureOff`.
-- **Q58.112 Where a sign-in comes back to.** The sealed state gets `returnTo` from a closed list (`/settings/connections`, `/settings/post-channels`); never an address from the request.
-- **Q58.113 Screens.** Design 14.1 and 14.3: screen 1 (`/settings/post-channels` in `apps/client`: connect, what was found, a channel with its states, sign in again, remove) and the staff page `/posts` (switches, ceiling, what is configured). `posts.channels.list` answers why a channel cannot be used by the caller. Browser files `e2e/posts-channels.spec.ts`, `e2e/admin/posts.spec.ts`; scans in `e2e/a11y/posts.spec.ts` and `admin.spec.ts`.
+- **Q58.112 Where a sign-in comes back to.** `startOAuthFlow` gets a **key** from the server's own caller: `connections` (default) or `post_channels`; it is sealed with the state, and the finish maps it to a constant. No procedure takes it as input. Every `FinishOutcome` that is sent back and whose box was opened carries it, failures before the take included; an unknown key, a state without a key, a box that does not open and a thrown error go to `/settings/connections`; `400` and `403` stay. The address carries `oauth` and `code` only.
+- **Q58.113 Screens.** Design 14.1 and 14.3: screen 1 (`/settings/post-channels` in `apps/client`: connect, what was found, a channel with its states, sign in again, remove) and the staff page `/posts` (switches, ceiling, what is configured). `posts.channels.list` answers why a channel cannot be used by the caller. Browser files `e2e/posts-channels.spec.ts`, `e2e/admin/posts.spec.ts`; scans in `e2e/a11y/posts.spec.ts` and `admin.spec.ts`. The channels page calls `posts.channels.*` only: no `posts.settings.get` and no number of held posts, which TPO2 adds. It says `?oauth=failed&code=` in words from the catalog.
 - **Q58.114 Pretended networks in the app.** With `POSTS_FAKE=1`, refused in production, sign-in and sending run on TPO9's networks.
 
 ## KPIs of this track
@@ -67,7 +67,7 @@ Nothing at release: the feature keys are off. With the keys on: the screens name
 
 ## Owns
 
-`packages/server/src/connectors/send/**`, `packages/server/src/posts/{channels/**,transport,switches,costs,wires,jobs,limits}.ts`, `connectors/types/{meta-social,linkedin-social,google-business}.ts`, 5800 to 5805, `posts.channels.*`; on the staff side `packages/server-admin/src/posts/**` and `packages/server-admin/src/procedures/posts.ts`, `apps/admin/src/routes/posts/**`, `apps/client/src/views/settings/post-channels.tsx`, `packages/api-contract-admin/src/posts.ts` (`posts.switch`, `posts.costs.set`), `tools/kpi/posts/{kpo11,kpo15}.mjs`. In lists several tracks share it adds one line, in order of the key.
+`packages/server/src/connectors/send/**`, `packages/server/src/posts/{channels/**,transport,switches,costs,wires,jobs,limits}.ts`, `connectors/types/{meta-social,linkedin-social,google-business}.ts`, 5800 to 5805, `posts.channels.*`; on the staff side `packages/server-admin/src/posts/**` and `packages/server-admin/src/procedures/posts.ts`, `apps/admin/src/routes/posts/**`, `apps/client/src/views/settings/post-channels.tsx`, `packages/api-contract-admin/src/posts.ts` (`posts.switch`, `posts.costs.set`), `tools/kpi/posts/{kpo11,kpo15}.mjs`. In files of others: the key of the way back in `packages/server/src/connectors/oauth/{start,callback}.ts` and `packages/server/src/routes/oauth-callback.ts`; one route in `apps/client/src/router.tsx`; one route and one menu line in `apps/admin/src/router.tsx` and `apps/admin/src/views/shell.tsx`. In lists several tracks share it adds one line, in order of the key.
 
 ## Out of scope
 
@@ -76,7 +76,7 @@ Posts themselves (TPO2), the consent to the automatic mode (TPO5), webhooks (TPO
 ## Decisions taken by default
 
 - One page may be connected in two workspaces.
-- A channel belongs to the whole workspace; who may post on it follows from the record type.
+- A channel without branches is open to the whole workspace; with branches only to their people (D26). Who may post follows from the record type.
 - A sign-in is not proof of ownership beyond what the network says of the person.
 
 ## Step outline
@@ -90,7 +90,7 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. A review is done
 | TPO1S03 | Tables of the channels | build | 5802, 5803, manifests | Opus, high | Opus, high | Q58.104, Q58.107 |
 | TPO1S04 | Tables and functions of the platform | build | 5800, 5804, 5805, functions | Opus, high | Opus, high | Q58.109 to Q58.111 |
 | TPO1S05 | Connectors and dialects | build | three connectors, stand-in sign-in | Opus, high | Opus, high | Q58.103 |
-| TPO1S06 | Channel store | build | `found`, `add`, `pause`, `list` | Opus, high | Opus, high | Q58.104 |
+| TPO1S06 | Channel store | build | `found`, `add`, `pause`, `set`, `list` for two kinds of readers | Opus, high | Opus, high | Q58.104 |
 | TPO1S07 | Sending for a channel | build | `transport.ts`, uploads, the pretended networks | Opus, high | Opus, high | Q58.106, Q58.114 |
 | TPO1S08 | Reuse and taking away | build | `usableConnections`, revoking | Opus, high | Opus, high | Q58.105, Q58.108 |
 | TPO1S09 | Health and notices | build | the daily job, KPO11 | Opus, high | Opus, high | Q58.107 |
@@ -98,7 +98,7 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. A review is done
 | TPO1S11 | Ceiling of costs | build | reserve, settle, races, KPO15 | Opus, high | Fable, high | Q58.110 |
 | TPO1S12 | What must be gone | build | the fleet part, `onFeatureOff`, a closed tenant | Opus, high | Opus, high | Q58.111 |
 | TPO1S13 | Procedures | build | `posts.channels.*`, texts, features | Sonnet, medium | Opus, high | Q58.104 |
-| TPO1S14 | Where a sign-in comes back to | build | `returnTo`, closed list | Opus, high | Opus, high | Q58.112 |
+| TPO1S14 | Where a sign-in comes back to | build | the sealed key, every outcome, old states | Opus, high | Opus, high | Q58.112 |
 | TPO1S15 | Screen: channels, connect, what was found | build | screen 1, first half; browser test | Sonnet, medium | Opus, high | Q58.113 |
 | TPO1S16 | Screen: a channel, its states, sign in again, remove | build | screen 1, second half; browser test, scan | Sonnet, medium | Opus, high | Q58.113 |
 | TPO1S17 | Staff page: switches and ceiling | build | `/posts`; browser test, scan | Sonnet, medium | Opus, high | Q58.113 |

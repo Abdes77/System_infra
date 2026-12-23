@@ -1,6 +1,6 @@
 # Spec of track TPO5: the automatic mode
 
-Part 58, posting on a company's channels (`docs/REQUIREMENTS.md` section 25). Design: `docs/design/part-58.md`; **read sections 2 (D12 to D14), 3.2, 7.7, 8, 9; `docs/design/part-44.md` 5.1, 5.2, 7.1, 7.2; `docs/design/part-43.md` 5.5 of it.** Nothing waits for a person, except where a network demands one. So the limits and the stop are the only brakes and are proven alone.
+Part 58, posting on a company's channels (`docs/REQUIREMENTS.md` section 25). Design: `docs/design/part-58.md`; **read sections 2 (D12 to D14), 3.2, 7.7, 8, 9, 14; `docs/design/part-44.md` 5.1, 5.2, 7.1, 7.2; `docs/design/part-43.md` 5.5 of it.** Nothing waits for a person, except where a network demands one. So the limits and the stop are the only brakes and are proven alone.
 
 Step ids are `TPO5S01` and so on; requirement ids `Q58.501` to `Q58.513`. Migrations: 5835 to 5844. Feature keys: `posts.automatic`. Branch `claude/final-build-tpo5`.
 Needs: TPO3, TPO4, TSI1, TAB3.
@@ -27,26 +27,26 @@ Needs: TPO3, TPO4, TSI1, TAB3.
 
 ## Requirements
 
-- **Q58.501 Plans.** 5835, `posts.auto.plans.list|save|remove`, `.preview` (the next slots and, on wish, one example), `.start`, `.slots`. Doc checked: 1 to 14 a week and at most 14 over all plans of the company, 1 to 10 kinds with `automatic: true`, channels with consent, a language with word lists. `save` and `start` refuse a channel outside the member's units with `channel_not_yours`. `pictureWords`: words for AI pictures a person stored, with who and when.
+- **Q58.501 Plans.** 5835, `posts.auto.plans.list|save|remove`, `.preview` (the next slots and, on wish, one example), `.start`, `.slots`. **`plans.list` and `slots` answer who holds `automate` or `publish`; everything that writes, and `preview`, needs `automate`.** `posts.auto.leaveOut({ planId, slotAt, rev })`: the slot becomes `skipped` with `left_out`, refused once a target is `sending`. Doc checked: 1 to 14 a week and at most 14 over all plans of the company, 1 to 10 kinds with `automatic: true`, channels with consent, a language with word lists. `save` and `start` refuse a channel outside the member's units with `channel_not_yours`. `pictureWords`: words for AI pictures a person stored, with who and when.
 - **Q58.502 Entries and sources.** A plan holds entries: offers and dates a person put in, each with an end and his name. A kind with a required amount, percentage or date is accepted only when each such ask has a field of a record (`from`) or an entry; read again at writing and in the gate. Figures, prices and dates need besides a fresh source: that record, that entry, a `byPerson` fact, or a fact of the company's own website with `takenAt` within 30 days. `review` only from a `byPerson` fact.
-- **Q58.503 Consent.** Per channel, sentence and revision stored with person and time; by a signed-in member with `automate` whose units the channel allows, else `channel_not_yours`; support sign-in, API key, workflow, assistant without a pressed button: refused. A changed sentence asks again.
+- **Q58.503 Consent.** `posts.auto.consent({ channelId, textRev, given })`; `given: false` holds that channel's automatic targets in the same change. Per channel, sentence and revision stored with person and time; by a signed-in member with `automate` whose units the channel allows, else `channel_not_yours`; support sign-in, API key, workflow, assistant without a pressed button: refused. A changed sentence asks again.
 - **Q58.504 Slots.** 5836, made 72 hours ahead; the key makes it once; spread over 15 minutes by the tenant's id.
 - **Q58.505 Choosing.** Kind and subject by code (design 7.7, 2). Nothing to say: `skipped` with the code, no post.
-- **Q58.506 Writing and waiting.** `posts.write` with its version, `checkPost`, then `planned`, visible `look_hours` before its time (24). A person can change it (then it is his), take it out or stop. A picture made by the AI only from the plan's `pictureWords`, through the check of TPO13, never from words of the writer.
+- **Q58.506 Writing and waiting.** `posts.write` with its version, `checkPost`, then `planned`, visible `look_hours` before its time (24). A person can change it (then it is his), take it out or stop. A picture made by the AI only from the plan's `pictureWords`, through the check of TPO13, never from words of the writer. The company's own picture comes from `fittingPicture` of TPO3; a channel that needs one and gets none is left out of the slot, with its code.
 - **Q58.507 Limits.** The two automations registered with the limits of design 7.7. `mayAct` is asked inside TPO2's gate, so before every call that can publish. Facts of `never` limits come from the plan, slot and stop read at the start. Fixed: 3 a day and channel (with API keys' posts), 14 a week over all plans; staff's own lower values are two codes of their own, because a staff limit without a value refuses nothing (`limits.ts`, `judge`). A refusal leaves nothing sent.
 - **Q58.508 Networks that want a person.** LinkedIn, TikTok: `needs_yes`, a notice to who holds `publish`, late after 24 hours, `lapsed` after 72.
 - **Q58.509 The stop.** `posts.auto.stop`: one transaction, all automatic targets not yet `sending` become `held`, and those in `sending` or `unsure` get `by_person_only`: still looked for, never sent again, no second step, no retry without a person's press; works with the feature off and for a tenant in the stage `restricted` (`lockExempt`). Starting again does not send what was held.
-- **Q58.510 Taking back.** `posts.remove({ automaticSince })`: number and list first, then one job per target, also for those `waiting`, `sending` and `unsure` (looked for first).
+- **Q58.510 Taking back.** `posts.remove({ automaticSince })`: number and list first, then one job per target, also for those `waiting`, `sending` and `unsure` (looked for first). `posts.removePreview` takes the same input; targets on channels outside the caller's units are listed as `not_yours` and left.
 - **Q58.511 Record.** Per automatic post: plan, slot, kind, version label, facts, limits' revision, targets, who took it back. `posts.auto.slots` shows it.
 - **Q58.512 Told.** A message a week with what is coming; at once when three slots in a row were skipped or a channel is lost.
-- **Q58.513 Screens.** Screen 5, block `postPlans`: one card (on or off, how often, what it did, the stop as the first control without a question), what is coming, what was left out, set up with entries and an example, consent per channel with the sentence in full, take back. The stop is asked apart from the plan, so that it works when the rest does not load. Browser file `e2e/posts-automatic.spec.ts`, scans.
+- **Q58.513 Screens.** Screen 5, block `postPlans`: one card (on or off, how often, what it did, the stop as the first control without a question), what is coming, what was left out, set up with entries and an example, consent per channel with the sentence in full, take back. The stop is asked apart from the plan, so that it works when the rest does not load. Browser file `e2e/posts-automatic.spec.ts`, scans. The card has the part `postPlans/figures`, empty without `posts.results`; **whichever of TPO5 and TPO7 merges second fills it.** The tab *Automatic* in `templates/crm/objects/pages.json`. In `restricted` only the stop and taking back are live. **The stop also stands above the list of posts (`postList`, feature `posts.core`) when automatic posting is on and the tab is not there**: a read-only policy or staff may have taken `posts.automatic`; tested with `readonly_features: []`.
 
 ## KPIs of this track
 
 | KPI | Measures | Target | Command |
 | --- | --- | --- | --- |
 | KPO6 | automatic posts sent after the stop beside those under way (1,000 histories; stops during `sending`, `unsure`, between two steps, after 429); time to the last; over a limit, without plan values and with several plans | 0; at most 20 s; 0 | `node tools/kpi/posts.mjs --only KPO6 --gate` |
-| K1, K2 | cases 1, 14 to 14d, 15 | pass | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
+| K1, K2 | cases 1, 14 to 14e, 15 | pass | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
 
 ## What changes for people using the app
 
@@ -62,7 +62,7 @@ None expected. If the work needs one, record the clause and the reason in `docs/
 
 ## Owns
 
-`packages/blocks/src/blocks/postPlans/**`, `packages/server/src/posts/auto/**`, 5835, 5836, `posts.auto.*`, `tools/kpi/posts/kpo6.mjs`. In lists several tracks share it adds one line, in order of the key.
+`packages/blocks/src/blocks/postPlans/**`, `packages/server/src/posts/auto/**`, 5835, 5836, `posts.auto.*`, `packages/blocks/src/blocks/postList/stop.tsx`, `tools/kpi/posts/kpo6.mjs`. In lists several tracks share it adds one line, in order of the key.
 
 ## Out of scope
 

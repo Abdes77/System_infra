@@ -1,6 +1,6 @@
 # Spec of track TPO4: planning ahead
 
-Part 58, posting on a company's channels (`docs/REQUIREMENTS.md` section 25). Design: `docs/design/part-58.md`; **read sections 5, 6, 7.6, 10 of it.** A released post can wait for its time.
+Part 58, posting on a company's channels (`docs/REQUIREMENTS.md` section 25). Design: `docs/design/part-58.md`; **read sections 5, 6, 7.6, 10, 14 of it.** A released post can wait for its time.
 
 Step ids are `TPO4S01` and so on; requirement ids `Q58.401` to `Q58.407`. Migrations: 5830 to 5834 (none expected). Feature keys: `posts.planning`. Branch `claude/final-build-tpo4`.
 Needs: TPO2.
@@ -26,20 +26,20 @@ Needs: TPO2.
 
 ## Requirements
 
-- **Q58.401 Planning.** `posts.plan({ postId, at, sha256 })`, `unplan`, `move({ postId, at, rev })`; between 5 minutes and 90 days ahead; action `publish`.
+- **Q58.401 Planning.** `posts.plan({ postId, at, sha256 })`, `unplan`, `move({ postId, at, rev })`; between 5 minutes and 90 days ahead; action `publish`. `unplan` and `move` are refused with `channel_not_yours` when a waiting target stands on a channel outside the caller's units.
 - **Q58.402 Zones.** The company's zone; a time that does not exist or exists twice is asked back with the two meanings; stored in UTC.
 - **Q58.403 Starting on time.** `posts.send` with `runAt`; a moved or taken-back plan makes the old job do nothing (compared by `rev`); at its time the target passes the gate of TPO2 like any other. The sweep finds a lost job.
 - **Q58.404 Channels that cannot wait.** LinkedIn until 12.TPO-3: the target becomes `needs_yes` at the time, with a notice 30 minutes before; never published by itself.
 - **Q58.405 Calendar.** `posts.calendar({ from, to })`: what the caller may read, with state per channel, at most 500 posts; warnings for two posts on a channel within 30 minutes.
 - **Q58.406 Late.** What goes out by itself: 6 hours after its time `held`, `too_late`. What waits for a press: after 24 hours the press must confirm that it is late, after 72 hours `lapsed`.
-- **Q58.407 Screens.** Screen 4, block `postCalendar`: month, week, agenda, drag and move dialog of the calendar block, fed by `posts.calendar` and `posts.move`; a press on a day starts a post; the zone; what waits for a press. The panel *Later* of `postEditor`. Browser file `e2e/posts-calendar.spec.ts`, scans, keyboard.
+- **Q58.407 Screens.** Screen 4, block `postCalendar`: month, week, agenda, drag and move dialog of the calendar block, fed by `posts.calendar` and `posts.move`; a press on a day starts a post; the zone; what waits for a press. The panel *Later* of `postEditor`. Browser file `e2e/posts-calendar.spec.ts`, scans, keyboard. The tab *Calendar* in `templates/crm/objects/pages.json`.
 
 ## KPIs of this track
 
 | KPI | Measures | Target | Command |
 | --- | --- | --- | --- |
 | KPO9 | 5,000 tenants, 20,000 targets due in one hour: start after the time; `records.list` beside it; bytes at first load | p95 at most 5 min; at most 1.05 times; 0 | `node tools/kpi/posts.mjs --only KPO9 --gate` |
-| K1, K2 | cases 1, 9 | pass | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
+| K1, K2 | cases 1, 9, 14d | pass | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
 
 ## What changes for people using the app
 

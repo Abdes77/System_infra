@@ -1,6 +1,6 @@
 # Spec of track TPO8: TikTok
 
-Part 58, posting on a company's channels (`docs/REQUIREMENTS.md` section 25). Design: `docs/design/part-58.md`; **read sections 3.1 to 3.5, 6, 7.2 of it.** A video on the company's own TikTok account, with the choices TikTok demands.
+Part 58, posting on a company's channels (`docs/REQUIREMENTS.md` section 25). Design: `docs/design/part-58.md`; **read sections 3.1 to 3.5, 6, 7.2, 14 of it.** A video on the company's own TikTok account, with the choices TikTok demands.
 
 Step ids are `TPO8S01` and so on; requirement ids `Q58.801` to `Q58.808`. Migrations: 5875 to 5879 (none expected). Feature keys: `posts.tiktok`. Branch `claude/final-build-tpo8`.
 Needs: TPO2.

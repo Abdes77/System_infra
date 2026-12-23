@@ -63,7 +63,7 @@
     "TPO1",
     "TWS18"
    ],
-   "steps_estimate": 26,
+   "steps_estimate": 28,
    "branch": "claude/final-build-tpo2",
    "priority": 2
   },
@@ -76,7 +76,7 @@
     "TWS5",
     "TADW"
    ],
-   "steps_estimate": 14,
+   "steps_estimate": 15,
    "branch": "claude/final-build-tpo3",
    "priority": 2
   },

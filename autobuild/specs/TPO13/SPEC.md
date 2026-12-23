@@ -1,6 +1,6 @@
 # Spec of track TPO13: pictures by the AI
 
-Part 58, posting on a company's channels (`docs/REQUIREMENTS.md` section 25). Design: `docs/design/part-58.md`; **read sections 2 (D10, D11), 3.3, 7.5, 8, 9 of it.** The company's own pictures come first. Where a kind allows it, the AI makes one. The owner's limits: no real person, no unit the company does not have.
+Part 58, posting on a company's channels (`docs/REQUIREMENTS.md` section 25). Design: `docs/design/part-58.md`; **read sections 2 (D10, D11), 3.3, 7.5, 8, 9, 14 of it.** The company's own pictures come first. Where a kind allows it, the AI makes one. The owner's limits: no real person, no unit the company does not have.
 
 Step ids are `TPO13S01` and so on; requirement ids `Q58.1301` to `Q58.1307`. Migrations: 5825 to 5829. Feature keys: `posts.ai_pictures`. Branch `claude/final-build-tpo13`.
 Needs: TPO2.
