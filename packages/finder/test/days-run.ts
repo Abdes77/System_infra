@@ -262,29 +262,60 @@ export function registerDaysTests(windowType: 'object' | 'undefined'): void {
       expect(opening('SE', `${LAST_YEAR + 1}-01-01T09:00:00Z`)).toBe('2030-01-01T09:00Z');
     });
 
-    it('stays inside the hours in 5,000 seeded calls, and takes the first opening', () => {
-      const { below, pick } = picker(mulberry32(3911));
-      const start = Date.parse('2026-12-24T00:00:00Z');
-      const wrong: string[] = [];
-      for (const call of span(1, 5000)) {
-        const [country, longitude, zones] = pick(PLACES);
-        const after = start + below(3 * 365 * 24 * 3600) * 1000;
-        const seed = `call-${call}`;
-        const moment = after + gapOf(seed);
-        const result = Date.parse(String(sendAt(country, longitude, iso(after), seed)));
-        let good = result > after && inside(country, zones, result);
-        if (result !== moment) {
-          const opens = result - gapOf(seed);
-          good &&= !inside(country, zones, moment) && opens > moment;
-          good &&= inside(country, zones, opens) && !inside(country, zones, opens - 1000);
-          // Every window is longer than an hour, so none hides between two of these steps.
-          for (let at = moment; at < opens; at += 3_600_000) good &&= !inside(country, zones, at);
+    // Their official pages give the rule and not every date, so the dates are held against the rule.
+    it('lists the holidays of Ireland and Canada by their rules', () => {
+      const day = 86_400_000;
+      const easter: Record<number, string> = { 2027: '03-28', 2028: '04-16', 2029: '04-01' };
+      for (const [year, sunday] of Object.entries(easter)) {
+        const on = (date: string) => Date.parse(`${year}-${date}`);
+        /** The first Monday on or after a day. */
+        const monday = (date: string) =>
+          on(date) + ((8 - new Date(on(date)).getUTCDay()) % 7) * day;
+        const list = (days: number[]) => days.map((at) => iso(at).slice(5, 10)).join('|');
+        const ireland = [on('01-01'), monday('02-01'), on('03-17'), on(sunday) + day];
+        ireland.push(monday('05-01'), monday('06-01'), monday('08-01'), monday('10-25'));
+        // On 1 February itself when that is a Friday, which first happens in 2030.
+        expect(new Date(on('02-01')).getUTCDay()).not.toBe(5);
+        expect(HOLIDAYS.IE?.[year]).toBe(list([...ireland, on('12-25'), on('12-26')]));
+
+        const canada = [on('01-01'), on(sunday) - 2 * day, monday('05-18'), on('07-01')];
+        canada.push(monday('09-01'), on('09-30'), monday('10-08'), on('11-11'));
+        const observed: number[] = [];
+        for (let at of [...canada, on('12-25'), on('12-26')]) {
+          // One on a weekend moves to the next working day that is free.
+          while (new Date(at).getUTCDay() % 6 === 0 || observed.includes(at)) at += day;
+          observed.push(at);
         }
-        if (!good) wrong.push(`${country} ${longitude} ${iso(after)} ${seed}`);
+        expect(HOLIDAYS.CA?.[year]).toBe(list(observed));
       }
-      expect(wrong).toEqual([]);
-      // Thousands of clock readings: seconds, and many more on a busy machine.
-    }, 60_000);
+    });
+
+    // 5,000 calls in ten blocks, so that none comes near the time limit on a busy machine.
+    it.each(span(1, 10))(
+      'stays inside the hours in 500 seeded calls, and takes the first opening: block %i',
+      (block) => {
+        const { below, pick } = picker(mulberry32(3910 + block));
+        const start = Date.parse('2026-12-24T00:00:00Z');
+        const wrong: string[] = [];
+        for (const call of span(1, 500)) {
+          const [country, longitude, zones] = pick(PLACES);
+          const after = start + below(3 * 365 * 24 * 3600) * 1000;
+          const seed = `call-${block}-${call}`;
+          const moment = after + gapOf(seed);
+          const result = Date.parse(String(sendAt(country, longitude, iso(after), seed)));
+          let good = result > after && inside(country, zones, result);
+          if (result !== moment) {
+            const opens = result - gapOf(seed);
+            good &&= !inside(country, zones, moment) && opens > moment;
+            good &&= inside(country, zones, opens) && !inside(country, zones, opens - 1000);
+            // Every window is longer than an hour, so none hides between two of these steps.
+            for (let at = moment; at < opens; at += 3_600_000) good &&= !inside(country, zones, at);
+          }
+          if (!good) wrong.push(`${country} ${longitude} ${iso(after)} ${seed}`);
+        }
+        expect(wrong).toEqual([]);
+      },
+    );
 
     it('spaces a chain of 100 letters by 3 to 12 minutes inside a day', () => {
       let at = '2027-03-24T12:00:00.000Z';
