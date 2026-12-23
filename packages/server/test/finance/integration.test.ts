@@ -330,14 +330,15 @@ describe('the tax setup of a workspace', () => {
     await allRefused(admin, fr, 'no_country_pack');
 
     // 5. From here on the fixture registry, with the real appliers. The admin of XA leaves `K` out
-    // and sells at `R10` by default; the next version of the pack has no `R10`.
+    // and sells at `R10` by default, which only the default names, so `dropped` below is about it;
+    // the next version of the pack has no `R10`.
     useXaWith('2026-12-21');
     const xa = await admin.company('TXA', 'XA', 'EUR');
     await admin.apply(xa);
     await admin.ok('finance.tax.settings.set', {
       legalEntityId: xa,
       expectedVersion: 1,
-      offeredCodes: ['S20', 'R10'],
+      offeredCodes: ['S20'],
       defaultSalesCode: 'R10',
     });
     const offeredIn = async (day: string) =>
@@ -386,7 +387,7 @@ describe('the tax setup of a workspace', () => {
     // The lost choice was kept, not rewritten: a pack that has `R10` again finds it.
     useXaWith('2027-02-01', [xaCode('N5')], newRate);
     expect(await admin.settings(xa)).toMatchObject({
-      offeredCodes: ['S20', 'R10', 'N5'],
+      offeredCodes: ['S20', 'N5'],
       defaultSalesCode: 'R10',
       dropped: [],
     });
