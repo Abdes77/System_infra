@@ -10,7 +10,8 @@
 // Configuration
 //   dispatchConfigured(env?)        true when `DISPATCH_TENANT_DATABASE_URL` is set (read through
 //                                   `commandEnv`: an environment with no database URL at all is the
-//                                   local `dev` target, which has it).
+//                                   local `dev` target, which has it), or, in a regional deployment
+//                                   (`APP_REGION`), any `DISPATCH_TENANT_DATABASE_URL_<ID>`.
 //   assertDispatchConfigured(env?)  throws `DbEnvError` naming the variable when it is not.
 //   dispatchDatabaseIds(env?)       the tenant database ids with a dispatch URL (`main`, `b`, ...);
 //                                   [] when not configured.
