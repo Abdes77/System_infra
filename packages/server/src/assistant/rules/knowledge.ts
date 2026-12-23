@@ -1,0 +1,68 @@
+// The rows of `knowledge` (packages/api-contract/src/contract/knowledge.ts). Facts and website
+// sources are not records; what the AI tells customers comes from them, so each change is asked.
+import { defineRules } from './registry.ts';
+
+defineRules('knowledge', {
+  'sources.list': {
+    class: 'read',
+    about: "Lists the website the AI's knowledge is read from, with its status and last reading.",
+    words: ['website', 'crawl', 'knowledge base'],
+    grounds: 'none',
+  },
+  'sources.add': {
+    class: 'always',
+    about: 'Adds the website of the workspace and starts reading facts from it.',
+    words: ['website', 'crawl', 'import'],
+    repeat: 'safe',
+  },
+  'sources.remove': {
+    class: 'always',
+    about: 'Removes the website source and archives its facts that nobody edited.',
+    words: ['website', 'delete'],
+    repeat: 'safe',
+  },
+  'sources.crawl': {
+    class: 'always',
+    about: 'Reads the website again to refresh the facts. It costs money and is limited per day.',
+    words: ['website', 'refresh', 'update'],
+    repeat: 'once',
+  },
+  'items.list': {
+    class: 'read',
+    about:
+      'Lists the facts of the knowledge base, by category if asked. Use it to show or find a fact.',
+    words: ['knowledge base', 'faq', 'answers'],
+    grounds: 'none',
+  },
+  'items.create': {
+    class: 'always',
+    about: 'Adds a fact that the AI may tell customers.',
+    words: ['knowledge base', 'faq', 'new', 'write'],
+    repeat: 'once',
+  },
+  'items.update': {
+    class: 'always',
+    about:
+      'Changes the text, title or category of a fact; reading the website no longer changes it.',
+    words: ['knowledge base', 'faq', 'edit', 'correct'],
+    repeat: 'safe',
+  },
+  'items.archive': {
+    class: 'always',
+    about: 'Archives a fact so the AI no longer uses it, or restores an archived one.',
+    words: ['knowledge base', 'delete', 'hide', 'restore'],
+    repeat: 'safe',
+  },
+  'items.pin': {
+    class: 'always',
+    about: 'Pins a fact so that the AI always gets it, or unpins it.',
+    words: ['knowledge base', 'important', 'always'],
+    repeat: 'safe',
+  },
+  search: {
+    class: 'read',
+    about: 'Finds the facts the AI would use for a customer message or question.',
+    words: ['knowledge base', 'faq', 'answer', 'look up'],
+    grounds: 'none',
+  },
+});

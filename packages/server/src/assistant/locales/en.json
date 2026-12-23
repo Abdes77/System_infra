@@ -36,6 +36,129 @@
         "list": "List approvals",
         "get": "Show an approval",
         "decide": "Approve or reject a request"
+      },
+      "billing": {
+        "status": "Show the subscription status",
+        "plans": "List the subscription plans",
+        "preview": "Preview the cost of a plan change"
+      },
+      "builder": {
+        "versions": "List published versions",
+        "draftApply": "Change the draft",
+        "draftDiscard": "Discard the draft",
+        "publish": "Publish the draft",
+        "rollback": "Roll back to an earlier version"
+      },
+      "connections": {
+        "types": "List connector types",
+        "list": "List connections",
+        "calls": "List the calls of a connection",
+        "oauth": {
+          "status": "Show the sign-in status of a connection"
+        },
+        "test": "Test a connection",
+        "remove": "Remove a connection"
+      },
+      "design": {
+        "settingsGet": "Show the design settings",
+        "settingsSet": "Change the design"
+      },
+      "domains": {
+        "list": "List custom domains",
+        "request": "Add a custom domain",
+        "verify": "Verify a custom domain",
+        "remove": "Remove a custom domain"
+      },
+      "emailDomains": {
+        "list": "List sending domains",
+        "add": "Add a sending domain",
+        "check": "Check a sending domain",
+        "remove": "Remove a sending domain"
+      },
+      "emailLog": {
+        "list": "List sent email"
+      },
+      "emailSenders": {
+        "list": "List sender addresses",
+        "create": "Add a sender address",
+        "update": "Change a sender address",
+        "remove": "Remove a sender address"
+      },
+      "emailSettings": {
+        "get": "Show the email settings",
+        "set": "Change the email settings",
+        "sendTest": "Send a test email"
+      },
+      "emailSuppressions": {
+        "check": "Check whether an address is blocked",
+        "remove": "Unblock an email address"
+      },
+      "files": {
+        "info": "List the files of a record",
+        "pending": "Show unsaved uploads"
+      },
+      "formulas": {
+        "check": "Check a formula",
+        "functions": "List formula functions",
+        "plans": "Show the published formulas",
+        "status": "Show the recalculation status",
+        "retry": "Retry a failed recalculation"
+      },
+      "inbox": {
+        "ai": {
+          "settings": {
+            "get": "Show the AI reply settings",
+            "set": "Change the AI reply settings"
+          }
+        },
+        "settings": {
+          "get": "Show the inbox setup",
+          "bind": "Set up the inbox"
+        },
+        "channels": {
+          "list": "List message channels",
+          "remove": "Remove a message channel",
+          "test": "Test a message channel"
+        },
+        "conversations": {
+          "list": "List conversations",
+          "get": "Show a conversation",
+          "setStatus": "Change the status of a conversation",
+          "assign": "Assign a conversation",
+          "takeOver": "Take over a conversation from the AI",
+          "release": "Give a conversation back to the AI"
+        },
+        "messages": {
+          "list": "Read the messages of a conversation",
+          "send": "Send a message to a lead",
+          "retry": "Send a failed message again",
+          "approveDraft": "Send a drafted reply",
+          "discardDraft": "Discard a drafted reply"
+        },
+        "leads": {
+          "list": "List leads by latest message",
+          "timeline": "Read all messages of a lead",
+          "markRead": "Mark a lead as read"
+        },
+        "test": {
+          "receive": "Receive a test message"
+        }
+      },
+      "knowledge": {
+        "sources": {
+          "list": "Show the knowledge website",
+          "add": "Add a knowledge website",
+          "remove": "Remove the knowledge website",
+          "crawl": "Read the website again"
+        },
+        "items": {
+          "list": "List knowledge facts",
+          "create": "Add a knowledge fact",
+          "update": "Change a knowledge fact",
+          "archive": "Archive or restore a knowledge fact",
+          "pin": "Pin or unpin a knowledge fact"
+        },
+        "search": "Search the knowledge base"
       }
     }
   }

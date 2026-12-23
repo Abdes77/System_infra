@@ -195,3 +195,35 @@ describe('the grounds of the rows', () => {
     expect(() => groundsOf('records.get', undefined)).toThrow(TypeError);
   });
 });
+
+describe('the grounds of the rows of files and inbox', () => {
+  const groundsOf = (path: string, output: unknown, input: unknown = {}) => {
+    const rule = ruleOf(path);
+    if (rule?.class !== 'read') throw new Error(`${path} is no read row`);
+    return typeof rule.grounds === 'function' ? rule.grounds(output, input) : rule.grounds;
+  };
+  const item = (typeId: string, id: string) => ({ row: { typeId, id, values: {} } });
+
+  it('name the record of the files and the rows of conversations and leads', () => {
+    expect(groundsOf('files.info', { files: [] }, { typeId: A, recordId: R1 })).toEqual({
+      [A]: [R1],
+    });
+    const items = [item(A, R1), item(A, R2)];
+    expect(groundsOf('inbox.conversations.list', { items })).toEqual({ [A]: [R1, R2] });
+    expect(groundsOf('inbox.leads.list', { items })).toEqual({ [A]: [R1, R2] });
+    expect(groundsOf('inbox.conversations.get', item(B, R3))).toEqual({ [B]: [R3] });
+  });
+
+  // Messages name their conversation without its type, a call's path and a sent message can hold
+  // a record's values.
+  it('are overflow where the output does not name every record', () => {
+    for (const path of [
+      'inbox.messages.list',
+      'inbox.leads.timeline',
+      'connections.calls',
+      'emailLog.list',
+    ]) {
+      expect(groundsOf(path, {}), path).toBe('overflow');
+    }
+  });
+});

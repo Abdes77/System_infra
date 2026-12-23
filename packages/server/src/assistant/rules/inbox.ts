@@ -1,0 +1,159 @@
+// The rows of `inbox` (packages/api-contract/src/contract/inbox.ts). Whatever speaks to a
+// customer or changes who answers is asked.
+import type { TenantContract } from '@erp/api-contract';
+import { groundsOf, rowGrounds, rowsGrounds } from './grounds.ts';
+import { defineRules } from './registry.ts';
+
+type Inbox = TenantContract['inbox'];
+
+defineRules('inbox', {
+  'ai.settings.get': {
+    class: 'read',
+    about:
+      'Shows how the AI answers customer messages: whether it is on, its tone, limits and handover.',
+    words: ['bot', 'auto reply', 'chatbot'],
+    grounds: 'none',
+  },
+  'ai.settings.set': {
+    class: 'always',
+    about:
+      'Replaces all settings of how the AI answers customers. Read the current settings first.',
+    words: ['bot', 'auto reply', 'chatbot', 'change'],
+    repeat: 'safe',
+  },
+  'settings.get': {
+    class: 'read',
+    about: 'Tells whether the inbox is set up and still fits the record types, with what is wrong.',
+    words: ['messages', 'setup', 'binding'],
+    grounds: 'none',
+  },
+  'settings.bind': {
+    class: 'always',
+    about: 'Connects the inbox to the published conversation, message and lead types.',
+    words: ['messages', 'setup', 'activate'],
+    repeat: 'safe',
+  },
+  'channels.list': {
+    class: 'read',
+    about: 'Lists the message channels, such as mailboxes, with their status and last error.',
+    words: ['mailbox', 'email', 'whatsapp', 'connected'],
+    grounds: 'none',
+  },
+  'channels.create': {
+    class: 'never',
+    why: 'It takes a secret, which is typed in the channel settings only.',
+  },
+  'channels.update': {
+    class: 'never',
+    why: 'It takes a secret, which is typed in the channel settings only.',
+  },
+  'channels.remove': {
+    class: 'always',
+    about:
+      'Deletes a message channel; no more messages arrive on it. Use it only when the user asks.',
+    words: ['mailbox', 'delete', 'disconnect'],
+    repeat: 'safe',
+  },
+  'channels.test': {
+    class: 'always',
+    about: 'Tries to log in to a message channel and records the result.',
+    words: ['mailbox', 'check', 'connection'],
+    repeat: 'once',
+  },
+  'conversations.list': {
+    class: 'read',
+    about: 'Lists customer conversations with channel and state, with a filter and pages.',
+    words: ['messages', 'chats', 'inbox', 'open'],
+    grounds: groundsOf<Inbox['conversations']['list']>((output) =>
+      rowsGrounds(output.items.map((item) => item.row)),
+    ),
+  },
+  'conversations.get': {
+    class: 'read',
+    about: 'Shows one customer conversation with its channel and state.',
+    words: ['messages', 'chat', 'thread'],
+    grounds: groundsOf<Inbox['conversations']['get']>((output) => rowGrounds(output.row)),
+  },
+  'conversations.setStatus': {
+    class: 'always',
+    about: 'Sets a conversation to open, pending or closed.',
+    words: ['close', 'reopen', 'resolve'],
+    repeat: 'safe',
+  },
+  'conversations.assign': {
+    class: 'always',
+    about: 'Assigns a conversation to a member of the workspace, or to nobody.',
+    words: ['assignee', 'owner', 'hand over'],
+    repeat: 'safe',
+  },
+  'conversations.takeOver': {
+    class: 'always',
+    about: "Stops the AI from answering a conversation's lead, so that the user answers.",
+    words: ['pause', 'bot', 'human', 'handoff'],
+    repeat: 'once',
+  },
+  'conversations.release': {
+    class: 'always',
+    about: 'Gives a conversation back to the AI, which may then answer an open customer message.',
+    words: ['resume', 'bot', 'handoff'],
+    repeat: 'safe',
+  },
+  // A message names its conversation by id, and the output does not say its record type; the
+  // same holds for a lead's timeline.
+  'messages.list': {
+    class: 'read',
+    about: 'Reads the messages of one conversation, newest first. Use it to see what was said.',
+    words: ['chat', 'history', 'thread', 'replies'],
+    grounds: 'overflow',
+  },
+  'messages.send': {
+    class: 'always',
+    about: "Sends a reply to a lead in the user's name on their channel. It cannot be taken back.",
+    words: ['answer', 'write', 'email', 'whatsapp'],
+    repeat: 'command',
+  },
+  'messages.retry': {
+    class: 'always',
+    about: 'Sends a failed outgoing message again.',
+    words: ['resend', 'failed', 'again'],
+    repeat: 'once',
+  },
+  'messages.approveDraft': {
+    class: 'always',
+    about: "Sends an AI's drafted reply to the customer, as it is or with changed text.",
+    words: ['approve', 'send', 'draft', 'reply'],
+    repeat: 'safe',
+  },
+  'messages.discardDraft': {
+    class: 'always',
+    about: "Throws away an AI's drafted reply without sending it.",
+    words: ['delete', 'reject', 'draft'],
+    repeat: 'safe',
+  },
+  'leads.list': {
+    class: 'read',
+    about: 'Lists leads by their newest message, with unread count. Use it for who wrote or waits.',
+    words: ['unread', 'inbox', 'contacts', 'new messages'],
+    grounds: groundsOf<Inbox['leads']['list']>((output) =>
+      rowsGrounds(output.items.map((item) => item.row)),
+    ),
+  },
+  'leads.timeline': {
+    class: 'read',
+    about: "Reads one lead's messages across all channels, newest first.",
+    words: ['history', 'chat', 'all messages'],
+    grounds: 'overflow',
+  },
+  'leads.markRead': {
+    class: 'write',
+    about: "Marks a lead's messages as read, for everybody.",
+    words: ['seen', 'unread'],
+    repeat: 'safe',
+  },
+  'test.receive': {
+    class: 'always',
+    about: 'Makes up an incoming customer message on a test channel, to try the inbox.',
+    words: ['simulate', 'try', 'demo'],
+    repeat: 'once',
+  },
+});
