@@ -6161,3 +6161,7 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADCS09b: a gap also sets `checked_at` to now, so it is found once; a cursor without `checked_at` counts as expired.
 - TADCS09b: `counted` is also set beside a result when the other kind was withheld, the reason of `won` first.
 - TADCS09b: a sale whose newest win is before `started_at` gets no result, also when it is opened again as good (counted `before_start`; Q41.1705, an old customer stays unknown); won anew after `started_at` it gets what its history gives any sale (Q41.1709, default 7).
+- TADCS10a: `nextTargetStep` takes `lostBefore`; a taken name after our own lost answer asks staff instead of trying the next number, so that no second target of ours is made beside the first.
+- TADCS10a: a certain refusal of `createConversion` other than `conflict` waits 24 hours (`rate`, `quota`, `transient`: the time asked, else 1 hour); "one new target a day" is 24 rolling hours.
+- TADCS10a: `nextTargetStep` looks for the name in the row, not the one of today, and takes the row's `next_at`, so that a refusal is asked again when its wait is over.
+- TADCS10a: `invalid` from TikTok's `createConversion` is handled like a taken name, because TikTok names no code for it.
