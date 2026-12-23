@@ -1,3 +1,4 @@
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -23,6 +24,80 @@ describe('cleanText and cleanLine', () => {
   it('puts one line on one line', () => {
     expect(cleanLine(' a \n\t b\u0000  c ')).toBe('a b c');
     expect(cleanLine('')).toBe('');
+  });
+});
+
+/** The body `cleanText` had before it was made linear: what the new one must give to the letter. */
+function referenceCleanText(value: string): string {
+  let out = '';
+  for (const char of value.replaceAll(/\r\n?/g, '\n')) {
+    const code = char.codePointAt(0) ?? 0;
+    if (code === 9 || code === 10 || (code >= 32 && code !== 127 && code !== 0xfeff)) out += char;
+  }
+  return out
+    .replaceAll(/[ \t]+\n/g, '\n')
+    .replaceAll(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+/** Processor time of the fastest of three runs, in milliseconds. */
+function bestOfThree(run: () => void): number {
+  let best = Number.POSITIVE_INFINITY;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const start = process.cpuUsage();
+    run();
+    const used = process.cpuUsage(start);
+    best = Math.min(best, (used.user + used.system) / 1000);
+  }
+  return best;
+}
+
+describe('cleanText against its earlier body', () => {
+  const piece = fc.constantFrom(
+    ...[' ', ' ', '\t', '\r', '\n', '\n', '\u00a0', '\ufeff', '\u0000', '\u000b', '\u000c'],
+    ...['\u001f', '\u007f', '\u0085', '\u2028', '\u3000', 'a', 'Z', 'é', 'ض', '😀', '\ud800'],
+  );
+  const texts = fc.array(piece, { maxLength: 60 }).map((pieces) => pieces.join(''));
+
+  it('gives the same text for generated inputs', () => {
+    fc.assert(
+      fc.property(texts, (value) => {
+        expect(cleanText(value)).toBe(referenceCleanText(value));
+      }),
+      { numRuns: 3000 },
+    );
+  });
+
+  it('gives the same text for the edges', () => {
+    const edges = [
+      '',
+      'a   ',
+      'a\t\t',
+      '   ',
+      '\t \t',
+      ' \n \n \n ',
+      'a \r\r\nb',
+      '\r\r\n',
+      'a\r\r\n\r\nb',
+      'a    \r\nb',
+      'a \u0000\nb',
+      'a\u0000 \n\u0007\nb',
+      'a \n\t\n \n\n b',
+      'a\u00a0 \nb\u00a0',
+      'a \u00a0\n',
+      '\u00a0 \n a \n \u00a0',
+      'a \ufeff \nb',
+    ];
+    for (const value of edges) expect(cleanText(value)).toBe(referenceCleanText(value));
+  });
+
+  it('takes under 500 ms for 2 MiB of blanks, tabs or short words', () => {
+    const size = 2 * 1024 * 1024;
+    const inputs = ['\t'.repeat(size), ' '.repeat(size), ' x'.repeat(size / 2)];
+    cleanText(' a \t\n'.repeat(1000));
+    for (const value of inputs) {
+      expect(bestOfThree(() => cleanText(value))).toBeLessThan(500);
+    }
   });
 });
 

@@ -12,11 +12,15 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@csstools/css-tokenizer": "catalog:",
     "htmlparser2": "catalog:",
+    "libphonenumber-js": "catalog:",
     "robots-parser": "catalog:",
+    "stdnum": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
+    "fast-check": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

@@ -107,6 +107,9 @@ catalog:
   esbuild: 0.28.2
   # Vercel's own route merging, used by tools/build/test to emulate `vercel build` (TDEPS01; Apache-2.0).
   "@vercel/routing-utils": 6.6.1
+  # Company and VAT numbers and CSS tokens of @erp/knowledge (TWS11S01a; MIT, no dependencies).
+  stdnum: 1.17.5
+  "@csstools/css-tokenizer": 4.0.3
 
 onlyBuiltDependencies:
   - esbuild

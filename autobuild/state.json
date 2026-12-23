@@ -3,9 +3,103 @@
   "status": "running",
   "started_at": "2026-12-23T16:59:50Z",
   "runner": "01Mqro99hSRPHaixRZornZFd",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "TWS11S01a",
+    "phase": "review",
+    "attempt": 1,
+    "base": "8d9c8a11f9e862e85d997684c6390b5792bddd92",
+    "issued": false,
+    "issued_at": "2026-12-23T16:59:55Z",
+    "idle": 0,
+    "review_try": 1
+  },
+  "steps": {
+    "TWS11S01a": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TWS11S01": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TWS11S01b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TWS11S02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TWS11S03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TWS11S04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TWS11S04z": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TWS11S05a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TWS11S05b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TWS11S05c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TWS11S06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TWS11S07": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TWS11S07b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TWS11S10a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TWS11S08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TWS11S09": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TWS11S09b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TWS11S09c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TWS11S10b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TWS11S11a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TWS11S11b": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "TWS11S01a",
     "TWS11S01",
