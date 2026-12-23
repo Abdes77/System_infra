@@ -23,7 +23,9 @@ export interface SiteOutcome {
 }   // typeId is null for a sale: recordId is then the id of the order (tenant.site_orders)
 export function recordSiteOutcome(tx: TenantWriteTx, o: SiteOutcome): Promise<{ id: string; repeated: boolean }>;
 // one row per (kind, recordId); event site.outcome.recorded { id }
-export function changeSiteOutcome(tx: TenantWriteTx, id: string, change: { takenBack?: boolean; amountMinor?: number; visitorId?: null; landingUrl?: null;
+// The LEAD an outcome belongs to (lead_type_id, lead_record_id): for the kind lead it is the record itself, set at once; for a booking
+// or a sale the job of the entry sets it by changeSiteOutcome. Whenever it is set for the first time: event site.outcome.lead { id }.
+export function changeSiteOutcome(tx: TenantWriteTx, id: string, change: { lead?: { typeId: string; recordId: string }; takenBack?: boolean; amountMinor?: number; visitorId?: null; landingUrl?: null;
   customer?: { at: string; minor: number | null; currency: string | null } | null }): Promise<void>;  // event site.outcome.changed { id }
 ```
 
@@ -71,7 +73,7 @@ the example sites, which KWS1 and KWS2 measure.
 - **Q45.1703 Joining.** Choosing a channel for a site adds the site's active addresses to its origins, and removes them when the address goes. Over 10 is refused with a sentence.
 - **Q45.1704 Headers.** The page with the part gets the app's API as the one more `connect-src`, from the fixed list of TWS1.
 - **Q45.1705 Outcome.** The app's API never sees the site's cookie. So when the panel has its session, the script sends the widget's token to `POST /_s/chat`; the server checks it (`verifyWidgetToken`, TINB2) and that its channel is this site's, and stores 4575 `tenant.site_chats`: widget session, site, version, page, section, visitor if any. A job looks at chats of the last 7 days
-  whose conversation has got a lead and calls `recordSiteOutcome` (`lead`) once.
+  whose conversation has got a lead and calls `recordSiteOutcome` (`lead`, that record) once.
 
 ## KPIs of this track
 

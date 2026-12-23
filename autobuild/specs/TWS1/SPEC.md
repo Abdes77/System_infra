@@ -28,7 +28,9 @@ export interface SiteOutcome {
 }   // typeId is null for a sale: recordId is then the id of the order (tenant.site_orders)
 export function recordSiteOutcome(tx: TenantWriteTx, o: SiteOutcome): Promise<{ id: string; repeated: boolean }>;
 // one row per (kind, recordId); event site.outcome.recorded { id }
-export function changeSiteOutcome(tx: TenantWriteTx, id: string, change: { takenBack?: boolean; amountMinor?: number; visitorId?: null; landingUrl?: null;
+// The LEAD an outcome belongs to (lead_type_id, lead_record_id): for the kind lead it is the record itself, set at once; for a booking
+// or a sale the job of the entry sets it by changeSiteOutcome. Whenever it is set for the first time: event site.outcome.lead { id }.
+export function changeSiteOutcome(tx: TenantWriteTx, id: string, change: { lead?: { typeId: string; recordId: string }; takenBack?: boolean; amountMinor?: number; visitorId?: null; landingUrl?: null;
   customer?: { at: string; minor: number | null; currency: string | null } | null }): Promise<void>;  // event site.outcome.changed { id }
 ```
 
@@ -79,7 +81,7 @@ export function setVersionPicker(pick: VersionPicker): void;
   `approveVersion`, `giveFeedback` with event `site.feedback.given`, `pauseSite`, `resumeSite`, `goBack`, `stopSite` for staff), `preview.ts`, `images.ts`, and the seams `outcomes.ts`, `visitor.ts`, `pick.ts`, `loaders.ts` below. `setRiskCheck(check)`: until TWS12 sets one nothing is flagged; `saveVersion` stores its answer in `site_versions.flagged`.
 - **Q45.105 Domains.** A third surface `SITE_DOMAINS`, hosting project `site`, feature `sites.domains`, at most 3 a site; a free subdomain on creation, look-alikes and reserved names refused.
   `reserved()` of all three surfaces also names `SITES_DOMAIN`.
-- **Q45.106 `apps/site`.** `GET` and `HEAD` for pages, `/_s/*` (`GET /_s/ticket` answers `makeTicket` of TWS18), `robots.txt`, `sitemap.xml`. Order: host, switch, feature, billing stage (`restricted` serves, `shut` does not), status, version, page. Unknown host or
+- **Q45.106 `apps/site`.** `GET` and `HEAD` for pages, `/_s/*` (`GET /_s/ticket` answers `makeTicket` of TWS18), `robots.txt`, `sitemap.xml`. Order: host, switch, feature, billing stage (`shut` does not serve; `restricted` serves, see Q45.115), status, version, page. Unknown host or
   page: a plain 404. **Every deliberate "off"** (switch, feature, shut, paused, stopped) is a 404 page kept 60 s, never a 5xx: the network would answer an error with the old page for the ten minutes of `stale-if-error`. The live version is read joined with its approval (`yes`, equal hash, not withdrawn). Other tracks add routes in `server/routes/index.ts`.
 - **Q45.107 What is kept.** Host 30 s, switch 10 s, live pointer 10 s, rendered pages by version. `Vercel-CDN-Cache-Control: max-age=60, stale-if-error=600`; browsers `private, no-cache` with `ETag`. `no-store` for
   previews, `/_s/` answers except style, script and pictures, pages with live data and pages the picker marks. Unknown query values change nothing.
@@ -91,6 +93,10 @@ export function setVersionPicker(pick: VersionPicker): void;
   `approve` takes `{ siteId, versionId, sha256, purpose, expectedRev }`: the person says yes to exactly what was shown.
 - **Q45.112 The site app and the database.** It runs with the role `client`, as `apps/portal` does, because forms, consent, bookings and orders are written through `commitChange` with its audit, outbox and job rows. Pool of 5, statement limit 2 s. It holds no payment key, no model key and no connector key; `/api/health` fails its start-up check if one is set.
 - **Q45.114 Not our own pages.** `requestCrawl` and `crawlSlice`'s callers in `packages/server/src/knowledge/` ask `site_host(host)` first: a website that is one of ours is not read, its facts stay, the source says `own_site`. Otherwise texts written by the automation would become facts that prove themselves. `SITES_DOMAIN` joins the names `egress` refuses.
+- **Q45.115 A tenant in `restricted`** (from the failed payment's day 14 to 30). `middleware/stage.ts` then refuses every procedure that is not a read, so the site must not take what its owner cannot serve. `siteMode(site): 'open' | 'presentation'` (`serve.ts`) is `presentation` while the tenant is restricted; pages get it in `base`, routes ask it.
+  Presentation and forms go on. **The parts shop and booking take nothing new**: the shop shows its products without a basket, the booking part shows the contact details, and their endpoints answer `site_presentation_only` with a sentence. What was begun before goes on: an order being paid, a booking being cancelled by the visitor, a withdrawal.
+  These procedures stay allowed, by the existing mark `lockExempt: true`, because each only ends, gives back or hands over something: `sites.get`, `sites.pause`, `sites.withdraw` (here), `sites.entries.accept|discard` (TWS8), `sites.orders.list|get|sent|cancel|refund` and `sites.withdrawals.list|answer` (TWS10). The mark holds in `shut` too, where an order already paid can still be sent or paid back.
+  Everything else of the sites stays refused, `approve` and `resume` first of all. No change to `stage.ts`.
 - **Q45.113 The walking skeleton**: a site made by a procedure, previewed, approved, served, paused, switched off, in `e2e/`.
 
 ## KPIs of this track
@@ -109,7 +115,7 @@ Nothing until staff switch `sites.core` on. Then an admin can approve and pause 
 
 ## Independent review
 
-**Fable, high** (tenant isolation and permissions; the chain session arranges it, `autobuild/FABLE_OWED.md` if the account is over 70 %): host to tenant, a name on two surfaces, the triggers behind the yes (insert, update, two at once), who may say yes, the preview token, what a kept answer depends on.
+**Fable, high** (tenant isolation and permissions; the chain session arranges it, `autobuild/FABLE_OWED.md` if the account is over 70 %): host to tenant, a name on two surfaces, the triggers behind the yes (insert, update, two at once), who may say yes, the preview token, what a kept answer depends on, what the marks `lockExempt` open to a tenant that is shut.
 
 ## Frozen clauses changed
 
@@ -139,14 +145,14 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 | --- | --- | --- | --- | --- | --- | --- |
 | TWS1S01 | Platform tables and functions | build | 4500, 4501, a name on one surface only | opus, high | opus, high | Q45.101 |
 | TWS1S02 | Tenant tables, the triggers of the yes | build | 4502 to 4507, attack cases | opus, high | opus, high | Q45.102, Q45.103 |
-| TWS1S03 | Host and switch | build | `host.ts`, `site_switch`, pool and limits, `own_site` | opus, high | opus, high | Q45.106, Q45.112, Q45.114 |
+| TWS1S03 | Host and switch | build | `host.ts`, `site_switch`, pool and limits, `own_site`, `siteMode` | opus, high | opus, high | Q45.106, Q45.112, Q45.114, Q45.115 |
 | TWS1S04 | Domains | build | the third surface | sonnet, medium | opus, high | Q45.105 |
 | TWS1S05 | The seams | build | `outcomes.ts`, `visitor.ts`, `pick.ts`, `loaders.ts` with their defaults | opus, high | opus, high | Q45.104 |
 | TWS1S06 | Pictures | build | `addSiteImage`, serving | sonnet, medium | opus, high | Q45.110 |
 | TWS1S07 | The store with the check of `@erp/site` | build | `store.ts`, `preview.ts` | opus, high | opus, high | Q45.103, Q45.104, Q45.109 |
 | TWS1S08 | `apps/site` | build | the app, headers, keeping, robots and sitemap | opus, high | opus, high | Q45.106 to Q45.108 |
-| TWS1S09 | Procedures | build | the contract and its permissions | sonnet, medium | opus, high | Q45.111 |
+| TWS1S09 | Procedures | build | the contract, its permissions, what stays allowed in `restricted` | sonnet, medium | opus, high | Q45.111, Q45.115 |
 | TWS1S10 | The skeleton end to end | integrate | the browser test; seams fixed; documents | opus, high | opus, high | Q45.113 |
 | TWS1S11 | Measuring | test | KWS4 to KWS7 | opus, high | opus, high | KPIs |
-| TWS1S12 | Independent review | review | the list above; each finding repaired with a case | opus, high | fable, high | Q45.101 to Q45.112 |
+| TWS1S12 | Independent review | review | the list above; each finding repaired with a case | opus, high | fable, high | Q45.101 to Q45.115 |
 | TWS1S13 | Acceptance | accept | documents, `docs/HOWTO.md` "Add an address to sites", `docs/HUMAN_TODO.md` | sonnet, medium | opus, high | all |

@@ -25,15 +25,18 @@ newVisitorToken(): string
 The door of every public endpoint (`packages/server/src/sites/door/`, TWS18):
 
 ```ts
-export interface DoorRule { name: string; perAddress: WindowRule; perSite: WindowRule; proofAfter: number }
-export interface Ticket { id: string; versionId: string; pageKey: string; sectionId: string }   // id: new for every ticket, the command id of what is sent
+export interface DoorRule { name: string; perAddress: WindowRule; perSite: WindowRule; proofAfter: number; usedBy: 'door' | 'caller' }
+export interface Ticket { id: string; door: string; versionId: string; pageKey: string; sectionId: string }   // id: new for every ticket; door: the one DoorRule.name it opens
 export function openDoor(request: Request, site: SiteRef, rule: DoorRule): Promise<
   | { ok: true; body: FormValues; ticket: Ticket; suspect: boolean }
   | { ok: false; status: 400 | 403 | 413 | 429; code: string; challenge?: ProofChallenge }
   | { ok: false; status: 200; code: 'confirm'; ticket: string }>;       // no script: show what was typed with a fresh ticket
 ```
 
-Pages are kept and shared, so a ticket is **never** in a page: the script fetches one from `GET /_s/ticket` (`no-store`) when a field is first touched.
+Pages are kept and shared, so a ticket is **never** in a page: the script fetches one from `GET /_s/ticket?for=<rule name>` (`no-store`) when a field is first touched.
+Every ticket works once. `usedBy: 'door'` (the default for every endpoint): the door notes its id and refuses the second sending. `usedBy: 'caller'` only where the
+caller writes a row whose command id is the ticket's id in its own change (form, booking, order): the second sending then gets the first answer.
+Counting strangers: `countDoor(key, rule)` of the same folder, never `countRequest`, whose rows lie in the table of the sign-in.
 
 What a stranger sends is stored first (`packages/server/src/sites/entries/`, TWS8):
 
@@ -41,10 +44,11 @@ What a stranger sends is stored first (`packages/server/src/sites/entries/`, TWS
 export function storeEntry(tx: TenantWriteTx, input: { site: SiteRef; ticket: Ticket; kind: 'form' | 'booking' | 'order'; reference: string | null; hold: boolean;
   person: { name: string; email: string | null; phone: string | null }; answers: EntryAnswer[]; suspect: boolean;
   visitorId: string | null; landingUrl: string | null; consent: 'granted' | 'denied' | 'unknown' }): Promise<{ entryId: string; repeated: boolean }>;
-export function releaseEntry(tx: TenantWriteTx, entryId: string): Promise<void>;   // the job then makes or finds the lead
+export function releaseEntry(tx: TenantWriteTx, entryId: string, outcomeId: string): Promise<void>;   // the job then makes or finds the lead and writes it into that outcome
 ```
 
-Only the kind `form` records an outcome `lead`; a booking or an order records its own outcome and no lead beside it.
+Only the kind `form` records an outcome `lead`. A booking or an order records its own outcome first and hands its id to `releaseEntry`; no outcome `lead` is
+recorded beside it, but the lead the entry makes or finds is written into that outcome, so that origin and customer can be followed for all three kinds.
 
 `packages/server/src/sites/outcomes.ts` (TWS1), the one way to say what a visit led to:
 
@@ -57,7 +61,9 @@ export interface SiteOutcome {
 }   // typeId is null for a sale: recordId is then the id of the order (tenant.site_orders)
 export function recordSiteOutcome(tx: TenantWriteTx, o: SiteOutcome): Promise<{ id: string; repeated: boolean }>;
 // one row per (kind, recordId); event site.outcome.recorded { id }
-export function changeSiteOutcome(tx: TenantWriteTx, id: string, change: { takenBack?: boolean; amountMinor?: number; visitorId?: null; landingUrl?: null;
+// The LEAD an outcome belongs to (lead_type_id, lead_record_id): for the kind lead it is the record itself, set at once; for a booking
+// or a sale the job of the entry sets it by changeSiteOutcome. Whenever it is set for the first time: event site.outcome.lead { id }.
+export function changeSiteOutcome(tx: TenantWriteTx, id: string, change: { lead?: { typeId: string; recordId: string }; takenBack?: boolean; amountMinor?: number; visitorId?: null; landingUrl?: null;
   customer?: { at: string; minor: number | null; currency: string | null } | null }): Promise<void>;  // event site.outcome.changed { id }
 ```
 
@@ -111,9 +117,10 @@ the example sites, which KWS1 and KWS2 measure.
 - **Q45.201 The part `booking`** (feature `sites.booking`; needs `schedule.core`): what can be booked, "show times", times by day in the business's zone (named), the form (name, e-mail or phone, note), confirmation, cancel. Works without script as three plain pages.
 - **Q45.202 Endpoints** `POST /_s/book/times`, `/_s/book`, `/_s/book/cancel`, each through `openDoor`. Times: 20 a minute an address; bookings: 5 an hour.
 - **Q45.203 The token** is made only when the visitor asks for times: cookie `__Host-vs_b` (`Secure`, `HttpOnly`, `SameSite=Lax`), needed for the service asked for, so without a consent question. It lives until the booked time has passed, else 24 hours.
-- **Q45.204 Stored first.** `storeEntry` with kind `booking`, `hold: true`, `reference` = the slot and the token's hash; then `bookOffered`; then in one change `releaseEntry` and `recordSiteOutcome` (`booking`, the booking record), with place and visitor from the entry. A job looks at entries held for over 2 minutes: if that token holds that slot
+- **Q45.204 Stored first.** `storeEntry` with kind `booking`, `hold: true`, `reference` = the slot and the token's hash; then `bookOffered`; then in one change `recordSiteOutcome` (`booking`, the booking record), with place and visitor from the entry, and `releaseEntry(tx, entryId, outcomeId)`, whose job writes the lead into that outcome. A job looks at entries held for over 2 minutes: if that token holds that slot
   (`callerBookings` by the hash) the entry is finished, else it is closed as `failed`. A cancelled booking, by whomever, takes its outcome back (`changeSiteOutcome`, on the event `schedule.cancel` or the name the code uses).
-- **Q45.205 Confirmation** by `sendTenantMail` to the address given, with a link to cancel; at most one a booking and three a day an address. The link holds the visitor's token after `#`, so that it reaches no log, and a page that sends it only after a press.
+- **Q45.205 Confirmation** by `sendTenantMail` to the address given, with a link to cancel; at most one a booking and three a day an address (`countDoor`). The link holds the visitor's token after `#`, so that it reaches no log, and a page that sends it only after a press.
+- **Q45.207 In `restricted`** (`siteMode` of TWS1, Q45.115) `/_s/book/times` and `/_s/book` take nothing new and the part shows the contact details; `/_s/book/cancel` goes on. The mail names the company's phone and e-mail, so that a booking can also be cancelled when the site is not there.
 - **Q45.206 Refusals** become plain sentences from the catalog; a slot taken meanwhile shows new times and keeps what was typed.
 
 ## KPIs of this track
@@ -155,7 +162,7 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
 | TWS2S01 | Endpoints | build | the three routes, the token | opus, high | opus, high | Q45.202, Q45.203 |
-| TWS2S02 | The part | build | with and without script | sonnet, medium | opus, high | Q45.201, Q45.206 |
+| TWS2S02 | The part | build | with and without script | sonnet, medium | opus, high | Q45.201, Q45.206, Q45.207 |
 | TWS2S03 | Entry, lead and outcome | build | stored first, the job, taking back | opus, high | opus, high | Q45.204 |
 | TWS2S04 | Confirmation and cancel link | build | mail, limits | sonnet, medium | opus, high | Q45.205 |
 | TWS2S05 | Measuring and browser test | test | KWS10 | sonnet, medium | opus, high | KPIs |

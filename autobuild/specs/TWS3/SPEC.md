@@ -26,7 +26,9 @@ export interface SiteOutcome {
 }   // typeId is null for a sale: recordId is then the id of the order (tenant.site_orders)
 export function recordSiteOutcome(tx: TenantWriteTx, o: SiteOutcome): Promise<{ id: string; repeated: boolean }>;
 // one row per (kind, recordId); event site.outcome.recorded { id }
-export function changeSiteOutcome(tx: TenantWriteTx, id: string, change: { takenBack?: boolean; amountMinor?: number; visitorId?: null; landingUrl?: null;
+// The LEAD an outcome belongs to (lead_type_id, lead_record_id): for the kind lead it is the record itself, set at once; for a booking
+// or a sale the job of the entry sets it by changeSiteOutcome. Whenever it is set for the first time: event site.outcome.lead { id }.
+export function changeSiteOutcome(tx: TenantWriteTx, id: string, change: { lead?: { typeId: string; recordId: string }; takenBack?: boolean; amountMinor?: number; visitorId?: null; landingUrl?: null;
   customer?: { at: string; minor: number | null; currency: string | null } | null }): Promise<void>;  // event site.outcome.changed { id }
 ```
 
@@ -41,15 +43,18 @@ export function setVisitorReader(read: typeof visitorOf): void;
 The door of every public endpoint (`packages/server/src/sites/door/`, TWS18):
 
 ```ts
-export interface DoorRule { name: string; perAddress: WindowRule; perSite: WindowRule; proofAfter: number }
-export interface Ticket { id: string; versionId: string; pageKey: string; sectionId: string }   // id: new for every ticket, the command id of what is sent
+export interface DoorRule { name: string; perAddress: WindowRule; perSite: WindowRule; proofAfter: number; usedBy: 'door' | 'caller' }
+export interface Ticket { id: string; door: string; versionId: string; pageKey: string; sectionId: string }   // id: new for every ticket; door: the one DoorRule.name it opens
 export function openDoor(request: Request, site: SiteRef, rule: DoorRule): Promise<
   | { ok: true; body: FormValues; ticket: Ticket; suspect: boolean }
   | { ok: false; status: 400 | 403 | 413 | 429; code: string; challenge?: ProofChallenge }
   | { ok: false; status: 200; code: 'confirm'; ticket: string }>;       // no script: show what was typed with a fresh ticket
 ```
 
-Pages are kept and shared, so a ticket is **never** in a page: the script fetches one from `GET /_s/ticket` (`no-store`) when a field is first touched.
+Pages are kept and shared, so a ticket is **never** in a page: the script fetches one from `GET /_s/ticket?for=<rule name>` (`no-store`) when a field is first touched.
+Every ticket works once. `usedBy: 'door'` (the default for every endpoint): the door notes its id and refuses the second sending. `usedBy: 'caller'` only where the
+caller writes a row whose command id is the ticket's id in its own change (form, booking, order): the second sending then gets the first answer.
+Counting strangers: `countDoor(key, rule)` of the same folder, never `countRequest`, whose rows lie in the table of the sign-in.
 
 ## Rules that hold for every step
 
@@ -77,11 +82,12 @@ Pages are kept and shared, so a ticket is **never** in a page: the script fetche
   refusal after 6, or when `wording` changes.
 - **Q45.303 Cookies.** `__Host-vs_c` (the answer and the text's version, only after an answer; **readable by our script**, because kept pages are the same for all and the script must know whether to ask and whether it may send; it identifies nobody); `__Host-vs_v` (32 random bytes, only with *statistics*, 180 days, not prolonged; the database holds the hash). `HttpOnly`. Both `Secure`, `SameSite=Lax`. The server trusts only `__Host-vs_v` and its row. Without consent nothing else is stored or read, and no beacon is sent.
 - **Q45.304 Answers.** `POST /_s/c` through `openDoor`: one `commitChange` (visitor, consent, landing). The landing address comes from the page only with *advertising*; with *statistics* alone only `utm` values and the path. The same change calls the list `onConsent(tx, { visitor, versionId, pageKey, fresh })`, into which TWS6 puts its draw.
-- **Q45.305 Beacons.** `POST /_s/v` `{ page, version }`: at most 60 a minute a visitor; writes one row to `site_beacons` by one named helper in `packages/db` (`insertBeacon`, a plain insert as the tenant), without audit row. The exception to "writes only through `commitChange`" is one line in `docs/DECISIONS.md` with its reason (one audit row per page view) and is in the review.
+- **Q45.305 Beacons.** `POST /_s/v` `{ page, version }`: at most 60 a minute a visitor, counted by `routeLimiter` in the process and again when folding, which drops what is above; no counter in the database, since every page view would write one; writes one row to `site_beacons` by one named helper in `packages/db` (`insertBeacon`, a plain insert as the tenant), without audit row. The exception to "writes only through `commitChange`" is one line in `docs/DECISIONS.md` with its reason (one audit row per page view) and is in the review.
 - **Q45.306 Folding.** Job `sites.visits`, every minute for tenants that have beacons: at most 5,000 rows, read with `for update skip locked`, folded and deleted **in one `commitChange`** with one audit row. A visit ends after 30 minutes of silence. A list `onVisitsFolded(tx, rows)` lets TWS6 add its units.
 - **Q45.307 The reader** `setVisitorReader`: cookie → hash → visitor of this site, kept 60 s.
-- **Q45.308 Origin of an outcome.** Job on `site.outcome.recorded`: `recordOrigin` with `website_form`, `website_booking` or `website_sale` (new entries in `sources.json`), source key = the outcome's id, `granted` only with *advertising*, else `denied`; then `landing` of the outcome is emptied. The visit gets its `outcome`.
-- **Q45.309 Taking it back.** `/_s/c` with a refusal, or a request through the tenant: visitor and visits deleted, `visitor_id` of outcomes emptied, `visitor_id` of entries emptied, `setOriginConsent(…, 'denied')` for their records, `__Host-vs_v` ended; `__Host-vs_c` now holds the refusal, so that the question does not come back at once. The consent rows stay as proof.
+- **Q45.308 Origin of an outcome.** The visit gets its `outcome` on `site.outcome.recorded`. The origin is written by a job on `site.outcome.lead`: `recordOrigin(tx, { typeId: lead_type_id, recordId: lead_record_id, … })` **on the lead, for all three kinds** (`website_form`, `website_booking`, `website_sale`, new entries in `sources.json`), never on the booking and never on an order,
+  which is no record. Source key = the outcome's id, `at` = the outcome's time, `granted` only with *advertising*, else `denied`; then `landing` of the outcome is emptied, at the latest 30 days after it, lead or not. A lead with two outcomes has two origins, as TADI allows.
+- **Q45.309 Taking it back.** `/_s/c` with a refusal, or a request through the tenant: visitor and visits deleted, `visitor_id` of outcomes emptied, `visitor_id` of entries emptied, `setOriginConsent(…, 'denied')` for the leads of these outcomes (`lead_type_id`, `lead_record_id`), `__Host-vs_v` ended; `__Host-vs_c` now holds the refusal, so that the question does not come back at once. The consent rows stay as proof.
 - **Q45.310 Kept**: beacons a day, visits 90 days (13 months with an outcome), consents 25 months, sums as long as the site. The cleaning is spread by tenant over the day.
 - **Q45.311 Never**: the visitor's address in a row or log, a fingerprint, a script or picture of another company.
 

@@ -46,12 +46,17 @@ export function refundPayment(db: TenantDb, actor: Actor, input: { paymentId: st
 
 - **Q45.901 Accounts.** Platform 4530 `platform.payment_accounts`: `tenant_id` primary key, `provider`, `account_id` unique, `state` (`open`, `ready`, `limited`, `closed`), `updated_at`; reached through `platform_api.payment_account_*` only.
 - **Q45.902 Connecting.** `payments.account.get|connect|disconnect` (feature `payments.tenant`, grant `customize`; `connect` needs a fresh sign-in): Stripe's own pages collect everything; we store the id and what it may do. An account is never moved to another tenant.
-- **Q45.903 Payments.** Tenant 4531 `tenant.payments`: `id`, `purpose`, `reference_id`, `amount_minor`, `currency`, `state` (`started`, `paid`, `expired`, `refunded`, `partly_refunded`, `disputed`), `session_id`, `intent_id`, `account_id`; 4532 `tenant.payment_events`: primary key `(tenant_id, event_id)`.
-- **Q45.904 Starting.** `preparePayment(tx, input)` (below) writes the row inside the caller's own change and calls nobody. It answers with an address on the **client app**, `/api/pay/<token>` (32 random bytes, stored as a hash). That route opens Stripe's page for the stored row, with our payment id as Stripe's idempotency key, and sends the browser on; opened twice, it is the same page. So the app of the public sites never holds the key that can act on every connected account. Amounts are whole minor units and at least Stripe's minimum.
+- **Q45.903 Payments.** Tenant 4531 `tenant.payments`: `id`, `purpose`, `reference_id`, `command_id` (unique with the tenant), `account_id`, `amount_minor`, `currency`, `lines jsonb` (name, quantity, unit price, kind), `email`, `automatic_tax`, `success_url`, `cancel_url`,
+  `pay_token_hash` (unique with the tenant), `pay_until`, `state` (`started`, `waiting`, `paid`, `expired`, `differs`, `partly_refunded`, `refunded`), `dispute` (null, `open`, `won`, `lost`), `received_minor`, `refunded_minor` (default 0; a check keeps it between 0 and `received_minor`), `session_id`, `intent_id`, `created_at`, `paid_at`;
+  4532 `tenant.payment_events`: primary key `(tenant_id, event_id)`, `type`, `payment_id`, `at`. `email` is emptied with the order it belongs to (`eraseSitePerson`).
+- **Q45.904 Starting.** `preparePayment(tx, input)` (below) writes the row inside the caller's own change and calls nobody. It answers with an address on **the tenant's own workspace host** of the client app, `https://<subdomain>.<tenant domain>/api/pay/<token>` (made as `tenantOrigin(tenantId)` in `packages/server/src/domain.ts` does; 32 random bytes, only the hash is stored). The host names the tenant, as for every other
+  request of the client app; the row is then read by `pay_token_hash` through `getTenantDb` of that tenant. A token on another tenant's host is an unknown token: a plain 404. No table of the platform knows tokens and no other tenant is looked at. The route needs no sign-in, counts by `countDoor`, opens Stripe's page **from the stored row alone** with our payment id as
+  Stripe's idempotency key, stores `session_id` and sends the browser on; opened twice, it is the same page. After `pay_until` (1 hour), or in any state but `started`, it shows a sentence and the way back (`cancel_url`). `success_url` and `cancel_url` must lie on an active address of the tenant's own sites, checked when they are stored. It answers while the tenant is
+  `restricted`, for a payment begun before; `preparePayment` itself refuses then. So the app of the public sites never holds the key that can act on every connected account. Amounts are whole minor units and at least Stripe's minimum.
 - **Q45.905 Events.** `POST /api/hooks/payments` on the client app: signature; `account` → tenant; the session or intent must belong to a payment **of that tenant**; then one `commitChange` that stores the event id, moves the state and calls the purpose's handler in the same transaction. A
   failure stores nothing, so Stripe's repeat works. Late, repeated and swapped events end in the same state. Amount and currency must equal ours, else state stays and an alarm is raised.
 - **Q45.906 Looking again.** A job asks Stripe about payments `started` for over 30 minutes and once a day about yesterday's, so that a lost event is found.
-- **Q45.907 Refunds.** `refundPayment(db, actor, { paymentId, amountMinor, commandId })`: never more than was paid, also with two calls at once; the grant `customize` and a fresh sign-in (the list of grants is a frozen contract; a grant of its own is not worth changing it).
+- **Q45.907 Refunds.** `refundPayment(db, actor, { paymentId, amountMinor, commandId })`: never more than `received_minor` less `refunded_minor`, read under a row lock, also with two calls at once; the grant `customize` and a fresh sign-in (the list of grants is a frozen contract; a grant of its own is not worth changing it).
 - **Q45.908 Never.** No card data, no key and no full event in logs, audit rows or answers. The platform takes no fee; the field for one (`application_fee_amount`) is not sent.
 - **Q45.909 Switched off** for a tenant: no new payment starts; events of running ones are still worked off.
 
@@ -68,7 +73,7 @@ Nothing until `payments.tenant` is on and the tenant has connected an account.
 
 ## Independent review
 
-**Fable, high** (code that moves money): account and tenant, foreign events, two refunds at once, the amount, the pay address (guessed, reused, after a cancel), what an admin of one tenant can do with an id of another.
+**Fable, high** (code that moves money): account and tenant, foreign events, two refunds at once, the amount, the pay address (guessed, reused, after a cancel, on the host of another tenant), what an admin of one tenant can do with an id of another.
 
 ## Frozen clauses changed
 

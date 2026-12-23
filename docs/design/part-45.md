@@ -36,7 +36,7 @@ Terms: a **visitor** is anyone who opens a site; an **outcome** is what a visit 
 | Making HTML on the server | React 19.3.1 is there, `react-dom/server` is not used for pages | **new**, on `react-dom` (TWS7) |
 | Colours and fonts as data | The value grammar of `DesignPack` (`@erp/config/design`) | `main` |
 | Public form | None. The form block is for signed-in users. `validateValues`, `normalizeValue` (`packages/records`) are reused | **new** (TWS8) |
-| Protection against robots | None. `countRequest` counts in the database, `routeLimiter` in memory | **new**, with `altcha-lib` (TWS18) |
+| Protection against robots | None. `countRequest` counts in `auth.verification`, the table every sign-in needs, so strangers are not counted there; `routeLimiter` counts in memory and is reused | **new**, with `altcha-lib` and a table of its own (TWS18) |
 | Making a record in the background | `RecordStore.create` with fixed `id` and `commandId`; the system store pattern of `schedule/records.ts` | `main` |
 | Bookings for a visitor | `offerTimes`, `bookOffered`, `cancelBookings`, `newVisitorToken` (`schedule/booking-callers.ts`) with the caller `website_visitor`; the endpoint is left to TWS2 | planned (TSCH2) |
 | Website chat | Server routes `/api/inbox/widget/*` (TINB2); the client `@erp/inbox-widget-client` (TWEM) | branch; planned |
@@ -74,10 +74,10 @@ Terms: a **visitor** is anyone who opens a site; an **outcome** is what a visit 
 | D14 | The shop is bound to a record type (name, price, description, picture), like bookings are | `product` comes with T15I; a second product table would be a double |
 | D15 | A model writes texts and chooses; arithmetic makes colours readable; code checks each claim against the fact it names | A site with an invented certificate is a legal problem of the tenant |
 | D16 | Reviews and quotes appear only word for word from a fact | Invented reviews are forbidden by EU consumer law |
-| D17 | A tenant that does not pay keeps its site while access is *restricted* and loses it when access is *shut* | The stages of REQUIREMENTS section 9; "only some features keep working" allows it. Open point C45-6 |
+| D17 | A tenant that does not pay keeps its site while access is *restricted*, **but shop and booking take nothing new then**, and loses it when access is *shut*. What only ends, gives back or hands over (pause, refund, cancel, mark as sent, a withdrawal) stays allowed in both | The stages of REQUIREMENTS section 9; "only some features keep working" allows it. While restricted the admin's changes are refused, so a site that went on selling would take money its owner could not give back. Open point C45-6 |
 | D18 | Beacons go into a small working table without audit and are folded into visits by a job, which writes with one `commitChange` for many | One audit row per page view would bury the audit log. Precedent: request counters. The exception is written in `docs/DECISIONS.md` and reviewed |
 | D19 | Finding a business on the web by itself needs a search provider; until there is one, the addresses come from the old site's own links and from the tenant | No provider is in use; a paid one is the owner's choice. Open point C45-5 |
-| D20 | `apps/site` uses the app's database role and holds **no key** for payments, models or connections; a payment is opened by the client app from the stored row | Forms, consent, bookings and orders need the whole write path. Rejected: a role of its own, which would need rights on every table of that path in each later track |
+| D20 | `apps/site` uses the app's database role and holds **no key** for payments, models or connections; a payment is opened by the client app, on the tenant's own workspace host, from the stored row | Forms, consent, bookings and orders need the whole write path. Rejected: a role of its own, which would need rights on every table of that path in each later track |
 | D21 | Every deliberate "off" answers 404, not 503 | The hosting network shows the old page for ten minutes after a 5xx |
 
 ## 3. A site as data (`@erp/site`, TWS7)
@@ -134,9 +134,9 @@ Every tenant table: primary key starting with `tenant_id`, `tenant_fn.protect`, 
 | tenant 4503 | `tenant.site_versions` | `id`, `site_id`, `number`, `origin` (`automation`, `person`, `test`), `doc`, `sha256`, `flagged`, `based_on`; never updated | TWS1 |
 | tenant 4504 | `tenant.site_approvals` | `id`, `site_id`, `version_id`, `sha256`, `decision` (`yes`, `feedback`, `withdrawn`, `staff_cleared`), `purpose` (`go_live`, `test`), `feedback`, `user_id`, `at`; insert only, by trigger | TWS1 |
 | tenant 4505 | `tenant.site_previews` | `token_hash`, `version_id`, `expires_at` | TWS1 |
-| tenant 4506 | `tenant.site_outcomes` | `id`, `site_id`, `version_id`, `page_key`, `section_id`, `kind`, `at`, `visitor_id`, `type_id`, `record_id`, `amount_minor`, `currency`, `landing`, `consent`, `state`, `customer_at`, `customer_minor`, `customer_currency` | TWS1 |
+| tenant 4506 | `tenant.site_outcomes` | `id`, `site_id`, `version_id`, `page_key`, `section_id`, `kind`, `at`, `visitor_id`, `type_id`, `record_id`, `lead_type_id`, `lead_record_id` (the lead the outcome belongs to, for all three kinds), `amount_minor`, `currency`, `landing`, `consent`, `state`, `customer_at`, `customer_minor`, `customer_currency` | TWS1 |
 | tenant 4507 | `tenant.site_images` | `id`, `sha256`, `width`, `height`, `sizes`, `source`, `source_url` | TWS1 |
-| tenant 4510 | `tenant.site_entries` | what a form received: `id`, `site_id`, `version_id`, `section_id`, `kind`, `reference`, `answers`, `state`, `visitor_id`, `landing`, `consent`, `record_id`, `error_code` | TWS8 |
+| tenant 4510 | `tenant.site_entries` | what a form received: `id`, `site_id`, `version_id`, `section_id`, `kind`, `reference`, `answers`, `state`, `visitor_id`, `landing`, `consent`, `type_id`, `record_id`, `outcome_id`, `error_code` | TWS8 |
 | tenant 4520 to 4524 | `tenant.site_visitors`, `site_consents`, `site_beacons` (working rows, `transient`), `site_visits`, `site_days` | section 7 | TWS3 |
 | platform 4530 | `platform.payment_accounts` | `tenant_id`, `account_id` (unique), `state` | TWS9 |
 | tenant 4531, 4532 | `tenant.payments`, `tenant.payment_events` | section 8 | TWS9 |
@@ -147,21 +147,22 @@ Every tenant table: primary key starting with `tenant_id`, `tenant_fn.protect`, 
 | tenant 4550 | `tenant.knowledge_files` | | TWS16 |
 | tenant 4555 | `tenant.site_builds` | one run of the automation | TWS4 |
 | platform 4565 | `platform.site_reports` | a report about a site | TWS12 |
+| platform 4578 | `platform.door_marks` | the door's counters of strangers and used tickets: `key`, `count`, `expires_at`; only through `platform_api.door_count`, `door_use`, `door_clean` | TWS18 |
 | tenant 4575 | `tenant.site_chats` | which chat was opened on which page | TWS17 |
 
-Blocks: TWS1 4500 to 4509, TWS8 4510 to 4514, TWS2 4515 to 4519, TWS3 4520 to 4529, TWS9 4530 to 4534, TWS10 4535 to 4539, TWS5 4540 to 4544, TWS11 4545 to 4549, TWS16 4550 to 4554, TWS4 4555 to 4559, TWS6 4560 to 4564, TWS12 4565 to 4569, TWS13 4570 to 4574, TWS17 4575 to 4577; 4578 to 4599 are spare.
+Blocks: TWS1 4500 to 4509, TWS8 4510 to 4514, TWS2 4515 to 4519, TWS3 4520 to 4529, TWS9 4530 to 4534, TWS10 4535 to 4539, TWS5 4540 to 4544, TWS11 4545 to 4549, TWS16 4550 to 4554, TWS4 4555 to 4559, TWS6 4560 to 4564, TWS12 4565 to 4569, TWS13 4570 to 4574, TWS17 4575 to 4577, TWS18 4578 to 4579; 4580 to 4599 are spare.
 
-A deleted record: a job on `record.deleted` empties `record_id` of its outcome and deletes its entry and order contact data after the time the law asks to keep them. A person's erasure (T12I, planned) calls `eraseSitePerson(tx, typeId, recordId)`, which TWS8, TWS3 and TWS10 each extend by one line.
+A deleted record: a job on `record.deleted` empties `record_id`, or the pair of the lead, of its outcomes and deletes its entry and order contact data after the time the law asks to keep them. A person's erasure (T12I, planned) calls `eraseSitePerson(tx, typeId, recordId)`, which TWS8, TWS3 and TWS10 each extend by one line.
 
 ## 5. Serving (TWS1)
 
 1. **Host.** `resolveSiteHost(hostname)` asks `platform_api.site_host`, kept 30 seconds. Unknown: 404 without any text of ours. The tenant and the site come from the host and from nothing else in the request.
-2. **May it be shown?** The switch for all (kept 10 seconds), the feature `sites.core` of the tenant (30 seconds), the billing stage, `sites.status`. If not: a 404 page kept 60 seconds, never a 5xx (D21).
+2. **May it be shown?** The switch for all (kept 10 seconds), the feature `sites.core` of the tenant (30 seconds), the billing stage, `sites.status`. In the stage `restricted` the site is served as a *presentation*: shop and booking take nothing new, forms and everything begun before go on (TWS1, Q45.115). If it may not be shown: a 404 page kept 60 seconds, never a 5xx (D21).
 3. **Which version?** `live_approval_id`, joined again with its yes, equal hashes and no later `withdrawn`; kept 10 seconds. With an open test, section 9.
 4. **Page.** `renderPage`, kept in memory by version, page and language.
 5. **Answer.** `Vercel-CDN-Cache-Control: max-age=60, stale-if-error=600`, `Cache-Control: private, no-cache` with an `ETag`, no `Set-Cookie`. A page with live data (free times, stock) or in a test is `no-store`. With the database out of reach the network goes on serving known pages for ten minutes.
 
-**Headers**: `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`, HSTS without `includeSubDomains` on custom domains, `nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`. The shop page adds the app's host and Stripe's payment page to `form-action`, the chat page the app's API to `connect-src`; nothing else is ever added.
+**Headers**: `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`, HSTS without `includeSubDomains` on custom domains, `nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`. The shop page adds the tenant's workspace host and Stripe's payment page to `form-action`, the chat page the app's API to `connect-src`; nothing else is ever added.
 
 **Addresses of ours** on every site start with `/_s/`; no page may use that path. A track adds its routes with one line in `apps/site/server/routes/index.ts`.
 
@@ -178,6 +179,8 @@ export interface SiteOutcome {
   landingUrl: string | null; consent: 'granted' | 'denied' | 'unknown';
 }
 export function recordSiteOutcome(tx: TenantWriteTx, o: SiteOutcome): Promise<{ id: string; repeated: boolean }>; // event site.outcome.recorded { id }
+// Every outcome also belongs to a LEAD (lead_type_id, lead_record_id): for a lead it is the record itself; for a booking or a sale the
+// job that works off its entry writes the lead it made or found, by changeSiteOutcome(tx, id, { lead }). Event site.outcome.lead { id }.
 // packages/server/src/sites/visitor.ts: until TWS3 sets a reader, everyone is null
 export interface SiteVisitor { id: string; marketing: boolean; landingUrl: string | null }
 export function visitorOf(request: Request, site: SiteRef): Promise<SiteVisitor | null>;
@@ -249,7 +252,7 @@ All are `Secure`, `SameSite=Lax` and bound to the one host; all but the first ar
 
 **A visit.** With consent the page sends a beacon: page, time, and for the first page the landing address and the referring host. A job folds beacons into `site_visits` (a visit ends after 30 minutes of silence) and adds up `site_days`. A visitor's address (IP) is never stored; limits use a hash with a key that changes daily.
 
-**From visit to customer.** `site.outcome.recorded` starts a job that calls `recordOrigin` with source `website_form`, `website_booking` or `website_sale`. The consent passed is `granted` only with the purpose *advertising*, else `denied`, which makes TADI drop click ids, landing and referrer. Without any consent the lead still arrives, with the campaign's name if the form was on the page the advertisement led to (read from the page address the form was sent from, `utm` values only). TWS13 adds the last link, lead to customer, from the same binding TADC uses.
+**From visit to customer.** A form, a booking and a sale all make or find a lead, and the outcome points at it. When it does (`site.outcome.lead`), a job calls `recordOrigin` **for that lead**, with source `website_form`, `website_booking` or `website_sale`; a booking or an order gets no origin of its own. The consent passed is `granted` only with the purpose *advertising*, else `denied`, which makes TADI drop click ids, landing and referrer. Without any consent the lead still arrives, with the campaign's name if the form was on the page the advertisement led to (read from the page address the form was sent from, `utm` values only). TWS13 adds the last link, lead to customer, by the same pair and from the same binding TADC uses. A paid sale is a customer by itself and one result for TADC (section 20).
 
 **Taking consent back** deletes the visitor and its visits, empties `visitor_id` of its outcomes, and calls `setOriginConsent` with `denied`.
 
@@ -259,13 +262,13 @@ All are `Secure`, `SameSite=Lax` and bound to the one host; all but the first ar
 
 **Forms (TWS8).** The page is a plain HTML form and works without script. `/_s/form` stores the entry with one `commitChange` and answers; the job `sites.entry` makes the lead with an id fixed beforehand and records the outcome. If a lead has the same e-mail, else the same phone, the entry is attached to it; **its fields are not changed**, since the sender proved nothing, and the visitor is told nothing about it. Fields are of fixed kinds; a password, card number or national identity number cannot be asked for.
 
-**The door** (TWS18, used by every public endpoint of the part): same origin, 64 kB, a signed ticket used once, an empty trap field, counters per address, site and tenant, and above a threshold a small sum the browser has to solve (`altcha-lib`). Nobody is sent to a third party. A ticket is never in a page, because pages are kept and shared; the script fetches one. A visitor without script confirms once on a second page and is never refused for it.
+**The door** (TWS18, used by every public endpoint of the part): same origin, 64 kB, a signed ticket used once, an empty trap field, counters per address and site in a table of the door's own (never the sign-in's), and above a threshold a small sum the browser has to solve (`altcha-lib`). Nobody is sent to a third party. A ticket opens one endpoint, once: the door notes its id, except where the caller's own row does (form, booking, order). It is never in a page, because pages are kept and shared; the script fetches one. A visitor without script confirms once on a second page and is never refused for it.
 
 **Bookings (TWS2)** call the three functions of TSCH2 as `website_visitor`. The entry is stored before the booking is made, so that a crash between the two loses neither.
 
-**Taking money (TWS9).** A tenant connects its own Stripe account. `preparePayment` writes the payment with the order; the client app, which alone holds the key, opens Stripe's page in that account; the event that says "paid" is stored **in the same transaction** as its effect. The account is always read from the tenant, and an event whose account is not the tenant's is refused. Refunds go the same way back.
+**Taking money (TWS9).** A tenant connects its own Stripe account. `preparePayment` writes the payment with the order; the browser goes to `/api/pay/<token>` **on the tenant's own workspace host**, so the host names the tenant as everywhere else; there the client app, which alone holds the key, finds the row by the token's hash and opens Stripe's page in that account; the event that says "paid" is stored **in the same transaction** as its effect. The account is always read from the tenant, and an event whose account is not the tenant's is refused. Refunds go the same way back.
 
-**Shop (TWS10).** Bound products, a basket, one delivery fee, the order. Prices are read by the server at the moment of ordering. The button says "Order with obligation to pay" in the site's language (Consumer Rights Directive art. 8(2)). The withdrawal function, required since 19 June 2026 (art. 11a), is on every page of a site with a shop: withdraw here, confirm, confirmation by mail with date and time.
+**Shop (TWS10).** Bound products, a basket, one delivery fee, the order. Prices are read by the server at the moment of ordering. The button says "Order with obligation to pay" in the site's language (Consumer Rights Directive art. 8(2)). The withdrawal function, required since 19 June 2026 (art. 11a), is on every page of a site with a shop: withdraw here, confirm, confirmation by mail with date and time. The mail that confirms an order carries a withdrawal link of its own, on the tenant's workspace host, which works for the whole period also when the site is paused, stopped or gone.
 
 **Chat (TWS17)** puts the client of TWEM on a page. Nothing is stored in the browser before the visitor opens it.
 
@@ -309,11 +312,11 @@ Gather (`readKnowledge`) → ask what is missing (legal details first) → plan 
 | KWS4 | 10,000 random histories of saving, yes, feedback, back, pause, two at once: a page served without a yes for exactly its content | 0 | TWS1 | `… --only KWS4 --gate` |
 | KWS5, KWS6, KWS7 | section 11 | section 11 | TWS1 | `… --only KWS5` and so on |
 | KWS8 | Forms on kept pages with killed processes and repeated sending: entries lost after "sent"; leads doubled; fields of an existing lead changed | 0; 0; 0 of 1,000 | TWS8 | `… --only KWS8 --gate` |
-| KWS9 | Automatic sendings among 200 people: straight to the address; by programs without a browser; people refused | 0; at most 1 %; 0 | TWS18 | `… --only KWS9 --gate` |
+| KWS9 | Automatic sendings among 200 people: straight to the address; by programs without a browser; people refused; a ticket used twice; p95 of sign-in under the door's load | 0; at most 1 %; 0; 0; at most 1.05 times | TWS18 | `… --only KWS9 --gate` |
 | KWS10 | Bookings by visitors: doubled times, bookings of another caller touched | 0; 0 of 1,000 histories | TWS2 | `… --only KWS10 --gate` |
 | KWS11 | 5,000 generated visits without, with and with withdrawn consent: cookies other than those needed, rows or beacons without consent; rows of the visitor left after withdrawal (the proof of consent apart) | 0; 0 | TWS3 | `… --only KWS11 --gate` |
 | KWS12 | section 11 | section 11 | TWS3 | `… --only KWS12 --gate` |
-| KWS13 | 1,000 generated journeys advertisement, visit, lead, customer: right visit, right campaign, right amount | 100 % | TWS13 | `… --only KWS13 --gate` |
+| KWS13 | 1,000 generated journeys advertisement, visit, then form, booking or sale, lead, customer: right visit, right campaign, right amount | 100 % | TWS13 | `… --only KWS13 --gate` |
 | KWS14 | Every registered reader against facts of both audiences and two tenants: a fact it may not have | 0 | TWS5 | `node tools/kpi/knowledge.mjs --only KWS14 --gate` |
 | KWS15 | Characters of the knowledge base in requests to the model: with `off`; internal facts with `public` | 0; 0 | TWS5 | `… --only KWS15 --gate` |
 | KWS16 | 20 recorded business websites: name, address, phone, e-mail, hours, main colour, logo found right; wrong values | at least 90 %; at most 2 % | TWS11 | `… --only KWS16 --gate` |
@@ -430,5 +433,5 @@ D1 to D21 of section 2, and: three sites per tenant until staff raise it; a prev
 
 - The plan of 22 December 2026 says 66 steps for this part; it is 152. The difference is mostly money for tenants (22), the public door and forms (14), staff (7) and the links to parts 42 to 44 (17), which the first cut did not name.
 - `TWS4` no longer needs `TWS2`: the automation switches on the parts that exist. `TWS6` needs `TAB3` too (part 43, 10.4).
-- **Asked of TADC** (part 41, no spec yet): one exported function that says when a record became a customer (`customerOf`, spec of TWS13).
+- **Asked of TADC** (part 41): one exported function that says when a record became a customer (`customerOf`, spec of TWS13); and one way in for a result that no record of the CRM shows, a **paid sale of the shop**: `resultFromSale(tx, { typeId, recordId, key, at, minor, currency })` and `resultTakenBack(tx, { key })`, for the lead the sale belongs to. A paid sale is a result `won` of its own; TADC's checks decide whether it leaves. TADC's spec, on its branch since 23 December 2026, has neither function yet; if they are missing when TWS13 is built, TWS13 adds them.
 - TADA's `readBusiness` and the finder's reading of facts (part 39, TLFP) swap their bodies for `readKnowledge` when TWS5 is in `main`; TWS5 does it for those already merged.
