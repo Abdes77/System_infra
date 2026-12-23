@@ -135,8 +135,19 @@
     {
       "id": "define-018",
       "clause": "Q44.102 parts",
-      "say": "Two parts have the key s1.",
-      "in": { "from": "many", "set": { "parts.1.key": "s1" } },
+      "say": "Two parts have the key prompt, and the base has nothing else that could be refused.",
+      "in": {
+        "from": "plain",
+        "set": {
+          "parts.1": {
+            "key": "prompt",
+            "purpose": "The same key once more",
+            "kind": "text",
+            "maxChars": 400
+          },
+          "base": { "prompt": "Write one short sentence." }
+        }
+      },
       "out": "throws"
     },
     {
@@ -603,8 +614,8 @@
     {
       "id": "define-068",
       "clause": "Q44.102 text length",
-      "say": "A text part must have room for one character.",
-      "in": { "from": "plain", "set": { "parts.0.maxChars": 0 } },
+      "say": "A text part must have room for one character; the empty text of the base would fit.",
+      "in": { "from": "plain", "set": { "parts.0.maxChars": 0, "base.prompt": "" } },
       "out": "throws"
     },
     {
@@ -631,8 +642,8 @@
     {
       "id": "define-072",
       "clause": "Q44.102 items",
-      "say": "A list must have room for one item.",
-      "in": { "from": "reply", "set": { "parts.1.maxItems": 0 } },
+      "say": "A list must have room for one item; the empty list of the base would fit.",
+      "in": { "from": "reply", "set": { "parts.1.maxItems": 0, "base.examples": [] } },
       "out": "throws"
     },
     {

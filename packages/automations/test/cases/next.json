@@ -1414,6 +1414,33 @@
       "say": "The clock cannot be read.",
       "in": { "from": "cases3", "set": { "now": "unreadable" } },
       "out": "throws"
+    },
+    {
+      "id": "next-118",
+      "clause": "5.5 table row 4, tenants",
+      "say": "The early figure takes only 10 days, so the 14 days of stage 4 decide: exactly reached, and the comparison is there.",
+      "in": {
+        "from": "tenants4",
+        "set": { "tenantFigures.0.after": 240, "stageSince": "2026-12-06T12:00:00.000Z" }
+      },
+      "out": { "do": "finish" }
+    },
+    {
+      "id": "next-119",
+      "clause": "5.5 table row 4, tenants",
+      "say": "The early figure takes only 10 days, and one second is missing to the 14 days of stage 4.",
+      "in": {
+        "from": "tenants4",
+        "set": { "tenantFigures.0.after": 240, "stageSince": "2026-12-06T12:00:01.000Z" }
+      },
+      "out": { "do": "stay", "why": "time" }
+    },
+    {
+      "id": "next-120",
+      "clause": "Plan P19",
+      "say": "Stage 3, the list of the staff is not complete and the test has not decided either: the verdict is what is missing, not the list alone.",
+      "in": { "from": "cases3", "set": { "limitsComplete": false, "verdict": null } },
+      "out": { "do": "stay", "why": "figures" }
     }
   ]
 }

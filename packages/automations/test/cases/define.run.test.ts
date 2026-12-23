@@ -6,6 +6,13 @@ import { load } from './load.ts';
 
 const { cases } = load('definitions.json');
 
+/** The places in `value` that can still be changed: the object itself or anything inside it. */
+function unfrozen(value: unknown, at: string): string[] {
+  if (typeof value !== 'object' || value === null) return [];
+  const inside = Object.entries(value).flatMap(([key, member]) => unfrozen(member, `${at}.${key}`));
+  return Object.isFrozen(value) ? inside : [at, ...inside];
+}
+
 /** The message of what `call` throws; undefined when it throws nothing. */
 function thrown(call: () => unknown): string | undefined {
   try {
@@ -22,7 +29,9 @@ describe('defineAutomation against the cases', () => {
   for (const c of cases) {
     it(`${c.id} · ${c.clause} · ${c.say}`, () => {
       if (c.out === 'ok') {
-        expect(defineAutomation(c.in)).toEqual(c.in);
+        const defined = defineAutomation(c.in);
+        expect(defined).toEqual(c.in);
+        expect(unfrozen(defined, 'definition')).toEqual([]);
         return;
       }
       const message = thrown(() => defineAutomation(c.in));

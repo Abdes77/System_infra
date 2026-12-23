@@ -1427,6 +1427,16 @@
         { "part": "examples", "code": "wrong_kind" },
         { "part": "promt", "code": "unknown_part" }
       ]
+    },
+    {
+      "id": "content-127",
+      "clause": "Q44.103 link",
+      "say": "Links work in capitals as well: WWW. and the ending .SE are the same as in small letters.",
+      "in": {
+        "definition": { "from": "reply" },
+        "content": { "from": "base", "set": { "prompt": "Point to WWW.FIRMA.SE for more." } }
+      },
+      "out": [{ "part": "prompt", "code": "link" }]
     }
   ]
 }
