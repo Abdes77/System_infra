@@ -99,6 +99,22 @@ describe('an apply', () => {
     expect(await taxEvents(f, id)).toHaveLength(1);
   });
 
+  it('at the version it was applied at it writes nothing, even without a row', async () => {
+    const f = await fresh();
+    const id = await applied(f, 'XA');
+    await sql(
+      f.t,
+      'delete from tenant.tax_entity_settings where legal_entity_id = $1::uuid',
+      [id],
+      true,
+    );
+    // Another part is the reason of this apply, so this one is called.
+    usePackAppliersForTests([...packAppliers(), { part: 'late', apply: async () => {} }]);
+    expect((await apply(f, id)).parts).toHaveProperty('late');
+    expect(await storedSettings(f, id)).toBeUndefined();
+    expect(await taxEvents(f, id)).toHaveLength(1);
+  });
+
   it('a new code joins a list, with the event naming it, and what was left out stays out', async () => {
     const f = await fresh();
     const id = await offering(f, ['K']);
@@ -300,6 +316,23 @@ describe('a choice and a new pack version', () => {
       version: 3,
     });
     expect(await taxEvents(f, id)).toHaveLength(3);
+  });
+
+  it('a code left out, dropped by a version that adds another, then back: still left out', async () => {
+    const f = await fresh();
+    const id = await offering(f, ['S20']);
+    useXaWith(V1, [xaCode('N1')], (pack) => dropCode(pack, 'K'));
+    await apply(f, id);
+    expect((await storedSettings(f, id))?.known_codes).toEqual([...XA, 'N1']);
+    useXaWith(V2, [xaCode('N1')]);
+    await apply(f, id);
+    expect((await settingsOf(f.db, id)).offeredCodes).toEqual(['S20', 'N1']);
+    // The same for "every code", whose row only has its known codes written.
+    usePackRegistryForTests(fixtureRegistry());
+    const all = await applied(f, 'XA');
+    useXaWith(V1, [xaCode('N1')], (pack) => dropCode(pack, 'K'));
+    await apply(f, all);
+    expect((await storedSettings(f, all))?.known_codes).toEqual([...XA, 'N1']);
   });
 });
 
