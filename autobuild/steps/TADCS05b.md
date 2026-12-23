@@ -3,6 +3,10 @@
 - Mark: **after TADG and TADB** (their packages in `main`, merged here); it does not need TADI. **Written before that merge**:
   first run `node autobuild/steps/tadc-checks.mjs names`: it prints what TADCS01 found to differ; the merged code wins over this
   brief. A behaviour that is missing: `STATUS: BLOCKED` with the exact text, never a stand-in.
+- **State on 23 December 2026**: both packages are in this checkout, merged from the finished branches of TADG (497b3b32) and TADB
+  (303cdb56) by the chain session's leave; they are not in `main` yet. So `tadc-checks.mjs needs tadg tadb` is red for you with
+  "is not in origin/main", and only with that. This is known, it is no reason for `STATUS: BLOCKED`, and nobody but the track session
+  deals with it: do not change the check, write its output into the report as it is, and make every other check pass.
 - Requirements: Q41.1716. Print them: `node autobuild/steps/tadc-checks.mjs req Q41.1716`
 
 ## Outcome
@@ -62,6 +66,8 @@ The reading of an answer is proven with the recorded answers of all five wires, 
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Compute the states of `answer-terms`,
+By an agent that did not see the work, on Opus at high effort. The base in your prompt is older than the merges of TADB and
+TADG: the step's own changes are only the files under "Owns" and the report (`git show` of the commit `TADCS05b: ...`). The red
+`needs` is known (see "State" above) and is not yours. Compute the states of `answer-terms`,
 `answer-error-without-index` and `error-fault-for-all` by hand, for rows in question and not, with a click id and with hashes
 only. Do not run the full `pnpm verify` (section 1).
