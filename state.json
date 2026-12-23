@@ -31,7 +31,7 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-23T15:56:04.041Z",
+   "beat": "2026-12-23T15:56:34.904Z",
    "slots": 13,
    "read": 54
   },
@@ -130,8 +130,8 @@
   "TADH": {
    "chain": "c",
    "at": "2026-12-23T15:56:04.041Z",
-   "branch": "claude/final-build-tadh-c",
-   "from": "e"
+   "session": "session_01Mqro94uEwWaSpyCR2Y7Y1i",
+   "branch": "claude/final-build-tadh-c"
   },
   "TADY": {
    "chain": "e",
