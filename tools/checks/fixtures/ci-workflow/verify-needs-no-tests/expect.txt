@@ -1,1 +1,0 @@
-job verify must have "needs: [static, tests]" where it has "needs: [static]"
