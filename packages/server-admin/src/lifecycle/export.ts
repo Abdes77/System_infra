@@ -16,7 +16,10 @@
 //             not use; keyset pages of EXPORT_PAGE_ROWS rows on the primary key, each page its own
 //             read transaction, into entries `tenant/<table>/<00001>.jsonl` of at most
 //             EXPORT_ENTRY_ROWS rows. An entry is appended and checkpointed as one unit, so it is
-//             complete inside one slice; an empty table has no entry (its count is 0).
+//             complete inside one slice; an empty table has no entry (its count is 0). Each
+//             page becomes bytes as it is read and its rows are let go (`LineBuffer`), and the
+//             entry goes to the writer in pieces, so a slice holds the rows of one page and the
+//             bytes of one entry (T11FS15ab).
 //   files     the bytes of `tenant.files` as `files/<id>`, then those of the object store (T03)
 //             of every `tenant.file_objects` row not deleted as `file_objects/<id>` (read after
 //             the read transaction of their ids, under this tenant's prefix only; a missing object
@@ -33,18 +36,11 @@
 // Whether a unit is written is decided by the data only, never by the time left (that is only
 // looked at between units), so an export cut off and resumed writes the same bytes as one that
 // ran through. The hourly part `exportExpiry` removes export files 7 days after they finished.
-import {
-  authDb,
-  getTenantDb,
-  type Row,
-  type TenantDb,
-  type TenantReadTx,
-  TRANSIENT_TABLES,
-} from '@erp/db';
+import { authDb, getTenantDb, type TenantDb, type TenantReadTx, TRANSIENT_TABLES } from '@erp/db';
 import { type ObjectStore, objectStore } from '@erp/server/adapters';
 import { exportAuthRows } from '../auth/tenant-data.ts';
 import { exportSource } from './branch.ts';
-import { jsonLines } from './jsonl.ts';
+import { jsonLines, LineBuffer } from './jsonl.ts';
 import {
   type ClaimedOperation,
   type LifecyclePartContext,
@@ -56,7 +52,7 @@ import {
   type SliceContext,
 } from './operations.ts';
 import { exportKey, type OpsStore, opsStore, PENDING_SUFFIX } from './ops-store.ts';
-import { tarEnd, tarEntry } from './tar.ts';
+import { tarEnd, tarEntry, tarEntryPieces } from './tar.ts';
 import { hashBack, type OpsWriter, openWriter, type WriterCursor } from './writer.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -329,6 +325,42 @@ export interface ExportRunnerOptions {
 /** The key column of a page's rows (the primary key as text), taken off before the line is made. */
 const KEY = 'erp_export_key';
 
+/**
+ * Reads the next page of table `tenant.<name>` after the key `after` (null: the first) in a read
+ * transaction of its own and adds its lines to `entry`. Answers the rows it read and the key of
+ * the last one. The rows become bytes as soon as they arrived, inside the transaction, and never
+ * leave it: rows still referred to while the commit is awaited outlive the heap's short
+ * collections, and their garbage adds up to hundreds of megabytes per slice (T11FS15ab).
+ */
+function addPage(
+  db: Pick<TenantDb, 'read'>,
+  name: string,
+  shape: TableShape,
+  after: string[] | null,
+  limit: number,
+  entry: LineBuffer,
+): Promise<{ rows: number; after: string[] | null }> {
+  const keyList = shape.key.map(quote).join(', ');
+  const where = after
+    ? `where (${keyList}) > (${after.map((_, i) => `$${i + 1}`).join(', ')})`
+    : '';
+  const text = `select ${shape.columns.map(quote).join(', ')},
+              array[${shape.key.map((k) => `${quote(k)}::text`).join(', ')}] as ${KEY}
+         from tenant.${quote(name)} ${where}
+        order by ${keyList} limit $${(after?.length ?? 0) + 1}`;
+  return db.read(async (tx) => {
+    const page = await tx.query(text, [...(after ?? []), limit]);
+    let last = after;
+    for (const row of page) {
+      last = row[KEY] as string[];
+      // Undefined, not deleted: the line leaves it out all the same, and the row stays compact.
+      row[KEY] = undefined;
+      entry.add(row);
+    }
+    return { rows: page.length, after: last };
+  });
+}
+
 /** The runner of kind `export` with `options` (tests); the tick's default is `exportRunner`. */
 export function createExportRunner(options: ExportRunnerOptions = {}): LifecycleRunner {
   const pageRows = options.pageRows ?? EXPORT_PAGE_ROWS;
@@ -372,6 +404,8 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
     const mtime = () => Math.floor(Date.parse(c.exportedAt as string) / 1000);
     const db = () => source.tenantDb(tenantId, c.source);
     const shapes = new Map<string, TableShape>();
+    // The lines of the entry being made; its memory serves every entry of the slice.
+    const entry = new LineBuffer();
 
     for (;;) {
       if (!room()) return { more: true };
@@ -411,43 +445,24 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
             shapes.set(name, read);
           }
           if (shape.key.length === 0) return { failed: 'no_primary_key' };
-          const keyList = shape.key.map(quote).join(', ');
           const countKey = `tenant.${name}`;
           c.counts[countKey] ??= 0;
           c.entries[countKey] ??= 0;
-          const rows: Row[] = [];
           let after = c.after;
           let ended = false;
-          while (rows.length < entryRows) {
-            const limit = Math.min(pageRows, entryRows - rows.length);
-            const from = after;
-            const where = from
-              ? `where (${keyList}) > (${from.map((_, i) => `$${i + 1}`).join(', ')})`
-              : '';
-            const params: unknown[] = [...(from ?? []), limit];
-            const page = await db().read((tx) =>
-              tx.query(
-                `select ${shape.columns.map(quote).join(', ')},
-                        array[${shape.key.map((k) => `${quote(k)}::text`).join(', ')}] as ${KEY}
-                   from tenant.${quote(name)} ${where}
-                  order by ${keyList} limit $${params.length}`,
-                params,
-              ),
-            );
-            for (const row of page) {
-              after = row[KEY] as string[];
-              delete row[KEY];
-              rows.push(row);
-            }
-            if (page.length < limit) {
-              ended = true;
-              break;
-            }
+          entry.reset();
+          while (entry.rows < entryRows && !ended) {
+            const limit = Math.min(pageRows, entryRows - entry.rows);
+            const page = await addPage(db(), name, shape, after, limit, entry);
+            after = page.after;
+            ended = page.rows < limit;
           }
-          if (rows.length > 0) {
+          if (entry.rows > 0) {
             const entryName = `tenant/${name}/${String(c.entry).padStart(5, '0')}.jsonl`;
-            await append(tarEntry(entryName, jsonLines(rows), mtime()));
-            c.counts[countKey] = (c.counts[countKey] ?? 0) + rows.length;
+            for (const piece of tarEntryPieces(entryName, entry.pieces(), mtime())) {
+              await append(piece);
+            }
+            c.counts[countKey] = (c.counts[countKey] ?? 0) + entry.rows;
             c.entries[countKey] = (c.entries[countKey] ?? 0) + 1;
             c.entry += 1;
             c.after = after;

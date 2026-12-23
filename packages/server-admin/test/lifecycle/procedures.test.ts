@@ -634,18 +634,19 @@ describe('lifecycle.archives and lifecycle.archiveLink', () => {
 
 describe('lifecycle.archiveRuns', () => {
   it('lists the runs newest month first in pages, a copied one among them', async () => {
-    // Months far ahead, so this file's rows come first whatever other files plant.
+    // Months further ahead than any other file plants (alert-rules.test.ts goes up to 3697), so
+    // this file's rows come first.
     const rows = [
-      ['a', '2990-02-01', 'failed', 'unexpected_rows'],
-      ['b', '2990-02-01', 'copied', null],
-      ['a', '2990-01-01', 'done', null],
+      ['a', '4990-02-01', 'failed', 'unexpected_rows'],
+      ['b', '4990-02-01', 'copied', null],
+      ['a', '4990-01-01', 'done', null],
     ] as const;
     for (const [db, from, state, code] of rows) {
       await sql(
         `insert into platform.archive_runs
            (database_id, part, period_from, period_to, state, error_code, finished_at)
          values ($1, $2, $3::timestamptz, $3::timestamptz + interval '1 month', $4, $5,
-                 case when $4 <> 'copied' then '2990-05-01T00:00:00Z'::timestamptz end)`,
+                 case when $4 <> 'copied' then '4990-05-01T00:00:00Z'::timestamptz end)`,
         [`${RUNS}_${db}`, `tenant_time.p_${from.slice(0, 7)}`, `${from}T00:00:00Z`, state, code],
       );
     }
@@ -658,9 +659,9 @@ describe('lifecycle.archiveRuns', () => {
     expect(first.items).toEqual([
       {
         databaseId: `${RUNS}_b`,
-        part: 'tenant_time.p_2990-02',
-        periodFrom: '2990-02-01T00:00:00.000Z',
-        periodTo: '2990-03-01T00:00:00.000Z',
+        part: 'tenant_time.p_4990-02',
+        periodFrom: '4990-02-01T00:00:00.000Z',
+        periodTo: '4990-03-01T00:00:00.000Z',
         state: 'copied',
         errorCode: null,
         finishedAt: null,
@@ -668,8 +669,8 @@ describe('lifecycle.archiveRuns', () => {
     ]);
     const next = await page({ limit: 2, cursor: first.nextCursor });
     expect(next.items.map((r) => [r.databaseId, r.state, r.errorCode, r.finishedAt])).toEqual([
-      [`${RUNS}_a`, 'failed', 'unexpected_rows', '2990-05-01T00:00:00.000Z'],
-      [`${RUNS}_a`, 'done', null, '2990-05-01T00:00:00.000Z'],
+      [`${RUNS}_a`, 'failed', 'unexpected_rows', '4990-05-01T00:00:00.000Z'],
+      [`${RUNS}_a`, 'done', null, '4990-05-01T00:00:00.000Z'],
     ]);
     await expectBadCursors('lifecycle.archiveRuns', {});
   });

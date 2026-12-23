@@ -207,9 +207,9 @@
     "detail": "list p95 73.5 ms on the K3 tenant while 100,000 records and 300,000 index entries were deleted (page 21 p95 67.8 ms, max 70.2 ms (40 reads); page 1 p95 73.5 ms, max 76.7 ms (39 reads); alone before: page 21 p95 61.1 ms, max 69 ms (100 reads); page 1 p95 66.8 ms, max 76.9 ms (100 reads)); longest deletion transaction 54.6 ms of 926 (498 batches, p95 16.9 ms, max 28.9 ms; longest per phase: check 4.4 ms, retain 32.4 ms, objects 54.6 ms, purge 28.9 ms, platform 52.2 ms); deleted in 4.3 s, 21.5 s scaled linearly to 500,000, 1 tick(s) of 20 s one after the other"
   },
   "T11F-KL4": {
-    "value": 13.2,
+    "value": 13.1,
     "target": "no slice over 15 s; manifest counts equal the database's; peak memory of a slice <= 256 MB",
-    "pass": false,
-    "detail": "longest of 11 slices 13.2 s; the manifest's counts of 100 tables equal the database's and the lines in the file; peak memory of a slice 445.5 MB above the at most 271.2 MB its process began with (each slice in a process of its own); 2,000,000 records (live) in 129.3 s of slices, 154 MB"
+    "pass": true,
+    "detail": "longest of 9 slices 13.1 s; the manifest's counts of 100 tables equal the database's and the lines in the file; peak memory of a slice 130 MB above the at most 271 MB its process began with (each slice in a process of its own); 2,000,000 records (live) in 114 s of slices, 154 MB"
   }
 }
