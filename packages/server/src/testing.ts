@@ -87,6 +87,7 @@ export interface PortalTestApp {
 // A test plan is small on purpose: the product's plan `standard` has the six extras (`editor.visual`, `records.csv`, `records.pdf`, `ai.chat`, `domains.custom`, `records.search`), a helper plan does not; nor does it have `org.units`, which no plan has.
 // A feature added later starts off, so a test plan does not have it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `design.packs`, `connectors.*`, `workflows.*`, `print.*`, `device.copy`, the three `notifications.*` keys, `inbox.*`, `schedule.*` and `access.rules`, which a test grants by override; `offline.use` of part 21; `tenant_restore` of part 38, which staff switch on per tenant; `views.core` of part 9, which a test grants by override; `settings.module` of part 37; `reports.*` of part 10 (T10B), which a test grants by override; the `knowledge.*` keys of part 37; `api.keys` of part 9, which a test grants by override; `changes.feed` of part 6; `portal` of part 20, which a test grants by override; `billing.self_service` of part 6, granted by override; `ai.route_eu` of part 13, which staff switch on per tenant; `signin.*` of part 5, which no plan holds; `money.entities` and `money.currencies` of part 14).
 // `ai.builder` of part 13 (builder help) is off unless granted: a test grants it by override.
+// `advertising.workflows` of part 41 (workflows started by an event) likewise.
 const TENANT_FEATURES = FEATURE_KEYS.filter(
   (key) =>
     key !== 'admin.core' &&
@@ -133,7 +134,8 @@ const TENANT_FEATURES = FEATURE_KEYS.filter(
     key !== 'ai.route_eu' &&
     key !== 'money.entities' &&
     key !== 'money.currencies' &&
-    key !== 'ai.builder',
+    key !== 'ai.builder' &&
+    key !== 'advertising.workflows',
 );
 
 /**

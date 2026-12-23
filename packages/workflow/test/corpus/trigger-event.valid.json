@@ -1,5 +1,5 @@
 {
-  "about": "An event of the list; where starts the run only for these causes, and a formula names an input as input.<name>.",
+  "about": "An event of the list; where starts the run only for these causes.",
   "body": {
     "name": {
       "en": "Example workflow"

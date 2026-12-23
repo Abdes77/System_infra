@@ -2868,7 +2868,7 @@
       "run_as_exceeds": "The workflow would do more than you are allowed to do yourself.",
       "missing_ref": "The workflow names a record type, field or role that does not exist or that you cannot see.",
       "invalid_formula": "A formula of the workflow does not work, or names something you cannot see.",
-      "run_as_required": "A workflow started on a schedule or by an incoming call must run as a role.",
+      "run_as_required": "A workflow started on a schedule, by an incoming call or by an event must run as a role.",
       "trigger_needs_type": "The trigger needs a record type you can see."
     },
     "status": {

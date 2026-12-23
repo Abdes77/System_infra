@@ -5,6 +5,7 @@
 import { type ConfigStack, stackIssues } from '@erp/config';
 import { applyDraftOps, getDraft, publish } from '@erp/config/server';
 import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import { workflowBodySchema } from '@erp/workflow';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -13,6 +14,7 @@ import { insertSql, inTenant } from '../../../../db/test/contract/support.ts';
 import { tenantRows } from '../../../../db/test/tenant-rows.ts';
 import { featureIssue } from '../../../src/procedures/builder.ts';
 import { workflowCheck } from '../../../src/procedures/workflows.ts';
+import { seedTenant } from '../../../src/testing.ts';
 import { type GrantWorkspace, grantWorkspace } from '../../permissions/support.ts';
 import { AMOUNT, COMPANY, DEAL, LIMITED_ROLE } from '../../procedures/support.ts';
 import { CASE_ROLE_ID, EVENT_WORKFLOW_CASES } from './cases.ts';
@@ -210,6 +212,20 @@ const check = (g: GrantWorkspace, body: Obj) =>
   g.call(g.ws.mover, 'workflows.check', { id: newId(), body });
 
 describe('through the procedures', () => {
+  it('a plan the test helper makes does not have the key: a tenant gets it by a grant only', async () => {
+    // The first test file of a fresh database makes the shared plan `standard` this way.
+    const plan = `evplan${newId().slice(-12)}`;
+    await seedTenant({ subdomain: plan, plan, users: [`${plan}@example.test`] });
+    const keys = await withConn('migrator', 'platform', (c) =>
+      c.query<{ key: string }>(
+        'select feature_key as key from platform.plan_features where plan_key = $1',
+        [plan],
+      ),
+    );
+    expect(keys.map((r) => r.key)).toContain('core');
+    expect(keys.map((r) => r.key)).not.toContain(EVENTS);
+  });
+
   it('writes, checks, publishes and lists an event workflow, and lists its runs', async () => {
     const body = bodyOf(LEAD, asRole(COVERED), {
       title: { en: 'A lead has come in' },
