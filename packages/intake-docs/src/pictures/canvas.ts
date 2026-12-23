@@ -54,6 +54,23 @@ export const decoded = (image: Image): Promise<boolean> =>
     () => false,
   );
 
+/** Whether a JPEG has all its rows: the canvas leaves those that are missing empty and says
+ * nothing. */
+export function hasLastRow(image: Image): boolean {
+  const { context, canvas } = whiteCanvas({ width: image.width, height: 1 });
+  context.clearRect(0, 0, image.width, 1);
+  context.drawImage(image, 0, image.height - 1, image.width, 1, 0, 0, image.width, 1);
+  const { data } = context.getImageData(0, 0, image.width, 1);
+  release(canvas); // it holds the picture
+  for (let i = 3; i < data.length; i += 4) if (data[i] !== 255) return false;
+  return true;
+}
+
+/** Gives the pixels of a decoded picture back now, not when it is collected. */
+export function forget(image: Image): void {
+  image.src = new Uint8Array();
+}
+
 /** A white canvas. */
 export function whiteCanvas({ width, height }: Size): { canvas: Canvas; context: SKRSContext2D } {
   const canvas = createCanvas(width, height);

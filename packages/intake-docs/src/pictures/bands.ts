@@ -2,7 +2,16 @@
 // whole, a crop (design D5, 10.1). Fractions are of the upright page, whichever way it was turned.
 import type { Image } from '@napi-rs/canvas';
 import type { Band, Box, PageImage, Turn } from '../types.ts';
-import { encoded, headerSize, isDrawable, pictureOf, type Size, whiteCanvas } from './canvas.ts';
+import {
+  encoded,
+  forget,
+  hasLastRow,
+  headerSize,
+  isDrawable,
+  pictureOf,
+  type Size,
+  whiteCanvas,
+} from './canvas.ts';
 import { DocReadError } from './errors.ts';
 
 /** A band of a page 1,344 wide takes at most 48 x 32 = 1,536 picture tokens. */
@@ -55,13 +64,21 @@ export function checkImage({ jpeg, width, height }: PageImage): void {
   if (!isDrawable(size)) throw new DocReadError('picture_too_large');
 }
 
-function open(image: PageImage): Image {
+/** Gives `use` the decoded picture, whose memory is given back after it: for each value of a page
+ * one is decoded. */
+function withPicture<Result>(image: PageImage, use: (picture: Image) => Result): Result {
   checkImage(image);
   const picture = pictureOf(image.jpeg);
-  if (picture?.width !== image.width || picture.height !== image.height) {
-    throw new DocReadError('corrupt');
+  if (!picture) throw new DocReadError('corrupt');
+  try {
+    // One that cannot be decoded, or is cut off, would be drawn as white paper.
+    if (picture.width !== image.width || picture.height !== image.height || !hasLastRow(picture)) {
+      throw new DocReadError('corrupt');
+    }
+    return use(picture);
+  } finally {
+    forget(picture);
   }
-  return picture;
 }
 
 /** A part of the picture in whole pixels, as a JPEG of the size `to`. */
@@ -100,17 +117,18 @@ function band(
 /** The page from top to bottom in pieces no model shrinks, each beginning a little over the end of
  * the one before. Throws a `DocReadError` when `image` is not one `drawPage` gave. */
 export function cutBands(image: PageImage): Band[] {
-  const picture = open(image);
   const { width, height: all } = image;
-  const bands: Band[] = [];
-  for (let y = 0, end = 0; end < all; y = end - OVERLAP) {
-    end = Math.min(all, y + BAND_HEIGHT);
-    const height = end - y;
-    const jpeg = cut(picture, { x: 0, y, width, height });
-    const shows = { from: y / all, share: height / all };
-    bands.push(band(image, bands.length + 1, { jpeg, width, height }, shows));
-  }
-  return bands;
+  return withPicture(image, (picture) => {
+    const bands: Band[] = [];
+    for (let y = 0, end = 0; end < all; y = end - OVERLAP) {
+      end = Math.min(all, y + BAND_HEIGHT);
+      const height = end - y;
+      const jpeg = cut(picture, { x: 0, y, width, height });
+      const shows = { from: y / all, share: height / all };
+      bands.push(band(image, bands.length + 1, { jpeg, width, height }, shows));
+    }
+    return bands;
+  });
 }
 
 /** The largest size of the same shape that no model shrinks. */
@@ -129,17 +147,15 @@ function wholeSize({ width, height }: Size): Size {
 
 /** The whole page in one picture. Throws as `cutBands`. */
 export function wholeImage(image: PageImage): Band {
-  const picture = open(image);
   const { width, height } = image;
   const size = wholeSize(image);
-  const jpeg = cut(picture, { x: 0, y: 0, width, height }, size);
+  const jpeg = withPicture(image, (picture) => cut(picture, { x: 0, y: 0, width, height }, size));
   return band(image, 'whole', { jpeg, ...size }, { from: 0, share: 1 });
 }
 
 /** What stands at a place of the page, with a little around it. `margin` is in fractions of the page
  * too. Whatever `box` is, there is a picture, of a pixel at least. Throws as `cutBands`. */
 export function cropPlace(image: PageImage, box: Box, margin = MARGIN): { jpeg: Uint8Array } {
-  const picture = open(image);
   const more = part(margin);
   const upright = through(UPRIGHT[0], box);
   const { x0, y0, x1, y1 } = through(TURNED[image.turn], {
@@ -154,5 +170,5 @@ export function cropPlace(image: PageImage, box: Box, margin = MARGIN): { jpeg: 
   };
   const [x, width] = span(x0, x1, image.width);
   const [y, height] = span(y0, y1, image.height);
-  return { jpeg: cut(picture, { x, y, width, height }) };
+  return { jpeg: withPicture(image, (picture) => cut(picture, { x, y, width, height })) };
 }

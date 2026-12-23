@@ -6,6 +6,7 @@
 // of the time): this file gives pdf.js the three things it looks for in a browser, made of the
 // canvas, and the channel between its two halves, because its own copies what it carries and no
 // canvas can be copied. Only drawing asks for it (page.ts); reading goes the plain way.
+import { Buffer } from 'node:buffer';
 import {
   type Canvas,
   createCanvas,
@@ -13,12 +14,24 @@ import {
   ImageData,
   type SKRSContext2D,
 } from '@napi-rs/canvas';
-import { decoded, pictureOf, release } from './canvas.ts';
-import { hasLastRow } from './picture.ts';
+import { decoded, forget, hasLastRow, pictureOf, release } from './canvas.ts';
 
 /** Over this pdf.js halves a picture: four times as many are the 50,000,000 of `maxPixels`. It is
  * more than a drawn page can have. */
 export const MAX_KEPT_PIXELS = 12_500_000;
+
+/** pdf.js takes the colours of `[/CalRGB ...]` pixel by pixel: 5 s for a scan of 35 megapixels, 3 s
+ * for one of 9. Here such colours become plain ones, in place and of the same length, because the
+ * file says where its parts are. That is a little darker or lighter, and reads the same. One whose
+ * colours are named in a packed part of the file stays slow. */
+export function withPlainColours(data: Uint8Array): Uint8Array {
+  const file = Buffer.from(data.buffer, data.byteOffset, data.length);
+  for (let at = file.indexOf('/CalRGB'); at >= 0; at = file.indexOf('/CalRGB', at + 1)) {
+    const before = file.toString('latin1', Math.max(0, at - 8), at);
+    if (/\[\s*$/.test(before)) file.write('/RGB   ', at, 'latin1');
+  }
+  return data;
+}
 
 // ---------- what a browser has ----------
 
@@ -163,7 +176,7 @@ class PictureDecoder {
     context.drawImage(image, 0, 0, width, height);
     // The canvas draws only when its pixels are asked for; then the picture can go.
     context.getImageData(0, 0, 1, 1);
-    image.src = new Uint8Array();
+    forget(image);
     return bitmap(canvas);
   }
 }

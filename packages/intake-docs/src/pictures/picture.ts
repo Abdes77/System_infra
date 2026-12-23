@@ -7,6 +7,7 @@ import type { DocErrorCode, Turn } from '../types.ts';
 import {
   type Canvas,
   decoded,
+  hasLastRow,
   headerSize,
   isDrawable,
   pictureOf,
@@ -39,6 +40,8 @@ interface Photo {
 const startsWith = (bytes: Uint8Array, start: number[]): boolean =>
   start.every((byte, i) => bytes[i] === byte);
 const JPEG = [0xff, 0xd8];
+/** Among the pixels it stands for nothing else. */
+const JPEG_END = Uint8Array.of(0xff, 0xd9);
 const PNG = [0x89, 0x50, 0x4e, 0x47];
 const GIF = [0x47, 0x49, 0x46];
 const EXIF = [0x45, 0x78, 0x69, 0x66, 0, 0];
@@ -60,25 +63,32 @@ function markIn(exif: Uint8Array): number {
 }
 
 /** The mark of a JPEG, and its bytes without any. The canvas turns a marked picture itself, but
- * needs three times its size for that: 655 MB for one of 50 megapixels, 275 without a mark. */
-function unmarked(bytes: Uint8Array): { plain: Uint8Array; mark: number } {
+ * needs three times its size for that: 655 MB for one of 50 megapixels, 275 without a mark.
+ * `isCut`: it is a progressive one without its end. That has every row after its first pass, only
+ * blurred, so its last row does not tell. */
+function unmarked(bytes: Uint8Array): { plain: Uint8Array; mark: number; isCut: boolean } {
   const plain = bytes.slice();
   let mark: number | undefined;
+  let inPasses = false;
+  let at = 2;
   // Blocks begin with FF, their kind and their length; behind FFDA are the pixels.
-  for (let at = 2; plain[at] === 0xff && plain[at + 1] !== 0xda; ) {
+  while (plain[at] === 0xff && plain[at + 1] !== 0xda) {
     if (plain[at + 1] === 0xff) {
       at++; // filled up
       continue;
     }
     const end = at + 2 + (((plain[at + 2] ?? 0) << 8) | (plain[at + 3] ?? 0));
     const block = plain.subarray(at + 4, end);
+    if (plain[at + 1] === 0xc2) inPasses = true;
     if (plain[at + 1] === 0xe1 && startsWith(block, EXIF)) {
       mark ??= markIn(block.subarray(EXIF.length));
       block.fill(0);
     }
     at = end;
   }
-  return { plain, mark: mark ?? 1 };
+  const rest = plain.subarray(at);
+  const pixels = Buffer.from(rest.buffer, rest.byteOffset, rest.length);
+  return { plain, mark: mark ?? 1, isCut: inPasses && pixels.indexOf(JPEG_END) < 0 };
 }
 
 /** Whether the file goes on to its end. The canvas leaves the rows that are missing empty and says
@@ -92,16 +102,6 @@ function isWhole(bytes: Uint8Array, image: Image): boolean {
   return !startsWith(bytes, GIF) || bytes.findLast((byte) => byte !== 0) === 0x3b;
 }
 
-/** For a JPEG, which lets nothing through. */
-export function hasLastRow(image: Image): boolean {
-  const { context, canvas } = whiteCanvas({ width: image.width, height: 1 });
-  context.clearRect(0, 0, image.width, 1);
-  context.drawImage(image, 0, image.height - 1, image.width, 1, 0, 0, image.width, 1);
-  const { data } = context.getImageData(0, 0, canvas.width, 1);
-  for (let i = 3; i < data.length; i += 4) if (data[i] !== 255) return false;
-  return true;
-}
-
 /** Decodes a picture whose size, by its header, is inside the limit; else says why not. */
 export async function openPicture(
   bytes: Uint8Array,
@@ -110,9 +110,12 @@ export async function openPicture(
   const stated = headerSize(bytes);
   if (!stated) return 'corrupt';
   if (stated.width * stated.height > maxPixels) return 'picture_too_large';
-  const { plain, mark: number } = startsWith(bytes, JPEG)
-    ? unmarked(bytes)
-    : { plain: bytes, mark: 1 };
+  const {
+    plain,
+    mark: number,
+    isCut,
+  } = startsWith(bytes, JPEG) ? unmarked(bytes) : { plain: bytes, mark: 1, isCut: false };
+  if (isCut) return 'corrupt';
   const image = pictureOf(plain);
   if (!image) return 'corrupt';
   if (image.width * image.height > maxPixels) return 'picture_too_large';

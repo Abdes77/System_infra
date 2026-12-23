@@ -8,6 +8,8 @@ from 80, 60 to 160, 120 (points 40, 30 to 80, 60 from the top left corner).
 And scan-600.jpg.z and scan-max.jpg.z, two large colour scans as deflated JPEGs, because making them
 takes a test two seconds: an A4 page at 600 dots an inch, and one just under 50 megapixels. A red
 box goes from 1/10 to 2/10 of each side, with black lines to its right.
+
+And progressive.jpg, a photo of 400 by 200 that comes in several passes, which the canvas cannot write.
 """
 
 import io
@@ -81,6 +83,9 @@ FAX = f"/Filter /CCITTFaxDecode /DecodeParms << /K -1 /Columns {W} /Rows {H} >>"
 write("picture-ccitt.pdf", group4(), f"{ONE_BIT} {FAX}")
 write("picture-jbig2.pdf", jbig2(), f"{ONE_BIT} /Filter /JBIG2Decode")
 write("picture-jpx.pdf", jpx(), "/Filter /JPXDecode")
+picture("RGB", "white", "black").save(
+    Path(__file__).with_name("progressive.jpg"), "JPEG", quality=80, progressive=True
+)
 
 
 def large(name, width, height):

@@ -102,8 +102,8 @@ function scan(data: Uint8Array, entries: string, box = [0, 0, 595, 842]): Uint8A
   const content = `q ${box[2]} 0 0 ${box[3]} 0 0 cm /P Do Q`;
   return writer.page(content, { box, resources: `/XObject << /P ${picture} >>` }).bytes();
 }
-const sized = (width: number, height: number, more: string) =>
-  `/Width ${width} /Height ${height} /BitsPerComponent 8 /ColorSpace /DeviceRGB ${more}`;
+const sized = (width: number, height: number, more: string, colours = '/DeviceRGB') =>
+  `/Width ${width} /Height ${height} /BitsPerComponent 8 /ColorSpace ${colours} ${more}`;
 
 const rows = (page: number, text = 'Milk 1 l 12,50') =>
   Array.from({ length: Math.floor(page / 20) }, (_, i) => write(text, 5, 20 * i + 5)).join('');
@@ -317,6 +317,10 @@ for (const kind of ['ccitt', 'jbig2', 'jpx']) {
 const FLATE = '/Filter /FlateDecode';
 const JPEG = '/Filter /DCTDecode';
 const small = encode(300, 200, [[30, 20, 60, 40, RED]]);
+// pdf.js takes calibrated colours pixel by pixel, too slow for a scan of 600 dots an inch. These
+// would make red blue: it stays red only when they are taken as plain ones, at once.
+const CALIBRATED = '[ /CalRGB << /WhitePoint [1 1 1] /Matrix [0 0 1 0 1 0 1 0 0] >> ]';
+drawn.add('calibrated', { bytes: scan(small, sized(300, 200, JPEG, CALIBRATED)), page: 1 });
 /** Three pictures beside each other that pdf.js makes smaller, as it does with one over 32,768 pixels
  * a side or 12.5 megapixels, and that are no JPEG: of one bit, a mask that is painted red, and of
  * three colours. Each has a box from about 1/10 to 2/10 of its sides. */
@@ -378,9 +382,13 @@ drawn.add('a picture that is none', {
 });
 
 const whole = encode(600, 800, [[0, 600, 600, 100, BLACK]]);
+const progressive = fixture('progressive.jpg');
+drawn.add('a JPEG in passes', { bytes: progressive, page: 1 });
 const CUT: Record<string, Uint8Array> = {
   'a JPEG cut off': whole.subarray(0, whole.length / 2),
   'a JPEG with nothing behind its header': whole.subarray(0, 620),
+  // It has every row, but blurred.
+  'a JPEG in passes cut off': progressive.subarray(0, progressive.length * 0.6),
   'a PNG cut off': encode(600, 800, [[9, 9, 99, 99, RED]], 'png').subarray(0, 900),
   'a WebP cut off': encode(600, 800, [[9, 9, 99, 99, RED]], 'webp').subarray(0, 200),
 };
@@ -630,6 +638,12 @@ describe('pictures in a PDF', () => {
     });
   });
 
+  it('of calibrated colours is drawn with plain ones', () => {
+    // The box from 30, 20 to 90, 60 of a picture of 300 by 200.
+    const pixels = look(image(drawn.get('calibrated')).jpeg);
+    expect(has(pixels, 269, 380, RED) && has(pixels, 900, 1_500, WHITE)).toBe(true);
+  });
+
   it('that are made smaller and are no JPEG keep their place and colour', () => {
     const pixels = look(image(drawn.get('long pictures')).jpeg);
     expect(size(pixels)).toEqual([1_344, 233]);
@@ -702,6 +716,12 @@ describe('a photo', () => {
       expect(code(read.get(`60,000 by 60,000, ${format}`))).toBe('picture_too_large');
       expect(code(drawn.get(`60,000 by 60,000, ${format}`))).toBe('picture_too_large');
     }
+  });
+
+  it('that comes in passes is drawn when it is whole', () => {
+    const pixels = look(image(drawn.get('a JPEG in passes')).jpeg);
+    expect(size(pixels)).toEqual([800, 400]);
+    expect(has(pixels, 240, 180, BLACK) && has(pixels, 600, 180, WHITE)).toBe(true);
   });
 
   it.each(Object.keys(CUT))('%s is corrupt', (name) => {
@@ -839,6 +859,8 @@ describe('bands', () => {
       [{ ...page, width: 699 }, 'corrupt'],
       [{ ...page, jpeg: encode(700, 453, [], 'png') }, 'corrupt'],
       [{ ...page, jpeg: page.jpeg.subarray(0, 100) }, 'corrupt'],
+      // Its header is right, but the rows below would be white paper.
+      [{ ...page, jpeg: page.jpeg.subarray(0, page.jpeg.length / 2) }, 'corrupt'],
       [
         { ...page, width: 60_000, height: 60_000, jpeg: stating(page.jpeg, 60_000, 60_000) },
         'picture_too_large',
@@ -913,6 +935,18 @@ describe('a crop', () => {
     expect(of([90, 80, 30, 40])).toEqual(of([30, 40, 90, 80]));
     expect(of([0, 0, 595, 842], 5)).toEqual([1_344, 950]);
     expect(of([Number.NaN, 0, Number.NaN, 0], Number.NaN)).toEqual([1, 1]);
+  });
+});
+
+describe('the memory of the caller', () => {
+  it('is given back after each crop', () => {
+    // 44 MB when it is decoded, and nothing here lets the garbage collector run.
+    const page = image(drawn.get('strip'));
+    const crop = () => cropPlace(page, { x0: 0.1, y0: 0.1, x1: 0.2, y1: 0.101 });
+    crop();
+    const before = process.memoryUsage().rss;
+    for (let i = 0; i < 3; i++) crop();
+    expect((process.memoryUsage().rss - before) / 2 ** 20).toBeLessThan(80);
   });
 });
 
