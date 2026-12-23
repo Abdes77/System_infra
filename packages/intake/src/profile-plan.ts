@@ -842,5 +842,8 @@ export function planFromProfile(
       ? openColumns(draft, used.get(table.name) ?? new Set())
       : [{ kind: 'type_unknown', table: table.name }];
   });
-  return { plan: toPlan(drafts), open };
+  // A plan of its own: `applyPlan` reads what it is given as fixed, so a part shared with the
+  // profile or with another field would carry one caller's change into another plan.
+  const plan = JSON.parse(JSON.stringify(toPlan(drafts))) as IntakePlan;
+  return { plan, open };
 }

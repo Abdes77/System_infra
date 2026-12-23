@@ -554,12 +554,28 @@ describe('planFromProfile', () => {
   it('plan: two references that would form a circle keep the first one', () => {
     const profile = ledgerProfile();
     recordTable(profile, 'organisations').object.fields.push(
-      fill('contact', 'website', { kind: 'reference', object: 'people', by: 'sourceId' }),
+      fill('main_person', 'website', { kind: 'reference', object: 'people', by: 'sourceId' }),
     );
-    const { plan, tables, targets } = run(profile);
+    const targets = profileTargets();
+    typeOf(targets, 'organisation').fields.push({
+      key: 'main_person',
+      labels: ['Main person'],
+      type: 'reference',
+      referenceTo: 'person',
+      required: false,
+      writable: true,
+      indexed: false,
+    });
+    const { plan, tables } = run(profile, { targets });
     expect(fieldOf(plan, 'people', 'organisation')).toBeDefined();
-    expect(fieldOf(plan, 'organisations', 'contact')).toBeUndefined();
+    expect(fieldOf(plan, 'organisations', 'main_person')).toBeUndefined();
     expect(errorsOf(plan, tables, targets)).toEqual([]);
+    // Without the first link there is no circle, and the second is taken.
+    const alone = ledgerTables();
+    without(tableOf(alone, 'people'), 'Organisation ID');
+    without(tableOf(alone, 'people'), 'Organisation');
+    const other = run(profile, { tables: alone, targets }).plan;
+    expect(fieldOf(other, 'organisations', 'main_person')).toBeDefined();
   });
 
   it('plan: a plan over its size leaves out the largest field', () => {
@@ -607,6 +623,24 @@ describe('planFromProfile', () => {
     const before = structuredClone({ profile, tables, targets });
     run(profile, { tables, targets });
     expect({ profile, tables, targets }).toEqual(before);
+  });
+
+  it('plan: the answer shares no object with the profile or an earlier answer', () => {
+    const profile = ledgerProfile();
+    const tables = ledgerTables();
+    const parts = (value: unknown, out: object[] = []): object[] => {
+      if (typeof value !== 'object' || value === null) return out;
+      out.push(value);
+      for (const member of Object.values(value)) parts(member, out);
+      return out;
+    };
+    const first = run(profile, { tables }).plan;
+    const taken = new Set(parts(profile));
+    expect(parts(first).filter((part) => taken.has(part))).toEqual([]);
+    for (const part of parts(first)) taken.add(part);
+    const second = run(profile, { tables }).plan;
+    expect(parts(second).filter((part) => taken.has(part))).toEqual([]);
+    expect(second).toEqual(first);
   });
 
   it('applied: every row of the override sample has the expected option', () => {

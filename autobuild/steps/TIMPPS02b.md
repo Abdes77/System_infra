@@ -4,6 +4,10 @@ This step waits for nothing: `proposePlan`, `applyPlan` and the transforms are i
 
 **Started before.** `packages/intake/src/profile-plan.ts` and `packages/intake/test/profile-plan.test.ts` may already hold unfinished work of this step, written before the merge named at the end of TIMPP-DETAILS.md (read that section). Read it, keep what is right, check it against the finished `@erp/intake`, and finish it.
 
+**The surface test, decided by the chain session on 23 December 2026.** Beside our added names, exactly one condition of `packages/intake/test/surface.test.ts` changes: the expected kind is `'object'` for `planSchema` and `profileSchema`, `'function'` for every other name (`name === 'planSchema' || name === 'profileSchema' ? 'object' : 'function'`). Nothing else in that file changes. One line in `docs/DECISIONS.md` gives the reason: `profileSchema` is a zod object like `planSchema`. The step's check accepts that condition and no other. **The reviewer confirms in the review report, from the diff, that no other assertion of the file was touched and that its lists still name every export.**
+
+**State on 23 December, 16:25 UTC.** The first build finished the code and its tests; it stopped only at that check. Its report is `autobuild/reports/TIMPPS02b.first-build.md`: a full `pnpm verify` over this code ended with exit 0 in 1739 s. Left to do: the DECISIONS line, the step's checks, the report. If you change nothing under `packages/`, that verify stands: write `Verify: exit 0`, its time, and that it is the first build's run. If you change anything there, run it again. A red on the memory case of `packages/intake-files/test/xlsx.test.ts` alone is known and is TIMPR's: note it, run that file alone, go on.
+
 **For the reviewer.** The merge lies inside the range of your diff. This step's own change is `git diff c1c5c97ca <the second commit named to you> -- packages/intake docs/DECISIONS.md`.
 
 ## Outcome

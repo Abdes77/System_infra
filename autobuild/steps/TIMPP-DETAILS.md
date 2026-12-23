@@ -195,3 +195,5 @@ Merged between the steps, commit c1c5c97ca: `main` 869ea4c4c, TIMPK finished (he
 - `packages/intake/test/surface.test.ts` is there: TIMPPS02b adds our names to its two lists (values: `matchProfile`, `planFromProfile`, `profileSchema`; types: `Profile`, `ProfileMatch`, `ProfileTable`), nothing else.
 - `readSource` reads CSV, xlsx, vCard, JSON and zip. Nothing in this track waits for TIMPRS05 or TIMPRS06 any more; a file it refuses is a finding, not a wait. Still being hardened: TIMPRS07 to TIMPRS09.
 - Some tests have a 5 s limit and fail beside other heavy work. Never run a test suite beside `pnpm verify`, `--only check` or another suite; a timeout seen that way is read again alone before it counts.
+- A cell may hold NUL characters (U+0000): the readers hand them on, and the staging write (TIMPS1) cleans or refuses them. A profile neither cleans them nor depends on one surviving.
+- `surface.test.ts`: the one condition for `profileSchema` described in TIMPPS02b.md is allowed too, nothing further.
