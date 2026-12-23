@@ -6302,3 +6302,15 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TAB7S01: the two guard tests of `packages/experiment-rules` import the token reader of `packages/ads-signals/test/source-tokens.ts` instead of copying it: the TypeScript of the catalog (7) has no parser API, and a text search would miss import forms.
 - TAB7S01: rules section 11 names the number 3 once; `src/constants.ts` holds it twice (`MIN_REFUSALS`, `REFUSAL_RATIO`) because section 9 uses it for two different things.
 - TAB7S01: `Move`, `MoveInput` and `ForecastInput` are exported types; the return of `forecast` stays unnamed, since [S22] names no other.
+- TAB7S02a: the numbers of `lead.json` and `verdict.json` are read as parts: 40 cases with figures and 10 more that throw, 24 with units and 12 of rates; the runner asks for each part by itself, so more of one kind never hides too few of the other.
+- TAB7S02a: a version with a share but without a total in a stage counts as 0 units there (rules section 2 is silent, `totals` is partial, and section 5 reads a missing count as 0).
+- TAB7S02a: `Verdict.drop` stands in the order of `challengers` (b, c, d), not in the order of the goals: rules section 9 takes "the first of `verdict.drop`", so the order has to be fixed, and it is the one that section names for refusals.
+- TAB7S02a: where a total contradicts itself in two members (hits above n, a sum without units, squares too small, a sum above n), the refusal may name either one; the cases also hold that the message contains no value (rules section 1).
+- TAB7S02a: `no_difference` is answered before `minDays` too, since rules section 3 line 5 names its conditions and `minDays` is not one of them; only a winner waits for it.
+- TAB7S02a: "`no_difference`: the same" in rules section 4 is read as the state of the same name, not as the answer of `a_better`.
+- TAB7S02a: `forecast` refuses a `hitShare` above 1 and a `challengers` that is not whole, by the ranges of [S2]; the rules name only measure `rate` in section 6 but a contradictory input throws everywhere (section 1).
+- TAB7S02a: section 6 does not say whether `t` is a whole number; the exact forecast cases are chosen so that one unit more or less gives the same day, and `--self` refuses one that is not.
+- TAB7S02a: the medians of design 5.2 are all for 0.5 · m, so `within: 0.25` holds for `daysFor50` only; `daysFor20` of the same cases comes from `reference.ts`.
+- TAB7S02a: beside `values` the cases hold two aids for the reader, both checked by `--self`: `guards` (the leads by each guard goal) and `figures` (x, degrees of freedom and chance; z and difference). JSON has no NaN, so the texts "NaN" and "Infinity" in an `input` stand for the numbers.
+- TAB7S02a: a group counts as not built only while `src/index.ts` exports none of its functions; with some of them exported `cases.test.ts` fails.
+- TAB7S02a: the chance of the chi-square distribution is summed from its series in `test/reference.ts` with `gamma` of `simple-statistics` (its table ends at 0.005); `jstat` and `@stdlib/stats-base-dists-chisquare-cdf` would do it too, but a dependency for ten lines is not worth it.
