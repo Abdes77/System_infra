@@ -44,7 +44,7 @@ Fixed, key = column = label, `custom` false, in this order. "list" is JSON text 
 | `id`, `parentFolderId` | text |
 | `folder` | `folderName(value)` of the folder it was read from, text; `null` in the default folder |
 | `displayName`, `fileAs`, `givenName`, `middleName`, `surname`, `nickName`, `initials`, `title`, `generation`, `yomiGivenName`, `yomiSurname`, `yomiCompanyName` | text |
-| `email` | the main address, email: `primaryEmailAddress.address`, else the first `address` of `emailAddresses`; one that is empty or starts with `/o=` (any case: a path inside Exchange, not an address) is passed over |
+| `email` | the main address, email: the first `address` of `emailAddresses` that is not empty and does not start with `/o=` (any case: a path inside Exchange, not an address) |
 | `emailAddresses` | list of `{ name, address }`, each only if it is a text that is not empty |
 | `phone` | the main number, phone: `mobilePhone`, else the first of `businessPhones`, else of `homePhones` |
 | `mobilePhone` | phone |
@@ -64,7 +64,7 @@ Fixed, key = column = label, `custom` false, in this order. "list" is JSON text 
 the one Outlook uses): `birthday` `null`, `birthdayText` `--MM-DD`. Any other: `birthday` the date, `birthdayText` `null`. What `isoTime` refuses: `birthday` `null`, `birthdayText` the text as it came.
 
 `PEOPLE_MEMBERS` is the list of members the cells read, in the order in which TIMPVMS03 asks for them (its `$select`; TIMPVMS05 tests that both are alike): `id`, `parentFolderId`, `displayName`, `fileAs`, `givenName`, `middleName`, `surname`, `nickName`, `initials`, `title`, `generation`, `yomiGivenName`, `yomiSurname`,
-`yomiCompanyName`, `primaryEmailAddress`, `emailAddresses`, `mobilePhone`, `businessPhones`, `homePhones`, `businessAddress`, `homeAddress`, `otherAddress`, `companyName`, `department`, `jobTitle`, `officeLocation`, `profession`, `businessHomePage`, `manager`, `assistantName`, `spouseName`, `children`, `imAddresses`, `categories`,
+`yomiCompanyName`, `emailAddresses`, `mobilePhone`, `businessPhones`, `homePhones`, `businessAddress`, `homeAddress`, `otherAddress`, `companyName`, `department`, `jobTitle`, `officeLocation`, `profession`, `businessHomePage`, `manager`, `assistantName`, `spouseName`, `children`, `imAddresses`, `categories`,
 `birthday`, `personalNotes`, `createdDateTime`, `lastModifiedDateTime`. `isWhole(row)`: every one is an own member of the row, `null` counts.
 
 `folderName(value)`: a text through `cleanText`, cut at 255 characters, never inside a surrogate pair; anything else or an empty one is `null`.

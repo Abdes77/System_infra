@@ -77,7 +77,7 @@ If `ConnectorOperation` has a member `sources` (track TIMPVH; today it has none)
 | `import_account` | none | `/me`; `$select=id,displayName,mail,userPrincipalName` | those four, text or null |
 | `current_user` | none | the same request: the `test` of the connection, since `import_*` belongs to sources | the same |
 
-- `PEOPLE_SELECT`, exported, one constant text: `id,parentFolderId,displayName,fileAs,givenName,middleName,surname,nickName,initials,title,generation,yomiGivenName,yomiSurname,yomiCompanyName,primaryEmailAddress,emailAddresses,mobilePhone,businessPhones,homePhones,businessAddress,homeAddress,otherAddress,companyName,department,jobTitle,officeLocation,profession,businessHomePage,manager,assistantName,spouseName,children,imAddresses,categories,birthday,personalNotes,createdDateTime,lastModifiedDateTime`.
+- `PEOPLE_SELECT`, exported, one constant text: `id,parentFolderId,displayName,fileAs,givenName,middleName,surname,nickName,initials,title,generation,yomiGivenName,yomiSurname,yomiCompanyName,emailAddresses,mobilePhone,businessPhones,homePhones,businessAddress,homeAddress,otherAddress,companyName,department,jobTitle,officeLocation,profession,businessHomePage,manager,assistantName,spouseName,children,imAddresses,categories,birthday,personalNotes,createdDateTime,lastModifiedDateTime`.
   Delta takes no `$filter`, `$orderby` or `$top` that Microsoft describes, so none is sent
 - `folder`, `person` and `group`: `^[A-Za-z0-9_=-]{1,500}$`, else `invalid_id`, and `encodeURIComponent` around it. `size`: whole, 1 to 1,000. `skip`: whole, 0 to 1,000,000. Tokens: 1 to 8,192 characters of `!` to `~` without
   `"`, `<`, `>`, `\`, `^`, `` ` ``, `{`, `}`, else `invalid_token`; so no placeholder of the gate fits in. Two places at once: `two_places`
@@ -90,7 +90,7 @@ If `ConnectorOperation` has a member `sources` (track TIMPVH; today it has none)
   an empty answer may stand at this place of a list is the source's to judge (TIMPVMS05); `empty` is given only then, never for a `value` without rows
 - Rows go on as they come; what a member means is the source's to say. No operation makes a code of its own: 401 `signed_out`, 403 `not_allowed`, 404 `not_found`, 429 `rate_limited`, 5xx and timeouts `unavailable`, other 4xx `refused` with its status
 - Sign-in errors are the OAuth code's: `invalid_grant` and `interaction_required` (Conditional Access) at a refresh end in `signed_out`; every refresh stores the new refresh token
-- The head of the file: what the shapes rest on, "Not confirmed" of TIMPVMS01 with what the code does if it is wrong, and that nothing was checked against Microsoft (Q40.255)
+- The head of the file: what the shapes rest on, "Not confirmed" of TIMPVMS01 with the `TIMPVMS01 (review)` lines of docs/DECISIONS.md, with what the code does if it is wrong, and that nothing was checked against Microsoft (Q40.255)
 
 **Labels** (`connectors:microsoft_contacts.*`, shape as `pipedrive`): name `Outlook contacts`; every operation and input above.
 

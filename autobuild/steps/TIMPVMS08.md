@@ -57,7 +57,9 @@ Any file under a `src` folder, any other test. A failing command is reported, no
 - the second page by our own address with the token alone: status, and whether its rows bring every member asked for; a delta token at once: no rows, a new link
 - delta of a folder and of a folder in a folder; whether a list of folders goes on by `$skip` or `$skiptoken` (only if there are more than 100)
 - how many birthdays have the years 1, 1604 and from 4500 on; how many addresses start with `/o=`
-- one person by id: status, every member there, `parentFolderId` in the same form; the children of the folder above the top list: status, and whether the default one is among them
+- one person by id: status, every member there, `parentFolderId` in the same form, also for a person of another folder than the default one; the children of the folder above the top list: status, and whether the default one is among them
+- the children of the default folder, asked for by its own id: status and count
+- one more delta call of the default folder: the address `import_page` built, with `,primaryEmailAddress` put at the end of its `$select` by the test (the operation takes no such input): its status, and in how many rows the member stands (the finished code does not ask for it)
 - by hand, before a second run: a contact deleted and one moved, then a delta token: the reasons in `@removed`, and what one person answers for each (404, or 200 with another folder)
 - distribution lists: status, and one with its members: which member names came; a damaged token: its status
 

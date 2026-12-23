@@ -69,14 +69,14 @@ repeated query name, or another value of a constant one: 400 `BadRequest`. The p
 By hand in `cells`, in the default folder unless said otherwise (the numbers name the people, not their place in the folder):
 
 1. everything filled: all name parts, three e-mail addresses with names, mobile, two business and two home phones, all three addresses whole, birthday `1980-05-17T11:59:00Z`, notes, two categories
-2. a primary address that is not the first of the list; 3. only business phones; 4. only a home phone; 5. an address that starts with `/o=ExchangeLabs` first, a real one after it; 6. only such an address
+2. a first entry of `emailAddresses` with an empty `address` and a real one second; 3. only business phones; 4. only a home phone; 5. an address that starts with `/o=ExchangeLabs` first, a real one after it; 6. only such an address
 7. birthday `1604-02-29T00:00:00Z`; 8. `0001-01-01T00:00:00Z`; 9. `4501-01-01T00:00:00Z`; 10. `1979-12-31T23:00:00Z`
 11. no name, only `companyName`; 12. only an address; 13. every member null, `''`, `[]` or `{}` but the id, the folder and the times
 14. notes of 30,000 characters with line breaks, quotes, emoji; 15. a category with `|` and one with a comma; 16. `=1+1` as a name; 17. and 18. the same `lastModifiedDateTime`
 19. in `Norr` one with only a street in one address; 20. in `Privat` one with children and `imAddresses`
 
 The rest is made by a formula of the row number. The first person of every page of the default folder has a `displayName`. The kit's fault `flood` repeats a page to over 3,000 rows, and that answer must stay under
-4,194,304 bytes: so the first 100 rows of the default folder have on average at most 1,200 bytes of JSON each (38 members, most of them `null`, are about 1,100 already: so ids of 60 characters, no notes, no second address there), and every longer row, people 1 and 14 among them, stands after row 100.
+4,194,304 bytes: so the first 100 rows of the default folder have on average at most 1,200 bytes of JSON each (37 members, most of them `null`, are about 1,100 already: so ids of 60 characters, no notes, no second address there), and every longer row, people 1 and 14 among them, stands after row 100.
 
 **Groups**: `Styrelsen` (four members, one of each type `contact`, `oneOff`, `mailbox`, `privateDL`; categories; notes), `VIP|Guld` (one member), `Tom` (none, no notes).
 
