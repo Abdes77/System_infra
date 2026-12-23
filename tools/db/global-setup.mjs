@@ -295,6 +295,8 @@ async function prepare() {
   run('pnpm', ['db:migrate', '--target', 'multi']);
   setTestRecordDefaults(target);
   setTestLogsFlag(target);
+  // Migrated from empty, `multi` says `v2` too; its tests read the tables the run writes to.
+  for (const db of ['erp_multi_a', 'erp_multi_b']) setLogsFlagOf(db, logsTestFlag());
   pruneTestPointers(target);
   pruneScratchQueues(target);
   try {

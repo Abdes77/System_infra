@@ -242,6 +242,11 @@ beforeAll(async () => {
   newId = (await import('@erp/db/id')).newId;
   jobs = await import('../src/index.ts');
 
+  // The template says it is `main`, and a tenant transaction is refused by a database whose own
+  // id is not the one it was routed to (`hosting.enter`, track TS6A).
+  await testing.withConn('migrator', 'tenant:x', (c) =>
+    c.query(`update hosting.settings set value = 'x' where key = 'database_id'`),
+  );
   await testing.withConn('migrator', 'platform', async (c) => {
     await c.query(`insert into platform.plans (key, name) values ('lanes', 'lanes')`);
     await c.query(`insert into platform.features (key) values ('core') on conflict do nothing`);
