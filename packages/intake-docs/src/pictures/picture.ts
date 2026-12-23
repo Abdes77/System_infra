@@ -2,6 +2,7 @@
 // the mark in it (EXIF), and only its pixels go on.
 import { Buffer } from 'node:buffer';
 import type { Image } from '@napi-rs/canvas';
+import { Unzlib } from 'fflate';
 import type { Reader } from '../reader.ts';
 import type { DocErrorCode, Turn } from '../types.ts';
 import {
@@ -43,6 +44,9 @@ const JPEG = [0xff, 0xd8];
 /** Among the pixels it stands for nothing else. */
 const JPEG_END = Uint8Array.of(0xff, 0xd9);
 const PNG = [0x89, 0x50, 0x4e, 0x47];
+const IDAT = 0x49444154;
+/** So much goes to the unpacker at once: it can become a thousand times as much. */
+const STEP = 16_384;
 const GIF = [0x47, 0x49, 0x46];
 const EXIF = [0x45, 0x78, 0x69, 0x66, 0, 0];
 
@@ -91,12 +95,43 @@ function unmarked(bytes: Uint8Array): { plain: Uint8Array; mark: number; isCut: 
   return { plain, mark: mark ?? 1, isCut: inPasses && pixels.indexOf(JPEG_END) < 0 };
 }
 
+/** Numbers for each pixel of a PNG, by the kind of its colours. */
+const CHANNELS: Readonly<Record<number, number>> = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
+
+/** Whether a PNG has as many pixels as its header says. The canvas shows those that are missing as
+ * see-through, as others are on purpose. */
+function hasAllPixels(bytes: Uint8Array): boolean {
+  const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const [width, height] = [data.getUint32(16), data.getUint32(20)];
+  const bits = data.getUint8(24) * (CHANNELS[data.getUint8(25)] ?? 0);
+  // A byte before each row says how it is packed.
+  let missing = height + Math.ceil((width * height * bits) / 8);
+  const unpack = new Unzlib((chunk) => {
+    missing -= chunk.length;
+  });
+  try {
+    // Blocks begin with their length and their name and end with a check sum.
+    for (let at = 8; at + 8 <= bytes.length && missing > 0; at += 12 + data.getUint32(at)) {
+      if (data.getUint32(at + 4) !== IDAT) continue;
+      const end = at + 8 + data.getUint32(at);
+      for (let from = at + 8; from < end && missing > 0; from += STEP) {
+        unpack.push(bytes.subarray(from, Math.min(from + STEP, end)));
+      }
+    }
+  } catch {
+    // Not to be unpacked from here on, or cut off.
+  }
+  return missing <= 0;
+}
+
 /** Whether the file goes on to its end. The canvas leaves the rows that are missing empty and says
  * nothing; it refuses a WebP cut off by itself. */
 function isWhole(bytes: Uint8Array, image: Image): boolean {
   if (startsWith(bytes, JPEG)) return hasLastRow(image);
   if (startsWith(bytes, PNG)) {
-    return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length).includes('IEND');
+    const hasEnd = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length).includes('IEND');
+    // One that comes in passes (byte 28) has a last row after the first of them.
+    return hasEnd && ((bytes[28] === 0 && hasLastRow(image)) || hasAllPixels(bytes));
   }
   // A GIF ends with `;`.
   return !startsWith(bytes, GIF) || bytes.findLast((byte) => byte !== 0) === 0x3b;

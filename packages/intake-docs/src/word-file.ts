@@ -8,6 +8,9 @@ import { type Budget, Stop, walk } from './word-xml.ts';
 /** So much goes to the unpacker at once: it can become a thousand times as much. */
 const STEP = 16_384;
 
+/** Parts that are unpacked together. */
+const AT_ONCE = 100;
+
 /** Names of parts are the same in small and in capital letters. */
 const keyOf = (name: string): string =>
   name.replaceAll('\\', '/').replace(/^\/+/, '').toLowerCase();
@@ -68,19 +71,32 @@ export class WordFile {
 
   /** The bytes of a part, as the list at the end of the zip gives them; null when there is none. */
   part(key: string): Uint8Array | null {
-    const size = this.#sizes.get(key);
-    if (size === undefined) return null;
-    const files = unzipSync(this.#bytes, {
-      filter: ({ name, originalSize }) => {
-        if (keyOf(name) !== key) return false;
-        // `fflate` makes room for the size the zip states, so that must be the real one.
-        if (originalSize !== size) throw new Stop('corrupt');
-        return true;
-      },
-    });
-    const bytes = Object.values(files)[0] as Uint8Array;
-    if (bytes.length !== size) throw new Stop('corrupt');
-    return bytes;
+    for (const [, bytes] of this.parts([key])) return bytes;
+    return null;
+  }
+
+  /** The parts of different `keys` that there are, in this order. The list of the zip is gone
+   * through once for a hundred of them: a file can have 2,000. */
+  *parts(keys: string[]): Generator<[key: string, bytes: Uint8Array], void> {
+    const there = keys.filter((key) => this.#sizes.has(key));
+    for (let at = 0; at < there.length; at += AT_ONCE) {
+      const wanted = new Set(there.slice(at, at + AT_ONCE));
+      const files = unzipSync(this.#bytes, {
+        filter: ({ name, originalSize }) => {
+          const key = keyOf(name);
+          if (!wanted.has(key)) return false;
+          // `fflate` makes room for the size the zip states, so that must be the real one.
+          if (originalSize !== this.#sizes.get(key)) throw new Stop('corrupt');
+          return true;
+        },
+      });
+      const found = new Map(Object.entries(files).map(([name, bytes]) => [keyOf(name), bytes]));
+      for (const key of wanted) {
+        const bytes = found.get(key) as Uint8Array;
+        if (bytes.length !== this.#sizes.get(key)) throw new Stop('corrupt');
+        yield [key, bytes];
+      }
+    }
   }
 
   /** Where the relations of a part lead, by their ids; not those that lead out of the file. */

@@ -9,6 +9,19 @@ import type { DocLimits } from './limits.ts';
 import type { Outcome } from './process/entry.ts';
 import type { ReadContext } from './reader.ts';
 
+/** So much of a text is looked at once: what the patterns below make of 20 MB takes 300 MB. */
+const STEP = 65_536;
+
+/** `text` in pieces of `STEP`, none of which ends in half of a character. */
+function* piecesOf(text: string): Generator<string, void> {
+  for (let at = 0; at < text.length; ) {
+    let end = at + STEP;
+    if (/[\ud800-\udbff]/.test(text.charAt(end - 1))) end++;
+    yield text.slice(at, end);
+    at = end;
+  }
+}
+
 export async function readHtml({ bytes, limits, resume, emit }: ReadContext): Promise<Outcome> {
   const { text, guessed } = decodeText(bytes);
   const collect = new Collector({ emit, limits, resume });
@@ -108,8 +121,12 @@ class Reading implements Visitor {
     else if (name === 'thead' || name === 'tbody' || name === 'tfoot') grid?.endGroup();
   }
 
-  text(text: string, { look, role, text: kind }: Element): void {
-    if (kind === 'dropped') return;
+  text(text: string, element: Element): void {
+    if (element.text === 'dropped') return;
+    for (const piece of piecesOf(text)) this.#piece(piece, element);
+  }
+
+  #piece(text: string, { look, role, text: kind }: Element): void {
     if (look.hidden) {
       this.#give.given.hidden += text.replace(UNSEEN, '').length;
       // It leaves its room on the page.

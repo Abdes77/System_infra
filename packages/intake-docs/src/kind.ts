@@ -1,5 +1,6 @@
 // The kind of a document, from its bytes (docs/design/part-40-documents.md 10.1, "Kind"), and the
 // encoding of a text.
+import { Buffer } from 'node:buffer';
 import { fileTypeFromBuffer } from 'file-type';
 import type { DocFormat } from './types.ts';
 
@@ -52,6 +53,8 @@ export async function kindOf(bytes: Uint8Array, hint?: 'text' | 'html' | 'eml'):
     // model. What is no text shows in the bytes.
   }
   if (!isText(bytes, mark)) return UNKNOWN;
+  // The parser would read the first of several messages and say nothing of the others.
+  if ((hint ?? 'eml') === 'eml' && isMailbox(bytes)) return UNKNOWN;
   if (hint) return { format: hint };
   // A character cut in two at the end of the sample does no harm here.
   const start = new TextDecoder(mark ?? 'utf-8')
@@ -90,10 +93,30 @@ function startsAsHtml(start: string): boolean {
   return tag !== undefined && TAGS.has(tag.toLowerCase());
 }
 
+/** The line a mailbox (mbox) has above each message: `From ann@example.com Mon Jan  5 10:00:00 2026`. */
+const ENVELOPE = /^From \S+ [^\r\n]*\d\d:\d\d[^\r\n]*(?:\r\n|\r|\n)/;
+
+/** A mailbox with more than one message. */
+function isMailbox(bytes: Uint8Array): boolean {
+  const all = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length);
+  const isEnvelope = (at: number) => {
+    const lines = all.toString('latin1', at, at + 400);
+    const end = ENVELOPE.exec(lines)?.[0].length;
+    return end !== undefined && /^[!-9;-~]+:/.test(lines.slice(end));
+  };
+  if (!isEnvelope(0)) return false;
+  for (let at = all.indexOf('\nFrom '); at >= 0; at = all.indexOf('\nFrom ', at + 1)) {
+    // Behind an empty line only, and looked at by its bytes first: there can be millions.
+    const before = all[at - 1] === 13 ? all[at - 2] : all[at - 1];
+    if (before === 10 && (all[at + 6] ?? 0) > 32 && isEnvelope(at + 1)) return true;
+  }
+  return false;
+}
+
 /** Header lines and, unless the sample ends inside of them (`more`), an empty line or the end. */
 function startsAsMail(start: string, more: boolean): boolean {
   let sure = false;
-  const lines = start.split(/\r\n|\r|\n/);
+  const lines = start.replace(ENVELOPE, '').split(/\r\n|\r|\n/);
   for (const [i, line] of lines.entries()) {
     if (line === '') return sure;
     if (/^(?:from|received|mime-version):/i.test(line)) sure = true;

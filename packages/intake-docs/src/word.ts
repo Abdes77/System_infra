@@ -93,11 +93,13 @@ function seenIn(bytes: Uint8Array, limits: DocLimits, found: Found): Piece[] {
     const placeOf = (id: string) => order.get(id) ?? order.size;
     parts.sort(([a], [b]) => placeOf(a) - placeOf(b));
     for (const isHidden of [false, true]) {
+      const targets = new Set<string>();
       for (const [id, { target }] of parts) {
-        if (done.has(target) || isShown(id) === isHidden) continue;
+        if (!done.has(target) && isShown(id) !== isHidden) targets.add(target);
+      }
+      for (const [target, part] of file.parts([...targets])) {
         done.add(target);
-        const part = file.part(target);
-        if (part) edges[kind].push(...read(part, { isHidden }).finish());
+        edges[kind].push(...read(part, { isHidden }).finish());
         for (const chunk of keysOfType(file.relations(target), 'aFChunk')) chunks.add(chunk);
       }
     }
@@ -208,8 +210,12 @@ class Table {
     for (const row of table.children ?? []) {
       grid.beginRow();
       for (const { metadata, children = [] } of row.children ?? []) {
-        const { col, colSpan, rowSpan, style } = metadata as CellMetadata;
-        grid.beginCell(style === 'header', colSpan, rowSpan, col);
+        const { col, colSpan, style } = metadata as CellMetadata;
+        if (children.length === 0) {
+          grid.reachOn(col);
+          continue;
+        }
+        grid.beginCell(style === 'header', colSpan, 1, col);
         for (const line of linesOf(children)) this.#isLayout = !grid.line(line) || this.#isLayout;
         this.#isLayout ||= children.some(
           (inner) => inner.type === 'table' && !linesOf([inner]).next().done,

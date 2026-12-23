@@ -681,8 +681,8 @@ export class Story implements Visitor {
       const header = table.isHeader ? '<w:trPr><w:tblHeader/></w:trPr>' : '';
       const cells = free(row.before) + inner + free(row.after);
       this.#add(table.isDeep ? inner : `<w:tr>${header}${cells}</w:tr>`);
-      // Only rows of the body of the file, and not between two that a merged cell can join.
-      if (this.#level > 1 || this.#out.length < PIECE || table.merged.size > 0) return;
+      // Only rows of the body of the file.
+      if (this.#level > 1 || this.#out.length < PIECE) return;
       this.#cut(`<w:tbl>${this.#out}</w:tbl>`, true);
       table.isCut = true;
     });
@@ -753,15 +753,17 @@ export class Story implements Visitor {
   }
 }
 
-function cellXml({ span, merge, isCovered }: Omit<Cell, 'ground'>, inner: string): string {
-  let properties = span > 1 ? `<w:gridSpan w:val="${span}"/>` : '';
-  if (merge) properties += `<w:vMerge w:val="${isCovered ? 'continue' : 'restart'}"/>`;
-  return `<w:tc>${properties && `<w:tcPr>${properties}</w:tcPr>`}${inner}</w:tc>`;
+/** Only a cell that lies under the one above has nothing in it, not even an empty paragraph: so the
+ * reader knows it. The marks of a merged cell would be twice the work for the parser, and so is an
+ * end tag. */
+function cellXml({ span, isCovered }: Pick<Cell, 'span' | 'isCovered'>, inner: string): string {
+  const properties = span > 1 ? `<w:tcPr><w:gridSpan w:val="${span}"/></w:tcPr>` : '';
+  if (isCovered && properties === '') return '<w:tc/>';
+  return `<w:tc>${properties}${isCovered ? '' : inner || '<w:p/>'}</w:tc>`;
 }
 
 /** Columns in which a row has no cell. */
-const free = (span: number): string =>
-  span === 0 ? '' : cellXml({ span, merge: null, isCovered: false }, '');
+const free = (span: number): string => (span === 0 ? '' : cellXml({ span, isCovered: false }, ''));
 
 /** What the parser knows a heading and a list item by. */
 function roleOf({ look, style }: Paragraph): string {

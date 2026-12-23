@@ -143,8 +143,10 @@ function declarations(css: string): Declaration[] {
       const said = withoutEscapes(one.slice(colon + 1))
         .trim()
         .toLowerCase();
-      const value = said.replace(/\s*!\s*important$/, '');
-      understand(name, value, value !== said, found);
+      // Without a pattern: one that begins with `\s*` takes hours for a value of many spaces.
+      const mark = said.lastIndexOf('!');
+      const important = mark >= 0 && said.slice(mark + 1).trim() === 'important';
+      understand(name, important ? said.slice(0, mark).trimEnd() : said, important, found);
     }
     at = end + 1;
   }
@@ -298,12 +300,14 @@ const UNITS: ReadonlyMap<string, number> = new Map([
 const FONT_SIZES =
   /^(?:(?:xx|x)-small|small|medium|large|(?:x|xx|xxx)-large|-webkit-xxx-large|math)$/;
 
+/** In a pattern no two parts beside each other take the same digits: a number of a million of them
+ * would be tried in every way to divide it. */
 function sizeOf(value: string): Size | undefined {
   if (FONT_SIZES.test(value)) return points(12);
   if (value === 'smaller') return { value: 1 / 1.2, of: 'around' };
   if (value === 'larger') return { value: 1.2, of: 'around' };
   const [, digits = '', unit = ''] =
-    /^\+?(\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?([a-z]*|%)$/.exec(value) ?? [];
+    /^\+?(\d+(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?([a-z]*|%)$/.exec(value) ?? [];
   if (digits === '') return undefined;
   const number = Number.parseFloat(value);
   const inPoints = UNITS.get(unit);
@@ -317,7 +321,7 @@ function sizeOf(value: string): Size | undefined {
 
 /** A number or a percentage as a number from 0 to `whole`. */
 function part(value: string, whole: number): number | undefined {
-  if (!/^[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?%?$/.test(value)) return undefined;
+  if (!/^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?%?$/.test(value)) return undefined;
   const number = Number.parseFloat(value) * (value.endsWith('%') ? whole / 100 : 1);
   return Math.min(whole, Math.max(0, number));
 }
