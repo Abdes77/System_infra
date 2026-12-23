@@ -32,6 +32,7 @@ After a whole read only what changed is read, and nobody who moved to another fo
 ## Read
 
 - **From TIMPVMS04, as built.** Read lines 20 to 40 of autobuild/reports/TIMPVMS04.md and "For TIMPVMS05 and TIMPVMS06" of autobuild/reports/TIMPVMS04.review.md: change a place only by spreading it (its extra member `w` is the walk's own); `markOf` gives a value, turned into text by the caller, and `'none' in mark` means `changes_not_kept`; `queue` drops what is no id without a word, so check the ids first (`bad_answer`); a read of changes starts with `token: null` and an empty `folders`, never with the old tokens copied into the place
+- **From TIMPVMS05, as built.** Read the sections "For TIMPVMS06" of autobuild/reports/TIMPVMS05.md and autobuild/reports/TIMPVMS05.review.md: `settle` runs before an id twice on a page is reduced to its last row, so a row and a removal of one id on one page both reach it
 - autobuild/SPEC.md Q40.259 to Q40.261; docs/design/part-40-sources-review.md section 1 (V1, V7, V8)
 - packages/server/src/intake/sources/microsoft_contacts.ts, microsoft-contacts-parts.ts, define.ts, and run.ts lines 600 to 655 and 860 to 960; packages/server/src/connectors/types/microsoft.ts
 - packages/server/test/intake/sources/microsoft-contacts.test.ts and fakes/microsoft.ts; kit.ts lines 78 to 185, 1474 to 1534 (`mark`, `expired-mark`, `deleted`) and 2183 to the end
