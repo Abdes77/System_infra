@@ -94,24 +94,31 @@ function* segments(text: string, separator: string): Generator<string> {
   yield text.slice(from);
 }
 
-/** `\n`, `\,`, `\;` and `\\` in one pass, so that `\\n` is a backslash and an n. */
-const unescaped = (value: string): string =>
+/**
+ * `\n`, `\,`, `\;` and `\\` in one pass, so that `\\n` is a backslash and an n. Of a value that gives
+ * more than `most` characters only so much is read that it still does, and is cut: 25 million
+ * escapes in one value took 2.8 GB.
+ */
+const unescaped = (value: string, most: number): string =>
   value.includes('\\')
-    ? value.replace(/\\([\\;,nN])/g, (_, c: string) => (c === 'n' || c === 'N' ? '\n' : c))
+    ? value
+        // Each character given is at most two that are read.
+        .slice(0, 2 * (most + 2))
+        .replace(/\\([\\;,nN])/g, (_, c: string) => (c === 'n' || c === 'N' ? '\n' : c))
     : value;
 
 /** The parts of a structured value, split before they are unescaped. */
-function* partsOf(value: string): Generator<string> {
+function* partsOf(value: string, most: number): Generator<string> {
   let from = 0;
   for (let i = 0; i < value.length; i++) {
     const c = value.charCodeAt(i);
     if (c === BACKSLASH) i++;
     else if (c === SEMICOLON) {
-      yield unescaped(value.slice(from, i));
+      yield unescaped(value.slice(from, i), most);
       from = i + 1;
     }
   }
-  yield unescaped(value.slice(from));
+  yield unescaped(value.slice(from), most);
 }
 
 const hexDigit = (c: number): number => {
@@ -158,7 +165,7 @@ interface Head {
   charset: string;
 }
 
-/** `most`: so many characters of types are collected; more would be cut anyway. */
+/** `most`: types are collected until they are longer, joined by `,`; more would be cut anyway. */
 function parseHead(head: string, most: number): Head {
   const found: Head = { name: '', types: [], encoding: '', charset: '' };
   let length = 0;
@@ -166,7 +173,7 @@ function parseHead(head: string, most: number): Head {
     const type = value.trim().toLowerCase();
     if (!type || type === 'pref') return;
     if (ENCODINGS.has(type)) found.encoding = type;
-    else if (length <= most) {
+    else if (length <= most + 1) {
       found.types.push(type);
       length += type.length + 1;
     }
@@ -364,7 +371,7 @@ class Card {
     if (column === undefined) return;
     if (column) {
       if (this.values.has(column)) return;
-      const text = unescaped(value());
+      const text = unescaped(value(), most);
       const date = column === 'birthday' ? /^(\d{4})(-?)(\d\d)\2(\d\d)$/.exec(text) : null;
       this.set(column, date ? `${date[1]}-${date[3]}-${date[4]}` : text);
     } else if (name === 'tel') {
@@ -372,7 +379,7 @@ class Card {
         if (raw) this.dropped++;
         return;
       }
-      const text = unescaped(value());
+      const text = unescaped(value(), most);
       if (!text) return;
       const n = ++this.phones as 1 | 2 | 3;
       this.set(`phone_${n}`, text);
@@ -382,19 +389,19 @@ class Card {
         if (raw) this.dropped++;
         return;
       }
-      const text = unescaped(value());
+      const text = unescaped(value(), most);
       if (!text) return;
       this.set(`email_${++this.emails as 1 | 2 | 3}`, text);
     } else if (name === 'n') {
       if (this.values.has('first_name') || this.values.has('last_name')) return;
       // Destructuring takes as many parts as it names, however many there are.
-      const [family = '', given = ''] = partsOf(value());
+      const [family = '', given = ''] = partsOf(value(), most);
       this.set('last_name', family);
       this.set('first_name', given);
     } else if (name === 'org') {
       if (this.values.has('organisation')) return;
       let text = '';
-      for (const part of partsOf(value())) {
+      for (const part of partsOf(value(), most)) {
         if (part) text += text ? `, ${part}` : part;
         if (text.length > most) break;
       }
@@ -403,6 +410,7 @@ class Card {
       if (this.hasAddress) return;
       const [box, extension, street, city = '', region = '', code = '', country = ''] = partsOf(
         value(),
+        most,
       );
       if (![box, extension, street, city, region, code, country].some(Boolean)) return;
       this.hasAddress = true;
@@ -415,10 +423,11 @@ class Card {
   }
 }
 
-/** The lines of a text and where each begins. */
-function* linesOf(text: string): Generator<[line: string, at: number]> {
+/** The lines of a text from `start` on and where each begins. */
+function* linesOf(text: string, start: number): Generator<[line: string, at: number]> {
   const rowEnd = /\r\n?|\n/g;
-  let at = 0;
+  rowEnd.lastIndex = start;
+  let at = start;
   for (let found = rowEnd.exec(text); found; found = rowEnd.exec(text)) {
     yield [text.slice(at, found.index), at];
     at = rowEnd.lastIndex;
@@ -480,7 +489,9 @@ export function readVcard(
     );
   };
 
-  for (const [physical, at] of linesOf(charsets.view)) {
+  // White space may stand before the first card, also on its line (B4).
+  const start = Math.max(charsets.view.search(/BEGIN:VCARD/i), 0);
+  for (const [physical, at] of linesOf(charsets.view, start)) {
     const text = physical.startsWith(MARK) ? physical.slice(MARK.length) : physical;
     const boundary = BOUNDARY.exec(text)?.[1]?.toLowerCase();
     // A boundary ends even a soft break, so that one bad value does not take the next card along.

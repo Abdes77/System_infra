@@ -27,17 +27,32 @@ const holdsNothing = (value: unknown): boolean =>
 
 /** The text of a value, `null` exactly when it holds nothing. */
 function cellText(value: unknown): string | null {
-  if (holdsNothing(value)) return null;
+  if (value === null || value === '') return null;
   if (typeof value === 'string') return value;
   if (typeof value === 'number') return numberText(value);
   if (typeof value === 'boolean') return String(value);
-  return isRawJSON(value) ? value.rawJSON : JSON.stringify(value);
+  if (isRawJSON(value)) return value.rawJSON;
+  // Told by its text, since listing millions of keys once more takes seconds.
+  const text = JSON.stringify(value);
+  return text === '{}' ? null : text;
+}
+
+/**
+ * The entries of an object whose keys are columns. More than `most` keys end the read before the
+ * entries are listed: for 4 million of them that took 8 s and 600 MB.
+ */
+function entriesOf(value: object, most: number): [key: string, unknown][] {
+  if (Object.keys(value).length > most) throw new ReadStop('too_many_columns', 'maxColumns');
+  return Object.entries(value);
 }
 
 /** The values of a row: an object one level down gives one for each of its keys. */
-function* fieldsOf(row: object): Generator<[key: string, inner: string | undefined, unknown]> {
-  for (const [key, value] of Object.entries(row)) {
-    const inner = isObject(value) ? Object.entries(value) : [];
+function* fieldsOf(
+  row: object,
+  most: number,
+): Generator<[key: string, inner: string | undefined, unknown]> {
+  for (const [key, value] of entriesOf(row, most)) {
+    const inner = isObject(value) ? entriesOf(value, most) : [];
     if (!inner.length) yield [key, undefined, value];
     else for (const [name, item] of inner) yield [key, name, item];
   }
@@ -97,7 +112,7 @@ function survey(name: string, elements: readonly unknown[], budget: Budget): Sou
       continue;
     }
     let hasValue = false;
-    for (const [key, inner, value] of fieldsOf(element)) {
+    for (const [key, inner, value] of fieldsOf(element, budget.limits.maxColumns)) {
       let column = source.columns.find(key, inner);
       if (!column) {
         // A table without a key has no header and is none, so it counts from its first.
@@ -184,7 +199,7 @@ function orderColumns(text: string, sources: readonly Source[], isOneTable: bool
 
 /** The second pass. `null` for an array whose objects have no key: it has no header. */
 function buildTable(source: Source, budget: Budget, notices: Notices): SourceTable | null {
-  const { maxCellChars } = budget.limits;
+  const { maxCellChars, maxColumns } = budget.limits;
   let cuts = 0;
   const short = (text: string): string => {
     if (text.length > maxCellChars) cuts++;
@@ -206,7 +221,7 @@ function buildTable(source: Source, budget: Budget, notices: Notices): SourceTab
     if (!isObject(element)) continue;
     const row: Cell[] = new Array<Cell>(width).fill(null);
     let hasValue = false;
-    for (const [key, inner, value] of fieldsOf(element)) {
+    for (const [key, inner, value] of fieldsOf(element, maxColumns)) {
       const at = source.columns.find(key, inner)?.index;
       const text = cellText(value);
       if (at === undefined || text === null) continue;

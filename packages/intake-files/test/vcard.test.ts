@@ -177,6 +177,27 @@ describe('readSource of a vCard', () => {
     ]);
   });
 
+  it('reads the first card behind white space, also on its own line', async () => {
+    for (const space of ['  ', '\r\n \t', '\uFEFF\n '])
+      expect(cardsOf(await read(utf8(space + card('FN:A') + card('FN:B'))))).toEqual([
+        { full_name: 'A' },
+        { full_name: 'B' },
+      ]);
+  });
+
+  it('notices types and escaped values that are cut, and none that just fit', async () => {
+    const of = (type: string, note: string) =>
+      read(utf8(card('FN:A', `TEL;${type}:1`, `NOTE:${note}`)), { maxCellChars: 4 });
+    const cutOff = await of('TYPE=home;TYPE=cell', '\\n\\,\\;\\\\\\n');
+    expect(cardsOf(cutOff)).toEqual([
+      { full_name: 'A', phone_1: '1', phone_1_type: 'home', note: '\n,;\\' },
+    ]);
+    expect(noticesOf(cutOff)).toEqual([{ table: 'cards', code: 'cell_cut', count: 2 }]);
+    const whole = await of('TYPE=home', '\\n\\,\\;\\\\');
+    expect(cardsOf(whole)).toEqual(cardsOf(cutOff));
+    expect(noticesOf(whole)).toEqual([]);
+  });
+
   it('reads files joined one onto another, each with its byte order mark', async () => {
     const one = `\uFEFF${card('FN:A')}`;
     expect(cardsOf(await read(utf8(one + one)))).toEqual([{ full_name: 'A' }, { full_name: 'A' }]);
