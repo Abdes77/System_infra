@@ -109,8 +109,8 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Lane into main
 
-1. Pull request 167, repair of main: GitHub's test phase over three machines, three slow cases, chain a. Deploy: nothing (CI only: verify keeps its name, migrate and deploy wait for it as before)
-2. Pull request 122, chain D: CHAIN_D.md tidied by order 13, part 40 catalog corrected (documents only), chain d. Deploy: nothing
+1. Pull request 122, chain D: CHAIN_D.md tidied by order 13, part 40 catalog corrected (documents only), chain d. Deploy: nothing
+2. Pull request 169, repairs of main by cause: feed order, builder's block type, password reset, chance failures, simpler CI guard, chain a. Deploy: nothing
 3. Pull request 154, TIMPV1, chain d. Deploy: nothing (feature key intake.pipedrive new and off)
 4. Pull request 158, T14F, chain c. Deploy: nothing (no migration, variable, start-up check or feature key); the CSV import dry run answers forbidden without a field name for a locked required field
 5. Pull request 155, TKNW2, chain a. Deploy: tenant migration 3710_knowledge_playbook_overrides.sql and platform migration 3711_knowledge_playbooks.sql, both additive; no new variable, no start-up check, no online step
@@ -225,7 +225,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-23T19:33Z, orders read 97 of 102; 26 places
+- a: last heard from 2026-12-23T19:49Z, orders read 97 of 102; 26 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 102; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-23T19:45Z, orders read 102 of 102; 14 places
 - d: last heard from 2026-12-23T19:39Z, orders read 100 of 102; 15 places

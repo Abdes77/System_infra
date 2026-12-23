@@ -25,7 +25,7 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-23T19:33:37.856Z",
+   "beat": "2026-12-23T19:49:30.535Z",
    "slots": 26,
    "read": 97
   },
@@ -709,21 +709,21 @@
  },
  "lane": [
   {
-   "pr": 167,
-   "what": "repair of main: GitHub's test phase over three machines, three slow cases",
-   "branch": "claude/final-build-ci-shards-a",
-   "chain": "a",
-   "deploy": "nothing (CI only: verify keeps its name, migrate and deploy wait for it as before)",
-   "at": "2026-12-23T19:02:34.936Z",
-   "repair": true
-  },
-  {
    "pr": 122,
    "what": "chain D: CHAIN_D.md tidied by order 13, part 40 catalog corrected (documents only)",
    "branch": "claude/youthful-faraday-hk8jed",
    "chain": "d",
    "deploy": "nothing",
    "at": "2026-12-22T21:33:05.981Z"
+  },
+  {
+   "pr": 169,
+   "what": "repairs of main by cause: feed order, builder's block type, password reset, chance failures, simpler CI guard",
+   "branch": "claude/final-build-repairs-a",
+   "chain": "a",
+   "deploy": "nothing",
+   "at": "2026-12-23T19:49:30.535Z",
+   "repair": true
   },
   {
    "pr": 154,
@@ -830,7 +830,7 @@
    "at": "2026-12-23T19:29:00.543Z"
   }
  ],
- "laneHeadSince": "2026-12-23T19:03:44.412Z",
+ "laneHeadSince": "2026-12-23T19:49:30.535Z",
  "orders": [
   {
    "n": 1,
