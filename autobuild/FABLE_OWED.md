@@ -360,3 +360,4 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
 | TADF | TADFS12 (review) | independent review of the manager operations: no permanent value from an input; the finished entry | 38da1269c, 8320cde0e |
 | TADF | TADFS13 (review) | independent review of the harden step over the whole package | f978908f2, 2ab12899f |
 | TADS | TADSS06 | second look at the change of `runSchedules` (which tenants get a job) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS06'` |
+| TADS | TADSS03a | second look at the tables `ads_settings`, `ads_accounts`, `ads_limits`, `ads_months` (tenant isolation, what bounds spending) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS03a'` |
