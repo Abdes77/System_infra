@@ -1,0 +1,395 @@
+{
+ "about": "The tracks of part 59, the missing screens (docs/REQUIREMENTS.md section 23; the owner's priority order of 23 December 2026, board order 75). Home: every chain builds the screens of the tracks it built. First cut, to be corrected by the design; the rows of every track, its steps and what waits for the owner's answer are in docs/design/part-59-screens-first-cut.md. Source: autobuild/UI_DEFERRED.md. Same fields as autobuild/tracks.json.",
+ "tracks": [
+  {
+   "id": "TUI01",
+   "part": 59,
+   "name": "Signing in with every method and looking after one's own account, for every user of the app",
+   "needs": [
+    "T05",
+    "TDEP"
+   ],
+   "steps_estimate": 11,
+   "branch": "claude/final-build-tui01",
+   "priority": 1
+  },
+  {
+   "id": "TUI02",
+   "part": 59,
+   "name": "Who may see and do what: role rules, field tags, the \"who can see this\" page, allowed networks and the audit log, for a company's admin",
+   "needs": [
+    "T12C",
+    "T12D",
+    "T12F",
+    "T12G"
+   ],
+   "steps_estimate": 10,
+   "branch": "claude/final-build-tui02",
+   "priority": 1
+  },
+  {
+   "id": "TUI03",
+   "part": 59,
+   "name": "Company sign-on, privacy requests and how long data is kept, for the admin of a larger company",
+   "needs": [
+    "T12E",
+    "T12I",
+    "TUI01"
+   ],
+   "steps_estimate": 10,
+   "branch": "claude/final-build-tui03",
+   "priority": 1
+  },
+  {
+   "id": "TUI04",
+   "part": 59,
+   "name": "Workflows: building them, approving, watching their runs, for the company's admin and for whoever approves",
+   "needs": [
+    "T08D",
+    "T13F",
+    "T08E"
+   ],
+   "steps_estimate": 14,
+   "branch": "claude/final-build-tui04",
+   "priority": 1
+  },
+  {
+   "id": "TUI05",
+   "part": 59,
+   "name": "The builder and calculated values: formulas, rules, saved views and AI help while building, for whoever sets up the app",
+   "needs": [
+    "T07D",
+    "T09B",
+    "T13E"
+   ],
+   "steps_estimate": 13,
+   "branch": "claude/final-build-tui05",
+   "priority": 1
+  },
+  {
+   "id": "TUI06",
+   "part": 59,
+   "name": "Setting up the company and bringing data in: company details, country pack, currencies, imports, data sources and connected accounts, for the company's admin",
+   "needs": [
+    "T14E",
+    "T14K",
+    "T06C",
+    "TS9A",
+    "T09F",
+    "TOAU"
+   ],
+   "steps_estimate": 12,
+   "branch": "claude/final-build-tui06",
+   "priority": 1
+  },
+  {
+   "id": "TUI07",
+   "part": 59,
+   "name": "For developers and technical staff: API keys, API reference, outgoing webhooks and scripts, with their metered use",
+   "needs": [
+    "T09D",
+    "T09A",
+    "T09E",
+    "T06D",
+    "T19B",
+    "T19C",
+    "TUI04",
+    "TUI06"
+   ],
+   "steps_estimate": 16,
+   "branch": "claude/final-build-tui07",
+   "priority": 1
+  },
+  {
+   "id": "TUI08",
+   "part": 59,
+   "name": "Plans, trials, billing, limits and module settings: the staff's pages and the customer's",
+   "needs": [
+    "T06B",
+    "T06C",
+    "TSET"
+   ],
+   "steps_estimate": 10,
+   "branch": "claude/final-build-tui08",
+   "priority": 1
+  },
+  {
+   "id": "TUI09",
+   "part": 59,
+   "name": "Everyday work on customers: the timeline with comments, logged calls and meetings, quotes and the calendar, for sales people",
+   "needs": [
+    "T07C",
+    "T10D"
+   ],
+   "steps_estimate": 9,
+   "branch": "claude/final-build-tui09",
+   "priority": 1
+  },
+  {
+   "id": "TUI10",
+   "part": 59,
+   "name": "Documents and reports: preview, PDF, my files, report pages and their export, for every user and for whoever builds them",
+   "needs": [
+    "T10A",
+    "T10B"
+   ],
+   "steps_estimate": 10,
+   "branch": "claude/final-build-tui10",
+   "priority": 1
+  },
+  {
+   "id": "TUI11",
+   "part": 59,
+   "name": "Tax, numbering and period settings and the tax reports, for the company's finance people",
+   "needs": [
+    "T14F",
+    "T14N",
+    "T15K",
+    "T15D",
+    "T15U",
+    "T15N",
+    "T15R"
+   ],
+   "steps_estimate": 10,
+   "branch": "claude/final-build-tui11",
+   "priority": 1
+  },
+  {
+   "id": "TUI12",
+   "part": 59,
+   "name": "Invoices: writing, posting, crediting, sending and paying, for the company's invoicing people",
+   "needs": [
+    "T15I",
+    "T15S",
+    "T15W",
+    "T15Q",
+    "T15U",
+    "TUI04",
+    "TUI09"
+   ],
+   "steps_estimate": 11,
+   "branch": "claude/final-build-tui12",
+   "priority": 1
+  },
+  {
+   "id": "TUI13",
+   "part": 59,
+   "name": "Stock: warehouses, receipts, transfers, counts and what an invoice takes out, for the warehouse and its manager",
+   "needs": [
+    "T16C",
+    "T16I",
+    "T16W",
+    "TUI04"
+   ],
+   "steps_estimate": 7,
+   "branch": "claude/final-build-tui13",
+   "priority": 1
+  },
+  {
+   "id": "TUI14",
+   "part": 59,
+   "name": "Purchasing: orders, receipts, supplier invoices, payments and reorder suggestions, for the company's buyers and finance people",
+   "needs": [
+    "T17O",
+    "T17E",
+    "T17I",
+    "T17S",
+    "T16C",
+    "T17W",
+    "T17N",
+    "TUI04"
+   ],
+   "steps_estimate": 13,
+   "branch": "claude/final-build-tui14",
+   "priority": 1
+  },
+  {
+   "id": "TUI15",
+   "part": 59,
+   "name": "Accounting: journal, automatic posting, financial statements, VAT report and SIE files, for the company's accountants",
+   "needs": [
+    "T18L",
+    "T18A",
+    "T18R",
+    "T18V",
+    "T18S",
+    "T18W",
+    "TUI12",
+    "TUI04"
+   ],
+   "steps_estimate": 15,
+   "branch": "claude/final-build-tui15",
+   "priority": 1
+  },
+  {
+   "id": "TUI16",
+   "part": 59,
+   "name": "The AI chat: kept conversations, answers with records, tables and charts, and proposals the person confirms, for every user",
+   "needs": [
+    "T13D",
+    "T13B"
+   ],
+   "steps_estimate": 6,
+   "branch": "claude/final-build-tui16",
+   "priority": 1
+  },
+  {
+   "id": "TUI17",
+   "part": 59,
+   "name": "The inbox and meetings: one list of leads over all channels, one timeline per lead, answers by a person or the AI, and booking, for whoever talks to customers",
+   "needs": [
+    "TINB",
+    "TINB2",
+    "TINB3",
+    "TSCH"
+   ],
+   "steps_estimate": 10,
+   "branch": "claude/final-build-tui17",
+   "priority": 1
+  },
+  {
+   "id": "TUI18",
+   "part": 59,
+   "name": "Channels, AI replies and the knowledge base, with the chat on the company's website: what a company sets up once so that its customers are answered",
+   "needs": [
+    "TINB",
+    "TINB2",
+    "TWEM",
+    "TINB3",
+    "TKNW"
+   ],
+   "steps_estimate": 13,
+   "branch": "claude/final-build-tui18",
+   "priority": 1
+  },
+  {
+   "id": "TUI19",
+   "part": 59,
+   "name": "Looking after customers as staff: health, alerts, upgrades in waves, restoring one customer, and the staff's own workspace app",
+   "needs": [
+    "T11D",
+    "T11E",
+    "TRST1",
+    "T19W"
+   ],
+   "steps_estimate": 11,
+   "branch": "claude/final-build-tui19",
+   "priority": 1
+  },
+  {
+   "id": "TUI20",
+   "part": 59,
+   "name": "Running the platform at scale as staff: deletion and export of a customer, databases, moves, restores, large record types and stored totals",
+   "needs": [
+    "T11F",
+    "T12H",
+    "TS6B",
+    "TS6D",
+    "TS6E",
+    "TS10S",
+    "TS10B",
+    "TS9B",
+    "TS9C",
+    "TS7B"
+   ],
+   "steps_estimate": 13,
+   "branch": "claude/final-build-tui20",
+   "priority": 1
+  },
+  {
+   "id": "TUI21",
+   "part": 59,
+   "name": "Languages: choosing one's own, the company's languages and the translation editors, for users, admins and staff",
+   "needs": [
+    "TF14"
+   ],
+   "steps_estimate": 10,
+   "branch": "claude/final-build-tui21",
+   "priority": 1
+  },
+  {
+   "id": "TUI22",
+   "part": 59,
+   "name": "The staff console as a configurable app: each staff role gets its own start page, menu and pages, for the owner's staff",
+   "needs": [
+    "T19B",
+    "T12I",
+    "T06B",
+    "T09A",
+    "T09C"
+   ],
+   "steps_estimate": 14,
+   "branch": "claude/final-build-tui22",
+   "priority": 1
+  },
+  {
+   "id": "TUI23",
+   "part": 59,
+   "name": "The portal for a company's own customers: sign-in, their pages, public links and its own address, with the company's settings for it",
+   "needs": [
+    "T20A",
+    "T20E",
+    "T20B",
+    "T20C",
+    "T20D"
+   ],
+   "steps_estimate": 13,
+   "branch": "claude/final-build-tui23",
+   "priority": 1
+  },
+  {
+   "id": "TUI24",
+   "part": 59,
+   "name": "Working without a connection, and the app's notices: what waits to be sent, how old a figure is, when data is being moved, for every user",
+   "needs": [
+    "T21A",
+    "T21B",
+    "T21C",
+    "TS10B",
+    "TS6A",
+    "TS6D",
+    "TS9B",
+    "TS9C",
+    "TUI10"
+   ],
+   "steps_estimate": 11,
+   "branch": "claude/final-build-tui24",
+   "priority": 1
+  },
+  {
+   "id": "TUI25",
+   "part": 59,
+   "name": "Polish: one walk through all the new screens against the mock-ups, for everyone",
+   "needs": [
+    "TDSN",
+    "TUI01",
+    "TUI02",
+    "TUI03",
+    "TUI04",
+    "TUI05",
+    "TUI06",
+    "TUI07",
+    "TUI08",
+    "TUI09",
+    "TUI10",
+    "TUI11",
+    "TUI12",
+    "TUI13",
+    "TUI14",
+    "TUI15",
+    "TUI16",
+    "TUI17",
+    "TUI18",
+    "TUI19",
+    "TUI20",
+    "TUI21",
+    "TUI22",
+    "TUI23",
+    "TUI24"
+   ],
+   "steps_estimate": 6,
+   "branch": "claude/final-build-tui25",
+   "priority": 1
+  }
+ ]
+}

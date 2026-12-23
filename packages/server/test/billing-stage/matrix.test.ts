@@ -129,7 +129,7 @@ describe('the classification of the contract', () => {
       records.search config.resolved builder.draftGet builder.versions members.list domains.list
       branding.get signup.status tenants.mine me.get billing.status staffAccess.list
       org.unitsList org.groupsList org.membershipGet connections.types connections.list
-      connections.calls connections.oauth.status emailDomains.list emailSenders.list emailSettings.get emailLog.list
+      connections.calls connections.oauth.status dataSources.rows importSchedules.list emailDomains.list emailSenders.list emailSettings.get emailLog.list
       emailSuppressions.check device.open device.settingsGet offline.settingsGet people.list notifications.list
       notifications.prefsGet notifications.defaultsGet workflows.check records.history
       records.uniqueStatus files.pending files.info files.download approvals.list
@@ -137,19 +137,23 @@ describe('the classification of the contract', () => {
       comments.list print.templates print.preview print.emailPreview print.outputGet
       print.outputList print.outputDownload inbox.settings.get
       inbox.channels.list inbox.conversations.list inbox.conversations.get inbox.messages.list
-      inbox.leads.list inbox.leads.timeline records.importStatus limits.status billing.plans
+      inbox.leads.list inbox.leads.timeline inbox.whatsapp.templates.list
+      records.importStatus limits.status billing.plans
       billing.preview records.computed formulas.check formulas.functions formulas.plans
       formulas.status offline.policy offline.devices offline.devicesAll settings.module.get
       design.settingsGet schedule.settings.get schedule.slots schedule.bookings.upcoming
       inbox.ai.settings.get knowledge.sources.list knowledge.items.list knowledge.search knowledge.profile.get
       changes.since portalSettings.get portalUsers.list portalDomains.list signin.policyGet signin.account
-      signin.devices money.context money.entities.list money.currencies.list
-      money.rates.list money.rates.table`.split(/\s+/);
+      signin.devices signin.networkGet money.context money.entities.list money.currencies.list
+      money.rates.list money.rates.table access.explain audit.list ai.conversationList
+      ai.conversationGet money.packs.list
+      money.packs.status money.packs.defaults`.split(/\s+/);
     // What costs money: the AI, a plan or seat change and a workspace's Checkout (design part 6,
     // 4.3), and a crawl of a website (it reads pages and asks the model).
     const spends = [
       'ai.ask',
       'aiBuilder.propose',
+      'ai.converse',
       'billing.change',
       'billing.checkout',
       'knowledge.sources.add',

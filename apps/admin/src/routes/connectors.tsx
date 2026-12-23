@@ -34,12 +34,14 @@ export function ConnectorsPage() {
                 <TableCell>{t(type.nameKey)}</TableCell>
                 <TableCell>{type.key}</TableCell>
                 <TableCell>{type.feature}</TableCell>
-                <TableCell>
+                <TableCell className="whitespace-normal">
                   {'fixed' in type.hosts
                     ? type.hosts.fixed.join(', ')
                     : t('connectorsPage.fromBaseUrl')}
                 </TableCell>
-                <TableCell>{type.operations.map((op) => t(op.labelKey)).join(', ')}</TableCell>
+                <TableCell className="whitespace-normal">
+                  {type.operations.map((op) => t(op.labelKey)).join(', ')}
+                </TableCell>
               </TableRow>
             ))}
             {types.isPending ? (
