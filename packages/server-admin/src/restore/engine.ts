@@ -798,8 +798,10 @@ class Worker {
         this.opts.objectStore === undefined ? objectStore() : this.opts.objectStore,
       now: () => this.clock(),
       snapshot: () => this.snapshot(),
-      snapshotTenant: async () =>
-        snapshotTenantDb(this.run.tenantId, this.override(this.databaseId, await this.snapshot())),
+      snapshotTenant: async () => {
+        const override = this.override(this.databaseId, await this.snapshot());
+        return snapshotTenantDb(this.run.tenantId, this.databaseId, override);
+      },
       snapshotPlatform: async () =>
         snapshotPlatformDb(this.override(PLATFORM_DATABASE, await this.snapshot())),
       closeSnapshot: () => this.closeSnapshot(),

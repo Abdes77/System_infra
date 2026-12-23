@@ -156,6 +156,23 @@ describe('lifecycle.setRetention', () => {
     ).toEqual([]);
   });
 
+  it('leaves an automatic deletion that has begun and waits for a move as it is (TS6DS06c)', async () => {
+    const t = await tenant(25);
+    const opId = await automaticDeletion(t.id);
+    await sql(
+      `update platform.tenant_operations set cursor = '{"phase": "purge"}' where id = $1::uuid`,
+      [opId],
+    );
+    const before = await opRow(opId);
+    const res = await owner.call('lifecycle.setRetention', {
+      tenantId: t.id,
+      closedKeepDays: 60,
+      reason: 'the tenant asked for more time',
+    });
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(await opRow(opId)).toEqual(before);
+  });
+
   it('cancels a waiting automatic deletion with extended when its new day is more than 7 days away, audited', async () => {
     const t = await tenant(25);
     const opId = await automaticDeletion(t.id);

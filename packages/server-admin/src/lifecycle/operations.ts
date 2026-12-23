@@ -78,6 +78,13 @@ export const OPERATION_COLUMNS = `id::text as id, tenant_id::text as tenant_id, 
   to_char(started_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as started_at,
   to_char(finished_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as finished_at`;
 
+/**
+ * True for a deletion past its `check` phase: it may have retained and removed rows. One that waits
+ * for a move of its tenant is `queued` in that state (TS6DS06c), and is then neither cancelled nor
+ * passed by as one that has not started. A condition on `platform.tenant_operations`.
+ */
+export const DELETION_BEGUN_SQL = `(kind = 'delete' and coalesce(cursor->>'phase', 'check') <> 'check')`;
+
 export type OperationRow = {
   id: string;
   tenant_id: string;
@@ -180,8 +187,9 @@ export async function readOperationRow(
 }
 
 /**
- * Cancels operation `id` with `code` in one statement: a `queued` operation, or a `running` one
- * of a kind of `CANCELLABLE_WHILE_RUNNING`, becomes `cancelled` with `finished_at`. A running
+ * Cancels operation `id` with `code` in one statement: a `queued` operation (never a deletion that
+ * has begun and waits, `DELETION_BEGUN_SQL`), or a `running` one of a kind of
+ * `CANCELLABLE_WHILE_RUNNING`, becomes `cancelled` with `finished_at`. A running
  * holder sees it at its next checkpoint and stops; the tick that sees it runs the kind's
  * cleanup. A `running` one keeps a `lease_until` (its holder's, else now): an ended operation
  * with a lease still owes its cleanup, which the tick runs once that lease ended, so a cancel
@@ -198,7 +206,8 @@ export async function cancelOperation(
         set state = 'cancelled', error_code = $2, finished_at = now(),
             lease_until = case when state = 'running' then coalesce(lease_until, now()) end
       where id = $1::uuid
-        and (state = 'queued' or (state = 'running' and kind = any($3::text[])))
+        and ((state = 'queued' and not ${DELETION_BEGUN_SQL})
+          or (state = 'running' and kind = any($3::text[])))
       returning ${OPERATION_COLUMNS}`,
     [id, code, [...CANCELLABLE_WHILE_RUNNING]],
   );

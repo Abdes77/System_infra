@@ -9,7 +9,8 @@
 //             branch made for the export when `exportSourceFor` of the tenant's database says
 //             `branch` (the phase answers `more` while the branch is not ready), else the live
 //             tenant database in pages (`liveSource`). It fixes the export's time, its key and
-//             the list of tables; the manifest's `snapshot` says which source it was.
+//             the list of tables; the manifest's `snapshot` says which source it was. A source
+//             keeps the id of the database it reads in its state.
 //   tables    the tables of schema `tenant` from the catalog in name order, leaving out what is
 //             no tenant content (`DERIVED_TABLES`), what the admin role may not read
 //             (`TRANSIENT_TABLES` of `@erp/db`) and the record table the tenant's layout does
@@ -30,8 +31,14 @@
 //             (`counts`: rows per table; `entries`: tar entries per table and of each file kind).
 //   finish    `writer.finish`; the result `{ key, bytes, sha256, fileName }`.
 // A deleted or unknown tenant fails `tenant_gone`; no ops store fails `no_store`; a deletion of the
-// tenant that is running (checked at every slice) fails it `deletion_running`. Its `cleanup`
+// tenant that has begun (checked at every slice) fails it `deletion_running`. Its `cleanup`
 // (an export that failed or was cancelled) aborts the writer's upload and removes the partial file.
+//
+// A tenant that moves to another database meanwhile (TS6DS06c): a branch is a whole copy of its
+// moment and is read to the end. An export of the live database would hold pages of two databases,
+// so its state's database id is compared with the tenant's at the start of every slice and again
+// before the manifest; when it differs, the partial file is removed and the export begins again
+// from `source` (`progress.restarted` says `moved`).
 //
 // Whether a unit is written is decided by the data only, never by the time left (that is only
 // looked at between units), so an export cut off and resumed writes the same bytes as one that
@@ -43,6 +50,7 @@ import { exportSource } from './branch.ts';
 import { jsonLines, LineBuffer } from './jsonl.ts';
 import {
   type ClaimedOperation,
+  DELETION_BEGUN_SQL,
   type LifecyclePartContext,
   type LifecyclePartReport,
   type LifecycleRunner,
@@ -184,8 +192,9 @@ export interface ExportSource {
 /** The live tenant database: pages of the tables phase, each its own read transaction. */
 export const liveSource: ExportSource = {
   snapshot: 'live',
-  async open() {
-    return { ready: {} };
+  async open(operation) {
+    const tenant = await tenantOf(operation.tenantId);
+    return { ready: { kind: 'live', databaseId: tenant?.databaseId ?? null } };
   },
   tenantDb: (tenantId) => getTenantDb(tenantId, 'admin'),
   async close() {},
@@ -230,6 +239,8 @@ interface ExportCursor {
   counts: Record<string, number>;
   /** Tar entries per table, and `files` and `file_objects` (one entry per file). */
   entries: Record<string, number>;
+  /** Set once the export began again because its tenant moved to another database. */
+  restarted?: 'moved';
 }
 
 function cursorOf(raw: Record<string, unknown>): ExportCursor {
@@ -249,6 +260,7 @@ function cursorOf(raw: Record<string, unknown>): ExportCursor {
     files: c.files ?? { part: 'files', after: null },
     counts: c.counts ?? {},
     entries: c.entries ?? {},
+    ...(c.restarted === 'moved' ? { restarted: c.restarted } : {}),
   };
 }
 
@@ -275,24 +287,38 @@ function progressOf(c: ExportCursor): Record<string, unknown> {
     rows: sumOf(tenantRows.map(([, n]) => n)),
     files: (c.entries.files ?? 0) + (c.entries.file_objects ?? 0),
     bytes: c.writer?.bytes ?? 0,
+    ...(c.restarted ? { restarted: c.restarted } : {}),
   };
 }
 
 /** The tenant row the export checks at every slice; null when it is gone. */
-async function tenantOf(tenantId: string): Promise<{ subdomain: string } | null> {
+async function tenantOf(
+  tenantId: string,
+): Promise<{ subdomain: string; databaseId: string } | null> {
   if (!UUID.test(tenantId)) return null;
-  const [row] = await authDb('admin').query<{ subdomain: string }>(
-    'select subdomain from platform.tenants where id = $1::uuid',
+  const [row] = await authDb('admin').query<{ subdomain: string; databaseId: string }>(
+    'select subdomain, database_id as "databaseId" from platform.tenants where id = $1::uuid',
     [tenantId],
   );
   return row ?? null;
 }
 
-/** Whether a deletion of the tenant is `running` (the export then fails `deletion_running`). */
+/**
+ * Whether the export reads the live database (its state then names it) and the tenant lives in
+ * another one now. `tenant` is read from the platform, never from a route a process keeps.
+ */
+const movedAway = (c: ExportCursor, tenant: { databaseId: string }): boolean =>
+  c.source.kind === 'live' && c.source.databaseId !== tenant.databaseId;
+
+/**
+ * Whether a deletion of the tenant has begun: it is `running`, or it waits halfway for a move of
+ * the tenant (the export then fails `deletion_running`).
+ */
 export async function deletionRunning(tenantId: string): Promise<boolean> {
   const [row] = await authDb('admin').query(
     `select 1 as one from platform.tenant_operations
-      where tenant_id = $1::uuid and kind = 'delete' and state = 'running' limit 1`,
+      where tenant_id = $1::uuid and kind = 'delete'
+        and (state = 'running' or (state = 'queued' and ${DELETION_BEGUN_SQL})) limit 1`,
     [tenantId],
   );
   return row !== undefined;
@@ -301,6 +327,21 @@ export async function deletionRunning(tenantId: string): Promise<boolean> {
 /** The ops store key of an export operation. */
 export const exportKeyOf = (operation: Pick<Operation, 'id' | 'tenantId'>): string =>
   exportKey(operation.tenantId.toLowerCase(), operation.id.toLowerCase());
+
+/**
+ * Removes what an unfinished export left of its file: every upload of the key (the cursor's and
+ * any a holder that died started), the pending object and a file whose finish completed before the
+ * end was written.
+ */
+async function removeFile(
+  store: OpsStore,
+  operation: Pick<Operation, 'id' | 'tenantId'>,
+): Promise<void> {
+  const key = exportKeyOf(operation);
+  if (store.kind === 's3') await store.abortOtherUploads(key, null);
+  await store.remove(`${key}${PENDING_SUFFIX}`);
+  await store.remove(key);
+}
 
 /** Test seams of the runner; every one defaults to the real thing. */
 export interface ExportRunnerOptions {
@@ -406,6 +447,19 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
     const shapes = new Map<string, TableShape>();
     // The lines of the entry being made; its memory serves every entry of the slice.
     const entry = new LineBuffer();
+    /** Gives up the partial file and sets the export back to `source`: its tenant moved. */
+    const beginAgain = async (): Promise<void> => {
+      // First the proof that this holder still has the operation: another one may have begun again.
+      await save();
+      await removeFile(store, operation);
+      await source.close(tenantId, c.source, operation.id);
+      writer = null;
+      shapes.clear();
+      Object.assign(c, cursorOf({}), { restarted: 'moved' });
+      await save();
+    };
+    // In `finish` the manifest is written: every row was read before the last comparison.
+    if (c.phase !== 'finish' && movedAway(c, tenant)) await beginAgain();
 
     for (;;) {
       if (!room()) return { more: true };
@@ -579,6 +633,12 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
           break;
         }
         case 'manifest': {
+          const now = await tenantOf(tenantId);
+          if (!now) return { failed: 'tenant_gone' };
+          if (movedAway(c, now)) {
+            await beginAgain();
+            break;
+          }
           const manifest = {
             format: EXPORT_FORMAT,
             tenantId,
@@ -636,12 +696,7 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
     try {
       const store = storeOf();
       if (store && UUID.test(operation.tenantId)) {
-        const key = exportKeyOf(operation);
-        // Every unfinished upload of the key (the cursor's and any a holder that died started),
-        // the pending object and a file whose finish completed before the end was written.
-        if (store.kind === 's3') await store.abortOtherUploads(key, null);
-        await store.remove(`${key}${PENDING_SUFFIX}`);
-        await store.remove(key);
+        await removeFile(store, operation);
       }
     } finally {
       // Also when the store fails: a cleanup is not tried again, and the branch is a copy of the

@@ -16,8 +16,11 @@
 //                     phase answers `more` (the next slice finds it by name and waits again). The
 //                     cursor keeps the ref only: project, branch and endpoint ids, never a host, a
 //                     URL or a password. Tenant rows are read through `snapshotTenantDb` with the
-//                     override of the tenant's database (`reopen` after a restart); platform and
-//                     sign-in rows stay live. `close` (at `finish`, and the kind's `cleanup` when
+//                     database id kept in the cursor and that database's override (`reopen` after a
+//                     restart), so a tenant that moves meanwhile is still read from the branch as it
+//                     was made; platform and sign-in rows stay live. An export that reads live keeps
+//                     the database id too: `export.ts` begins it again when the tenant moved
+//                     (TS6DS06c). `close` (at `finish`, and the kind's `cleanup` when
 //                     the export failed or was cancelled) ends the snapshot pools and deletes the
 //                     branch: by the ref of a finished source phase, else by the branch's name
 //                     (a process that ended inside `open` left no ref, or not every id).
@@ -184,10 +187,9 @@ export function createExportSource(options: ExportBranchOptions = {}): ExportSou
       if (isBranchState(state)) {
         databaseId = state.databaseId;
       } else {
-        if (state.kind === 'live') return { ready: { kind: 'live' }, snapshot: 'live' };
         const found = await databaseIdOfTenant(operation.tenantId);
         if (!found || !DATABASE_ID.test(found) || exportSourceFor(found, envOf()) === 'live') {
-          return { ready: { kind: 'live' }, snapshot: 'live' };
+          return { ready: { kind: 'live', databaseId: found }, snapshot: 'live' };
         }
         databaseId = found;
       }
@@ -226,7 +228,7 @@ export function createExportSource(options: ExportBranchOptions = {}): ExportSou
           if (!override) {
             throw new RestoreSourceError('source_unavailable', 'the export branch has no database');
           }
-          return snapshotTenantDb(tenantId, override).read(fn);
+          return snapshotTenantDb(tenantId, state.databaseId, override).read(fn);
         },
       };
     },

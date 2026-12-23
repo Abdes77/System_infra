@@ -40,6 +40,7 @@ import { AUTOMATIC_REASON, DEFAULT_AUDIT_KEEP_YEARS, NOTICE_LEAD_MS } from '../l
 import { exportKeyOf } from '../lifecycle/export.ts';
 import {
   cancelOperation,
+  DELETION_BEGUN_SQL,
   getOperation,
   LifecycleError,
   OPERATION_COLUMNS,
@@ -181,6 +182,7 @@ export const lifecycleSetRetention = impl.lifecycle.setRetention.handler(
       // else moved to it (never sooner than 7 days after its notice).
       const lead = `make_interval(secs => ${NOTICE_LEAD_MS / 1000})`;
       const waiting = `o.tenant_id = t.id and o.kind = 'delete' and o.state = 'queued'
+        and not ${DELETION_BEGUN_SQL}
         and o.requested_by is null and o.reason = $2 and t.id = $1::uuid
         and t.status = 'closed' and t.closed_at is not null`;
       const [extended] = await tx.query<{ id: string }>(

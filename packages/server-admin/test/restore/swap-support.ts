@@ -168,7 +168,7 @@ export async function snapshotRows(
 ): Promise<Record<string, Record<string, string>>> {
   const override = { database: capture };
   try {
-    return await snapshotTenantDb(tenantId, override).read(async (tx) => {
+    return await snapshotTenantDb(tenantId, 'main', override).read(async (tx) => {
       await tx.query(`select set_config('TimeZone', 'UTC', true)`);
       const q: Query = (text, params) => tx.query(text, params ?? []);
       const keys = new Map((await tenantTables(q)).map((t) => [t.name, t.key]));

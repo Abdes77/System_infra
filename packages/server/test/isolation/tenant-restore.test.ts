@@ -466,7 +466,7 @@ describe('the tenant restore, attacked from tenant A', () => {
           [p.a, p.b],
           [p.b, p.a],
         ] as const) {
-          const snap = snapshotTenantDb(self, override ?? {});
+          const snap = snapshotTenantDb(self, p.id, override ?? {});
           for (const t of p.tables) {
             let counts: { mine: number; other: number; theirs: number } | string;
             try {

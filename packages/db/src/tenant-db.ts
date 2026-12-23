@@ -458,7 +458,7 @@ const databaseIds = new Map<string, { databaseId: string; at: number }>();
 
 /**
  * The `database_id` of a tenant, read from the live platform database and cached for a short
- * time. Internal to this package (also used by snapshot.ts).
+ * time. Internal to this package (also used by purge.ts).
  */
 export async function databaseIdOf(tenantId: string, role: DbRole, env?: Env): Promise<string> {
   const platformUrl = platformUrlOf(role, commandEnv(undefined, env));

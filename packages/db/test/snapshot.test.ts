@@ -111,21 +111,23 @@ afterAll(async () => {
 
 describe('snapshotTenantDb on a copy', () => {
   it('reads the copy, only its tenant, as it was at the capture', async () => {
-    const seen = await snapshotTenantDb(a.tenantId, tenantOverride).read(async (tx) => {
-      const [db] = await tx.query<{ name: string }>('select current_database()::text as name');
-      const counts: Record<string, { mine: number; other: number; all: number }> = {};
-      for (const table of TABLES) {
-        const [row] = await tx.query<{ mine: number; other: number; all: number }>(
-          `select count(*) filter (where tenant_id = $1::uuid)::int as mine,
+    const seen = await snapshotTenantDb(a.tenantId, a.databaseId, tenantOverride).read(
+      async (tx) => {
+        const [db] = await tx.query<{ name: string }>('select current_database()::text as name');
+        const counts: Record<string, { mine: number; other: number; all: number }> = {};
+        for (const table of TABLES) {
+          const [row] = await tx.query<{ mine: number; other: number; all: number }>(
+            `select count(*) filter (where tenant_id = $1::uuid)::int as mine,
                   count(*) filter (where tenant_id = $2::uuid)::int as other,
                   count(*) filter (where tenant_id <> $1::uuid)::int as all
              from tenant.${table}`,
-          [a.tenantId, b.tenantId],
-        );
-        counts[table] = row as { mine: number; other: number; all: number };
-      }
-      return { db: db?.name, counts };
-    });
+            [a.tenantId, b.tenantId],
+          );
+          counts[table] = row as { mine: number; other: number; all: number };
+        }
+        return { db: db?.name, counts };
+      },
+    );
     expect(seen.db).toBe(tenantOverride.database);
     for (const table of TABLES) {
       // One row of A at the capture (the second came after it); none of B or any other tenant.
@@ -141,7 +143,7 @@ describe('snapshotTenantDb on a copy', () => {
   });
 
   it('refuses every write', async () => {
-    const db = snapshotTenantDb(a.tenantId, tenantOverride);
+    const db = snapshotTenantDb(a.tenantId, a.databaseId, tenantOverride);
     const { text, params } = insertSql('records', tenantRows.records?.(a.tenantId).row ?? {});
     const codeOf = (p: Promise<unknown>) =>
       p.then(
@@ -188,7 +190,7 @@ describe('snapshotTenantDb on a copy', () => {
         await new Promise((r) => setTimeout(r, 20));
       }
     })();
-    const db = snapshotTenantDb(a.tenantId, tenantOverride);
+    const db = snapshotTenantDb(a.tenantId, a.databaseId, tenantOverride);
     const answers = await Promise.all(
       [1, 2, 3].map((n) =>
         db.read(async (tx) => {
@@ -219,6 +221,31 @@ describe('snapshotTenantDb on a copy', () => {
   });
 });
 
+describe('the database of a snapshot', () => {
+  it('is the one the caller names, never the one the tenant lives in now', async () => {
+    // A tenant the live platform does not know (it was deleted, or lives anywhere): nothing is
+    // looked up, the row-level policy still sees no row.
+    const gone = snapshotTenantDb(newId(), a.databaseId, tenantOverride);
+    const [row] = await gone.read((tx) =>
+      tx.query<{ name: string; n: number }>(
+        'select current_database()::text as name, (select count(*)::int from tenant.files) as n',
+      ),
+    );
+    expect(row).toEqual({ name: tenantOverride.database, n: 0 });
+    // The route of `a` is not asked for an id that has no URL here.
+    const nowhere = snapshotTenantDb(a.tenantId, 'nowhere_configured', tenantOverride);
+    await expect(nowhere.read((tx) => tx.query('select 1'))).rejects.toMatchObject({
+      code: 'snapshot_no_database',
+    });
+  });
+
+  it('is required', () => {
+    for (const id of ['', undefined, tenantOverride]) {
+      expect(() => snapshotTenantDb(a.tenantId, id as string, tenantOverride)).toThrow(TypeError);
+    }
+  });
+});
+
 describe('the host rule', () => {
   it('refuses a foreign host before any connection', () => {
     for (const host of [
@@ -227,7 +254,7 @@ describe('the host rule', () => {
       'localhost.evil.example',
       'LOCALHOST.',
     ]) {
-      const tenant = () => snapshotTenantDb(a.tenantId, { host, ...tenantOverride });
+      const tenant = () => snapshotTenantDb(a.tenantId, a.databaseId, { host, ...tenantOverride });
       const platform = () => snapshotPlatformDb({ host, ...platformOverride });
       for (const make of [tenant, platform]) {
         let caught: unknown;
@@ -244,7 +271,7 @@ describe('the host rule', () => {
 
   it('takes the configured host itself', async () => {
     const override = { host: 'localhost', ...tenantOverride };
-    const [row] = await snapshotTenantDb(a.tenantId, override).read((tx) =>
+    const [row] = await snapshotTenantDb(a.tenantId, a.databaseId, override).read((tx) =>
       tx.query<{ name: string }>('select current_database()::text as name'),
     );
     expect(row?.name).toBe(tenantOverride.database);
@@ -285,13 +312,13 @@ describe('no URL and no password leave packages/db', () => {
   it('in errors of a missing database, of SQL and of refusals', async () => {
     const missing = { database: 'erp_rstrun_000000000000_nope' };
     const errors: unknown[] = [];
-    await snapshotTenantDb(a.tenantId, missing)
+    await snapshotTenantDb(a.tenantId, a.databaseId, missing)
       .read((tx) => tx.query('select 1'))
       .catch((e) => errors.push(e));
     await snapshotPlatformDb(missing)
       .query('select 1')
       .catch((e) => errors.push(e));
-    await snapshotTenantDb(a.tenantId, tenantOverride)
+    await snapshotTenantDb(a.tenantId, a.databaseId, tenantOverride)
       .read((tx) => tx.query('select * from no_such_table'))
       .catch((e) => errors.push(e));
     try {
@@ -311,7 +338,7 @@ describe('no URL and no password leave packages/db', () => {
 
   it('in the handles', () => {
     const handles = [
-      snapshotTenantDb(a.tenantId, tenantOverride),
+      snapshotTenantDb(a.tenantId, a.databaseId, tenantOverride),
       snapshotPlatformDb(platformOverride),
     ];
     for (const handle of handles) {
@@ -324,7 +351,9 @@ describe('no URL and no password leave packages/db', () => {
 
 describe('closeSnapshot', () => {
   it('ends the pool, so the copy can be dropped without force', async () => {
-    await snapshotTenantDb(a.tenantId, tenantOverride).read((tx) => tx.query('select 1'));
+    await snapshotTenantDb(a.tenantId, a.databaseId, tenantOverride).read((tx) =>
+      tx.query('select 1'),
+    );
     await snapshotPlatformDb(platformOverride).query('select 1');
     expect(await snapshotSessions(tenantOverride.database as string)).toBeGreaterThan(0);
     await closeSnapshot(tenantOverride);

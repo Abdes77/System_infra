@@ -166,8 +166,9 @@ describe('exports from a Neon branch (T11FS08)', () => {
       // were ended before the branch was deleted.
       const snapshotReads = vi.mocked(erpDb.snapshotTenantDb).mock.calls;
       expect(snapshotReads.length).toBeGreaterThan(5);
-      for (const [tenantId, override] of snapshotReads) {
+      for (const [tenantId, databaseId, override] of snapshotReads) {
         expect(tenantId).toBe(a.tenantId);
+        expect(databaseId).toBe('main');
         expect(override).toEqual({ host: mock.endpointHost });
       }
       expect(vi.mocked(erpDb.closeSnapshot)).toHaveBeenCalledWith({ host: mock.endpointHost });
@@ -463,7 +464,10 @@ describe('exports from a Neon branch (T11FS08)', () => {
       if (!store) throw new Error('no ops store');
       const archive = readArchive(await exportedFile(id, store));
       await checkTables(archive, b.tenantId, 10_000, 'live');
-      expect((await operationRow(id))?.cursor.source).toEqual({ kind: 'live' });
+      expect((await operationRow(id))?.cursor.source).toEqual({
+        kind: 'live',
+        databaseId: 'main',
+      });
       expect((await calls()).length).toBe(before);
     } finally {
       vi.stubEnv('NEON_API_KEY', KEY);

@@ -17,7 +17,7 @@ import type {
   TenantStorage,
 } from './contract.ts';
 import { commandEnv, loadDbEnv } from './env.ts';
-import { databaseIdOf, type Sql } from './tenant-db.ts';
+import type { Sql } from './tenant-db.ts';
 import { scrubUrlError as scrubbed } from './url-scrub.ts';
 
 /** How a snapshot differs from the configured admin URL: its host and/or its database name. */
@@ -249,20 +249,27 @@ async function snapshotStorage(
 
 /**
  * The tenant's data in a snapshot: `read(fn)` runs one read-only transaction with
- * `app.tenant_id` set, as `getTenantDb` does, as `erp_admin`, on the admin URL of the tenant's
- * `database_id` (read from the live platform) with `override` applied. Its own pool, at most 2
- * connections per override; `closeSnapshot(override)` ends it.
+ * `app.tenant_id` set, as `getTenantDb` does, as `erp_admin`, on the admin URL of the database
+ * `databaseId` with `override` applied. `databaseId` is the database the snapshot was made of, kept
+ * by the caller since then: never the tenant's current one, which a move may have changed. Its own
+ * pool, at most 2 connections per override; `closeSnapshot(override)` ends it.
  */
-export function snapshotTenantDb(tenantId: string, override: SnapshotOverride): TenantDb {
+export function snapshotTenantDb(
+  tenantId: string,
+  databaseId: string,
+  override: SnapshotOverride,
+): TenantDb {
   if (typeof tenantId !== 'string' || !UUID.test(tenantId)) {
     throw new TypeError('snapshotTenantDb: the tenant id must be a UUID');
+  }
+  if (typeof databaseId !== 'string' || databaseId === '') {
+    throw new TypeError('snapshotTenantDb: the database id must be a non-empty string');
   }
   const o = checkedOverride(override);
   assertHostPossible(o);
   return {
     tenantId,
     async read<T>(fn: (tx: TenantReadTx) => Promise<T>): Promise<T> {
-      const databaseId = await databaseIdOf(tenantId, 'admin');
       const configured = adminUrls().tenantUrls[databaseId.toLowerCase()];
       if (!configured) {
         throw new SnapshotError(

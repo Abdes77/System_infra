@@ -6,13 +6,13 @@
 // The runner works in phases kept in `cursor.phase`, each resumable from its cursor after any stop
 // (a budget that ended, a process that died, a throw):
 //   check    the tenant row is gone and a certificate exists: `done`; not `closed`: `cancelled`
-//            `not_closed`; an open restore run: `failed` `restore_open`; an export of the tenant
-//            `running`: wait a minute (`queued` again); an automatic deletion (T11FS06) made
-//            for an earlier closing: `cancelled` `not_closed`; one whose notice was not sent (and
-//            `progress.notice` does not say why none can be) or went less than 7 days ago: wait
-//            (`notice.ts`); then its Stripe subscriptions are
-//            cancelled (a failure: `failed` `stripe_cancel_failed`, nothing removed yet). It fixes
-//            the retain bound (now minus RETAIN_LAG_MS) and the years the audit log is kept.
+//            `not_closed`; an automatic deletion (T11FS06) made for an earlier closing: `cancelled`
+//            `not_closed`; one whose notice was not sent (and `progress.notice` does not say why
+//            none can be) or went less than 7 days ago: wait (`notice.ts`); an open restore run:
+//            `failed` `restore_open`; an open move of the tenant: wait (below); an export of it
+//            `running`: wait a minute (`queued` again); then its Stripe subscriptions are cancelled
+//            (a failure: `failed` `stripe_cancel_failed`, nothing removed yet). It fixes the retain
+//            bound (now minus RETAIN_LAG_MS) and the years the audit log is kept.
 //   retain   every audit row of the tenant (both tables, a twin once: `AUDIT_LOG_SOURCE`) older
 //            than the bound, in (at, id) pages of at most `pageSize`, each its own read
 //            transaction, to one retained file per UTC month
@@ -31,6 +31,11 @@
 //   platform `deleteTenant` with a `beforeCommit` that writes the certificate, one staff audit row
 //            (`lifecycle.delete`) and ends the operation `done`, all in its platform transaction.
 // Its `cleanup` aborts an unfinished retained file (a finished one is registered, never removed).
+//
+// A move of the tenant between databases (TS6DS06c): while one is open, and for MOVE_SETTLE_MS after
+// a switch, the runner does nothing and waits, `queued` again with `progress.waiting` `move_open`.
+// It looks in `check` and at the start of every later slice, and then goes on in the database the
+// tenant lives in now.
 //
 // The bound: a transaction stamps its audit rows with its start time and commits up to 30 s later
 // (T02A's limit), so the rows older than a minute before the retain phase began are all committed
@@ -232,6 +237,23 @@ export async function hasOpenRestoreRun(
   return open !== undefined;
 }
 
+/**
+ * True while the tenant has an open move between databases (part 30): one whose state is not
+ * `done`, `aborted` or `failed`. The deletion runner waits for its end.
+ */
+export async function hasOpenMove(
+  tenantId: string,
+  runner: SqlRunner = authDb('admin'),
+): Promise<boolean> {
+  const [open] = await runner.query(
+    `select 1 as one from platform.tenant_moves
+      where tenant_id = $1::uuid and state not in ('done', 'aborted', 'failed')
+      limit 1`,
+    [tenantId],
+  );
+  return open !== undefined;
+}
+
 // ---------- the runner ----------
 
 export type DeletePhase = 'check' | 'retain' | 'objects' | 'purge' | 'platform';
@@ -245,6 +267,16 @@ export const DELETE_SLICE_RESERVE_MS = 1_500;
 export const RETAIN_LAG_MS = 60_000;
 /** How long a deletion waits for a running export of its tenant before it looks again. */
 export const DELETE_EXPORT_WAIT_MS = 60_000;
+/** How long a deletion waits for an open move of its tenant before it looks again. */
+export const DELETE_MOVE_WAIT_MS = 3_600_000;
+/**
+ * No deletion works on a tenant this soon after its switch to another database: a process may keep
+ * the old route for a minute (`DATABASE_CACHE_MS` of `@erp/db`), and its purge would then empty the
+ * old database and leave the live rows.
+ */
+export const MOVE_SETTLE_MS = 120_000;
+/** `progress.waiting` of a deletion that waits for a move of its tenant. */
+export const WAITING_FOR_MOVE = 'move_open';
 /** The years the audit log is kept when the tenant has no retention row (owner B4). */
 export const DEFAULT_AUDIT_KEEP_YEARS = 7;
 /** The least time between the notice of an automatic deletion and the deletion (T11FS06). */
@@ -388,6 +420,28 @@ async function exportRunning(tenantId: string): Promise<boolean> {
   return row !== undefined;
 }
 
+/** When a deletion may look again because of a move of its tenant; null when none is in its way. */
+async function moveWait(tenantId: string, now: Date): Promise<Date | null> {
+  if (await hasOpenMove(tenantId)) return new Date(now.getTime() + DELETE_MOVE_WAIT_MS);
+  const [last] = await authDb('admin').query<{ switched: string | null }>(
+    `select to_char(max(switched_at) at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as switched
+       from platform.tenant_moves where tenant_id = $1::uuid`,
+    [tenantId],
+  );
+  if (!last?.switched) return null;
+  const settled = Date.parse(last.switched) + MOVE_SETTLE_MS;
+  return settled > now.getTime() ? new Date(settled) : null;
+}
+
+/** The database the tenant lives in now, read from the platform; null when the tenant is gone. */
+async function currentDatabaseId(tenantId: string): Promise<string | null> {
+  const [row] = await authDb('admin').query<{ database_id: string }>(
+    'select database_id from platform.tenants where id = $1::uuid',
+    [tenantId],
+  );
+  return row?.database_id ?? null;
+}
+
 /** An operation the hourly part created (`lifecycle/auto.ts`), not one staff asked for or took over. */
 const isAutomatic = (operation: Operation): boolean =>
   operation.requestedBy === null && operation.reason === AUTOMATIC_REASON;
@@ -447,6 +501,24 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
       c.phase = phase;
       await save();
       await options.afterPhase?.(phase, operation.id);
+    };
+
+    /** Puts the operation back until `until`, saying what it waits for. */
+    const waitForMove = async (until: Date): Promise<SliceAnswer> => {
+      await ctx.checkpoint(c as unknown as Record<string, unknown>, {
+        ...progressOf(c),
+        waiting: WAITING_FOR_MOVE,
+      });
+      return { wait: until };
+    };
+    /** The tables to purge in that database: the audit tables last, after the retain tail. */
+    const tablesToPurge = async (databaseId: string): Promise<string[]> => {
+      let tables = await purgeOrder(databaseId);
+      if (options.onlyTables) {
+        const only = new Set(options.onlyTables);
+        tables = tables.filter((t) => only.has(t));
+      }
+      return [...tables.filter((t) => !AUDIT_TABLE_NAMES.includes(t)), ...AUDIT_TABLE_NAMES];
     };
 
     /** Writes the sources of `run` to their monthly files; true once every source is written. */
@@ -523,6 +595,21 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
       }
     };
 
+    if (c.phase !== 'check') {
+      const until = await moveWait(tenantId, ctx.now);
+      if (until) return waitForMove(until);
+      // Moved since the last slice: what is left is purged where the tenant lives now, by the table
+      // list of that database.
+      const databaseId = await currentDatabaseId(tenantId);
+      if (c.tenant && databaseId !== null && databaseId !== c.tenant.databaseId) {
+        if (c.purge) {
+          c.purge.tables = await tablesToPurge(databaseId);
+          c.purge.index = 0;
+        }
+        c.tenant.databaseId = databaseId;
+      }
+    }
+
     for (;;) {
       if (!room()) return { more: true };
       switch (c.phase) {
@@ -560,6 +647,8 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
             if (notice !== null) c.notice = notice;
           }
           if (await hasOpenRestoreRun(tenantId)) return { failed: 'restore_open' };
+          const until = await moveWait(tenantId, ctx.now);
+          if (until) return waitForMove(until);
           if (await exportRunning(tenantId)) {
             return { wait: new Date(ctx.now.getTime() + DELETE_EXPORT_WAIT_MS) };
           }
@@ -619,13 +708,7 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
           // Only `t/<tenant>/` of the object store and `exports/<tenant>/` of the ops store.
           await objectStore()?.removeTenant(tenantId.toLowerCase());
           await opsStore()?.removeExports(tenantId.toLowerCase());
-          let tables = await purgeOrder(c.tenant.databaseId);
-          if (options.onlyTables) {
-            const only = new Set(options.onlyTables);
-            tables = tables.filter((t) => only.has(t));
-          }
-          // The audit tables last, after the retain tail.
-          tables = [...tables.filter((t) => !AUDIT_TABLE_NAMES.includes(t)), ...AUDIT_TABLE_NAMES];
+          const tables = await tablesToPurge(c.tenant.databaseId);
           c.purge = { tables, index: 0, tail: newRun(), tailDone: false };
           await enter('purge');
           break;

@@ -136,7 +136,7 @@ const ENTRIES: readonly Entry[] = [
   },
   {
     file: 'lifecycle/branch.ts',
-    expression: 'return snapshotTenantDb(tenantId, override).read(fn);',
+    expression: 'return snapshotTenantDb(tenantId, state.databaseId, override).read(fn);',
     kind: 'logged',
     reason: `exportSource on a branch: ${EXPORT_RUN}`,
   },
@@ -204,7 +204,7 @@ const ENTRIES: readonly Entry[] = [
   },
   {
     file: 'restore/engine.ts',
-    expression: 'snapshotTenantDb(this.run.tenantId, this.override(',
+    expression: 'return snapshotTenantDb(this.run.tenantId, this.databaseId, override);',
     kind: 'exempt',
     reason: `the snapshot of the phase context: ${PHASE}`,
   },
