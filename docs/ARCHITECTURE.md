@@ -2558,12 +2558,15 @@ added, the events (`offline.settings_changed`, `offline.device_enrolled`, `offli
   `signup_started`) validates the name and subdomain, creates the signup and a Checkout session
   of `seats` units (`client_reference_id` and metadata name the signup) and returns its URL.
   The paid webhook runs `signup_mark_paid` and then `provision(signupId)`: tenant, domain and
-  billing user (`provision_tenant`), organization, owner as member, first configuration version
-  pinned to the newest CRM template, the owner's `admin` role, funnel `payment_completed`; then
-  the subscription row is written. Every part is skipped when done, so a repeated run completes
-  the same tenant; runs for one signup in one process share one run. `signup.status` answers
-  `started`, `paid` or `provisioned` (with a hand-off URL once the owner is a member); for a paid
-  signup that is still not ready after `RESUME_AFTER_MS` (15 s) it runs `provision` again
+  billing user (`provision_tenant`), organization, owner as member, the owner's `admin` role, the
+  default legal entity, first configuration version pinned to the newest CRM template, funnel
+  `payment_completed`; then the subscription row is written. Every part is skipped when done, so a
+  repeated run completes the same tenant. The configuration version is the mark that the workspace is
+  made (`provisionState`): a later run adds no member and no role, so a founder the workspace removed
+  or demoted stays so. Runs for one signup in one process share one run. `signup.status` answers
+  `started`, `paid` or `provisioned` (with a hand-off URL once the workspace is made and while the
+  owner is a member; a founder who is no member any more reads `paid`); for a paid signup whose
+  workspace is still not made after `RESUME_AFTER_MS` (15 s) it runs `provision` again
   (`resumeProvision`), because the webhook's retry would be skipped as already processed. A
   signup that is not paid is never provisioned. The first `me.get` on the tenant host records
   `workspace_first_opened`.

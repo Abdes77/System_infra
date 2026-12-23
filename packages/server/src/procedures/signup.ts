@@ -30,7 +30,7 @@ import {
 import { BillingError, createCheckout, PLAN_KEY } from '../billing/index.ts';
 import { deployMode, tenantDomain } from '../domain.ts';
 import type { RequestContext } from '../middleware/context.ts';
-import { provision, provisionDone, resumeProvision } from '../provision.ts';
+import { provision, provisionDone, provisionState, resumeProvision } from '../provision.ts';
 import { impl } from './base.ts';
 
 const SUBDOMAIN = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
@@ -87,15 +87,16 @@ function origin(context: RequestContext, hostname: string): string {
 }
 
 /**
- * Whether a signup's workspace is ready for its owner: provisioned (the tenant exists) and the
- * owner a member of the organization.
+ * Whether a signup's workspace is ready for its owner: provisioned to the end and the owner a member
+ * of the organization.
  */
 async function ready(
   found: { status: string; tenantId: string | null; userId: string | null },
   context: RequestContext,
 ): Promise<boolean> {
   if (found.status !== 'provisioned' || !found.tenantId || !found.userId) return false;
-  return isMember(found.tenantId, found.userId, context.auth);
+  if (!(await isMember(found.tenantId, found.userId, context.auth))) return false;
+  return (await provisionState(found.tenantId)) === 'done';
 }
 
 /**
@@ -127,7 +128,8 @@ export const TOO_MANY_CODES: Issue = { path: 'email', code: 'too_many_codes' };
 
 /**
  * The answer while the workspace is not ready: `started` and `trial` as they are; a paid signup,
- * and a provisioned one whose owner is not a member yet, are `paid`.
+ * and a provisioned one whose workspace is not finished, are `paid`. So is one whose founder is no
+ * member of it any more: they learn nothing about the workspace.
  */
 const waiting = (status: SignupStatus) => ({
   status: status === 'started' || status === 'trial' ? status : ('paid' as const),

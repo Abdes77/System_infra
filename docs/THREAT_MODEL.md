@@ -702,6 +702,9 @@ What it protects and what it does not:
   person being removed is open but refused when accepted. Members, invitations and roles are in two databases: when
   a role write fails after it cancelled an invitation, the invitation is opened again; if the process dies just
   then it stays cancelled without an audit row, which is the safe side.
+- Provisioning gives the founder their membership and the role `admin` outside the delegation rule, once: before the
+  first configuration version, which marks the workspace as made (T12D repair, T12D-F5). Before, a founder who was
+  removed got both back by asking `signup.status` twice, and a repeated payment event did the same for a demoted one.
 - An open invitation is nobody's right yet, so any member with `manageMembers` may revoke one, also
   one that carries a greater role.
 - `access.explain` tells an admin how many ids a member's variable stands for, how many roles hide

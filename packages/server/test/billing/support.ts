@@ -1,8 +1,9 @@
 // Helpers of the billing tests: the Stripe stand-in of tools/stripe-mock, wired to a client
 // instance whose webhooks it delivers through the whole app (host stage, allow-list, library).
 import { createHash, randomBytes } from 'node:crypto';
-import { FEATURE_KEYS } from '@erp/config';
-import { platformApi, type Signup } from '@erp/db';
+import { CONFIG_SCHEMA_VERSION, FEATURE_KEYS } from '@erp/config';
+import { commitVersion } from '@erp/config/server';
+import { getTenantDb, platformApi, type Signup } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { newTenantId, withConn } from '@erp/db/testing';
 import type Stripe from 'stripe';
@@ -113,7 +114,10 @@ export async function startSignup(seats = 3): Promise<Signup> {
   });
 }
 
-/** What provisioning (S065) does in its essentials: the tenant and its organization. */
+/**
+ * What provisioning (S065) does in its essentials: the tenant, its organization and, last, a first
+ * (empty) configuration version, the mark of a finished workspace (`provisionState`).
+ */
 export async function provisionForTest(signupId: string, auth?: ClientAuth): Promise<string> {
   const signup = await platformApi().signup_get(signupId);
   if (!signup?.userId) throw new Error('provisionForTest: unknown signup');
@@ -126,6 +130,16 @@ export async function provisionForTest(signupId: string, auth?: ClientAuth): Pro
     host,
   );
   await provisionOrganization(tenantId, signup.companyName, signup.userId, auth, host);
+  await commitVersion(
+    getTenantDb(tenantId),
+    { userId: signup.userId, staffId: null, requestId: 'provision-for-test' },
+    {
+      source: 'provision',
+      expectedVersion: null,
+      pins: [],
+      doc: { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] },
+    },
+  );
   return tenantId;
 }
 
