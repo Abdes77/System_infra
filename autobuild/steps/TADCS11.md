@@ -12,7 +12,7 @@ it really has them.
 
 ## Read
 
-- the rules and types this step needs: `node autobuild/steps/tadc-checks.mjs part 1 3 4.7 4.8 4.16 4.23` (of
+- the rules and types this step needs: `node autobuild/steps/tadc-checks.mjs part 1 3 4.7 4.8 4.16 4.23 4.26 4.32 4.38` (of
   `autobuild/steps/TADC-common.md`; "section" and "default" below mean its sections and the points of its section 4)
 - with `req`: Q41.1709, Q41.1715 (from "What TADA may bid on")
 - `packages/server/src/advertising/results/{scan,rules,targets,targets-rules,bidding-rules}.ts`
@@ -38,8 +38,9 @@ it really has them.
 ## Interfaces and what is settled
 
 - `order.ts`, asked by the scan now and by the claim later, on rows read in the same transaction:
-  - `wonMayGo(won, qualified, now)`: `qualified` not at an end (`waiting`, `ready`, `sending`, `doubt`): `waiting`, `order`; at
-    an end, whichever, or no such row: go.
+  - `wonMayGo(won, qualified, now)`: `qualified` not at an end (`waiting`, `ready`, `sending`, `doubt`): `waiting`, `order`,
+    **but for default 38: it waits only for staff to choose or for a refused tie, is not in question, and 24 hours have passed
+    since `readyAt` of `won`: go** (its target or tie row is an input); at an end, whichever, or no such row: go.
   - `placeOfWon(won, qualified)`: default 8. Platform and account of the `qualified` row in whatever state; no active account
     with that platform and `external_id`: `account_gone`; at Meta and TikTok the target the `qualified` went to, gone:
     `target_gone`; the `qualified` row erased: `erased`.
@@ -57,8 +58,9 @@ it really has them.
 
 ## Done when
 
-- `order.test.ts`: every state of `qualified` against `won`; consent given while `won` waits; the first account closed,
-  connected again, gone; Google in April, Meta in May, won in June: both at Google; `qualified` erased
+- `order.test.ts`: every state of `qualified` against `won`; consent given while `won` waits; `qualified` waiting for staff and
+  for a refused tie, 23 and 25 hours, and in question; the first account closed, connected again, gone; Google in April, Meta in
+  May, won in June: both at Google; `qualified` erased
 - `bidding.test.ts`: a target and no result, 29, 30, 30 of 60; 13 and 14 days below; the two settings changed; the other four
   platforms never
 - the same with the conditions of the planner and the policies, where they are in `main`

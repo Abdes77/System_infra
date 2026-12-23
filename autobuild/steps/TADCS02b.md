@@ -37,17 +37,23 @@ allowed; and a list of the faults the measurements must find.
 ## Interfaces and what is settled
 
 - **Data first.** `oracle/consent.json`: a row for each combination of consent of the origin (3), a "no" of the same person
-  (none, other lead, the person record, kept), country of the chosen origin (none, protected, not), countries of the other
-  origins of the person (none, one protected, none protected: default 37), phone (none, protected, not, without `+`), country of
-  the firm, places of the campaign (unknown, none, protected, elsewhere), platform where it matters, with the answer `{ leaves,
-  hashes, consent, reason }` written by hand from the table of Q41.1710 and its sentences. A group may be written once with
-  `any`, as long as every combination hits exactly one row. `oracle/place.json`: for the origin's account (none, active, closed,
-  connected again, another tenant's), the hold (before the origin, after it, none), the target (ours, both kinds, gone, held by
-  another tenant, none because staff must choose: default 32) and the `qualified` before it: which account and target, or which
-  end (`no_account`, `account_moved`, `account_gone`, `target_gone`). `oracle/doubt.json`: per platform, what was in the first
-  send, how long ago, and what changed: again, or `unsure`, with its cause (Q41.1717, Q41.1729, default 11), and `decidedBy`:
-  `rules` (platform, time, ids, target, account: what `mayRepeat` of TADCS04 sees) or `claim` (consent, age, erased, not won,
-  less in it, account or target gone: what only TADCS12a sees). Both steps count their rows, so that none is left to nobody.
+  (none, another origin of the same lead, another lead, the person record, the sale's own origin, kept), country of the chosen
+  origin (none, protected, not), countries of the other origins of the person (none, one protected, none protected: default 37),
+  phone (none, protected, not, without `+`, written with `00`, several of which one is protected), country of the firm, places
+  of the campaign (unknown, none, protected, elsewhere), platform where it matters, with the answer `{ leaves, hashes, consent,
+  reason }` written by hand from the table of Q41.1710 and its sentences. A group may be written once with `any`, as long as
+  every combination hits exactly one row. `oracle/place.json`: for the origin's account (none, active, closed, connected again,
+  another tenant's), the hold (before the origin, after it, none), the target (ours, both kinds, gone, held by another tenant,
+  none because staff must choose: default 32) and the `qualified` before it: which account and target, or `{ waits: 'account' |
+  'target' }`, or which end: `no_account`, `account_moved`; `account_gone` and `target_gone` **only for a `won` that follows or
+  a row in question**: any other result waits for the account to come back or the next target to be made. Default 38 is in it: a
+  `qualified` that waits for staff or a refused tie, and what its `won` does before and after 24 hours. `oracle/doubt.json`: per
+  platform, what was in the first send, how long ago, **how the first send ended (lost, a kill, an answer with outcome
+  `unknown`: transient, billing at Meta), the number of attempts (1 to 8)**, and what changed: again, or `unsure`, with its
+  cause (Q41.1717, Q41.1729, default 11), and `decidedBy`: `rules` (platform, time, ids, **another** target or account than the
+  first send: what `mayRepeat` of TADCS04 sees) or `claim` (consent, age, erased, not won, less in it, attempts, **no** account
+  or target there any more: what only TADCS12a sees). One row says: the account connected again with the same `external_id` is
+  the same account: again, where the platform allows it. Both steps count their rows, so that none is left to nobody.
 - `oracle.ts` reads the data and knows no rule of its own: `oracleLeaves(facts)`, `oraclePlace(facts)`, `oracleDoubt(facts)`; no
   hit or two hits throw. **It imports nothing of `results/`** and is never changed to fit the code: from now on it is frozen
   (`protect`).

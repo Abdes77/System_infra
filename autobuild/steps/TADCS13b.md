@@ -50,8 +50,8 @@ three times; the other platforms are told nothing, and our own count is right ev
   is sent again: same key, same value.
 - A batch holds first sends or corrections, never both of one key; a correction never changes `first_sent_at`, `sent_at` or
   `maybe_taken` of the row.
-- At the other four: nothing is sent, `reason` `changed_after_sent`. A `qualified` row is never corrected. `counts` follows the
-  record at every platform, also for rows that never left.
+- At the other four: nothing is sent, `reason` `changed_after_sent` (`untied` stays). A `qualified` row is never corrected.
+  `counts` follows the record at every platform, also for rows that never left.
 
 ## Done when
 

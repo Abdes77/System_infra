@@ -56,7 +56,8 @@ missed.
   cursor over the horizon. `afterRead(read, from)` → `{ next, more, stuck }`: with `overflow` the `txid` of the last row, read
   again; without it the horizon; `stuck` when with `overflow` the last `txid` equals `from` (one transaction fills the read): a
   gap too. `onGap(state, why, now)` → the settings to store in one piece: cursor and epoch now, `people_done` false,
-  `people_cursor` null, `pass_cursor` begun with `since` = the old `checked_at` (default 5).
+  `people_cursor` null, `pass_cursor` begun with `since` = the old `checked_at` (default 5), **or the earlier `since` of a pass
+  that has not ended, whose cause `binding` stays too** (default 27).
 - `nextScan(waitS, sawChange)` = `sawChange ? 3600 : min(21600, max(3600, 2 * (waitS ?? 0)))`.
 - `afterPass(pass, page)` (default 27): by `createdAt`, newest first, 200 a page, at most 10,000; answers which records of the
   page are looked at (`updatedAt` not before `since`; all of them with the cause `binding`, default 35), the next `pass_cursor`,
@@ -69,7 +70,8 @@ missed.
   import; qualified before the start and won after; an entry without the field; two changes in one entry; a creation as `won`
 - `cursor.test.ts`: overflow twice in a row, one transaction of 5,000 rows, a raised epoch, a cursor above the horizon, 13 days
   and one second, a cursor that stood while runs went on; `nextScan` with null, 0, 3600 and 21600; every gap empties the people
-  cursor; the pass at both ends; a sale made 120 days ago and won in the gap is looked at
+  cursor; the pass at both ends; a sale made 120 days ago and won in the gap is looked at; a second gap in the middle of a pass,
+  and one in a pass with the cause `binding`
 - over 1,000 generated feeds cut into reads of any size, with and without a transaction that fills a read: none is skipped, or
   `stuck` was reported at that very read; the generator makes both, and the test counts them
 - these pass: `node autobuild/steps/tadc-checks.mjs free`, `node autobuild/steps/tadc-checks.mjs tests

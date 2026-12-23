@@ -14,9 +14,9 @@ it is looked at, and a sale without a lead is looked at again and then counted.
 
 ## Read
 
-- the rules and types this step needs: `node autobuild/steps/tadc-checks.mjs part 1 3 4.2 4.5 4.6 4.7 4.8 4.13 4.27 4.28 4.29
-  4.35 4.36` (of `autobuild/steps/TADC-common.md`; "section" and "default" below mean its sections and the points of its section
-  4)
+- the rules and types this step needs: `node autobuild/steps/tadc-checks.mjs part 1 3 4.1 4.2 4.5 4.6 4.7 4.8 4.13 4.27 4.28
+  4.29 4.35 4.36` (of `autobuild/steps/TADC-common.md`; "section" and "default" below mean its sections and the points of its
+  section 4)
 - with `req`: Q41.1705, Q41.1706, Q41.1708, Q41.1709
 - `packages/server/src/advertising/results/{moment,cursor,match,people,binding,role,rules,consent}.ts`
 - `packages/db/src/change-feed.ts` lines 1 to 110; `packages/server/src/advertising/{jobs,core/clock,core/alarm}.ts`;
@@ -47,7 +47,7 @@ it is looked at, and a sale without a lead is looked at again and then counted.
   the kind `results_scan`; begin takes, done moves later by `nextScan` (`scan_wait_s`). At most 20 reads of the feed a run. A
   run: settings row (first run: `started_at`, epoch, cursor at the horizon), binding (`bindingFits`, else `findSale` again;
   none: alarm `results_unbound` once a day, cursor stays), role (`roleFits`, else `roleFor`; asked again between two pages),
-  **`lead_shape` compared (default 35)**, import windows copied when there is a page to judge (default 28, `copyImports`),
+  **`people_shape` compared (default 35)**, import windows copied when there is a page to judge (default 28, `copyImports`),
   people up to date; while `people_done` is false no sale is judged and the cursor stays.
 - A page: ids of the sale type from `readChanges`, `getMany`, `resultMoments` with the whole history, `personAround` and
   `originFor`, all **before** the transaction; then one `commitChange`: the rows, links, looks, counts and the cursor together.
@@ -57,9 +57,9 @@ it is looked at, and a sale without a lead is looked at again and then counted.
   sent; `mayLeave` is asked here already: a "no" makes it `skipped`, `denied`, `denied_by`. `ready_at` by `readyAt`; a `won` row
   beside a `qualified` one that is not at an end: `waiting`, `order`. After the commit `ads_due_put(tenant, 'results',
   ready_at)`, a hint.
-- Before a row is made: default 2 (an erased row of the same kind with the same `won_at`: none, counted `restored`) and default
-  7 (no `qualified` row after a `won` one). **A `won` row whose sale has a `qualified` row copies that row's origin, platform
-  and account**, not its own match.
+- Before a row is made: default 2 (a row of either kind with this sale's `sale_hash`, whatever its `won_at`: none, counted
+  `restored`) and default 7 (no `qualified` row after a `won` one). **A `won` row whose sale has a `qualified` row copies that
+  row's origin, platform and account**, not its own match.
 - Looks: `no_address`, `no_lead`, `ambiguous`, `no_origin`, `no_time`: again once a day for 14 days, then counted in `unmatched`
   by month and reason. **Per sale** (default 36): whichever look is due, both kinds are judged and written in one transaction,
   `qualified` first. A look whose sale is no longer won or good goes.
@@ -79,7 +79,9 @@ it is looked at, and a sale without a lead is looked at again and then counted.
 - qualified, then won; won at once; an import; two leads of one person; a look that finds its origin on the ninth day; a look
   for `qualified` after `won`
 - a lead that said no with only a phone and got an e-mail inside the gap; an import whose row is swept, the sale edited on day
-  35; a sale of 120 days won in the gap; a new lead type; the look of `won` due first
+  35; a sale of 120 days won in the gap; a new lead type; the person type changed, a record of the new one had said no by phone;
+  a second gap while the pass runs; a sale erased, restored to before it was won and won again: no row; the look of `won` due
+  first
 - a scan of a tenant without changes needs at most 10 statements (counted); the job of tenant A sees nothing of tenant B
 - these pass: `node autobuild/steps/tadc-checks.mjs needs tadi`, `node autobuild/steps/tadc-checks.mjs tests
   packages/server/test/advertising/results/scan.test.ts packages/server/test/isolation/jobs.test.ts`, `node

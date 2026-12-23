@@ -12,9 +12,9 @@ twice, and nothing else in the product can send a result.
 
 ## Read
 
-- the rules and types this step needs: `node autobuild/steps/tadc-checks.mjs part 1 3 4.3 4.6 4.8 4.10 4.18 4.20 4.25 4.31
-  5.answers` (of `autobuild/steps/TADC-common.md`; "section" and "default" below mean its sections and the points of its section
-  4)
+- the rules and types this step needs: `node autobuild/steps/tadc-checks.mjs part 1 3 4.3 4.6 4.8 4.10 4.11 4.18 4.20 4.25 4.31
+  4.33 5.answers` (of `autobuild/steps/TADC-common.md`; "section" and "default" below mean its sections and the points of its
+  section 4)
 - with `req`: Q41.1716, Q41.1717, Q41.1713 (the paragraphs on `maybe_taken`), Q41.1714 point 4
 - `packages/server/src/advertising/results/{claim,look,account,answers,rules,targets,ties,order,payload}.ts`
 - `packages/server/src/advertising/core/{send,alarm}.ts`, `jobs.ts`; `packages/server/test/advertising/sim/results.ts`
@@ -54,7 +54,9 @@ twice, and nothing else in the product can send a result.
 - The account's route is asked again after the answer: gone meanwhile: the rows keep their state, alarm `results_wrong_account`.
 - `noteRate` with `noteRateMs` as TADS does it; never for Google's "too new". Alarms after the commit.
 - `doubt`: again after 5 minutes, 1, 6 and 12 hours, with the same key, time, value, target and kinds of ids; it would hold
-  less: not sent, `unsure`. `unsure` is an end. LinkedIn is never sent a second time: only its tie is repeated.
+  less: not sent, `unsure`. `unsure` is an end. LinkedIn is never sent a second time: only its tie is repeated. A result that
+  went out untied after 7 days ends `sent`, `reason` `untied` (default 33). After an answer with outcome `unknown` for a request
+  the run claims nothing more of that account (default 31).
 - `send-imports.test.ts`: `callWire` with `sendResults` is called from `send.ts` only, with `tieConversion` from `ties.ts` only;
   `resultPayload` is imported by `send.ts` only; `advertising/index.ts` exports neither `mayLeave`, the payload, the claim nor
   the people table.
@@ -63,10 +65,10 @@ twice, and nothing else in the product can send a result.
 ## Done when
 
 - `send.test.ts` at all five simulated platforms: the whole way from a sale to what the platform counted, both kinds; at
-  LinkedIn `untied` stays empty
+  LinkedIn the simulator's `untied` stays empty but for the one that is sent on day 8, which ends `sent`, `untied`
 - per platform: an answer lost, 200 rows with one bad one, a request refused as a whole, a target gone, a sign-in expired, a
-  rate, the switch off, **12 hours of `transient` and two days of `billing`: every row is sent afterwards**; the counts of the
-  simulator and our states agree
+  rate, the switch off, **12 hours of `transient` and two days of `billing`: each platform ends as the table of default 31 says,
+  row by row**; the counts of the simulator and our states agree
 - a repeat after 39 and 41 hours; hashes only at Microsoft; LinkedIn once
 - a late record changes nothing; no log line, audit row, alarm or payload holds a value of the person or a hash
 - these pass: `node autobuild/steps/tadc-checks.mjs needs tadi tadg tadb`, `node autobuild/steps/tadc-checks.mjs tests

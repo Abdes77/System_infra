@@ -67,3 +67,19 @@ findings; the decisions are the coordinator's, the work the planning agent's. "D
 - C14 applied: `names` and `provides` print the few lines a builder needs; no brief sends anyone into the whole docs/DECISIONS.md;
   CHAIN_C.md and CHAIN_E.md are out of 17b's reading.
 - C15 not taken (above).
+
+# Round 2, 23 December 2026
+
+Read by one fresh critic on Opus: `TADC-common.md`, 02a, 02b, 03 and `tadc-checks.mjs`. Ten findings, all accepted. The coordinator also
+confirmed A9 as built: `qualified` of every connected Google account goes to staff.
+
+- 1 applied, checked in the wires: `transient` is `unknown` in all five, `billing` is `not_applied` but at Meta. D31 goes by the outcome and has a table of
+  expected ends; D11 has the two causes; `doubt.json` has cause and attempts; 05a, 12b and KAD5 follow. Added: after an `unknown` answer a run claims
+  nothing more of that account, else an outage would make every due LinkedIn result `unsure`.
+- 2 applied. `people_shape`: three types with their fields, compared in the scan and in `lookAtBatch` (D35, 03, 09d, 12a).
+- 3 applied, 02b, 12a.
+- 4 applied. D38, 11, 12a, 02a, 02b. The 24 hours count from the instant `readyAt` gives the `won` row, so no column is needed.
+- 5 applied. `sale_hash` (D1, D2, 03, 09d, 13a); a row of either kind blocks both, because a `won` alone could not follow its erased `qualified`. Deleting a row does free case (a) again; safe way taken: rows with `record_id` null go 25 months
+  after the **later** of `won_at` and `erased_at`. Copies are kept 30 days (`tools/backup/live.mjs`), so no restore reaches behind that.
+- 6 applied, 02b. 7 applied: D33, 12b, 13b, 14b, 16a. 8 applied: 03, 09a, 13a. 9 applied: D27, 09b, 09d.
+- 10 applied, 02a: section 5 in its reading, every member of the input in a case of a free step, and the reviewer checks that.

@@ -50,9 +50,9 @@ results, and never see a person or an amount.
   `chooseTarget` (`advertising.manage`). Inputs and answers as the table of Q41.1726. None waits for a platform; each that
   changes leaves the tenant's and the staff audit row; every id is looked up **under the named tenant**, another tenant's is
   "not found".
-- `list`: no amount, name, address, record id or hash, also not in an error or an audit row. `setup`: binding by field names,
-  role, targets with `choices`, at LinkedIn how many ties wait or were refused, last scan, counts by state for 30 days,
-  `unmatched` by reason, the two numbers for bidding.
+- `list` (with the `reason` of `sent` rows too: `untied`, `changed_after_sent`): no amount, name, address, record id or hash,
+  also not in an error or an audit row. `setup`: binding by field names, role, targets with `choices`, at LinkedIn how many ties
+  wait or were refused, last scan, counts by state for 30 days, `unmatched` by reason, the two numbers for bidding.
 - `setBinding`: `expectedVersion`; type, field, option, qualified options, value field, way, reference and person fields, role;
   a role with a grant: `role_too_wide`. Sales already in rows keep them: one result of each kind for ever, also under a new
   binding.

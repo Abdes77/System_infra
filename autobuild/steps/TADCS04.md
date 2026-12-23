@@ -14,9 +14,9 @@ is called only with their answer.
 
 ## Read
 
-- the rules and types this step needs: `node autobuild/steps/tadc-checks.mjs part 1 2 3 4.12 4.31 4.37 5.wire-shape 5.consent
-  5.value` (of `autobuild/steps/TADC-common.md`; "section" and "default" below mean its sections and the points of its section
-  4)
+- the rules and types this step needs: `node autobuild/steps/tadc-checks.mjs part 1 2 3 4.11 4.12 4.31 4.37 5.wire-shape
+  5.consent 5.value` (of `autobuild/steps/TADC-common.md`; "section" and "default" below mean its sections and the points of its
+  section 4)
 - with `req`: Q41.1710, Q41.1711, Q41.1712, Q41.1717, Q41.1713 (from "`ready_at` is the latest" to its end), Q41.1715 (first
   table)
 - `packages/server/test/advertising/results/oracle.ts`, `oracle/{consent,doubt}.json` (frozen)

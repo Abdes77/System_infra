@@ -70,10 +70,14 @@ this is what is built: each time the strictest reading. The step named in bracke
 1. **An erased person does not free the sale** (1709, 1719, 1720). Q41.1719 empties `record_id` also when only the person record or a
    lead was deleted. Then the unique key no longer holds and the next scan would make a second result of a sale that still exists.
    So `record_id` becomes null **only when the sale itself is deleted**; for a deleted person or lead it stays, everything else of the
-   list is emptied, `erased_at` is set. [13a]
+   list is emptied, `erased_at` is set. When it is emptied, `sale_hash` (SHA-256 of tenant, type and record id) takes its place, unique with
+   the kind: whoever has no record id learns nothing from it. **Only rows with `record_id` null are ever deleted**, 25 months after the
+   later of `won_at` and `erased_at` (backups live 30 days, so no restore can reach behind it); a row whose sale still exists stays as
+   long as the sale, erased or not. [03, 09d, 13a]
 2. **A sale that comes back** (1719: "a deleted record is not brought back"; a restore of a tenant can). No result is made for a sale
-   whose feed row says `restored`, whose `history` holds a `delete`, or when an erased row of the same kind has the very same
-   `won_at`. Counted as `restored`. [09b, 09d]
+   whose feed row says `restored`, whose `history` holds a `delete`, or when a row **of either kind** has its
+   `sale_hash`, whatever `won_at` says (a `won` alone could not follow its erased `qualified`): a sale restored to a day before it was won and won again by hand is still the same sale. Counted
+   as `restored`. [09b, 09d]
 3. **What the erased row ends as** (1713, 1716, 1719, 1729). `first_sent_at` decides whether the platform stands in the list of places
    that got something. The end state goes by `maybe_taken`: set: `unsure`, `erased`; null: `skipped`, `erased`; `sent` stays `sent`.
    Else a certain refusal would be shown as a doubt, which KAD5 forbids. [13a]
@@ -87,7 +91,7 @@ this is what is built: each time the strictest reading. The step named in bracke
    until the people table is full again. [03, 09b, 09c, 09d, 12a]
 6. **Columns the rules need** (1701): in `ads_result_settings` `pass_cursor jsonb` (the full pass takes many runs), `scan_wait_s int`
    (the doubling wait), `daily_at timestamptz` and `daily_cursor jsonb` (what runs once a day, in slices), `alarmed jsonb` (code and account
-   to day: "at most once a day" hangs on nobody else), `lead_shape jsonb` (default 35); in `ads_results` `looks smallint` (waits that do not
+   to day: "at most once a day" hangs on nobody else), `people_shape jsonb` (default 35); in `ads_results` `looks smallint` (waits that do not
    count as attempts), `made_up boolean` (default 29), `claim_id uuid` (an attempt taken back would let a late record of an older claim
    match again), `correction_at timestamptz`, `correction_attempt smallint`, `correction_sending_at timestamptz` (a correction is found, repeated
    and healed like a send); in `ads_result_targets` `missing_since timestamptz` (the first complete list without our name),
@@ -105,8 +109,9 @@ this is what is built: each time the strictest reading. The step named in bracke
    at and claimed like a `ready` one. [12a]
 10. **Attempts** (1713 against 1716). The claim adds one; an outcome that does not count takes it back in its own record. A killed run
     counts. [12a, 05a]
-11. **The causes of `unsure`** (1729 against 1713, 1717). Allowed are also: consent taken back, the age limit, and a second send that
-    would hold less, for a row in question; each counted by the run beforehand. `skipped` for `account_gone`, `account_moved`,
+11. **The causes of `unsure`** (1729 against 1713, 1717). Allowed are also, for a row in question: consent taken back, the age limit, a second
+    send that would hold less, **an answer with outcome `unknown` where no second send is allowed (LinkedIn, Microsoft with hashes only: at
+    once; Meta, TikTok: after 40 hours), and 8 attempts, all in question**; each counted by the run beforehand. `skipped` for `account_gone`, `account_moved`,
     `target_gone`, `after_won` is right when the oracle says the result may not leave. [16a]
 12. **Which country a phone has** (1710). Protected is also a number whose calling code belongs to a protected country, even when the
     library names another territory (`+44` Jersey) or finds the number invalid; `00` counts as `+`. [04]
@@ -153,7 +158,8 @@ this is what is built: each time the strictest reading. The step named in bracke
 27. **The full pass** (1705: "stops at the age limit"). A sale made 120 days ago can be won inside the gap, so the age of the record ends
     nothing. The pass lists by `createdAt`, newest first, up to 10,000, and passes over a record whose `updatedAt` is before `since`, the
     `checked_at` from before the gap, without reading its history. At the cut the alarm says so. `pass_cursor` holds cause, `since`, cursor,
-    count. [09b, 09d]
+    count. A second gap, or a new binding, while a pass is not finished begins it anew with the **earliest** `since`; the cause `binding`
+    stays until a pass has ended. [09b, 09d]
 28. **Imports are remembered** (1705). `packages/server/src/jobs/records-import-sweep.ts` deletes a row of `tenant.imports` 30 days after its end;
     an imported old customer edited on day 35 would then look won by hand. `ads_result_imports` keeps the window: import id, type,
     `imported_by`, `began_at`, `ended_at`; copied once a day under the feature `core` and by a scan before it judges a page; kept as long
@@ -164,23 +170,40 @@ this is what is built: each time the strictest reading. The step named in bracke
 30. **Who can say no** (1706, 1707: only leads). A "no" on an origin of the person record or of the sale itself counts too, never as the origin of
     the result. The people table and the consent job take every bound type (lead, person, sale). An origin on a type the bound role
     cannot read is a gap that is said: documents and `41-TADC-1`. [09a, 09c, 17b]
-31. **A platform that is down** (1716: `transient` and `billing` counted, 8 attempts). A long outage would refuse good results. Class `billing`: `waiting`,
-    `billing`, not counted. `transient` with `not_applied`: again after 1, 1, 6, 12, then every 24 hours, not counted, until `too_old`. The 8
-    attempts stay for answers about the entry itself. [05a, 12b]
+31. **A platform that is down** (1716: `transient` and `billing` counted, 8 attempts). The **outcome** decides, not the class. All five wires give
+    `transient` the outcome `unknown`, and Meta gives it to every error of a request, `billing` too. So:
+    - `unknown`: the row is in question and Q41.1717 rules: `doubt`, again after 5 minutes, 1, 6, 12 hours (0:05, 1:05, 7:05, 19:05 after the first), counted.
+    - `billing` with `not_applied` (Google, Microsoft, TikTok, LinkedIn): `waiting`, `billing`, every 24 hours, not counted, until paid or `too_old`.
+    - `transient` with `not_applied` (no wire today; a later one may): again after 1, 1, 6, 12, then every 24 hours, not counted.
+    - After an `unknown` answer of a request the run claims nothing more for that account, so an outage costs LinkedIn a batch a run, not all.
+
+    | Expected end | 12 hours down, first send in it | no way to pay for 2 days |
+    | --- | --- | --- |
+    | Google | `sent`, by the fifth send | `sent` once paid |
+    | Meta | `sent`, by the fifth send | `unsure` after 40 hours; paid before: `sent` |
+    | TikTok | `sent`, by the fifth send | `sent` once paid |
+    | Microsoft | with `msclkid` `sent`; hashes only `unsure` at once | `sent` once paid |
+    | LinkedIn | `unsure` at once | `sent` once paid |
+
+    [02b, 04, 05a, 12b, 16a]
 32. **A connected Google account and `qualified`** (1715). That target is primary: it would steer the customer's own bidding. The wire's list shows only
     upload conversions (`type = UPLOAD_CLICKS`), so an empty list proves nothing about others. In a connected account kind `qualified` always goes to
-    `choose`; staff pick one or `new`. `won` and managed accounts follow default 22. Until then its `won` waits (`order`). [10a, 10b]
+    `choose`; staff pick one or `new`. `won` and managed accounts follow default 22. Its `won` waits a day at most: default 38. [10a, 10b]
 33. **The ad group we do not know yet** (LinkedIn; 25). TADI fills our ids in for a week. While the origin names an ad group at the platform that is not
-    ours yet (`adGroupUnknown`) and is younger than 7 days: `waiting`, `target`. Afterwards, and when it names none at all, it is sent untied. [09a, 10a,
-    10b, 12a, 08]
+    ours yet (`adGroupUnknown`) and is younger than 7 days: `waiting`, `target`. Afterwards it is sent untied and ends `sent` with `reason` `untied`: LinkedIn took it
+    and will hardly count it, and staff see that in `results.list`. One that names no ad group at all is sent without a remark. [09a, 10a, 10b, 12a, 12b, 08]
 34. **A "no" that was taken back** (1710). The daily slice also takes `denied` rows that are young enough and whose `denied_by` origin says `granted` now; `mayLeave`
     is asked for **all** leads; both kinds of a sale in one transaction. [13a]
-35. **A new binding** (1703, 1726). It sets `pass_cursor` to the start with the cause `binding` (nothing is passed over by `updatedAt`). `lead_shape`, the lead type and
-    fields the people table was filled with, is compared at each run; another one sets `people_done` false and `people_cursor` null. [09d, 14a]
+35. **A new binding** (1703, 1726). It sets `pass_cursor` to the start with the cause `binding` (nothing is passed over by `updatedAt`). `people_shape`, the
+    three type ids (lead, person, sale) with their e-mail and phone fields the people table was filled with, is compared in the scan **and in
+    `lookAtBatch`**; any difference sets `people_done` false and `people_cursor` null, and nothing is judged or claimed until it is full. [09d, 12a, 14a]
 36. **A look is taken per sale** (1706, 1709). Whichever look is due, both kinds are judged and written in one transaction, `qualified` first; else `won` would
     be written alone and close the door to `qualified` (default 7). [09d]
 37. **Countries of the person** (1710: "the origin's country"). `originCountries` are those of all origins of all leads that count for a "no": one protected
     protects. "No country" goes by the chosen origin alone. [02b, 04]
+38. **A `qualified` that waits for people** (1709, 32, 26). When its target is in state `choose`, or its tie is `refused`, and nothing of it is in question,
+    it would take its `won` with it to `too_old`. It stops holding `won` 24 hours after the instant `readyAt` gives that `won` row. `won` then goes by its own
+    target, to the same platform and account, and the `qualified` row ends `skipped`, `after_won` (default 7). Every other wait holds as before. [11, 12a]
 
 ## 5. What steps give each other
 

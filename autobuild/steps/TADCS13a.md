@@ -39,20 +39,21 @@ where their data went, and the sale does not get a second result for it.
 
 - `eraseResults(tx, { typeId, recordId })` → `{ platform, accountId, sentAt, hashes }[]`: the rows whose sale it is, and those
   `ads_result_links` names for it as person or lead; both kinds; and its `ads_result_looks`. A lead whose origin another linked
-  lead still holds: only the link goes.
+  lead still holds, and **a record linked as `other`**: only the link goes, the result stays as it is.
 - **Per row** (defaults 1 and 3): `first_sent_at` set: it stands in the returned list, a correction too; `maybe_taken` set:
   `unsure`, `erased`; `sent` stays; else `skipped`, `erased`. Emptied: `person_ref`, `origin_id`, `denied_by`, the names in
-  `sent_with`; `record_id` **only when the sale itself was deleted**; `erased_at` set; links and people rows go, and
-  **`ads_result_denied` stays**. No correction and no second try from then on. Kept: platform, account, campaign, ad, `won_at`,
-  amount, state, `counts`.
+  `sent_with`; `record_id` **only when the sale itself was deleted, and `sale_hash` takes its place**, also in a row erased
+  earlier because of a lead; `erased_at` set; links and people rows go, and **`ads_result_denied` stays**. No correction and no
+  second try from then on. Kept: platform, account, campaign, ad, `won_at`, amount, state, `counts`.
 - Job `advertising.results-clean` on `record.deleted` (queue `bulk`, **feature `core`**). It may run late or twice, and before
   or after TADI's clean: the claim's second look already stops a deleted record. The audit row holds the list without a person.
 - `keep.ts`, job `advertising.results-daily` (queue `bulk`, feature `core`, slices of 1,000 rows and 4 seconds), once a day per
-  tenant with a settings row (`daily_at`; `daily_cursor` holds how far it is): `copyImports` (default 28); erased rows 25 months
-  after `won_at`; looks past `until`; people rows whose origin is gone; ties of a target that is `gone`; `tidyTargets`; and,
-  only with the feature: `compareDaily`, `noteBidding` per account, `rehint`, the `consent_missing` rows young enough asked
-  again, **and the `denied` ones whose `denied_by` origin says `granted` now, by `mayLeave` over all leads** (default 34),
-  `qualified` and `won` of a sale together (default 23), the ids of campaign, ad group and ad copied again for 8 days.
+  tenant with a settings row (`daily_at`; `daily_cursor` holds how far it is): `copyImports` (default 28); erased rows **with
+  `record_id` null** 25 months after the later of `won_at` and `erased_at` (default 1; one whose sale exists stays); looks past
+  `until`; people rows whose origin is gone; ties of a target that is `gone`; `tidyTargets`; and, only with the feature:
+  `compareDaily`, `noteBidding` per account, `rehint`, the `consent_missing` rows young enough asked again, **and the `denied`
+  ones whose `denied_by` origin says `granted` now, by `mayLeave` over all leads** (default 34), `qualified` and `won` of a sale
+  together (default 23), the ids of campaign, ad group and ad copied again for 8 days.
 - **Verify again once merged**: who calls `eraseOrigins`; that nothing brings a record back but a tenant restore.
 
 ## Done when
@@ -60,10 +61,13 @@ where their data went, and the sale does not get a second result for it.
 - `erase.test.ts`: the sale, the person, a lead, a second lead, each in every state and at each point of the claim; with results
   switched off; both orders with TADI's clean
 - **after a person or lead was erased the sale is edited, lost, won again and scanned: no new row, no request**; a deleted sale
-  brought back by a restore: none
+  brought back by a restore, also to a day before it was won and then won again by hand: none; a firm that only shared the phone
+  deleted: the result goes on
 - the returned list names every place that got something, a correction included, and holds no person
-- `keep.test.ts`: 25 months and a day; 5,000 rows in slices, killed between two; a day run twice; with the feature off imports
-  are still copied; a "no" taken back by its origin, with and without a second lead that still says no
+- `keep.test.ts`: 25 months and a day, by `won_at` and by `erased_at`; a row whose lead was erased and whose sale exists is
+  still there after 26 months, and the sale lost and won again gets nothing; 5,000 rows in slices, killed between two; a day run
+  twice; with the feature off imports are still copied; a "no" taken back by its origin, with and without a second lead that
+  still says no
 - these pass: `node autobuild/steps/tadc-checks.mjs needs tadi`, `node autobuild/steps/tadc-checks.mjs tests
   packages/server/test/advertising/results/erase.test.ts packages/server/test/advertising/results/keep.test.ts
   packages/server/test/isolation/jobs.test.ts`, `node autobuild/steps/tadc-checks.mjs attacks TADCS13a`, `node

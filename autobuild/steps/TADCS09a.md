@@ -12,7 +12,7 @@ read again. And from a tenant on the CRM template to a payload and back from an 
 
 ## Read
 
-- the rules and types this step needs: `node autobuild/steps/tadc-checks.mjs part 1 2 3 4.4 4.13 4.30 4.33 5` (of
+- the rules and types this step needs: `node autobuild/steps/tadc-checks.mjs part 1 2 3 4.1 4.4 4.13 4.30 4.33 5` (of
   `autobuild/steps/TADC-common.md`; "section" and "default" below mean its sections and the points of its section 4)
 - with `req`: Q41.1706, Q41.1707, Q41.1708
 - `packages/server/src/advertising/results/{binding,role}.ts`, `packages/server/test/advertising/results/support.ts`
@@ -44,8 +44,8 @@ read again. And from a tenant on the CRM template to a payload and back from an 
   **No function gives a hash to its caller's caller**: no export returns one but `keyHash`, and `advertising/index.ts` never
   exports these files.
 - `match.ts`: `personAround({ tenantId, reader, tables, originsOf, binding, lead, sale }): Promise<Around>` → `{ kind: 'found',
-  originLeads, noLeads, personRecord, personRef, deniedBy, originCountries } | { kind: 'look', why: 'no_address' | 'no_lead' |
-  'ambiguous' } | { kind: 'ambiguous' }`:
+  originLeads, noLeads, others, personRecord, personRef, deniedBy, originCountries } | { kind: 'look', why: 'no_address' |
+  'no_lead' | 'ambiguous' } | { kind: 'ambiguous' }`:
   - by the bound way the person's record or the lead; then **every** address and number of the person's record, the sale and the
     lead named is looked up, in every way; each hit is read with `getMany` and counts only when its address or number is still
     equal; the addresses and numbers of every lead found are looked up in turn, until nothing new is found; past 3 rounds or 50
@@ -54,8 +54,8 @@ read again. And from a tenant on the CRM template to a payload and back from an 
     lead with the same number. More than 5, or several by phone alone: `look`, `ambiguous`;
   - **for a "no"** count all hits, by e-mail or phone, however many, and every key in `ads_result_denied`, **and the origins of
     the person record and of the sale itself** (default 30). The people table can also hit a person record or a sale: such a hit
-    counts for the "no" and never gives the result its origin; `deniedBy` is the origin that said it; `originCountries` are
-    those of all these origins (default 37);
+    counts for the "no", stands in `others` (link role `other`) and never gives the result its origin; `deniedBy` is the origin
+    that said it; `originCountries` are those of all these origins (default 37);
   - `personRef` is the oldest lead that counts for the origin. A record that is gone or not readable is no hit.
 - `originFor(origins, at)`: the newest origin **with a platform** whose `at` is before `at`; none: `no_origin`. An older one
   never takes its place because the newest may not be used.

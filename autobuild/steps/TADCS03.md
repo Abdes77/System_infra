@@ -12,8 +12,8 @@ make a second result of one sale impossible.
 ## Read
 
 - the rules and types this step needs: `node autobuild/steps/tadc-checks.mjs part 1 2 3 4.1 4.4 4.5 4.6 4.22 4.25 4.26 4.27 4.28
-  4.29 4.35` (of `autobuild/steps/TADC-common.md`; "section" and "default" below mean its sections and the points of its section
-  4)
+  4.29 4.33 4.35 4.38` (of `autobuild/steps/TADC-common.md`; "section" and "default" below mean its sections and the points of
+  its section 4)
 - with `req`: Q41.1701, and what the columns serve: Q41.1707, Q41.1709, Q41.1713, Q41.1715, Q41.1718, Q41.1719
 - docs/HOWTO.md: "Add a migration", "Add a tenant table"
 - `packages/db/migrations/tenant/3724_schedule_calendly.sql` (style), the last tables of `packages/db/src/schema/tenant.ts`, the
@@ -48,13 +48,16 @@ make a second result of one sale impossible.
 - **Changes** (TADC-common.md section 4):
   - `ads_result_denied`: key `(tenant_id, key_hash, origin_id)`, index `(tenant_id, origin_id)`.
   - `ads_result_settings` also `pass_cursor jsonb`, `scan_wait_s int`, `daily_at timestamptz`, `daily_cursor jsonb`, `alarmed
-    jsonb not null default '{}'`, `lead_shape jsonb`; the comment on `checked_at` says "the instant up to which the feed was
+    jsonb not null default '{}'`, `people_shape jsonb`; the comment on `checked_at` says "the instant up to which the feed was
     read".
   - `ads_results` also `looks smallint not null default 0`, `made_up boolean not null default false`, `claim_id uuid`,
-    `correction_at timestamptz`, `correction_attempt smallint not null default 0`, `correction_sending_at timestamptz`; a
+    `sale_hash text` (64 hex; set only while `record_id` is null; unique `(tenant_id, sale_hash, kind)` where not null: default
+    1), `correction_at timestamptz`, `correction_attempt smallint not null default 0`, `correction_sending_at timestamptz`; a
     partial index `(tenant_id, correction_at) where correction_at is not null`.
   - `ads_result_targets` also `missing_since timestamptz`, `chosen_at timestamptz` (staff decided, also for `new`: default 22),
     `error jsonb` (class, code).
+  - `ads_result_links.role`: `person`, `lead`, and `other`: another person record or sale that only shares an address or number.
+    `ads_result_looks` also an index `(tenant_id, next_at)`.
   - `ads_result_people`: key `(tenant_id, key_hash, type_id, record_id)`, and an index `(tenant_id, seen_at)`. The key of
     `ads_result_links` is all its five columns.
 - **`ads_result_imports`** (default 28): key `(tenant_id, import_id)`; `type_id`, `imported_by` (the user), `began_at`,
@@ -64,6 +67,17 @@ make a second result of one sale impossible.
   `(tenant_id, state, next_at)`; `tied` only with `tied_at`. It names an advertisement and no person, so an erasure leaves it.
 - Unique on `ads_results`: `(tenant_id, event_key)` and `(tenant_id, type_id, record_id, kind)`; with `record_id` null several
   rows are legal. Of `ads_result_targets`: `(tenant_id, account_id, kind, number)`.
+- **May be null** (a legal row must never be refused):
+  - settings: `binding`, `set_by`, `role_id`, `started_at`, `feed_cursor`, `feed_epoch`, `checked_at`, `people_cursor`,
+    `pass_cursor`, `scan_wait_s`, `daily_at`, `daily_cursor`, `people_shape`, `updated_by`: a first row knows nothing yet.
+  - results: `record_id`, `sale_hash`, `person_ref`, `origin_id`, `account_id` (an origin without an account), `campaign_id`,
+    `ad_group_id`, `ad_id`, both values and currencies, `target_id`, `reason`, `denied_by`, `ready_at` (at an end),
+    `sending_at`, `first_sent_at`, `maybe_taken`, `sent_at`, `sent_with`, `sent_external_id`, `batch_size`, `claim_id`,
+    `correction` and its instants, `erased_at`, `error`. Never: `event_key`, `type_id`, `origin_at`, `platform`, `kind`,
+    `won_at`, `state`, `counts`.
+  - targets, while they are made or staff must choose: `platform_id`, `made_at`, `choices`, `next_at`, `missing_since`,
+    `chosen_at`, `error`. looks: `won_at` (`no_time`). ties: `sent_at`, `tied_at`, `next_at`, `error`. imports: `ended_at`.
+  - `sent` may have a `reason` (`untied`, `changed_after_sent`).
 - **No foreign key** to a table of another track, and none inside the tenant (ids are checked in code). Their tables are not in
   `main`: a comment says "our id of the account", "the id of the origin row", never a table's name.
 - Checks: `platform` one of `google`, `meta`, `microsoft`, `tiktok`, `linkedin`; `kind`; the eight states; `reason` and codes

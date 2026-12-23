@@ -50,17 +50,18 @@ lost without a word, and the tool finds each fault that is planted.
   two workers in a quarter of the runs, sales changed, erased, won again, accounts closed and connected again, the feed reset
   and overflowing, all by the set clock. **And** (from the review of the plan): sales made up to 120 days before they are won
   inside a gap; leads that said no with only a phone and get an address inside a gap; an imported old customer edited after its
-  import was swept; 12 hours in which one platform is down; accounts connected again at Google and LinkedIn.
+  import was swept; 12 hours in which each platform in turn is down and two days in which it takes no payment (the end of every
+  row by the table of default 31); accounts connected again at Google and LinkedIn.
 - **LinkedIn in the run** (defaults 25, 26): new ad groups appear after the rule, an account with more than 200, 5 % lost and 2
   % refused ties. `untied` (a result taken for a pair that was not tied) is 0; at no time more than one rule per kind that is
   not gone; a refused or lost tie is no cause of `unsure`: those rows end `sent` later, or `too_old` where the run refused the
-  tie for ever, counted beforehand. A result sent after 7 days because its ad group never became ours (default 33) is counted
-  apart from `untied`, exactly as many as the run made.
+  tie for ever, counted beforehand. A result sent after 7 days because its ad group never became ours (default 33) ends `sent`,
+  `untied`, and is counted apart from a pair that should have been tied, exactly as many as the run made.
 - **By the simulator's count**: counted twice 0; lost 0 (allowed by the oracle, not taken there, and neither our row nor
-  `unmatched` says so). `unsure` per platform and cause; the causes are those of Q41.1729 **and default 11**, each counted by
-  the run beforehand from its own knowledge of what it killed, lost and changed; any other is a failure. **Every result the
-  oracle allows ends `sent`** but for these and the planted bad entries. A run in which a kill point or a state never occurred
-  fails.
+  `unmatched` says so). `unsure` per platform and cause; the causes are those of Q41.1729 **and default 11, an answer with
+  outcome `unknown` and 8 attempts in question among them**, each counted by the run beforehand from its own knowledge of what
+  it killed, lost and changed; any other is a failure. **Every result the oracle allows ends `sent`** but for these and the
+  planted bad entries. A run in which a kill point or a state never occurred fails.
 - The faults of `planted.json` for KAD5 (the spec's sixteen and `send_untied`) are seams in the code of the run, chosen by the
   child's environment, that no product path can switch on; each must be found by its `foundBy`; a planted run is smaller and
   stops at the first find.
