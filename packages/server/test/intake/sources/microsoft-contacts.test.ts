@@ -261,6 +261,16 @@ describe('folder tree', () => {
     expect(JSON.parse(r.mark as string)).toMatchObject({ home: null, me: true });
   });
 
+  it.each([400, 403])('passes over a root that answers %i, as it is a guess', async (status) => {
+    const t = await start({ defaultListed: false });
+    t.world.emptyDefault();
+    t.s.fault = only(`/me/contactFolders/${ROOT_ID}/childFolders`, faults.status(status));
+    const r = await read(t);
+    expect(r.code).toBeNull();
+    expect(r.rows).toHaveLength(87);
+    expect(codes(r)).toEqual([['default_folder_unknown', 1]]);
+  });
+
   it('learns the default folder from its rows when the first question gives none', async () => {
     const t = await start();
     t.s.fault = only('/me/contacts', value([]));
@@ -445,6 +455,30 @@ describe('sizes', () => {
     t.world.repeatRow(DEFAULT_ID(1));
     const r = await read(t);
     expect(r.rows).toHaveLength(ALL);
+    const path = `/me/contactFolders/${HOME_ID}/contacts/delta`;
+    const none = Object.fromEntries(PEOPLE_MEMBERS.map((name) => [name, null]));
+    const named = (displayName: string) => ({ ...none, id: 'p1', displayName });
+    t.s.fault = only(
+      path,
+      value([named('Before'), named('After')], {
+        '@odata.deltaLink': `https://graph.microsoft.com/v1.0${path}?$deltatoken=d`,
+      }),
+    );
+    const twice = (await read(t)).rows.filter((row) => row.id === 'p1');
+    expect(twice.map((row) => row.cells.displayName)).toEqual(['After']);
+  });
+
+  it.each([
+    [400, 'cursor_expired'],
+    [404, 'cursor_expired'],
+    [410, 'cursor_expired'],
+    [403, 'not_allowed'],
+    [408, 'refused'],
+    [429, 'rate_limited'],
+  ])('a %i to a request with a token is %s', async (status, code) => {
+    const t = await start();
+    t.s.fault = at((_path, url) => url.includes('skiptoken'), faults.status(status));
+    expect(await read(t)).toMatchObject({ code, pages: 1 });
   });
 
   it('a read since a time without a mark reads all; with a mark it asks nothing', async () => {
@@ -631,6 +665,14 @@ describe('groups', () => {
     60_000,
   );
 
+  it('a token of the list that comes back is bad_answer, not a read without end', async () => {
+    const t = await start();
+    const path = '/me/distributionLists';
+    t.s.fault = only(path, value([{ id: GROUP_IDS.vip }], tokenNext(path, 'same')));
+    // The list, its group, and the list again.
+    expect(await groups(t)).toMatchObject({ code: 'bad_answer', pages: 2 });
+  });
+
   it('one removed before the next page of the list is cursor_expired', async () => {
     const t = await start();
     t.world.addGroups(150);
@@ -672,6 +714,19 @@ describe('hostile answers', () => {
       ['/me/distributionLists', 'contact_groups'],
     ] as const) {
       t.s.fault = only(path, value([{ id }]));
+      expect((await read(t, { object })).code).toBe('bad_answer');
+    }
+  });
+
+  it('more than 1,000 rows in one answer are bad_answer, whatever they are', async () => {
+    const t = await start();
+    const rows = Array.from({ length: 1_001 }, () => ({ id: KUNDER_ID }));
+    for (const [path, object] of [
+      [HOME_DELTA, 'contacts'],
+      ['/me/contactFolders', 'contacts'],
+      ['/me/distributionLists', 'contact_groups'],
+    ] as const) {
+      t.s.fault = only(path, value(rows));
       expect((await read(t, { object })).code).toBe('bad_answer');
     }
   });

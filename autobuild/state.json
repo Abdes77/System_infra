@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T16:28:03Z",
   "runner": "01Mqro94uQMohiEqPsdmG2dS",
   "lean": true,
-  "current": {
-    "id": "TIMPVMS05",
-    "phase": "review",
-    "attempt": 1,
-    "base": "ae8cd05aee2a85277db6eda334736463eec94162",
-    "issued": false,
-    "issued_at": "2026-12-23T18:26:46Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPVMS01": {
       "status": "done",
@@ -48,8 +39,12 @@
       "review": "applied"
     },
     "TIMPVMS05": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T19:26:19Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TIMPVMS06": {
       "status": "todo",
@@ -80,5 +75,6 @@
     "TIMPVMS09"
   ],
   "watchdog": "trig_01JoanCvuroXgBYcSaFYYTM7",
-  "runner_started_at": "2026-12-23T16:28:05Z"
+  "runner_started_at": "2026-12-23T16:28:05Z",
+  "reason": "notes of the TIMPVMS05 review go into the next brief"
 }
