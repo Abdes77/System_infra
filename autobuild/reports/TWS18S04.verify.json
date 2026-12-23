@@ -1,0 +1,9 @@
+{
+  "step": "TWS18S04",
+  "tree": "c79bda249e153f82c33e80c87ea0f9c36f00b58b",
+  "exit": 0,
+  "seconds": 1094,
+  "treeUnchangedWhileRunning": true,
+  "passed": 62461,
+  "failed": 0
+}
