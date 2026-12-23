@@ -1587,3 +1587,23 @@ The package is `packages/ads-wire-meta` (what it does: `docs/ARCHITECTURE.md`, "
    `docs/DECISIONS.md`.
 7. **Live check.** `node tools/ads/live-meta.mjs` (TADF2 builds it) against a real account before the new version
    serves customers; see `docs/HUMAN_TODO.md`, TADF-1.
+
+## Write a test that makes a generated table
+
+A generated table (`tenant.rt_m_<40 hex>`) never goes into the `test` database: the frozen catalog
+tests read every table of its schema `tenant`.
+
+1. Use the local target `moved` (`erp_moved_platform`, `erp_moved_tenant`), never `test`, through
+   `packages/db/test/generated/support.ts`: `ensureMoved()`, `movedEnv()`, `movedTenant()`,
+   `seedPlanned()`, `asMovedTenant()`.
+2. Make your own tenants and give their ids as `tenantIds` to `applyGeneratedMigrations` (or
+   `generatedTenantIds` to `migrate`), so the phase touches only your rows. The database is shared
+   with other test files.
+3. In `afterAll`, remove what you made with the helpers: `dropGeneratedTables(tables)`,
+   `deleteMovedRows(tenantIds)`, `deleteMovedTenants(tenantIds)`. Product code never drops a
+   generated table; this is test clean-up.
+4. `packages/db/test/generated/no-generated-in-test.test.ts` fails and names the table when an
+   `rt_m_` table is found in a tenant database of the `test` target.
+5. The one exception: tests of parity and replay (and any that change the records table) run on
+   scratch databases copied from the template (`scratchTenantDatabase(<own prefix>)`), dropped in
+   `afterAll`.

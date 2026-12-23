@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-17T22:37:46Z",
   "runner": "016VpDmmSUvdwFYu7qaRSAy4",
   "lean": true,
@@ -105,8 +105,12 @@
       "review": "none"
     },
     "TS10AS11": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T09:17:57Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
     },
     "TS10AS13": {
       "status": "done",
@@ -202,6 +206,5 @@
     "TS10AS11"
   ],
   "watchdog": "trig_01QEbNoF7AvBhJZKWtV5zFhA",
-  "runner_started_at": "2026-12-17T22:37:53Z",
-  "reason": "between acceptance and documents: read the gate, then resume"
+  "runner_started_at": "2026-12-17T22:37:53Z"
 }
