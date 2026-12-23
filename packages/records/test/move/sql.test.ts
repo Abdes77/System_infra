@@ -165,6 +165,47 @@ describe('source to target', () => {
     expect(extra[4]).toContain(REMOVED);
   });
 
+  it('a long text with a column is copied from either JSON column, and back', async () => {
+    // `rt_sample` has one text column, so the long text takes the one of `text`.
+    const long = fid('long_text');
+    const target: RecordTypeDef = {
+      ...TARGET,
+      fields: SOURCE.fields.map((f) => (f.id === long ? { ...f, column: 'c_text' } : f)),
+    };
+    const [split, both, old, none] = orderedIds(4) as [string, string, string, string];
+    for (const id of [split, both, old, none]) await insertRawRecord(db, TYPE_ID, {}, { id });
+    const json = (value: string) => JSON.stringify({ [long]: value });
+    await setData(db, split, '{}', json('new'));
+    await setData(db, both, json('before the split'), json('after the split'));
+    await setData(db, old, json('before the split'));
+    await write(db, async (tx) => {
+      const pair = await movePair(tx, SOURCE, target);
+      expect(await findUnfit(tx, pair, null, 10)).toBeNull();
+      expect(await copyAfter(tx, pair, null, 10)).toEqual([split, both, old, none]);
+      expect(await differingIds(tx, pair, null, 10)).toEqual([]);
+      const rows = await tx.query(
+        `select r.c_text, r.extra from tenant.rt_sample r where r.tenant_id = $1::uuid order by r.id`,
+        [tx.tenantId],
+      );
+      expect(rows).toEqual([
+        { c_text: 'new', extra: {} },
+        { c_text: 'after the split', extra: {} },
+        { c_text: 'before the split', extra: {} },
+        { c_text: null, extra: {} },
+      ]);
+      expect(await copyBack(tx, pair, null, 10)).toHaveLength(4);
+      expect(await differingIds(tx, pair, null, 10)).toEqual([]);
+    });
+    const back = await storeOf(db, SOURCE).get(TYPE_ID, both);
+    expect(back?.values).toEqual({ [long]: 'after the split' });
+    // A long text that is no text does not fit its column.
+    await setData(db, old, '{}', `{"${long}": 5}`);
+    const unfit = await db.read(async (tx) =>
+      findUnfit(tx, await movePair(tx, SOURCE, target), null, 10),
+    );
+    expect(unfit).toEqual({ recordId: old, fieldId: long });
+  });
+
   it('copying twice changes nothing', async () => {
     const ids = await seed(db);
     await copyAll(db);
