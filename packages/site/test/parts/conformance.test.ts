@@ -67,19 +67,38 @@ const COLOR_NAMES = new Set(
     'palegoldenrod palegreen paleturquoise palevioletred papayawhip peachpuff peru pink plum ' +
     'powderblue purple rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown ' +
     'seagreen seashell sienna silver skyblue slateblue slategray slategrey snow springgreen ' +
-    'steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke yellow yellowgreen'
+    'steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke yellow yellowgreen ' +
+    // Those of the system of the visitor are no colours of the site either.
+    'accentcolor accentcolortext activetext buttonborder buttonface buttontext canvas canvastext ' +
+    'field fieldtext graytext highlight highlighttext linktext mark marktext selecteditem ' +
+    'selecteditemtext visitedtext'
   ).split(' '),
 );
 const COLOR_FUNCTION =
   /\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark|device-cmyk)\(/i;
-const HOLDS_COLOR = /color|background|border|outline|shadow|fill|stroke|decoration|rule|image|mask/;
+const HOLDS_COLOR =
+  /color|background|border|outline|shadow|fill|stroke|decoration|rule|image|mask|filter|emphasis/;
 const isColorLiteral = (value: string): boolean =>
   /#[0-9a-f]{3,8}\b/i.test(value) ||
   COLOR_FUNCTION.test(value) ||
   (value.toLowerCase().match(/(?<![\w-])[a-z]+(?![\w(-])/g) ?? []).some((w) => COLOR_NAMES.has(w));
 
 type Declaration = { name: string; value: string };
-type Block = { selector: string; declarations: Declaration[] };
+/** `selectors`: each of a list by itself, because each stands in an area of its own. */
+type Block = { selectors: string[]; declarations: Declaration[] };
+
+/** The pieces of a text between separators, brackets kept together. */
+function split(text: string, separator: RegExp): string[] {
+  const out = [''];
+  let depth = 0;
+  for (const c of text) {
+    if (c === '(') depth++;
+    if (c === ')') depth--;
+    if (depth === 0 && separator.test(c)) out.push('');
+    else out[out.length - 1] += c;
+  }
+  return out.map((piece) => piece.trim()).filter((piece) => piece !== '');
+}
 
 /** The blocks of a style sheet with their declarations; a nested one has the selectors above it. */
 function blocksOf(css: string): Block[] {
@@ -99,9 +118,11 @@ function blocksOf(css: string): Block[] {
   };
   for (const { 0: mark, index } of text.matchAll(/[;{}]/g)) {
     if (mark === '{') {
-      const above = open.at(-1)?.selector ?? '';
+      const prelude = text.slice(from, index).trim();
+      const own = prelude.startsWith('@') ? [prelude] : split(prelude, /,/);
+      const above = open.at(-1)?.selectors ?? [''];
       const block = {
-        selector: `${above} ${text.slice(from, index).trim()}`.trim(),
+        selectors: above.flatMap((a) => own.map((selector) => `${a} ${selector}`.trim())),
         declarations: [],
       };
       open.push(block);
@@ -115,27 +136,20 @@ function blocksOf(css: string): Block[] {
   return out;
 }
 
-/** The parts of a value between white space, brackets kept together. */
-function wordsOf(value: string): string[] {
-  const out = [''];
-  let depth = 0;
-  for (const c of value) {
-    if (c === '(') depth++;
-    if (c === ')') depth--;
-    if (depth === 0 && /\s/.test(c)) out.push('');
-    else out[out.length - 1] += c;
-  }
-  return out.filter((word) => word !== '');
-}
-
 function isPhysical({ name, value }: Declaration): boolean {
   if (/(?:^|-)(?:left|right|top|bottom)(?:-|$)/.test(name)) return true;
   if (/(?<![\w-])(?:left|right)(?![\w-])/.test(value)) return true;
-  const [a, b, c, d] = wordsOf(value);
-  if (d === undefined) return false;
-  if (/^(?:margin|padding|inset|border-width|border-style|border-color)$/.test(name))
-    return b !== d;
-  return name === 'border-radius' && !value.includes('/') && (a !== b || c !== d);
+  const said = value.replace(/!\s*important\s*$/i, '');
+  if (/^(?:(?:scroll-)?(?:margin|padding)|inset|border-(?:width|style|color))$/.test(name)) {
+    const [, end, , start = end] = split(said, /\s/);
+    return start !== end;
+  }
+  // The corners go round from the top left one, and a corner that is not said is as the one opposite.
+  const isUneven = (radii: string): boolean => {
+    const [a, b = a, c = a, d = b] = split(radii, /\s/);
+    return a !== b || c !== d;
+  };
+  return name === 'border-radius' && split(said, /\//).some(isUneven);
 }
 
 const ROLES: ReadonlySet<string> = new Set(SITE_COLOR_ROLES);
@@ -151,15 +165,32 @@ const isPair = (front: string, back: string, min: number): boolean =>
       ((p.front === front && p.back === back) || (p.front === back && p.back === front)),
   );
 
-function pairFaults({ selector, declarations }: Block): string[] {
+/** What the variables of `FOLLOWING` are on the page; in a coloured area all are its text colour. */
+const ON_PAGE = new Map([
+  ['anchor', 'link'],
+  ['ring', 'focus'],
+  ['edge', 'line'],
+]);
+const ON_AREA = new Map([
+  ['main', 'onMain'],
+  ['accent', 'onAccent'],
+]);
+
+function pairFaults(selector: string, declarations: readonly Declaration[]): string[] {
   const faults: string[] = [];
+  // The innermost area counts.
+  const area = [...selector.matchAll(/\.on-(main|accent|surface)(?![\w-])/g)].at(-1)?.[1];
+  const onArea = ON_AREA.get(area ?? '');
   const rolesOf = (is: (name: string) => boolean): string[] =>
     declarations
       .filter(({ name }) => is(name))
       .flatMap(({ value }) => variablesIn(value))
+      .map((name) => (FOLLOWING.has(name) ? (onArea ?? ON_PAGE.get(name) ?? name) : name))
       .filter((name) => ROLES.has(name));
-  const grounds = rolesOf((name) => /^background(?:-color|-image)?$/.test(name));
-  const area = /\.on-(main|accent|surface)\b/.exec(selector)?.[1];
+  const grounds = declarations
+    .filter(({ name }) => /^background(?:-color|-image)?$/.test(name))
+    .flatMap(({ value }) => variablesIn(value))
+    .filter((name) => ROLES.has(name));
   // What a rule does not say is what the page, or the area it names, has.
   const backs = grounds.length > 0 ? grounds : area ? [area] : ['page', 'surface'];
   const judge = (front: string, min: number) => {
@@ -173,7 +204,7 @@ function pairFaults({ selector, declarations }: Block): string[] {
   const isOrnament =
     /::(?:before|after)$/.test(selector) &&
     declarations.some(({ name, value }) => name === 'content' && /^(?:""|'')$/.test(value));
-  if (grounds.length > 0 && inherits && !isOrnament) judge('text', 4.5);
+  if (grounds.length > 0 && inherits && !isOrnament) judge(onArea ?? 'text', 4.5);
   const isLine = (name: string) =>
     /^(?:border|outline|column-rule|text-decoration)/.test(name) || /^(?:fill|stroke)$/.test(name);
   // A border in the colour of its own ground is no line.
@@ -211,7 +242,9 @@ function cssFaults(css: string): string[] {
       }
     }
   }
-  return [...faults, ...blocks.flatMap(pairFaults)].map((fault) => `css: ${fault}`);
+  const pairsOf = ({ selectors, declarations }: Block) =>
+    selectors.flatMap((selector) => pairFaults(selector, declarations));
+  return [...faults, ...blocks.flatMap(pairsOf)].map((fault) => `css: ${fault}`);
 }
 
 // ---------- the samples of a part ----------
@@ -637,6 +670,14 @@ describe('the rules themselves', () => {
     ['.a{margin-inline:auto;inset-block-start:0;/* left:0;color:red */content:"red"}', 0],
     ['.a::before{content:"";background:var(--accent)}', 0],
     ['.a::before{content:"1";background:var(--accent)}', 1],
+    ['.a{padding:1px 2px 3px !important;scroll-margin:0 1px;border-radius:1px 1px 0 0/2px}', 0],
+    ['.a .on-main{background:var(--main)}.a .on-main .on-surface p{color:var(--text)}', 0],
+    ['.a .on-main p,.a .on-main li{color:var(--onMain);border:1px solid var(--edge)}', 0],
+    ['@media (width>1px),print{.a :is(p,li){color:var(--muted)}}', 0],
+    ['.a .on-main p,.a p{color:var(--onMain)}', 1],
+    ['.a .on-main p{background:var(--page)}', 1],
+    ['.a{background:var(--main);color:var(--anchor)}', 1],
+    ['.a{background:var(--accent);color:var(--onAccent);border-color:var(--edge)}', 1],
     ['.a{color:var(--onMain)}', 1],
     ['.a{border-inline-start:4px solid var(--accent)}', 1],
     ['.a{color:var(--line)}', 1],
@@ -645,7 +686,12 @@ describe('the rules themselves', () => {
     ['.a{--mine:var(--accent)}', 1],
     ['.a{color:var(--nothing)}', 1],
     ['.a{box-shadow:0 0 1px BLACK}', 1],
+    ['.a{filter:drop-shadow(0 0 1px red)}', 1],
+    ['.a{color:CanvasText}', 1],
     ['.a{border-radius:1px 1px 0 0;border-radius:1px 0 0 1px}', 1],
+    ['.a{border-radius:1px 0}', 1],
+    ['.a{border-radius:1px 0 0}', 1],
+    ['.a{scroll-margin:0 1px 0 2px}', 1],
     [`.a{inset-inline:0;${'to'}p:0}`, 1],
   ])('read the css %s', (css, count) => {
     expect(cssFaults(css)).toHaveLength(count);

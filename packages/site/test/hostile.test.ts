@@ -300,6 +300,7 @@ function readWith(add: string, twin: string, change: (html: string) => string = 
   const html = render({ ...page, doc, base });
   const other = render({ ...page, doc: { ...site.twin, legal }, base: testBase() });
   base.own('form');
+  base.own('zq7');
   return intrusions(change(html.replace('</main>', `${add}</main>`)), {
     base,
     doc,
@@ -346,6 +347,8 @@ describe('the reader finds', () => {
     ['a class from the data', 'mark', '<p class="a ZQ7">a</p>'],
     ['a language from the data', 'mark', '<p lang="zq7">a</p>'],
     ['a `data-` attribute', 'mark', '<p data-x="zq7">a</p>'],
+    ['an address of ours made from a text', 'mark', '<form action="/_s/zq7"></form>'],
+    ['the same in structured data', 'mark', block('{"url":"/_s/zq7"}')],
     ['a description of something else', 'mark', '<meta name="author" content="zq7">'],
     ['the name of an attribute', 'mark', '<p zq7="">a</p>'],
     ['the name of an element', 'mark', '<zq7></zq7>'],
@@ -449,6 +452,21 @@ describe('the reader does not bite', () => {
     const page = `<!DOCTYPE html><html><body>${block(forScript(business))}</body></html>`;
     const origin = { base: given, doc: { ...site.doc, name: texts }, data: {}, twin: page };
     expect(intrusions(page, origin)).toEqual([]);
+  });
+
+  const linkFrom = (body: string, link: string, href: string) => {
+    const content = { ...(TEST_SAMPLES.every?.[0] as object), body: { en: body }, link };
+    const doc = { pages: [{ sections: [{ part: 'every', content }] }] };
+    const page = `<html><body><a href="${href}">a</a></body></html>`;
+    return intrusions(page, { base: testBase(), doc, data: {}, twin: page, parts: ALL_PARTS });
+  };
+  it('a Markdown link behind something that looks like one', () => {
+    const body = '`](`[a](https://a.example.com/x)';
+    expect(linkFrom(body, 'about', 'https://a.example.com/x')).toEqual([]);
+  });
+  it('but an address of a field with a quote in its host, however it is spelled', () => {
+    const link = 'https://%22a.example.com/';
+    expect(linkFrom('', link, link).map((f) => f.kind)).toEqual(['address']);
   });
 
   it('links made from fields, in the spelling of the part', () => {

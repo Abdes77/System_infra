@@ -60,6 +60,7 @@ const short = (text: string): string => (text.length > 160 ? `${text.slice(0, 16
 
 // ---------- addresses ----------
 
+const NOT_IN_LINK = /[\s"'<>`\\]/;
 /** A link that leaves the site, in one spelling; null when it is not one a page may have. */
 function linkOf(value: string): string | null {
   const at = value.indexOf(':');
@@ -69,10 +70,11 @@ function linkOf(value: string): string | null {
   if (scheme === 'tel') {
     return PHONE_PATTERN.test(rest) ? `tel:${rest.replace(/[^+0-9]/g, '')}` : null;
   }
-  if (scheme !== 'https' || !/^\/\/[^/]/.test(rest) || /[\s"'<>`\\]/.test(value)) return null;
+  if (scheme !== 'https' || !/^\/\/[^/]/.test(rest) || NOT_IN_LINK.test(value)) return null;
   try {
-    const url = new URL(value);
-    return url.username === '' && url.password === '' ? url.href : null;
+    const { href, username, password } = new URL(value);
+    // `URL` undoes escapes in a host: `https://%22.example.com` has a quote in it.
+    return username === '' && password === '' && !NOT_IN_LINK.test(href) ? href : null;
   } catch {
     return null;
   }
@@ -102,7 +104,9 @@ function contacts(value: unknown, out: { email: unknown[]; phone: unknown[] }): 
   }
 }
 
-const LINK_TARGET = /\]\(([^)\s]+)\)/g;
+const LINK_TARGET = /\]\([^)\s]+\)/g;
+/** The same without taking it, so that a `](` in front of a link does not hide the link. */
+const LINK_TARGETS = /(?=\]\(([^)\s]+)\))/g;
 
 /** What the document and the data allow a page to say. */
 function allowanceOf({ doc, data, parts = PARTS }: PageOrigin) {
@@ -129,7 +133,7 @@ function allowanceOf({ doc, data, parts = PARTS }: PageOrigin) {
         else if (kind === 'email' || kind === 'phone') found[kind].push(value);
         else if (kind === 'markdown') {
           for (const text of strings(value)) {
-            for (const [, target = ''] of text.matchAll(LINK_TARGET)) addresses.push(target);
+            for (const [, target = ''] of text.matchAll(LINK_TARGETS)) addresses.push(target);
             texts.push(text.replaceAll(LINK_TARGET, ']'));
           }
         } else texts.push(...strings(value));
@@ -231,7 +235,11 @@ function readJson(text: string, origin: PageOrigin, texts: string, report: Repor
   }
   const walk = (value: unknown, name: string): void => {
     if (typeof value === 'string') {
-      if (origin.base.given.has(value) || SCHEMA_ORG.test(value)) return;
+      if (origin.base.given.has(value)) {
+        if (marked(value)) report('mark', `an address of ours in "${name}": ${value}`);
+        return;
+      }
+      if (SCHEMA_ORG.test(value)) return;
       // Under any other name it may still be a text that somebody wrote.
       const foreign =
         ADDRESS_MEMBERS.has(name) ||
@@ -304,7 +312,10 @@ export function intrusions(html: string, origin: PageOrigin): Intrusion[] {
         // The source of a script is judged above, more strictly.
         if (name === 'script' && attribute === 'src') continue;
         for (const address of SETS.has(attribute) ? candidates(value) : [value]) {
-          if (!isAllowed(address)) report('address', `${name} ${attribute}="${address}"`);
+          const what = `${name} ${attribute}="${address}"`;
+          if (!isAllowed(address)) report('address', what);
+          // `base` makes an address of whatever it is given; an honest part gives it ids alone.
+          else if (base.given.has(address) && marked(address)) report('mark', what);
         }
       } else if (marked(value)) {
         const isText =
