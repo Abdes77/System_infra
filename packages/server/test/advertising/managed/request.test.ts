@@ -298,6 +298,26 @@ describe('a move', () => {
     }
   });
 
+  it('takes a member that is undefined as not given', async () => {
+    const none: RequestSet = { externalId: undefined };
+    const noAccount = { ...rowIn('waiting', 'leaving'), external_id: null };
+    expect(await refusedWith(noAccount, move('waiting', 'leaving', { set: none }))).toBe(
+      'no_account',
+    );
+    const noHow: RequestSet = { externalId: '1', madeHow: undefined };
+    expect(await refusedWith(rowIn('unknown'), move('unknown', 'made', { set: noHow }))).toBe(
+      'no_account',
+    );
+    const t = await withRequest(rowIn('sending'));
+    const back = move('sending', 'ready', { set: { ...none, nextAt: later(5) } });
+    const { after } = await commitChange(t.db, requestChange(actor, back));
+    expect(after).toMatchObject({ state: 'ready', externalId: null });
+    const has = await withRequest(rowIn('made'));
+    const open = move('made', 'open', { set: none });
+    const opened = await commitChange(has.db, requestChange(actor, open));
+    expect(opened.after.externalId).toBe('1111111111');
+  });
+
   it('refuses a time that is no instant in UTC', async () => {
     const t = await withRequest(rowIn('ready'));
     for (const now of ['2027-03-01', '2027-03-01T10:00:00+01:00', '2027-13-01T10:00:00Z', '']) {

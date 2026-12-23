@@ -379,7 +379,11 @@ function checkInput({ from, to, set, unsent, closedBy }: MoveInput): void {
 
 /** What the move itself writes, over what the caller sets. */
 function patchOf(before: RequestRow, input: MoveInput, now: string): Partial<RequestRow> {
-  const { from, to, set } = input;
+  const { from, to } = input;
+  // `undefined` is "not given": it is not written, and must not read as an account in `checkRow`.
+  const set: RequestSet = Object.fromEntries(
+    Object.entries(input.set).filter(([, value]) => value !== undefined),
+  );
   const waits = to === 'waiting';
   const patch: Partial<RequestRow> = {
     ...set,
