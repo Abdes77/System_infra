@@ -912,5 +912,14 @@ check-in it created itself).
   Rule from now on: **switch a track's check-in off (`update_trigger enabled=false`) before its
   session is archived**, and look at `list_triggers` (enabled, recurring) when a start is
   refused.
+- 23 December 2026, 19:55 UTC: **a product defect in main, found by T15K, repaired by chain C**
+  (order 99): `packages/server/src/shutdown.ts` can reset a request that already arrived when
+  the server stops under load (K4 missed twice by 2 of about 5,100 requests on main's build A;
+  reproduced 10 of 10 outside K4). Decision (order 36): the keeper is away until 24 December and
+  repairs of main come before everything (order 75), so chain C repairs it: session
+  session_01Mqro97DYpN8jmjLsdGdUdD on `claude/repair-shutdown-c` from main 507155d4, with a
+  test that fails before and passes after, an independent review, and its own pull request
+  through the lane. T15K goes on with its closing, measures K4 once more alone, and parks if it
+  misses again until the repair is in main.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
