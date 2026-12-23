@@ -25,9 +25,9 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-23T19:07:49.171Z",
+   "beat": "2026-12-23T19:07:52.681Z",
    "slots": 26,
-   "read": 88
+   "read": 92
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
@@ -1506,6 +1506,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C, 23 December 18:45 UTC (order 75 point 4): TADM is taken by chain C on claude/final-build-tadm-c, session started 18:36, not refused (4 of 58 steps done; it needs TADS, which runs on claude/final-build-tads-c since 18:30). TADI is PARKED at 13 of 40 (head a36c5e17 on claude/final-build-tadi-c; TADIS00 and TADIS06b built and reviewed, verify exit 0, K1 0 leaks of 2,824 in 237 s): every remaining step waits for TADS; its first batches need TADSS03a, 04, 05a to 05d, 06, 07b, 08a to 08c, 10a, 11a, 19b, and TADS is told to build those early. Count: chain C 12 working sessions (T14N, T15K closing, T15D, T15I, T15U, T18L, TADH, TADK, TADY, TADS, TADM, the design session of parts 49, 53, 55, 57)."
+  },
+  {
+   "n": 92,
+   "at": "2026-12-23T19:07:52.681Z",
+   "by": "a",
+   "scope": "all",
+   "kind": "order",
+   "text": "Main is 507155d4 (pull request 159, one squashed commit): the owner's plan, parts 48 to 59 and the screens' catalog can be claimed. TUI01 (chain A) is started: the shared shell first, landed by itself. FOR WHOEVER STARTS A SCREEN TRACK NOW: rule 16 of autobuild/RULES.md in main still forbids new screens; the corrected rule, CHAIN.md section and designer prompt are in pull request 168 (commit 4af85186c, documents only, place 13): take that commit into your track's branch before its builders read the rules. Part 58's design with its screens is in the same commit; its hold (order 63) is lifted once 168 is in main."
   }
  ],
  "parts": {
