@@ -1,0 +1,236 @@
+// What a write through the store may not do on the typed tables of documents (docs/design/part-15.md
+// D4, D5; records.md §6.8 to §6.10): set a system column, write a row only the system makes, change
+// a document that is not a draft or a line of one. The guard triggers of the database (migration
+// 1510) hold the same rules whatever the application does; `databaseRefusal` turns what they, and
+// the checks and unique indexes of the tables, refuse into the store's own answers.
+//
+// Fields are found by their column, never by a template's field id or key: a tenant may map a
+// column with a field of its own. A type on none of these tables sends no statement here.
+import { ForbiddenError, type TenantWriteTx, ValidationError } from '@erp/db';
+import type { FieldDef, RecordTypeDef, Values } from '../contract.ts';
+import {
+  documentTypeOf,
+  fieldOfColumn,
+  isSystemField,
+  typedTableOf,
+} from '../model/typed-tables.ts';
+import { normalizeValue } from '../model/values.ts';
+import { visibleValues } from './access.ts';
+import type { DocumentStatus } from './document-state.ts';
+import { readAccessOrNull, type StoreContext, tableOf } from './get.ts';
+
+const isPlain = (values: unknown): values is Record<string, unknown> =>
+  values !== null && typeof values === 'object' && !Array.isArray(values);
+
+/**
+ * `values` without the keys of the system fields of `type`, for every caller: like a sent computed
+ * value, a sent system value is left out, not refused. Input that is no plain object is passed on
+ * for validation to refuse.
+ */
+export function dropSystem<T>(type: RecordTypeDef, values: T): T {
+  if (typedTableOf(type) === null || !isPlain(values)) return values;
+  const system = new Set(type.fields.filter((f) => isSystemField(type, f)).map((f) => f.id));
+  if (system.size === 0) return values;
+  return Object.fromEntries(Object.entries(values).filter(([id]) => !system.has(id))) as T;
+}
+
+/**
+ * `type` without its system fields, as the steps that require or fill values of a create see it:
+ * no system field is required of the caller, and no default company, org unit or number is given
+ * to one. The same object when the type has none.
+ */
+export function withoutSystemFields(type: RecordTypeDef): RecordTypeDef {
+  if (typedTableOf(type) === null) return type;
+  const fields = type.fields.filter((f) => !isSystemField(type, f));
+  return fields.length === type.fields.length ? type : { ...type, fields };
+}
+
+/** `ForbiddenError` for a type whose rows only the system makes, whoever writes. */
+export function refuseSystemRows(type: RecordTypeDef): void {
+  if (typedTableOf(type)?.rows === 'system') throw new ForbiddenError();
+}
+
+/** The path a `document_posted` refusal names: the first field the caller sent, else `id`. */
+export function firstSent(values: unknown): string {
+  return (isPlain(values) ? Object.keys(values)[0] : undefined) ?? 'id';
+}
+
+/** `document_posted` at `path` unless `status` is `draft`. */
+export function refusePosted(status: DocumentStatus | undefined, path: string): void {
+  if (status !== 'draft') throw new ValidationError([{ path, code: 'document_posted' }]);
+}
+
+/** The field that names the document of a line; null on a type that is on no line table. */
+function parentFieldOf(type: RecordTypeDef): FieldDef | null {
+  const parent = typedTableOf(type)?.parent;
+  return parent ? fieldOfColumn(type, parent.column) : null;
+}
+
+/**
+ * The document `values` put a line of `type` into: its id, null when they clear it, undefined when
+ * they do not name one, or name it in a form validation refuses.
+ */
+export function parentIn(type: RecordTypeDef, values: unknown): string | null | undefined {
+  const field = parentFieldOf(type);
+  if (field === null || !isPlain(values) || !Object.hasOwn(values, field.id)) return undefined;
+  const sent = normalizeValue(field, values[field.id]);
+  return sent.ok ? (sent.value as string | null) : undefined;
+}
+
+/**
+ * `refusal` as the caller may see it: an issue at a field their policy hides has the path `''`, as
+ * a rule's has (records.md §6.8). A sent value of such a field is dropped, so the
+ * refused one is never the caller's own.
+ */
+export function forCaller(
+  ctx: StoreContext,
+  type: RecordTypeDef,
+  refusal: ValidationError,
+): ValidationError {
+  const visible = visibleValues(ctx, type);
+  return new ValidationError(
+    refusal.issues.map((issue) =>
+      Object.hasOwn(visible({ [issue.path]: '' }), issue.path) ? issue : { ...issue, path: '' },
+    ),
+  );
+}
+
+/** `document_parent` at the parent field of a line, or at `''` when the caller may not see it. */
+function parentRefusal(ctx: StoreContext, type: RecordTypeDef): ValidationError {
+  const path = parentFieldOf(type)?.id ?? '';
+  return forCaller(ctx, type, new ValidationError([{ path, code: 'document_parent' }]));
+}
+
+/**
+ * Refuses the write of a line of `type` unless each of `parents`, the documents it belongs or
+ * belonged to, is a draft the caller may read. No document, a deleted or foreign one and one the
+ * caller may not read are the same `document_parent`, judged before the state, so a line never
+ * tells the state of a document its writer cannot see; then `document_posted` at `path`. Asked
+ * after the documents were locked (`lockWithParents`, `lockParents`). A type on no line table is
+ * not asked.
+ */
+export async function checkParents(
+  ctx: StoreContext,
+  tx: TenantWriteTx,
+  type: RecordTypeDef,
+  parents: readonly (string | null | undefined)[],
+  path: string,
+): Promise<void> {
+  const table = typedTableOf(type)?.parent?.table;
+  if (table === undefined) return;
+  const target = documentTypeOf(ctx.schema, table);
+  const read = target === null ? null : readAccessOrNull(ctx, target);
+  const ids = [...new Set(parents)].filter((id) => typeof id === 'string');
+  if (target === null || read === null || ids.length !== new Set(parents).size) {
+    throw parentRefusal(ctx, type);
+  }
+  const params: unknown[] = [tx.tenantId, target.id, ids];
+  const where = [
+    'r.tenant_id = $1::uuid',
+    'r.type_id = $2::uuid',
+    'r.id = any($3::uuid[])',
+    'r.deleted_at is null',
+    ...read.conditions(params),
+  ];
+  const rows = await tx.query<{ status: DocumentStatus }>(
+    `select r.status from ${tableOf(target)} r where ${where.join(' and ')}`,
+    params,
+  );
+  if (rows.length !== ids.length) throw parentRefusal(ctx, type);
+  for (const row of rows) refusePosted(row.status, path);
+}
+
+/** True for a type whose table is a document or a line table: its guards leave columns to the table. */
+export function hasTableDefaults(type: RecordTypeDef): boolean {
+  const table = typedTableOf(type);
+  return table?.document !== undefined || table?.parent !== undefined;
+}
+
+/**
+ * The values the columns of a document or line table take when an insert names none (a draft's
+ * `status`), by field id and in stored form: what the formulas and rules of a create must see of
+ * the row as it is inserted. Read from the catalog, as the guards of 1510 do; no statement for any
+ * other type.
+ */
+export async function tableDefaults(tx: TenantWriteTx, type: RecordTypeDef): Promise<Values> {
+  if (!hasTableDefaults(type)) return {};
+  const columns = Object.keys(typedTableOf(type)?.columns ?? {});
+  const found = await tx.query<{ name: string; value: string }>(
+    `select quote_ident(a.attname) as name, pg_get_expr(d.adbin, d.adrelid) as value
+       from pg_attribute a join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
+      where a.attrelid = $1::regclass and a.attgenerated = '' and a.attname::text = any($2::text[])`,
+    [tableOf(type), columns],
+  );
+  if (found.length === 0) return {};
+  // The expressions are the table's own, written by a migration.
+  const [row] = await tx.query<{ row: Record<string, unknown> }>(
+    `select to_jsonb(d) as row from (select ${found.map((f) => `${f.value} as ${f.name}`).join(', ')}) d`,
+  );
+  const out: Values = {};
+  for (const [column, input] of Object.entries(row?.row ?? {})) {
+    const field = fieldOfColumn(type, column);
+    const value = field && normalizeValue(field, input);
+    if (field && value?.ok && value.value !== null) out[field.id] = value.value;
+  }
+  return out;
+}
+
+/** What the guard triggers of migration 1510 raise, as SQLSTATE P0001 and the whole message. */
+const GUARD_CODES: ReadonlyMap<string, string> = new Map([
+  ['DOCUMENT_POSTED', 'document_posted'],
+  ['PERIOD_LOCKED', 'period_locked'],
+  ['DOCUMENT_SYSTEM_COLUMN', 'system_column'],
+  ['DOCUMENT_PARENT', 'document_parent'],
+]);
+/** The primary keys of `json` records: PostgreSQL names the index of the part, never the parent's. */
+const JSON_KEYS = /^(records|records_v2_p\d{2})_pkey$/;
+
+/** The issue of a value that the check `constraint` of the type's table refused; null for a fault. */
+function checkIssue(type: RecordTypeDef, constraint: string) {
+  const table = typedTableOf(type);
+  if (table === null) return null;
+  const [start, end] = [`${table.table}_`, '_check'];
+  if (!constraint.startsWith(start) || !constraint.endsWith(end)) return null;
+  const column = constraint.slice(start.length, -end.length);
+  const field = Object.hasOwn(table.columns, column) ? fieldOfColumn(type, column) : null;
+  if (field === null || isSystemField(type, field)) return null;
+  return {
+    path: field.id,
+    code: field.type === 'choice' ? 'unknown_option' : 'invalid_format',
+  };
+}
+
+/** The issue of the unique refusal by `constraint`; null for every index not named here. */
+function uniqueIssue(type: RecordTypeDef, constraint: string) {
+  const key =
+    type.storage === 'json' ? JSON_KEYS.test(constraint) : `${type.table}_pkey` === constraint;
+  if (key) return { path: 'id', code: 'id_taken' };
+  const table = typedTableOf(type);
+  if (!table?.document || constraint !== `${table.table}_number_key`) return null;
+  const number = fieldOfColumn(type, 'number');
+  return number && { path: number.id, code: 'number_taken' };
+}
+
+/**
+ * The store's answer to a refusal of the database on a write of a row of `type`, or null when the
+ * error is none of them (a fault of the code, or another table's): the caller then throws the error
+ * on as it is. The guards' codes at the path `id`; the primary key `id_taken`; the number index of a
+ * document table `number_taken`; a value a check on one column refuses `unknown_option` or
+ * `invalid_format` at its field (records.md §2.2). It knows no caller: `forCaller` hides the path of
+ * a field the caller may not see.
+ */
+export function databaseRefusal(type: RecordTypeDef, error: unknown): ValidationError | null {
+  if (error === null || typeof error !== 'object') return null;
+  const e = error as { code?: unknown; message?: unknown; constraint_name?: unknown };
+  const constraint = typeof e.constraint_name === 'string' ? e.constraint_name : '';
+  let issue: { path: string; code: string } | null = null;
+  if (e.code === 'P0001') {
+    const code = GUARD_CODES.get(String(e.message));
+    issue = code === undefined ? null : { path: 'id', code };
+  } else if (e.code === '23505') {
+    issue = uniqueIssue(type, constraint);
+  } else if (e.code === '23514') {
+    issue = checkIssue(type, constraint);
+  }
+  return issue && new ValidationError([issue]);
+}

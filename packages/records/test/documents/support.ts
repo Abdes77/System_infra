@@ -32,8 +32,7 @@ const invoiceFields = (ids: InvoiceTypeIds): Spec[] => [
   ['kind', 'choice', 'kind', choice('invoice', 'credit_note')],
   ['status', 'choice', 'status', choice('draft', 'posted', 'reversed')],
   ['number', 'text', 'number'],
-  // A `legalEntity` field once that type is there (T14F); T15DS06 changes this line.
-  ['legal_entity', 'reference', 'legal_entity_id', required],
+  ['legal_entity', 'legalEntity', 'legal_entity_id', required],
   ['customer', 'reference', 'customer_id', { ...indexed, targetTypeId: ids.company }],
   ['credits', 'reference', 'credits_id', { ...indexed, targetTypeId: ids.invoice }],
   ...plain('date', 'issue_date', 'delivery_date', 'due_date'),

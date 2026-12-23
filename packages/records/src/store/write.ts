@@ -27,6 +27,7 @@ import {
   type Values,
   type ValuesPatch,
 } from '../contract.ts';
+import { typedTableOf } from '../model/typed-tables.ts';
 import { validateValues } from '../model/values.ts';
 import { isLongText } from '../sql/field-sql.ts';
 import {
@@ -48,6 +49,7 @@ import {
   hasStored,
   txTime,
 } from './computed.ts';
+import { type LockedRow, lockParents, lockWithParents, stateColumns } from './document-locks.ts';
 import { defaultEntityIn, type LegalEntity } from './entities.ts';
 import {
   checkEntityValues,
@@ -71,6 +73,19 @@ import { blockedBy } from './links.ts';
 import { mergePlan, needsHistory, sameValue } from './merge.ts';
 import { assignNumbers, dropNumbered, withoutNumberedRequired } from './numbering.ts';
 import { checkOrgUnitValues, fillDefaultOrgUnit } from './org-units.ts';
+import {
+  checkParents,
+  databaseRefusal,
+  dropSystem,
+  firstSent,
+  forCaller,
+  hasTableDefaults,
+  parentIn,
+  refusePosted,
+  refuseSystemRows,
+  tableDefaults,
+  withoutSystemFields,
+} from './system-fields.ts';
 
 const VERSION_MAX = 2_147_483_647;
 const IDENT = /^[a-z][a-z0-9_]{0,62}$/;
@@ -90,6 +105,20 @@ interface Written {
   changes: Changes;
 }
 type RawRow = Parameters<typeof toRow>[1];
+
+/** Runs the statement that writes a row of `type`; what the database refuses is the store's answer. */
+async function written<R>(
+  ctx: StoreContext,
+  type: RecordTypeDef,
+  statement: Promise<R>,
+): Promise<R> {
+  try {
+    return await statement;
+  } catch (e) {
+    const refusal = databaseRefusal(type, e);
+    throw refusal === null ? e : forCaller(ctx, type, refusal);
+  }
+}
 
 /** The stored column text and cast of a field kind. */
 function columnOf(field: FieldDef): string | null {
@@ -175,14 +204,16 @@ const idsOf = (type: RecordTypeDef, w: Written) => ({
 
 /**
  * The row of a record that exists and that the caller may read (permissions.md §4.3), locked for
- * this transaction; null when there is none. The read condition is part of the `WHERE`, as in `get`.
+ * this transaction; null when there is none. The read condition is part of the `WHERE`, as in
+ * `get`. A line of a document is only read here: `lockLine` locks its document first.
  */
 async function lockRow(
   tx: TenantWriteTx,
   type: RecordTypeDef,
   id: unknown,
   read: ReadAccess,
-): Promise<RawRow | null> {
+  lock = 'for update of r',
+): Promise<LockedRow | null> {
   if (typeof id !== 'string' || !UUID.test(id)) return null;
   const params: unknown[] = [type.id, id];
   const where = [
@@ -191,12 +222,30 @@ async function lockRow(
     'r.deleted_at is null',
     ...read.conditions(params),
   ];
-  const [raw] = await tx.query<RawRow & Record<string, unknown>>(
-    `select ${rowColumns(type)} from ${tableOf(type)} r where ${where.join(' and ')}
-     for update of r`,
+  const [raw] = await tx.query<LockedRow & Record<string, unknown>>(
+    `select ${rowColumns(type)}${stateColumns(type)} from ${tableOf(type)} r where ${where.join(' and ')}
+     ${lock}`,
     params,
   );
   return raw ?? null;
+}
+
+/**
+ * `lockRow` for a line of a document: nothing is locked for a caller who may not read the line;
+ * else its document (and `moveTo`, where an update puts it) is locked before it, and the row is
+ * found again through the read condition once it is locked.
+ */
+async function lockLine(
+  tx: TenantWriteTx,
+  type: RecordTypeDef,
+  id: string,
+  read: ReadAccess,
+  moveTo: string | null | undefined,
+): Promise<LockedRow | null> {
+  if (!(await lockRow(tx, type, id, read, ''))) return null;
+  const extra = typeof moveTo === 'string' ? [moveTo] : [];
+  const { rows } = await lockWithParents(tx, type, [id], extra, read.conditions);
+  return rows[0] ?? null;
 }
 
 function expectedVersionIssues(expected: unknown): ValidationIssue[] {
@@ -229,6 +278,9 @@ export async function create(
   input: CreateInput,
 ): Promise<RecordRow> {
   const type = typeOf(ctx, typeId);
+  refuseSystemRows(type);
+  /** The type without its system fields: nothing below requires or fills one (records.md §6.8). */
+  const open = withoutSystemFields(type);
   let access: WriteAccess | undefined;
   /** The tenant's default entity, when `authorize` had to read it. */
   let entity: LegalEntity | undefined;
@@ -244,7 +296,7 @@ export async function create(
       const allowed = writeAccess(ctx, type, 'create');
       // A numbered field is never required of the caller (records.md §6.8): the store gives its
       // value, so a caller who may not write or see it can still create the record.
-      const mustGive = withoutNumberedRequired(type).fields;
+      const mustGive = withoutNumberedRequired(open).fields;
       const cannotGive = mustGive.filter((f) => f.required && allowed.locked.has(f.id));
       if (cannotGive.length > 0) {
         // Nor is a `legalEntity` field without a default formula, while the tenant has a default
@@ -266,42 +318,48 @@ export async function create(
       }
       // A sent number is dropped, like a locked value; the store gives it in `apply` (design D11).
       // So is a sent computed value: the store computes it in `apply` (design part-07 4.7).
+      // So is a value sent for a system field, whoever sends it (design part-15 D4).
       // Then the defaults fill the fields without a sent value, a locked one too: the value is
       // the configuration's, never the caller's (design part-07 4.7; permissions.md §4.1).
-      const sent = applyDefaults(
-        ctx,
+      const given = dropSystem(
         type,
         dropComputed(type, dropNumbered(type, dropLocked(input.values ?? {}, locked))),
-        { id },
       );
+      const sent = dropSystem(type, applyDefaults(ctx, type, given, { id }));
       // An empty required `legalEntity` field gets the default entity, a locked one too.
-      const filled = await fillDefaultEntity(tx, type, sent, entity);
-      const result = validateValues(withoutNumberedRequired(type), filled, 'create');
-      issues.push(...withoutLockedEntityIssues(type, result.issues, locked));
+      const filled = await fillDefaultEntity(tx, open, sent, entity);
+      const result = validateValues(withoutNumberedRequired(open), filled, 'create');
+      issues.push(...withoutLockedEntityIssues(open, result.issues, locked));
       if (issues.length > 0) throw new ValidationError(issues);
       // Each org unit given must be a live unit of this tenant (design part 12, 2.6).
-      await checkOrgUnitValues(tx, type, result.values);
+      await checkOrgUnitValues(tx, open, result.values);
       // Each legal entity must be a live one of this tenant (design part 14, 4.5).
-      values = await checkEntityValues(tx, type, result.values, undefined, locked);
+      values = await checkEntityValues(tx, open, result.values, undefined, locked);
+      // A line is made only in a draft its maker may read; the document is locked first, before
+      // the counters and the row (design part-15 D5).
+      const parent = parentIn(type, values);
+      await lockParents(tx, type, typeof parent === 'string' ? [parent] : []);
+      await checkParents(ctx, tx, type, [parent], firstSent(input.values));
     },
     apply: async (tx) => {
       // The creator's primary unit fills an empty `orgUnitDefault: 'creator'` field; the condition
       // below is tested on the row with it.
       values = await fillDefaultOrgUnit(
         tx,
-        type,
+        open,
         values,
         ctx.actorOrgUnitId,
         ctx.actor.userId ?? null,
       );
       // The next number of every numbered field, from its counter row in this transaction.
-      values = await assignNumbers(tx, type, values);
+      values = await assignNumbers(tx, open, values);
       // The row as it is inserted (validated values and numbers): the `save` fields are computed
       // on it, then the rules hold on it with those values, before anything is written.
       const stored = hasStored(ctx.schema, type);
       const ruled = hasRules(ctx.schema, type);
       if (stored || ruled) {
         const at = await txTime(tx);
+        const defaults = await tableDefaults(tx, type);
         const newRow = (v: ValuesPatch): RecordRow => ({
           id,
           typeId: type.id,
@@ -311,12 +369,12 @@ export async function create(
           updatedAt: at,
           updatedBy: ctx.actor.userId,
           version: 1,
-          values: storedOf({}, v),
+          values: storedOf(defaults, v),
         });
         if (stored) {
           const computed = computeStored(ctx, type, newRow(values));
           const given = Object.entries(computed).filter(([, v]) => v !== null);
-          values = { ...values, ...Object.fromEntries(given) };
+          values = dropSystem(type, { ...values, ...Object.fromEntries(given) });
         }
         // A rule that does not hold refuses the create; nothing is written (design 2.24, 4.7).
         if (ruled) await checkRules(ctx, tx, type, newRow(values));
@@ -361,23 +419,21 @@ export async function create(
         names.push('data_long');
         marks.push(`$${params.length}::jsonb`);
       }
-      let raw: (RawRow & Record<string, unknown>) | undefined;
-      try {
-        [raw] = await tx.query<RawRow & Record<string, unknown>>(
+      const [raw] = await written(
+        ctx,
+        type,
+        tx.query<RawRow & Record<string, unknown>>(
           `insert into ${tableOf(type)} as r (${names.join(', ')}) values (${marks.join(', ')})
            returning ${rowColumns(type)}`,
           params,
-        );
-      } catch (e) {
-        if ((e as { code?: string }).code === '23505') {
-          throw new ValidationError([{ path: 'id', code: 'id_taken' }]);
-        }
-        throw e;
-      }
+        ),
+      );
       if (!raw) throw new Error('record insert returned no row');
       const allowed = access as WriteAccess;
       const changes: Changes = {};
-      for (const [field, value] of Object.entries(values)) changes[field] = [null, value];
+      // On a document or line table the columns the table filled itself are stored values too.
+      const inserted = hasTableDefaults(type) ? { ...raw.vals, ...values } : values;
+      for (const [field, value] of Object.entries(inserted)) changes[field] = [null, value];
       const row = toRow(type, raw, allowed);
       // The search index, the record index, the link rows of the reference values (design D7)
       // and the history row follow the stored row in the same transaction.
@@ -424,10 +480,18 @@ export async function create(
 /**
  * Shared by `update` and `remove` (permissions.md §4.3): find the record as `get` would and lock
  * it, then ask the action's permission and condition on the stored row; `write` checks
- * `expectedVersion`.
+ * `expectedVersion`. On a line table the line's document is locked before the line, and with it the
+ * one `moveTo` names, where an update puts the line.
  */
-function locked(ctx: StoreContext, type: RecordTypeDef, id: string, action: WriteAction) {
-  const state: { raw?: RawRow; read?: ReadAccess; access?: WriteAccess } = {};
+function locked(
+  ctx: StoreContext,
+  type: RecordTypeDef,
+  id: string,
+  action: WriteAction,
+  moveTo: () => string | null | undefined = () => undefined,
+) {
+  const state: { raw?: LockedRow; read?: ReadAccess; access?: WriteAccess } = {};
+  const table = typedTableOf(type);
   /** A stored row as this caller may see it: without hidden fields (§3.4, §4.4). */
   const row = (raw: RawRow): RecordRow => toRow(type, raw, state.read as ReadAccess);
   return {
@@ -436,13 +500,28 @@ function locked(ctx: StoreContext, type: RecordTypeDef, id: string, action: Writ
     async authorize(tx: TenantWriteTx): Promise<void> {
       // A record the caller may not read does not exist for them, on an unreadable type too.
       const read = readAccessOrNull(ctx, type);
-      const raw = read ? await lockRow(tx, type, id, read) : null;
+      const lock = () =>
+        table?.parent
+          ? lockLine(tx, type, id, read as ReadAccess, moveTo())
+          : lockRow(tx, type, id, read as ReadAccess);
+      const raw = read ? await lock() : null;
       if (!read || !raw) throw new NotFoundError('record not found');
       const access = writeAccess(ctx, type, action);
       if (!(await holdsOn(tx, type, id, access.condition))) throw new ForbiddenError();
       state.raw = raw;
       state.read = read;
       state.access = access;
+    },
+    /**
+     * Refuses a document that is not a draft and a line of one (records.md §6.9, §6.10), judged on
+     * the locked rows: after the permission checks of `authorize`, before the version rule.
+     */
+    async refuseFixed(tx: TenantWriteTx, path: string): Promise<void> {
+      const raw = state.raw as LockedRow;
+      if (table?.document) refusePosted(raw.doc_status, path);
+      const to = table?.parent ? moveTo() : undefined;
+      const parents = [raw.doc_parent, ...(typeof to === 'string' ? [to] : [])];
+      await checkParents(ctx, tx, type, parents, path);
     },
     /** The locked fields of the action; known once `authorize` passed. */
     locked(): ReadonlySet<string> {
@@ -459,12 +538,16 @@ function locked(ctx: StoreContext, type: RecordTypeDef, id: string, action: Writ
       params: unknown[],
     ): Promise<RawRow> {
       const base = params.length;
-      const [raw] = await tx.query<RawRow & Record<string, unknown>>(
-        `update ${tableOf(type)} as r set ${sets.join(', ')}
+      const [raw] = await written(
+        ctx,
+        type,
+        tx.query<RawRow & Record<string, unknown>>(
+          `update ${tableOf(type)} as r set ${sets.join(', ')}
          where r.type_id = $${base + 1}::uuid and r.id = $${base + 2}::uuid
            and r.deleted_at is null and r.version = $${base + 3}::int
          returning ${rowColumns(type)}`,
-        [...params, type.id, id, expected],
+          [...params, type.id, id, expected],
+        ),
       );
       // The stored row was found through the read rule, so the caller may read it (§4.4).
       if (!raw) throw new ConflictError(row(state.raw as RawRow));
@@ -484,7 +567,18 @@ export async function update(
   input: UpdateInput,
 ): Promise<RecordRow> {
   const type = typeOf(ctx, typeId);
-  const step = locked(ctx, type, id, 'update');
+  refuseSystemRows(type);
+  /** The sent values the caller may write: no locked, numbered, computed or system field. */
+  const sentWithout = (fields: ReadonlySet<string>) =>
+    dropSystem(
+      type,
+      dropComputed(type, dropNumbered(type, dropLocked(input.values ?? {}, fields))),
+    );
+  // Where the save puts a line, for a caller who may update the type at all.
+  const step = locked(ctx, type, id, 'update', () => {
+    const access = writeAccessOrNull(ctx, type, 'update');
+    return access === null ? undefined : parentIn(type, sentWithout(access.locked));
+  });
   let values: ValuesPatch = {};
 
   const change: Change<Written> = {
@@ -493,15 +587,14 @@ export async function update(
     object: { kind: 'record', id },
     authorize: (tx) => step.authorize(tx),
     validate: async (tx) => {
+      await step.refuseFixed(tx, firstSent(input.values));
       const issues = expectedVersionIssues(input.expectedVersion);
-      const sent = dropComputed(
-        type,
-        dropNumbered(type, dropLocked(input.values ?? {}, step.locked())),
-      );
-      const result = validateValues(type, sent, 'update');
+      const result = validateValues(type, sentWithout(step.locked()), 'update');
       if (issues.length + result.issues.length > 0) {
         throw new ValidationError([...issues, ...result.issues]);
       }
+      // A line cannot be left without its document.
+      if (parentIn(type, result.values) === null) await checkParents(ctx, tx, type, [null], 'id');
       // An org unit that changes must be a live unit of this tenant; one that stays is kept.
       const stored = (step.state.raw as RawRow).vals ?? {};
       await checkOrgUnitValues(tx, type, result.values, stored);
@@ -536,7 +629,7 @@ export async function update(
         });
         if (hasStored(ctx.schema, type)) {
           const computed = computeStored(ctx, type, merged(plan.apply));
-          patch = { ...plan.apply, ...changedComputed(stored, computed) };
+          patch = dropSystem(type, { ...plan.apply, ...changedComputed(stored, computed) });
         }
         // The rules hold on the merged row with its computed values, a stored value the patch
         // did not send included; one that does not refuses the update, the row unchanged.
@@ -632,6 +725,7 @@ export async function remove(
   input: RemoveInput,
 ): Promise<void> {
   const type = typeOf(ctx, typeId);
+  refuseSystemRows(type);
   const step = locked(ctx, type, id, 'delete');
 
   const change: Change<Written> = {
@@ -639,7 +733,8 @@ export async function remove(
     action: 'record.delete',
     object: { kind: 'record', id },
     authorize: (tx) => step.authorize(tx),
-    validate: async () => {
+    validate: async (tx) => {
+      await step.refuseFixed(tx, 'id');
       const issues = expectedVersionIssues(input.expectedVersion);
       if (issues.length > 0) throw new ValidationError(issues);
     },
