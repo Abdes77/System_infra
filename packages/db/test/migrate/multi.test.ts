@@ -3,6 +3,7 @@
 // reads `multi` and makes tenants of its own there; it never migrates it.
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { logsTestFlag } from '../../../../tools/db/global-setup.mjs';
 import { type Env, loadDbEnv } from '../../src/env.ts';
 import { readDatabaseIdentity } from '../../src/migrate.ts';
 import { createMultiTenant, type MultiTenant, multiEnv } from '../multi.ts';
@@ -62,6 +63,17 @@ describe('target multi', () => {
       databaseId: 'b',
       pendingTenantMigrations: [],
     });
+  });
+
+  it('is prepared by the global setup: b is an active database, both hold the flag of the run', async () => {
+    const [b] = await on('platform').unsafe(
+      `select state, accepts_new from platform.databases where id = 'b'`,
+    );
+    expect(b).toMatchObject({ state: 'active', accepts_new: true });
+    for (const id of ['main', 'b']) {
+      const [flag] = await on(id).unsafe(`select value from lifecycle.settings where key = 'logs'`);
+      expect([id, flag?.value]).toEqual([id, logsTestFlag()]);
+    }
   });
 
   it('createMultiTenant places a tenant in the database asked for; its cleanup leaves nothing', async () => {

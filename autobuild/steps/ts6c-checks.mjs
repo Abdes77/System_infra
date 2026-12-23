@@ -127,7 +127,7 @@ function verifyLine(id) {
 // Without a merge base (a shallow clone) there is nothing to compare with, and no check may pass for that.
 // While TS6A waits in the lane its merged head is the later common point: its changes are not this track's.
 // Once main holds TS6A and was merged here, the merge base with main is the later one again.
-const TS6A_HEAD = '9b907688344f68731ed195f8f22d02bc3d349ba4';
+const TS6A_HEAD = '1d8fa6c3a99b8e8c02fd47b90c420dd859ffca0e';
 const isIn = (a, b) => git('merge-base', '--is-ancestor', a, b).status === 0;
 const base = () => {
   const found = git('merge-base', 'HEAD', 'origin/main').stdout.trim();

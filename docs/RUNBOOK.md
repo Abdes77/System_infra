@@ -1879,7 +1879,10 @@ For each: run the owner run with the direct `erp_migrator` URLs,
 (add `MIGRATOR_TENANT_DATABASE_URL_<ID>` for further tenant databases), and find out why the daily
 schedule stopped. A `drops_late` that stays after the run means a day still holds a row to
 deliver: see "Failed jobs". An error of the look itself is reported as
-`admin cron: lifecycle.parts failed` and retried the next hour.
+`admin cron: lifecycle.parts failed` and retried the next hour. A log line with `skipped` names the
+reason: `no admin connection is configured` (looked at again the next hour), or `the registry could
+not be read` (also reported; looked at again at the next call; check `DATABASE_SECRET_KEYS`, see
+"Rotate DATABASE_SECRET_KEYS").
 
 ## Dated logs: the switch after a release and the daily parts (track T11A)
 

@@ -1645,5 +1645,6 @@ stored credential.
 
 A test reaches a second database through the local target `multi` (`erp_multi_platform`,
 `erp_multi_a` as `main`, `erp_multi_b` as `b`): `pnpm db:setup` creates it, the test global
-setup migrates it once per run, and `packages/db/test/multi.ts` gives `multiEnv()` and
+setup migrates it once per run, registers `b` and sets the run's `logs` flag on both, and
+`packages/db/test/multi.ts` gives `multiEnv()` and
 `createMultiTenant(env, 'b')`.

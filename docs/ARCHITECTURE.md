@@ -6845,11 +6845,15 @@ runs that DDL.
   as `erp_admin` (a definer function that only reads the catalog; tenancy §1.7 gives `EXECUTE` on it
   and on nothing else of the family). `datedPartsReport` (also in `logs.ts`, because the rule names
   the log tables) turns the status into the warnings `horizon_short`, `overflow` and `drops_late`;
-  `datedPartsDatabaseIds()` lists the databases the process has a connection for.
+  `datedPartsDatabaseIds()` lists the databases the process has a connection for (the environment's
+  and the registry's; `{ registry: false }`: the environment's alone).
 - **The admin cron route** (`packages/server-admin/src/lifecycle/parts-tick.ts`, after the drain) looks
   at each database of `platform.databases` once per UTC hour (job cursor `lifecycle.parts:<database
   id>`), logs `lifecycle.parts` and reports each warning once per database and hour through
-  `throttledReport`. It creates and drops nothing. What the warnings mean and what to do:
+  `throttledReport`. A database without an admin connection is skipped until the next hour. When the
+  registry cannot be read, that is reported and only the databases of the environment are looked at;
+  any other is logged as skipped with that reason and its cursor is not set, so the next call looks at
+  it again. It creates and drops nothing. What the warnings mean and what to do:
   `docs/RUNBOOK.md`, "Dated parts: the hourly warnings".
 
 ### The switch
@@ -6975,7 +6979,11 @@ stored, valid 600 s, 5 tries), within 5 codes per user and 200 per tenant in 60 
 platform mail sent while the floor is waited for. The verify keeps the same floor, counts every try in
 one `commitChange`, compares in constant time, and on a match marks the code used, makes the user
 `active` and the session. Lock order of every portal write: the `portal_settings` row, the
-`portal_users` row, then codes and sessions. A session is a `portal_sessions` row whose `token_hash`
+`portal_users` row, then codes and sessions. The start and the verify each run as one write
+transaction for every well-formed request and look the address or the challenge up inside it, in the
+`authorize` of their `commitChange` (rolled back when there is nobody): so a write the tenant's database
+refuses (§4.1, `TENANT_MOVING`) or the cap on database work refuses gives the same answer after the same
+floor for a known and an unknown address. A session is a `portal_sessions` row whose `token_hash`
 is the SHA-256 of a 43-character token held only by the cookie `erp_portal` (host-only, `HttpOnly`,
 `SameSite=Lax`, `Path=/`, `Secure` except plain `http` on localhost, `Max-Age` only for "stay signed
 in" where the tenant offers it). A request reads the session in one query and never writes (no sliding
