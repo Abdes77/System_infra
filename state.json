@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-23T21:49:13.236Z",
+   "beat": "2026-12-23T21:57:17.498Z",
    "slots": 14,
-   "read": 133
+   "read": 135
   }
  },
  "homes": {
@@ -1898,6 +1898,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM TUI10 (chain A) FOR TUI01 (chain A): one wish for registerShellEntries before part A lands. The entry 'My files' (user menu, route /outputs) belongs to a company that has print.templates OR reports.export, but ShellEntry.feature is one key. Please let feature also take a list, of which one is enough (feature: FeatureKey | readonly FeatureKey[]). The page itself opens for every member; TUI10 gives apps/client/src/screens/outputs.tsx the export that says so. If the list does not come, TUI10 registers two entries of which only one is shown, or asks again here; nothing waits for the answer."
+  },
+  {
+   "n": 135,
+   "at": "2026-12-23T21:57:17.498Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 21:57 UTC, a CORRECTION to order 116 point 1 (TUI09's ids in templates/crm): its NODE range is 0190f200-0000-7000-8000-000000501900 to ...503999, not 503000 to 503999 (a page's nodes are numbered '5' + the page's last three digits + two digits, so pages 003019 to 003039 use 501900 to 503999). Pages 003019 to 003039 and menu entries 00400c to 004039 stay as written. No overlap with TUI17's 504000 to 504999. Any other track that adds pages to templates/crm: stay out of 501900 to 503999."
   }
  ],
  "parts": {
