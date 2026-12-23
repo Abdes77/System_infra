@@ -7826,3 +7826,56 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 
 - T14K second merge of main (b97228fce, at the head of the queue, 23 December 2026): both sides are kept everywhere; the feature keys hold main's entries first, then `money.packs`. The restore kinds are counted again (55 restore, 41 keep). `autobuild/kpi.json` and `docs/acceptance/suites.json` stay as this branch had them (main did not change them). Migration 1420 keeps its number.
 - CONTRACT 2026-12-23 | file: `docs/contracts/tenancy.md` | sha256: 3551e7cfea44ad49d3e517780fc85d1372e16a52e3e06d025b5e35f001ddc18d | merge of: 6bd793d0db6952612f2bfb210a70605b853ca385fa24c9bc292a22bf077f8b2a, 6ace32de5dc3d9df070e089f43e02eb107308bfabe2cd8a52d0f3c1f62f2819f
+
+## Design of parts 49, 53, 55 and 57 (chain C, 23 December 2026)
+
+Defaults taken by the designs (`docs/design/part-49.md`, `part-53.md`, `part-55.md`, `part-57.md`); nobody was asked (order 36).
+
+- Part 49: a purchase case is a record on a typed table; state, responsible person and prices are columns that only the system writes, so TBUY1 needs T15D.
+- Part 49: the highest bid is found by the same function that gives the margin (largest whole minor unit that keeps the wanted margin), not by a formula beside it.
+- Part 49: approvals run through the workflow step `approval`; the result is copied to one calculation, and `assertCovered` checks it at the offer and at the agreement.
+- Part 49: a value comes only from the company's own sales or from bought data; no figure is made from several tenants, not even an average.
+- Part 49: with fewer than 5 fitting sales there is no number, only a warning and a typed value.
+- Part 49: the value of a unit in part payment is a payment. Two payments of method `other`, one on the sale invoice and one on the supplier bill, in one change; no new payment method, no negative line, no journal entry of our own.
+- Part 49: T15I and T17I get `…InChange` variants of recording and voiding a payment (TBUY3S03); others may use them.
+- Part 49: a bank account is never changed; a new one is a new payee that a second person confirms.
+- Part 49: rules for part payment, own receipts and consignment are country-pack data (section `buying`); without a verified rule the function is off in that country.
+- Part 49: amounts are split by largest remainder, each currency by itself; credits by the cumulative rule.
+- Parts 49 and 55 share one stop for all tenants (`platform.module_stops`); the first to be built brings it. Part 57 designs a third (`platform.figure_switches`): join them.
+- Gap: no track books the cost of a sold unit in the ledger; give it to TIP3, TFIN5 or part 18.
+- Part 53, D1 to D3: one calculator, `@erp/financing`, exact fractions in minor units, for offer, website and server; the last payment takes the rounding.
+- Part 53, D4: what the law wants shown is a dated section of the country pack; without it no monthly cost is shown to the public.
+- Part 53, D8: income from financing and insurance is a record type of its own, `sale_income`; `saleIncome()` is the only function that reports it; it is never also a cost entry of the unit.
+- Part 53, D10: a call back from a supplier only starts a reading of the state at the supplier.
+- Part 53, D13 and D14: tax on the margin is a tax code of the pack (`M25`, category E, `VATEX-EU-F`) with the member `margin`; purchase price, margin and its tax stand only in `tenant.invoice_margin_lines`, never in a record.
+- Part 53, D16 with part 49, D17: a unit in part payment is set off only where the country pack has the rule `buying.partPayment`; not in the United States.
+- Part 53, D17 and D18: an advance is invoiced on the day the money comes and is a negative line on the final bill; a request for it is not an invoice.
+- Part 53, D19 and D23: security deposits and money that fits nothing are money held without tax (`advances`, kinds `security`, `unplaced`).
+- Part 53, D20a: drafts are combined in one transaction that tells every owner of a draft (`defineDraftSource`); drafts of the recurring billing engine move their period with `moveBilled`; an owner that cannot move stops it.
+- Part 53, 4.0: shared files, written by whichever track comes first: `packages/server/src/invoicing/posting-extensions.ts` (TFIN5, TFIN6, TFIN9), `invoicing/draft.ts` (TRNT2, TFIN6, TFIN9), `recordPaymentInChange` and `recordSupplierPaymentInChange` (TBUY3, TFIN6, TFIN10, TFIN11), `packages/tax/src/margin.ts` (TBUY1, TFIN5), `platform.module_stops` (parts 49, 53, 55, 57).
+- Part 53, D24: outside accounting systems get our journal entries, one voucher each; this is not TINT, which stays paused.
+- Part 53, D27: the cost of a sold unit is booked by TFIN12 on T18A's extension point, not by T16L, which values stock products at an average.
+- New packages: `@erp/financing`, `@erp/configurator`, `@erp/bank-files` (pure); `@cantoo/pdf-lib` (MIT) for joining PDFs.
+- Part 55: the recurring billing engine is its own track (TRNT2, package `@erp/recurring`, server folder and feature `recurring`), needs only T15I and no unit record, and serves any agreement of a tenant with a customer; the platform's own subscription billing (`packages/server/src/billing`) is something else (design D1).
+- Part 55: one draft invoice per agreement and period is held by the database: key `(tenant_id, agreement_id, period_from)` and a trigger that accepts only the first day not yet billed and moves it on; period, draft, lines and charges are one transaction (D2).
+- Part 55: the engine never changes a draft after making it; a later change of price becomes an adjustment on the next draft. A period whose draft was deleted or whose invoice was credited in full goes to a list "to decide" and is never billed again by itself (D6, D7).
+- Part 55: missed periods after downtime each get their own draft; they are not joined (D8).
+- Part 55: other code that needs a draft invoice inside its own change uses `createInvoiceDraftInChange` in `packages/server/src/invoicing/draft.ts`; the first of TRNT2 and TFIN9 to be built adds it, the other uses it. When TFIN9 combines drafts, it calls the engine's `moveBilled` in the same transaction; until then it refuses the engine's drafts, or a period could be billed twice.
+- Part 55: signed terms are kept as unchangeable data in `tenant.contract_terms` (any module can register a kind); calculations never read a company's standard terms after signing (D11).
+- Part 55: customers' photos come through a TPREP4 link for one unit, one rental and one moment, not through the portal (D16).
+- Part 55: unused rent is a credit note on the invoice that billed it; everything else of a final bill is one closing invoice; the deposit is used through TFIN6 when every document of the final bill is posted, first on the closing invoice, then on other open invoices of that rental (D17, D18).
+- Part 55: stored goods are units with pieces, not products; stock counts of products stay T16C's; counting stored goods books nothing (D20, D24).
+- Part 55: what must change together (the exchange of two stored sets) is kept in typed system rows written in one `commitChange`, because each method of the record store commits alone (D22).
+- Part 55 (used by part 49 too; the first track to need it builds it): `platform.module_stops` stops the jobs and changes of a module for all tenants within 10 seconds without a deployment; any module may use it (D27).
+- Part 57: no figure is stored. Every figure is a total through the reader's own record store or a function of the owning module; large types are answered from part 32's stored totals, which modules can now ask for with `defineTotalsDemand` (D1, D2).
+- Part 57: a company says in one setting which record type is its "sale" and which fields are date, amount, seller, branch, margin and extras, so that figures work without units (D4).
+- Part 57: a scheduled report is built for each reader with that reader's rights at the moment of sending; readers are members only; once per period and reader; the stored file is what is mailed (D5, D6).
+- Part 57: in a report's summary the AI only picks from statements the code has worked out; it writes no words and no numbers and gets nothing about a person (D9).
+- Part 57: targets, budgets and scenarios have two tables of their own; a scenario writes nowhere else (D10).
+- Part 57: figures about other people, and any rank, need the named action `people_figures` and the setting `figures.people`; default own figures only (D11).
+- Part 57: group totals are management totals; taking out internal sales never changes the total result, and what does not match is shown, not hidden (D13).
+- Part 57: advice is worked out live from six fixed rules; only decisions are stored; it never changes anything (D14).
+- Part 57: staff can stop scheduled mails, summaries, figures and the statistic for all companies with the stop shared by parts 49, 53, 55 and 57 (`platform.module_stops`, design 55 D27), keys `figures.reports`, `figures.summary`, `figures.pages`, `figures.statistic`; the last one stops reading too.
+- Part 57: product help is part of the product (`packages/help`), apart from a company's knowledge base, and is served by the API, never in the client's shell (D16).
+- Part 57: nine tracks instead of five; TFIG1 and TFIG6 come first.
+- New packages: `minisearch` (MIT, 7.3.0) for help search, `jsonstat-toolkit` (Apache-2.0, 2.2.2) for the statistic; both checked on the npm registry on 23 December 2026, both server only.

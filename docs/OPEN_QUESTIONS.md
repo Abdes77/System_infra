@@ -8,7 +8,7 @@ This file lists only what is **not** decided yet, each with a default that appli
 
 Three kinds of numbers appear in the documents: questions are a letter from B to E and a number (B1, D6); work groups of `docs/plan/ROADMAP.md` are S, F, L, M or V and a number (S7, F18, L1); items of the launch checklist `docs/HUMAN_TODO.md` are two numbers (item 4.1).
 
-**Twenty-three owner questions are open**: C10, D10 and D12 below, C14 about advertising (part 41), and at the end of this file C18 (C15 to C17 were answered on 22 December 2026), C44.1 to C44.6 (part 44), C19 to C24 (part 39) and C45-1 to C45-6 (part 45), all added 22 December 2026. C11 to C13, also about advertising, were opened and answered on 21 December 2026 (`docs/REQUIREMENTS.md` section 16). Every other owner question is answered, including B7 and D11, which the audit that prepared `docs/plan/BUILD_ORDER.md` opened on 7 December 2026 and the owner answered the same day (`docs/REQUIREMENTS.md` section 14). The rest are checks with vendors, done by Claude before the work that depends on them.
+**Forty-two owner questions are open**: C10, D10 and D12 below, C14 about advertising (part 41), and at the end of this file C18 (C15 to C17 were answered on 22 December 2026), C44.1 to C44.6 (part 44), C19 to C24 (part 39) and C45-1 to C45-6 (part 45), all added 22 December 2026, and C49-1 to C49-6 (part 49), C53-1 to C53-5 (part 53), C55-1 to C55-4 (part 55), C57-1 to C57-4 (part 57), added 23 December 2026. C11 to C13, also about advertising, were opened and answered on 21 December 2026 (`docs/REQUIREMENTS.md` section 16). Every other owner question is answered, including B7 and D11, which the audit that prepared `docs/plan/BUILD_ORDER.md` opened on 7 December 2026 and the owner answered the same day (`docs/REQUIREMENTS.md` section 14). The rest are checks with vendors, done by Claude before the work that depends on them.
 
 ---
 
@@ -76,3 +76,38 @@ Nothing waits for these; the default is built.
 - **C45-4. Does the owner's company take a share of what its customers sell on their websites?** Default: no. The money goes straight to the customer's own Stripe account, and the customer is the seller.
 - **C45-5. Which search provider may the platform use to find what is public about a company?** (A paid service.) Default: none; the platform follows the links of the company's own website and the addresses the company gives.
 - **C45-6. What happens to the website of a company that does not pay?** Default: it stays online while access is restricted and goes offline when access is shut (30 days after the failed payment).
+
+## Added 23 December 2026 (parts 49, 53, 55 and 57, the industry modules)
+
+Nothing waits for these; the default is built.
+
+### Part 49: buying and intake
+
+- **C49-1.** May a buyer approve their own purchase when no second person is there? *Default taken:* no; at least one approval must come from somebody else. A company can switch this off in its settings.
+- **C49-2.** Which margins should a new company start with? *Default taken:* wanted margin 10 %, approval under 5 %, both editable per kind of unit. They are our guess, not from your documents.
+- **C49-3.** How many earlier sales are enough to show a value? *Default taken:* 5 in the last 365 days; with fewer the app shows no number and asks for a typed value.
+- **C49-4.** When is the owner of a unit on consignment paid? *Default taken:* after the buyer has paid the invoice in full. Editable.
+- **C49-5.** Must a second person confirm a private seller's bank account before money is paid? *Default taken:* yes, it stops the common fraud with changed bank details. A company with one person can switch it off.
+- **C49-6.** Should bought market data come early? It costs money per company or per question. *Default taken:* no contract; values come from each company's own sales, and the connection is ready with invented data for tests.
+
+### Part 53: financing and money around a sale
+
+- **C53-1. May the platform show and pass on loans and insurance at all?** Showing a monthly cost, or sending an application to a lender, may need a licence or registration for the company, and rules say what must be shown. Default taken: the functions are built and stay off; members can calculate, the website shows no monthly cost until a lawyer has confirmed the text per country.
+- **C53-2. Whose contract with lenders and insurers?** One contract of the platform for all companies, or each company its own. Default taken: each company connects its own contract; a contract of the platform can be added later without a rebuild.
+- **C53-3. Which outside accounting systems after Fortnox and Visma eAccounting?** Default taken: these two for Sweden, none for the United States yet (QuickBooks would be the next). Other Swedish systems take our SIE file.
+- **C53-4. Sending money out through a payment provider (payouts).** Default taken: built, off, and with a daily limit of 0 until an admin of the company sets one; more than half of the limit needs a second person.
+- **C53-5. Own work in the value of a unit in stock.** The company's own hours are part of a unit's margin but not of its stock value in the accounts. Default taken: the difference is shown by name and not booked.
+
+### Part 55: rental and storage
+
+- **C55-1. May repeating invoices (rent, storage, service contracts) go out by themselves?** Default: no. The platform prepares each invoice as a draft, and a person at the company checks and sends it. A company that wants it can later switch on sending by itself.
+- **C55-2. May a customer who rents something send photos of its state by phone without signing in?** They scan a code at the counter; the link works for one day, takes only pictures for that one rental and shows nothing else. Default: yes.
+- **C55-3. Does a storage agreement go on by itself when its season ends?** Default: no. The company is reminded and renews it, many at once if it likes; "goes on until cancelled" can be chosen per agreement. The rules for private customers differ per country.
+- **C55-4. When a rental ends and the company has posted the final invoice, is the customer's deposit used for it at once?** Default: yes, and then for other unpaid invoices of the same rental. What is left of the deposit is shown, and a person pays it back.
+
+### Part 57: figures and advice
+
+- **C57-1. May a scheduled report go to someone who has no account in the workspace, for example an accountant or a board member?** Each report is made with the rights of the person who gets it; someone without an account has no rights to go by. Default taken: no, only members of the workspace. If yes: the company would choose whose view is sent, and every such mail would be listed.
+- **C57-2. May sellers and service staff see each other's results and rank?** Default taken: each person sees only their own; the company's admin can give a role the right to see everyone's, and gets a note about informing the staff first.
+- **C57-3. Which public statistic should come first?** Default taken: Eurostat, because it covers every EU country, costs nothing and needs no contract; it is by country or region, not by make. Figures by make and district need a contract (see HUMAN_TODO).
+- **C57-4. Are totals over several companies meant for steering the business, or as official group accounts?** Default taken: for steering only, with that sentence on every such total. Official group accounts would be a part of its own with an accountant.

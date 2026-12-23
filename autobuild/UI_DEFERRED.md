@@ -359,3 +359,88 @@ The row of "Screens for later" in `autobuild/SPEC.md` of track TWEM (owner rule 
 | Track | Step | What the screen must do | API procedures |
 | --- | --- | --- | --- |
 | TWEM | the screen's own step | The widget on the customer's website: bubble, panel, start form (before `start`), messages with retry and discard of a failed one, input, upload (`uploadStart` and `fileId` are still missing in the client), greeting, built on `@erp/inbox-widget-client`; the route that serves the script (`dist/widget.js` of `pnpm build:widget`), with its embed snippet and a version in its address. First check of that step, because no real browser ran in TWEM: the built script on a second origin in a real browser (start, send, reply, expired token, `429`) | widget routes of TINB2 |
+
+### Part 49 (buying and intake), added by its design of 23 December 2026
+
+| Track | Step | Screen | Procedures |
+| --- | --- | --- | --- |
+| TBUY1 | S04 | List of purchase cases by state and person; take, hand over, note a contact | `records.list`, `buying.cases.take`, `.handOver`, `.contacted` |
+| TBUY1 | S06, S07 | Calculation while typing, save, send for approval, reasons | `buying.calculations.preview`, `.save`, `.submit` |
+| TBUY1 | S08, S09 | Offer, agree, refuse, reopen, take in | `buying.cases.offer`, `.agree`, `.decide`, `.reopen`, `.takeIn`, `.undoIntake` |
+| TBUY1 | S10 | Wishes and fitting offers | `buying.matches.list`, `.mark` |
+| TBUY1 | S11 | Refusals against the period before | `buying.cases.refusals` |
+| TBUY1 | S05 | Staff: stop a module for all tenants | `moduleStops.list`, `.set` |
+| TBUY2 | S05 | Value with range, confidence, warning; typed value | `buying.values.estimate`, `.save` |
+| TBUY2 | S06, S09 | Comparable units with filters, size, curve, links; bought data | `buying.comparables.list`, `buying.examples.exclude`, `buying.market.fetch` |
+| TBUY2 | S07, S08 | Demand, outlook, accuracy of forecasts | `buying.demand.measure`, `buying.outlook.prices`, `buying.forecasts.accuracy` |
+| TBUY3 | S06 | Part payment on a case and in an offer | `records.update`, `buying.partPayment.terms` |
+| TBUY3 | S07 to S09 | Settlement: documents, lines, approve, record, reverse | `buying.settlements.*` |
+| TBUY3 | S05 | Payees: add, confirm, block | `buying.payees.*` |
+| TBUY4 | S04, S05 | Consignment agreement, what ends soon, notice, renewal | `buying.consignments.activate`, `.amend`, `.giveNotice`, `.renew`, `.end` |
+| TBUY4 | S06 to S09 | Sold, settlement, statement | `buying.consignments.sold`, `.settle`, `.statement` |
+| TBUY5 | S03 | Split a supplier bill over units | `buying.bills.preview`, `.allocate`, `.get` |
+| TBUY5 | S05 | Units from the lines of a bill | `buying.bills.createUnits` |
+
+### Part 53 (financing and money around a sale), added by its design of 23 December 2026
+
+| Track | Step | Screen | Procedures |
+| --- | --- | --- | --- |
+| TFIN1 | S05 | Financing plans with versions and rules | `financing.plans.*` |
+| TFIN1 | S08 | Calculator and comparison of plans | `financing.offers`, `financing.calculate` |
+| TFIN2 | S05 | Application: send, follow, withdraw | `financing.applications.*` |
+| TFIN2 | S07 | Income per sale and lender, income rules | `financing.income.*` |
+| TFIN3 | S03 | Insurance and guarantee products | `cover.products.*` |
+| TFIN3 | S05 | Compare, accept, register, certificate | `cover.compare`, `cover.accept`, `cover.register`, `cover.cancel` |
+| TFIN4 | S05 | Load and publish a price list | `configurator.lists.*` |
+| TFIN4 | S06 | Configurator | `configurator.check`, `configurator.save`, `configurator.reprice` |
+| TFIN8 | S02 | Orders to makers by milestone; the customer's view in the portal | `incoming.create`, `incoming.link`, record pages, `portal.records.*` |
+| TFIN5 | S06 | Does the unit qualify; purchase facts; unit and code on a line | `margin.preview`, `margin.facts.*`, `margin.line.setUnit` |
+| TFIN6 | S04 | Ask for, receive, use and pay back advances and deposits; unplaced money | `advances.*` |
+| TFIN9 | S04 | Jobs to one invoice, combine drafts, credit one job | `invoicing.sources.*` |
+| TFIN9 | S06 | Invoice runs | `invoicing.runs.*` |
+| TFIN10 | S10 | Payment links, states, refunds, payouts, daily limit | `invoicePayments.*` |
+| TFIN7 | S06 | Outside accounting: connect, map, test, blocked entries, comparison | `accounting.*` |
+| TFIN11 | S07 | Bank file, proposals, confirm, undo, agreement with the books | `bank.*` |
+| TFIN12 | S05 | Margin and ledger per unit; start | `unitStock.*` |
+
+### Part 55 (rental and storage), added by its design of 23 December 2026
+
+| Track | Step (old id) | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TRNT2 | none (never planned as a step) | Billing of a record: rule, lines, coming periods with amounts, pause, end | `recurring.agreements.*`, `recurring.agreements.preview` |
+| TRNT2 | none | Periods and their invoices, the list "to decide", tying an old invoice, charges that wait | `recurring.periods.*`, `recurring.bill.make`, `recurring.charges.*` |
+| TRNT2 | none | Staff: stop a module for all, with a reason | `moduleStops.list`, `moduleStops.set` |
+| TRNT1 | none | Rental with persons, terms, price, clashes, state and coming bills; price lists | `rental.agreements.*`, `rental.terms.*`, `rental.price`, `rental.check`, `rental.offer` |
+| TRNT1 | none | Start, extend, exchange the unit, return, on a phone | `rental.start`, `rental.extend`, `rental.exchangeUnit`, `rental.return` |
+| TRNT6 | none | On a supplier's bill: per line billable or not, customer, markup, tax, account | `recurring.recharge.candidates`, `recurring.recharge.decide` |
+| TRNT3 | none | Handover and return with photos side by side; the customer's link as a code to scan | `rental.condition.*`, `rental.evidence.*` |
+| TRNT3 | none | Damage with cost and decision; final bill: preview, make, undo, due or to pay back | `rental.damage.decide`, `rental.finalBill.*`, `rental.close` |
+| TRNT4 | none | Take in a set, pieces and measurements, place, labels, photos; tree of places; move with the question for the set there | `storage.intake`, `storage.pieces.set`, `storage.photos.add`, `storage.places.*`, `storage.move` |
+| TRNT4 | none | Scan opens the set and its place; count with differences and decisions | `storage.codes.resolve`, `storage.counts.*`, `storage.stockScan` |
+| TRNT5 | none | Storage agreement, seasons billed, drafts for a season, renewal | `storage.agreements.*`, `recurring.run` |
+| TRNT5 | none | Exchange at the job by scanning; sets that fit a unit and adding one to an offer | `storage.exchange.*`, `storage.fit.*` |
+
+### Part 57 (figures and advice), added by its design of 23 December 2026
+
+| Track | Step | Screen | Procedures |
+| --- | --- | --- | --- |
+| TFIG1 | S04, S05 | Set up, change, pause and remove a scheduled report, with the next times and periods | `reportSchedules.*` |
+| TFIG1 | S07 | What was sent to whom, and why something was not | `reportSchedules.deliveries` |
+| TFIG1 | S11 | Staff: stop scheduled mails or summaries for all, with a reason (the shared screen of the stop) | `moduleStops.list`, `moduleStops.set` |
+| TFIG6 | S03 | Say what a sale is, with a check | `figures.source.get`, `figures.source.set` |
+| TFIG6 | S05 | Edit a plan as a grid of months, copy, spread, make active | `figures.plans.*` |
+| TFIG6 | S06 | Plan against result, opening the sales behind a number | `figures.plans.compare`, `records.list` |
+| TFIG6 | S07 | What-if values beside the real result | `figures.scenarios.evaluate` |
+| TFIG6 | S06 | Block `report.figures`: a named figure on a report page and in the scheduled PDF | the `figures.*` reads |
+| TFIG2 | S03, S04 | Results by channel, branch and month; sellers with rank or one's own row | `figures.sales.summary`, `figures.sales.sellers` |
+| TFIG2 | S06 | Plan against outcome of a unit, folding out to the entries | `figures.units.outcome` |
+| TFIG7 | S04, S05, S06 | Stock by age with value and cost a day, its lists, kinds that stand still | `figures.stock.*` |
+| TFIG7 | S02 | The two calculators with their steps | `figures.calculators.turnover`, `figures.calculators.work` |
+| TFIG3 | S02 to S05 | Hours and shares with their entries, open and unbilled work, parts against target | `figures.work.*` |
+| TFIG8 | S02 | Confirm which customers and suppliers are own companies | `figures.group.ownParties.*` |
+| TFIG8 | S05 | Group statement with each company, what was taken out, and what does not match | `figures.group.incomeStatement`, `figures.group.internalEntries` |
+| TFIG4 | S02, S06 | Advice by rule with evidence; dismiss, remind later, done; set the limits | `figures.advice.list`, `figures.advice.decide`, `settings.module.*` |
+| TFIG9 | S05 | Own sales against the statistic, with period, market number and source | `figures.statistic.*` |
+| TFIG9 | S04 | Staff: state of each series, fetch now | `tradeStatistics.status`, `tradeStatistics.fetchNow` |
+| TFIG5 | S02 | Search help, read an article, help for this page or error | `help.search`, `help.get`, `help.forPlace` |
+| TFIG5 | S06 | List of first steps | `help.steps.list`, `help.steps.mark` |
