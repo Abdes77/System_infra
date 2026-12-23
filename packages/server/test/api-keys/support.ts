@@ -20,13 +20,16 @@ export async function tenantSql(tenantId: string, text: string, params: unknown[
   });
 }
 
-/** An API key of the tenant that acts as the role; active and without an end unless `over` says. */
+/**
+ * An API key of the tenant that acts as the role; active and without an end unless `over` says,
+ * with an id and a creator of its own unless `over` names them.
+ */
 export async function keyFor(
   tenant: { tenantId: string },
   roleId: string,
-  over: { expiresAt?: Date; status?: 'revoked' } = {},
+  over: { expiresAt?: Date; status?: 'revoked'; id?: string; createdBy?: string } = {},
 ): Promise<{ id: string; key: string }> {
-  const id = newId();
+  const id = over.id ?? newId();
   const { key, secretHash, last4 } = mintApiKey(tenant.tenantId, id);
   await tenantSql(
     tenant.tenantId,
@@ -41,7 +44,7 @@ export async function keyFor(
       last4,
       over.status ?? 'active',
       over.expiresAt?.toISOString() ?? null,
-      newId(),
+      over.createdBy ?? newId(),
     ],
   );
   return { id, key };

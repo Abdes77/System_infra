@@ -1,6 +1,6 @@
 // Tests of the K2 measurement: the reading of a matrix run and the suites it asks for (the frozen
-// matrix, the preview and the workflow principal matrix, the views resolve file of design part 9,
-// and every `*.test.ts` of the matrix folder, design part 03 D18). The suites themselves are not run here: the seam of `runSuite`
+// matrix, the preview and the workflow principal matrix, the key matrix and the views resolve file
+// of design part 9, and every `*.test.ts` of the matrix folder, design part 03 D18). The suites themselves are not run here: the seam of `runSuite`
 // writes a report.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -9,6 +9,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   brokenFiles,
   casesPerSuite,
+  K2_KEYS_MIN_CASES,
+  K2_KEYS_SUITE,
   K2_MATRIX_DIR,
   K2_MIN_CASES,
   K2_PREVIEW_MIN_CASES,
@@ -25,14 +27,14 @@ import {
 import { record } from '../lib.mjs';
 
 const DETAIL =
-  /^\d+ of \d+ matrix cases pass, \d+ fail \(frozen matrix \d+, preview matrix \d+, workflow principal matrix \d+, views resolve \d+, matrix folder \d+\)$/;
+  /^\d+ of \d+ matrix cases pass, \d+ fail \(frozen matrix \d+, preview matrix \d+, workflow principal matrix \d+, key matrix \d+, views resolve \d+, matrix folder \d+\)$/;
 
 const FOLDER_FILE = `${K2_MATRIX_DIR}/part-03.test.ts`;
 
 /**
- * A Vitest JSON report with `frozen`, `preview`, `service`, `folder` and `views` cases (the folder
- * ones in the matrix folder's `part-03.test.ts`), `failed` of the frozen ones failing. A suite with
- * no cases has no file in the report, as when it was not run.
+ * A Vitest JSON report with `frozen`, `preview`, `service`, `folder`, `views` and `keys` cases (the
+ * folder ones in the matrix folder's `part-03.test.ts`), `failed` of the frozen ones failing. A
+ * suite with no cases has no file in the report, as when it was not run.
  */
 const report = (
   frozen: number,
@@ -41,6 +43,7 @@ const report = (
   failed = 0,
   folder = 0,
   views = 0,
+  keys = 0,
 ) => {
   const file = (name: string, n: number, failing: number) => ({
     name: `/repo/${name}`,
@@ -49,11 +52,12 @@ const report = (
       status: i < failing ? 'failed' : 'passed',
     })),
   });
-  const total = frozen + preview + service + views + folder;
+  const total = frozen + preview + service + keys + views + folder;
   const files: [string, number][] = [
     [K2_SUITE, frozen],
     [K2_PREVIEW_SUITE, preview],
     [K2_SERVICE_SUITE, service],
+    [K2_KEYS_SUITE, keys],
     [K2_VIEWS_SUITE, views],
     [FOLDER_FILE, folder],
   ];
@@ -76,6 +80,7 @@ const full = (folder = 0, failed = 0) =>
     failed,
     folder,
     K2_VIEWS_MIN_CASES,
+    K2_KEYS_MIN_CASES,
   );
 
 let root: string;
@@ -88,14 +93,14 @@ afterEach(() => {
 
 describe('K2', () => {
   it('passes only with every case passing and enough cases of every suite', () => {
-    const counts = { frozen: 737, preview: 2944, service: 988, views: 147, folder: 402 };
-    expect(k2Reading({ total: 5218, passed: 5218, failed: 0, ...counts })).toEqual({
+    const counts = { frozen: 737, preview: 2944, service: 988, keys: 369, views: 147, folder: 402 };
+    expect(k2Reading({ total: 5587, passed: 5587, failed: 0, ...counts })).toEqual({
       value: 100,
       pass: true,
       detail:
-        '5218 of 5218 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 2944, workflow principal matrix 988, views resolve 147, matrix folder 402)',
+        '5587 of 5587 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 2944, workflow principal matrix 988, key matrix 369, views resolve 147, matrix folder 402)',
     });
-    expect(k2Reading({ total: 5218, passed: 5217, failed: 1, ...counts })).toMatchObject({
+    expect(k2Reading({ total: 5587, passed: 5586, failed: 1, ...counts })).toMatchObject({
       value: 99.98,
       pass: false,
     });
@@ -115,6 +120,22 @@ describe('K2', () => {
     expect(k2Reading({ total: 5161, passed: 5161, failed: 0, ...counts, views: 90 }).pass).toBe(
       true,
     );
+    // A sample of the key matrix never passes for the whole.
+    expect(k2Reading({ total: 5275, passed: 5275, failed: 0, ...counts, keys: 57 }).pass).toBe(
+      false,
+    );
+    expect(k2Reading({ total: 5577, passed: 5577, failed: 0, ...counts, keys: 359 }).pass).toBe(
+      false,
+    );
+    expect(k2Reading({ total: 5578, passed: 5578, failed: 0, ...counts, keys: 360 }).pass).toBe(
+      true,
+    );
+    // A run without the key matrix fails.
+    const { keys: _k, ...withoutKeys } = counts;
+    expect(k2Reading({ total: 5218, passed: 5218, failed: 0, ...withoutKeys })).toMatchObject({
+      value: 100,
+      pass: false,
+    });
     // A run without the views resolve file fails.
     const { views: _v, ...withoutViews } = counts;
     expect(k2Reading({ total: 5071, passed: 5071, failed: 0, ...withoutViews })).toMatchObject({
@@ -132,10 +153,11 @@ describe('K2', () => {
   });
 
   it('counts the cases of each suite from the report', () => {
-    expect(casesPerSuite(report(737, 2944, 988, 0, 402, 147))).toEqual({
+    expect(casesPerSuite(report(737, 2944, 988, 0, 402, 147, 369))).toEqual({
       frozen: 737,
       preview: 2944,
       service: 988,
+      keys: 369,
       views: 147,
       folder: 402,
     });
@@ -143,6 +165,7 @@ describe('K2', () => {
       frozen: 737,
       preview: 2944,
       service: 0,
+      keys: 0,
       views: 0,
       folder: 0,
     });
@@ -150,6 +173,7 @@ describe('K2', () => {
       frozen: 0,
       preview: 0,
       service: 0,
+      keys: 0,
       views: 0,
       folder: 0,
     });
@@ -163,46 +187,58 @@ describe('K2', () => {
         seen.push(paths);
         writeFileSync(outFile, JSON.stringify(report(...args)));
       };
-    const reading = measureK2({
-      run: run(K2_MIN_CASES, K2_PREVIEW_MIN_CASES, K2_SERVICE_MIN_CASES, 0, 0, K2_VIEWS_MIN_CASES),
-    });
+    const enough = [K2_MIN_CASES, K2_PREVIEW_MIN_CASES, K2_SERVICE_MIN_CASES] as const;
+    const reading = measureK2({ run: run(...enough, 0, 0, K2_VIEWS_MIN_CASES, K2_KEYS_MIN_CASES) });
     expect(reading).toMatchObject({ value: 100, pass: true });
     expect(reading.detail).toBe(
-      `3290 of 3290 matrix cases pass, 0 fail (frozen matrix 500, preview matrix 2000, workflow principal matrix 700, views resolve 90, matrix folder 0)`,
+      `3650 of 3650 matrix cases pass, 0 fail (frozen matrix 500, preview matrix 2000, workflow principal matrix 700, key matrix 360, views resolve 90, matrix folder 0)`,
     );
     expect(seen).toEqual([k2Suites()]);
-    expect(seen[0]?.slice(0, 4)).toEqual([
+    expect(seen[0]?.slice(0, 5)).toEqual([
       K2_SUITE,
       K2_PREVIEW_SUITE,
       K2_SERVICE_SUITE,
+      K2_KEYS_SUITE,
       K2_VIEWS_SUITE,
     ]);
     // The sample of the preview matrix (no `KF9_FULL`): measured, and the reading fails.
     expect(measureK2({ run: run(737, 460, 988) })).toMatchObject({ value: 100, pass: false });
-    expect(measureK2({ run: run(737, 2944, 988, 1) })).toMatchObject({ pass: false });
+    expect(measureK2({ run: run(737, 2944, 988, 1, 0, 147, 369) })).toMatchObject({ pass: false });
+    // The sample of the key matrix (no `KC3_FULL`): measured, and the reading fails.
+    expect(measureK2({ run: run(737, 2944, 988, 0, 0, 147, 57) })).toMatchObject({
+      value: 100,
+      pass: false,
+    });
     // A missing third suite fails the reading, however many cases the other two ran.
     const missing = measureK2({ run: run(737, 2944, 0) });
     expect(missing).toMatchObject({ value: 100, pass: false });
     expect(missing.detail).toMatch(
-      /workflow principal matrix 0, views resolve 0, matrix folder 0\)$/,
+      /workflow principal matrix 0, key matrix 0, views resolve 0, matrix folder 0\)$/,
     );
-    expect(measureK2({ run: run(737, 2944, K2_SERVICE_MIN_CASES - 1) }).pass).toBe(false);
+    expect(measureK2({ run: run(737, 2944, K2_SERVICE_MIN_CASES - 1, 0, 0, 147, 369) }).pass).toBe(
+      false,
+    );
     // Too few cases of the views resolve file fail the reading, however many the others ran.
-    const fewViews = measureK2({ run: run(737, 2944, 988, 0, 0, K2_VIEWS_MIN_CASES - 1) });
+    const fewViews = measureK2({
+      run: run(737, 2944, 988, 0, 0, K2_VIEWS_MIN_CASES - 1, K2_KEYS_MIN_CASES),
+    });
     expect(fewViews).toMatchObject({ value: 100, pass: false });
     expect(fewViews.detail).toMatch(/views resolve 89, matrix folder 0\)$/);
     expect(measureK2({ run: run(737, 2944, 988, 0, 0) }).pass).toBe(false);
-    expect(measureK2({ run: run(737, 2944, 988, 0, 0, K2_VIEWS_MIN_CASES) }).pass).toBe(true);
+    expect(
+      measureK2({ run: run(737, 2944, 988, 0, 0, K2_VIEWS_MIN_CASES, K2_KEYS_MIN_CASES) }).pass,
+    ).toBe(true);
     // The other cases never make up for missing frozen ones.
     expect(() => measureK2({ run: run(K2_MIN_CASES - 1, 5000, 5000) })).toThrow(/at least 500/);
   });
 
   it('measures the named suites and the matrix folder of the repository', () => {
     const suites = k2Suites();
-    expect(suites.slice(0, 4)).toEqual([
+    expect(suites.slice(0, 5)).toEqual([
       K2_SUITE,
       K2_PREVIEW_SUITE,
       K2_SERVICE_SUITE,
+      K2_KEYS_SUITE,
       K2_VIEWS_SUITE,
     ]);
     expect(suites).toContain(FOLDER_FILE);
@@ -210,7 +246,13 @@ describe('K2', () => {
   });
 
   it('globs every *.test.ts directly in the matrix folder, so later parts add files', () => {
-    expect(k2Suites(root)).toEqual([K2_SUITE, K2_PREVIEW_SUITE, K2_SERVICE_SUITE, K2_VIEWS_SUITE]);
+    expect(k2Suites(root)).toEqual([
+      K2_SUITE,
+      K2_PREVIEW_SUITE,
+      K2_SERVICE_SUITE,
+      K2_KEYS_SUITE,
+      K2_VIEWS_SUITE,
+    ]);
     const dir = join(root, K2_MATRIX_DIR);
     mkdirSync(join(dir, 'nested'), { recursive: true });
     for (const name of ['part-04.test.ts', 'part-03.test.ts', 'oracle.ts', 'notes.md']) {
@@ -230,6 +272,7 @@ describe('K2', () => {
       K2_SUITE,
       K2_PREVIEW_SUITE,
       K2_SERVICE_SUITE,
+      K2_KEYS_SUITE,
       K2_VIEWS_SUITE,
       `${K2_MATRIX_DIR}/part-03.test.ts`,
       `${K2_MATRIX_DIR}/part-04.test.ts`,
@@ -239,7 +282,7 @@ describe('K2', () => {
       value: 100,
       pass: true,
       detail:
-        '3690 of 3690 matrix cases pass, 0 fail (frozen matrix 500, preview matrix 2000, workflow principal matrix 700, views resolve 90, matrix folder 400)',
+        '4050 of 4050 matrix cases pass, 0 fail (frozen matrix 500, preview matrix 2000, workflow principal matrix 700, key matrix 360, views resolve 90, matrix folder 400)',
     });
   });
 
@@ -261,6 +304,7 @@ describe('K2', () => {
       [K2_SUITE, full(400, 1)],
       [FOLDER_FILE, failingIn(FOLDER_FILE)],
       [K2_VIEWS_SUITE, failingIn(K2_VIEWS_SUITE)],
+      [K2_KEYS_SUITE, failingIn(K2_KEYS_SUITE)],
     ] as const) {
       const reading = measureK2({
         run: (paths: string[], outFile: string) => {
@@ -271,7 +315,7 @@ describe('K2', () => {
       expect(reading).toMatchObject({
         pass: false,
         detail:
-          '3689 of 3690 matrix cases pass, 1 fail (frozen matrix 500, preview matrix 2000, workflow principal matrix 700, views resolve 90, matrix folder 400)',
+          '4049 of 4050 matrix cases pass, 1 fail (frozen matrix 500, preview matrix 2000, workflow principal matrix 700, key matrix 360, views resolve 90, matrix folder 400)',
       });
       expect(record('K2', reading, ['--gate'], root).exitCode).toBe(1);
       expect(record('K2', reading, [], root).exitCode).toBe(0);
@@ -298,7 +342,7 @@ describe('K2', () => {
     expect(reading).toMatchObject({
       pass: false,
       detail:
-        '3290 of 3291 matrix cases pass, 1 fail (frozen matrix 500, preview matrix 2000, workflow principal matrix 700, views resolve 90, matrix folder 0)',
+        '3650 of 3651 matrix cases pass, 1 fail (frozen matrix 500, preview matrix 2000, workflow principal matrix 700, key matrix 360, views resolve 90, matrix folder 0)',
     });
     expect(record('K2', reading, ['--gate'], root).exitCode).toBe(1);
     // A file with a failed case is counted by its cases only, not once more as a broken file.
@@ -318,7 +362,7 @@ describe('K2', () => {
     ).toMatchObject({
       pass: false,
       detail:
-        '3290 of 3291 matrix cases pass, 1 fail (frozen matrix 500, preview matrix 2000, workflow principal matrix 700, views resolve 90, matrix folder 1)',
+        '3650 of 3651 matrix cases pass, 1 fail (frozen matrix 500, preview matrix 2000, workflow principal matrix 700, key matrix 360, views resolve 90, matrix folder 1)',
     });
   });
 });
