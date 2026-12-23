@@ -4581,7 +4581,7 @@ reader of files (that is TIMPR). `docs/ARCHITECTURE.md` section 6j describes the
 | `node tools/checks/e2e-gate.mjs --reviewed` | exit 0, 0 recorded exceptions are reviewed |
 | `pnpm exec tsx tools/kpi/intake.ts --step TIMPKS11 --gate` | exit 0; KIMP2b missed on the fresh tables |
 | `K6_STEP=TIMPKS11 pnpm kpi:k6 --gate` | exit 0, navigation p95 67.8 ms, shell 319.71 kB gzip |
-| `pnpm verify` | run as the last action of TIMPKS11, after this section was written; its result is in `autobuild/reports/TIMPKS11.md` |
+| `pnpm verify` | run as the last action of TIMPKS11, after this section was written; its result is in `autobuild/archive/TIMPK/reports/TIMPKS11.md` |
 
 | Measure | Target | Reading | Verdict |
 | --- | --- | --- | --- |
@@ -4609,7 +4609,7 @@ given the organisation's `phone`, and `Kontaktens mejl`, given its `email`, both
 field by the kind alone (H7); TIMPKS09E judged both ambiguous and repaired nothing. The review of TIMPKS10
 then stopped that rule for named headers: H7 now fills a field by kind alone only for a column without a
 header, because `Revisorns mejl`, `Hyresvärd telefon` or `Contract PDF` filled the organisation's e-mail,
-telephone or web page with nothing open (`autobuild/reports/TIMPKS10.review.md`). That removed the two wrong
+telephone or web page with nothing open (`autobuild/archive/TIMPK/reports/TIMPKS10.review.md`). That removed the two wrong
 fields and lowered right fields (all tables 78 to 76.4 %, fresh 49.2 to 45.2 %) and types (all 83.6 to
 81.9 %, fresh 66.6 to 61.9 %); held-out tables are unchanged. The figures of this run, in the table of
 measures, are the ones that count. The 49.2, 1.6 and 66.6 written in the detail of KIMP2b in
