@@ -206,6 +206,8 @@ async function countVoid(
   now: Date,
 ): Promise<OutboxEvent[]> {
   const { id, purpose } = paid;
+  // `applyPaid` refuses a void charge, so the moment of its money is kept here, after a stop too.
+  if (paid.paidAt === null) await saveCharge(tx, id, { paidAt: now });
   const events: OutboxEvent[] = [
     { topic: 'advertising.funds.received', payload: { chargeId: id, purpose } },
   ];

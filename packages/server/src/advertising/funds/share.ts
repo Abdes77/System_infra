@@ -4,7 +4,7 @@
  */
 import { platformApi, type TenantWriteTx } from '@erp/db';
 import { type BudgetSharePort, budgetShare } from '../share-port.ts';
-import { monthOf, nextMonth } from './amounts.ts';
+import { monthOf } from './amounts.ts';
 import type { Reader } from './book.ts';
 import type { FundsDeps } from './deps.ts';
 
@@ -29,28 +29,16 @@ async function ask(port: BudgetSharePort, tx: TenantWriteTx, months: string[]): 
 }
 
 /**
- * The months of `view`'s `openMinor`: the present and the next one in UTC. The one place to put
- * the helper of the ad spend track (TADS) in, once it exists.
- */
-export function shareMonths(now: Date): string[] {
-  const month = monthOf(now);
-  return [month, nextMonth(month)];
-}
-
-/**
- * What lead finding claims of this month and keeps open over all months; 0 and 0 without a port. A
- * negative or unsafe answer throws.
+ * What lead finding claims of this month and keeps open; 0 and 0 without a port. A negative or
+ * unsafe answer throws.
  *
- * `claimedMinor` is asked with the present month alone: the port answers the highest claim over the
- * months it is given, so a larger share that begins next month would make advertising's part of
- * this month look smaller, and the next charge would be too low.
+ * The port is asked with the present month (UTC) alone: it answers the highest claim over the months
+ * it is given, so a larger share that begins next month would make advertising's part of this month
+ * look smaller, and the next charge would be too low.
  */
 export async function shareView(tx: TenantWriteTx, now: Date): Promise<ShareView> {
   const port = budgetShare();
-  if (!port) return { claimedMinor: 0, openMinor: 0 };
-  const { claimedMinor } = await ask(port, tx, [monthOf(now)]);
-  const { openMinor } = await ask(port, tx, shareMonths(now));
-  return { claimedMinor, openMinor };
+  return port ? ask(port, tx, [monthOf(now)]) : { claimedMinor: 0, openMinor: 0 };
 }
 
 /**

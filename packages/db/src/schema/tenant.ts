@@ -2115,6 +2115,8 @@ export const adsCharges = tenantSchema.table(
     errorCode: text('error_code'),
     createdAt: at('created_at').notNull().defaultNow(),
     updatedAt: at('updated_at').notNull().defaultNow(),
+    /** When its money was there, by the clock of the code; null: none came. */
+    paidAt: at('paid_at'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.id] }),

@@ -54,6 +54,8 @@ export interface ChargeRow {
   syncedAt: Date | null;
   errorCode: ChargeErrorCode | null;
   createdAt: Date;
+  /** When this track learned of its money, by its own clock; never changed. Null: none came. */
+  paidAt: Date | null;
 }
 
 export interface NewCharge {
@@ -87,6 +89,7 @@ const COLUMNS: Columns<ChargeRow> = {
   syncedAt: ['synced_at', 'timestamptz'],
   errorCode: ['error_code', 'text'],
   createdAt: ['created_at', 'timestamptz'],
+  paidAt: ['paid_at', 'timestamptz'],
 };
 /** Whether the charge can still be paid, tried or voided. */
 export const isUnpaid = ({ state }: Pick<ChargeRow, 'state'>): boolean =>
@@ -239,8 +242,8 @@ export async function insertCharge(
 }
 
 /**
- * The one place where a paid charge takes effect: its state, with the tax given in `charge`, and
- * the budget in force. A renewal paid before its month raises the budget only when that month
+ * The one place where a paid charge takes effect: its state, with the tax given in `charge`, the
+ * moment `now` as the one its money was there, and the budget in force. A renewal paid before its month raises the budget only when that month
  * begins, else next month's money could be spent in this one; every other charge counts at once.
  * A charge that is `paid` already changes nothing, one that is `void` throws. The caller writes
  * the events.
@@ -252,7 +255,10 @@ export async function applyPaid(
 ): Promise<OutboxEvent[]> {
   const funding = await lockFunding(tx);
   // As it is under the lock: what the caller read may be older.
-  const { id, purpose, state, throughMonth, budgetMinor, currency } = await chargeOf(tx, charge.id);
+  const { id, purpose, state, throughMonth, budgetMinor, currency, paidAt } = await chargeOf(
+    tx,
+    charge.id,
+  );
   if (state === 'void') throw new Error('advertising funds: a void charge takes no effect');
   if (state === 'paid') return [];
   await saveCharge(tx, id, {
@@ -261,6 +267,7 @@ export async function applyPaid(
     nextAt: null,
     leaseUntil: null,
     errorCode: null,
+    paidAt: paidAt ?? now,
   });
   const present = inForce(funding, now);
   const later =

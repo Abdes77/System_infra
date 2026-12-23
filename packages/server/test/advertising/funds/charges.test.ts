@@ -108,6 +108,7 @@ describe('charges: rows', () => {
       syncedAt: null,
       errorCode: null,
       createdAt: START,
+      paidAt: null,
     });
     expect(await db.read((tx) => readCharge(tx, charge.id))).toEqual(charge);
     // Nothing is in force before it is paid, and nobody is told.
@@ -343,6 +344,7 @@ describe('charges: budget in force', () => {
       taxMinor: 28_750,
       tries: 1,
       nextAt: null,
+      paidAt: START,
     });
     // Lowered since: paid a second time it must not bring the old budget back.
     await change(db, (tx) => saveFunding(tx, { budgetMinor: 5_000 }));

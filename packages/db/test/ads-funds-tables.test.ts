@@ -4,10 +4,12 @@
 // `platform_api.ads_fee_of` (4106). Each check refuses a bad value, each unique key holds per
 // tenant, a ledger row is insert only for both app roles, and the client reaches a fee only
 // through the function.
+import { getTableConfig } from 'drizzle-orm/pg-core';
 import { describe, expect, it } from 'vitest';
 import type { DbRole, JsonObject } from '../src/contract.ts';
 import { newId } from '../src/id.ts';
 import { platformApi } from '../src/platform-api.ts';
+import { adsCharges } from '../src/schema/tenant.ts';
 import { newTenantId, tenantDatabases, withConn } from '../src/testing.ts';
 import { countOrCode, DENIED, insertSql, inTenant } from './contract/support.ts';
 import { tenantRows } from './tenant-rows.ts';
@@ -164,6 +166,7 @@ describe('ads funds tables: checks', () => {
           next_at: at,
           lease_until: at,
           synced_at: at,
+          paid_at: at,
         },
       ],
       ads_funding: [
@@ -293,6 +296,7 @@ describe('ads funds tables: checks', () => {
         next_at: null,
         lease_until: null,
         synced_at: null,
+        paid_at: null,
         error_code: null,
         stripe_invoice_id: null,
         payment_url: null,
@@ -311,6 +315,27 @@ describe('ads funds tables: checks', () => {
         charge_id: null,
         note: null,
       });
+    }
+  });
+
+  it('the columns of a charge in the schema are those of the table', async () => {
+    const inSchema = getTableConfig(adsCharges).columns.map((c) => [
+      c.name,
+      c.getSQLType().replace(/^char\(/, 'character('),
+      c.notNull,
+      c.hasDefault,
+    ]);
+    expect(inSchema).toContainEqual(['paid_at', 'timestamp with time zone', false, false]);
+    for (const { id, target } of tenantDatabases()) {
+      const rows = await withConn('migrator', target, (c) =>
+        c.query(
+          `select attname::text as name, format_type(atttypid, atttypmod) as type,
+                  attnotnull as required, atthasdef as has_default
+             from pg_attribute
+            where attrelid = 'tenant.ads_charges'::regclass and attnum > 0 and not attisdropped`,
+        ),
+      );
+      expect(rows.map((row) => Object.values(row)).sort(), id).toEqual([...inSchema].sort());
     }
   });
 });

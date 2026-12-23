@@ -5683,6 +5683,10 @@ Choices of the steps:
 - TADYS09c: every answer of the share port is checked in both members, also in the one a call does not use, and `settle` that answers neither `settled` nor `open` throws: the port is another track's code, and an unknown answer must not be taken for "settled" and pay money back.
 - TADYS09c: the condition "this charge was paid for" is the SQL text `PAID_FOR` of `charges.ts`, used by `paidBudgets` and `paidThrough`; its columns are now named with the charge's alias `c`, which changes nothing in what it finds.
 - TADYS09c: the comparison of the kinds in `schema/tenant.ts` with the check in the database stands in `shared.test.ts`, because the brief allows one change only in `ads-funds-tables.test.ts`.
+- TADYS09d: which charge was made with or after the newest `first` goes by `created_at` and then by the id, the order `paidBudgets` uses too. So a renewal of an order that was stopped does not count for a new start in the same moment. Whether the money of a void `first` came in time compares `paid_at` with `created_at` alone, equal counts, as the contract says.
+- TADYS09d: the oldest `adjusted` row above 0 is the one with the earliest day (its `day`, else the UTC day of `created_at`). Money of staff counts for the present month only, so its answer for a month is 0 once that month is over; the rule that an answer stays holds for charges, and for this money inside its month.
+- TADYS09d: a tenant with charges but no `first` has 0 days: there is no order they could belong to. The product makes no such tenant.
+- TADYS09d: `paidDays` reads the stop, the charges and the money of staff in one statement, so a caller without the lock never mixes two moments.
 
 ## Preview repair for main
 
