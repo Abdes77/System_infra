@@ -48,6 +48,7 @@ tax           -> (none)
 country-packs -> money, tax
 stock         -> (none)
 ads-signals   -> (none)
+automations   -> (none)
 ads-wire-linkedin -> (none)
 ads-wire-meta -> (none)
 ads-wire-tiktok -> (none)
@@ -137,6 +138,8 @@ Further rules, each enforced by a check in `pnpm verify`:
   `apps/client` and `apps/admin` through the loops of `.dependency-cruiser.cjs` (track TADN); like
   purchasing it may import `@erp/script-sdk` types through the loop, and
   `packages/ads-signals/test/imports.test.ts` keeps `src` free of it; TADP lets `server` import it.
+- `packages/automations` imports nothing and has no dependency; no package may import it yet; TSI1 lets
+  `server` import it.
 - `packages/ads-wire-tiktok` imports no workspace package; its runtime packages are `@noble/hashes`, `csv-parse`,
   `fflate` and `libphonenumber-js`. No package may import it yet, only `apps/client` and `apps/admin` through the
   loops of `.dependency-cruiser.cjs` (track TADT); `packages/ads-wire-tiktok/test/imports.test.ts` keeps `src` to
@@ -7848,3 +7851,81 @@ page, day and open points of each member. Nothing imports the package yet.
 added to `AdsWire`), the two calls that make a call-to-action portfolio (`/creative/cta/recommend/`,
 `/creative/portfolio/create/`) with a way to hand its id to `createAd`, and the live tool
 `tools/ads/live-tiktok.mjs`.
+
+## Automations with versions (track TSI0)
+
+The design is `docs/design/part-44.md`. `packages/automations` (`@erp/automations`) is the pure arithmetic of
+the guards around automations that a program improves: what a version may hold, which act is allowed, which
+version a unit gets, when a version goes back and when a trial goes on. It has no clock, no chance and no
+input of its own: every time and every total is handed in, and the only draw it makes (`tenantOrder`) follows
+from the trial's id. It has no dependency and `src` imports only its own files (`test/pure.test.ts`). No app
+and no package uses it yet. No table, procedure, job, feature key or screen.
+
+The files of `src`: `index.ts` (the 17 exports and the types, by name), `contract.ts` (the types; with the
+cases it is what later tracks may take as fixed), `define.ts`, `content.ts`, `text.ts` (checks of one text),
+`currencies.ts` (ISO 4217), `limits.ts`, `choose.ts`, `harm.ts`, `split.ts`, `tenants.ts`, `student.ts`
+(Student's t, log gamma), `return.ts`, `stages.ts`, `order.ts`.
+
+| Export | Question | The caller hands in | The rule that decides |
+| --- | --- | --- | --- |
+| `defineAutomation` | Is this definition sound? | the definition | answers a deeply frozen copy, or throws: parts, acts, limits, figures and the base are checked; a `never` needs `why` and a fixed value |
+| `checkContent` | May a version hold this? | definition, anything | every part by its kind, no unknown part, no links, addresses, amounts, markup or hidden characters in texts, at most 64 KB; never throws |
+| `differences` | What changed between two versions? | two contents | one entry per part that differs; throws when the parts are not the same |
+| `mayAct` | May this act happen? | definition, staff limits, the act and its facts | every limit of the act; the worst refusal wins: `never`, `fact_missing`, `output`, `most`; an act not listed is refused |
+| `drawOpen` | May a unit be drawn now? | state, takes part, limits revision, hash of the own base | a trial that gives the new version out (not frozen, watcher heard, same revision and code) and, in stages 1 to 3, not `full` |
+| `choose` | Which version does this run use? | definition, state, the same as `drawOpen`, the unit's arm, a remembered state | the arm's version if it may run and can be read, else the old one, the version before or the own base; never a refused or returned one; `counted` says whether its failures count |
+| `harm` | Is the new version worse in a figure of cases? | totals per stage and version, mean from before, type, better | the lower end of a confidence sequence is above 0, with 50 finished units and 30 of the rarer outcome per version (grades: 50 units) |
+| `harmOfTenants` | Did tenants on the new version fare worse? | the changes of both arms, better | one-sided Welch test at 0.01, from 15 tenants per side |
+| `tenantsOnNew` | How many tenants are on the new version? | stage, number of tenants | 5; 15 % rounded up; half rounded down; all but `max(20, 10 % rounded up)`; never more than there are |
+| `splitByChance` | Could chance alone split the failures like this? | units of new and old, share of the new | binomial probability of at least that many on the new version |
+| `splitLeast` | From how many new failures on does it go back? | share | a table for 0 to 200 old failures: the least number with `splitByChance` at most 0.001, never under 3 |
+| `shouldReturn` | Does this version go back, and why? | `ReturnFacts` of one version | in this order: touched limit, split of failures, `most` or a quiet ending, burst or own switches of several tenants, worse figure; a second burst within 96 hours answers `elsewhere` |
+| `burstLeast` | How many failing units in 10 minutes are a burst? | worst 10 minutes, days of history, the value of the day before | `max(10, min(3 × highest, 1.5 × yesterday rounded up))`; `null` below 7 days |
+| `nextStep` | Does the trial go on, wait or end? | `StageFacts` of the trial | frozen or a worse figure: stay; else the stage's time, totals read within 30 minutes and enough units of an early figure; stage 3 needs the verdict; ends after 90 days (tenants 150) |
+| `stageMost` | How many units may stage 1 give the new version? | the early figure, its mean and part not zero | `1.2 × 30 / rarer part`, from 60 to 360; grades 360; `null` when it would need more |
+| `STAGES` | What is each stage? | nothing | shares 5, 15, 50, 90 %; most units; least hours for cases and for tenants |
+| `tenantOrder` | In which order do tenants move? | trial id, tenant ids, the first | a shuffle seeded by the trial id; the same on every machine |
+
+What the package cannot see, the caller does:
+
+- Hand `mayAct` only definitions that went through `defineAutomation`. Refuse every act while no list of staff
+  limits is known: `mayAct` still passes an act whose limits are all in code.
+- Hand in a remembered state only when the state could not be read, and only when it is at most 5 minutes old.
+  `choose` does not check its age.
+- Draw the arm. Draw only when `drawOpen` is true and `choose` with the arm `new` answers `counted: true`.
+- Ask `shouldReturn` twice while a trial is in stage 1 to 3: for the candidate with its stage, and for the
+  version in use with `stage: null`.
+- Count different units, not runs. In a burst, leave out the tenant with the most failing units, unless only one
+  tenant uses the automation. Switch a single broken tenant to the base, and count those switches.
+- Close the draw of a grade at 60 pairs that are there to be graded.
+- Tenants as units: the arm is `place < tenantsOnNew(stage, tenants)`; the change is `(after − before) / before`.
+  A tenant whose `before` is zero and tenant number one are not handed in. A leaver counts with the worst change
+  at the end of the stage it left and has no arm later. Changes are stored once, at the end of a stage.
+- Keep both lines of defence: the call that reports a problem decides at once (in SQL, the split with the table
+  of `splitLeast`, which ends at 200 old failures), and a tick asks `shouldReturn` over all totals.
+- A version given but not counted (the other one cannot be read) sends no failures to the split, only touches.
+- In stage 4 a unit of the old arm gets the stored old version also when it is code of another build.
+
+What may change: `RARER_LEAST` (the 30 in `harm.ts`) only upwards; the `a` of the bound (0.05 / 4) stays; the
+cases in `test/cases` are the specification, so a change of behaviour is a change of a case first. The order of
+`tenantOrder` for one id must not change while a trial runs.
+
+How it is proven:
+
+- Cases (`test/cases/*.json`, worked out by hand before the code) and property tests, one file per part of `src`.
+- KSI 1: 100,000 generated histories, the eight rules of design 5.7 checked after every event, 0 broken
+  (rule 6 only as far as it is pure). Eight planted faults are all found: `choose` picks a returned version;
+  `mayAct` reads the first limit only; `choose` does not check contents; watcher and freeze are ignored; the
+  tick moves twice; the 96 hours are ignored; the old side is counted while the draw is closed; the burst is
+  measured against the mean.
+- KSI 2: simulated wrong returns and misses, readings in `autobuild/kpi.json`. The target is missed in 105 of
+  484 cells, each with its number in `tools/kpi/automations-kernel/misses.json`:
+  - one count above 3.5 % in busy traffic (60,000 units each in stages 3 and 4): 75 cells, worst 5.7 %;
+  - all causes above 15 % in busy traffic: 21 cells, worst 19.7 %;
+  - a halved result found in 84.4 % (target 95 %): 1 cell, 5 % two points lower, quiet traffic;
+  - a breakdown not sent back within 15 minutes (median): 8 cells, seven with a peak hour and one with 2
+    tenants, worst 96 minutes.
+
+Commands: `pnpm exec vitest run packages/automations tools/kpi/test/automations-kernel.test.ts`;
+`node tools/kpi/automations-kernel.mjs --gate-known` (`--gate` accepts no miss; `--plant all --gate` for the
+planted faults; `--record` writes the readings).
