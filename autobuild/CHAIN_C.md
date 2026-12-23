@@ -824,5 +824,26 @@ check-in it created itself).
   merge of main b97228fc is reviewed (head 48146dd3, K1 0 leaks of 2,782, K2 19,007 of
   19,007); it prepares the merge of 7e474636 too, with the kpi repair 43b7ef9c; one comment on
   pull request 158 about the red verify of the superseded head (two tests outside the track).
+- 23 December 2026, 18:25 UTC: orders 71 to 87 read. **Order 75 (the owner): a priority order
+  for free places**: missing screens (part 59), getting customers (41, 45, 39, 58), AI (46, 43,
+  44, 13), dealership and industries (48, then 49 to 57), money (15, 17, 18, 16, 14), the rest.
+  Nothing running is stopped. Chain C's next free places therefore go to **TADS, then TADM**
+  (left by chain E, on copies), and to **TUI06, TUI17, TUI18** once pull request 159 is in main
+  (order 80; later TUI11 to TUI15 with the money tracks); the parked money tracks T17O, T16C,
+  T15N, T18A, T18R go on when their group's turn comes. This replaces the 17:35 line "design
+  first, then T17O". **Order 79**: screens are built now; rows already in UI_DEFERRED.md are
+  part 59's; a track builds the screens of steps not yet built once 159 is in main (the chain
+  session then writes "159 is in main" to every running track). **Order 81**: a branch that
+  started from 159's branch is never landed; a fresh branch from main with the own files only.
+  **Order 71**: GitHub's migrate and deploy jobs skip themselves (no secrets): nothing is
+  deployed by a merge; the last release on record is main 5d65b45 of 19 December.
+  **The design session** (session_01Mqro99TxYgCg66TaoSsSfa) started at 17:28 in the place of
+  T14F (parked at 3fc225fc on main 7e474636, pull request 158 fourth in the lane). At 18:12 all
+  four designs were written and three reviews in; decision: it finishes (started before order
+  75), then parks; no pull request before part 48's design is in the lane. Order 78's points for
+  chain C are answered in the designs and asked of T15I. **Main 7e474636**: the re-run of
+  verify is green (18:02). Main is now 4f3f199ba (pull request 156, test repairs). Passed to all
+  eleven running tracks at 18:15: orders 75, 79, 83; to TADH order 82 point 1 (4100_ads_pace.sql),
+  to TADI point 2, to T15U the new start rule of T15P.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
