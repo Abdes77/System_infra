@@ -6336,3 +6336,9 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TAS10S04: (review) of two clean screens of one model step the one called later stays in `run.screen`, whichever try ends first.
 - TAS10S05: `@erp/api-contract` exports of the screen file only `screenSchema`, `SCREEN_LIMITS` and the types `ScreenDoc` and `ScreenShapeCode`, which a client of `screens.check` needs; the draft shapes and the list of blocks stay behind the subpath `@erp/api-contract/screen`.
 - TAS10S05: the isolation entry of `screens.check` holds two blocks (a list of A's own type and field, a detail of A's record of the shared type), so a swapped id takes one block away and the other shows that the call was answered.
+- TAS10S06: the title of a drawn screen is an `h1` in the classes of a page's title, because the text block starts at `h2`; TAS7 places the screen and may lower it then.
+- TAS10S06: the block runtime inside a screen names its reads one by one; a member added to `BlockRuntime` later stays out of a screen until someone adds it there.
+- TAS10S06: the refused calls inside a screen reject with the code `FORBIDDEN`, the one a person without the right gets, so blocks show the texts they have.
+- TAS10S06: the tabs block itself writes "Part {{number}}" for an empty label, and only with `ShowOnlyContext` true; the number is the place of the tab. A label of spaces counts as empty, and so does a title of spaces.
+- TAS10S06: a picture mark in a text leaves its exclamation mark and its words (`!x`), as the reader gives it; no second reader was written to take the mark away.
+- TAS10S06: links stay in the values of records (fields of the types url, email and phone in a list, a board or a detail): they are the viewer's own data shown by the existing field display, not text of the screen.
