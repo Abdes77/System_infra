@@ -8,6 +8,7 @@ import {
   type WorkspaceResolver,
   workspaceResolver,
 } from '../domain.ts';
+import { refusedHere } from '../regions/guard.ts';
 import type { AppEnv, HostInfo, TenantInfo } from './context.ts';
 import { fail } from './errors.ts';
 import type { WorkspaceAlias } from './workspace.ts';
@@ -57,15 +58,16 @@ const tenantInfo = (ref: TenantRef, subdomain: string, host: string): TenantInfo
 /**
  * The workspace host (`createApp`'s option `workspace`, design part 19, 2.36): `alias.host` stands
  * for `alias.tenantHost`. No preview tenant is read; a hostname that is itself some tenant's
- * address, a closed or an unknown tenant, and every other hostname answer 404. The tenant's
- * `host` is the workspace host: sessions and links of the request belong to it.
+ * address, a closed or an unknown tenant, one of another region (`refusedHere`), and every other
+ * hostname answer 404. The tenant's `host` is the workspace host: sessions and links of the
+ * request belong to it.
  */
 async function workspaceHost(c: Context<AppEnv>, alias: WorkspaceAlias): Promise<HostInfo | null> {
   const hostname = normaliseHost(hostnameOf(c.req.raw));
   if (hostname !== alias.host) return null;
   if ((await resolveWorkspace(alias.host)) !== null) return null;
   const ref = await resolveWorkspace(alias.tenantHost);
-  if (ref?.status !== 'active') return null;
+  if (ref?.status !== 'active' || refusedHere(ref)) return null;
   const tenant = tenantInfo(ref, subdomainOf(alias.tenantHost), hostname);
   return { hostname, scope: 'tenant', tenant, workspace: true };
 }
@@ -95,6 +97,8 @@ export function hostStage(
     if (ref) {
       // A closed tenant is not found, on every route.
       if (ref.status !== 'active') return fail(c, 'NOT_FOUND');
+      // Nor is a tenant another region's deployment serves, before anything of it is read.
+      if (refusedHere(ref)) return fail(c, 'NOT_FOUND');
       const subdomain = honoured ? (previewTenant as string).toLowerCase() : subdomainOf(hostname);
       host = {
         hostname,
