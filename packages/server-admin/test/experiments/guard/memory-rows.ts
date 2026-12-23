@@ -11,6 +11,8 @@ export interface TestRow extends Omit<Home.TestRead, 'versions' | 'stages' | 're
   kind: string;
   subject: string;
   origin: Origin;
+  /** Which draft it is: `replace` makes another one. */
+  rev: number;
   versions: Partial<Record<Key, Version & { dropped: string | null }>>;
   stages: Home.Shares[];
   returnWanted: string | null;
@@ -160,6 +162,7 @@ export class MemoryRows {
   protected add(kind: string, subject: string, versions: Home.Versions, more: Partial<TestRow>) {
     const test: TestRow = {
       ...{ id: newId(), kind, subject, origin: 'staff', state: 'draft', stages: [], waived: [] },
+      ...{ rev: 1 },
       ...{ winner: null, outcome: null, code: null, returnWanted: null, warned: null },
       ...{ since: this.clock, offMs: 0, watchedUntil: this.clock + HOUR, isIntakeOver: false },
       ...{ limitsRev: this.row(kind).rev, verdict: null, units: {}, touches: [], events: [] },

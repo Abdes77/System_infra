@@ -92,6 +92,7 @@ export interface TestEvent {
 /** What a refused start of a kind with `confirmsMissing` shows, and what staff send back to start it. */
 export interface Confirmation {
   codes: readonly string[];
+  /** The revision of the draft that was shown: another one after `replace`. It is not the one of the list. */
   rev: number;
   /** For each version of the test the facts its limits look at, under the names of the facts. */
   amounts: Partial<Record<Key, Facts>>;
@@ -163,7 +164,7 @@ export interface ArmGroup {
   ask(ask: Ask): Promise<Answer>;
   /** The same asks by as many processes, which have all read the test before one of them reports anything. */
   askTogether(asks: readonly Ask[]): Promise<readonly Answer[]>;
-  /** A new unit that will be drawn into that version while the test keeps its present stage. */
+  /** A new unit that will be drawn into that version while the test keeps its present stage. In a later one, until it is noted, anywhere. */
   unitFor(id: string, version: Key): Promise<string>;
   /** The version of each row that notes the unit in this test: none, or one. */
   noted(id: string, unit: string): Promise<readonly Key[]>;
@@ -171,11 +172,11 @@ export interface ArmGroup {
   switchOff(scope: SwitchScope, off: boolean): Promise<void>;
   /** The last day of intake is over. */
   endIntake(id: string): Promise<void>;
-  /** While `fn` runs, nothing can be read: no test, no list, no switch. */
+  /** While `fn` runs, nothing can be read: no test, no list, no switch. What `fn` throws is thrown, else a story passes unseen. */
   unreadable(fn: () => Promise<void>): Promise<void>;
   /** One row for each version and code, summed over the days. */
   touches(id: string): Promise<readonly { version: Key; code: string; count: number }[]>;
-  /** While `fn` runs, a touch cannot be reported. */
+  /** While `fn` runs, a touch cannot be reported. What `fn` throws is thrown. */
   reportFails(fn: () => Promise<void>): Promise<void>;
 }
 
@@ -197,7 +198,7 @@ export interface ApplyGroup {
   stop(id: string, staff: Staff): Promise<void>;
   /** What the server's own figures say of the test from now on. */
   verdict(id: string, verdict: Verdict): Promise<void>;
-  /** Staff decide about a winner that waits: put this version into use, or keep the old one. */
+  /** Staff decide about a winner that waits: put this version into use, or keep the old one. Nobody else moves such a test. */
   decide(id: string, use: Key | 'keep', staff: Staff): Promise<void>;
   /**
    * What the kind was asked, oldest first; `ref` is what is in use after an `apply` or an `undo`. What a
@@ -225,7 +226,7 @@ export interface ApplyGroup {
 export interface WatchGroup {
   /** One round of the clock over the open tests of this home's kinds, and over no others. It confirms them too. */
   tick(): Promise<void>;
-  /** While `fn` runs, the figures of a test cannot be read. */
+  /** While `fn` runs, the figures of a test cannot be read. What `fn` throws is thrown. */
   figuresFail(fn: () => Promise<void>): Promise<void>;
   /** The tenant no longer has the feature. No story after it uses the same tenant: see `tellGuardStories`. */
   loseFeature(): Promise<void>;

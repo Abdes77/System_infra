@@ -59,10 +59,14 @@ export const touchStories: readonly Story[] = [
 
       await settle(home);
       expect(await ask(unit)).toEqual({ give: 'a', counts: 'b', why: 'dropped' });
-      expect(await ask(later)).toMatchObject({ give: 'a' });
+      // Nobody noted it before the drop, so it is drawn in the new stage: into `a` or `c`, wherever a home's draw says.
+      const drawn = await ask(later);
+      expect(['a', 'c']).toContain(drawn.give);
+      expect(drawn).toEqual({ give: drawn.give, counts: drawn.give, why: 'drawn' });
       expect(await ask(ofC)).toEqual({ give: 'c', counts: 'c', why: 'drawn' });
       expect(await ask(await arm.unitFor(id, 'c'))).toMatchObject({ give: 'c', counts: 'c' });
-      expect(await arm.touches(id), 'a dropped version is not tried again').toHaveLength(1);
+      const once = [{ version: 'b', code: 'reviewed', count: 1 }];
+      expect(await arm.touches(id), 'a dropped version is not tried again').toEqual(once);
     },
   },
   {

@@ -1,4 +1,5 @@
 // Stories of one act: which version it is done with, and in which version the unit counts.
+import type { Key } from '@erp/experiment-rules';
 import { expect } from 'vitest';
 import type { GuardHome, SwitchScope } from './home.ts';
 import {
@@ -79,19 +80,28 @@ async function silent(home: GuardHome, isFromBeginning: boolean, state: 'running
 export const armStories: readonly Story[] = [
   {
     id: 'GS16',
-    title: 'a unit that asks 20 times gets one version and is noted once',
+    title: 'a unit that asks 20 times gets one version, is noted once and keeps it in a new stage',
     async tell(home) {
       const arm = part(home, 'arm');
       const kind = await makeKind(home, ['s']);
       const ask = asker(home, kind);
       const id = await home.place(kind, 's', { a: A, b: B, c: C }, RUNNING);
+      const units: Partial<Record<Key, string>> = {};
       for (const key of ['a', 'b', 'c'] as const) {
         const unit = await arm.unitFor(id, key);
+        units[key] = unit;
         const answers = await Promise.all(Array.from({ length: 10 }, () => ask(unit)));
         await settle(home);
         for (let i = 0; i < 10; i++) answers.push(await ask(unit));
         const same = { give: key, counts: key, why: 'drawn' };
         expect(answers).toEqual(Array.from({ length: 20 }, () => same));
+        expect(await arm.noted(id, unit)).toEqual([key]);
+      }
+      // Drawn again, nearly every unit would now be one of `a`.
+      await part(home, 'start').shares(id, { a: 9_800, b: 100, c: 100 }, 'staff');
+      await settle(home);
+      for (const [key, unit] of Object.entries(units)) {
+        expect(await ask(unit)).toEqual({ give: key, counts: key, why: 'drawn' });
         expect(await arm.noted(id, unit)).toEqual([key]);
       }
     },

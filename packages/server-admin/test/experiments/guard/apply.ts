@@ -200,6 +200,10 @@ export const applyStories: readonly Story[] = [
       const before = await test.all();
       await part(home, 'list').setMode(test.kind, 'ai_applies');
       await home.recheck();
+      // The mode would let them now, but this winner was given to staff.
+      for (const by of ['ai', 'watch'] as const) {
+        await refused(test.use(by), 'wrong_state', 'staff_first');
+      }
       expect(await test.all()).toEqual(before);
       await part(home, 'apply').decide(test.id, 'b', 'anna');
       await isApplied(test, 'staff');
@@ -270,6 +274,8 @@ export const applyStories: readonly Story[] = [
         expect((await home.read(id)).versions.b?.dropped).toBe('price_floor');
       }
       await refused(apply.decide(id, 'b', 'anna'), 'version_dropped');
+      const past = apply.apply({ id, kind, subject: 's', version: 'b', by: 'staff' });
+      await refused(past, 'version_dropped', 'wrong_state');
       expect((await home.read(id)).state).toBe('waits');
       expect(await list.inUse(kind, 's')).toBe(A.ref);
       await apply.decide(id, 'keep', 'anna');

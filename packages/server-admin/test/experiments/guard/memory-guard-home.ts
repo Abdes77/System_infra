@@ -33,9 +33,11 @@ type Put = Parameters<Home.ApplyGroup['apply']>[0];
 
 const KEYS: readonly Key[] = ['a', 'b', 'c', 'd'];
 
-/** The version whose part of the stage the unit falls into. */
-function drawnBy(unit: string, stage: Home.Shares | undefined): Key {
-  let left = createHash('sha256').update(unit).digest().readUInt32BE(0) % 10_000;
+/** The version whose part of the newest stage the unit falls into. Each stage draws anew. */
+function drawnBy(unit: string, stages: readonly Home.Shares[]): Key {
+  const stage = stages.at(-1);
+  const hash = createHash('sha256').update(`${stages.length}:${unit}`).digest();
+  let left = hash.readUInt32BE(0) % 10_000;
   for (const key of KEYS) {
     left -= stage?.[key] ?? 0;
     if (left < 0) return key;
@@ -164,11 +166,10 @@ export class MemoryGuardHome extends MemoryRows implements Home.GuardHome {
     const codes = this.missing(test.kind, this.spec(test.kind).limits);
     if (!this.spec(test.kind).confirmsMissing || codes.length === 0) return;
     const facts = Object.entries(test.versions).map(([key, version]) => [key, version.facts]);
-    const now = { codes, rev: this.row(test.kind).rev, amounts: Object.fromEntries(facts) };
-    const isSame = (key: keyof typeof now) =>
-      JSON.stringify(sent?.[key]) === JSON.stringify(now[key]);
-    if (by !== 'staff' || !isSame('codes')) throw refusal('limits_missing', now);
-    if (!isSame('rev') || !isSame('amounts')) throw refusal('changed_since', now);
+    const now = { codes, rev: test.rev, amounts: Object.fromEntries(facts) };
+    const isSame = JSON.stringify(sent?.codes) === JSON.stringify(codes);
+    if (by !== 'staff' || !isSame) throw refusal('limits_missing', now);
+    if (sent?.rev !== test.rev) throw refusal('changed_since', now);
   }
   private begin(id: string, by: Origin, sent?: Home.Confirmation): void {
     const test = this.test(id);
@@ -196,6 +197,7 @@ export class MemoryGuardHome extends MemoryRows implements Home.GuardHome {
       this.tx(() => {
         if (this.test(id).state !== 'draft') throw refusal('wrong_state');
         this.test(id).versions = withDropped(versions);
+        this.test(id).rev++;
       }),
     start: (id, by, confirm) => this.tx(() => this.begin(id, by, confirm)),
     shares: (id, shares) =>
@@ -242,7 +244,7 @@ export class MemoryGuardHome extends MemoryRows implements Home.GuardHome {
       limitsRev: row.rev,
       draw: () => {
         const known = test?.units[unit ?? ''];
-        return known ?? (test?.isIntakeOver ? null : drawnBy(unit ?? '', test?.stages.at(-1)));
+        return known ?? (test?.isIntakeOver ? null : drawnBy(unit ?? '', test?.stages ?? []));
       },
       check: (key) => {
         const version = test?.versions[key] ?? this.found(row.inUse[subject]);
@@ -290,10 +292,10 @@ export class MemoryGuardHome extends MemoryRows implements Home.GuardHome {
       return Promise.all(read.map(([seen, ask]) => this.answer(seen, ask)));
     },
     unitFor: async (id, version) => {
-      const stage = this.test(id).stages.at(-1);
-      if (!stage?.[version]) throw new Error(`nobody is drawn into ${version}`);
+      const { stages } = this.test(id);
+      if (!stages.at(-1)?.[version]) throw new Error(`nobody is drawn into ${version}`);
       let unit = newId();
-      while (drawnBy(unit, stage) !== version) unit = newId();
+      while (drawnBy(unit, stages) !== version) unit = newId();
       return unit;
     },
     noted: async (id, unit) => [this.test(id).units[unit] ?? []].flat(),
@@ -316,11 +318,13 @@ export class MemoryGuardHome extends MemoryRows implements Home.GuardHome {
     const code = rules.applyRefusal(input);
     if (code !== null) throw refusal(code);
   }
+  protected isWithStaff = (test: TestRow) => test.state === 'waits';
   private put({ id, kind, subject, version, by }: Put): string {
     const test = id === undefined ? null : this.test(id);
     const key = typeof version === 'string' ? version : null;
     const row = this.row(kind);
     if (test && test.state !== 'running' && test.state !== 'waits') throw refusal('wrong_state');
+    if (test && by !== 'staff' && this.isWithStaff(test)) throw refusal('wrong_state');
     if (!test && this.open(kind, subject).length > 0) throw refusal('in_test');
     if (test && key && droppedOf(test).includes(key)) throw refusal('version_dropped');
     const [mode, complete] = [this.mode(kind), this.isComplete(kind)];

@@ -14,12 +14,15 @@ import {
   refused,
   type Story,
   saveList,
+  VALUES,
   version,
 } from './kit.ts';
 
 const EVEN: Shares = { a: 5_000, b: 5_000 };
 /** What the engine lets a test of the AI have. */
 const SMALL: Shares = { a: 8_000, b: 2_000 };
+/** For three versions, each with a part of its own. */
+const THREE: Shares = { a: 5_000, b: 2_500, c: 2_500 };
 const stateOf = async (home: GuardHome, id: string) => (await home.read(id)).state;
 
 /** What staff send back of a refusal that shows the codes and the amounts. */
@@ -38,7 +41,7 @@ export const startStories: readonly Story[] = [
       const start = part(home, 'start');
       const kind = await makeKind(home, ['s', 't']);
       const cheap = version('cheap', { price: 499 });
-      const worse = await start.draft(kind, 's', { a: A, b: B, c: cheap }, EVEN, 'staff');
+      const worse = await start.draft(kind, 's', { a: A, b: B, c: cheap }, THREE, 'staff');
       await refused(start.start(worse, 'staff'), 'price_floor');
       expect(await stateOf(home, worse)).toBe('draft');
 
@@ -75,6 +78,24 @@ export const startStories: readonly Story[] = [
       const free = await start.draft(own, 's', { a: A, b: B }, EVEN, 'ai');
       await start.start(free, 'ai');
       expect(await stateOf(home, free)).toBe('running');
+
+      // It is the value of the list, and 2,000 while the list has none.
+      const less = await makeKind(home, ['s']);
+      await saveList(home, less, { ...VALUES, test_share_most: 1_000 });
+      const none = await makeKind(home, ['s'], { complete: false });
+      for (const [other, most] of [
+        [less, 1_000],
+        [none, 2_000],
+      ] as const) {
+        const draft = async (b: number) =>
+          start.draft(other, 's', { a: A, b: B }, { a: 10_000 - b, b }, 'ai');
+        const tooMuch = await draft(most + 1);
+        await refused(start.start(tooMuch, 'ai'), 'test_share_most');
+        expect(await stateOf(home, tooMuch)).toBe('draft');
+        const allowed = await draft(most);
+        await start.start(allowed, 'ai');
+        expect(await stateOf(home, allowed)).toBe('running');
+      }
     },
   },
   {
@@ -82,7 +103,7 @@ export const startStories: readonly Story[] = [
     title: 'a fourth open test of the AI is refused, one of staff is not',
     async tell(home) {
       const start = part(home, 'start');
-      const kind = await makeKind(home, ['1', '2', '3', '4', 'staff']);
+      const kind = await makeKind(home, ['1', '2', '3', '4', '5', 'staff']);
       const draft = (subject: string) =>
         start.draft(kind, subject, { a: A, b: B }, SMALL, subject === 'staff' ? 'staff' : 'ai');
       await start.start(await draft('1'), 'ai');
@@ -103,6 +124,13 @@ export const startStories: readonly Story[] = [
       await home.endPlaced(last[won] as string);
       await start.start(fourth, 'ai');
       expect(await stateOf(home, fourth)).toBe('running');
+
+      // Three are open again; how many may be is the value of the list.
+      const fifth = await draft('5');
+      await refused(start.start(fifth, 'ai'), 'tests_at_once_most');
+      await saveList(home, kind, { ...VALUES, tests_at_once_most: 4 });
+      await start.start(fifth, 'ai');
+      expect(await stateOf(home, fifth)).toBe('running');
     },
   },
   {
@@ -166,7 +194,7 @@ export const startStories: readonly Story[] = [
   },
   {
     id: 'GS14',
-    title: 'the draft or the list changed after the amounts were shown: they are shown again',
+    title: 'the draft was replaced after the amounts were shown: they are shown again',
     notIn: ['tenant'],
     async tell(home) {
       const start = part(home, 'start');
@@ -184,19 +212,14 @@ export const startStories: readonly Story[] = [
       await start.start(id, 'staff', again);
       expect(await stateOf(home, id)).toBe('running');
 
-      // The same codes lack a value, but it is another list: what staff agreed to was the old one.
-      await saveList(home, kind, { price_floor: 500 });
+      // Also by a version with the same amounts: staff agreed to the draft they saw, and `rev` says which one.
       const other = await start.draft(kind, 't', { a: A, b: B }, EVEN, 'staff');
       const old = shown(await refused(start.start(other, 'staff'), 'limits_missing'));
-      await saveList(home, kind, { price_floor: 600 });
-      const answer = await refused(
-        start.start(other, 'staff', old),
-        'changed_since',
-        'limits_missing',
-      );
-      expect(answer.rev).not.toBe(old.rev);
+      await start.replace(other, { a: A, b: C });
+      const now = shown(await refused(start.start(other, 'staff', old), 'changed_since'));
+      expect(now.rev).not.toBe(old.rev);
       expect(await stateOf(home, other)).toBe('draft');
-      await start.start(other, 'staff', shown(answer));
+      await start.start(other, 'staff', now);
       expect(await stateOf(home, other)).toBe('running');
     },
   },

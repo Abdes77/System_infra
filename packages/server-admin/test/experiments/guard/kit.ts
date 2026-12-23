@@ -25,26 +25,37 @@ export interface Story {
   tell(home: GuardHome): Promise<void>;
 }
 
-/** Tells the story, and ends the tests it placed and left open, so that no tick of a later story meets them. */
-export async function tellStory(story: Story, home: GuardHome): Promise<void> {
-  const placed: string[] = [];
-  const place: GuardHome['place'] = async (...of) => {
-    const id = await home.place(...of);
-    placed.push(id);
-    return id;
-  };
-  const watched = new Proxy(home, {
-    get(target, member) {
-      const value = member === 'place' ? place : Reflect.get(target, member);
-      return typeof value === 'function' ? value.bind(target) : value;
+/** `target`, whose member `name` answers an id: each one is noted in `ids`. */
+const noting = <T extends object>(target: T, name: string, ids: string[]): T =>
+  new Proxy(target, {
+    get(of, member) {
+      const value = Reflect.get(of, member);
+      if (typeof value !== 'function') return value;
+      if (member !== name) return value.bind(of);
+      return async (...given: unknown[]) => {
+        const id: string = await value.apply(of, given);
+        ids.push(id);
+        return id;
+      };
     },
   });
-  const end = async (id: string) =>
-    (await home.read(id)).state === 'ended' ? undefined : home.endPlaced(id);
+
+/** Tells the story, and ends the tests it placed or started and left open, so that no tick of a later story meets them. */
+export async function tellStory(story: Story, home: GuardHome): Promise<void> {
+  const ids: string[] = [];
+  const { start } = home;
+  const noted = start && noting(start, 'draft', ids);
+  const watched = new Proxy(noting(home, 'place', ids), {
+    get: (target, member) => (member === 'start' ? noted : Reflect.get(target, member)),
+  });
+  const end = async (id: string) => {
+    const { state } = await home.read(id);
+    if (state !== 'draft' && state !== 'ended') await home.endPlaced(id);
+  };
   try {
     await story.tell(watched);
   } finally {
-    await Promise.allSettled(placed.map(end));
+    await Promise.allSettled(ids.map(end));
   }
 }
 

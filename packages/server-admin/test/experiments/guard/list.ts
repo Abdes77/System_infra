@@ -98,6 +98,8 @@ export const listStories: readonly Story[] = [
       expect(await list.mode(follower), 'not the default of its own family').toBe('staff_first');
       await list.setMode(leader, 'ai_applies');
       expect(await list.mode(follower)).toBe('ai_applies');
+      const unlisted = await makeKind(home, ['s'], { follows: leader, complete: false });
+      expect(await list.mode(unlisted), 'its own list is not complete').toBe('staff_first');
       // Of a family whose own default is the other mode, so that falling back to it is seen.
       const plain = await makeKind(home, ['s'], { follows: leader });
       await list.unregister(leader);

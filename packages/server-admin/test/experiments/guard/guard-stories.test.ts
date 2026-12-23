@@ -65,7 +65,7 @@ class LetsKindApply extends MemoryGuardHome {
 }
 class TakesOldConfirmation extends MemoryGuardHome {
   protected override checkConfirmed(test: TestRow, by: Origin, sent?: Confirmation) {
-    super.checkConfirmed(test, by, sent && { ...sent, rev: this.row(test.kind).rev });
+    super.checkConfirmed(test, by, sent && { ...sent, rev: test.rev });
   }
 }
 class RecordsOutside extends MemoryGuardHome {
@@ -98,6 +98,16 @@ class StartsAnyNumber extends MemoryGuardHome {
 class CountsTimeSwitchedOff extends MemoryGuardHome {
   protected override offMs = () => 0;
 }
+class DrawsAgain extends MemoryGuardHome {
+  protected override choose(seen: Seen, ask: Ask) {
+    const { test } = seen;
+    const isNewStage = test !== null && test.stages.length > 1 && Boolean(test.stages.at(-1)?.b);
+    return super.choose(isNewStage ? { ...seen, test: { ...test, units: {} } } : seen, ask);
+  }
+}
+class LetsAiPassStaff extends MemoryGuardHome {
+  protected override isWithStaff = () => false;
+}
 
 describe('the stories bite', () => {
   it.each<[string, new () => MemoryGuardHome, string[]]>([
@@ -115,6 +125,8 @@ describe('the stories bite', () => {
     ['a silent watcher leaves a watched winner in use', LeavesWinnerUnwatched, ['GS22']],
     ['a fourth test of the AI starts', StartsAnyNumber, ['GS11']],
     ['time that testing was switched off counts', CountsTimeSwitchedOff, ['GS41']],
+    ['a new stage draws the units again', DrawsAgain, ['GS16']],
+    ['the AI applies a winner that waits for staff', LetsAiPassStaff, ['GS38']],
   ])('when %s', async (_, Faulty, ids) => {
     const failed = await failures(() => new Faulty());
     expect(Object.keys(failed)).toEqual(ids);
@@ -149,6 +161,17 @@ describe('the stories keep the order of the groups', () => {
 });
 
 describe('the stories fit every home', () => {
+  it('none leaves an open test behind, which a tick of a later story would meet', async () => {
+    class Counted extends MemoryGuardHome {
+      openTests = () => this.open().length;
+    }
+    const home = new Counted();
+    for (const story of GUARD_GROUPS.flatMap((group) => GUARD_STORIES[group])) {
+      await tellStory(story, home);
+      expect(home.openTests(), story.id).toBe(0);
+    }
+  });
+
   it.each<[HomeName, boolean]>([
     ['platform', true],
     ['platform', false],
