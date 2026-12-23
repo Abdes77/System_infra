@@ -233,10 +233,14 @@ type State = {
 const stateOf = (r: { stateText: string }) => JSON.parse(r.stateText) as State;
 
 const ALL = ['--confirm', 'platform,main,b'];
-/** The platform's standby, opened by the run of the state file; the first region is gone. */
-const openedPlatform: Record<string, Fake> = {
-  '2/platform': { state: { role: 'primary', pair: 'platform', changedAt: new Date(OPENED) } },
-};
+const saysAll = (role: string, changedAt: Date): Record<string, Fake> =>
+  Object.fromEntries(
+    ['platform', 'main', 'b'].map((p) => [`2/${p}`, { state: { role, pair: p, changedAt } }]),
+  );
+/** The standbys as the run of the state file opened them; the first region is gone. */
+const openedSides = saysAll('primary', new Date(OPENED));
+/** The standbys as its preflight saw them. */
+const standbys = saysAll('standby', new Date(0));
 
 describe('the options', () => {
   it('without them the stages and the state file are those of the environment', async () => {
@@ -317,7 +321,7 @@ describe('a resume over the registry', () => {
         cwd,
         stageFns: s.stageFns,
         rows,
-        fakes: openedPlatform,
+        fakes: before.includes(stop) && stop !== 'open' ? standbys : openedSides,
       });
       expect(r.code, r.text).toBe(0);
       expect(r.asked[0]).toMatchObject({ purpose: 'rebuild', disaster: stop !== 'preflight' });
@@ -344,7 +348,7 @@ describe('a resume over the registry', () => {
         cwd,
         rows,
         stageFns: s.stageFns,
-        fakes: openedPlatform,
+        fakes: openedSides,
       });
       expect(r.code, r.text).toBe(code);
       if (code === 1) {
@@ -383,7 +387,7 @@ describe('a resume over the registry', () => {
       cwd,
       root,
       env: swapped,
-      fakes: openedPlatform,
+      fakes: openedSides,
       hosting: {
         run: async (_c: string, _a: string[], o: { env: Env }) => {
           seen.push(o.env);
@@ -394,6 +398,75 @@ describe('a resume over the registry', () => {
     expect(r.code, r.text).toBe(0);
     expect(seen[0]?.MIGRATOR_PLATFORM_DATABASE_URL).toBe(url('migrator', 2, 'platform'));
     expect(seen[0]?.MIGRATOR_TENANT_DATABASE_URL).toBe(url('migrator', 2, 'main'));
+  });
+
+  it('asks each pair of the environment: variables changed for main alone still give the new sides', async () => {
+    const root = folder();
+    writeFileSync(join(root, 'package.json'), '{"scripts":{"feed:reset":"x"}}');
+    const cwd = folder();
+    const argv = ['--disaster', '--region', 'eu'];
+    await run([...argv, ...ALL], { cwd, stopAfter: 'registry' });
+    const sides = (platform: number, main: number, role: string) =>
+      `platform=${url(role, platform, 'platform')},main=${url(role, main, 'main')}`;
+    const seen: Env[] = [];
+    const half = {
+      cwd,
+      root,
+      env: env({
+        MIGRATOR_TENANT_DATABASE_URL: url('migrator', 2, 'main'),
+        STANDBY_URLS: sides(2, 1, 'migrator'),
+        STANDBY_REPLICATOR_URLS: sides(2, 1, 'replicator'),
+        STANDBY_SOURCE_URLS: sides(1, 2, 'replicator'),
+      }),
+      hosting: {
+        run: async (_c: string, _a: string[], o: { env: Env }) => {
+          seen.push(o.env);
+          return 0;
+        },
+      },
+    };
+    // The opened side of `main` must answer too.
+    const silent = await run([...argv, '--resume', ...ALL], {
+      ...half,
+      fakes: { ...openedSides, '2/main': { silent: true } },
+    });
+    expect(silent.code).toBe(1);
+    expect(silent.text).toContain('the side of "main" that this switch opened does not answer');
+    expect(seen).toEqual([]);
+
+    const r = await run([...argv, '--resume', ...ALL], { ...half, fakes: openedSides });
+    expect(r.code, r.text).toBe(0);
+    expect(seen[0]?.MIGRATOR_PLATFORM_DATABASE_URL).toBe(url('migrator', 2, 'platform'));
+    expect(seen[0]?.MIGRATOR_TENANT_DATABASE_URL).toBe(url('migrator', 2, 'main'));
+  });
+
+  it('an old state file, resumed after another switch and its way back: nothing is touched', async () => {
+    const later = new Date(Date.parse(OPENED) + 3_600_000);
+    const changed: [string, Said | undefined][] = [
+      // The old side of this switch was rebuilt as the standby: the other side is live.
+      ['says standby of "b" since', { role: 'standby', pair: 'b', changedAt: later }],
+      ['says primary of "b" since', { role: 'primary', pair: 'b', changedAt: new Date(0) }],
+      ['says standby of "other" since', { role: 'standby', pair: 'other', changedAt: new Date(0) }],
+      ['does not answer', undefined],
+    ];
+    for (const stop of ['preflight', 'fence', 'detach', 'sequences']) {
+      for (const [why, state] of changed) {
+        const cwd = folder();
+        const argv = ['--disaster', '--region', 'eu'];
+        await run([...argv, ...ALL], { cwd, stopAfter: stop });
+        const s = stages();
+        const r = await run([...argv, '--resume', ...ALL], {
+          cwd,
+          stageFns: s.stageFns,
+          fakes: { ...standbys, '2/b': state ? { state } : { silent: true } },
+        });
+        expect(r.code, `${stop}: ${why}`).toBe(1);
+        expect(r.text).toContain('the standby of "b" is not known to be the one this switch began');
+        expect(r.text).toContain(why);
+        expect(s.calls).toEqual([]);
+        expect(stateOf(r).stages.at(-1)?.id).toBe(stop);
+      }
+    }
   });
 
   it('refuses a pair that does not load now, or that the environment names now', async () => {
@@ -622,7 +695,7 @@ describe('the hosting of a region', () => {
       cwd,
       root,
       rows: [{ id: 'b', state: 'switched' }, { id: 'c' }],
-      fakes: openedPlatform,
+      fakes: openedSides,
       env: later,
       targets: [target],
       hosting: {

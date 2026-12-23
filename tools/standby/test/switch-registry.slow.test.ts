@@ -90,12 +90,19 @@ async function run(command: () => Promise<number>) {
   return { code, text };
 }
 type StageFn = (typeof STAGE_FNS)['registry'];
-async function switchRegion(env: Env, argv: string[], state: string, registry?: StageFn) {
+async function switchRegion(
+  env: Env,
+  argv: string[],
+  state: string,
+  registry?: StageFn,
+  stopAfter?: string,
+) {
   const r = await run(() =>
     runSwitch({
       argv: [...argv, '--state', file(state)],
       env,
       targets: [target],
+      stopAfter,
       ...(registry && { stageFns: { registry } }),
     }),
   );
@@ -340,6 +347,9 @@ describe('a planned switch of a region with the databases of the registry', () =
       source: 'reporting',
     });
 
+    // A run of the same switch that nobody goes on with: see the way back.
+    expect((await switchRegion(forward, EU, 'old', undefined, 'preflight')).code).toBe(0);
+
     const r = await switchRegion(forward, EU, 'there', async (p, ctx) => {
       if (p.name !== 'd') return STAGE_FNS.registry(p, ctx);
       // Stopped at each statement of its swap in turn, `d` is as it was every time.
@@ -375,6 +385,37 @@ describe('a planned switch of a region with the databases of the registry', () =
     const argv = [...EU, '--resume'];
     const stopped = await switchRegion(forward, argv, 'there', async (p, ctx) => {
       if (p.name !== 'd') return STAGE_FNS.registry(p, ctx);
+      // A credential that went wrong since the preflight, that of another tenant's database among them:
+      // proven on the opened side before the commit, so nothing moves.
+      const { b } = pair();
+      const wrong = new URL(b.url('erp_d', 'admin'));
+      wrong.password = `${MARKER}wrong`;
+      const was = [(await placesOf('b', 'd')).database_credentials, await rowsOf('b', 'd')];
+      for (const [role, url, why] of [
+        ['client', b.url('erp_b', 'client'), /d standby erp_client: .* reaches the database b;/],
+        ['admin', wrong.toString(), /d standby erp_admin: its credential does not log in/],
+        [
+          'replicator',
+          b.url('erp_b', 'replicator'),
+          /for role replicator reaches another database/,
+        ],
+        [
+          'migrator',
+          b.url('erp_b', 'migrator'),
+          /the side of "d" that this switch opened does not/,
+        ],
+      ] as const) {
+        const put = (value: string) =>
+          onDatabase(b.url('erp', 'migrator'), (sql) =>
+            setStandbyCredential(sql, { id: 'd', role }, value, fixture.keys),
+          );
+        await put(url);
+        await expect(STAGE_FNS.registry(p, ctx)).rejects.toThrow(why);
+        await put(b.url('erp_d', role));
+        expect([(await placesOf('b', 'd')).database_credentials, await rowsOf('b', 'd')]).toEqual(
+          was,
+        );
+      }
       // Two runs at the same moment: the second waits for the first and finds its work done.
       const both = await Promise.all([STAGE_FNS.registry(p, ctx), STAGE_FNS.registry(p, ctx)]);
       expect(both.map((x) => x.result).sort()).toEqual(['swapped', 'unchanged']);
@@ -484,7 +525,20 @@ describe('the way back', () => {
     expect(init.code, init.text).toBe(0);
     expect(await rowsOf('b', 'b')).toMatchObject({ state: 'streaming' });
 
-    const first = await switchRegion(back, EU, 'back');
+    // The file of the first way, resumed now, would close the live side and open the copy on A.
+    for (const env of [forward, back]) {
+      const old = await switchRegion(env, [...EU, '--resume'], 'old');
+      expect(old.code).toBe(1);
+      expect(old.text).toMatch(
+        /is not known to be the one this switch began with.*says standby of/,
+      );
+    }
+    expect(stagesOf('old').at(-1)?.id).toBe('preflight');
+    expect(await refusal(pair().b.url('erp_b', 'client'))).toBe('ok');
+
+    // Stopped once before the opening too: the standbys are the ones it began with.
+    expect((await switchRegion(back, EU, 'back', undefined, 'detach')).code).toBe(0);
+    const first = await switchRegion(back, [...EU, '--resume'], 'back');
     expect(first.text).toContain('waiting for the operator after hosting');
     const r = await switchRegion(back, [...EU, '--resume'], 'back');
     expect(r.code, r.text).toBe(0);

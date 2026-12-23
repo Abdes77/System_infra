@@ -73,7 +73,8 @@
 // preflight. Every finished stage is written
 // to the state file (`--state`, default `standby-switch.json` in the working folder; names, times
 // and results only, never a URL or password), created when the preflight has passed; `--resume`
-// continues after the last finished stage with the recorded mode and names. Every line goes through
+// continues after the last finished stage with the recorded mode and names; over the registry only when
+// the databases still are the sides this run began with, or opened. Every line goes through
 // the cleaner of the standby's environment (KSB5).
 import { existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -118,7 +119,15 @@ import { cleanError, StandbyError, standbyCleaner } from './secrets.mjs';
 import { pendingSeeds } from './seeds.mjs';
 import { selectPairs } from './setup.mjs';
 import { parseStandbyArgs, standbyStatus } from './status.mjs';
-import { assertPlatformWritable, openedSideOf, sidesProblem, swapPair, timeOf } from './swap.mjs';
+import {
+  assertPlatformWritable,
+  assertStandbysOf,
+  openedSideOf,
+  sidesProblem,
+  stillItsStandby,
+  swapPair,
+  timeOf,
+} from './swap.mjs';
 import {
   assertSameDatabase,
   assertSourceIsPrimary,
@@ -938,12 +947,13 @@ async function open(pair, ctx) {
         );
       }
       // A stop before the state file was written: this run opened it. A side that was the primary before
-      // the run began is the old one (the variables were changed meanwhile).
+      // the run began is the old one (the variables were changed meanwhile), and so is one that became a
+      // standby since (another switch and its way back).
       const seenAt = ctx.registry && ctx.recorded('preflight', pair.name)?.seenAt;
-      if (ctx.registry && state.role === 'primary' && !(iso(state.changedAt) >= seenAt)) {
+      if (ctx.registry && !stillItsStandby(pair.name, state, seenAt)) {
         throw new StandbyError(
           'NOT_A_STANDBY',
-          `the standby of "${pair.name}" was a primary before this switch began: it is not the side the switch started with; it was not opened`,
+          `the standby of "${pair.name}" ${state.role === 'primary' ? 'was a primary before' : 'became a standby after'} this switch began: it is not the side the switch started with; it was not opened`,
         );
       }
       if (await subscriptionExists(tx, pair.name)) {
@@ -1429,8 +1439,8 @@ async function lookAt(pairs, platformName, preflightFn, ctx) {
 /**
  * The migrator's variables for the after-commands: the databases of the environment that are primaries
  * once this switch is through. A registered database is not among them: the swapped registry answers for
- * it, and a variable would win over that. `turned` says that the operator has changed the variables since
- * this run opened the platform's pair: then their primaries are the new ones.
+ * it, and a variable would win over that. `turned` names the pairs of this run whose variables the operator
+ * has changed since it opened them: their primaries are the new ones already.
  */
 function migratorEnvOf({ env, config, names, turned }) {
   const { pairs } = loadStandbyConfig(env);
@@ -1442,7 +1452,9 @@ function migratorEnvOf({ env, config, names, turned }) {
     (p.name === platformName || Boolean(config.switched?.includes(databaseIdOf(p))));
   return standbyEnv({
     pairs: pairs.map((p) =>
-      !turned && (names.includes(p.name) || before(p)) ? p : { ...p, standbyUrl: p.primaryUrl },
+      !turned.has(p.name) && (names.includes(p.name) || before(p))
+        ? p
+        : { ...p, standbyUrl: p.primaryUrl },
     ),
   });
 }
@@ -1569,13 +1581,24 @@ export async function runSwitch(options = {}) {
         await closeDb(sql);
       }
     }
-    // After the opening the databases tell which side is the new one, not the variables: the operator may
-    // have changed them, and an old side that is back may answer while the new one does not.
-    let turned = false;
-    if (platformPair && state?.stages.some((s) => s.id === 'open')) {
-      const { openedAt } =
-        state.stages.find((s) => s.id === 'open').result?.[platformPair.name] ?? {};
-      turned = (await openedSideOf(platformPair, openedAt, { connect, clean })).side === 'primary';
+    // The databases tell which side is which, not the variables or the registry. Before the opening each
+    // standby must be the one this switch began with. After it the operator may have changed the
+    // variables, of one pair and not of another, and an old side that is back may answer while the new
+    // one does not.
+    const turned = new Set();
+    if (over && state) {
+      const recorded = (stage, name) => state.stages.find((s) => s.id === stage)?.result?.[name];
+      const asking = { connect, clean, recorded };
+      if (!state.stages.some((s) => s.id === 'open')) await assertStandbysOf(pairs, asking);
+      else {
+        const own = pairs.filter((p) => !p.registered);
+        const sides = await Promise.all(
+          own.map((p) => openedSideOf(p, recorded('open', p.name)?.openedAt, asking)),
+        );
+        own.forEach((p, i) => {
+          if (sides[i].side === 'primary') turned.add(p.name);
+        });
+      }
     }
     if (mode === 'planned') for (const pair of pairs) requireSource(pair);
     let looked;

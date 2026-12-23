@@ -55,6 +55,17 @@ export function sidesProblem(name, left, opened) {
   return mine === null || theirs === null || mine >= theirs ? 'newer' : null;
 }
 
+/**
+ * Whether `state` is still what the switch whose preflight saw the standby of the pair `name` at `seenAt`
+ * left there: this pair's standby since before, or opened as its primary since. Another switch and its
+ * way back turn a pair round, and the database that is its standby then is the old side of this one. Pure.
+ */
+export function stillItsStandby(name, state, seenAt) {
+  const at = timeOf(state?.changedAt);
+  if (state?.pair !== name || at === null || typeof seenAt !== 'string') return false;
+  return state.role === 'standby' ? at <= seenAt : state.role === 'primary' && at >= seenAt;
+}
+
 /** What one side said, for a message. */
 function saysOf(state) {
   if (state.silent !== undefined) return `does not answer (${state.silent})`;
@@ -111,6 +122,26 @@ export async function openedSideOf(pair, openedAt, ctx) {
   const { opened, left } = await openedSide(pair.name, urls, openedAt, ctx);
   await Promise.all([closeDb(opened.sql), closeDb(left.sql)]);
   return { side: opened.side, url: opened.url, leftUrl: left.url };
+}
+
+/**
+ * Refuses a resume before the stage `open`, with nothing touched, unless the standby of every pair answers
+ * and is still the one the preflight of this switch saw (`stillItsStandby`): the stages that follow would
+ * fence the live side, end the copy of the other and open it. `ctx`: `connect`, `clean`, `recorded`.
+ */
+export async function assertStandbysOf(pairs, ctx) {
+  const urls = pairs.map((p) => p.standbyUrl);
+  const sides = await askSides(urls, { ...ctx, application: APP });
+  await Promise.all(sides.map((s) => closeDb(s.sql)));
+  pairs.forEach(({ name }, i) => {
+    const { state } = sides[i];
+    const seenAt = ctx.recorded('preflight', name)?.seenAt;
+    if (stillItsStandby(name, state, seenAt)) return;
+    throw new StandbyError(
+      'STATE',
+      `the standby of "${name}" is not known to be the one this switch began with at ${seenAt ?? 'no known time'}: it ${saysOf(state)}; nothing was changed`,
+    );
+  });
 }
 
 /**
