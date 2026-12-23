@@ -6302,3 +6302,7 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TLFKS01a: `packages/finder/test/purity.test.ts` reads tokens with `packages/ads-signals/test/source-tokens.ts` (imported, not copied): comments and texts are then no code, and no second reader is written.
 - TLFKS01a: besides the names of the brief, the purity test refuses `Date()` and `new Date` without brackets (both read the clock) and a `/// <reference` directive.
 - TLFKS01a: `test/gate.mjs` writes one report per process (`.tmp/finder/gate-<pid>.json`), so steps built side by side do not overwrite each other's report.
+- TLFKS01b: the finder hashes with FNV-1a (`src/internal/hash.ts`), not SHA-256 of `@noble/hashes`: Q39.101 allows two packages only. These hashes find a change, they do not resist somebody who looks for a collision; whoever can change a text can change the pinned file too.
+- TLFKS01b: `src/data/shared-hosts.json` also lists hosts under a shared domain that nobody owns (`sites.google.com`, `m.facebook.com`, `business.facebook.com`): there the first path part is the owner, so `sameOwnDomain` is false for them as for the shared domain itself.
+- TLFKS01b: `registeredDomainOf` answers in the ASCII spelling (punycode), so `räksmörgås.se` and its `xn--` form are equal; a suffix outside the ICANN list counts as unknown.
+- TLFKS01b: `foldText` also makes `´`, the backtick, angle quotes and French quotes plain; `canonicalJson` throws also for `undefined` outside an object member, a `Date` or other class instance and a value that contains itself.
