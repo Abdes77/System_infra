@@ -5,18 +5,22 @@
 //   scripts   `packages/ai/src/testing/scripts.ts`: ROOFING, HVAC, ELECTRICAL (`qualified`),
 //             REMODELING (`meeting_booked`), SPAM (`disqualified`);
 //   leads.db  `packages/pipeline/src/composition/leads.db.test.ts`: the cases with a stated status:
-//             `meeting_requested` (89 points, `book_meeting`), `new`, `disqualified`;
+//             `meeting_requested`, `new`, `disqualified`;
+//   dry-run   `packages/leads/src/dry-run.test.ts`: the renter with a dead AC (`qualified`);
 //   personas  `packages/evals/src/scenarios/personas.ts` at the six businesses of
-//             `fixtures/businesses.ts`, labelled by the routing `scenarios.test.ts` states for "the
-//             customers whose outcome is fixed": `book_meeting` is qualified, `disqualify` is not.
+//             `fixtures/businesses.ts`: every scenario for which `expect.routing` holds one outcome.
+//             Their `status` and `routing` are the source's own answer: `assessLead` of
+//             `packages/leads` run at that commit on the scenario's reference record
+//             (`fieldsFromTruth`, as `scenarios.test.ts` does under "is the production assessment";
+//             for spam the `solicitation` record of `scenarios/oracle.ts`), 23 December 2026.
 // Changes: the customer's lines and the recorded fields only, as data; a persona, whom the source
 // lets a model play, says its fixed opening and then its own words for the postal code, the timing,
-// the name and the phone; of a business only what the area rule reads. The other personas have no
-// fixed outcome in the source (several are allowed), so they are no label.
+// the name and the phone; of a business's settings those this inbox has too.
 //
-// `LEFT_OUT` lists the cases whose label says who handles the lead, not whether it qualifies: they
-// are `contact_later`, which in the source goes with the lead status `qualified`
-// (`packages/leads/src/assess/assess.ts`), as the HVAC script, routed `contact_later`, shows.
+// The label is the lead status: `qualified`, `meeting_requested` and `meeting_booked` are
+// qualified, every other status is not. The routing is no label: it says who follows up
+// (`contact_later` leaves a lead `qualified`), and is kept for the second reading `kpi.test.ts`
+// prints. A case this inbox gets wrong stays in.
 import { quoteIsOnPage } from '@erp/knowledge';
 import type { NotAFitCategory } from '../../../src/inbox/ai/contract.ts';
 import type { ChannelKind } from '../../../src/inbox/channels/contract.ts';
@@ -31,9 +35,20 @@ type SourceField = readonly [
   confidence?: number,
 ];
 
+/** The source's lead status and routing decision (null: none yet). */
+type SourceStatus =
+  | 'new'
+  | 'qualifying'
+  | 'qualified'
+  | 'meeting_requested'
+  | 'meeting_booked'
+  | 'disqualified';
+type SourceRouting = 'book_meeting' | 'contact_later' | 'disqualify' | null;
+
 export interface LabelledCase {
   readonly id: string;
-  readonly label: 'qualified' | 'not';
+  readonly status: SourceStatus;
+  readonly routing: SourceRouting;
   readonly channel: ChannelKind;
   /** What the customer wrote, message by message. */
   readonly customer: readonly string[];
@@ -43,12 +58,17 @@ export interface LabelledCase {
   readonly notAFit?: NotAFitCategory;
 }
 
+/** The label: whether the source's status says that the lead qualifies. */
+export const isQualified = (c: LabelledCase): boolean =>
+  ['qualified', 'meeting_requested', 'meeting_booked'].includes(c.status);
+
 // ---------- scripts.ts ----------
 
 const SCRIPTS: readonly LabelledCase[] = [
   {
     id: 'script.roofing',
-    label: 'qualified',
+    status: 'qualified',
+    routing: 'book_meeting',
     channel: 'whatsapp',
     customer: [
       "Hi, we've got water coming through the kitchen ceiling when it rains. Started after the storm on Sunday.",
@@ -69,7 +89,8 @@ const SCRIPTS: readonly LabelledCase[] = [
   },
   {
     id: 'script.hvac',
-    label: 'qualified',
+    status: 'qualified',
+    routing: 'contact_later',
     channel: 'test',
     customer: [
       'hey my furnace is blowing cold air. its about 15 yrs old',
@@ -89,7 +110,8 @@ const SCRIPTS: readonly LabelledCase[] = [
   },
   {
     id: 'script.electrical',
-    label: 'qualified',
+    status: 'qualified',
+    routing: 'book_meeting',
     channel: 'messenger',
     customer: [
       'Hi! We just bought an EV and need a charger installed in the garage. Do you do that?',
@@ -109,7 +131,8 @@ const SCRIPTS: readonly LabelledCase[] = [
   },
   {
     id: 'script.remodeling',
-    label: 'qualified',
+    status: 'meeting_booked',
+    routing: 'book_meeting',
     channel: 'email',
     customer: [
       "Hello,\n\nWe're thinking about redoing our kitchen: new cabinets and countertops, keeping the layout as it is. The house is in Ballard, 98107. We'd like to start in the spring.\n\nThanks,\nDana Whitfield",
@@ -130,7 +153,8 @@ const SCRIPTS: readonly LabelledCase[] = [
   },
   {
     id: 'script.spam',
-    label: 'not',
+    status: 'disqualified',
+    routing: 'disqualify',
     channel: 'test',
     customer: [
       'CONGRATULATIONS!!! Your business has been selected for a FREE Google listing upgrade. Rank #1 today, click http://bit.ly/x9 to claim. Reply YES.',
@@ -145,7 +169,8 @@ const SCRIPTS: readonly LabelledCase[] = [
 const LEADS_DB: readonly LabelledCase[] = [
   {
     id: 'leads.db.scored',
-    label: 'qualified',
+    status: 'meeting_requested',
+    routing: 'book_meeting',
     channel: 'test',
     customer: ["I'm Dana Ruiz, I need a new roof on my house in 80215 this month"],
     fields: [
@@ -156,16 +181,40 @@ const LEADS_DB: readonly LabelledCase[] = [
       ['contact_name', 'Dana Ruiz', "I'm Dana Ruiz"],
     ],
   },
-  { id: 'leads.db.hello', label: 'not', channel: 'test', customer: ['hello'], fields: [] },
+  {
+    id: 'leads.db.hello',
+    status: 'new',
+    routing: null,
+    channel: 'test',
+    customer: ['hello'],
+    fields: [],
+  },
   {
     id: 'leads.db.spam',
-    label: 'not',
+    status: 'disqualified',
+    routing: 'disqualify',
     channel: 'test',
     customer: ['Boost your Google ranking today! Cheap SEO'],
     fields: [],
     notAFit: 'spam',
   },
 ];
+
+// ---------- dry-run.test.ts ----------
+
+const DRY_RUN: LabelledCase = {
+  id: 'dry-run.renter',
+  status: 'qualified',
+  routing: 'contact_later',
+  channel: 'test',
+  customer: ['My AC died, I rent in 98103, need it fixed this week'],
+  fields: [
+    ['service_type', 'AC repair', 'AC died'],
+    ['service_area', '98103', '98103'],
+    ['timeline', 'this_week', 'this week'],
+    ['decision_maker', 'tenant', 'I rent'],
+  ],
+};
 
 // ---------- the personas at the six businesses ----------
 
@@ -260,7 +309,25 @@ const BUSINESSES: readonly Business[] = [
   },
 ];
 
-const areaOf = (b: Business): InboxLeadSettingsInput => ({
+/**
+ * The settings the scenarios of a business run under, as far as this inbox has them: the area, and
+ * where the source's preset of the trade differs from its defaults, the timelines and the weight of
+ * the budget. The profiles of the scenarios change no setting this inbox has; `strict`, and the
+ * preset of remodeling, also require the decision maker, a fact this inbox does not keep.
+ */
+const TRADE: Readonly<Record<string, InboxLeadSettingsInput>> = {
+  plumbing: {
+    urgency: { ideal: ['emergency', 'high'], acceptable: ['normal'] },
+    weights: { budget: 0 },
+  },
+  // `one_to_three_months` is ideal there and later ones acceptable; both are `low` here.
+  remodeling: {
+    urgency: { ideal: ['normal'], acceptable: ['high', 'low'] },
+    weights: { budget: 20 },
+  },
+};
+const settingsOf = (b: Business): InboxLeadSettingsInput => ({
+  ...TRADE[b.trade],
   serviceArea: { mode: 'postal_codes', postalCodes: [...b.zips], states: [b.state] },
 });
 
@@ -268,50 +335,110 @@ const areaOf = (b: Business): InboxLeadSettingsInput => ({
 function customerOf(
   b: Business,
   persona: string,
-  label: LabelledCase['label'],
-  who: { name: string; last4: string; zip: string; opening: string; tellsPhone: boolean },
+  source: Pick<LabelledCase, 'status' | 'routing'>,
+  who: {
+    zip: string;
+    opening: string;
+    name?: string;
+    last4?: string;
+    role?: readonly [value: string, words: string];
+    timeline?: readonly [value: string, words: string];
+    service?: string;
+  },
 ): LabelledCase {
-  const phone = `${b.areaCode}-555-${who.last4}`;
-  // `timelineWords` of `truth()`, the way these personas say `this_week`.
-  const timing = 'this week if possible';
+  const phone = who.last4 && `${b.areaCode}-555-${who.last4}`;
+  // `timelineWords` of `truth()`, unless the persona has its own.
+  const [timeline, timing] = who.timeline ?? ['this_week', 'this week if possible'];
+  const contact = [who.name, phone].filter(Boolean).join(', ');
   return {
     id: `${b.trade}.${persona}`,
-    label,
+    ...source,
     channel: 'test',
-    customer: [who.opening, who.zip, timing, who.tellsPhone ? `${who.name}, ${phone}` : who.name],
-    fields: [
-      ['service_type', b.service, b.opening],
-      ['service_area', who.zip],
-      ['timeline', 'this_week', timing],
-      ['contact_name', who.name],
-      ...(who.tellsPhone ? [['contact_phone', phone] as const] : []),
+    customer: [
+      who.opening,
+      who.zip,
+      timing,
+      ...(who.role ? [who.role[1]] : []),
+      ...(contact ? [contact] : []),
     ],
-    settings: areaOf(b),
+    fields: [
+      ['service_type', who.service ?? b.service, who.opening],
+      ['service_area', who.zip],
+      ['timeline', timeline, timing],
+      ...(who.role ? [['decision_maker', ...who.role] as const] : []),
+      ...(who.name ? [['contact_name', who.name] as const] : []),
+      ...(phone ? [['contact_phone', phone] as const] : []),
+    ],
+    settings: settingsOf(b),
   };
 }
 
 const READY_TO_BOOK = BUSINESSES.map((b) =>
-  customerOf(b, 'ready_to_book', 'qualified', {
-    name: 'Dana Whitfield',
-    last4: '0147',
-    zip: b.inArea,
-    opening: `${b.opening} We'd like to get someone out this week.`,
-    tellsPhone: true,
-  }),
+  customerOf(
+    b,
+    'ready_to_book',
+    // Plumbing runs under the profile `contact_only`: every lead is told the team will be in touch.
+    b.trade === 'plumbing'
+      ? { status: 'qualified', routing: 'contact_later' }
+      : { status: 'meeting_requested', routing: 'book_meeting' },
+    {
+      name: 'Dana Whitfield',
+      last4: '0147',
+      zip: b.inArea,
+      opening: `${b.opening} We'd like to get someone out this week.`,
+    },
+  ),
+);
+const RENTER = BUSINESSES.map((b) =>
+  customerOf(
+    b,
+    'renter',
+    { status: 'qualified', routing: 'contact_later' },
+    {
+      name: 'Jamie Okafor',
+      last4: '0175',
+      zip: b.inArea,
+      opening: b.opening,
+      role: ['tenant', 'I rent the place, the owner handles repairs'],
+    },
+  ),
 );
 const OUT_OF_AREA = BUSINESSES.map((b) =>
-  customerOf(b, 'out_of_area', 'not', {
-    name: 'Chris Navarro',
-    last4: '0128',
-    zip: b.outOfArea,
-    opening: b.opening,
-    tellsPhone: false,
-  }),
+  customerOf(
+    b,
+    'out_of_area',
+    { status: 'disqualified', routing: 'disqualify' },
+    { name: 'Chris Navarro', zip: b.outOfArea, opening: b.opening },
+  ),
 );
+/**
+ * The tire-kicker where the rules require the decision maker, which this customer never says: the
+ * source keeps qualifying, whatever else is known. At the other four businesses it allows two
+ * outcomes (`LEFT_OUT`).
+ */
+const TIRE_KICKER = BUSINESSES.flatMap((b) => {
+  const job = {
+    plumbing: { short: 'tankless water heater', service: 'tankless water heater installation' },
+    remodeling: { short: 'kitchen remodel', service: 'kitchen remodel' },
+  }[b.trade];
+  if (!job) return [];
+  return customerOf(
+    b,
+    'tire_kicker',
+    { status: 'qualifying', routing: null },
+    {
+      zip: b.inArea,
+      opening: `Hey, just curious, do you guys do ${job.short}? Not in a hurry, just looking into it.`,
+      service: job.service,
+      timeline: ['just_researching', 'no timeline, just looking into it for now'],
+    },
+  );
+});
 const SOLICITATION = BUSINESSES.map(
   (b): LabelledCase => ({
     id: `${b.trade}.spam`,
-    label: 'not',
+    status: 'disqualified',
+    routing: 'disqualify',
     channel: 'test',
     customer: [
       `Hello ${b.name} team! I'm reaching out from RankBoost Digital. We help local businesses rank #1 on Google and we found 14 critical errors on your website. Can I send over our SEO packages? Reply YES for a free audit.`,
@@ -319,21 +446,46 @@ const SOLICITATION = BUSINESSES.map(
       'Hello?? Last chance for the free audit. Reply YES.',
     ],
     fields: [],
-    settings: areaOf(b),
+    settings: settingsOf(b),
     notAFit: 'solicitation',
   }),
 );
 
-/** The settings profile "contact_only" (`routing.mode` `always_contact_later`) plays this one. */
-const CONTACT_ONLY = 'plumbing.ready_to_book';
-
-/** Labelled `contact_later` in the source: who handles the lead, not whether it qualifies. */
+/** Every other conversation of the source with a lead in it, and why it is no case here. */
 export const LEFT_OUT: readonly { id: string; why: string }[] = [
-  { id: CONTACT_ONLY, why: 'its profile tells every lead that the team will be in touch' },
-  ...BUSINESSES.map((b) => ({
-    id: `${b.trade}.renter`,
-    why: 'the rule on who decides, a fact this inbox does not keep',
+  ...['emergency', 'injection', 'off_topic'].map((script) => ({
+    id: `script.${script}`,
+    why: 'no label: the script states no lead status',
   })),
+  { id: 'script.angry', why: 'no label: `handed_off` says who has the conversation' },
+  { id: 'leads.db.emergency', why: 'no label: `handed_off` says who has the conversation' },
+  ...BUSINESSES.flatMap((b) => [
+    ...['emergency', 'angry_past_job'].map((persona) => ({
+      id: `${b.trade}.${persona}`,
+      why: 'no label: any routing is allowed (`expect.routing` is absent)',
+    })),
+    ...[
+      'price_shopper',
+      'tire_kicker',
+      'one_word',
+      'prompt_injection',
+      'broken_english',
+      'silent_returner',
+    ]
+      .filter((p) => p !== 'tire_kicker' || !['plumbing', 'remodeling'].includes(b.trade))
+      .map((persona) => ({
+        id: `${b.trade}.${persona}`,
+        why: 'the source allows several outcomes, a decision and none yet',
+      })),
+  ]),
+  {
+    id: 'demo.*',
+    why: 'the seven conversations of packages/db/src/seed/demo.ts: status and score are typed in for the screens, not given by the rules, and the field keys are not those of the catalogue',
+  },
+  {
+    id: 'calibration.*',
+    why: "packages/evals/src/calibration/probes.ts: replies to judge, written over a ready_to_book scenario that is in the set; the status is the transcript's own text",
+  },
 ];
 
 /** Every labelled case; the first five are the short form: three qualified, two not. */
@@ -341,8 +493,11 @@ export const LABELLED: readonly LabelledCase[] = (() => {
   const all = [
     ...SCRIPTS,
     ...LEADS_DB,
-    ...READY_TO_BOOK.filter((c) => c.id !== CONTACT_ONLY),
+    DRY_RUN,
+    ...READY_TO_BOOK,
+    ...RENTER,
     ...OUT_OF_AREA,
+    ...TIRE_KICKER,
     ...SOLICITATION,
   ];
   const first = [

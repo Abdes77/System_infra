@@ -312,6 +312,18 @@ const recordLeadFacts = tool({
 
 // ---------- the checks ----------
 
+/** Codes read in lower case too ("5,000 cad"); others may be a word there ("5000 try", "10 all"). */
+const LOWER_CASE_CODES: ReadonlySet<string> = new Set(
+  'EUR GBP CAD AUD NZD CHF SEK NOK DKK MXN SGD HKD INR JPY CNY PLN ZAR'.split(' '),
+);
+
+/** Whether `word` is the code of another currency; `moneyAmounts` knows those that are mostly words. */
+function otherCode(word: string, currency: string): boolean {
+  const code = word.toUpperCase();
+  if (code === currency) return false;
+  return word === code ? moneyAmounts(`${code} 5`).length > 0 : LOWER_CASE_CODES.has(code);
+}
+
 /** Whether every currency the text names is `currency`; a sign alone ("$") fits what uses it. */
 function namesOnly(text: string, currency: string): boolean {
   const sign = new Intl.NumberFormat('en', {
@@ -321,17 +333,22 @@ function namesOnly(text: string, currency: string): boolean {
   })
     .formatToParts(0)
     .find((part) => part.type === 'currency')?.value;
-  // "$", and "US$" or "CA$" of a currency whose code starts so.
-  const signs = [...text.matchAll(/(?<!\p{L})(\p{L}{1,2})?(\p{Sc})/gu)].every(
-    ([written, country, symbol]) =>
+  // The scale of an amount is no part of the sign after it: "10k€".
+  const unscaled = text.replaceAll(/(?<=\d)\s?(?:k|m|thousand|grand|million)(?=\s?\p{Sc})/giu, ' ');
+  // "$", and "US$" or "CA$" of a currency whose code starts so; a longer word is only typed
+  // against the sign ("budget$500"), unless it is a code ("CAD$500").
+  const signs = [...unscaled.matchAll(/(?<!\p{L})(\p{L}*)(\p{Sc})/gu)].every(
+    ([written, before = '', symbol]) =>
       written === sign ||
-      (symbol === sign && (!country || currency.startsWith(country.toUpperCase()))),
+      (symbol === sign &&
+        (before.length > 2
+          ? !otherCode(before, currency)
+          : currency.startsWith(before.toUpperCase()))),
   );
-  // A code beside a number, as `moneyAmounts` reads it: it knows which are mostly words ("TOP 10").
-  const beside = /(?<!\p{L})[A-Z]{3}(?=\s?\d)|(?<=\d[kKmM]?\s?)[A-Z]{3}(?!\p{L})/gu;
-  const codes = (text.match(beside) ?? []).every(
-    (code) => code === currency || moneyAmounts(`${code} 5`).length === 0,
-  );
+  // A code beside an amount, with or without a sign: "5,000 CAD", "5 000 $ CAD", "cad 5k".
+  const beside =
+    /(?<!\p{L})[a-z]{3}(?=\s?\p{Sc}?\s?\d)|(?<=\d[km]?\s?\p{Sc}?\s?)[a-z]{3}(?!\p{L})/giu;
+  const codes = (text.match(beside) ?? []).every((word) => !otherCode(word, currency));
   const words =
     (sign === '$' || !/\b(?:dollars?|bucks)\b/i.test(text)) &&
     (currency === 'EUR' || !/\beuros?\b/i.test(text)) &&
@@ -370,13 +387,25 @@ function budgetOf(
 function emailOf(value: string, quote: string, text: string): string | null {
   const address = normalizeEmailKey(value);
   if (address === null || !quoteIsOnPage(address, quote, 1)) return null;
-  const written = text.match(/[^\s<>()[\],;:"']+@[^\s<>()[\],;:"']+/g) ?? [];
-  return written.some((word) => normalizeEmailKey(word.replace(/[.!?]+$/, '')) === address)
-    ? address
-    : null;
+  // An apostrophe inside is a letter of the address ("o'brien@…"); quotes around it are not.
+  const written = text.match(/(?<![^\s<>()[\],;:"])[^\s<>()[\],;:"]+@[^\s<>()[\],;:"]+/g) ?? [];
+  const bare = (word: string) => word.replaceAll(/^['‘’“”]+|[.!?'‘’“”]+$/g, '');
+  return written.some((word) => normalizeEmailKey(bare(word)) === address) ? address : null;
 }
 
+/** An international number has at most 15 digits, two more with `00` before it. */
+const MAX_PHONE_GROUPS = 17;
 const digitsOf = (value: string): string => value.replaceAll(/\D/g, '');
+
+/** Whether `digits` are whole groups of digits of `text` that stand together as one number. */
+function hasNumber(text: string, digits: string): boolean {
+  return (text.match(/\d[\d\s().-]*/g) ?? []).some((run) => {
+    const groups = run.match(/\d+/g) ?? [];
+    return groups.some((_, from) =>
+      groups.some((_, to) => to >= from && groups.slice(from, to + 1).join('') === digits),
+    );
+  });
+}
 
 /**
  * `value` as a number the quote has: in E.164 when the customer wrote the country code themselves,
@@ -386,13 +415,19 @@ function phoneOf(value: string, quote: string, text: string): string | null {
   const international = normalizePhoneKey(value);
   if (international !== null) {
     const written = text.match(/(?:\+|(?<!\d)00)\s?[\d(][\d\s()./-]{5,}\d/g) ?? [];
-    return written.some((number) => normalizePhoneKey(number) === international)
-      ? international
-      : null;
+    // What follows a number is often digits too ("+1 512-555-0123 80215"): it ends at any group.
+    const starts = (number: string) =>
+      [...number.matchAll(/\d+/g)]
+        .slice(0, MAX_PHONE_GROUPS)
+        .some(
+          (group) =>
+            normalizePhoneKey(number.slice(0, group.index + group[0].length)) === international,
+        );
+    return written.some(starts) ? international : null;
   }
   const digits = digitsOf(value);
   const plain = /^[\d\s().-]+$/.test(value) && digits.length >= 7 && digits.length <= 15;
-  return plain && digitsOf(quote).includes(digits) ? value : null;
+  return plain && hasNumber(quote, digits) ? value : null;
 }
 
 /** A proposed fact the customer's own messages bear out, and the message that does. */

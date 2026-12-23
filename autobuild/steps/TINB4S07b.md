@@ -143,3 +143,5 @@ the job inbox.leads.assess and its hooks (model input, system store writes) done
 Fable second look owed | git log --oneline --grep '^TINB4S07b' |`.
 
 **From the build of TINB4S06:** `extractLeadFacts` throws `LeadFactsMissingError` when the model gives no usable `record_lead_facts` call. That is a failed run (the job's normal retry, then `error_code`), never an assessment without facts. One test case.
+
+**From the review of TINB4S06:** without a live model key and without a scripted model `extractLeadFacts` always throws, so the job must stop at `stepsModelReady()` before it: no failed run, no `error_code`. One test case.

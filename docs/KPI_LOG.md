@@ -1787,3 +1787,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | TINB4S06 | KX1 | 100 % (20 of 20 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
 | 2026-12-23 | TINB4S06 | KX2 | 100 % (19 of 19 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
 | 2026-12-23 | TINB4S06 | KX7 | 100 % (12 of 12 builder cases pass; at least 12 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-23 | TINB4S06 | KINB10 | 94.3 % (33 of 35 labelled lead conversations come out qualified or not as the source's lead status says; at least 95 %); by the source's routing, `book_meeting` only, 68.6 % (24 of 35) | target missed; `INBOX_KPI=1 pnpm test packages/server/test/inbox/leads/kpi.test.ts`, scripted model. The status counts, because the routing says who follows up (`contact_later` leaves a lead `qualified`). Replaces the 25 of 25 above, which left cases out. Wrong: `plumbing.tire_kicker`, `remodeling.tire_kicker`; the source requires the decision maker there, a fact the inbox does not keep (docs/DECISIONS.md) |
+| 2026-12-23 | TINB4S06 | KX1 | 100 % (20 of 20 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-23 | TINB4S06 | KX2 | 100 % (19 of 19 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-23 | TINB4S06 | KX7 | 100 % (12 of 12 builder cases pass; at least 12 required) | target met; pnpm kpi:ai, the stand-in |

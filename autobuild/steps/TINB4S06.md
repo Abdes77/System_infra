@@ -145,6 +145,8 @@ nothing else of the lead reaches it (`autobuild/SPEC.md` QINB.67, QINB.70, KINB1
 
 ## For the reviewer (independent: you did not see the work)
 
+**KINB10 after the first review (23 December):** the review put all labelled cases in (n = 35) and measured 94.3 %, an honest miss: two businesses ask who can approve the work, a rule TINB4S02 left out. TINB4S06c ports that rule and must bring KINB10 to at least 95 % with these labels; the full form is therefore that step's check (and S10's), not this one's. Here the test stays as the review left it, red in its full form.
+
 **KINB10, the seven left-out cases (decided by the orchestrator, 23 December):** this brief labelled every routing but `book_meeting` "not". That was a mistake in the brief: in the source, `contact_later` leaves the lead with status `qualified` (`packages/leads/src/assess/assess.ts`, the `status` at the end of `assessLead`; `HVAC_SCRIPT` is such a case). The route says who follows up, not whether the lead qualifies. The builder then left the seven cases out. That is not accepted either: they have an answer, and a target means nothing when the cases that fail it can be dropped.
 
 1. Put all seven back (the renter at six businesses, ready to book under `contact_only`), so n is 32.

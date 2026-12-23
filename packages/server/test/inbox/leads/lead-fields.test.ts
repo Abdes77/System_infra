@@ -441,6 +441,16 @@ describe('a fact stays only as the customer stated it', () => {
     const text = 'Mail me (ann@mail.example), or <Bob@mail.example>.';
     expect((await kept([text], [fact('email', 'ann@mail.example', text)])).keys).toHaveLength(1);
     expect((await kept([text], [fact('email', 'bob@mail.example', text)])).keys).toHaveLength(1);
+    // An apostrophe belongs to the address, quotes around it do not.
+    const irish = "it's o'brien@mail.example";
+    expect((await kept([irish], [fact('email', "o'brien@mail.example", irish)])).keys).toEqual([
+      { kind: 'email', value: "o'brien@mail.example" },
+    ]);
+    expect((await kept([irish], [fact('email', 'brien@mail.example', irish)])).values).toEqual({});
+    for (const quoted of ["'ann@mail.example'", '“ann@mail.example”.']) {
+      const { keys } = await kept([quoted], [fact('email', 'ann@mail.example', quoted)]);
+      expect(keys, quoted).toHaveLength(1);
+    }
   });
 
   it('a phone is a key only with the country code the customer wrote; without one it stays as written', async () => {
@@ -449,6 +459,24 @@ describe('a fact stays only as the customer stated it', () => {
       expect(values, text).toEqual({ phone: '+15125550123' });
       expect(keys, text).toEqual([{ kind: 'phone', value: '+15125550123' }]);
     }
+    // Digits after the number are not of it.
+    for (const text of ['+1 512-555-0123 80215', 'Sam +1 (512) 555-0123\n78704 is the zip']) {
+      const { keys } = await kept([text], [fact('phone', '+15125550123', text)]);
+      expect(keys, text).toEqual([{ kind: 'phone', value: '+15125550123' }]);
+    }
+    const longer = await kept(['+1 512-555-01234'], [fact('phone', '+15125550123', '512')]);
+    expect(longer.values).toEqual({});
+    const after = await kept(
+      ['80215 512-555-0123'],
+      [fact('phone', '512-555-0123', '80215 512-555-0123')],
+    );
+    expect(after.values).toEqual({ phone: '512-555-0123' });
+    // Digits of two numbers read as one.
+    const across = await kept(
+      ['80215 512-555-0123'],
+      [fact('phone', '215-512-5550', '80215 512-555-0123')],
+    );
+    expect(across.values).toEqual({});
     const local = await kept(['512-555-0123'], [fact('phone', '512-555-0123', '512-555-0123')]);
     expect(local.values).toEqual({ phone: '512-555-0123' });
     expect(local.keys).toEqual([]);
@@ -488,6 +516,12 @@ describe('a fact stays only as the customer stated it', () => {
       'CA$5,000',
       '$5,000 CAD',
       '£5,000',
+      '10k€',
+      'budget€5,000',
+      '5 000 $ CAD',
+      'CAD$5,000',
+      '$5,000 cad',
+      '$5k aud',
     ]) {
       expect(await budget(other, '5000'), other).toBeUndefined();
     }
@@ -495,6 +529,20 @@ describe('a fact stays only as the customer stated it', () => {
     expect(await budget('€5,000', '5000', {}, '$5,000')).toBeUndefined();
     expect(await budget('$5,000 CAD max', '5000', {}, '$5,000')).toBeUndefined();
     expect(await budget('US$5,000, TOP 10 roofers only', '5000')).toEqual(usd(500_000));
+
+    // The scale before a sign, a word typed against it, and words that are codes elsewhere.
+    expect(await budget('4k$ at most', '4000')).toEqual(usd(400_000));
+    expect(await budget('budget$500', '500')).toEqual(usd(50_000));
+    expect(await budget('I have CAD drawings, $5,000 all in', '5000')).toEqual(usd(500_000));
+    expect(await budget('$5,000 try to stay under', '5000')).toEqual(usd(500_000));
+    expect(await budget('10k€', '10000', { currency: 'EUR' })).toEqual({
+      amountMinor: 1_000_000,
+      currency: 'EUR',
+    });
+    expect(await budget('5k $ cad', '5000', { currency: 'CAD' })).toMatchObject({
+      amountMinor: 500_000,
+      currency: 'CAD',
+    });
 
     expect(await budget('€5.000,50', '5000.5', { currency: 'EUR' })).toEqual({
       amountMinor: 500_050,
@@ -510,6 +558,21 @@ describe('a fact stays only as the customer stated it', () => {
       currency: 'JPY',
     });
     expect(await budget('5000.5 JPY', '5000.5', floor)).toBeUndefined();
+  });
+
+  it('checks a message of the greatest length at once, whatever it is made of', async () => {
+    const long = (part: string) => part.repeat(Math.ceil(20_000 / part.length)).slice(0, 20_000);
+    const facts = [
+      fact('budget', '5', '$5'),
+      fact('phone', '+15125550123', '$5'),
+      fact('email', 'ann@mail.example', 'ann@mail.example'),
+    ];
+    for (const part of ['a', '1 ', '+1 ', '@', "'"]) {
+      const text = `$5 ann@mail.example +${long(part)}`;
+      const started = performance.now();
+      await kept([text], facts);
+      expect(performance.now() - started, part).toBeLessThan(1_000);
+    }
   });
 
   it('the later statement of a key wins, whatever order the model lists them in; a refusal needs its quote', async () => {
