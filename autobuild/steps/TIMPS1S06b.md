@@ -45,7 +45,7 @@ and a test fails the day the two packages' table types drift apart.
   `test/imports.test.ts` refuses every `@erp/` import, so its owner does that. Until then:
   `table-types.test.ts` proves at compile time that each of the three is assignable in both directions between the
   packages, and at run time that a `readSource` result of a small CSV goes into `detectColumns` without a cast. When the
-  owner has done it, the test still passes. Record it as `- TIMPS1S06b:` in docs/DECISIONS.md.
+  owner has done it (TIMPR does it at its own turn into main, if TIMPK is there by then), the test still passes. Record it as `- TIMPS1S06b:` in docs/DECISIONS.md.
 - Read what the two packages really export and compare with design 14.2 and 14.3. List every difference under
   `Contract differences:` in the report ("none" if none): the steps after this one read it before they start.
 

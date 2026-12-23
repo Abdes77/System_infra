@@ -1803,8 +1803,139 @@
       "skip_verify": true
     },
     {
+      "id": "TIMPS1S08a",
+      "title": "The rules propose a plan, in a job",
+      "milestone": "M6",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "NEEDS THE PACKAGES. A new run kind, database and concurrency; decided by the chain session on 23 December 2026.",
+      "depends_on": [
+        "TIMPS1S01",
+        "TIMPS1S06a",
+        "TIMPS1S07"
+      ],
+      "covers": [
+        "Q40.108"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs verify TIMPS1S08a",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs report TIMPS1S08a \"Added to verify:\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs fences",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm test packages/server/test/intake/propose-job.test.ts packages/db/test/intake-tables.test.ts packages/server-admin/test/restore/intake.test.ts packages/server/test/intake/sweep.test.ts packages/server/test/isolation/jobs.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs cases 1 3 16",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test packages/server/test/isolation/procedures.test.ts packages/api-contract",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs report TIMPS1S08a TIMPP: Slices: \"For the chain session:\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/propose.slow.test.ts",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "autobuild/CORRECTIONS.md",
+        "autobuild/steps/timps1-gate.mjs",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/suites.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/online",
+        "packages/db/migrations/platform",
+        "apps",
+        "e2e",
+        "templates",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/src/procedures/files.ts",
+        "packages/server/src/procedures/csv.ts",
+        "packages/server/src/procedures/csv-import.ts",
+        "packages/server/src/jobs/file-jobs.ts",
+        "packages/server/src/jobs/records-import.ts",
+        "packages/server/src/files/detect.ts",
+        "packages/server/src/adapters/object-store.ts",
+        "packages/server/src/adapters/scan.ts",
+        "packages/records/src/store/history.ts",
+        "packages/db/src/queue.ts",
+        "packages/jobs",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "packages/server/package.json",
+        "packages/api-contract/package.json",
+        "packages/server/test/isolation/intake-cases/support.ts",
+        "packages/server/test/isolation/intake-cases/every-procedure.ts",
+        "packages/server/test/isolation/intake-cases/projects.ts",
+        "packages/server/test/isolation/intake-cases/uploads.ts",
+        "packages/server/test/isolation/intake-cases/collect.ts",
+        "packages/server/test/isolation/intake-cases/mark.ts",
+        "packages/server/test/isolation/intake-cases/settle.ts",
+        "packages/server/test/isolation/intake-cases/staging.ts",
+        "packages/server/test/isolation/intake-cases/plan.ts"
+      ],
+      "skip_verify": true
+    },
+    {
       "id": "TIMPS1S08",
-      "title": "The proposal",
+      "title": "The model settles what the rules left open",
       "milestone": "M6",
       "kind": "build",
       "model": "opus",
@@ -1813,7 +1944,8 @@
       "depends_on": [
         "TIMPS1S01",
         "TIMPS1S06a",
-        "TIMPS1S07"
+        "TIMPS1S07",
+        "TIMPS1S08a"
       ],
       "covers": [
         "Q40.108",
@@ -1845,7 +1977,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "node autobuild/steps/timps1-gate.mjs report TIMPS1S08 TIMPP: TIMPA: \"For the chain session:\"",
+          "cmd": "node autobuild/steps/timps1-gate.mjs report TIMPS1S08 TIMPA: \"For the chain session:\"",
           "timeout_s": 60
         },
         {

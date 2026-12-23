@@ -68,7 +68,7 @@ or key the person cannot see. TIMPS calls the same function at the load with the
 **`intake.plan.get`**: plan, version, `open`, `stillToAsk` (from `plan_to_ask`), issues against `ready` objects and the rights of now (a
 column that is gone: `unknown_column`), targets, `needs` (numbers of new types, fields, options). **`intake.plan.save`**: in this order preview
 refused, `ownProject`, `run_active`, `version`, then `VALIDATION` with every error and nothing saved; else `plan_version` + 1,
-`preview_run_id` cleared, `plan_open` kept to what is still open, `plan_to_ask` kept as it is (its entries are opaque, `{ table, from }[]`) and emptied only when nothing is open any more.
+`preview_run_id` cleared, `plan_open` kept to what is still open, `plan_to_ask` kept as it is (its entries are opaque; `[]` means done) and emptied only when nothing is open any more.
 `savePlan(db, actor, { projectId, expectedVersion, plan, open?, toAsk? })` in `intake/store.ts` does the writing (S08, TIMPC use
 it). `plan.get` also answers `stillToAsk`, so that a client that lost the answer can go on: write this and any other choice as `- TIMPS1S07:`.
 

@@ -35,6 +35,9 @@ through everything the product keeps or prints finds no value of that file outsi
 
 ## Interfaces
 
+- `plan.propose` without `goOn` starts a run (S08a); the plan is there when the run is `done`. So the path below runs that job too, and its `cursor`, `progress`, `counts`,
+  audit entries and events are searched for leaked values like those of a collect.
+
 **The whole path**, through the API and the real jobs only: a role of a real workspace on the CRM template; create, upload three files
 (a workbook with two sheets, a CSV, a broken one), complete, collect, look at the tables, propose, correct, save, get; a corrected file under
 a new name takes the old table's place and the plan still fits; cancel and collect again; remove, sweep, and the database holds nothing of the project.

@@ -22,7 +22,8 @@ read before the scanner called it clean. The owner can look at each table's colu
 - packages/api-contract/src/contract/intake/{tables,index}.ts, packages/server/src/procedures/intake/{tables,index}.ts
 - packages/server/test/intake/{collect.test.ts,collect.slow.test.ts}, isolation-inputs/intake.ts,
   packages/server/test/isolation/intake-cases/staging.ts (new) and intake.test.ts (mount it),
-  packages/server/test/billing-stage/matrix.test.ts, docs/ARCHITECTURE.md section 10 (row), docs/KPI_LOG.md (one row)
+  packages/server/test/billing-stage/matrix.test.ts, docs/ARCHITECTURE.md section 10 (row), docs/KPI_LOG.md (one row),
+  autobuild/FINDINGS.md (one entry)
 
 ## Do not change
 
@@ -59,7 +60,14 @@ and over 600 MB for the largest workbook its limits allow. So:
 - The collector takes `{ clock?, sliceMs? }` from `runIntakeCollect` (S06a); `collect.test.ts` cuts slices with them, never by waiting or by large files.
 - At most one file is read at a time in one process: a second collect in it answers `again` after 5 s. No child
   process, no cache of a file between slices (it would hold a customer's rows in memory).
-- If one read alone passes 12 s, report it with the file; do not lower a limit of the design on your own.
+- **Lower limits, decided by the chain session on 23 December 2026.** TIMPR measured a valid workbook at the default limits (250,000 rows x 20
+  columns) at 12 to 15 s and 481 to 565 MB. So the server passes `readSource` lower limits, one constant each with its reason: one read
+  stays inside a slice of 20 s, with the page that is written after it, and inside the memory of the job's machine with room to spare. Measure on several shapes
+  (wide, long, shared strings, zip), write the figures under `Memory:`, and take the limits from them. A file over a limit is refused before or while it is
+  read, with a code that names the limit, so that the person can split it. The gap to the design's limits goes into autobuild/FINDINGS.md,
+  for the owner. The KPI below (250,000 rows of 10 columns) may be reached with more than one file; say so when you do.
+- The readers also refuse, on their own: over 5,000,000 cell or row elements in a workbook, over 200,000 different JSON keys, over 20,000 entries
+  in a zip with its workbooks. These codes reach the person as they come; test one of them.
 - Write the peak memory you saw under `Memory:` in the report, and `- TIMPS1S06d:` lines in docs/DECISIONS.md.
 
 **Going on** at `{ sourceId, table, rowNo }` in `cursor`, saved in the commit that writes the rows.
