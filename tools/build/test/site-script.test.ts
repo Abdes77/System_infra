@@ -128,15 +128,20 @@ describe('the check site-script', () => {
 
   it.each([
     ['el.outerHTML = x;', 'innerHTML or outerHTML'],
-    ["el['inner' + 'HTML'] = x; el['innerHTML'] = x;", 'innerHTML or outerHTML'],
+    ["el['innerHTML'] = x;", 'innerHTML or outerHTML'],
+    ["el['inner' + 'HTML'] = x;", 'innerHTML or outerHTML'],
     ["el.insertAdjacentHTML('beforeend', x);", 'insertAdjacentHTML'],
     ['document.write(x);', 'document.write'],
+    ['el.ownerDocument.write(x);', 'document.write'],
+    ["window['document']?.['write'](x);", 'document.write'],
     ['new DOMParser();', 'DOMParser'],
     ['range.createContextualFragment(x);', 'createContextualFragment'],
     [`${'ev' + 'al'}(x);`, 'eval'],
     [`new ${'Func' + 'tion'}(x);`, 'new Function'],
+    [`new window.${'Func' + 'tion'}(x);`, 'new Function'],
     [`${'imp' + 'ort'} /* x */ ('./other.ts');`, 'import('],
     ["el.setAttribute('onclick', x);", "setAttribute('on"],
+    ["el['setAttribute']('onclick', x);", "setAttribute('on"],
     ["el.setAttributeNS(null, 'onclick', x);", "setAttribute('on"],
   ])('refuses %s, also in a file nothing imports', (line, what) => {
     write({
@@ -146,6 +151,16 @@ describe('the check site-script', () => {
     const run = check('site-script');
     expect(run.status).toBe(1);
     expect(run.out).toContain(`${SITE}/src/parts/form/client.ts uses ${what}`);
+  });
+
+  it('takes only the exact places for browser code', () => {
+    write({
+      [ENTRY]: "import '../parts/chat/browser.more.ts';\n",
+      [`${SITE}/src/parts/chat/browser.more.ts`]: "document.title = 'a';\n",
+    });
+    const run = check('site-script');
+    expect(run.status).toBe(1);
+    expect(run.out).toContain(`${ENTRY} imports ../parts/chat/browser.more.ts`);
   });
 
   it('does not read comments, and leaves the server side alone', () => {
@@ -183,5 +198,31 @@ describe('the check egress-only and a site', () => {
   ])('reads %s', (file) => {
     write({ [`${SITE}/${file}`]: call });
     expect(check('egress-only').status).toBe(1);
+  });
+
+  // What stands there is not read, so on the server it must not run.
+  it.each([
+    ['src/render/page.tsx', "import { ask } from '../client/a.ts';"],
+    ['src/render/page.tsx', "import { ask } from '../client/a.js';"],
+    ['src/render/page.tsx', "import { ask } from '../client';"],
+    ['src/parts/form/index.tsx', "export { ask } from './client.ts';"],
+    ['src/parts/chat/index.tsx', "import { ask } from './browser';"],
+    ['../server/src/a.ts', "import { ask } from '../../site/src/client/a.ts';"],
+  ])('refuses in %s: %s', (file, line) => {
+    write({ [`${SITE}/src/client/a.ts`]: call, [join(SITE, file)]: `${line}\n` });
+    const run = check('egress-only');
+    expect(run.status).toBe(1);
+    expect(run.out).toContain('browser code of a site, in server code');
+  });
+
+  it('lets browser code import its own, and server code a type', () => {
+    write({
+      [`${SITE}/src/client/a.ts`]: `import './b.ts';\nexport type Ask = () => void;\n${call}`,
+      [`${SITE}/src/client/b.ts`]: call,
+      [`${SITE}/src/parts/form/client.ts`]: "import { ask } from '../../client/a.ts';\nask();\n",
+      [`${SITE}/src/render/page.tsx`]: "import type { Ask } from '../client/a.ts';\n",
+      [`${SITE}/src/render/other.ts`]: "import { client } from './client-list.ts';\n",
+    });
+    expect(check('egress-only')).toMatchObject({ status: 0 });
   });
 });

@@ -11,15 +11,16 @@ import { codeExtensions, finish, read, rootFromArgs } from './lib.mjs';
 
 const root = rootFromArgs();
 const PACKAGE = 'packages/site/';
-const PLACE = /^packages\/site\/src\/(client\/|parts\/[^/]+\/client\.ts$|parts\/chat\/browser[./])/;
+const PLACE =
+  /^packages\/site\/src\/(client\/|parts\/[^/]+\/client\.ts$|parts\/chat\/browser(\.ts$|\/))/;
 const SINKS = [
   ['innerHTML or outerHTML', /\b(?:inner|outer)HTML\b/],
   ['insertAdjacentHTML', /\binsertAdjacentHTML\b/],
-  ['document.write', /\bdocument\s*(?:\?\.|\.|\[["'])\s*write/],
+  ['document.write', /document\s*(?:\?\.|\.)\s*write/i],
   ['DOMParser', /\bDOMParser\b/],
   ['createContextualFragment', /\bcreateContextualFragment\b/],
   ['eval', /(?<![\w$])eval(?![\w$])/],
-  ['new Function', /\bnew\s+Function\b|(?<![\w$.])Function\s*\(/],
+  ['new Function', /\bnew\s+Function\b|(?<![\w$])Function\s*\(/],
   ['import(', /(?<![\w$.])import\s*\(/],
   ["setAttribute('on…", /\bsetAttribute\s*\(\s*["'`]on|\bsetAttributeNS\s*\([^,()]*,\s*["'`]on/i],
 ];
@@ -57,11 +58,16 @@ function sourcesOnDisk() {
     .filter((file) => PLACE.test(file));
 }
 
-/** The code without its comments, as esbuild reads it. */
+/** The code without its comments, as esbuild shortens it: `a['b']` is `a.b` there. */
 async function codeOf(file) {
   const loader = file.endsWith('x') ? 'tsx' : /\.[mc]?ts$/.test(file) ? 'ts' : 'js';
   const source = read(root, file);
-  const out = await transform(source, { loader, minifyWhitespace: true, logLevel: 'silent' });
+  const out = await transform(source, {
+    loader,
+    minifyWhitespace: true,
+    minifySyntax: true,
+    logLevel: 'silent',
+  });
   return out.code;
 }
 
