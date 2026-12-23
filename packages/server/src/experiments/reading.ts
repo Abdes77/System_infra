@@ -193,9 +193,16 @@ function timeOf({ test, now }: ReadingInput): number {
   return test.state === 'ended' && test.endedAt !== null ? Date.parse(test.endedAt) : now.getTime();
 }
 
+/**
+ * F10: whether the winner is watched, at the moment `timeOf` names. An ended test stands still, so one that was
+ * watched until its end is read as it was then; `watch_from` is set only when a winner comes into use.
+ */
+const isWatched = ({ state, watchFrom }: TestRow): boolean =>
+  state === 'watching' || (state === 'ended' && watchFrom !== null);
+
 function daysOf(input: ReadingInput): number {
-  const { state, startedAt, watchFrom } = input.test;
-  const from = state === 'watching' ? (watchFrom ?? startedAt) : startedAt;
+  const { startedAt, watchFrom } = input.test;
+  const from = isWatched(input.test) ? (watchFrom ?? startedAt) : startedAt;
   return from === null ? 0 : Math.max(0, (timeOf(input) - Date.parse(from)) / DAY);
 }
 
@@ -246,7 +253,7 @@ export function verdictInputOf(input: ReadingInput): VerdictInput | null {
   const goal = winnerGoal(input);
   if (goal.measure === 'rate') return null;
 
-  const watching = test.state === 'watching';
+  const watching = isWatched(test);
   // While watching only what began since the winner came into use counts.
   const since = watching && test.watchFrom !== null ? Date.parse(test.watchFrom) : null;
   const stages = test.stages.filter((s) => since === null || Date.parse(s.from) >= since);

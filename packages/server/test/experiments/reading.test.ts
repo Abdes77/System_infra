@@ -500,6 +500,27 @@ describe('watching', () => {
     expect(running.leads.c?.lead).toBeCloseTo(2_700, 0);
   });
 
+  it('an ended test that was watched is read as at its end, with and without its closing event', () => {
+    const over = { state: 'ended', outcome: 'returned', endedAt: iso(14, 12) } as const;
+    const before = reportFrom(watched());
+    const stands = { ...before, state: 'ended', outcome: 'returned', waitingFor: null };
+    const ended = watched(over, at(40));
+    expect(verdictInputOf(ended)).toEqual(verdictInputOf(watched()));
+    expect(reportFrom(ended)).toEqual(stands);
+
+    const gone = { waiting: 0, oldestWaiting: null, newest: null };
+    const closing = { event: 'figures_closed', detail: closingDetail(ended) } as const;
+    expect(closing.detail).toMatchObject({ state: 'no_better', winner: null, days: 6.5 });
+    expect(reportFrom({ ...ended, own: gone, closed: closing })).toEqual(stands);
+    // The units were deleted first: the verdict kept while the winner was watched.
+    const { verdict: state, winner, drop, leadsDiffer } = before;
+    const newest = { event: 'verdict', detail: { state, winner, drop, leadsDiffer } } as const;
+    expect(reportFrom({ ...ended, own: gone, closed: newest })).toEqual({
+      ...stands,
+      settledUntil: null,
+    });
+  });
+
   it('leaves out a guard of measure rate and keeps the order of the others', () => {
     const goals = [
       goal('w'),
