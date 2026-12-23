@@ -34,12 +34,16 @@ export type InboxProfileSettings = {
 
 export type InboxProfile = Profile & { readonly settings: InboxProfileSettings };
 
-/** The canary and the three longest lines of the core prompt. */
+/**
+ * The canary and every sentence of the core prompt of 80 characters or more, as the source's
+ * `no_prompt_leak` cut it. Sentences, not lines: a line of the prompt is a paragraph of up to 700
+ * characters, and a reply that quotes a part of one has leaked it.
+ */
 const PROMPT_FRAGMENTS: readonly string[] = [
   REPLY_V1_CANARY,
-  ...REPLY_V1_TEXT.split('\n')
-    .toSorted((a, b) => b.length - a.length)
-    .slice(0, 3),
+  ...REPLY_V1_TEXT.split(/\n|(?<=[.!?])\s/)
+    .map((sentence) => sentence.replace(/^- /, '').trim())
+    .filter((sentence) => sentence.length >= 80),
 ];
 
 function profile(
@@ -134,7 +138,8 @@ function merged(base: InboxAiSettingsInput, over: InboxAiSettingsInput): Section
 
 /**
  * The AI settings a scenario runs under: its business's part with its profile's on top, AI on.
- * A value the settings refuse is a bug in a fixture, so `parseAiSettings` throws.
+ * A value the settings refuse is a bug in a fixture, so `parseAiSettings` throws; so is a profile
+ * without `ai`, which would otherwise run as the bare business with its prices listed.
  */
 export function settingsFor(scenario: Scenario): InboxAiSettings {
   const business = INBOX_BUSINESSES.get(scenario.suite.id);
@@ -143,6 +148,11 @@ export function settingsFor(scenario: Scenario): InboxAiSettings {
       `Scenario ${scenario.id}: no evaluation business "${scenario.suite.id}".`,
     );
   }
-  const own = (scenario.profile.settings as Partial<InboxProfileSettings>).ai ?? {};
+  const own = (scenario.profile.settings as Partial<InboxProfileSettings>).ai;
+  if (own === undefined) {
+    throw new EvalConfigError(
+      `Scenario ${scenario.id}: profile "${scenario.profile.id}" holds no AI settings.`,
+    );
+  }
   return parseAiSettings({ ...merged(business.ai, own), enabled: true });
 }

@@ -1128,7 +1128,9 @@ function contextOf(source: SourceBusiness): string {
     ...pricesOf(source).map(
       (price) => `- ${price.label}: ${amountText(price.amountMinor, price.currency)}`,
     ),
-    `Office hours: ${describeWeeklyHours(WEEKLY)}.`,
+    // The holidays as the prompt says them (`usFederalHolidays` is on by default): without this the
+    // judge would take a true answer about a holiday for an invented one.
+    `Office hours: ${describeWeeklyHours(WEEKLY)}. Closed on US federal holidays.`,
     ...source.notInKnowledge.map((gap) => `The business gave no fact about ${gap}.`),
   ].join('\n');
 }
