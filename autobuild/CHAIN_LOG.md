@@ -296,3 +296,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-23 12:12 UTC: check-in: week at 74 % (4 % an hour, full about 18:30 UTC). Bundle of twelve: verify 72,247 passed, one chance failure repaired by cause, one 10 s hook limit; K1 and split running. TLFK and TS10S asked again to start.
 - 2026-12-23 12:27 UTC: TAB1's S03, S04, S06 reviewed and repaired: b8be7dfb; sent to TAB2 and TAB3. S09 and S10 follow with a commit each.
 - 2026-12-23 12:54 UTC: TINB4 repaired both emergency findings (S06b) and takes one more small step: a fixed safety notice and a staff notice when the model cannot answer (F-TINB4-S06b-1).
+- 2026-12-23 13:02 UTC: TAB2 at 9 of 26 steps, revenue reviewed on Fable; needs TAB1's S09, S10, S12 by commit. Billing fault recorded for the keeper.
