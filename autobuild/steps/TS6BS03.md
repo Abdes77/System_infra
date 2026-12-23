@@ -1,6 +1,6 @@
 # TS6BS03 · One client for Neon's API, shared by the restore source and the coming host
 
-**Where this step stands.** Tracks TS6A and T11F are merged into this branch, and TS6BS01, 02, 06 and 07 are built; files, names and signatures below were read in this checkout at 702481b8f (23 December 2026). Where the code differs all the same, the code wins and the difference goes under "Deviations".
+**Where this step stands.** `main` (b97228fce, with TS6A, TS7A, TS10A and T12G) and track T11F are merged into this branch, and TS6BS01, 02, 06, 07 and 08 are built; files, names and signatures below were checked in this checkout at a909c34c5 (23 December 2026). Where the code differs all the same, the code wins and the difference goes under "Deviations".
 
 ## Outcome
 

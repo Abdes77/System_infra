@@ -11,6 +11,7 @@
 //   node autobuild/steps/ts6b-checks.mjs static           typecheck, lint and check, in turn
 //   node autobuild/steps/ts6b-checks.mjs split <path>...  the test files of these folders on three databases
 //   node autobuild/steps/ts6b-checks.mjs ci               the CI job runs both commands; its fixtures exist
+//   node autobuild/steps/ts6b-checks.mjs hourly           the hourly job of the generated tables opens sealed databases
 //   node autobuild/steps/ts6b-checks.mjs frozen           tools/checks/frozen.mjs --reviewed on a full history (T11F's one review that is not here is read in its commit)
 //   node autobuild/steps/ts6b-checks.mjs findings <step>  every finding of the security review is answered
 //   node autobuild/steps/ts6b-checks.mjs fullrun <step>   the record of the builder's full pnpm verify
@@ -19,9 +20,9 @@
 //   node autobuild/steps/ts6b-checks.mjs early            answers ok (named only by the two finished steps)
 // `tests` runs with ERP_SLOW_TESTS=1, so that a named *.slow.test.ts file really runs.
 //
-// What belongs to this track. Other tracks' branches are merged here before they are in main (TS6A
-// and T11F, on 23 December 2026), so "changed since main" is not "changed by this track", and it
-// changes its meaning the day such a track lands. Therefore:
+// What belongs to this track. Another track's branch can be merged here before it is in main (T11F
+// today; TS6A was, until main b97228fce brought it), so "changed since main" is not "changed by
+// this track", and it changes its meaning the day such a track lands. Therefore:
 //   - the files of a step are those of its own commits, never those of a merge (`changedBy`);
 //   - the lines other tracks wrote are read from the heads that were merged in, wherever they are
 //     now (`foreignHeads`): the answer is the same before and after they land in main.
@@ -213,6 +214,22 @@ function ci() {
   finish(bad, 'the release waits for every database, and the check has its three fixtures');
 }
 
+/** The hourly workflow of the generated tables holds the key of the sealed credentials where the phase runs, and only there. */
+function hourly() {
+  const bad = [];
+  const flow = (text('.github/workflows/generated-migrations.yml') ?? '').replace(/^\s*#.*$/gm, '');
+  const steps = flow.split(/\n(?= {6}- )/).slice(1);
+  const key = 'DATABASE_SECRET_KEYS: ${{ secrets.DATABASE_SECRET_KEYS }}';
+  const phase = steps.filter((s) => /run: pnpm db:migrate --generated\s*$/m.test(s));
+  if (phase.length !== 1) bad.push(`${phase.length} steps run "pnpm db:migrate --generated"; one is expected`);
+  else if (!phase[0].includes(key)) bad.push('the step that runs "pnpm db:migrate --generated" has no DATABASE_SECRET_KEYS from the secrets');
+  if (flow.split('DATABASE_SECRET_KEYS: ').length !== 2) bad.push('DATABASE_SECRET_KEYS does not stand exactly once in the workflow');
+  for (const f of ['generated-without-keys', 'generated-keys-in-install']) {
+    if (!existsSync(at(`tools/checks/fixtures/ci-workflow/${f}/expect.txt`))) bad.push(`tools/checks/fixtures/ci-workflow/${f} is missing`);
+  }
+  finish(bad, 'the hourly job opens sealed databases, and the check has its two fixtures');
+}
+
 /**
  * One review report is not in this tree although docs/DECISIONS.md names it: T11FS01's. T11F was
  * merged at its reviewed commit, before its archive exists; the archive comes with main. The report
@@ -374,7 +391,7 @@ function findings(step) {
   for (const head of ['Read:', 'Findings:', 'Answers:', 'Not checked:']) {
     if (!new RegExp(`^#*\\s*${head}`, 'm').test(review)) bad.push(`${SECURITY} has no part "${head}"`);
   }
-  for (const file of ['packages/db/src/hosts/roles.ts', 'packages/db/src/hosts/neon.ts', 'packages/db/src/create.ts', 'packages/db/src/registry-write.ts', 'packages/db/src/archive-drop.ts', 'packages/server-admin/src/procedures/databases.ts', 'packages/server-admin/src/fleet/databases.ts', 'packages/server-admin/src/fleet/alert-rules.ts', 'packages/server-admin/src/fleet/isolation.ts', 'packages/server-admin/src/lifecycle/branch.ts']) {
+  for (const file of ['packages/db/src/hosts/roles.ts', 'packages/db/src/hosts/neon.ts', 'packages/db/src/create.ts', 'packages/db/src/registry-write.ts', 'packages/db/src/archive-drop.ts', 'packages/server-admin/src/procedures/databases.ts', 'packages/server-admin/src/fleet/databases.ts', 'packages/server-admin/src/fleet/alert-rules.ts', 'packages/server-admin/src/fleet/isolation.ts', 'packages/server-admin/src/lifecycle/branch.ts', 'packages/db/src/generated/apply.ts', 'packages/server-admin/src/tenant-access.ts', 'packages/server-admin/src/procedures/export.ts', 'packages/server-admin/src/procedures/lifecycle.ts', 'autobuild/reports/TS6BmergeMain.review.md']) {
     if (!review.includes(file)) bad.push(`${SECURITY} does not say that ${file} was read`);
   }
   const found = [...review.matchAll(/^[-*]?\s*(F\d+) \| *(critical|high|medium|low)\b/gim)].map((m) => ({ id: m[1], severity: m[2].toLowerCase() }));
@@ -409,7 +426,7 @@ function suites() {
   const since = Number(git('log', '-1', '--format=%ct')) * 1000;
   const T = 'packages/db/test/';
   const want = {
-    'migrate-all': ['targets', 'all', 'versions', 'owner-lists'].map((n) => `${T}migrate/${n}.slow.test.ts`),
+    'migrate-all': [...['targets', 'all', 'versions', 'owner-lists'].map((n) => `${T}migrate/${n}.slow.test.ts`), `${T}generated/registry.slow.test.ts`],
     hosts: [`${T}hosts`, 'tools/neon-mock', 'tools/db/create.test.ts', 'tools/db/create.slow.test.ts', `${T}registry/no-leak.test.ts`, `${T}registry/no-leak-commands.slow.test.ts`],
   };
   for (const [id, parts] of Object.entries(want)) {
@@ -446,10 +463,10 @@ function suites() {
 
 function docs() {
   const want = {
-    'docs/ARCHITECTURE.md': ['migrationTargets', 'platform.database_versions', 'pnpm db:migrate --all', 'pnpm db:versions', 'pnpm db:create', 'DATABASE_ROLES', 'databases.manage', 'servedDatabaseIds', ...(existsSync(at('tools/standby/migrate.mjs')) ? ['standby:migrate --all'] : [])],
+    'docs/ARCHITECTURE.md': ['migrationTargets', 'platform.database_versions', 'pnpm db:migrate --all', 'pnpm db:versions', 'pnpm db:create', 'DATABASE_ROLES', 'databases.manage', 'servedDatabaseIds', 'standby:migrate --all', 'databases.list'],
     'docs/HOWTO.md': ['## Create a dedicated database', '## Add a login role', 'DATABASE_ROLES', 'pnpm db:create', 'pnpm db:versions', 'pnpm db:migrate --all'],
     'docs/THREAT_MODEL.md': ['TS6B'],
-    'docs/RUNBOOK.md': ['Create a dedicated database', 'Put no tenant on a database that only the registry knows', 'verify-full', 'A database holds a release back', 'Retire and remove a database'],
+    'docs/RUNBOOK.md': ['Create a dedicated database', 'Put no tenant on a database that only the registry knows', 'Create no database while a standby is configured', 'database_not_reached', 'verify-full', 'A database holds a release back', 'Retire and remove a database'],
     'docs/HUMAN_TODO.md': ['pnpm db:create --host neon', 'pnpm db:create --host postgres --region ca', 'pnpm test:live neon', 'DATABASE_SECRET_KEYS'],
     'docs/BUILD_REPORT.md': ['## Final build, track TS6B', 'KDB3', 'KDB4'],
     '.env.example': ['NEON_API_KEY', 'NEON_API_URL', 'db:create'],
@@ -469,7 +486,7 @@ function docs() {
   finish(bad, 'the lines of Q30.32 are there, no line was changed');
 }
 
-const commands = { ready, early, gate: () => gate(rest), report: () => report(rest[0]), tests: () => tests(rest), static: staticChecks, split: () => split(rest), findings: () => findings(rest[0]), fullrun: () => fullrun(rest[0]), ci, frozen, suites, docs };
+const commands = { ready, early, gate: () => gate(rest), report: () => report(rest[0]), tests: () => tests(rest), static: staticChecks, split: () => split(rest), findings: () => findings(rest[0]), fullrun: () => fullrun(rest[0]), ci, hourly, frozen, suites, docs };
 if (!Object.hasOwn(commands, cmd ?? '')) {
   console.error(`usage: node autobuild/steps/ts6b-checks.mjs ${Object.keys(commands).join(' | ')}`);
   process.exit(2);

@@ -12,7 +12,7 @@ Before this step a Fable agent that built nothing read the whole security path o
 
 ## Owns
 
-- the files the findings name under packages/db/src/**, packages/server-admin/src/**, packages/api-contract-admin/src/**, tools/db/**, tools/neon-mock/**, tools/checks/ci-workflow.mjs and .github/workflows/ci.yml (job `migrate`), and their tests; a SQL repair is a new additive platform migration numbered 3011 to 3019; docs/DECISIONS.md (new lines at the end)
+- the files the findings name under packages/db/src/**, packages/server-admin/src/**, packages/api-contract-admin/src/**, tools/db/**, tools/neon-mock/**, tools/checks/ci-workflow.mjs, .github/workflows/ci.yml (job `migrate`) and .github/workflows/generated-migrations.yml, and their tests; a SQL repair is a new additive platform migration numbered 3011 to 3019; docs/DECISIONS.md (new lines at the end)
 
 ## Do not change
 
@@ -36,12 +36,12 @@ Before this step a Fable agent that built nothing read the whole security path o
   its output in `.tmp/`, wait for it), and the report has the line `Verify: exit 0 in <seconds> s`
   (or the line `Verify: not needed, no code changed`, which the gate accepts only when that is so). A reviewer who changed
   anything does the same and writes that line into the review report; one who changed nothing starts it with `No changes needed.`
-- every slow and ordinary test file of the repaired code passes; the gate runs those of roles, creation, removal, the exports, the comparison, the credential search, the command and the staff procedures
+- every slow and ordinary test file of the repaired code passes; the gate runs those of roles, creation, removal, the exports, the comparison, the credential search, the generated tables, the command, the staff procedures and the staff's access to tenants
 - `pnpm kpi:k1 --gate` exits 0; `node autobuild/steps/ts6b-checks.mjs frozen` prints ok
 
 ## Out of scope
 
-Findings of your own beyond the report (a serious one: repair it and add it as `N1: …`), the code of tracks TS6A and T11F, which stands in this branch too (a finding there is `left` with its track's name, for the trunk; a critical or high one is repaired here all the same, because this track's merge would carry it), documents (TS6BS16).
+Findings of your own beyond the report (a serious one: repair it and add it as `N1: …`), the code of other tracks (TS6A, TS7A, T12G in main; T11F in this branch before it is in main): a finding there is `left` with its track's name, for the trunk; a critical or high one in T11F's code or in what the merges of this branch changed is repaired here all the same, because this track's merge would carry it, documents (TS6BS16).
 
 ## For the reviewer
 

@@ -1,6 +1,6 @@
 # TS6BS09 · Owner commands, online steps and archive runs reach the registry's databases
 
-**Where this step stands.** Tracks TS6A and T11F are merged into this branch, and TS6BS01, 02, 06 and 07 are built; files, names and signatures below were read in this checkout at 702481b8f (23 December 2026). Where the code differs all the same, the code wins and the difference goes under "Deviations".
+**Where this step stands.** `main` (b97228fce, with TS6A, TS7A, TS10A and T12G) and track T11F are merged into this branch, and TS6BS01, 02, 06, 07 and 08 are built; files, names and signatures below were checked in this checkout at a909c34c5 (23 December 2026). Where the code differs all the same, the code wins and the difference goes under "Deviations".
 
 ## Outcome
 
@@ -41,7 +41,7 @@ Since T11F is merged there is a gap that grows: its hourly tick copies the old a
 - No test of this step calls `migrate()` on a shared test database (`erp_test`, the databases of `split`) or runs the dated parts there: migrate.test.ts and extra.test.ts already collide on `erp_test` now and then (autobuild/FINDINGS.md, TS6B-F2). packages/db/test/migrate/databases.ts (TS6BS07) makes, registers and drops databases of your own.
 - `createScratch(prefix)` of packages/db/test/registry/scratch.ts gives a file a platform database of its own that is also its tenant database `main`; `envFor(name)` gives its variables, `dropScratch(name)` drops it. It accepts only prefixes `erp_ts6a_<letters>_`: take one of your own (such as `erp_ts6a_ownerlists_`) and do not change the helper.
 - The shared test database holds rows of other tests in `platform.databases` (`dbflt…`, `rgflt…`: up to 129, `active`, without a credential; autobuild/FINDINGS.md, TS6A-F6). Never assert on a whole list or a count there, and never run a command over every registry database there.
-- A case with `--target multi` writes into `erp_multi_platform`, which the commands of the gate read as well. Its ids are `ts6b_<unix seconds>_<hex>`; the file deletes their rows (`database_versions`, `database_credentials`, `databases`) in `afterAll`, and when it starts those of that form older than an hour, so a killed run holds nothing back. Several files have such a case and each has a key ring of its own, so another file's row would not open: such a case holds the advisory lock `ts6b:multi` (`withAdvisoryLock` of migrate.ts, on a connection to `erp_multi_platform`) from before its first row until its rows are gone; it waits for the lock in a `beforeAll` hook, so no case waits and no case gets more time for it.
+- A case with `--target multi` writes into `erp_multi_platform`, which other files and the commands of the gate read as well. It uses `holdMulti()` of packages/db/test/migrate/databases.ts (TS6BS08) and no copy of it: called in `beforeAll` it takes the lock `ts6b:multi`, gives the file its id and deletes the rows a killed run left; its `release()` in `afterAll` deletes the file's rows and gives the lock back. No case waits, and no case gets more time for it.
 
 ## Tests
 
@@ -55,7 +55,7 @@ error line, the other run is finished, exit 1. The existing tests of these files
   anything does the same and writes that line into the review report; one who changed nothing starts it with `No changes needed.`
 - `node autobuild/steps/ts6b-checks.mjs tests packages/db/test/migrate/owner-lists.slow.test.ts:11 packages/db/test/logs-switch.slow.test.ts packages/db/test/records-split.test.ts packages/db/test/records-revert.test.ts packages/db/test/lifecycle/archive-drop.slow.test.ts tools/db/logs.test.ts tools/db/storage.test.ts packages/db/test/dated/parts-cli.test.ts packages/db/test/migrate/online.test.ts` prints ok
 - `pnpm db:online --target multi` exits 0
-- the report lists every hit of `git grep -n "tenantUrls" packages/db/src tools` with "registry", "environment on purpose" and why, or "changed"
+- the report lists every hit of `git grep -n "tenantUrls" packages/db/src tools` with "registry", "environment on purpose" and why, "TS6BS09b" (`generated/apply.ts`, `typemoves.mjs`), or "changed"; `generated/replay.ts` stays with the environment (track TS6D gives it the URLs of a move; for a registry database it throws `database_unknown`)
 - docs/DECISIONS.md has lines `- TS6BS09: …` for `migratorDatabaseIds` beside `tenantDatabaseIds`, and for the archive runs of registry databases
 
 ## For the reviewer
@@ -64,4 +64,4 @@ Which list can now skip a database in silence? Can a month be dropped on a datab
 
 ## Out of scope
 
-The staff server's lists (TS6BS09a); the worker, the queue, the feed's expiry and the nightly copies (track TS6C); `tools/isolation/probe.mjs`, `probeIsolation` and `datedPartsDatabaseIds` (TS6A did them); deleting the rows other tests leave (TS6A-F6). Rule 14: no search.
+The staff server's lists (TS6BS09a); the generated tables of moved record types, `packages/db/src/generated/**` and `tools/db/typemoves.mjs` (TS6BS09b); the worker, the queue, the feed's expiry and the nightly copies (track TS6C); `tools/standby/**` (track TS7C: with a standby `pnpm standby:migrate --all` refuses by itself while the registry holds a database the environment does not name); `tools/isolation/probe.mjs`, `probeIsolation` and `datedPartsDatabaseIds` (TS6A did them); deleting the rows other tests leave (TS6A-F6). Rule 14: no search.

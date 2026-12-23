@@ -164,3 +164,34 @@ Today it still names `TS6BmergeT11F.review.md`, which the merge's reviewer is wr
 **The validator's warnings**: M2 and M4 have no integrate step. TS6BS12 runs creation, migration, versions and the command together, TS6BS13 comes after all lists, and the security review and TS6BS14 read the whole path.
 
 **Uncertain.** T11F's last steps are not here (its documents, two measurements); what they change in branch.ts or in the texts is met at the closing. Nothing of Neon or RDS was tried.
+
+## Replan after the merge of main b97228fce (23 December 2026)
+
+`main` b97228fce (TS6A, TS7A, TS10A, T12G and eight more tracks) is in this branch (a909c34c5); TS6BS01, 02, 06, 07 and 08 are done and unchanged. T11F is still the one track that is here and not in main. The heads, names and line numbers of the briefs that follow were compared with that commit.
+
+**One new step, TS6BS09b.** Main brought lists that come from the environment's URLs only. Per list:
+
+| List | Owner | Safe until then? |
+| --- | --- | --- |
+| `generated/apply.ts` (generated tables, parity) | **this track, TS6BS09b** | no: a move on a registry database was one log line and exit 0, also in the hourly job. Now it is made, or is a failed item and the job is red |
+| `tools/db/typemoves.mjs` (`status`) | this track, TS6BS09b | it changes nothing, but it is where an operator looks for the same gap |
+| `generated/replay.ts` | TS6D, which gives it the URLs of a move | yes: `database_unknown`, thrown |
+| `REPORTING_TENANT_DATABASE_URL_<ID>` | the environment, on purpose | yes: without a copy the database itself is read |
+| `tools/standby/**` | TS7C | yes: `standby:migrate --all` refuses by name |
+| the queue (`dispatchDatabaseIds`), the worker, the feed's expiry, the nightly copy | TS6C | as before: no tenant is placed there before TS6C (RUNBOOK) |
+
+It is a step of its own because it changes a workflow's secrets and the check that guards them, which TS6BS09's reviewer should not meet in passing. docs/contracts/tenancy.md §8.4 is kept: a lost connection still ends the phase. The merge's review wrote a case that pins the skip in all.slow.test.ts; it and one case of apply.test.ts change with the behaviour, and the brief names both.
+
+**A standby and `pnpm db:create`.** Both a refusal and a warning, because the command cannot see every case. `STANDBY_URLS` in its environment: refused before anything is made. The list only in GitHub: the platform database's own mark (`standby.state.role` `primary`) gives a warning before the first stage; no refusal, because the mark stays after a switch-over when no standby is left. The RUNBOOK line says the same for a database registered by hand and for a standby set up later.
+
+**The rest.**
+- TS6BS12 compares the schemas `standby` and `meta` (with `generated_migrations`) and what stands in them; 98 tenant files, compared as lists.
+- TS6BS13: exempt from T12G's rule, since both procedures read platform rows only; the guard logged.test.ts is in its gate, and in that of TS6BS09a, whose file it names by line.
+- TS6BS15: both sums are full (12,585 of 12,600 and 16,195 of 16,200 s), and new core suites count in both, so the room comes from core suites; the brief names the widest. `tools/accept/run.mjs` starts a real run on any call but `--floor` and `--check`.
+- TS6BS16: `tools/checks/report.mjs` fails on main (two rows of `test:split`, the first `fail`, the reading `pass`); one honest row above, no row or reading changed.
+- The security review reads the staff access of the merge (question 12) and the merge's review last; `findings` asks for those files.
+- ts6b-checks.mjs: with TS6A in main the comparisons give the same answers (`docs`, `report`, `frozen` tried); new: `hourly`. The exception for T11FS01's report stays until T11F lands.
+
+**For the trunk (TS7C or TS10B).** With a standby, `standby:migrate` leaves the generated phase out, but the hourly workflow does not get `STANDBY_URLS` and would run it on the primary. Not changed here.
+
+**Uncertain.** The merge's review was not finished when this was written. The seconds in docs/acceptance/suites.json are older readings; TS6BS15 measures again.

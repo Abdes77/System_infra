@@ -72,7 +72,7 @@
     {
       "id": "K3-K7",
       "name": "K3, K5, K6, K7",
-      "target": "not worse than before this track (main with TS6A and T11F)",
+      "target": "not worse than before this track (main at b97228fce, with T11F)",
       "how": "pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7, once, by the builder",
       "step": "TS6BS15"
     },
@@ -382,8 +382,46 @@
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs gate TS6BS09a packages/server-admin/test/fleet/databases.test.ts:2 packages/server-admin/test/fleet/registry-rows.slow.test.ts:7 packages/server-admin/test/lifecycle/branch.test.ts:9 packages/server-admin/test/lifecycle/alert-rules.test.ts packages/server-admin/test/lifecycle/archive.test.ts packages/server-admin/test/lifecycle/stack.slow.test.ts packages/server-admin/test/fleet/alert-rules.test.ts packages/server-admin/test/fleet/isolation.test.ts packages/server-admin/test/cron/parts.test.ts packages/server/test/isolation/lifecycle.test.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs gate TS6BS09a packages/server-admin/test/fleet/databases.test.ts:2 packages/server-admin/test/fleet/registry-rows.slow.test.ts:7 packages/server-admin/test/lifecycle/branch.test.ts:9 packages/server-admin/test/lifecycle/alert-rules.test.ts packages/server-admin/test/lifecycle/archive.test.ts packages/server-admin/test/lifecycle/stack.slow.test.ts packages/server-admin/test/fleet/alert-rules.test.ts packages/server-admin/test/fleet/isolation.test.ts packages/server-admin/test/cron/parts.test.ts packages/server-admin/test/tenant-access/logged.test.ts packages/server/test/isolation/lifecycle.test.ts",
           "timeout_s": 2400
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/ts6b-checks.mjs",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts"
+      ]
+    },
+    {
+      "id": "TS6BS09b",
+      "title": "Generated tables of moved record types reach the registry's databases",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The migrator makes tables from tenants' plans: a wrong list makes a table in another database or leaves a move undone without a word; with a second secret in a workflow and the check that guards it, opus high.",
+      "depends_on": [
+        "TS6BS09"
+      ],
+      "covers": [
+        "Q30.21",
+        "Q30.22"
+      ],
+      "checks": [
+        "node autobuild/steps/ts6b-checks.mjs hourly",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs gate TS6BS09b packages/db/test/generated/registry.slow.test.ts:10 packages/db/test/generated/apply.test.ts packages/db/test/generated/parity.test.ts packages/db/test/generated/replay.test.ts packages/db/test/migrate/all.slow.test.ts packages/server/test/isolation/record-type-moves.test.ts tools/db/typemoves.test.ts",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/checks/test/ci-workflow",
+          "timeout_s": 600
         }
       ],
       "review": {
@@ -522,7 +560,7 @@
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs gate TS6BS10 packages/db/test/hosts/create.slow.test.ts:24 packages/db/test/hosts/neon.slow.test.ts packages/db/test/hosts/roles.slow.test.ts packages/db/test/hosts/registry-write.slow.test.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs gate TS6BS10 packages/db/test/hosts/create.slow.test.ts:26 packages/db/test/hosts/neon.slow.test.ts packages/db/test/hosts/roles.slow.test.ts packages/db/test/hosts/registry-write.slow.test.ts",
           "timeout_s": 2400
         }
       ],
@@ -586,7 +624,7 @@
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs gate TS6BS11 tools/db/create.test.ts:9 tools/db/create.slow.test.ts:10",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs gate TS6BS11 tools/db/create.test.ts:9 tools/db/create.slow.test.ts:12",
           "timeout_s": 2400
         }
       ],
@@ -623,7 +661,7 @@
           "timeout_s": 600
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs gate TS6BS12 packages/db/test/hosts/like-main.slow.test.ts:12 packages/db/test/registry/no-leak-commands.slow.test.ts:9 packages/db/test/registry/no-leak.test.ts packages/db/test/contract/client-role.test.ts packages/db/test/contract/platform-api.test.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs gate TS6BS12 packages/db/test/hosts/like-main.slow.test.ts:14 packages/db/test/registry/no-leak-commands.slow.test.ts:9 packages/db/test/registry/no-leak.test.ts packages/db/test/contract/client-role.test.ts packages/db/test/contract/platform-api.test.ts",
           "timeout_s": 2400
         },
         {
@@ -664,7 +702,7 @@
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs gate TS6BS13 packages/server-admin/test/databases.test.ts:16 packages/server-admin/test/coverage.test.ts packages/server-admin/test/staff-roles/matrix.test.ts packages/server-admin/test/staff-roles/roles.test.ts packages/server-admin/test/staff-roles/main-permissions.test.ts packages/db/test/platform/staff-roles.test.ts packages/api-contract-admin/test/contract.test.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs gate TS6BS13 packages/server-admin/test/databases.test.ts:16 packages/server-admin/test/coverage.test.ts packages/server-admin/test/staff-roles/matrix.test.ts packages/server-admin/test/staff-roles/roles.test.ts packages/server-admin/test/staff-roles/main-permissions.test.ts packages/db/test/platform/staff-roles.test.ts packages/api-contract-admin/test/contract.test.ts packages/server-admin/test/tenant-access/logged.test.ts",
           "timeout_s": 2400
         },
         {
@@ -698,6 +736,7 @@
         "TS6BS08",
         "TS6BS09",
         "TS6BS09a",
+        "TS6BS09b",
         "TS6BS12",
         "TS6BS13"
       ],
@@ -716,7 +755,7 @@
           "timeout_s": 600
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs gate TS6BS14 packages/db/test/hosts/roles.test.ts packages/db/test/hosts/roles.slow.test.ts packages/db/test/hosts/registry-write.slow.test.ts packages/db/test/hosts/create.slow.test.ts packages/db/test/hosts/remove.slow.test.ts packages/db/test/hosts/neon.slow.test.ts packages/db/test/hosts/like-main.slow.test.ts packages/db/test/registry/no-leak-commands.slow.test.ts packages/db/test/migrate/versions.slow.test.ts packages/db/test/migrate/owner-lists.slow.test.ts packages/server-admin/test/fleet/registry-rows.slow.test.ts tools/db/create.test.ts tools/db/create.slow.test.ts packages/server-admin/test/databases.test.ts packages/server-admin/test/lifecycle/branch.test.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs gate TS6BS14 packages/db/test/hosts/roles.test.ts packages/db/test/hosts/roles.slow.test.ts packages/db/test/hosts/registry-write.slow.test.ts packages/db/test/hosts/create.slow.test.ts packages/db/test/hosts/remove.slow.test.ts packages/db/test/hosts/neon.slow.test.ts packages/db/test/hosts/like-main.slow.test.ts packages/db/test/registry/no-leak-commands.slow.test.ts packages/db/test/migrate/versions.slow.test.ts packages/db/test/migrate/owner-lists.slow.test.ts packages/db/test/generated/registry.slow.test.ts packages/server-admin/test/fleet/registry-rows.slow.test.ts tools/db/create.test.ts tools/db/create.slow.test.ts packages/server-admin/test/databases.test.ts packages/server-admin/test/tenant-access/logged.test.ts packages/server-admin/test/lifecycle/branch.test.ts",
           "timeout_s": 2400
         },
         {
@@ -769,7 +808,7 @@
         "node tools/accept/run.mjs --floor",
         "node tools/checks/kpi-log.mjs KDB3 && node tools/checks/kpi-log.mjs KDB4 && node tools/checks/kpi-log.mjs KDB10",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs split packages/db/test/hosts packages/db/test/registry packages/db/test/hosting packages/db/test/migrate packages/db/test/role-safety packages/db/test/write-path packages/db/test/dated packages/db/test/logs packages/db/test/records-split.test.ts packages/db/test/records-revert.test.ts tools/db tools/checks/test/ci-workflow packages/server/test/isolation packages/server-admin/test/fleet packages/server-admin/test/cron packages/server-admin/test/restore packages/server-admin/test/staff-roles packages/server-admin/test/coverage.test.ts packages/server-admin/test/databases.test.ts packages/server-admin/test/lifecycle/alert-rules.test.ts packages/server-admin/test/lifecycle/archive.test.ts packages/api-contract-admin/test/contract.test.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs split packages/db/test/hosts packages/db/test/registry packages/db/test/hosting packages/db/test/migrate packages/db/test/role-safety packages/db/test/write-path packages/db/test/dated packages/db/test/logs packages/db/test/generated packages/db/test/records-split.test.ts packages/db/test/records-revert.test.ts tools/db tools/checks/test/ci-workflow packages/server/test/isolation packages/server-admin/test/fleet packages/server-admin/test/cron packages/server-admin/test/restore packages/server-admin/test/staff-roles packages/server-admin/test/coverage.test.ts packages/server-admin/test/databases.test.ts packages/server-admin/test/tenant-access packages/server-admin/test/lifecycle/alert-rules.test.ts packages/server-admin/test/lifecycle/archive.test.ts packages/api-contract-admin/test/contract.test.ts",
           "timeout_s": 1500
         },
         {

@@ -1,6 +1,6 @@
 # TS6BS09a · The staff server's lists of databases: fleet rules, archive tick, exports
 
-**Where this step stands.** Tracks TS6A and T11F are merged into this branch, and TS6BS01, 02, 06 and 07 are built; files, names and signatures below were read in this checkout at 702481b8f (23 December 2026). Where the code differs all the same, the code wins and the difference goes under "Deviations".
+**Where this step stands.** `main` (b97228fce, with TS6A, TS7A, TS10A and T12G) and track T11F are merged into this branch, and TS6BS01, 02, 06, 07 and 08 are built; files, names and signatures below were checked in this checkout at a909c34c5 (23 December 2026). Where the code differs all the same, the code wins and the difference goes under "Deviations".
 
 ## Outcome
 
@@ -11,16 +11,17 @@ Two faults of the staff server (package server-admin) with databases that only t
 
 ## Read
 
-- packages/server-admin/src/fleet/alert-rules.ts lines 60 to 270, isolation.ts lines 55 to 160; packages/db/src/queue.ts lines 600 to 616 (`dispatchDatabaseIds`)
+- packages/server-admin/src/fleet/alert-rules.ts lines 60 to 270, isolation.ts lines 55 to 160; packages/db/src/queue.ts lines 636 to 655 (`dispatchDatabaseIds`)
 - packages/server-admin/src/lifecycle/parts-tick.ts, alert-rules.ts lines 135 to 200 (`partsDatabasesOf`), archive.ts lines 78 to 145
 - packages/server-admin/src/lifecycle/branch.ts lines 1 to 110 and 150 to 220; packages/server-admin/src/restore/neon.ts lines 605 to 630 (`neonProjectIdFromEnv`); packages/db/src/snapshot.ts lines 120 to 150 and 250 to 285; packages/db/src/dated-parts.ts (`datedPartsDatabaseIds`); packages/server-admin/test/lifecycle/branch.test.ts lines 60 to 135 and 435 to 470
+- packages/server-admin/test/tenant-access/logged.test.ts, the source guard (`ENTRIES` for `lifecycle/branch.ts` and `lifecycle/archive.ts`)
 - packages/server-admin/test/staff-roles/scratch.ts (`createScratchPlatform`); packages/server-admin/test/fleet/isolation-seam.ts
 
 ## Owns
 
 - packages/server-admin/src/fleet/databases.ts (new), packages/server-admin/src/fleet/{alert-rules,isolation}.ts, packages/server-admin/src/lifecycle/{alert-rules,archive,parts-tick}.ts: only their list of databases
 - packages/server-admin/src/lifecycle/branch.ts: only the choice of the source and its comments; `.env.example`: the comment of `NEON_PROJECT_ID` ("an export falls back to this one" no longer holds)
-- packages/server-admin/test/fleet/databases.test.ts, packages/server-admin/test/fleet/registry-rows.slow.test.ts (new); packages/server-admin/test/fleet/{alert-rules,isolation}.test.ts and packages/server-admin/test/lifecycle/{alert-rules,archive,branch}.test.ts (added cases, and the one changed expectation below); docs/DECISIONS.md (new lines at the end)
+- packages/server-admin/test/fleet/databases.test.ts, packages/server-admin/test/fleet/registry-rows.slow.test.ts (new); packages/server-admin/test/fleet/{alert-rules,isolation}.test.ts and packages/server-admin/test/lifecycle/{alert-rules,archive,branch}.test.ts (added cases, and the one changed expectation below); packages/server-admin/test/tenant-access/logged.test.ts (only the text of an entry whose line changed); docs/DECISIONS.md (new lines at the end)
 
 ## Interfaces
 
@@ -31,6 +32,7 @@ Two faults of the staff server (package server-admin) with databases that only t
 - **The export's project** is that of `neonProjectIdFromEnv` and nothing else: `NEON_PROJECT_ID` for the platform and `main`, `NEON_PROJECT_ID_<ID>` for any other id. The fallback goes. An operator whose second environment database lives in the platform's project names that project in its own variable; the comment in `.env.example` says so.
 - **The export's source** is a branch only when that project is known **and** the environment names the database's admin connection, because `snapshotTenantDb` can reach no other; otherwise `live`. The environment's ids are `datedPartsDatabaseIds({ env, registry: false })` (no database is opened). One function decides, and `open` of the source uses it; `exportSourceFor(databaseId, env)` keeps its name and what it answers for `main`.
 - One expectation of branch.test.ts changes, because the behaviour does: `exportSourceFor('b', { NEON_API_KEY, NEON_PROJECT_ID })` is `live`. No other existing assertion changes; docs/DECISIONS.md says why.
+- **Track T12G's rule**: a staff request that opens a tenant database first writes a row in that tenant's log. `tenants.export` does so before it creates the operation, so this step adds no row. The guard of logged.test.ts names each line of branch.ts and archive.ts that opens a tenant by its exact text: keep those lines, comments too, as they are; where one has to change, change the entry's text with it, never its verdict. `fleet/databases.ts` names no opener.
 - With only the environment's databases and `main` as the one with a project, every result is as before. A list the caller gives is never filtered.
 
 - Nothing is created at a real host and no live key is used: unset `NEON_API_KEY` in every command you run.
@@ -51,7 +53,7 @@ The same file, against T11F's stand-in with the calls it records: an export of a
 
 - `pnpm verify` exits 0: one full run to its end (about 27 minutes here: start it in the background with its output in `.tmp/`, wait for it), and the report has the line `Verify: exit 0 in <seconds> s`. A reviewer who changed
   anything does the same and writes that line into the review report; one who changed nothing starts it with `No changes needed.`
-- `node autobuild/steps/ts6b-checks.mjs tests packages/server-admin/test/fleet/databases.test.ts:2 packages/server-admin/test/fleet/registry-rows.slow.test.ts:7 packages/server-admin/test/lifecycle/branch.test.ts:9 packages/server-admin/test/lifecycle/alert-rules.test.ts packages/server-admin/test/lifecycle/archive.test.ts packages/server-admin/test/lifecycle/stack.slow.test.ts packages/server-admin/test/fleet/alert-rules.test.ts packages/server-admin/test/fleet/isolation.test.ts packages/server-admin/test/cron/parts.test.ts packages/server/test/isolation/lifecycle.test.ts` prints ok
+- `node autobuild/steps/ts6b-checks.mjs tests packages/server-admin/test/fleet/databases.test.ts:2 packages/server-admin/test/fleet/registry-rows.slow.test.ts:7 packages/server-admin/test/lifecycle/branch.test.ts:9 packages/server-admin/test/lifecycle/alert-rules.test.ts packages/server-admin/test/lifecycle/archive.test.ts packages/server-admin/test/lifecycle/stack.slow.test.ts packages/server-admin/test/fleet/alert-rules.test.ts packages/server-admin/test/fleet/isolation.test.ts packages/server-admin/test/cron/parts.test.ts packages/server-admin/test/tenant-access/logged.test.ts packages/server/test/isolation/lifecycle.test.ts` prints ok
 - the report lists every hit of `git grep -n "platform.databases" -- packages/server-admin/src` with "served", "every state on purpose" and why, or "changed"
 - docs/DECISIONS.md has lines `- TS6BS09a: …` for the one list (repaired here because track TS6C's spec does not hold the fleet rules), for the export without a fallback (deviates from T11FS08), and for what stays with TS6E
 
@@ -61,4 +63,4 @@ Can one row stop an alert, or keep one open, for a database that serves nobody? 
 
 ## Out of scope
 
-**For track TS6E**: branches of a registry database's own project (its `provider_ref`), snapshot reads through a sealed credential, a check of the database's own id inside a snapshot (a wrong `NEON_PROJECT_ID_<ID>` is not noticed today), and what happens to an export when its tenant moves (TS6D). The owner's commands (TS6BS09); a tenant restore, which already refuses a database without a project of its own. Rule 14: no search.
+**For track TS6E**: branches of a registry database's own project (its `provider_ref`), snapshot reads through a sealed credential, a check of the database's own id inside a snapshot (a wrong `NEON_PROJECT_ID_<ID>` is not noticed today), and what happens to an export when its tenant moves (TS6D). The owner's commands (TS6BS09), the generated tables (TS6BS09b); a tenant restore, which already refuses a database without a project of its own. Rule 14: no search.
