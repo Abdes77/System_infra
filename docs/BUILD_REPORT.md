@@ -4497,7 +4497,7 @@ Track TWEM built `packages/inbox-widget-client`, the logic of the website chat i
 | Q37.152 | the contract cases on a fake server and on TINB2's real routes | `test/contract.test.ts`, `packages/server/test/inbox/widget/client-contract.test.ts` |
 | Q37.153 | no screen, no browser test; ported code recorded | no change under `e2e/`, no app imports the package; `THIRD_PARTY.md`; this section |
 
-Steps: TWEMS01 (package, input rules, token storage, transport), S02 (fake server and contract cases), S03 (the client), S04 (the script), S05 (proof against the real routes), S06 (independent review on a stranger's website), S07 (acceptance), S08 and S08a (documents). Reports `autobuild/reports/TWEMS0*.md`; S01 to S06 were each reviewed.
+Steps: TWEMS01 (package, input rules, token storage, transport), S02 (fake server and contract cases), S03 (the client), S04 (the script), S05 (proof against the real routes), S06 (independent review on a stranger's website), S07 (acceptance), S08 and S08a (documents). Reports `autobuild/archive/TWEM/reports/TWEMS0*.md`; S01 to S06 were each reviewed.
 
 Commands and results (TWEMS07):
 
@@ -4507,7 +4507,7 @@ Commands and results (TWEMS07):
 | `pnpm accept:run --only check:selftest --strict` | pass |
 | `node tools/checks/frozen.mjs --reviewed` | ok, 53 frozen files |
 | `node tools/checks/e2e-gate.mjs --reviewed` | ok, 0 recorded exceptions |
-| `pnpm test:e2e` | not run: owed once at closing (decision D12) |
+| `pnpm test:e2e` | at closing, on 378d734ef: exit 0, 190 passed (33.1 min); `pnpm verify` again there: exit 0, 1198 s |
 
 | KPI | Reading | Target | Verdict |
 | --- | --- | --- | --- |
@@ -4520,4 +4520,4 @@ Deviations: the requirement's "stops on `401`" is met as D1 says, since a browse
 
 Known limits: `docs/HOWTO.md`, "Use the widget client". In short: repeats behind a stuck message (D6); after a conversation was closed a reload shows only the new one; a message the server put aside stays `sent` and is never listed; no images to or from the visitor (D11; a member's image is refused by the server); a typed e-mail address or phone number is unproven, never a sign-in and never shown as verified; a session revoked before its first good call leaves the page `reconnecting` (F-TWEM-1); the assistant can stop answering for the day, without an error, when the website chats have used their half of the workspace's daily AI requests.
 
-Not verified: no real browser ran the client or the built script; no real website and no second origin; the browser suite is not run until closing.
+Not verified: no real browser ran the client or the built script; no real website and no second origin. The browser suite passes but opens no website chat.
