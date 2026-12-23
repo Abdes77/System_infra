@@ -36,7 +36,7 @@ Written by the orchestrator from each closed step's report and review; read by T
 ## Merge of T15D dd8c54001 (23 December, 4c461e42d)
 - It turned three tests red, repaired by T18LS04c. The next merge of T15D must again be followed by the wide test run before a step is built.
 - The review of T15D's own merge says: a later step that writes audit rows about documents under a new object kind must add that kind to `aboutOf` in `packages/server/src/procedures/audit.ts` (for T18LS07b, T18LS09, T18LS10, T18LS13's `ledger_settings`, T18LS21).
-- Merge review (`T18LmergeT15D.review.md`), problem 1, OPEN: `packages/server/src/money/numbering.ts` line 112 has its own `SCOPE_ID` with the old option-id pattern; a counter per dotted option is missing from `money.numbering.list` and refused by `setNext`. One shared pattern from `@erp/records`, with a test. Goes into the brief of the next step that is free to take it (T18LS04, T18LS04b or T18LS06), not later than T18LS20.
+- Merge review (`T18LmergeT15D.review.md`), problem 1, OPEN: `packages/server/src/money/numbering.ts` line 112 has its own `SCOPE_ID` with the old option-id pattern; a counter per dotted option is missing from `money.numbering.list` and refused by `setNext`. One shared pattern from `@erp/records`, with a test. In the brief of T18LS04.
 - Problem 2, for T18LS25: `docs/acceptance/suites.json` has no result of `access-delegation`; run `pnpm accept:run --only access-delegation`. Problem 3, for T18LS25: K1 and K4 are the other side's readings; run both again.
 - Not reviewed: code that copies or moves a whole tenant between databases, against the ledger tables and their guards. For T18LS21.
 

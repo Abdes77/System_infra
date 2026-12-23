@@ -1453,7 +1453,7 @@
         "grep -q '^- T18LS04:' docs/DECISIONS.md || { echo \"docs/DECISIONS.md has no line - T18LS04:\"; exit 1; }",
         "grep '^- CONTRACT ' docs/DECISIONS.md | grep -F 'records.md' | grep -qF 'T18LS04' || { echo \"docs/DECISIONS.md has no - CONTRACT line of T18LS04 for records.md\"; exit 1; }",
         {
-          "cmd": "node autobuild/steps/t18l-checks.mjs beside packages/records",
+          "cmd": "node autobuild/steps/t18l-checks.mjs beside packages/records packages/server/test/money",
           "timeout_s": 1800
         },
         {
