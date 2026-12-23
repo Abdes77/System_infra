@@ -171,7 +171,7 @@
     "TS6DS15",
     "TS6DS16"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01HTR5JaW3JU9pAEcdXsVohY",
   "runner_started_at": "2026-12-22T21:49:30Z",
   "taken_over_at": "2026-12-23T13:46:30Z",
   "reason": "TS6DS10a: this container became half as fast at about 12:00 UTC; resume when it is fast again or in another container",
