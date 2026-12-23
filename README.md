@@ -95,6 +95,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TADW: chain e, since 2026-12-22T14:06Z
 - TADY: chain e, since 2026-12-22T14:06Z
 - TAS10: chain a, since 2026-12-23T02:06Z
+- TAS3: chain a, since 2026-12-23T03:34Z
 - TAS8: chain a, since 2026-12-23T02:06Z
 - TAS9: chain a, since 2026-12-23T02:06Z
 - TEVL2: chain a, since 2026-12-22T21:17Z
