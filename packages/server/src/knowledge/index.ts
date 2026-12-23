@@ -23,6 +23,7 @@ export {
   lookUpFactsTool,
   MAX_FACT_LOOKUPS,
 } from './look-up.ts';
+export { playbookFor } from './playbooks.ts';
 export type { KnowledgeFact } from './retrieve.ts';
 export { coreFacts, retrieveKnowledge } from './retrieve.ts';
 export type { Site } from './site.ts';

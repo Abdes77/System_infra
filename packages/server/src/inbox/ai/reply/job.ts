@@ -37,6 +37,7 @@
 // default route. The turn runs on the route of that same row (passed to `decideTurn`), never on one
 // read again from the runtime reader's cache (inbox route review).
 // TKNW2S01: whether knowledge is on for the turn (`knowledge.core`) is read from that same row too.
+// TKNW2S07: so is whether the playbook of the tenant's trade is (`knowledge.playbooks`).
 import { platformApi, type TenantRuntime } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
@@ -155,6 +156,8 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
         settings,
         // Knowledge in replies (TKNW2S01): on or off by the same runtime row as the route.
         knowledge: runtime.features.includes('knowledge.core'),
+        // The published playbook with the workspace's own sections (TKNW2S07), by the same row.
+        playbooks: runtime.features.includes('knowledge.playbooks'),
       });
       if (!context) {
         await releaseLease(ctx, claim);

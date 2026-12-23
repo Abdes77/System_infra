@@ -13,6 +13,9 @@
 //   rejected and reads nothing.
 // - Guard: a figure of a fact the turn read passes; a figure of no fact, price or setting still
 //   hands over.
+// - Playbooks (TKNW2S07): with `knowledge.playbooks` the prompt carries the published playbook of
+//   the tenant's trade with its own sections, and the guard allows a price norm of that same
+//   playbook exactly when `usePriceNorms` is on; switched off, the placeholder, the same prompt.
 // - Facts that try to close the block or open a tag stay inside one `<facts>` block.
 import { createHash } from 'node:crypto';
 import { commitChange, type Json } from '@erp/db';
@@ -27,6 +30,7 @@ import { guardReply } from '../../../src/inbox/ai/guard/guard.ts';
 import { inboxModelHooks } from '../../../src/inbox/ai/model.ts';
 import { renderTurnPrompt } from '../../../src/inbox/ai/prompt/build.ts';
 import { renderBusinessBlock } from '../../../src/inbox/ai/prompt/business-block.ts';
+import { renderPlaybookBlock } from '../../../src/inbox/ai/prompt/playbook-block.ts';
 import { sampleTurnInput } from '../../../src/inbox/ai/prompt/sample.ts';
 import { replyHooks } from '../../../src/inbox/ai/reply/claim.ts';
 import { INBOX_REPLY_JOB, runReply } from '../../../src/inbox/ai/reply/job.ts';
@@ -44,7 +48,14 @@ import {
   type PromptFact,
   retrieveKnowledge,
 } from '../../../src/knowledge/index.ts';
+import { setOverride } from '../../../src/knowledge/playbooks.ts';
 import type { TenantState } from '../../../src/middleware/tenant-state.ts';
+import {
+  newSegment,
+  ROOFING_PLAYBOOK,
+  removePlaybooks,
+  storePlaybook,
+} from '../../knowledge/playbook-support.ts';
 import {
   addChannel,
   grantFeatures,
@@ -288,6 +299,7 @@ afterEach(() => {
 });
 
 afterAll(async () => {
+  await removePlaybooks();
   await withConn('dispatch', 'tenant', async (c) => {
     await c.query('delete from jobs.failures where tenant_id = any($1::uuid[])', [tenants]);
     await c.query('delete from jobs.due where tenant_id = any($1::uuid[])', [tenants]);
@@ -459,6 +471,131 @@ describe('the guard and the facts', () => {
     expect(
       guardReply('The diagnostic visit is $84.', { input: { ...input, coreFacts: [fee] } }).codes,
     ).toContain('price_not_allowed');
+  });
+});
+
+describe('the playbook of the trade', () => {
+  const OWN = [
+    { objection: 'You are too far away.', response: 'The crew is in your county twice a week.' },
+  ];
+  const [PUBLISHED_NORM] = ROOFING_PLAYBOOK.priceNorms;
+  const [PUBLISHED_OBJECTION] = ROOFING_PLAYBOOK.objections;
+  /** The norm of the tenant's own section; the published ones are replaced by it. */
+  const OWN_NORM = {
+    job: 'Gutter guard installation',
+    lowMinor: 123_400,
+    highMinor: 234_500,
+    currency: 'USD',
+    unit: 'per house',
+    region: 'Idaho',
+    notes: null,
+  };
+  const OWN_RANGE = 'The typical range for gutter guards here is $1,234 to $2,345.';
+  let w: World;
+  let segment: string;
+
+  const settingsOf = (usePriceNorms: boolean) => ({
+    ...aiOf(OTHER),
+    playbook: { trade: segment, usePriceNorms },
+  });
+  const useNorms = (usePriceNorms: boolean) =>
+    inChange(w.t.db, (tx) =>
+      tx.query('update tenant.inbox_settings set ai = $2::jsonb where tenant_id = $1::uuid', [
+        tx.tenantId,
+        JSON.stringify(settingsOf(usePriceNorms)),
+      ]),
+    );
+  /** The staff's override of the feature for this tenant (`overrides.setFeature`). */
+  const switchPlaybooks = (on: boolean) =>
+    withConn('admin', 'platform', (c) =>
+      c.query(
+        `update platform.tenant_overrides
+            set features = features || jsonb_build_object('knowledge.playbooks', $2::boolean)
+          where tenant_id = $1::uuid`,
+        [w.t.tenantId, on],
+      ),
+    );
+  /** One turn that answers `text`: the system text the model got and what the turn came to. */
+  const reply = async (text: string) => {
+    const { calls, conversationId } = await turn(w, 'What do gutter guards cost?', [
+      textStep(text),
+    ]);
+    return { system: received(calls).system, turn: await turnOf(w, conversationId) };
+  };
+
+  beforeAll(async () => {
+    segment = newSegment('inkp');
+    await storePlaybook(segment, ROOFING_PLAYBOOK, { version: 4 });
+    w = await setUp(OTHER, false);
+    await grantFeatures(w.t.tenantId, ['knowledge.playbooks']);
+    const actor = { userId: null, staffId: null, requestId: 'inbox-playbook-test' };
+    for (const [section, content] of [
+      ['objections', OWN],
+      ['priceNorms', [OWN_NORM]],
+    ] as const) {
+      await setOverride(w.t.db, actor, { section, content, baseVersion: 4 });
+    }
+  }, 60_000);
+
+  it('is the published one with the own sections, in the prompt of the tenant with the feature', async () => {
+    await useNorms(false);
+    const { system, turn: row } = await reply(ANSWER);
+    expect(row?.outcome).toBe('drafted');
+    expect(system).toContain(
+      `<playbook trade="${segment}" source="${segment} v4, with this business's own sections">`,
+    );
+    expect(system).toContain(OWN[0]?.response);
+    expect(system).not.toContain(PUBLISHED_OBJECTION?.objection);
+    // The sections it did not replace are the published ones.
+    for (const pattern of ROOFING_PLAYBOOK.seasonalPatterns) expect(system).toContain(pattern);
+    expect(system).not.toContain('built-in placeholder');
+  });
+
+  it('gives the guard the price norms of the prompt, exactly when usePriceNorms is on', async () => {
+    await useNorms(true);
+    const on = await reply(OWN_RANGE);
+    expect(on.system).toContain('USD 1,234 to USD 2,345 per house (Idaho)');
+    expect(on.turn?.outcome).toBe('drafted');
+    expect(on.turn?.codes).not.toContain('price_not_allowed');
+    // The published norm the tenant replaced is in neither.
+    expect(on.system).not.toContain(PUBLISHED_NORM?.notes);
+    const replaced = await reply('The typical range for a repair is $400 to $1,900.');
+    expect(replaced.turn?.outcome).toBe('handoff');
+    expect(replaced.turn?.codes).toContain('price_not_allowed');
+
+    await useNorms(false);
+    const without = await reply(OWN_RANGE);
+    expect(without.system).not.toContain('1,234');
+    expect(without.turn?.outcome).toBe('handoff');
+    expect(without.turn?.codes).toContain('price_not_allowed');
+  });
+
+  it('is the placeholder from the next turn on when the feature is switched off, and the stored sections stay', async () => {
+    await useNorms(true);
+    await switchPlaybooks(false);
+    try {
+      const { system, turn: row } = await reply(OWN_RANGE);
+      const settings = parseAiSettings(settingsOf(true));
+      expect(system).toContain(renderPlaybookBlock(null, settings));
+      expect(system).not.toContain(OWN[0]?.response);
+      expect(row?.codes).toContain('price_not_allowed');
+    } finally {
+      await switchPlaybooks(true);
+    }
+    expect((await reply(OWN_RANGE)).system).toContain(OWN[0]?.response);
+  });
+
+  it('is the placeholder for a trade with nothing published', async () => {
+    const settings = { ...aiOf(OTHER), playbook: { trade: newSegment() } };
+    await inChange(w.t.db, (tx) =>
+      tx.query('update tenant.inbox_settings set ai = $2::jsonb where tenant_id = $1::uuid', [
+        tx.tenantId,
+        JSON.stringify(settings),
+      ]),
+    );
+    const { system } = await reply(ANSWER);
+    expect(system).toContain('source="general (built-in placeholder)"');
+    expect(system).not.toContain(OWN[0]?.response);
   });
 });
 

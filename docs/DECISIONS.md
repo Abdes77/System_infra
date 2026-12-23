@@ -5958,3 +5958,9 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TKNW2S06: the audit row of a playbook write names `playbook:<segment>` and the version it made or published, never document text.
 - TKNW2S06: reuse existing staff permissions templates.read and templates.write instead of new staff permissions for playbooks
 - TKNW2S06: reuse existing staff audit and the settingPresets pattern instead of port of the source's service.ts and the write paths of store.ts
+- TKNW2S07: a published document that no longer passes `parsePlaybookDocument` (JSON `null` included) counts as nothing published, as in the source: the inbox then uses the placeholder.
+- TKNW2S07: while nothing is published for the segment, `knowledge.playbook.get` shows the placeholder without the workspace's overrides, because the inbox uses it that way; the stored overrides are listed and apply again once a playbook is published.
+- TKNW2S07: refusals of `knowledge.playbook.override` carry path and code without a sentence, the path being the place in the document (`objections[3].response`), as `staff.playbooks.*` answers them; content the column cannot hold is `playbook_not_storable` at the section.
+- TKNW2S07: a reset that finds nothing to remove answers `reset: false` and writes no audit row and no event.
+- TKNW2S07: reuse existing inbox setting playbook.trade instead of a segment override row (spec default): the segment is tradeSegment(playbook.trade)
+- TKNW2S07: reuse existing knowledge procedures module, commitChange and platformApi instead of port of the DB code of the source's overrides.ts

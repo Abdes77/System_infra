@@ -10,11 +10,14 @@
 // attachments and enrichers are left out (the message record has text only). TKNW2S01: with
 // knowledge on, the context holds the business's core facts (`coreFacts` of the knowledge base)
 // and the turn gets the read-only tool `look_up_facts` of the knowledge module, with the inbox's texts (`../tools/knowledge.ts`).
+// TKNW2S07: with playbooks on, the context holds the published playbook of the tenant's trade with
+// the workspace's own sections (`playbookFor`); the prompt and the guard get that one snapshot.
 //
 // No transaction is open while the model runs: every read here is done before the call, and the
 // turn's writes are `commit.ts`'s, after it. No id reaches the model, and nothing the model
 // returns names a conversation: the turn's conversation is the claim's.
 import type { TenantDb } from '@erp/db';
+import { type PlaybookSnapshot, tradeSegment } from '@erp/knowledge/playbooks';
 import type { RecordRow } from '@erp/records';
 import type { AiRoute } from '../../../adapters/model.ts';
 import {
@@ -22,6 +25,7 @@ import {
   LOOK_UP_FACTS,
   lookUpFactsTool,
   type PromptFact,
+  playbookFor,
 } from '../../../knowledge/index.ts';
 import type { InboxBindings } from '../../binding.ts';
 import { CHANNEL_CAPABILITIES, CHANNEL_KINDS, type ChannelKind } from '../../channels/contract.ts';
@@ -59,6 +63,11 @@ export interface ReplyContext {
   input: TurnInput;
   /** The lead's proven keys (its email and phone), for the guard's private-data rule. */
   leadKeys: LeadKey[];
+  /**
+   * The tenant's playbook, the same for the prompt and the guard; null or absent (playbooks off,
+   * or nothing published for the trade): the built-in placeholder of the trade.
+   */
+  playbook?: PlaybookSnapshot | null;
 }
 
 const str = (value: unknown): string | null => (typeof value === 'string' ? value : null);
@@ -110,6 +119,8 @@ export async function readContext(
     settings: InboxAiSettings;
     /** Whether knowledge is on for the turn (`knowledge.core`, TKNW2S01): the core facts are read. */
     knowledge?: boolean;
+    /** Whether playbooks are on for the turn (`knowledge.playbooks`, TKNW2S07). */
+    playbooks?: boolean;
   },
 ): Promise<ReplyContext | null> {
   const { store, bindings: b } = records;
@@ -171,6 +182,10 @@ export async function readContext(
         content,
       }))
     : null;
+  // The playbook of the trade the settings name, with this tenant's own sections.
+  const playbook = input.playbooks
+    ? await playbookFor(db.tenantId, tradeSegment(input.settings.playbook.trade))
+    : null;
   return {
     input: {
       trigger: 'inbound_message',
@@ -190,6 +205,7 @@ export async function readContext(
       ...(facts === null ? {} : { coreFacts: facts }),
     },
     leadKeys,
+    playbook,
   };
 }
 
@@ -278,6 +294,7 @@ export async function decideTurn(
   route: AiRoute,
 ): Promise<TurnDecision> {
   const { input } = context;
+  const playbook = context.playbook ?? null;
   const situation = describeSituation(input);
   if (situation.purpose === 'none') return plainDecision('silent');
   if (situation.afterHours === 'stay_silent') {
@@ -287,7 +304,7 @@ export async function decideTurn(
     return plainDecision('after_hours', { text: situation.afterHoursMessage });
   }
 
-  const prompt = buildTurnPrompt(input, { situation });
+  const prompt = buildTurnPrompt(input, { situation, playbook });
   const promptVersion = PROMPT_VERSION_ID.test(prompt.promptVersion) ? prompt.promptVersion : null;
   const actions: TurnAction[] = [];
   // Knowledge on (core facts in the input): the read-only `look_up_facts` of this tenant joins the
@@ -324,6 +341,7 @@ export async function decideTurn(
     input,
     situation,
     leadKeys: context.leadKeys,
+    playbook,
     ...(knowledge ? { facts: seen } : {}),
   });
   const handoff = actions.some((a) => a.type === 'handoff_to_human');
