@@ -194,7 +194,7 @@ describe('Picture', () => {
       class: 'picture',
       src: '/_s/image/i/480',
       srcset: '/_s/image/i/480 480w',
-      sizes: '(min-width: 72rem) 35rem, (min-width: 48rem) 50vw, 66vw',
+      sizes: '(min-width: 72rem) 35rem, (min-width: 48rem) 50vw, (min-width: 30rem) 100vw, 66vw',
       width: '480',
       height: '320',
       alt: 'A "door"',
@@ -213,10 +213,20 @@ describe('Picture', () => {
       const files = [...(attribs.srcset ?? '').matchAll(/ (\d+)w/g)].map((found) =>
         Number(found[1]),
       );
-      const [, share] = /, (\d+)vw$/.exec(attribs.sizes ?? '') ?? [];
+      /** The width `sizes` says for a window: the first entry whose condition holds. */
+      const said = (window: number) => {
+        for (const entry of (attribs.sizes ?? '').split(', ')) {
+          const [, from = '0', size, unit] =
+            /^(?:\(min-width: (\d+)rem\) )?(\d+)(rem|vw)$/.exec(entry) ?? [];
+          if (window >= Number(from) * 16) {
+            return Number(size) * (unit === 'rem' ? 16 : window / 100);
+          }
+        }
+        return Number.NaN;
+      };
       /** The file a browser takes in a window so wide, and its pixels for each one of the page. */
       const taken = (window: number, density: number) => {
-        const asked = ((window * Number(share)) / 100) * density;
+        const asked = said(window) * density;
         const file = files.find((width) => width >= asked) ?? Number.NaN;
         return { file, sharp: file / (window - 2 * 16) };
       };
@@ -231,6 +241,10 @@ describe('Picture', () => {
       ] as const) {
         expect(taken(window, density).file).toBe(960);
         expect(taken(window, density).sharp).toBeGreaterThan(2.4);
+      }
+      // Where the picture fills the line, no file is narrower than its place on a plain screen.
+      for (let window = 320; window < 48 * 16; window++) {
+        expect([window, taken(window, 1).sharp >= 1]).toEqual([window, true]);
       }
     },
   );
