@@ -34,6 +34,7 @@ export {
   type HeldFile,
 } from './store/attachments.ts';
 export {
+  applyDefaults,
   type ComputedChange,
   computeJobValues,
   FieldNotReadyError,

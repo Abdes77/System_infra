@@ -341,6 +341,14 @@ code).
 | T14F | T14FS02 | independent review of the entity check and the default fill in the save (tenant isolation, permissions; done on Opus at high) | `git log --oneline --grep '^T14FS02'` |
 | T14F | T14FS03 | independent review of the company names read for paper and workflow texts (tenant isolation, hidden fields; done on Opus at high) | `git log --oneline --grep '^T14FS03'` |
 | T14F | T14FS04 | independent review of the CSV import and export of company codes, K1 case 11 (tenant isolation; done on Opus at high) | `git log --oneline --grep '^T14FS04'` |
+| T14F | T14FS05 | independent review of the hardening of the entity field, K2 cases 3 to 5, threat model (permissions, tenant isolation; done on Opus at high) | `git log --oneline --grep '^T14FS05'` |
+| TADL | TADLS04 | second look at the address helpers, the credential placeholder and `accountOf` (review done on Opus at high) | `git log --oneline --grep '^TADLS04'`: c104bd50c, 115e16ce4 |
+| TADL | TADLS07 | second look at targeting (who is reached with a customer's money) (review done on Opus at high) | `git log --oneline --grep '^TADLS07'`: f224d03fe, 5faa9b052 |
+| TADL | TADLS07b | second look at `createCampaign`, `createAdGroup` and the bids (money: budget, end, bid) (review done on Opus at high) | `git log --oneline --grep '^TADLS07b'`: 4634822d2, c6857122c |
+| TADL | TADLS08 | second look at the upload address check (the token leaves only to LinkedIn) and `createAd` (review done on Opus at high) | `git log --oneline --grep '^TADLS08'`: 2fde5e17f, 506c73391 |
+| TADL | TADLS09 | second look at `setStatus`, `setBudget`, `setBid` and `setEndDay` (money: a change that is lost or misread) (review done on Opus at high) | `git log --oneline --grep '^TADLS09'`: 8d87485e5, db188d53d |
+| TADL | TADLS11 | second look at the signature check of `leadHook` and the reading of leads (secrets, personal data) (review done on Opus at high) | `git log --oneline --grep '^TADLS11'`: cd5f75754, 246eae389 |
+| TADL | TADLS12 | second look at hashing and the proof that no plain personal data leaves (review done on Opus at high) | `git log --oneline --grep '^TADLS12'`: 9a713b765, 63e2e19aa |
 | T14N | plan | completeness and architecture critic of the plan (done on Opus at high; autobuild/PLAN_REVIEW.md of the track) | `git log --oneline -- autobuild/archive/T14N/PLAN_REVIEW.md` |
 
 

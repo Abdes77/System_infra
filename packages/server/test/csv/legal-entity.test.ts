@@ -21,6 +21,7 @@ import {
   DEAL,
   type Member,
   NAME,
+  objectOf,
   PROBABILITY,
   STAGE,
   type Workspace,
@@ -30,8 +31,14 @@ import {
 const OPTIONAL = newId();
 const REQUIRED = newId();
 const FORMULA = newId();
+const CONTACT = objectOf('record_type', 'contact').id;
 const READONLY_ROLE = newId();
 const HIDDEN_ROLE = newId();
+/** On `contact`: a person the caller sends, and an optional entity whose default formula reads it. */
+const PICKED = newId();
+const FROM_PICKED = newId();
+/** Holds a `required` field of another type (the name of a deal) that it may not see. */
+const NAMELESS_ROLE = newId();
 
 const field = (id: string, key: string, typeId: string, body: object): ConfigObject =>
   ({
@@ -67,6 +74,26 @@ const extra: ConfigObject[] = [
   }),
   lockingRole(READONLY_ROLE, 'x_company_ro', 'readonly'),
   lockingRole(HIDDEN_ROLE, 'x_company_hidden', 'hidden'),
+  field(PICKED, 'x_picked', CONTACT, { type: 'user' }),
+  field(FROM_PICKED, 'x_from_picked', CONTACT, { defaultValue: { formula: 'x_picked' } }),
+  {
+    id: NAMELESS_ROLE,
+    kind: 'role',
+    key: 'x_nameless',
+    rev: 1,
+    body: {
+      name: { en: 'Nameless' },
+      grants: {},
+      rules: {
+        [DEAL]: {
+          read: { allow: true },
+          create: { allow: true },
+          update: { allow: true },
+          fields: { [NAME]: 'hidden' },
+        },
+      },
+    },
+  } as ConfigObject,
 ];
 
 interface Row {
@@ -92,6 +119,8 @@ interface Space {
   /** The company columns are read-only, and hidden, for these two. */
   readonly: Member;
   hidden: Member;
+  /** The name of a deal, `required`, is hidden for this one. */
+  nameless: Member;
 }
 
 const app = testApp({ usage: async () => {} });
@@ -119,9 +148,10 @@ async function space(): Promise<Space> {
   const actor = { userId: null, staffId: null, requestId: 'csv-legal-entity-seed' };
   await setUserRoles(ws.db, actor, ws.members.sales.userId, [READONLY_ROLE]);
   await setUserRoles(ws.db, actor, ws.members.viewer.userId, [HIDDEN_ROLE]);
+  await setUserRoles(ws.db, actor, ws.members.limited.userId, [NAMELESS_ROLE]);
   resetLoaderCaches();
-  const { admin, sales, viewer } = ws.members;
-  return { ws, admin, readonly: sales, hidden: viewer };
+  const { admin, sales, viewer, limited } = ws.members;
+  return { ws, admin, readonly: sales, hidden: viewer, nameless: limited };
 }
 
 const makeCompany = async (code: string): Promise<string> =>
@@ -449,6 +479,72 @@ describe('the CSV import of a legalEntity cell', () => {
       expect(errorsOf(report)).toEqual([[2, null, 'forbidden']]);
       expect(await exists(main, id, COMPANY)).toBe(false);
     }
+  });
+
+  it('refuses a row whose hidden required field of another type cannot be given, without naming it', async () => {
+    const id = newId();
+    const csv = csvOf([
+      ['id', 'stage', 'x_billing'],
+      [id, 'lead', 'MAIN'],
+    ]);
+    const report = await imported(main, main.nameless, csv);
+    expect(report).toMatchObject({ created: 0, failed: 1 });
+    expect(errorsOf(report)).toEqual([[2, null, 'forbidden']]);
+    expect(await exists(main, id)).toBe(false);
+    // The control: whoever sees the field is told that it is required.
+    expect(errorsOf(await imported(main, main.admin, csv))).toEqual([[2, 'name', 'required']]);
+  });
+
+  it('checks the result of a default formula in the dry run as the store does', async () => {
+    // `x_issuer` gets the importer's own id, which is no company.
+    const issuer = newId();
+    const made = await imported(
+      main,
+      main.admin,
+      csvOf([
+        ['id', 'name'],
+        [issuer, 'With formula'],
+      ]),
+      'create',
+      COMPANY,
+    );
+    expect(errorsOf(made)).toEqual([[2, 'x_issuer', 'unknown_entity']]);
+    expect(await exists(main, issuer, COMPANY)).toBe(false);
+    // `x_from_picked` gets what the row says for `x_picked`; a column of its own wins over it.
+    const [live, archived, unknown, empty] = [newId(), newId(), newId(), newId()];
+    const contacts = [
+      [live, 'Live', south],
+      [archived, 'Archived', old],
+      [unknown, 'Unknown', newId()],
+      [empty, 'Empty', ''],
+    ];
+    const report = await imported(
+      main,
+      main.admin,
+      csvOf([['id', 'last_name', 'x_picked'], ...contacts]),
+      'create',
+      CONTACT,
+    );
+    expect(report).toMatchObject({ created: 2, failed: 2 });
+    expect(errorsOf(report)).toEqual([
+      [3, 'x_from_picked', 'archived_entity'],
+      [4, 'x_from_picked', 'unknown_entity'],
+    ]);
+    expect((await get(main, live, CONTACT)).values[FROM_PICKED]).toBe(south);
+    expect((await get(main, empty, CONTACT)).values).not.toHaveProperty(FROM_PICKED);
+    const own = newId();
+    const sent = await imported(
+      main,
+      main.admin,
+      csvOf([
+        ['id', 'last_name', 'x_picked', 'x_from_picked'],
+        [own, 'Sent', old, 'main'],
+      ]),
+      'create',
+      CONTACT,
+    );
+    expect(sent).toMatchObject({ created: 1, failed: 0 });
+    expect((await get(main, own, CONTACT)).values[FROM_PICKED]).toBe(head);
   });
 
   it('without a default company: an open field is required, a locked one forbidden', async () => {

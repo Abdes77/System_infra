@@ -1,0 +1,33 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-access-control-by-role?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page names the status 403 and its meaning, no body; the text is the page's description.",
+  "ctx": {
+    "accountId": "aBcD_12"
+  },
+  "input": {
+    "identityId": "2414183"
+  },
+  "response": {
+    "status": 403,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "message": "A viewer is not present, or the user is not authorized to modify the Access Control.",
+      "status": 403
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "permission",
+      "code": "403",
+      "message": "A viewer is not present, or the user is not authorized to modify the Access Control.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}
