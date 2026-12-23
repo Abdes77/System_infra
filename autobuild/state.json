@@ -177,9 +177,13 @@
       "review": "applied"
     },
     "T11FS15ba": {
-      "status": "todo",
-      "attempts": 0,
-      "rescue_child": true
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-23T16:22:16Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "none"
     }
   },
   "known": [
