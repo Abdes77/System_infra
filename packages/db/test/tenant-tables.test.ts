@@ -94,6 +94,8 @@ describe('the kinds of design part 38, 2.4', () => {
   // "T06C merge of main (TINB3)", at "T06C merge of main (T09D, T06A)", at "T06C merge of main
   // (T19A)", at "T06C merge of main (T20A)", at "T06C merge of main (T13C, T11A)" and at "T06C
   // merge of main (T05)").
+  // T15US01 adds the two `restore` tables of US sales tax, `invoicing_tax_waits` and
+  // `tax_provider_accounts`.
   // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
   const FEED_KEEP = ['change_log', 'change_feed_epoch'];
   it('keeps the change log and the feed epoch, 38 keep in all (T06A, T11A, T19A, T20A, T05)', () => {
@@ -101,8 +103,8 @@ describe('the kinds of design part 38, 2.4', () => {
     expect(of('keep')).toHaveLength(38);
   });
 
-  it('has 54 restore, 36 keep, two counters, two transient and one guard', () => {
-    expect(of('restore')).toHaveLength(54);
+  it('has 56 restore, 36 keep, two counters, two transient and one guard', () => {
+    expect(of('restore')).toHaveLength(56);
     // T06A's two tables are counted by the case before this one.
     expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(36);
     expect(TENANT_TABLES.signin_policy?.restore).toBe('keep');

@@ -319,6 +319,29 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       pack_version: '2026-01-01',
     },
   }),
+  invoicing_tax_waits: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      document_id: newId(),
+      legal_entity_id: newId(),
+      command_id: newId(),
+      principal_kind: 'user',
+      principal_user_id: newId(),
+      content_hash: createHash('sha256').update(newId()).digest('hex'),
+      state: 'waiting',
+      requested_at: '2026-01-02T03:04:05Z',
+      next_attempt_at: '2026-01-02T03:09:05Z',
+    },
+  }),
+  tax_provider_accounts: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      legal_entity_id: newId(),
+      provider: 'stripe_tax',
+      account_ref: `acct_${newId().replace(/-/g, '')}`,
+    },
+  }),
   jobs_done: (tenantId) => ({
     row: { tenant_id: tenantId, outbox_id: newId(), job: 'test.job' },
   }),

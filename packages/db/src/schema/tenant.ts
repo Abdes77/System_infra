@@ -2146,3 +2146,71 @@ export const countryPackEntities = tenantSchema.table(
     check('country_pack_entities_parts_check', sql`jsonb_typeof(${t.parts}) = 'object'`),
   ],
 );
+
+// Drafts waiting for the tax provider and the provider account of each legal entity (part 15,
+// migrations 1541_invoicing_tax_waits, 1542_tax_provider_accounts).
+export const invoicingTaxWaits = tenantSchema.table(
+  'invoicing_tax_waits',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    documentId: uuid('document_id').notNull(),
+    legalEntityId: uuid('legal_entity_id').notNull(),
+    commandId: uuid('command_id').notNull(),
+    principalKind: text('principal_kind').notNull(),
+    principalUserId: uuid('principal_user_id'),
+    principalRoleId: uuid('principal_role_id'),
+    exchangeRate: text('exchange_rate'),
+    contentHash: text('content_hash').notNull(),
+    state: text('state').notNull(),
+    attempts: integer('attempts').notNull().default(0),
+    requestedAt: at('requested_at').notNull(),
+    nextAttemptAt: at('next_attempt_at').notNull(),
+    lastIssue: text('last_issue').notNull().default(''),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('invoicing_tax_waits_principal_kind_check', sql`${t.principalKind} in ('user', 'role')`),
+    check(
+      'invoicing_tax_waits_principal_check',
+      sql`(${t.principalKind} = 'user' and ${t.principalUserId} is not null and ${t.principalRoleId} is null)
+        or (${t.principalKind} = 'role' and ${t.principalRoleId} is not null and ${t.principalUserId} is null)`,
+    ),
+    check(
+      'invoicing_tax_waits_exchange_rate_check',
+      sql`${t.exchangeRate} is null or ${t.exchangeRate} ~ '^[0-9]{1,12}(\\.[0-9]{1,12})?$'`,
+    ),
+    check('invoicing_tax_waits_content_hash_check', sql`${t.contentHash} ~ '^[0-9a-f]{64}$'`),
+    check('invoicing_tax_waits_state_check', sql`${t.state} in ('waiting', 'done', 'failed')`),
+    check('invoicing_tax_waits_attempts_check', sql`${t.attempts} >= 0`),
+    check('invoicing_tax_waits_last_issue_length', sql`char_length(${t.lastIssue}) <= 100`),
+    uniqueIndex('invoicing_tax_waits_open_key')
+      .on(t.tenantId, t.documentId)
+      .where(sql`${t.state} = 'waiting'`),
+    index('invoicing_tax_waits_due_idx').on(t.tenantId, t.state, t.nextAttemptAt),
+  ],
+);
+
+export const taxProviderAccounts = tenantSchema.table(
+  'tax_provider_accounts',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    legalEntityId: uuid('legal_entity_id').notNull(),
+    provider: text('provider').notNull(),
+    accountRef: text('account_ref').notNull(),
+    version: integer('version').notNull().default(1),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.legalEntityId] }),
+    check('tax_provider_accounts_provider_check', sql`${t.provider} in ('stripe_tax')`),
+    check(
+      'tax_provider_accounts_account_ref_check',
+      sql`${t.accountRef} ~ '^acct_[A-Za-z0-9]{8,64}$'`,
+    ),
+    check('tax_provider_accounts_version_check', sql`${t.version} >= 1`),
+  ],
+);

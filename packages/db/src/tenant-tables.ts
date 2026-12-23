@@ -94,6 +94,11 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   exchange_rates: { restore: 'restore' },
   // T14K: the country pack applied to each entity goes back with the entities it describes.
   country_pack_entities: { restore: 'restore' },
+  // T15U: a wait for the tax provider goes back with its draft. `command_log` is `keep`, so a
+  // restored wait may name a command that was already used; the retry ends such a wait (T15US08).
+  // The provider account goes back with the entity it belongs to; it holds no secret.
+  invoicing_tax_waits: { restore: 'restore' },
+  tax_provider_accounts: { restore: 'restore' },
   // keep: records of what was done outside, evidence, idempotency keys, credentials, devices and
   // security settings.
   audit_log: { restore: 'keep' },
