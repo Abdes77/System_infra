@@ -187,3 +187,7 @@ git add -A && git commit -m "Merge TWS7 up to TWS7S08 (7a283f8b6) without its ru
 
 `node autobuild/ab.mjs validate`: no error, three warnings (milestones M2, M5 and M6 have no step of kind `integrate`): S13 measures and S14 reads the door as a whole; M2's parts have one owner folder and its new step runs all its tests. Every new or changed mode of `autobuild/steps/tws18-checks.mjs` was tried in a throwaway clone in which the merges of procedures 0 and 6 were made by these very commands (TWS7S09 made up), a passing and a failing case
 each: `scope`, `kept`, `docs`, `findings`, `probes`, `repaired`, `load`, `merged`, `ticket`; of `ticket` at its new place the part that needs vitest was not run (no node_modules).
+
+### TWS18S13a, added on 23 December 2026
+
+The review of TWS18S13 found that the verdict of KWS9 (e) lies within the noise of the build machine (1.031, 1.0498, 1.116, 0.985, 0.951 for the same code). TWS18S13a makes the reading finer and gives it an interval; the target, the load and the ten minutes stay. In procedure 5 read TWS18S13a for TWS18S13: it applies when TWS18S13a reports BLOCKED because the spread cannot be brought down here.
