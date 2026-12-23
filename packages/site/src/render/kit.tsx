@@ -3,14 +3,14 @@
 // `followed`, as an address that `readAddress` accepts.
 import { type Inline, type MarkdownBlock, parseMarkdown } from '@erp/blocks/blocks/text/markdown';
 import { dirOf } from '@erp/i18n/text';
-import type { ReactElement, ReactNode } from 'react';
+import { Fragment, type ReactElement, type ReactNode } from 'react';
 import { readAddress } from '../address.ts';
 import type { Text } from '../doc.ts';
 import type { SiteAction, SiteImage } from '../fields.ts';
 import { isBlank } from '../limits.ts';
 import type { PartRenderInput, PartSite } from '../part.ts';
 import { pictureWidths } from '../pictures.ts';
-import { type SiteTextKey, siteText } from '../text.ts';
+import { PLACEHOLDER, type SiteTextKey, siteText } from '../text.ts';
 import { cleanText, member } from './clean.ts';
 
 /** The input of any part will do. */
@@ -47,15 +47,28 @@ export function T({ input, text }: { input: KitInput; text: Words }): ReactNode 
   return <span {...marks(input, shown.language)}>{shown.text}</span>;
 }
 
-/** A text of our catalog; English where the catalog lacks the language is marked. */
+/** The text with its placeholders filled in one pass; one without a value stays as it is. */
+const filled = (text: string, values: Readonly<Record<string, ReactNode>>): ReactNode[] =>
+  // Between the pieces of the text stand the names of the placeholders.
+  text.split(PLACEHOLDER).map((piece, i) => {
+    if (i % 2 === 0) return piece;
+    const value = Object.hasOwn(values, piece) ? values[piece] : undefined;
+    return <Fragment key={i}>{value ?? `{${piece}}`}</Fragment>;
+  });
+
+/**
+ * A text of our catalog; English where the catalog lacks the language is marked. A value may be an
+ * element: a link, or a `bdi` around what somebody else wrote.
+ */
 export function CatalogText(props: {
   input: KitInput;
   name: SiteTextKey;
-  values?: Readonly<Record<string, string>>;
+  values?: Readonly<Record<string, ReactNode>>;
 }): ReactNode {
   const { input, name, values } = props;
-  const { text, lang } = siteText(name, input.language, values);
-  return lang === null ? text : <span {...marks(input, lang)}>{text}</span>;
+  const { text, lang } = siteText(name, input.language);
+  const shown = values === undefined ? text : filled(text, values);
+  return lang === null ? shown : <span {...marks(input, lang)}>{shown}</span>;
 }
 
 /**

@@ -4,6 +4,7 @@ import type { ContactContent } from '../../src/parts/contact/index.tsx';
 import { contact } from '../../src/parts/contact/index.tsx';
 import { all, byClass, hrefs, one, words } from '../render/read.ts';
 import { both, empties, longest, show } from '../support/part-page.ts';
+import { pageWith } from './page-with.ts';
 
 const nothing: ContactContent = {
   title: both('Reach us', 'تواصل معنا'),
@@ -104,6 +105,64 @@ describe.each(contact.variants)('%s', (variant) => {
       ['ltr', full.email],
       [undefined, full.address],
     ]);
+  });
+});
+
+describe.each(contact.variants)('%s with newer values', (variant) => {
+  const NEWER = {
+    phone: '+46 31 390 06 45',
+    email: 'new@a.example.com',
+    address: 'B street 2',
+  };
+  const shown = (current: unknown, content = full) => {
+    const { section } = pageWith('contact', variant, content, { current });
+    return { links: hrefs(section), ways: all('dd', section).map(words) };
+  };
+  const old = shown(undefined);
+
+  it('shows them in place of those of the document', () => {
+    expect(shown(NEWER)).toEqual({
+      links: ['tel:+46313900645', 'mailto:new@a.example.com', MAP],
+      ways: [NEWER.phone, NEWER.email, `${NEWER.address}Show on a map`],
+    });
+  });
+
+  it('keeps those of the document beside a value with some members', () => {
+    expect(old.ways[0]).toBe(full.phone);
+    for (const [at, name] of (['phone', 'email', 'address'] as const).entries()) {
+      const { ways } = shown({ [name]: NEWER[name] });
+      expect(ways[at]).toContain(NEWER[name]);
+      expect(ways.filter((_, i) => i !== at)).toEqual(old.ways.filter((_, i) => i !== at));
+    }
+  });
+
+  it('never shows one the document leaves out', () => {
+    expect(shown(NEWER, nothing)).toEqual({ links: [], ways: [] });
+    expect(shown(NEWER, { ...nothing, address: ' ' }).ways).toEqual([]);
+    expect(shown(NEWER, { ...nothing, email: full.email }).ways).toEqual([NEWER.email]);
+  });
+
+  it('shows the document when the value is foreign or broken', () => {
+    const script = `java${'script:x'}`;
+    for (const current of [
+      ...[null, 7, 'text', [], {}, [NEWER], { newer: NEWER }, { address: ' ' }],
+      ...[{ phone: null }, { phone: script }, { email: `${NEWER.email}?bcc=x` }, { address: 1 }],
+      { address: `B${String.fromCharCode(0x202e)}` },
+      { address: 'x'.repeat(301) },
+      // One member that does not fit makes the whole value foreign.
+      { ...NEWER, email: '<b>' },
+      { ...NEWER, hours: [] },
+    ]) {
+      expect(shown(current)).toEqual(old);
+    }
+    expect(shown({ ...NEWER, more: script }).ways[0]).toBe(NEWER.phone);
+  });
+
+  it('shows a newer address with markup as text', () => {
+    const address = '<b>B</b> {address} $&';
+    const { section } = pageWith('contact', variant, full, { current: { address } });
+    expect(words(one('address', section))).toBe(address);
+    expect(all('b', section)).toEqual([]);
   });
 });
 

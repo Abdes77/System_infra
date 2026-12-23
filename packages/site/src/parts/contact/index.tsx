@@ -8,6 +8,7 @@ import { isBlank } from '../../limits.ts';
 import { definePart } from '../../part.ts';
 import { CatalogText, Link, SectionTitle, shownText, T } from '../../render/kit.tsx';
 import type { SiteTextKey } from '../../text.ts';
+import { currentProfile } from '../profile.ts';
 import { css } from './style.ts';
 
 export type ContactContent = {
@@ -38,12 +39,16 @@ export const contact = definePart<ContactContent>({
     email: emailField().nullable(),
     map: addressField().nullable(),
   }),
-  data: [],
+  data: ['profile.current'],
   script: null,
   css,
-  render({ content, variant, ...input }) {
-    const { phone, email } = content;
-    const address = content.address === null || isBlank(content.address) ? null : content.address;
+  render({ content, variant, data, ...input }) {
+    // A newer value takes the place of one the document shows, and never shows one it leaves out.
+    const now = currentProfile(data);
+    const phone = content.phone && (now.phone ?? content.phone);
+    const email = content.email && (now.email ?? content.email);
+    const words = (value: string | null | undefined) => (value && !isBlank(value) ? value : null);
+    const address = words(content.address) && (words(now.address) ?? content.address);
     const map = content.map !== null && isWebLink(content.map) ? content.map : null;
     const way = (name: SiteTextKey, value: ReactNode) => (
       <div className={variant === 'cards' ? 'way on-surface' : 'way'}>

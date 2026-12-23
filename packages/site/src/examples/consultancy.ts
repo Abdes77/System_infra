@@ -36,7 +36,7 @@ export const consultancy: SiteDoc = {
     supervisor: null,
   },
   nav: ['services', 'approach', 'team', 'contact'],
-  footer: ['legal', 'privacy'],
+  footer: ['legal'],
   pages: [
     {
       key: 'home',
@@ -226,24 +226,21 @@ export const consultancy: SiteDoc = {
     {
       key: 'legal',
       path: '/legal',
-      title: { en: 'Company details', sv: 'Företagsuppgifter' },
+      title: { en: 'Company details and privacy', sv: 'Företagsuppgifter och integritet' },
       description: {
-        en: 'Who is behind this website: company name, address and registration.',
-        sv: 'Vem som står bakom webbplatsen: företagsnamn, adress och registrering.',
+        en: 'Who is behind this website, and what happens with your details when you visit it or contact us.',
+        sv: 'Vem som står bakom webbplatsen och vad som händer med dina uppgifter när du besöker den eller kontaktar oss.',
       },
       noindex: true,
-      sections: [],
-    },
-    {
-      key: 'privacy',
-      path: '/privacy',
-      title: { en: 'Privacy', sv: 'Integritet' },
-      description: {
-        en: 'Which details we keep when you write to us, why we do so and for how long.',
-        sv: 'Vilka uppgifter vi sparar när du skriver till oss, varför vi gör det och hur länge.',
-      },
-      noindex: true,
-      sections: [],
+      sections: [
+        {
+          id: 'legal-all',
+          part: 'legal',
+          variant: 'full',
+          facts: [],
+          content: { title: null, extra: null },
+        },
+      ],
     },
   ],
 };

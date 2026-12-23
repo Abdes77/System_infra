@@ -364,7 +364,57 @@ export const restaurant: SiteDoc = {
         sv: 'Hur du hittar hit, när vi har öppet och hur du bokar bord.',
       },
       noindex: false,
-      sections: [],
+      sections: [
+        {
+          id: 'visit-hours',
+          part: 'hours',
+          variant: 'table',
+          facts: [],
+          content: {
+            title: { ar: 'متى نستقبلكم', en: 'When we are open', sv: 'När vi har öppet' },
+            days: [
+              [],
+              [
+                { from: '11:30', to: '14:30' },
+                { from: '17:00', to: '22:00' },
+              ],
+              [
+                { from: '11:30', to: '14:30' },
+                { from: '17:00', to: '22:00' },
+              ],
+              [
+                { from: '11:30', to: '14:30' },
+                { from: '17:00', to: '22:00' },
+              ],
+              [
+                { from: '11:30', to: '14:30' },
+                { from: '17:00', to: '24:00' },
+              ],
+              [{ from: '12:00', to: '24:00' }],
+              [{ from: '12:00', to: '21:00' }],
+            ],
+            note: {
+              ar: 'يستقبل المطبخ آخر طلب قبل الإغلاق بساعة. لحجز طاولة، اتصلوا بنا في أوقات العمل.',
+              en: 'The kitchen takes the last order an hour before we close. To book a table, call us while we are open.',
+              sv: 'Köket tar emot sista beställningen en timme innan vi stänger. Ring oss när vi har öppet för att boka bord.',
+            },
+          },
+        },
+        {
+          id: 'visit-contact',
+          part: 'contact',
+          variant: 'cards',
+          facts: [],
+          content: {
+            title: { ar: 'كيف تصلون إلينا', en: 'How to find us', sv: 'Så hittar du hit' },
+            intro: null,
+            address: 'Exempeltorget 3\n211 00 Malmö',
+            phone: '+46 40 628 04 21',
+            email: 'salam@narenj.example.com',
+            map: 'https://maps.example.com/?q=Exempeltorget+3',
+          },
+        },
+      ],
     },
     {
       key: 'groups',
@@ -392,19 +442,42 @@ export const restaurant: SiteDoc = {
         sv: 'Vem som står bakom webbplatsen: företagsnamn, adress och registrering.',
       },
       noindex: true,
-      sections: [],
+      sections: [
+        {
+          id: 'legal-details',
+          part: 'legal',
+          variant: 'imprint',
+          facts: [],
+          content: { title: null, extra: null },
+        },
+      ],
     },
     {
       key: 'privacy',
       path: '/privacy',
       title: { ar: 'خصوصية بياناتكم', en: 'Your privacy', sv: 'Din integritet' },
       description: {
-        ar: 'ما البيانات التي نحتفظ بها عند الحجز، ولماذا، ولأي مدة.',
-        en: 'Which details we keep when you book, why we do so and for how long.',
-        sv: 'Vilka uppgifter vi sparar när du bokar, varför vi gör det och hur länge.',
+        ar: 'ماذا يحدث لبياناتكم عند زيارة هذا الموقع أو الاتصال بنا أو حجز طاولة.',
+        en: 'What happens with your details when you visit this website, contact us or book a table.',
+        sv: 'Vad som händer med dina uppgifter när du besöker webbplatsen, kontaktar oss eller bokar bord.',
       },
       noindex: true,
-      sections: [],
+      sections: [
+        {
+          id: 'privacy-text',
+          part: 'legal',
+          variant: 'privacy',
+          facts: [],
+          content: {
+            title: null,
+            extra: {
+              ar: '## عند حجز طاولة\n\nنسجّل اسمكم ورقم هاتفكم وعدد الضيوف وموعد الحجز، كي تكون الطاولة جاهزة عند وصولكم ونتمكن من الاتصال بكم إذا طرأ تغيير.',
+              en: '## When you book a table\n\nWe write down your name, your telephone number, the number of guests and the time, so that the table is ready when you arrive and we can call you if something changes.',
+              sv: '## När du bokar bord\n\nVi skriver upp ditt namn, ditt telefonnummer, antalet gäster och tiden, så att bordet är klart när ni kommer och vi kan ringa om något ändras.',
+            },
+          },
+        },
+      ],
     },
   ],
 };

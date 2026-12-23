@@ -1,8 +1,10 @@
 // @vitest-environment node
+import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import {
   Action,
+  CatalogText,
   type KitInput,
   Link,
   Markdown,
@@ -110,6 +112,25 @@ describe('Link and Action', () => {
     );
     expect(html(<Action input={input()} action={null} />)).toBe('');
     expect(html(<Action input={input()} action={{ label: {}, to: 'about' }} />)).toBe('');
+  });
+});
+
+describe('CatalogText', () => {
+  const name = 'hours.days';
+  const said = (values: Record<string, ReactNode>, language = 'en') =>
+    html(<CatalogText input={{ ...input(), language }} name={name} values={values} />);
+
+  it('takes words and elements as values, in one pass', () => {
+    expect(said({ from: '{to}', to: "$& $1 <b> $'" })).toBe('{to} to $&amp; $1 &lt;b&gt; $&#x27;');
+    expect(said({ from: <b>a</b>, to: 'b' }, 'ar')).toBe('من <b>a</b> إلى b');
+    expect(said({ from: <b>a</b>, to: 'b' }, 'de')).toBe('<span lang="en"><b>a</b> to b</span>');
+  });
+
+  it('leaves a placeholder without a value as it is', () => {
+    expect(said({ from: 'a' })).toBe('a to {to}');
+    expect(html(<CatalogText input={{ ...input(), language: 'en' }} name={name} />)).toBe(
+      '{from} to {to}',
+    );
   });
 });
 

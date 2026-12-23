@@ -14,7 +14,7 @@ const CATALOGS = new Map<string, Readonly<Record<SiteTextKey, string>>>([
 
 const firstPart = (language: string): string => language.split('-')[0] ?? '';
 
-const PLACEHOLDER = /\{([a-zA-Z]{1,40})\}/g;
+export const PLACEHOLDER = /\{([a-zA-Z]{1,40})\}/g;
 
 /**
  * A built-in text: from the catalog of the exact language, else of its first part (`sv-SE` reads

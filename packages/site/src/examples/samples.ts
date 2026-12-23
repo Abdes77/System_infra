@@ -4,6 +4,8 @@
 // says what else a sample must hold.
 import { contactSamples } from '../parts/contact/sample.ts';
 import { heroSamples } from '../parts/hero/sample.ts';
+import { hoursSamples } from '../parts/hours/sample.ts';
+import { legalSamples } from '../parts/legal/sample.ts';
 import { servicesSamples } from '../parts/services/sample.ts';
 import { textSamples } from '../parts/text/sample.ts';
 
@@ -11,6 +13,8 @@ import { textSamples } from '../parts/text/sample.ts';
 export const SAMPLES: Readonly<Record<string, readonly unknown[]>> = {
   contact: contactSamples,
   hero: heroSamples,
+  hours: hoursSamples,
+  legal: legalSamples,
   services: servicesSamples,
   text: textSamples,
 };

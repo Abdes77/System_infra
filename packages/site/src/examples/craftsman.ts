@@ -323,7 +323,44 @@ export const craftsman: SiteDoc = {
         en: 'Call, write or visit the workshop. We answer within one working day.',
       },
       noindex: false,
-      sections: [],
+      sections: [
+        {
+          id: 'contact-ways',
+          part: 'contact',
+          variant: 'simple',
+          facts: [],
+          content: {
+            title: { sv: 'Så når du verkstaden', en: 'How to reach the workshop' },
+            intro: null,
+            address: 'Exempelgatan 12\n411 00 Göteborg',
+            phone: '+46 31 390 06 12',
+            email: 'hej@kvistholm.example.com',
+            map: 'https://maps.example.com/?q=Exempelgatan+12',
+          },
+        },
+        {
+          id: 'contact-hours',
+          part: 'hours',
+          variant: 'compact',
+          facts: [],
+          content: {
+            title: { sv: 'Verkstadens öppettider', en: 'When the workshop is open' },
+            days: [
+              [{ from: '07:00', to: '16:00' }],
+              [{ from: '07:00', to: '16:00' }],
+              [{ from: '07:00', to: '16:00' }],
+              [{ from: '07:00', to: '16:00' }],
+              [{ from: '07:00', to: '16:00' }],
+              [],
+              [],
+            ],
+            note: {
+              sv: 'Vi är ofta ute hos kunder. Ring innan du kommer, så att någon är på plats.',
+              en: 'We are often out with customers. Call before you come, so that somebody is there.',
+            },
+          },
+        },
+      ],
     },
     {
       key: 'legal',
@@ -334,18 +371,40 @@ export const craftsman: SiteDoc = {
         en: 'Who is behind this website: company name, address and registration.',
       },
       noindex: true,
-      sections: [],
+      sections: [
+        {
+          id: 'legal-details',
+          part: 'legal',
+          variant: 'imprint',
+          facts: [],
+          content: { title: null, extra: null },
+        },
+      ],
     },
     {
       key: 'privacy',
       path: '/integritet',
       title: { sv: 'Så behandlar vi personuppgifter', en: 'How we handle personal data' },
       description: {
-        sv: 'Vilka uppgifter vi sparar när du hör av dig, varför vi gör det och hur länge.',
-        en: 'Which details we keep when you write to us, why we do so and for how long.',
+        sv: 'Vad som händer med dina uppgifter när du besöker webbplatsen, hör av dig eller beställer ett arbete.',
+        en: 'What happens with your details when you visit this website, contact us or order work.',
       },
       noindex: true,
-      sections: [],
+      sections: [
+        {
+          id: 'privacy-text',
+          part: 'legal',
+          variant: 'privacy',
+          facts: [],
+          content: {
+            title: null,
+            extra: {
+              sv: '## När du beställer ett arbete\n\nOffert, ritning och faktura innehåller ditt namn och din adress. Fakturan sparar vi i sju år efter det år den gäller, eftersom bokföringslagen kräver det.',
+              en: '## When you order work from us\n\nThe quote, the drawing and the invoice contain your name and address. We keep the invoice for seven years after the year it belongs to, because Swedish bookkeeping law requires it.',
+            },
+          },
+        },
+      ],
     },
   ],
 };
