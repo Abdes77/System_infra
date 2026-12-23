@@ -93,14 +93,14 @@ afterEach(() => {
 
 describe('K2', () => {
   it('passes only with every case passing and enough cases of every suite', () => {
-    const counts = { frozen: 737, preview: 2944, service: 988, keys: 369, views: 147, folder: 402 };
-    expect(k2Reading({ total: 5587, passed: 5587, failed: 0, ...counts })).toEqual({
+    const counts = { frozen: 737, preview: 2944, service: 988, keys: 371, views: 147, folder: 402 };
+    expect(k2Reading({ total: 5589, passed: 5589, failed: 0, ...counts })).toEqual({
       value: 100,
       pass: true,
       detail:
-        '5587 of 5587 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 2944, workflow principal matrix 988, key matrix 369, views resolve 147, matrix folder 402)',
+        '5589 of 5589 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 2944, workflow principal matrix 988, key matrix 371, views resolve 147, matrix folder 402)',
     });
-    expect(k2Reading({ total: 5587, passed: 5586, failed: 1, ...counts })).toMatchObject({
+    expect(k2Reading({ total: 5589, passed: 5588, failed: 1, ...counts })).toMatchObject({
       value: 99.98,
       pass: false,
     });
@@ -121,13 +121,13 @@ describe('K2', () => {
       true,
     );
     // A sample of the key matrix never passes for the whole.
-    expect(k2Reading({ total: 5275, passed: 5275, failed: 0, ...counts, keys: 57 }).pass).toBe(
+    expect(k2Reading({ total: 5276, passed: 5276, failed: 0, ...counts, keys: 58 }).pass).toBe(
       false,
     );
-    expect(k2Reading({ total: 5577, passed: 5577, failed: 0, ...counts, keys: 359 }).pass).toBe(
+    expect(k2Reading({ total: 5587, passed: 5587, failed: 0, ...counts, keys: 369 }).pass).toBe(
       false,
     );
-    expect(k2Reading({ total: 5578, passed: 5578, failed: 0, ...counts, keys: 360 }).pass).toBe(
+    expect(k2Reading({ total: 5588, passed: 5588, failed: 0, ...counts, keys: 370 }).pass).toBe(
       true,
     );
     // A run without the key matrix fails.
@@ -153,11 +153,11 @@ describe('K2', () => {
   });
 
   it('counts the cases of each suite from the report', () => {
-    expect(casesPerSuite(report(737, 2944, 988, 0, 402, 147, 369))).toEqual({
+    expect(casesPerSuite(report(737, 2944, 988, 0, 402, 147, 371))).toEqual({
       frozen: 737,
       preview: 2944,
       service: 988,
-      keys: 369,
+      keys: 371,
       views: 147,
       folder: 402,
     });
@@ -191,7 +191,7 @@ describe('K2', () => {
     const reading = measureK2({ run: run(...enough, 0, 0, K2_VIEWS_MIN_CASES, K2_KEYS_MIN_CASES) });
     expect(reading).toMatchObject({ value: 100, pass: true });
     expect(reading.detail).toBe(
-      `3650 of 3650 matrix cases pass, 0 fail (frozen matrix 500, preview matrix 2000, workflow principal matrix 700, key matrix 360, views resolve 90, matrix folder 0)`,
+      `3660 of 3660 matrix cases pass, 0 fail (frozen matrix 500, preview matrix 2000, workflow principal matrix 700, key matrix 370, views resolve 90, matrix folder 0)`,
     );
     expect(seen).toEqual([k2Suites()]);
     expect(seen[0]?.slice(0, 5)).toEqual([
@@ -203,9 +203,9 @@ describe('K2', () => {
     ]);
     // The sample of the preview matrix (no `KF9_FULL`): measured, and the reading fails.
     expect(measureK2({ run: run(737, 460, 988) })).toMatchObject({ value: 100, pass: false });
-    expect(measureK2({ run: run(737, 2944, 988, 1, 0, 147, 369) })).toMatchObject({ pass: false });
+    expect(measureK2({ run: run(737, 2944, 988, 1, 0, 147, 371) })).toMatchObject({ pass: false });
     // The sample of the key matrix (no `KC3_FULL`): measured, and the reading fails.
-    expect(measureK2({ run: run(737, 2944, 988, 0, 0, 147, 57) })).toMatchObject({
+    expect(measureK2({ run: run(737, 2944, 988, 0, 0, 147, 58) })).toMatchObject({
       value: 100,
       pass: false,
     });
@@ -215,7 +215,7 @@ describe('K2', () => {
     expect(missing.detail).toMatch(
       /workflow principal matrix 0, key matrix 0, views resolve 0, matrix folder 0\)$/,
     );
-    expect(measureK2({ run: run(737, 2944, K2_SERVICE_MIN_CASES - 1, 0, 0, 147, 369) }).pass).toBe(
+    expect(measureK2({ run: run(737, 2944, K2_SERVICE_MIN_CASES - 1, 0, 0, 147, 371) }).pass).toBe(
       false,
     );
     // Too few cases of the views resolve file fail the reading, however many the others ran.
@@ -282,7 +282,7 @@ describe('K2', () => {
       value: 100,
       pass: true,
       detail:
-        '4050 of 4050 matrix cases pass, 0 fail (frozen matrix 500, preview matrix 2000, workflow principal matrix 700, key matrix 360, views resolve 90, matrix folder 400)',
+        '4060 of 4060 matrix cases pass, 0 fail (frozen matrix 500, preview matrix 2000, workflow principal matrix 700, key matrix 370, views resolve 90, matrix folder 400)',
     });
   });
 
@@ -315,7 +315,7 @@ describe('K2', () => {
       expect(reading).toMatchObject({
         pass: false,
         detail:
-          '4049 of 4050 matrix cases pass, 1 fail (frozen matrix 500, preview matrix 2000, workflow principal matrix 700, key matrix 360, views resolve 90, matrix folder 400)',
+          '4059 of 4060 matrix cases pass, 1 fail (frozen matrix 500, preview matrix 2000, workflow principal matrix 700, key matrix 370, views resolve 90, matrix folder 400)',
       });
       expect(record('K2', reading, ['--gate'], root).exitCode).toBe(1);
       expect(record('K2', reading, [], root).exitCode).toBe(0);
@@ -342,7 +342,7 @@ describe('K2', () => {
     expect(reading).toMatchObject({
       pass: false,
       detail:
-        '3650 of 3651 matrix cases pass, 1 fail (frozen matrix 500, preview matrix 2000, workflow principal matrix 700, key matrix 360, views resolve 90, matrix folder 0)',
+        '3660 of 3661 matrix cases pass, 1 fail (frozen matrix 500, preview matrix 2000, workflow principal matrix 700, key matrix 370, views resolve 90, matrix folder 0)',
     });
     expect(record('K2', reading, ['--gate'], root).exitCode).toBe(1);
     // A file with a failed case is counted by its cases only, not once more as a broken file.
@@ -362,7 +362,7 @@ describe('K2', () => {
     ).toMatchObject({
       pass: false,
       detail:
-        '3650 of 3651 matrix cases pass, 1 fail (frozen matrix 500, preview matrix 2000, workflow principal matrix 700, key matrix 360, views resolve 90, matrix folder 1)',
+        '3660 of 3661 matrix cases pass, 1 fail (frozen matrix 500, preview matrix 2000, workflow principal matrix 700, key matrix 370, views resolve 90, matrix folder 1)',
     });
   });
 });

@@ -6,6 +6,10 @@
 // as `workflow-principal-matrix.test.ts` observes it; the row stored after a write is read with the
 // system policy and compared too, and no answer holds anything of a hidden field.
 //
+// No condition of the four roles stands under a `not`, so they cannot tell the service policy from a
+// member's policy whose user is missing. One more role, "records that are not mine", does: it must
+// give a key nothing (permissions.md §2.11).
+//
 // `KC3_FULL=1` runs every case on both sample types (`pnpm kpi:k2` sets it); without it a fixed
 // sample of the `json` type runs.
 import { isDeepStrictEqual } from 'node:util';
@@ -14,8 +18,9 @@ import { commitVersion } from '@erp/config/server';
 import { type Actor, ForbiddenError, getTenantDb, type TenantDb, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { purgeTenant } from '@erp/db/testing';
-import { buildServicePolicy, type RoleDef } from '@erp/permissions';
+import { buildAccessPolicy, buildServicePolicy, OWN_RECORDS, type RoleDef } from '@erp/permissions';
 import {
+  type AccessPolicy,
   createRecordStore,
   NotFoundError,
   type RecordRow,
@@ -46,6 +51,7 @@ import {
   STORAGES,
   sampleType,
   USER,
+  when,
 } from '../../../permissions/test/contract/support.ts';
 import { seedTenant, testApp } from '../../src/testing.ts';
 import { overrideFeatures } from '../permissions/support.ts';
@@ -94,6 +100,32 @@ const chosen = (type: RecordTypeDef) =>
   casesOf(type).filter(({ c }) => FULL || sampleNames.has(c.name));
 const RUN_STORAGES = FULL ? STORAGES : (['json'] as const);
 
+/** "Records that are not mine": the condition on `user.id` under a `not`. */
+const NOT_OWN = when({ op: 'not', arg: OWN_RECORDS.root });
+const notOwnRole: RoleDef = {
+  id: '0190d000-0000-7000-8000-000000000005',
+  grants: {},
+  rules: Object.fromEntries(
+    STORAGES.map((s) => [sampleType(s).id, { read: NOT_OWN, update: NOT_OWN, delete: NOT_OWN }]),
+  ),
+};
+/** One case of each action of that role on a foreign record, and what a key must get. */
+const NOT_OWN_CASES: readonly MatrixCase[] = (
+  [
+    ['get', 'absent'],
+    ['filter', { listed: false }],
+    ['update', 'not_found'],
+    ['remove', 'not_found'],
+  ] as const
+).map(([action, expected]) => ({
+  name: `not own: ${action} their todo`,
+  roles: [notOwnRole],
+  action,
+  record: 'their todo',
+  field: 'choice',
+  expected,
+}));
+
 // ---------- the configuration of the test tenant ----------
 
 const label = (text: string) => ({ en: text });
@@ -136,14 +168,19 @@ function typeObjects(type: RecordTypeDef): ConfigObject[] {
   ] as unknown as ConfigObject[];
 }
 
-/** The four roles, each with its rules for both sample types. */
-const roleObjects = (): ConfigObject[] =>
-  ROLES.map((key) => {
+const roleObject = (key: string, id: string, rules: RoleDef['rules']): ConfigObject => {
+  const body = { name: label(key), grants: {}, rules };
+  return { id, kind: 'role', key: ownKey(key), rev: 1, body } as unknown as ConfigObject;
+};
+/** The four roles and "not own", each with its rules for both sample types. */
+const roleObjects = (): ConfigObject[] => [
+  ...ROLES.map((key) => {
     const roles = STORAGES.map((storage) => roleSets(sampleType(storage))[key]?.[0] as RoleDef);
     const rules = Object.assign({}, ...roles.map((role) => role.rules));
-    const body = { name: label(key), grants: {}, rules };
-    return { id: roles[0]?.id, kind: 'role', key: ownKey(key), rev: 1, body } as ConfigObject;
-  });
+    return roleObject(key, roles[0]?.id as string, rules);
+  }),
+  roleObject('not_own', notOwnRole.id, notOwnRole.rules),
+];
 
 // ---------- one case through the store or through the API ----------
 
@@ -202,7 +239,7 @@ const app = testApp();
 let tenantId: string;
 let host: string;
 let db: TenantDb;
-const keys = {} as Record<RoleKey, string>;
+const keys = {} as Record<RoleKey | 'not own', string>;
 
 function apiChannel(key: string, typeId: string, seen: Exchange[]): Channel {
   async function call<T>(path: string, input: Record<string, unknown>): Promise<Answered<T>> {
@@ -283,6 +320,7 @@ beforeAll(async () => {
     const over = { createdBy: USER, ...(role === 'sales' ? { id: USER } : {}) };
     keys[role] = (await keyFor(tenant, sets[role]?.[0]?.id as string, over)).key;
   }
+  keys['not own'] = (await keyFor(tenant, notOwnRole.id, { createdBy: USER })).key;
 }, 60_000);
 afterAll(async () => {
   await purgeTenant(tenantId);
@@ -296,7 +334,7 @@ it('takes every case of the four single roles, and a sample of at most 60 by def
   }
   const sample = casesOf(sampleType('json')).filter(({ c }) => sampleNames.has(c.name));
   expect(sample).toHaveLength(sampleNames.size);
-  expect(sample.length).toBeLessThanOrEqual(SAMPLE_MAX);
+  expect(sample.length + NOT_OWN_CASES.length).toBeLessThanOrEqual(SAMPLE_MAX);
 });
 
 describe.each(RUN_STORAGES)('a key of a role on %s storage', (storage) => {
@@ -383,16 +421,14 @@ describe.each(RUN_STORAGES)('a key of a role on %s storage', (storage) => {
     return { ...result, row };
   }
 
+  /** The record store without a user, under `policy`. */
+  const storeWith = (policy: AccessPolicy) =>
+    storeChannel(createRecordStore({ db, schema: sampleSchema(), policy, actor: SERVICE }), typeId);
+
   // Each case writes only rows of its own, so the cases run a few at a time.
   it.concurrent.for(chosen(type))('$c.name', async ({ role, c }, { expect }) => {
     const [own] = c.roles as [RoleDef];
-    const service = createRecordStore({
-      db,
-      schema: sampleSchema(),
-      policy: buildServicePolicy([own]),
-      actor: SERVICE,
-    });
-    const expected = await observe(c, storeChannel(service, typeId));
+    const expected = await observe(c, storeWith(buildServicePolicy([own])));
     // The oracle's actor is a user who owns some records, and a key is no one: only the changes
     // that sales may make to its own records differ, and are forbidden. Everywhere else the two
     // agree, so what the store gave here is held to the frozen oracle too.
@@ -408,5 +444,20 @@ describe.each(RUN_STORAGES)('a key of a role on %s storage', (storage) => {
     expect(exchanges).toHaveLength(1);
     expectNothingHidden(exchanges[0] as Exchange, hiddenOf(own, type), fieldId(type, 'money'));
     expect(answered).toEqual(expected);
+  });
+
+  it('a key of a role for the records that are not its own reaches none', async () => {
+    for (const c of NOT_OWN_CASES) {
+      // With no user behind it, a member's policy of the role allows what a key must not get.
+      const asMember = await observe(c, storeWith(buildAccessPolicy(c.roles, { id: USER })));
+      expect(asMember.outcome, c.name).not.toEqual(c.expected);
+
+      const expected = await observe(c, storeWith(buildServicePolicy(c.roles)));
+      expect(expected.outcome, c.name).toEqual(c.expected);
+      const exchanges: Exchange[] = [];
+      const answered = await observe(c, apiChannel(keys['not own'], typeId, exchanges));
+      expect(exchanges).toHaveLength(1);
+      expect(answered, c.name).toEqual(expected);
+    }
   });
 });

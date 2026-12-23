@@ -12,8 +12,8 @@
 // `packages/permissions/test/matrix/*.test.ts` (the matrices later parts add beside the frozen
 // one), and records the share of passing cases of all of them. The target is 100% of all cases,
 // with at least 500 of the frozen matrix, 2000 of the preview matrix, 700 of the workflow principal
-// matrix, 360 of the key matrix and 90 of the views resolve file; a matrix file that failed without a failed case (it did
-// not load, or its hooks failed) counts as one failed case.
+// matrix, 370 of the key matrix and 90 of the views resolve file; a matrix file that failed without
+// a failed case (it did not load, or its hooks failed) counts as one failed case.
 // With `--gate` the command exits 1 when the target is missed; without it, it exits 0 once measured.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -37,7 +37,7 @@ export const K2_PREVIEW_MIN_CASES = 2000;
 /** The workflow principal matrix alone (design part 8, section 5). */
 export const K2_SERVICE_MIN_CASES = 700;
 /** The key matrix alone: the full run rounded down to ten, reached only with `KC3_FULL=1`. */
-export const K2_KEYS_MIN_CASES = 360;
+export const K2_KEYS_MIN_CASES = 370;
 /** The views resolve file alone (design part 9, section 5). */
 export const K2_VIEWS_MIN_CASES = 90;
 
