@@ -114,7 +114,8 @@
     },
     "T11FS15a": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "rescued": true
     },
     "T11FS15b": {
       "status": "todo",
@@ -146,6 +147,21 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "T11FS15aa": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
+    },
+    "T11FS15ab": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
+    },
+    "T11FS15ac": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -163,7 +179,9 @@
     "T11FS12",
     "T11FS13",
     "T11FS14a",
-    "T11FS15a",
+    "T11FS15aa",
+    "T11FS15ab",
+    "T11FS15ac",
     "T11FS15b",
     "T11FS16",
     "T11FS17"
@@ -171,11 +189,11 @@
   "watchdog": "trig_01C3K8z5caNTwsKi43WA9EbP",
   "runner_started_at": "2026-12-19T02:23:00Z",
   "last_failure": {
-    "id": "T11FS14",
+    "id": "T11FS15a",
     "phase": "build",
     "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T11FS14.md) says:\nT11FS14 · `pnpm rehearse:archive`: archive and drop of one month for 1,000 tenants under load (KL5).\n\nThe rehearsal is built and works. It found a product defect: a staff read of the audit log that waits\nfor the drop makes the drop give up. So KL5 is met in some runs and missed in others (3 met, 2 missed\nof the 5 full runs with the final setup). The brief forbids fixing product code here.\n\n## Findings:\n\n**An audit read that arrives while the old month is counted makes the owner's drop roll back.**\n\n- Where: `packages/db/src/dated-parts.ts`, `dropArchivedPartOnce` (called through `finishArchiveRuns`,\n  `packages/db/src/archive-drop.ts`).\n- What: the drop locks the part (`access exclusive`), counts it, and only then asks for the lock of\n  the parent `tenant.audit_log_v2`, for at most 150 ms. `audit.list` locks in the other order: the\n  parent first (`access share`), then every part. A read that arrives during the count therefore\n  holds the parent and waits for the part, while the drop holds the part and waits for the parent.\n  The drop's 150 ms run out and it rolls back. After three such tries, a second apart, the run stays\n  `copied`: `database main: archive tenant_time.audit_log_v",
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T11FS15a.md) says:\n`pnpm kpi:lifecycle` and the second perf tenant are built and measure all three KPIs. KL3 is met. **KL4 and KL5\nmissed their targets in both gate runs** (the first and the confirming one), so `--gate` exits 1. Targets and\nproduct code are unchanged.\n\n## Readings\n\n| KPI | Target | Run 1 (22 Dec) | Run 2, confirming | Verdict |\n| --- | --- | --- | --- | --- |\n| KL3 | K3 list p95 at most 300 ms during the deletion | 70.9 ms | 70.5 ms | met |\n| KL3 | no deletion transaction over 2 s | longest 72.4 ms of 926 | longest 50 ms of 926 | met |\n| KL4 | no slice over 15 s | 13.2 s (11 slices) | 13.2 s (11 slices) | met |\n| KL4 | manifest counts equal the database's | 100 tables, 0 differ | 100 tables, 0 differ | met |\n| KL4 | peak memory of a slice at most 256 MB | **448.9 MB** | **461.9 MB** | **missed** |\n| KL5 | 0 failed of at least 5,000 requests | **1 of 5,111** | 0 of 5,109 | missed once |\n| KL5 | longest save during the drop at most 500 ms | **1,950 ms** | **565 ms** | **missed** |\n\nRecorded without a target:\n- KL3: 100,000 records and 300,000 index entries deleted in 4.2 and 3.8 s, 20.9 and 19.2 s scaled linearly to 500,000.\n  The harness alone on a real 500,000-record tenant took 26.6",
     "log": null,
-    "at": "2026-12-22T14:39:16Z"
+    "at": "2026-12-23T00:47:28Z"
   }
 }

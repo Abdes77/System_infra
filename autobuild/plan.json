@@ -37,25 +37,25 @@
   },
   "kpis": [
     {
-      "id": "KL3",
+      "id": "T11F-KL3",
       "name": "Deletion beside work",
       "target": "while a tenant of 100,000 records (gate; 500,000 with --full) is deleted: the K3 list on the 2,000,000-record tenant at p95 <= 300 ms; no deletion transaction over 2 s; duration recorded",
       "how": "pnpm kpi:lifecycle --gate (writes autobuild/kpi.json and docs/KPI_LOG.md)",
-      "step": "T11FS15a"
+      "step": "T11FS15aa"
     },
     {
-      "id": "KL4",
+      "id": "T11F-KL4",
       "name": "Export",
       "target": "the 2,000,000-record tenant exports in slices of at most 15 s; manifest counts equal the database; peak memory of a slice <= 256 MB; duration recorded",
       "how": "pnpm kpi:lifecycle --gate",
-      "step": "T11FS15a"
+      "step": "T11FS15ab"
     },
     {
-      "id": "KL5",
+      "id": "T11F-KL5",
       "name": "Archive under load",
       "target": "archive and drop of one month for 1,000 tenants: 0 failed of at least 5,000 requests; longest save during the drop <= 500 ms",
       "how": "pnpm kpi:lifecycle --gate (runs pnpm rehearse:archive)",
-      "step": "T11FS15a"
+      "step": "T11FS15ac"
     },
     {
       "id": "K1",
@@ -121,7 +121,11 @@
     },
     {
       "id": "M2",
-      "title": "Measurements, acceptance and documents"
+      "title": "Measurements and their repairs"
+    },
+    {
+      "id": "M3",
+      "title": "Suites, acceptance and documents"
     }
   ],
   "steps": [
@@ -1194,13 +1198,13 @@
       "skip_verify": true
     },
     {
-      "id": "T11FS15a",
-      "title": "pnpm kpi:lifecycle (KL3, KL4, KL5) and the second perf tenant: build and measure",
+      "id": "T11FS15aa",
+      "title": "pnpm kpi:lifecycle: the tool that measures KL3, KL4 and KL5, with ids that carry the track id",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
-      "effort": "high",
-      "why": "Measuring list speed beside a deletion and the slice time and memory of an export honestly needs judgment, so opus at high; product code is protected and the measurement runs once as its check, so no review, as the spec chose for the measurements; a missed target after one confirming rerun ends BLOCKED. The gate does not run pnpm verify again (it passes 1,000 s on this machine only on time): it checks the builder's own foreground pnpm verify result (.tmp/verify/vitest.json, newer than the step base) and runs typecheck, lint and check (owner rule of 18 December 2026; DECISIONS).",
+      "effort": "medium",
+      "why": "Rescue of T11FS15a, which built the tool and missed KL4 and KL5: the finished tool is applied from its patch, its ids stop colliding with T06C's and one KPI can be measured alone. Small tool work proven by its own run, so opus at medium without review. The run is without --gate because the two repair steps that follow own the missed targets; the misses stay recorded. The gate reads the builder's own pnpm verify result (owner rule of 18 December 2026; DECISIONS).",
       "depends_on": [
         "T11FS05",
         "T11FS07",
@@ -1220,15 +1224,16 @@
           "timeout_s": 60
         },
         {
-          "cmd": "pnpm test tools/kpi/test",
-          "timeout_s": 900
+          "cmd": "pnpm test tools/kpi/test tools/perf tools/rehearse",
+          "timeout_s": 1200
         },
         {
-          "cmd": "pnpm kpi:lifecycle --gate",
+          "cmd": "pnpm kpi:lifecycle",
           "timeout_s": 5400
         },
         "node tools/kpi/k3-ready.mjs",
-        "grep -q 'Wall times:' autobuild/reports/T11FS15a.md"
+        "node -e \"const k=JSON.parse(require('fs').readFileSync('autobuild/kpi.json','utf8'));for(const id of ['T11F-KL3','T11F-KL4','T11F-KL5'])if(!k[id]||k[id].value==null||typeof k[id].pass!=='boolean'){console.error('no reading '+id);process.exit(1)}for(const id of ['KL3','KL4','KL5'])if(k[id]){console.error(id+' is a name of kpi:limits');process.exit(1)}\"",
+        "grep -q 'Wall times:' autobuild/reports/T11FS15aa.md && grep -q '^- T11FS15aa:' docs/DECISIONS.md"
       ],
       "protect": [
         ".github",
@@ -1265,15 +1270,258 @@
       "skip_verify": true
     },
     {
+      "id": "T11FS15ab",
+      "title": "An export slice stays within 256 MB (KL4)",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The export of a 2,000,000-record tenant peaks at 449 to 462 MB against a target of 256 MB. Changing how tenant data is read and packed without changing one byte of the archive needs care: opus at high with an independent opus-high review; the measuring tool is protected and the gate measures KL4 twice. The gate reads the builder's own pnpm verify result (owner rule of 18 December 2026; DECISIONS).",
+      "depends_on": [
+        "T11FS15aa"
+      ],
+      "covers": [
+        "Q11.89"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm typecheck && pnpm lint && pnpm check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node -e \"const fs=require('fs');const cp=require('child_process');const f='.tmp/verify/vitest.json';if(!fs.existsSync(f)){console.error('no '+f+': run pnpm verify once in the foreground before the report');process.exit(1)}const r=JSON.parse(fs.readFileSync(f,'utf8'));const base=Number(cp.execSync('git log -1 --format=%ct').toString())*1000;console.log('builder verify test phase: '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+r.numFailedTestSuites+' failed files, started '+new Date(r.startTime).toISOString());if(!r.success||r.numFailedTests||r.numFailedTestSuites){console.error('the last pnpm verify test phase did not pass');process.exit(1)}if(r.startTime<base){console.error('.tmp/verify/vitest.json is older than the step base: run pnpm verify again');process.exit(1)}\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/server-admin/test/lifecycle",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "bash -c 'for i in 1 2; do pnpm kpi:lifecycle --only KL4 --gate || exit 1; done'",
+          "timeout_s": 3000
+        },
+        "node tools/kpi/k3-ready.mjs",
+        "grep -q '^- T11FS15ab:' docs/DECISIONS.md"
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "apps",
+        "templates",
+        "tools/accept",
+        "tools",
+        "packages/ads-signals",
+        "packages/ads-wire-meta",
+        "packages/ai-evals",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/blocks",
+        "packages/blocks-staff",
+        "packages/builder",
+        "packages/config",
+        "packages/country-packs",
+        "packages/db",
+        "packages/egress",
+        "packages/einvoice",
+        "packages/formula",
+        "packages/i18n",
+        "packages/jobs",
+        "packages/knowledge",
+        "packages/ledger",
+        "packages/money",
+        "packages/permissions",
+        "packages/print",
+        "packages/purchasing",
+        "packages/records",
+        "packages/regions",
+        "packages/runtime",
+        "packages/scheduling",
+        "packages/script-sandbox",
+        "packages/script-sdk",
+        "packages/server",
+        "packages/settings-registry",
+        "packages/stock",
+        "packages/tax",
+        "packages/ui",
+        "packages/workflow",
+        "packages/server-admin/test/contract"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T11FS15ac",
+      "title": "Saves stay fast while an old month is copied and dropped (KL5): the cause and its repair",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "KL5 is met in most runs and not in all; the cause is not the drop's locks. Finding it needs measuring and judgment, and the repair touches the copy of retained tenant data: opus at high with an independent opus-high review. The step may end with the verdict missed when the cause is proven to be outside the product; then the miss is carried openly to the end of the track. The gate runs the rehearsal three times when the report says met. It reads the builder's own pnpm verify result (owner rule of 18 December 2026; DECISIONS).",
+      "depends_on": [
+        "T11FS15ab"
+      ],
+      "covers": [
+        "Q11.89"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm typecheck && pnpm lint && pnpm check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node -e \"const fs=require('fs');const cp=require('child_process');const f='.tmp/verify/vitest.json';if(!fs.existsSync(f)){console.error('no '+f+': run pnpm verify once in the foreground before the report');process.exit(1)}const r=JSON.parse(fs.readFileSync(f,'utf8'));const base=Number(cp.execSync('git log -1 --format=%ct').toString())*1000;console.log('builder verify test phase: '+r.numPassedTests+' passed, '+r.numFailedTests+' failed, '+r.numFailedTestSuites+' failed files, started '+new Date(r.startTime).toISOString());if(!r.success||r.numFailedTests||r.numFailedTestSuites){console.error('the last pnpm verify test phase did not pass');process.exit(1)}if(r.startTime<base){console.error('.tmp/verify/vitest.json is older than the step base: run pnpm verify again');process.exit(1)}\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/db/test/lifecycle packages/server-admin/test/lifecycle",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "bash -c 'R=autobuild/reports/T11FS15ac.md; if grep -q \"^KL5 verdict: met\" $R; then for i in 1 2 3; do pnpm rehearse:archive || exit 1; done; else grep -q \"^KL5 verdict: missed\" $R; fi'",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "pnpm rehearse:logs",
+          "timeout_s": 400
+        },
+        "bash -c 'test \"$(git worktree list | wc -l)\" = 1'",
+        "node -e \"import('./tools/db/lib.mjs').then((m)=>{const n=m.psql(\\\"select count(*) from pg_database where datname like 'erp_t11f_%'\\\");if(n!=='0'){console.error(n+' scratch databases erp_t11f_* left');process.exit(1)}})\"",
+        "grep -q '^- T11FS15ac:.*KL5' docs/DECISIONS.md"
+      ],
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "apps",
+        "templates",
+        "tools/accept",
+        "tools/ai",
+        "tools/ai-eval",
+        "tools/api",
+        "tools/autobuild",
+        "tools/backup",
+        "tools/build",
+        "tools/bundle",
+        "tools/checks",
+        "tools/config",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "tools/credits",
+        "tools/dev",
+        "tools/domains",
+        "tools/e2e",
+        "tools/e2e-gate-allow.json",
+        "tools/einvoice",
+        "tools/email",
+        "tools/files",
+        "tools/fx",
+        "tools/idp-mock",
+        "tools/isolation",
+        "tools/jobs",
+        "tools/kpi",
+        "tools/money",
+        "tools/neon-mock",
+        "tools/perf",
+        "tools/print",
+        "tools/push",
+        "tools/records",
+        "tools/rehearse",
+        "tools/research",
+        "tools/script-sandbox",
+        "tools/search",
+        "tools/secrets",
+        "tools/seed",
+        "tools/settings",
+        "tools/staff",
+        "tools/stripe-mock",
+        "tools/tenant-restore",
+        "tools/test",
+        "tools/uptime",
+        "packages/ads-signals",
+        "packages/ads-wire-meta",
+        "packages/ai-evals",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/blocks",
+        "packages/blocks-staff",
+        "packages/builder",
+        "packages/config",
+        "packages/country-packs",
+        "packages/egress",
+        "packages/einvoice",
+        "packages/formula",
+        "packages/i18n",
+        "packages/jobs",
+        "packages/knowledge",
+        "packages/ledger",
+        "packages/money",
+        "packages/permissions",
+        "packages/print",
+        "packages/purchasing",
+        "packages/records",
+        "packages/regions",
+        "packages/runtime",
+        "packages/scheduling",
+        "packages/script-sandbox",
+        "packages/script-sdk",
+        "packages/server",
+        "packages/settings-registry",
+        "packages/stock",
+        "packages/tax",
+        "packages/ui",
+        "packages/workflow",
+        "packages/db/migrations",
+        "packages/db/online",
+        "packages/db/test/contract",
+        "packages/server-admin/test/contract"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
       "id": "T11FS15b",
       "title": "The suites kpi:lifecycle and lifecycle:slow, and room for them in the acceptance time budget",
-      "milestone": "M2",
+      "milestone": "M3",
       "kind": "build",
       "model": "opus",
       "effort": "medium",
       "why": "Measured timeouts and the arithmetic of the two caps, with a fallback that changes the gate data set only by a recorded rule, are mostly mechanical but must be judged against the CHAIN rule, so opus at medium; the cap, minPassed and sum checks prove it, so no review. The gate does not run pnpm verify again (it passes 1,000 s on this machine only on time): it checks the builder's own foreground pnpm verify result (.tmp/verify/vitest.json, newer than the step base) and runs typecheck, lint and check (owner rule of 18 December 2026; DECISIONS).",
       "depends_on": [
-        "T11FS15a"
+        "T11FS15ac"
       ],
       "covers": [
         "Q11.89"
@@ -1336,7 +1584,7 @@
     {
       "id": "T11FS16",
       "title": "Acceptance: the track's run and the KPI readings against the start",
-      "milestone": "M2",
+      "milestone": "M3",
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
@@ -1419,7 +1667,7 @@
     {
       "id": "T11FS17",
       "title": "Documents: architecture, runbook, how-to, launch checklist, build report",
-      "milestone": "M2",
+      "milestone": "M3",
       "kind": "docs",
       "model": "sonnet",
       "effort": "medium",
