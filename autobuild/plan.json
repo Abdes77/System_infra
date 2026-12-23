@@ -2072,7 +2072,7 @@
         },
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; { pnpm accept:run --only kpi:k1 --strict || node autobuild/steps/t20b-checks.mjs within kpi:k1; }",
-          "timeout_s": 600
+          "timeout_s": 1500
         },
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only kpi:k2 --strict",

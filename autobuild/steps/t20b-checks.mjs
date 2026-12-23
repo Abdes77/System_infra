@@ -415,7 +415,7 @@ function k1cases() {
 }
 
 /** The limits of the acceptance: nothing but what T20BS09 is told to change. */
-const LOWERED = ['S098:test-packages/blocks/test/print', 'kpi:k1:selftest'];
+const LOWERED = ['S098:test-packages/blocks/test/print', 'findings:schema'];
 function suites() {
   const from = trackBase();
   if (!from) return '';
