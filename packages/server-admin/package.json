@@ -12,6 +12,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "catalog:",
+    "@aws-sdk/s3-request-presigner": "catalog:",
     "@better-auth/passkey": "catalog:",
     "@erp/api-contract": "workspace:*",
     "@erp/api-contract-admin": "workspace:*",
