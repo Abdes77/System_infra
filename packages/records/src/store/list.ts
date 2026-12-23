@@ -28,7 +28,13 @@ import { fits, isMoney } from '../expr/check.ts';
 import { parseExpr } from '../expr/schema.ts';
 import { compileExpr } from '../sql/compile.ts';
 import { actionAccess, listAction } from './actions.ts';
-import { FieldNotReadyError, overlayFilling, readinessOf, withReadiness } from './computed.ts';
+import {
+  accessIn,
+  FieldNotReadyError,
+  overlayFilling,
+  readinessOf,
+  withReadiness,
+} from './computed.ts';
 import { decodeCursor, encodeCursor, invalidCursor, queryFingerprint } from './cursor.ts';
 import {
   type ReadAccess,
@@ -326,7 +332,7 @@ export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult>
   const page = async (tx: TenantReadTx): Promise<Answer> => {
     await readSettings(tx);
     // Every statement below is built here, in the transaction that runs it.
-    const parts = listParts(ctx, q, type, access);
+    const parts = listParts(ctx, q, type, await accessIn(ctx, tx, type, access));
     const { params, where, atoms } = parts;
     const table = tableOf(type);
     const columns = rowColumns(access.visible);

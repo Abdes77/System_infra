@@ -238,6 +238,16 @@ are **done by Claude at go-live with the stored key**, not by you, except where 
    namespace `erp-scripts` (item 9.T19A-2 deploys into it). Yes to spend: owner.
    - Confirm: the dashboard lists the namespace `erp-scripts`.
 
+2.TS9A-1 (from TS9AS09, track TS9A) **A read replica for reports** (Neon, no new account): in each
+tenant database's Neon project, add a read replica (Branches, Add read replica). Put its pooled URL
+for `erp_client` into `REPORTING_TENANT_DATABASE_URL` (or `REPORTING_TENANT_DATABASE_URL_<ID>`) in the
+client project and on the worker host. Confirm with `pnpm db:reporting status` (`usable=yes`, lag a
+few seconds). Check in Neon's documentation that `pg_last_wal_replay_lsn()` answers on a replica; if
+not, the status says `lag=unknown` and exports still work, from the database itself. After a standby
+was promoted, the variable must be changed.
+   - Confirm: `pnpm db:reporting status` shows `usable=yes` for each configured database
+     (`docs/RUNBOOK.md`, "Reporting copy").
+
 ## 3. Database roles and the direct URL for migrations
 
 (from S085) In the Neon project (item 2.2), Roles:
@@ -420,6 +430,12 @@ explains each one in one line. Make each secret fresh, for example with
    - Confirm: after the redeploy, `/api/health` answers 200 and `GET /api/signin/options` on the platform address lists the methods you named.
 5.T15V-1 (from T15VS10, track T15V) **Variables of the VIES and access-point adapters**, in the client project and the worker's environment: `VIES_SOURCE` (`vies` in production by default, `fixture`, `off`), `VIES_URL` (only to point at a mirror); `EINVOICE_SOURCE` (empty gives `fixture` when `APP_ENV` is `development` or `test` and off otherwise, which T15S reads as "Peppol unavailable"; set `storecove` once the account of item 1.T15V-1 exists), `STORECOVE_URL` (empty: `https://api.storecove.com/api/v2`), `STORECOVE_API_KEY` (a secret: only in the hosting secrets, never in a file that is committed). Claude sets them at go-live with the stored hosting access; the key comes from the owner (item 1.T15V-1).
    - Confirm: after the redeploy `/api/health` answers 200; `EINVOICE_SOURCE` is `storecove` only once the key is set.
+
+5.TS9A-1 (from TS9AS09, track TS9A) **Variables of the reporting copy**, in the client project and on the
+worker host: `REPORTING_TENANT_DATABASE_URL[_<ID>]`, `REPORTING_MAX_LAG_SECONDS` (300),
+`REPORTING_STATEMENT_TIMEOUT_MS` (30000). All optional: without a URL every read runs on the database
+itself.
+   - Confirm: after the redeploy `/api/health` answers 200.
 
 ## 6. First migration, seed and first deployment
 
@@ -738,6 +754,15 @@ Each needs an account from item 2. The commands run from a computer with the rep
    was written from memory too.
    - Confirm: you compared the labels, their order, the quoting and code page 437 with the format
      description and say which differ, or that all agree.
+
+9.TS9A-1 (from TS9AS09, track TS9A) On the hosted database: export 50,000 rows as CSV with the replica
+configured and confirm in Neon's monitoring that the reads ran on the replica's compute.
+   - Confirm: the monitoring of the replica shows the reads, and the log has no `reporting.fallback` line.
+9.TS9A-2 (from TS9AS09, track TS9A) On the first hosted run with the replica, check that `erp_client` can
+run `pg_control_system()` on both sides (the two `psql` commands are in `docs/RUNBOOK.md`, "Reporting
+copy"). When neither side can, the proof that the URL is a copy is the weaker one.
+   - Confirm: both commands print the same `system_identifier`, or both are refused and that is noted in
+     `docs/DECISIONS.md`.
 
 ## 10. CI workflow
 

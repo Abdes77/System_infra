@@ -95,6 +95,9 @@ const ENTRY_FUNCTIONS = [
   'registerPreCommitCheck',
   // TRST1S03: adds a host suffix the snapshot host rule accepts; it reaches no database.
   'registerSnapshotHostSuffix',
+  // TS9AS01 (part 32, 2.13): the state of a tenant database's reporting copy; fixed statements
+  // outside any transaction, no tenant set, through the pools of tenant-db.ts; it writes nothing.
+  'reportingState',
   // T11AS03: forgets the flags this process read; reaches no database.
   'resetLogFlagCache',
   // T06CS11a: the pure part of `resolveTenant` (the hostname it would look up, or null); it

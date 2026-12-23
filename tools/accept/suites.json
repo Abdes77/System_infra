@@ -325,7 +325,7 @@
       "id": "S096:test-packages/blocks/test/chat",
       "command": "pnpm test packages/blocks/test/chat",
       "step": "S096",
-      "timeout": 120,
+      "timeout": 60,
       "extras": true
     },
     {
@@ -601,6 +601,12 @@
       "command": "pnpm test packages/blocks/test/chat",
       "step": "T13DS07",
       "timeout": 30
+    },
+    {
+      "id": "test:replica",
+      "command": "pnpm test:replica",
+      "step": "TS9AS04",
+      "timeout": 120
     }
   ]
 }

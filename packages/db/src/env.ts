@@ -152,6 +152,28 @@ function urlsNamed(env: Env, names: readonly string[], re: RegExp): [string, str
 }
 
 /**
+ * The URLs of the reporting copies of the tenant databases (design part-32 2.13), by database id
+ * (lower case): `main` from `REPORTING_TENANT_DATABASE_URL`, others from
+ * `REPORTING_TENANT_DATABASE_URL_<ID>`; an empty value counts as unset. Each is the URL of
+ * `erp_client` on a read-only copy of that database; only that role's reads use it.
+ */
+export function loadReportingUrls(env: Env = process.env): Record<string, string> {
+  const urls: Record<string, string> = {};
+  const main = nonEmpty(env.REPORTING_TENANT_DATABASE_URL);
+  if (main) urls.main = main;
+  const re = /^REPORTING_TENANT_DATABASE_URL_([A-Z0-9_]+)$/;
+  for (const [id, value] of urlsNamed(env, Object.keys(env), re)) urls[id] = value;
+  return urls;
+}
+
+/** A positive whole number from a setting's text (`TENANT_STATEMENT_TIMEOUT_MS` and the like), else `fallback`. */
+export function positiveIntegerOr(text: string | undefined, fallback: number): number {
+  const trimmed = (text ?? '').trim();
+  const n = /^\d+$/.test(trimmed) ? Number(trimmed) : 0;
+  return Number.isSafeInteger(n) && n > 0 ? n : fallback;
+}
+
+/**
  * The URLs of `erp_dispatch` (tenancy.md §1.8): only `DISPATCH_TENANT_DATABASE_URL` and
  * `DISPATCH_TENANT_DATABASE_URL_<ID>`. On a host the plain names hold the URL of another role, so
  * they are never read; the role reaches no platform database, so `platformUrl` is empty.

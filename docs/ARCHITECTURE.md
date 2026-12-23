@@ -3516,6 +3516,12 @@ staff worker's environment: comma-separated staff addresses that get the email o
 critical alert; empty means alerts are only shown in the app) and `FLEET_TICKS` (admin only; the
 staff worker runs fleet ticks unless it is `off`, read once at start; `.env.e2e` sets `off`).
 
+Track TS9A (section "Reporting copy (track TS9A)"), client project and worker host:
+`REPORTING_TENANT_DATABASE_URL` (the `erp_client` URL of the reporting copy of tenant database
+`main`) and `REPORTING_TENANT_DATABASE_URL_<ID>` (of tenant database `<ID>`); empty means reads run
+on the database itself. `REPORTING_MAX_LAG_SECONDS` (default 300) and
+`REPORTING_STATEMENT_TIMEOUT_MS` (default 30000, still capped by the transaction limit).
+
 Track T15V (section "VIES and Peppol adapters (track T15V)"): `VIES_SOURCE`, `VIES_URL`, `EINVOICE_SOURCE`, `STORECOVE_URL` and the secret `STORECOVE_API_KEY` (client and the worker; `APP_ENV` decides the defaults: fixture in development and test, otherwise VIES live and the access point off), and for the live checks only `VIES_LIVE_REQUESTER` and `EINVOICE_LIVE_PARTICIPANT`.
 
 ## Outgoing calls and connectors (track T08A)
@@ -8236,3 +8242,116 @@ in `test/cases/`, work the answer out from the rule and not from `src`, and run
 fault: add `says`, `rule` and `plant` to `FAULTS` in `tools/kpi/experiment-rules/faults.mjs`, put the shortest
 history that shows it (`findFault`, then `shorten`) into `test/histories.json`, raise the number of faults in
 `tools/kpi/test/experiment-rules.test.ts`, and run `--plant all --gate`.
+
+## Reporting copy (track TS9A)
+
+A heavy read can run on a read-only reporting copy of a tenant database (a read replica), so that
+it does not load the database the other users write to. Without a configured copy nothing changes
+for anyone. There is no migration, no table, no job, no setting and no feature key.
+
+### The handle
+
+`getTenantDb(tenantId, role?, { copy: 'reporting' })` (and `tenantDbFor(tenantId, role, env?,
+opts?)`, internal to `@erp/db`) gives a handle like any other, with these differences
+(`TenantDbOptions` in `packages/db/src/contract.ts`; `docs/contracts/tenancy.md` §4.1):
+
+- Every read has `tx.source` (`'reporting'` or `'main'`) and `tx.asOf` (a `Date`): up to when the
+  copy's data reaches, or the time the transaction began when the read ran on the database itself.
+- The handle has the member `TenantDb.copy` (`'reporting'`). A wrapper of a handle keeps it
+  (`{ ...db }`), so code above `@erp/db` can tell that an answer may be older than the database.
+- It never writes. `commitChange` rejects it with `TypeError('the reporting copy is read-only')`
+  before any lookup or statement, and so do the outbox writes that go the same way. A write, and the
+  audit of what was read, use the request's own handle.
+
+### Where a read runs
+
+Only the role `client` (the client API and the tenant worker) is routed to a copy; `admin`,
+`migrator` and every other role read the database itself and never open a reporting pool. The
+variable is `REPORTING_TENANT_DATABASE_URL` for tenant database `main` and
+`REPORTING_TENANT_DATABASE_URL_<ID>` for another one; only the variable of the tenant's own
+database is read. The route is a choice of pool inside `inTenantTransaction`
+(`packages/db/src/tenant-db.ts`); there is one prologue for every tenant read on either pool
+(`app.tenant_id` local to the transaction, the time limits, the storage state), and the transaction
+deadline applies. On the copy `statement_timeout` is `REPORTING_STATEMENT_TIMEOUT_MS` (default
+30,000), but never more than the transaction limit (5 s in an API process, 30 s in a worker). A
+transaction on a copy has a database key of its own, so nothing kept per database is shared with the
+database itself.
+
+A read of role `client` takes one place in the tenant's cap on database work, whether it runs on the
+copy or not. The check of the copy runs before the place is taken, and the place is held over the one
+rerun (below).
+
+### What proves that a URL is a copy
+
+`packages/db/src/reporting.ts` uses a URL only when all of this holds; else the state is
+`reason: 'error'`:
+
+- the role-safety check passes (tenancy.md §4.3);
+- the same user and database name as the database's own `erp_client` URL;
+- the same cluster identifier (`pg_control_system()`), or none readable on both sides. One side alone
+  that cannot read it is refused. When neither side can, the proof is the weaker one above;
+- a server that is not in recovery counts only when it is the database itself: the same
+  `pg_postmaster_start_time()` on both URLs (the local stand-in, a pooler in front of the primary). So
+  a promoted standby, a branch or a clone is refused: it no longer follows the database.
+
+The answer of the proof is kept for the process.
+This is so for the first three points only, and also for a refusal: a server that was corrected under
+the same URL is accepted after a restart (a check that ended in an error is not kept). The last point
+is asked again at every check of the state, so a standby that is promoted while the process runs is
+refused within 10 s.
+
+### Lag, fallback and rerun
+
+`reportingState(databaseId, env?)` (exported by `@erp/db`, kept 10 s per process, database id and
+URL) returns `{ usable, lagSeconds, asOf, reason? }` and never rejects. A standby that has replayed
+up to the database's position has lag 0 and `asOf` the time of the check; one behind has the lag
+since its last replayed transaction, which is also its `asOf`. It is not usable, with
+`reason: 'lag'`, when the lag is above `REPORTING_MAX_LAG_SECONDS` (default 300) or it is behind with
+no replay time; with `reason: 'error'` on any error, a refused connection, a failed proof or a check
+slower than 2 s; with `reason: 'not_configured'` without a variable.
+
+A read whose copy is not usable runs on the database itself, and for `lag` and `error` one line is
+written, at most once per 10 s per database and process: `reporting.fallback
+{"databaseId":"main","reason":"lag"}`. No URL, SQL or tenant is in it. A read on the copy that
+is cancelled by a recovery conflict (SQLSTATE `40001`, or `40P01`, with "conflict with recovery"), or
+loses its connection, runs once more on the database itself. A lost connection also drops the kept
+state and writes the line with reason `error`; a recovery conflict writes no line. A refusal by the
+tenant's cap (`TENANT_BUSY`) is no failure of the copy. **So the `fn` of a reporting read can run
+twice and must only read.**
+
+### What reads the copy, and what never does
+
+`records.exportCsv` (feature `records.csv`) reads its rows on the copy through a second record store
+built from the request store's own dependencies (context member `storeDeps`: schema, policy, actor,
+unit), so hidden fields and the read condition apply as on the database itself. Its answer has `asOf`,
+the earliest `tx.asOf` of its transactions; the file is unchanged. An export that the copy refuses as
+"still being prepared" (`field_not_ready`, `FILTER_INDEX_FILLING`) is read again from the database
+itself. The audit `records.exported` is written with the request's own handle.
+`storeDeps` is optional: a context made without it (by hand, not by `withAccess`) exports with the
+request's own store from the database itself.
+
+A record store on a reporting handle neither uses nor fills the process's kept readiness of computed
+fields, nor the totals memory, and reads the states of the fields in the transaction that reads the
+rows (`readsCopy`, `packages/records/src/store/computed.ts`).
+
+Never on the copy: interactive reads (lists, totals, search, print of one record), every write, and
+`records.importCsv`. The report exports of `reports.export` still use the request's store.
+
+### Tests and local use
+
+- Stand-in: `reportingStandInEnv()` of `@erp/db/testing` returns the variable set to the test
+  database's own URL with `application_name=erp_reporting`, so a test can see which pool ran a read.
+  `setReportingProbeForTests(probe)` replaces the lag measurement (not the proof of identity);
+  `poolProbe(databaseId, text, role?, { copy: 'reporting' })` runs a statement on the copy's pool;
+  `endReportingPools()` closes those pools.
+- `pnpm dev:stack` (targets `dev` and `e2e`) sets `REPORTING_TENANT_DATABASE_URL` to the client role's
+  own tenant URL with `application_name=erp_reporting`, so the browser suite exports through the copy.
+  `pnpm db:reporting status` in a plain shell still prints `no reporting copy is configured`.
+- `pnpm test:replica` starts a real hot standby (`pnpm db:replica start|stop|status`, port 5434, folder
+  `.tmp/replica`), runs `packages/db/test/reporting.replica.test.ts` and stops it. That file is not in
+  the default `vitest` run.
+- `pnpm perf:csv` (`tools/perf/csv.ts`) times a 50,000-row export with and without the copy on the
+  stand-in and writes the row KR2 to `docs/KPI_LOG.md`.
+
+Operating it: `docs/RUNBOOK.md`, "Reporting copy". Using it for another read: `docs/HOWTO.md`, "Make
+a heavy read use the reporting copy".

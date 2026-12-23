@@ -2321,3 +2321,71 @@ report means one of the model's reads reached the 5-second transaction limit: no
 and asking again calls the model again. A hosted function stopped at 30 seconds is possible when
 such slow reads come at the end of the 24 seconds. An answer shown as withheld drew on a record the
 user can no longer read, or on more than 200 records.
+
+## Reporting copy
+
+A read replica of a tenant database that takes heavy reads off it (track TS9A;
+`docs/ARCHITECTURE.md`, "Reporting copy (track TS9A)"). Nothing has to be done when there is none.
+
+**What reads it.** The CSV export (`records.exportCsv`) only; its answer says up to when its data
+reaches (`asOf`). Lists, totals, search, writes and imports read the database itself.
+
+**Variables** (client project and worker host; restart or redeploy after a change):
+
+| Variable | Meaning | Default |
+| --- | --- | --- |
+| `REPORTING_TENANT_DATABASE_URL` | the `erp_client` URL of the copy of tenant database `main` | empty: no copy |
+| `REPORTING_TENANT_DATABASE_URL_<ID>` | the same for tenant database `<ID>` | empty: no copy |
+| `REPORTING_MAX_LAG_SECONDS` | how far behind the copy may be | 300 |
+| `REPORTING_STATEMENT_TIMEOUT_MS` | time limit of a statement on the copy, still capped by the transaction limit | 30000 |
+
+**Check it.**
+
+```
+pnpm db:reporting status [--target dev|test|split|e2e|perf]
+```
+
+It prints, per database id with a variable, one line, and `no reporting copy is configured` when
+there is none:
+
+```
+<id> configured=yes usable=<yes|no> lag=<n>s|unknown asOf=<ISO instant> reason=<reason or ->
+```
+
+It exits 0 in both cases and 1 on a bad command line; it prints no URL. For a hosted database run it
+with `PLATFORM_DATABASE_URL`, `TENANT_DATABASE_URL` (the `erp_client` URL) and the reporting
+variables of the client project in the shell: without a platform URL the command uses the local
+development database for the database's own side.
+
+**`usable=no`.** Exports keep working: they read the database itself.
+
+- `reason=lag`: the copy is more than `REPORTING_MAX_LAG_SECONDS` behind, or behind with no replay
+  time. Look at the replica's health and replication delay at the provider.
+- `reason=error` (`lag=unknown`): the copy cannot be reached or is too slow (over 2 s), a query on it
+  failed, or it is not proven to be this database as `erp_client`: another user or database name,
+  another cluster, or a server that is not in recovery and is not the database itself. Check the URL.
+  A refusal for the role, user, database name or cluster is kept until the process restarts: after
+  correcting the server under the same URL, restart or redeploy.
+
+**After a standby was promoted** (or a branch or clone took its place), change the variable: such a
+server is never used.
+
+**First hosted run.** Check that `erp_client` can run `pg_control_system()` on both sides:
+
+```
+psql "$TENANT_DATABASE_URL" -c 'select system_identifier from pg_control_system()'
+psql "$REPORTING_TENANT_DATABASE_URL" -c 'select system_identifier from pg_control_system()'
+```
+
+Both should print the same number. When neither side can run it, the copy is still accepted, on a
+weaker proof (role, user and database name). When only one side can, the copy is refused.
+
+**Switch it off:** unset the variable and restart or redeploy.
+
+**Log line.** `reporting.fallback {"databaseId":"<id>","reason":"lag"|"error"}`: a read of the copy
+ran on the database itself (at most once per 10 s per database and process). A recovery conflict on
+the replica reruns the read on the database itself without a line.
+
+**Local.** `pnpm dev:stack` (`dev`, `e2e`) sets `REPORTING_TENANT_DATABASE_URL` to the client role's
+own tenant URL with `application_name=erp_reporting` (a stand-in); `pnpm db:reporting status` in a
+plain shell still prints `no reporting copy is configured`.
