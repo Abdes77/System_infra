@@ -28,7 +28,7 @@ import {
   readAuditPage,
 } from '@erp/db';
 import { type AuditDetailInput, auditDetailsFor, EVERY_TYPE } from '@erp/records';
-import { type InboxTypeKey, readBinding } from '../inbox/binding.ts';
+import { type InboxBindings, type InboxTypeKey, readBinding } from '../inbox/binding.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { readScheduleBinding } from '../schedule/binding.ts';
 import { impl } from './base.ts';
@@ -148,7 +148,8 @@ async function aboutOf(
   const booking = rows.some((r) => SCHEDULE_KINDS.has(r.object_kind))
     ? (await readScheduleBinding(t.db, t.schema)).stored?.schedule_booking
     : undefined;
-  const inbox = rows.some((r) => INBOX_KINDS.has(r.object_kind))
+  // As stored, a binding may lack a type (`parseStored`): that one names no type then.
+  const inbox: Partial<InboxBindings> | null = rows.some((r) => INBOX_KINDS.has(r.object_kind))
     ? (await readBinding(t.db, t.schema)).stored
     : null;
   const imports = await importTypes(t, rows);
@@ -167,16 +168,16 @@ async function aboutOf(
     if (SCHEDULE_KINDS.has(r.object_kind)) return { typeId: booking?.typeId ?? null };
     const inboxType = INBOX_KINDS.get(r.object_kind);
     if (inboxType) {
-      const about: About = { typeId: inbox?.[inboxType].typeId ?? null };
+      const about: About = { typeId: inbox?.[inboxType]?.typeId ?? null };
       if (AUTHOR_ACTIONS.has(r.action)) {
-        about.copies = { author: inbox?.inbox_message.fields.author ?? null };
+        about.copies = { author: inbox?.inbox_message?.fields.author ?? null };
       } else if (r.action === RELEASE_ACTION) {
         // The field is optional: without it no record holds the state.
-        const field = inbox?.inbox_conversation.fields.ai_state;
+        const field = inbox?.inbox_conversation?.fields.ai_state;
         about.copies = field ? { aiState: field } : {};
       } else if (r.object_kind === 'inbox_message') {
         // The assignment of an incoming message says how many leads its sender fits.
-        const lead = inbox?.lead.typeId ?? null;
+        const lead = inbox?.lead?.typeId ?? null;
         about.counts = { leadCandidates: lead, newLead: lead };
       }
       return about;

@@ -17,7 +17,7 @@ import { withConn } from '@erp/db/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { publishedSchema } from '../../src/binding/by-keys.ts';
-import { bindInbox, type InboxBindings } from '../../src/inbox/binding.ts';
+import { bindInbox, type InboxBindings, readBinding } from '../../src/inbox/binding.ts';
 import { inboxRecords } from '../../src/inbox/records.ts';
 import { bindSchedule } from '../../src/schedule/binding.ts';
 import { bookSlot } from '../../src/schedule/book.ts';
@@ -92,6 +92,25 @@ interface Page {
   code?: string;
   data?: { issues: { path: string; code: string }[] };
 }
+
+/** `manageMembers` and the inbox conversations without their AI state. */
+const NO_AI_STATE = newId();
+const noAiStateRole = {
+  id: NO_AI_STATE,
+  kind: 'role',
+  key: 'x_no_ai_state',
+  rev: 1,
+  body: {
+    name: { en: 'No AI state' },
+    grants: { manageMembers: true },
+    rules: {
+      [CONVERSATION]: {
+        read: { allow: true },
+        fields: { [objectOf('field', 'ai_state', CONVERSATION).id]: 'hidden' },
+      },
+    },
+  },
+} as ConfigObject;
 
 /** `manageMembers`, only the deals of stage `won`, and no bookings or inbox records. */
 const NARROW = newId();
@@ -223,7 +242,7 @@ async function asRole<T>(
 afterAll(removeSupportStaff);
 
 beforeAll(async () => {
-  ws = await crmWorkspace('standard', [auditorRole, narrowRole]);
+  ws = await crmWorkspace('standard', [auditorRole, narrowRole, noAiStateRole]);
   await setUserRoles(ws.db, seedActor, ws.mover.userId, [AUDITOR]);
   auditor = ws.mover;
   await overrideFeatures(ws.tenantId, {
@@ -727,6 +746,7 @@ describe('audit.list: module settings only `customize` reads', () => {
 describe('audit.list: counts of records', () => {
   const UNIQUE_FIELD = COMPANY_NAME;
   let messageId: string;
+  let conversationRecord: string;
 
   beforeAll(async () => {
     const schema = await publishedSchema(ws.tenantId);
@@ -750,6 +770,7 @@ describe('audit.list: counts of records', () => {
       },
     });
     messageId = message.id;
+    conversationRecord = conversation.id;
   }, 60_000);
 
   it('an export, an import and its end: {} for an unreadable type, no count under a read rule', async () => {
@@ -923,6 +944,63 @@ describe('audit.list: counts of records', () => {
       expect(await narrow('inbox.message.send')).toEqual({});
       expect(await narrow('schedule.holds.sweep')).toEqual({});
     });
+  });
+
+  it('the AI state in the release of a conversation, for who sees that field', async () => {
+    const released = { released: 1, aiState: 'on' };
+    await seedRows([
+      {
+        table: 'tenant.audit_log_v2',
+        action: 'inbox.conversation.release',
+        kind: 'inbox_conversation',
+        object: conversationRecord,
+        detail: released,
+      },
+    ]);
+    const detailOf = async (member: Member) =>
+      (await walk({ action: 'inbox.conversation.release' }, 10, member))[0]?.detail;
+    expect(await detailOf(ws.members.admin)).toEqual(released);
+    expect(await detailOf(auditor)).toEqual({});
+    await asRole(NO_AI_STATE, async (hidden) => {
+      expect(await hidden('inbox.conversation.release')).toEqual({ released: 1 });
+    });
+  });
+
+  it('a stored inbox binding that lacks a type: the log is read, the rows of that type give {}', async () => {
+    const conversationId = newId();
+    await seedRows(
+      (['lead', 'inbox_message'] as const).map((kind) => ({
+        table: 'tenant.audit_log_v2' as const,
+        action: 'audit.test.unbound',
+        kind,
+        object: messageId,
+        detail: { conversationId, leadCandidates: 4 },
+      })),
+    );
+    const bindings = (set: string, params: unknown[]) =>
+      withConn('migrator', 'tenant', async (c) => {
+        await c.query('begin');
+        await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
+        const rows = await c.query(
+          `update tenant.inbox_settings set bindings = ${set} where tenant_id = $1::uuid
+           returning bindings->>'lead' as lead`,
+          [ws.tenantId, ...params],
+        );
+        await c.query('commit');
+        return rows;
+      });
+    const { stored } = await readBinding(ws.db);
+    expect(await bindings(`bindings - 'lead'`, [])).toEqual([{ lead: null }]);
+    try {
+      const rows = await walk({ action: 'audit.test.unbound' }, 10, ws.members.admin);
+      const detailOf = (kind: string) => rows.find((i) => i.objectKind === kind)?.detail;
+      expect(detailOf('lead')).toEqual({});
+      // Whose leads were counted is not known: the count goes, the message's row stays.
+      expect(detailOf('inbox_message')).toEqual({ conversationId });
+    } finally {
+      await bindings('$2::text::jsonb', [JSON.stringify(stored)]);
+    }
+    expect((await readBinding(ws.db)).issues).toEqual([]);
   });
 
   it('the counts of all record types together, for who reads all of every type', async () => {
