@@ -192,7 +192,6 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TINT2: order 5
 - TLFR: order 48
 - part:42: order 14
-- part:47: order 14
 - part:48: order 61
 - part:49: order 61
 - part:50: order 61
