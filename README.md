@@ -99,17 +99,18 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 ## Lane into main
 
 1. Pull request 159, NOT a repair: the owner's plans and the catalog of the screens (part 59, priority 1), placed second by his priority order, chain owner. Deploy: nothing
-2. Pull request 122, chain D: CHAIN_D.md tidied by order 13, part 40 catalog corrected (documents only), chain d. Deploy: nothing
-3. Pull request 154, TIMPV1, chain d. Deploy: nothing (feature key intake.pipedrive new and off)
-4. Pull request 158, T14F, chain c. Deploy: nothing (no migration, variable, start-up check or feature key); the CSV import dry run answers forbidden without a field name for a locked required field
-5. Pull request 155, TKNW2, chain a. Deploy: tenant migration 3710_knowledge_playbook_overrides.sql and platform migration 3711_knowledge_playbooks.sql, both additive; no new variable, no start-up check, no online step
-6. Pull request 157, T21C, chain a. Deploy: nothing (no migration, no new variable, no start-up check)
-7. Pull request 90, T15P, chain c. Deploy: nothing needed to start (no migration, no required variable); new start-up check refuses only wrong values (unknown TAX_PROVIDER, TAX_PROVIDER=fake in production, malformed STRIPE_TAX_API_KEY); STRIPE_TAX_API_KEY on client, portal and worker switches the provider on
-8. Pull request 162, TAS9, chain a. Deploy: tenant migration 4630_assistant_files.sql (additive); no variable, no start-up check
-9. Pull request 163, TIMPCO, chain d. Deploy: nothing (no migration, variable, start-up check or feature key)
-10. Pull request 165, TSI0, chain c. Deploy: nothing (no migration, no variable, no start-up check, no feature key; new package packages/automations, nothing uses it yet)
-11. Pull request 160, T09A, chain a. Deploy: tenant migrations 0900 and 0902 and platform migration 0901, additive, before the new code of client and admin app serves; no new variable, no start-up check, no online step
-12. Pull request 166, TIMPR, chain d. Deploy: nothing (no migration, procedure, online step, start-up check or variable; no app imports the package)
+2. Pull request 167, repair of main: GitHub's test phase over three machines, three slow cases, chain a. Deploy: nothing (CI only: verify keeps its name, migrate and deploy wait for it as before)
+3. Pull request 122, chain D: CHAIN_D.md tidied by order 13, part 40 catalog corrected (documents only), chain d. Deploy: nothing
+4. Pull request 154, TIMPV1, chain d. Deploy: nothing (feature key intake.pipedrive new and off)
+5. Pull request 158, T14F, chain c. Deploy: nothing (no migration, variable, start-up check or feature key); the CSV import dry run answers forbidden without a field name for a locked required field
+6. Pull request 155, TKNW2, chain a. Deploy: tenant migration 3710_knowledge_playbook_overrides.sql and platform migration 3711_knowledge_playbooks.sql, both additive; no new variable, no start-up check, no online step
+7. Pull request 157, T21C, chain a. Deploy: nothing (no migration, no new variable, no start-up check)
+8. Pull request 90, T15P, chain c. Deploy: nothing needed to start (no migration, no required variable); new start-up check refuses only wrong values (unknown TAX_PROVIDER, TAX_PROVIDER=fake in production, malformed STRIPE_TAX_API_KEY); STRIPE_TAX_API_KEY on client, portal and worker switches the provider on
+9. Pull request 162, TAS9, chain a. Deploy: tenant migration 4630_assistant_files.sql (additive); no variable, no start-up check
+10. Pull request 163, TIMPCO, chain d. Deploy: nothing (no migration, variable, start-up check or feature key)
+11. Pull request 165, TSI0, chain c. Deploy: nothing (no migration, no variable, no start-up check, no feature key; new package packages/automations, nothing uses it yet)
+12. Pull request 160, T09A, chain a. Deploy: tenant migrations 0900 and 0902 and platform migration 0901, additive, before the new code of client and admin app serves; no new variable, no start-up check, no online step
+13. Pull request 166, TIMPR, chain d. Deploy: nothing (no migration, procedure, online step, start-up check or variable; no app imports the package)
 
 ## Who builds what
 
@@ -203,7 +204,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-23T18:42Z, orders read 88 of 91; 26 places
+- a: last heard from 2026-12-23T19:02Z, orders read 88 of 91; 26 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 91; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-23T18:36Z, orders read 91 of 91; 13 places
 - d: last heard from 2026-12-23T18:56Z, orders read 91 of 91; 21 places
