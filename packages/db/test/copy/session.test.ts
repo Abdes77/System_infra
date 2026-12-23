@@ -345,4 +345,19 @@ describe('what is refused before anything is sent', () => {
       expect(await rolesOf(pair.source.lanes[2] as SqlRunner, a)).toBe(1);
     });
   });
+
+  it('a call on the runner of an open transaction: it would commit that one half way', async () => {
+    const { lane } = pair.source;
+    const [a, b] = [newTenantId(), newTenantId()];
+    const stop = new Error('stop');
+    const failed = writeTenant(lane, a, async (tx) => {
+      await addRole(tx, a);
+      await expect(readTenant(tx, b, settings)).rejects.toThrow('open transaction');
+      await expect(writeTenant(tx, b, settings)).rejects.toThrow('open transaction');
+      expect(await settings(tx)).toMatchObject({ tenant: a, role: 'replica' });
+      throw stop;
+    });
+    await expect(failed).rejects.toBe(stop);
+    expect(await rolesOf(lane, a)).toBe(0);
+  });
 });

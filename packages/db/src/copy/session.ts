@@ -25,6 +25,8 @@ const REPLICA = 'set local session_replication_role = replica';
 // early (`fn` ended it, or the connection was lost and opened again).
 const STILL_OPEN = `select current_setting('app.tenant_id', true) as tenant`;
 
+// The lanes with an open transaction, and the runners given to their `fn`: a second call on either
+// would send `begin` into that transaction and commit it half way.
 const busy = new WeakSet<SqlRunner>();
 
 async function transaction<T>(
@@ -44,6 +46,7 @@ async function transaction<T>(
       return lane.query<R>(text, params);
     },
   };
+  busy.add(tx);
   try {
     for (const { text, params } of opening) await lane.query(text, params);
     const result = await fn(tx);
@@ -60,6 +63,7 @@ async function transaction<T>(
     await lane.query('rollback').catch(() => {});
     throw error;
   } finally {
+    busy.delete(tx);
     busy.delete(lane);
   }
 }

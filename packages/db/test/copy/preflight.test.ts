@@ -208,6 +208,24 @@ describe('databaseRefusals', () => {
     expect(await refusals(tenantId, {}, true)).toEqual([]);
   });
 
+  it('target_not_empty: a target role that only lacks the statistics leaves no table out', async () => {
+    const { lane } = pair.target;
+    const tenantId = newTenantId();
+    await state(lane, tenantId, 'legacy');
+    // Only the source needs the statistics, so no refusal would tell that tables were left out.
+    const noStats: SqlRunner = {
+      query: (text, params) => {
+        if (text.includes('pg_read_all_stats')) return Promise.resolve([{ stats: false }] as never);
+        if (text.includes('has_table_privilege')) return Promise.resolve([]);
+        return lane.query(text, params);
+      },
+    };
+    const found = await refusals(tenantId, { target: { databaseId: 'target', lanes: [noStats] } });
+    expect(found.map((r) => [r.code, r.detail])).toEqual([
+      ['target_not_empty', ['tenant.storage_state']],
+    ]);
+  });
+
   it('answers every refusal, not the first, and no value of a row', async () => {
     const tenantId = newTenantId();
     await state(pair.source.lane, tenantId, 'copying');

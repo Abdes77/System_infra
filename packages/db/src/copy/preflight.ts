@@ -76,6 +76,7 @@ async function mayUseReplicaMode(lane: SqlRunner, tenantId: string): Promise<boo
 interface Facts {
   databaseId: string;
   replica: boolean;
+  /** Also true where the engine does not need the right: only the source is throttled. */
   stats: boolean;
   major: number;
   /** Checksum by file name. */
@@ -86,7 +87,11 @@ interface Facts {
   logs: string | undefined;
 }
 
-async function factsOf(side: CopySide, tenantId: string): Promise<Facts> {
+async function factsOf(
+  side: CopySide,
+  tenantId: string,
+  { needsStats }: { needsStats: boolean },
+): Promise<Facts> {
   const lane = laneOf(side);
   const replica = await mayUseReplicaMode(lane, tenantId);
   return readTenant(lane, tenantId, async (tx) => {
@@ -110,7 +115,7 @@ async function factsOf(side: CopySide, tenantId: string): Promise<Facts> {
     return {
       databaseId: side.databaseId,
       replica,
-      stats: role?.stats === true,
+      stats: !needsStats || role?.stats === true,
       major: Number(server?.major),
       migrations: new Map(migrations.map((m) => [m.name, m.checksum])),
       catalog,
@@ -241,8 +246,8 @@ export async function databaseRefusals(
   tenantId: string,
   { resuming }: { resuming: boolean },
 ): Promise<Refusal[]> {
-  const from = await factsOf(source, tenantId);
-  const to = await factsOf(target, tenantId);
+  const from = await factsOf(source, tenantId, { needsStats: true });
+  const to = await factsOf(target, tenantId, { needsStats: false });
   const sides = [from, to];
   const refusals: Refusal[] = [];
   const refuse = (code: RefusalCode, detail: readonly string[], message: string): void => {
