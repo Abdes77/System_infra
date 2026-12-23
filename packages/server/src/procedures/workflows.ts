@@ -160,10 +160,10 @@ export interface WorkflowCheckInput {
 /**
  * The answer of `workflows.check` (design 2.24, 2.26, 4.3). Pure: no I/O.
  * - `issues`: `workflowFormulaIssues` of the visible draft schema with `hidden`, then, for a body
- *   of a valid shape, `run_as_required` at `runAs` (a schedule or webhook trigger that does not
- *   run as a role), `trigger_needs_type` at `trigger.typeId` (a record trigger on a type that is
- *   not in the visible schema), and `missing_ref` at each path of `workflowRefs` whose record
- *   type, field or role is not in the visible draft (users and connections are tenant data).
+ *   of a valid shape, `run_as_required` at `runAs` (a schedule, webhook or event trigger that
+ *   does not run as a role), `trigger_needs_type` at `trigger.typeId` (a record trigger on a type
+ *   that is not in the visible schema), and `missing_ref` at each path of `workflowRefs` whose
+ *   record type, field or role is not in the visible draft (users and connections are tenant data).
  *   Sorted by path, code, then `from`.
  * - `features`: the keys of `workflowFeatureUnits(body)` that are not in `features`, sorted.
  */
@@ -187,7 +187,9 @@ export function workflowCheck(input: WorkflowCheckInput): {
     const { trigger, runAs } = parsed.data;
     const types = new Map(schema.types.map((t) => [t.id, new Set(t.fields.map((f) => f.id))]));
     const roles = new Set(effective.objects.filter((o) => o.kind === 'role').map((o) => o.id));
-    if ((trigger.kind === 'schedule' || trigger.kind === 'webhook') && runAs.kind !== 'role') {
+    const noPerson =
+      trigger.kind === 'schedule' || trigger.kind === 'webhook' || trigger.kind === 'event';
+    if (noPerson && runAs.kind !== 'role') {
       issues.push({ path: 'runAs', code: 'run_as_required' });
     }
     if (trigger.kind === 'record' && !types.has(trigger.typeId)) {

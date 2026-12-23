@@ -1,6 +1,7 @@
 // What a workflow body names (`workflowRefs`) and the feature keys it needs
 // (`workflowFeatureUnits`, docs/design/part-08.md 2.29, 4.2a). Both read the steps through the
 // step registry.
+import { eventOf } from './events.ts';
 import { stepTypes } from './registry.ts';
 import { workflowBodySchema } from './schema.ts';
 import type { ScopeEntry, StepTypeDef, WorkflowRef } from './types.ts';
@@ -44,8 +45,9 @@ const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /**
- * The feature keys a body needs, unique and sorted: `workflows.core`, the trigger's key and each
- * step type's. Reads what it can from a body of any shape; never throws.
+ * The feature keys a body needs, unique and sorted: `workflows.core`, the trigger's key (an
+ * event's: the one of its topic) and each step type's. Reads what it can from a body of any shape;
+ * never throws.
  */
 export function workflowFeatureUnits(body: unknown): string[] {
   const units = new Set(['workflows.core']);
@@ -54,6 +56,10 @@ export function workflowFeatureUnits(body: unknown): string[] {
       const kind = isRecord(body.trigger) ? body.trigger.kind : undefined;
       if (kind === 'schedule') units.add('workflows.schedule');
       if (kind === 'webhook') units.add('workflows.incoming');
+      if (kind === 'event') {
+        const event = eventOf((body.trigger as Record<string, unknown>).topic);
+        if (event !== undefined) units.add(event.feature);
+      }
       if (Array.isArray(body.steps)) {
         for (const step of body.steps) {
           const def = isRecord(step) ? defOf(step.type) : undefined;

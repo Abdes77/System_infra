@@ -4,6 +4,7 @@
 // `merge.ts`: the units a patch touches, what each of them depends on (L3), where the tenant's
 // value of a unit is in a body (L4), and which row of the unit table a patch reaches.
 import { GRANT_KEYS, RULE_ACTIONS } from '@erp/permissions';
+import { WORKFLOW_EVENTS } from '@erp/workflow';
 import type { MergeUnit, ObjectKind, ObjectPatch } from '../src/index.ts';
 
 type Obj = Record<string, unknown>;
@@ -273,7 +274,7 @@ const BRANCHES: Record<string, string[]> = {
 const STEP_KINDS = Object.keys(BRANCHES);
 
 function wfTrigger(rng: Rng): Obj {
-  switch (rng.int(4)) {
+  switch (rng.int(5)) {
     case 0:
       return {
         kind: 'record',
@@ -299,6 +300,17 @@ function wfTrigger(rng: Rng): Obj {
         ...(rng.chance(0.6) ? { typeId: rng.id() } : {}),
         ...(rng.chance(0.5) ? { roles: roleList(rng) } : {}),
       };
+    case 3: {
+      const event = rng.pick([...WORKFLOW_EVENTS]);
+      const named = event.inputs.filter(() => rng.chance(0.4));
+      return {
+        kind: 'event',
+        topic: event.topic,
+        ...(named.length > 0
+          ? { where: Object.fromEntries(named.map((i) => [i.name, ['one', 'two']])) }
+          : {}),
+      };
+    }
     default:
       return {
         kind: 'webhook',

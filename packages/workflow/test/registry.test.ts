@@ -543,5 +543,6 @@ describe('triggerTypeOf', () => {
     expect(triggerTypeOf({ kind: 'button', typeId: TYPE })).toBe(TYPE);
     expect(triggerTypeOf({ kind: 'button', roles: [ROLE] })).toBeUndefined();
     expect(triggerTypeOf({ kind: 'webhook', inputs: [] })).toBeUndefined();
+    expect(triggerTypeOf({ kind: 'event', topic: 'advertising.lead.received' })).toBeUndefined();
   });
 });

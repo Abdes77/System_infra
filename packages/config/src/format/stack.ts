@@ -419,8 +419,8 @@ const workflowCode = (code: string): ConfigIssueCode =>
  * Part 8 (design 2.24, 4.3): what is wrong with each live workflow, at `objects.<id>`. A formula
  * issue (a name the tree does not know included) is `invalid_formula`, every other issue of
  * `workflowIssues` `invalid_workflow` but `start_missing` (also with no steps); `run_as_required`
- * for a schedule or incoming call that does not run as a role; `trigger_needs_type` for a record
- * trigger whose type is not live (that is a `missing_ref` too).
+ * for a schedule, incoming call or event that does not run as a role; `trigger_needs_type` for a
+ * record trigger whose type is not live (that is a `missing_ref` too).
  */
 function workflowRules(live: LiveObject[], schema: SchemaView, issues: IssueList): void {
   const types = new Set(schema.types.map((t) => t.id));
@@ -428,7 +428,9 @@ function workflowRules(live: LiveObject[], schema: SchemaView, issues: IssueList
     if (o.kind !== 'workflow') continue;
     const path = `objects.${o.id}`;
     const { trigger, runAs, start } = o.body;
-    if ((trigger.kind === 'schedule' || trigger.kind === 'webhook') && runAs.kind !== 'role') {
+    const noPerson =
+      trigger.kind === 'schedule' || trigger.kind === 'webhook' || trigger.kind === 'event';
+    if (noPerson && runAs.kind !== 'role') {
       issues.add(path, 'run_as_required');
     }
     if (trigger.kind === 'record' && !types.has(trigger.typeId)) {

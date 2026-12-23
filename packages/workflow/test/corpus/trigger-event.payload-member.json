@@ -1,0 +1,27 @@
+{
+  "about": "where uses the name of an input (account_id), not the member of the event's payload.",
+  "body": {
+    "name": {
+      "en": "Example workflow"
+    },
+    "enabled": true,
+    "trigger": {
+      "kind": "event",
+      "topic": "advertising.limit.near",
+      "where": {
+        "accountId": ["00000000-0000-4000-8000-000000000021"]
+      }
+    },
+    "runAs": {
+      "kind": "role",
+      "roleId": "30000000-0000-4000-8000-000000000001"
+    },
+    "steps": []
+  },
+  "issues": [
+    {
+      "path": "trigger.where.accountId",
+      "code": "invalid_shape"
+    }
+  ]
+}

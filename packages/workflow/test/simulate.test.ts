@@ -269,7 +269,7 @@ describe('generated trees', () => {
     expect(hundred).toBeGreaterThan(50);
     expect(hundred).toBeLessThan(200);
     expect(types).toEqual(new Set(STEP_TYPES));
-    expect(triggers).toEqual(new Set(['record', 'schedule', 'button', 'webhook']));
+    expect(triggers).toEqual(new Set(['record', 'schedule', 'button', 'webhook', 'event']));
     expect(deleted.has('deleted')).toBe(true);
     expect(failed).toBeGreaterThan(0);
     expect(failed).toBeLessThan(ran);

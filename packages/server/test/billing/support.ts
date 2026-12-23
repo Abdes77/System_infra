@@ -38,6 +38,7 @@ export async function ensureStandardPlan(): Promise<void> {
     // A helper plan is small on purpose: the product's plan `standard` has the six extras (`editor.visual`, `records.csv`, `records.pdf`, `ai.chat`, `domains.custom`, `records.search`), this one does not; nor does it have `org.units`, which no plan has.
     // A feature added later starts off: no plan has it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `design.packs`, `connectors.*`, `device.copy`, `offline.use`, the three `notifications.*` keys, the two `print.*` keys `inbox.*`, `schedule.*`, `access.rules`, `views.core`, `settings.module`, the two `reports.*` keys, `api.keys`, `portal`, `portal.domains` and `billing.self_service` are granted by override; `changes.feed` of part 6 too; `ai.route_eu` is switched on per tenant; `money.entities` and `money.currencies` are granted by override).
     // `ai.builder` (builder help, part 13) is granted by override.
+    // `advertising.workflows` (workflows started by an event, part 41) is granted to nobody yet.
     for (const key of FEATURE_KEYS.filter(
       (k) =>
         k !== 'admin.core' &&
@@ -84,7 +85,8 @@ export async function ensureStandardPlan(): Promise<void> {
         k !== 'ai.route_eu' &&
         k !== 'money.entities' &&
         k !== 'money.currencies' &&
-        k !== 'ai.builder',
+        k !== 'ai.builder' &&
+        k !== 'advertising.workflows',
     )) {
       await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
         key,

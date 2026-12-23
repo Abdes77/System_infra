@@ -4,13 +4,14 @@
 // `result_type`, a hidden field is no name, the purpose rules are `planFormula`'s, and the cache
 // plans a body once per schema, body and hidden set.
 import { PURPOSE_RULES } from '@erp/records/formula/server';
-import type { Step, Trigger } from '@erp/workflow';
+import { type Step, type Trigger, WORKFLOW_EVENTS } from '@erp/workflow';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   type ConfigObject,
   type ConfigStack,
   checkerFor,
   effectiveConfig,
+  FEATURE_KEYS,
   resetWorkflowCheckCache,
   stackIssues,
   toSchemaView,
@@ -127,7 +128,7 @@ const bodyOf = (
   enabled: true,
   trigger,
   runAs:
-    trigger.kind === 'schedule' || trigger.kind === 'webhook'
+    trigger.kind === 'schedule' || trigger.kind === 'webhook' || trigger.kind === 'event'
       ? { kind: 'role', roleId: ROLE }
       : { kind: 'trigger' },
   ...(steps.length > 0 ? { start: (steps[0] as Step).id } : {}),
@@ -209,6 +210,7 @@ describe('stackIssues of a live workflow (configuration.md §4.2, design 4.3)', 
   it.each([
     ['a schedule', { kind: 'schedule', every: 'day', minute: 0, hour: 7, timeZone: 'UTC' }],
     ['an incoming call', { kind: 'webhook', inputs: [] }],
+    ['an event', { kind: 'event', topic: 'advertising.limit.near' }],
   ] as [string, Trigger][])('run_as_required: %s that runs as its trigger', (_what, trigger) => {
     const asTrigger = bodyOf(trigger, [notify(1)], { runAs: { kind: 'trigger' } });
     expect(codesAt(stackOf(workflow(WORKFLOW, asTrigger)))).toEqual(['run_as_required']);
@@ -263,10 +265,11 @@ describe('what a formula names (design 2.21)', () => {
     expect(probeCodes(RECORD, 'nosuch')).toEqual(['unknown_name']);
   });
 
-  it('a typeless trigger names no field: schedule, incoming call, button without type, deleted', () => {
+  it('a typeless trigger names no field: schedule, incoming call, event, button without type, deleted', () => {
     const typeless: Trigger[] = [
       { kind: 'schedule', every: 'day', minute: 0, hour: 7, timeZone: 'UTC' },
       { kind: 'webhook', inputs: [] },
+      { kind: 'event', topic: 'advertising.lead.received' },
       { kind: 'button' },
       { kind: 'record', typeId: TICKET, on: ['deleted'] },
     ];
@@ -288,10 +291,13 @@ describe('what a formula names (design 2.21)', () => {
     expect(probeCodes(UPDATED, 'old.nosuch')).toEqual(['unknown_name']);
   });
 
-  it('`trigger_user` with record and button triggers, never with a schedule or incoming call', () => {
+  it('`trigger_user` with record and button triggers, never with a schedule, incoming call or event', () => {
     expect(probeCodes(RECORD, 'trigger_user')).toEqual([]);
     expect(probeCodes({ kind: 'button' }, 'trigger_user')).toEqual([]);
     expect(probeCodes({ kind: 'webhook', inputs: [] }, 'trigger_user')).toEqual(['unknown_name']);
+    expect(probeCodes({ kind: 'event', topic: 'advertising.started' }, 'trigger_user')).toEqual([
+      'unknown_name',
+    ]);
   });
 
   it('`input`: the declared inputs of an incoming call, by name and type', () => {
@@ -308,6 +314,34 @@ describe('what a formula names (design 2.21)', () => {
     expect(probeCodes(webhook, 'input.nosuch')).toEqual(['unknown_name']);
     expect(probeCodes(webhook, 'input')).toEqual(['not_allowed_here']);
     expect(probeCodes(RECORD, 'input.title')).toEqual(['unknown_name']);
+  });
+
+  it("`input`: the names of an event's topic, each a text", () => {
+    const names = new Set(WORKFLOW_EVENTS.flatMap((e) => e.inputs.map((i) => i.name)));
+    for (const { topic, inputs } of WORKFLOW_EVENTS) {
+      const event: Trigger = { kind: 'event', topic };
+      for (const { name } of inputs) {
+        expect(probeCodes(event, `input.${name} & ""`), `${topic} ${name}`).toEqual([]);
+        expect(probeCodes(event, `input.${name} + 1`), `${topic} ${name}`).toEqual([
+          'type_mismatch',
+        ]);
+      }
+      // What only another topic has, and what every JavaScript object has.
+      const own = new Set(inputs.map((i) => i.name));
+      for (const name of [...[...names].filter((n) => !own.has(n)), 'constructor', 'amount']) {
+        expect(probeCodes(event, `input.${name}`), `${topic} ${name}`).toEqual(['unknown_name']);
+      }
+    }
+    // The member of the payload is not a name of the formula language at all.
+    expect(
+      probeCodes({ kind: 'event', topic: 'advertising.limit.near' }, 'input.accountId'),
+    ).toEqual(['syntax']);
+  });
+
+  it('the feature of every event of the list is a feature key', () => {
+    expect(WORKFLOW_EVENTS.length).toBeGreaterThan(0);
+    for (const { topic, feature } of WORKFLOW_EVENTS)
+      expect(FEATURE_KEYS, topic).toContain(feature);
   });
 
   it('a created record saved above: a record of its type, its own fields only', () => {

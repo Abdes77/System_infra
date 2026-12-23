@@ -1,0 +1,25 @@
+{
+  "about": "A where without a name says nothing: leave it out.",
+  "body": {
+    "name": {
+      "en": "Example workflow"
+    },
+    "enabled": true,
+    "trigger": {
+      "kind": "event",
+      "topic": "advertising.started",
+      "where": {}
+    },
+    "runAs": {
+      "kind": "role",
+      "roleId": "30000000-0000-4000-8000-000000000001"
+    },
+    "steps": []
+  },
+  "issues": [
+    {
+      "path": "trigger.where",
+      "code": "invalid_shape"
+    }
+  ]
+}

@@ -1,0 +1,49 @@
+{
+  "about": "At most 20 values for one input.",
+  "body": {
+    "name": {
+      "en": "Example workflow"
+    },
+    "enabled": true,
+    "trigger": {
+      "kind": "event",
+      "topic": "advertising.funds.failed",
+      "where": {
+        "code": [
+          "code_1",
+          "code_2",
+          "code_3",
+          "code_4",
+          "code_5",
+          "code_6",
+          "code_7",
+          "code_8",
+          "code_9",
+          "code_10",
+          "code_11",
+          "code_12",
+          "code_13",
+          "code_14",
+          "code_15",
+          "code_16",
+          "code_17",
+          "code_18",
+          "code_19",
+          "code_20",
+          "code_21"
+        ]
+      }
+    },
+    "runAs": {
+      "kind": "role",
+      "roleId": "30000000-0000-4000-8000-000000000001"
+    },
+    "steps": []
+  },
+  "issues": [
+    {
+      "path": "trigger.where.code",
+      "code": "too_large"
+    }
+  ]
+}

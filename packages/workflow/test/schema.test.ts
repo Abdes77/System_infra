@@ -226,6 +226,14 @@ describe('accepted bodies', () => {
         ],
       }),
     );
+    accepted(withTrigger({ kind: 'event', topic: 'advertising.started' }));
+    accepted(
+      withTrigger({
+        kind: 'event',
+        topic: 'advertising.stopped',
+        where: { level: ['tenant'], cause: ['unpaid', 'limit'] },
+      }),
+    );
   });
 
   it('accepts a draft: no start, no steps, empty recipient lists, empty formulas', () => {
@@ -273,6 +281,7 @@ describe('strict objects', () => {
       withTrigger({ kind: 'webhook', inputs: [{ name: 'a', type: 'text', x: 1 }] }),
       'trigger.inputs.0',
     ],
+    ['an event', withTrigger({ kind: 'event', topic: 'advertising.started', runAs: 1 }), 'trigger'],
   ])('refuses an unknown member of %s', (_what, input, path) => {
     expect(refusedAt(input)).toEqual([path]);
   });
@@ -283,6 +292,10 @@ describe('strict objects', () => {
 
   it('refuses an unknown trigger kind at its kind', () => {
     expect(refusedAt(withTrigger({ kind: 'mail' }))).toEqual(['trigger.kind']);
+  });
+
+  it('refuses an unknown topic at its topic', () => {
+    expect(refusedAt(withTrigger({ kind: 'event', topic: 'mail' }))).toEqual(['trigger.topic']);
   });
 
   it('refuses next on condition and approval (branches never join)', () => {

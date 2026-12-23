@@ -2,7 +2,7 @@
 // 2.29, 4.2a): the exact reference list of a body naming every kind of thing, and the feature
 // units of four bodies.
 import { describe, expect, it } from 'vitest';
-import { workflowFeatureUnits, workflowRefs } from '../src/index.ts';
+import { WORKFLOW_EVENTS, workflowFeatureUnits, workflowRefs } from '../src/index.ts';
 
 const id = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`;
 const f = (formula = '1') => ({ formula });
@@ -124,6 +124,17 @@ describe('workflowRefs', () => {
     ]);
   });
 
+  it('lists the role of an event workflow and nothing of its trigger', () => {
+    const trigger = {
+      kind: 'event',
+      topic: 'advertising.lead.received',
+      where: { record_id: [id(90)] },
+    };
+    expect(workflowRefs(body({ trigger, start: undefined, steps: [] }))).toEqual([
+      { kind: 'role', id: ROLE.run, path: 'runAs.roleId' },
+    ]);
+  });
+
   it('lists nothing for a schedule run as the trigger with no steps, or a body of the wrong shape', () => {
     const trigger = { kind: 'schedule', every: 'hour', minute: 0, timeZone: 'UTC' };
     expect(
@@ -172,6 +183,33 @@ describe('workflowFeatureUnits', () => {
       'workflows.ai',
       'workflows.core',
     ]);
+  });
+
+  it("adds an event's own key by its topic; an unknown topic adds nothing", () => {
+    const units = (trigger: unknown) => workflowFeatureUnits(body({ trigger, steps: [] } as Json));
+    for (const { topic, feature } of WORKFLOW_EVENTS) {
+      expect(units({ kind: 'event', topic }), topic).toEqual([feature, 'workflows.core'].sort());
+    }
+    // Read from a wrong shape too: a wrong `where` hides no key.
+    expect(units({ kind: 'event', topic: 'advertising.started', where: 5 })).toEqual([
+      'advertising.workflows',
+      'workflows.core',
+    ]);
+    for (const topic of [
+      'advertising.exploded',
+      'constructor',
+      '__proto__',
+      '',
+      null,
+      undefined,
+      7,
+      {},
+      ['advertising.started'],
+    ]) {
+      expect(units({ kind: 'event', topic }), String(topic)).toEqual(['workflows.core']);
+    }
+    // The topic counts with the kind `event` only.
+    expect(units({ kind: 'button', topic: 'advertising.started' })).toEqual(['workflows.core']);
   });
 
   it('reads what it can from a body of the wrong shape, and never throws', () => {

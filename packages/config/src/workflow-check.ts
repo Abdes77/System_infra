@@ -67,7 +67,7 @@ const hasType = (schema: SchemaView, typeId: string): boolean =>
 /**
  * The trigger record type whose fields a formula names: a record trigger's `typeId` (none for a
  * `deleted` trigger: the record is gone) or a button trigger's; none for a schedule, an incoming
- * call, a button without a type, or a type that is not in the schema.
+ * call, an event, a button without a type, or a type that is not in the schema.
  */
 function triggerRecordType(schema: SchemaView, trigger: Trigger): string | undefined {
   let typeId: string | undefined;
@@ -117,8 +117,9 @@ function variableOf(
  * The type environment of a formula of a workflow (design 2.21): the fields of the trigger record
  * as `formulaEnv` gives them, then the variables of `scope` (`old` and a created record as
  * records of their type, `trigger_user` a user, `input` and a connector call's result as records
- * whose fields are the declared members). Names collide in the order field, variable, reverse
- * relation. `opts.hidden` removes hidden fields (2.26), so naming one is `unknown_name`.
+ * whose fields are the declared members, for an event those of its topic). Names collide in the
+ * order field, variable, reverse relation. `opts.hidden` removes hidden fields (2.26), so naming
+ * one is `unknown_name`.
  */
 export function workflowFormulaEnv(
   schema: SchemaView,

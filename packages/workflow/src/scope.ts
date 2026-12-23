@@ -2,6 +2,7 @@
 // 2.21, 4.2a): the trigger's variables, then the declarations of the steps above, top down. The
 // parent of a step is the first member naming it (`treeIssues`' rule), so another branch is never
 // in scope and a formula cannot name a variable that does not exist when its step runs.
+import { eventOf } from './events.ts';
 import { stepTypes } from './registry.ts';
 import { workflowBodySchema } from './schema.ts';
 import type { ScopeEntry, Step, StepTypeDef, Trigger, WorkflowBody } from './types.ts';
@@ -24,7 +25,8 @@ export const defOf = (type: string): StepTypeDef | undefined =>
 
 /**
  * The trigger's variables, in order: `old` (a record trigger that fires on `updated`),
- * `trigger_user` (record and button triggers), `input` (an incoming call's declared inputs).
+ * `trigger_user` (record and button triggers), `input` (an incoming call's declared inputs, or the
+ * inputs of an event's topic, all text; none for a topic that is not on the list).
  */
 export function triggerScope(trigger: Trigger): ScopeEntry[] {
   switch (trigger.kind) {
@@ -43,6 +45,17 @@ export function triggerScope(trigger: Trigger): ScopeEntry[] {
           name: 'input',
           kind: 'inputs',
           inputs: trigger.inputs.map((i) => ({ name: i.name, type: i.type })),
+        },
+      ];
+    case 'event':
+      return [
+        {
+          name: 'input',
+          kind: 'inputs',
+          inputs: (eventOf(trigger.topic)?.inputs ?? []).map((i) => ({
+            name: i.name,
+            type: 'text',
+          })),
         },
       ];
     default:

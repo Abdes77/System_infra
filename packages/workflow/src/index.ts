@@ -2,6 +2,8 @@
 // workspace package. Explicit named exports only.
 
 export { canonicalJson } from './canonical.ts';
+export type { WorkflowEventDef, WorkflowEventInput } from './events.ts';
+export { WORKFLOW_EVENTS } from './events.ts';
 export { workflowIssues } from './issues.ts';
 export { AI_STEP_LIMITS, WORKFLOW_LIMITS } from './limits.ts';
 export { nextStep } from './next.ts';

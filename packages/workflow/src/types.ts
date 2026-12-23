@@ -28,7 +28,9 @@ export type Trigger =
       timeZone: string;
     }
   | { kind: 'button'; typeId?: string; roles?: string[] }
-  | { kind: 'webhook'; inputs: { name: string; type: 'text' | 'number' | 'boolean' | 'date' }[] };
+  | { kind: 'webhook'; inputs: { name: string; type: 'text' | 'number' | 'boolean' | 'date' }[] }
+  // `topic`: one of `WORKFLOW_EVENTS`; `where`: input name to the values one of which it must have.
+  | { kind: 'event'; topic: string; where?: Record<string, string[]> };
 
 export interface Recipients {
   users?: string[];

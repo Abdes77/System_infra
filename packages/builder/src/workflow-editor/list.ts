@@ -1,6 +1,7 @@
 // The workflows of the draft as list rows (step T08DS03, docs/design/part-08.md 4.4, Q8.40): the
 // data the "Workflows" section draws; the screen words it later (autobuild/UI_DEFERRED.md).
 import type { LiveObject, LocalizedText } from '@erp/config';
+import { WORKFLOW_EVENTS } from '@erp/workflow';
 import type { DraftIssue } from '../source.ts';
 
 export type WorkflowObject = LiveObject<'workflow'>;
@@ -33,7 +34,8 @@ export type WorkflowTriggerFacts =
       timeZone: string;
     }
   | { kind: 'button'; typeId?: string; roleIds: string[] }
-  | { kind: 'webhook'; inputNames: string[] };
+  | { kind: 'webhook'; inputNames: string[] }
+  | { kind: 'event'; topic: string; inputNames: string[] };
 
 export interface WorkflowListRow {
   id: string;
@@ -73,6 +75,13 @@ function triggerFacts(trigger: WorkflowObject['body']['trigger']): WorkflowTrigg
       };
     case 'webhook':
       return { kind: 'webhook', inputNames: trigger.inputs.map((i) => i.name) };
+    case 'event':
+      return {
+        kind: 'event',
+        topic: trigger.topic,
+        inputNames:
+          WORKFLOW_EVENTS.find((e) => e.topic === trigger.topic)?.inputs.map((i) => i.name) ?? [],
+      };
   }
 }
 

@@ -1,0 +1,27 @@
+{
+  "about": "A value twice is reported at its list.",
+  "body": {
+    "name": {
+      "en": "Example workflow"
+    },
+    "enabled": true,
+    "trigger": {
+      "kind": "event",
+      "topic": "advertising.stopped",
+      "where": {
+        "cause": ["unpaid", "unpaid"]
+      }
+    },
+    "runAs": {
+      "kind": "role",
+      "roleId": "30000000-0000-4000-8000-000000000001"
+    },
+    "steps": []
+  },
+  "issues": [
+    {
+      "path": "trigger.where.cause",
+      "code": "invalid_shape"
+    }
+  ]
+}

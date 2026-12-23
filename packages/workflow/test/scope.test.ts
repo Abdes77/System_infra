@@ -2,7 +2,7 @@
 // each trigger kind's variables, the declarations of the steps above in order, never another
 // branch's or the step's own, and `unknown_name` for a record a step cannot name.
 import { describe, expect, it } from 'vitest';
-import { scopeAt, treeIssues } from '../src/index.ts';
+import { scopeAt, treeIssues, WORKFLOW_EVENTS } from '../src/index.ts';
 
 const id = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`;
 const f = (formula = '1') => ({ formula });
@@ -93,6 +93,25 @@ describe("the trigger's variables", () => {
       { name: 'input', kind: 'inputs', inputs: [] },
     ]);
     expect(at({ kind: 'schedule', every: 'hour', minute: 5, timeZone: 'UTC' })).toEqual([]);
+  });
+
+  it('gives `input` with the names of the topic, all text, to an event, and no user', () => {
+    for (const { topic, inputs } of WORKFLOW_EVENTS) {
+      expect(at({ kind: 'event', topic }), topic).toEqual([
+        {
+          name: 'input',
+          kind: 'inputs',
+          inputs: inputs.map(({ name }) => ({ name, type: 'text' })),
+        },
+      ]);
+    }
+    // `where` narrows what starts a run, not what a formula may name.
+    const where = { cause: ['unpaid'] };
+    expect(at({ kind: 'event', topic: 'advertising.stopped', where })).toEqual(
+      at({ kind: 'event', topic: 'advertising.stopped' }),
+    );
+    // An unknown topic is no body of the right shape: nothing is in scope.
+    expect(at({ kind: 'event', topic: 'advertising.exploded' })).toEqual([]);
   });
 });
 
@@ -221,6 +240,7 @@ describe("'unknown_name'", () => {
       { kind: 'record', typeId: TYPE, on: ['deleted'] },
       { kind: 'button' },
       { kind: 'webhook', inputs: [] },
+      { kind: 'event', topic: 'advertising.lead.received' },
     ];
     for (const trigger of triggers) {
       expect(named({ kind: 'trigger' }, 'trigger', trigger)).toEqual([

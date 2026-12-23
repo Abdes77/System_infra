@@ -4,7 +4,7 @@ import type { Trigger } from './types.ts';
 /**
  * The trigger record type of a body: a record trigger's `typeId` unless it fires on `deleted`
  * alone (the record is gone), a button trigger's `typeId` when present; none for schedules,
- * incoming calls and a button without a record type.
+ * incoming calls, events and a button without a record type.
  */
 export function triggerTypeOf(trigger: Trigger): string | undefined {
   switch (trigger.kind) {

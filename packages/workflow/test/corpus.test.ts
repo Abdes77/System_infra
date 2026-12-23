@@ -24,7 +24,7 @@ const examples = new Map<string, Example>(
 const valid = [...examples].filter(([, e]) => e.issues.length === 0);
 const refused = [...examples].filter(([, e]) => e.issues.length > 0);
 
-const TRIGGER_KINDS = ['record', 'schedule', 'button', 'webhook'] as const;
+const TRIGGER_KINDS = ['record', 'schedule', 'button', 'webhook', 'event'] as const;
 const CODES = [
   'invalid_shape',
   'duplicate_step',

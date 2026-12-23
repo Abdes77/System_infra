@@ -21,6 +21,8 @@ const TYPES = [
   'FormulaChecker',
   'ExpectType',
   'ScopeEntry',
+  'WorkflowEventDef',
+  'WorkflowEventInput',
 ];
 const VALUES = [
   'WORKFLOW_LIMITS',
@@ -39,6 +41,7 @@ const VALUES = [
   'workflowFeatureUnits',
   'AI_STEP_LIMITS',
   'aiStepOutputSchema',
+  'WORKFLOW_EVENTS',
 ];
 
 /** The names of the `export { … }` (values) and `export type { … }` (types) lists of the entry. */
@@ -58,10 +61,10 @@ function listed(): { values: string[]; types: string[] } {
 }
 
 describe('the entry of @erp/workflow', () => {
-  it('exports the 29 names of design 4.2a and 2.33', () => {
+  it('exports the 32 names of design 4.2a, 2.33 and part 41', () => {
     const { values, types } = listed();
-    expect(VALUES).toHaveLength(16);
-    expect(TYPES).toHaveLength(13);
+    expect(VALUES).toHaveLength(17);
+    expect(TYPES).toHaveLength(15);
     expect([...values, ...types].sort()).toEqual([...VALUES, ...TYPES].sort());
     expect(types.sort()).toEqual([...TYPES].sort());
     expect(values.sort()).toEqual([...VALUES].sort());
@@ -75,7 +78,7 @@ describe('the entry of @erp/workflow', () => {
     );
   });
 
-  it('has the 16 values at run time and nothing else', () => {
+  it('has the 17 values at run time and nothing else', () => {
     expect(Object.keys(entry).sort()).toEqual([...VALUES].sort());
   });
 });

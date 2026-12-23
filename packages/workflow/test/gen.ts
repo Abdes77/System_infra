@@ -1,7 +1,13 @@
 // Seeded generators of valid workflow bodies and of outcomes for them (step T08BS05). A body is a
 // tree: each step after the first hangs on a free member slot of an earlier step. No built-in
 // random source is used: the same seed gives the same body on every machine.
-import type { SimulatedOutcome, Step, Trigger, WorkflowBody } from '../src/index.ts';
+import {
+  type SimulatedOutcome,
+  type Step,
+  type Trigger,
+  WORKFLOW_EVENTS,
+  type WorkflowBody,
+} from '../src/index.ts';
 
 type Rng = () => number;
 type Json = Record<string, unknown>;
@@ -87,7 +93,7 @@ const recipients = (r: Rng, used: Set<string>) => ({
 
 /** A trigger of the kinds in turn and its record type (the type a trigger record has, if any). */
 function genTrigger(r: Rng, used: Set<string>): { trigger: Trigger; recordType: boolean } {
-  switch (pick(r, ['record', 'schedule', 'button', 'webhook'] as const)) {
+  switch (pick(r, ['record', 'schedule', 'button', 'webhook', 'event'] as const)) {
     case 'record': {
       const on = pick(r, [
         ['created'],
@@ -131,6 +137,24 @@ function genTrigger(r: Rng, used: Set<string>): { trigger: Trigger; recordType: 
           ...(chance(r, 0.5) ? { roles: many(r, 0, 3, () => uuid(r, used)) } : {}),
         },
         recordType: typed,
+      };
+    }
+    case 'event': {
+      const event = pick(r, WORKFLOW_EVENTS);
+      const named = event.inputs.filter(() => chance(r, 0.4));
+      return {
+        trigger: {
+          kind: 'event',
+          topic: event.topic,
+          ...(named.length > 0
+            ? {
+                where: Object.fromEntries(
+                  named.map((i) => [i.name, many(r, 1, 20, (n) => `value ${n}`)]),
+                ),
+              }
+            : {}),
+        },
+        recordType: false,
       };
     }
     default:

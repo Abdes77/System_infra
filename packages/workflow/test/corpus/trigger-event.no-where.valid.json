@@ -1,0 +1,28 @@
+{
+  "about": "Without where every event of the topic starts a run; an input is a text, named in lower case.",
+  "body": {
+    "name": {
+      "en": "Example workflow"
+    },
+    "enabled": true,
+    "trigger": {
+      "kind": "event",
+      "topic": "advertising.change.applied"
+    },
+    "runAs": {
+      "kind": "role",
+      "roleId": "30000000-0000-4000-8000-000000000001"
+    },
+    "start": "00000000-0000-4000-8000-000000000001",
+    "steps": [
+      {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "type": "condition",
+        "when": {
+          "formula": "input.kind = \"budget\" and input.account_id <> \"\""
+        }
+      }
+    ]
+  },
+  "issues": []
+}

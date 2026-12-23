@@ -37,7 +37,7 @@ issue at the member's path.
 | `name` | Language map of the workflow's name. Required. |
 | `description` | Language map. Optional. |
 | `enabled` | `true` or `false`. Required. |
-| `trigger` | What starts a run: one of the four kinds below. Required. |
+| `trigger` | What starts a run: one of the five kinds below. Required. |
 | `runAs` | `{ "kind": "trigger" }` (the user of the trigger) or `{ "kind": "role", "roleId": "<id>" }`. Required. |
 | `start` | The id of the first step. Absent: no step, which is allowed while drafting and refused at publish. |
 | `steps` | The steps, in any order, at most 100. Required (may be empty). |
@@ -337,6 +337,122 @@ An incoming call. Member: `inputs`, the declared inputs, `{ "name", "type" }` wi
       },
       "body": {
         "en": "Thank you."
+      }
+    }
+  ]
+}
+```
+
+### `event`
+
+Something that happened in a module of the workspace. The events are a closed list, `WORKFLOW_EVENTS`
+(`packages/workflow/src/events.ts`). Members:
+
+| Member | Meaning |
+| --- | --- |
+| `topic` | The event: one topic of the list, compared exactly. Required. |
+| `where` | Start only for some of these events: an object of input names, each with a list of values. Optional. |
+
+The topics, and what a workflow can read of each as `input.<name>` (every input is a `text`):
+
+| Topic | Inputs |
+| --- | --- |
+| `advertising.started` | `only` |
+| `advertising.stopped` | `level`, `cause` |
+| `advertising.change.applied` | `account_id`, `change_id`, `kind` |
+| `advertising.limit.near` | `account_id` |
+| `advertising.funds.received` | `charge_id`, `purpose` |
+| `advertising.funds.failed` | `charge_id`, `code` |
+| `advertising.lead.received` | `receipt_id`, `account_id`, `platform`, `type_id`, `record_id` |
+
+- **Names.** An input has a name in the workflow, lower case with `_`, because a formula reads no
+  other (`input.accountId` is a syntax error). The list also holds the `member` of the event's
+  payload it comes from, written as the sender writes it (`account_id` comes from `accountId`).
+  Formulas and `where` use the name.
+- **`where`** has 1 to 5 names of the topic, each with 1 to 20 different texts of 1 to 200
+  characters. An event fits when each named input equals one of its values, letter for letter; it
+  is never a formula or a pattern. An unknown name is `invalid_shape` at `trigger.where.<name>`.
+  While the topic is unknown, only `trigger.topic` is reported.
+- **Values.** An input is cut at 200 characters, and `where` is compared with the cut text. An input
+  that the event lacks, or that is no text, is empty in a formula and equals no value of `where`.
+  Members of the event that are not in the list are not passed on.
+- **`runAs`** is a role: an event has no person, so there is no `trigger_user`, and
+  `{ "kind": "trigger" }` is `run_as_required` in the check and at publishing.
+- **An event that nobody sends never comes.** That a topic is on the list says nothing about a
+  sender; a workflow that waits for it is right and simply does not start.
+- **The list only grows.** A topic or an input is never taken off, because a published body must stay
+  readable. Another module offers an event by adding one entry, with its own feature key.
+
+Take the `record` trigger instead whenever the workflow works on a record, for example to change a
+new lead or to tell its owner: there the steps can read and write the trigger record, `when` can test
+its fields. An event gives texts only: the steps `updateRecord` and `notify` have no trigger record to
+name. Take `event` for what has no record of its own.
+
+<!-- corpus: trigger-event.valid.json -->
+
+```json
+{
+  "name": {
+    "en": "Example workflow"
+  },
+  "enabled": true,
+  "trigger": {
+    "kind": "event",
+    "topic": "advertising.stopped",
+    "where": {
+      "cause": [
+        "unpaid",
+        "limit"
+      ]
+    }
+  },
+  "runAs": {
+    "kind": "role",
+    "roleId": "30000000-0000-4000-8000-000000000001"
+  },
+  "start": "00000000-0000-4000-8000-000000000001",
+  "steps": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "type": "notify",
+      "to": {
+        "roles": [
+          "30000000-0000-4000-8000-000000000001"
+        ]
+      },
+      "title": {
+        "en": "Advertising has stopped"
+      }
+    }
+  ]
+}
+```
+
+Without `where`, every event of the topic starts a run:
+
+<!-- corpus: trigger-event.no-where.valid.json -->
+
+```json
+{
+  "name": {
+    "en": "Example workflow"
+  },
+  "enabled": true,
+  "trigger": {
+    "kind": "event",
+    "topic": "advertising.change.applied"
+  },
+  "runAs": {
+    "kind": "role",
+    "roleId": "30000000-0000-4000-8000-000000000001"
+  },
+  "start": "00000000-0000-4000-8000-000000000001",
+  "steps": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "type": "condition",
+      "when": {
+        "formula": "input.kind = \"budget\" and input.account_id <> \"\""
       }
     }
   ]
@@ -1031,12 +1147,13 @@ Every condition and value is a formula of part 7, checked with the purpose `cond
 
 - The fields of the trigger record, as of when the step runs. The trigger record type is the
   `typeId` of a record trigger unless it fires on `deleted` alone, or the `typeId` of a button
-  trigger when present. A schedule, a webhook and a button without `typeId` have none.
+  trigger when present. A schedule, a webhook, an event and a button without `typeId` have none.
 - `old`: the trigger record before the change. Only a record trigger whose `on` includes
   `updated` has it.
-- `trigger_user`: a user. Record and button triggers have it; schedules and incoming calls do
-  not.
-- `input`: the declared inputs, with a webhook trigger.
+- `trigger_user`: a user. Record and button triggers have it; schedules, incoming calls and events
+  do not.
+- `input`: the declared inputs, with a webhook trigger; the inputs of the topic, all `text`, with
+  an event trigger.
 - The `saveAs` name of every step above (on the path from `start` to the step, the step itself
   excluded): a record of the created type (its own fields only, no further dots) or the declared
   outputs of a connector call.
@@ -1263,6 +1380,9 @@ three is `invalid_template` (`from` at `{`, `to` one past `}`), unless it is par
 | `templatePlaceholders` | 20 | placeholders of one template text |
 | `formulaChars` | 4,000 | characters of a formula |
 | `webhookInputs` | 20 | inputs of a webhook trigger |
+| `eventWhereNames` | 5 | names in the `where` of an event trigger |
+| `eventWhereValues` | 20 | values of one name there |
+| `eventInputChars` | 200 | characters of one value there, and of an input of an event |
 | `outputs` | 20 | declared outputs of a connector call |
 | `waitHoursMax` | 8,760 | hours of a `wait` |
 | `dueHoursMax` | 2,160 | hours of an approval's `dueHours` |
@@ -1351,7 +1471,8 @@ map the code to text.
 Corpus files that show a refused body for each trigger kind and each step type are the files
 named in the table and in the sections above; `trigger-record.deleted-alone.json`,
 `trigger-schedule.unknown-zone.json`, `trigger-button.bad-role.json` and
-`trigger-webhook.repeated-input.json` are the others for triggers.
+`trigger-webhook.repeated-input.json` are the others for triggers, with the five refused files
+`trigger-event.*.json`.
 
 ## Feature keys
 
@@ -1363,6 +1484,7 @@ from a body that fails the shape):
 | `workflows.core` | every workflow; the steps `condition`, `createRecord`, `updateRecord`, `email`, `notify`, `wait` |
 | `workflows.schedule` | a `schedule` trigger |
 | `workflows.incoming` | a `webhook` trigger |
+| the key of the topic, now always `advertising.workflows` | an `event` trigger; an unknown topic adds none |
 | `workflows.approvals` | an `approval` step |
 | `workflows.connectors` | a `callConnector` step (and, at run time, the connector's own key) |
 | `workflows.ai` | an `ai` step |

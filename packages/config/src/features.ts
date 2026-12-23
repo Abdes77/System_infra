@@ -307,6 +307,11 @@ export const FEATURES = [
     description:
       'Describe a page, fields or a workflow and get proposed changes to the draft; off unless granted',
   },
+  {
+    key: 'advertising.workflows',
+    description:
+      "Workflows started by an event of the workspace's advertising; off unless granted, and not to be granted yet: no switch stops them for all workspaces at once",
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

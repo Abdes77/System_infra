@@ -29,6 +29,7 @@ const A = '0190f300-0000-7000-8000-0000000000c1';
 const B = '0190f300-0000-7000-8000-0000000000c2';
 const C = '0190f300-0000-7000-8000-0000000000c3';
 const D = '0190f300-0000-7000-8000-0000000000c4';
+const E = '0190f300-0000-7000-8000-0000000000c5';
 const AB = `${A.slice(0, -1)}`; // a prefix of A's id: its issues are not A's
 
 const objects: LiveObject[] = [
@@ -101,6 +102,27 @@ describe('workflowListRows', () => {
       { kind: 'button', roleIds: [] },
     ]);
     expect(bare[1]).toMatchObject({ enabled: false, stepCount: 0 });
+  });
+
+  it('carries the topic of an event and the names of its inputs', () => {
+    const event = bodyWith(
+      { kind: 'event', topic: 'advertising.change.applied', where: { kind: ['budget'] } },
+      'E',
+    );
+    // A topic this build does not know shows without inputs.
+    const newer = bodyWith({ kind: 'event', topic: 'advertising.exploded' }, 'D');
+    expect(
+      workflowListRows([workflow(D, 'x_d', newer), workflow(E, 'x_e', event)], []).map(
+        (r) => r.trigger,
+      ),
+    ).toEqual([
+      { kind: 'event', topic: 'advertising.exploded', inputNames: [] },
+      {
+        kind: 'event',
+        topic: 'advertising.change.applied',
+        inputNames: ['account_id', 'change_id', 'kind'],
+      },
+    ]);
   });
 
   it('counts only the issues at the workflow own path', () => {

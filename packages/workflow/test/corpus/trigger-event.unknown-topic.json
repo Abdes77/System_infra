@@ -1,0 +1,27 @@
+{
+  "about": "A topic that is not on the list; its where is not judged.",
+  "body": {
+    "name": {
+      "en": "Example workflow"
+    },
+    "enabled": true,
+    "trigger": {
+      "kind": "event",
+      "topic": "record.created",
+      "where": {
+        "only": ["search"]
+      }
+    },
+    "runAs": {
+      "kind": "role",
+      "roleId": "30000000-0000-4000-8000-000000000001"
+    },
+    "steps": []
+  },
+  "issues": [
+    {
+      "path": "trigger.topic",
+      "code": "invalid_shape"
+    }
+  ]
+}

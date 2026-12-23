@@ -1,0 +1,34 @@
+{
+  "about": "An event of the list; where starts the run only for these causes, and a formula names an input as input.<name>.",
+  "body": {
+    "name": {
+      "en": "Example workflow"
+    },
+    "enabled": true,
+    "trigger": {
+      "kind": "event",
+      "topic": "advertising.stopped",
+      "where": {
+        "cause": ["unpaid", "limit"]
+      }
+    },
+    "runAs": {
+      "kind": "role",
+      "roleId": "30000000-0000-4000-8000-000000000001"
+    },
+    "start": "00000000-0000-4000-8000-000000000001",
+    "steps": [
+      {
+        "id": "00000000-0000-4000-8000-000000000001",
+        "type": "notify",
+        "to": {
+          "roles": ["30000000-0000-4000-8000-000000000001"]
+        },
+        "title": {
+          "en": "Advertising has stopped"
+        }
+      }
+    ]
+  },
+  "issues": []
+}

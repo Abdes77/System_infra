@@ -10,6 +10,12 @@ export const WORKFLOW_LIMITS = {
   templatePlaceholders: 20,
   formulaChars: 4000,
   webhookInputs: 20,
+  /** Names in the `where` of an event trigger. */
+  eventWhereNames: 5,
+  /** Values of one name there. */
+  eventWhereValues: 20,
+  /** Characters of one value there, and of an input: a run gets the first 200 of a longer one. */
+  eventInputChars: 200,
   outputs: 20,
   waitHoursMax: 8760,
   dueHoursMax: 2160,

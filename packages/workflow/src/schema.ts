@@ -2,6 +2,7 @@
 // the shape: id uniqueness, the tree, reserved names and the trigger's event combinations are
 // checked by `treeIssues` on top of it.
 import { z } from 'zod';
+import { WORKFLOW_EVENTS, type WorkflowEventDef } from './events.ts';
 import {
   BUTTON_ROLES_MAX,
   DESCRIPTION_TEXT_MAX,
@@ -13,13 +14,14 @@ import {
   idSchema,
   localizedText,
   nameTextSchema,
+  TOO_LARGE,
   timeZoneSchema,
   uniqueList,
   valueTypeSchema,
   varNameSchema,
 } from './shapes.ts';
 import { stepSchemas } from './steps/index.ts';
-import type { WorkflowBody } from './types.ts';
+import type { Trigger, WorkflowBody } from './types.ts';
 
 const recordTrigger = z.strictObject({
   kind: z.literal('record'),
@@ -81,11 +83,61 @@ const webhookTrigger = z.strictObject({
     }),
 });
 
+type EventTrigger = Extract<Trigger, { kind: 'event' }>;
+
+/** A value of `where`: compared with the input for equality, never code. */
+const eventValue = z
+  .string()
+  .min(1)
+  .refine((v) => [...v].length <= WORKFLOW_LIMITS.eventInputChars, {
+    message: `At most ${WORKFLOW_LIMITS.eventInputChars} characters.`,
+    params: TOO_LARGE,
+  });
+const eventValues = uniqueList(eventValue, WORKFLOW_LIMITS.eventWhereValues).min(1);
+
+/**
+ * The `where` of a topic: a strict object of the topic's names, so an unknown one is refused at
+ * its own path (`__proto__` too, which a record would drop). The names are counted first: none, or
+ * too many, is reported alone.
+ */
+const eventWhere = (event: WorkflowEventDef) =>
+  z.preprocess(
+    (where, ctx) => {
+      if (typeof where !== 'object' || where === null || Array.isArray(where)) return where;
+      const names = Object.values(where).filter((values) => values !== undefined).length;
+      if (names === 0) ctx.addIssue({ code: 'custom', message: 'At least one name.' });
+      if (names > WORKFLOW_LIMITS.eventWhereNames) {
+        ctx.addIssue({
+          code: 'custom',
+          message: `At most ${WORKFLOW_LIMITS.eventWhereNames} names.`,
+          params: TOO_LARGE,
+        });
+      }
+      return where;
+    },
+    z.strictObject(Object.fromEntries(event.inputs.map((i) => [i.name, eventValues.optional()]))),
+  );
+
+/** One shape per topic, so an unknown topic is refused at `topic` and its names are not judged. */
+const eventTopics = WORKFLOW_EVENTS.map(
+  (event) =>
+    z.strictObject({
+      kind: z.literal('event'),
+      topic: z.literal(event.topic),
+      where: eventWhere(event).optional(),
+    }) as unknown as z.ZodType<EventTrigger> & z.core.$ZodTypeDiscriminable,
+);
+const eventTrigger = z.discriminatedUnion(
+  'topic',
+  eventTopics as [(typeof eventTopics)[number], ...typeof eventTopics],
+);
+
 const triggerSchema = z.discriminatedUnion('kind', [
   recordTrigger,
   scheduleTrigger,
   buttonTrigger,
   webhookTrigger,
+  eventTrigger,
 ]);
 
 const runAsSchema = z.discriminatedUnion('kind', [

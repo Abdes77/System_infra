@@ -55,7 +55,13 @@ export const workflowStepStatusSchema = z.enum([
   'skipped',
   'cancelled',
 ]);
-export const workflowTriggerKindSchema = z.enum(['record', 'schedule', 'button', 'webhook']);
+export const workflowTriggerKindSchema = z.enum([
+  'record',
+  'schedule',
+  'button',
+  'webhook',
+  'event',
+]);
 
 /** One run as the history shows it. */
 export const runItemSchema = z.object({
