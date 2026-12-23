@@ -3,9 +3,9 @@
 // names its tenants; every table it makes is dropped in `afterAll` (test cleanup only), with the
 // rows, the ledger rows and the tenants. The last case runs `migrate` on `test`, where no
 // generated table may ever appear.
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { DbTarget, SqlRunner } from '../../src/contract.ts';
+import type { DbRole, DbTarget, SqlRunner } from '../../src/contract.ts';
 import type { Env } from '../../src/env.ts';
 import {
   type ApplyGeneratedResult,
@@ -17,7 +17,7 @@ import { generatedTableName, type TypeTablePlan } from '../../src/generated/plan
 import { type BaseColumn, renderCreate, renderIndex } from '../../src/generated/render.ts';
 import { newId } from '../../src/id.ts';
 import { generatedFromArgs, migrate, migrateExitCode } from '../../src/migrate.ts';
-import { tenantDatabases, withConn } from '../../src/testing.ts';
+import { pollUntil, tenantDatabases, withConn } from '../../src/testing.ts';
 import {
   deleteMovedRows,
   deleteMovedTenants,
@@ -226,16 +226,20 @@ async function baseColumns(): Promise<BaseColumn[]> {
 }
 
 /** Runs rendered SQL as the migrator, one statement at a time. */
-async function runSql(sql: string): Promise<void> {
+async function runSql(
+  sql: string,
+  target: DbTarget = 'tenant',
+  env: Env = movedEnv(),
+): Promise<void> {
   await withConn(
     'migrator',
-    'tenant',
+    target,
     async (c) => {
       for (const statement of sql.split(';\n')) {
         if (statement.trim()) await c.query(statement);
       }
     },
-    movedEnv(),
+    env,
   );
 }
 
@@ -266,6 +270,39 @@ async function requestIndex(tenantId: string, plan: TypeTablePlan, fieldId: stri
   });
   await pending(tenantId, plan.typeId);
   return next;
+}
+
+/**
+ * Runs `fn` while a session of its own holds what `take` took in an open transaction (the lock of a
+ * tenant that is slow or hostile); `release` ends that transaction early, the end of `fn` always.
+ */
+function whileHolding<T>(
+  role: DbRole,
+  target: DbTarget,
+  env: Env,
+  take: (c: SqlRunner) => Promise<unknown>,
+  fn: (release: () => Promise<void>) => Promise<T>,
+): Promise<T> {
+  return withConn(
+    role,
+    target,
+    async (c) => {
+      await c.query('begin');
+      let open = true;
+      const release = async () => {
+        if (!open) return;
+        open = false;
+        await c.query('rollback');
+      };
+      try {
+        await take(c);
+        return await fn(release);
+      } finally {
+        await release();
+      }
+    },
+    env,
+  );
 }
 
 beforeAll(async () => {
@@ -387,45 +424,36 @@ describe('the generated-migrations phase', () => {
 
   it('drops an index that ends invalid, counts the attempt, and leaves the request failed after three', async () => {
     const tenantId = await newTenant();
-    const field = col('numeric', false);
+    const field = col('text', false);
     let plan = planOf(newId(), [field]);
     const table = await created(tenantId, plan);
     plan = await requestIndex(tenantId, plan, field.fieldId);
     const column = `f_${field.fieldId.replaceAll('-', '')}`;
     const indexName = `${table}_i1`;
-    // Two rows with one value: a unique index of the expected name, built concurrently, fails and
-    // stays behind invalid, as a build that ends invalid does.
-    await asTenant(tenantId, async (c) => {
-      for (let i = 0; i < 2; i++) {
-        await c.query(
-          `insert into tenant."${table}" (tenant_id, id, type_id, "${column}") values ($1, $2, $3, 7)`,
-          [tenantId, newId(), plan.typeId],
-        );
-      }
-    });
-    const plant = () =>
-      withConn(
-        'migrator',
-        'tenant',
-        (c) =>
-          c
-            .query(
-              `create unique index concurrently "${indexName}" on tenant."${table}" ("${column}")`,
-            )
-            .then(
-              () => 'built',
-              (e: { code?: string }) => e.code,
-            ),
-        movedEnv(),
-      );
+    // A value no btree entry can hold (it does not compress below a third of a page): the phase's
+    // own build fails half way and leaves its index behind, invalid.
+    await asTenant(tenantId, (c) =>
+      c.query(
+        `insert into tenant."${table}" (tenant_id, id, type_id, "${column}") values ($1, $2, $3, $4)`,
+        [tenantId, newId(), plan.typeId, randomBytes(9600).toString('base64')],
+      ),
+    );
     for (let attempt = 1; attempt <= 3; attempt++) {
-      expect(await plant()).toBe('23505');
-      expect((await indexes(table)).find((i) => i.name === indexName)?.valid).toBe(false);
-      const result = await run([tenantId]);
+      expect((await indexes(table)).map((i) => i.name)).not.toContain(indexName);
+      const log: string[] = [];
+      const result = await applyGeneratedMigrations({
+        env: movedEnv(),
+        tenantIds: [tenantId],
+        log: (line) => log.push(line),
+        retryPauseMs: 50,
+      });
       expect(result).toEqual({
         applied: [],
         failed: [{ name: `g_${table}_index_2`, error: 'index_failed' }],
       });
+      expect(log.join('\n')).toContain(
+        `the build ended invalid (attempt ${attempt} of 3${attempt < 3 ? '' : ', left failed'})`,
+      );
       expect((await indexes(table)).map((i) => i.name)).not.toContain(indexName);
       const row = (await columnRows(tenantId, plan.typeId)).get(field.fieldId);
       expect(row).toMatchObject({
@@ -442,6 +470,124 @@ describe('the generated-migrations phase', () => {
       }
     }
     expect((await ledger(tenantId)).map((r) => r.kind)).toEqual(['create']);
+  });
+
+  it('an invalid index a killed run left behind is dropped first and built: it costs no attempt', async () => {
+    const tenantId = await newTenant();
+    const field = col('numeric', false);
+    let plan = planOf(newId(), [field]);
+    const table = await created(tenantId, plan);
+    plan = await requestIndex(tenantId, plan, field.fieldId);
+    const column = `f_${field.fieldId.replaceAll('-', '')}`;
+    const indexName = `${table}_i1`;
+    // Two rows with one value: a unique index of the expected name, built concurrently, fails and
+    // stays behind invalid, as the index of a run killed half way does.
+    await asTenant(tenantId, async (c) => {
+      for (let i = 0; i < 2; i++) {
+        await c.query(
+          `insert into tenant."${table}" (tenant_id, id, type_id, "${column}") values ($1, $2, $3, 7)`,
+          [tenantId, newId(), plan.typeId],
+        );
+      }
+    });
+    const planted = await withConn(
+      'migrator',
+      'tenant',
+      (c) =>
+        c
+          .query(
+            `create unique index concurrently "${indexName}" on tenant."${table}" ("${column}")`,
+          )
+          .then(
+            () => 'built',
+            (e: { code?: string }) => e.code,
+          ),
+      movedEnv(),
+    );
+    expect(planted).toBe('23505');
+    expect((await indexes(table)).find((i) => i.name === indexName)?.valid).toBe(false);
+    expect(await run([tenantId])).toEqual({ applied: [`g_${table}_index_2`], failed: [] });
+    expect((await indexes(table)).find((i) => i.name === indexName)?.valid).toBe(true);
+    expect((await columnRows(tenantId, plan.typeId)).get(field.fieldId)).toMatchObject({
+      index_attempts: 0,
+      index_state: 'ready',
+    });
+  });
+
+  it('names in applied, and logs as applied, only what committed: a lock on the column rows rolls the table, then the index entry, back', async () => {
+    const indexing = await newTenant();
+    const creating = await newTenant();
+    const field = col('numeric', false);
+    let built = planOf(newId(), [field]);
+    const builtTable = await created(indexing, built);
+    built = await requestIndex(indexing, built, field.fieldId);
+    const plan = planOf(newId(), [col('numeric', true)]);
+    const table = await seed(creating, plan);
+    const log: string[] = [];
+    const result = await whileHolding(
+      'client',
+      'tenant',
+      movedEnv(),
+      async (c) => {
+        for (const id of [indexing, creating]) {
+          await c.query("select set_config('app.tenant_id', $1, true)", [id]);
+          await c.query('select 1 from tenant.record_type_columns for update');
+        }
+      },
+      () =>
+        applyGeneratedMigrations({
+          env: movedEnv(),
+          tenantIds: [indexing, creating],
+          log: (line) => log.push(line),
+          lockTimeoutMs: 300,
+          retries: 0,
+        }),
+    );
+    expect(result.applied).toEqual([]);
+    expect(result.failed.map((f) => f.name).sort()).toEqual(
+      [`g_${table}_create_1`, `g_${builtTable}_index_2`].sort(),
+    );
+    expect(log.filter((line) => line.startsWith('migrate: generated applied'))).toEqual([]);
+    expect(await tablesOn()).not.toContain(table);
+    expect(await ledger(creating)).toEqual([]);
+    expect((await ledger(indexing)).map((r) => r.name)).toEqual([`g_${builtTable}_create_1`]);
+    // With the lock gone the next run does both.
+    expect(await run([indexing, creating])).toEqual({
+      applied: [`g_${builtTable}_index_2`, `g_${table}_create_1`],
+      failed: [],
+    });
+  });
+
+  it('waits for the locks of one tenant once a run: its other types are left for the next one, another tenant is served', async () => {
+    const slow = await newTenant();
+    const other = await newTenant();
+    const held: string[] = [];
+    for (let i = 0; i < 3; i++) held.push(await seed(slow, planOf(newId(), [col('date', false)])));
+    const table = await seed(other, planOf(newId(), [col('date', false)]));
+    const log: string[] = [];
+    const result = await whileHolding(
+      'client',
+      'tenant',
+      movedEnv(),
+      async (c) => {
+        await c.query("select set_config('app.tenant_id', $1, true)", [slow]);
+        await c.query('select 1 from tenant.record_type_placements for update');
+      },
+      () =>
+        applyGeneratedMigrations({
+          env: movedEnv(),
+          tenantIds: [slow, other],
+          log: (line) => log.push(line),
+          lockTimeoutMs: 200,
+          retries: 0,
+        }),
+    );
+    expect(result.applied).toEqual([`g_${table}_create_1`]);
+    expect(result.failed).toHaveLength(1);
+    expect(log.filter((line) => line.includes('left for the next run'))).toHaveLength(2);
+    const next = await run([slow, other]);
+    expect(next.failed).toEqual([]);
+    expect(next.applied.sort()).toEqual(held.map((x) => `g_${x}_create_1`).sort());
   });
 
   it('stop point (a): the tenant committed, the platform row not: the next run only clears ddl_pending', async () => {
@@ -545,22 +691,105 @@ describe('the generated-migrations phase', () => {
     // B's placement, with no platform row; A's platform row, with no placement.
     await seed(b, plan, { platformRow: false });
     await pending(a, plan.typeId, 'planned');
+    // A's own type in the same run: the transaction does hold A, so what is skipped is B's alone.
+    const own = planOf(newId(), [col('text', true)]);
+    const ownTable = await seed(a, own);
     const log: string[] = [];
     const result = await applyGeneratedMigrations({
       env: movedEnv(),
       tenantIds: [a],
       log: (line) => log.push(line),
     });
-    expect(result).toEqual({ applied: [], failed: [] });
+    expect(result).toEqual({ applied: [`g_${ownTable}_create_1`], failed: [] });
     expect(log).toContain(`migrate: generated ${a}/${plan.typeId} skipped: no placement`);
     const present = await tablesOn();
     expect(present).not.toContain(generatedTableName(a, plan.typeId));
     expect(present).not.toContain(generatedTableName(b, plan.typeId));
+    // The row needs no DDL: it no longer waits (review S5); its reported state stays.
     expect(await platformRow(a, plan.typeId)).toMatchObject({
-      ddl_pending: true,
+      ddl_pending: false,
       state: 'planned',
     });
     expect((await placement(b, plan.typeId))?.state).toBe('planned');
+  });
+
+  it('clears ddl_pending of a placement that asks for no DDL', async () => {
+    const tenantId = await newTenant();
+    const typeId = newId();
+    await asTenant(tenantId, (c) =>
+      c.query(
+        `insert into tenant.record_type_placements (tenant_id, type_id, state, flagged_at)
+         values ($1, $2, 'flagged', now())`,
+        [tenantId, typeId],
+      ),
+    );
+    await pending(tenantId, typeId, 'planned');
+    expect(await run([tenantId])).toEqual({ applied: [], failed: [] });
+    expect(await platformRow(tenantId, typeId)).toMatchObject({
+      ddl_pending: false,
+      state: 'flagged',
+    });
+  });
+
+  it('leaves the row of a tenant whose database id is a member of every object, and goes on', async () => {
+    // Before `main` and before every scratch id, so the phase reads it first.
+    const databaseId = 'constructor';
+    await onPlatform((c) =>
+      c.query(
+        `insert into platform.databases (id, region, note)
+         select $1, d.region, 'TS10AS17 test' from platform.databases d where d.id = 'main'
+         on conflict (id) do nothing`,
+        [databaseId],
+      ),
+    );
+    const odd = await movedTenant(databaseId);
+    try {
+      const typeId = newId();
+      await pending(odd, typeId, 'planned');
+      const tenantId = await newTenant();
+      const table = await seed(tenantId, planOf(newId(), [col('numeric', false)]));
+      const log: string[] = [];
+      const result = await applyGeneratedMigrations({
+        env: movedEnv(),
+        tenantIds: [odd, tenantId],
+        log: (line) => log.push(line),
+        retryPauseMs: 50,
+      });
+      expect(result).toEqual({ applied: [`g_${table}_create_1`], failed: [] });
+      expect(log).toContain(
+        `migrate: generated ${odd}/${typeId} skipped: database constructor is not among the tenant URLs`,
+      );
+    } finally {
+      await deleteMovedTenants([odd]);
+      await onPlatform((c) =>
+        c.query('delete from platform.databases where id = $1', [databaseId]),
+      );
+    }
+  });
+
+  it('gives up on a locked platform table after its lock timeout instead of waiting', async () => {
+    const tenantId = await newTenant();
+    const outcome = await whileHolding(
+      'admin',
+      'platform',
+      movedEnv(),
+      (c) => c.query('lock table platform.record_type_moves in access exclusive mode'),
+      () => {
+        const phase = applyGeneratedMigrations({
+          env: movedEnv(),
+          tenantIds: [tenantId],
+          log: quiet,
+          lockTimeoutMs: 200,
+          retries: 0,
+        }).then(
+          () => 'done',
+          (e: { code?: string }) => e.code,
+        );
+        const late = new Promise((r) => setTimeout(() => r('still waiting'), 3000));
+        return Promise.race([phase, late]);
+      },
+    );
+    expect(outcome).toBe('55P03');
   });
 
   describe('two tenant databases', () => {
@@ -597,6 +826,191 @@ describe('the generated-migrations phase', () => {
       expect(await ledger(there)).toEqual([]);
       expect((await placement(there, therePlan.typeId, db.target, db.env))?.state).toBe('created');
       expect(await platformRow(there, therePlan.typeId)).toMatchObject({ ddl_pending: false });
+    });
+
+    it('stop point (c): a table without a check, with other grants, with a trigger, or unlogged fails the item', async () => {
+      // On the scratch database: a table granted to everyone would be found on `moved` by other files.
+      const db = second as ScratchTenantDatabase;
+      const onDb = (sql: string) => runSql(sql, db.target, db.env);
+      const tenantId = await newTenant(db.id);
+      const base = await baseColumns();
+      const changes: Record<string, (table: string) => string[]> = {
+        'without its checks': (t) => [
+          `alter table tenant."${t}" drop constraint "${t}_cv"`,
+          `alter table tenant."${t}" drop constraint "${t}_cx"`,
+          `alter table tenant."${t}" drop constraint "${t}_c1"`,
+        ],
+        'with a check that lets more through': (t) => [
+          `alter table tenant."${t}" drop constraint "${t}_cv"`,
+          `alter table tenant."${t}" add constraint "${t}_cv" check (version >= 0)`,
+        ],
+        'granted to everyone': (t) => [`grant all on tenant."${t}" to public`],
+        'a column granted to everyone': (t) => [`grant select (id) on tenant."${t}" to public`],
+        'the app roles revoked': (t) => [`revoke all on tenant."${t}" from erp_client, erp_admin`],
+        'with a trigger': (t) => [
+          `create trigger probe before update on tenant."${t}" for each row
+           execute function suppress_redundant_updates_trigger()`,
+        ],
+        unlogged: (t) => [`alter table tenant."${t}" set unlogged`],
+      };
+      const seeded: { what: string; table: string }[] = [];
+      for (const [what, change] of Object.entries(changes)) {
+        const plan = planOf(newId(), [col('money', false)]);
+        const table = await seed(tenantId, plan, { target: db.target, env: db.env });
+        tables.splice(tables.indexOf(table), 1);
+        await onDb(renderCreate({ tenantId, plan, base, n: 1 }).sql);
+        for (const statement of change(table)) await onDb(statement);
+        seeded.push({ what, table });
+      }
+      const result = await run([tenantId], db.env);
+      const recorded = seeded.filter((x) => result.applied.includes(`g_${x.table}_create_1`));
+      expect(recorded.map((x) => x.what)).toEqual([]);
+      expect(result.failed.map((f) => `${f.name} ${f.error}`).sort()).toEqual(
+        seeded.map((x) => `g_${x.table}_create_1 table_mismatch`).sort(),
+      );
+      expect(await ledger(tenantId, db.target, db.env)).toEqual([]);
+    });
+
+    // The scratch database is this file's alone: the holder of its migration lock is the phase of
+    // the case, and a lock or a session ended here meets no other file.
+    const phasePid = (c: SqlRunner) =>
+      pollUntil(async () => {
+        const [row] = await c.query<{ pid: number }>(
+          `select pid from pg_locks where locktype = 'advisory' and granted
+              and database = (select oid from pg_database where datname = current_database())`,
+        );
+        return row?.pid;
+      });
+    const seedThere = async (tenantId: string): Promise<{ table: string; typeId: string }> => {
+      const db = second as ScratchTenantDatabase;
+      const plan = planOf(newId(), [col('numeric', true)]);
+      const table = await seed(tenantId, plan, { target: db.target, env: db.env });
+      tables.splice(tables.indexOf(table), 1);
+      return { table, typeId: plan.typeId };
+    };
+
+    it('a lock on the placements table fails the items and parity of the tenant; the phase ends normally', async () => {
+      const db = second as ScratchTenantDatabase;
+      const there = await newTenant(db.id);
+      const first = await seedThere(there);
+      expect((await run([there], db.env)).applied).toEqual([`g_${first.table}_create_1`]);
+      const next = await seedThere(there);
+      const url = new URL(db.env.CLIENT_TENANT_DATABASE_URL ?? '');
+      url.pathname = `/${db.name}`;
+      const env = { ...db.env, [`CLIENT_TENANT_DATABASE_URL_${db.id.toUpperCase()}`]: url.href };
+      const result = await whileHolding(
+        'client',
+        db.target,
+        env,
+        (c) => c.query('lock table tenant.record_type_placements in access exclusive mode'),
+        () =>
+          applyGeneratedMigrations({
+            env: db.env,
+            tenantIds: [there],
+            log: quiet,
+            lockTimeoutMs: 200,
+            retries: 0,
+          }),
+      );
+      expect(result.applied).toEqual([]);
+      expect(new Set(result.failed.map((f) => f.name))).toEqual(
+        new Set([`g_${next.table}`, `g_parity_${there}`]),
+      );
+      expect(await run([there], db.env)).toEqual({
+        applied: [`g_${next.table}_create_1`],
+        failed: [],
+      });
+    });
+
+    it('stops when its connection was lost between two statements: the new one does not hold the lock', async () => {
+      const db = second as ScratchTenantDatabase;
+      const a = await newTenant(db.id);
+      const b = await newTenant(db.id);
+      const ofA = await seedThere(a);
+      const ofB = await seedThere(b);
+      const outcome = await whileHolding(
+        'migrator',
+        db.target,
+        db.env,
+        async (c) => {
+          await c.query("select set_config('app.tenant_id', $1, true)", [a]);
+          await c.query('select 1 from tenant.record_type_placements for update');
+        },
+        async (release) => {
+          let paused = () => {};
+          const pause = new Promise<void>((r) => {
+            paused = r;
+          });
+          const phase = applyGeneratedMigrations({
+            env: db.env,
+            tenantIds: [a, b],
+            log: (line) => {
+              if (line.includes('retrying in')) paused();
+            },
+            lockTimeoutMs: 200,
+            retries: 3,
+            retryPauseMs: 1000,
+          }).then(
+            (r) => ({ applied: r.applied }),
+            (e: unknown) => ({ stopped: isConnectionError(e) }),
+          );
+          // In the pause before a retry the phase's session is idle: its end is no error of a query.
+          await pause;
+          await withConn(
+            'migrator',
+            db.target,
+            async (c) => c.query('select pg_terminate_backend($1)', [await phasePid(c)]),
+            db.env,
+          );
+          await release();
+          return phase;
+        },
+      );
+      expect(outcome).toEqual({ stopped: true });
+      const present = await tablesOn(db.target, db.env);
+      expect(present).not.toContain(ofA.table);
+      expect(present).not.toContain(ofB.table);
+      // The next run, with the lock, makes both.
+      expect((await run([a, b], db.env)).applied.sort()).toEqual(
+        [`g_${ofA.table}_create_1`, `g_${ofB.table}_create_1`].sort(),
+      );
+    });
+
+    it('waits for the migration lock without a snapshot: the holder can build an index concurrently', async () => {
+      const db = second as ScratchTenantDatabase;
+      const there = await newTenant(db.id);
+      const { table } = await seedThere(there);
+      const lock = "hashtextextended('erp:migrate:meta', 0)";
+      const { built, phase } = await withConn(
+        'migrator',
+        db.target,
+        async (c) => {
+          await c.query(`select pg_advisory_lock(${lock})`);
+          try {
+            const phase = run([there], db.env);
+            await pollUntil(async () => {
+              const [row] = await c.query<{ n: number }>(
+                `select count(*)::int as n from pg_stat_activity
+                  where datname = current_database() and pid <> pg_backend_pid()
+                    and query like '%advisory_lock%'`,
+              );
+              return row?.n === 1 || undefined;
+            });
+            const built = await c
+              .query('create index concurrently probe_ts10as17 on meta.generated_migrations (kind)')
+              .then(
+                () => 'built',
+                (e: { code?: string }) => e.code,
+              );
+            return { built, phase };
+          } finally {
+            await c.query(`select pg_advisory_unlock(${lock})`);
+          }
+        },
+        db.env,
+      ).then(async (r) => ({ built: r.built, phase: await r.phase }));
+      expect(built).toBe('built');
+      expect(phase).toEqual({ applied: [`g_${table}_create_1`], failed: [] });
     });
   });
 });
@@ -635,7 +1049,7 @@ describe('the phase on the test target', () => {
         'select ddl_pending from platform.record_type_moves where tenant_id = $1',
         [tenantId],
       );
-      expect(row).toEqual({ ddl_pending: true });
+      expect(row).toEqual({ ddl_pending: false });
       for (const db of tenantDatabases()) {
         expect(await withConn('migrator', db.target, generatedTablesIn)).toEqual([]);
       }

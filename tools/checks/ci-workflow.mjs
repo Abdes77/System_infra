@@ -7,8 +7,10 @@
 // exactly `branches: [main]` under it and `pull_request` has no branch filter. When
 // .github/workflows/generated-migrations.yml exists it is checked too (TS10AS07): triggers exactly
 // `schedule` and `workflow_dispatch`, runs `pnpm db:migrate --generated`, starts with the secret gate
-// and gates every later step, uses no secret but MIGRATOR_PLATFORM_DATABASE_URL, shares the release
-// concurrency group of job migrate and runs on main only. Fixtures pass a folder holding the workflow as the first argument.
+// and gates every later step, uses no secret but MIGRATOR_PLATFORM_DATABASE_URL and that only in the
+// environment of the gate step and of the step that runs the phase, has a concurrency group of its
+// own (TS10AS17: in the group of job migrate it could cancel a waiting release) and a time limit,
+// and runs on main only. Fixtures pass a folder holding the workflow as the first argument.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { finish, repoRoot } from './lib.mjs';
@@ -247,6 +249,8 @@ if (!found) {
 // The hourly workflow (docs/design/part-33.md 2.2), checked when the file exists.
 const generatedFile = '.github/workflows/generated-migrations.yml';
 const secretName = 'MIGRATOR_PLATFORM_DATABASE_URL';
+const generatedGroup = 'generated-migrations';
+const generatedMinutes = '15';
 const concurrencyOf = (job) => {
   const c = job.findIndex((l) => /^ {4}concurrency:\s*$/.test(l));
   if (c < 0) return {};
@@ -306,33 +310,54 @@ if (existsSync(join(root, generatedFile))) {
   if (lines.some((l) => /^\s*secrets:\s*inherit/.test(l))) {
     errors.push(`${generatedFile}: must not pass every secret ("secrets: inherit")`);
   }
-  // The group of job migrate in ci.yml; the literal when that job cannot be read.
-  const migrateJob = found
-    ? splitJobs(readFileSync(join(root, found), 'utf8').split('\n')).jobs.migrate
-    : undefined;
-  const releaseGroup =
-    (migrateJob && concurrencyOf(migrateJob).group) || 'release-${{ github.ref }}';
+  const secretIn = (some) =>
+    some.some((l) => /\bsecrets\b/.test(l) && !/^\s*secrets:\s*inherit/.test(l));
+  const secretOutside = (where) =>
+    errors.push(
+      `${generatedFile}: ${where}: the secret is outside the "env:" of the gate step and of the step that runs the phase`,
+    );
+  if (secretIn(header)) secretOutside('the top level');
   for (const [name, job] of Object.entries(jobs)) {
     const c = concurrencyOf(job);
-    if (c.group !== releaseGroup) {
+    // One waiting job per group: in the group of job migrate this job could cancel a release.
+    if (c.group !== generatedGroup) {
       errors.push(
-        `${generatedFile}: job ${name} must share the release concurrency group "${releaseGroup}" with job migrate`,
+        `${generatedFile}: job ${name} needs the concurrency group "${generatedGroup}", its own and not that of a release`,
       );
+    }
+    if (!job.some((l) => new RegExp(`^ {4}timeout-minutes:\\s*${generatedMinutes}\\s*$`).test(l))) {
+      errors.push(`${generatedFile}: job ${name} needs "timeout-minutes: ${generatedMinutes}"`);
     }
     if (c.cancel !== 'false') {
       errors.push(`${generatedFile}: job ${name} needs "cancel-in-progress: false"`);
     }
-    // The group names github.ref: a run started by hand on another branch would take another group
-    // and run beside a release of main, so the job runs on main only.
+    // The job holds the secret of the hosted database, so it runs on main only.
     if (!job.some((l) => /^ {4}if:\s*github\.ref == 'refs\/heads\/main'\s*$/.test(l))) {
       errors.push(`${generatedFile}: job ${name} needs "if: github.ref == 'refs/heads/main'"`);
     }
     // Steps: a line "- " at the step indent starts one.
     const stepIndent = Math.min(...job.filter((l) => /^\s*- /.test(l)).map(indent));
     const steps = [];
+    const before = [];
     for (const l of job) {
       if (indent(l) === stepIndent && /^\s*- /.test(l)) steps.push([l]);
       else if (steps.length > 0) steps[steps.length - 1].push(l);
+      else before.push(l);
+    }
+    if (secretIn(before)) secretOutside(`job ${name}`);
+    for (const [k, step] of steps.entries()) {
+      if (k === 0 || step.some((l) => l.includes('pnpm db:migrate'))) {
+        const line = new RegExp(
+          `^\\s+${secretName}:\\s*\\$\\{\\{ secrets\\.${secretName} \\}\\}\\s*$`,
+        );
+        if (!step.some((l) => line.test(l))) {
+          errors.push(
+            `${generatedFile}: job ${name}: the step "${step[0].trim()}" has no "${secretName}" in its own "env:"`,
+          );
+        }
+      } else if (secretIn(step)) {
+        secretOutside(`job ${name}, step "${step[0].trim()}"`);
+      }
     }
     const [gate, ...later] = steps;
     const text = gate ? gate.join('\n') : '';

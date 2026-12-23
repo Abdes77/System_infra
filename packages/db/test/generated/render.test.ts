@@ -468,16 +468,83 @@ describe('refusals before any text exists', () => {
   });
 });
 
+describe('the defaults a system column may have', () => {
+  const missing = (type: string, fallback: string) => [
+    { name: 'probe', type, notNull: true, default: fallback },
+  ];
+  it.each([
+    ['boolean', 'false'],
+    ['boolean', 'true'],
+    ['text', "''::text"],
+  ])('%s default %s is copied as the catalog writes it', (type, fallback) => {
+    const m = renderParity({
+      tenantId: TENANT,
+      typeId: TYPE,
+      missing: missing(type, fallback),
+      n: 2,
+    });
+    expect(m.sql).toBe(
+      `alter table "tenant"."${TABLE}" add column "probe" ${type} not null default ${fallback};\n`,
+    );
+    const base = [...BASE, ...missing(type, fallback)];
+    expect(renderCreate({ tenantId: TENANT, plan: plan([]), base, n: 1 }).sql).toContain(
+      `"probe" ${type} not null default ${fallback},`,
+    );
+  });
+  it.each(["'x'::text", "''", 'FALSE', "''::jsonb", 'null'])('refuses %s', (fallback) => {
+    refused(() =>
+      renderParity({ tenantId: TENANT, typeId: TYPE, missing: missing('text', fallback), n: 2 }),
+    );
+    expect(() =>
+      checkRenderedSql(
+        `alter table "tenant"."${TABLE}" add column "probe" text default ${fallback};\n`,
+      ),
+    ).toThrow(GeneratedPlanError);
+  });
+});
+
 describe('checkRenderedSql', () => {
   const p = plan([column(1, 'text', { text: true, indexed: true }), column(2, 'money')]);
   const create = renderCreate({ tenantId: TENANT, plan: p, base: BASE, n: 1 }).sql;
   const index = renderIndex({ tenantId: TENANT, plan: p, fieldId: field(1), n: 2 }).sql;
   const t = `"tenant"."${TABLE}"`;
 
-  it('accepts what the renderer makes', () => {
-    expect(() => checkRenderedSql(create)).not.toThrow();
-    expect(() => checkRenderedSql(index)).not.toThrow();
+  const base = BASE.map((c) => c.name);
+  const fields = [col(1), col(2), `${col(2)}_currency`];
+
+  // The renderer runs this check itself, so "does not throw" would prove nothing: what is proven
+  // is what the check read, statement by statement, with the columns each one makes or uses.
+  it('answers what each statement the renderer makes is, and the columns it names', () => {
+    expect(checkRenderedSql(create)).toEqual([
+      { kind: 'create_table', columns: [...base, ...fields, 'extra'] },
+      { kind: 'protect', columns: [] },
+      { kind: 'comment', columns: [] },
+      { kind: 'index', columns: ['tenant_id', 'type_id', 'id'] },
+      { kind: 'index', columns: ['tenant_id', 'type_id', 'owner_id', 'id'] },
+      { kind: 'index', columns: ['tenant_id', 'type_id', 'created_at', 'id'] },
+      { kind: 'index', columns: ['tenant_id', 'type_id', col(1), 'id'] },
+      { kind: 'index', columns: ['tenant_id', 'type_id', col(1), 'id'] },
+    ]);
+    expect(checkRenderedSql(index)).toEqual([
+      { kind: 'index_concurrently', columns: ['tenant_id', 'type_id', col(1), 'id'] },
+    ]);
+    const added = renderColumns({ tenantId: TENANT, plan: p, fieldIds: [field(2)], n: 2 }).sql;
+    expect(checkRenderedSql(added)).toEqual([
+      { kind: 'add_field_column', columns: [col(2)] },
+      { kind: 'add_field_column', columns: [`${col(2)}_currency`] },
+      { kind: 'add_check', columns: [col(2), `${col(2)}_currency`] },
+    ]);
+    const missing = [{ name: 'rank', type: 'bigint', notNull: true, default: '0' }];
+    const parity = renderParity({ tenantId: TENANT, typeId: TYPE, missing, n: 2 }).sql;
+    expect(checkRenderedSql(parity)).toEqual([{ kind: 'add_base_column', columns: ['rank'] }]);
   });
+
+  /** The rendered create without the lines (or statements) that match. */
+  const without = (pattern: RegExp): string => {
+    const cut = create.replace(pattern, '');
+    expect(cut).not.toBe(create);
+    return cut;
+  };
 
   const bad: [string, string][] = [
     ['a drop', `${create}drop table ${t};\n`],
@@ -536,6 +603,34 @@ describe('checkRenderedSql', () => {
     [
       'a protect before the create',
       `select tenant_fn.protect('tenant.${TABLE}');\n${create.replace(`select tenant_fn.protect('tenant.${TABLE}');\n`, '')}`,
+    ],
+    // Review TS10Adb, S8: accepted until TS10AS17, though no template writes them.
+    [
+      'the no-transaction line before an alter table',
+      `-- erp:no-transaction\nalter table ${t} add column "a" text;\n`,
+    ],
+    [
+      'a comment alone',
+      `comment on table ${t} is '{"tenantId":"${TENANT}","typeId":"${TYPE}","plan":"${'0'.repeat(64)}"}';\n`,
+    ],
+    [
+      'a create table of one column with its protect alone',
+      `create table ${t} (\n  "tenant_id" uuid\n);\nselect tenant_fn.protect('tenant.${TABLE}');\n`,
+    ],
+    ['a create without its key', without(/ {2}constraint "[^"]+_pkey"[^\n]+\n/)],
+    ['a create without its version check', without(/ {2}constraint "[^"]+_cv"[^\n]+\n/)],
+    ['a create without its extra check', without(/ {2}constraint "[^"]+_cx"[^\n]+\n/)],
+    ['a create without its comment', without(/comment on table [^\n]+\n/)],
+    ['a create without a base index', without(/create index "[^"]+_owner"[^\n]+\n/)],
+    [
+      'a create that has its key under another name',
+      create.replace(`"${TABLE}_pkey"`, `"${TABLE}_i9"`),
+    ],
+    ['an index under the name of a check', index.replace(`"${TABLE}_i1"`, `"${TABLE}_c1"`)],
+    ['a create that also alters', `${create}alter table ${t} add column "a" text;\n`],
+    [
+      'a check before the columns',
+      `alter table ${t} add constraint "${TABLE}_c1" check (("${col(1)}" is null) = ("${col(1)}_currency" is null));\nalter table ${t} add column "${col(1)}" text;\n`,
     ],
   ];
   it.each(bad)('refuses %s', (_, sql) => {
@@ -670,7 +765,18 @@ describe('property: hostile mutations of valid inputs', () => {
       rendered++;
       expect(out.tableName).toMatch(/^rt_m_[0-9a-f]{40}$/);
       expect(out.name).toMatch(/^g_rt_m_[0-9a-f]{40}_(create|columns|index|parity)_[1-9][0-9]*$/);
-      expect(() => checkRenderedSql(out.sql)).not.toThrow();
+      // Which statements each kind holds, read back from the text.
+      const shape = {
+        create: /^create_table protect comment( index){3,}$/,
+        columns: /^add_field_column( add_field_column)*( add_check)*$/,
+        index: /^index_concurrently$/,
+        parity: /^add_base_column( add_base_column)*$/,
+      }[kind];
+      expect(
+        checkRenderedSql(out.sql)
+          .map((x) => x.kind)
+          .join(' '),
+      ).toMatch(shape);
       identifiersOk(out.sql, new Set([...BASE_NAMES, 'archived_at', 'rank']));
     }
     // Both outcomes occur, so the test exercises the gate and the renderer.

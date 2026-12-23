@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-17T22:37:46Z",
   "runner": "016VpDmmSUvdwFYu7qaRSAy4",
   "lean": true,
@@ -138,6 +138,18 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "TS10AS17": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T00:07:07Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TS10AS18": {
+      "status": "todo",
+      "attempts": 0
     }
   },
   "known": [
@@ -162,6 +174,5 @@
     "TS10AS11"
   ],
   "watchdog": "trig_01QEbNoF7AvBhJZKWtV5zFhA",
-  "runner_started_at": "2026-12-17T22:37:53Z",
-  "reason": "new step gates before the next step is issued"
+  "runner_started_at": "2026-12-17T22:37:53Z"
 }

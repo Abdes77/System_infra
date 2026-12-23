@@ -7,6 +7,7 @@ name: generated-migrations
 
 on:
   schedule:
+    # biome-ignore format: the cron value stays in single quotes, as the step brief checks it
     - cron: '23 * * * *'
   workflow_dispatch:
 
@@ -16,20 +17,22 @@ permissions:
 jobs:
   generated:
     runs-on: ubuntu-24.04
-    # Main only: the concurrency group names the ref, so a run started by hand on another branch
-    # would not wait for a release of main.
+    # Main only: this run uses the secret of the hosted database.
     if: github.ref == 'refs/heads/main'
-    # One release at a time: this run never interleaves with a migration or a deployment (the
-    # advisory lock of the runner is the second guard).
+    # A run that hangs does not hold the group for the 6 hours GitHub allows.
+    timeout-minutes: 15
+    # A group of its own: GitHub keeps one waiting job per group and cancels it when another
+    # arrives, so in the group of `migrate` and `deploy` this job could cancel a waiting release.
+    # What keeps it from running beside a migration is the advisory lock of the runner.
     concurrency:
-      group: release-${{ github.ref }}
+      group: generated-migrations
       cancel-in-progress: false
-    env:
-      MIGRATOR_PLATFORM_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
-      MIGRATOR_TENANT_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
     steps:
+      # The secret is in the environment of the two steps that need it, not of the installation.
       - name: Check the secret
         id: other
+        env:
+          MIGRATOR_PLATFORM_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
         run: |
           if [ -n "$MIGRATOR_PLATFORM_DATABASE_URL" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; else echo "MIGRATOR_PLATFORM_DATABASE_URL is not set: generated migrations skipped"; fi
 
@@ -53,4 +56,7 @@ jobs:
 
       - name: Run the generated migrations
         if: steps.gate.outputs.run == 'true'
+        env:
+          MIGRATOR_PLATFORM_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
+          MIGRATOR_TENANT_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
         run: pnpm db:migrate --generated

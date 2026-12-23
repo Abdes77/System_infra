@@ -14,7 +14,8 @@
 //      from A, and `tenant_fn.purge_tenant` removes one tenant's rows;
 //   7. on `moved`, a forged platform row naming tenant B for a type placed only in A makes no
 //      table named for B; and a tenant's own `last_error` neither stops the phase for another
-//      tenant nor reaches the platform row unless it has the shape the report function takes;
+//      tenant nor reaches the platform row unless it has the shape the report function takes; and
+//      a lock a tenant holds on its own platform row fails that tenant's item alone;
 //   8. the guard of TS10AS01 (`generatedTablesIn`) finds a planted generated table.
 //
 // The isolation-probe job (`probeIsolation`, part 11) and `tenant_fn.purge_tenant` (0003) reach
@@ -1280,7 +1281,8 @@ describe("7. on moved, a forged platform row with tenant B's id for a type place
         ),
       movedEnv(),
     );
-    expect(platformRowOfB).toEqual({ state: 'planned', ddl_pending: true });
+    // Nothing of B needs DDL: the row no longer waits (TS10AS17, review S5); its state stays.
+    expect(platformRowOfB).toEqual({ state: 'planned', ddl_pending: false });
   }, 60_000);
 });
 
@@ -1354,6 +1356,90 @@ describe("7b. on moved, what a tenant writes into its placement's last_error nei
         ]),
       ),
     );
+  }, 60_000);
+});
+
+describe('7c. on moved, a lock one tenant holds on its platform row neither stops nor stalls the phase for another tenant', () => {
+  it("erp_client keeps a report of A's type open: the phase ends, A's item is in failed, B's table is made and B's row cleared; the next run settles A's row", async () => {
+    const { a, b } = await moved();
+    // A's item comes before B's: the phase takes the tenants of a database by id.
+    expect(a < b).toBe(true);
+    const typeA = newId();
+    const typeB = newId();
+    const tableOfA = await seedPlanned(a, movedPlan(typeA));
+    movedTables.push(tableOfA);
+    const tableOfB = await seedPlanned(b, movedPlan(typeB));
+    movedTables.push(tableOfB);
+    const rows = async () => {
+      const found = await withConn(
+        'migrator',
+        'platform',
+        (c) =>
+          c.query<{ type_id: string; state: string; ddl_pending: boolean }>(
+            `select type_id::text as type_id, state, ddl_pending from platform.record_type_moves
+              where type_id = any ($1::uuid[])`,
+            [[typeA, typeB]],
+          ),
+        movedEnv(),
+      );
+      return Object.fromEntries(found.map((r) => [r.type_id === typeA ? 'A' : 'B', r]));
+    };
+    const outcome = await withConn(
+      'client',
+      'platform',
+      async (c) => {
+        await c.query('begin');
+        await c.query('select platform_api.record_type_move_report($1::uuid, $2::jsonb)', [
+          a,
+          JSON.stringify([{ typeId: typeA, state: 'planned', ddlPending: true }]),
+        ]);
+        let made = (): void => {};
+        const tableMade = new Promise<void>((resolve) => {
+          made = resolve;
+        });
+        const phase = applyGeneratedMigrations({
+          env: movedEnv(),
+          tenantIds: [a, b],
+          log: (line) => {
+            if (line === `migrate: generated applied g_${tableOfA}_create_1`) made();
+          },
+          lockTimeoutMs: 500,
+          retries: 0,
+        });
+        try {
+          // The clock starts at A's table, not at the wait for the migration lock other files share.
+          await Promise.race([tableMade, phase]);
+          return await Promise.race([
+            phase,
+            new Promise<'still waiting'>((resolve) => {
+              setTimeout(() => resolve('still waiting'), 10_000).unref();
+            }),
+          ]);
+        } finally {
+          await c.query('rollback');
+          await phase.catch(() => undefined);
+        }
+      },
+      movedEnv(),
+    );
+    expect(outcome).toEqual({
+      applied: [`g_${tableOfA}_create_1`, `g_${tableOfB}_create_1`],
+      failed: [{ name: `g_${tableOfA}`, error: 'ddl_failed' }],
+    });
+    expect(await rows()).toMatchObject({
+      A: { state: 'planned', ddl_pending: true },
+      B: { state: 'created', ddl_pending: false },
+    });
+    // Stop point (a): A's table is made and recorded, so the next run only settles the row.
+    expect(
+      await applyGeneratedMigrations({
+        env: movedEnv(),
+        tenantIds: [a, b],
+        log: quiet,
+        retryPauseMs: 50,
+      }),
+    ).toEqual({ applied: [], failed: [] });
+    expect(await rows()).toMatchObject({ A: { state: 'created', ddl_pending: false } });
   }, 60_000);
 });
 

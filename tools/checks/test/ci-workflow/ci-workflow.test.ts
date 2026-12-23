@@ -4,7 +4,7 @@
 // writes the result under a temporary root and runs `node tools/checks/ci-workflow.mjs <root>`.
 // The workflow text is read at run time, never pasted here: it holds words other checks look for.
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -159,4 +159,51 @@ describe('ci-workflow: the triggers', () => {
       expect(errorLines[0]).toContain(expected);
     },
   );
+});
+
+// The hourly workflow of the generated migrations (TS10AS07, TS10AS17): the check demands a group
+// of its own, a time limit and the secret on two steps only, and every fixture breaks one rule.
+describe('ci-workflow: generated-migrations.yml', () => {
+  const generatedRel = join('.github', 'workflows', 'generated-migrations.yml');
+  const errorsOf = (r: { stderr: string }) =>
+    r.stderr.split('\n').filter((l) => l.startsWith('  '));
+  const cases = readdirSync(fixtures).filter((name) => name.startsWith('generated-'));
+
+  it('passes the workflow as it is in the repository, in a group no job of ci.yml has', () => {
+    const r = run(repo);
+    expect(r.out).toContain('ci-workflow ok');
+    expect(r.status).toBe(0);
+    const groups = (rel: string) =>
+      [...readFileSync(join(repo, rel), 'utf8').matchAll(/^ +group: *(.+)$/gm)].map((m) => m[1]);
+    expect(groups(generatedRel)).toEqual(['generated-migrations']);
+    expect(groups(workflowRel)).not.toContain('generated-migrations');
+  });
+
+  it('has a fixture for each rule', () => {
+    expect(cases.sort()).toEqual([
+      'generated-any-branch',
+      'generated-cancel-in-progress',
+      'generated-install-secret',
+      'generated-job-secret',
+      'generated-no-gate',
+      'generated-no-schedule',
+      'generated-no-step-env',
+      'generated-no-time-limit',
+      'generated-other-group',
+      'generated-other-secret',
+      'generated-push-trigger',
+      'generated-secret-index',
+      'generated-secrets-inherit',
+      'generated-step-without-if',
+      'generated-workflow-secret',
+      'generated-wrong-command',
+    ]);
+  });
+
+  it.each(cases)('fails on the fixture %s with exactly its one expected error', (name) => {
+    const r = run(join(fixtures, name));
+    expect(r.status).toBe(1);
+    const expected = readFileSync(join(fixtures, name, 'expect.txt'), 'utf8').trim();
+    expect(errorsOf(r)).toEqual([expect.stringContaining(expected)]);
+  });
 });

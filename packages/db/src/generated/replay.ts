@@ -6,20 +6,42 @@
 //
 // Nothing runs that was not verified first: every row to run is checked before the first one runs
 // (its checksum is the sha256 of its stored SQL, `checkRenderedSql` accepts the SQL, every
-// `rt_m_` name in it and in the row's name is `generatedTableName(tenant, row's type)`, its kind
-// agrees with its no-transaction line); one failing check stops the replay with an error and runs
-// nothing. Both sides are held under the runner's advisory lock (`erp:migrate:<schema>`), taken
-// with `pg_try_advisory_lock` in a short loop rather than a waiting lock statement (a session that
-// waits holds a snapshot, which a phase's `create index concurrently` would wait for while holding
-// the lock). An entry with the no-transaction line runs alone and its index is checked valid and
-// as rendered before its ledger row; every other entry runs with its ledger row in one transaction.
+// `rt_m_` name in it and in the row's name is `generatedTableName(tenant, row's type)`, its
+// statements are those of its kind), and with it the whole ledger of the tenant (`verifyOrder`: per
+// table the counters are 1, 2, 3, … from its one `create`, in the order the rows were recorded, and
+// no row adds a column twice or names one that is not there yet); one failing check stops the
+// replay with an error and runs nothing. Both sides are held under the runner's advisory lock
+// (`erp:migrate:<schema>`, `withTryLock`): a connection that ended meanwhile took it along, so the
+// source is read, and each entry runs, only on the connection that holds it. An entry with the
+// no-transaction line runs alone and its index is checked valid and as rendered before its ledger
+// row; every other entry runs with its ledger row in one transaction.
 import { createHash } from 'node:crypto';
 import type postgres from 'postgres';
 import { type Env, loadDbEnv } from '../env.ts';
-import { assertDirectUrl, connect, ensureMetaTables, quoteIdent } from '../migrate.ts';
-import { dropGeneratedIndex, expectedIndexDef, indexOf, runAlone } from './apply.ts';
+import {
+  assertDirectUrl,
+  assertLockHolder,
+  connect,
+  ensureMetaTables,
+  quoteIdent,
+  withTryLock,
+} from '../migrate.ts';
+import {
+  dropGeneratedIndex,
+  expectedIndexDef,
+  indexOf,
+  type LockedSession,
+  runAlone,
+  tenantUrl,
+} from './apply.ts';
 import { generatedTableName } from './plan.ts';
-import { checkRenderedSql, NO_TRANSACTION_LINE } from './render.ts';
+import {
+  checkRenderedSql,
+  type GeneratedMigrationKind,
+  isOfKind,
+  NO_TRANSACTION_LINE,
+  type RenderedStatement,
+} from './render.ts';
 
 export interface ReplayGeneratedOptions {
   /** The tenant whose ledger rows are replayed; no other tenant's row is read. */
@@ -73,12 +95,12 @@ interface Verified {
   table: string;
   n: number;
   noTransaction: boolean;
+  statements: RenderedStatement[];
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const LEDGER_NAME = /^g_(rt_m_[0-9a-f]{40})_(create|columns|index|parity)_([1-9][0-9]{0,8})$/;
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
-const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 /**
  * Checks one ledger row of `tenantId` before it may run; throws `GeneratedReplayError` otherwise.
@@ -93,8 +115,9 @@ export function verifyLedgerRow(row: LedgerRow, tenantId: string): Verified {
   if (typeof row.sql !== 'string' || sha256(row.sql) !== row.checksum) {
     fail('checksum_mismatch', 'the checksum is not the sha256 of the stored sql');
   }
+  let statements: RenderedStatement[] = [];
   try {
-    checkRenderedSql(row.sql);
+    statements = checkRenderedSql(row.sql);
   } catch {
     fail('sql_refused', 'the stored sql is outside the templates');
   }
@@ -107,11 +130,42 @@ export function verifyLedgerRow(row: LedgerRow, tenantId: string): Verified {
   if (!m || m[1] !== table || m[2] !== row.kind) {
     fail('name_mismatch', "the name is not the table's and kind's");
   }
-  const noTransaction = row.sql.startsWith(`${NO_TRANSACTION_LINE}\n`);
-  if (noTransaction !== (row.kind === 'index')) {
-    fail('kind_mismatch', 'the kind and the no-transaction line disagree');
+  // The name holds one of the four kinds, and the row's.
+  if (!isOfKind(row.kind as GeneratedMigrationKind, statements)) {
+    fail('kind_mismatch', 'the sql is not what a migration of that kind holds');
   }
-  return { row, table, n: Number((m as RegExpExecArray)[3]), noTransaction };
+  const noTransaction = row.sql.startsWith(`${NO_TRANSACTION_LINE}\n`);
+  return { row, table, n: Number((m as RegExpExecArray)[3]), noTransaction, statements };
+}
+
+/**
+ * Checks the whole ledger of one tenant, in the order its rows were recorded: per table the
+ * counters are 1, 2, 3, … (`nextN` of the phase counts them so), the first row and no other is a
+ * `create`, no column is added twice, and an index or a check names only columns added before it.
+ */
+function verifyOrder(recorded: readonly Verified[]): void {
+  const tables = new Map<string, { n: number; columns: Set<string> }>();
+  for (const { row, table, n, statements } of recorded) {
+    const fail = (message: string): never => {
+      throw new GeneratedReplayError('order_mismatch', message, row.name);
+    };
+    const known = tables.get(table);
+    if (n !== (known?.n ?? 0) + 1) fail("the counter is not the next of the table's");
+    if ((row.kind === 'create') !== (known === undefined)) {
+      fail('a table has one create, its first row');
+    }
+    const columns = known?.columns ?? new Set<string>();
+    for (const statement of statements) {
+      const adds = ['create_table', 'add_base_column', 'add_field_column'].includes(statement.kind);
+      for (const column of statement.columns) {
+        if (columns.has(column) === adds) {
+          fail(adds ? 'a column is added twice' : 'a column is not there yet');
+        }
+        if (adds) columns.add(column);
+      }
+    }
+    tables.set(table, { n, columns });
+  }
 }
 
 /** The migrator's URL of the tenant's database of `where`. */
@@ -128,7 +182,7 @@ async function tenantDatabaseUrl(where: Env | string, tenantId: string): Promise
       [tenantId],
     );
     if (!row) throw new GeneratedReplayError('tenant_unknown', 'no platform.tenants row');
-    const url = tenantUrls[String(row.database_id)];
+    const url = tenantUrl(tenantUrls, String(row.database_id));
     if (!url) {
       throw new GeneratedReplayError('database_unknown', 'the tenant database has no URL');
     }
@@ -147,32 +201,7 @@ function sameDatabase(a: string, b: string): boolean {
   return key(a) === key(b);
 }
 
-/** Holds the advisory lock `name` on `sql` while `fn` runs, waiting for it without a snapshot. */
-async function withTryLock<T>(
-  sql: postgres.Sql,
-  name: string,
-  waitMs: number,
-  fn: () => Promise<T>,
-): Promise<T> {
-  const started = Date.now();
-  for (;;) {
-    const [row] = await sql.unsafe('select pg_try_advisory_lock(hashtextextended($1, 0)) as ok', [
-      name,
-    ]);
-    if (row?.ok === true) break;
-    if (Date.now() - started >= waitMs) {
-      throw new GeneratedReplayError('lock_busy', `the lock ${name} stayed taken`);
-    }
-    await sleep(100);
-  }
-  try {
-    return await fn();
-  } finally {
-    await sql.unsafe('select pg_advisory_unlock(hashtextextended($1, 0))', [name]);
-  }
-}
-
-async function recordOn(q: postgres.Sql | postgres.TransactionSql, schema: string, r: LedgerRow) {
+async function recordOn(q: postgres.TransactionSql, schema: string, r: LedgerRow) {
   await q.unsafe(
     `insert into ${quoteIdent(schema)}.generated_migrations
        (name, tenant_id, type_id, kind, sql, checksum)
@@ -181,17 +210,30 @@ async function recordOn(q: postgres.Sql | postgres.TransactionSql, schema: strin
   );
 }
 
+/** One transaction on the connection that holds the lock, with a lock timeout. */
+async function locked<T>(
+  sql: postgres.Sql,
+  session: LockedSession,
+  fn: (tx: postgres.TransactionSql) => Promise<T>,
+): Promise<T> {
+  return (await sql.begin(async (tx) => {
+    await tx.unsafe(`set local lock_timeout = ${Math.trunc(session.lockTimeoutMs)}`).simple();
+    const [row] = await tx.unsafe('select pg_backend_pid() as backend');
+    assertLockHolder(session.lockHolder, row?.backend);
+    return fn(tx);
+  })) as T;
+}
+
 /** Runs one verified entry on the target and records it there. */
 async function runEntry(
   to: postgres.Sql,
   v: Verified,
   tenantId: string,
   schema: string,
-  lockTimeoutMs: number,
+  session: LockedSession,
 ): Promise<void> {
   if (!v.noTransaction) {
-    await to.begin(async (tx) => {
-      await tx.unsafe(`set local lock_timeout = ${Math.trunc(lockTimeoutMs)}`).simple();
+    await locked(to, session, async (tx) => {
       await tx.unsafe("select set_config('app.tenant_id', $1, true)", [tenantId]);
       await tx.unsafe(v.row.sql).simple();
       await recordOn(tx, schema, v.row);
@@ -201,16 +243,16 @@ async function runEntry(
   const statement = v.row.sql.split('\n').slice(1).join('\n').replace(/;\s*$/, '');
   const want = expectedIndexDef(statement);
   if (!want) throw new GeneratedReplayError('sql_refused', 'not an index', v.row.name);
-  await runAlone(to, lockTimeoutMs, v.row.sql);
+  await runAlone(to, session, v.row.sql);
   const have = await indexOf(to, want.name);
   if (!have?.valid) {
-    if (have) await dropGeneratedIndex(to, lockTimeoutMs, want.name);
+    if (have) await dropGeneratedIndex(to, session, want.name);
     throw new GeneratedReplayError('index_failed', 'the index build ended invalid', v.row.name);
   }
   if (have.def !== want.def) {
     throw new GeneratedReplayError('index_mismatch', 'an index of that name differs', v.row.name);
   }
-  await recordOn(to, schema, v.row);
+  await locked(to, session, (tx) => recordOn(tx, schema, v.row));
 }
 
 /**
@@ -240,50 +282,65 @@ export async function replayGeneratedMigrations(
   const result: ReplayGeneratedResult = { applied: [], present: [] };
   const from = connect(fromUrl);
   const to = connect(toUrl);
-  try {
-    await withTryLock(from, lock, lockWaitMs, () =>
-      withTryLock(to, lock, lockWaitMs, async () => {
-        await ensureMetaTables(to, schema);
-        const rows = (await from.unsafe(
-          `select name, tenant_id::text as tenant_id, type_id::text as type_id, kind, sql, checksum
-             from ${quoteIdent(schema)}.generated_migrations
-            where tenant_id = $1`,
-          [tenantId],
-        )) as unknown as LedgerRow[];
-        const names = rows.map((r) => r.name);
-        const there = await to.unsafe(
-          `select name, tenant_id::text as tenant_id, checksum
-             from ${quoteIdent(schema)}.generated_migrations where name = any ($1::text[])`,
-          [names],
+  const wait = {
+    ms: lockWaitMs,
+    busy: () => new GeneratedReplayError('lock_busy', `the lock ${lock} stayed taken`),
+  };
+  const replay = async (source: LockedSession, target: LockedSession): Promise<void> => {
+    await ensureMetaTables(to, schema);
+    const rows = (await locked(from, source, (tx) =>
+      tx.unsafe(
+        `select name, tenant_id::text as tenant_id, type_id::text as type_id, kind, sql, checksum
+           from ${quoteIdent(schema)}.generated_migrations
+          where tenant_id = $1
+          order by applied_at, substring(name from '[0-9]+$')::numeric`,
+        [tenantId],
+      ),
+    )) as unknown as LedgerRow[];
+    const there = await to.unsafe(
+      `select name, tenant_id::text as tenant_id, checksum
+         from ${quoteIdent(schema)}.generated_migrations where name = any ($1::text[])`,
+      [rows.map((r) => r.name)],
+    );
+    const have = new Map(there.map((r) => [String(r.name), r]));
+    for (const row of rows) {
+      const known = have.get(row.name);
+      if (known && (known.tenant_id !== tenantId || known.checksum !== row.checksum)) {
+        throw new GeneratedReplayError(
+          'ledger_conflict',
+          'the target has this name with other content',
+          row.name,
         );
-        const have = new Map(there.map((r) => [String(r.name), r]));
-        const todo: Verified[] = [];
-        for (const row of rows) {
-          const known = have.get(row.name);
-          if (known) {
-            if (known.tenant_id !== tenantId || known.checksum !== row.checksum) {
-              throw new GeneratedReplayError(
-                'ledger_conflict',
-                'the target has this name with other content',
-                row.name,
-              );
-            }
-            result.present.push(row.name);
-            continue;
-          }
-          todo.push(verifyLedgerRow(row, tenantId));
-        }
-        // The order they were applied in: per table, by the counter n (`g_<table>_<kind>_<n>`
-        // counts every kind of the table); a text order of the names would put `columns_2`
-        // before `create_1`.
-        todo.sort((a, b) => (a.table === b.table ? a.n - b.n : a.table < b.table ? -1 : 1));
-        result.present.sort();
-        for (const v of todo) {
-          await runEntry(to, v, tenantId, schema, lockTimeoutMs);
-          result.applied.push(v.row.name);
-          log(`replay: generated applied ${v.row.name}`);
-        }
-      }),
+      }
+    }
+    // Every row, also one the target has: the order is checked over the whole ledger.
+    const verified = rows.map((row) => verifyLedgerRow(row, tenantId));
+    verifyOrder(verified);
+    result.present.push(...rows.map((r) => r.name).filter((name) => have.has(name)));
+    result.present.sort();
+    // The order they were applied in: per table, by the counter n (`g_<table>_<kind>_<n>` counts
+    // every kind of the table); a text order of the names would put `columns_2` before `create_1`.
+    const todo = verified.filter((v) => !have.has(v.row.name));
+    todo.sort((a, b) => (a.table === b.table ? a.n - b.n : a.table < b.table ? -1 : 1));
+    for (const v of todo) {
+      await runEntry(to, v, tenantId, schema, target);
+      result.applied.push(v.row.name);
+      log(`replay: generated applied ${v.row.name}`);
+    }
+  };
+  try {
+    await withTryLock(
+      from,
+      lock,
+      (source) =>
+        withTryLock(
+          to,
+          lock,
+          (target) =>
+            replay({ lockTimeoutMs, lockHolder: source }, { lockTimeoutMs, lockHolder: target }),
+          wait,
+        ),
+      wait,
     );
   } finally {
     await Promise.all([from.end({ timeout: 5 }), to.end({ timeout: 5 })]);

@@ -3,8 +3,9 @@
 // the end: the source, where the phase makes tables for tenants A and B, and a fresh target.
 import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { applyGeneratedMigrations } from '../../src/generated/apply.ts';
+import { applyGeneratedMigrations, isConnectionError } from '../../src/generated/apply.ts';
 import { generatedTableName, type TypeTablePlan } from '../../src/generated/plan.ts';
+import { renderIndex } from '../../src/generated/render.ts';
 import {
   GeneratedReplayError,
   replayGeneratedMigrations,
@@ -12,7 +13,7 @@ import {
 } from '../../src/generated/replay.ts';
 import { newId } from '../../src/id.ts';
 import * as entry from '../../src/index.ts';
-import { withConn } from '../../src/testing.ts';
+import { pollUntil, withConn } from '../../src/testing.ts';
 import {
   ensureMoved,
   generatedTablesIn,
@@ -184,6 +185,253 @@ describe('replay of generated migrations', () => {
     );
     expect((await replay(a)).applied).toEqual([`g_${table2}_create_1`]);
     expect(generatedTableName(a, plan2.typeId)).toBe(table2);
+  });
+
+  it('refuses a re-ordered, repeated, incomplete or relabelled ledger before running anything, whichever row is wrong', async () => {
+    const c = await movedTenant(src().id);
+    const [first, second] = [numeric(false), numeric(false)];
+    const plan: TypeTablePlan = { v: 1, typeId: newId(), columns: [first] };
+    const table = await seedPlanned(c, plan, src().target, src().env);
+    expect((await phase([c])).failed).toEqual([]);
+    const indexed = { ...first, indexed: true };
+    await requestPlanChange(c, { ...plan, columns: [indexed, second] }, src().target, src().env);
+    const [create, columns, index] = [
+      `g_${table}_create_1`,
+      `g_${table}_columns_2`,
+      `g_${table}_index_3`,
+    ] as const;
+    expect(await phase([c])).toEqual({ applied: [columns, index], failed: [] });
+    const saved = await on<Row & { applied_at: string }>(
+      src(),
+      `select name, tenant_id::text as tenant_id, type_id::text as type_id, kind, sql, checksum,
+              applied_at::text as applied_at
+         from meta.generated_migrations where tenant_id = $1 order by applied_at`,
+      [c],
+    );
+    expect(saved.map((r) => r.name)).toEqual([create, columns, index]);
+
+    const rename = (pairs: [string, string][]) =>
+      on(
+        src(),
+        `update meta.generated_migrations g set name = p.next
+           from unnest($1::text[], $2::text[]) p (name, next) where g.name = p.name`,
+        [pairs.map((x) => x[0]), pairs.map((x) => x[1])],
+      );
+    const rewrite = (name: string, sql: string) =>
+      on(src(), 'update meta.generated_migrations set sql = $2, checksum = $3 where name = $1', [
+        name,
+        sql,
+        sha256(sql),
+      ]);
+    const insert = (name: string, kind: string, sql: string) =>
+      on(
+        src(),
+        `insert into meta.generated_migrations (name, tenant_id, type_id, kind, sql, checksum)
+         values ($1, $2, $3, $4, $5, $6)`,
+        [name, c, plan.typeId, kind, sql, sha256(sql)],
+      );
+    const probe = `alter table "tenant"."${table}" add column "zz" text;\n`;
+    const indexOfSecond = renderIndex({
+      tenantId: c,
+      plan: { ...plan, columns: [first, { ...second, indexed: true }] },
+      fieldId: second.fieldId,
+      n: 1,
+    }).sql;
+    const swapped: [string, string][] = [
+      [columns, `g_${table}_columns_3`],
+      [index, `g_${table}_index_2`],
+    ];
+    const cases: [string, string, () => Promise<unknown>][] = [
+      ['the names of the last two rows swapped', 'order_mismatch', () => rename(swapped)],
+      [
+        'an index before the column it is on',
+        'order_mismatch',
+        async () => {
+          await rewrite(index, indexOfSecond);
+          await rename(swapped);
+          await on(
+            src(),
+            `update meta.generated_migrations set applied_at = now() + make_interval(secs => $2)
+              where name = $1`,
+            [`g_${table}_columns_3`, 60],
+          );
+        },
+      ],
+      [
+        'a row before the create',
+        'order_mismatch',
+        () =>
+          rename([
+            [create, `g_${table}_create_2`],
+            [columns, `g_${table}_columns_1`],
+          ]),
+      ],
+      [
+        'a repeated counter',
+        'order_mismatch',
+        () => insert(`g_${table}_parity_3`, 'parity', probe),
+      ],
+      [
+        'a row gone',
+        'order_mismatch',
+        () => on(src(), 'delete from meta.generated_migrations where name = $1', [columns]),
+      ],
+      [
+        'a column added twice',
+        'order_mismatch',
+        async () => {
+          await insert(`g_${table}_parity_4`, 'parity', probe);
+          await insert(`g_${table}_parity_5`, 'parity', probe);
+        },
+      ],
+      [
+        'a create row that alters',
+        'kind_mismatch',
+        () => insert(`g_${table}_create_4`, 'create', probe),
+      ],
+      [
+        'a parity row that adds a field column',
+        'kind_mismatch',
+        () =>
+          insert(
+            `g_${table}_parity_4`,
+            'parity',
+            `alter table "tenant"."${table}" add column "f_${'0'.repeat(32)}" text;\n`,
+          ),
+      ],
+      [
+        'an index row that alters outside a transaction',
+        'sql_refused',
+        () => rewrite(index, `-- erp:no-transaction\n${probe}`),
+      ],
+      [
+        'a create of one column and its protect',
+        'sql_refused',
+        () =>
+          rewrite(
+            create,
+            `create table "tenant"."${table}" (\n  "tenant_id" uuid\n);\nselect tenant_fn.protect('tenant.${table}');\n`,
+          ),
+      ],
+      [
+        'the checksum of the last row, two good rows before it',
+        'checksum_mismatch',
+        () =>
+          on(src(), 'update meta.generated_migrations set checksum = $2 where name = $1', [
+            index,
+            sha256('another'),
+          ]),
+      ],
+    ];
+    const tablesThere = () =>
+      withConn('migrator', dst().target, generatedTablesIn, dst().env).then((t) =>
+        t.filter((x) => x === table),
+      );
+    const seen: Record<string, unknown> = {};
+    for (const [what, , tamper] of cases) {
+      await tamper();
+      const outcome = await replay(c).then(
+        (r) => `ran ${r.applied.length}`,
+        (e: unknown) => (e as GeneratedReplayError).code,
+      );
+      seen[what] = [outcome, await tablesThere(), (await ledger(dst(), c)).length];
+      // The source as it was, and nothing of C on the target.
+      await on(src(), 'delete from meta.generated_migrations where tenant_id = $1', [c]);
+      for (const r of saved) {
+        await on(
+          src(),
+          `insert into meta.generated_migrations
+             (name, tenant_id, type_id, kind, sql, checksum, applied_at)
+           values ($1, $2, $3, $4, $5, $6, $7::timestamptz)`,
+          [r.name, r.tenant_id, r.type_id, r.kind, r.sql, r.checksum, r.applied_at],
+        );
+      }
+      await on(dst(), 'delete from meta.generated_migrations where tenant_id = $1', [c]);
+      await on(dst(), `drop table if exists tenant."${table}"`);
+    }
+    expect(seen).toEqual(Object.fromEntries(cases.map(([what, code]) => [what, [code, [], 0]])));
+    expect((await replay(c)).applied).toEqual([create, columns, index]);
+  });
+
+  describe('a connection lost while idle, and the lock with it', () => {
+    /** Ends the session of `db` that holds the migration lock (these databases are this file's). */
+    const endHolder = async (db: ScratchTenantDatabase) => {
+      await pollUntil(async () => {
+        const [row] = await on<{ ended: boolean }>(
+          db,
+          `select pg_terminate_backend(l.pid) as ended
+             from pg_locks l join pg_stat_activity a on a.pid = l.pid
+            where l.locktype = 'advisory' and l.granted and a.state = 'idle'
+              and l.database = (select oid from pg_database where datname = current_database())`,
+        );
+        return row?.ended;
+      });
+    };
+    let tenantId: string;
+    let table: string;
+    beforeAll(async () => {
+      tenantId = await movedTenant(src().id);
+      const plan: TypeTablePlan = { v: 1, typeId: newId(), columns: [numeric(true)] };
+      table = await seedPlanned(tenantId, plan, src().target, src().env);
+      expect((await phase([tenantId])).failed).toEqual([]);
+    });
+    const outcomeOf = (running: Promise<unknown>) =>
+      running.then(
+        () => 'ran',
+        (e: unknown) => (isConnectionError(e) ? 'stopped' : e),
+      );
+    const nothingThere = async () => {
+      expect(await ledger(dst(), tenantId)).toEqual([]);
+      expect(await withConn('migrator', dst().target, generatedTablesIn, dst().env)).not.toContain(
+        table,
+      );
+    };
+
+    it('of the target: nothing runs on the new connection', async () => {
+      const outcome = await withConn(
+        'migrator',
+        src().target,
+        async (c) => {
+          // The replay waits for the source's ledger; the target's session is idle meanwhile.
+          await c.query('begin');
+          await c.query('lock table meta.generated_migrations in access exclusive mode');
+          const running = outcomeOf(replay(tenantId));
+          await pollUntil(async () => {
+            const [row] = await c.query<{ n: number }>(
+              `select count(*)::int as n from pg_locks
+                where not granted and relation = 'meta.generated_migrations'::regclass`,
+            );
+            return row?.n === 1;
+          });
+          await endHolder(dst());
+          await c.query('rollback');
+          return running;
+        },
+        src().env,
+      );
+      expect(outcome).toBe('stopped');
+      await nothingThere();
+    });
+
+    it('of the source: its ledger is not read without the lock', async () => {
+      const outcome = await withConn(
+        'migrator',
+        dst().target,
+        async (c) => {
+          // The replay waits for the target's lock; the source's session is idle meanwhile.
+          const key = "hashtextextended('erp:migrate:meta', 0)";
+          await c.query(`select pg_advisory_lock(${key})`);
+          const running = outcomeOf(replay(tenantId));
+          await endHolder(src());
+          await c.query(`select pg_advisory_unlock(${key})`);
+          return running;
+        },
+        dst().env,
+      );
+      expect(outcome).toBe('stopped');
+      await nothingThere();
+      expect((await replay(tenantId)).applied).toEqual([`g_${table}_create_1`]);
+    });
   });
 
   it('holds the migration lock of both sides: a lock taken on either one stops it before it reads', async () => {

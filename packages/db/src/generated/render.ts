@@ -41,6 +41,8 @@ const TABLE = /^rt_m_[0-9a-f]{40}$/;
 const FIELD_COLUMN = /^f_[0-9a-f]{32}(_currency)?$/;
 /** The fixed suffixes of constraint and index names: `p` is the field's 1-based plan position. */
 const OBJECT_SUFFIX = /^(pkey|cv|cx|c[1-9][0-9]{0,2}|type|owner|created|i[1-9][0-9]{0,2}u?)$/;
+const MONEY_SUFFIX = /^c[1-9][0-9]{0,2}$/;
+const INDEX_SUFFIX = /^(type|owner|created|i[1-9][0-9]{0,2}u?)$/;
 const MAX_NAME = 63;
 
 /** The base column types the renderer accepts (catalog `format_type` spelling). */
@@ -56,7 +58,11 @@ const BASE_TYPES: Readonly<Record<string, string>> = {
   date: 'date',
 };
 const INTEGER_DEFAULT = /^(0|[1-9][0-9]{0,17})$/;
-const FIXED_DEFAULTS = new Set(['now()', "'{}'::jsonb"]);
+/**
+ * The other defaults, as `pg_get_expr` writes them. `tools/checks/record-tables.mjs` reads these
+ * three constants: a migration may not add a column to a json records table outside them.
+ */
+const FIXED_DEFAULTS = new Set(['now()', "'{}'::jsonb", 'false', 'true', "''::text"]);
 
 /** The type of a field column per kind (records.md 2.1); money adds `<col>_currency text`. */
 const KIND_TYPES: Readonly<Record<ColumnKind, string>> = {
@@ -230,7 +236,7 @@ function finish(
 ): RenderedMigration {
   const body = statements.map((s) => `${s};`).join('\n');
   const sql = noTransaction ? `${NO_TRANSACTION_LINE}\n${body}\n` : `${body}\n`;
-  checkRenderedSql(sql);
+  if (!isOfKind(kind, checkRenderedSql(sql))) refuse('the statements are not those of the kind');
   return { name: `g_${table}_${kind}_${n}`, kind, sql, noTransaction, tableName: table };
 }
 
@@ -456,12 +462,52 @@ const COLUMN_TYPES = [
 const JSON_COMMENT =
   /^\{"tenantId":"([0-9a-f-]{36})","typeId":"([0-9a-f-]{36})","plan":"[0-9a-f]{64}"\}$/;
 
+/** What one statement of rendered SQL is, and the columns it makes, adds or uses, in order. */
+export interface RenderedStatement {
+  kind:
+    | 'create_table'
+    | 'protect'
+    | 'comment'
+    | 'index'
+    | 'index_concurrently'
+    | 'add_base_column'
+    | 'add_field_column'
+    | 'add_check';
+  columns: string[];
+}
+
+/** The statements of each kind of migration, in the order its template writes them. */
+const STATEMENTS: Readonly<Record<GeneratedMigrationKind, RegExp>> = {
+  create: /^create_table protect comment( index)+$/,
+  columns: /^add_field_column( add_field_column)*( add_check)*$/,
+  index: /^index_concurrently$/,
+  parity: /^add_base_column( add_base_column)*$/,
+};
+
+/** Whether `statements` (of `checkRenderedSql`) are those a migration of `kind` holds. */
+export function isOfKind(
+  kind: GeneratedMigrationKind,
+  statements: readonly RenderedStatement[],
+): boolean {
+  return STATEMENTS[kind].test(statements.map((s) => s.kind).join(' '));
+}
+
+/** What every `create` has whatever its plan: the key, two checks and three indexes. */
+const CREATE_OBJECTS = ['pkey', 'cv', 'cx', 'type', 'owner', 'created'];
+
+interface ParseState {
+  table: string | null;
+  created: boolean;
+  /** The suffixes of the constraints and indexes named so far. */
+  objects: Set<string>;
+}
+
 /** A cursor over one statement's tokens; each `expect…` consumes or refuses. */
 class Statement {
   private k = 0;
   constructor(
     private readonly tokens: Token[],
-    private readonly state: { table: string | null; created: boolean; protected: boolean },
+    private readonly state: ParseState,
   ) {}
   private peek(offset = 0): Token | undefined {
     return this.tokens[this.k + offset];
@@ -518,14 +564,18 @@ class Statement {
     this.sameTable(name);
     return name;
   }
-  /** `"rt_m_<40 hex>_<fixed suffix>"` of the statement's table. */
-  objectName(): void {
+  /** `"rt_m_<40 hex>_<fixed suffix>"` of the statement's table, not named before; the suffix. */
+  objectName(): string {
     const name = this.ident();
     const table = name.slice(0, 45);
-    if (!TABLE.test(table) || name[45] !== '_' || !OBJECT_SUFFIX.test(name.slice(46))) {
+    const suffix = name.slice(46);
+    if (!TABLE.test(table) || name[45] !== '_' || !OBJECT_SUFFIX.test(suffix)) {
       sqlRefused('object name outside the pattern');
     }
     this.sameTable(table);
+    if (this.state.objects.has(suffix)) sqlRefused('object name repeated');
+    this.state.objects.add(suffix);
+    return suffix;
   }
   /** A column: `f_<32 hex>[_currency]` or a base name (never another reserved prefix). */
   column(exact?: string): string {
@@ -543,8 +593,9 @@ class Statement {
     if (!field && !base && name !== 'extra') sqlRefused('column name outside the patterns');
     return name;
   }
-  private columnDefinition(): void {
-    this.column();
+  /** Answers the column's name. */
+  private columnDefinition(): string {
+    const name = this.column();
     const type = COLUMN_TYPES.find((words) => this.isWord(...words));
     if (!type) sqlRefused('column type outside the map');
     this.word(...type);
@@ -557,14 +608,17 @@ class Statement {
         const v = (this.peek() as Token).v;
         if (!INTEGER_DEFAULT.test(v)) sqlRefused('default outside the set');
         this.k++;
-      } else {
-        if (this.string() !== '{}') sqlRefused('default outside the set');
+      } else if (!this.takeWord('false') && !this.takeWord('true')) {
+        const v = this.string();
+        if (v !== '{}' && v !== '') sqlRefused('default outside the set');
         this.punct('::');
-        this.word('jsonb');
+        this.word(v === '' ? 'text' : 'jsonb');
       }
     }
+    return name;
   }
-  private moneyCheck(): void {
+  /** Answers the two columns of the pair. */
+  private moneyCheck(): string[] {
     this.punct('(');
     this.punct('(');
     const value = this.column();
@@ -572,16 +626,19 @@ class Statement {
     this.punct(')');
     this.punct('=');
     this.punct('(');
-    this.column(`${value}_currency`);
+    const currency = this.column(`${value}_currency`);
     this.word('is', 'null');
     this.punct(')');
     this.punct(')');
     if (!FIELD_COLUMN.test(value) || value.endsWith('_currency')) sqlRefused('money check');
+    return [value, currency];
   }
+  /** A constraint of a `create table`; its name says which one it is. */
   private constraint(): void {
     this.word('constraint');
-    this.objectName();
-    if (this.takeWord('primary', 'key')) {
+    const suffix = this.objectName();
+    if (suffix === 'pkey') {
+      this.word('primary', 'key');
       this.punct('(');
       this.column('tenant_id');
       this.punct(',');
@@ -590,7 +647,7 @@ class Statement {
       return;
     }
     this.word('check');
-    if (this.isPunct('(') && this.tokens[this.k + 1]?.t === 'ident') {
+    if (suffix === 'cv') {
       this.punct('(');
       this.column('version');
       this.punct('>=');
@@ -600,7 +657,7 @@ class Statement {
       this.punct(')');
       return;
     }
-    if (this.isPunct('(') && this.tokens[this.k + 1]?.t === 'word') {
+    if (suffix === 'cx') {
       this.punct('(');
       this.word('jsonb_typeof');
       this.punct('(');
@@ -611,36 +668,45 @@ class Statement {
       this.punct(')');
       return;
     }
-    this.moneyCheck();
+    this.moneyConstraint(suffix);
   }
-  private createTable(): void {
+  private moneyConstraint(suffix: string): string[] {
+    if (!MONEY_SUFFIX.test(suffix)) sqlRefused('constraint under the name of another object');
+    return this.moneyCheck();
+  }
+  private createTable(): RenderedStatement {
     this.word('create', 'table');
     this.table();
     this.punct('(');
+    const columns: string[] = [];
     for (;;) {
       if (this.isWord('constraint')) this.constraint();
-      else this.columnDefinition();
+      else columns.push(this.columnDefinition());
       if (this.isPunct(')')) break;
       this.punct(',');
     }
     this.punct(')');
     this.state.created = true;
+    return { kind: 'create_table', columns };
   }
-  private alterTable(): void {
+  private alterTable(): RenderedStatement {
     this.word('alter', 'table');
     this.table();
     this.word('add');
     if (this.takeWord('column')) {
-      this.columnDefinition();
-      return;
+      const name = this.columnDefinition();
+      if (name === 'extra') sqlRefused('the extra column outside its create');
+      const kind = FIELD_COLUMN.test(name) ? 'add_field_column' : 'add_base_column';
+      return { kind, columns: [name] };
     }
     this.word('constraint');
-    this.objectName();
+    const suffix = this.objectName();
     this.word('check');
-    this.moneyCheck();
+    const columns = this.moneyConstraint(suffix);
     this.takeWord('not', 'valid');
+    return { kind: 'add_check', columns };
   }
-  private createIndex(alone: boolean): void {
+  private createIndex(alone: boolean): RenderedStatement {
     this.word('create', 'index');
     const concurrently = this.takeWord('concurrently');
     if (concurrently) this.word('if', 'not', 'exists');
@@ -648,16 +714,17 @@ class Statement {
     // only alone, outside a transaction: the two cases the migration check allows.
     if (concurrently !== alone) sqlRefused('index outside its migration kind');
     if (!concurrently && !this.state.created) sqlRefused('index on an existing table');
-    this.objectName();
+    if (!INDEX_SUFFIX.test(this.objectName())) sqlRefused('index under the name of a constraint');
     this.word('on');
     this.table();
     this.punct('(');
-    this.column('tenant_id');
+    const columns = [this.column('tenant_id')];
     this.punct(',');
-    this.column('type_id');
+    columns.push(this.column('type_id'));
     for (;;) {
       this.punct(',');
       const name = this.column();
+      columns.push(name);
       if (this.takeWord('collate')) {
         const collation = this.ident();
         if (collation !== 'C' && collation !== 'und-x-icu') sqlRefused('collation');
@@ -668,8 +735,9 @@ class Statement {
     this.word('where');
     this.column('deleted_at');
     this.word('is', 'null');
+    return { kind: concurrently ? 'index_concurrently' : 'index', columns };
   }
-  private protect(): void {
+  private protect(): RenderedStatement {
     this.word('select', 'tenant_fn');
     this.punct('.');
     this.word('protect');
@@ -678,11 +746,9 @@ class Statement {
     if (!target.startsWith('tenant.') || !TABLE.test(target.slice(7))) sqlRefused('protect');
     this.sameTable(target.slice(7));
     this.punct(')');
-    // Only the table this SQL created is protected here (once): an existing one already is.
-    if (!this.state.created || this.state.protected) sqlRefused('protect outside its create');
-    this.state.protected = true;
+    return { kind: 'protect', columns: [] };
   }
-  private comment(): void {
+  private comment(): RenderedStatement {
     this.word('comment', 'on');
     this.word('table');
     const table = this.table();
@@ -692,27 +758,33 @@ class Statement {
     if (generatedTableName(m[1] as string, m[2] as string) !== table) {
       sqlRefused('comment names another table');
     }
+    return { kind: 'comment', columns: [] };
   }
-  parse(alone: boolean): void {
-    if (this.isWord('create', 'table')) this.createTable();
-    else if (this.isWord('alter', 'table')) this.alterTable();
-    else if (this.isWord('create', 'index')) this.createIndex(alone);
-    else if (this.isWord('select')) this.protect();
-    else if (this.isWord('comment')) this.comment();
+  parse(alone: boolean): RenderedStatement {
+    let read: RenderedStatement;
+    if (this.isWord('create', 'index')) read = this.createIndex(alone);
+    else if (alone) sqlRefused('the no-transaction line before another statement than an index');
+    else if (this.isWord('create', 'table')) read = this.createTable();
+    else if (this.isWord('alter', 'table')) read = this.alterTable();
+    else if (this.isWord('select')) read = this.protect();
+    else if (this.isWord('comment')) read = this.comment();
     else sqlRefused('statement outside the templates');
     if (this.k !== this.tokens.length) sqlRefused('trailing tokens');
+    return read;
   }
 }
 
 /**
- * Throws `GeneratedPlanError` unless `sql` is a sequence of the templates' statements on one
- * generated table: `create table`, `alter table … add column`, `alter table … add constraint`,
- * `create index`, `select tenant_fn.protect`, `comment on table`. Identifiers are double-quoted
- * and match the table, object, field or base patterns (at most 63 characters); the only comment
- * is the no-transaction first line, and a migration with it holds one concurrent index. A
- * `create table` must be followed by the `tenant_fn.protect` of that table.
+ * Throws `GeneratedPlanError` unless `sql` is what one of the templates writes, on one generated
+ * table: a `create` (`create table` with its key and fixed checks, then once each its
+ * `tenant_fn.protect` and its comment, then its indexes, the three base ones among them), or
+ * `alter table … add column` and the money checks of added columns, or, behind the no-transaction
+ * first line and only there, one concurrent index. Identifiers are double-quoted and match the
+ * table, object, field or base patterns (at most 63 characters); that line is the only comment.
+ * Answers the statements, so a caller can hold them against the kind the SQL is said to be
+ * (`isOfKind`) and follow the columns.
  */
-export function checkRenderedSql(sql: string): void {
+export function checkRenderedSql(sql: string): RenderedStatement[] {
   if (typeof sql !== 'string') sqlRefused('not a string');
   const noTransaction = sql.startsWith(`${NO_TRANSACTION_LINE}\n`);
   const tokens = tokenize(sql);
@@ -724,12 +796,18 @@ export function checkRenderedSql(sql: string): void {
   if ((statements.pop() as Token[]).length > 0) sqlRefused('statement without a semicolon');
   if (statements.length === 0) sqlRefused('no statement');
   if (noTransaction && statements.length !== 1) sqlRefused('no-transaction holds one statement');
-  const state = { table: null as string | null, created: false, protected: false };
-  for (const statement of statements) {
+  const state: ParseState = { table: null, created: false, objects: new Set() };
+  const read = statements.map((statement) => {
     if (statement.length === 0) sqlRefused('empty statement');
-    new Statement(statement, state).parse(noTransaction);
+    return new Statement(statement, state).parse(noTransaction);
+  });
+  // The order of a template, whole: a table created in schema `tenant` is protected in the same
+  // transaction (CLAUDE.md, Data) and has its key, checks, comment and base indexes, so a replayed
+  // ledger row can never leave a generated table without them.
+  const kinds = Object.keys(STATEMENTS) as GeneratedMigrationKind[];
+  if (!kinds.some((kind) => isOfKind(kind, read))) sqlRefused('not the statements of a template');
+  if (state.created && !CREATE_OBJECTS.every((suffix) => state.objects.has(suffix))) {
+    sqlRefused('created table without its key, checks or base indexes');
   }
-  // A table created in schema `tenant` is protected in the same transaction (CLAUDE.md, Data), so
-  // a replayed ledger row can never leave a generated table without row security.
-  if (state.created && !state.protected) sqlRefused('created table without tenant_fn.protect');
+  return read;
 }

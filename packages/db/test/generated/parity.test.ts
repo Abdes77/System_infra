@@ -116,4 +116,37 @@ describe('system-column parity', () => {
     expect(await ledger(b)).toEqual([]);
     expect(await ledger(a)).toHaveLength(2);
   });
+
+  it('adds a boolean column with a default of false or true, and a text column with an empty default', async () => {
+    const a = await movedTenant(scratch().id);
+    const plan: TypeTablePlan = { v: 1, typeId: newId(), columns: [] };
+    const table = await seedPlanned(a, plan, scratch().target, scratch().env);
+    expect((await run([a])).failed).toEqual([]);
+    const n = (await ledger(a)).length + 1;
+    const added = {
+      probe_no: { sql: 'boolean not null default false', type: 'boolean', default: 'false' },
+      probe_yes: { sql: 'boolean not null default true', type: 'boolean', default: 'true' },
+      probe_empty: { sql: "text not null default ''", type: 'text', default: "''::text" },
+    };
+    for (const [name, column] of Object.entries(added)) {
+      await onScratch(`alter table tenant.records_v2 add column ${name} ${column.sql}`);
+    }
+    expect(await run([a])).toEqual({ applied: [`g_${table}_parity_${n}`], failed: [] });
+    for (const [name, column] of Object.entries(added)) {
+      expect(await columnOf(table, name)).toEqual({
+        type: column.type,
+        notNull: true,
+        default: column.default,
+      });
+    }
+    // A table made after the release has them too, and matches at the next run.
+    const later = await seedPlanned(
+      a,
+      { v: 1, typeId: newId(), columns: [] },
+      scratch().target,
+      scratch().env,
+    );
+    expect(await run([a])).toEqual({ applied: [`g_${later}_create_1`], failed: [] });
+    expect(await columnOf(later, 'probe_empty')).toMatchObject({ default: "''::text" });
+  });
 });
