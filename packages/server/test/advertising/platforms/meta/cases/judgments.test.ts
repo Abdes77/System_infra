@@ -200,7 +200,8 @@ describe('the limit: the look after it', () => {
     if (after.spentMinor < c.usedSpentMinor) {
       return c.second ? { refuse: 'cap_unclear' } : { again: { spentMinor: after.spentMinor } };
     }
-    const early = c.first && (c.ownSpentMinor ?? 0) > 0 && c.sinceSetMs < FULL;
+    // Own figures that are not known any more are no 0: the count may still start anew.
+    const early = c.first && c.ownSpentMinor !== 0 && c.sinceSetMs < FULL;
     return early ? { lookAgainMs: FULL - c.sinceSetMs } : 'done';
   };
 

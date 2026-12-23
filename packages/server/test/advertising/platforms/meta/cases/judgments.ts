@@ -86,6 +86,7 @@ export interface JudgeCase {
   second: boolean;
   /** The account had no limit before this change. */
   first: boolean;
+  /** Our own figures at this look; null: a day is missing by now, which is never taken as 0. */
   ownSpentMinor: number | null;
   /** Since the limit was set that is looked for. */
   sinceSetMs: number;

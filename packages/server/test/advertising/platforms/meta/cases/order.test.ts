@@ -314,7 +314,7 @@ describe('the numbers of the spec', () => {
     let setAt = 0;
     const [start] = c.steps.map((s) => s.answer as { cap: Cap | null });
     const first = start?.cap === null;
-    const wait = first && (account.spentMinor ?? 0) > 0 ? 15 * MINUTE : 0;
+    const wait = first && account.spentMinor !== 0 ? 15 * MINUTE : 0;
     c.steps.forEach((s, i) => {
       const at = s.atMs ?? 0;
       account = (s.facts?.account as Account | undefined) ?? account;
