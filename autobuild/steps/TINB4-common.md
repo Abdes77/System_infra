@@ -114,6 +114,13 @@ rules (`docs/DECISIONS.md`, the lines `TINB2 merge repair` and `TINB2 review rep
    `SCOPE_IDENTITIES_SQL` (both sides), the keys of `leadScope`, `leadsHolding` and `ensureLead`.
 4. **A merge a member confirms widens the scope; TINB4S04 builds that**, in `lead-scope.ts` itself.
    Until then the AI keeps the two sides of such a merge apart, which is safe.
+   **Two proven people are not joined on a visitor's word unnoticed.** A visitor on A's lead who types B's
+   phone (or whom B follows) pairs A and B with `unverified_channel_key`, and what A wrote about B with
+   `conversation_key`; the suggestion stays (the owner of an email and a WhatsApp lead is found no other
+   way), but A and B may be strangers, and joining them lets the AI tell each what the other wrote. So a
+   suggestion with one of these two reasons whose leads are both proven (`leadPeople(…).proven`, read when it
+   is shown or accepted, never stored), and whose pair has no `shared_channel_key` row, is *between
+   strangers*: the list says so and `startMerge` refuses it until the member confirms that they are one person.
 5. **The event `inbox.thread.human_replied` can come twice for one reply** (`docs/ARCHITECTURE.md`, "The
    Meta route"). Nothing of this track subscribes to it; a step that does accepts the repeat.
 6. **A website visitor in a test is a real one.** The widget adapter exists, so no test seeds a `widget`

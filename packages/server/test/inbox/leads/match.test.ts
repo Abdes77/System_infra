@@ -15,6 +15,7 @@ import {
   type NormalizedInbound,
 } from '../../../src/inbox/channels/contract.ts';
 import { ingestHooks, ingestStaged } from '../../../src/inbox/ingest.ts';
+import { leadPeople } from '../../../src/inbox/lead-scope.ts';
 import {
   recordConversationKeys,
   suggestMerge,
@@ -357,6 +358,54 @@ describe('a key a widget visitor typed', () => {
     ]);
   });
 
+  it('pairs two proven people on the word of a visitor beside one of them, before or after the other wrote: never verified, and told apart from a pair with a visitor alone', async () => {
+    const provenOf = async (...leadIds: string[]) =>
+      Promise.all(leadIds.map(async (id) => (await leadPeople(a.db, id)).proven));
+    for (const order of ['the visitor last', 'the visitor before B']) {
+      const [aEmail, bPhone] = [address(), number()];
+      const ann = await write(a, test, { email: aEmail });
+      // Ann's address first, so the visitor is on her lead; then Bob's number in the same form.
+      const from = unique('visitor-');
+      const visit = () => write(a, widget, { from, email: aEmail, phone: bPhone });
+      let bob: Awaited<ReturnType<typeof write>>;
+      let visitor: Awaited<ReturnType<typeof write>>;
+      if (order === 'the visitor last') {
+        await write(a, widget, { from, email: aEmail });
+        bob = await write(a, test, { phone: bPhone });
+        visitor = await visit();
+      } else {
+        visitor = await visit();
+        bob = await write(a, test, { phone: bPhone });
+      }
+      expect(visitor.leadId, order).toBe(ann.leadId);
+      expect(bob.leadId, order).not.toBe(ann.leadId);
+      expect(await suggestionsOf(a, bob.leadId), order).toEqual([
+        expect.objectContaining({
+          ...pairOf(ann.leadId, bob.leadId),
+          reason: 'unverified_channel_key',
+          state: 'open',
+        }),
+      ]);
+      for (const { messageId } of [visitor, bob]) {
+        const [stored] = await auditOf(a, 'inbox.message.store', messageId);
+        expect(stored, order).not.toHaveProperty('mergeSuggestionIds');
+      }
+      // What the member is told rests on this (TINB4S04, TINB4S08).
+      expect(await provenOf(ann.leadId, bob.leadId), order).toEqual([true, true]);
+      // The next visitor with Bob's number is on the lead that proved it, not on the one where it
+      // was typed, though Ann wrote last.
+      await write(a, test, { from: ann.from, email: aEmail });
+      expect((await write(a, widget, { phone: bPhone })).leadId, order).toBe(bob.leadId);
+    }
+    const phone = number();
+    const alone = await write(a, widget, { phone });
+    const owner = await write(a, test, { phone });
+    expect(await suggestionsOf(a, owner.leadId)).toEqual([
+      expect.objectContaining({ reason: 'unverified_channel_key' }),
+    ]);
+    expect(await provenOf(alone.leadId, owner.leadId)).toEqual([false, true]);
+  });
+
   it('through the ingest: who writes by email, on WhatsApp or on the test channel with a key only a website visitor typed gets a lead of their own and one unverified suggestion', async () => {
     const people: [ChannelKind, (email: string, phone: string) => NormalizedInbound][] = [
       ['email', (email) => emailMessage({ from: email, thread: null })],
@@ -530,6 +579,24 @@ describe('a key found in a conversation', () => {
         key_kind: 'email',
       }),
     ]);
+  });
+
+  it('suggests the leads in the order of their ids, whatever key each holds, so two changes never wait for each other in a circle', async () => {
+    const [email, phone] = [address(), number()];
+    const keys: LeadKey[] = [
+      { kind: 'email', value: email },
+      { kind: 'phone', value: phone },
+    ];
+    // The older lead only wrote its key, the newer one proved it: the stronger key is the newer's.
+    const older = await write(a, test);
+    await record(a, older.leadId, older.identityId, keys.slice(0, 1));
+    const newer = await write(a, test, { phone });
+    expect(older.leadId < newer.leadId).toBe(true);
+    const talker = await write(a, test);
+    const { suggestionIds } = await record(a, talker.leadId, talker.identityId, keys);
+    const written = await suggestionsOf(a, talker.leadId);
+    const byId = new Map(written.map((s) => [s.id, s.lead_id]));
+    expect(suggestionIds.map((id) => byId.get(id))).toEqual([older.leadId, newer.leadId]);
   });
 
   it("is never copied into a new lead's email or phone", async () => {

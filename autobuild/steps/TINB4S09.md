@@ -30,7 +30,8 @@ section 12; `docs/design/part-36.md` 6 and 13 L7):
      record, facts, keys, score and status are unchanged after every job ran, and nothing of V reaches
      the visitor (their turn's prompt, their own message list);
   11. a member's merge joins for the AI only the people of its two sides: a visitor beside one of them
-     still gets nothing of either, and an automatic merge confirms nobody.
+     still gets nothing of either, and an automatic merge confirms nobody; a visitor beside A who typed B's phone brings no
+     member to join A and B without `strangersConfirmed`.
   Add cases where you find more; never loosen an existing one.
 - `packages/permissions/test/matrix/part-36.test.ts` and `part-36-oracle.ts`: the qualification
   fields of `lead` (TINB4S01) are, for each CRM role, neither hidden nor read-only beyond the lead's

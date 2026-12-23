@@ -10,3 +10,4 @@ the same lines go into the trunk's `autobuild/FABLE_OWED.md`.
 | plan review | completeness and architecture critic of the plan (run on Opus at high) | `PLAN_REVIEW.md` |
 | TINB4S01 | independent review of tenant 3630, 3631 and the lead fields (tenant isolation) done on Opus at high; Fable second look owed. The Opus reviewer read the builder's report before forming its own findings, so do not count that review as blind | git log --oneline --grep '^TINB4S01' |
 | TINB4S03 | independent review of matching and of which keys attach an identity (lead isolation) done on Opus at high; one high problem repaired (a typed key could attach the person who later proves it); Fable second look owed | git log --oneline --grep '^TINB4S03' |
+| merge of TINB2 | independent review of the merge (which lead an identity joins, what the AI reads of a lead) done on Opus at high; Fable second look owed | 45f5d8f45 and the commit after it; `autobuild/reports/TINB4mergeTINB2.review.md` |

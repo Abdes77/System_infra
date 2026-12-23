@@ -4,7 +4,10 @@
 //   shared_channel_key      the channels of both sides verify the key (`VERIFIED_KEY_KINDS`): the
 //                           only one that is merged without a member (TINB4S04);
 //   unverified_channel_key  a channel gave the key to both, but on at least one side a visitor
-//                           only typed it (the widget's start form);
+//                           only typed it (the widget's start form). When both leads have a proven
+//                           person (`leadPeople`), that visitor sits beside one of them and is not
+//                           known to be either: the two may be strangers, and a member has to be told
+//                           so before joining them (TINB4S04, TINB4S08);
 //   conversation_key        one side has the key only from what the customer wrote;
 //   member                  a member asked for it.
 // An address or number the assessment finds in the conversation is stored as a key of its identity
@@ -129,8 +132,12 @@ export async function recordConversationKeys(
      returning kind`,
     [tx.tenantId, identityId, leadId, keys.map((k) => k.kind), keys.map((k) => k.value)],
   );
-  // Found in a text: nothing here is verified, whatever the other side's channel.
-  for (const other of otherLeads(await leadsHolding(tx, keys, [], leadId), leadId)) {
+  // Found in a text: nothing here is verified, whatever the other side's channel. Written in the
+  // order of the lead ids, as the ingest writes the suggestions of one reason: two changes that
+  // suggest the same pairs then wait for each other and never deadlock.
+  const others = otherLeads(await leadsHolding(tx, keys, [], leadId), leadId);
+  others.sort((x, y) => (x.leadId < y.leadId ? -1 : 1));
+  for (const other of others) {
     const id = await suggestMerge(tx, {
       leadId,
       otherLeadId: other.leadId,

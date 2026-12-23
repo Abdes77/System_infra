@@ -6,11 +6,14 @@ Two leads that are one person become one, without deleting a record, without los
 run stops half-way, and without racing the ingest (`autobuild/SPEC.md` QINB.66, KINB14; design 13 L5):
 
 - `packages/server/src/inbox/leads/merge.ts` (new):
-  - `startMerge(tx, { suggestionId?, keepId, mergeId, decidedBy })` (in the caller's change): takes
+  - `startMerge(tx, { suggestionId?, keepId, mergeId, decidedBy, strangersConfirmed? })` (in the caller's change): takes
     the pair's suggestion (or writes one with reason `member` when a member merges a pair without
     one), sets `state = 'merging'`, `keep_lead_id`, `decided_by` (null when automatic),
     `decided_at`, `merge_cursor = '{}'`, writes who the member confirmed (next point), queues
-    `job.inbox.leads.merge { suggestionId }`. Refuses a pair of one lead, a lead already merged, a pair already `merging` with the other keep.
+    `job.inbox.leads.merge { suggestionId }`. Refuses a pair of one lead, a lead already merged, a pair already `merging` with the other keep;
+    repeated on a pair already `merging` with the same keep it writes nothing. Started from a suggestion
+    between strangers (`TINB4-common.md` section 5, 4: `betweenStrangers(tx, …)`, exported here for S08) without
+    `strangersConfirmed: true` it refuses with `inbox_leads_strangers`, in the same change, nothing written.
   - who the member confirmed (`TINB4-common.md` section 5, 4): tenant migration
     `3632_inbox_identity_confirmations.sql` (additive): `tenant.inbox_identity_confirmations
     (tenant_id, suggestion_id, identity_id, from_lead_id, confirmed_by, confirmed_at)`, key
@@ -19,7 +22,8 @@ run stops half-way, and without racing the ingest (`autobuild/SPEC.md` QINB.66, 
     writes one row for each identity that is the person of its side at that moment, on both sides: all
     proven identities of the lead (`provenIdentitySql`); on a lead without one its visitor when they are
     alone on it; else nobody. So a visitor who sat beside a proven person is confirmed by nothing. A
-    merge that goes back to `open` deletes its rows in the same change.
+    merge that goes back to `open` deletes its rows in the same change; `startMerge` first
+    deletes the rows the suggestion has already (a restore keeps this table and not the suggestion).
     `lead-scope.ts` reads them: in `SCOPE_IDENTITIES_SQL` a second step joins two identities of the
     same lead that have a row of the same suggestion, beside the step over equal proven keys (and as
     it, transitive). Nothing else widens: `leadPeople` stays as it is, so a confirmed visitor's chat
@@ -135,7 +139,8 @@ run stops half-way, and without racing the ingest (`autobuild/SPEC.md` QINB.66, 
   keys, and of a person with a visitor alone on their own lead (the suggestion the ingest wrote when the
   person wrote after the visitor), makes one scope in both directions; a visitor beside a proven person
   on either side, and two visitors on one lead, stay apart; an automatic merge writes no confirmation; a
-  merge that goes back to `open` leaves none; a typed address never becomes or stays a proven person's
+  merge that goes back to `open` leaves none; a pair of two proven people whom only a visitor's typed key
+  links, in both orders, is refused without `strangersConfirmed` and then changes nothing; a typed address never becomes or stays a proven person's
 - KINB1 before and after, as `TINB4-common.md` section 6 says; the ingest's p50 at most 10 % higher
 - `inbox.leads.list` leaves out a merged lead and `inbox.messages.send` to it answers `inbox_leads_merged`
 - `pnpm kpi:k1 --gate` passes with `tenant jobs covered n of n` (run it in the background)

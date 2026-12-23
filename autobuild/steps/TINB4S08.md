@@ -14,16 +14,16 @@ design 13 L5). In TINB's files `packages/api-contract/src/contract/inbox.ts` and
 | `inbox.leads.settings.set` | `inbox.ai.leads`, `customize`, change | `{ expectedVersion, settings }` → `{ settings, version }`; issues under `settings.<path>`; stale version `CONFLICT`; one `commitChange`, audit names the changed sections, never a value |
 | `inbox.leads.assessment.get` | `inbox.ai.leads`, none, read | `{ leadId }` → `NOT_FOUND` unless `ctx.store.get` returns the lead; `{ leadId, values: { <assessment key>: value }, assessedAt, state: 'idle' \| 'pending' }`: values only from that row through the lead binding (a hidden field is absent), `state` from `inbox_lead_assessments` for that id only |
 | `inbox.leads.assessNow` | `inbox.ai.leads`, none, spend | `{ leadId }` → `{ queued: true }`; the caller reads the lead and holds the update right on it (`mayWrite` of `@erp/records`, else `FORBIDDEN`); at most 10 per lead per UTC day (`countDailyKey('inbox-assess-now:<tenant>:<lead>', 10)` of `packages/server/src/ai-limit.ts`, T13E, which adds the day; else `VALIDATION` `inbox_assess_limit`); meta `quota: 'ai.tokens_month'` as `ai.ask` and `aiBuilder.propose` carry it, with the procedure in `QUOTA_SITES`; queues `job.inbox.leads.assess` |
-| `inbox.leads.suggestions.list` | `inbox.core`, none, read | `{ state?: 'open', cursor?, limit? (≤ 50) }` → rows `{ id, reason, keyKind, state, createdAt, leads: [row, row] }` only for suggestions whose two leads `ctx.store.getMany` returns (others left out without a sign); keyset on `(created_at, id)` under TINB's F-19 rule as `unreadLeads` of `inbox/leads.ts` keeps it: the next cursor names only a returned row, and a scan of at most `UNREAD_SCAN_MAX` rows ends the page; no key value |
-| `inbox.leads.suggestions.accept` | `inbox.core`, none, change | `{ id, keepId }` → `{ id, state: 'merging' }`; `startMerge` (TINB4S04) with the caller as `decidedBy`, which also records whom the member confirmed as one person |
-| `inbox.leads.suggestions.dismiss` | `inbox.core`, none, change | `{ id }` → `{ id, state: 'dismissed' }` (with `decided_by`, `decided_at`) |
-| `inbox.leads.merge` | `inbox.core`, none, change | `{ keepId, mergeId }` → `{ suggestionId, state: 'merging' }`; `startMerge` with reason `member` when the pair has no suggestion |
+| `inbox.leads.suggestions.list` | `inbox.core`, none, read | `{ state?: 'open', cursor?, limit? (≤ 50) }` → rows `{ id, reason, keyKind, state, createdAt, betweenStrangers, leads: [row, row] }` (`betweenStrangers`: `TINB4-common.md` section 5, 4, by TINB4S04's function, one statement for the page) only for suggestions whose two leads `ctx.store.getMany` returns (others left out without a sign); keyset on `(created_at, id)` under TINB's F-19 rule as `unreadLeads` of `inbox/leads.ts` keeps it: the next cursor names only a returned row, and a scan of at most `UNREAD_SCAN_MAX` rows ends the page; no key value |
+| `inbox.leads.suggestions.accept` | `inbox.core`, none, change | `{ id, keepId, strangersConfirmed? }` → `{ id, state: 'merging' }`; `startMerge` (TINB4S04) with the caller as `decidedBy`, which also records whom the member confirmed as one person; a suggestion between strangers without `strangersConfirmed: true` is `VALIDATION` `inbox_leads_strangers`, nothing written |
+| `inbox.leads.suggestions.dismiss` | `inbox.core`, none, change | `{ id }` → `{ id, state: 'dismissed' }` (with `decided_by`, `decided_at`; the suggestion's rows of `tenant.inbox_identity_confirmations`, which a restore can leave, go in the same change) |
+| `inbox.leads.merge` | `inbox.core`, none, change | `{ keepId, mergeId }` → `{ suggestionId, state: 'merging' }`; `startMerge` with reason `member` when the pair has no suggestion; with one between strangers it is refused as in `accept` (`strangersConfirmed?` here too) |
 
 Rights, through the caller's own store as TINB's member procedures decide them: a suggestion or a
 merge needs both leads returned by `ctx.store.get` (else `NOT_FOUND`, also for another tenant's id)
 and the update right on both (`mayWrite`, else `FORBIDDEN`), checked before any write; a lead
 already merged, a pair of one lead or a `keepId` outside the pair is `VALIDATION`
-(`inbox_leads_merged`, `inbox_leads_same`, `inbox_leads_keep`); merging without a lead binding is
+(`inbox_leads_merged`, `inbox_leads_same`, `inbox_leads_keep`, and above `inbox_leads_strangers`); merging without a lead binding is
 `VALIDATION` `inbox_leads_not_bound`. Catalog keys for the new codes in
 `packages/server/src/inbox/locales/en.json`.
 
@@ -42,7 +42,9 @@ do not change (the check `contract` of `pnpm check` refuses a change), and none 
 `publicApi`. Your report lists the three
 screens of `autobuild/SPEC.md` "Screens for later" as `UI_DEFERRED:` lines (rule 16); the one of the
 suggestions adds: for `unverified_channel_key` the screen says that a website visitor only typed the
-key, so the two may be strangers, and that confirming lets the AI use both sides' messages.
+key, so the two may be strangers, and that confirming lets the AI use both sides' messages; for a row with
+`betweenStrangers` it says that both are known people and that a website visitor, or what one of them wrote,
+is the only link, and it asks for a confirmation of its own (`strangersConfirmed`).
 
 ## Read
 
@@ -93,7 +95,9 @@ key, so the two may be strangers, and that confirming lets the AI use both sides
   lead; `assessNow` queues, `FORBIDDEN` without the update right, the eleventh call of a day
   refused; `suggestions.list` leaves out a pair with an unreadable lead, and its cursor never names
   an unreturned row (a page of unreadable pairs ends at the scan cap); accept, dismiss and merge
-  need the update right on both leads (`FORBIDDEN` with one), merge an unmerged pair after the job
+  need the update right on both leads (`FORBIDDEN` with one),
+  a pair of two proven people linked only by a visitor's typed key is listed `betweenStrangers` and refused
+  by accept and merge until `strangersConfirmed`, a visitor alone on a lead and its owner are not, merge an unmerged pair after the job
   runs; every refusal writes nothing
 - in the same run TINB's and TINB3's procedure tests, `packages/api-contract/test/**`,
   `isolation/procedures.test.ts`, `billing-stage/matrix.test.ts`, `limits/quota.test.ts` and
