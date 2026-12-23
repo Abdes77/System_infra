@@ -254,8 +254,9 @@ factories. Text has length checks, `jsonb` at most 16 KiB.
   `parent_external_id`, `made_how` (`api`, `hand`), `hold` boolean, `identity_id`, `identity_state`
   (`none`, `asked`, `granted`), `identity_proof` (`signed_in`, `staff`), `billing_ready_at`,
   `extra_ready_at`, `first_read_at`, `next_at`, `made_at`, `opened_at`, `leave_at`,
-  `passed_over_at`, `barred_at`; and for the Page `identity_proved_at`, `identity_proved_from`,
-  `identity_changed_at` (Q41.1234).
+  `passed_over_at`, `barred_at`; and for the Page `identity_proved_from`, `identity_signed_from`,
+  `identity_signed_at`, `identity_staff_at`, `identity_missing_at`, `identity_changed_at`
+  (Q41.1234).
 - `tenant.ads_balances` (`tenant_id, account_id`), the last look at the money of one TikTok
   account: `balance_minor`, `balance_read_at`, `seen_minor`, `max_back_minor`, `out_minor`,
   `base_month`, `base_minor` (Q41.1240), `transfers_read_at` (the start of the last complete read
@@ -675,8 +676,8 @@ once, then the task `page_access`. `pending`: the task. **`granted` or `pending`
 request asked** (this round has no `requestIdentity` of its own), and the proof is not `signed_in`:
 somebody was asked for this Page or gave it earlier, perhaps for another customer: staff task
 `page_check`, and the identity is not used, also when it becomes `granted` meanwhile, until staff
-answer. `allow`: granted. `refuse`: `ads_route_remove`, the identity is cleared, and the tenant is
-asked again (`page_choose`). Read again hourly for 7 days, then daily; `none` after `pending`
+answer. `allow`: granted. `refuse`: the Page is given up as in "Lost" of Q41.1234, and the tenant
+is asked again (`page_choose`). Read again hourly for 7 days, then daily; `none` after `pending`
 (refused or lapsed): the task stays, and we ask again only when the tenant or staff press for it,
 because reports of unwanted requests can lock us. Meta's 3944 (`conflict`) counts as asked. An
 unreadable or cut list says nothing.
@@ -697,66 +698,129 @@ takes one by itself. Staff name it with `identities.enter` (`BC_AUTH_TT:<id>:<bc
 accepts it only when that list has it and the route is free. An identity of the type with our own
 name and picture (`CUSTOMIZED_USER`) is refused: TikTok no longer shows it.
 
-**Q41.1234 Proof that the Page is still theirs.** (asked by TADI, Q41.1604, Q41.1613, Q41.1622) Our
-manager's access can outlive the tenant's: `granted` says what **we** may do, never whose Page it
-is. So `page-proof.ts` proves it again and notes `identity_proved_at`.
-- **What proves it.** `signed_in`: the tenant's own connection lists the Page now (`listIdentities`
-  through `sendDiscovery`, read to its end). `staff`: staff answer `allow` on `page_check`, with a
-  note; it holds 180 days. TikTok's accounts have only the second way, and must stand in the list
-  of Q41.1233. When the proof can only come from staff (TikTok, or no connection of the tenant for
-  this platform), `page_check` is opened as soon as the identity is `granted` (TikTok: found in the
-  list), and again 30 days before the 180 days end; the 30 days under "Unclear" do not apply to
-  these.
-- **When.** Before the first use; once a day for each open account (with `signed_in`); and at once
-  after a **change**, which sets `identity_changed_at`: another identity, a connection that was
-  made anew, removed or refused, an access that was withdrawn and came back, a route that was
-  released, a tenant that comes back after a stop of 30 days or a new round, and another tenant
-  that names the same Page.
-- **Proved**: `identity_proved_at` = the instant the read began.
+**Q41.1234 Proof that the Page is still theirs.** (one text with TADI's Q41.1615; also its
+Q41.1604, Q41.1613, Q41.1614) Our manager's access can outlive the tenant's: `granted` says what
+**we** may do, never whose Page it is. So `page-proof.ts` proves it again and notes when.
+- **What proves it.** `signed_in`: one of the tenant's connections for this platform lists the Page
+  now (`listIdentities` through `sendDiscovery`, read to its end). All working connections are
+  asked, the one that listed it last first, until one has it. **"A complete list without the Page"
+  means, everywhere in this requirement, that every working connection gave a complete list and
+  none had it.** One that breaks off makes the answer unclear. `staff`: staff answer `allow` on
+  `page_check`, with a note; it holds 180 days. TikTok's accounts have only the second way, and
+  must stand in the list of Q41.1233. When the proof can only come from staff (TikTok, or no
+  connection of the tenant for this platform), `page_check` is opened as soon as the identity is
+  `granted` (TikTok: found in the list), and again 30 days before the 180 days end; the 30 days
+  under "Unclear" do not apply to these.
+- **When.** Before the first use; every 20 hours for each request in `made`, `open` or `leaving`
+  that has an identity and whose tenant has a working connection for the platform, **whatever
+  `identity_proof` says**; a list that breaks off or is not sent is asked for again every hour
+  until one is complete; and at once after a **change**, which sets `identity_changed_at`: another
+  identity, a connection that was made anew, removed or refused, an access that was withdrawn and
+  came back, a route that was released, a tenant that comes back after a stop of 30 days or a new
+  round, and another tenant that names the same Page.
+- **Proved.** A proof has the instant at which its list was asked for (`signed_in`:
+  `identity_signed_at`) or staff answered (`identity_staff_at`). The first proof of the present
+  hold sets `identity_proved_from`; a hold ends only by "Lost" or by another identity. When it
+  ends, `identity_proved_from`, `identity_signed_from`, `identity_signed_at`, `identity_staff_at`
+  and `identity_missing_at` are set to null in the transaction that clears or replaces the
+  identity, and `identity_changed_at` to now. So no instant of one Page is ever read for another.
+- **The chain.** `identity_signed_from` is the start of the sign-in proofs that follow each other
+  without a gap. **A gap is more than 48 hours without a sign-in proof, a complete list of the
+  sign-in's Pages without this one, or a time in which only staff vouched for the Page.** The next
+  sign-in proof after a gap sets `identity_signed_from` anew: a later sign-in never proves the time
+  before it. Reckoned from the columns, a sign-in proof at `t` begins a new chain when
+  `identity_signed_at` is null or more than 48 hours before `t`, or when `identity_missing_at` or
+  `identity_staff_at` is later than `identity_signed_at`. Else the chain goes on. Staff who answer
+  `allow` for a tenant whose sign-in works make the job ask for a sign-in proof at once. The first
+  complete list without the Page sets `identity_missing_at` and ends the chain at once, also when
+  the second list has the Page again.
 - **Lost**: two complete lists 60 minutes apart without the Page, or staff answer `refuse`. At once
-  and in this order: `stopAdvertising` at the level of the account; `ads_route_remove` for `page`
-  **without a last read of leads**, because what comes in now may be the next owner's; the identity
-  is cleared in the request **and in `ads_accounts`** (else TADI's clean-up finds an open row
-  without its route and takes the route back for this tenant); `lost_access`; need `page_choose`.
-  The tenant gets the Page again only by naming it anew. When a Page named anew, the same or
-  another, is `granted` and proved, the identity is written to the account,
-  `setAccountStatus(active)`, and the stop that this rule or Q41.1232 made is ended by the job. A
-  stop that anybody else made stays.
+  and in this order: when the account exists, `stopAdvertising` at its level; TADI's
+  **`giveUpPage(db, { platform, scopeId, cause })`**; in the request the identity is cleared,
+  `identity_state` becomes `none` and the hold ends; when the account exists, `lost_access`.
+  Without an account the request is `waiting` with the reason `identity`. A step that fails does
+  not keep the later ones from being done; the job repeats what is missing. `giveUpPage` makes no
+  last read of leads, because what comes in now may be the next owner's; it ends the hold
+  (`ads_route_remove` with `p_lost`, so that also the same tenant begins a new hold), gives the
+  `form` routes of the Page back, clears the Page in **every** account of the tenant that names it,
+  and makes the need `page_choose`. While TADI is not in `main`, this track does what exists then
+  by itself: `ads_route_remove` for `page`, the clearing in every account, the need. The tenant
+  gets the Page again only by naming it anew. When a Page named anew, the same or another, is
+  `granted` and proved, the identity is written to the account, `setAccountStatus(active)`, and the
+  stop that this rule or Q41.1232 made is ended by the job. A stop that anybody else made stays.
 - **Unclear** (no connection, a list that breaks off, an error): nothing is lost. The tenant gets
   `page_choose` (sign in again). After 30 days without proof staff get `page_check`; without their
   answer in 14 more days it counts as lost.
-- **Leads wait for the proof, and the proof is about their time.** `pageProof(db, { platform,
-  identityId })` → `{ from, until, ownFormsOnly } | null`. TADI's `acceptLead` asks it for a Page
-  of a managed account after each answer and before anything is stored, and stores a lead only when
-  its `at` is not before `from` and not after `until`.
-  - `until` = `identity_proved_at`. `from` = `identity_proved_from`: the first proof since the Page
-    was last lost, its access withdrawn, or another identity taken. A missing connection alone does
-    not move it. So nothing that came while the Page was somebody else's is ever taken, also when
-    no other tenant here had it and the route's `held_since` did not change.
-  - Null when there is no proof, when it is older than `identity_changed_at`, when a complete list
-    since then did not have the Page, or when it is older than 48 hours (`signed_in`) or 180 days
-    (`staff`). Then nothing is read; the leads stay at the platform.
-  - An answer holds a lead newer than `until` and the proof is `signed_in`: the Page is proved
-    again at once, by a list asked for **after that answer arrived**, and the answer is judged by
-    the new `until`. So a lead waits for one call and not for a day. When that proof does not come,
-    the answer is dropped and the read begins again later from the same `from`.
-  - `ownFormsOnly` is true when the proof is `staff`: `until` is then not compared, but only a lead
-    is stored whose form is ours by its marker **and** whose ad is an ad of this tenant in
-    `ads_objects`. Forms that were only confirmed, and leads that name no ad, wait for a sign-in.
+- **A lead is judged by its own time.** The rules are TADI's (Q41.1615); this track answers its
+  port, word for word:
+
+```ts
+export interface PageProof {
+  /** The first proof of the present hold. */
+  from: string;
+  /** Since when sign-in proofs follow each other without a gap; null: no sign-in proof now. */
+  signedFrom: string | null;
+  /** The last proof. */
+  until: string;
+}
+/** Null: no proof now. `after`: a sign-in proof must come from a list asked for later. */
+export function pageProof(
+  db: TenantDb, input: { platform: AdsPlatform; identityId: string; after?: string },
+): Promise<PageProof | null>;
+```
+
+  - **Each proof is judged alone.** A sign-in proof counts when `identity_signed_at` is not older
+    than 48 hours and later than both `identity_changed_at` and `identity_missing_at` (where they
+    are set). An answer of staff counts when `identity_staff_at` is not older than 180 days and
+    later than both.
+  - **The sign-in proof counts**: `signedFrom` = `identity_signed_from`, `until` =
+    `identity_signed_at`.
+  - **Only the answer of staff counts**: `signedFrom` null, `until` = `identity_staff_at`.
+  - **Neither counts: null.** Then nothing is read, and the leads stay at the platform.
+  - `from` = `identity_proved_from` in both cases.
+  - **`after`**: when `identity_signed_at` is not later than it, the list is asked for now and the
+    answer is the proof of that list. A list that breaks off gives null, and `identity_signed_at`
+    stays. When only staff can prove the Page, `after` changes nothing. A call with `after` sends a
+    request: it is never made inside a transaction, and begins only with 17 seconds left in the
+    run, else it answers null. Two callers at once share one list (a lease on the request row).
+
+  What follows, in TADI's words: a lead from `signedFrom` to `until` is taken when its form is
+  read; one after `until` is held back until a newer proof covers it, but only when `signedFrom` is
+  not null; **any other time counts only for a form that is ours by its marker with an ad of this
+  tenant in `ads_objects`.** So leads from a time when only staff vouched for the Page, or nobody,
+  are never taken by a later sign-in, unless the person answered this tenant's own advertisement.
 
   Advertising goes on meanwhile, except when the Page is lost.
-- **Staff release** (TADI's `leads.releaseScope`): the daily look finds the route of an identity no
-  longer held by this tenant (`ads_route_since` null) and treats it as lost.
+- **Staff release** (TADI's `leads.releaseScope`): it calls `giveUpPage` itself. The daily look
+  finds that the route of an identity is no longer held by this tenant (`ads_route_since` null) and
+  does the rest of "Lost". Nothing puts the route `page` of a managed account back but a new claim
+  of this track.
 - **TADI's hourly clean-up gives back routes that no open account uses.** This track claims a Page
-  weeks before its account may exist. So it registers `pageHolders(db)`: the identities of requests
-  that are not `refused` or `left`, with their `account_id`; TADI's `matchRoutes` counts them as in
-  use.
+  weeks before its account may exist. So `pageHolders(db)` → `{ platform, identityId, accountId
+  }[]` names the identities of requests that are not `refused` or `left`; TADI's `matchRoutes`
+  counts them as in use.
 
-Whichever of TADM and TADI is merged second connects `pageProof` and `pageHolders` (one call each
-in TADI's `acceptLead`, its read and `matchRoutes`), with one test through both: tenant A keeps the
-route and our manager keeps its access, A's sign-in no longer lists the Page, B's lead arrives:
-nothing is stored for A. The same an hour after a good proof (the Page was sold with a form A had
-confirmed), and when A gets the Page back a month later: nothing of that month is stored for A.
+**Who connects it.** Whichever of TADM and TADI is merged second registers `pageProof` and
+`pageHolders` with TADI's `registerPageProof`, lets "Lost" call `giveUpPage`, and adds the test
+through both. In each case the platform's lead has a form that A's admin had confirmed, and nothing
+is stored for A:
+1. A keeps the route and our manager keeps its access, A's sign-in no longer lists the Page, B's
+   lead arrives.
+2. The same an hour after a good proof.
+3. A loses the Page and gets it back a month later: the leads of that month.
+4. Only staff vouched for the Page; it is sold on day 10 and comes back on day 30; A signs in on day
+   35: the leads of day 0 to 35.
+5. A does not sign in for 40 days, the Page is sold and comes back in that time, then A signs in:
+   the leads of the 40 days.
+
+In 4 and 5 a lead of A's own form with A's own ad is stored. Three more, in which A's leads must
+**not** be lost: one list breaks off on a day between two good ones; A has two sign-ins and one of
+them loses the Page; staff vouched first and A signed in later.
+
+**What both specs accept:** a Page that is sold and comes back between two good sign-in proofs, at
+most 48 hours apart, is not noticed; and when a platform or our manager is out of reach for more
+than 48 hours, leads of forms that were only confirmed are lost for that time, own forms with own
+ads are not.
 
 ### Money at TikTok
 
@@ -1051,7 +1115,7 @@ No answer holds a credential, a lead's value or a platform's raw message. `accou
 error's class and code.
 
 **Q41.1267 Exports for later tracks.** From `managed/index.ts`: `wantAccount`, `accountStates(db)`,
-`registerWantedPlatforms`, `pageProof(db, …)` and `pageHolders(db)` (Q41.1234, for TADI),
+`registerWantedPlatforms`, `pageProof` and `pageHolders` (Q41.1234, for TADI),
 `advertiserDetails(db)` (the data of Q41.1215; TADA reads the website, country and address there,
 so that a tenant that told us once is not asked again), `leaveManaged`, `managedIdle`,
 `registerManagedExtras`, `putAdsTask`, `endAdsTask` (codes of the closed list only),
@@ -1163,8 +1227,9 @@ the same time where they do not share a database.
    manager, entered by two tenants at once.
 3. A Page of another tenant: claimed first by the wrong one, granted before we asked, asked for and
    still `pending`, or left over from a customer who went, and entered for the next one, no longer
-   the tenant's while our access and the route are still there, entered by staff for the wrong
-   tenant; a TikTok account of another tenant in the list.
+   the tenant's while our access and the route are still there, sold and back while only staff
+   vouched for it or nobody signed in, entered by staff for the wrong tenant; a TikTok account of
+   another tenant in the list.
 4. A transfer and a closing whose id is swapped in the input, the request or the answer.
 5. A platform that lies: another account's id for our marker, our marker in a foreign account, an
    endless list, a negative balance, 10^15.
@@ -1280,7 +1345,7 @@ read it again:
 | TADA: `wanted`, `accounts[].state` | Q41.1217 |
 | TADP, TADA: new alarm codes (`rule_note`, `rule_last_ad`, `brief_incomplete`, `plan_invalid`, `plan_waiting`) | They become tasks like every code (Q41.1260) |
 | TADI, TADV: `accounts/` is shared; the others' alarm codes stay; `beforeClose`; routes of a closed account | "Where the track starts"; none is added; Q41.1250, Q41.1251 |
-| TADI: a managed tenant's control of its Page is proved again; `scope_lost`, `leads.releaseScope`; 2 minutes between two holders; `adsNow()` for routes | Q41.1230, Q41.1234 |
+| TADI: a managed tenant's control of its Page is proved again; `scope_lost`, `leads.releaseScope`; 2 minutes between two holders; `adsNow()` for routes; `signedFrom`, `after`, `giveUpPage` | Q41.1230, Q41.1234 |
 | TADG: new refusal codes (`gender_not_supported` …), `maxResults` | Out: TADG2, TADC |
 | Part 44: versions of rules, the planner's instruction | Out: TADP, TADA |
 
@@ -1331,8 +1396,9 @@ read it again:
 21. **A transfer that nobody can find stays counted until a person says it failed.** The other way,
     taking silence for proof, lets twice the money leave when it arrives late. A tenant without
     spare funds waits for staff in that case.
-22. **The proof of a Page is the tenant's own sign-in, daily**, and 180 days for a word of staff. No
-    platform tells us that a customer lost its Page.
+22. **The proof of a Page is the tenant's own sign-in, daily**, and 180 days for a word of staff,
+    which opens only the tenant's own forms with its own ads. No platform tells us that a customer
+    lost its Page.
 23. **33 steps instead of 12.** The design's outline has no step for the attack cases, the wire's
     missing operations, the simulated platforms, the door with its table, invoices, the settings,
     the four reviews on Fable, the size at 5,000 tenants and the documents; it counts moving money

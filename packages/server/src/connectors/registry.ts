@@ -57,6 +57,25 @@ export interface ConnectorOperation {
     input: JsonObject,
   ): EgressRequest & { policy?: Partial<EgressPolicy> };
   read(res: EgressResponse, declared?: DeclaredOutput[]): Record<string, Json>;
+  /**
+   * Whether the operation with this input may be called to read rows (a data source, a scheduled
+   * import). Absent means no: a page view or a nightly job must never send a message or cancel a
+   * meeting. Not shown by `connections.types`.
+   */
+  rows?: (input: JsonObject) => boolean;
+  /**
+   * For an answer of status 400 or more: a small JSON detail of the outside system's error (for
+   * the Graph API its `code`, `error_subcode` and `type`), or null. `callConnector` cleans it like
+   * an output and returns it as `detail` of the failed result; the call record never holds it.
+   * Pure; it reads only the answer it is given.
+   */
+  readError?(res: EgressResponse): JsonObject | null;
+  /**
+   * The success result carries the answer's bytes and content type (`body`, `contentType`)
+   * besides `output`; `build`'s `policy.maxResponseBytes` bounds them (a larger answer is the
+   * gate's `response_too_large`).
+   */
+  raw?: true;
 }
 
 /**
@@ -163,6 +182,14 @@ export function defineConnector(def: ConnectorDef): ConnectorDef {
     }
     if (typeof op.read !== 'function') {
       throw new TypeError(`defineConnector: ${def.key}.${op.key} has no read`);
+    }
+    if (op.readError !== undefined && typeof op.readError !== 'function') {
+      throw new TypeError(
+        `defineConnector: ${def.key}.${op.key} has a readError that is no function`,
+      );
+    }
+    if (op.raw !== undefined && op.raw !== true) {
+      throw new TypeError(`defineConnector: ${def.key}.${op.key} has a raw that is not true`);
     }
     if (ops.has(op.key)) throw new TypeError(`defineConnector: ${def.key}.${op.key} is repeated`);
     ops.add(op.key);

@@ -7,7 +7,7 @@
 // scope [<step>]      every file changed against origin/main is owned by a step of the plan ("Owns" of the briefs); with
 //                     a step: what it changed now is its own, or named under "Deviations:" of its report
 // free                nothing the track changed names what only TADK, TADH or TADS has (free steps only)
-// needs <track>...    these tracks are in origin/main and merged into this checkout
+// needs <track>...    these tracks are in origin/main, or finished and held (`HELD`), and merged into this checkout
 // attacks <step>      every attack case given to this step is run by a test: `leadAttack('<id>')`
 // attacks --complete  the set itself: groups, size, and a step for each case that runs `attacks`
 // attacks --all       every case is run by a test
@@ -42,16 +42,25 @@ const place = (id) => steps().findIndex((s) => s.id === id);
 
 /**
  * Work of another branch taken in on the order of the chain session before it is in main. A file it changed is not the
- * track's own only while it is, byte for byte, the file of that commit; any other change to it counts as the track's.
+ * track's own only while it is, byte for byte, the file of that commit; any other change to it counts as the track's. Of a merged
+ * branch (`HELD`) the files are those it changed against main, as the merge left them.
  */
 const TAKEN_IN = [
   '43b7ef9c69dd107545e998d27e6c803ab162d694', // tools/kpi/test: repair of "runSuite" (claude/final-build-tvsp2-b-a)
 ];
+/** Finished tracks whose branch was merged here before it landed in main: the head of the branch and our merge. */
+const HELD = {
+  tadg: { head: '497b3b3271d884d0ec848173f88870fe39d3e776', merge: 'cdfa900d1a4a574d3a8d2b0171547b2533be9e57' },
+};
 const blobAt = (rev, file) => spawnSync('git', ['rev-parse', '--verify', '--quiet', `${rev}:${file}`], { encoding: 'utf8' }).stdout.trim();
-const takenIn = (file) => existsSync(file) && TAKEN_IN.some((commit) => {
-  const theirs = blobAt(commit, file);
-  return theirs !== '' && theirs !== blobAt(`${commit}^`, file) && theirs === git('hash-object', '--', file)[0];
-});
+const isMerged = (commit) => spawnSync('git', ['merge-base', '--is-ancestor', commit, 'HEAD']).status === 0;
+const takenIn = (file) => {
+  if (!existsSync(file)) return false;
+  const [ours] = git('hash-object', '--', file);
+  const picked = TAKEN_IN.some((commit) => blobAt(commit, file) === ours && blobAt(`${commit}^`, file) !== ours);
+  return picked || Object.values(HELD).some(({ head, merge }) => isMerged(merge) && blobAt(merge, file) === ours
+    && git('diff', '--name-only', '--no-renames', `origin/main...${head}`, '--', file).length > 0);
+};
 
 /** Files that differ from the commit of main this branch stands on, the working tree included. */
 function changed() {
@@ -196,7 +205,9 @@ const commands = {
     need(tracks.length > 0, 'needs <track>...');
     for (const t of tracks) {
       if (!Object.hasOwn(proof, t)) { bad.push(`no such track: ${t}`); continue; }
-      need(spawnSync('git', ['cat-file', '-e', `origin/main:${proof[t]}`]).status === 0, `${t.toUpperCase()} is not in origin/main (${proof[t]})`);
+      const inMain = spawnSync('git', ['cat-file', '-e', `origin/main:${proof[t]}`]).status === 0;
+      const held = Object.hasOwn(HELD, t) && isMerged(HELD[t].head);
+      need(inMain || held, `${t.toUpperCase()} is not in origin/main (${proof[t]}), nor merged here as a held branch`);
       need(existsSync(proof[t]), `${proof[t]} is not in this checkout: merge origin/main first`);
     }
   },

@@ -885,6 +885,65 @@
       "skip_verify": true
     },
     {
+      "id": "TADIS06b",
+      "title": "[after TADG and TADT] Leads of Google and TikTok",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Two more fixtures after an exemplar, and words in a data file; nothing depends on it.",
+      "depends_on": [
+        "TADIS02b",
+        "TADIS06a"
+      ],
+      "covers": [
+        "Q41.1626",
+        "Q41.1660"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs needs tadg tadt",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test -f packages/server/test/advertising/leads/fixtures/fixtures.test.ts && test -f packages/server/test/advertising/leads/map-fields.test.ts && test -f packages/server/test/advertising/leads/fixtures/wires.test.ts && pnpm test packages/server/test/advertising/leads/fixtures/fixtures.test.ts packages/server/test/advertising/leads/map-fields.test.ts packages/server/test/advertising/leads/fixtures/wires.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS06b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS06b 'Rule 14:' 'Provides:' 'Sources:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadi-checks.mjs",
+        "autobuild/specs",
+        "packages/server/test/advertising/leads/attacks",
+        "packages/server/test/advertising/leads/fixtures/meta.json",
+        "packages/server/test/advertising/leads/fixtures/linkedin.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
       "id": "TADIS01",
       "title": "[after TADS] What was merged, and the later briefs",
       "milestone": "M2",
@@ -1126,65 +1185,6 @@
         "autobuild/steps/tadi-checks.mjs",
         "autobuild/specs",
         "packages/server/test/advertising/leads/attacks"
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true
-    },
-    {
-      "id": "TADIS06b",
-      "title": "[after TADG and TADT] Leads of Google and TikTok",
-      "milestone": "M3",
-      "kind": "build",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "Two more fixtures after an exemplar, and words in a data file; nothing depends on it.",
-      "depends_on": [
-        "TADIS02b",
-        "TADIS06a"
-      ],
-      "covers": [
-        "Q41.1626",
-        "Q41.1660"
-      ],
-      "checks": [
-        {
-          "cmd": "node autobuild/steps/tadi-checks.mjs needs tadg tadt",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "test -f packages/server/test/advertising/leads/fixtures/fixtures.test.ts && test -f packages/server/test/advertising/leads/map-fields.test.ts && test -f packages/server/test/advertising/leads/fixtures/wires.test.ts && pnpm test packages/server/test/advertising/leads/fixtures/fixtures.test.ts packages/server/test/advertising/leads/map-fields.test.ts packages/server/test/advertising/leads/fixtures/wires.test.ts",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "node autobuild/steps/tadi-checks.mjs scope TADIS06b",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node autobuild/steps/tadi-checks.mjs report TADIS06b 'Rule 14:' 'Provides:' 'Sources:'",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "protect": [
-        "autobuild/steps/tadi-checks.mjs",
-        "autobuild/specs",
-        "packages/server/test/advertising/leads/attacks",
-        "packages/server/test/advertising/leads/fixtures/meta.json",
-        "packages/server/test/advertising/leads/fixtures/linkedin.json"
       ],
       "review": {
         "model": "opus",

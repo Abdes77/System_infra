@@ -1,0 +1,18 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/account-management/listing-accounts",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "First turn. The address names no account, Google ignores `login-customer-id` here, and there is no body.",
+  "context": {},
+  "input": {
+    "cursor": null
+  },
+  "request": {
+    "method": "GET",
+    "url": "https://googleads.googleapis.com/v26/customers:listAccessibleCustomers",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}"
+    },
+    "body": null
+  }
+}
