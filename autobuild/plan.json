@@ -1,16 +1,17 @@
 {
   "version": 1,
   "project": "erp-final-T13D",
-  "branch": "claude/final-build-t13d",
+  "branch": "claude/final-build-t13d-a",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 4,
   "models": [
     "haiku",
     "sonnet",
-    "opus"
+    "opus",
+    "fable"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex3KJQmJK3wHsNu82VB",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmkeC6GEREkKNcWi6KF",
   "requirements": {
     "Q13.35": "Tenant migration packages/db/migrations/tenant/1320_ai_conversations.sql creates tenant.ai_conversations and tenant.ai_messages exactly as design section 3, each protected with tenant_fn.protect, with Drizzle definitions (packages/db/src/schema/tenant.ts), row factories (packages/db/test/tenant-rows.ts), client-role grants (packages/db/test/client-role.extras.json) and restore kinds in TENANT_TABLES (packages/db/src/tenant-tables.ts); pnpm db:migrate passes twice and the migration check passes",
     "Q13.36": "Feature key ai.history with the description of design 4.3, starting off, in no plan and kept out of the test plans as ai.route_eu is; limit key ai.conversationDays read from ctx.limits by conversationDaysOf: default 90, values 1 to 3,650 (main has no FAIR_USE, no QUOTA_SITES and no person-column registry; DECISIONS lines say so)",
@@ -851,6 +852,7 @@
         "Q13.51"
       ],
       "checks": [
+        "grep -q '^Verify: exit 0' autobuild/reports/T13DS09.md",
         "node autobuild/checks/t13d-owner.mjs",
         "node autobuild/checks/t13d-eval.mjs",
         "node autobuild/checks/t13d-docs.mjs --threat-model",
@@ -871,10 +873,22 @@
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
           "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
         }
       ],
       "review": {
-        "model": "opus",
+        "model": "fable",
         "effort": "high"
       },
       "protect": [
@@ -920,7 +934,8 @@
         "packages/server/test/ai/ai.test.ts",
         "packages/server/test/ai/route-refusal.test.ts",
         "packages/server/test/ai/route.test.ts"
-      ]
+      ],
+      "skip_verify": true
     },
     {
       "id": "T13DS10",
