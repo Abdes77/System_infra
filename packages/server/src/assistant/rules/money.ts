@@ -52,18 +52,21 @@ defineRules('money', {
     about: 'Archives a legal entity, or brings an archived one back.',
     words: ['business', 'close'],
     repeat: 'safe',
+    ids: { id: 'entity' },
   },
   'entities.setDefault': {
     class: 'always',
     about: 'Makes one legal entity the default, which sets the base currency of the workspace.',
     words: ['business', 'main'],
     repeat: 'safe',
+    ids: { id: 'entity' },
   },
   'entities.update': {
     class: 'always',
     about: 'Changes details of a legal entity, from the version last read.',
     words: ['business', 'edit', 'address', 'vat'],
     repeat: 'safe',
+    ids: { id: 'entity' },
   },
   'rates.remove': {
     class: 'always',

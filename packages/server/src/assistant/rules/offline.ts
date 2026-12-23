@@ -34,6 +34,7 @@ defineRules('offline', {
     about: 'Revokes a device so it loses its offline access. Use it for a lost or replaced device.',
     words: ['remove phone', 'lost', 'stolen'],
     repeat: 'safe',
+    ids: { deviceId: 'device' },
   },
   // No version is checked: a second call would undo what a colleague changed after the first.
   settingsSet: {
@@ -41,12 +42,14 @@ defineRules('offline', {
     about: 'Allows or stops offline use, its length and roles. Stopping it revokes every device.',
     words: ['no internet', 'app', 'access'],
     repeat: 'once',
+    ids: { roleIds: 'role' },
   },
   workingSetRemove: {
     class: 'always',
     about: 'Removes a record type from what devices keep for offline use.',
     words: ['sync', 'delete'],
     repeat: 'safe',
+    ids: { typeId: 'type' },
   },
   workingSetSet: {
     class: 'always',
@@ -54,6 +57,7 @@ defineRules('offline', {
       'Sets which records of a type devices keep for offline use, for everybody who may read them.',
     words: ['sync', 'download', 'filter'],
     repeat: 'safe',
+    ids: { typeId: 'type', 'filter.**': 'filter' },
   },
   enroll: {
     class: 'never',

@@ -37,6 +37,7 @@ defineRules('notifications', {
     about: "Archives some of the user's own notifications, which then leave the list.",
     words: ['hide', 'clear', 'alerts'],
     repeat: 'safe',
+    ids: { ids: 'notification' },
   },
   // A second call with `all` would also mark what arrived after the first one.
   markRead: {
@@ -44,6 +45,7 @@ defineRules('notifications', {
     about: "Marks the user's own notifications as read or unread, some or all.",
     words: ['seen', 'unread', 'alerts'],
     repeat: 'once',
+    ids: { ids: 'notification' },
   },
   prefsSet: {
     class: 'write',

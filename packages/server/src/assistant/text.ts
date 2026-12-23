@@ -19,3 +19,8 @@ export function assistantText(
   if (text === null) throw new Error(`assistantText: no text for "${key}"`);
   return text;
 }
+
+/** Whether the server's catalog holds a text at `key`. */
+export function hasAssistantText(key: string): boolean {
+  return catalogText(catalogs, key) !== null;
+}

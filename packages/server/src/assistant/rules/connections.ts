@@ -38,6 +38,7 @@ defineRules('connections', {
       "Calls the outside system once to try a connection, with the workspace's credentials, and records the result.",
     words: ['integrations', 'check', 'try'],
     repeat: 'once',
+    ids: { id: 'connection' },
   },
   remove: {
     class: 'always',
@@ -45,6 +46,7 @@ defineRules('connections', {
       'Deletes a connection; what uses it stops working. Use it only when the user asks for it.',
     words: ['integrations', 'delete', 'disconnect'],
     repeat: 'safe',
+    ids: { id: 'connection' },
   },
   create: {
     class: 'never',

@@ -16,6 +16,7 @@ defineRules('builder', {
       'Changes the unpublished draft of the setup: types, fields, pages, roles or workflows. Nobody sees it before publishing.',
     words: ['configuration', 'customize', 'field', 'page', 'add'],
     repeat: 'safe',
+    ids: { 'ops.**': 'draft' },
   },
   draftDiscard: {
     class: 'always',

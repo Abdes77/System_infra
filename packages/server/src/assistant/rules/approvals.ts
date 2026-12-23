@@ -28,5 +28,6 @@ defineRules('approvals', {
       "Approves or rejects in the user's name, with a comment if given. A decision cannot be taken back.",
     words: ['approve', 'reject', 'accept', 'refuse', 'sign off'],
     repeat: 'command',
+    ids: { id: 'approval' },
   },
 });

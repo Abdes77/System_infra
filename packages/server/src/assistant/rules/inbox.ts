@@ -53,12 +53,14 @@ defineRules('inbox', {
       'Deletes a message channel; no more messages arrive on it. Use it only when the user asks.',
     words: ['mailbox', 'delete', 'disconnect'],
     repeat: 'safe',
+    ids: { id: 'channel' },
   },
   'channels.test': {
     class: 'always',
     about: 'Tries to log in to a message channel and records the result.',
     words: ['mailbox', 'check', 'connection'],
     repeat: 'once',
+    ids: { id: 'channel' },
   },
   'conversations.list': {
     class: 'read',
@@ -79,18 +81,21 @@ defineRules('inbox', {
     about: 'Sets a conversation to open, pending or closed.',
     words: ['close', 'reopen', 'resolve'],
     repeat: 'safe',
+    ids: { id: 'conversation' },
   },
   'conversations.assign': {
     class: 'always',
     about: 'Assigns a conversation to a member of the workspace, or to nobody.',
     words: ['assignee', 'owner', 'hand over'],
     repeat: 'safe',
+    ids: { id: 'conversation', userId: 'person' },
   },
   'conversations.takeOver': {
     class: 'always',
     about: "Stops the AI from answering a conversation's lead, so that the user answers.",
     words: ['pause', 'bot', 'human', 'handoff'],
     repeat: 'once',
+    ids: { id: 'conversation' },
   },
   // A second call would also end a hold somebody set after the first one.
   'conversations.release': {
@@ -98,6 +103,7 @@ defineRules('inbox', {
     about: 'Gives a conversation back to the AI, which may then answer an open customer message.',
     words: ['resume', 'bot', 'handoff'],
     repeat: 'once',
+    ids: { id: 'conversation' },
   },
   // A message names its conversation by id, and the output does not say its record type; the
   // same holds for a lead's timeline.
@@ -112,24 +118,28 @@ defineRules('inbox', {
     about: "Sends a reply to a lead in the user's name on their channel. It cannot be taken back.",
     words: ['answer', 'write', 'email', 'whatsapp'],
     repeat: 'command',
+    ids: { leadId: 'lead', conversationId: 'conversation' },
   },
   'messages.retry': {
     class: 'always',
     about: 'Sends a failed outgoing message again.',
     words: ['resend', 'failed', 'again'],
     repeat: 'once',
+    ids: { messageId: 'message' },
   },
   'messages.approveDraft': {
     class: 'always',
     about: "Sends an AI's drafted reply to the customer, as it is or with changed text.",
     words: ['approve', 'send', 'draft', 'reply'],
     repeat: 'safe',
+    ids: { messageId: 'message' },
   },
   'messages.discardDraft': {
     class: 'always',
     about: "Throws away an AI's drafted reply without sending it.",
     words: ['delete', 'reject', 'draft'],
     repeat: 'safe',
+    ids: { messageId: 'message' },
   },
   // A page of unread leads can end on a lead the filter leaves out; its cursor holds that id.
   'leads.list': {
@@ -155,11 +165,13 @@ defineRules('inbox', {
     about: "Marks a lead's messages as read, for everybody.",
     words: ['seen', 'unread'],
     repeat: 'once',
+    ids: { leadId: 'lead' },
   },
   'test.receive': {
     class: 'always',
     about: 'Makes up an incoming customer message on a test channel, to try the inbox.',
     words: ['simulate', 'try', 'demo'],
     repeat: 'once',
+    ids: { channelId: 'channel' },
   },
 });

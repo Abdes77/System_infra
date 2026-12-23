@@ -17,14 +17,111 @@ export type CardValue =
   | null
   | { amount: number; currency: string }
   | string[];
-/** One line of the card that asks: a field's label map or a catalog key, the value, the old one. */
+/**
+ * One line of the card that asks: a field's label map or a catalog key, the value, the old one.
+ * Whatever has a name (a record, a person, an option) stands in `value` and `old` by that name, in
+ * the caller's language, whatever `type` says.
+ */
 export type CardRow = {
+  /** For what the configuration names, and for a member of the input the contract does not know. */
   label?: Record<string, string>;
+  /** `assistant:card.<name>`. */
   labelKey?: string;
+  /** The field type of the value, so that a screen can format it. */
   type?: string;
   value: CardValue;
+  /** The value the caller reads now. */
   old?: CardValue;
 };
+
+/** What the id in a member of an input names (`../names.ts` reads its name). */
+export type IdKind =
+  | 'type'
+  | 'field'
+  /** A record of the type in `typeId` beside the id. */
+  | 'record'
+  | 'person'
+  /** A person by name and email, for who manages the members. */
+  | 'member'
+  | 'role'
+  | 'invitation'
+  | 'unit'
+  | 'group'
+  | 'connection'
+  | 'sender'
+  | 'channel'
+  | 'conversation'
+  | 'lead'
+  | 'message'
+  | 'comment'
+  /** A text whose mentions `@[<user id>]` are shown by name. */
+  | 'mentions'
+  | 'fact'
+  | 'source'
+  | 'entity'
+  | 'notification'
+  | 'device'
+  | 'portalUser'
+  | 'page'
+  /** The record a print template (`pageId` beside the id) is for. */
+  | 'printed'
+  | 'output'
+  | 'import'
+  | 'file'
+  | 'slot'
+  | 'booking'
+  | 'workflow'
+  /** A workflow the caller starts with a button, and the record it starts on. */
+  | 'button'
+  | 'buttonRecord'
+  | 'run'
+  | 'webhook'
+  | 'approval'
+  /** An object of the open draft, or a person or connection one refers to. */
+  | 'draft'
+  /** What a filter on the type in `typeId` compares: a field, a record, a person, a unit. */
+  | 'filter';
+
+/** The members that hold ids. `roleIds` is each id of the list; `ops.**` every id below `ops`. */
+export type IdMembers = Readonly<Record<string, IdKind>>;
+
+/** A record type as the caller sees it: named, without the fields hidden from them. */
+export interface CardType {
+  id: string;
+  name: Record<string, string>;
+  fields: {
+    id: string;
+    type: string;
+    name: Record<string, string>;
+    options?: { id: string; label: Record<string, string> }[];
+    targetTypeId?: string;
+  }[];
+}
+
+/**
+ * What a row's own `card` reads names with, always with the caller's rights and at the moment of
+ * the call. What cannot be read ends the card: it is `hidden`, and the function need not look.
+ */
+export interface CardTools {
+  /** The type; ends the card for one the caller may not read. */
+  type(id: unknown): CardType;
+  /** The values of a record by field id, without hidden ones; ends the card without the record. */
+  values(typeId: string, id: unknown): Promise<Record<string, unknown>>;
+  /** The name of an id; `beside` holds the members next to it. Without a name: `otherwise`, or the end. */
+  name(
+    kind: IdKind,
+    id: unknown,
+    beside?: Record<string, unknown>,
+    otherwise?: string,
+  ): Promise<string>;
+  /** The text of a language map in the caller's language. */
+  text(map: Record<string, string>): string;
+  /** A text of the server's catalog, `assistant.card.<key>`, in the caller's language. */
+  own(key: string): string;
+  /** Ends the card. */
+  hide(): never;
+}
+
 /** What the user's own words or file allow to be saved without asking, change by change. */
 export type Permit = {
   source: 'words' | 'file';
@@ -38,10 +135,14 @@ export type Permit = {
 };
 
 export type ActionClass = 'read' | 'write' | 'always' | 'never';
-/** The rows of an action's card and the ids it used; `hidden` when the user may not see them. */
+/**
+ * The rows of an action's card and the members of the input they show (`values`, `rules.weekly`);
+ * `hidden` when the user may not see them. `cardOf` adds a row for every member not in `used`.
+ */
 export type CardOf = (
   ctx: TenantContext,
   input: unknown,
+  tools: CardTools,
 ) => Promise<{ rows: CardRow[]; used: string[] } | 'hidden'>;
 /** The index of the permit's change that covers this call, or null. */
 export type CoversOf = (permit: Permit | null, input: unknown) => number | null;
@@ -69,6 +170,8 @@ export type ActionRule =
        */
       repeat: 'command' | 'safe' | 'once';
       words?: string[];
+      /** What the ids of the input name; an id that is not told here hides the card. */
+      ids?: IdMembers;
       card?: CardOf;
       /** Without it the action never runs unasked. */
       covers?: CoversOf;

@@ -36,5 +36,6 @@ defineRules('formulas', {
       'Starts the failed recalculation of a computed field again, over all records of its type.',
     words: ['calculate', 'recalculate', 'again'],
     repeat: 'safe',
+    ids: { fieldId: 'field' },
   },
 });

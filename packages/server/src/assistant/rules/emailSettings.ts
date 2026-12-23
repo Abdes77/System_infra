@@ -20,5 +20,6 @@ defineRules('emailSettings', {
     about: "Sends a test email to the user's own address. Use it to check that sending works.",
     words: ['mail', 'try', 'check'],
     repeat: 'once',
+    ids: { senderId: 'sender' },
   },
 });

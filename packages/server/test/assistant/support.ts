@@ -1,5 +1,6 @@
 // Helpers of the assistant's tests: a real `TenantContext` of a signed-in member, taken from a
 // request, and the answer of the request path in the form of `runAction`.
+import type { RoleCache } from '@erp/permissions/server';
 import { ORPCError, type Router } from '@orpc/server';
 import type { ActionResult } from '../../src/assistant/index.ts';
 import {
@@ -12,11 +13,15 @@ import { type TestApp, type TestSession, testApp } from '../../src/testing.ts';
 
 export type AnyRouter = Router<never, RequestContext>;
 
-/** The context the request path builds for `session` on `host`, with `headers` on the request. */
+/**
+ * The context the request path builds for `session` on `host`, with `headers` on the request;
+ * `roles`: the cache of role assignments, for a test that changes them.
+ */
 export async function contextOf(
   session: Pick<TestSession, 'cookie'>,
   host: string,
   headers: Record<string, string> = {},
+  roles?: RoleCache,
 ): Promise<TenantContext> {
   let seen: TenantContext | undefined;
   const get = impl.me.get.handler(({ context }) => {
@@ -24,7 +29,7 @@ export async function contextOf(
     throw new ORPCError('NOT_FOUND');
   });
   const router = { ...procedures, me: { ...procedures.me, get } } as unknown as AnyRouter;
-  const res = await testApp({ router }).fetch(
+  const res = await testApp({ router, ...(roles && { roles }) }).fetch(
     new Request(`https://${host}/api/rpc/me/get`, {
       method: 'POST',
       headers: {

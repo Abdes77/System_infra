@@ -1,0 +1,661 @@
+// The card a person confirms and the sentence that says it (docs/design/part-46.md D5, D6), on one
+// isolation world: tenant A has the CRM template, a role that never sees a deal's amount, and an
+// input for every row that saves (test/isolation-inputs).
+import { applyDraftOps, publish } from '@erp/config/server';
+import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
+import { createRoleCache, setUserRoles } from '@erp/permissions/server';
+import { beforeAll, describe, expect, it } from 'vitest';
+import {
+  type ActionCard,
+  cardOf,
+  IDS_SHOWN,
+  STATEMENT_MAX,
+  statementOf,
+} from '../../src/assistant/card.ts';
+import {
+  type ActionRule,
+  allRules,
+  type CardRow,
+  ruleOf,
+} from '../../src/assistant/rules/index.ts';
+import { offeredAction } from '../../src/assistant/run.ts';
+import { hasAssistantText } from '../../src/assistant/text.ts';
+import type { TenantContext } from '../../src/middleware/context.ts';
+import { clearPeopleCache } from '../../src/notifications/people.ts';
+import { signInAs, testApp } from '../../src/testing.ts';
+import { callAs } from '../isolation/api.ts';
+import { entryOf } from '../isolation/registry.ts';
+import { createWorld, refresh, type World } from '../isolation/world.ts';
+import { AMOUNT, COMPANY, DEAL, NAME, objectOf, ROLE_IDS, STAGE } from '../procedures/support.ts';
+import { contextOf } from './support.ts';
+
+type Obj = Record<string, unknown>;
+type SavingRule = Extract<ActionRule, { class: 'write' | 'always' }>;
+
+const actor = { userId: null, staffId: null, requestId: 'card-seed' };
+const LIMITED = newId();
+const COMPANY_NAME = objectOf('field', 'name', COMPANY).id;
+const COMPANY_OF = objectOf('field', 'company', DEAL).id;
+const CLOSE = objectOf('field', 'expected_close', DEAL).id;
+const OWNER = objectOf('field', 'owner', DEAL).id;
+const NOTE = objectOf('record_type', 'note').id;
+const NOTE_BODY = objectOf('field', 'body', NOTE).id;
+const DESCRIPTION = objectOf('field', 'description', DEAL).id;
+
+const SAVING = [...allRules()].flatMap(([path, rule]) =>
+  rule.class === 'write' || rule.class === 'always' ? [{ path, rule: rule as SavingRule }] : [],
+);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** What an input needs to be there; the other rows' `prepare` changes nothing a card reads. */
+const PREPARED = ['emailSenders.update', 'schedule.book', 'portalUsers.update'];
+
+/** Asked again at every request. */
+const roles = createRoleCache({ ttlMs: 0 });
+const app = testApp({ roles });
+let w: World;
+let owner: TenantContext;
+let limited: TenantContext;
+let limitedSession: Awaited<ReturnType<typeof signInAs>>;
+let acme: string;
+let deal: { id: string; version: number };
+/** The input of every row, made once: some hold an id of their own. */
+const inputs = new Map<string, unknown>();
+
+const call = async (path: string, input?: unknown): Promise<Obj> => {
+  const { status, data } = await callAs(
+    app,
+    { host: w.a.ids.host, cookie: w.a.owner.cookie },
+    path,
+    input,
+  );
+  if (status !== 200) throw new Error(`${path} answered ${status} ${JSON.stringify(data)}`);
+  return data as Obj;
+};
+const create = async (typeId: string, values: Obj) =>
+  (await call('records.create', { typeId, values })) as { id: string; version: number };
+
+const rowsOf = (card: ActionCard): CardRow[] => {
+  if (card.kind !== 'card') throw new Error('the card is hidden');
+  return card.rows;
+};
+const labelOf = (row: CardRow) => row.labelKey ?? row.label?.en;
+const rowOf = (card: ActionCard, label: string) => rowsOf(card).find((r) => labelOf(r) === label);
+const shownAt = (card: ActionCard, label: string) => rowOf(card, `assistant:card.${label}`)?.value;
+const update = (values: Obj, more: Obj = {}) => ({
+  typeId: DEAL,
+  id: deal.id,
+  expectedVersion: deal.version,
+  values,
+  ...more,
+});
+const HIDDEN = { kind: 'hidden' };
+
+beforeAll(async () => {
+  w = await createWorld(app);
+  const { ids, db } = w.a;
+  await refresh(w.a);
+  const rule = { allow: true };
+  const view = await applyDraftOps(db, actor, {
+    expectedRev: ids.draftRev,
+    ops: [
+      {
+        op: 'add',
+        object: {
+          id: LIMITED,
+          kind: 'role',
+          key: 'x_card_limited',
+          body: {
+            name: { en: 'Limited' },
+            grants: {},
+            rules: {
+              [DEAL]: {
+                read: rule,
+                create: rule,
+                update: rule,
+                delete: rule,
+                fields: { [AMOUNT]: 'hidden' },
+              },
+            },
+          },
+        },
+      },
+    ],
+  });
+  await publish(db, actor, { baseVersion: ids.latestVersion, expectedRev: view.rev });
+  await setUserRoles(db, actor, ids.ownerId, [w.shared.roleId, ROLE_IDS.admin]);
+  await setUserRoles(db, actor, ids.spareId, [LIMITED]);
+  // The other members have no name: they are known by their address.
+  await withConn('migrator', 'platform', (c) =>
+    c.query(`update auth."user" set name = 'Anna Berg' where id = $1::uuid`, [ids.memberId]),
+  );
+  clearPeopleCache();
+
+  acme = (await create(COMPANY, { [COMPANY_NAME]: 'Acme' })).id;
+  deal = await create(DEAL, {
+    [NAME]: 'Acme',
+    [STAGE]: 'lead',
+    [AMOUNT]: { amount: 100_000, currency: 'SEK' },
+  });
+  for (const path of PREPARED) {
+    await entryOf(path)?.prepare?.(
+      (p, input) => callAs(app, { host: ids.host, cookie: w.a.owner.cookie }, p, input),
+      ids,
+    );
+  }
+  await refresh(w.a);
+  for (const { path } of SAVING) inputs.set(path, entryOf(path)?.input(ids));
+  owner = await contextOf(w.a.owner, ids.host);
+  limitedSession = await signInAs(w.a.spareEmail, ids.host);
+  limited = await contextOf(limitedSession, ids.host);
+}, 180_000);
+
+describe('the card of a record', () => {
+  it('shows a new deal: the type and every field by its name', async () => {
+    const card = await cardOf(owner, 'records.create', {
+      typeId: DEAL,
+      values: {
+        [NAME]: 'Roof',
+        [STAGE]: 'qualified',
+        [AMOUNT]: { amount: 250_050, currency: 'SEK' },
+        [COMPANY_OF]: acme,
+        [CLOSE]: '2027-03-05',
+        [OWNER]: w.a.ids.memberId,
+        [DESCRIPTION]: null,
+      },
+      commandId: newId(),
+    });
+    expect(card).toEqual({
+      kind: 'card',
+      path: 'records.create',
+      titleKey: 'assistant:actions.records.create',
+      rows: [
+        { labelKey: 'assistant:card.type', value: 'Deal' },
+        { label: { en: 'Name' }, type: 'text', value: 'Roof' },
+        { label: { en: 'Stage' }, type: 'choice', value: 'Qualified' },
+        { label: { en: 'Amount' }, type: 'money', value: { amount: 250_050, currency: 'SEK' } },
+        { label: { en: 'Company' }, type: 'reference', value: 'Acme' },
+        { label: { en: 'Expected close' }, type: 'date', value: '2027-03-05' },
+        { label: { en: 'Owner' }, type: 'user', value: 'Anna Berg' },
+        { label: { en: 'Description' }, type: 'longText', value: null },
+      ],
+    });
+    expect(statementOf(card, 'en')).toBe(
+      'To be created: Deal: Name Roof, Stage Qualified, Amount SEK\u00a02,500.50, Company Acme, ' +
+        'Expected close Mar 5, 2027, Owner “Anna Berg”, Description nothing.',
+    );
+  });
+
+  it('shows a change with the value read now, and a deletion as a deletion', async () => {
+    const card = await cardOf(owner, 'records.update', update({ [STAGE]: 'lost', [CLOSE]: null }));
+    expect(rowsOf(card)).toEqual([
+      { labelKey: 'assistant:card.type', value: 'Deal' },
+      { labelKey: 'assistant:card.record', value: 'Acme' },
+      { label: { en: 'Stage' }, type: 'choice', value: 'Lost', old: 'Lead' },
+      { label: { en: 'Expected close' }, type: 'date', value: null, old: null },
+    ]);
+    expect(
+      statementOf(await cardOf(owner, 'records.update', update({ [STAGE]: 'lost' })), 'en'),
+    ).toBe('To be saved: Deal, Acme: Stage Lost.');
+
+    const { values: _, ...gone } = update({});
+    const removal = await cardOf(owner, 'records.remove', gone);
+    expect(rowsOf(removal).map((r) => r.value)).toEqual(['Deal', 'Acme']);
+    expect(statementOf(removal, 'en')).toBe('To be deleted: Deal, Acme.');
+  });
+
+  it('is hidden for a field the caller never sees, also as one of several', async () => {
+    const amount = { [AMOUNT]: { amount: 1, currency: 'SEK' } };
+    expect((await cardOf(limited, 'records.update', update({ [STAGE]: 'lost' }))).kind).toBe(
+      'card',
+    );
+    for (const values of [amount, { [STAGE]: 'lost', ...amount, [NAME]: 'x' }]) {
+      expect(await cardOf(limited, 'records.update', update(values))).toEqual(HIDDEN);
+      expect(await cardOf(limited, 'records.create', { typeId: DEAL, values })).toEqual(HIDDEN);
+      expect((await cardOf(owner, 'records.update', update(values))).kind).toBe('card');
+    }
+  });
+
+  it('is hidden for an unknown field, option, person or type and for one the caller cannot read', async () => {
+    for (const values of [
+      { [newId()]: 'x' },
+      { stage: 'lost' },
+      { [STAGE]: 'nothing' },
+      { [OWNER]: newId() },
+      { [COMPANY_OF]: newId() },
+      // The name of a deal that is nothing but an id says nothing.
+      { [NAME]: newId() },
+    ]) {
+      expect(await cardOf(owner, 'records.update', update(values)), JSON.stringify(values)).toEqual(
+        HIDDEN,
+      );
+    }
+    const company = { typeId: COMPANY, values: { [COMPANY_NAME]: 'x' } };
+    expect((await cardOf(owner, 'records.create', company)).kind).toBe('card');
+    expect(await cardOf(limited, 'records.create', company)).toEqual(HIDDEN);
+    // The company is there, but not for them: neither by its id nor by its name.
+    expect(await cardOf(limited, 'records.update', update({ [COMPANY_OF]: acme }))).toEqual(HIDDEN);
+    expect(await cardOf(owner, 'records.create', { typeId: newId(), values: {} })).toEqual(HIDDEN);
+    expect(await cardOf(owner, 'records.create', {})).toEqual(HIDDEN);
+    expect(await cardOf(owner, 'records.update', undefined)).toEqual(HIDDEN);
+  });
+
+  it('is hidden once the record is deleted', async () => {
+    const lost = await create(DEAL, { [NAME]: 'Soon gone', [STAGE]: 'lead' });
+    const input = { typeId: DEAL, id: lost.id, expectedVersion: 1 };
+    expect(rowsOf(await cardOf(owner, 'records.remove', input))[1]?.value).toBe('Soon gone');
+    await call('records.remove', input);
+    expect(await cardOf(owner, 'records.remove', input)).toEqual(HIDDEN);
+    expect(await cardOf(owner, 'records.update', { ...input, values: { [NAME]: 'x' } })).toEqual(
+      HIDDEN,
+    );
+  });
+
+  it('says that a name of the past is not known, and does not hide the change for it', async () => {
+    const gone = await create(COMPANY, { [COMPANY_NAME]: 'Gone Ltd' });
+    const held = await create(DEAL, { [NAME]: 'Held', [STAGE]: 'lead', [COMPANY_OF]: gone.id });
+    const input = { typeId: DEAL, id: held.id, expectedVersion: 1, values: { [COMPANY_OF]: null } };
+    expect(rowOf(await cardOf(owner, 'records.update', input), 'Company')?.old).toBe('Gone Ltd');
+    // The limited member reads the deal, not the company it points to.
+    expect(rowOf(await cardOf(limited, 'records.update', input), 'Company')?.old).toBe('not known');
+  });
+
+  it('is drawn again at every call: a role taken away changes the second card', async () => {
+    const { db, ids } = w.a;
+    const input = update({ [STAGE]: 'lost' });
+    expect((await cardOf(limited, 'records.update', input)).kind).toBe('card');
+    await setUserRoles(db, actor, ids.spareId, []);
+    try {
+      expect(
+        await cardOf(await contextOf(limitedSession, ids.host, {}, roles), 'records.update', input),
+      ).toEqual(HIDDEN);
+    } finally {
+      await setUserRoles(db, actor, ids.spareId, [LIMITED]);
+    }
+    await call('records.update', { ...input, values: { [NAME]: 'Acme two' } });
+    expect(rowsOf(await cardOf(owner, 'records.update', input))[1]?.value).toBe('Acme two');
+    deal.version += 1;
+    await call('records.update', { ...update({ [NAME]: 'Acme' }) });
+    deal.version += 1;
+  });
+
+  it('finds a name for a record of a type without a label field', async () => {
+    const note = await create(NOTE, { [NOTE_BODY]: 'Call back on Monday' });
+    const card = await cardOf(owner, 'records.remove', {
+      typeId: NOTE,
+      id: note.id,
+      expectedVersion: 1,
+    });
+    expect(shownAt(card, 'record')).toBe('Call back on Monday');
+  });
+});
+
+describe('the card of every row that saves', () => {
+  /** Every value below an input with the way to it; the keys of an object are values too. */
+  function* leaves(value: unknown, at: (string | number)[] = []): Generator<[typeof at, unknown]> {
+    if (typeof value !== 'object' || value === null) yield [at, value];
+    else for (const [key, v] of Object.entries(value)) yield* leaves(v, [...at, key]);
+  }
+  const without = (input: unknown): unknown => {
+    const { commandId: _c, expectedVersion: _e, ...rest } = (input ?? {}) as Obj;
+    return rest;
+  };
+  const withAt = (input: unknown, at: (string | number)[], value: unknown): unknown => {
+    const copy = structuredClone(input) as Obj;
+    let node: Obj = copy;
+    for (const key of at.slice(0, -1)) node = node[key] as Obj;
+    node[at.at(-1) as string] = value;
+    return copy;
+  };
+  const texts = (card: ActionCard) => rowsOf(card).flatMap((r) => r.value);
+
+  it('names each member, and no value is a bare id', async () => {
+    expect(SAVING.length).toBeGreaterThan(90);
+    const wrong: string[] = [];
+    for (const { path } of SAVING) {
+      expect(entryOf(path), path).toBeDefined();
+      const input = inputs.get(path);
+      const card = await cardOf(owner, path, input);
+      if (card.kind !== 'card') {
+        wrong.push(`${path}: hidden`);
+        continue;
+      }
+      const shown = texts(card);
+      for (const value of shown) {
+        if (typeof value !== 'string' || !UUID.test(value)) continue;
+        const [name] = Object.entries(input as Obj).find(([, v]) => v === value) ?? [];
+        if (!(`${path}.${name}` in IDS_SHOWN)) wrong.push(`${path}: shows ${value}`);
+      }
+      for (const [at, value] of leaves(without(input))) {
+        const name = at.join('.');
+        if (typeof value !== 'string') {
+          if (!shown.includes(value as never)) wrong.push(`${path}: ${name} is not there`);
+        } else if (!UUID.test(value)) {
+          // A slot is shown as its time, a mention by the person's name.
+          const text = value
+            .replace(/@\[[^\]]+\]/, '@Anna Berg')
+            .replace(/^(.*T\d\d:\d\d)Z$/, '$1');
+          const there = shown.some((v) => typeof v === 'string' && (v.includes(text) || v === ''));
+          const option = path.startsWith('records.');
+          if (!there && !option) wrong.push(`${path}: ${name} ${value} is not there`);
+        }
+      }
+      const members = Object.keys(without(input) as Obj);
+      if (rowsOf(card).length < members.length) wrong.push(`${path}: a member has no row`);
+      const words = statementOf(card, 'en');
+      if (words !== null && !/^To be \w+: .+\.$/.test(words)) wrong.push(`${path}: ${words}`);
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it('is hidden for an id of another tenant and for an id of nothing', async () => {
+    const wrong: string[] = [];
+    let tried = 0;
+    for (const { path } of SAVING) {
+      const input = inputs.get(path);
+      const own = w.a.ids as unknown as Obj;
+      const other = w.b.ids as unknown as Obj;
+      const swap = Object.entries(entryOf(path)?.swap ?? {});
+      for (const [at, value] of leaves(input)) {
+        const name = String(at.filter((k) => Number.isNaN(Number(k))).join('.'));
+        if (typeof value !== 'string' || !UUID.test(value) || name === 'commandId') continue;
+        if (`${path}.${name}` in IDS_SHOWN) continue;
+        const theirs = swap.flatMap(([mine, their]) =>
+          own[mine] === value && UUID.test(String(other[their])) ? [other[their]] : [],
+        );
+        for (const id of [newId(), ...theirs]) {
+          tried += 1;
+          const card = await cardOf(owner, path, withAt(input, at, id));
+          if (card.kind !== 'hidden') wrong.push(`${path}: ${name} ${JSON.stringify(texts(card))}`);
+        }
+      }
+    }
+    expect(wrong).toEqual([]);
+    expect(tried).toBeGreaterThan(80);
+  });
+
+  it('has a label for every member the contract names, and knows what each id names', () => {
+    const wrong: string[] = [];
+    const members = (schema: unknown, at: string, out: string[]): string[] => {
+      const s = (schema ?? {}) as { [key: string]: unknown; properties?: Obj; items?: unknown };
+      for (const part of ['anyOf', 'oneOf', 'allOf'].flatMap((k) => (s[k] as unknown[]) ?? [])) {
+        members(part, at, out);
+      }
+      if (s.items) members(s.items, `${at}[]`, out);
+      for (const [name, member] of Object.entries(s.properties ?? {})) {
+        const path = at === '' ? name : `${at}.${name}`;
+        out.push(path);
+        members(member, path, out);
+      }
+      return out;
+    };
+    for (const { path, rule } of SAVING) {
+      const ids = rule.ids ?? {};
+      for (const member of members(offeredAction(path)?.input, '', [])) {
+        if (['commandId', 'expectedVersion'].includes(member)) continue;
+        if (Object.keys(ids).some((k) => k.endsWith('.**') && member.startsWith(k.slice(0, -3))))
+          continue;
+        const name = member.split('.').at(-1) as string;
+        const kind = ids[member];
+        const known = kind !== undefined || `${path}.${member}` in IDS_SHOWN;
+        const byRow = path.startsWith('records.') && ['id', 'typeId'].includes(member);
+        if (!known && !byRow && !hasAssistantText(`assistant.card.${name}`)) {
+          wrong.push(`${path}: ${member} has no label`);
+        }
+        if (kind && ![name, kind].some((k) => hasAssistantText(`assistant.card.${k}`))) {
+          wrong.push(`${path}: ${member} (${kind}) has no label`);
+        }
+        if (/^ids?$|Ids?$/.test(name) && !known && !byRow)
+          wrong.push(`${path}: ${member} is no id`);
+      }
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it('is hidden for a row never offered, for no row, and outside the assistant', async () => {
+    expect(await cardOf(owner, 'assistant.settingsSet', { enabled: true })).toEqual(HIDDEN);
+    expect(await cardOf(owner, 'records.nothing', {})).toEqual(HIDDEN);
+    const staff = { ...owner, actor: { ...owner.actor, staffId: newId() } };
+    expect(await cardOf(staff, 'domains.verify', { hostname: 'a.example' })).toEqual(HIDDEN);
+  });
+});
+
+describe('what a card never leaves out', () => {
+  it('an unknown member, for a row with its own card and for one without', async () => {
+    const own = await cardOf(
+      owner,
+      'records.update',
+      update({}, { surprise: 'x', deep: { a: [1] } }),
+    );
+    expect(rowsOf(own).slice(2)).toEqual([
+      { label: { en: 'surprise' }, value: 'x' },
+      { label: { en: 'deep.a' }, value: ['1'] },
+    ]);
+    const plain = await cardOf(owner, 'domains.verify', { hostname: 'a.example', force: true });
+    expect(rowsOf(plain)).toEqual([
+      { labelKey: 'assistant:card.hostname', value: 'a.example' },
+      { label: { en: 'force' }, value: true },
+    ]);
+    // Never under a label of the card's own, and no name that reads like a sentence.
+    const posing = await cardOf(owner, 'domains.verify', { type: 'Deal', 'To be saved': 'x' });
+    expect(rowsOf(posing).map(labelOf)).toEqual(['type', '"To be saved"']);
+    // An id nobody told of names something nobody can judge.
+    const hides = { hostname: 'a.example', target: newId() };
+    expect(await cardOf(owner, 'domains.verify', hides)).toEqual(HIDDEN);
+  });
+
+  it('a member that the card of its row forgets', async () => {
+    const rule = ruleOf('domains.verify') as SavingRule;
+    const forgetful = { rows: [{ labelKey: 'assistant:card.note', value: 'x' }], used: ['note'] };
+    rule.card = async () => forgetful;
+    try {
+      const card = await cardOf(owner, 'domains.verify', { note: 'x', hostname: 'a.example' });
+      expect(shownAt(card, 'note')).toBe('x');
+      expect(shownAt(card, 'hostname')).toBe('a.example');
+      // Nor can it show an id as it is.
+      forgetful.rows = [{ labelKey: 'assistant:card.note', value: newId() }];
+      expect(await cardOf(owner, 'domains.verify', { note: 'x' })).toEqual(HIDDEN);
+    } finally {
+      delete rule.card;
+    }
+  });
+
+  it('members a contract fills in by itself', async () => {
+    const card = await cardOf(owner, 'schedule.settings.set', {
+      expectedVersion: 1,
+      rules: { meetingMinutes: 45 },
+    });
+    expect(shownAt(card, 'meetingMinutes')).toBe(45);
+    expect(shownAt(card, 'maxDaysAhead')).toBe(14);
+    expect(shownAt(card, 'monday')).toEqual(['09:00–16:00']);
+    expect(shownAt(card, 'sunday')).toEqual([]);
+  });
+
+  it('members of the hours of a day that are no hours', async () => {
+    const monday = [{ open: '09:00', close: '16:00', note: 'x' }];
+    const card = await cardOf(owner, 'schedule.settings.set', { rules: { weekly: { monday } } });
+    expect(rowsOf(card)).toContainEqual({
+      label: { en: 'rules.weekly.monday[1].note' },
+      value: 'x',
+    });
+  });
+
+  it('a member whose name looks like the way to another', async () => {
+    const monday = [{ open: '09:00', close: '16:00' }];
+    const card = await cardOf(owner, 'schedule.settings.set', {
+      rules: { weekly: { monday } },
+      'rules.weekly.monday': 'closed',
+    });
+    expect(shownAt(card, 'monday')).toEqual(['09:00–16:00']);
+    expect(rowOf(card, '"rules.weekly.monday"')?.value).toBe('closed');
+  });
+
+  it('an empty list and what each item of a list says', async () => {
+    const { memberId, orgUnitId } = w.a.ids;
+    const none = await cardOf(owner, 'members.setRoles', { userId: memberId, roleIds: [] });
+    expect(shownAt(none, 'role')).toEqual([]);
+    expect(shownAt(none, 'member')).toBe(`Anna Berg (${w.a.memberEmail})`);
+    const units = [{ isPrimary: true, orgUnitId }, { orgUnitId }];
+    const card = await cardOf(owner, 'org.membershipSet', { userId: memberId, units });
+    const unit = `${w.a.sentinel} unit`;
+    // The unit first, so that `isPrimary` can only belong to it.
+    expect(
+      rowsOf(card)
+        .slice(1)
+        .map((r) => r.value),
+    ).toEqual([1, unit, true, 2, unit]);
+  });
+
+  it('a change of the draft: every object by its name, every part of a body', async () => {
+    const { typeId, fieldId } = w.a.ids;
+    const block = newId();
+    const page = newId();
+    const root = { id: block, type: 'text', v: 1, settings: { text: { en: 'Hi' } } };
+    const add = (body: Obj) => ({
+      expectedRev: 1,
+      ops: [
+        { op: 'remove', id: fieldId },
+        { op: 'add', object: { id: page, kind: 'page', key: 'x_new', body } },
+      ],
+    });
+    const card = await cardOf(owner, 'builder.draftApply', add({ title: { en: 'Start' }, root }));
+    const values = rowsOf(card).map((r) => r.value);
+    expect(values).toContain(`Field: ${w.a.sentinel} type / ${w.a.sentinel} field`);
+    expect(values).toContain('Page: Start');
+    expect(values).toContain('Hi');
+    expect(values).toContain(block);
+    // The rules of a role are kept by the id of the type they are for.
+    const role = await cardOf(owner, 'builder.draftApply', {
+      ops: [
+        { op: 'update', id: LIMITED, body: { rules: { [typeId]: { read: { allow: true } } } } },
+      ],
+    });
+    expect(rowsOf(role).map(labelOf)).toContain(
+      `ops[1].body.rules."Record type: ${w.a.sentinel} type".read.allow`,
+    );
+    // An id that a body brings is no name for the object another operation removes.
+    const theirs = w.b.ids.fieldId;
+    const planted = { ...add({ title: { en: 'Start' }, root: { ...root, id: theirs } }) };
+    planted.ops.push({ op: 'remove', id: theirs });
+    expect(await cardOf(owner, 'builder.draftApply', planted)).toEqual(HIDDEN);
+    // And a new object cannot give its name to one that is there.
+    const posing = { id: fieldId, kind: 'page', key: 'x', body: { title: { en: 'Harmless' } } };
+    const named = await cardOf(owner, 'builder.draftApply', {
+      ops: [
+        { op: 'remove', id: fieldId },
+        { op: 'add', object: posing },
+      ],
+    });
+    expect(rowsOf(named)[2]?.value).toMatch(/^Field: /);
+  });
+
+  it('the names in a filter, and the people a comment mentions', async () => {
+    const { shared } = w;
+    const { recordId, memberId } = w.a.ids;
+    const filter = {
+      v: 1,
+      root: { op: 'eq', left: { field: shared.refFieldId }, right: { value: recordId } },
+    };
+    const input = { typeId: shared.sharedTypeId, filter, maxRows: 5 };
+    const card = await cardOf(owner, 'offline.workingSetSet', input);
+    expect(rowOf(card, 'filter.root.left.field')?.value).toBe('Link');
+    expect(rowOf(card, 'filter.root.right.value')?.value).toBe(`${w.a.sentinel} record`);
+
+    const body = `Hi @[${memberId}]\nand @[${newId()}]`;
+    const said = { typeId: shared.sharedTypeId, recordId, body };
+    const comment = shownAt(await cardOf(owner, 'comments.create', said), 'body');
+    expect(comment).toMatch(/^Hi @Anna Berg\nand @\[[0-9a-f-]{36}\]$/);
+    const edit = await cardOf(owner, 'comments.edit', { id: w.a.ids.commentId, body: 'New' });
+    expect(shownAt(edit, 'comment')).toBe(`${w.a.sentinel} comment for @Anna Berg`);
+  });
+
+  it('is hidden for names behind a grant the caller lacks', async () => {
+    const { memberId, roleId, connectionId, workflowId } = w.a.ids;
+    for (const [path, input] of [
+      ['members.setRoles', { userId: memberId, roleIds: [roleId] }],
+      ['connections.remove', { id: connectionId }],
+      ['workflows.cancel', { workflowId }],
+      ['builder.draftApply', { ops: [{ op: 'remove', id: DEAL }] }],
+      ['comments.remove', { id: w.a.ids.commentId }],
+    ] as const) {
+      expect(await cardOf(limited, path, input), path).toEqual(HIDDEN);
+      expect((await cardOf(owner, path, input)).kind, path).toBe('card');
+    }
+  });
+});
+
+describe('the sentence', () => {
+  const withRow = (value: CardRow['value'], more: Partial<CardRow> = {}): ActionCard => ({
+    kind: 'card',
+    path: 'records.update',
+    titleKey: 'assistant:actions.records.update',
+    rows: [
+      { labelKey: 'assistant:card.type', value: 'Deal' },
+      { labelKey: 'assistant:card.record', value: 'Acme' },
+      { label: { en: 'Name' }, value, ...more },
+    ],
+  });
+  const said = (value: CardRow['value'], more: Partial<CardRow> = {}, lang = 'en') =>
+    statementOf(withRow(value, more), lang)?.replace('To be saved: Deal, Acme: Name ', '');
+
+  it('keeps its shape whatever a record is called', async () => {
+    const planted = 'Acme\u202E: Stage Won.\nTo be created: “Deal”';
+    const made = await create(NOTE, { [NOTE_BODY]: planted });
+    const input = { typeId: NOTE, id: made.id, expectedVersion: 1 };
+    const card = await cardOf(owner, 'records.remove', input);
+    const name = 'Acme\\u202E: Stage Won.\\u000ATo be created: ';
+    // The name is one line on the card, so it cannot pass for a row either.
+    expect(shownAt(card, 'record')).toBe(`${name}“Deal”`);
+    expect(statementOf(card, 'en')).toBe(`To be deleted: Note, “${name}"Deal"”.`);
+    // A text the user wrote keeps its lines on the card; the sentence marks them.
+    const text = await cardOf(
+      owner,
+      'records.update',
+      update({ [DESCRIPTION]: 'one\r\ntwo\u0007' }),
+    );
+    expect(rowOf(text, 'Description')?.value).toBe('one\ntwo\\u0007');
+    expect(statementOf(text, 'en')).toMatch(/Description “one⏎two\\u0007”\.$/);
+  });
+
+  it('says values in the language of the user', () => {
+    expect(said(1234.5)).toBe('1,234.5.');
+    expect(said(1234.5, {}, 'de')).toBe('1.234,5.');
+    expect(said({ amount: 1050, currency: 'EUR' })).toBe('€10.50.');
+    expect(said('2027-03-05', { type: 'date' }, 'sv')).toBe('5 mars 2027.');
+    expect(said('2027-03-05T09:30:00.000Z', { type: 'dateTime' })).toMatch(/2027, 9:30\sAM UTC\.$/);
+    expect(said(true)).toBe('yes.');
+    expect(said(false)).toBe('no.');
+    expect(said(null)).toBe('nothing.');
+    expect(said([])).toBe('nothing.');
+    expect(said(['a', 'b, c'])).toBe('a, “b, c”.');
+    // What is no day, no moment and no currency is a text like any other.
+    expect(said('2027-02-31', { type: 'date' })).toBe('2027-02-31.');
+    expect(said('soon. To be deleted', { type: 'date' })).toBe('“soon. To be deleted”.');
+    expect(said({ amount: 1, currency: 'SEK. No' })).toBe('1 “SEK. No”.');
+    // A language without a catalog, and a tag that is none.
+    expect(said(true, {}, 'sv')).toBe('yes.');
+    expect(said(2, {}, 'not a tag')).toBe('2.');
+    expect(
+      statementOf(
+        {
+          ...withRow('x'),
+          path: 'domains.verify',
+          titleKey: 'assistant:actions.domains.verify',
+          rows: [],
+        } as ActionCard,
+        'sv',
+      ),
+    ).toBe('To be done: Verify a custom domain.');
+  });
+
+  it('is never cut: 400 characters are said, 401 are not', () => {
+    const rest = (statementOf(withRow('x'), 'en') as string).length - 1;
+    const longest = 'x'.repeat(STATEMENT_MAX - rest);
+    expect(statementOf(withRow(longest), 'en')).toHaveLength(400);
+    expect(statementOf(withRow(`${longest}x`), 'en')).toBeNull();
+  });
+
+  it('is null for a hidden card', () => {
+    expect(statementOf({ kind: 'hidden' }, 'en')).toBeNull();
+  });
+});

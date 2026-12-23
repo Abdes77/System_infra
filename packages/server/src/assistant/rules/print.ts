@@ -41,12 +41,14 @@ defineRules('print', {
       'Attaches a PDF the user made from a print template, not a report, to an attachment field of a record.',
     words: ['save', 'pdf', 'upload', 'document'],
     repeat: 'safe',
+    ids: { outputId: 'output', typeId: 'type', recordId: 'record', fieldId: 'field' },
   },
   render: {
     class: 'write',
     about: 'Makes a PDF from a print template for one record, kept for the user alone.',
     words: ['print', 'document', 'invoice', 'quote', 'generate'],
     repeat: 'command',
+    ids: { pageId: 'page', recordId: 'printed' },
   },
   outputDownload: {
     class: 'never',

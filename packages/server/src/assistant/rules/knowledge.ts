@@ -21,12 +21,14 @@ defineRules('knowledge', {
     about: 'Removes the website source and archives its facts that nobody edited.',
     words: ['website', 'delete'],
     repeat: 'safe',
+    ids: { id: 'source' },
   },
   'sources.crawl': {
     class: 'always',
     about: 'Reads the website again to refresh the facts. It costs money and is limited per day.',
     words: ['website', 'refresh', 'update'],
     repeat: 'once',
+    ids: { id: 'source' },
   },
   'items.list': {
     class: 'read',
@@ -47,18 +49,21 @@ defineRules('knowledge', {
       'Changes the text, title or category of a fact; reading the website no longer changes it.',
     words: ['knowledge base', 'faq', 'edit', 'correct'],
     repeat: 'safe',
+    ids: { id: 'fact' },
   },
   'items.archive': {
     class: 'always',
     about: 'Archives a fact so the AI no longer uses it, or restores an archived one.',
     words: ['knowledge base', 'delete', 'hide', 'restore'],
     repeat: 'safe',
+    ids: { id: 'fact' },
   },
   'items.pin': {
     class: 'always',
     about: 'Pins a fact so that the AI always gets it, or unpins it.',
     words: ['knowledge base', 'important', 'always'],
     repeat: 'safe',
+    ids: { id: 'fact' },
   },
   search: {
     class: 'read',

@@ -1,0 +1,472 @@
+// The names on a card (docs/design/part-46.md D5): what an id in the input of an action is called
+// by the person who confirms it. Every name is read with the caller's own rights: through the
+// `list` or `get` procedure of its group behind the gate (`callAsUser`), through the caller's
+// record store, or from the caller's own configuration. A reader lives for one card, and so does
+// what it read. An id without a name ends the card (`CardHiddenError`): nobody can judge it.
+import { effectiveConfig, type LiveObject, parseConfigDoc, type StoredObject } from '@erp/config';
+import { loadConfigInput } from '@erp/config/server';
+import { ForbiddenError, ValidationError } from '@erp/db';
+import { NotFoundError } from '@erp/records';
+import { parseSlotId } from '@erp/scheduling';
+import { ORPCError } from '@orpc/server';
+import { parseMentions } from '../comments/mentions.ts';
+import { readableComment } from '../comments/store.ts';
+import { boundInbox, messageItemOf } from '../inbox/leads.ts';
+import { InboxBindingError } from '../inbox/records.ts';
+import type { TenantContext } from '../middleware/context.ts';
+import { reportable } from '../middleware/errors.ts';
+import { passesGate } from '../middleware/gate.ts';
+import { listPeople } from '../notifications/people.ts';
+import { findTemplate } from '../print/template.ts';
+import { localeOf } from '../procedures/approvals.ts';
+import { callerOf } from '../procedures/comments.ts';
+import { startableButton } from '../procedures/workflows.ts';
+import { readScheduleBinding } from '../schedule/binding.ts';
+import { listHooks } from '../workflows/hooks.ts';
+import { textIn } from '../workflows/render.ts';
+import type { CardRow, CardTools, CardType, CardValue, IdKind } from './rules/index.ts';
+import { callAsUser, contractProcedures, GateRefusedError } from './run.ts';
+import { assistantText } from './text.ts';
+
+/** The card is `hidden`: it names something the caller may not see, or that is not there. */
+export class CardHiddenError extends Error {
+  constructor() {
+    super('the card is hidden');
+    this.name = 'CardHiddenError';
+  }
+}
+
+/** Whether an error says "not for this caller, or not there"; anything else is a failure. */
+export const isRefusal = (error: unknown): boolean =>
+  error instanceof CardHiddenError ||
+  error instanceof GateRefusedError ||
+  error instanceof NotFoundError ||
+  error instanceof ForbiddenError ||
+  error instanceof ValidationError ||
+  error instanceof InboxBindingError ||
+  (error instanceof ORPCError && !reportable(error));
+
+/** An id as people know it, and what else says which one it is. */
+export interface Named {
+  value: CardValue;
+  /** The field type of `value` when it is not a text. */
+  type?: string;
+  rows?: CardRow[];
+}
+
+export interface CardReader extends CardTools {
+  lang: string;
+  /** What an id names; null when the caller cannot see it. */
+  named(kind: IdKind, id: string, beside: Members): Promise<Named | null>;
+}
+
+type Members = Record<string, unknown>;
+type Listed = Record<string, unknown> & { name: string };
+
+/** The pages of a list that are read for one id. */
+const PAGES_MAX = 100;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const isUuid = (value: unknown): value is string =>
+  typeof value === 'string' && UUID.test(value.trim());
+
+/**
+ * What draws nothing or turns the direction of the writing; not the two joiners, which are letters
+ * of some scripts and hold emoji together, and not the variation selectors.
+ */
+const UNSEEN =
+  /(?!\n|\u200c|\u200d|[\ufe00-\ufe0f])[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/gu;
+
+const escaped = (char: string): string => {
+  const code = (char.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(4, '0');
+  return code.length > 4 ? `\\u{${code}}` : `\\u${code}`;
+};
+
+/** A text whose control, invisible and direction characters are escapes to be seen; lines stay. */
+export const visible = (text: string): string =>
+  text.replaceAll('\r\n', '\n').replace(UNSEEN, escaped);
+
+/** `visible` on one line, for a name: a line of its own could pass as a row of the card. */
+export const oneLine = (text: string): string => visible(text).replaceAll('\n', escaped('\n'));
+
+const row = (key: string, value: CardValue, type?: string): CardRow => ({
+  labelKey: `assistant:card.${key}`,
+  ...(type === undefined ? {} : { type }),
+  value,
+});
+
+/** A name, or null for an empty one: an id nobody gave a name names nothing. */
+const nameOf = (value: unknown, rows?: CardRow[]): Named | null =>
+  typeof value === 'string' && value.trim() !== ''
+    ? { value: oneLine(value), ...(rows ? { rows } : {}) }
+    : null;
+
+/** The reader of one card of `input`. */
+export async function cardReader(ctx: TenantContext, input: unknown): Promise<CardReader> {
+  const lang = await localeOf(ctx);
+  const own = (key: string) => assistantText(`assistant.card.${key}`, lang);
+  const text = (map: Record<string, string>) => oneLine(textIn(map, lang));
+  const hide = (): never => {
+    throw new CardHiddenError();
+  };
+
+  // ---------- the procedures of the groups, each asked once ----------
+
+  const metaOf = (path: string) => {
+    const procedure = contractProcedures().get(path);
+    if (!procedure) throw new Error(`the contract has no procedure "${path}"`);
+    return procedure.meta;
+  };
+  const passes = (path: string) => passesGate(ctx, metaOf(path));
+  const asked = new Map<string, Promise<unknown>>();
+  function call<T>(path: string, given?: unknown): Promise<T> {
+    const key = `${path} ${JSON.stringify(given)}`;
+    const answer = asked.get(key) ?? callAsUser(ctx, path, metaOf(path), given);
+    asked.set(key, answer);
+    return answer as Promise<T>;
+  }
+  const byId = <T>(items: readonly T[], id: string, key = 'id'): T | undefined =>
+    items.find((item) => (item as Members)[key] === id);
+  /** The item of a list in pages, looked for page by page. */
+  async function inPages(path: string, list: string, limit: number, id: string) {
+    let cursor: string | null = null;
+    for (let page = 0; page < PAGES_MAX; page += 1) {
+      const answer: Members = await call(path, { limit, ...(cursor === null ? {} : { cursor }) });
+      const found = byId(answer[list] as Listed[], id);
+      cursor = answer.nextCursor as string | null;
+      if (found !== undefined || cursor === null) return found;
+    }
+    return undefined;
+  }
+
+  // ---------- types and records ----------
+
+  function type(id: unknown): CardType {
+    const found = ctx.config.recordTypes.find((t) => t.id === String(id).toLowerCase());
+    const access = found && (ctx.policy.types[found.id] ?? ctx.policy.all);
+    if (!found || !access?.read.allow) return hide();
+    return {
+      id: found.id,
+      name: found.name,
+      fields: found.fields.filter((f) => !f.unpublished && !access.hidden.includes(f.id)),
+    };
+  }
+  async function values(typeId: string, id: unknown): Promise<Members> {
+    const found = isUuid(id) ? await ctx.store.get(type(typeId).id, id.toLowerCase()) : null;
+    return found?.values ?? hide();
+  }
+  /** The label of a record; without one the first text the caller sees of it. */
+  async function recordName(typeId: string, id: string, rows?: CardRow[]): Promise<Named | null> {
+    const shown = type(typeId);
+    const labels = await ctx.store.labels(shown.id, [id]);
+    if (!Object.hasOwn(labels, id)) return null;
+    const label = nameOf(labels[id], rows);
+    if (label !== null) return label;
+    const held = await values(shown.id, id);
+    const texts = shown.fields.filter((f) =>
+      ['text', 'longText', 'email', 'phone'].includes(f.type),
+    );
+    const first = texts.map((f) => held[f.id]).find((v) => nameOf(v) !== null);
+    return nameOf(first, rows);
+  }
+  const fieldOf = (typeId: unknown, id: string): Named | null => {
+    const types = typeId === undefined ? ctx.config.recordTypes.map((t) => t.id) : [typeId];
+    for (const each of types) {
+      const rule = ctx.policy.types[String(each)] ?? ctx.policy.all;
+      if (typeId === undefined && !rule?.read.allow) continue;
+      const shown = type(each);
+      const field = byId(shown.fields, id);
+      if (!field) continue;
+      const rows = typeId === undefined ? [row('type', text(shown.name))] : undefined;
+      return nameOf(text(field.name), rows);
+    }
+    return null;
+  };
+
+  // ---------- the objects of the draft ----------
+
+  /** The objects by id: of the layers, as published, in the draft, and those this input adds. */
+  async function draftObjects(): Promise<Map<string, LiveObject>> {
+    const objects = new Map<string, LiveObject>();
+    if (!passes('builder.draftGet')) return objects;
+    const draft = await loadConfigInput(ctx.tenant.id, {
+      preview: { stack: 'full', readOnly: true },
+    });
+    const published = effectiveConfig(await loadConfigInput(ctx.tenant.id)).objects;
+    const known: StoredObject[] = [
+      ...draft.layers.flatMap((layer) => parseConfigDoc(layer.doc).objects),
+      ...published,
+      ...effectiveConfig(draft).objects,
+    ];
+    for (const object of known) {
+      if (object.body !== undefined) objects.set(object.id, object as LiveObject);
+    }
+    // An object the change adds is called what the change calls it, but never in the place of one
+    // that is there.
+    for (const op of ((input as Members)?.ops as unknown[] | undefined) ?? []) {
+      const added = (op as { object?: LiveObject } | null)?.object;
+      if (typeof added?.id !== 'string' || typeof added.body !== 'object') continue;
+      if (added.body !== null && !objects.has(added.id)) objects.set(added.id, added);
+    }
+    return objects;
+  }
+  let draft: Promise<Map<string, LiveObject>> | undefined;
+  async function draftName(id: string): Promise<string | null> {
+    draft ??= draftObjects();
+    const objects = await draft;
+    const object = objects.get(id);
+    if (!object) return null;
+    const body = object.body as { typeId?: string } & Record<string, unknown>;
+    const map = body.name ?? body.title ?? body.label;
+    const called =
+      (typeof map === 'object' && map !== null ? text(map as Record<string, string>) : '') ||
+      oneLine(String(object.key));
+    const owner = object.kind === 'field' ? objects.get(String(body.typeId)) : undefined;
+    const name = owner?.kind === 'record_type' ? `${text(owner.body.name)} / ${called}` : called;
+    const kind = own(`objectKinds.${object.kind}`);
+    return assistantText('assistant.card.object', lang, { kind, name });
+  }
+
+  // ---------- one entry per kind ----------
+
+  const person = async (id: string): Promise<Named | null> => {
+    const [found] = await listPeople(ctx.tenant.id, { ids: [id] });
+    if (!found) return null;
+    // Somebody without a name is known by their address, to those who manage the members.
+    return nameOf(found.name) ?? (passes('members.list') ? kinds.member(id, {}) : null);
+  };
+  const inboxRecord = async (key: 'inbox_conversation' | 'lead', id: string) =>
+    recordName((await boundInbox(ctx.db))[key].typeId, id);
+  const rowOf = (key: string, found: Named | null): CardRow[] =>
+    found === null ? [] : [row(key, found.value)];
+  const labelRow = (record: unknown): CardRow[] =>
+    rowOf('record', nameOf((record as { label?: unknown } | null)?.label));
+  async function buttonOf(id: unknown) {
+    const body = typeof id === 'string' ? await startableButton(ctx, id.toLowerCase()) : null;
+    if (body?.trigger.kind !== 'button') return null;
+    const { roles } = body.trigger;
+    const held = !roles?.length || roles.some((role) => ctx.config.heldRoleIds.includes(role));
+    return held ? { name: body.name, typeId: body.trigger.typeId } : null;
+  }
+  async function withMentions(body: string): Promise<string> {
+    let shown = body;
+    for (const id of parseMentions(body)) {
+      // A mention of nobody here is plain text to the comment store too.
+      if ((await listPeople(ctx.tenant.id, { ids: [id] })).length === 0) continue;
+      const found = await person(id);
+      if (found === null) return hide();
+      shown = shown.replace(new RegExp(`@\\[${id}\\]`, 'gi'), () => `@${String(found.value)}`);
+    }
+    return shown;
+  }
+
+  const kinds: Record<IdKind, (id: string, beside: Members) => Promise<Named | null>> = {
+    type: async (id) => nameOf(text(type(id).name)),
+    field: async (id, beside) => fieldOf(beside.typeId, id),
+    record: (id, beside) => recordName(String(beside.typeId), id),
+    person,
+    member: async (id) => {
+      const { members } = await call<{ members: Listed[] }>('members.list');
+      const found = byId(members, id, 'userId');
+      if (!found) return null;
+      return nameOf(found.name ? `${found.name} (${found.email})` : found.email);
+    },
+    role: async (id) => {
+      const found = byId(ctx.config.roles, id);
+      return found ? nameOf(text(found.name)) : null;
+    },
+    invitation: async (id) => {
+      const { invitations } = await call<{ invitations: Listed[] }>('members.list');
+      return nameOf(byId(invitations, id)?.email);
+    },
+    unit: async (id) => {
+      const { units } = await call<{ units: { name: Record<string, string> }[] }>('org.unitsList');
+      const found = byId(units, id);
+      return found ? nameOf(text(found.name)) : null;
+    },
+    group: async (id) => {
+      const { groups } = await call<{ groups: { name: Record<string, string> }[] }>(
+        'org.groupsList',
+      );
+      const found = byId(groups, id);
+      return found ? nameOf(text(found.name)) : null;
+    },
+    connection: async (id) =>
+      nameOf(byId((await call<{ items: Listed[] }>('connections.list')).items, id)?.name),
+    sender: async (id) => {
+      const found = byId((await call<{ items: Listed[] }>('emailSenders.list')).items, id);
+      return found ? nameOf(`${found.displayName} (${found.address})`) : null;
+    },
+    channel: async (id) =>
+      nameOf(byId((await call<{ items: Listed[] }>('inbox.channels.list')).items, id)?.name),
+    conversation: async (id) => {
+      if (!passes('inbox.conversations.get')) return null;
+      const b = (await boundInbox(ctx.db)).inbox_conversation;
+      const leadId = (await values(b.typeId, id))[b.fields.lead];
+      const lead = isUuid(leadId) ? await kinds.lead(leadId, {}).catch(noName) : null;
+      return (await recordName(b.typeId, id, rowOf('lead', lead))) ?? lead;
+    },
+    lead: async (id) => (passes('inbox.leads.list') ? inboxRecord('lead', id) : null),
+    message: async (id) => {
+      if (!passes('inbox.messages.list')) return null;
+      const b = await boundInbox(ctx.db);
+      const item = await messageItemOf(ctx.db, ctx.store, b, id);
+      const body = item.row.values[b.inbox_message.fields.body];
+      if (typeof body !== 'string' || body.trim() === '') return null;
+      const { conversationId } = item;
+      const thread = conversationId
+        ? await kinds.conversation(conversationId, {}).catch(noName)
+        : null;
+      return { value: body, rows: [...rowOf('conversation', thread), ...(thread?.rows ?? [])] };
+    },
+    comment: async (id) => {
+      if (!passes('comments.list')) return null;
+      const found = await readableComment(callerOf(ctx), id);
+      const record = await recordName(found.type_id, found.record_id);
+      const author = (await person(found.author_id))?.value ?? own('unknown');
+      const rows = [...rowOf('record', record), row('author', author)];
+      return { value: await withMentions(found.body), rows };
+    },
+    mentions: async (body) => ({ value: await withMentions(body) }),
+    fact: async (id) => {
+      const all = { includeArchived: true };
+      const { items } = await call<{ items: Listed[] }>('knowledge.items.list', all);
+      return nameOf(byId(items, id)?.title);
+    },
+    source: async (id) =>
+      nameOf(byId((await call<{ sources: Listed[] }>('knowledge.sources.list')).sources, id)?.url),
+    entity: async (id) => {
+      const { entities } = await call<{ entities: Listed[] }>('money.entities.list');
+      const found = byId(entities, id);
+      return found ? nameOf(`${found.name} (${found.code})`) : null;
+    },
+    notification: async (id) =>
+      nameOf((await inPages('notifications.list', 'items', 50, id))?.title),
+    device: async (id) => {
+      const mine = byId((await call<{ devices: Listed[] }>('offline.devices')).devices, id);
+      if (mine) return nameOf(mine.label);
+      if (!passes('offline.devicesAll')) return null;
+      const { devices } = await call<{ devices: Listed[] }>('offline.devicesAll');
+      const found = byId(devices, id);
+      if (!found) return null;
+      return nameOf(found.label, rowOf('person', await person(String(found.userId))));
+    },
+    portalUser: async (id) => {
+      const found = await inPages('portalUsers.list', 'users', 100, id);
+      return found ? nameOf(`${found.name} (${found.email})`) : null;
+    },
+    page: async (id) => {
+      const found = byId(ctx.config.pages, id);
+      return found ? nameOf(text(found.title)) : null;
+    },
+    printed: async (id, beside) => {
+      const found = findTemplate(ctx.config, String(beside.pageId), 'print.document');
+      if (!found) return null;
+      const { typeId } = found.settings;
+      return recordName(typeId, id, [row('type', text(type(typeId).name))]);
+    },
+    output: async (id) => {
+      const found = await call<Members>('print.outputGet', { outputId: id });
+      return nameOf(found.title, [row('format', String(found.format))]);
+    },
+    import: async (id) => {
+      const found = await call<Members>('records.importStatus', { importId: id });
+      return nameOf(found.status, [
+        row('rows', Number(found.rows)),
+        row('rowsDone', Number(found.done)),
+      ]);
+    },
+    file: async (id, { typeId, recordId }) => {
+      if (recordId !== undefined) {
+        const { files } = await call<{ files: Listed[] }>('files.info', { typeId, recordId });
+        const held = byId(files, id);
+        if (held) return nameOf(held.name);
+      }
+      const { files } = await call<{ files: Listed[] }>('files.pending', { fileIds: [id] });
+      return nameOf(byId(files, id)?.name);
+    },
+    slot: async (id) => {
+      const start = parseSlotId(id);
+      return start === null ? null : { value: start.toISOString(), type: 'dateTime' };
+    },
+    booking: async (id) => {
+      const booking = (await readScheduleBinding(ctx.db)).bindings?.schedule_booking;
+      if (!booking || !passes('schedule.bookings.upcoming')) return null;
+      const at = (await values(booking.typeId, id))[booking.fields.starts_at];
+      const rows = typeof at === 'string' ? [row('startsAt', at, 'dateTime')] : [];
+      return recordName(booking.typeId, id, rows);
+    },
+    workflow: async (id) =>
+      nameOf(byId((await call<{ items: Listed[] }>('workflows.list')).items, id)?.name),
+    button: async (id) => {
+      const found = await buttonOf(id);
+      return found ? nameOf(text(found.name)) : null;
+    },
+    buttonRecord: async (id, beside) => {
+      const typeId = (await buttonOf(beside.workflowId))?.typeId;
+      if (typeId === undefined) return null;
+      return recordName(typeId, id, [row('type', text(type(typeId).name))]);
+    },
+    run: async (id) => {
+      const { run } = await call<{ run: Members }>('workflows.runGet', { runId: id });
+      const startedAt = row('startedAt', String(run.startedAt), 'dateTime');
+      return nameOf(run.workflowName, [...labelRow(run.record), startedAt]);
+    },
+    webhook: async (id) => {
+      if (!passes('workflowHooks.list')) return null;
+      const hook = byId(await listHooks(ctx.db), id);
+      if (!hook) return null;
+      const { workflowId } = hook;
+      const { items } = await call<{ items: Listed[] }>('workflowHooks.list', { workflowId });
+      const workflow = await kinds.workflow(workflowId, {});
+      return nameOf(byId(items, id)?.url, rowOf('workflow', workflow));
+    },
+    approval: async (id) => {
+      const found = await call<Members>('approvals.get', { id });
+      return nameOf(found.title || found.workflowName, labelRow(found.record));
+    },
+    draft: async (id) => {
+      const name = await draftName(id);
+      if (name !== null) return { value: name };
+      return (await person(id)) ?? (await kinds.connection(id, {}));
+    },
+    filter: async (id, beside) => {
+      const field = fieldOf(String(beside.typeId), id);
+      if (field) return field;
+      const targets = type(beside.typeId).fields.flatMap((f) => f.targetTypeId ?? []);
+      for (const target of new Set([String(beside.typeId), ...targets])) {
+        const record = await recordName(target, id).catch(noName);
+        if (record) return record;
+      }
+      return (await person(id)) ?? (await kinds.unit(id, {}));
+    },
+  };
+
+  async function named(kind: IdKind, id: string, beside: Members): Promise<Named | null> {
+    try {
+      return await kinds[kind](isUuid(id) ? id.trim().toLowerCase() : id, beside);
+    } catch (error) {
+      return noName(error);
+    }
+  }
+
+  return {
+    lang,
+    named,
+    type,
+    values,
+    text,
+    own,
+    hide,
+    name: async (kind, id, beside = {}, otherwise) => {
+      const found = typeof id === 'string' ? await named(kind, id, beside) : null;
+      return found === null ? (otherwise ?? hide()) : String(found.value);
+    },
+  };
+}
+
+/** No name for a refusal; any other error is thrown on. */
+function noName(error: unknown): null {
+  if (isRefusal(error)) return null;
+  throw error;
+}

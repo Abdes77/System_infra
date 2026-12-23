@@ -503,7 +503,10 @@ async function stepItems(
 }
 
 /** The published button workflow `workflowId` with every feature it needs on; else null. */
-async function startableButton(t: TenantContext, workflowId: string): Promise<WorkflowBody | null> {
+export async function startableButton(
+  t: TenantContext,
+  workflowId: string,
+): Promise<WorkflowBody | null> {
   const published = await publishedConfig(t.tenant.id);
   const found = published?.effective.objects.find(
     (o) => o.kind === 'workflow' && o.id === workflowId,

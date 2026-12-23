@@ -1444,12 +1444,21 @@ Every procedure of `packages/api-contract` has one row that says how the assista
      `'overflow'` when it holds a value or an id of a record it does not name with its type
      (totals, a rendered page). An answer is shown again later only while the user may still read
      every record named here, so a record left out is a leak.
+   - `ids` (`write`, `always`): what each id of the input names (`{ userId: 'member' }`; a list as
+     `roleIds`, a member of an item as `'units[].orgUnitId'`, everything below a member as
+     `'filter.**'`). The kinds are `IdKind` of `rules/types.ts`, read with the caller's rights in
+     `assistant/names.ts`. An id that is not told hides the card. One that names nothing a person
+     could know goes into `IDS_SHOWN` of `assistant/card.ts`, with the reason.
+   - `card` (`write`, `always`): only when the plain card, one line per member, does not say enough
+     (`rules/records.ts`). A member that is not in the `used` it answers gets its line anyway.
    - `why` (`never`): one line, at most 160 characters; `page`: the route of
      `apps/client/src/router.tsx` where the user does it, when there is one.
    - `covers` belongs to `records.create` and `records.update` only.
 4. Add the title of every row that is not `never`, an infinitive ("Create a record"), at
    `assistant.actions.<path>` in `packages/server/src/assistant/locales/en.json` and the same in
-   `packages/i18n/locales/en.json`; then run `pnpm i18n:test-language`.
+   `packages/i18n/locales/en.json`; then run `pnpm i18n:test-language`. A member of the input of a
+   `write` or `always` row gets a label at `assistant.card.<member>` in both (`card.test.ts` fails
+   without one).
 5. Run `node tools/checks/assistant-actions.mjs` (`--only-groups=<group>` for one group) and
    `pnpm test packages/server/test/assistant packages/i18n/test/i18n.test.ts`.
 

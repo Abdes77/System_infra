@@ -3,8 +3,38 @@
 import type { TenantContract } from '@erp/api-contract';
 import { groundsOf, rowsGrounds } from './grounds.ts';
 import { defineRules } from './registry.ts';
+import type { CardOf, CardRow } from './types.ts';
 
 type Schedule = TenantContract['schedule'];
+
+const DAYS = [
+  'monday',
+  'tuesday',
+  'wednesday',
+  'thursday',
+  'friday',
+  'saturday',
+  'sunday',
+] as const;
+const isHours = (value: unknown): value is { open: string; close: string } => {
+  const { open, close, ...more } = (value ?? {}) as Record<string, unknown>;
+  return typeof open === 'string' && typeof close === 'string' && Object.keys(more).length === 0;
+};
+
+/** One row per day with its opening hours; whatever else is in the rules follows by its name. */
+const hoursCard: CardOf = async (_ctx, input) => {
+  const { weekly } = (input as { rules?: { weekly?: Record<string, unknown> } }).rules ?? {};
+  const rows: CardRow[] = [];
+  const used: string[] = [];
+  for (const day of DAYS) {
+    const hours = weekly?.[day];
+    if (!Array.isArray(hours) || !hours.every(isHours)) continue;
+    const value = hours.map(({ open, close }) => `${open}–${close}`);
+    rows.push({ labelKey: `assistant:card.${day}`, value });
+    used.push(`rules.weekly.${day}`);
+  }
+  return { rows, used };
+};
 
 defineRules('schedule', {
   'bookings.upcoming': {
@@ -32,12 +62,14 @@ defineRules('schedule', {
     about: 'Books a free time for a customer. Take the time from the list of free times.',
     words: ['appointment', 'schedule', 'calendar'],
     repeat: 'command',
+    ids: { slotId: 'slot' },
   },
   cancel: {
     class: 'always',
     about: 'Cancels a booking and frees its time again.',
     words: ['appointment', 'booking', 'calendar'],
     repeat: 'command',
+    ids: { bookingId: 'booking' },
   },
   // Every bind counts the version of the settings up.
   'settings.bind': {
@@ -51,6 +83,7 @@ defineRules('schedule', {
     about: 'Replaces the meeting hours and rules. Read the current settings first.',
     words: ['calendar', 'opening hours', 'availability'],
     repeat: 'safe',
+    card: hoursCard,
   },
   // After a call that was cut off, a second one makes a second subscription at Calendly.
   'calendly.connect': {
@@ -58,6 +91,7 @@ defineRules('schedule', {
     about: 'Connects Calendly to the workspace through a Calendly connection made before.',
     words: ['calendar', 'integration'],
     repeat: 'once',
+    ids: { connectionId: 'connection' },
   },
   'calendly.disconnect': {
     class: 'always',

@@ -580,7 +580,7 @@ export async function createComment(
  * The comment `id` of the caller's tenant that is not deleted and whose record the caller's
  * store answers; `NotFoundError` otherwise.
  */
-async function readableComment(c: CommentCaller, id: unknown): Promise<CommentRow> {
+export async function readableComment(c: CommentCaller, id: unknown): Promise<CommentRow> {
   if (!isUuid(id)) throw new NotFoundError();
   const row = await c.db.read((tx) => commentById(tx, id));
   if (!row || row.deleted) throw new NotFoundError();

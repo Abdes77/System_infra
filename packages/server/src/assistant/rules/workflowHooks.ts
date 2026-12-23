@@ -13,6 +13,7 @@ defineRules('workflowHooks', {
     about: 'Removes an incoming web address of a workflow; calls to it stop working.',
     words: ['delete', 'endpoint', 'disable'],
     repeat: 'safe',
+    ids: { id: 'webhook' },
   },
   create: {
     class: 'never',

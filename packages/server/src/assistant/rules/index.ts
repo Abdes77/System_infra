@@ -53,8 +53,12 @@ export type {
   ActionRule,
   CardOf,
   CardRow,
+  CardTools,
+  CardType,
   CardValue,
   CoversOf,
   Grounds,
+  IdKind,
+  IdMembers,
   Permit,
 } from './types.ts';

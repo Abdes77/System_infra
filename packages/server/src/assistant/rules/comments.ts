@@ -21,17 +21,20 @@ defineRules('comments', {
       "Posts a comment on a record, or a reply, in the user's name. It can notify the people it mentions.",
     words: ['note', 'reply', 'mention', 'write'],
     repeat: 'command',
+    ids: { typeId: 'type', recordId: 'record', parentId: 'comment', body: 'mentions' },
   },
   edit: {
     class: 'always',
     about: "Replaces the text of one of the user's own comments. Use it to correct a comment.",
     words: ['note', 'change', 'correct'],
     repeat: 'safe',
+    ids: { id: 'comment', body: 'mentions' },
   },
   remove: {
     class: 'always',
     about: 'Deletes a comment; its text cannot be brought back. Use it only when the user asks.',
     words: ['note', 'delete', 'erase'],
     repeat: 'safe',
+    ids: { id: 'comment' },
   },
 });

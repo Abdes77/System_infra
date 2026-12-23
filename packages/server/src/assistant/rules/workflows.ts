@@ -45,12 +45,14 @@ defineRules('workflows', {
       'Ends one workflow run, or every open run of a workflow, with its open approvals. It cannot be resumed.',
     words: ['automation', 'stop', 'abort'],
     repeat: 'once',
+    ids: { runId: 'run', workflowId: 'workflow' },
   },
   retry: {
     class: 'always',
     about: 'Starts the failed step of a failed workflow run again. Use it once the cause is gone.',
     words: ['automation', 'again', 'resume'],
     repeat: 'once',
+    ids: { runId: 'run' },
   },
   start: {
     class: 'always',
@@ -58,5 +60,6 @@ defineRules('workflows', {
       'Starts a workflow that has a button, on a record if it needs one. It can send and change things.',
     words: ['automation', 'run', 'trigger', 'button'],
     repeat: 'command',
+    ids: { workflowId: 'button', recordId: 'buttonRecord' },
   },
 });

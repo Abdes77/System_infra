@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T02:33:47Z",
   "runner": "016VpDmnMckpUXSnEiLugwuw",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TAS8S07br",
+    "phase": "review",
+    "attempt": 1,
+    "base": "3b01c926bbca5fc318c79ac18db136127126a649",
+    "issued": false,
+    "issued_at": "2026-12-23T17:21:03Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TAS8S01": {
       "status": "done",
@@ -140,7 +149,7 @@
     },
     "TAS8S07br": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TAS8S08br": {
       "status": "todo",
@@ -199,6 +208,5 @@
     "summary": "The agent changed files it must not touch: autobuild/steps/TAS8S02.md; autobuild/steps/TAS8S09.md. They were restored. Do the work without editing them.",
     "log": null,
     "at": "2026-12-23T06:59:56Z"
-  },
-  "reason": "clause number 5.6 is taken: 5.7"
+  }
 }

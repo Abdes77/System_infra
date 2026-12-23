@@ -2,8 +2,95 @@
 import type { TenantContract } from '@erp/api-contract';
 import { groundsOf, idsOf, mergeGrounds, rowGrounds, rowsGrounds } from './grounds.ts';
 import { defineRules } from './registry.ts';
+import type { CardOf, CardRow, CardTools, CardType, CardValue } from './types.ts';
 
 type Records = TenantContract['records'];
+type Field = CardType['fields'][number];
+type Members = Record<string, unknown>;
+
+/** The value of a field as people read it: whatever stands for something else by its name. */
+async function shownValue(
+  field: Field,
+  value: unknown,
+  tools: CardTools,
+  beside: Members,
+  otherwise?: string,
+): Promise<CardValue> {
+  if (value === null || value === undefined) return null;
+  const named = async (id: unknown): Promise<string> => {
+    switch (field.type) {
+      case 'choice':
+      case 'multiChoice': {
+        const option = field.options?.find((o) => o.id === id);
+        return option ? tools.text(option.label) : (otherwise ?? tools.hide());
+      }
+      case 'reference':
+      case 'multiReference':
+        return tools.name('record', id, { typeId: field.targetTypeId }, otherwise);
+      case 'user':
+        return tools.name('person', id, {}, otherwise);
+      case 'orgUnit':
+        return tools.name('unit', id, {}, otherwise);
+      case 'attachment':
+        return tools.name('file', id, beside, otherwise);
+      default:
+        return typeof id === 'string' ? id : JSON.stringify(id);
+    }
+  };
+  if (Array.isArray(value)) {
+    const names: string[] = [];
+    for (const each of value) names.push(await named(each));
+    return names;
+  }
+  if (field.type === 'money' && typeof value === 'object') {
+    const { amount, currency, ...more } = value as Members;
+    if (typeof amount === 'number' && typeof currency === 'string' && !Object.keys(more).length) {
+      return { amount, currency };
+    }
+  }
+  if (typeof value === 'number' || typeof value === 'boolean') return value;
+  return named(value);
+}
+
+/**
+ * The card of a change of one record: its type, its name as the caller reads it now, and every
+ * field of `values` with the new value and, for a record that is there, the one it has now.
+ */
+const recordCard =
+  (isNew: boolean): CardOf =>
+  async (_ctx, input, tools) => {
+    const { typeId, id, values } = input as Members;
+    const type = tools.type(typeId);
+    const rows: CardRow[] = [{ labelKey: 'assistant:card.type', value: tools.text(type.name) }];
+    const used = ['typeId'];
+    let now: Members | undefined;
+    if (!isNew) {
+      now = await tools.values(type.id, id);
+      const name = await tools.name('record', id, { typeId: type.id });
+      rows.push({ labelKey: 'assistant:card.record', value: name });
+      used.push('id');
+    }
+    if (typeof values === 'object' && values !== null && !Array.isArray(values)) {
+      used.push('values');
+      const beside = isNew ? {} : { typeId: type.id, recordId: id };
+      for (const [fieldId, value] of Object.entries(values)) {
+        const field = type.fields.find((f) => f.id === fieldId.toLowerCase());
+        // Hidden from the caller, or no field at all: the card does not say which.
+        if (!field) return 'hidden';
+        const old = now && {
+          // What a name of the past stands for may be gone, or not be the caller's to see.
+          old: await shownValue(field, now[field.id], tools, beside, tools.own('unknown')),
+        };
+        rows.push({
+          label: field.name,
+          type: field.type,
+          value: await shownValue(field, value, tools, beside),
+          ...old,
+        });
+      }
+    }
+    return { rows, used };
+  };
 
 defineRules('records', {
   list: {
@@ -48,6 +135,7 @@ defineRules('records', {
     about: 'Creates one record of a type with the given field values. Use it to add something new.',
     words: ['add', 'new', 'register', 'enter'],
     repeat: 'command',
+    card: recordCard(true),
   },
   update: {
     class: 'write',
@@ -55,12 +143,14 @@ defineRules('records', {
       'Changes field values of one record, from the version last read. Use it to correct or fill in a record.',
     words: ['change', 'edit', 'set', 'correct', 'assign', 'move'],
     repeat: 'command',
+    card: recordCard(false),
   },
   remove: {
     class: 'always',
     about: 'Deletes one record, from the version last read. Use it only when the user asks for it.',
     words: ['delete', 'erase', 'trash'],
     repeat: 'command',
+    card: recordCard(false),
   },
   search: {
     class: 'read',
@@ -112,6 +202,7 @@ defineRules('records', {
       "Stops one of the user's own file imports that is not finished; records already saved stay.",
     words: ['csv', 'stop', 'abort'],
     repeat: 'safe',
+    ids: { importId: 'import' },
   },
   uniqueStatus: {
     class: 'read',
@@ -131,5 +222,6 @@ defineRules('records', {
       'Checks a unique field for duplicates again. Use it after the duplicates it found were repaired.',
     words: ['duplicates', 'double', 'check again'],
     repeat: 'safe',
+    ids: { fieldId: 'field' },
   },
 });

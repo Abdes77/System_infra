@@ -20,6 +20,7 @@ defineRules('portalUsers', {
     about: 'Stops a portal user from signing in and ends their sessions.',
     words: ['block', 'customer', 'access'],
     repeat: 'safe',
+    ids: { id: 'portalUser' },
   },
   // A second call would let in again somebody a colleague disabled after the first.
   enable: {
@@ -27,6 +28,7 @@ defineRules('portalUsers', {
     about: 'Lets a disabled portal user sign in again.',
     words: ['unblock', 'customer', 'access'],
     repeat: 'once',
+    ids: { id: 'portalUser' },
   },
   invite: {
     class: 'always',
@@ -34,29 +36,34 @@ defineRules('portalUsers', {
       'Invites a person outside the workspace to the customer portal and sends them the invitation.',
     words: ['add customer', 'client', 'access'],
     repeat: 'once',
+    ids: { 'record.typeId': 'type', 'record.id': 'record' },
   },
   remove: {
     class: 'always',
     about: 'Deletes a portal user with their sessions. Use it only when the user asks.',
     words: ['remove customer', 'client', 'access'],
     repeat: 'safe',
+    ids: { id: 'portalUser' },
   },
   resendInvitation: {
     class: 'always',
     about: 'Sends the invitation again to a portal user who has not signed in yet.',
     words: ['resend', 'customer'],
     repeat: 'once',
+    ids: { id: 'portalUser' },
   },
   sessionsEnd: {
     class: 'always',
     about: 'Ends every session of one portal user, who has to sign in again.',
     words: ['log out', 'customer', 'sessions'],
     repeat: 'once',
+    ids: { id: 'portalUser' },
   },
   update: {
     class: 'always',
     about: 'Changes the name, email or linked record of a portal user; a new email signs them out.',
     words: ['edit customer', 'access'],
     repeat: 'safe',
+    ids: { id: 'portalUser', 'record.typeId': 'type', 'record.id': 'record' },
   },
 });

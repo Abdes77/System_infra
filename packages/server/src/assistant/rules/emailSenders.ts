@@ -20,11 +20,13 @@ defineRules('emailSenders', {
     about: 'Changes the name or reply address of a sender address, or makes it the default.',
     words: ['mail', 'from', 'default', 'edit'],
     repeat: 'safe',
+    ids: { id: 'sender' },
   },
   remove: {
     class: 'always',
     about: 'Removes a sender address. Use it only when the user asks for it.',
     words: ['mail', 'from', 'delete'],
     repeat: 'safe',
+    ids: { id: 'sender' },
   },
 });

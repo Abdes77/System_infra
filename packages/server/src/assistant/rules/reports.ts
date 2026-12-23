@@ -7,5 +7,6 @@ defineRules('reports', {
     about: 'Makes a PDF or spreadsheet of a report page, kept for the user alone.',
     words: ['pdf', 'excel', 'xlsx', 'download'],
     repeat: 'command',
+    ids: { pageId: 'page' },
   },
 });

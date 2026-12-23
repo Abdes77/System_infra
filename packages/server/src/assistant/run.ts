@@ -23,7 +23,7 @@ import { PREVIEW_HEADER, PREVIEW_ROLES_HEADER } from '../context.ts';
 import { neutral } from '../knowledge/model.ts';
 import type { RequestContext, TenantContext } from '../middleware/context.ts';
 import { reportable, tenantBusyError } from '../middleware/errors.ts';
-import { type GateDeps, gateProcedure } from '../middleware/gate.ts';
+import { type GateDeps, type GateRefusal, gateProcedure } from '../middleware/gate.ts';
 import { type ErrorReporter, reportError } from '../middleware/report.ts';
 // Read inside the functions only: a procedure may call this file, which makes the import a circle.
 import { procedures } from '../procedures/index.ts';
@@ -57,7 +57,7 @@ export interface OfferedAction {
 
 let described: ReadonlyMap<string, Pick<OfferedAction, 'meta' | 'input'>> | undefined;
 /** Every procedure of the contract by its path, described once per process. */
-function contractProcedures() {
+export function contractProcedures() {
   described ??= new Map(
     contractToJson(contract).procedures.map((p) => [
       p.path,
@@ -145,13 +145,46 @@ function reported(error: unknown, requestId: string, report: ErrorReporter): voi
   }
 }
 
+/** The gate did not let the user call a procedure. */
+export class GateRefusedError extends Error {
+  constructor(readonly refusal: GateRefusal) {
+    super(`refused: ${refusal.code}`);
+    this.name = 'GateRefusedError';
+  }
+}
+
 /** The answer for what the gate or the handler threw, as the interceptor of `rpcStage` has it. */
 function failure(thrown: unknown, requestId: string, report: ErrorReporter): ActionResult {
+  if (thrown instanceof GateRefusedError) return refusal(thrown.refusal.code, thrown.refusal.data);
   const error =
     thrown instanceof TenantBusyError ? tenantBusyError(thrown.retryAfterSeconds) : thrown;
   if (error instanceof ORPCError && !reportable(error)) return refusal(error.code, issuesOf(error));
   reported(error, requestId, report);
   return refusal('INTERNAL');
+}
+
+/**
+ * The answer of the procedure `path` to the user of `ctx`: behind the gate and through the same
+ * handler as a request. It throws `GateRefusedError`, and whatever the handler throws.
+ */
+export async function callAsUser(
+  ctx: TenantContext,
+  path: string,
+  meta: ProcedureMeta,
+  input: unknown,
+  deps: Pick<RunDeps, 'router' | 'holdsGrant'> = {},
+): Promise<unknown> {
+  // A copy, as every request has a context of its own: what a handler sets on it is not there
+  // for the next action.
+  const context: TenantContext = { ...ctx };
+  const refused = await gateProcedure(context, meta, { holdsGrant: deps.holdsGrant });
+  if (refused) throw new GateRefusedError(refused);
+
+  const segments = path.split('.');
+  const procedure = getRouter(deps.router ?? procedures, segments);
+  // A procedure of the contract without a handler: the request path does not find it either.
+  if (!isProcedure(procedure)) throw new ORPCError('NOT_FOUND');
+  return call(procedure as AnyProcedure, input, { context, path: segments });
 }
 
 /**
@@ -177,20 +210,7 @@ export async function runAction(
     const stop = stopOf(await (deps.mode ?? assistantMode)(), approval, rule.class);
     if (stop !== null) return refusal(stop);
 
-    // A copy, as every request has a context of its own: what a handler sets on it is not there
-    // for the next action.
-    const context: TenantContext = { ...ctx };
-    const refused = await gateProcedure(context, meta, { holdsGrant: deps.holdsGrant });
-    if (refused) return refusal(refused.code, refused.data);
-
-    const segments = path.split('.');
-    const procedure = getRouter(deps.router ?? procedures, segments);
-    // A procedure of the contract without a handler: the request path does not find it either.
-    if (!isProcedure(procedure)) return refusal('NOT_FOUND');
-    const output: unknown = await call(procedure as AnyProcedure, input, {
-      context,
-      path: segments,
-    });
+    const output = await callAsUser(ctx, path, meta, input, deps);
     return { ok: true, output, grounds: groundsOfRun(rule, output, input) };
   } catch (thrown) {
     return failure(thrown, ctx.requestId, deps.report ?? reportError);
