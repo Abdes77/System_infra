@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@erp/config": "workspace:*",
+    "@erp/intake": "workspace:*",
     "@erp/knowledge": "workspace:*",
     "@erp/permissions": "workspace:*",
     "@erp/records": "workspace:*",

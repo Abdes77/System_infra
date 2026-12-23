@@ -725,6 +725,9 @@ importers:
       '@erp/config':
         specifier: workspace:*
         version: link:../config
+      '@erp/intake':
+        specifier: workspace:*
+        version: link:../intake
       '@erp/knowledge':
         specifier: workspace:*
         version: link:../knowledge
@@ -1364,6 +1367,12 @@ importers:
       '@erp/formula':
         specifier: workspace:*
         version: link:../formula
+      '@erp/intake':
+        specifier: workspace:*
+        version: link:../intake
+      '@erp/intake-files':
+        specifier: workspace:*
+        version: link:../intake-files
       '@erp/jobs':
         specifier: workspace:*
         version: link:../jobs
