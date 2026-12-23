@@ -930,7 +930,8 @@ for any text.
 
 **The proposal by rules.** `proposePlan({ tables: { table, profiles }[], targets, dictionary,
 hints?: { defaultCountry?, defaultCurrency?, zone?, allowNewFields? } }) → { plan, open }`: for
-each table the best type of `rankTypes` when its score is at least 0.5, each matched column with
+each table the best type of `rankTypes` when its score is at least 0.45 and at least 0.05 above
+the second's, each matched column with
 the transform its profile gives, a choice column's values mapped to the options whose label they
 equal after `normalizeHeader` and otherwise to `newOption`, a column with data and no field as a
 `newField` of its kind when `allowNewFields`, the `sourceId` from a column of kind `identifier`

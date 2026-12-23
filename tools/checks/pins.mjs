@@ -140,10 +140,6 @@ const allowedMajor = {
   // SHA-256 of the rollup definition hash of @erp/records, browser-safe (TS9MS02, design part 32
   // 2.7; MIT, no dependencies), and of the value hash of @erp/settings-registry (TSETS01).
   '@noble/hashes': '2',
-  // Reads the CSV file of leads in the advertising wire packages (tracks TADT and TADB; MIT).
-  'csv-parse': '7',
-  // Median, MAD and Poisson of the test reference of @erp/ads-signals (TADN; ISC, development only).
-  'simple-statistics': '8',
   // Zone offsets (only tzOffset) of @erp/intake (TIMPKS01; MIT, no dependencies).
   '@date-fns/tz': '1',
   // UTC context for date-fns parsing in @erp/intake, free of the process's zone (TIMPKS01; MIT).
@@ -155,8 +151,6 @@ const allowedMajor = {
   chardet: '2',
   // Decodes old encodings to Unicode.
   'iconv-lite': '0.7',
-  // Parses the rows of a CSV file.
-  'csv-parse': '7',
   // Finds the separator of a CSV file.
   papaparse: '5',
   // Reads the cells of an Excel workbook.
@@ -173,6 +167,10 @@ const allowedMajor = {
   '@types/papaparse': '5',
   '@types/vcf': '2',
   '@types/yauzl': '3',
+  // Reads the CSV file of leads in the advertising wire packages (tracks TADT and TADB; MIT).
+  'csv-parse': '7',
+  // Median, MAD and Poisson of the test reference of @erp/ads-signals (TADN; ISC, development only).
+  'simple-statistics': '8',
 };
 
 const errors = [];
