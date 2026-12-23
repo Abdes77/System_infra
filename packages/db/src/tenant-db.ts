@@ -1,33 +1,77 @@
 // getTenantDb: the only way to tenant data (docs/contracts/tenancy.md §4.1). One connection pool
-// per database URL; the database of a tenant comes from `platform.tenants.database_id` through
-// `tenant_runtime` and is cached for a short time. A transaction of an app role has a deadline
-// (design part-02 2.10): 5 s in an API process, 30 s in a worker, none for the migrator. Every
-// transaction reads the tenant's storage state in its prologue; a write of an app role first
-// takes the tenant's shared records lock (design part-02 2.15). A transaction of the role `client`
-// first takes a place of its tenant's cap on database work (tenant-work.ts, design part-06 2.9).
+// per database URL, at most `TENANT_POOL_MAX` of them, the least recently used ended first
+// (design part-30 2.3); the URL of a database comes from the environment or the registry's
+// sealed credential (registry.ts). The database of a tenant comes from `platform.tenants.database_id`
+// through `tenant_runtime` and is cached for a short time. A transaction of an app role has a
+// deadline (design part-02 2.10): 5 s in an API process, 30 s in a worker, none for the migrator.
+// Every transaction reads the tenant's storage state in its prologue; a write of an app role
+// first takes the tenant's shared records lock (design part-02 2.15). Every transaction of an app
+// role is checked by the database it lands in, `hosting.enter` (design part-30 2.4), in a
+// statement it sends anyway; a tenant that moved is looked up and tried once more. A transaction
+// of the role `client` first takes a place of its tenant's cap on database work (tenant-work.ts,
+// design part-06 2.9), one for all its attempts.
+// A handle made with `{ copy: 'reporting' }` reads, as role `client`, on the reporting copy of the
+// tenant's database when one is configured and usable (design part-32 2.13), with the same place of
+// the cap and the same prologue, `hosting.enter` included; it never writes. Such a read that the
+// copy refuses, that is cancelled by a recovery conflict on the copy, or that loses its connection
+// to it, runs once more on the database itself, under the place it already holds.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import postgres from 'postgres';
+import { markInTransaction } from './connection-failure.ts';
 import type {
+  DatabaseKind,
   DbRole,
   RecordStorage,
   Row,
   TenantDb,
+  TenantDbOptions,
   TenantReadTx,
   TenantStorage,
   TenantWriteTx,
 } from './contract.ts';
-import { TenantNotFoundError, TransactionTimeoutError } from './contract.ts';
+import {
+  DatabaseMismatchError,
+  TenantMovedError,
+  TenantMovingError,
+  TenantNotFoundError,
+  TenantNotHostedError,
+  TransactionTimeoutError,
+  UnknownDatabaseError,
+} from './contract.ts';
 import { assertNotDispatch, currentDbRole } from './db-role.ts';
-import { commandEnv, type Env, platformUrlOf, tenantUrlOf } from './env.ts';
+import {
+  commandEnv,
+  type Env,
+  loadReportingUrls,
+  platformUrlOf,
+  positiveIntegerOr,
+} from './env.ts';
 import { platformApi } from './platform-api.ts';
+import {
+  cachedDatabaseUrl,
+  databaseUrl,
+  environmentUrl,
+  forgetCredential,
+  knownDatabaseKind,
+  listDatabases,
+} from './registry.ts';
+import {
+  dropReportingState,
+  logReportingFallback,
+  reportingRoute,
+  reportingStatementTimeoutMs,
+} from './reporting.ts';
 import { recordsLockKey } from './tenant-lock.ts';
-import { takeTenantWorkPlace } from './tenant-work.ts';
+import { type TenantWorkPlace, takeTenantWorkPlace } from './tenant-work.ts';
+import { scrubUrlError } from './url-scrub.ts';
 
 export type Sql = ReturnType<typeof postgres>;
 
 const asJsonText = (x: unknown): string => (typeof x === 'string' ? x : JSON.stringify(x));
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const POOL_SIZE = 10;
+/** Connections of one pool by the kind of its database; one known only from the environment is shared. */
+const POOL_SIZES: Readonly<Record<DatabaseKind, number>> = { shared: 10, dedicated: 3, restore: 2 };
+const DEFAULT_POOL_MAX = 50;
 const DATABASE_CACHE_MS = 60_000;
 const DEFAULT_STATEMENT_TIMEOUT_MS = 10_000;
 const DEFAULT_TRANSACTION_LIMIT_MS = 5_000;
@@ -41,9 +85,7 @@ const MAX_TRANSACTION_LIMIT_MS = 2_147_483_647 - IDLE_BACKSTOP_MARGIN_MS;
 
 /** `TENANT_STATEMENT_TIMEOUT_MS` read at call time: a positive integer, else 10 s (F-10). */
 function statementTimeoutMs(): number {
-  const text = (process.env.TENANT_STATEMENT_TIMEOUT_MS ?? '').trim();
-  const ms = /^\d+$/.test(text) ? Number(text) : 0;
-  return Number.isSafeInteger(ms) && ms > 0 ? ms : DEFAULT_STATEMENT_TIMEOUT_MS;
+  return positiveIntegerOr(process.env.TENANT_STATEMENT_TIMEOUT_MS, DEFAULT_STATEMENT_TIMEOUT_MS);
 }
 
 let processTransactionLimitMs = DEFAULT_TRANSACTION_LIMIT_MS;
@@ -84,61 +126,327 @@ function logTransaction(
   console.warn(`${event} ${JSON.stringify({ ...fields, ms: Math.round(fields.ms) })}`);
 }
 
-const pools = new Map<string, Sql>();
+/** `TENANT_POOL_MAX` read at call time: a positive integer, else 50 pools in this process. */
+function poolMax(): number {
+  const text = (process.env.TENANT_POOL_MAX ?? '').trim();
+  const max = /^\d+$/.test(text) ? Number(text) : 0;
+  return Number.isSafeInteger(max) && max > 0 ? max : DEFAULT_POOL_MAX;
+}
 
-/** The pool of one connection URL, created on first use; idle connections close themselves. */
-function poolOfUrl(url: string): Sql {
-  let sql = pools.get(url);
-  if (!sql) {
-    sql = postgres(url, {
-      max: POOL_SIZE,
-      idle_timeout: 20,
-      onnotice: () => {},
-      // Parameters are sent as they are: a string for a json parameter is the JSON text.
-      types: {
-        json: { to: 114, from: [114, 3802], serialize: asJsonText, parse: JSON.parse },
-        jsonb: { to: 3802, from: [], serialize: asJsonText, parse: JSON.parse },
-      },
-    });
-    pools.set(url, sql);
+interface Pool {
+  sql: Sql;
+  /** Whether the URL came from a sealed credential (only such a pool is fetched again on 28P01). */
+  sealed: boolean;
+  /**
+   * Whether a connection of the pool has authenticated: always for an environment URL; for a
+   * sealed one once `openTenantPool` proved it (`tenantPool` opens it without a connection).
+   */
+  proven: boolean;
+}
+/** The open pools by URL, least recently used first: a use deletes and re-inserts its entry. */
+const pools = new Map<string, Pool>();
+/** A sealed URL's pool while its first connection is being proven, so it is opened once. */
+const openings = new Map<string, Promise<Sql>>();
+/** Every pool of a sealed URL, also once it left the map (a concurrent caller's 28P01, review). */
+const sealedPools = new WeakSet<Sql>();
+
+/** Ends a pool that left the map: running queries get 5 s, then its connections are closed. */
+function endPool(sql: Sql): void {
+  sql.end({ timeout: 5 }).catch(() => {});
+}
+
+/** The pool of `url` if it is open, marked as the most recently used. */
+function usePool(url: string): Sql | undefined {
+  const pool = pools.get(url);
+  if (!pool) return undefined;
+  pools.delete(url);
+  pools.set(url, pool);
+  return pool.sql;
+}
+
+/**
+ * Keeps `pool` as the most recently used and ends the least recently used ones beyond
+ * `TENANT_POOL_MAX`. A transaction on an ended pool finishes within 5 s or fails with the
+ * driver's connection error; a later statement on it is refused (CONNECTION_ENDED).
+ */
+function keepPool(url: string, pool: Pool): Sql {
+  if (pool.sealed) sealedPools.add(pool.sql);
+  pools.delete(url);
+  pools.set(url, pool);
+  const max = poolMax();
+  for (const [oldUrl, old] of pools) {
+    if (pools.size <= max) break;
+    if (oldUrl === url) continue;
+    pools.delete(oldUrl);
+    endPool(old.sql);
   }
-  return sql;
+  return pool.sql;
 }
 
-/** The connection URL of one tenant database id and role. */
-function tenantUrl(databaseId: string, role: DbRole, env?: Env): string {
-  const url = tenantUrlOf(role, databaseId, commandEnv(undefined, env));
-  if (!url) throw new Error(`no tenant database "${databaseId}" is configured`);
-  return url;
-}
-
-/** The pool for one tenant database id and role; internal (also used by the test seam). */
-export function tenantPool(databaseId: string, role: DbRole, env?: Env): Sql {
-  return poolOfUrl(tenantUrl(databaseId, role, env));
-}
-
-const databaseKeys = new Map<string, string>();
+/** The database key of each pool this file opened (`databaseKeyOf` of its URL). */
+const poolKeys = new WeakMap<Sql, string>();
 
 /**
  * The name of the database a URL reaches, the same for every role: host, port and database name,
  * never the user or the password. Keys what is kept per database (the flag of logs.ts).
  */
 function databaseKeyOf(url: string): string {
-  let key = databaseKeys.get(url);
-  if (key === undefined) {
-    let parsed: URL | undefined;
-    try {
-      parsed = new URL(url);
-    } catch {
-      // A URL the WHATWG parser refuses (`postgres://user@/db?host=/socket`): the URL without
-      // its user and password.
-    }
-    key = parsed
-      ? `${parsed.host}${parsed.pathname}`
-      : url.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^@/]*@/i, '$1');
-    databaseKeys.set(url, key);
+  try {
+    const parsed = new URL(url);
+    return `${parsed.host}${parsed.pathname}`;
+  } catch {
+    // A URL the WHATWG parser refuses (`postgres://user@/db?host=/socket`): the URL without its
+    // user and password.
+    return url.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^@/]*@/i, '$1');
   }
-  return key;
+}
+
+/** A new pool of one connection URL with the size of its kind; idle connections close themselves. */
+function newPool(url: string, kind: DatabaseKind): Sql {
+  const sql = postgres(url, {
+    max: POOL_SIZES[kind],
+    idle_timeout: 20,
+    onnotice: () => {},
+    // Parameters are sent as they are: a string for a json parameter is the JSON text.
+    types: {
+      json: { to: 114, from: [114, 3802], serialize: asJsonText, parse: JSON.parse },
+      jsonb: { to: 3802, from: [], serialize: asJsonText, parse: JSON.parse },
+    },
+  });
+  poolKeys.set(sql, databaseKeyOf(url));
+  return sql;
+}
+
+/** The pool of one URL, opened on first use with the size of `kind`. */
+function poolOfUrl(url: string, kind: DatabaseKind, sealed: boolean): Sql {
+  return usePool(url) ?? keepPool(url, { sql: newPool(url, kind), sealed, proven: !sealed });
+}
+
+/** The kind of `databaseId` as far as it is known without waiting; else shared. */
+const kindNow = (databaseId: string, role: DbRole, env?: Env): DatabaseKind =>
+  knownDatabaseKind(databaseId, role, env) ?? 'shared';
+
+/**
+ * The pool for one tenant database id and role, without waiting: from the environment or the
+ * registry's warm credential cache (`tenantDatabaseIds` warms it), else `UnknownDatabaseError`.
+ * Internal (also used by the test seam); a caller that can wait uses `openTenantPool`.
+ */
+export function tenantPool(databaseId: string, role: DbRole, env?: Env): Sql {
+  const own = environmentUrl(databaseId, role, env);
+  if (own !== undefined) return poolOfUrl(own, kindNow(databaseId, role, env), false);
+  const cached = cachedDatabaseUrl(databaseId, role, env);
+  if (!cached) throw new UnknownDatabaseError(databaseId);
+  return poolOfUrl(cached.url, kindNow(databaseId, role, env), cached.fromCredential);
+}
+
+/** Whether `error` is PostgreSQL's refusal of a password (SQLSTATE 28P01). */
+const isAuthFailure = (error: unknown): boolean =>
+  typeof error === 'object' && error !== null && (error as { code?: unknown }).code === '28P01';
+
+/** One log line of a refetched credential: the event and the database id and role only. */
+function logRefetch(databaseId: string, role: DbRole): void {
+  console.warn(`db.credential_refetch ${JSON.stringify({ databaseId, role })}`);
+}
+
+/**
+ * The pool of a sealed URL once a connection of it has authenticated (`select 1`): the pool
+ * `tenantPool` opened for the URL, else a new one. On a failure the pool is dropped and ended,
+ * and the error carries neither the URL nor its password.
+ */
+async function provenPool(url: string, kind: DatabaseKind): Promise<Sql> {
+  const existing = pools.get(url)?.sql;
+  const sql = existing ?? newPool(url, kind);
+  try {
+    await sql.unsafe('select 1');
+  } catch (error) {
+    if (pools.get(url)?.sql === sql) pools.delete(url);
+    sql.end({ timeout: existing ? 5 : 0 }).catch(() => {});
+    throw scrubUrlError(error, url);
+  }
+  const open = pools.get(url);
+  if (open) {
+    // This pool, or one `tenantPool` opened for the URL meanwhile: the URL authenticates.
+    if (open.sql !== sql && !existing) endPool(sql);
+    open.proven = true;
+    return usePool(url) as Sql;
+  }
+  // The pool `tenantPool` opened was evicted meanwhile, and so ended: a new one is opened.
+  return keepPool(url, { sql: existing ? newPool(url, kind) : sql, sealed: true, proven: true });
+}
+
+/** The kind of a registry database for its pool's size: known, else read from the list. */
+async function kindOf(databaseId: string, role: DbRole, env?: Env): Promise<DatabaseKind> {
+  const known = knownDatabaseKind(databaseId, role, env);
+  if (known) return known;
+  // The list only sizes the pool: the credential, read beside it, decides whether it opens.
+  const list = await listDatabases({ role, env }).catch(() => []);
+  return list.find((entry) => entry.id === databaseId)?.kind ?? 'shared';
+}
+
+/** The pool of a database the environment does not name, from its sealed credential. */
+async function sealedPool(
+  databaseId: string,
+  role: DbRole,
+  env: Env | undefined,
+  refetch: boolean,
+): Promise<Sql> {
+  const url = await databaseUrl(databaseId, role, env);
+  if (pools.get(url)?.proven) return usePool(url) as Sql;
+  let opening = openings.get(url);
+  if (!opening) {
+    const started = kindOf(databaseId, role, env).then((kind) => provenPool(url, kind));
+    opening = started;
+    openings.set(url, started);
+    const done = (): void => {
+      if (openings.get(url) === started) openings.delete(url);
+    };
+    started.then(done, done);
+  }
+  try {
+    return await opening;
+  } catch (error) {
+    // A rotated password: the cached credential is dropped and read once more (design 2.3).
+    if (!refetch || !isAuthFailure(error)) throw error;
+    forgetCredential(databaseId, role, env);
+    logRefetch(databaseId, role);
+    return sealedPool(databaseId, role, env, false);
+  }
+}
+
+/**
+ * The pool for one tenant database id and role. An id the environment names gets its pool at
+ * once, without a registry call; any other id goes through the registry (`databaseUrl`), and a
+ * pool of a sealed URL is handed out only once a connection of it has authenticated: on SQLSTATE
+ * 28P01 the pool and the cached credential are dropped and the credential is fetched once more,
+ * before any statement of the caller.
+ * Internal to this package; never exported from `@erp/db`.
+ */
+export async function openTenantPool(databaseId: string, role: DbRole, env?: Env): Promise<Sql> {
+  const own = environmentUrl(databaseId, role, env);
+  if (own !== undefined) return poolOfUrl(own, kindNow(databaseId, role, env), false);
+  return sealedPool(databaseId, role, env, true);
+}
+
+/**
+ * After `failure` on `sql` before any statement of the caller reached the server: when it is an
+ * authentication failure (28P01) on a pool of a sealed URL, drops the pool and the cached
+ * credential and answers the pool of the credential read once more; else undefined. A pool a
+ * concurrent caller already dropped (or one evicted meanwhile) is not dropped twice: this caller
+ * gets the pool of the credential as it is now, itself read once more on another 28P01.
+ */
+async function poolAfterAuthFailure(
+  sql: Sql,
+  failure: unknown,
+  databaseId: string,
+  role: DbRole,
+  env: Env | undefined,
+): Promise<Sql | undefined> {
+  if (!isAuthFailure(failure) || !sealedPools.has(sql)) return undefined;
+  let dropped = false;
+  for (const [url, pool] of pools) {
+    if (pool.sql !== sql) continue;
+    pools.delete(url);
+    endPool(sql);
+    forgetCredential(databaseId, role, env);
+    logRefetch(databaseId, role);
+    dropped = true;
+    break;
+  }
+  return sealedPool(databaseId, role, env, !dropped);
+}
+
+/**
+ * One statement on `sql`, the pool `openTenantPool(databaseId, role, env)` answered, outside any
+ * transaction. When a rotated password refuses a new connection of a warm sealed pool (28P01), the
+ * statement has not reached the server: the pool and the credential are dropped and it runs once
+ * more on the credential read once more. Internal to this package (storage.ts, testing.ts,
+ * `purgeTenantData`).
+ */
+export async function tenantStatement(
+  sql: Sql,
+  databaseId: string,
+  role: DbRole,
+  env: Env | undefined,
+  text: string,
+  params: readonly unknown[] = [],
+): Promise<postgres.Row[]> {
+  let again: Sql | undefined;
+  try {
+    return await sql.unsafe(text, params as never[]);
+  } catch (failure) {
+    again = await poolAfterAuthFailure(sql, failure, databaseId, role, env);
+    if (!again) throw failure;
+  }
+  return again.unsafe(text, params as never[]);
+}
+
+/** The URLs whose pools serve a reporting copy, for `endReportingPools`. */
+const reportingUrls = new Set<string>();
+
+/**
+ * The pool of the reporting copy of `databaseId` at `url`: one of this process's pools like any
+ * other (its size is that of the database's kind, `TENANT_POOL_MAX` counts it), remembered as a
+ * reporting pool. Its URL comes from the environment only.
+ */
+function reportingPoolOfUrl(url: string, databaseId: string, env?: Env): Sql {
+  reportingUrls.add(url);
+  return poolOfUrl(url, kindNow(databaseId, 'client', env), false);
+}
+
+/**
+ * The pool of the reporting copy of one tenant database id; internal (the test seam). Only the
+ * variable of that id is read.
+ */
+export function reportingPool(databaseId: string, env?: Env): Sql {
+  const url = loadReportingUrls(env ?? process.env)[databaseId.toLowerCase()];
+  if (!url) throw new Error(`no reporting copy of tenant database "${databaseId}" is configured`);
+  return reportingPoolOfUrl(url, databaseId, env);
+}
+
+/** Ends every pool opened for a reporting URL; a later read opens a new one. Internal (tests). */
+export async function endReportingPools(): Promise<void> {
+  const urls = [...reportingUrls];
+  reportingUrls.clear();
+  await Promise.all(
+    urls.map((url) => {
+      const pool = pools.get(url);
+      pools.delete(url);
+      return pool?.sql.end({ timeout: 5 });
+    }),
+  );
+}
+
+/**
+ * One fixed statement of reporting.ts, outside any transaction and with no tenant set: on the
+ * `erp_client` pool of the database `databaseId` itself, or with `copyUrl` on the pool of that
+ * reporting copy. Internal to this package.
+ */
+export async function reportingStatement(
+  databaseId: string,
+  env: Env | undefined,
+  copyUrl: string | null,
+  text: string,
+  params: readonly unknown[] = [],
+): Promise<Row[]> {
+  const rows =
+    copyUrl === null
+      ? await tenantStatement(
+          await openTenantPool(databaseId, 'client', env),
+          databaseId,
+          'client',
+          env,
+          text,
+          params,
+        )
+      : await reportingPoolOfUrl(copyUrl, databaseId, env).unsafe(text, params as never[]);
+  return rows.map((row) => ({ ...row }));
+}
+
+/** Ends every pool of this process (a tool before it exits; tests). */
+export async function endTenantPools(): Promise<void> {
+  const open = [...pools.values()];
+  pools.clear();
+  await Promise.all(open.map(({ sql }) => sql.end({ timeout: 5 }).catch(() => {})));
 }
 
 const databaseIds = new Map<string, { databaseId: string; at: number }>();
@@ -158,6 +466,13 @@ export async function databaseIdOf(tenantId: string, role: DbRole, env?: Env): P
   return runtime.databaseId;
 }
 
+/** Drops the cached `database_id` of a tenant while it still names `databaseId` (a refusal). */
+function forgetDatabaseId(tenantId: string, databaseId: string, role: DbRole, env?: Env): void {
+  const platformUrl = platformUrlOf(role, commandEnv(undefined, env));
+  const key = `${platformUrl}|${tenantId}`;
+  if (databaseIds.get(key)?.databaseId === databaseId) databaseIds.delete(key);
+}
+
 /**
  * The admin role's pool of one tenant's database, found by the tenant's `database_id`. Internal
  * to this package (restore.ts): the database id and URL never leave it.
@@ -166,7 +481,7 @@ export async function tenantAdminPool(tenantId: string): Promise<Sql> {
   if (typeof tenantId !== 'string' || !UUID.test(tenantId)) {
     throw new TypeError('tenantAdminPool: the tenant id must be a UUID');
   }
-  return tenantPool(await databaseIdOf(tenantId, 'admin', undefined), 'admin');
+  return openTenantPool(await databaseIdOf(tenantId, 'admin', undefined), 'admin');
 }
 
 const RECORD_STORAGES: readonly string[] = ['legacy', 'copying', 'split'] satisfies RecordStorage[];
@@ -185,6 +500,35 @@ const STORAGE_COLUMNS = `(select s.value from tenant.storage_state s
  */
 const sharedRecordsLock = (n: number): string =>
   `pg_advisory_xact_lock_shared(${recordsLockKey(n)})`;
+
+/**
+ * The error of design part-30 2.4 for a failure of the statement that calls `hosting.enter`: its
+ * `raise exception '<CODE>'` (SQLSTATE P0001, the code as the whole message, a detail for two of
+ * them); undefined for any other failure. Only that statement's failures are passed here, so the
+ * same text raised later by the caller's own SQL stays the driver's error.
+ */
+function hostingRefusal(failure: unknown, tenantId: string, databaseId: string): Error | undefined {
+  if (typeof failure !== 'object' || failure === null) return undefined;
+  const { code, message, detail } = failure as {
+    code?: unknown;
+    message?: unknown;
+    detail?: unknown;
+  };
+  if (code !== 'P0001') return undefined;
+  const said = typeof detail === 'string' ? detail : '';
+  switch (message) {
+    case 'TENANT_MOVED':
+      return new TenantMovedError(tenantId, databaseId, said);
+    case 'TENANT_MOVING':
+      return new TenantMovingError(tenantId, databaseId);
+    case 'TENANT_NOT_HOSTED':
+      return new TenantNotHostedError(tenantId, databaseId);
+    case 'DATABASE_MISMATCH':
+      return new DatabaseMismatchError(databaseId, said);
+    default:
+      return undefined;
+  }
+}
 
 /** The state from the prologue's row; an unknown or missing value throws. */
 function storageOf(row: Row | undefined): TenantStorage {
@@ -225,9 +569,10 @@ const transactionKeys = new WeakMap<object, string>();
 
 /**
  * The key of the database a tenant transaction runs on (host, port and database name; the same
- * for every tenant of that database), or undefined for a handle that is not a running tenant
- * transaction. A handle this file made is known by itself; a wrapper of it (`{ ...tx }`) by the
- * running transaction of the same tenant. Internal to this package (logs.ts).
+ * for every tenant of that database; a read on a reporting copy has the copy's own key, never the
+ * database's), or undefined for a handle that is not a running tenant transaction. A handle this
+ * file made is known by itself; a wrapper of it (`{ ...tx }`) by the running transaction of the
+ * same tenant. Internal to this package (logs.ts).
  */
 export function transactionDatabaseKey(tx: { readonly tenantId: string }): string | undefined {
   const own = transactionKeys.get(tx);
@@ -252,17 +597,144 @@ export function currentTenantStorage(): TenantStorage {
 interface TenantContext {
   role: DbRole;
   env: Env | undefined;
+  /** Set for a handle made with `{ copy: 'reporting' }`: it reads only, never writes. */
+  copy?: 'reporting';
 }
+
+/** Where one attempt of a transaction runs, chosen before it begins. */
+interface TxRoute {
+  /** The tenant's database id. */
+  databaseId: string;
+  sql: Sql;
+  /**
+   * What `transactionDatabaseKey` gives: the key of the pool's URL (`databaseKeyOf`), and for a run
+   * on the reporting copy `copyKeyOf` it, which is never the key of a database itself.
+   */
+  databaseKey: string;
+  /** The statement time limit (ms) of an app role, before the deadline caps it. */
+  statementMs: number;
+  /** For a handle with the option: `tx.source`, and `tx.asOf` (null: when it began). */
+  copy?: { source: 'reporting' | 'main'; asOf: Date | null };
+}
+
+/**
+ * The key of a reporting copy's transactions. It is never the key of a database itself, also when
+ * the copy is reached at that database's address (a local stand-in, a proxy that tells the two
+ * apart by a parameter of the URL): what a process keeps per database (the flag of logs.ts) is
+ * never what a copy answered, which may be behind. A host holds no space, so no `databaseKeyOf`
+ * starts like this.
+ */
+const copyKeyOf = (key: string): string => `reporting copy of ${key}`;
+
+/** The route to the tenant's database itself, on `sql`, its pool. */
+function mainRoute(databaseId: string, sql: Sql, { copy }: TenantContext): TxRoute {
+  const route: TxRoute = {
+    databaseId,
+    sql,
+    databaseKey: poolKeys.get(sql) ?? '',
+    statementMs: statementTimeoutMs(),
+  };
+  if (copy) route.copy = { source: 'main', asOf: null };
+  return route;
+}
+
+/**
+ * The route of a read of a reporting handle to the reporting copy of the tenant's database, or null
+ * when it runs on the database itself: any role but `client` (which never asks for the copy's state
+ * and opens no reporting pool), no copy, or one that is behind or broken (that writes
+ * `reporting.fallback`). The check of the copy (up to 2 s, on the pools, outside any transaction)
+ * holds no place of the tenant's cap: this runs before `inTenantTransaction` takes one.
+ */
+async function copyRouteOf(
+  tenantId: string,
+  { role, env, copy }: TenantContext,
+): Promise<TxRoute | null> {
+  if (copy !== 'reporting' || role !== 'client') return null;
+  const databaseId = await databaseIdOf(tenantId, role, env);
+  const { state, url } = await reportingRoute(databaseId, env);
+  if (state.usable && url !== null) {
+    const sql = reportingPoolOfUrl(url, databaseId, env);
+    return {
+      databaseId,
+      sql,
+      databaseKey: copyKeyOf(poolKeys.get(sql) ?? ''),
+      statementMs: reportingStatementTimeoutMs(),
+      copy: { source: 'reporting', asOf: state.asOf },
+    };
+  }
+  if (state.reason === 'lag' || state.reason === 'error') {
+    logReportingFallback(databaseId, state.reason);
+  }
+  return null;
+}
+
+/**
+ * Error codes of a lost or refused connection: the socket errors the driver passes on, the
+ * driver's own, and PostgreSQL's connection exceptions (class 08), shutdowns (57P01 to 57P03)
+ * and too many connections (53300).
+ */
+const CONNECTION_CODES = new Set([
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ECONNABORTED',
+  'ETIMEDOUT',
+  'EPIPE',
+  'EHOSTUNREACH',
+  'EHOSTDOWN',
+  'ENETUNREACH',
+  'ENETDOWN',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'CONNECTION_CLOSED',
+  'CONNECTION_DESTROYED',
+  'CONNECTION_ENDED',
+  'CONNECT_TIMEOUT',
+  '57P01',
+  '57P02',
+  '57P03',
+  '53300',
+]);
+
+/**
+ * Why a read that failed on the reporting copy runs once more on the database itself: `conflict`
+ * for SQLSTATE 40001 with "conflict with recovery", or 40P01 with that text (PostgreSQL's code when
+ * the read's buffer pin deadlocks with replay), `connection` for a lost or refused connection; null
+ * for anything else (`TenantBusyError` of the tenant's cap included), which is passed on unchanged.
+ */
+function rerunCause(failure: unknown): 'conflict' | 'connection' | null {
+  if (failure === null || typeof failure !== 'object') return null;
+  const { code, message } = failure as { code?: unknown; message?: unknown };
+  if (typeof code !== 'string') return null;
+  if (code === '40001' || code === '40P01') {
+    return typeof message === 'string' && message.includes('conflict with recovery')
+      ? 'conflict'
+      : null;
+  }
+  return CONNECTION_CODES.has(code) || /^08[0-9A-Z]{3}$/.test(code) ? 'connection' : null;
+}
+
 /** How a `TenantDb` was made, for `runWriteTransaction`; nothing else can reach it. */
 const contexts = new WeakMap<TenantDb, TenantContext>();
 
+/** The place of the tenant's cap a transaction runs under: its own (`self`), or this scope's. */
+type PlaceHolder = 'self' | StorageScope | null;
+
 /**
- * One transaction of the tenant, `read only` or `read write`, with `app.tenant_id` set. With a
- * limit, its deadline starts once it holds its connection (after `begin`, so not while it waits
- * for the pool). When the deadline passes, the statements it is running are cancelled, every
- * later `tx.query` rejects with `TransactionTimeoutError`, and so does the call once the
- * transaction is rolled back; the settings end with it, so the connection goes back to the pool
- * without a tenant and with the server's settings.
+ * One transaction of the tenant under the cap on its database work (tenant-work.ts): one opened
+ * inside a running one of the same tenant that has not ended runs under the place that one holds
+ * (so nesting cannot block itself); any other transaction of the role `client` takes its own place
+ * of its own tenant before it asks for a connection, and gives it back exactly once when it ends,
+ * however often it was attempted. The migrator and the admin role are never counted.
+ *
+ * A read of a reporting handle first chooses its pool (`copyRouteOf`), then goes the way of every
+ * transaction: the place, `hosting.enter`, the deadline, the prologue. When it ran on the copy, it
+ * runs once more on the database itself, under the place the first run took, in three cases:
+ * `hosting.enter` refused it there before `fn` ran (the copy may be behind a move, or is none of
+ * this database: the database itself decides, with its own look-up of a tenant that moved); it was
+ * cancelled by a recovery conflict; it lost its connection. A refusal as another database and a
+ * lost connection drop the copy's kept state and write `reporting.fallback` with reason `error`.
+ * At most one rerun of a run on the copy; a place the cap refuses (`TenantBusyError`) is no failure
+ * of the copy: it is passed on.
  */
 async function inTenantTransaction<T>(
   tenantId: string,
@@ -270,45 +742,162 @@ async function inTenantTransaction<T>(
   mode: 'read only' | 'read write',
   fn: (tx: TenantWriteTx) => Promise<T>,
 ): Promise<T> {
-  // A transaction opened inside a running one of the same tenant that has not ended runs under
-  // the place that one holds (so nesting cannot block itself); any other transaction of the role
-  // `client` takes its own place of its own tenant, and gives it back exactly once when it ends.
-  // The migrator and the admin role are never counted.
+  const copyRoute = context.copy ? await copyRouteOf(tenantId, context) : null;
   const outer = storageScopes().getStore();
-  const holder = outer?.placeHolder;
-  const inherited =
-    outer?.tenantId === tenantId && !outer.ended && holder && !holder.ended ? holder : null;
-  const place =
-    inherited === null && context.role === 'client' ? await takeTenantWorkPlace(tenantId) : null;
-  // The scope `fn` and what it starts see; ended with the transaction.
-  const scope: StorageScope = {
-    storage: null,
-    ended: false,
-    tenantId,
-    databaseKey: '',
-    placeHolder: inherited,
+  let place: TenantWorkPlace | null = null;
+  let inherited: StorageScope | null = null;
+  // Before each run: one place for the call, however often it runs. A rerun takes one only when
+  // the transaction whose place the first run was under has ended meanwhile.
+  const settlePlace = async (): Promise<PlaceHolder> => {
+    if (place) return 'self';
+    const holder = outer?.placeHolder;
+    inherited =
+      outer?.tenantId === tenantId && !outer.ended && holder && !holder.ended ? holder : null;
+    if (inherited === null && context.role === 'client') {
+      place = await takeTenantWorkPlace(tenantId);
+    }
+    return place ? 'self' : inherited;
   };
-  if (place) scope.placeHolder = scope;
+  let placeHolder = await settlePlace();
   try {
-    return await runTenantTransaction(tenantId, context, mode, fn, scope);
+    if (copyRoute) {
+      const entered: Entered = {};
+      const attempt = { started: false };
+      try {
+        return await transactionOn(
+          copyRoute,
+          attempt,
+          tenantId,
+          context,
+          mode,
+          fn,
+          placeHolder,
+          entered,
+        );
+      } catch (failure) {
+        const refused = entered.refusal !== undefined && failure === entered.refusal;
+        const cause = refused ? 'refused' : rerunCause(failure);
+        if (cause === null) throw failure;
+        if (cause === 'connection' || failure instanceof DatabaseMismatchError) {
+          dropReportingState(copyRoute.databaseId);
+          logReportingFallback(copyRoute.databaseId, 'error');
+        }
+      }
+      placeHolder = await settlePlace();
+    }
+    return await routedTransaction(tenantId, context, mode, fn, placeHolder);
   } finally {
-    scope.ended = true;
-    place?.release();
+    (place as TenantWorkPlace | null)?.release();
   }
 }
 
-/** The transaction of `inTenantTransaction`, run in `scope` once its place is settled. */
-async function runTenantTransaction<T>(
+/**
+ * One transaction of the tenant, `read only` or `read write`, with `app.tenant_id` set, on the
+ * database `platform.tenants.database_id` names. When that database refuses the tenant as moved
+ * or not hosted (`TenantMovedError`, `TenantNotHostedError`, raised by `hosting.enter` before the
+ * caller's function ran), the cached database id is dropped and `tenant_runtime` read again: the
+ * whole transaction runs once more on the new database when the id changed, else the refusal is
+ * thrown. There is never a third attempt; `TenantMovingError` and `DatabaseMismatchError` are
+ * never retried.
+ */
+async function routedTransaction<T>(
+  tenantId: string,
+  context: TenantContext,
+  mode: 'read only' | 'read write',
+  fn: (tx: TenantWriteTx) => Promise<T>,
+  placeHolder: PlaceHolder,
+): Promise<T> {
+  const { role, env } = context;
+  const databaseId = await databaseIdOf(tenantId, role, env);
+  // The refusal of this attempt's own `enter` statement: only that one is retried, never one that
+  // reached here from `fn` (say a nested transaction's), since `fn` has run then.
+  const entered: Entered = {};
+  try {
+    return await onDatabase(databaseId, tenantId, context, mode, fn, placeHolder, entered);
+  } catch (failure) {
+    if (
+      failure !== entered.refusal ||
+      !(failure instanceof TenantMovedError || failure instanceof TenantNotHostedError)
+    ) {
+      throw failure;
+    }
+    forgetDatabaseId(tenantId, databaseId, role, env);
+    const now = await databaseIdOf(tenantId, role, env);
+    if (now === databaseId) throw failure;
+    return onDatabase(now, tenantId, context, mode, fn, placeHolder, {});
+  }
+}
+
+/** Set by a transaction to the error its `hosting.enter` statement was refused with. */
+interface Entered {
+  refusal?: Error;
+}
+
+/**
+ * `routedTransaction` on the database `databaseId`. With a limit, its deadline starts once it
+ * holds its connection (after `begin`, so not while it waits for the pool). When the deadline passes, the statements it is running are cancelled, every
+ * later `tx.query` rejects with `TransactionTimeoutError`, and so does the call once the
+ * transaction is rolled back; the settings end with it, so the connection goes back to the pool
+ * without a tenant and with the server's settings.
+ */
+async function onDatabase<T>(
+  databaseId: string,
+  tenantId: string,
+  context: TenantContext,
+  mode: 'read only' | 'read write',
+  fn: (tx: TenantWriteTx) => Promise<T>,
+  placeHolder: PlaceHolder,
+  entered: Entered,
+): Promise<T> {
+  const { role, env } = context;
+  const sql = await openTenantPool(databaseId, role, env);
+  const attempt = { started: false };
+  let again: Sql | undefined;
+  try {
+    return await transactionOn(
+      mainRoute(databaseId, sql, context),
+      attempt,
+      tenantId,
+      context,
+      mode,
+      fn,
+      placeHolder,
+      entered,
+    );
+  } catch (failure) {
+    // A rotated password refused a new connection of a sealed pool before the transaction began,
+    // so `fn` has not run: the credential is read once more and the transaction runs once more.
+    if (attempt.started) throw failure;
+    again = await poolAfterAuthFailure(sql, failure, databaseId, role, env);
+    if (!again) throw failure;
+  }
+  return transactionOn(
+    mainRoute(databaseId, again, context),
+    { started: false },
+    tenantId,
+    context,
+    mode,
+    fn,
+    placeHolder,
+    entered,
+  );
+}
+
+/**
+ * One attempt of `inTenantTransaction` on the pool of `route` (the database itself, or its
+ * reporting copy); `attempt.started` once the transaction holds its connection.
+ */
+async function transactionOn<T>(
+  route: TxRoute,
+  attempt: { started: boolean },
   tenantId: string,
   { role, env }: TenantContext,
   mode: 'read only' | 'read write',
   fn: (tx: TenantWriteTx) => Promise<T>,
-  scope: StorageScope,
+  placeHolder: PlaceHolder,
+  entered: Entered,
 ): Promise<T> {
-  const databaseId = await databaseIdOf(tenantId, role, env);
-  const url = tenantUrl(databaseId, role, env);
-  const sql = poolOfUrl(url);
-  const databaseKey = databaseKeyOf(url);
+  const { databaseId, sql, databaseKey } = route;
   const limitMs = transactionLimitMs(role);
   // Set once the transaction holds its connection; `timedOut` once its deadline has passed.
   const ended: { startedAt: number | null; timedOut: TransactionTimeoutError | null } = {
@@ -324,13 +913,23 @@ async function runTenantTransaction<T>(
   };
   // Set by the transaction's callback: stops its deadline once `sql.begin` has settled.
   let disarm = (): void => {};
-  // Known once the tenant's database is: set before `fn` and what it starts can see the scope.
-  scope.databaseKey = databaseKey;
+  // The state `fn` and what it starts see; ended with the transaction. A refused attempt has its
+  // own scope, which nothing ever saw, so the next attempt starts with a fresh one.
+  const scope: StorageScope = {
+    storage: null,
+    ended: false,
+    tenantId,
+    databaseKey,
+    placeHolder: placeHolder === 'self' ? null : placeHolder,
+  };
+  if (placeHolder === 'self') scope.placeHolder = scope;
   let result: T;
   try {
     result = (await sql.begin(mode, (tx) => {
       const started = performance.now();
+      const beganAt = new Date();
       ended.startedAt = started;
+      attempt.started = true;
       return new Promise<T>((resolve, reject) => {
         // `open` until the callback has settled: `done` when `fn` settled in time, so `sql.begin`
         // commits or rolls back as it would without a limit; `expired` when the deadline passed.
@@ -403,9 +1002,8 @@ async function runTenantTransaction<T>(
           const settings: string[] = [];
           const params: string[] = [];
           if (role !== 'migrator') {
-            params.push(
-              `${limitMs > 0 ? Math.min(statementTimeoutMs(), limitMs) : statementTimeoutMs()}ms`,
-            );
+            const statementMs = route.statementMs;
+            params.push(`${limitMs > 0 ? Math.min(statementMs, limitMs) : statementMs}ms`);
             settings.push(`set_config('statement_timeout', $${params.length}, true)`);
             if (limitMs > 0) {
               params.push(`${limitMs + IDLE_BACKSTOP_MARGIN_MS}ms`);
@@ -414,7 +1012,30 @@ async function runTenantTransaction<T>(
               );
             }
           }
-          const locks = role !== 'migrator' && mode === 'read write';
+          // Every transaction of an app role is checked by the database it lands in,
+          // `hosting.enter(tenant, the database id it was routed by, write)` (design part-30
+          // 2.4), before any read of tenant rows and before `fn`; the migrator skips it (tools
+          // know which database they address). Only a failure of that statement is mapped to the
+          // errors of 2.4.
+          const enters = role !== 'migrator';
+          const entering = async (text: string, values: readonly unknown[]): Promise<void> => {
+            try {
+              await query(text, values);
+            } catch (failure) {
+              const refusal = hostingRefusal(failure, tenantId, databaseId);
+              if (!refusal) throw failure;
+              // A wrong URL for this id (TS6AS11): the cached credential is dropped, so the next
+              // transaction reads it again and a corrected registry row takes effect at once
+              // rather than after the cache's 5 minutes. This transaction is never retried. The
+              // reporting copy's URL is no credential: `inTenantTransaction` answers its refusal.
+              if (refusal instanceof DatabaseMismatchError && route.copy?.source !== 'reporting') {
+                forgetCredential(databaseId, role, env);
+              }
+              entered.refusal = refusal;
+              throw refusal;
+            }
+          };
+          const locks = enters && mode === 'read write';
           let stateRow: Row | undefined;
           if (locks) {
             // A write of an app role takes the tenant's shared records lock in its second
@@ -422,20 +1043,42 @@ async function runTenantTransaction<T>(
             // before it waits for the lock, so only a later one sees a state committed meanwhile.
             // Its limits are set with the tenant, in the first statement: the server arms the
             // statement timeout when a statement starts, so a timeout set beside the lock would
-            // leave the wait for the lock without the server's backstop.
+            // leave the wait for the lock without the server's backstop. `hosting.enter` rides
+            // the second statement for the same reason: it takes the hosting lock a move holds
+            // exclusively, and reads the tenant's hosting row after that wait.
             const setTenant = `set_config('app.tenant_id', $${params.length + 1}, true)`;
             await query(`select ${[setTenant, ...settings].join(', ')}`, [...params, tenantId]);
-            await query(`select ${sharedRecordsLock(1)}`, [tenantId]);
+            await entering(`select hosting.enter($1::uuid, $2, true), ${sharedRecordsLock(1)}`, [
+              tenantId,
+              databaseId,
+            ]);
             [stateRow] = await query(`select ${STORAGE_COLUMNS}`);
           } else {
             // Every other transaction reads the state in its second statement, after the tenant
-            // is set, beside its limits.
-            await query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+            // is set, beside its limits; a read of an app role calls `hosting.enter` with the
+            // tenant (`set_config` comes first, so `$1` is text and `$1::uuid` a cast).
+            if (enters) {
+              await entering(
+                `select set_config('app.tenant_id', $1, true), hosting.enter($1::uuid, $2, false)`,
+                [tenantId, databaseId],
+              );
+            } else {
+              await query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+            }
             [stateRow] = await query(`select ${[...settings, STORAGE_COLUMNS].join(', ')}`, params);
           }
           const storage = storageOf(stateRow);
           scope.storage = storage;
-          const handle = { tenantId, storage, query };
+          const where = route.copy;
+          const handle: TenantWriteTx & Pick<TenantReadTx, 'source' | 'asOf'> = where
+            ? {
+                tenantId,
+                storage,
+                query,
+                source: where.source,
+                asOf: new Date((where.asOf ?? beganAt).getTime()),
+              }
+            : { tenantId, storage, query };
           transactionKeys.set(handle, databaseKey);
           return storageScopes().run(scope, () => fn(handle));
         };
@@ -449,6 +1092,10 @@ async function runTenantTransaction<T>(
   } catch (failure) {
     scope.ended = true;
     disarm();
+    // Once `begin` succeeded (its callback ran) the failure belongs to a started transaction: never
+    // a connection failure a client may simply retry (`isDbUnavailable`, design part 31,
+    // 2.10). Before it, nothing of the transaction ran.
+    if (ended.startedAt !== null) markInTransaction(failure);
     if (ended.timedOut) {
       log('tx.timeout');
       throw ended.timedOut;
@@ -461,18 +1108,37 @@ async function runTenantTransaction<T>(
   return result;
 }
 
+/** The `copy` of `getTenantDb`'s options: none, or `'reporting'`; anything else throws. */
+function copyOf(opts: TenantDbOptions | undefined): 'reporting' | undefined {
+  if (opts === undefined) return undefined;
+  if (opts === null || typeof opts !== 'object') {
+    throw new TypeError('getTenantDb: the options must be an object');
+  }
+  if (opts.copy === undefined) return undefined;
+  if (opts.copy !== 'reporting') throw new TypeError('getTenantDb: copy must be "reporting"');
+  return 'reporting';
+}
+
 /**
  * Tenant data of one tenant. `env` is for the online-step runner, which names its own target;
- * application code uses `getTenantDb`.
+ * application code uses `getTenantDb`. `opts.copy = 'reporting'` gives a handle that reads on
+ * the reporting copy (role `client`, when usable) and never writes.
  */
-export function tenantDbFor(tenantId: string, role: DbRole, env?: Env): TenantDb {
+export function tenantDbFor(
+  tenantId: string,
+  role: DbRole,
+  env?: Env,
+  opts?: TenantDbOptions,
+): TenantDb {
   if (typeof tenantId !== 'string' || !UUID.test(tenantId)) {
     throw new TypeError('getTenantDb: the tenant id must be a UUID');
   }
   assertNotDispatch(role, 'getTenantDb');
-  const context: TenantContext = { role, env };
+  const copy = copyOf(opts);
+  const context: TenantContext = copy ? { role, env, copy } : { role, env };
   const db: TenantDb = {
     tenantId,
+    ...(copy ? { copy } : {}),
     read<T>(fn: (tx: TenantReadTx) => Promise<T>): Promise<T> {
       return inTenantTransaction(tenantId, context, 'read only', fn);
     },
@@ -491,25 +1157,32 @@ export async function runWriteTransaction<T>(
 ): Promise<T> {
   const context = contexts.get(db);
   if (!context) throw new TypeError('commitChange: the database handle is not from getTenantDb');
+  // A reporting handle never writes: refused before any lookup or statement.
+  if (context.copy) throw new TypeError('the reporting copy is read-only');
   return inTenantTransaction(db.tenantId, context, 'read write', fn);
 }
 
-/** The only way to tenant data: routes by `tenants.database_id`, cached. */
-export function getTenantDb(tenantId: string, role?: DbRole): TenantDb {
-  return tenantDbFor(tenantId, role ?? currentDbRole());
+/**
+ * The only way to tenant data: routes by `tenants.database_id`, cached. With
+ * `{ copy: 'reporting' }` the reads of role `client` may run on the database's reporting copy.
+ */
+export function getTenantDb(tenantId: string, role?: DbRole, opts?: TenantDbOptions): TenantDb {
+  return tenantDbFor(tenantId, role ?? currentDbRole(), undefined, opts);
 }
 
 /**
  * Deletes every row of one tenant in its database: `tenant_fn.purge_tenant` on the admin role,
  * which only the staff API's tenant deletion calls. Nothing is written to the audit log or the
- * outbox, since those rows go too.
+ * outbox, since those rows go too. `env` names the connection variables (default the process
+ * environment), as `tenantDbFor` takes them (TS6AS09: a test target's registry database).
  */
-export async function purgeTenantData(tenantId: string): Promise<void> {
+export async function purgeTenantData(tenantId: string, env?: Env): Promise<void> {
   if (typeof tenantId !== 'string' || !UUID.test(tenantId)) {
     throw new TypeError('purgeTenantData: the tenant id must be a UUID');
   }
-  const databaseId = await databaseIdOf(tenantId, 'admin', undefined);
-  await tenantPool(databaseId, 'admin').unsafe('select tenant_fn.purge_tenant($1::uuid)', [
+  const databaseId = await databaseIdOf(tenantId, 'admin', env);
+  const sql = await openTenantPool(databaseId, 'admin', env);
+  await tenantStatement(sql, databaseId, 'admin', env, 'select tenant_fn.purge_tenant($1::uuid)', [
     tenantId,
   ]);
 }

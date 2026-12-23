@@ -1,17 +1,19 @@
 // pnpm db:migrate [--target dev|test|split|e2e|perf|rehearsal] [--extra <kind>=<file>]: applies
 // packages/db/migrations/platform to the platform database and packages/db/migrations/tenant to
 // every tenant database, as erp_migrator, in file order, each file in one transaction. See
-// docs/ARCHITECTURE.md §15. After the files of a tenant database it tops up the parts of the
-// dated tables as their owner (`maintainDatedPartsOn`, part 11). `--extra tenant=<file>`
-// (repeatable) adds one more file of that kind after the folder's files: the rehearsal migration
-// of `pnpm rehearse:upgrade`, which never belongs in packages/db/migrations. Then the
-// generated-migrations phase (design part 33, 2.2): `--generated` runs that phase alone,
-// `--no-generated` leaves it out.
+// docs/ARCHITECTURE.md §15. After the files of a tenant database the run writes that database's
+// own id (`hosting.settings`, design part 30, 2.5), stops with DatabaseIdentityError when the
+// database already holds another one, and then tops up the parts of the dated tables as their
+// owner (`maintainDatedPartsOn`, part 11). `--extra tenant=<file>` (repeatable) adds one more file
+// of that kind after the folder's files: the rehearsal migration of `pnpm rehearse:upgrade`,
+// which never belongs in packages/db/migrations. Then the generated-migrations phase (design part
+// 33, 2.2): `--generated` runs that phase alone, `--no-generated` leaves it out.
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
+import { DatabaseIdentityError } from './contract.ts';
 import { formatDatedPartAction, maintainDatedPartsOn } from './dated-parts.ts';
 import { commandEnv, type Env, loadDbEnv, targetFromArgs } from './env.ts';
 import { type ApplyGeneratedResult, applyGeneratedMigrations } from './generated/apply.ts';
@@ -21,7 +23,7 @@ export type MigrationKind = 'platform' | 'tenant';
 export interface MigrateOptions {
   /** Variables to read the URLs from; default: the process environment, else target `dev`. */
   env?: Env;
-  /** `dev`, `test`, `split`, `e2e` or `perf`: the local databases of that target. */
+  /** A target of `dbTargets` (env.ts): the local databases of that target. */
   target?: string;
   /** Folder holding `platform/` and `tenant/`; default `packages/db/migrations`. */
   migrationsDir?: string;
@@ -74,6 +76,14 @@ export class MigrationChangedError extends Error {
   }
 }
 
+/** The statement of a file ended well, but the index it names is there and not valid. */
+export class IndexNotValidError extends Error {
+  constructor(index: string) {
+    super(`the index ${index} of another session is not valid`);
+    this.name = 'IndexNotValidError';
+  }
+}
+
 export const defaultMigrationsDir = join(
   dirname(fileURLToPath(import.meta.url)),
   '..',
@@ -111,13 +121,22 @@ export function connect(url: string): postgres.Sql {
   return postgres(url, { max: 1, max_lifetime: null, onnotice: () => {} });
 }
 
-/** Holds a session advisory lock named `name` on `sql` while `fn` runs. */
+/** How often a runner asks again for the lock another one holds. */
+const LOCK_POLL_MS = 200;
+
+/**
+ * Holds a session advisory lock named `name` on `sql` while `fn` runs. A second runner asks again
+ * and again instead of waiting inside one statement: such a statement keeps a snapshot, which
+ * `create index concurrently` of the first runner waits for, so the two would block each other
+ * until PostgreSQL ends one of them.
+ */
 export async function withAdvisoryLock<T>(
   sql: postgres.Sql,
   name: string,
   fn: () => Promise<T>,
 ): Promise<T> {
-  await sql.unsafe('select pg_advisory_lock(hashtextextended($1, 0))', [name]);
+  const take = 'select pg_try_advisory_lock(hashtextextended($1, 0)) as taken';
+  while ((await sql.unsafe(take, [name]))[0]?.taken !== true) await sleep(LOCK_POLL_MS);
   try {
     return await fn();
   } finally {
@@ -184,10 +203,30 @@ export function assertLockHolder(holder: number, backend: unknown): void {
 // connection classes: a later attempt can succeed. A syntax error or a missing table cannot.
 const transientCodes = new Set(['55P03', '40001', '40P01', '57014']);
 export function isTransient(error: unknown): boolean {
+  if (error instanceof IndexNotValidError) return true;
   const code = (error as { code?: unknown } | null)?.code;
   return (
     typeof code === 'string' &&
-    (transientCodes.has(code) || code.startsWith('08') || code === 'CONNECTION_CLOSED')
+    (transientCodes.has(code) ||
+      code.startsWith('08') ||
+      code === 'CONNECTION_CLOSED' ||
+      (code === 'XX000' && isCatalogRace(error)))
+  );
+}
+
+/**
+ * Another session committed a change to the catalog row this statement was about to change. The
+ * known case: `create index concurrently` gives its table lock back just before it commits
+ * `indisvalid`, so a drop that waited for that lock meets the uncommitted row. No lock or look
+ * beforehand closes that gap. PostgreSQL has only its internal error for it, so the routine that
+ * raised it decides too, and the message, which PostgreSQL never translates for internal errors:
+ * the same routine also says `tuple already updated by self`, a fault that repeating cannot mend.
+ */
+function isCatalogRace(error: unknown): boolean {
+  const { routine, message } = error as { routine?: unknown; message?: unknown };
+  return (
+    (routine === 'simple_heap_update' || routine === 'simple_heap_delete') &&
+    (message === 'tuple concurrently updated' || message === 'tuple concurrently deleted')
   );
 }
 
@@ -202,6 +241,12 @@ interface MigrationFile {
 
 const fileName = /^\d{4}_[a-z0-9_]+\.sql$/;
 const noTransactionMarker = /^\s*-- erp:no-transaction\s*$/m;
+
+const withoutComments = (sql: string): string =>
+  sql
+    .replace(/--[^\n]*/g, '')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .trim();
 
 export function readMigrationFiles(dir: string, kind: MigrationKind): MigrationFile[] {
   let names: string[];
@@ -224,10 +269,7 @@ export function readMigrationFile(path: string, kind: MigrationKind): MigrationF
   const sql = readFileSync(path, 'utf8');
   const noTransaction = noTransactionMarker.test(sql.split('\n').slice(0, 5).join('\n'));
   if (noTransaction) {
-    const code = sql
-      .replace(/--[^\n]*/g, '')
-      .replace(/\/\*[\s\S]*?\*\//g, '')
-      .trim();
+    const code = withoutComments(sql);
     if (code.replace(/;\s*$/, '').includes(';')) {
       throw new Error(`migration ${kind}/${name}: a no-transaction file holds one statement`);
     }
@@ -303,6 +345,52 @@ interface Settings {
   log: (line: string) => void;
 }
 
+/** A name as SQL writes it, its quotes included. */
+const sqlName = '(?:"(?:[^"]|"")+"|[^\\s".(]+)';
+/** The index and the table of the statement, each as the file writes it. */
+const concurrentIndex = new RegExp(
+  '^\\s*create\\s+(?:unique\\s+)?index\\s+concurrently\\s+if\\s+not\\s+exists\\s+' +
+    `(${sqlName})\\s+on\\s+(?:only\\s+)?(${sqlName}(?:\\s*\\.\\s*${sqlName})?)`,
+  'i',
+);
+
+/**
+ * The index a file builds with `create index concurrently if not exists`, when it is there and not
+ * valid: the name as SQL writes it, else null. PostgreSQL itself reads the names the file writes
+ * (`parse_ident`, `to_regclass`): capitals fold unless they are quoted, and a name is cut to the
+ * length PostgreSQL keeps (`::name`; `parse_ident` alone does not cut).
+ */
+async function invalidIndex(sql: postgres.Sql, file: MigrationFile): Promise<string | null> {
+  const [, index, table] = concurrentIndex.exec(withoutComments(file.sql)) ?? [];
+  if (!index || !table) return null;
+  const [invalid] = await sql.unsafe(
+    `select pg_catalog.format('%I.%I', n.nspname, x.relname) as name
+       from pg_catalog.pg_index i
+       join pg_catalog.pg_class x on x.oid = i.indexrelid
+       join pg_catalog.pg_namespace n on n.oid = x.relnamespace
+      where i.indrelid = pg_catalog.to_regclass($1) and not i.indisvalid
+        and x.relname = (pg_catalog.parse_ident($2))[1]::name`,
+    [table, index],
+  );
+  return invalid ? String(invalid.name) : null;
+}
+
+/**
+ * Runs the one statement of a no-transaction file. A concurrent index build that was stopped (a
+ * lock timeout, a lost connection) leaves an invalid index behind, and `if not exists` would then
+ * skip it: the file would be recorded without an index any query uses. So the invalid one is
+ * dropped first, and looked for once more afterwards: another session may have begun a build of
+ * that name in between and failed. Every attempt looks again, so an index that has become valid
+ * meanwhile is kept.
+ */
+async function runStatement(sql: postgres.Sql, file: MigrationFile): Promise<void> {
+  const stale = await invalidIndex(sql, file);
+  if (stale) await sql.unsafe(`drop index concurrently if exists ${stale}`).simple();
+  await sql.unsafe(file.sql).simple();
+  const left = await invalidIndex(sql, file);
+  if (left) throw new IndexNotValidError(left);
+}
+
 async function applyFile(sql: postgres.Sql, file: MigrationFile, s: Settings): Promise<void> {
   const record = `insert into ${quoteIdent(s.schema)}.schema_migrations (kind, name, checksum)
     values ($1, $2, $3)`;
@@ -310,7 +398,7 @@ async function applyFile(sql: postgres.Sql, file: MigrationFile, s: Settings): P
   if (file.noTransaction) {
     await sql.unsafe(`set lock_timeout = ${Math.trunc(s.lockTimeoutMs)}`).simple();
     try {
-      await sql.unsafe(file.sql).simple();
+      await runStatement(sql, file);
     } finally {
       await sql.unsafe('reset lock_timeout').simple();
     }
@@ -322,6 +410,85 @@ async function applyFile(sql: postgres.Sql, file: MigrationFile, s: Settings): P
     await tx.unsafe(file.sql).simple();
     await tx.unsafe(record, params);
   });
+}
+
+/** `<host>/<database name>` of a URL: never its user or password. */
+function whereIs(url: string): string {
+  const parsed = new URL(url);
+  return `${parsed.host}/${databaseName(url)}`;
+}
+
+/** The own id a database holds in `hosting.settings`, or null (no row, or no such table). */
+async function ownDatabaseId(sql: postgres.Sql): Promise<string | null> {
+  const [table] = await sql.unsafe(`select to_regclass('hosting.settings') is not null as present`);
+  if (!table?.present) return null;
+  const [row] = await sql.unsafe(`select value from hosting.settings where key = 'database_id'`);
+  return row ? String(row.value) : null;
+}
+
+/**
+ * Writes the database's own id once (design part 30, 2.5) and reads it back: a database that
+ * already holds another id stops the run. The row is never changed here; a database without
+ * `hosting.settings` (the fixture folders of the migration tests) is left alone.
+ */
+async function writeDatabaseIdentity(
+  sql: postgres.Sql,
+  url: string,
+  databaseId: string,
+): Promise<void> {
+  const [table] = await sql.unsafe(`select to_regclass('hosting.settings') is not null as present`);
+  if (!table?.present) return;
+  await sql.unsafe(
+    `insert into hosting.settings (key, value) values ('database_id', $1) on conflict do nothing`,
+    [databaseId],
+  );
+  const stored = await ownDatabaseId(sql);
+  if (stored !== databaseId) {
+    throw new DatabaseIdentityError(
+      `the database at ${whereIs(url)} says it is ${stored}; this run calls it ${databaseId}`,
+    );
+  }
+}
+
+export interface DatabaseIdentity {
+  /** The own id of `hosting.settings`, or null when the database holds none yet. */
+  databaseId: string | null;
+  /** The tenant files of this build (folder order) not yet recorded as applied there. */
+  pendingTenantMigrations: string[];
+}
+
+/**
+ * What a tenant database says about itself, read on a connection of the caller: its own id and
+ * the tenant migrations of this build it lacks. Reads only; a database never migrated (no
+ * bookkeeping table) lacks every file.
+ */
+export async function readDatabaseIdentity(
+  sql: postgres.Sql,
+  options: { migrationsDir?: string; schema?: string } = {},
+): Promise<DatabaseIdentity> {
+  const schema = options.schema ?? 'meta';
+  const files = readMigrationFiles(options.migrationsDir ?? defaultMigrationsDir, 'tenant');
+  const databaseId = await ownDatabaseId(sql);
+  const [table] = await sql.unsafe(`select to_regclass($1) is not null as present`, [
+    `${quoteIdent(schema)}.schema_migrations`,
+  ]);
+  const applied = new Set<string>();
+  if (table?.present) {
+    const rows = await sql.unsafe(
+      `select name from ${quoteIdent(schema)}.schema_migrations where kind = 'tenant'`,
+    );
+    for (const row of rows) applied.add(String(row.name));
+  }
+  return {
+    databaseId,
+    pendingTenantMigrations: files.map((f) => f.name).filter((name) => !applied.has(name)),
+  };
+}
+
+interface PlannedDatabase {
+  groups: { kind: MigrationKind; files: MigrationFile[] }[];
+  /** The tenant database id the run gives this URL; undefined for a platform database alone. */
+  databaseId?: string;
 }
 
 /**
@@ -350,7 +517,7 @@ async function maintainParts(sql: postgres.Sql, database: string, s: Settings): 
 
 async function migrateDatabase(
   url: string,
-  groups: { kind: MigrationKind; files: MigrationFile[] }[],
+  { groups, databaseId }: PlannedDatabase,
   s: Settings,
   result: MigrateResult,
 ): Promise<void> {
@@ -389,6 +556,8 @@ async function migrateDatabase(
           s.log(`migrate: applied ${key} to ${database}`);
         }
       }
+      // After the tenant files, still under the lock: the database's own id.
+      if (databaseId !== undefined) await writeDatabaseIdentity(sql, url, databaseId);
       if (groups.some((g) => g.kind === 'tenant' && g.files.length > 0)) {
         await maintainParts(sql, database, s);
       }
@@ -398,6 +567,29 @@ async function migrateDatabase(
     );
   } finally {
     await sql.end({ timeout: 5 });
+  }
+}
+
+/**
+ * Throws DatabaseIdentityError when two tenant database ids name one database by its URL: the
+ * same host (any case), port (5432 when left out) and database name, whatever user, password or
+ * parameters each URL carries; one database cannot be two. Two forms of one database (`localhost`
+ * and `127.0.0.1`) pass here and are stopped by the own id the first one writes.
+ */
+export function assertOneIdPerUrl(tenantUrls: Record<string, string>): void {
+  const seen = new Map<string, string>();
+  for (const [databaseId, url] of Object.entries(tenantUrls)) {
+    const parsed = new URL(url);
+    // A URL without a database name connects to the database named like its user.
+    const name = databaseName(url) || parsed.username;
+    const key = `${parsed.hostname.toLowerCase()}:${parsed.port || '5432'}/${name}`;
+    const other = seen.get(key);
+    if (other !== undefined) {
+      throw new DatabaseIdentityError(
+        `the database ids ${other} and ${databaseId} both name the database at ${whereIs(url)}`,
+      );
+    }
+    seen.set(key, databaseId);
   }
 }
 
@@ -414,6 +606,7 @@ export async function migrate(options: MigrateOptions = {}): Promise<MigrateResu
   };
   // Refuse before any connection is made.
   for (const url of [platformUrl, ...Object.values(tenantUrls)]) assertDirectUrl(url);
+  assertOneIdPerUrl(tenantUrls);
 
   const platform = readMigrationFiles(dir, 'platform');
   const tenant = readMigrationFiles(dir, 'tenant');
@@ -426,21 +619,36 @@ export async function migrate(options: MigrateOptions = {}): Promise<MigrateResu
     list.push(file);
   }
   // One database may serve several targets (the default); it is then migrated once, platform first.
-  const plan = new Map<string, { kind: MigrationKind; files: MigrationFile[] }[]>();
-  plan.set(platformUrl, [{ kind: 'platform', files: platform }]);
-  for (const url of Object.values(tenantUrls)) {
-    const groups = plan.get(url) ?? [];
-    if (!groups.some((g) => g.kind === 'tenant')) groups.push({ kind: 'tenant', files: tenant });
-    plan.set(url, groups);
+  const plan = new Map<string, PlannedDatabase>();
+  plan.set(platformUrl, { groups: [{ kind: 'platform', files: platform }] });
+  for (const [databaseId, url] of Object.entries(tenantUrls)) {
+    const planned = plan.get(url) ?? { groups: [] };
+    planned.groups.push({ kind: 'tenant', files: tenant });
+    planned.databaseId = databaseId;
+    plan.set(url, planned);
   }
   const result: MigrateResult = { applied: [], retries: 0 };
   const mode = options.generated ?? 'also';
   if (mode !== 'only') {
-    for (const [url, groups] of plan) await migrateDatabase(url, groups, s, result);
+    for (const [url, planned] of plan) await migrateDatabase(url, planned, s, result);
     s.log(`migrate: ok, ${result.applied.length} file(s) applied`);
   }
   if (mode !== 'skip') result.generated = await migrateGenerated(env, options, s);
   return result;
+}
+
+/** What `pnpm db:migrate` says when it refuses (docs/design/part-31.md 2.4). */
+export const STANDBY_REFUSAL =
+  'a standby is configured: run pnpm standby:migrate, which migrates it first';
+
+/**
+ * The refusal of `pnpm db:migrate` while a standby is configured (`STANDBY_URLS` non-empty; an
+ * empty CI secret counts as unset), else undefined: logical replication does not copy changes of
+ * structure, so the standby must be migrated before its primary, which `pnpm standby:migrate` does.
+ */
+export function standbyRefusal(env: Env): string | undefined {
+  const urls = env.STANDBY_URLS;
+  return typeof urls === 'string' && urls.trim() !== '' ? STANDBY_REFUSAL : undefined;
 }
 
 /** The generated-migrations phase with the runner's settings. */
@@ -479,6 +687,12 @@ export function migrateExitCode(mode: GeneratedMode, result: MigrateResult): 0 |
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  // Before any argument is read or connection made; the message names no value.
+  const refusal = standbyRefusal(process.env);
+  if (refusal) {
+    console.error(`migrate: ${refusal}`);
+    process.exit(1);
+  }
   try {
     const argv = process.argv.slice(2);
     const generated = generatedFromArgs(argv);

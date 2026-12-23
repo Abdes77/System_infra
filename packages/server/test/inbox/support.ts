@@ -5,19 +5,35 @@
 import { join } from 'node:path';
 import type { ConfigDoc, Pin } from '@erp/config';
 import { commitVersion } from '@erp/config/server';
-import { commitChange, getTenantDb, type Json, type TenantDb, type TenantWriteTx } from '@erp/db';
+import {
+  commitChange,
+  getTenantDb,
+  type Json,
+  platformApi,
+  type TenantDb,
+  type TenantWriteTx,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import type { JobContext } from '@erp/jobs';
+import { type JobContext, registeredJobs } from '@erp/jobs';
 import type { RecordRow, SchemaView } from '@erp/records';
 import { testIndexTable, testRecordTable } from '@erp/records/testing';
 import { readTemplate, seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
+import { readFakeInboxSince, type StoredEmail } from '../../src/adapters/email.ts';
+import { createConnection, metaMessaging, whatsappCloud } from '../../src/connectors/index.ts';
 import { bindInbox, type InboxBindings, publishedSchema } from '../../src/inbox/binding.ts';
 import type { ChannelKind, NormalizedInbound } from '../../src/inbox/channels/contract.ts';
-import { INBOX_INGEST_JOB, INBOX_MESSAGE_STAGED } from '../../src/inbox/ingest.ts';
+import { sealChannelSecrets } from '../../src/inbox/channels/secrets.ts';
+import type { EmailChannelSettings } from '../../src/inbox/email/config.ts';
+import { INBOX_INGEST_JOB, INBOX_MESSAGE_STAGED, ingestHooks } from '../../src/inbox/ingest.ts';
 import { inboxRecords } from '../../src/inbox/records.ts';
+import { refusalHooks } from '../../src/inbox/refusal.ts';
 import type { StageChannel } from '../../src/inbox/stage.ts';
 import { seedTenant } from '../../src/testing.ts';
+
+// The refusals of the open inbox routes are sent at once in the inbox's tests (TINB2S15b): only
+// `hooks-timing.test.ts` and the timing attack of TINB2S11 wait for the real floor.
+refusalHooks.floorMs = 0;
 
 const actor = { userId: null, staffId: null, requestId: 'inbox-ingest-test' };
 export const unique = (p: string) => `${p}${Math.random().toString(36).slice(2, 8)}`;
@@ -75,6 +91,71 @@ export async function removeKpiRows(tenantIds: readonly string[]): Promise<numbe
     await c.query(`analyze ${testIndexTable()}`);
   });
   return left;
+}
+
+/** One handler run timed by `timeJobRuns`: epoch milliseconds, like `Date.now()`. */
+export interface TimedRun {
+  job: string;
+  tenantId: string;
+  /** The message id the run's event names (`inbox.ingest`), else null. */
+  messageId: string | null;
+  start: number;
+  end: number;
+}
+
+/** The times (epoch ms) at which an ingest of a message finished its steps 2, 3 and 4. */
+export type IngestSteps = Partial<Record<2 | 3 | 4, number>>;
+
+export interface JobTimer {
+  /** Every handler run since `timeJobRuns`, in the order they ended. */
+  runs: TimedRun[];
+  /** The step times of `inbox.ingest`, by message id (the last run of each message). */
+  steps: Map<string, IngestSteps>;
+  /** Puts the handlers and the ingest's step hook back. */
+  stop(): void;
+}
+
+/**
+ * Times every job registered now (`registeredJobs()`, so call it after `registerServerJobs()`):
+ * each handler run's job, tenant, message id, start and end, and the time `inbox.ingest` ended
+ * its steps 2, 3 and 4 (`ingestHooks.afterStep`). It only measures: the handler is called with
+ * the same context and its result and error pass through unchanged. For the breakdown of a KPI
+ * (KINB1, TINB2S17): which runs a message waited for, and where its own run spent its time.
+ */
+export function timeJobRuns(): JobTimer {
+  const runs: TimedRun[] = [];
+  const steps = new Map<string, IngestSteps>();
+  const restore: (() => void)[] = [];
+  for (const def of registeredJobs()) {
+    const handler = def.handler;
+    def.handler = async (ctx) => {
+      const start = Date.now();
+      try {
+        return await handler.call(def, ctx);
+      } finally {
+        const payload = ctx.event?.payload as { messageId?: unknown } | null | undefined;
+        const messageId = typeof payload?.messageId === 'string' ? payload.messageId : null;
+        runs.push({ job: def.name, tenantId: ctx.tenantId, messageId, start, end: Date.now() });
+      }
+    };
+    restore.push(() => {
+      def.handler = handler;
+    });
+  }
+  const before = ingestHooks.afterStep;
+  ingestHooks.afterStep = (step, messageId) => {
+    const at = steps.get(messageId) ?? {};
+    if (step === 2) steps.set(messageId, { 2: Date.now() });
+    else steps.set(messageId, { ...at, [step]: Date.now() });
+  };
+  return {
+    runs,
+    steps,
+    stop() {
+      for (const undo of restore) undo();
+      ingestHooks.afterStep = before;
+    },
+  };
 }
 
 /** One write of a test, through `commitChange` (audit row and outbox event included). */
@@ -136,16 +217,205 @@ export async function inboxTenant(prefix = 'ining'): Promise<InboxTenant> {
 }
 
 /** A channel of the tenant (`tenant.inbox_channels`). */
-export async function addChannel(t: InboxTenant, kind: ChannelKind): Promise<StageChannel> {
+export async function addChannel(
+  t: InboxTenant,
+  kind: ChannelKind,
+): Promise<StageChannel & { externalId: string }> {
   const id = newId();
+  const externalId = unique(`${kind}-account-`);
   await inChange(t.db, (tx) =>
     tx.query(
       `insert into tenant.inbox_channels (tenant_id, id, kind, name, external_id)
        values ($1::uuid, $2::uuid, $3, $4, $5)`,
-      [tx.tenantId, id, kind, `${kind} channel`, unique(`${kind}-account-`)],
+      [tx.tenantId, id, kind, `${kind} channel`, externalId],
     ),
   );
-  return { id, kind };
+  return { id, kind, externalId };
+}
+
+// ---- verified mailboxes (TINB2S16) ----
+
+/** The routes `addVerifiedEmailChannel` and `metaChannel` claimed, for `releaseFixtureRoutes`. */
+const fixtureRoutes: { tenantId: string; kind: ChannelKind; externalId: string }[] = [];
+
+/**
+ * An email channel as a finished mailbox proof leaves it (TINB2S16): `active`, its passwords
+ * sealed (design D8), no token, and the route of its address claimed for it, unless `route` is
+ * false (a verified channel whose address another tenant took meanwhile). For the tests of what
+ * a verified mailbox does; `ownership.test.ts` runs the proof itself.
+ */
+export async function addVerifiedEmailChannel(
+  t: { tenantId: string; db: TenantDb },
+  input: {
+    address: string;
+    settings: EmailChannelSettings;
+    password: string;
+    name?: string;
+    route?: boolean;
+  },
+): Promise<string> {
+  const id = newId();
+  const address = input.address.toLowerCase();
+  const box = sealChannelSecrets(
+    t.tenantId,
+    { id, kind: 'email', externalId: address, settings: input.settings },
+    { imapPassword: input.password, smtpPassword: input.password },
+  );
+  if (input.route !== false) {
+    await platformApi().inbox_route_claim(t.tenantId, 'email', address, id);
+    fixtureRoutes.push({ tenantId: t.tenantId, kind: 'email', externalId: address });
+  }
+  await inChange(t.db, (tx) =>
+    tx.query(
+      `insert into tenant.inbox_channels
+         (tenant_id, id, kind, name, status, external_id, settings, secret_box, secret_names)
+       values ($1::uuid, $2::uuid, 'email', $3, 'active', $4, $5::jsonb, $6::jsonb,
+               array['imapPassword', 'smtpPassword'])`,
+      [
+        tx.tenantId,
+        id,
+        input.name ?? 'Mailbox',
+        address,
+        JSON.stringify(input.settings),
+        JSON.stringify(box),
+      ],
+    ),
+  );
+  return id;
+}
+
+/** Releases the routes `addVerifiedEmailChannel` and `metaChannel` claimed (a file's `afterAll`). */
+export async function releaseFixtureRoutes(): Promise<void> {
+  for (const route of fixtureRoutes.splice(0)) {
+    await platformApi().inbox_route_release(route.tenantId, route.kind, route.externalId);
+  }
+}
+
+// ---- Meta channels (TINB2S04) ----
+
+/** The kinds of channel that send through a Meta connection. */
+export type MetaKind = 'whatsapp' | 'messenger' | 'instagram';
+
+/** A channel `metaChannel` made: the stage channel, its account id and its connection. */
+export interface MetaChannel extends StageChannel {
+  kind: MetaKind;
+  externalId: string;
+  connectionId: string;
+}
+
+/** The token sealed in a fixture connection: planted, so a test can look for it anywhere. */
+export const META_FIXTURE_TOKEN = 'EAAGplantedFixtureToken7c41d09e';
+
+/** A Graph account id (digits) no other test uses: the account ids are routes of one platform. */
+export const uniqueGraphId = (): string =>
+  `9${Date.now().toString().slice(-8)}${Math.floor(Math.random() * 1e6)
+    .toString()
+    .padStart(6, '0')}`;
+
+/**
+ * A Meta channel as the later procedures (TINB2S10) make it: a connection of the kind's connector
+ * (`whatsapp_cloud`, or `meta_messaging` for Messenger and Instagram) with the account ids in its
+ * settings and the token sealed (`createConnection`), the connector's feature granted, the channel
+ * row with `connection_id` and `external_id` the account id (the phone number id, the Page id or
+ * the Instagram account id), its settings repeating no account id, and its route claimed. The
+ * routes are released by `releaseFixtureRoutes`.
+ */
+export async function metaChannel(
+  t: { tenantId: string; db: TenantDb },
+  kind: MetaKind,
+  input: {
+    externalId: string;
+    /** WhatsApp: the business account (default a new id). */
+    businessAccountId?: string;
+    /** Instagram: the Page the account is linked to (default a new id). */
+    pageId?: string;
+    token?: string;
+    name?: string;
+  },
+): Promise<MetaChannel> {
+  const connector = kind === 'whatsapp' ? whatsappCloud : metaMessaging;
+  const token = input.token ?? META_FIXTURE_TOKEN;
+  const settings =
+    kind === 'whatsapp'
+      ? {
+          phoneNumberId: input.externalId,
+          businessAccountId: input.businessAccountId ?? uniqueGraphId(),
+        }
+      : kind === 'messenger'
+        ? { pageId: input.externalId }
+        : { pageId: input.pageId ?? uniqueGraphId(), instagramAccountId: input.externalId };
+  const secrets = kind === 'whatsapp' ? { accessToken: token } : { pageAccessToken: token };
+  await grantFeatures(t.tenantId, [connector.feature]);
+  const connectionId = newId();
+  await createConnection(
+    t.db,
+    { ...actor, requestId: newId() },
+    {
+      id: connectionId,
+      key: unique(`${kind}_`),
+      name: `${kind} connection`,
+      connector: connector.key,
+      settings,
+      secrets,
+    },
+    { features: [connector.feature] },
+  );
+  const id = newId();
+  await platformApi().inbox_route_claim(t.tenantId, kind, input.externalId, id);
+  fixtureRoutes.push({ tenantId: t.tenantId, kind, externalId: input.externalId });
+  await inChange(t.db, (tx) =>
+    tx.query(
+      `insert into tenant.inbox_channels
+         (tenant_id, id, kind, name, status, external_id, connection_id)
+       values ($1::uuid, $2::uuid, $3, $4, 'active', $5, $6::uuid)`,
+      [tx.tenantId, id, kind, input.name ?? `${kind} channel`, input.externalId, connectionId],
+    ),
+  );
+  return { id, kind, externalId: input.externalId, connectionId };
+}
+
+/** The verification messages the platform sent to `address` since `since` (the test provider). */
+export async function verificationMails(address: string, since: number): Promise<StoredEmail[]> {
+  return (await readFakeInboxSince(address, since)).filter((m) => m.tenantId === null);
+}
+
+/**
+ * A captured platform message as it arrives in the mailbox: raw MIME with its sender, recipient
+ * and subject (each may be replaced, to forge one).
+ */
+export function arrivedRaw(
+  mail: StoredEmail,
+  over: { from?: string; subject?: string; date?: Date } = {},
+): string {
+  return [
+    `From: ${over.from ?? mail.from}`,
+    `To: ${mail.to}`,
+    `Subject: ${over.subject ?? mail.subject}`,
+    `Date: ${(over.date ?? new Date(mail.sentAt)).toUTCString()}`,
+    `Message-ID: <${mail.id}@platform.example.test>`,
+    'MIME-Version: 1.0',
+    'Content-Type: text/plain; charset=utf-8',
+    '',
+    mail.text,
+    '',
+  ].join('\r\n');
+}
+
+/**
+ * The real proof of a mailbox the tests reach: the verification message the platform sent to
+ * the address since `since` is put into the mailbox with `deliver`, so the channel's own poll
+ * (or `inbox.channels.verify`) finds it. Answers the message delivered.
+ */
+export async function deliverVerification(
+  address: string,
+  since: number,
+  deliver: (raw: string) => unknown,
+): Promise<StoredEmail> {
+  const mails = await verificationMails(address, since);
+  const last = mails.at(-1);
+  if (last === undefined) throw new Error(`no verification message was sent to ${address}`);
+  deliver(arrivedRaw(last));
+  return last;
 }
 
 export interface MessageInput {

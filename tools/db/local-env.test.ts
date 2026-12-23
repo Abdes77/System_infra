@@ -54,6 +54,13 @@ describe('the local environments and localDbEnv', () => {
     expect(env.DISPATCH_PLATFORM_DATABASE_URL).toBeUndefined();
   });
 
+  it('pnpm db:setup creates the three databases of target multi', () => {
+    const { platformUrl, tenantUrls } = loadDbEnv('migrator', localDbEnv('multi'));
+    for (const url of [platformUrl, ...Object.values(tenantUrls)]) {
+      expect(databases).toContain(new URL(url).pathname.slice(1));
+    }
+  });
+
   it('every target connects erp_dispatch with the password pnpm db:setup gives the role', () => {
     for (const target of [
       'dev',
@@ -62,6 +69,7 @@ describe('the local environments and localDbEnv', () => {
       'e2e',
       'perf',
       'rehearsal',
+      'multi',
       'moved',
     ] as MigrateTarget[]) {
       for (const url of Object.values(loadDbEnv('dispatch', localDbEnv(target)).tenantUrls)) {

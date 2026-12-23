@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { gunzipSync } from 'node:zlib';
-import type { DbTarget } from '@erp/db';
+import { type DbTarget, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { setRecordStorage } from '@erp/db/storage';
 import { withConn } from '@erp/db/testing';
@@ -271,7 +271,7 @@ async function exportBytes(tenantId: string): Promise<Buffer> {
   const chunks: Buffer[] = [];
   sink.on('data', (chunk: Buffer) => chunks.push(chunk));
   const ended = new Promise((resolve) => sink.on('end', resolve));
-  await exportTenant(tenantId, sink);
+  await exportTenant(tenantId, sink, getTenantDb(tenantId, 'admin'));
   await ended;
   return Buffer.concat(chunks);
 }

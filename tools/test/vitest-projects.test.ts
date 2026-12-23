@@ -98,10 +98,11 @@ describe('vitest projects', () => {
 describe('the node side: shared and isolated files', () => {
   const files = nodeTestFiles();
 
-  it('finds the node test files, without the slow ones', () => {
+  it('finds the node test files, without the slow ones and the standby ones', () => {
     expect(files.length).toBeGreaterThan(500);
     expect(files).toContain('tools/test/vitest-projects.test.ts');
     expect(files.some((f) => f.endsWith('.slow.test.ts'))).toBe(false);
+    expect(files.some((f) => f.endsWith('.replica.test.ts'))).toBe(false);
   });
 
   it('runs every node test file in exactly one node project: isolated exactly when it needs it', () => {

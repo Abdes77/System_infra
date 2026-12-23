@@ -23,6 +23,9 @@ export const ERROR_CODES = [
   'RATE_LIMITED',
   'TENANT_BUSY',
   'QUOTA_EXCEEDED',
+  'NETWORK_NOT_ALLOWED',
+  'TENANT_MOVING',
+  'SERVICE_UNAVAILABLE',
   'RECORD_TYPE_MOVING',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -62,6 +65,12 @@ export const queryLimitDataSchema = z.object({
   typeId: z.string(),
   field: z.string().optional(),
 });
+/**
+ * `TENANT_MOVING`: the workspace's database refuses the request for a move or a restore (design
+ * part 30, 4.1); the same request works again in `retryAfterSeconds` (also the `Retry-After`
+ * header).
+ */
+export const tenantMovingDataSchema = z.object({ retryAfterSeconds: z.number().int() });
 
 /**
  * `SIGNIN_REQUIRED` (docs/design/part-05.md 4.6): the session may not do this until the person
@@ -105,6 +114,14 @@ export const recordTypeMovingDataSchema = z.object({
   retryAfterSeconds: z.number(),
 });
 
+/**
+ * `SERVICE_UNAVAILABLE`: the database refused or lost the connection (a planned switch, the first
+ * minutes of a disaster; docs/design/part-31.md 2.10); the answer also carries the header
+ * `Retry-After` with the same number of seconds. Never the answer to a failure inside a
+ * transaction that had started.
+ */
+export const serviceUnavailableDataSchema = z.object({ retryAfterSeconds: z.number().int() });
+
 export const ERRORS = {
   UNAUTHENTICATED: { status: 401, message: 'Sign-in required' },
   FORBIDDEN: { status: 403, message: 'Not allowed', data: forbiddenDataSchema },
@@ -127,6 +144,18 @@ export const ERRORS = {
   RATE_LIMITED: { status: 429, message: 'Too many requests', data: rateLimitedDataSchema },
   TENANT_BUSY: { status: 429, message: 'The workspace is busy', data: tenantBusyDataSchema },
   QUOTA_EXCEEDED: { status: 402, message: 'Quota used up', data: quotaExceededDataSchema },
+  /** The workspace may only be used from its own networks, and this request comes from another. */
+  NETWORK_NOT_ALLOWED: { status: 403, message: 'Not allowed from this network' },
+  TENANT_MOVING: {
+    status: 503,
+    message: 'The workspace is being moved',
+    data: tenantMovingDataSchema,
+  },
+  SERVICE_UNAVAILABLE: {
+    status: 503,
+    message: 'Service briefly unavailable',
+    data: serviceUnavailableDataSchema,
+  },
   RECORD_TYPE_MOVING: {
     status: 503,
     message: 'Saving is paused for a few seconds',
@@ -151,4 +180,6 @@ export type AiUnavailableData = z.infer<typeof aiUnavailableDataSchema>;
 export type RateLimitedData = z.infer<typeof rateLimitedDataSchema>;
 export type TenantBusyData = z.infer<typeof tenantBusyDataSchema>;
 export type QuotaExceededData = z.infer<typeof quotaExceededDataSchema>;
+export type TenantMovingData = z.infer<typeof tenantMovingDataSchema>;
+export type ServiceUnavailableData = z.infer<typeof serviceUnavailableDataSchema>;
 export type RecordTypeMovingData = z.infer<typeof recordTypeMovingDataSchema>;

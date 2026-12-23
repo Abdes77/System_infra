@@ -411,6 +411,33 @@ describe('what access.rules governs (accessRuleUnits, design 4.1)', () => {
     expect(accessRuleUnits('page', { root: {} })).toEqual({});
     expect(accessRuleUnits('role', undefined)).toEqual({ rules: [] });
   });
+
+  // T12DS03a (design part 12, 2.14): a named action is governed as the four, as `actions.<key>`.
+  it('lists a named action with a role variable or via as actions.<key>, a plain one not', () => {
+    const body = {
+      name: { en: 'r' },
+      grants: {},
+      rules: {
+        [DEAL]: {
+          read: { allow: true },
+          actions: {
+            export: { allow: false },
+            approve: { allow: true, when: conditionWith('user.orgUnits') },
+            linked: { allow: true, via: [{ field: LINK }] },
+          },
+        },
+      },
+    };
+    expect(accessRuleUnits('role', body)).toEqual({
+      rules: [
+        [DEAL, 'actions.approve', { allow: true, when: conditionWith('user.orgUnits') }],
+        [DEAL, 'actions.linked', { allow: true, via: [{ field: LINK }] }],
+      ],
+    });
+    // Without the personal part the body needs no key; with it, the unit is what a gate compares.
+    const plain = { ...body, rules: { [DEAL]: { actions: { export: { allow: false } } } } };
+    expect(accessRuleUnits('role', plain)).toEqual({ rules: [] });
+  });
 });
 
 // ---------- every fixture and the CRM template resolve exactly as before ----------
@@ -498,6 +525,8 @@ const BEFORE: Record<string, string> = {
   'v2/tenant-workflows.json': '55691739a15865666d68679d7f03752cef403a29809ce78774ad447e5ee759b1',
   // Part 9: views only, and no feature is on, so it resolves as its template.
   'v2/tenant-views.json': '55691739a15865666d68679d7f03752cef403a29809ce78774ad447e5ee759b1',
+  // The same for data sources (T09FS01).
+  'v2/tenant-data-sources.json': '55691739a15865666d68679d7f03752cef403a29809ce78774ad447e5ee759b1',
 };
 const BEFORE_USER = '0190f12c-0000-7000-8000-0000000000aa';
 

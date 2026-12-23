@@ -2,6 +2,7 @@
 // (docs/contracts/tenancy.md §3). This is the only way the client role reaches platform data.
 // An error the function raises (`raise exception '<CODE>'`) becomes a PlatformApiError.
 import postgres from 'postgres';
+import { markInTransaction } from './connection-failure.ts';
 import type {
   BillingAdvance,
   BillingNotice,
@@ -11,6 +12,7 @@ import type {
   BillingStateName,
   Branding,
   CustomDomain,
+  DatabaseEntry,
   DbRole,
   DueDomain,
   EmailDomain,
@@ -75,7 +77,44 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'OFFER_NOT_VALID',
   'SIGNIN_POLICY_INVALID',
   'OAUTH_STATE_LIMIT',
+  'NO_DATABASE',
+  'DATABASE_IN_USE',
+  'DATABASE_NOT_ACTIVE',
 ]);
+
+/**
+ * The key of the lock of staff changes: the same bigint as `STAFF_CHANGE_LOCK_KEY` of
+ * packages/server-admin/src/auth/managers.ts (every staff change holds it exclusively until it
+ * commits). `handoff_staff_allowed` takes it shared before it asks.
+ */
+const STAFF_CHANGE_LOCK_KEY = '7310028786351826534';
+
+/**
+ * The longest a support sign-in waits for a running staff change, in milliseconds: both shared
+ * waits on the lock of staff changes (the redeem's question below and `support.start`'s
+ * `lockStaffChangesShared`). A change holds the lock for the time of one short transaction; one
+ * that does not end must not keep the few connections of the pool, which serves every request.
+ */
+const STAFF_CHANGE_WAIT_MS = 3000;
+let staffChangeWait = STAFF_CHANGE_WAIT_MS;
+
+/** The limit in force for a shared wait on the lock of staff changes, in milliseconds. */
+export function staffChangeWaitMs(): number {
+  return staffChangeWait;
+}
+
+/**
+ * Sets (or with `null` restores) that limit and returns the one it replaces; tests only: they hold
+ * the lock past the limit, and with a short one the staff changes of other test files go on.
+ */
+export function setStaffChangeWaitForTests(ms: number | null): number {
+  const before = staffChangeWait;
+  staffChangeWait = ms ?? STAFF_CHANGE_WAIT_MS;
+  return before;
+}
+
+/** The code of a statement PostgreSQL ended because its `lock_timeout` ran out. */
+const LOCK_NOT_AVAILABLE = '55P03';
 
 type Sql = ReturnType<typeof postgres>;
 const pools = new Map<string, Sql>();
@@ -531,6 +570,36 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       };
       return staff;
     },
+    async handoff_staff_allowed(handoffId) {
+      // The question waits for a staff change that is still running: it takes the lock of staff
+      // changes in its shared form first, in a read committed transaction, and asks in the next
+      // statement, whose snapshot then holds the ban or the role the change committed. Without
+      // the wait, a change that deleted the staff member's support sessions just before the
+      // redeem made its own would leave that session, as the old row still answers true.
+      // Shared holders do not wait for each other. The wait has a limit (`staffChangeWaitMs`); a
+      // question that could not be asked in time is answered `false`, so the redeem fails closed.
+      // The limit is for the lock alone: the question runs with the connection's own setting.
+      try {
+        return await poolOf(role ?? currentDbRole(), env).begin(
+          'isolation level read committed',
+          async (tx) => {
+            await tx.unsafe(`set local lock_timeout = ${Math.trunc(staffChangeWaitMs())}`);
+            await tx.unsafe('select pg_advisory_xact_lock_shared($1::bigint)', [
+              STAFF_CHANGE_LOCK_KEY,
+            ]);
+            await tx.unsafe('set local lock_timeout to default');
+            const [r] = await tx.unsafe(
+              'select platform_api.handoff_staff_allowed($1::uuid) as allowed',
+              [handoffId],
+            );
+            return r?.allowed === true;
+          },
+        );
+      } catch (error) {
+        if ((error as { code?: unknown } | null)?.code === LOCK_NOT_AVAILABLE) return false;
+        throw toPlatformError(error);
+      }
+    },
     async signin_session_touch(token) {
       const r = await first('select platform_api.signin_session_touch($1::text) as expires_at', [
         token,
@@ -772,6 +841,13 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       );
       return (r as Row).released as boolean;
     },
+    async inbox_route_release_channel(tenantId, kind, externalId, channelId) {
+      const r = await first(
+        'select platform_api.inbox_route_release_channel($1::uuid, $2::text, $3::text, $4::uuid) as released',
+        [tenantId, kind, externalId, channelId],
+      );
+      return (r as Row).released as boolean;
+    },
     async inbox_route_find(kind, externalId) {
       const r = await first('select * from platform_api.inbox_route_find($1::text, $2::text)', [
         kind,
@@ -912,6 +988,24 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       ]);
       if (!r) return null;
       return { tenantId: r.tenant_id as string, connectionId: r.connection_id as string };
+    },
+    async databases_list() {
+      const result = await rows('select * from platform_api.databases_list()');
+      return result.map((r) => ({
+        id: r.id as string,
+        kind: r.kind as DatabaseEntry['kind'],
+        host: r.host as DatabaseEntry['host'],
+        region: r.region as string,
+        state: r.state as DatabaseEntry['state'],
+        acceptsNew: r.accepts_new as boolean,
+        touchedAt: r.touched_at as Date | null,
+      }));
+    },
+    async database_endpoint(databaseId) {
+      const r = await first('select platform_api.database_endpoint($1::text) as sealed', [
+        databaseId,
+      ]);
+      return (r?.sealed as string | null | undefined) ?? null;
     },
     async email_send_find(providerId) {
       const r = await first('select * from platform_api.email_send_find($1::text)', [providerId]);
@@ -1068,7 +1162,17 @@ export function authDb(role?: DbRole, env?: Env): AuthDb {
   return {
     query: (text, params) => sqlRunner(pick()).query(text, params),
     async transaction<T>(fn: (tx: SqlRunner) => Promise<T>): Promise<T> {
-      return (await pick().begin((tx) => fn(sqlRunner(tx)))) as T;
+      // A failure once `begin` succeeded belongs to a started transaction (connection-failure.ts).
+      let started = false;
+      try {
+        return (await pick().begin((tx) => {
+          started = true;
+          return fn(sqlRunner(tx));
+        })) as T;
+      } catch (failure) {
+        if (started) markInTransaction(failure);
+        throw failure;
+      }
     },
   };
 }

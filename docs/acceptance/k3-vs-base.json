@@ -1,78 +1,46 @@
 {
-  "step": "TS10AS10",
-  "date": "2026-12-23",
+  "step": "T12DS11",
+  "date": "2026-12-22",
   "base": {
-    "commit": "6befe96fab74804e31a4403c2c526f53e54653ec",
+    "commit": "ce9e5f3916827215347348ffead2104dc3481d0d",
     "readings": [
       {
-        "totalMs": 595.6,
-        "listP95Ms": 48.5
+        "totalMs": 860,
+        "listP95Ms": 73.2
       },
       {
-        "totalMs": 615.1,
-        "listP95Ms": 56.2
+        "totalMs": 814.7,
+        "listP95Ms": 71.9
       },
       {
-        "totalMs": 678.9,
-        "listP95Ms": 55.9
-      },
-      {
-        "totalMs": 774.5,
-        "listP95Ms": 57.3
-      },
-      {
-        "totalMs": 742.2,
-        "listP95Ms": 59.6
-      },
-      {
-        "totalMs": 722.8,
-        "listP95Ms": 57.1
-      },
-      {
-        "totalMs": 623.3,
-        "listP95Ms": 54.9
+        "totalMs": 863.4,
+        "listP95Ms": 66
       }
     ],
-    "medianTotalMs": 678.9,
-    "medianListP95Ms": 56.2
+    "medianTotalMs": 860,
+    "medianListP95Ms": 71.9
   },
   "branch": {
-    "commit": "7956ff46a35c9edaa581e51ca16869076c316a57",
+    "commit": "577636ee146f7d4801d9843d67221ea90cb10bd7",
     "dirty": true,
     "readings": [
       {
-        "totalMs": 553.9,
-        "listP95Ms": 40.4
+        "totalMs": 824.8,
+        "listP95Ms": 68.7
       },
       {
-        "totalMs": 605.4,
-        "listP95Ms": 45.8
+        "totalMs": 880.4,
+        "listP95Ms": 70.1
       },
       {
-        "totalMs": 720.1,
-        "listP95Ms": 59
-      },
-      {
-        "totalMs": 583.2,
-        "listP95Ms": 56.5
-      },
-      {
-        "totalMs": 619.6,
-        "listP95Ms": 49.5
-      },
-      {
-        "totalMs": 694.8,
-        "listP95Ms": 51.6
-      },
-      {
-        "totalMs": 627,
-        "listP95Ms": 54
+        "totalMs": 820.2,
+        "listP95Ms": 64.9
       }
     ],
-    "medianTotalMs": 619.6,
-    "medianListP95Ms": 51.6
+    "medianTotalMs": 824.8,
+    "medianListP95Ms": 68.7
   },
-  "ratio": 0.913,
+  "ratio": 0.959,
   "maxWorsePct": 5,
   "listMaxMs": null,
   "absoluteTotalMaxMs": 1000,

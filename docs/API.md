@@ -57,6 +57,7 @@ the responses in `v1.json`.
 | `RATE_LIMITED` | 429 | A request limit is used up; `data.scope` and `data.retryAfterSeconds`, with `Retry-After`. |
 | `TENANT_BUSY` | 429 | The workspace has too much work in flight; `data.retryAfterSeconds`, with `Retry-After`. |
 | `QUOTA_EXCEEDED` | 402 | A quota of the workspace is used up; `data.key`, `data.used` and `data.limit`. |
+| `NETWORK_NOT_ALLOWED` | 403 | An app-only answer: the workspace may only be used from its own networks, and the session's request comes from another or shows no address. Not expected from a key. |
 | `RECORD_TYPE_MOVING` | 503 | Saving records of this type is paused for a few seconds, the refused record was not written; send the same call again after `data.retryAfterSeconds` (`data.typeId`, with `Retry-After`). Reads go on. `records.importCsv` writes row by row: rows written before the refusal stay, so look before sending the file again. |
 
 ## Rate limits and quota (with T06C and T09A)

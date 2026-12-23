@@ -142,6 +142,33 @@ describe('loadDbEnv', () => {
     expect(Object.keys(split.tenantUrls)).toEqual(['main', 'b']);
     expect(new Set([split.platformUrl, ...Object.values(split.tenantUrls)]).size).toBe(3);
   });
+
+  it('gives the multi target three databases of its own, apart from test and split', () => {
+    const multi = loadDbEnv('migrator', localDbEnv('multi'));
+    const name = (url: string) => new URL(url).pathname.slice(1);
+    expect(name(multi.platformUrl)).toBe('erp_multi_platform');
+    expect(
+      Object.fromEntries(Object.entries(multi.tenantUrls).map(([id, u]) => [id, name(u)])),
+    ).toEqual({
+      main: 'erp_multi_a',
+      b: 'erp_multi_b',
+    });
+    const others = new Set(
+      (['test', 'split'] as const).flatMap((target) => {
+        const env = loadDbEnv('migrator', localDbEnv(target));
+        return [env.platformUrl, ...Object.values(env.tenantUrls)].map(name);
+      }),
+    );
+    for (const url of [multi.platformUrl, ...Object.values(multi.tenantUrls)]) {
+      expect(others.has(name(url))).toBe(false);
+    }
+    // The dispatch role reaches the two tenant databases, never the platform (tenancy.md §1.8).
+    expect(Object.keys(loadDbEnv('dispatch', localDbEnv('multi')).tenantUrls)).toEqual([
+      'main',
+      'b',
+    ]);
+    expect(localDbEnv('multi').DISPATCH_PLATFORM_DATABASE_URL).toBeUndefined();
+  });
 });
 
 describe('commandEnv', () => {
@@ -168,6 +195,7 @@ describe('commandEnv', () => {
   it('gives a named target its local URLs whatever the environment holds', () => {
     const env = { DISPATCH_TENANT_DATABASE_URL: 'postgres://dispatch/main' };
     expect(commandEnv('test', env)).toEqual(localDbEnv('test'));
+    expect(commandEnv('multi', env)).toEqual(localDbEnv('multi'));
     expect(() => commandEnv('nowhere', env)).toThrow(DbEnvError);
   });
 });

@@ -33,6 +33,23 @@ export interface TenantReadTx extends SqlRunner {
   readonly tenantId: string;
   /** The tenant's storage state, read once at the start of the transaction. */
   readonly storage: TenantStorage;
+  /**
+   * Where a read of a handle made with `{ copy: 'reporting' }` ran: on the reporting copy or on
+   * the database itself (§4.1). Absent on every other handle.
+   */
+  readonly source?: 'reporting' | 'main';
+  /**
+   * Up to when the data of such a read reaches: the copy's state (`reportingState`), or the time
+   * the transaction began on the database itself. Absent on every other handle.
+   */
+  readonly asOf?: Date;
+}
+/**
+ * Options of `getTenantDb` (§4.1). `copy: 'reporting'` makes the reads of role `client` run on the
+ * tenant database's reporting copy when one is configured and usable; such a handle never writes.
+ */
+export interface TenantDbOptions {
+  copy?: 'reporting';
 }
 export interface TenantWriteTx extends SqlRunner {
   readonly tenantId: string;
@@ -41,6 +58,12 @@ export interface TenantWriteTx extends SqlRunner {
 }
 export interface TenantDb {
   readonly tenantId: string;
+  /**
+   * `reporting` on a handle made with `{ copy: 'reporting' }`, absent on every other: its answers
+   * may be older than the database, so they are never kept for, or mixed with, reads of the
+   * database itself. A wrapper of a handle keeps it.
+   */
+  readonly copy?: 'reporting';
   /** One read-only transaction with `app.tenant_id` set for its duration. */
   read<T>(fn: (tx: TenantReadTx) => Promise<T>): Promise<T>;
 }
@@ -362,6 +385,11 @@ export interface PlatformApi {
   handoff_redeem(tokenHash: string): Promise<Handoff | null>;
   /** The staff member of a `support` hand-off; null for a `self` one or an unknown id. */
   handoff_staff(handoffId: string): Promise<HandoffStaff | null>;
+  /**
+   * True only when the `support` hand-off's staff member is not banned and holds `support.signin`
+   * now (`owner` always); false for anything else, never another detail.
+   */
+  handoff_staff_allowed(handoffId: string): Promise<boolean>;
   // The sign-in functions of migration 0501 (docs/design/part-05.md 3.2).
   /**
    * Extends the session of the token by its idle limit, never past its total limit, when less
@@ -540,7 +568,20 @@ export interface PlatformApi {
   ): Promise<void>;
   /** Releases the tenant's own route: true when it was there; another tenant's stays. */
   inbox_route_release(tenantId: string, kind: string, externalId: string): Promise<boolean>;
-  /** The tenant and channel holding an account id; null for an unknown one. */
+  /**
+   * Releases the tenant's own route only while it still names `channelId`: true when it went; a
+   * route of another tenant or another channel stays (TINB2S15a).
+   */
+  inbox_route_release_channel(
+    tenantId: string,
+    kind: string,
+    externalId: string,
+    channelId: string,
+  ): Promise<boolean>;
+  /**
+   * The tenant and channel holding an account id; null for an unknown one, and for a tenant that
+   * is closed or whose billing stage is `shut` (TINB2S15a).
+   */
   inbox_route_find(kind: string, externalId: string): Promise<InboxRouteTarget | null>;
   /** The tenant's routes, by kind and account id (the reconcile job). */
   inbox_routes_of(tenantId: string): Promise<InboxRoute[]>;
@@ -618,6 +659,13 @@ export interface PlatformApi {
   schedule_route_release(tenantId: string, kind: string, externalId: string): Promise<boolean>;
   /** The tenant and connection holding a route key; null for an unknown one. */
   schedule_route_find(kind: string, externalId: string): Promise<ScheduleRouteTarget | null>;
+  /** Every tenant database of the registry that is not `retired`, by id (part 30, 3.1). */
+  databases_list(): Promise<DatabaseEntry[]>;
+  /**
+   * The sealed connection URL of the calling login role for one database (the `client` row for
+   * erp_client, `admin` for erp_admin); null when that role has none there.
+   */
+  database_endpoint(databaseId: string): Promise<string | null>;
 }
 
 /** A connection a script version may use, by key, with its host as of activation. */
@@ -748,6 +796,23 @@ export interface ScheduleRouteTarget {
   connectionId: string;
 }
 
+/** What a registry database holds: tenants of many (`shared`), one, or a restored copy. */
+export type DatabaseKind = 'shared' | 'dedicated' | 'restore';
+/** Where a registry database runs; `local` is the stand-in. */
+export type DatabaseHost = 'neon' | 'postgres' | 'local';
+/** The life of a registry database (`draining`: serves its tenants, takes no new one). */
+export type DatabaseState = 'preparing' | 'active' | 'draining' | 'disabled' | 'retired';
+/** A row of `platform.databases` as `databases_list` answers it: nothing of its credentials. */
+export interface DatabaseEntry {
+  id: string;
+  kind: DatabaseKind;
+  host: DatabaseHost;
+  region: string;
+  state: DatabaseState;
+  acceptsNew: boolean;
+  touchedAt: Date | null;
+}
+
 /** What `inbox_route_find` answers: the tenant and channel of an account id, nothing else. */
 export interface InboxRouteTarget {
   tenantId: string;
@@ -875,7 +940,10 @@ export type PlatformErrorCode =
   | 'SIGNUP_NOT_STARTED'
   | 'OFFER_NOT_VALID'
   | 'SIGNIN_POLICY_INVALID'
-  | 'OAUTH_STATE_LIMIT';
+  | 'OAUTH_STATE_LIMIT'
+  | 'NO_DATABASE'
+  | 'DATABASE_IN_USE'
+  | 'DATABASE_NOT_ACTIVE';
 
 // ---------- write path (tenancy.md §5) ----------
 
@@ -1068,6 +1136,105 @@ export class UnsafeDbRoleError extends Error {
   constructor(readonly reason: UnsafeDbRoleReason) {
     super(`unsafe database role: ${reason}`);
     this.name = 'UnsafeDbRoleError';
+  }
+}
+/**
+ * A sealed credential does not open (docs/design/part-30.md 2.2): one message for every cause
+ * (wrong additional data, a changed byte, an unknown or removed key, a malformed text), and never
+ * any part of the text, the sealed value or a key.
+ */
+export class SealError extends Error {
+  readonly code = 'SEAL_FAILED';
+  constructor() {
+    super('the sealed value cannot be opened');
+    this.name = 'SealError';
+  }
+}
+
+/**
+ * A tenant database id that neither the environment of the role names nor the registry holds a
+ * credential of the role for (docs/design/part-30.md 2.2). The message names the id only: never a
+ * URL, a password or a sealed value.
+ */
+export class UnknownDatabaseError extends Error {
+  readonly code = 'UNKNOWN_DATABASE';
+  constructor(readonly databaseId: string) {
+    super(`no tenant database "${databaseId}" is configured`);
+    this.name = 'UnknownDatabaseError';
+  }
+}
+
+/**
+ * `pnpm db:migrate` found a database that is not the one the run names (docs/design/part-30.md
+ * 2.5): two database ids name one URL, or the own id a database holds (`hosting.settings`) is not
+ * the id the run gives it. The message names host and database name only: never the user, the
+ * password or the whole URL.
+ */
+export class DatabaseIdentityError extends Error {
+  readonly code = 'DATABASE_IDENTITY';
+  constructor(message: string) {
+    super(message);
+    this.name = 'DatabaseIdentityError';
+  }
+}
+
+/**
+ * The database a tenant transaction was routed to refuses the tenant: it left for `movedTo`
+ * (`hosting.tenants` state `moved`; docs/design/part-30.md 2.4). Raised before the caller's
+ * function ran; `getTenantDb` looks the tenant up once more and runs the transaction there when
+ * the platform's route changed. Names ids only.
+ */
+export class TenantMovedError extends Error {
+  readonly code = 'TENANT_MOVED';
+  constructor(
+    readonly tenantId: string,
+    /** The database that refused the tenant. */
+    readonly databaseId: string,
+    /** The id of the database the tenant moved to. */
+    readonly movedTo: string,
+  ) {
+    super(`tenant ${tenantId} moved from database "${databaseId}" to "${movedTo}"`);
+    this.name = 'TenantMovedError';
+  }
+}
+/** A write of a tenant whose database is read-only for a move (state `read_only`); never retried. */
+export class TenantMovingError extends Error {
+  readonly code = 'TENANT_MOVING';
+  constructor(
+    readonly tenantId: string,
+    readonly databaseId: string,
+  ) {
+    super(`tenant ${tenantId} is being moved: database "${databaseId}" refuses its writes`);
+    this.name = 'TenantMovingError';
+  }
+}
+/**
+ * The database does not serve the tenant (state `incoming` or `restored`); raised before the
+ * caller's function ran and retried once, like `TenantMovedError`.
+ */
+export class TenantNotHostedError extends Error {
+  readonly code = 'TENANT_NOT_HOSTED';
+  constructor(
+    readonly tenantId: string,
+    readonly databaseId: string,
+  ) {
+    super(`database "${databaseId}" does not serve tenant ${tenantId}`);
+    this.name = 'TenantNotHostedError';
+  }
+}
+/**
+ * The database a transaction was routed to by id `routedId` holds another own id, `ownId`
+ * (`hosting.settings`): a wrong URL in the registry or the environment. Raised before any row of
+ * the tenant is read; never retried. Names the two ids only.
+ */
+export class DatabaseMismatchError extends Error {
+  readonly code = 'DATABASE_MISMATCH';
+  constructor(
+    readonly routedId: string,
+    readonly ownId: string,
+  ) {
+    super(`the database routed as "${routedId}" is database "${ownId}"`);
+    this.name = 'DatabaseMismatchError';
   }
 }
 

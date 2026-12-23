@@ -1,0 +1,159 @@
+# Spec of track TWS8: forms that make leads
+
+Part 45 (`docs/design/part-45.md`, sections 8, 13). A form on a site whose entries become leads in the CRM. What a stranger sends is stored first and worked off afterwards.
+
+Step ids are `TWS8S01` and so on; requirement ids `Q45.<n>`. Migrations 4510 to 4514. Feature key `sites.forms`. Branch `claude/final-build-tws8`.
+Needs: TWS1 and TWS18 in `main`. This page quotes what the track needs from other documents; read besides it `CLAUDE.md`, the named
+sections of the design and the files a step names (`autobuild/COORDINATION.md` section 14).
+
+## Where the track starts
+
+- No public form exists. The guard is `openDoor` of TWS18, quoted below.
+- A record in the background: `RecordStore.create(typeId, { id, values, commandId })`; the module's own store with the system policy as in `packages/server/src/schedule/records.ts`; binding a module to a record type as `readScheduleBinding` does.
+- The template's `lead` has `name` (required), `email`, `phone`; no message and no source. `normalizeEmailKey`, `normalizePhoneKey` (`packages/server/src/inbox/leads-resolve.ts`).
+- Field checks: `normalizeValue` (`packages/records/src/model/values.ts`). Notices: `tenantAdmins`, `notify`.
+
+The door of every public endpoint (`packages/server/src/sites/door/`, TWS18):
+
+```ts
+export interface DoorRule { name: string; perAddress: WindowRule; perSite: WindowRule; proofAfter: number }
+export interface Ticket { id: string; versionId: string; pageKey: string; sectionId: string }   // id: new for every ticket, the command id of what is sent
+export function openDoor(request: Request, site: SiteRef, rule: DoorRule): Promise<
+  | { ok: true; body: FormValues; ticket: Ticket; suspect: boolean }
+  | { ok: false; status: 400 | 403 | 413 | 429; code: string; challenge?: ProofChallenge }
+  | { ok: false; status: 200; code: 'confirm'; ticket: string }>;       // no script: show what was typed with a fresh ticket
+```
+
+Pages are kept and shared, so a ticket is **never** in a page: the script fetches one from `GET /_s/ticket` (`no-store`) when a field is first touched.
+
+What a stranger sends is stored first (`packages/server/src/sites/entries/`, TWS8):
+
+```ts
+export function storeEntry(tx: TenantWriteTx, input: { site: SiteRef; ticket: Ticket; kind: 'form' | 'booking' | 'order'; reference: string | null; hold: boolean;
+  person: { name: string; email: string | null; phone: string | null }; answers: EntryAnswer[]; suspect: boolean;
+  visitorId: string | null; landingUrl: string | null; consent: 'granted' | 'denied' | 'unknown' }): Promise<{ entryId: string; repeated: boolean }>;
+export function releaseEntry(tx: TenantWriteTx, entryId: string): Promise<void>;   // the job then makes or finds the lead
+```
+
+Only the kind `form` records an outcome `lead`; a booking or an order records its own outcome and no lead beside it.
+
+`packages/server/src/sites/outcomes.ts` (TWS1), the one way to say what a visit led to:
+
+```ts
+export interface SiteOutcome {
+  siteId: string; versionId: string; pageKey: string; sectionId: string;
+  kind: 'lead' | 'booking' | 'sale'; at: string; typeId: string | null; recordId: string;
+  visitorId: string | null; amount: { minor: number; currency: string } | null;
+  landingUrl: string | null; consent: 'granted' | 'denied' | 'unknown';
+}   // typeId is null for a sale: recordId is then the id of the order (tenant.site_orders)
+export function recordSiteOutcome(tx: TenantWriteTx, o: SiteOutcome): Promise<{ id: string; repeated: boolean }>;
+// one row per (kind, recordId); event site.outcome.recorded { id }
+export function changeSiteOutcome(tx: TenantWriteTx, id: string, change: { takenBack?: boolean; amountMinor?: number; visitorId?: null; landingUrl?: null;
+  customer?: { at: string; minor: number | null; currency: string | null } | null }): Promise<void>;  // event site.outcome.changed { id }
+```
+
+`packages/server/src/sites/visitor.ts` (TWS1; everyone is `null` until TWS3 sets a reader):
+
+```ts
+export interface SiteVisitor { id: string; marketing: boolean; landingUrl: string | null }
+export function visitorOf(request: Request, site: SiteRef): Promise<SiteVisitor | null>;
+export function setVisitorReader(read: typeof visitorOf): void;
+```
+
+A part of a site (`@erp/site`, TWS7), one folder `packages/site/src/parts/<key>/` and one line in `parts/index.ts`:
+
+```ts
+export interface PartDef<C> {
+  key: string; feature: string | null; entitlement: string | null; variants: readonly string[];
+  schema: z.ZodType<C>;
+  data: readonly string[];            // loaders the server fills before rendering
+  script: string | null;              // module of the browser script; all scripts together at most 15 kB gzip
+  texts(content: C): readonly TextSlot[];   // { path, text: Text, max } of every text
+  render(input: PartRenderInput<C>): ReactElement;  // { content, variant, language, data, base }
+}
+```
+
+Data that is read at every showing comes from a loader (`packages/server/src/sites/loaders.ts`, TWS1):
+`registerSiteLoader(key: string, loader: { live: boolean; load(site: LiveSite, section: SiteSection, language: string): Promise<unknown> })`. A page with a `live` loader is not kept.
+
+A part works without script, passes axe, uses logical directions and the site's colour variables only. Every variant is added to
+the example sites, which KWS1 and KWS2 measure.
+
+## Rules that hold for every step
+
+- The tenant comes from the host, the handle or the job, never from an input. Tenant rows only through
+  `getTenantDb(tenantId)`; writes only through `commitChange(db, { actor, action, object, authorize, validate, apply, audit, events })`;
+  ids from `newId()`; records only through the record store; times in UTC; money in minor units with a currency.
+- A new tenant table: primary key starting with `tenant_id`, `select tenant_fn.protect('tenant.<name>')`, an entry in
+  `TENANT_TABLES` (`packages/db/src/tenant-tables.ts`), a Drizzle definition, a row factory, its line in
+  `client-role.extras.json`, and the restore kind of design section 4. The app's role gets every right on a new table by default: what it
+  must not do is refused by a trigger (pattern: `tenant_fn.records_legacy_guard`, `0250`), because `docs/contracts/tenancy.md` 1.5 forbids the
+  app's role any call into `tenant_fn` and any grant on single columns. `apps/site` runs with the role `client`, like `apps/portal`. Migrations are additive and use this track's numbers only.
+- Jobs: `defineJob`, `enqueueJob(tx, job, payload)` inside the change that causes them, `ctx.idempotencyKey`. A job may be
+  killed at any point and may run twice.
+- Built-in text comes from the catalog; a missing environment variable switches the feature off and says so, it never stops an app.
+- A list several tracks add to (parts, routes, features, jobs, tables, AI tasks) gets one line, in the order of the key.
+- `packages/config/src/features.ts`: new keys start off. An API procedure names its feature key.
+- The gates are those of `autobuild/COORDINATION.md` section 7; each builder report carries `Verify: exit 0`.
+- Closing: `pnpm verify`, `pnpm test:e2e`, the KPIs below, K1 and K2, on the branch with the current `main` merged in.
+
+## Requirements
+
+- **Q45.802 The part `form`** (feature `sites.forms`): name, e-mail or phone, message, up to 8 questions of the kinds text, long text, choice, yes or no, date. Not offered and refused by the check: passwords, card numbers, national identity numbers, files. Labels, errors beside the field, the privacy link, no tick box for consent to answer.
+- **Q45.803 Entries.** 4510 `tenant.site_entries`: `id`, `site_id`, `version_id`, `page_key`, `section_id`, `answers jsonb`, `kind`, `reference`, `state` (`held`, `received`, `suspect`, `done`, `failed`), `person_keys` (hashed), `visitor_id`, `landing`, `consent`, `type_id`, `record_id`, `error_code`, `created_at`. `POST /_s/form` stores the entry in one `commitChange` (`storeEntry`) and answers 303 to a page that thanks. The ticket's
+  own id is the command id: sent twice, stored once; two visitors never share one. `landing` comes from the `Referer` of the sending, which on the same host holds the page's whole address: with consent to *advertising* as it is, otherwise only path and `utm` values. It is emptied once the outcome is recorded; `visitor_id` when consent is taken back.
+- **Q45.804 The lead.** Job `sites.entry`: a lead with the same e-mail, else the same phone → attached, **no field changed** (of several the one changed last); none → a new lead with the id fixed in the entry. Then, for the kind `form`, `recordSiteOutcome` in the same change as `done`. Entries marked `suspect` wait 24 hours for an admin's word
+  (`sites.entries.accept|discard`), then become leads without a notice. If no record type is bound, the entry stays and the admins are told.
+- **Q45.805 Binding.** Setting `sites`/`binding`: `{ lead: { typeId, name, email, phone } }`; the CRM template brings it (`templates/crm`), nothing CRM-specific outside.
+- **Q45.806 Reading.** `sites.entries.list|get` (grant `customize`) and `sites.entries.forRecord(typeId, recordId)`, which first reads the record with the caller's own store. New entries tell the person the lead is assigned to, else the admins, at most once in 5 minutes.
+- **Q45.807 No mail to the sender.** A form cannot be used to write to strangers.
+- **Q45.808 Too many.** Above `sites.entries_day` (1,000) senders with script solve a sum, those without are stored as `suspect`, and the admins are told; nothing is dropped after "sent".
+- **Q45.809 Erasing.** `eraseSitePerson(tx, typeId, recordId)` (a list other tracks extend) empties answers and keys; a deleted record empties its entries; entries without a lead are deleted after 12 months.
+
+## KPIs of this track
+
+| KPI | Target | How it is measured |
+| --- | --- | --- |
+| KWS8 nothing lost, nothing doubled | 1,000 histories with kept pages shared by many visitors, killed processes and repeated sending: 0 entries lost after "sent", 0 leads doubled, 0 fields of an existing lead changed | `node tools/kpi/sites.mjs --only KWS8 --gate` |
+| K1, K2 | pass, with the cases this track adds | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
+
+## What changes for people using the app
+
+With `sites.forms` on, enquiries from the site appear as leads with a notice.
+
+## Independent review
+
+**Fable, high** (a system writer reachable by strangers): other tenants and sites, what the answers and their timing tell, writing into an existing lead, the binding, what a member sees of an entry whose lead they may not read.
+
+## Frozen clauses changed
+
+None expected. If the work needs one, record the clause and the reason in `docs/DECISIONS.md` (the owner's standing consent) and
+have it reviewed.
+
+## Owns
+
+`packages/server/src/sites/entries/**`, `packages/site/src/parts/form/**`, `apps/site/server/routes/form.ts`, migrations 4510 to 4514, `packages/api-contract/src/contract/site-entries.ts`, `tools/kpi/sites/kws8.mjs`.
+
+## Out of scope
+
+Where the lead came from (TWS3 follows the outcome), qualification and merging of leads (TINB4), attachments, conversations.
+
+## Decisions taken by default
+
+- An entry with a known e-mail is attached and changes nothing: the sender proved nothing.
+- The thank-you page says when the company usually answers only if a fact says so.
+
+## Step outline
+
+Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an agent that did not see the work.
+
+| Step | Title | Kind | Produces | Build | Review | Covers |
+| --- | --- | --- | --- | --- | --- | --- |
+| TWS8S01 | Entries | build | 4510, the store, the route | opus, high | opus, high | Q45.803 |
+| TWS8S02 | The part `form` | build | the part, errors, without script | sonnet, medium | opus, high | Q45.802 |
+| TWS8S03 | The lead | build | job, matching, binding, outcome | opus, high | opus, high | Q45.804, Q45.805 |
+| TWS8S04 | Reading and notices | build | procedures, notices | sonnet, medium | opus, high | Q45.806 to Q45.808 |
+| TWS8S05 | Erasing | build | the list, the jobs | opus, high | opus, high | Q45.809 |
+| TWS8S06 | Measuring, browser test | test | KWS8, a form from page to lead | opus, high | opus, high | KPIs |
+| TWS8S07 | Independent review | review | the list above | opus, high | fable, high | all |
+| TWS8S08 | Acceptance | accept | documents | sonnet, medium | opus, high | all |

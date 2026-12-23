@@ -2,7 +2,10 @@
 // moved), else .github/workflows/ci.yml. Job `verify` runs the install, database setup, migrate
 // and verify commands, starts no browser and checks that frozen-contract changes and browser-test
 // exceptions are reviewed; job `e2e` runs the browser suite on its own; job `deploy` needs verify,
-// e2e and migrate, shares a concurrency group with `migrate` and reads the output of `migrate`.
+// e2e and migrate, shares a concurrency group with `migrate` and reads the output of `migrate`;
+// job `migrate` runs `pnpm standby:migrate`, never `pnpm db:migrate`, with the secrets
+// STANDBY_URLS, STANDBY_REPLICATOR_URLS and STANDBY_SOURCE_URLS in its env (docs/design/part-31.md
+// 2.4).
 // The workflow starts on pull requests into any branch and on pushes to main only: `push` has
 // exactly `branches: [main]` under it and `pull_request` has no branch filter. When
 // .github/workflows/generated-migrations.yml exists it is checked too (TS10AS07): triggers exactly
@@ -30,6 +33,7 @@ const e2eCommands = [
   'pnpm exec playwright install --with-deps chromium',
   'pnpm test:e2e',
 ];
+const standbySecrets = ['STANDBY_URLS', 'STANDBY_REPLICATOR_URLS', 'STANDBY_SOURCE_URLS'];
 const reviewedCommands = [
   'node tools/checks/frozen.mjs --reviewed',
   'node tools/checks/e2e-gate.mjs --reviewed',
@@ -209,6 +213,42 @@ if (!found) {
 
   const migrate = jobs.migrate;
   const deploy = jobs.deploy;
+  // Migrations reach the standby first (docs/design/part-31.md 2.4): job migrate runs
+  // standby:migrate (db:migrate refuses while a standby is configured) and passes its secrets.
+  if (!migrate) {
+    errors.push(`${found} has no job "migrate"`);
+  } else {
+    if (!runs(migrate, 'pnpm standby:migrate')) {
+      errors.push(`${found}: job migrate does not run "pnpm standby:migrate"`);
+    }
+    // Any form of the command: with arguments, `pnpm run`, options of pnpm, chained or quoted;
+    // not `db:migrate:<x>` or `db:migrate-<x>`.
+    const dbMigrate =
+      /(^|[\s:|;&('"`-])pnpm(\s+--?[\w-]+(=\S*)?)*\s+(run\s+)?(--?[\w-]+(=\S*)?\s+)*db:migrate(?![\w:-])/;
+    if (migrate.some((l) => dbMigrate.test(l))) {
+      errors.push(
+        `${found}: job migrate must not run "pnpm db:migrate" (pnpm standby:migrate migrates the standbys first)`,
+      );
+    }
+    // The job-level env: the lines indented deeper than `    env:` that follow it.
+    const envAt = migrate.findIndex((l) => /^ {4}env:\s*$/.test(l));
+    const jobEnv = [];
+    if (envAt >= 0) {
+      for (const l of migrate.slice(envAt + 1)) {
+        if (l.trim() === '') continue;
+        if (indent(l) <= 4) break;
+        jobEnv.push(l);
+      }
+    }
+    for (const secret of standbySecrets) {
+      const line = new RegExp(`^ {6}${secret}:\\s*\\$\\{\\{\\s*secrets\\.${secret}\\s*\\}\\}\\s*$`);
+      if (!jobEnv.some((l) => line.test(l))) {
+        errors.push(
+          `${found}: job migrate must have "${secret}: \${{ secrets.${secret} }}" in its env`,
+        );
+      }
+    }
+  }
   const groupOf = (job) => {
     const c = job.findIndex((l) => /^ {4}concurrency:\s*$/.test(l));
     const g = c < 0 ? undefined : job.slice(c + 1).find((l) => /^\s+group:/.test(l));

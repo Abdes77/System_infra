@@ -161,6 +161,99 @@ describe('ci-workflow: the triggers', () => {
   );
 });
 
+// TS7AS04 (docs/design/part-31.md 2.4): job migrate runs `pnpm standby:migrate`, which migrates the
+// standbys before their primaries, never `pnpm db:migrate`, and its env names every secret of
+// the standbys.
+describe('ci-workflow: the migrate job', () => {
+  const ref = (secret: string) => `\${{ secrets.${secret} }}`;
+  const S1 = 'job migrate does not run "pnpm standby:migrate"';
+  const S2 = 'job migrate must not run "pnpm db:migrate"';
+  const S3 = (secret: string) => `job migrate must have "${secret}: ${ref(secret)}" in its env`;
+  const runLine = '        run: pnpm standby:migrate';
+  const urlsLine = `      STANDBY_URLS: ${ref('STANDBY_URLS')}`;
+
+  // The repository's workflow with `from` (once, as a whole line) replaced by `to`.
+  function checkWith(from: string, to: string[]) {
+    const lines = readFileSync(join(repo, workflowRel), 'utf8').split('\n');
+    const at = lines.indexOf(from);
+    expect(at).toBeGreaterThanOrEqual(0);
+    expect(lines.lastIndexOf(from)).toBe(at);
+    const root = mkdtempSync(join(tmpdir(), 'ci-workflow-'));
+    roots.push(root);
+    const file = join(root, workflowRel);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, [...lines.slice(0, at), ...to, ...lines.slice(at + 1)].join('\n'));
+    return run(root);
+  }
+
+  it.each([
+    'migrate-runs-db-migrate',
+    'migrate-without-standby-migrate',
+    'migrate-without-standby-secret',
+    'migrate-without-standby-source',
+  ])('fails on the fixture %s with exactly its one expected error', (name) => {
+    const r = run(join(fixtures, name));
+    expect(r.status).toBe(1);
+    const errorLines = r.stderr.split('\n').filter((l) => l.startsWith('  '));
+    expect(errorLines).toHaveLength(1);
+    const expected = readFileSync(join(fixtures, name, 'expect.txt'), 'utf8').trim();
+    expect(errorLines[0]).toContain(expected);
+  });
+
+  it('refuses the old step that runs pnpm db:migrate', () => {
+    const r = checkWith(runLine, ['        run: pnpm db:migrate']);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain(S1);
+    expect(r.out).toContain(S2);
+  });
+
+  it.each([
+    ['with arguments', 'pnpm standby:migrate && pnpm db:migrate --target dev'],
+    ['through pnpm run', 'pnpm standby:migrate; pnpm run db:migrate'],
+    ['in quotes', `pnpm standby:migrate && bash -c "pnpm db:migrate"`],
+    ['after options of pnpm', 'pnpm standby:migrate && pnpm --silent run --if-present db:migrate'],
+  ])('refuses pnpm db:migrate %s', (_name, command) => {
+    const r = checkWith(runLine, [`        run: ${command}`]);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain(S2);
+  });
+
+  it('accepts a command of another name that starts like db:migrate', () => {
+    const r = checkWith(runLine, [runLine, '      - run: pnpm db:migrate-report']);
+    expect(r.out).toContain('ci-workflow ok');
+    expect(r.status).toBe(0);
+  });
+
+  it('refuses STANDBY_URLS missing from the env of the job', () => {
+    const r = checkWith(urlsLine, []);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain(S3('STANDBY_URLS'));
+    expect(r.out).not.toContain(S3('STANDBY_REPLICATOR_URLS'));
+  });
+
+  it('refuses STANDBY_URLS set in the env of a step instead of the job', () => {
+    const lines = readFileSync(join(repo, workflowRel), 'utf8')
+      .split('\n')
+      .filter((l) => l !== urlsLine);
+    const at = lines.indexOf(runLine);
+    expect(at).toBeGreaterThanOrEqual(0);
+    lines.splice(at + 1, 0, '        env:', `    ${urlsLine}`);
+    const root = mkdtempSync(join(tmpdir(), 'ci-workflow-'));
+    roots.push(root);
+    mkdirSync(dirname(join(root, workflowRel)), { recursive: true });
+    writeFileSync(join(root, workflowRel), lines.join('\n'));
+    const r = run(root);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain(S3('STANDBY_URLS'));
+  });
+
+  it('refuses a secret of another name under the variable', () => {
+    const r = checkWith(urlsLine, [`      STANDBY_URLS: ${ref('OTHER_URLS')}`]);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain(S3('STANDBY_URLS'));
+  });
+});
+
 // The hourly workflow of the generated migrations (TS10AS07, TS10AS17): the check demands a group
 // of its own, a time limit and the secret on two steps only, and every fixture breaks one rule.
 describe('ci-workflow: generated-migrations.yml', () => {

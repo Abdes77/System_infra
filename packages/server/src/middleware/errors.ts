@@ -20,25 +20,63 @@ export function fail(c: Context<AppEnv>, code: ErrorCode, data?: unknown): Respo
   return errorResponse(code, data, c.get('requestId'));
 }
 
+/** The codes that ask the client to come back: each carries `retryAfterSeconds` and `Retry-After`. */
+type RetryCode = 'TENANT_BUSY' | 'SERVICE_UNAVAILABLE' | 'RECORD_TYPE_MOVING';
+type RetryData = { retryAfterSeconds: number };
+
+/** `errorResponse` for one of them; `Retry-After` repeats the wait of the body. */
+function retryResponse(code: RetryCode, data: RetryData, requestId?: string): Response {
+  const response = errorResponse(code, data, requestId);
+  response.headers.set('Retry-After', String(data.retryAfterSeconds));
+  return response;
+}
+
+/**
+ * The same answer as an error of a procedure, for the oRPC handler to encode; `retryAfterOf` adds
+ * the header to the handler's answer.
+ */
+function retryError<C extends RetryCode>(code: C, data: RetryData): ORPCError<C, unknown> {
+  const { status, message } = ERRORS[code];
+  return new ORPCError<C, unknown>(code, {
+    defined: true,
+    status,
+    message,
+    data,
+  });
+}
+
 /**
  * `429 TENANT_BUSY` (design part 6, 2.9): every place of the tenant's cap on database work stayed
  * taken for the whole wait. The body names the wait only, and `Retry-After` repeats it.
  */
 export function tenantBusyResponse(retryAfterSeconds: number, requestId?: string): Response {
-  const response = errorResponse('TENANT_BUSY', { retryAfterSeconds }, requestId);
-  response.headers.set('Retry-After', String(retryAfterSeconds));
-  return response;
+  return retryResponse('TENANT_BUSY', { retryAfterSeconds }, requestId);
 }
 
 /** The same refusal as an error of a procedure, for the oRPC handler to answer. */
 export function tenantBusyError(retryAfterSeconds: number): ORPCError<'TENANT_BUSY', unknown> {
-  const { status, message } = ERRORS.TENANT_BUSY;
-  return new ORPCError('TENANT_BUSY', {
-    defined: true,
-    status,
-    message,
-    data: { retryAfterSeconds },
-  });
+  return retryError('TENANT_BUSY', { retryAfterSeconds });
+}
+
+/**
+ * How many seconds a client waits before it tries again after `SERVICE_UNAVAILABLE`: the data
+ * `retryAfterSeconds` and the header `Retry-After` (docs/design/part-31.md 2.10).
+ */
+export const SERVICE_RETRY_AFTER_SECONDS = 60;
+const SERVICE_WAIT = { retryAfterSeconds: SERVICE_RETRY_AFTER_SECONDS };
+
+/**
+ * `503 SERVICE_UNAVAILABLE` for a connection failure of the database (`isDbUnavailable` of
+ * `@erp/db`) raised before a procedure ran (host stage, session, gate). The member API, the portal
+ * API and the staff API answer with it.
+ */
+export function serviceUnavailable(requestId: string): Response {
+  return retryResponse('SERVICE_UNAVAILABLE', SERVICE_WAIT, requestId);
+}
+
+/** The same answer for a connection failure raised inside a procedure, for the oRPC handler. */
+export function serviceUnavailableError(): ORPCError<'SERVICE_UNAVAILABLE', unknown> {
+  return retryError('SERVICE_UNAVAILABLE', SERVICE_WAIT);
 }
 
 /** The data of `503 RECORD_TYPE_MOVING`: the type and the wait, nothing else of the error. */
@@ -55,22 +93,14 @@ export function recordTypeMovingResponse(
   error: RecordTypeMovingError,
   requestId?: string,
 ): Response {
-  const response = errorResponse('RECORD_TYPE_MOVING', movingData(error), requestId);
-  response.headers.set('Retry-After', String(error.retryAfterSeconds));
-  return response;
+  return retryResponse('RECORD_TYPE_MOVING', movingData(error), requestId);
 }
 
 /** The same refusal as an error of a procedure, for the oRPC handler to answer. */
 export function recordTypeMovingError(
   error: RecordTypeMovingError,
 ): ORPCError<'RECORD_TYPE_MOVING', unknown> {
-  const { status, message } = ERRORS.RECORD_TYPE_MOVING;
-  return new ORPCError('RECORD_TYPE_MOVING', {
-    defined: true,
-    status,
-    message,
-    data: movingData(error),
-  });
+  return retryError('RECORD_TYPE_MOVING', movingData(error));
 }
 
 /**
@@ -86,23 +116,28 @@ export function reportable(error: unknown): boolean {
 
 /** The answers whose `retryAfterSeconds` is repeated in `Retry-After`, with their status. */
 const RETRY_AFTER_CODES: ReadonlyMap<unknown, number> = new Map(
-  (['TENANT_BUSY', 'RECORD_TYPE_MOVING'] as const).map((code) => [code, ERRORS[code].status]),
+  (['TENANT_BUSY', 'SERVICE_UNAVAILABLE', 'RECORD_TYPE_MOVING'] as const satisfies RetryCode[]).map(
+    (code) => [code, ERRORS[code].status],
+  ),
 );
 const RETRY_AFTER_STATUSES: ReadonlySet<number> = new Set(RETRY_AFTER_CODES.values());
 
 /**
- * A handler's `TENANT_BUSY` or `RECORD_TYPE_MOVING` answer gets `Retry-After` with its
- * `retryAfterSeconds`, as the refusal written by a stage (`tenantBusyResponse`) has. Only a 429
- * or a 503 without the header is read (a copy of its body).
+ * A handler's `TENANT_BUSY`, `SERVICE_UNAVAILABLE` or `RECORD_TYPE_MOVING` answer gets
+ * `Retry-After` with its `retryAfterSeconds`, as the one written by a stage (`tenantBusyResponse`,
+ * `serviceUnavailable`) has. Only a 429 or 503 without the header is read (a copy of its body):
+ * other codes share these statuses (`RATE_LIMITED`, `AI_UNAVAILABLE`), so the code decides, never
+ * the status alone.
  */
-export async function retryAfterOfBusy(response: Response): Promise<void> {
+export async function retryAfterOf(response: Response): Promise<void> {
   if (!RETRY_AFTER_STATUSES.has(response.status) || response.headers.has('Retry-After')) return;
   const body = (await response
     .clone()
     .json()
     .catch(() => null)) as { json?: { code?: unknown; data?: { retryAfterSeconds?: unknown } } };
+  const code = body?.json?.code;
   const seconds = body?.json?.data?.retryAfterSeconds;
-  if (RETRY_AFTER_CODES.get(body?.json?.code) === response.status && typeof seconds === 'number') {
+  if (RETRY_AFTER_CODES.get(code) === response.status && typeof seconds === 'number') {
     response.headers.set('Retry-After', String(seconds));
   }
 }

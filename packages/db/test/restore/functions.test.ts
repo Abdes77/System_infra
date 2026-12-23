@@ -80,7 +80,7 @@ const COLUMNS = `
 const ident = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 
 /**
- * What the rule of migrations 3811 and 3812 says of every table of schema tenant for one tenant,
+ * What the rule of migrations 3811 to 3813 says of every table of schema tenant for one tenant,
  * read as its owner (`rule.test.ts` holds it against the manifest and the privileges).
  */
 const rulesOf = async (target: DbTarget, tenant: string): Promise<Record<string, string>> => {
@@ -660,6 +660,8 @@ describe('tenant_fn.restore_swap', () => {
       const run = newId();
       const mineBefore = await fingerprint(db.target, a);
       const theirsBefore = await fingerprint(db.target, b);
+      // T13D's `ai_messages` (1320), whose rows its parent deletes by `on delete cascade`, is none of
+      // them: erp_admin may write neither table, so the rule refuses both.
       const rules = await rulesOf(db.target, a);
       const restorable = Object.keys(mineBefore).filter(
         (t) => rules[t] === 'replace' && t !== 'record_counters',

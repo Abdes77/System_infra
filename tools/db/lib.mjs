@@ -24,6 +24,10 @@ export const databases = [
   'erp_test_platform',
   'erp_test_tenant',
   'erp_test_tenant_b',
+  // Target `multi` (packages/db/src/env.ts): two tenant databases for every test run.
+  'erp_multi_platform',
+  'erp_multi_a',
+  'erp_multi_b',
   // The target `moved`: tests that make generated tables (design part 33, 2.3).
   'erp_moved_platform',
   'erp_moved_tenant',
@@ -33,15 +37,20 @@ export function hasCommand(name) {
   return spawnSync('sh', ['-c', `command -v ${name}`], { stdio: 'ignore' }).status === 0;
 }
 
-// Runs psql as the local superuser. As root (the build machine) that is the `postgres`
-// operating-system user over the socket; elsewhere the current user is expected to be one.
+// The command line that runs `cmd` as the local superuser. As root (the build machine) that is
+// the `postgres` operating-system user (`runuser`); elsewhere the current user is expected to be
+// one. Run it with `cwd: '/'`: `postgres` may not read the current folder.
+export function asPostgres(cmd, args) {
+  const asRoot = typeof process.getuid === 'function' && process.getuid() === 0;
+  return asRoot && hasCommand('runuser')
+    ? ['runuser', ['-u', 'postgres', '--', cmd, ...args]]
+    : [cmd, args];
+}
+
+// Runs psql as the local superuser over the socket.
 export function psql(sql, { db = 'postgres' } = {}) {
   const args = ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-At', '-d', db, '-c', sql];
-  const asRoot = typeof process.getuid === 'function' && process.getuid() === 0;
-  const [cmd, cmdArgs] =
-    asRoot && hasCommand('runuser')
-      ? ['runuser', ['-u', 'postgres', '--', 'psql', ...args]]
-      : ['psql', args];
+  const [cmd, cmdArgs] = asPostgres('psql', args);
   const r = spawnSync(cmd, cmdArgs, { cwd: '/', encoding: 'utf8' });
   if (r.error || r.status !== 0) {
     const why = r.error ? r.error.message : r.stderr.trim();
