@@ -259,9 +259,9 @@ export async function accessFor(
   // The policy as the store applies it (permissions.md §3.10): the CSV export and `device.open`
   // read `policy` directly, so they see the same hidden and read-only computed fields.
   const policy = effectivePolicy(access.policy, access.schema);
+  const storedTotals = input.fromRequest === true && features.includes(TOTALS_ROLLUPS_FEATURE);
   // The creator's primary unit when the attributes were read; absent otherwise, and the store
   // reads it itself, only for a create that needs it (`orgUnitDefault`).
-  const storedTotals = input.fromRequest === true && features.includes(TOTALS_ROLLUPS_FEATURE);
   const store = createRecordStore({
     db,
     schema: access.schema,

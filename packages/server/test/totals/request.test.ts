@@ -248,7 +248,12 @@ beforeAll(async () => {
       return inner.size;
     },
   });
-  const on = { builder: true, 'changes.feed': true, 'money.currencies': true };
+  const on = {
+    builder: true,
+    'builder.role_preview': true,
+    'changes.feed': true,
+    'money.currencies': true,
+  };
   w = await workspace({ ...on, 'totals.rollups': true });
   plain = await workspace(on);
   app = testApp({ roles: createRoleCache({ ttlMs: 0 }) });
@@ -309,6 +314,22 @@ describe('records.totals and stored totals, through sessions', () => {
         expect(stored).not.toHaveProperty('advice');
       }
     }
+  });
+
+  it('preview-as-roles: a stored total in a preview as a role holds only what that role may read', async () => {
+    const admin = w.members.admin;
+    await synced(w);
+    const asRole = (role: string) => ({ ...PREVIEW, 'x-config-preview-roles': role });
+    const all = await totalsAs(admin, COUNT_SUM, asRole(READER));
+    expect(all.computedAt).toBeDefined();
+    expect(countIn(all)).toBe(5);
+    const narrow = await totalsAs(admin, COUNT_SUM, asRole(NARROW));
+    expect(narrow.computedAt).toBeDefined();
+    expect(narrow.groups).toEqual([{ key: null, values: [2, 30] }]);
+    // What is not stored is computed on the records, under the same narrowed rule.
+    const byOwner = await totalsAs(admin, BY_OWNER, asRole(NARROW));
+    expect(byOwner.advice).toEqual({ reason: 'group' });
+    expect(byOwner.groups.map((g) => g.values)).toEqual([[2, 30]]);
   });
 
   it('no-advice: the preview header of a member without a grant, and a normal request of a grant holder, get none', async () => {
