@@ -4,20 +4,15 @@
   "started_at": "2026-12-23T01:17:39Z",
   "runner": "01LiNewzk7KuY3ACGs8oSmMk",
   "lean": true,
-  "current": {
-    "id": "TADCS02a",
-    "phase": "review",
-    "attempt": 2,
-    "base": "0d2576da5e3c2136508180428ccd0e5cc840b5f0",
-    "issued": false,
-    "issued_at": "2026-12-23T02:27:04Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADCS02a": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-23T02:29:51Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADCS02b": {
       "status": "todo",
@@ -164,13 +159,5 @@
     "TADCS17b"
   ],
   "watchdog": "trig_01BTsnSf4hSN5nFWuPU86E8Q",
-  "runner_started_at": "2026-12-23T01:17:41Z",
-  "last_failure": {
-    "id": "TADCS02a",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: autobuild/steps/TADCS09c.md; autobuild/steps/TADCS09d.md; autobuild/steps/TADCS10b.md; autobuild/steps/TADCS12b.md; autobuild/steps/TADCS13a.md; autobuild/steps/TADCS14a.md; autobuild/steps/TADCS16b.md. They were restored. Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-23T02:27:04Z"
-  }
+  "runner_started_at": "2026-12-23T01:17:41Z"
 }
