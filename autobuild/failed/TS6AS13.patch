@@ -1,0 +1,351 @@
+diff --git a/.env.example b/.env.example
+index 4aa7330a6..bf1835e83 100644
+--- a/.env.example
++++ b/.env.example
+@@ -77,7 +77,7 @@ TENANT_STATEMENT_TIMEOUT_MS=
+ TENANT_TX_LIMIT_MS=
+ # client: seconds between two polls of the change feed (changes.since); at least 15, an empty or smaller value gives 15.
+ FEED_POLL_SECONDS=15
+-# both and the workers: how many tenant database pools one process keeps open; beyond it the least recently used one is ended (positive integer; default 50).
++# both (the client API and the staff API projects) and the workers, not secret: how many tenant database pools one process keeps open; beyond it the least recently used one is ended (positive integer; default 50). pnpm db:databases does not read it.
+ TENANT_POOL_MAX=
+ # admin and the staff worker: where a tenant restore reads the past from: none (every restore refused), fake (local copies made by pnpm tenant:restore capture; never in production) or neon (a branch of the Neon project).
+ RESTORE_SOURCE=none
+@@ -125,7 +125,7 @@ AUTH_SECRET=
+ ADMIN_AUTH_SECRET=
+ # client (and the worker): master keys of the tenant secret boxes, <kid>:<base64 of 32 bytes>, comma-separated; the first seals, all open. Make one with pnpm secrets:key. Never in the admin project.
+ TENANT_SECRETS_KEYS=
+-# client, admin and the migrator (when a database's URL is stored sealed in platform.database_credentials): keys of the sealed database credentials, <kid>:<base64 of 32 bytes>, comma-separated; the first seals, all open. Empty: no sealed credentials, every URL comes from the variables above. Never commit a value.
++# client and admin (the client API and the staff API projects) and the operator's machine for pnpm db:databases; needed only when a database's URL is stored sealed in platform.database_credentials: keys of the sealed database credentials, <kid>:<base64 of 32 bytes>, comma-separated; the first seals, all open. Empty: no sealed credentials, every URL comes from the variables above. Never commit a value.
+ DATABASE_SECRET_KEYS=
+ # client and admin: the scheduled call of each API sends it (header x-cron-secret or the host's Authorization: Bearer).
+ CRON_SECRET=
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 577875e9b..27c499c35 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -561,6 +561,74 @@ the daily sweep). Migration `platform/1205_fleet_staff_permissions.sql` adds the
+ `fleet.read` and `alerts.manage` to the `owner` and `support` rows of `staff.roles` (idempotent,
+ bumps `version`). Details in the section "The fleet tick, health and alerts (track T11D)" at the end.
+ 
++### The registry of tenant databases and schema `hosting` (track TS6A)
++
++Design `docs/design/part-30.md`. `platform.databases` is the registry of tenant databases. The
++names in `docs/plan/DATA_MODEL.md` differ: its `tenant_database` and `tenant_placement` are built
++as `platform.databases` (extended) and `platform.tenants.database_id` (design part 30, section
++11). The platform database itself is not a registry row; it is reached by
++`PLATFORM_DATABASE_URL`.
++
++Columns added by platform migration `3000_database_registry.sql` to `id`, `region` and `note`
++(the columns `docs/contracts/tenancy.md` §3 refers to). Each has a default, so `main` reads
++`shared`, `postgres`, `active`, accepting.
++
++| Column | Meaning (default; allowed values) |
++| --- | --- |
++| `kind` | `shared` (many tenants; default), `dedicated` (one tenant), `restore` (a restored copy, never served as a tenant database) |
++| `host` | `neon`, `postgres` (any other PostgreSQL host; default), `local` (stand-in) |
++| `state` | `preparing`, `active` (default), `draining` (serves its tenants, takes no new one), `disabled`, `retired` (not listed by `databases_list`) |
++| `accepts_new` | whether a `shared` database takes new tenants (default true); placement ignores it for `dedicated` |
++| `max_tenants`, `max_bytes` | size limits (2000; 1 TiB); recorded only, placement does not read them |
++| `provider_ref` | a JSON object with the host's ids, for example a Neon project id (`{}`) |
++| `size_bytes`, `size_measured_at`, `touched_at` | measured size and last use (null); nothing in TS6A writes them |
++| `created_at`, `updated_at` | times of the row (`pnpm db:databases set` moves `updated_at`) |
++
++`platform.database_credentials` (`database_id`, `role`, `sealed`, `key_id`, `updated_at`; key
++(`database_id`, `role`)) holds one connection URL per database and role, sealed with AES-256-GCM
++(`packages/db/src/seal.ts`; text `v1.<key id>.<iv>.<ciphertext>.<tag>`, additional data
++`erp-db-credential:v1:<database id>:<role>`). `erp_migrator` owns and reads it; `erp_admin`'s
++default privileges are revoked and `erp_client` has none. The app roles read through two
++definer functions of `platform_api`, granted to `erp_client`, `erp_admin` and, where they exist,
++`erp_ops` and `erp_backup`, never `erp_dispatch`:
++
++- `databases_list()`: every database that is not retired (id, kind, host, region, state,
++  `accepts_new`, `touched_at`), no credential;
++- `database_endpoint(database_id)`: the sealed value of the row whose `role` is `session_user`
++  (never `current_user`) without `erp_`, or null.
++
++Placement (platform `3002_database_placement.sql`): the trigger `platform.tenants_place`
++(before insert on `platform.tenants`) sets `database_id` and `region`, with `r` the tenant's
++region or else that of the named database: (1) the named database when it is `shared`, `active`,
++accepting and in `r`; (2) when it is `dedicated`, `active`, in `r` and holds no tenant row; (3)
++else the `shared`, `active`, accepting database of `r` with the fewest active tenants, ties by
++id; (4) else `NO_DATABASE`. Because of rule 1, another shared database gets tenants only while
++the named one (`main` for signup) is not accepting. The trigger
++`platform.databases_state_guard` refuses `disabled` and `retired` while a tenant row points at
++the database (`DATABASE_IN_USE`); `platform.tenants_route_guard` refuses repointing a tenant at
++a database that is not `active` (`DATABASE_NOT_ACTIVE`) or at an occupied dedicated one
++(`DATABASE_IN_USE`).
++
++Schema `hosting`, in every tenant database (tenant migration `3001_hosting.sql`), outside
++`tenant` so that `tenant_fn.purge_tenant` leaves it:
++
++- `hosting.settings` (`key`, `value`): the database's own id under `database_id`;
++- `hosting.tenants` (`tenant_id`, `state`, `moved_to`, `changed_at`; forced row-level security):
++  `active`, `read_only`, `incoming`, `moved` (with `moved_to`), `restored`;
++- `hosting.enter(tenant, database_id, write)`: sets `app.tenant_id`, then refuses
++  `DATABASE_MISMATCH` (before any row is read) when the own id is known and differs; a write
++  takes the shared advisory lock `erp:hosting:<tenant>`; then the tenant's row: none, a write
++  inserts `active` once the own id is known; `read_only` refuses writes (`TENANT_MOVING`);
++  `incoming` and `restored` refuse (`TENANT_NOT_HOSTED`); `moved` refuses (`TENANT_MOVED`, detail
++  `moved_to`);
++- `hosting.set_state(tenant, state, moved_to)`: sets the row, or deletes it for a null state;
++  no grant, owner only.
++
++The app roles hold `USAGE` on `hosting` and `EXECUTE` on `enter`, nothing else. `pnpm
++db:migrate` writes the own id after the tenant migrations of each database, under the id it
++knows the URL by, and stops with `DatabaseIdentityError` when a different id is stored or two
++ids name one host, port and database name.
++
+ ## 4. Tenant context and request path
+ 
+ ```ts
+@@ -707,6 +775,49 @@ call's budget lasts. Since track T02A merged it is no longer in `jobs`: the job
+ events (§20), and running both would deliver twice; it is kept for its tests. The cron route runs
+ `domainRecheckJob` (custom domains, §5) among its jobs.
+ 
++### Which database, and the hosting check (track TS6A)
++
++`databaseIdOf` reads `platform.tenants.database_id` through `tenant_runtime` (cached 60 s). The
++URL of that database for the role is the environment's (`TENANT_DATABASE_URL`,
++`TENANT_DATABASE_URL_<ID>` and the role-prefixed forms) and otherwise the role's sealed
++credential; else `UnknownDatabaseError`. `dispatch` reads the environment only.
++
++`packages/db/src/registry.ts`: `listDatabases` (the list, cached 60 s) and `tenantDatabaseIds`
++(every id of the environment plus each registry database, shared or dedicated and active or
++draining by default, that has a credential of the role; the others are named in one
++`db.registry_skipped` line) are exported from `@erp/db`; `databaseUrl` is internal. An opened
++credential is cached 5 minutes, keyed also by a digest of `DATABASE_SECRET_KEYS` (never the
++text), so it is never answered under another key ring.
++
++`packages/db/src/tenant-db.ts`: `openTenantPool(databaseId, role, env?)` (internal) opens the
++pool, proving a sealed URL with `select 1`; on a refused password (SQLSTATE `28P01`) the pool
++and the credential are dropped and the credential is read once more. `tenantPool` stays
++synchronous and answers from the environment or the warm credential cache. At most
++`TENANT_POOL_MAX` pools (default 50) are open; the least recently used one is ended with 5 s for
++its running queries. A pool has 10 connections for `shared`, 3 for `dedicated`, 2 for `restore`.
++
++Every transaction of `client` and `admin` calls `hosting.enter(tenant, routed database id,
++write)` without an extra round trip; the migrator skips it. A read calls it in its first
++statement, `select set_config('app.tenant_id', $1, true), hosting.enter($1::uuid, $2, false)`.
++A write sets the tenant and its limits first and calls it in the second statement, `select
++hosting.enter($1::uuid, $2, true), pg_advisory_xact_lock_shared(...)`, so the wait for the lock
++of a move is under the statement timeout. The refusals are `TenantMovedError`,
++`TenantNotHostedError`, `TenantMovingError` and `DatabaseMismatchError`. On the first two the
++cached database id is dropped, read again, and the whole transaction runs once more if the id
++changed, never a third time; the caller's function never runs on a refused attempt. On
++`DatabaseMismatchError` the cached credential of the routed id is dropped, and the transaction
++is not retried.
++
++`purgeTenantData(tenantId, env?)` and the statements of the change feed and the dated parts go
++through `openTenantPool` and `tenantStatement`; they set no tenant and make no `hosting.enter`
++call. `probeIsolation` without a list probes `tenantDatabaseIds` of its role.
++
++In the client, staff and portal APIs the first three refusals answer `TENANT_MOVING` (503, data
++`{ retryAfterSeconds: 30 }`, header `Retry-After: 30`; not reported).
++`DatabaseMismatchError` is the internal error, is reported and writes one line
++`db.mismatch {"routed":"<id>","own":"<id>"}` (database ids only). `records.exportCsv` is a read
++that writes one audit row, so it answers `TENANT_MOVING` in a read-only window.
++
+ ## 5. Write path, audit, outbox
+ 
+ ```ts
+@@ -3313,6 +3424,12 @@ staff worker runs fleet ticks unless it is `off`, read once at start; `.env.e2e`
+ 
+ Track T15V (section "VIES and Peppol adapters (track T15V)"): `VIES_SOURCE`, `VIES_URL`, `EINVOICE_SOURCE`, `STORECOVE_URL` and the secret `STORECOVE_API_KEY` (client and the worker; `APP_ENV` decides the defaults: fixture in development and test, otherwise VIES live and the access point off), and for the live checks only `VIES_LIVE_REQUESTER` and `EINVOICE_LIVE_PARTICIPANT`.
+ 
++Track TS6A (sections 3 and 4): `DATABASE_SECRET_KEYS` (secret; client API and staff API
++projects and the operator's machine for `pnpm db:databases`; `<key id>:<base64 of 32 bytes>`,
++comma-separated, the first seals and all open; empty means no sealed credential can be written
++or opened) and `TENANT_POOL_MAX` (client API and staff API projects; tenant database pools per
++process, default 50).
++
+ ## Outgoing calls and connectors (track T08A)
+ 
+ Read from the code; where `docs/design/part-08.md` differs, the code is what is described.
+diff --git a/docs/BUILD_REPORT.md b/docs/BUILD_REPORT.md
+index 4d996973a..f3adc4e76 100644
+--- a/docs/BUILD_REPORT.md
++++ b/docs/BUILD_REPORT.md
+@@ -4435,3 +4435,71 @@ Gaps in the contract (`src/wire.ts`): it has no text for the open question of a
+ constant `Message`; no instant for when an `fbclid` was first seen, so a bare click id gets the time of the
+ result; and `WireAccount` says what was spent only beside a cap, so `getAccount` cannot give the `spentMinor` that the
+ first `setAccountCap` of an account needs.
++
++## Final build, track TS6A
++
++Track TS6A added the registry of tenant databases, sealed database credentials, a check in every
++tenant database of which tenants it serves, placement of new tenants and the operator command
++`pnpm db:databases`. Nothing changes for people using the app: there is one database (`main`) and
++no screen.
++
++Deploy: apply migrations platform `3000` and `3002` and tenant `3001` before the new code serves
++(`pnpm db:migrate` first); no new variable is needed (`docs/RUNBOOK.md`, "Releasing track TS6A").
++
++| Requirement | Result | Files | Proof | Step |
++| --- | --- | --- | --- | --- |
++| Q30.1 | registry columns, `databases_state_guard`; `main` reads shared, postgres, active, accepting | `packages/db/migrations/platform/3000_database_registry.sql`, `packages/db/migrations/platform/3002_database_placement.sql`, `packages/db/src/schema/platform.ts` | `packages/db/test/registry/functions.test.ts`, `packages/db/test/registry/placement.test.ts` | TS6AS01, TS6AS02 |
++| Q30.2 | `platform.database_credentials`, `databases_list`, `database_endpoint` by `session_user` | `packages/db/migrations/platform/3000_database_registry.sql`, `packages/db/test/client-role.extras.json` | `packages/db/test/registry/functions.test.ts`, `packages/db/test/registry/grants.test.ts` | TS6AS01 |
++| Q30.3 | AES-256-GCM sealing, `SealError`, `DATABASE_SECRET_KEYS` | `packages/db/src/seal.ts` | `packages/db/test/registry/seal.test.ts` | TS6AS03 |
++| Q30.4 | registry lookups, pools with `TENANT_POOL_MAX`, refetch on `28P01`, a database reached only through sealed credentials | `packages/db/src/registry.ts`, `packages/db/src/tenant-db.ts`, `packages/db/src/url-scrub.ts` | `packages/db/test/registry/registry.test.ts`, `pools.test.ts`, `sealed-path.test.ts`, `hardening.test.ts` | TS6AS04a, TS6AS04b, TS6AS09, TS6AS11 |
++| Q30.5 | placement trigger and route guard | `packages/db/migrations/platform/3002_database_placement.sql` | `packages/db/test/registry/placement.test.ts` | TS6AS02 |
++| Q30.6 | schema `hosting`; app roles hold `EXECUTE` on `enter` only | `packages/db/migrations/tenant/3001_hosting.sql` | `packages/db/test/hosting/catalog.test.ts` | TS6AS05 |
++| Q30.7 | `hosting.enter` as the table of design 2.4, every state and both roles | `packages/db/migrations/tenant/3001_hosting.sql` | `packages/db/test/hosting/enter.test.ts` | TS6AS05 |
++| Q30.8 | the tenant transaction calls it, one retry, four errors, no extra statement (a write calls it in its second statement, not the first) | `packages/db/src/tenant-db.ts`, `packages/db/src/contract.ts` | `packages/db/test/hosting/round-trips.test.ts`, `retry.test.ts`, `transaction.test.ts`, `attempts.test.ts` | TS6AS06 |
++| Q30.9 | `TENANT_MOVING` (503, `Retry-After: 30`) in the client, staff and portal APIs, catalog text, `db.mismatch` | `packages/api-contract/src/errors.ts`, `packages/server/src/middleware/hosting.ts` | `packages/server/test/request-path/tenant-moving.test.ts`, `packages/server/test/portal/tenant-moving.test.ts` | TS6AS07, TS6AS07a, merge review |
++| Q30.10 | each database holds its own id, `DatabaseIdentityError`, local target `multi` | `packages/db/src/migrate.ts`, `packages/db/src/env.ts`, `tools/db/lib.mjs` | `packages/db/test/migrate/identity.test.ts`, `multi.test.ts` | TS6AS05a |
++| Q30.11 | `pnpm db:databases` (`list`, `add`, `set`, `set-credential`, `reseal`), no URL or password in any output | `tools/db/databases.mjs` | `tools/db/databases.test.ts`, `packages/db/test/registry/no-leak.test.ts` | TS6AS08 |
++| Q30.12 | the ten attack cases of design 5.1 | `packages/server/test/isolation/hosting.test.ts` | `node autobuild/steps/ts6a-checks.mjs cases`, `pnpm kpi:k1` | TS6AS10, TS6AS11 |
++| Q30.13 | added lines in the shared documents | `docs/ARCHITECTURE.md`, `docs/HOWTO.md`, `docs/RUNBOOK.md`, `docs/HUMAN_TODO.md`, `docs/BUILD_REPORT.md`, `.env.example` (`docs/THREAT_MODEL.md` had its rows from TS6AS01 and TS6AS11) | `node autobuild/steps/ts6a-checks.mjs docs` | TS6AS13 |
++
++| Reading (TS6AS12, merged code; `autobuild/kpi.json`, `docs/KPI_LOG.md`) | Result |
++| --- | --- |
++| K1 | 0 leaks (2526 cases, 0 failed; tenant tables covered 96 of 96; tenant procedures covered 225 of 225; tenant jobs covered 49 of 49) |
++| K2 | 100 % (13003 of 13003 matrix cases pass, 0 fail) |
++| K3 | list p95 58.5 ms, grouped total 781.3 ms; within 300 and 1000 ms; higher than main's recorded 47.7 and 553.3 ms (see below) |
++| K4 | 0 failed of 5102 requests; 0 jobs lost or run twice; p50 27 ms, p95 1558 ms |
++| K5 | signup 7.75 s, provisioning 1.57 s; within 60 and 5 s; higher than main's recorded 6.11 and 1.3 s, main not measured on the same machine |
++| K6 | navigation p95 89.7 ms, shell 319.73 kB; within 150 ms and 350 kB; main's recorded 80.3 ms and 319.71 kB |
++| K7 | 100 % (69 of 69 fixture cases open, 0 fail) |
++| KDB1 | read 2 and write 3 statements per tenant transaction besides begin and commit: 0 more than at the start |
++| KDB2 | 24 of 24 (6 states, 2 roles, read and write) = 100 % |
++| KDB10 | 0 credentials found in output |
++
++K3 against main (`node tools/kpi/k3-compare.mjs`, base 6befe96f, total of grouped queries), all
++three runs:
++
++| Run | Branch | Main | Ratio | Verdict |
++| --- | --- | --- | --- | --- |
++| 3 rounds | 753.8 ms | 706.6 ms | 1.067 | worse |
++| 10 rounds | 741 ms | 682 ms | 1.087 | worse |
++| 10 rounds, final | 626 ms | 632 ms | 0.991 | not worse |
++
++A further comparison of 64 rounds with both trees measured in pairs
++(`autobuild/reports/TS6Ak3.md`) found the branch 4.5 ms above main, 95 % interval -11.4 to +20.0
++ms: no slowdown found. It does not prove the cost is zero; up to about 3 % would fit. The same
++tool called one and the same commit "worse" in some draws, so the first two runs are read as
++machine noise.
++
++| Suite or command | Result |
++| --- | --- |
++| registry | pass |
++| hosting | pass |
++| kpi:ai | pass |
++| `pnpm verify` | exit 0, 1,687 s: 57,804 passed, 48 skipped, 0 failed |
++| `pnpm test:e2e` | pass, 190 passed, on the second run; the first had 188 passed, 2 failed (a known race, `autobuild/FINDINGS.md`) |
++| `pnpm test:split` | exit 1, as on main: 57,964 passed, 9 failed, 41 skipped; the nine fail on main 6befe96f without this track |
++
++Not verified: no hosted second database exists, so no sealed credential, host role or connection
++pooler was tried outside this machine; no live key rotation. Open for later tracks (merge review,
++`autobuild/reports/TS6AmergeMain.review.md`): the role check for sealed-only databases (TS6B); the
++worker and sign-in hooks during a move (TS6C, TS6D).
+diff --git a/docs/HOWTO.md b/docs/HOWTO.md
+index a90fb6549..28202e26b 100644
+--- a/docs/HOWTO.md
++++ b/docs/HOWTO.md
+@@ -1587,3 +1587,50 @@ The package is `packages/ads-wire-meta` (what it does: `docs/ARCHITECTURE.md`, "
+    `docs/DECISIONS.md`.
+ 7. **Live check.** `node tools/ads/live-meta.mjs` (TADF2 builds it) against a real account before the new version
+    serves customers; see `docs/HUMAN_TODO.md`, TADF-1.
++
++## Register a database and its credentials
++
++A further tenant database (track TS6A; `docs/ARCHITECTURE.md` section 3). The commands run as
++the migrator: set `MIGRATOR_PLATFORM_DATABASE_URL` and `MIGRATOR_TENANT_DATABASE_URL` (direct
++addresses) and `DATABASE_SECRET_KEYS`, or pass `--target <t>` for a local target. No command
++prints a URL, password or key.
++
++1. Create the database and its roles as for `main` (`docs/HUMAN_TODO.md` section 3).
++2. `pnpm db:databases add --id <id> --kind shared --region eu --host neon` (also `--note`; kinds
++   `shared`, `dedicated`, `restore`; hosts `neon`, `postgres`, `local`). The row is `preparing`
++   and does not accept tenants. The id is lower case, digits and `_`, at most 31 characters.
++3. Migrate it with its environment URL: `export MIGRATOR_TENANT_DATABASE_URL_<ID>=<direct
++   address>`, then `pnpm db:migrate`. This applies the tenant migrations and writes the
++   database's own id (`--all` comes with TS6B). `pnpm db:migrate` does not read sealed
++   credentials, so keep this variable set for every later release.
++4. Store one credential per role, from standard input only, for `client` and `admin` (the pooled
++   URL) and `migrator` (the direct URL). The user of the URL must be `erp_<role>`:
++
++   ```
++   read -rs DB_URL
++   printf '%s' "$DB_URL" | pnpm db:databases set-credential --id <id> --role client
++   unset DB_URL
++   ```
++
++5. `pnpm db:databases set --id <id> --state active --accepts-new true`. Both switches are
++   refused unless the database, reached as the migrator, holds `<id>` as its own id and has no
++   pending tenant migration.
++6. `pnpm db:databases list` shows every row with the roles that have a credential.
++   `pnpm isolation:probe --role client` checks the databases the role reaches; run it for each
++   new database (the start-up role check covers only environment URLs).
++
++Placement: a new tenant stays on the database it names (`main` at signup) while that one is
++active and accepting, so a new shared database receives tenants only after `pnpm db:databases
++set --id main --accepts-new false`. To stop placing tenants on a shared database use `set --id
++<id> --accepts-new false`. A dedicated database takes its one tenant as soon as it is `active`,
++whatever `accepts_new` says. `--state disabled` and `retired` are refused while a tenant points
++at the database. Until TS6C the worker reaches only databases named by
++`DISPATCH_TENANT_DATABASE_URL_<ID>`, so a tenant on any other database gets no background work.
++
++An environment URL (`TENANT_DATABASE_URL_<ID>`, or the role-prefixed form) still wins over the
++stored credential.
++
++A test reaches a second database through the local target `multi` (`erp_multi_platform`,
++`erp_multi_a` as `main`, `erp_multi_b` as `b`): `pnpm db:setup` creates it, the test global
++setup migrates it once per run, and `packages/db/test/multi.ts` gives `multiEnv()` and
++`createMultiTenant(env, 'b')`.
+diff --git a/docs/RUNBOOK.md b/docs/RUNBOOK.md
+index 098a7af21..4a26ba0ab 100644
+--- a/docs/RUNBOOK.md
++++ b/docs/RUNBOOK.md
+@@ -2241,3 +2241,51 @@ Track T14E added the tables `tenant.legal_entities`, `tenant.currencies` and `te
+ 3. A tenant with no default entity (the step has not reached it, it failed, or it was closed and reopened): run the step again, or repair that one tenant with `tsx tools/money/default-entities.ts --tenant <id> [--target ...]`; it prints whether it created the entity, made `MAIN` default, or found one. Meanwhile `money.context` answers `defaultEntityId: null` with base currency `USD` and money inputs use the default currency, so nothing stops. Closed tenants have no default entity; the step skips them.
+ 4. Switch the features on per workspace: in the staff application open the tenant, then Overrides, and set `money.entities` (several legal entities) and `money.currencies` (currencies, manual rates, converted totals) to on (see "Turn a feature on or off for one customer"). Both are off for every plan until the owner decides (`docs/HUMAN_TODO.md`). To raise the number of entities a workspace may have (50 by default), add a limit override with the key `money.entities`; the key is typed by hand because the plan tab does not list it.
+ 5. There are no screens yet (`autobuild/UI_DEFERRED.md`): call `money.entities.*`, `money.currencies.*` and `money.rates.*` through the API.
++
++## Releasing track TS6A: migrate first
++
++Platform migrations `3000` and `3002` and tenant migration `3001` must be applied before the new
++code serves: run `pnpm db:migrate` first (the release order of "Release a new build and require
++clients to refresh"), with the URL of every tenant database set, because every tenant
++transaction of the app roles calls `hosting.enter`. No new variable is needed to start;
++`DATABASE_SECRET_KEYS` and `TENANT_POOL_MAX` are optional.
++
++## Rotate DATABASE_SECRET_KEYS
++
++The stored database credentials are sealed under the first key of the list. Without the key that
++sealed them they cannot be opened.
++
++1. Make a new key: `openssl rand -base64 32`.
++2. In both Vercel projects and in GitHub set `DATABASE_SECRET_KEYS=<new id>:<new key>,<old
++   id>:<old key>`: the new key first, the old one second. Deploy both projects. Do this before
++   step 3: a process that lacks the new key cannot open what the next step seals.
++3. From the operator's machine, with the same list, run `pnpm db:databases reseal`. It seals
++   every row under the first key in one transaction, or changes nothing, and prints counts per
++   old key id.
++4. Remove the old key from the list everywhere and deploy again.
++
++A lost key: write each credential again with `pnpm db:databases set-credential` (`docs/HOWTO.md`,
++"Register a database and its credentials"). A leaked key together with a copy of the platform
++database opens every stored URL, so change the database passwords at the host too.
++
++## What TENANT_MOVING and db.mismatch mean
++
++`TENANT_MOVING` (503, `Retry-After: 30`): the tenant's database refused the tenant, because its
++row in `hosting.tenants` is `read_only` (writes only), `incoming`, `restored` or `moved`. No
++move exists before TS6D, so it means a hosting row was set by hand, or a restore of a database to
++an earlier point brought one back. Check the row as `erp_migrator` in that tenant database:
++
++```
++select set_config('app.tenant_id', '<tenant id>', false);
++select state, moved_to, changed_at from hosting.tenants where tenant_id = '<tenant id>';
++```
++
++Only when the platform (`platform.tenants.database_id`) names this database and the row is
++wrong: `select hosting.set_state('<tenant id>', null, null);` removes it, and the next write
++creates it as `active`.
++
++`db.mismatch {"routed":"<id>","own":"<id>"}`: the URL used for database `routed` reaches a
++database whose own id is `own`, so the request was refused before any row was read. Check the two
++ids and fix the URL (the environment variable, then deploy; or `pnpm db:databases set-credential
++--id <routed> --role <role>`, which the next transaction reads). Never change the
++`hosting.settings` row to make the error go away.

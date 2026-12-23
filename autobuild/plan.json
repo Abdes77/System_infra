@@ -611,7 +611,7 @@
       "skip_verify": true
     },
     {
-      "id": "TS6AS13",
+      "id": "TS6AS13a",
       "title": "Documents of track TS6A (added lines only)",
       "milestone": "M4",
       "kind": "docs",
@@ -639,6 +639,10 @@
         {
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/feed/expire-job.test.ts",
+          "timeout_s": 300
         }
       ],
       "protect": [

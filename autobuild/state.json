@@ -4,14 +4,7 @@
   "started_at": "2026-12-17T20:41:11Z",
   "runner": "016VpDmmYUaty63GoAJrArpd",
   "lean": true,
-  "current": {
-    "id": "TS6AS13",
-    "phase": "build",
-    "attempt": 1,
-    "base": "63f81444a4c10e770644d62adfe659618ec8596f",
-    "issued": false,
-    "issued_at": "2026-12-23T02:49:23Z"
-  },
+  "current": null,
   "steps": {
     "TS6AS01": {
       "status": "done",
@@ -130,7 +123,8 @@
     },
     "TS6AS13": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 1,
+      "rescued": true
     },
     "TS6AS07a": {
       "status": "done",
@@ -140,6 +134,11 @@
       "model": "sonnet",
       "effort": "high",
       "review": "applied"
+    },
+    "TS6AS13a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -157,9 +156,17 @@
     "TS6AS10",
     "TS6AS11",
     "TS6AS12",
-    "TS6AS13"
+    "TS6AS13a"
   ],
   "watchdog": "trig_01GEmooSeNtKv1ofAj7M6RpH",
   "runner_started_at": "2026-12-17T20:41:17Z",
-  "taken_over_at": "2026-12-23T03:00:06Z"
+  "taken_over_at": "2026-12-23T03:00:06Z",
+  "last_failure": {
+    "id": "TS6AS13",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TS6AS13.md) says:\n# TS6AS13 · Documents of track TS6A\n\nAll the documents are written. One \"Done when\" probe cannot pass: it flags a line in a test file this step may not change.\n\n## The blocker\n\n`node autobuild/steps/ts6a-checks.mjs nosecret` exits 1:\n\n```\nts6a-checks nosecret: a database URL with a password: throw new Error('no answer from postgres://erp_client:made-up-word@db.example.test/p');\n```\n\nThe line is `packages/server/test/feed/expire-job.test.ts:257`, added by the merge commit 6ce81225 (not on main 6befe96f). It is a made-up fixture that proves the log line scrubs a password, not a real secret. The probe allows only the local passwords and words such as `marker...`. The brief forbids changing any test, so I left it.\n\nFix (two words, same meaning of the test): in that file, replace `made-up-word` with `marker-word` on lines 257 and 268 (the probe allows `marker[\\w-]*`). Then `nosecret` and `pnpm test packages/server/test/feed/expire-job.test.ts` should be run. Neither was run with the change.\n\n## Done when\n\n| Item | Command | Result |\n| --- | --- | --- |\n| typecheck, lint, check | `node tools/verify.mjs --only typecheck` / `lint` / `check` | exit 0 each (`verify: pnpm check ok in 80.5 s`)",
+    "log": null,
+    "at": "2026-12-23T05:05:16Z"
+  }
 }
