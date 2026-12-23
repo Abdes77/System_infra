@@ -103,7 +103,7 @@ makes an entry export a new name adds that name to the list there (the list stay
   of its own only for a test or hook that starts a reading process: `SPAWN_TIMEOUT` = 70_000, as docs/DECISIONS.md allows
   (`grep -n -A8 '^## Tests that start an entry' docs/DECISIONS.md`); it never hides a slow reader, whose limits of 10.1 stay. Never assert a wall-clock time in
   vitest: print it, the gate reads it. Fixtures of one test file go to one reading process (`readMany`), each read once.
-- Time: all test files of the package together at most 100 s, hooks counted; what this step adds at most 10 s (the shipped 5,000 ms once, everything side by side). Never fewer cases to save time.
+- Time: all test files of the package together at most 100 s, hooks counted; what this step adds at most 7 s (the shipped 5,000 ms once, everything side by side). Never fewer cases to save time. Measured by the gate with one worker (`--maxWorkers=1`), a step that needs more repairs the cause (small fixtures built once a file, no document read again unless the brief asks for it, no sleeping); the number does not move and no case is dropped or moved out of the package.
 - docs/DECISIONS.md is over 2 MB and the other shared documents are large: never open them whole. This track's section:
   `awk '/^## Final build, track TIMPU1$/{s=1} s' docs/DECISIONS.md`. Add a line `- TIMPU1S14: ...` at its end for each choice the brief left to you.
 

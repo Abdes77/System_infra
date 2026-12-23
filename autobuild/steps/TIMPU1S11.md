@@ -68,7 +68,7 @@ makes an entry export a new name adds that name to the list there (the list stay
   of its own only for a test or hook that starts a reading process: `SPAWN_TIMEOUT` = 70_000, as docs/DECISIONS.md allows
   (`grep -n -A8 '^## Tests that start an entry' docs/DECISIONS.md`); it never hides a slow reader, whose limits of 10.1 stay. Never assert a wall-clock time in
   vitest: print it, the gate reads it. Fixtures of one test file go to one reading process (`readMany`), each read once.
-- Time: all test files of the package together at most 100 s, hooks counted; `hostile.test.ts` and `limits.test.ts` together at most 25 s. Never fewer cases to save time.
+- Time: all test files of the package together at most 100 s, hooks counted; `hostile.test.ts` and `limits.test.ts` together at most 18 s. Never fewer cases to save time. Measured by the gate with one worker (`--maxWorkers=1`), a step that needs more repairs the cause (small fixtures built once a file, no document read again unless the brief asks for it, no sleeping); the number does not move and no case is dropped or moved out of the package.
 - docs/DECISIONS.md is over 2 MB and the other shared documents are large: never open them whole. This track's section:
   `awk '/^## Final build, track TIMPU1$/{s=1} s' docs/DECISIONS.md`. Add a line `- TIMPU1S11: ...` at its end for each choice the brief left to you.
 - Shared files get added lines only, and only those a brief names. If more seems needed, do the rest and report it.
@@ -102,3 +102,6 @@ does not touch is run alone and noted, then the whole runs again. Leave no proce
 
 **The reviewer** runs the commands above. This replaces the full `pnpm verify` of reviewer rule 4 and of the reviewer's prompt; only a review that
 changed a file outside `packages/intake-docs`, `docs/` and `THIRD_PARTY.md` runs it, with the `Verify:` line in its own report.
+
+**The reviewer also** reads `git show d1e6fe98284b26026ec0bed3bb8975a5f2584b4d -- autobuild/steps/timpu1-checks.mjs` (made by the track session before this step) and confirms in its report, on one line `Script change:`, that the diff is only the flag `--maxWorkers=1` and the printed wall time,
+that the limit is still 100 s, and that the number of the package's tests did not fall below the 1,014 of that commit. Anything else in that diff is reported as a finding, not repaired.

@@ -20,7 +20,7 @@ The shared documents are large (docs/DECISIONS.md over 2 MB): never open them wh
 
 ## Interfaces
 
-1. Run `node autobuild/steps/timpu1-checks.mjs tests TIMPU1S13`; the lines are in `.tmp/timpu1-tests.log`. Copy `KIMP31:`, `KIMP32 attacks:` and `KIMP32 damaged:` into the report exactly; `Speed: <start>, <lines>, <drawing>`; `Test time: <s> s`.
+1. Run `node autobuild/steps/timpu1-checks.mjs tests TIMPU1S13`; the lines are in `.tmp/timpu1-tests.log`. Copy `KIMP31:`, `KIMP32 attacks:` and `KIMP32 damaged:` into the report exactly; `Speed: <start>, <lines>, <drawing>`; `Test time: <s> s`; `Wall time: <s> s` (the line the command prints; over 60 s it is also named under `For the chain session:`).
 2. docs/KPI_LOG.md: one row each for KIMP31 and KIMP32 (`| <today> | TIMPU1S13 | KIMP31 | <the line without its name> | target met; ... |`; KIMP32's reading holds both lines without their names), the same figures as in the report; never a second row on a retry. Not into `autobuild/kpi.json`.
    The gate refuses a missed target: then report `STATUS: BLOCKED` with the printed line.
 3. docs/ARCHITECTURE.md: `intake-docs   -> (none)` in the list of section 2 and a point below it (what may import it: nothing yet; server-only through `serverOnly`; no script SDK); a section `## Reading documents (track TIMPU1)` at the end: what it reads and answers, exact first, the entry, the parent's side and `ReaderRunner` (what a runner must
