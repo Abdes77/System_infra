@@ -275,7 +275,7 @@ A step is done only when all exit 0.
 ## 9. Briefs
 
 Each `autobuild/steps/<id>.md` is everything its builder is told, so write it for an agent that
-has never seen this conversation. Use `assets/step-brief.md` as the shape:
+has never seen this conversation. Use `autobuild/kit/step-brief.md` as the shape:
 
 - **Outcome:** what exists when the step is done. Describe the result and the reason for it,
   not a sequence of edits; the builder chooses the route.
@@ -295,7 +295,7 @@ meant. If you cannot write a sharp "Done when", the step is not understood well 
 
 ## 10. plan.json
 
-`assets/plan.example.json` is a valid small plan. Fields:
+`autobuild/kit/plan.example.json` is a valid small plan. Fields:
 
 | Field | Meaning |
 | --- | --- |
