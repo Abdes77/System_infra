@@ -78,6 +78,12 @@ DECISIONS line below).
    the published playbook with its own sections, and a price norm the tenant's override shows is allowed by the
    guard exactly when `usePriceNorms` is on.
 
+## Carried over from TKNW2S03 (its report)
+
+- `applyOverrides` takes `content: unknown` and checks it with `parsePlaybookSection` itself: pass stored rows as they
+  are and add no second check.
+- The JSON checks of migration 3711 let a `document` of JSON `null` through: `playbookFor` treats it as no playbook.
+
 ## Read
 
 - `autobuild/SPEC.md` Q37.24, "Decisions taken by default"; `docs/design/part-37.md` sections 1, 4, 10

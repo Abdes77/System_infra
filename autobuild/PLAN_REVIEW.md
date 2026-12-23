@@ -171,3 +171,8 @@ TKNW2S09 checks that the report or the row exists. The prompt:
   same way.
 
 `node autobuild/ab.mjs validate`: valid, 10 steps, no errors, no warnings.
+
+## Notes carried into the briefs, 23 December 2026
+
+The reports and reviews of TKNW2S03, S05 and S05b held notes for later steps, and a builder reads only its own brief. They
+were added to the briefs of TKNW2S06, S07, S08 and S10 as a section "Carried over". No requirement, check or step changed.

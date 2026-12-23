@@ -59,6 +59,21 @@ the four staff packages (CLAUDE.md). Follow TSET's `staff.settingPresets.*` exac
 - The source's `service.ts` and the write paths of `store.ts` are not ported: write the DECISIONS
   lines below.
 
+## Carried over from TKNW2S05 and TKNW2S05b (their reports and reviews)
+
+- The store throws `PlaybookStoreError` with `code` and `issues`. Codes the list above does not name:
+  `playbook_not_storable` (a brief or document over the column's 4,096-byte or size limit, for example a long
+  non-Latin description, or a character JSON columns refuse) → `VALIDATION` for `generate` and `edit`;
+  `playbook_unknown_version` (`basedOn`) → `VALIDATION`; `CONFLICT` → `CONFLICT`. No store code may end as a 500; test
+  each one.
+- `openGeneration(input, { record })` and `saveEdited(input, { record })` run `record(tx, row)` in their own
+  transaction: use it for `context.audit.record(tx)`.
+- Tests: use a scratch platform database (`packages/server-admin/test/staff-roles/scratch.ts`, as TKNW2S05b's tests do):
+  the limit of three generations is global, and `packages/db/test/knowledge-playbook-tables.test.ts` keeps a generating
+  row committed while it runs.
+- `document` may be JSON `null` in a row and `sources` has no size check in the database: check both here.
+- Source titles are text from web pages: return them as plain data, never put them in a prompt or a message.
+
 ## Read
 
 - `autobuild/SPEC.md` Q37.23; `docs/design/part-37.md` M9, section 5

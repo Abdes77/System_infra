@@ -60,6 +60,11 @@ is not rewritten; `autobuild/CHAIN.md` rule 4, "Shared documents"):
   Expected: migrations tenant `3710` and platform `3711`; no new variable and no start-up check; the staff worker
   gains a loop that stays off and says so without `ANTHROPIC_API_KEY` and `AI_MODEL`; every new key starts off.
 
+## Carried over from TKNW2S05 (its review)
+
+- The `autobuild/UI_DEFERRED.md` row of the staff screen says that source titles come from web pages and are shown as
+  plain text.
+
 ## Read
 
 - `autobuild/SPEC.md`; `autobuild/reports/TKNW2S*.md` (their `Deviations:` and `Skipped:`), `autobuild/reports/TKNW2S09.md` (readings)

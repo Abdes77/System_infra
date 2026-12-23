@@ -66,6 +66,13 @@ in AI answers and playbooks (part 37, TKNW2)", proof this test file and
 `packages/server/test/inbox/ai/knowledge.test.ts`. Problems outside the track go into your report
 under `For the chain session:` (`autobuild/CHAIN.md` rule 7).
 
+## Carried over from TKNW2S05 and TKNW2S05b (their reports)
+
+- `playbook_model_failed` hides its cause: the runner cannot tell a request the provider refuses (400, or a malformed
+  `AI_TASK_OVERRIDES`) from an outage, and its log line does not say which. Let the failed outcome carry the error's
+  class and status for the log only (never in the row, an answer or the model's text, and no request or key in it), with
+  a test. The outcome codes stay as they are.
+
 ## Read
 
 - `autobuild/SPEC.md` Q37.25; `docs/design/part-37.md` section 5
