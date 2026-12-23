@@ -98,6 +98,7 @@ catalog:
   "smtp-server": 3.21.7
   "libphonenumber-js": 1.13.17
   "simple-statistics": 8.0.0
+  "fast-check": 5.0.1
   # Bundles the hosted function of each app (tools/build/functions.mjs, TDEPS01; MIT).
   esbuild: 0.28.2
   # Vercel's own route merging, used by tools/build/test to emulate `vercel build` (TDEPS01; Apache-2.0).

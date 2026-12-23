@@ -40,6 +40,7 @@ Quoted from `CLAUDE.md`, `autobuild/COORDINATION.md` and `docs/HOWTO.md`, so tha
   named: Sonnet, medium. A step on the database, on concurrency or across packages, or one that failed once: Opus, high. A review: an agent that did not
   see the work, Opus, high. **Review F**: Fable, high, before the merge, only while the account's Fable usage of the week is under 70 %; above that it
   runs on Opus and a line goes to `autobuild/FABLE_OWED.md`.
+  **For the track session:** the plan names opus for the review of TAB7S07. When `ab.mjs` prints that review, read the usage (`list_events`, kind `rate_limit_event`; `autobuild/COORDINATOR_RUNBOOK.md`, "Reading the usage"): with the Fable scope under 0.70 start that same printed agent with model `fable`, effort high; else, or when it cannot be read or Fable is refused, as printed. Never edit the plan for it.
 - Each step passes its own command and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; one full `pnpm verify` ends the track.
   Start the database with `pg_ctlcluster 16 main start`. The clock is an argument in every function that decides by time.
 ## Requirements
