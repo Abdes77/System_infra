@@ -1,0 +1,803 @@
+diff --git a/autobuild/kpi.json b/autobuild/kpi.json
+index 45076c3b0..83a1c0087 100644
+--- a/autobuild/kpi.json
++++ b/autobuild/kpi.json
+@@ -9,7 +9,7 @@
+     "value": 100,
+     "target": "100% of >= 500 cases",
+     "pass": true,
+-    "detail": "13015 of 13015 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 5235)"
++    "detail": "19008 of 19008 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 11228)"
+   },
+   "K3": {
+     "value": 59.9,
+diff --git a/docs/HOWTO.md b/docs/HOWTO.md
+index 19b6d571f..a7da08165 100644
+--- a/docs/HOWTO.md
++++ b/docs/HOWTO.md
+@@ -700,6 +700,36 @@ feature). The run has no event; `ctx.idempotencyKey` is `<job>:<tenant id>:<sche
+    does: `syncSchedules` and `runSchedules` on a scratch queue. Prove it: `pnpm test
+    packages/jobs/test/schedules.test.ts`, `pnpm kpi:k1 --gate`, `pnpm verify`.
+ 
++## Loop over tenants or databases in client code
++
++A deployment works only on what its region serves (`APP_REGION`, empty is `eu`). Work for every
++tenant is best a schedule ("Add a schedule"), which is regional already. A loop of your own takes its
++list from one of these, never from the platform function or the environment:
++
++| You loop over | Use | From |
++| --- | --- | --- |
++| active tenants | `sweepLocalTenants(after, limit)`, page by page until it is empty | `@erp/db` |
++| tenant databases | `localDatabaseIds({ role, env })` | `@erp/db` |
++| job queues | `localDispatchIds(env, role)` | `@erp/db/queue` |
++| due billing notices | `billing_notices_claim_region(appRegion(), limit)` of `platformApi()` | `@erp/db` |
++
++1. A position you store (`job_cursor_get`, `job_cursor_set`) is kept under `regionCursor(name)`: two
++   regions with one cursor would skip each other's tenants. In `eu` the name stays as it is.
++2. One database that fails must not stop the others: catch per id and log the id, never a URL. The
++   lists do the same: a sealed credential that does not open leaves out that database alone, with the
++   line `regions.credential_unopened`; a list that cannot be read is `regions.list_failed` and the ids
++   the environment names.
++3. `node tools/checks/region-sweeps.mjs` (part of `pnpm check`) refuses the names `sweep_tenants`,
++   `billing_notices_claim`, `tenantDatabaseIds`, `configuredDatabaseIds` and `dispatchDatabaseIds`,
++   in code and in strings, under `apps/client`, `apps/worker`, `packages/server` and `packages/jobs`;
++   tests are free.
++4. Staff and owner code (role `admin`, the migrator, `packages/server-admin`, `tools`) walks every
++   region: `sweepLocalTenants` and `localDatabaseIds` visit all of them as `admin`.
++5. Test it with two regions: `twoRegions()` (`packages/db/test/regions/two-regions.ts`) gives `main`
++   and `na1` behind one platform database; stub the variables of `stub('eu')`, then of `stub('na')`,
++   and show that each run does its own work and touches nothing of the other.
++   `packages/server/test/regions/database-loops.test.ts` is the example.
++
+ ## How to add a definer function
+ 
+ 1. Prefer no definer function: it runs with the owner's rights for whoever may call it. When
+@@ -988,6 +1018,39 @@ browser call) needs a limit in front of it. The listed prefixes are covered alre
+ 3. Take the address from `clientIp` (`packages/server/src/middleware/client-ip.ts`), never from a
+    parser of your own.
+ 
++## Add an open webhook route
++
++A provider's webhook arrives without a session and on one address for every customer, so it can
++reach the deployment of a region that does not serve the tenant it is for.
++
++1. Put the route limiter in front of it ("Put the route limiter in front of a new open route").
++2. Find the tenant through what the provider sent (an account id, a message id, a key in the path),
++   never through the hostname, and change nothing before the signature is checked. Open its data
++   with `getTenantDb` as everywhere: the first read of a tenant another region serves rejects with
++   `WrongRegionError`, before a connection is made. Let that error pass to `onError` of `packages/server/src/app.ts`, which answers
++   `404 NOT_FOUND` and writes `region.misrouted`. A handler that catches errors asks
++   `wrongRegionRefusal(error)` (`packages/server/src/middleware/hosting.ts`) first and throws again.
++3. **An open route that is not a GET fails `packages/server/test/isolation/regions.test.ts` until its
++   valid, signed delivery stands in `DELIVERIES` there.** The key is the method and the path,
++   `POST ${YOUR_PATH}`; the entry has:
++   - `deliver(side, app)`: sends one delivery the provider could have sent. `side` is a tenant of one
++     region with all it was seeded with (`tenantId`, `channel`, `whatsapp`, `widget`, `calendly`, ...;
++     add your account and secret to `Side` and to `seedSide`), `app` the API of one region's
++     deployment: `app.fetch(requestTo('POST ' + path, APP_HOST, signedHeaders, body))`.
++   - `served`: the route's own success where the tenant is served. `204` for most; write the status
++     your route answers when it is another (`200` for the website chat).
++   - `stages`: how many inbox messages one delivery stages there; `0` for a route that stages none.
++   - `elsewhere`: only for a route whose one body holds parts of many tenants (Meta's). It drops the
++     foreign part and answers its success, because a `404` would bring the whole body again. Say so
++     in `docs/DECISIONS.md`; every other route leaves this out.
++4. The test then sends it to the other region and expects `404` with nothing asked of that tenant's
++   database and no row changed, and to the tenant's own region and expects `served`.
++5. A route that names no tenant (as the cron does) has no delivery: add its endpoint to the list
++   beside `POST /api/internal/cron` in the same test, and give it a case of its own that shows it
++   touches its own region only (`touched(regions, 'na')` equals `NOTHING`).
++
++Prove it: `pnpm test packages/server/test/isolation/regions.test.ts`, `node tools/checks/region-sweeps.mjs`.
++
+ ## Add a tenant table
+ 
+ A new table of schema `tenant` (the migration of "Add a migration", with `tenant_id` first in the
+diff --git a/packages/db/src/region-sweep.ts b/packages/db/src/region-sweep.ts
+index 3143232dd..44675bb90 100644
+--- a/packages/db/src/region-sweep.ts
++++ b/packages/db/src/region-sweep.ts
+@@ -90,6 +90,14 @@ function listFailed(role: DbRole, error: unknown): void {
+   console.error(`regions.list_failed ${JSON.stringify({ role, ...errorFields(error) })}`);
+ }
+ 
++/**
++ * The one line of a database whose sealed credential does not open: it alone is left out, and
++ * nothing of the sealed value is said.
++ */
++function credentialUnopened(role: DbRole, id: string): void {
++  console.error(`regions.credential_unopened ${JSON.stringify({ id, role })}`);
++}
++
+ /** Whether this deployment serves `databaseId`, which its environment names. */
+ async function isServed(databaseId: string, role: DbRole, env?: Env): Promise<boolean> {
+   try {
+@@ -146,8 +154,10 @@ export interface LocalDatabaseIdsOptions {
+  * another region is opened) and those of the environment, without the ones whose listed region is
+  * served elsewhere. As `admin`: `tenantDatabaseIds`, every region.
+  *
+- * When the list or a credential of a served region cannot be read: one line `regions.list_failed`
+- * and the ids the environment names. With an unfit `APP_REGION`: one line and no id. It rejects only
++ * A database of a served region whose sealed credential does not open is left out alone, with one
++ * line `regions.credential_unopened`. When the list or a credential cannot be read at all, or
++ * DATABASE_SECRET_KEYS is missing or malformed: one line `regions.list_failed` and the ids the
++ * environment names. With an unfit `APP_REGION`: one line and no id. It rejects only
+  * when the environment lacks a URL the role needs.
+  */
+ export async function localDatabaseIds(opts: LocalDatabaseIdsOptions = {}): Promise<string[]> {
+@@ -156,10 +166,11 @@ export async function localDatabaseIds(opts: LocalDatabaseIdsOptions = {}): Prom
+   if (role === 'admin') return tenantDatabaseIds({ role, env });
+   if (servesNone(env)) return [];
+   const own = configuredDatabaseIds(env, role);
++  const onUnopened = (id: string): void => credentialUnopened(role, id);
+   try {
+     const ids = new Set<string>();
+     for (const region of servedDatabaseRegions(appRegion(env))) {
+-      for (const id of await tenantDatabaseIds({ role, env, region })) ids.add(id);
++      for (const id of await tenantDatabaseIds({ role, env, region, onUnopened })) ids.add(id);
+     }
+     // `tenantDatabaseIds` names the environment's ids whatever the region.
+     for (const id of own) ids.delete(id);
+diff --git a/packages/db/src/registry.ts b/packages/db/src/registry.ts
+index 7c6053f5b..1536e0c23 100644
+--- a/packages/db/src/registry.ts
++++ b/packages/db/src/registry.ts
+@@ -17,7 +17,7 @@
+ // scrubbed, the one log line names ids and the role only.
+ import { createHash } from 'node:crypto';
+ import type { DatabaseEntry, DatabaseKind, DatabaseState, DbRole } from './contract.ts';
+-import { UnknownDatabaseError } from './contract.ts';
++import { SealError, UnknownDatabaseError } from './contract.ts';
+ import { currentDbRole } from './db-role.ts';
+ import { commandEnv, type Env, loadDbEnv, platformUrlOf, tenantUrlOf } from './env.ts';
+ import { platformApi } from './platform-api.ts';
+@@ -43,6 +43,13 @@ export interface TenantDatabaseIdsOptions extends ListDatabasesOptions {
+   states?: readonly DatabaseState[];
+   /** Only databases of this region; default every region. */
+   region?: string;
++  /**
++   * Told the id of a database whose sealed credential does not open (`SealError`), which is then
++   * left out; without it the call rejects. For `localDatabaseIds` alone. Without any key in
++   * DATABASE_SECRET_KEYS it is not asked and the call rejects: nothing can open then, which is the
++   * environment's fault and not one database's.
++   */
++  onUnopened?: (databaseId: string) => void;
+ }
+ 
+ interface Entry<T> {
+@@ -322,7 +329,8 @@ export async function databaseUrl(databaseId: string, role: DbRole, env?: Env):
+  * registry database of `kinds` (default shared, dedicated), `states` (default active, draining)
+  * and `region` (default any) that has a credential of the role, whose credential is then cached
+  * (so later lookups of these ids need no platform call). The registry ids without one are left
+- * out with one log line `db.registry_skipped` that names the ids and the role only.
++ * out with one log line `db.registry_skipped` that names the ids and the role only. A credential
++ * that does not open rejects the call, but for a caller with `onUnopened`.
+  */
+ export async function tenantDatabaseIds(opts: TenantDatabaseIdsOptions = {}): Promise<string[]> {
+   const role = opts.role ?? currentDbRole();
+@@ -346,8 +354,15 @@ export async function tenantDatabaseIds(opts: TenantDatabaseIdsOptions = {}): Pr
+     // "TS6A merge of main").
+     const skipped: string[] = [];
+     for (const id of wanted) {
+-      if ((await credentialOf(id, role, opts.env)) === null) skipped.push(id);
+-      else ids.add(id);
++      try {
++        if ((await credentialOf(id, role, opts.env)) === null) skipped.push(id);
++        else ids.add(id);
++      } catch (error) {
++        const { onUnopened } = opts;
++        if (!onUnopened || !(error instanceof SealError)) throw error;
++        if (loadSecretKeys(opts.env ?? process.env).length === 0) throw error;
++        onUnopened(id);
++      }
+     }
+     if (skipped.length > 0) {
+       console.warn(`db.registry_skipped ${JSON.stringify({ ids: skipped, role })}`);
+diff --git a/packages/db/test/regions/local-databases.test.ts b/packages/db/test/regions/local-databases.test.ts
+index 584357430..5d65ad1e3 100644
+--- a/packages/db/test/regions/local-databases.test.ts
++++ b/packages/db/test/regions/local-databases.test.ts
+@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi }
+ import { setDbRole } from '../../src/db-role.ts';
+ import { localDatabaseIds } from '../../src/index.ts';
+ import { localDispatchIds } from '../../src/queue.ts';
+-import { resetRegistryCaches } from '../../src/registry.ts';
++import { resetRegistryCaches, tenantDatabaseIds } from '../../src/registry.ts';
+ import { SCRATCH_TIMEOUT_MS, type TwoRegions, twoRegions } from './two-regions.ts';
+ 
+ const URL_OF_NONE = 'postgres://erp_client:marker-word@127.0.0.1:1/x';
+@@ -88,6 +88,80 @@ describe('localDatabaseIds', () => {
+   });
+ });
+ 
++describe('a sealed credential that does not open', () => {
++  const lineOf = (id: string) => `regions.credential_unopened {"id":"${id}","role":"client"}`;
++
++  /** While `work` runs, the client's sealed value of each of `ids` is the admin's. */
++  async function broken(ids: string[], work: () => Promise<void>): Promise<void> {
++    const sealed = `select c.database_id as id, c.sealed from platform.database_credentials c
++                     where c.role = 'client'`;
++    const kept = await regions.sql<{ id: string; sealed: string }>('platform', sealed);
++    const store = (id: string, text: string) =>
++      regions.sql(
++        'platform',
++        `update platform.database_credentials set sealed = $2
++          where database_id = $1 and role = 'client'`,
++        [id, text],
++      );
++    for (const id of ids) {
++      const [admin] = await regions.sql<{ sealed: string }>(
++        'platform',
++        `select sealed from platform.database_credentials where database_id = $1 and role = 'admin'`,
++        [id],
++      );
++      await store(id, String(admin?.sealed));
++    }
++    try {
++      await work();
++      for (const { sealed: text } of kept) expect(lines.join('\n')).not.toContain(text);
++    } finally {
++      for (const { id, sealed: text } of kept) await store(id, text);
++    }
++  }
++
++  it('leaves out its database alone, with one line; all of them, each with its line', async () => {
++    const env = regions.env('na');
++    await broken(['ca1'], async () => {
++      expect(await localDatabaseIds({ env })).toEqual(['na1']);
++      expect(lines).toEqual([lineOf('ca1')]);
++      // A URL of the environment needs no credential.
++      lines.length = 0;
++      const own = { ...env, CLIENT_TENANT_DATABASE_URL_CA1: URL_OF_NONE };
++      expect(await localDatabaseIds({ env: own })).toEqual(['ca1', 'na1']);
++      expect(lines).toEqual([]);
++    });
++    resetRegistryCaches();
++    await broken(['ca1', 'na1'], async () => {
++      expect(await localDatabaseIds({ env })).toEqual([]);
++      expect(lines).toEqual([lineOf('ca1'), lineOf('na1')]);
++    });
++    resetRegistryCaches();
++    lines.length = 0;
++    expect(await localDatabaseIds({ env })).toEqual(['ca1', 'na1']);
++    expect(lines).toEqual([]);
++  });
++
++  it('is still an error of tenantDatabaseIds, which staff code asks', async () => {
++    await broken(['ca1'], async () => {
++      const asked = tenantDatabaseIds({ role: 'client', env: regions.env('na'), region: 'ca' });
++      await expect(asked).rejects.toMatchObject({ name: 'SealError' });
++      expect(lines).toEqual([]);
++    });
++  });
++
++  it('a malformed or missing key ring is the whole list, not one database', async () => {
++    const marker = 'marker-ring';
++    for (const DATABASE_SECRET_KEYS of [`k1:${marker}`, '']) {
++      lines.length = 0;
++      const own = { ...named('na', 'CLIENT'), CLIENT_TENANT_DATABASE_URL_NA1: undefined };
++      const env = { ...own, DATABASE_SECRET_KEYS };
++      expect(await localDatabaseIds({ env })).toEqual(['main', 'own']);
++      expect(lines).toEqual([expect.stringMatching(/^regions\.list_failed \{"role":"client",/)]);
++      expect(lines[0]).not.toContain(marker);
++    }
++  });
++});
++
+ describe('localDispatchIds', () => {
+   it('filters the ids with a dispatch URL the same way; as admin it is all of them', async () => {
+     expect(await localDispatchIds(named('eu', 'DISPATCH'))).toEqual(['main', 'own']);
+diff --git a/packages/db/test/regions/role-safety.test.ts b/packages/db/test/regions/role-safety.test.ts
+index 3e14b6daf..a4fec40c2 100644
+--- a/packages/db/test/regions/role-safety.test.ts
++++ b/packages/db/test/regions/role-safety.test.ts
+@@ -168,6 +168,46 @@ describe('a regional deployment', () => {
+     }
+   });
+ 
++  it('a credential that does not open costs its database alone: an unsafe role beside it is refused', async () => {
++    deploy('na');
++    await regions.sql(
++      'platform',
++      `insert into platform.databases (id, region, host) values ('ca1', 'ca', 'local')`,
++    );
++    try {
++      await seal('ca1', localUrl('client', regions.naDatabase));
++      // The value of `na1`: it opens under no other id.
++      await regions.sql(
++        'platform',
++        `update platform.database_credentials c set sealed = n.sealed
++           from platform.database_credentials n
++          where c.database_id = 'ca1' and c.role = 'client'
++            and n.database_id = 'na1' and n.role = 'client'`,
++      );
++      const line = 'regions.credential_unopened {"id":"ca1","role":"client"}';
++      expect(await outcome()).toBe('safe');
++      expect(lines).toEqual([line]);
++      expect(clientsOf(regions.naDatabase)).toHaveLength(1);
++
++      for (const [url, reason] of [
++        [bypass(regions.naDatabase), 'bypassrls'],
++        [owner(regions.naDatabase), 'owns-tenant-table'],
++      ] as const) {
++        lines.length = 0;
++        resetRegistryCaches();
++        await seal('na1', url);
++        expect(await outcome()).toBe(reason);
++        expect(lines).toEqual([line]);
++      }
++    } finally {
++      await regions.sql(
++        'platform',
++        `delete from platform.database_credentials where database_id = 'ca1'`,
++      );
++      await regions.sql('platform', `delete from platform.databases where id = 'ca1'`);
++    }
++  });
++
+   it('a missing key and an unreadable list are one log line, and the platform role is still checked', async () => {
+     deploy('na', { DATABASE_SECRET_KEYS: undefined });
+     expect(await outcome()).toBe('safe');
+diff --git a/packages/server-admin/test/tenants/region-closed.test.ts b/packages/server-admin/test/tenants/region-closed.test.ts
+new file mode 100644
+index 000000000..0f1dc4df8
+--- /dev/null
++++ b/packages/server-admin/test/tenants/region-closed.test.ts
+@@ -0,0 +1,112 @@
++// Staff cannot create a workspace in North America on a freshly migrated platform database
++// (docs/design/part-31.md 2.16, Q31.45; TS7BS16c): with an accepting database and a hosting project
++// this process can use, the closed row of `platform.regions` alone refuses it. The database is this
++// file's own (`regionScratch`) as the migrations leave it: **no statement before the last case
++// changes `platform.regions`**; the last case opens `na`, and the same process takes it. The
++// visitor's half is packages/server/test/regions/closed.test.ts.
++import { join } from 'node:path';
++import { withConn } from '@erp/db/testing';
++import { afterAll, beforeAll, expect, it, vi } from 'vitest';
++import { seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
++import {
++  type RegionScratch,
++  regionScratch,
++  SCRATCH_TIMEOUT_MS,
++} from '../../../db/test/regions/scratch.ts';
++import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
++
++const app = staffApp();
++const unique = (prefix: string): string =>
++  `${prefix}${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`;
++
++let db: RegionScratch;
++let owner: StaffTestSession;
++
++beforeAll(async () => {
++  db = await regionScratch();
++  for (const [name, value] of Object.entries(db.stub)) vi.stubEnv(name, value);
++  // Without a token the mock hosting answers for every region.
++  for (const name of [
++    'APP_REGION',
++    'HOSTING_API_TOKEN',
++    'HOSTING_PROJECT_ID',
++    'HOSTING_PROJECT_ID_NA',
++  ]) {
++    vi.stubEnv(name, undefined);
++  }
++  await db.sql(
++    `insert into platform.plans (key, name) values ('standard', 'Standard') on conflict do nothing`,
++  );
++  // A row nothing connects to: `platform.tenants_place` would put a new tenant of `na` there.
++  await db.sql(
++    `insert into platform.databases (id, region, kind, state, accepts_new)
++     values ('na1', 'na', 'shared', 'active', true)`,
++  );
++  const actor = { userId: null, staffId: null, requestId: 'tenants-region-closed-tests' };
++  await withConn('admin', 'platform', (conn) =>
++    seedTemplate(conn, actor, join(templatesDir, 'crm')),
++  );
++  owner = await signInStaff('owner');
++}, SCRATCH_TIMEOUT_MS);
++
++afterAll(async () => {
++  vi.unstubAllEnvs();
++  await db?.drop();
++}, SCRATCH_TIMEOUT_MS);
++
++/** `tenants.create` in `region` for an owner no user exists for yet; the answer and what it left. */
++async function create(region: string) {
++  const subdomain = unique('t');
++  const email = `${unique('owner')}@example.test`;
++  const res = await app.call(
++    'tenants.create',
++    { name: `Company ${subdomain}`, subdomain, ownerEmail: email, planKey: 'standard', region },
++    owner.cookie,
++  );
++  return {
++    res,
++    left: {
++      signups: await db.sql('select region from platform.signups where email = $1', [email]),
++      users: await db.sql('select 1 from auth."user" where email = $1', [email]),
++      tenants: await db.sql(
++        'select region, database_id from platform.tenants where subdomain = $1',
++        [subdomain],
++      ),
++    },
++  };
++}
++
++it('na and ca are closed as the migrations leave them', async () => {
++  expect(await db.sql('select id, open from platform.regions order by id')).toEqual([
++    { id: 'ca', open: false },
++    { id: 'eu', open: true },
++    { id: 'na', open: false },
++  ]);
++});
++
++it('tenants.create with na or ca is region_closed and leaves no signup, no user and no tenant', async () => {
++  for (const region of ['na', 'NA', 'ca']) {
++    const { res, left } = await create(region);
++    expect(res.status, JSON.stringify(res.data)).toBe(422);
++    expect(res.data).toMatchObject({
++      code: 'VALIDATION',
++      data: { issues: [{ path: 'region', code: 'region_closed' }] },
++    });
++    expect(left).toEqual({ signups: [], users: [], tenants: [] });
++  }
++});
++
++// Last: from here on `na` is open.
++it('nothing but the closed row refused: opened by the migrator, na is taken and placed', async () => {
++  // Nothing can connect to `na1`, so the call ends after the placement, as in region.test.ts.
++  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
++  try {
++    await db.sql(`update platform.regions set open = true where id = 'na'`);
++    const { res, left } = await create('na');
++    expect(res.status, JSON.stringify(res.data)).not.toBe(422);
++    expect(left.signups).toEqual([{ region: 'na' }]);
++    expect(left.tenants).toEqual([{ region: 'na', database_id: 'na1' }]);
++  } finally {
++    error.mockRestore();
++  }
++});
+diff --git a/packages/server/test/regions/closed.test.ts b/packages/server/test/regions/closed.test.ts
+new file mode 100644
+index 000000000..2490d74fe
+--- /dev/null
++++ b/packages/server/test/regions/closed.test.ts
+@@ -0,0 +1,130 @@
++// North America is closed in a freshly migrated platform database (docs/design/part-31.md 2.15 and
++// 2.16, Q31.40 and Q31.45; TS7BS16c): with everything else there that a region needs, an accepting
++// database and a hosting project this process can use, the row of `platform.regions` alone refuses
++// it. The database is this file's own (`regionScratch`) as the migrations leave it: **no statement
++// before the last case changes `platform.regions`**; the last case opens `na`, and the same process
++// offers it. The staff's half is packages/server-admin/test/tenants/region-closed.test.ts.
++import { platformApi } from '@erp/db';
++import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
++import {
++  type RegionScratch,
++  regionScratch,
++  SCRATCH_TIMEOUT_MS,
++} from '../../../db/test/regions/scratch.ts';
++import { findOrCreateUser } from '../../src/auth/index.ts';
++import { signInAs, type TestSession, testApp } from '../../src/testing.ts';
++import {
++  APP_HOST,
++  ensureCrmTemplate,
++  ensureStandardPlan,
++  type SignupRig,
++  signupRig,
++  unique,
++} from '../signup/support.ts';
++
++let db: RegionScratch;
++let rig: SignupRig;
++let session: TestSession;
++
++beforeAll(async () => {
++  db = await regionScratch();
++  for (const [name, value] of Object.entries(db.stub)) vi.stubEnv(name, value);
++  // Nothing of the machine's own settings reaches a case; without a token the mock hosting answers.
++  for (const name of [
++    'APP_REGION',
++    'HOSTING_API_TOKEN',
++    'HOSTING_PROJECT_ID',
++    'HOSTING_PROJECT_ID_NA',
++  ]) {
++    vi.stubEnv(name, undefined);
++  }
++  await ensureStandardPlan();
++  await ensureCrmTemplate();
++  rig = await signupRig();
++  vi.stubEnv('STRIPE_SECRET_KEY', '');
++  vi.stubEnv('STRIPE_MOCK_URL', rig.mock.url);
++  // A row nothing connects to: `platform.tenants_place` would put a new tenant of `na` there.
++  await db.sql(
++    `insert into platform.databases (id, region, kind, state, accepts_new)
++     values ('na1', 'na', 'shared', 'active', true)`,
++  );
++  const email = `${unique('closed')}@example.test`;
++  await findOrCreateUser(email);
++  session = await signInAs(email, APP_HOST);
++}, SCRATCH_TIMEOUT_MS);
++
++afterAll(async () => {
++  await rig?.close();
++  vi.unstubAllEnvs();
++  await db?.drop();
++}, SCRATCH_TIMEOUT_MS);
++
++const app = () => testApp().as(session, APP_HOST);
++const start = (region: string) =>
++  app().call('signup.start', { workspaceName: 'Closed Ltd', subdomain: unique('c'), region });
++
++/** What a signup leaves: the rows of `platform.signups` and the Checkouts. */
++async function left(): Promise<{ signups: number; checkouts: number }> {
++  const [row] = await db.sql<{ n: number }>('select count(*)::int as n from platform.signups');
++  return { signups: Number(row?.n), checkouts: rig.mock.state.sessions.size };
++}
++
++/** `signup.start` in `region` succeeds; the id of its signup. */
++async function started(region: string): Promise<string> {
++  const res = await start(region);
++  expect(res.status, JSON.stringify(res.data)).toBe(200);
++  return (res.data as { signupId: string }).signupId;
++}
++const regionOf = async (signupId: string) =>
++  (await db.sql('select region from platform.signups where id = $1::uuid', [signupId]))[0]?.region;
++
++describe('a platform database as the migrations leave it', () => {
++  it('holds na and ca closed; eu alone is open to the client', async () => {
++    expect(await db.sql('select id, open from platform.regions order by id')).toEqual([
++      { id: 'ca', open: false },
++      { id: 'eu', open: true },
++      { id: 'na', open: false },
++    ]);
++    expect(await platformApi('client', db.env).regions_open()).toEqual(['eu']);
++  });
++
++  it('signup.regions names eu alone', async () => {
++    expect((await app().call('signup.regions')).data).toEqual({
++      regions: [{ id: 'eu', default: true }],
++    });
++  });
++
++  it('signup.start with na or ca is region_closed and leaves no signup and no Checkout', async () => {
++    const before = await left();
++    for (const region of ['na', 'NA', 'ca']) {
++      const res = await start(region);
++      expect(res.status, JSON.stringify(res.data)).toBe(422);
++      expect(res.data).toMatchObject({
++        code: 'VALIDATION',
++        data: { issues: [{ path: 'region', code: 'region_closed' }] },
++      });
++    }
++    expect(await left()).toEqual(before);
++  });
++
++  it('signup_set_region with na on an own signup is REGION_CLOSED, and the signup keeps eu', async () => {
++    const signupId = await started('eu');
++    await expect(
++      platformApi('client', db.env).signup_set_region(signupId, 'na'),
++    ).rejects.toMatchObject({ name: 'PlatformApiError', code: 'REGION_CLOSED' });
++    expect(await regionOf(signupId)).toBe('eu');
++  });
++});
++
++// Last: from here on `na` is open.
++it('nothing but the closed row refused: opened by the migrator, na is offered and taken', async () => {
++  await db.sql(`update platform.regions set open = true where id = 'na'`);
++  expect((await app().call('signup.regions')).data).toEqual({
++    regions: [
++      { id: 'eu', default: true },
++      { id: 'na', default: false },
++    ],
++  });
++  const signupId = await started('na');
++  expect(await regionOf(signupId)).toBe('na');
++});
+diff --git a/packages/server/test/regions/database-loops.test.ts b/packages/server/test/regions/database-loops.test.ts
+index c7ec49abd..52e0bc452 100644
+--- a/packages/server/test/regions/database-loops.test.ts
++++ b/packages/server/test/regions/database-loops.test.ts
+@@ -284,10 +284,34 @@ describe('the scheduled call of each region', () => {
+       expect(na.done).toBe(true);
+       expect(expired()).toEqual([]);
+       expect(touched(db, 'eu')).toEqual(NOTHING);
+-      expect(lineOf('regions.list_failed')).toHaveLength(1);
++      expect(lineOf('regions.')).toEqual([
++        'regions.credential_unopened {"id":"na1","role":"client"}',
++      ]);
+       expect(lines.join('\n')).not.toContain(String(kept?.sealed));
+     } finally {
+       await store(String(kept?.sealed));
+     }
+   });
+ });
++
++describe('a region with two databases', () => {
++  it('a credential of ca1 that does not open costs ca1 alone: the feed of na1 is expired', async () => {
++    // The last case: from here on `na` serves two databases, and one of them stays broken.
++    await tenant('ca');
++    await forgetCursors();
++    await db.sql(
++      'platform',
++      `update platform.database_credentials c set sealed = a.sealed
++         from platform.database_credentials a
++        where c.database_id = 'ca1' and c.role = 'client'
++          and a.database_id = 'ca1' and a.role = 'admin'`,
++    );
++    const na = await cron('na');
++    expect(na.done).toBe(true);
++    expect(expired()).toEqual([db.naDatabase]);
++    expect(touched(db, 'eu')).toEqual(NOTHING);
++    expect(lineOf('regions.')).toEqual([
++      'regions.credential_unopened {"id":"ca1","role":"client"}',
++    ]);
++  });
++});
+diff --git a/tools/regions/set.mjs b/tools/regions/set.mjs
+index f936ea09f..169fc53d9 100644
+--- a/tools/regions/set.mjs
++++ b/tools/regions/set.mjs
+@@ -4,19 +4,34 @@
+ // TS7BS11): one update of `platform.regions.open` as the migrator, on the environment's platform
+ // database (or `--target <t>`, as `pnpm db:databases`). It needs the platform URL only, no key. A
+ // region that could not take a tenant is not opened: `platform.tenants_place` (3002) would refuse
+-// every signup there with NO_DATABASE.
++// every signup there with NO_DATABASE. While `OPENING_WAITS_FOR` names anything, no region but `eu`
++// is opened on a platform database that is not on this machine.
+ // No output holds a URL or a password: every refusal is fixed text with ids of the table, and any
+ // other error is scrubbed before it is shown. Exits 0 on success, 1 with one line otherwise.
+ import { fileURLToPath } from 'node:url';
+ import { parseArgs } from 'node:util';
++import postgres from 'postgres';
+ import { commandEnv, DbEnvError } from '../../packages/db/src/env.ts';
+ import { connect } from '../../packages/db/src/migrate.ts';
+-import { CONTROL_PLANE_REGION } from '../../packages/db/src/regions.ts';
++import { CONTROL_PLANE_REGION, REGIONS } from '../../packages/db/src/regions.ts';
+ import { passwordsOf, scrubUrlText } from '../../packages/db/src/url-scrub.ts';
+ 
+ const USAGE =
+   'usage: pnpm regions:set --id <id> --open true|false [--target <t>] | --list [--target <t>]';
+ 
++/**
++ * What must land before a region beside `eu` may be opened on a hosted platform database
++ * (autobuild/specs/TS7B-JOIN.md, section 8): the releases migrate every registered database (track
++ * TS6B); the jobs, the staff jobs and the nightly copy reach it (track TS6C); and two findings of
++ * autobuild/FINDINGS.md are repaired: Meta's webhook knows one address per app (TS7B-F2), and the
++ * hourly generated-migrations run reaches only the databases its environment names (TS7B-F3). Each
++ * track takes its own name out when it lands, a finding goes out with its repair. When nothing is
++ * left, this list, `refuseHostedOpening` and its cases go.
++ */
++export const OPENING_WAITS_FOR = ['TS6B', 'TS6C', 'TS7B-F2', 'TS7B-F3'];
++
++const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
++
+ /** A refusal with a fixed sentence; never holds a value the operator typed. */
+ export class RegionsError extends Error {
+   constructor(message) {
+@@ -76,6 +91,34 @@ function platformUrlFrom(vars) {
+   throw new DbEnvError('MIGRATOR_PLATFORM_DATABASE_URL or PLATFORM_DATABASE_URL is not set');
+ }
+ 
++/**
++ * Whether the URL names this machine and no other. No host and several hosts are not this machine,
++ * and the hosts the driver itself read must agree: a `host` of the query, for one, wins over the
++ * URL's own. A URL that cannot be read is nobody's: `connect` refuses it.
++ */
++function isThisMachine(url) {
++  let own;
++  try {
++    own = new URL(url).hostname;
++  } catch {
++    return true;
++  }
++  const local = (host) => LOCAL_HOSTS.has(host.toLowerCase().replace(/^\[(.*)\]$/, '$1'));
++  // Making the client connects to nothing: the driver connects at the first statement.
++  const { host: hosts } = postgres(url).options;
++  return local(own) && hosts.length === 1 && hosts.every(local);
++}
++
++/** Refuses to open a region beside `eu` on a hosted platform database (`OPENING_WAITS_FOR`). */
++function refuseHostedOpening({ id, open }, url) {
++  if (OPENING_WAITS_FOR.length === 0 || !open || id === CONTROL_PLANE_REGION) return;
++  if (isThisMachine(url)) return;
++  const region = Object.hasOwn(REGIONS, id) ? `region ${id}` : 'a region';
++  throw new RegionsError(
++    `${region} is not opened on a hosted platform database before these have landed: ${OPENING_WAITS_FOR.join(', ')}; see docs/RUNBOOK.md, "Open the North American region"`,
++  );
++}
++
+ /** Every region, `eu` first, with the ids of the databases a new tenant of it can be placed on. */
+ export async function listRegions(sql) {
+   const rows = await sql.unsafe(
+@@ -183,6 +226,7 @@ export async function main(argv, io = {}, env = process.env) {
+     const args = parseRegionsArgs(argv);
+     const url = platformUrlFrom(commandEnv(args.target, env));
+     secrets = passwordsOf(url);
++    if (!args.list) refuseHostedOpening(args, url);
+     sql = connect(url);
+     const lines = args.list
+       ? formatRegionList(await listRegions(sql))
+diff --git a/tools/regions/test/set.test.ts b/tools/regions/test/set.test.ts
+index 2918cb5b5..4c56cae71 100644
+--- a/tools/regions/test/set.test.ts
++++ b/tools/regions/test/set.test.ts
+@@ -319,6 +319,81 @@ describe('the connection', () => {
+   });
+ });
+ 
++describe('a hosted platform database, while other tracks must land first', () => {
++  const HOST = 'db.example.test';
++  const at = (url: string): Env => ({ MIGRATOR_PLATFORM_DATABASE_URL: url });
++  const hosted = at(`postgres://erp_migrator:${password}@${HOST}/erp`);
++  const LEFT = 'before these have landed: TS6B, TS6C, TS7B-F2, TS7B-F3;';
++  const refusal = (region: string) =>
++    `regions:set: ${region} is not opened on a hosted platform database ${LEFT} see docs/RUNBOOK.md, "Open the North American region"`;
++  const openIt = (id: string) => ['--id', id, '--open', 'true'];
++  /** Port 1 of an address that is not one of the names of this machine: it fails at once. */
++  const away = at(`postgres://erp_migrator:${password}@0.0.0.0:1/erp`);
++
++  it('opens no region but eu, in one line without the host, the URL or the password', async () => {
++    for (const id of ['na', 'ca']) {
++      const line = await refused(openIt(id), hosted);
++      expect(line).toBe(refusal(`region ${id}`));
++      for (const secret of [HOST, password, 'erp_migrator', '://']) {
++        expect(line).not.toContain(secret);
++      }
++    }
++    // By the plain name of the variable too.
++    const plain = { PLATFORM_DATABASE_URL: hosted.MIGRATOR_PLATFORM_DATABASE_URL };
++    expect(await refused(OPEN_NA, plain)).toBe(refusal('region na'));
++  });
++
++  it('repeats no id that is not one of the regions', async () => {
++    for (const id of ['mars', 'NA', 'toString', password]) {
++      expect(await refused(openIt(id), hosted)).toBe(refusal('a region'));
++    }
++  });
++
++  it('counts no host, several hosts, a pooler and a host of the query as not this machine', async () => {
++    for (const url of [
++      'postgres:///erp',
++      `postgres:///erp?password=${password}`,
++      `postgres://u:${password}@${HOST},localhost/erp`,
++      `postgres://u:${password}@localhost,${HOST}/erp`,
++      `postgres://u:${password}@localhost,127.0.0.1:5432/erp`,
++      `postgres://u:${password}@x-pooler.${HOST}/erp`,
++      `postgres://u:${password}@localhost/erp?host=${HOST}`,
++      `postgres://u:${password}@localhost/erp?host=localhost,${HOST}`,
++      `postgres://u:${password}@localhost.${HOST}/erp`,
++      // The driver reads the last @ as the end of the login, the URL standard the first #.
++      `postgres://localhost:1#${password}@${HOST}/erp`,
++    ]) {
++      expect(await refused(OPEN_NA, at(url)), url.replace(password, '')).toBe(refusal('region na'));
++    }
++  });
++
++  it('keeps the error of a URL that cannot be read', async () => {
++    for (const url of [`not a url ${password}`, `postgres://u:${password}@/erp`]) {
++      expect(await refused(OPEN_NA, at(url))).toBe(await refused(['--list'], at(url)));
++    }
++  });
++
++  it('lets closing, the list and eu get as far as the connection', async () => {
++    for (const argv of [['--id', 'na', '--open', 'false'], ['--list'], openIt('eu')]) {
++      expect(await refused(argv, away)).toContain('ECONNREFUSED');
++    }
++    expect(await refused(OPEN_NA, away)).toBe(refusal('region na'));
++  });
++
++  it('counts the three names of this machine as this machine', async () => {
++    for (const host of ['localhost', '127.0.0.1', '[::1]']) {
++      const line = await refused(OPEN_NA, at(`postgres://u:${password}@${host}:1/erp`));
++      expect(line, host).not.toContain('hosted');
++    }
++  });
++
++  it('opens na on this machine as before, with a database', async () => {
++    await database();
++    expect((await set('na', true)).code).toBe(0);
++    expect(await openInTable()).toEqual(OPENED);
++  });
++});
++
+ it('prints no URL and no password in any of these runs', () => {
+   const text = printed.join('');
+   expect(printed.length).toBeGreaterThan(30);

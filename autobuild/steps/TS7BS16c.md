@@ -5,6 +5,8 @@
 write `STATUS: BLOCKED` with that reason and change nothing. This brief was written against the branch before that merge; where the merged code differs, the code wins and the difference goes under "Deviations".
 **Track TS6B is not in this branch and is not waited for**: it lands after this track and joins the two by autobuild/specs/TS7B-JOIN.md. This is the last step of the track that changes product code before the security review.
 
+**The work of an earlier attempt is finished and only has to be put back.** Its gate failed on a wrong check in the plan (it looked for two of the four names of `OPENING_WAITS_FOR`; corrected). First: `git apply --exclude=docs/DECISIONS.md --exclude=autobuild/kpi.json autobuild/failed/TS7BS16c.patch` (its lines in docs/DECISIONS.md are in the file already; look with `grep -n "TS7BS16c" docs/DECISIONS.md`). Do not build it again: compare it with this brief, repair what is missing, run **every** command of "Done when" and one full `pnpm verify`, and write the report. In the report `Verify: exit 0 in <seconds> s` begins its line, with no space before it.
+
 ## Outcome
 
 - North America cannot be opened by mistake: a freshly migrated platform database has it closed, a signup and a staff creation for it are refused there, and the operator's command does not open it on a hosted platform database until the tracks it needs have landed (decision of chain A, 23 December 2026).

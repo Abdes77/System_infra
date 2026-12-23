@@ -1264,7 +1264,7 @@
           "cmd": "pnpm test tools/regions/test/set.test.ts packages/server/test/regions/closed.test.ts packages/server-admin/test/tenants/region-closed.test.ts",
           "timeout_s": 600
         },
-        "grep -q \"OPENING_WAITS_FOR = \\[.TS6B., .TS6C.\\]\" tools/regions/set.mjs",
+        "grep -q \"OPENING_WAITS_FOR = \\[.TS6B., .TS6C., .TS7B-F2., .TS7B-F3.\\];$\" tools/regions/set.mjs",
         "test \"$(git grep -liE '(update|insert into|merge into|delete from) +platform[.]regions' -- packages apps tools ':!*/test/*' ':!*.test.ts' | sort | tr '\\n' ' ')\" = \"packages/db/migrations/platform/3110_regions.sql tools/db/regions-target.mjs tools/regions/set.mjs \"",
         {
           "cmd": "pnpm test packages/db/test/regions packages/db/test/registry packages/db/test/hosting packages/db/test/role-safety",
