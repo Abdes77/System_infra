@@ -1,0 +1,30 @@
+{
+  "fullName": ["full_name", "name", "full name", "nombre completo", "nombre y apellidos"],
+  "firstName": ["first_name", "nombre"],
+  "lastName": ["last_name", "apellido", "apellidos"],
+  "email": [
+    "email",
+    "work_email",
+    "e-mail",
+    "email address",
+    "work email address",
+    "correo",
+    "correo electrónico",
+    "dirección de correo electrónico",
+    "correo electrónico de trabajo",
+    "correo electrónico del trabajo"
+  ],
+  "phone": [
+    "phone",
+    "phone_number",
+    "work_phone_number",
+    "teléfono",
+    "número de teléfono",
+    "teléfono de trabajo",
+    "número de teléfono del trabajo",
+    "número de teléfono de trabajo"
+  ],
+  "postalCode": ["postal_code", "zip_code", "post_code", "código postal"],
+  "city": ["city", "ciudad"],
+  "message": ["message", "mensaje"]
+}
