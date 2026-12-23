@@ -35,7 +35,8 @@
 // A move of the tenant between databases (TS6DS06c): while one is open, and for MOVE_SETTLE_MS after
 // a switch, the runner does nothing and waits, `queued` again with `progress.waiting` `move_open`.
 // It looks in `check` and at the start of every later slice, and then goes on in the database the
-// tenant lives in now.
+// tenant lives in now. A wait that comes after the retain tail is followed by a further tail
+// (`-tail-2` and so on) of the audit rows written since the wait began.
 //
 // The bound: a transaction stamps its audit rows with its start time and commits up to 30 s later
 // (T02A's limit), so the rows older than a minute before the retain phase began are all committed
@@ -327,7 +328,16 @@ interface DeleteCursor {
   /** The files registered so far, in order. */
   retained: RetainedEntry[];
   filesRemoved: number | null;
-  purge: { tables: string[]; index: number; tail: RetainRun; tailDone: boolean } | null;
+  purge: {
+    tables: string[];
+    index: number;
+    tail: RetainRun;
+    tailDone: boolean;
+    /** Set when a wait for a move came after a tail: the next tail holds the rows from here on. */
+    tailFrom?: string;
+    /** The number of the next tail after such a wait, from 2 (part of its files' names). */
+    tailNumber?: number;
+  } | null;
   /** Rows deleted per table. */
   rows: Record<string, number>;
   /** The subscription Stripe did not cancel (a failed check). */
@@ -505,6 +515,17 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
 
     /** Puts the operation back until `until`, saying what it waits for. */
     const waitForMove = async (until: Date): Promise<SliceAnswer> => {
+      const p = c.purge;
+      if (p?.tailDone) {
+        // The wait can last days, and staff who open the tenant meanwhile write to its audit log:
+        // the rows from now on get a tail of their own before the audit tables go.
+        p.tailDone = false;
+        p.tail = newRun();
+        p.tailFrom = ctx.now.toISOString();
+        p.tailNumber = (p.tailNumber ?? 1) + 1;
+        p.index = Math.min(p.index, p.tables.length - AUDIT_TABLE_NAMES.length);
+        c.phase = 'purge';
+      }
       await ctx.checkpoint(c as unknown as Record<string, unknown>, {
         ...progressOf(c),
         waiting: WAITING_FOR_MOVE,
@@ -727,8 +748,10 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
             if (!p.tailDone && AUDIT_TABLE_NAMES.includes(table)) {
               const store = opsStore();
               if (!store) return { failed: 'no_store' };
-              const tail = [{ source: AUDIT_ROW_SOURCE, window: { from: c.retainBefore } }];
-              if (!(await retain(store, p.tail, tail, '-tail'))) return { more: true };
+              const from = p.tailFrom ?? c.retainBefore;
+              const tail = [{ source: AUDIT_ROW_SOURCE, window: { from } }];
+              const suffix = p.tailNumber ? `-tail-${p.tailNumber}` : '-tail';
+              if (!(await retain(store, p.tail, tail, suffix))) return { more: true };
               p.tailDone = true;
               await save();
               continue;

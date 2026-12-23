@@ -14,14 +14,19 @@ import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type NeonMock, startNeonMock } from '../../../../tools/neon-mock/server.mjs';
 import { createMultiTenant, type MultiTenant, multiEnv } from '../../../db/test/multi.ts';
-import { createExportSource } from '../../src/lifecycle/branch.ts';
+import { createExportSource, EXPORT_BRANCH_PREFIX } from '../../src/lifecycle/branch.ts';
 import {
   createDeleteRunner,
   DELETE_MOVE_WAIT_MS,
   hasOpenMove,
   MOVE_SETTLE_MS,
 } from '../../src/lifecycle/delete.ts';
-import { createExportRunner, deletionRunning, exportKeyOf } from '../../src/lifecycle/export.ts';
+import {
+  createExportRunner,
+  deletionRunning,
+  type ExportSource,
+  exportKeyOf,
+} from '../../src/lifecycle/export.ts';
 import {
   cancelOperation,
   createOperation,
@@ -218,6 +223,103 @@ describe('an export whose tenant moves (TS6DS06c)', () => {
     const row = await operationRow(op.id);
     expect(row?.cursor.source).toMatchObject({ kind: 'branch', databaseId: 'main' });
     expect(row?.progress).not.toHaveProperty('restarted');
+  });
+
+  /** The stand-in's branches of one export, by id. */
+  const branchesOf = async (id: string): Promise<string[]> => {
+    const response = await fetch(`${neon.url}/_mock/branches`);
+    const { branches } = (await response.json()) as { branches: { id: string; name: string }[] };
+    return branches.filter((x) => x.name === `${EXPORT_BRANCH_PREFIX}${id}`).map((x) => x.id);
+  };
+  const readyAfter = (reads: number) =>
+    fetch(`${neon.url}/_mock/config`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ readyAfter: reads }),
+    });
+  /** The branch a cursor names. */
+  const branchIn = (cursor: Cursor | undefined): string | undefined =>
+    (cursor?.source as { ref?: { ids?: Record<string, string> } } | undefined)?.ref?.ids?.[
+      'branch:move-project-1234'
+    ];
+
+  it('from a branch not ready at the switch: gives it up and reads one of the target', async () => {
+    vi.stubEnv('NEON_API_KEY', 'move-test-key');
+    const { t, inB } = await movingTenant();
+    const op = await createOperation(t.tenantId, 'export', { notBefore: START });
+    await readyAfter(4);
+    try {
+      // The waits run on a clock of their own: two reads of the branch per slice of 2.6 s.
+      let at = Date.now();
+      const source = createExportSource({
+        now: () => new Date(at),
+        sleep: async (ms) => {
+          at += ms;
+        },
+        pollMs: 1_000,
+      });
+      let first: string | undefined;
+      const state = await runOperationInline(op.id, 2_600, {
+        now: START,
+        clock: () => 0,
+        seams: {
+          runners: {
+            export: oneByOne(createExportRunner({ source }), async (cursor) => {
+              if (first !== undefined || branchIn(cursor) === undefined) return;
+              first = branchIn(cursor);
+              expect(cursor).toMatchObject({ phase: 'source', source: { databaseId: 'main' } });
+              await switchToB(t.tenantId);
+            }),
+          },
+        },
+      });
+      expect(state).toBe('done');
+      expect(first).toBeDefined();
+      const cursor = (await operationRow(op.id))?.cursor;
+      expect(cursor?.source).toMatchObject({ kind: 'branch', databaseId: 'b' });
+      expect(branchIn(cursor)).not.toBe(first);
+      const files = filesOf(readArchive(await exportedFile(op.id, store())));
+      expect(files.ids).toEqual([...inB].sort());
+      expect(files.bytes).toEqual(inB.map(() => 'in b'));
+      expect(await branchesOf(op.id)).toEqual([]);
+    } finally {
+      await readyAfter(2);
+    }
+  });
+
+  it('never reads a branch that a holder who died left from before the switch', async () => {
+    vi.stubEnv('NEON_API_KEY', 'move-test-key');
+    const { t, inB } = await movingTenant();
+    const op = await createOperation(t.tenantId, 'export', { notBefore: START });
+    const inner = createExportSource({ pollMs: 1 });
+    const dying: ExportSource = {
+      ...inner,
+      async open(...args) {
+        await inner.open(...args);
+        throw new Error('the process ended');
+      },
+    };
+    const run = (source: ExportSource, now: Date) =>
+      runOperationInline(op.id, BUDGET_MS, {
+        now,
+        clock: () => 0,
+        seams: { runners: { export: createExportRunner({ source }) } },
+      });
+    expect(await run(dying, START)).toBe('running');
+    expect((await operationRow(op.id))?.cursor).toEqual({});
+    const left = await branchesOf(op.id);
+    expect(left).toHaveLength(1);
+    await switchToB(t.tenantId);
+
+    // Another process, once the lease ended.
+    const next = createExportSource({ pollMs: 1 });
+    expect(await run(next, new Date(START.getTime() + 61_000))).toBe('done');
+    const cursor = (await operationRow(op.id))?.cursor;
+    expect(cursor?.source).toMatchObject({ kind: 'branch', databaseId: 'b' });
+    expect(left).not.toContain(branchIn(cursor));
+    const files = filesOf(readArchive(await exportedFile(op.id, store())));
+    expect(files.ids).toEqual([...inB].sort());
+    expect(await branchesOf(op.id)).toEqual([]);
   });
 
   it.each(['inside a table', 'after the last table, before the manifest'])(
@@ -423,6 +525,47 @@ describe('a deletion whose tenant moves (TS6DS06c)', () => {
 
     await endMove(move, 'aborted');
     expect(await hasOpenMove(tenantId)).toBe(false);
+    const third = new Date(second.getTime() + DELETE_MOVE_WAIT_MS);
+    expect(await runDelete(op.id, third)).toBe('done');
+    await expectDeleted(tenantId, op.id, audit);
+  });
+
+  it.each([
+    [
+      'the retain tail',
+      (c: Cursor) => (c.purge as { tailDone?: boolean } | null | undefined)?.tailDone === true,
+    ],
+    ['the last table', (c: Cursor) => c.phase === 'platform'],
+  ] as const)('retains the audit rows written while it waited after %s', async (_, at) => {
+    const tenantId = await closedTenant();
+    const op = await createOperation(tenantId, 'delete', { notBefore: START });
+    const audit = await auditLog(tenantId);
+    let move = '';
+    const state = await runDelete(
+      op.id,
+      START,
+      oneByOne(del, async (cursor) => {
+        if (move !== '' || !at(cursor)) return;
+        move = await plantMove(tenantId, 'copying');
+      }),
+    );
+    expect(state).toBe('queued');
+    expect(move).not.toBe('');
+    // Staff open the tenant during the wait, which its audit log keeps; twice, with a look between.
+    const wait = async (minutes: number) => {
+      const row: PlantedAudit = {
+        table: 'audit_log_v2',
+        id: newId(),
+        at: new Date(START.getTime() + minutes * 60_000).toISOString(),
+      };
+      await plantAudit(tenantId, [row]);
+      audit.set(row.id, row);
+    };
+    await wait(10);
+    const second = new Date(START.getTime() + DELETE_MOVE_WAIT_MS);
+    expect(await runDelete(op.id, second)).toBe('queued');
+    await wait(70);
+    await endMove(move, 'aborted');
     const third = new Date(second.getTime() + DELETE_MOVE_WAIT_MS);
     expect(await runDelete(op.id, third)).toBe('done');
     await expectDeleted(tenantId, op.id, audit);

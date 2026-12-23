@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T21:49:25Z",
   "runner": "016VpDmjsVmsr71SQ5n9LZEM",
   "lean": true,
-  "current": {
-    "id": "TS6DS06c",
-    "phase": "review",
-    "attempt": 1,
-    "base": "7e3b614dba6369634ee1bd06d3af63b2e944e039",
-    "issued": false,
-    "issued_at": "2026-12-23T21:14:30Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS6DS02": {
       "status": "done",
@@ -179,8 +170,12 @@
       "review": "applied"
     },
     "TS6DS06c": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T22:40:11Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TS6DS07d": {
       "status": "todo",
@@ -237,5 +232,6 @@
   ],
   "watchdog": "trig_01HTR5JaW3JU9pAEcdXsVohY",
   "runner_started_at": "2026-12-22T21:49:30Z",
-  "taken_over_at": "2026-12-23T13:46:30Z"
+  "taken_over_at": "2026-12-23T13:46:30Z",
+  "reason": "close the export's window at the switch"
 }

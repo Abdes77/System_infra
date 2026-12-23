@@ -20,7 +20,9 @@
 //                     restart), so a tenant that moves meanwhile is still read from the branch as it
 //                     was made; platform and sign-in rows stay live. An export that reads live keeps
 //                     the database id too: `export.ts` begins it again when the tenant moved
-//                     (TS6DS06c). `close` (at `finish`, and the kind's `cleanup` when
+//                     (TS6DS06c). A branch counts only when the tenant still lives in its database
+//                     once it is ready: one made after a switch, or found by its name after a holder
+//                     died, may lack rows, so it is deleted and the phase begins again. `close` (at `finish`, and the kind's `cleanup` when
 //                     the export failed or was cancelled) ends the snapshot pools and deletes the
 //                     branch: by the ref of a finished source phase, else by the branch's name
 //                     (a process that ended inside `open` left no ref, or not every id).
@@ -179,7 +181,7 @@ export function createExportSource(options: ExportBranchOptions = {}): ExportSou
     return overrides;
   }
 
-  return {
+  const source: ExportSource = {
     snapshot: 'live',
 
     async open(operation, ctx, state) {
@@ -187,6 +189,11 @@ export function createExportSource(options: ExportBranchOptions = {}): ExportSou
       if (isBranchState(state)) {
         databaseId = state.databaseId;
       } else {
+        if (operation.attempts > 1 && envOf().NEON_API_KEY?.trim()) {
+          // An earlier holder stopped inside `open`: a branch it left can be older than a move of
+          // the tenant, and would be found by its name.
+          await exportNeon(envOf(), options).closeRun(operation.id);
+        }
         const found = await databaseIdOfTenant(operation.tenantId);
         if (!found || !DATABASE_ID.test(found) || exportSourceFor(found, envOf()) === 'live') {
           return { ready: { kind: 'live', databaseId: found }, snapshot: 'live' };
@@ -210,6 +217,16 @@ export function createExportSource(options: ExportBranchOptions = {}): ExportSou
           ready: true,
           waits,
         };
+        if ((await databaseIdOfTenant(operation.tenantId)) !== databaseId) {
+          // Moved while the branch was made (one per Neon project, across slices): it may be younger
+          // than the switch, and then lacks what was written since. Nothing was read from it yet.
+          await source.close(
+            operation.tenantId,
+            ready as unknown as Record<string, unknown>,
+            operation.id,
+          );
+          return { more: {} };
+        }
         return { ready: ready as unknown as Record<string, unknown>, snapshot: 'branch' };
       } catch (error) {
         if (!(error instanceof RestoreSourceNotReadyError)) throw error;
@@ -259,6 +276,7 @@ export function createExportSource(options: ExportBranchOptions = {}): ExportSou
       known.delete(operationId);
     },
   };
+  return source;
 }
 
 /** The export runner's source (`createExportRunner`'s default). */
