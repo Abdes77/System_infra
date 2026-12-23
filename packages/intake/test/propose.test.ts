@@ -1,5 +1,5 @@
-// `proposePlan`, rules O1 to O10: which plan the rules make of some tables, and what they leave
-// open. The figures of the whole (KIMP2b) are in kpi-mapping.test.ts.
+// `proposePlan`, rules O1 to O10 and a type given by the caller: which plan the rules make of some
+// tables, and what they leave open. The figures of the whole (KIMP2b) are in kpi-mapping.test.ts.
 import { describe, expect, it } from 'vitest';
 import {
   applyPlan,
@@ -54,9 +54,16 @@ function propose(
   tables: SourceTable[],
   targets: TargetType[],
   hints: ProposeHints = HINTS,
+  types?: Record<string, string>,
 ): { plan: IntakePlan; open: OpenItem[] } {
   const input = tables.map((one) => ({ table: one, profiles: detectColumns(one) }));
-  const answer = proposePlan({ tables: input, targets, dictionary, hints });
+  const answer = proposePlan({
+    tables: input,
+    targets,
+    dictionary,
+    hints,
+    ...(types && { types }),
+  });
   expect(problems(answer.plan, tables, targets)).toEqual([]);
   return answer;
 }
@@ -166,23 +173,23 @@ describe('O1, the type', () => {
     table('t', Object.fromEntries(words(columns).map((name) => [name, ['x']])));
   const wordFields = (count: number) => words(count).map((key) => field(key, 'text'));
 
-  it('O1: a score of exactly 0.5 is enough, 0.48 is not', () => {
+  it('O1: a score of exactly 0.45 is enough, 0.44 is not', () => {
     const typed = (matched: number, columns: number) =>
       typesOf(propose([wordTable(columns)], [target('job', wordFields(matched))]).plan);
-    expect(typed(10, 20)).toEqual(['job']);
-    expect(typed(12, 25)).toEqual([]);
+    expect(typed(9, 20)).toEqual(['job']);
+    expect(typed(11, 25)).toEqual([]);
   });
 
-  it('O1: a margin of exactly 0.1 is enough, whatever the last bit of the scores, 0.08 is not', () => {
+  it('O1: a margin of exactly 0.05 is enough, whatever the last bit of the scores, 0.04 is not', () => {
     const typed = (first: number, second: number, columns: number) => {
       const targets = [target('a', wordFields(first)), target('b', wordFields(second))];
       return typesOf(propose([wordTable(columns)], targets).plan);
     };
-    for (let first = 10; first <= 20; first++) {
-      expect(typed(first, first - 2, 20)).toEqual(['a']);
+    for (let first = 9; first <= 20; first++) {
+      expect(typed(first, first - 1, 20)).toEqual(['a']);
       expect(typed(first, first, 20)).toEqual([]);
     }
-    for (let first = 13; first <= 25; first++) expect(typed(first, first - 2, 25)).toEqual([]);
+    for (let first = 12; first <= 25; first++) expect(typed(first, first - 1, 25)).toEqual([]);
   });
 
   it('O1: the second table of a name and every table after the fiftieth object are open', () => {
@@ -737,6 +744,178 @@ describe('O9, what is open', () => {
   it('O9: a clear date, and a text of dates, ask nothing', () => {
     expect(one('date', ['31/05/2024', '07/08/2024']).open).toEqual([]);
     expect(one('text', ['05/06/2024', '07/08/2024']).open).toEqual([]);
+  });
+});
+
+describe('a type given by the caller', () => {
+  const contacts: Columns = {
+    Name: ['Anna Berg', 'Bo Ek', 'Cia Lund'],
+    Email: ['anna@example.com', 'bo@example.com', 'cia@example.com'],
+    Phone: ['+46 8 123 456 78', '+46 8 123 456 79', '+46 8 123 456 80'],
+    City: ['Lund', 'Umeå', 'Malmö'],
+  };
+  const known = [target('thing', [field('gizmo', 'text')]), target('other', [field('x', 'text')])];
+  const gizmos = (name = 'a') => table(name, { Gizmo: ['x', 'y'], Rack: ['q', 'r'] });
+  const fieldsOf = ({ plan }: { plan: IntakePlan }, source: string) =>
+    plan.objects.find((object) => object.source === source)?.fields;
+
+  it('types: a table the rules leave open gets the proposal of a recognized one', () => {
+    const more = { 'Org nr': ['556000-0001', '556000-0002', '556000-0003'], Employees: ['12'] };
+    const recognized = propose([table('a', { ...contacts, ...more })], TARGETS);
+    expect(typesOf(recognized.plan)).toEqual(['organisation']);
+    expect(typesOf(propose([table('a', contacts)], TARGETS).plan)).toEqual([]);
+
+    const given = propose([table('a', contacts)], TARGETS, HINTS, { a: 'organisation' });
+    const isShared = ({ from }: PlanField) => 'column' in from && from.column in contacts;
+    expect(given.plan.objects).toEqual([
+      {
+        ...recognized.plan.objects[0],
+        fields: recognized.plan.objects[0]?.fields.filter(isShared),
+      },
+    ]);
+    expect(keysOf(given.plan)).toEqual(['name', 'email', 'phone', 'city']);
+    expect(given.open).toEqual([]);
+  });
+
+  it('types: the given type wins over the one the rules take', () => {
+    const source = table('a', {
+      'First name': ['Anna', 'Bo', 'Cia'],
+      'Last name': ['Berg', 'Ek', 'Lund'],
+      Email: contacts.Email ?? [],
+    });
+    expect(typesOf(propose([source], TARGETS).plan)).toEqual(['person']);
+    const { plan, open } = propose([source], TARGETS, HINTS, { a: 'organisation' });
+    expect(typesOf(plan)).toEqual(['organisation']);
+    expect(keysOf(plan)).toEqual(['email']);
+    expect(open).toEqual([unmatched('First name', 'a'), unmatched('Last name', 'a')]);
+  });
+
+  it('types: a table without one matching column is an object of the given type', () => {
+    const source = table('a', { ID: ['A-1', 'A-2'], Rack: ['q', 'r'] });
+    const { plan, open } = propose([source, table('b', {})], known, HINTS, {
+      a: 'thing',
+      b: 'other',
+    });
+    expect(typesOf(plan)).toEqual(['thing', 'other']);
+    expect(plan.objects[0]).toMatchObject({ sourceId: 'ID', match: { by: 'link' }, fields: [] });
+    expect(open).toEqual([unmatched('Rack', 'a')]);
+    const added = propose([source], known, { ...HINTS, allowNewFields: true }, { a: 'thing' });
+    expect(keysOf(added.plan)).toEqual(['rack']);
+    expect(added.open).toEqual([]);
+  });
+
+  it('types: an unknown typeKey is open with what was given, never a ranked type', () => {
+    const long = 'x'.repeat(300);
+    for (const given of ['nothing', '', 'Thing', 'constructor', '__proto__', long]) {
+      const { plan, open } = propose([gizmos(), gizmos('b')], known, HINTS, { a: given });
+      expect(plan.objects.map(({ source }) => source)).toEqual(['b']);
+      expect(open).toEqual([{ kind: 'type_unknown', table: 'a', given }, unmatched('Rack', 'b')]);
+    }
+  });
+
+  it('types: a value that is no text is an unknown type and never throws', () => {
+    const refuses = {
+      toString() {
+        throw new Error('no text');
+      },
+    };
+    const cases: [unknown, string][] = [
+      [undefined, 'undefined'],
+      [null, 'null'],
+      [7, '7'],
+      [['thing'], 'thing'], // reads like a target, and is still no text
+      [Symbol('s'), 'Symbol(s)'],
+      [many(100), many(100).join(',').slice(0, 80)],
+      [[`${'x'.repeat(79)}😀`], 'x'.repeat(79)], // never half of a sign
+      [Object.create(null), 'object'],
+      [refuses, 'object'],
+    ];
+    for (const [value, given] of cases) {
+      const types = { a: value } as Record<string, string>;
+      const { plan, open } = propose([gizmos()], known, HINTS, types);
+      expect(plan.objects).toEqual([]);
+      expect(open).toEqual([{ kind: 'type_unknown', table: 'a', given }]);
+    }
+  });
+
+  it('types: a reference finds the table with a given type', () => {
+    const firm = target('firm', [field('title', 'text'), field('code', 'text')]);
+    const human = target('human', [
+      field('nick', 'text'),
+      field('works_at', 'reference', { referenceTo: 'firm' }),
+    ]);
+    const tables = [
+      table('humans', { Nick: many(3), 'Works at': ['F-2', 'F-2', 'F-1'] }),
+      table('firms', { ID: ['F-1', 'F-2'], Rack: ['q', 'r'], Shelf: ['s', 't'] }),
+    ];
+    const without = propose(tables, [firm, human]);
+    expect(without.open).toEqual([
+      { kind: 'reference_unresolved', table: 'humans', column: 'Works at' },
+      { kind: 'type_unknown', table: 'firms' },
+    ]);
+    const answer = propose(tables, [firm, human], HINTS, { firms: 'firm' });
+    expect(fieldsOf(answer, 'humans')?.[1]).toEqual({
+      to: { fieldKey: 'works_at' },
+      from: { column: 'Works at' },
+      transform: { kind: 'reference', object: 'firms', by: 'sourceId' },
+      onError: 'skip_value',
+    });
+    expect(answer.open).toEqual([unmatched('Rack', 'firms'), unmatched('Shelf', 'firms')]);
+  });
+
+  it('types: only an own property names a table, also __proto__ and constructor', () => {
+    const names = ['__proto__', 'constructor', 'toString'];
+    const targets = [...known, ...names.map((key) => target(key, [field('y', 'text')]))];
+    const tables = names.map(gizmos);
+    // Inherited properties give nothing: neither those of every object nor of a prototype.
+    const inherited = Object.create({ constructor: 'other' }) as Record<string, string>;
+    for (const types of [{}, inherited]) {
+      expect(propose(tables, targets, HINTS, types)).toEqual(propose(tables, targets));
+    }
+    const own = JSON.parse('{"__proto__":"other","constructor":"__proto__","toString":"nothing"}');
+    const { plan, open } = propose(tables, targets, HINTS, own);
+    expect(plan.objects.map(({ source }) => source)).toEqual(['__proto__', 'constructor']);
+    expect(typesOf(plan)).toEqual(['other', '__proto__']);
+    expect(open.at(-1)).toEqual({ kind: 'type_unknown', table: 'toString', given: 'nothing' });
+  });
+
+  it('types: one object a name and fifty objects hold for given types too', () => {
+    const names = ['', 'value 0', ...many(52)];
+    const types = Object.fromEntries(names.map((name) => [name, 'thing']));
+    const { plan, open } = propose(names.map(gizmos), known, HINTS, {
+      ...types,
+      'value 51': 'nothing',
+    });
+    expect(plan.objects.map(({ source }) => source)).toEqual(many(50));
+    expect(open.filter(({ kind }) => kind === 'type_unknown')).toEqual([
+      { kind: 'type_unknown', table: '' },
+      { kind: 'type_unknown', table: 'value 0' },
+      { kind: 'type_unknown', table: 'value 50' },
+      { kind: 'type_unknown', table: 'value 51', given: 'nothing' },
+    ]);
+  });
+
+  it('types: absent, empty or naming no table, the answers are the same', () => {
+    const tables = [table('a', contacts), gizmos('b'), table('c', { Odd: ['x'] })];
+    const targets = [...TARGETS, ...known];
+    const without = propose(tables, targets);
+    expect(typesOf(without.plan)).toEqual(['thing']);
+    expect(without.open.some((item) => 'given' in item)).toBe(false);
+    const input = {
+      tables: tables.map((one) => ({ table: one, profiles: detectColumns(one) })),
+      targets,
+      dictionary,
+      hints: HINTS,
+    };
+    const useless: Record<string, string>[] = [
+      {},
+      { A: 'thing', 'b ': 'other', nowhere: 'nothing' },
+    ];
+    for (const types of useless) {
+      const before = structuredClone(types);
+      expect(proposePlan({ ...input, types })).toEqual(without);
+      expect(types).toEqual(before);
+    }
   });
 });
 

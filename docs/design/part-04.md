@@ -1,6 +1,6 @@
 # Design of part 4: one app per role (work group F9, track T04)
 
-The requirements are in `autobuild/specs/T04/SPEC.md` (Q4.1 to Q4.22). Steps are `T04S01` to
+The requirements are in `autobuild/archive/T04/SPEC.md` (Q4.1 to Q4.22). Steps are `T04S01` to
 `T04S26`. Migration and online-step numbers are 0400 to 0499. Words used below: an *object* is
 one entry of a configuration document (a page, a role and so on); an *override* is a tenant's
 entry that changes an object of a template; a *patch* is an override that stores only what the

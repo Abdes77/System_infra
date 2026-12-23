@@ -116,6 +116,10 @@ function cut(text: string): string {
 /**
  * The values `object` takes from a row of a table with these columns, keyed by field key, new
  * field key or `ownerId`, and every issue in the order of the plan. `values` has no prototype.
+ *
+ * What the object says is prepared at the first call and kept: `object`, all it holds and the
+ * `columns` array are read as fixed from then on. Whoever changes a plan passes a copy
+ * (`structuredClone`, or what `planSchema` gives), or the answers may still be the old ones.
  */
 export function applyPlan(
   object: PlanObject,
