@@ -39,3 +39,7 @@ Written by the orchestrator from each closed step's report and review; read by T
 - Merge review (`T18LmergeT15D.review.md`), problem 1, OPEN: `packages/server/src/money/numbering.ts` line 112 has its own `SCOPE_ID` with the old option-id pattern; a counter per dotted option is missing from `money.numbering.list` and refused by `setNext`. One shared pattern from `@erp/records`, with a test. Goes into the brief of the next step that is free to take it (T18LS04, T18LS04b or T18LS06), not later than T18LS20.
 - Problem 2, for T18LS25: `docs/acceptance/suites.json` has no result of `access-delegation`; run `pnpm accept:run --only access-delegation`. Problem 3, for T18LS25: K1 and K4 are the other side's readings; run both again.
 - Not reviewed: code that copies or moves a whole tenant between databases, against the ledger tables and their guards. For T18LS21.
+
+## T18LS04c
+- For T18LS04: `sru_code` and `active` of an account are `not null` with a default; an update that clears such a field writes NULL, which the database refuses with 23502 (read in `store/write.ts`, not tried). Its error map lists no 23502. To be carried into the brief of T18LS04 before it is built.
+- `pack_id` is guarded by the record store alone, by no trigger (for T18LS21).
