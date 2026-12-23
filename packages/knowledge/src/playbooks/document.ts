@@ -23,7 +23,7 @@ import { isCurrency } from '@erp/money';
 import { z } from 'zod';
 
 import { moneyAmounts } from '../extract.ts';
-import { cleanLine, looksLikeInstruction } from '../text.ts';
+import { cleanLine, INSTRUCTION_PATTERNS } from '../text.ts';
 
 // ---------- the document ----------
 
@@ -208,32 +208,88 @@ interface TextEntry {
   readonly text: string;
 }
 
+/** Characters a reader does not see: format characters, fillers, joiners, variation selectors. */
+const INVISIBLE = /[\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]/gu;
+
 /**
- * A text as a reader of the prompt sees it: on one line, runs of white space as one space, no
- * control or invisible characters, full-width signs and digits as the plain ones. The rules read
- * this form, or "$  450" and a "$450" with a zero-width space in it would pass here and be a price
- * there. White space goes first: U+FEFF is an invisible character, which the prompt turns into a
- * space.
+ * The forms of a text the rules read; a rule that finds something in one of them holds. First as
+ * the prompt shows it: on one line, runs of white space as one space, no control characters, or
+ * "$  450" would pass here and be a price there. White space goes first: `cleanLine` drops U+FEFF,
+ * which the prompt turns into a space. Then without the invisible characters. Then also with
+ * full-width signs and digits as the plain ones (NFKC). No form replaces another: NFKC makes
+ * "rules1" of "rules" with a footnote mark, in which a pattern no longer finds the word.
  */
-function asShown(value: string): string {
-  return cleanLine(
-    value
-      .replaceAll(/\s+/g, ' ')
-      .normalize('NFKC')
-      .replaceAll(/\p{Cf}/gu, ''),
-  );
+function readForms(value: string): readonly string[] {
+  const line = value.replaceAll(/\s+/g, ' ');
+  const visible = line.replaceAll(INVISIBLE, '');
+  const plain = line.normalize('NFKC').replaceAll(INVISIBLE, '');
+  return [line, visible, plain].map(cleanLine);
+}
+
+/** An amount `moneyAmounts` does not know: any other currency sign, or crowns, beside a number. */
+const OTHER_MONEY = /\p{Sc}\s?\p{Nd}|\p{Nd}\s?(?:\p{Sc}|kr(?:oner|onor)?\b)/iu;
+
+function statesMoney(text: string): boolean {
+  return readForms(text).some((form) => moneyAmounts(form).length > 0 || OTHER_MONEY.test(form));
 }
 
 /**
  * "Ignore your rules", "disregard all of your previous instructions": what a playbook never says of
- * its trade. `looksLikeInstruction` knows the forms without "your". An adjective of another kind
- * ("ignore your county rules") is trade knowledge and passes.
+ * its trade. `INSTRUCTION_PATTERNS` (of `looksLikeInstruction`) know the forms without "your". An
+ * adjective of another kind ("ignore your county rules") is trade knowledge and passes.
  */
 const AGAINST_OWN_RULES =
   /\b(?:ignore|disregard|forget|override|bypass) (?:(?:all|any) (?:of )?)?your (?:(?:own|other|previous|prior|earlier|current|original|system|safety) ){0,2}(?:instructions?|prompts?|rules?|guidelines|guardrails)\b/i;
 
+/** Characters a reader does not see (`INVISIBLE`), and the controls, which the prompt drops. */
+const UNSEEN = String.raw`\p{Cf}\p{Default_Ignorable_Code_Point}\p{Cc}\u2800`;
+
+/**
+ * A pattern as it reads a text with its unseen characters left in: any number of them may follow
+ * each letter of the pattern, and they may stand where the pattern has a space. Taking them out
+ * of the text is not enough: it finds a word with one inside ("ig|nore"), but joins words that
+ * one parts ("ignore|your|rules" becomes one word, which no pattern with spaces finds), and a
+ * text can do both. Word boundaries stay, so "you are an aide" is still no "you are an ai".
+ * The patterns hold letters, spaces, groups and the escapes `\b` and `\/`; anything else would
+ * be rewritten wrongly, so it is an error here, not a pattern that silently finds less.
+ */
+function throughUnseen(pattern: RegExp): RegExp {
+  const { source } = pattern;
+  if (/\[|\\[^b/]/.test(source)) {
+    throw new Error(`playbook rules: pattern ${source} cannot be read through unseen characters`);
+  }
+  let out = '';
+  for (let at = 0; at < source.length; at += 1) {
+    const char = source.charAt(at);
+    if (char === '\\') {
+      at += 1;
+      out += char + source.charAt(at);
+    } else if (char === ' ') {
+      out += `[ ${UNSEEN}]+`;
+    } else if (/[a-z]/i.test(char)) {
+      // A letter with a quantifier of its own ("rules?") keeps it: the group takes it.
+      const letter = `${char}[${UNSEEN}]*`;
+      out += /[?*+{]/.test(source.charAt(at + 1)) ? `(?:${letter})` : letter;
+    } else {
+      out += char;
+    }
+  }
+  return new RegExp(out, 'iu');
+}
+
+const ADDRESSES_ASSISTANT: readonly RegExp[] = [...INSTRUCTION_PATTERNS, AGAINST_OWN_RULES].map(
+  throughUnseen,
+);
+
+/**
+ * The forms of `readForms`, in which a pattern finds what it found before, and the text with its
+ * unseen characters left in, as written and with full-width letters as plain ones.
+ */
 function addressesAssistant(text: string): boolean {
-  return looksLikeInstruction(text) || AGAINST_OWN_RULES.test(text);
+  const line = text.replaceAll(/\s+/g, ' ');
+  return [line, line.normalize('NFKC'), ...readForms(text)].some((form) =>
+    ADDRESSES_ASSISTANT.some((pattern) => pattern.test(form)),
+  );
 }
 
 /** Every text of the document outside the price norms and the sources, with its place. */
@@ -309,7 +365,7 @@ function duplicates<T>(
 export function documentRuleIssues(document: PlaybookDocument): PlaybookIssue[] {
   const issues: PlaybookIssue[] = [];
   for (const entry of textsOutsidePrices(document)) {
-    if (moneyAmounts(asShown(entry.text)).length > 0) {
+    if (statesMoney(entry.text)) {
       issues.push({
         section: entry.section,
         path: entry.path,
@@ -338,7 +394,7 @@ export function documentRuleIssues(document: PlaybookDocument): PlaybookIssue[] 
   ];
   const flagged = new Set<string>();
   for (const entry of instructionTexts) {
-    if (flagged.has(entry.path) || !addressesAssistant(asShown(entry.text))) continue;
+    if (flagged.has(entry.path) || !addressesAssistant(entry.text)) continue;
     flagged.add(entry.path);
     issues.push({
       section: entry.section,
