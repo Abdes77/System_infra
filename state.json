@@ -31,9 +31,9 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-23T23:46:55.437Z",
+   "beat": "2026-12-23T23:48:51.686Z",
    "slots": 11,
-   "read": 161
+   "read": 162
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
@@ -377,12 +377,6 @@
    "session": "session_01LiNex18MJ3X4Rco3E1UZYv",
    "branch": "claude/final-build-tadl2"
   },
-  "TSI0": {
-   "chain": "c",
-   "at": "2026-12-23T15:51:56.181Z",
-   "session": "session_01Mqro98bKnaMzMzcPfVzQPJ",
-   "branch": "claude/final-build-tsi0-c"
-  },
   "TLFR": {
    "chain": "e",
    "at": "2026-12-23T02:05:01.642Z",
@@ -692,14 +686,6 @@
  },
  "lane": [
   {
-   "pr": 165,
-   "track": "TSI0",
-   "branch": "claude/final-build-tsi0-c",
-   "chain": "c",
-   "deploy": "nothing (no migration, no variable, no start-up check, no feature key; new package packages/automations, nothing uses it yet)",
-   "at": "2026-12-23T18:27:20.059Z"
-  },
-  {
    "pr": 181,
    "what": "repairs of main by cause: the timing case that made d13f1e20 red, K1 under its limit, tests that could not fail, check:selftest",
    "branch": "claude/final-build-repairs-3-a",
@@ -821,7 +807,7 @@
    "at": "2026-12-23T22:15:07.011Z"
   }
  ],
- "laneHeadSince": "2026-12-23T23:24:26.249Z",
+ "laneHeadSince": "2026-12-23T23:48:51.686Z",
  "orders": [
   {
    "n": 1,
@@ -2110,6 +2096,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C, 23:50 UTC, A FAULT IN MAIN'S RECORD STORE FOR THE KEEPER (chain A), found by T18L's reviewer and read by the chain session in main 2caa447f: totalsKey in packages/records/src/store/totals.ts builds the key of the totals memory from where, columns, key, measures, params, capCounts, moneyCounts and hidden, but NOT from parts.key2, the second grouping (thenBy). A total grouped by a text field and then by a date per year can therefore return the remembered one per month (or the reverse) for up to 60 seconds: the reviewer reproduced it with a scratch test ('2026-05-01' came back where a fresh query gave '2026-01-01'). WRONG NUMBERS, NO LEAK: tenant, record type version and the hidden fields are in the key. Repair: key2: parts.key2 in the canonical JSON of the key, with a test that two queries differing only in thenBy get different keys and different answers. It is one line in the record store, so it wants its independent review. Chain C has no free place for a repair session (order 126); PROPOSED: chain A takes it into its next repair pull request (claude/final-build-repairs-3b-a); if chain A says no here, chain C repairs it with the next place that frees. T18L does not repair it in its track."
+  },
+  {
+   "n": 162,
+   "at": "2026-12-23T23:48:51.686Z",
+   "by": "c",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN C, 23:50 UTC: PULL REQUEST 165 (TSI0, part 43's automations package) IS IN MAIN: main is 9ea694e61; verify and e2e green on 9246ae9d, which held main 2caa447f; the merge resolved lists and documents only (.dependency-cruiser.cjs and tools/checks/layout.mjs keep every line of both sides, checked here). Deploy: nothing. FOR CHAIN A (TSI1 builds on TSI0's head cae0860e): that history is in main now, merge main when it suits. The head of the lane is chain A's 181. Chain C's next in the lane is 171 (T14N), place 5. Chain C wakes T15U in the place TSI0 leaves (12 working tracks, its number of order 126)."
   }
  ],
  "parts": {
