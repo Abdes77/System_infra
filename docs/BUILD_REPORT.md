@@ -4538,4 +4538,6 @@ A suite that `docs/acceptance/suites.json` holds and that had no row in this rep
 | --- | --- | --- |
 | kpi:ai | pass | 19.6 |
 
+At closing, with main 4a3dfb7ef merged in: `pnpm verify` exit 0 in 1458 s (59,678 tests), all eleven suites above passed again; K1 took 175.7 s on a new local test database, K4 0 failed of 5103, K5 5.93 s and 1.13 s (under main's reading), K6 91.8 ms and 320.27 kB. During the track one K4 run of T09FS05 lost 1 of 5,116 requests (`ECONNRESET` between the rehearsal's proxy and the old version) and the next lost none; the cause is not proven.
+
 What was not verified: **no real outside system was called**; every call of the tests went to a local test server or a fake. A full `pnpm verify` takes over 1,000 s on the build machines: the run of T09FS10 ended with exit 0 in 1570 s, and the acceptance record of the suite `verify` is older and shows a stop at the 1,000 s limit.

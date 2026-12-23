@@ -1749,3 +1749,6 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | T09FS10 | KB | 29 of 29 accessibility tests passed, 0 serious or critical | target met; pnpm test:a11y |
 | 2026-12-22 | T09FS10 | KC8 | 24 crashes injected, 0 rows written twice | target met; packages/server/test/import-schedules/once.test.ts (suite data-sources:safety) |
 | 2026-12-22 | T09FS10 | Planted secrets | 0 found | target met; packages/server/test/datasources/leak.test.ts (suite data-sources:safety) |
+| 2026-12-23 | S083 | K4 | 0 failed of 5103; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 36 ms, p95 2302 ms; queue empty after 42 s | target met; pnpm rehearse:upgrade |
+| 2026-12-23 | S066 | K5 | signup 5.93 s; provisioning 1.13 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-23 | S081 | K6 | navigation p95 91.8 ms; shell 320.27 kB gzip | target met; visited p95 91.8 ms, hovered p95 42.9 ms; browser test e2e/perf/navigation.spec.ts |
