@@ -1,0 +1,171 @@
+# Spec of track TWS10: selling online
+
+Part 45 (`docs/design/part-45.md`, sections 8, 13). A small shop as a part of a site: products, basket, order, payment, withdrawal. The tenant is the seller.
+
+Step ids are `TWS10S01` and so on; requirement ids `Q45.<n>`. Migrations 4535 to 4539. Feature key `sites.shop`. Loader `shop.products`, not kept. Branch `claude/final-build-tws10`.
+Needs: TWS8 and TWS9 in `main`. This page quotes what the track needs from other documents; read besides it `CLAUDE.md`, the named
+sections of the design and the files a step names (`autobuild/COORDINATION.md` section 14).
+
+## Where the track starts
+
+- `preparePayment`, `definePaymentPurpose`, `refundPayment` (TWS9), quoted below. The door (TWS18), `storeEntry` and `releaseEntry` (TWS8).
+- Products: record type `product` (`name`, `code`, `unit_price`, `tax_code`, `kind`, `active`) is planned by T15I and not in `main`. The shop is **bound** to a record type instead, as bookings are; until T15I the tests use a type of their own.
+- Law (read 22 December 2026): the button must say "order with obligation to pay" or the like (Consumer Rights Directive art. 8(2)); since 19 June 2026 a withdrawal function on the site is required for contracts made there (art. 11a; in Sweden lag (2005:59) 2 kap. 10 a §): "withdraw from contract here", then "confirm withdrawal", then a
+  confirmation on a durable medium with content, date and time.
+
+```ts
+export interface PaymentPurpose { key: string; paid(tx, p: PaymentRow): Promise<void>; expired(tx, p): Promise<void>; refunded(tx, p, amountMinor: number): Promise<void> }
+export function preparePayment(tx, input: { purpose; referenceId; commandId; currency; lines: { name; quantity; unitMinor }[]; email; automaticTax; successUrl; cancelUrl }): Promise<{ paymentId; payUrl }>;   // payUrl is on the client app, which alone holds the key
+export function refundPayment(db, actor, input: { paymentId; amountMinor; commandId }): Promise<PaymentRow>;
+```
+
+The door of every public endpoint (`packages/server/src/sites/door/`, TWS18):
+
+```ts
+export interface DoorRule { name: string; perAddress: WindowRule; perSite: WindowRule; proofAfter: number }
+export interface Ticket { id: string; versionId: string; pageKey: string; sectionId: string }   // id: new for every ticket, the command id of what is sent
+export function openDoor(request: Request, site: SiteRef, rule: DoorRule): Promise<
+  | { ok: true; body: FormValues; ticket: Ticket; suspect: boolean }
+  | { ok: false; status: 400 | 403 | 413 | 429; code: string; challenge?: ProofChallenge }
+  | { ok: false; status: 200; code: 'confirm'; ticket: string }>;       // no script: show what was typed with a fresh ticket
+```
+
+Pages are kept and shared, so a ticket is **never** in a page: the script fetches one from `GET /_s/ticket` (`no-store`) when a field is first touched.
+
+What a stranger sends is stored first (`packages/server/src/sites/entries/`, TWS8):
+
+```ts
+export function storeEntry(tx: TenantWriteTx, input: { site: SiteRef; ticket: Ticket; kind: 'form' | 'booking' | 'order'; reference: string | null; hold: boolean;
+  person: { name: string; email: string | null; phone: string | null }; answers: EntryAnswer[]; suspect: boolean;
+  visitorId: string | null; landingUrl: string | null; consent: 'granted' | 'denied' | 'unknown' }): Promise<{ entryId: string; repeated: boolean }>;
+export function releaseEntry(tx: TenantWriteTx, entryId: string): Promise<void>;   // the job then makes or finds the lead
+```
+
+Only the kind `form` records an outcome `lead`; a booking or an order records its own outcome and no lead beside it.
+
+`packages/server/src/sites/outcomes.ts` (TWS1), the one way to say what a visit led to:
+
+```ts
+export interface SiteOutcome {
+  siteId: string; versionId: string; pageKey: string; sectionId: string;
+  kind: 'lead' | 'booking' | 'sale'; at: string; typeId: string | null; recordId: string;
+  visitorId: string | null; amount: { minor: number; currency: string } | null;
+  landingUrl: string | null; consent: 'granted' | 'denied' | 'unknown';
+}   // typeId is null for a sale: recordId is then the id of the order (tenant.site_orders)
+export function recordSiteOutcome(tx: TenantWriteTx, o: SiteOutcome): Promise<{ id: string; repeated: boolean }>;
+// one row per (kind, recordId); event site.outcome.recorded { id }
+export function changeSiteOutcome(tx: TenantWriteTx, id: string, change: { takenBack?: boolean; amountMinor?: number; visitorId?: null; landingUrl?: null;
+  customer?: { at: string; minor: number | null; currency: string | null } | null }): Promise<void>;  // event site.outcome.changed { id }
+```
+
+`packages/server/src/sites/visitor.ts` (TWS1; everyone is `null` until TWS3 sets a reader):
+
+```ts
+export interface SiteVisitor { id: string; marketing: boolean; landingUrl: string | null }
+export function visitorOf(request: Request, site: SiteRef): Promise<SiteVisitor | null>;
+export function setVisitorReader(read: typeof visitorOf): void;
+```
+
+A part of a site (`@erp/site`, TWS7), one folder `packages/site/src/parts/<key>/` and one line in `parts/index.ts`:
+
+```ts
+export interface PartDef<C> {
+  key: string; feature: string | null; entitlement: string | null; variants: readonly string[];
+  schema: z.ZodType<C>;
+  data: readonly string[];            // loaders the server fills before rendering
+  script: string | null;              // module of the browser script; all scripts together at most 15 kB gzip
+  texts(content: C): readonly TextSlot[];   // { path, text: Text, max } of every text
+  render(input: PartRenderInput<C>): ReactElement;  // { content, variant, language, data, base }
+}
+```
+
+Data that is read at every showing comes from a loader (`packages/server/src/sites/loaders.ts`, TWS1):
+`registerSiteLoader(key: string, loader: { live: boolean; load(site: LiveSite, section: SiteSection, language: string): Promise<unknown> })`. A page with a `live` loader is not kept.
+
+A part works without script, passes axe, uses logical directions and the site's colour variables only. Every variant is added to
+the example sites, which KWS1 and KWS2 measure.
+
+## Rules that hold for every step
+
+- The tenant comes from the host, the handle or the job, never from an input. Tenant rows only through
+  `getTenantDb(tenantId)`; writes only through `commitChange(db, { actor, action, object, authorize, validate, apply, audit, events })`;
+  ids from `newId()`; records only through the record store; times in UTC; money in minor units with a currency.
+- A new tenant table: primary key starting with `tenant_id`, `select tenant_fn.protect('tenant.<name>')`, an entry in
+  `TENANT_TABLES` (`packages/db/src/tenant-tables.ts`), a Drizzle definition, a row factory, its line in
+  `client-role.extras.json`, and the restore kind of design section 4. The app's role gets every right on a new table by default: what it
+  must not do is refused by a trigger (pattern: `tenant_fn.records_legacy_guard`, `0250`), because `docs/contracts/tenancy.md` 1.5 forbids the
+  app's role any call into `tenant_fn` and any grant on single columns. `apps/site` runs with the role `client`, like `apps/portal`. Migrations are additive and use this track's numbers only.
+- Jobs: `defineJob`, `enqueueJob(tx, job, payload)` inside the change that causes them, `ctx.idempotencyKey`. A job may be
+  killed at any point and may run twice.
+- Built-in text comes from the catalog; a missing environment variable switches the feature off and says so, it never stops an app.
+- A list several tracks add to (parts, routes, features, jobs, tables, AI tasks) gets one line, in the order of the key.
+- `packages/config/src/features.ts`: new keys start off. An API procedure names its feature key.
+- The gates are those of `autobuild/COORDINATION.md` section 7; each builder report carries `Verify: exit 0`.
+- Closing: `pnpm verify`, `pnpm test:e2e`, the KPIs below, K1 and K2, on the branch with the current `main` merged in.
+
+## Requirements
+
+- **Q45.1001 Binding.** Setting `sites`/`shop`: `{ typeId, name, price, description?, imageId?, active?, soldOut? }`, one currency a site, countries served, one delivery fee or collection only, days for withdrawal (14 at least), terms page. A record is shown only if the binding's own policy may read it and `active` is true.
+- **Q45.1002 The part `shop`** (feature `sites.shop`; needs `payments.tenant`): list, product page, basket, order page. Works without script. Prices include tax and say so; the delivery fee is shown before the order.
+- **Q45.1003 The basket** is a signed cookie `__Host-vs_k` (needed for the service, no consent): product ids and quantities, at most 50 lines, 24 hours. It holds no price.
+- **Q45.1004 The order.** 4535 `tenant.site_orders`: `id`, `number` (per tenant, without gaps promised), `site_id`, `version_id`, `person jsonb`, `delivery jsonb`, `currency`, `total_minor`, `state` (`started`, `paid`, `sent`, `cancelled`, `refunded`, `withdrawn`), `payment_id`, `visitor_id`, `terms_version`, times; 4536 `site_order_lines`: name, price and quantity as
+  they were. The server reads each price at that moment; if the sum differs from the one shown, the page shows the new one and asks again.
+- **Q45.1005 Paying.** order, entry (`order`, held) and `preparePayment` with purpose `site.order` are written in one change; the browser goes to `payUrl`. `paid` moves the order, calls `releaseEntry` and `recordSiteOutcome` (`sale`, `typeId` null, the order's id, the amount) and sends the confirmation, all in the payment's transaction or as its jobs. `expired` cancels. `refunded` lowers the outcome's amount by `changeSiteOutcome`. `form-action` of the shop page names the app's host and Stripe's payment page.
+- **Q45.1006 The button** in every language of the catalog says that the order obliges to pay; before it stand products, total, delivery, seller, withdrawal right and terms.
+- **Q45.1007 Withdrawal.** On every page of a site with a shop, for the whole period: order number and e-mail → the same answer whether found or not → "confirm withdrawal" → mail with content, date and time, and a notice to the tenant. Refunding is the tenant's press (`sites.orders.refund`), with a reminder before the 14 days end.
+- **Q45.1008 The tenant's side**: `sites.orders.list|get|sent|cancel|refund` (grant `customize`, refund with a fresh sign-in).
+- **Q45.1009 Tax**: `automaticTax` when the tenant switched Stripe Tax on in its own account; else the price is final and the tenant's rate from the binding is shown. Posting to the books waits for T15I: event `site.order.paid`.
+- **Q45.1010 Erasing**: personal data of an order 7 years after it (bookkeeping), then emptied; joins `eraseSitePerson`, which answers "kept by law until".
+
+## KPIs of this track
+
+| KPI | Target | How it is measured |
+| --- | --- | --- |
+| KWS21 orders | 1,000 histories with price changes, two orders at once, killed processes, late events: 0 charged other than shown, 0 orders lost or doubled, 0 withdrawals without confirmation, 0 orders of another person shown | `node tools/kpi/payments.mjs --only KWS21 --gate` |
+| K1, K2 | pass, with the cases this track adds | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
+
+## What changes for people using the app
+
+With the shop on, visitors can buy; the tenant gets an order, a notice and the money in its own account.
+
+## Independent review
+
+**Fable, high** (money): price and quantity from the browser, foreign products, an order number guessed in the withdrawal function, a refund twice, what is in mails.
+
+## Frozen clauses changed
+
+None expected. If the work needs one, record the clause and the reason in `docs/DECISIONS.md` (the owner's standing consent) and
+have it reviewed.
+
+## Owns
+
+`packages/server/src/sites/shop/**`, `packages/site/src/parts/shop/**`, `apps/site/server/routes/shop.ts`, migrations 4535 to 4539, `packages/api-contract/src/contract/site-orders.ts`, `tools/kpi/payments/kws21.mjs`.
+
+## Out of scope
+
+Stock (part 16), invoices (part 15), variants, discounts, digital goods, subscriptions, customer accounts, delivery services.
+
+## Decisions taken by default
+
+- One delivery fee a site: enough for a small company, and no rule engine.
+- Only "sold out" as a switch until stock exists.
+- Business customers buy at the same prices; the company number is an optional field.
+
+## Step outline
+
+Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an agent that did not see the work.
+
+| Step | Title | Kind | Produces | Build | Review | Covers |
+| --- | --- | --- | --- | --- | --- | --- |
+| TWS10S01 | Binding and reading products | build | the setting, the shop's reader | opus, high | opus, high | Q45.1001 |
+| TWS10S02 | Tables | build | 4535, 4536 | sonnet, medium | opus, high | Q45.1004 |
+| TWS10S03 | The part | build | list, product, basket, without script | sonnet, medium | opus, high | Q45.1002 |
+| TWS10S04 | Basket | build | the signed cookie | sonnet, medium | opus, high | Q45.1003 |
+| TWS10S05 | The order | build | prices, sum, terms, button | opus, high | fable, high | Q45.1004, Q45.1006 |
+| TWS10S06 | Paying | build | the purpose, lead, outcome, mail | opus, high | fable, high | Q45.1005 |
+| TWS10S07 | Withdrawal | build | the function and its mail | opus, high | opus, high | Q45.1007 |
+| TWS10S08 | The tenant's side | build | procedures, refund, reminder | sonnet, medium | opus, high | Q45.1008 |
+| TWS10S09 | Tax and erasing | build | both rules | opus, high | opus, high | Q45.1009, Q45.1010 |
+| TWS10S10 | Measuring and browser test | test | KWS21; a purchase against the stand-in | opus, high | opus, high | KPIs |
+| TWS10S11 | Independent review | review | the list above | opus, high | fable, high | all |
+| TWS10S12 | Acceptance | accept | documents, 12.TWS10-1 | sonnet, medium | opus, high | all |

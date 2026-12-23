@@ -444,7 +444,7 @@
     "result": "pass",
     "exitCode": 0,
     "seconds": 1,
-    "at": "2026-12-23T02:48:05.552Z",
+    "at": "2026-12-22T14:11:10.561Z",
     "tail": "frozen ok: 53 frozen files match the manifest and are reviewed"
   },
   {
@@ -453,7 +453,7 @@
     "result": "pass",
     "exitCode": 0,
     "seconds": 0,
-    "at": "2026-12-23T02:48:05.591Z",
+    "at": "2026-12-22T14:11:10.603Z",
     "tail": "e2e-gate ok: 0 recorded exceptions are reviewed"
   },
   {

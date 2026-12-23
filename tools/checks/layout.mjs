@@ -42,7 +42,9 @@ const expected = {
     'knowledge',
     'ledger',
     'ads-text',
+    'ads-wire-linkedin',
     'ads-wire-meta',
+    'ads-wire-tiktok',
   ],
 };
 
