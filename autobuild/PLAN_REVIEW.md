@@ -4,6 +4,8 @@ Three critics on Opus at high (23 December 2026): architecture (12 findings), st
 
 ## Procedures for the session that runs the build
 
+**From TWS18S08 on** (replan for order 41) read in procedures 1 and 2: TWS18S14 for TWS18S05, TWS18S14b for TWS18S05b, TWS18S13b for TWS18S04, TWS18S15 for TWS18S06; what is different stands under "Replan for order 41", as do the procedures 0 and 4 to 6 for the new steps.
+
 The gate prints the next action together with its result, so a change of the plan between two steps needs a pause **before** the gate. `gate` works while the run is paused.
 
 **1. Fable or Opus for TWS18S05 and for the review of TWS18S05b.** Fable is the default.
@@ -81,3 +83,107 @@ TWS18S05, and `node autobuild/ab.mjs replan`. In every case then `resume` and `n
 | 12 | applied | `findings` and `repaired` demand the row when the review ran on Opus |
 | 13 | applied | `check:licences`, `pins`, `egress-only`, `no-eval` left out: `--only check` runs them |
 | 14 | applied in part | Measurements and technique are hints apart from the contract; decision lines keep choices only; the verify text is in one file. TWS18S01 stayed as long as it was: findings 1, 2, 7, 9 and 12 of the first list added to its contract |
+
+## Replan for order 41 (23 December 2026)
+
+The steps up to TWS18S07b followed a spec that the repaired design (second and third review of part 45, order 41) replaced while the track was being built. `autobuild/SPEC.md` is now the text of `autobuild/specs/TWS18/SPEC.md`, byte for byte. What no longer fits is rebuilt in TWS18S08 to S16; what still fits stays with its tests. The done steps and S07b stand in the plan as they were; their checks are never run again (`ab.mjs` runs the
+checks of the step in progress only, `cmdGate` and `cmdRunGate`), so the helper could grow and its new SHA-256 stands in the new steps alone.
+
+### What changes and what stays
+
+| | First build | Now | Step |
+| --- | --- | --- | --- |
+| Counters | `countRequest`, rows in `auth.verification`, cleaned by the sign-in | `countDoor` in `platform.door_marks` (4578), three functions for `erp_client` only, job `door-clean` | S09, S10 |
+| A rule's numbers | `proofAfter` for each address, `perSite` as the site's trust | `proofAfter` for the site, `addressTrust` as a tightening a rule may add, `perSite` above which all is `suspect` | S10 |
+| Database slow or away | throws when the driver does | throws after 1.5 s, the query cancelled, nothing let through | S10 |
+| Ticket | site, place; used by the caller's claim everywhere | also one endpoint and a `command`; used up by the door, last of all, or by the caller of form, booking, order | S11 |
+| Second sending | `key_reused`, then `askAgain` | at a `door` endpoint `confirm` with a ticket that carries `command`; at a `caller` endpoint as before | S11 |
+| Script | `packages/server/src/sites/door/browser/ticket.ts` | `packages/site/src/client/ticket.ts`, sends a repeat once by itself, asks tickets `for` an endpoint | S11, moved in S13b |
+| Pictures | files beside the thread, read in it; a missing file is `picture_broken` | `wasm/<name>.wasm`, read and compiled by `images/wasm.ts` at the first call; `picture_unavailable`; the list is `FUNCTION_FILES` | S12 |
+| KWS9 | (a) to (c) | also (d) and (e) | S13 |
+
+Stays untouched: the order of the checks before the counters, the reading of the body, origin, trap, keys, the two lanes, the sum and its proof, `confirm` for a missing or old ticket and the twin of a young one, `suspect`, `doorState`; of the pictures every limit, thread, order and look, and the 500 hostile files.
+
+### The old findings F1 to F9 with the new table
+
+| | Repair of TWS18S05b | Holds? |
+| --- | --- | --- |
+| F1 | 50 x `perAddress.max` sums for an address, in the memory of the process | Yes, unchanged: it protects the process, not the table |
+| F2 | /56 in place of the /64 over all sites, /48 per process | Yes, and better: the /48 goes into the table, which only the frozen case P5 kept out of the sign-in's |
+| F3 | body buffer grows from 1 kB | Yes, unchanged |
+| F4 | (c) and the solving program are gated | Yes; (d) and (e) come on top |
+| F5 | `__proto__` is `bad_request` | Yes, unchanged |
+| F6 | `TypeError` for a site without ids | Yes; the same for a rule that is not in `DOOR_RULES` |
+| F7 | port and brackets taken off the address | Yes, unchanged |
+| F8 | noted: refusals carry no words | Yes, noted for TWS8; `DoorUnavailable` is a 5xx, with which the script keeps the words |
+| F9 | without Chromium no pass | Yes; the same for a load under 200 a second |
+
+Which old probes change with the design and why that is no weakening: the tables in the briefs of S10 and S11. The mode `kept` compares every test file of the door and the pictures with the commit of TWS18S06 (no fewer cases, no fewer expectations, every probe of `review.test.ts` under its name); question P9 of TWS18S14 reads the same on Fable.
+
+### Thought through
+
+- **Counters, sum, then the ticket.** `door_use` is the last statement before `ok`. A challenge, `too_many` and a timeout leave the ticket unused; a timeout of `door_use` itself may leave it used with nothing done, which the repeat heals. At a `caller` endpoint the door writes no mark, so the note and the effect are one transaction there.
+- **The fresh ticket of a repeat** has its own issue time and 24 hours; that its signed `command` is not its id is what spares it the 2 seconds. Only the door makes such a ticket, for one that has waited. A chain may be long and gains nothing: every link costs a counted sending, and all have one `command`. An expired ticket hands its `command` on too, so a page left open does not note twice.
+- **`digest` and `askAgain`** are not in the spec. They stay for form, booking and order, because by `command` alone corrected words would get the answer of the first ones and be lost (finding 2 of the first plan review). The spec's fields come first and suffice.
+- **`proofAfter`.** The spec of TWS18 does not say what it counts; TWS8 (Q45.811) does, "30 an hour on the site", with 10 an hour for an address, which the first build refuses as an error. The caller's text was followed. Not solvable here: KWS9 lets at most 1 % of 200 people be suspect within one hour, and with 30 on the site most of the 20 without script are, with robots and without. S13 reads both; the orchestrating session sends the contradiction to the design's
+  owner. Until then the gated number holds for the measurement's own rule, and KWS9 says so.
+- **`countDoor` in two apps.** The client app has no `SITES_SIGNING_KEY` and shall have none (D20, TWS9 Q45.904), so the counter's hash falls back to the app's `AUTH_SECRET`; with neither it throws.
+- **The platform pool** has 4 connections, which the lookup of hosts and the sign-in share: the door takes at most 2.
+- **Rights.** `erp_client` only, as the spec says, though section 3 of the contract names `erp_admin` beside it for most functions; the three rows say so.
+- **`UNLOGGED`** was looked at and refused: a hosted database that sleeps and wakes would forget the used tickets. Writing without waiting for the disk gives nearly the same relief.
+- **The job** runs from the cron of the client app, whose calls have 20 s for all tenants: 10 s at most, once a minute, 10,000 rows a statement.
+
+### Procedures for the new steps
+
+- **0 (the merges, before TWS18S08).** While the checks of TWS18S07b run: `node autobuild/ab.mjs pause "order 41"`, then `gate --wait 540` until S07b is `done`. `git status --short` must be empty (else commit it as "autobuild: paused"). Then, as two real merges, whose parents the helper reads:
+
+```
+git merge --no-ff 80a8b29c9
+git merge --no-commit --no-ff 7a283f8b6
+git checkout HEAD -- autobuild                     # TWS7's run files stay out
+git ls-files autobuild | while read -r f; do git cat-file -e "HEAD:$f" 2>/dev/null || git rm -qf --cached -- "$f"; done
+git clean -fdq autobuild
+git checkout --theirs -- tools/kpi/sites.mjs pnpm-lock.yaml
+# docs/DECISIONS.md, docs/HOWTO.md, docs/KPI_LOG.md: keep both sides, take out the marks only
+pnpm install                                       # writes our packages into the lockfile again
+git add -A && git commit -m "Merge TWS7 up to TWS7S08 (7a283f8b6) without its run files"
+```
+
+  Copy SPEC.md, plan.json, PLAN_REVIEW.md and the files of steps/ from the replan, `node autobuild/ab.mjs replan`, `resume`, `next`. Until S08 is done, tools/kpi/sites/kws9.mjs and its test are red: they import what only our stand-in had. TWS18 lands in `main` only after TWS7.
+
+- **1 (Fable or Opus)**: as above with the new ids. Rows for `autobuild/FABLE_OWED.md`:
+
+```
+| TWS18 | TWS18S14 | independent review of the rebuilt public door (own table and its rights, tickets for one endpoint, repeat, load), done on Opus at high | commits of TWS18S08 to S13 |
+| TWS18 | TWS18S14b | review of the repairs to the rebuilt door, done on Opus at high | commit of TWS18S14b |
+```
+
+- **6 (TWS7S09, before TWS18S13b).** While the reviewer of TWS18S13 works: `git fetch origin claude/final-build-tws7`, and look for `TWS7S09: review` in it. There: `pause "TWS7S09"` before the gate of that review, `gate --wait 540`, then the second merge of procedure 0 with that commit in place of 7a283f8b6 (`--theirs` for `tools/kpi/sites.mjs`; for `pnpm-lock.yaml` only when it conflicts; `pnpm install`), `resume`, `next`. Not there: still pause before that gate, and after it
+  move TWS18S13b in autobuild/plan.json behind TWS18S14b, TWS18S14 depending on TWS18S13 and TWS18S15 on TWS18S12 and TWS18S13b, TWS18S13b on TWS18S14b; `replan`, `resume`, `next`: nothing in S14 and S14b needs the move, and `ticket` accepts the present place. Look again before the gate of TWS18S14b's review and merge then. Still not there: stay paused and look at every check-in; S15 and S16 name the final place.
+- **2 (no MUST and no SHOULD from TWS18S14)**: grep in `autobuild/reports/TWS18S14.md`; delete TWS18S14b, set `depends_on` of TWS18S15 to TWS18S12 and TWS18S14.
+- **3** holds as it stands.
+- **4 (a red acceptance)**: TWS18S16a repairs, TWS18S16b is the acceptance again, its brief, `verified`, `says`, `KWS_STEP`, `K4_STEP` and the `step` of the KPIs with the new id.
+- **5 (KWS9 (e) cannot be met on this machine)**: only when TWS18S13 reports BLOCKED with the control reading its brief asks for, and the control shows the same ratio as the door, or the rate is short although load, door and sign-in have a core each. Then `replan` with TWS18S13a on `opus` at `high`, brief of S13, in whose checks and in those of TWS18S16 the full KWS9 runs **without** `--gate`, `load` falls away, and
+  `--parts abcd --gate` and `says … 'KWS9 (e) missed:'` are added. The reading stays a miss in autobuild/kpi.json and stands as one, with both readings, in docs/BUILD_REPORT.md, in docs/HUMAN_TODO.md (to be read again on the host) and in the closing message. No number of the target changes.
+- **While KWS9 runs** (gates of S13, S14b, S16; about 30 minutes in S13 and S16) nothing else runs on the machine, no verify of another worktree either.
+
+### The critic of this replan (Opus at high, 23 December 2026)
+
+| # | | What was done |
+| --- | --- | --- |
+| 1 MUST | applied | `addressTrust` absent is `perAddress.max`: no limit the caller did not write. S10 |
+| 2 MUST | applied | `countDoor` works in the client app and never fails silently. S10, S15, S16 |
+| 3 MUST | applied | What a trial gates is written down, so the one-minute run of S14b can pass. S13 |
+| 4 MUST | applied, small | `drivers.ts` with the two samples; a name in `DOOR_RULES` without a driver is red in `rules.test.ts` and in KWS9 (d). S11, S13, S15, S16 |
+| 5 | applied | Own issue time, `command` other than the id spares the wait, an expired ticket hands `command` on. S11 |
+| 6 | applied | 2 statements at once, 100 waiting, then `DoorUnavailable`. S10 |
+| 7 | applied | A check in the process before the first statement. S10 |
+| 8 | applied | TWS8's rule read with and without robots; the text above corrected. S13 |
+| 9 | applied | S12 on Opus at high, and the spec's question on memory and time put to its reviewer. S08 is one adapter in one folder now and S13b only a move: Sonnet, with an Opus review |
+| 10 | applied | Procedures 0 and 6, the mode `merged` as a check, the line for the chain in S16 |
+| 11 | applied | `perSite` only marks: said in the type, docs/DECISIONS.md, the HOWTO, P7 of S14 and the message to the callers |
+
+### Checks of this plan
+
+`node autobuild/ab.mjs validate`: no error, three warnings (milestones M2, M5 and M6 have no step of kind `integrate`): S13 measures and S14 reads the door as a whole; M2's parts have one owner folder and its new step runs all its tests. Every new or changed mode of `autobuild/steps/tws18-checks.mjs` was tried in a throwaway clone in which the merges of procedures 0 and 6 were made by these very commands (TWS7S09 made up), a passing and a failing case
+each: `scope`, `kept`, `docs`, `findings`, `probes`, `repaired`, `load`, `merged`, `ticket`; of `ticket` at its new place the part that needs vitest was not run (no node_modules).
