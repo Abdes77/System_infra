@@ -3,7 +3,8 @@
 import { authDb, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import type { By } from '@erp/server/experiments';
+import type { By, TestRow } from '@erp/server/experiments';
+import { dying } from '../../../server/test/experiments/faulty-db.ts';
 import { standIns, useStandInKinds } from '../../../server/test/experiments/stand-in-kinds.ts';
 import {
   createPlatformTest,
@@ -15,37 +16,64 @@ import {
 } from '../../src/experiments/index.ts';
 import type { StoredTest, StoryHome } from './stories/home.ts';
 
-const WRITE = /^\s*(insert|update|delete)\b/i;
-
 /** The refusals of the two guards (`restrict_violation`) and of a missing right. */
 const REFUSALS: readonly unknown[] = ['23001', '42501'];
 
-const STATEMENTS: Record<Parameters<StoryHome['tamper']>[1], string> = {
-  kind: `update platform.experiments set kind = 'other' where id = $1::uuid returning id`,
-  subject: `update platform.experiments set subject = 'other' where id = $1::uuid returning id`,
-  goals: `update platform.experiments set goals = jsonb_set(goals, '{0,baseline}', '0.9')
-           where id = $1::uuid returning id`,
-  ref: `update platform.experiments set versions = jsonb_set(versions, '{0,ref}', '"other"')
-         where id = $1::uuid returning id`,
-  content: `update platform.experiments
-               set versions = jsonb_set(versions, '{0,content,headline}', '"other"')
-             where id = $1::uuid returning id`,
-  event_update: `update platform.experiment_events set event = 'other'
-                  where test_id = $1::uuid returning id`,
-  event_delete: 'delete from platform.experiment_events where test_id = $1::uuid returning id',
-};
+type Tamper = Parameters<StoryHome['tamper']>[1];
 
-/** The process dies before its second write statement. */
-function dying(tx: SqlRunner): SqlRunner {
-  let writes = 0;
-  return {
-    query(text, params) {
-      if (WRITE.test(text)) writes += 1;
-      if (writes > 1) throw new Error('the process died after its first write');
-      return tx.query(text, params);
-    },
-  };
+/** `test` and `events` are the two tables of the home. */
+const statementOf = (what: Tamper, test: string, events: string): string =>
+  ({
+    kind: `update ${test} set kind = 'other' where id = $1::uuid returning id`,
+    subject: `update ${test} set subject = 'other' where id = $1::uuid returning id`,
+    goals: `update ${test} set goals = jsonb_set(goals, '{0,baseline}', '0.9')
+             where id = $1::uuid returning id`,
+    ref: `update ${test} set versions = jsonb_set(versions, '{0,ref}', '"other"')
+           where id = $1::uuid returning id`,
+    content: `update ${test}
+                 set versions = jsonb_set(versions, '{0,content,headline}', '"other"')
+               where id = $1::uuid returning id`,
+    event_update: `update ${events} set event = 'other' where test_id = $1::uuid returning id`,
+    event_delete: `delete from ${events} where test_id = $1::uuid returning id`,
+  })[what];
+
+/** `tamper` of a home whose tables lie in `schema`, on a connection of the app role. */
+export async function tamperWith(
+  conn: SqlRunner,
+  schema: 'platform' | 'tenant',
+  id: string,
+  what: Tamper,
+): Promise<'refused' | 'changed'> {
+  const statement = statementOf(what, `${schema}.experiments`, `${schema}.experiment_events`);
+  try {
+    const rows = await conn.query(statement, [id]);
+    if (rows.length === 0) throw new Error(`tamper ${what}: no row of ${id}`);
+    return 'changed';
+  } catch (error) {
+    if (REFUSALS.includes((error as { code?: unknown }).code)) return 'refused';
+    throw error;
+  }
 }
+
+/** What a story reads of a stored test. */
+export const storedTestOf = (row: TestRow): StoredTest => ({
+  id: row.id,
+  kind: row.kind,
+  subject: row.subject,
+  name: row.name,
+  state: row.state,
+  rev: row.rev,
+  versions: row.versions,
+  stages: row.stages,
+  goals: row.goals,
+  minDays: row.minDays,
+  maxDays: row.maxDays,
+  outcome: row.outcome,
+  outcomeCode: row.outcomeCode,
+  startedAt: row.startedAt,
+  intakeUntil: row.intakeUntil,
+  endedAt: row.endedAt,
+});
 
 export interface PlatformHome extends StoryHome {
   /** Takes the kinds, and the tests that were created here, away again. */
@@ -91,26 +119,7 @@ export function platformHome(): PlatformHome {
 
     async read(id) {
       const row = await readPlatformTest(db, id);
-      if (!row) return null;
-      const test: StoredTest = {
-        id: row.id,
-        kind: row.kind,
-        subject: row.subject,
-        name: row.name,
-        state: row.state,
-        rev: row.rev,
-        versions: row.versions,
-        stages: row.stages,
-        goals: row.goals,
-        minDays: row.minDays,
-        maxDays: row.maxDays,
-        outcome: row.outcome,
-        outcomeCode: row.outcomeCode,
-        startedAt: row.startedAt,
-        intakeUntil: row.intakeUntil,
-        endedAt: row.endedAt,
-      };
-      return test;
+      return row && storedTestOf(row);
     },
     // Ids count up in one process; `at` is the `now` a move was given.
     events: (id) =>
@@ -125,16 +134,7 @@ export function platformHome(): PlatformHome {
       killing = false;
     },
 
-    async tamper(id, what) {
-      try {
-        const rows = await db.query(STATEMENTS[what], [id]);
-        if (rows.length === 0) throw new Error(`tamper ${what}: no row of ${id}`);
-        return 'changed';
-      } catch (error) {
-        if (REFUSALS.includes((error as { code?: unknown }).code)) return 'refused';
-        throw error;
-      }
-    },
+    tamper: (id, what) => tamperWith(db, 'platform', id, what),
 
     async close() {
       undoKinds();
