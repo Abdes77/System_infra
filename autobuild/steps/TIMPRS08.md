@@ -34,6 +34,12 @@ This review would have run on Fable; it runs on Opus at high by the owner's rule
   allowed package does. Nothing is copied or adapted from the projects `CLAUDE.md` forbids; a file or
   passage copied from anywhere else gets its `THIRD_PARTY.md` row, and its licence is one `CLAUDE.md` allows.
 
+## Build first
+
+Rule G12 of `TIMPR-DETAILS.md` (over 40,000,000 elements in the workbooks of a read) is settled and not built. Build it where G8 is counted, with a test at the number and one above it beside those of G8 in `test/costs.test.ts`, and copy it to the TIMPR section of `docs/DECISIONS.md`.
+Then measure what else keeps the XML reader busy without a start element (attributes, end tags, comments, processing instructions, text) and close what takes over 5 s.
+The package suite already takes 27.3 to 29.6 s alone of its 30 s: make your tests small (count with generated chunks, not files, where the code allows it), or make a slow one of ours faster without testing less.
+
 ## Attack at least
 
 1. **Memory.** Lying sizes both ways, zip64 fields, two end records, data before the archive, overlapping entries; a bomb in a workbook in a zip; many small tables; long sheet and column names times many; shared texts; `<row>` and
@@ -51,6 +57,7 @@ This review would have run on Fable; it runs on Opus at high by the owner's rule
 ## Done when
 
 - The report's findings table lists each finding with severity, the file that shows it, the repair and its test; no finding of severity high is open.
+- G12 is built, with its tests and its line in `docs/DECISIONS.md`; the report gives the time and peak of the 120 million `<x/>` file before and after.
 - `node autobuild/steps/timpr-checks.mjs tests 7`, `frozen`, `surface`, `bundle` and `shared` exit 0.
 - The package suite still ends within 30 s alone.
 - `autobuild/FABLE_OWED.md` has the row `| TIMPR | TIMPRS08 | independent review of the file readers against hostile files (memory, time, archives, names), done on Opus at high | <where the commits are> |`.
