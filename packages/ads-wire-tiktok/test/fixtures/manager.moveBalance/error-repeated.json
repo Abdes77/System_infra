@@ -1,0 +1,42 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1737172488964097",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "40050 is a duplicated request. The page of the path names no code for a repeated request_id: this one is expected."
+  },
+  "ctx": {
+    "accountId": "7100000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T15:00:00Z"
+  },
+  "input": {
+    "accountId": "7000000000000000001",
+    "deltaMinor": 12345,
+    "requestId": "0190f2a4c7e87d3f9b1c2d3e4f5a6b7c"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 40050,
+      "message": "Duplicated requests have been sent.",
+      "request_id": "20261222000000000000000000000001",
+      "data": {}
+    }
+  },
+  "error": {
+    "class": "conflict",
+    "code": "40050",
+    "message": "Duplicated requests have been sent.",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "unknown"
+  }
+}
