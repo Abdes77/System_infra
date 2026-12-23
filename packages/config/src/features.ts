@@ -352,6 +352,10 @@ export const FEATURES = [
       'Scheduled imports: rows of an outside system written as records on a schedule; off unless granted',
   },
   {
+    key: 'money.packs',
+    description: 'Country packs of the legal entities; off unless granted',
+  },
+  {
     key: 'sites.core',
     description: 'Websites: a public website of the workspace; off unless granted',
   },
