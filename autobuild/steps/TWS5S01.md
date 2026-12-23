@@ -1,5 +1,9 @@
 # TWS5S01 · Today's answers of the knowledge base, recorded
 
+> **Work already done, 23 December 2026.** An earlier builder's work is in `autobuild/failed/TWS5S01.patch`; read
+> `autobuild/failed/TWS5S01.md`, apply it (`git apply autobuild/failed/TWS5S01.patch`), check it against this brief,
+> finish what is missing, then run the checks and one full `pnpm verify`. Do not start again from nothing.
+
 ## Outcome
 
 `coreFacts`, `retrieveKnowledge` and `knowledge.search` will soon get new bodies (TWS5S06). This step records what they answer today, so
