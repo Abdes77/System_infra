@@ -55,6 +55,17 @@ The gate that closes a step issues the next one in the same output. So:
 8. Write `- T15N needs: T15K <commit>, T15U <commit>` (or `main <commit>`) into the T15N section of `docs/DECISIONS.md`; `node autobuild/steps/t15n-checks.mjs needs` passes.
 9. Go through "Compare first" of T15NS04 to T15NS08; correct names in the briefs and the plan; `node autobuild/ab.mjs replan`; commit; `resume`; `next`.
 
+**Parked on 23 December 2026** at 3 of 11 steps, at the chain session's request; both reminders of the session are switched off, not deleted. It goes on when the chain session writes "T15N, go on"
+(T15IS09 and T15US09 on their branches; T15US05 and T15US07 come before T15US09). Then, on top of the list above:
+
+- `pg_ctlcluster 16 main start`; switch the hourly check-in `trig_0192F6q7dPopAbXE1zEFTNZP` on again.
+- Merge T15U's head when T15U is not in `main` yet (the first message of this track asks for that; it goes before point 2). Its plan numbers the steps differently from its spec, which T15NS04 quotes:
+  columns T15US05, posting T15US07, credit notes T15US09.
+- `tools/kpi/test/kpi.test.ts` "runSuite" can time out in its 10 s hook. The chain session names the repair: commit 43b7ef9c69dd107545e998d27e6c803ab162d694 on `claude/final-build-tvsp2-b-a`, unless `main` has it.
+  Read it before taking it: it should touch that test and one new config only.
+- T15U was asked on 23 December whether a credit note copies `buyer_region` and the other ship-to fields, and told that an empty `buyer_country` counts as US here. Look for its answer in its code.
+- Before a full verify, with no test running: `vacuumdb --full --analyze -d erp_test`.
+
 ## The hold before T15NS10
 
 1. The review agent of T15NS09 has finished and its gate has not run: `node autobuild/ab.mjs pause "waits for the merge of main"`, then the gate; a failing gate as above.
