@@ -1,10 +1,10 @@
 // `knowledge`: the knowledge base's procedures (docs/design/part-37.md section 4; autobuild/SPEC.md
 // Q37.8). The request path has checked the procedure's feature key (`knowledge.crawl` for the
-// source, `knowledge.core` for the facts and the search) and, for every procedure but
+// source, `knowledge.core` for the facts, the profile and the search) and, for every procedure but
 // `knowledge.search`, the grant `customize` before a handler runs. The handlers are thin: the
-// source store (`../knowledge/sources.ts`), the fact store (`../knowledge/items.ts`) and the
-// retrieval (`../knowledge/retrieve.ts`) do the work in the caller's tenant only, so an id of
-// another tenant is `NOT_FOUND` and changes nothing.
+// source store (`../knowledge/sources.ts`), the fact store (`../knowledge/items.ts`), the profile
+// store (`../knowledge/profile.ts`) and the one way to read (`../knowledge/read.ts`) do the work in
+// the caller's tenant only, so an id of another tenant is `NOT_FOUND` and changes nothing.
 //
 // The daily crawl cap: at most `CRAWLS_PER_DAY` crawls of one site per UTC day, the first crawl
 // of `add` included, counted with the shared request counter (`countRequest` of
@@ -28,6 +28,7 @@ import {
   pinItem,
   updateItem,
 } from '../knowledge/items.ts';
+import { type ProfileInput, readProfile, saveProfile } from '../knowledge/profile.ts';
 import { readKnowledge } from '../knowledge/read.ts';
 import { searchReader } from '../knowledge/readers.ts';
 import type { KnowledgeFact } from '../knowledge/retrieve.ts';
@@ -103,6 +104,8 @@ function itemOut(i: KnowledgeItem) {
     content: i.content,
     quote: i.quote,
     pageUrl: i.pageUrl,
+    audience: i.audience,
+    takenAt: iso(i.takenAt),
     pinned: i.pinned,
     archived: i.archivedAt !== null,
     edited: i.editedBy !== null,
@@ -111,6 +114,21 @@ function itemOut(i: KnowledgeItem) {
     createdAt: i.createdAt.toISOString(),
     updatedAt: i.updatedAt.toISOString(),
   };
+}
+
+/** The given fields as a person's own: null clears one, a field left out stays as it is. */
+function byPerson(fields: Record<string, unknown>): ProfileInput {
+  return Object.fromEntries(
+    Object.entries(fields)
+      .filter(([, value]) => value !== undefined)
+      .map(([name, value]) => [name, { value, from: 'person', url: null }]),
+  ) as ProfileInput;
+}
+
+/** A refusal of the profile store with the paths of the procedure's input (`fields.<name>`). */
+function underFields(error: unknown): unknown {
+  if (!(error instanceof ValidationError)) return error;
+  return new ValidationError(error.issues.map((i) => ({ ...i, path: `fields.${i.path}` })));
 }
 
 /** A crawl queued or under way that started less than `CRAWL_STALE_MINUTES` ago. */
@@ -191,6 +209,26 @@ export const knowledge = {
         }
         await countCrawl(t.db.tenantId, source.host, 'id');
         return sourceOut(await requestCrawl(t.db, t.actor, { id: source.id }));
+      });
+    }),
+  },
+
+  profile: {
+    get: impl.knowledge.profile.get.handler(async ({ context }) => {
+      const t = tenantContext(context);
+      const { version, profile } = await readProfile(t.db);
+      return { version, fields: profile };
+    }),
+
+    update: impl.knowledge.profile.update.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return guarded(errors, async () => {
+        const { version, profile } = await saveProfile(t.db, t.actor, byPerson(input.fields), {
+          expectedVersion: input.expectedVersion,
+        }).catch((error: unknown) => {
+          throw underFields(error);
+        });
+        return { version, fields: profile };
       });
     }),
   },
