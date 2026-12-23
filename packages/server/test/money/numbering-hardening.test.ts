@@ -3,8 +3,8 @@
 // admin: scopes and values that are none, raises to the highest value, raises, creates and changes
 // of a company at once, and what becomes of the counters when the pattern, the company, the workspace
 // or its data change. A refusal is a 4xx that leaves the counters, the audit log and the events as
-// they were. `year token`, `codes` and `restore` show limits the design admits, with their remedy.
-// The rules themselves are tested in numbering.test.ts.
+// they were. `year token`, `codes` and `restore` show limits the design admits, with their remedy;
+// `formula` shows one without. The rules themselves are tested in numbering.test.ts.
 //
 // A workspace is built once for the refusals, which change nothing, else per case; no case relies on
 // another.
@@ -27,6 +27,7 @@ import {
   callsOf,
   F,
   inTenant,
+  may,
   type Numbering,
   type NumberWorkspace,
   numberBody,
@@ -107,7 +108,7 @@ async function traces(ws: NumberWorkspace) {
 
 /** The listed counters of 2026, the year of `DATE`; beside them stands that of the year of the run. */
 const listedOf2026 = async (ws: NumberWorkspace) =>
-  (await list(ws)).counters.filter((c) => c.scope === '' || c.scope.includes('2026'));
+  (await list(ws)).counters.filter((c) => /^$|^(FY)?2026/.test(c.scope));
 
 const issuesOf = (res: { data: RefusalJson }) =>
   res.data.data?.issues?.map((i) => [i.path, i.code]);
@@ -943,6 +944,78 @@ describe('other ways in', () => {
     const on = (day: string) => () => create(ws, { [F.company]: acme, [F.date]: day });
     await refused(ws, on('0001-12-31'), 422, [['', 'out_of_range']], 'a create');
     expect((await on('0002-01-01')()).data.values[id]).toBe('ACME-0002-001');
+  });
+
+  it('hardening formula: a default formula of a company the creator may not write: a required one refuses the create, an optional one counts by what it gives', async () => {
+    const N = { required: newId(), optional: newId() };
+    const picked = newId();
+    const creator = (mode: 'readonly' | 'hidden') => ({
+      customize: false,
+      rules: { [BILL]: { ...may, fields: { [F.company]: mode, [F.payer]: mode } } },
+    });
+    const ws = await numberWorkspace({
+      numbers: {
+        x_company_no: { id: N.required, numbering: FISCAL },
+        x_payer_no: { id: N.optional, numbering: { pattern: '{seq:3}', per: 'payer' } },
+      },
+      roles: { readonly: creator('readonly'), hidden: creator('hidden') },
+    });
+    const main = await addEntity(ws, 'MAIN', { isDefault: true });
+    const other = await addEntity(ws, 'OTHER');
+    await addScopes(ws, N.optional, { [`|${main}`]: 100, [`|${other}`]: 500 });
+    /** The body of a company field that takes the id in `x_picked`, which every creator writes. */
+    const fromPicked = (key: string, more: object = {}) => ({
+      typeId: BILL,
+      type: 'legalEntity',
+      name: { en: key },
+      order: 10,
+      defaultValue: { formula: 'x_picked' },
+      ...more,
+    });
+    await publishOps(ws, [
+      {
+        op: 'add',
+        object: {
+          id: picked,
+          kind: 'field',
+          key: 'x_picked',
+          body: { typeId: BILL, type: 'user', name: { en: 'x_picked' }, order: 5 },
+        },
+      },
+    ]);
+    await publishOps(ws, [{ op: 'update', id: F.payer, body: fromPicked('x_payer') }]);
+    const send = (key: string) =>
+      call<Bill & RefusalJson>(ws, ws.members[key] as NumberWorkspace['admin'], 'records.create', {
+        typeId: BILL,
+        values: { [F.title]: 'Bill', [F.date]: DATE, [picked]: other },
+      });
+
+    // Optional (known): the admin's formula reads the creator's value, so it chooses the series. The
+    // required company beside it, which has no formula, stays the default one.
+    for (const [i, key] of ['readonly', 'hidden'].entries()) {
+      const made = await send(key);
+      expect(made.status, JSON.stringify(made.data)).toBe(200);
+      expect(await storedCounters(ws, N.optional)).toEqual({
+        [`|${main}`]: 100,
+        [`|${other}`]: 501 + i,
+      });
+      expect(await storedCounters(ws, N.required)).toEqual({ [`FY2026|${main}`]: 2 + i });
+      if (key === 'hidden') {
+        for (const id of [F.company, F.payer, N.required, N.optional]) {
+          expect(made.data.values).not.toHaveProperty(id);
+        }
+      }
+    }
+
+    // Required, as every pattern with a company or fiscal year needs it: the create is refused.
+    await publishOps(ws, [
+      { op: 'update', id: F.company, body: fromPicked('x_company', { required: true }) },
+    ]);
+    for (const key of ['readonly', 'hidden']) {
+      const res = await refused(ws, () => send(key), 403, undefined, key);
+      expect(res.data.code).toBe('FORBIDDEN');
+      expect(JSON.stringify(res.data)).not.toContain(F.company);
+    }
   });
 
   it('hardening command: a create sent again with its commandId is the same bill with the one number', async () => {
