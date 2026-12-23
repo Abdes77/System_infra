@@ -605,6 +605,43 @@ describe('totalsRollups.setEnabled', () => {
     expect(await rollup(w, first)).toMatchObject({ state: 'disabled', reason: 'rebuild' });
   }, 60_000);
 
+  it('staff-switch: a rollup that a save switches off at the same moment is CONFLICT busy, and nothing is kept of the request', async () => {
+    const w = await workspace();
+    const id = await create(w, { dims: [F.status] });
+    const before = await snapshot(w);
+    // A save that changes a computed value takes no lock on the totals (`switchOffRollupsOf`).
+    await withConn('admin', 'tenant', async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [w.tenantId]);
+      await c.query(
+        `update tenant.totals_rollups set state = 'disabled', reason = 'config'
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [w.tenantId, id],
+      );
+      const [me] = await c.query<{ pid: number }>('select pg_backend_pid() as pid');
+      const answer = refusal('setEnabled', { tenantId: w.tenantId, rollupId: id, enabled: false });
+      const deadline = Date.now() + 8_000;
+      for (;;) {
+        const [row] = await c.query<{ n: number }>(
+          `select count(*)::int as n from pg_locks
+            where not granted and $1::int = any(pg_blocking_pids(pid))`,
+          [me?.pid],
+        );
+        if (Number(row?.n) > 0) break;
+        if (Date.now() > deadline) throw new Error('the request never waited for the save');
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      await c.query('commit');
+      expect(await answer).toEqual({ status: 409, reason: 'busy' });
+    });
+    expect(await rollup(w, id)).toMatchObject({ state: 'disabled', reason: 'config' });
+    const { audit, staff: kept, queued: sent } = before;
+    expect(await snapshot(w)).toMatchObject({ audit, staff: kept, queued: sent });
+    // Asked again, it holds: the daily plan does not bring the definition back.
+    await setEnabled(w, id, false);
+    expect(await planned(w, [F.status])).toEqual([]);
+  }, 60_000);
+
   it('staff-switch: on is refused at the limit of the type, and an unknown id is NOT_FOUND', async () => {
     const w = await workspace();
     const off = await create(w, { dims: [F.region] });
