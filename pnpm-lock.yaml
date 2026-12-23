@@ -1251,6 +1251,9 @@ importers:
       '@erp/knowledge':
         specifier: workspace:*
         version: link:../knowledge
+      '@erp/ledger':
+        specifier: workspace:*
+        version: link:../ledger
       '@erp/money':
         specifier: workspace:*
         version: link:../money
