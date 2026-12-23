@@ -11,7 +11,11 @@
 // called as server functions with a member's context.
 //
 // T13BS03B: `ai.actionConfirm` and `ai.actionDismiss` through the app: each refusal as its error.
+//
+// T13BS04B: the start of a button workflow, listed, proposed and confirmed. The workflows are
+// published last, on apps of their own: until then the tenant has no `workflows.core`.
 import type { ConfigObject } from '@erp/config';
+import { applyDraftOps, getDraft, publish } from '@erp/config/server';
 import { platformApi, type UsageItem } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
@@ -64,6 +68,7 @@ import {
   NAME,
   objectOf,
   PROBABILITY,
+  ROLE_IDS,
   STAGE,
   type Workspace,
 } from '../procedures/support.ts';
@@ -234,7 +239,7 @@ const call = (name: string, input: unknown): ModelToolCall => ({
   input,
 });
 const run = (name: string, input: unknown, made: ProposalDraft[] = [], max = 3) =>
-  runProposalTool(ctx, call(name, input), { made, max });
+  runProposalTool(ctx, call(name, input), { made, max, workflows: false });
 const create = (values: Record<string, unknown>, made: ProposalDraft[] = [], max = 3) =>
   run('propose_create', { typeId: DEAL, values }, made, max);
 const output = (ran: Awaited<ReturnType<typeof run>>) =>
@@ -254,7 +259,7 @@ const update = (
 
 describe('the proposal tools', () => {
   it('say that nothing changes until the user confirms', () => {
-    const tools = proposalTools();
+    const tools = proposalTools({ workflows: false });
     expect(Object.keys(tools)).toEqual(['propose_create', 'propose_update']);
     for (const tool of Object.values(tools)) {
       expect(tool.description).toContain('Nothing changes until the user confirms');
@@ -373,7 +378,7 @@ describe('the proposal tools', () => {
       });
     }
     const whole = await update(row, { [DESCRIPTION]: `${long}${long}` });
-    expect(whole.draft?.action.values).toEqual({ [DESCRIPTION]: `${long}${long}` });
+    expect(whole.draft?.action).toHaveProperty('values', { [DESCRIPTION]: `${long}${long}` });
   });
 
   it('refuse a cut text whose cut falls on an emoji, as the model gets it', async () => {
@@ -430,18 +435,20 @@ interface Answered {
   message: { seq: number; parts: AnswerPart[] };
 }
 
-const callAs = <T>(m: Member, procedure: string, input: unknown) =>
-  answer<T>(app.as(m.session, ws.host).call(procedure, input));
+const callAs = <T>(m: Member, procedure: string, input: unknown, through = app) =>
+  answer<T>(through.as(m.session, ws.host).call(procedure, input));
 /** Asks a new question the stand-in answers with `calls` in one turn, then the text "Proposed." */
 async function propose(
   m: Member,
   calls: NonNullable<MockStep['toolCalls']>,
   conversationId: string | null = null,
   messageId = newId(),
+  through = app,
 ): Promise<Answered> {
   const text = `Question ${messageId}`;
   setMockFixtures([{ match: text, steps: [{ toolCalls: calls }, { text: 'Proposed.' }] }]);
-  const res = await callAs<Answered>(m, 'ai.converse', { conversationId, messageId, text });
+  const asked = { conversationId, messageId, text };
+  const res = await callAs<Answered>(m, 'ai.converse', asked, through);
   expect(res.status, JSON.stringify(res.data)).toBe(200);
   return res.data;
 }
@@ -845,7 +852,8 @@ describe('a stored proposal is shown as it is now', () => {
 
 const ACTIONS = ['ai.chat', 'ai.history', 'ai.actions'];
 const VALID = deal('Confirmed', { [AMOUNT]: EUR(900) });
-type StoreValues = ProposalAction['values'];
+type RecordAction = Exclude<ProposalAction, { kind: 'workflow' }>;
+type StoreValues = RecordAction['values'];
 
 const memberContext = (m: Member, more?: Parameters<typeof contextOf>[3]) =>
   contextOf(ws, m, ACTIONS, more);
@@ -858,12 +866,12 @@ const giveRoles = (m: Member, roles: string[]) =>
   );
 
 /** An answer of `c`'s person with one proposal, stored as `ai.converse` stores it. */
-async function proposed(
+async function proposed<A extends ProposalAction>(
   c: TenantContext,
-  action: ProposalAction,
+  action: A,
   of: { grounds?: Grounds; overflow?: boolean } = {},
 ) {
-  const draft: ProposalDraft = { id: newId(), commandId: newId(), action };
+  const draft = { id: newId(), commandId: newId(), action };
   const { conversationId } = await createConversation(
     ws.db,
     { ...c.actor, userId: c.user.id },
@@ -885,7 +893,7 @@ async function proposed(
   );
   return { ...draft, conversationId };
 }
-const createAction = (values: Record<string, unknown> = VALID): ProposalAction => ({
+const createAction = (values: Record<string, unknown> = VALID): RecordAction => ({
   kind: 'create',
   typeId: DEAL,
   recordId: newId(),
@@ -894,7 +902,7 @@ const createAction = (values: Record<string, unknown> = VALID): ProposalAction =
 const updateAction = (
   row: { id: string; version: number },
   values: Record<string, unknown>,
-): ProposalAction => ({
+): RecordAction => ({
   kind: 'update',
   typeId: DEAL,
   recordId: row.id,
@@ -902,7 +910,7 @@ const updateAction = (
   values: values as StoreValues,
 });
 /** What a confirm's write does, sent as the confirm sends it. */
-const carryOut = (c: TenantContext, p: Awaited<ReturnType<typeof proposed>>) =>
+const carryOut = (c: TenantContext, p: Awaited<ReturnType<typeof proposed<RecordAction>>>) =>
   p.action.kind === 'create'
     ? c.store.create(p.action.typeId, {
         id: p.action.recordId,
@@ -1675,5 +1683,490 @@ describe('ai.actionConfirm and ai.actionDismiss', () => {
     });
     expect(JSON.stringify(conflict)).not.toContain('not for the mover');
     expect(await rowOf(clash.id)).toMatchObject({ state: 'failed', result: { code: 'conflict' } });
+  });
+});
+
+// ---------- the start of a workflow (T13BS04B) ----------
+
+const WORKFLOW_TOOLS = ['list_workflows', 'propose_workflow'];
+/** `deal`: on deals, for the admin role; `bare`: without a type; `open`: on deals, for everyone. */
+const W = { deal: newId(), bare: newId(), open: newId(), off: newId() };
+
+const button = (id: string, name: string, trigger: object, enabled = true) => {
+  const step = newId();
+  return {
+    op: 'add',
+    object: {
+      id,
+      kind: 'workflow',
+      key: `x_wf_${id.slice(-12)}`,
+      body: {
+        name: { en: name, sv: `${name} (sv)` },
+        enabled,
+        trigger: { kind: 'button', ...trigger },
+        runAs: { kind: 'trigger' },
+        start: step,
+        steps: [{ id: step, type: 'condition', when: { formula: '1 = 1' } }],
+      },
+    },
+  };
+};
+
+describe('the start of a workflow', () => {
+  const FEATURES = [...ACTIONS, 'workflows.core'];
+  /** A member's context with the tenant's state, as the start of a run reads it. */
+  const flowContext = (
+    m: Member,
+    { features = FEATURES, limits = {} as Record<string, number> } = {},
+  ) =>
+    contextOf(ws, m, features, {
+      limits,
+      runtime: { status: 'active', features, limits, billing: { stage: 'ok' } },
+    });
+  type WorkflowAction = Extract<ProposalAction, { kind: 'workflow' }>;
+  const startOf = (workflowId: string, recordId?: string): WorkflowAction => ({
+    kind: 'workflow',
+    workflowId,
+    ...(recordId === undefined ? {} : { recordId }),
+  });
+  const tool = (c: TenantContext, name: string, input: unknown, made: ProposalDraft[] = []) =>
+    runProposalTool(c, call(name, input), { made, max: 3, workflows: true });
+  const startCall = (workflowId: string, recordId?: string) => ({
+    name: 'propose_workflow',
+    input: { workflowId, ...(recordId === undefined ? {} : { recordId }) },
+  });
+  const runsOf = (commandId: string) =>
+    asTenant<{ id: string; workflow_id: string; started_by: string; record_id: string | null }>(
+      `select id, workflow_id, started_by, record_id from tenant.workflow_runs
+        where tenant_id = $1 and trigger_key = $2`,
+      [`btn:${commandId}`],
+    );
+  const commandOf = async (id: string) => {
+    const [row] = await asTenant<{ command_id: string }>(
+      'select command_id from tenant.ai_proposals where tenant_id = $1 and id = $2',
+      [id],
+    );
+    return row?.command_id as string;
+  };
+  const confirm = (id: string, through = flowApp, m = ws.members.admin) =>
+    through.as(m.session, ws.host).call('ai.actionConfirm', { proposalId: id });
+  const refusedOf = ({ status, data }: { status: number; data: unknown }) => {
+    const { code, data: more } = data as { code: string; data?: unknown };
+    return { status, code, ...(more === undefined || more === null ? {} : { data: more }) };
+  };
+
+  let flowApp: ReturnType<typeof testApp>;
+  let me: TenantContext;
+  let dealId: string;
+  beforeAll(async () => {
+    const seeder = { userId: null, staffId: null, requestId: 'test.ai-actions' };
+    const draft = await getDraft(ws.db);
+    const view = await applyDraftOps(ws.db, seeder, {
+      expectedRev: draft?.rev ?? 0,
+      ops: [
+        button(W.deal, 'Win the deal', { typeId: DEAL, roles: [ROLE_IDS.admin] }),
+        button(W.bare, 'Tidy up', {}),
+        button(W.open, 'Remind', { typeId: DEAL }),
+        button(W.off, 'Switched off', { typeId: DEAL }, false),
+      ] as never,
+    });
+    await publish(ws.db, seeder, { baseVersion: view.baseVersion, expectedRev: view.rev });
+    await grant(ws.tenantId, { 'workflows.core': true });
+    flowApp = testApp();
+    me = await flowContext(ws.members.admin);
+    dealId = (await stored({})).id;
+  });
+
+  it('lists what the person may start; a list is no proposal', async () => {
+    const all = await tool(me, 'list_workflows', {});
+    expect(all).toEqual({
+      result: {
+        id: expect.any(String),
+        name: 'list_workflows',
+        isError: false,
+        output: {
+          workflows: [
+            { id: W.open, name: 'Remind', typeId: DEAL },
+            { id: W.bare, name: 'Tidy up', typeId: null },
+            { id: W.deal, name: 'Win the deal', typeId: DEAL },
+          ],
+        },
+      },
+      read: [],
+    });
+    const ofDeals = await tool(me, 'list_workflows', { typeId: DEAL });
+    expect(ofDeals.result.output).toMatchObject({ workflows: [{ id: W.open }, { id: W.deal }] });
+    // Not one of the three proposals, also when these are used up.
+    const three = [startOf(W.deal), startOf(W.open), startOf(W.bare)].map((action) => ({
+      id: newId(),
+      commandId: newId(),
+      action,
+    }));
+    expect((await tool(me, 'list_workflows', {}, three)).result.isError).toBe(false);
+    const fourth = await tool(me, 'propose_workflow', startCall(W.deal, dealId).input, three);
+    expect(output(fourth)).toMatchObject({ error: 'too_many_proposals' });
+    // The same start again is the same proposal.
+    const again = await tool(me, 'propose_workflow', { workflowId: W.deal }, three);
+    expect(again.draft).toBeUndefined();
+    expect(again.result.output).toMatchObject({ proposed: true, proposalId: three[0]?.id });
+  });
+
+  it('gives a draft with the record in what was read, and starts nothing', async () => {
+    const before = await written();
+    const on = await tool(me, 'propose_workflow', {
+      workflowId: W.deal,
+      recordId: dealId.toUpperCase(),
+    });
+    expect(on.draft?.action).toEqual(startOf(W.deal, dealId));
+    expect(on.read).toEqual([{ typeId: DEAL, id: dealId }]);
+    const bare = await tool(me, 'propose_workflow', { workflowId: W.bare });
+    expect(bare.draft?.action).toEqual(startOf(W.bare));
+    expect(bare.read).toEqual([]);
+    // Without `workflows` the two are unknown, and without the feature nothing is proposed.
+    for (const name of WORKFLOW_TOOLS) {
+      const input = { workflowId: W.bare };
+      expect(output(await run(name, input))).toMatchObject({ error: 'unknown_tool' });
+    }
+    const without = await flowContext(ws.members.admin, { features: ACTIONS });
+    expect(await proposeChecks(without, startOf(W.bare))).toMatchObject({
+      ok: false,
+      output: { error: 'forbidden' },
+    });
+    expect(await written()).toEqual(before);
+  });
+
+  it('T13B case 6: a workflow of another role is not listed, not proposed and not started', async () => {
+    const sales = await flowContext(ws.members.sales);
+    const before = await written();
+    const { result } = await tool(sales, 'list_workflows', {});
+    expect(result.output).toMatchObject({ workflows: [{ id: W.open }, { id: W.bare }] });
+    // All refused alike: another role's, one that is off, one that is not there, a record it is
+    // not for or that is not there.
+    const refusals = [
+      startCall(W.deal),
+      startCall(W.deal, dealId),
+      startCall(W.off),
+      startCall(newId()),
+      startCall(W.open, newId()),
+      startCall(W.bare, dealId),
+    ];
+    for (const { name, input } of refusals) {
+      const ran = await tool(sales, name, input);
+      expect(ran, JSON.stringify(input)).toEqual({
+        result: {
+          id: expect.any(String),
+          name,
+          isError: true,
+          output: { error: 'forbidden', message: 'the user may not start this workflow' },
+        },
+        read: [],
+      });
+    }
+    // A row forged by SQL, one for each refusal of the start.
+    for (const [workflowId, code] of [
+      [W.deal, 'forbidden'],
+      [W.off, 'not_found'],
+    ] as const) {
+      const p = await proposed(sales, startOf(W.open));
+      await setProposal(p.id, `workflow_id = '${workflowId}'`);
+      expect(refusedOf(await confirm(p.id, flowApp, ws.members.sales))).toEqual({
+        status: 403,
+        code: 'FORBIDDEN',
+      });
+      expect(await rowOf(p.id)).toEqual({ state: 'failed', result: { code }, decided: true });
+      expect(await runsOf(p.commandId)).toEqual([]);
+    }
+    expect(await written()).toEqual(before);
+  });
+
+  it('nothing without confirm; confirmed, one run of the person, named by the audit row', async () => {
+    const before = await written();
+    const { message, conversationId } = await propose(
+      ws.members.admin,
+      [{ name: 'list_workflows', input: {} }, startCall(W.deal, dealId)],
+      null,
+      newId(),
+      flowApp,
+    );
+    const part = only(message.parts);
+    expect(part).toEqual({
+      kind: 'proposal',
+      proposalId: expect.any(String),
+      action: 'workflow',
+      state: 'proposed',
+      expiresAt: expect.any(String),
+      workflowId: W.deal,
+      workflowName: 'Win the deal',
+      typeId: DEAL,
+      recordId: dealId,
+    });
+    const columns = `kind, type_id, record_id, expected_version, "values", workflow_id,
+      workflow_record_id`;
+    const [row] = await asTenant(
+      `select ${columns} from tenant.ai_proposals where tenant_id = $1 and id = $2`,
+      [part.proposalId],
+    );
+    expect(row).toEqual({
+      kind: 'workflow',
+      type_id: null,
+      record_id: null,
+      expected_version: null,
+      values: null,
+      workflow_id: W.deal,
+      workflow_record_id: dealId,
+    });
+    const [grounds] = await asTenant<{ grounds: Grounds }>(
+      `select grounds from tenant.ai_messages
+        where tenant_id = $1 and conversation_id = $2 and role = 'assistant'`,
+      [conversationId],
+    );
+    expect(grounds?.grounds).toEqual({ [DEAL]: [dealId] });
+    expect(await written()).toEqual(before);
+
+    const commandId = await commandOf(part.proposalId);
+    const res = await confirm(part.proposalId);
+    const [started, ...more] = await runsOf(commandId);
+    expect(more).toEqual([]);
+    expect(started).toEqual({
+      id: expect.any(String),
+      workflow_id: W.deal,
+      started_by: ws.members.admin.userId,
+      record_id: dealId,
+    });
+    const runId = started?.id;
+    expect(res).toEqual({ status: 200, data: { state: 'confirmed', runId } });
+    expect(await written()).toEqual({ ...before, runs: Number(before?.runs) + 1 });
+    expect((await auditOf(part.proposalId)).at(-1)).toEqual({
+      action: 'ai.action_confirm',
+      actor_user_id: ws.members.admin.userId,
+      detail: {
+        conversationId,
+        proposalId: part.proposalId,
+        commandId,
+        kind: 'workflow',
+        workflowId: W.deal,
+        recordId: dealId,
+        runId,
+      },
+    });
+    const { state: _state, ...rest } = part;
+    expect(only(await shownNow(ws.members.admin, conversationId))).toEqual({
+      ...rest,
+      state: 'confirmed',
+      runId,
+    });
+  });
+
+  it('T13B case 2 (workflow): two confirms at once and a third later give one run and equal answers', async () => {
+    const p = await proposed(me, startOf(W.bare));
+    const [first, second] = await Promise.all([confirm(p.id), confirm(p.id, testApp())]);
+    const [started, ...more] = await runsOf(p.commandId);
+    expect(more).toEqual([]);
+    expect(first).toEqual({ status: 200, data: { state: 'confirmed', runId: started?.id } });
+    expect(second).toEqual(first);
+    expect(await confirm(p.id)).toEqual(first);
+    expect(await runsOf(p.commandId)).toEqual([started]);
+    expect(await actionsOf(p.id)).toEqual(['ai.action_start', 'ai.action_confirm']);
+  });
+
+  it('crash (workflow): the run its command started is answered, never a second one', async () => {
+    const failed = `, state = 'failed', result = '{"code": "limit_runs"}'`;
+    for (const set of ['', `, expires_at = now() - interval '1 second'`, failed]) {
+      const p = await proposed(me, startOf(W.deal, dealId));
+      await setProposal(p.id, `decided_at = now()${set}`);
+      const { workflowId, recordId } = p.action;
+      const click = { workflowId, recordId, commandId: p.commandId };
+      const begun = await callAs<{ runId: string }>(
+        ws.members.admin,
+        'workflows.start',
+        click,
+        flowApp,
+      );
+      expect(begun.status, JSON.stringify(begun.data)).toBe(200);
+      const { runId } = begun.data;
+      const [[shown] = []] = await showParts(me, [[{ kind: 'proposal', proposalId: p.id }]]);
+      expect(shown, set).toMatchObject({ state: 'confirmed', runId });
+      const expected = { status: 200, data: { state: 'confirmed', runId } };
+      expect(await confirm(p.id), set).toEqual(expected);
+      expect(await confirm(p.id), set).toEqual(expected);
+      expect(await runsOf(p.commandId)).toHaveLength(1);
+      expect(await actionsOf(p.id)).toEqual(['ai.action_confirm']);
+      expect(await rowOf(p.id)).toMatchObject({ state: 'confirmed', result: { runId } });
+    }
+  });
+
+  it('refuses a command id that another person used, whose run is not the answer', async () => {
+    const p = await proposed(me, startOf(W.open));
+    const click = { workflowId: W.open, commandId: p.commandId };
+    const theirs = await callAs(ws.members.sales, 'workflows.start', click, flowApp);
+    expect(theirs.status, JSON.stringify(theirs.data)).toBe(200);
+    expect(refusedOf(await confirm(p.id))).toEqual({
+      status: 409,
+      code: 'CONFLICT',
+      data: { reason: 'command_used' },
+    });
+    expect(await rowOf(p.id)).toMatchObject({ state: 'failed', result: { code: 'command_used' } });
+    expect(await runsOf(p.commandId)).toHaveLength(1);
+  });
+
+  it('says nothing of a type the person may not read', async () => {
+    // Creates deals and reads none, so the type is in the person's configuration.
+    await giveRoles(ws.members.limited, [CREATE_ROLE]);
+    const c = await flowContext(ws.members.limited);
+    expect(c.config.recordTypes.map((t) => t.id)).toContain(DEAL);
+    const { result } = await tool(c, 'list_workflows', {});
+    expect(result.output).toEqual({
+      workflows: [
+        { id: W.open, name: 'Remind', typeId: null },
+        { id: W.bare, name: 'Tidy up', typeId: null },
+      ],
+    });
+    const none = await tool(c, 'list_workflows', { typeId: DEAL });
+    expect(none.result.output).toEqual({ workflows: [] });
+    const ran = await tool(c, 'propose_workflow', { workflowId: W.open });
+    expect(ran.draft?.action).toEqual(startOf(W.open));
+    expect(JSON.stringify(ran)).not.toContain(DEAL);
+    const refusedOn = await tool(c, 'propose_workflow', startCall(W.open, dealId).input);
+    expect(output(refusedOn)).toMatchObject({ error: 'forbidden' });
+    expect(JSON.stringify(refusedOn)).not.toContain(DEAL);
+    // The part and the answer, also of a row that names a record of it.
+    const p = await proposed(c, startOf(W.open));
+    const reference = [[{ kind: 'proposal' as const, proposalId: p.id }]];
+    await setProposal(p.id, `workflow_record_id = '${dealId}'`);
+    const [[shown] = []] = await showParts(c, reference);
+    expect(shown).toMatchObject({ workflowId: W.open, workflowName: 'Remind' });
+    expect(shown).not.toHaveProperty('typeId');
+    expect(shown).not.toHaveProperty('recordId');
+    await setProposal(p.id, 'workflow_record_id = null');
+    const done = await confirmProposal(c, p.id);
+    expect(done).toEqual({ runId: expect.any(String) });
+  });
+
+  it('shows the name in the language of the reader, and none of a workflow that is gone', async () => {
+    const p = await proposed(me, startOf(W.bare));
+    const reference = [[{ kind: 'proposal' as const, proposalId: p.id }]];
+    const swedish = { ...me, headers: new Headers({ 'accept-language': 'sv' }) };
+    const [[shown] = []] = await showParts(swedish, reference);
+    expect(shown).toMatchObject({ workflowName: 'Tidy up (sv)' });
+    const gone = newId();
+    await setProposal(p.id, `workflow_id = '${gone}'`);
+    const [[bare] = []] = await showParts(me, reference);
+    expect(bare).toMatchObject({ action: 'workflow', workflowId: gone, state: 'proposed' });
+    expect(bare).not.toHaveProperty('workflowName');
+  });
+
+  it('refuses when the runs of the month are used up, before and after the proposal', async () => {
+    await confirmProposal(me, (await proposed(me, startOf(W.bare))).id);
+    const before = await written();
+    const used = { 'workflows.runsPerMonth': Number(before?.runs) };
+    const full = await flowContext(ws.members.admin, { limits: used });
+    const refusedNow = await tool(full, 'propose_workflow', { workflowId: W.bare });
+    expect(refusedNow.result.isError).toBe(true);
+    expect(refusedNow.draft).toBeUndefined();
+    expect(output(refusedNow)).toMatchObject({ error: 'limit_runs' });
+    const p = await proposed(me, startOf(W.bare));
+    const context = full as never;
+    await expect(
+      callProcedure(ai.actionConfirm, { proposalId: p.id }, { context }),
+    ).rejects.toMatchObject({
+      code: 'VALIDATION',
+      data: { issues: [{ path: 'proposalId', code: 'limit_runs' }] },
+    });
+    expect(await rowOf(p.id)).toMatchObject({ state: 'failed', result: { code: 'limit_runs' } });
+    expect(await runsOf(p.commandId)).toEqual([]);
+    expect(await written()).toEqual(before);
+  });
+
+  it('leaves the proposal open when the start says the workspace is read-only', async () => {
+    const p = await proposed(me, startOf(W.bare));
+    // Past the first checks of a confirm: only the start itself reads the status.
+    const locked = {
+      ...me,
+      runtime: { ...me.runtime, status: 'suspended' },
+    } as unknown as TenantContext;
+    expect(await refusal(confirmProposal(locked, p.id))).toEqual(failedWith('read_only'));
+    expect(await rowOf(p.id)).toEqual({ ...UNTOUCHED, decided: true });
+    expect(await runsOf(p.commandId)).toEqual([]);
+    expect(await confirmProposal(me, p.id)).toEqual({ runId: expect.any(String) });
+  });
+
+  it('after more than 200 records were read a workflow can be proposed and confirmed, a create cannot', async () => {
+    const { records } = await recordTablesOf(ws.db);
+    await asTenant(
+      `insert into ${records}
+       select (jsonb_populate_record(r, jsonb_build_object('id', gen_random_uuid()))).*
+         from ${records} r, generate_series(1, 201) where r.tenant_id = $1 and r.id = $2`,
+      [dealId],
+    );
+    const text = 'Count the deals, then propose';
+    const count = { typeId: DEAL, measures: [{ fn: 'count' }] };
+    setMockFixtures([
+      {
+        match: text,
+        steps: [
+          { toolCalls: [{ name: 'totals', input: count }] },
+          { toolCalls: [createCall(VALID), startCall(W.deal, dealId), startCall(W.bare)] },
+          { text: 'Proposed.' },
+        ],
+      },
+    ]);
+    const asked = { conversationId: null, messageId: newId(), text };
+    const res = await callAs<Answered>(ws.members.admin, 'ai.converse', asked, flowApp);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect(spied.turns[1]?.results[0]).toHaveProperty('groups');
+    expect(spied.turns[2]?.results).toMatchObject([
+      { error: 'too_many_records' },
+      { proposed: true },
+      { proposed: true },
+    ]);
+    const [message] = await asTenant<{ grounds_overflow: boolean }>(
+      `select grounds_overflow from tenant.ai_messages
+        where tenant_id = $1 and conversation_id = $2 and role = 'assistant'`,
+      [res.data.conversationId],
+    );
+    expect(message?.grounds_overflow).toBe(true);
+    const parts = proposalsOf(res.data.message.parts);
+    expect(parts.map((p) => p.workflowId)).toEqual([W.deal, W.bare]);
+    for (const { proposalId } of parts) {
+      expect(await confirm(proposalId)).toEqual({
+        status: 200,
+        data: { state: 'confirmed', runId: expect.any(String) },
+      });
+    }
+  });
+
+  // Last: it switches the feature off.
+  it('without workflows.core the tools are absent, and a proposal made before starts nothing', async () => {
+    await propose(ws.members.admin, [startCall(W.bare)], null, newId(), flowApp);
+    expect(spied.turns[0]?.tools).toEqual(
+      expect.arrayContaining([...PROPOSE_TOOLS, ...WORKFLOW_TOOLS]),
+    );
+    const p = await proposed(me, startOf(W.bare));
+    const before = await written();
+    await grant(ws.tenantId, { 'workflows.core': false });
+    const off = testApp();
+    spied.turns.length = 0;
+    const { message } = await propose(
+      ws.members.admin,
+      [startCall(W.bare), { name: 'list_workflows', input: {} }],
+      null,
+      newId(),
+      off,
+    );
+    expect(spied.turns[0]?.tools).toEqual(expect.arrayContaining(PROPOSE_TOOLS));
+    for (const name of WORKFLOW_TOOLS) expect(spied.turns[0]?.tools).not.toContain(name);
+    expect(spied.turns[1]?.results).toMatchObject([
+      { error: 'unknown_tool' },
+      { error: 'unknown_tool' },
+    ]);
+    expect(proposalsOf(message.parts)).toEqual([]);
+    expect(refusedOf(await confirm(p.id, off))).toEqual({ status: 403, code: 'FORBIDDEN' });
+    expect(await rowOf(p.id)).toEqual({
+      state: 'failed',
+      result: { code: 'feature_off' },
+      decided: true,
+    });
+    expect(await runsOf(p.commandId)).toEqual([]);
+    expect(await written()).toEqual(before);
   });
 });

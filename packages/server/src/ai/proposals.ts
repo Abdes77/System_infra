@@ -5,14 +5,16 @@
 // read, so it has the state of now and only values of fields the person may write now. A confirmed
 // create or update is a copy of the record it wrote, and that record is not in the answer's
 // grounds: its values and record id are shown only while the person's own store returns the record.
+// The part of a workflow start names the workflow as it is published now, and its record only while
+// the person may read the trigger's type.
 //
 // Confirm and dismiss (`confirmProposal`, `dismissProposal` of `./actions.ts`, T13BS03A) decide a
 // proposal in short writes here, each one `commitChange`. `beginProposal` sets `decided_at` before
 // the action runs and `finishProposal` marks it after; the action itself is between the two, in a
 // transaction of its own. After a crash in between, the row is begun (`isBegun`) and the history of
 // the record says whether the action was carried out (`carriedOut`): the record's version with the
-// proposal's command id, which outlives the 14 days of the command log. Audit details and events
-// hold ids, never values.
+// proposal's command id, which outlives the 14 days of the command log. Of a workflow start it is
+// the run the command id started for this person. Audit details and events hold ids, never values.
 import {
   commitChange,
   ForbiddenError,
@@ -23,8 +25,13 @@ import {
   type ValidationIssue,
 } from '@erp/db';
 import { NotFoundError, type RecordRow, type ValuesPatch, versionOfCommand } from '@erp/records';
+import { readable } from '../feed/filter.ts';
 import type { QuotaRefusal } from '../limits/quota.ts';
 import type { TenantContext } from '../middleware/context.ts';
+import { localeOf } from '../procedures/approvals.ts';
+import { publishedConfig } from '../workflows/principal.ts';
+import { textIn } from '../workflows/render.ts';
+import { triggerKeyOf } from '../workflows/runs.ts';
 import type { ProposalAction, ProposalDraft, ProposalResult } from './actions.ts';
 import { actorOf, closedFor, digestOf, findConversation, readerOf } from './conversations.ts';
 import { checkGrounds, type Grounds } from './grounds.ts';
@@ -46,6 +53,9 @@ export interface ProposalRow {
   recordId: string | null;
   expectedVersion: number | null;
   values: ValuesPatch | null;
+  workflowId: string | null;
+  /** The record a workflow is started on; `recordId` is only of a create or an update. */
+  workflowRecordId: string | null;
   commandId: string;
   state: ProposalPart['state'];
   /** Of a confirmed one what it gave, of a failed one why. */
@@ -68,9 +78,11 @@ export async function insertProposals(
     await tx.query(
       `insert into tenant.ai_proposals
          (tenant_id, id, conversation_id, message_seq, user_id, kind, type_id, record_id,
-          expected_version, "values", command_id, state, expires_at)
+          expected_version, "values", workflow_id, workflow_record_id, command_id, state,
+          expires_at)
        values ($1::uuid, $2::uuid, $3::uuid, $4, $5::uuid, $6, $7::uuid, $8::uuid,
-               $9, $10::jsonb, $11::uuid, 'proposed', now() + make_interval(mins => $12::int))`,
+               $9, $10::jsonb, $11::uuid, $12::uuid, $13::uuid, 'proposed',
+               now() + make_interval(mins => $14::int))`,
       [
         tx.tenantId,
         id,
@@ -78,10 +90,16 @@ export async function insertProposals(
         of.messageSeq,
         of.userId,
         action.kind,
-        action.typeId,
-        action.recordId,
-        action.kind === 'update' ? action.expectedVersion : null,
-        JSON.stringify(action.values),
+        ...(action.kind === 'workflow'
+          ? [null, null, null, null, action.workflowId, action.recordId ?? null]
+          : [
+              action.typeId,
+              action.recordId,
+              action.kind === 'update' ? action.expectedVersion : null,
+              JSON.stringify(action.values),
+              null,
+              null,
+            ]),
         commandId,
         PROPOSAL_MINUTES,
       ],
@@ -99,6 +117,8 @@ interface RawProposal extends Record<string, unknown> {
   record_id: string | null;
   expected_version: number | null;
   values: unknown;
+  workflow_id: string | null;
+  workflow_record_id: string | null;
   command_id: string;
   state: ProposalRow['state'];
   result: unknown;
@@ -109,7 +129,8 @@ interface RawProposal extends Record<string, unknown> {
 
 const SELECT_PROPOSALS = `
   select id, conversation_id, message_seq, user_id, kind, type_id, record_id, expected_version,
-         "values", command_id, state, result, decided_at is not null as decided,
+         "values", workflow_id, workflow_record_id, command_id, state, result,
+         decided_at is not null as decided,
          to_char(expires_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as expires_at,
          expires_at <= now() as past_expiry
     from tenant.ai_proposals`;
@@ -124,6 +145,8 @@ const rowOf = (r: RawProposal): ProposalRow => ({
   recordId: r.record_id,
   expectedVersion: r.expected_version,
   values: json<ValuesPatch | null>(r.values),
+  workflowId: r.workflow_id,
+  workflowRecordId: r.workflow_record_id,
   commandId: r.command_id,
   state: r.state,
   result: json<ProposalRow['result']>(r.result),
@@ -166,7 +189,9 @@ export type ProposalRefusalCode =
   | 'quota'
   | 'forbidden'
   | 'conflict'
-  | 'invalid';
+  | 'invalid'
+  | 'limit_runs'
+  | 'command_used';
 
 /** `quota`: the quota; `conflict`: the record as the person may see it; `invalid`: the issues. */
 export type ProposalRefusalData =
@@ -177,13 +202,15 @@ export type ProposalRefusalData =
 /**
  * A refused confirm or dismiss. `from` is `action` when the action itself was refused (the
  * proposal is then `failed` with the code), so its `not_found` (the record or its type is gone) is
- * told from the one of a proposal that is not the caller's.
+ * told from the one of a proposal that is not the caller's. `stored` is the code the failed
+ * proposal keeps.
  */
 export class ProposalRefusal extends Error {
   constructor(
     readonly code: ProposalRefusalCode,
     readonly data?: ProposalRefusalData,
     readonly from: 'proposal' | 'action' = 'proposal',
+    readonly stored: ProposalRefusalCode = code,
   ) {
     super(`the proposal was refused: ${code}`);
     this.name = 'ProposalRefusal';
@@ -193,7 +220,7 @@ export class ProposalRefusal extends Error {
 /**
  * Whether the grounds of the answer that made the proposal still hold: its values may be copied
  * from what the answer read. When the grounds overflowed they cannot be checked, so only a
- * proposal without values holds.
+ * proposal without values holds (a workflow start: its own checks read its record again).
  */
 async function proposalHeld(ctx: TenantContext, row: ProposalRow): Promise<boolean> {
   const [message] = await ctx.db.read((tx) =>
@@ -231,6 +258,29 @@ export const isBegun = (row: ProposalRow): boolean =>
 
 type TenantRunner = SqlRunner & Pick<TenantReadTx, 'tenantId'>;
 
+/** The runs that the command ids of `rows` started for their persons, by proposal id. */
+async function runsStarted(
+  runner: TenantRunner,
+  rows: readonly ProposalRow[],
+): Promise<Map<string, string>> {
+  const starts = rows.flatMap(({ id, kind, workflowId, commandId, userId }) =>
+    kind !== 'workflow' || workflowId === null
+      ? []
+      : [{ id, workflowId, triggerKey: triggerKeyOf({ kind: 'button', commandId }), userId }],
+  );
+  if (starts.length === 0) return new Map();
+  const runs = await runner.query<{ id: string; run_id: string }>(
+    `select s.id::text as id, r.id::text as run_id
+       from jsonb_to_recordset($2::jsonb)
+              as s(id uuid, "workflowId" uuid, "triggerKey" text, "userId" uuid)
+       join tenant.workflow_runs r
+         on r.tenant_id = $1::uuid and r.workflow_id = s."workflowId"
+        and r.trigger_key = s."triggerKey" and r.started_by = s."userId"`,
+    [runner.tenantId, JSON.stringify(starts)],
+  );
+  return new Map(runs.map((r) => [r.id, r.run_id]));
+}
+
 /** What the actions of `rows` gave, by proposal id; one that was not carried out is not in it. */
 async function allCarriedOut(
   runner: TenantRunner,
@@ -245,10 +295,14 @@ async function allCarriedOut(
     const version = versions.get(commandId);
     if (version !== undefined && recordId !== null) done.set(id, { recordId, version });
   }
+  for (const [id, runId] of await runsStarted(runner, rows)) done.set(id, { runId });
   return done;
 }
 
-/** What the proposal's action gave: the version of the record its command wrote; null when none. */
+/**
+ * What the proposal's action gave: the version of the record its command wrote, or the run it
+ * started; null when none.
+ */
 export async function carriedOut(
   runner: TenantRunner,
   row: ProposalRow,
@@ -435,7 +489,12 @@ async function markConfirmed(
     },
     set: `state = 'confirmed'`,
     result: () => result,
-    detail: () => ({ ...(row.typeId === null ? {} : { typeId: row.typeId }), ...result }),
+    detail: () => ({
+      ...(row.typeId === null ? {} : { typeId: row.typeId }),
+      ...(row.workflowId === null ? {} : { workflowId: row.workflowId }),
+      ...(row.workflowRecordId === null ? {} : { recordId: row.workflowRecordId }),
+      ...result,
+    }),
   });
   return result;
 }
@@ -456,16 +515,22 @@ export async function markDismissed(ctx: TenantContext, row: ProposalRow): Promi
 
 /**
  * The action as stored. The kind is not narrowed: `performAction` refuses one it does not know,
- * and the record store checks the rest again.
+ * and the record store or the start of a workflow checks the rest again.
  */
 export const actionOf = (row: ProposalRow): ProposalAction =>
-  ({
-    kind: row.kind,
-    typeId: row.typeId,
-    recordId: row.recordId,
-    ...(row.kind === 'update' ? { expectedVersion: row.expectedVersion } : {}),
-    values: row.values,
-  }) as ProposalAction;
+  (row.kind === 'workflow'
+    ? {
+        kind: row.kind,
+        workflowId: row.workflowId,
+        ...(row.workflowRecordId === null ? {} : { recordId: row.workflowRecordId }),
+      }
+    : {
+        kind: row.kind,
+        typeId: row.typeId,
+        recordId: row.recordId,
+        ...(row.kind === 'update' ? { expectedVersion: row.expectedVersion } : {}),
+        values: row.values,
+      }) as ProposalAction;
 
 // ---------- showing ----------
 
@@ -479,19 +544,67 @@ async function readableRecords(
     if (state !== 'confirmed' || typeId === null || recordId === null) continue;
     byType.set(typeId, (byType.get(typeId) ?? new Set()).add(recordId));
   }
-  const readable = new Set<string>();
+  const found = new Set<string>();
   for (const [typeId, ids] of byType) {
     try {
-      for (const row of await ctx.store.getMany(typeId, [...ids])) readable.add(row.id);
+      for (const row of await ctx.store.getMany(typeId, [...ids])) found.add(row.id);
     } catch (error) {
       if (!(error instanceof ForbiddenError || error instanceof NotFoundError)) throw error;
     }
   }
-  return readable;
+  return found;
+}
+
+/** What a part says of a workflow; `typeId` only when the person may read the trigger's type. */
+type ShownWorkflow = { name: string; typeId?: string };
+
+/** The workflows of `rows` as they are published now, by id; one that is gone is not in it. */
+async function shownWorkflows(
+  ctx: TenantContext,
+  rows: Iterable<ProposalRow>,
+): Promise<ReadonlyMap<string, ShownWorkflow>> {
+  const shown = new Map<string, ShownWorkflow>();
+  const ids = new Set([...rows].map((row) => row.workflowId).filter((id) => id !== null));
+  if (ids.size === 0) return shown;
+  const published = await publishedConfig(ctx.tenant.id);
+  const lang = await localeOf(ctx);
+  for (const o of published?.effective.objects ?? []) {
+    if (o.kind !== 'workflow' || !ids.has(o.id)) continue;
+    const { name, trigger } = o.body;
+    const type =
+      trigger.kind === 'button'
+        ? ctx.config.recordTypes.find((t) => t.id === trigger.typeId)
+        : undefined;
+    const typeId = type && (await readable(readerOf(ctx), type.id)) ? type.id : undefined;
+    shown.set(o.id, { name: textIn(name, lang), ...(typeId === undefined ? {} : { typeId }) });
+  }
+  return shown;
+}
+
+/** What the part of a workflow start says beyond its state. */
+function workflowPartOf(
+  row: ProposalRow,
+  workflow: ShownWorkflow | undefined,
+): Partial<ProposalPart> {
+  const { workflowId, workflowRecordId, state, result } = row;
+  if (workflowId === null) return {};
+  return {
+    workflowId,
+    ...(workflow ? { workflowName: workflow.name } : {}),
+    ...(workflow?.typeId !== undefined && workflowRecordId !== null
+      ? { typeId: workflow.typeId, recordId: workflowRecordId }
+      : {}),
+    ...(state === 'confirmed' && result && 'runId' in result ? { runId: result.runId } : {}),
+  };
 }
 
 /** The part of one proposal as the person may see it now. */
-function partOf(ctx: TenantContext, row: ProposalRow, readable: ReadonlySet<string>): ProposalPart {
+function partOf(
+  ctx: TenantContext,
+  row: ProposalRow,
+  readableIds: ReadonlySet<string>,
+  workflows: ReadonlyMap<string, ShownWorkflow>,
+): ProposalPart {
   const state = row.state === 'proposed' && row.pastExpiry ? 'expired' : row.state;
   const part: ProposalPart = {
     kind: 'proposal',
@@ -502,11 +615,16 @@ function partOf(ctx: TenantContext, row: ProposalRow, readable: ReadonlySet<stri
     ...(state === 'proposed' && row.decided ? { begun: true } : {}),
     ...(state === 'failed' && row.result && 'code' in row.result ? { code: row.result.code } : {}),
   };
+  if (row.kind === 'workflow') {
+    return { ...part, ...workflowPartOf(row, workflows.get(row.workflowId ?? '')) };
+  }
   const type = ctx.config.recordTypes.find((t) => t.id === row.typeId);
   if (!type) return part;
   part.typeId = type.id;
   // The record of a confirmed one is out of the person's reach, or gone.
-  if (state === 'confirmed' && !(row.recordId !== null && readable.has(row.recordId))) return part;
+  if (state === 'confirmed' && !(row.recordId !== null && readableIds.has(row.recordId))) {
+    return part;
+  }
   // The record of a create does not exist before it is confirmed.
   if (row.recordId !== null && (row.kind !== 'create' || state === 'confirmed')) {
     part.recordId = row.recordId;
@@ -540,12 +658,13 @@ export async function showParts(
       if (result) rows.set(row.id, { ...row, state: 'confirmed', result });
     }
   }
-  const readable = await readableRecords(ctx, rows.values());
+  const readableIds = await readableRecords(ctx, rows.values());
+  const workflows = await shownWorkflows(ctx, rows.values());
   return parts.map((message) =>
     message.flatMap((p): AnswerPart[] => {
       if (p.kind !== 'proposal') return [p];
       const row = rows.get(p.proposalId);
-      return row ? [partOf(ctx, row, readable)] : [];
+      return row ? [partOf(ctx, row, readableIds, workflows)] : [];
     }),
   );
 }

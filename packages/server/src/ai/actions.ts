@@ -1,13 +1,15 @@
-// The changes the assistant may propose (docs/design/part-13.md; track T13B): a create or an
-// update of a record, checked as the record store would check it and kept as a draft. Nothing is
-// written by a proposal: the draft is stored and shown by the conversation and runs only when the
-// user confirms it. The checks, the tools and `performAction` take only the caller's context and
-// know no conversation, so another loop (part 46) can use them.
+// What the assistant may propose (docs/design/part-13.md; track T13B): a create or an update of a
+// record, checked as the record store would check it, or the start of a button workflow, checked as
+// `workflows.start` would check it (T13BS04B); each is kept as a draft. Nothing is written by a
+// proposal: the draft is stored and shown by the conversation and runs only when the user confirms
+// it. The checks, the tools and `performAction` take only the caller's context and know no
+// conversation, so another loop (part 46) can use them.
 //
 // `confirmProposal` (T13BS03A) performs the stored action once: with the command id fixed at the
-// proposal, through the caller's own record store, between the two writes `beginProposal` and
-// `finishProposal` of `./proposals.ts`. Pressed twice, at the same time or after a crash in between,
-// it gives one record and one answer. No transaction is open while the action runs.
+// proposal, through the caller's own record store or the start path of `workflows.start`, between the
+// two writes `beginProposal` and `finishProposal` of `./proposals.ts`. Pressed twice, at the same time
+// or after a crash in between, it gives one record or one run, and one answer. No transaction is
+// open while the action runs.
 import { schemas } from '@erp/api-contract';
 import { ForbiddenError, ValidationError, type ValidationIssue } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -24,6 +26,13 @@ import type { ModelToolCall, ModelToolResult, ModelTools } from '../adapters/mod
 import { previewAsked } from '../device/mode.ts';
 import { quotaRefusal } from '../limits/quota.ts';
 import type { TenantContext } from '../middleware/context.ts';
+import {
+  ButtonStartError,
+  checkButtonStart,
+  monthRunsUsedUp,
+  startableButtons,
+  startButton,
+} from '../procedures/workflows.ts';
 import { cutAt, MAX_TEXT } from './clip.ts';
 import { failure } from './parts.ts';
 import {
@@ -55,7 +64,8 @@ export type ProposalAction =
       recordId: string;
       expectedVersion: number;
       values: ValuesPatch;
-    };
+    }
+  | { kind: 'workflow'; workflowId: string; recordId?: string };
 
 /** What an action gave: the record and the version it wrote, or the run it started. */
 export type ProposalResult = { recordId: string; version: number } | { runId: string };
@@ -68,13 +78,20 @@ export interface ProposalDraft {
 
 export type ProposalRequest =
   | { kind: 'create'; typeId: string; values: ValuesPatch }
-  | { kind: 'update'; typeId: string; id: string; expectedVersion: number; values: ValuesPatch };
+  | { kind: 'update'; typeId: string; id: string; expectedVersion: number; values: ValuesPatch }
+  | { kind: 'workflow'; workflowId: string; recordId?: string | undefined };
+
+type RecordRequest = Exclude<ProposalRequest, { kind: 'workflow' }>;
+type WorkflowRequest = Extract<ProposalRequest, { kind: 'workflow' }>;
 
 /** Records read for a check, for the grounds. */
 type Read = { typeId: string; id: string }[];
 
 /** The most proposals of one answer of `ai.converse`. */
 export const PROPOSALS_PER_ANSWER = 3;
+
+/** The feature that starting a workflow needs, also on the assistant's proposal. */
+const WORKFLOWS_FEATURE = 'workflows.core';
 
 /** The characters before the cut that, with the "…", mark a text that was cut. */
 const CUT_PLACE = 20;
@@ -126,13 +143,49 @@ const depsOf = (ctx: TenantContext) => ({
 });
 
 /**
- * Whether `request` could be written now with the caller's rights. A passed check gives the action
+ * Whether the caller could start the workflow now. A workflow that is gone or off and one the
+ * caller may not start, or not on this record, are refused alike.
+ */
+async function checkStart(ctx: TenantContext, request: WorkflowRequest): Promise<Checked> {
+  const forbidden = refused(failure('forbidden', 'the user may not start this workflow'));
+  // The start path leaves this feature to its callers.
+  if (!ctx.features.includes(WORKFLOWS_FEATURE)) return forbidden;
+  // Written as the store writes an id, so the grounds find the record again.
+  const workflowId = request.workflowId.toLowerCase();
+  const recordId = request.recordId?.toLowerCase();
+  let typeId: string | null;
+  try {
+    ({ typeId } = await checkButtonStart(ctx, { workflowId, recordId }));
+  } catch (error) {
+    if (error instanceof ButtonStartError) return forbidden;
+    throw error;
+  }
+  if (await monthRunsUsedUp(ctx)) {
+    return refused(failure('limit_runs', 'the workflow runs of this month are used up'));
+  }
+  if (recordId === undefined) {
+    return { ok: true, action: { kind: 'workflow', workflowId }, read: [] };
+  }
+  // With a record the check read it, so the caller may read its type; `typeId` goes nowhere else.
+  return {
+    ok: true,
+    action: { kind: 'workflow', workflowId, recordId },
+    read: typeId === null ? [] : [{ typeId, id: recordId }],
+  };
+}
+
+/**
+ * Whether `request` could be done now with the caller's rights. A passed check gives the action
  * with the normalised values (a create gets its record id here) and the records it read.
  */
 export async function proposeChecks(
   ctx: TenantContext,
   request: ProposalRequest,
 ): Promise<Checked> {
+  return request.kind === 'workflow' ? checkStart(ctx, request) : checkRecord(ctx, request);
+}
+
+async function checkRecord(ctx: TenantContext, request: RecordRequest): Promise<Checked> {
   const type = ctx.config.recordTypes.find((t) => t.id === request.typeId);
   if (!type) return refused(failure('forbidden', 'the user may not change this record type'));
   let checked: Awaited<ReturnType<typeof checkWrite>>;
@@ -195,10 +248,13 @@ const updateInput = z.object({
   values: schemas.valuesPatchSchema,
 });
 
-const HOW =
-  'Nothing changes until the user confirms. values is keyed by the field ids of describe_schema; money is in minor units with a currency code; choices are given by option id.';
+const listWorkflowsInput = z.object({ typeId: z.string().optional() });
+const workflowInput = z.object({ workflowId: z.uuid(), recordId: z.uuid().optional() });
 
-const PROPOSAL_TOOLS: ModelTools = {
+const NOTE = 'Nothing changes until the user confirms.';
+const HOW = `${NOTE} values is keyed by the field ids of describe_schema; money is in minor units with a currency code; choices are given by option id.`;
+
+const RECORD_TOOLS: ModelTools = {
   propose_create: {
     description: `Proposes a new record of one type. ${HOW}`,
     inputSchema: createInput,
@@ -209,30 +265,56 @@ const PROPOSAL_TOOLS: ModelTools = {
   },
 };
 
-/** The tools that propose a change. */
-export function proposalTools(): ModelTools {
-  return PROPOSAL_TOOLS;
+const WORKFLOW_TOOLS: ModelTools = {
+  list_workflows: {
+    description:
+      'Lists the button workflows the user may start: id, name and the record type each is for (typeId; null when it names none). With typeId only those for that type. It proposes nothing.',
+    inputSchema: listWorkflowsInput,
+  },
+  propose_workflow: {
+    description: `Proposes starting one workflow of list_workflows: workflowId is its id, recordId the id of a record of its typeId, only when it is to run on that record. ${NOTE}`,
+    inputSchema: workflowInput,
+  },
+};
+
+const ALL_TOOLS: ModelTools = { ...RECORD_TOOLS, ...WORKFLOW_TOOLS };
+
+/** The tools that propose a change; with `workflows` also the two for starting a workflow. */
+export function proposalTools({ workflows }: { workflows: boolean }): ModelTools {
+  return workflows ? ALL_TOOLS : RECORD_TOOLS;
 }
 
-/** Whether `name` is one of the proposal tools. */
-export const isProposalTool = (name: string): boolean => Object.hasOwn(PROPOSAL_TOOLS, name);
+/** Whether `name` is one of the tools of `proposalTools`, offered or not. */
+export const isProposalTool = (name: string): boolean => Object.hasOwn(ALL_TOOLS, name);
+
+/** The change the checked input of a propose tool asks for. */
+function requestOf(name: string, input: unknown): ProposalRequest {
+  if (name === 'propose_create') {
+    return { kind: 'create', ...(input as z.infer<typeof createInput>) };
+  }
+  if (name === 'propose_update') {
+    return { kind: 'update', ...(input as z.infer<typeof updateInput>) };
+  }
+  return { kind: 'workflow', ...(input as z.infer<typeof workflowInput>) };
+}
 
 /** Two actions are the same change; the record id a create was given does not count. */
 function sameAs(action: ProposalAction): string {
-  if (action.kind === 'update') return canonicalJson(action);
+  if (action.kind !== 'create') return canonicalJson(action);
   const { recordId: _recordId, ...rest } = action;
   return canonicalJson(rest);
 }
 
 /**
  * Runs one proposal call. A passed call gives a draft; one equal to a draft of `so.made` answers
- * that proposal's id and gives none; a failed one is a tool error. `read`: the records the call
+ * that proposal's id and gives none; a failed one is a tool error. `list_workflows` only answers
+ * its list. `so.workflows`: whether the workflow tools were offered. `read`: the records the call
  * read, for the grounds.
  */
 export async function runProposalTool(
   ctx: TenantContext,
   call: ModelToolCall,
-  so: { made: readonly ProposalDraft[]; max: number },
+  so: { made: readonly ProposalDraft[]; max: number; workflows: boolean },
 ): Promise<{ result: ModelToolResult; draft?: ProposalDraft; read: Read }> {
   const result = (output: unknown, isError = false): ModelToolResult => ({
     id: call.id,
@@ -241,21 +323,21 @@ export async function runProposalTool(
     isError,
   });
   const refuse = (output: unknown) => ({ result: result(output, true), read: [] });
-  const spec = isProposalTool(call.name) ? PROPOSAL_TOOLS[call.name] : undefined;
+  const tools = proposalTools(so);
+  const spec = Object.hasOwn(tools, call.name) ? tools[call.name] : undefined;
   if (!spec) return refuse(failure('unknown_tool', `there is no tool "${call.name}"`));
   const parsed = spec.inputSchema.safeParse(call.input);
   if (!parsed.success) {
     const issues = parsed.error.issues.map((i) => ({ path: i.path.join('.'), message: i.message }));
     return refuse(failure('invalid_input', 'the input does not match the tool', issues));
   }
-  const request: ProposalRequest =
-    call.name === 'propose_create'
-      ? { kind: 'create', ...(parsed.data as z.infer<typeof createInput>) }
-      : { kind: 'update', ...(parsed.data as z.infer<typeof updateInput>) };
-  const checked = await proposeChecks(ctx, request);
+  if (call.name === 'list_workflows') {
+    const { typeId } = parsed.data as z.infer<typeof listWorkflowsInput>;
+    return { result: result({ workflows: await startableButtons(ctx, typeId) }), read: [] };
+  }
+  const checked = await proposeChecks(ctx, requestOf(call.name, parsed.data));
   if (!checked.ok) return refuse(checked.output);
-  const proposed = (proposalId: string) =>
-    result({ proposed: true, proposalId, note: 'Nothing changes until the user confirms.' });
+  const proposed = (proposalId: string) => result({ proposed: true, proposalId, note: NOTE });
   const key = sameAs(checked.action);
   const same = so.made.find((draft) => sameAs(draft.action) === key);
   if (same) return { result: proposed(same.id), read: checked.read };
@@ -268,8 +350,14 @@ export async function runProposalTool(
 
 // ---------- confirm and dismiss ----------
 
-/** The refusal of an action for an error of the record store; any other error is not one. */
+/**
+ * The refusal of an action for an error of the record store or of the start of a workflow; any
+ * other error is not one.
+ */
 function refusalOf(error: unknown): ProposalRefusal | null {
+  if (error instanceof ButtonStartError) {
+    return new ProposalRefusal(error.refusal, undefined, 'action');
+  }
   if (error instanceof ForbiddenError) return new ProposalRefusal('forbidden', undefined, 'action');
   if (error instanceof NotFoundError) return new ProposalRefusal('not_found', undefined, 'action');
   if (error instanceof ConflictError) {
@@ -285,8 +373,10 @@ function refusalOf(error: unknown): ProposalRefusal | null {
 /**
  * Runs one action with a command id as the caller; knows no conversation and no proposal row. The
  * action is checked again first, as it was when it was proposed: the store drops a value the
- * caller may not set, and what runs is exactly what was shown or nothing. What the store or the
- * check refuses is a `ProposalRefusal` with `from: 'action'`; any other error is thrown on.
+ * caller may not set, and what runs is exactly what was shown or nothing. A workflow goes through
+ * the start path of `workflows.start`, which makes every check of it again. What the store, the
+ * check or the start refuses is a `ProposalRefusal` with `from: 'action'`; any other error is
+ * thrown on.
  */
 export async function performAction(
   ctx: TenantContext,
@@ -305,6 +395,14 @@ export async function performAction(
       await checkWrite(depsOf(ctx), { action: 'update', typeId, id: recordId, values });
       const row = await ctx.store.update(typeId, recordId, { expectedVersion, values, commandId });
       return { recordId: row.id, version: row.version };
+    }
+    // A stored row that names no workflow is no action, as one of an unknown kind.
+    if (action.kind === 'workflow' && action.workflowId) {
+      if (!ctx.features.includes(WORKFLOWS_FEATURE)) {
+        throw new ProposalRefusal('forbidden', undefined, 'action', 'feature_off');
+      }
+      const { workflowId, recordId } = action;
+      return await startButton(ctx, { workflowId, recordId, commandId });
     }
   } catch (error) {
     throw refusalOf(error) ?? error;
@@ -351,8 +449,8 @@ function refuseUnlessInScope(scope: Awaited<ReturnType<typeof scopeOf>>): void {
 /**
  * Performs the caller's proposal `id` once and answers what it gave; a repeat answers the same,
  * also past its hour. Only `{}` when the proposal is done and its conversation is no longer open to
- * the person. Throws `ProposalRefusal`; one of the action itself leaves the proposal `failed`. Any
- * other error marks nothing, and confirming again finishes it.
+ * the person. Throws `ProposalRefusal`; one of the action itself leaves the proposal `failed`, but
+ * `read_only` leaves it open. Any other error marks nothing, and confirming again finishes it.
  */
 export async function confirmProposal(
   ctx: TenantContext,
@@ -385,7 +483,8 @@ export async function confirmProposal(
   });
   if (done) return answer((await finishProposal(ctx, row, { done })) ?? done);
   const refused = refusal as ProposalRefusal;
-  const result = await finishProposal(ctx, row, { refused: refused.code });
+  if (refused.code === 'read_only') throw refused;
+  const result = await finishProposal(ctx, row, { refused: refused.stored });
   if (!result) throw refused;
   return answer(result);
 }

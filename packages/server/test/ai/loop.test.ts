@@ -3,8 +3,9 @@
 // it the three display tools join, each call is checked and adds a part, and the loop notes the
 // records `list_records` returned and those behind the totals of a stored answer (the grounds). The model turn is a stub given to `runAsk`, so
 // the tests read the tools and the conversation it was given; the context is a small fake.
-// With proposals on (T13BS02B) the two propose tools join; the store's own check of a write is
-// replaced here (`actions.test.ts` runs the real one).
+// With proposals on (T13BS02B) the propose tools join, with `workflows` (T13BS04B) also those of
+// workflows; the store's own check of a write and the checks of a start are replaced here
+// (`actions.test.ts` runs the real ones).
 import { newId } from '@erp/db/id';
 import { QueryLimitError, type RecordRow, type TypePolicy, ValidationError } from '@erp/records';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -21,6 +22,7 @@ import {
   MAX_CALLS_PER_STEP,
   MAX_STEPS,
   MIN_TURN_MS,
+  type RunAskOptions,
   runAsk,
   SYSTEM_PROMPT,
   TOOLS,
@@ -39,6 +41,14 @@ vi.mock('@erp/records', async (importOriginal) => ({
         ? { id: write.id, typeId: write.typeId, version: 1, values: {} }
         : null,
   })),
+}));
+
+// Every start passes; the trigger's type is the deals.
+vi.mock('../../src/procedures/workflows.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/procedures/workflows.ts')>()),
+  checkButtonStart: vi.fn(async () => ({ body: {}, typeId: 'type-deal' })),
+  monthRunsUsedUp: vi.fn(async () => false),
+  startableButtons: vi.fn(async () => []),
 }));
 
 const DEAL = 'type-deal';
@@ -614,10 +624,12 @@ describe('runAsk with proposals on (T13BS02B)', () => {
   const propose = (
     ctx: TenantContext,
     ask: ReturnType<typeof scripted>['ask'],
-    proposals: { max: number; prior?: { grounds: Record<string, string[]>; overflow: boolean } } = {
-      max: 3,
-    },
-  ) => runAsk(ctx, question, { tokens: 0 }, ask, undefined, { display: true, proposals });
+    proposals: Partial<NonNullable<RunAskOptions['proposals']>> = {},
+  ) =>
+    runAsk(ctx, question, { tokens: 0 }, ask, undefined, {
+      display: true,
+      proposals: { max: 3, workflows: false, ...proposals },
+    });
   const createCall = (name: string) =>
     call('propose_create', { typeId: DEAL, values: { [NAME]: name } });
   const updateCall = (id: string) =>
@@ -647,7 +659,7 @@ describe('runAsk with proposals on (T13BS02B)', () => {
       );
       const outcome = await runAsk(ctx, question, { tokens: 0 }, ask, undefined, {
         display,
-        ...(display ? {} : { proposals: { max: 3 } }),
+        ...(display ? {} : { proposals: { max: 3, workflows: true } }),
       });
       expect(Object.keys(given[0]?.tools ?? {})).toHaveLength(display ? 6 : 3);
       expect(given[0]?.system).toBe(display ? DISPLAY_SYSTEM_PROMPT : SYSTEM_PROMPT);
@@ -689,6 +701,25 @@ describe('runAsk with proposals on (T13BS02B)', () => {
       ['serial', false, true],
       ['plain', false, false],
     ]);
+  });
+
+  it('offers two more with workflows, named in the system text', async () => {
+    const { ctx } = writing();
+    const without = scripted(turn('Ok.'));
+    await propose(ctx, without.ask);
+    const { ask, given } = scripted(turn('Ok.'));
+    await propose(ctx, ask, { workflows: true });
+    const added = ['list_workflows', 'propose_workflow'];
+    const before = Object.keys(without.given[0]?.tools ?? {});
+    expect(before).toHaveLength(8);
+    expect(Object.keys(given[0]?.tools ?? {})).toEqual([...before, ...added]);
+    for (const name of added) {
+      expect(given[0]?.system).toContain(name);
+      expect(without.given[0]?.system).not.toContain(name);
+    }
+    expect(without.given[0]?.system).not.toContain('workflow');
+    const said = without.given[0]?.system?.split('\n').slice(1) ?? [];
+    for (const line of said) expect(given[0]?.system).toContain(line);
   });
 
   it('gives the version of a listed row, keeps drafts in call order and the updated record in the grounds', async () => {
@@ -796,5 +827,55 @@ describe('runAsk with proposals on (T13BS02B)', () => {
     expect(errors(given)).toEqual(['ok', 'too_many_records']);
     expect(outcome.proposals).toHaveLength(1);
     expect(outcome).toMatchObject({ grounds: {}, groundsOverflow: false });
+  });
+
+  describe('of a workflow', () => {
+    const workflows = { workflows: true };
+    const startCall = (recordId?: string) =>
+      call('propose_workflow', { workflowId: newId(), ...(recordId ? { recordId } : {}) });
+    const withCore = () => {
+      const fake = writing();
+      Object.assign(fake.ctx, { features: ['ai.chat', 'workflows.core'] });
+      return fake;
+    };
+
+    it('is proposed after more than 200 records were read, and reading goes on; a create is not', async () => {
+      const { ctx } = withCore();
+      ctx.store.list = fresh(67) as never;
+      const { ask, given } = scripted(
+        turn('', [list(), list(), list()]),
+        turn('', [startCall(newId()), createCall('a'), list(), startCall()]),
+        turn('Proposed.'),
+      );
+      const outcome = await propose(ctx, ask, workflows);
+      expect(errors(given)?.slice(-4)).toEqual(['ok', 'too_many_records', 'ok', 'ok']);
+      expect(outcome.proposals.map((p) => p.action.kind)).toEqual(['workflow', 'workflow']);
+      expect(outcome.groundsOverflow).toBe(true);
+    });
+
+    it('does not push out the grounds of a create: its record must fit then', async () => {
+      const { ctx } = withCore();
+      const prior = { grounds: { [PERSON]: Array.from({ length: 200 }, newId) }, overflow: false };
+      const { ask, given } = scripted(
+        turn('', [createCall('a'), startCall(newId()), startCall()]),
+        turn('Proposed.'),
+      );
+      const outcome = await propose(ctx, ask, { ...workflows, prior });
+      expect(errors(given)).toEqual(['ok', 'too_many_records', 'ok']);
+      expect(outcome.proposals.map((p) => p.action.kind)).toEqual(['create', 'workflow']);
+      expect(outcome).toMatchObject({ grounds: {}, groundsOverflow: false });
+    });
+
+    it('is in the count of proposals; a list of workflows is not', async () => {
+      const { ctx } = withCore();
+      const listed = () => call('list_workflows', {});
+      const { ask, given } = scripted(
+        turn('', [startCall(), listed(), startCall(), listed()]),
+        turn('Proposed.'),
+      );
+      const outcome = await propose(ctx, ask, { ...workflows, max: 1 });
+      expect(errors(given)).toEqual(['ok', 'ok', 'too_many_proposals', 'ok']);
+      expect(outcome.proposals).toHaveLength(1);
+    });
   });
 });

@@ -126,12 +126,15 @@ type ActionErrors = Parameters<Parameters<typeof impl.ai.actionConfirm.handler>[
 /**
  * The contract's error for a refused confirm or dismiss. What the record store refused is told as
  * `mapped` of `./records.ts` tells it, but a record or type that is gone is `FORBIDDEN`: `NOT_FOUND`
- * is only for a proposal that is not the caller's. Any other refusal is an issue at `proposalId`.
+ * is only for a proposal that is not the caller's. The start of a workflow with a command id that
+ * another person used is the `CONFLICT` of `workflows.start`. Any other refusal is an issue at
+ * `proposalId`.
  */
 function refusalError(errors: ActionErrors, { code, data, from }: ProposalRefusal): Error {
   if (code === 'not_found') return from === 'action' ? errors.FORBIDDEN() : errors.NOT_FOUND();
   if (code === 'forbidden') return errors.FORBIDDEN();
   if (code === 'read_only') return errors.TENANT_READ_ONLY();
+  if (code === 'command_used') return errors.CONFLICT({ data: { reason: code } });
   if (data && 'issues' in data) return errors.VALIDATION({ data });
   if (data && 'current' in data) return errors.CONFLICT({ data });
   if (data) return errors.QUOTA_EXCEEDED({ data });
@@ -238,6 +241,7 @@ export const ai = {
     const proposals = ctx.features.includes('ai.actions')
       ? {
           max: PROPOSALS_PER_ANSWER,
+          workflows: ctx.features.includes('workflows.core'),
           prior: groundsWithHistory({ grounds: {}, overflow: false }, history),
         }
       : undefined;

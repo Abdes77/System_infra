@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T07:40:20Z",
   "runner": "016VpDmmETNeYNEyQYLY3Z2r",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T13BS04B",
+    "phase": "review",
+    "attempt": 1,
+    "base": "7393d47d03c986e2b3f20705b59c8eec2dbd6404",
+    "issued": false,
+    "issued_at": "2026-12-23T19:00:30Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T13BS01": {
       "status": "done",
@@ -67,7 +76,10 @@
     },
     "T13BS04B": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "flaky_checks": [
+        "l=$(mktemp); (node tools/verify.mjs --only check) >\"$l\" 2>&1 & k=$!; ( pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/ai/ packages/server/test/workflows/harden.test.ts packages/server/test/workflows/button-start.test.ts ); a=$?; wait $k; b=$?; cat \"$l\"; rm -f \"$l\"; echo \"tests exit $a, check exit $b\"; [ $a -eq 0 ] && [ $b -eq 0 ]"
+      ]
     },
     "T13BS05": {
       "status": "todo",
@@ -111,6 +123,5 @@
     "T13BS10"
   ],
   "watchdog": "trig_01FEQnPWp1zfFfwJsAAE4stM",
-  "runner_started_at": "2026-12-23T07:40:23Z",
-  "reason": "brief note for T13BS04B"
+  "runner_started_at": "2026-12-23T07:40:23Z"
 }
