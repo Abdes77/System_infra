@@ -149,6 +149,12 @@ describe('the lookup of a value', () => {
     expect(find('Nordväst-svensk', shown)).toBe('Nordväst-svensk');
   });
 
+  it('answer: joins a hyphen after a letter with its accent as a sign of its own', () => {
+    const shown = doc('re\u0301-', 'sume\u0301');
+    expect(find('re\u0301sume\u0301', shown)).toBe('re\u0301sume\u0301');
+    expect(find('re\u0301-sume\u0301', shown)).toBe('re\u0301-sume\u0301');
+  });
+
   it('answer: does not join lines that do not follow each other in the lines shown', () => {
     const shown = doc('Deep tissue', 'other', 'massage');
     const result = check(shown, ['Name'], [{ lines: [1, 3], cells: ['Deep tissue massage'] }]);
@@ -327,6 +333,16 @@ describe('the lookup of a value', () => {
     expect(unknown.tables[1]).toEqual({ id: 't4', name: 'Table 4', columns: ['Name'] });
   });
 
+  it('answer: knows a table again by a name longer than what is kept of it', () => {
+    const long = `Prices of ${'n'.repeat(90)}`;
+    const shown = doc(long, 'Cake 40', 'Pie 30');
+    const first = check(shown, ['Name'], [{ lines: [2], cells: ['Cake'] }], [], long);
+    expect(first.tables).toHaveLength(1);
+    const second = check(shown, ['Name'], [{ lines: [3], cells: ['Pie'] }], first.tables, long);
+    expect(second.tables).toEqual(first.tables);
+    expect(second.rows[0]?.table).toBe('t1');
+  });
+
   it('answer: takes a column name from the document, else the model word with a notice', () => {
     const shown = doc('PRICE list', 'Cake 40 big');
     const result = check(
@@ -490,6 +506,26 @@ describe('the number rules', () => {
     expect(number('٢٥', 'السعر ٢٥٠ ريال')).toBeNull();
     expect(number('٥٠', '١,٥٠')).toBeNull();
     expect(number('٢٥٠', '١ ٢٥٠')).toBeNull();
+  });
+
+  it('number: the Arabic decimal and thousands separators are separators too', () => {
+    expect(number('٥٠', '١٫٥٠')).toBeNull();
+    expect(number('١', '١٫٥٠')).toBeNull();
+    expect(number('٢٥٠', '١٬٢٥٠')).toBeNull();
+    expect(number('١٬٢٥٠٫٥٠', 'السعر ١٬٢٥٠٫٥٠ ريال')).toBe('١٬٢٥٠٫٥٠');
+    expect(number('٢٥٠٫٠٠', '(٢٥٠٫٠٠)')).toBeNull();
+  });
+
+  it('number: a hyphen between digits at a line end is never left out', () => {
+    const range = doc('Age 5-', '10 years');
+    expect(find('510', range)).toBeNull();
+    expect(find('5-10', range)).toBe('5-10');
+    const date = doc('Date 2025-', '03-', '12');
+    expect(find('2025-03-12', date)).toBe('2025-03-12');
+    expect(find('202503-12', date)).toBeNull();
+    expect(find('2025-0312', date)).toBeNull();
+    expect(find('510', doc('5\u00ad', '10'))).toBe('510');
+    expect(find('A4format', doc('A4-', 'format'))).toBe('A4format');
   });
 
   it('number: `+46` and a phone number', () => {

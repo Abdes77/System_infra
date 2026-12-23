@@ -6624,3 +6624,5 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TIMPU2S03: `columns_over_limit` counts each cell dropped (in the opening, which has no cells, each column).
 - TIMPU2S03: a column the answer names twice in one table is one; the first value found in a row is its cell.
 - TIMPU2S03: a line cited by any answered row counts as used, also by a row that is then dropped; the drop has its own notice.
+- TIMPU2S03: review: a hyphen at a line end is not left out between two digits (against "whichever the value has" of the brief): `5-` and `10` would give `510`, a number the document does not have; a soft hyphen may be left out.
+- TIMPU2S03: review: the Arabic decimal and thousands separators (U+066B, U+066C) count as `.` and `,` in the number rules, else `٥٠` would be a value of `١٫٥٠`.

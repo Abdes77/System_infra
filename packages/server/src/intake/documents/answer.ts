@@ -143,13 +143,15 @@ function prepare(line: ShownLine, anyCase: boolean): Prepared {
 }
 
 const GAP = '[ \\u00A0\\u202F\\u2009]';
+/** What stands inside a number: also the Arabic decimal and thousands separators. */
+const SEPARATOR = `[.,'’\\u066B\\u066C]`;
 const GROUPED = new RegExp(
-  `(?<!\\p{Nd}|\\p{Nd}[.,'’])\\p{Nd}{1,3}(?:${GAP}\\p{Nd}{3}(?!\\p{Nd}))+`,
+  `(?<!\\p{Nd}|\\p{Nd}${SEPARATOR})\\p{Nd}{1,3}(?:${GAP}\\p{Nd}{3}(?!\\p{Nd}))+`,
   'gu',
 );
-const DECIMALS = /(?:[.,'’]\p{Nd}+)*/uy;
+const DECIMALS = new RegExp(`(?:${SEPARATOR}\\p{Nd}+)*`, 'uy');
 const NUMBER = new RegExp(
-  `\\p{Nd}{1,3}(?:${GAP}\\p{Nd}{3}(?!\\p{Nd}))+(?:[.,'’]\\p{Nd}+)*|\\p{Nd}+(?:[.,'’]\\p{Nd}+)*`,
+  `\\p{Nd}{1,3}(?:${GAP}\\p{Nd}{3}(?!\\p{Nd}))+(?:${SEPARATOR}\\p{Nd}+)*|\\p{Nd}+(?:${SEPARATOR}\\p{Nd}+)*`,
   'gu',
 );
 
@@ -192,8 +194,11 @@ const ANY_WORD = /^[\p{L}\p{M}]$/u;
 const WORD_OR_DIGIT = /^[\p{L}\p{M}\p{Nd}]$/u;
 const SPACELESS = /^[\p{scx=Han}\p{scx=Hira}\p{scx=Kana}\p{scx=Thai}]$/u;
 const SIGN = /^[-−–+]$/u;
-const NUMBER_SEPARATOR = /^[.,'’]$/u;
-const WITH_DECIMALS = new RegExp(`^\\p{Nd}+(?:(?:${GAP}|[.,'’])\\p{Nd}+)*(?<=[.,]\\p{Nd}+)$`, 'u');
+const NUMBER_SEPARATOR = new RegExp(`^${SEPARATOR}$`, 'u');
+const WITH_DECIMALS = new RegExp(
+  `^\\p{Nd}+(?:(?:${GAP}|${SEPARATOR})\\p{Nd}+)*(?<=[.,\\u066B]\\p{Nd}+)$`,
+  'u',
+);
 
 // Plain ASCII is answered without a pattern: a long line can hold thousands of places to refuse.
 function isDigit(char: string): boolean {
@@ -428,7 +433,7 @@ function endings(value: Needle, text: string): Set<number> {
   return lengths;
 }
 
-const LINE_END_HYPHEN = /[\p{L}\p{Nd}][-‐\u00AD]$/u;
+const LINE_END_HYPHEN = /[\p{L}\p{M}\p{Nd}][-‐\u00AD]$/u;
 
 /** How a line goes over into the next: the characters it loses and what stands between. */
 interface Joint {
@@ -451,6 +456,21 @@ function waysOn(line: Prepared): Way[] {
   }
   line.ways = ways;
   return ways;
+}
+
+/**
+ * Whether the value may go on at `used` over this way. A hyphen between two digits is a range, a
+ * date or a code and no hyphenation: without it `5-` and `10` would be a number the document does
+ * not have. A soft hyphen is no character of the number.
+ */
+function goesOn(value: Needle, used: number, line: Prepared, { drop, join }: Joint): boolean {
+  if (!value.text.startsWith(join, used - join.length)) return false;
+  return (
+    drop === 0 ||
+    line.core.endsWith('\u00AD') ||
+    !isDigit(charBefore(value.text, used)) ||
+    !isDigit(charAt(value.text, used))
+  );
 }
 
 /** Where in `text` a part shorter than it stands. */
@@ -483,7 +503,7 @@ function overLineEnds(
   for (const { body, drop, join } of waysOn(first)) {
     for (const length of beginnings(value, body)) {
       const used = length + join.length;
-      if (used >= m || !value.text.startsWith(join, length) || open.has(used)) continue;
+      if (used >= m || open.has(used) || !goesOn(value, used, first, { drop, join })) continue;
       const start = first.lead + body.length - length;
       open.set(used, { start, joints: [{ drop, join }] });
     }
@@ -503,7 +523,7 @@ function overLineEnds(
         const length = used + body.length;
         const reached = length + join.length;
         if (!starts.has(used) || reached >= m || after.has(reached)) continue;
-        if (!value.text.startsWith(join, length)) continue;
+        if (!goesOn(value, reached, line, { drop, join })) continue;
         after.set(reached, { start: state.start, joints: [...state.joints, { drop, join }] });
       }
     }
@@ -788,15 +808,13 @@ export function checkPiece(input: {
   let highest = tables.reduce((n, t) => Math.max(n, Number(/^t(\d+)$/.exec(t.id)?.[1] ?? 0)), 0);
 
   for (const answered of parsed.data.tables) {
-    // The table: by id, by name, or a new one (added once a row fills a column of it).
+    // The table: by id, by name (a known name is kept cut), or a new one (added once a row fills a
+    // column of it).
+    const known = tables.map((t) => t.name);
     let table =
       tables.find((t) => t.id === answered.table) ??
-      tables[
-        findName(
-          tables.map((t) => t.name),
-          answered.table,
-        )
-      ] ??
+      tables[findName(known, answered.table)] ??
+      tables[findName(known, cutName(answered.table))] ??
       started[
         findName(
           started.map((s) => s.word),
