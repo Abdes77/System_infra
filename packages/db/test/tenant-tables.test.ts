@@ -95,6 +95,7 @@ describe('the kinds of design part 38, 2.4', () => {
   // (T19A)", at "T06C merge of main (T20A)", at "T06C merge of main (T13C, T11A)" and at "T06C
   // merge of main (T05)").
   // T15D adds `period_locks` as `keep` (T15DS01): a restore must never open a closed period.
+  // T15DS02 adds the three invoice tables and `document_renders` as `guard`.
   // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
   const FEED_KEEP = ['change_log', 'change_feed_epoch'];
   it('keeps the change log and the feed epoch, 39 keep in all (T06A, T11A, T19A, T20A, T05, T15D)', () => {
@@ -102,7 +103,7 @@ describe('the kinds of design part 38, 2.4', () => {
     expect(of('keep')).toHaveLength(39);
   });
 
-  it('has 53 restore, 37 keep, two counters, two transient and one guard', () => {
+  it('has 53 restore, 37 keep, two counters, two transient and five guard', () => {
     expect(of('restore')).toHaveLength(53);
     // T06A's two tables are counted by the case before this one.
     expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(37);
@@ -118,7 +119,13 @@ describe('the kinds of design part 38, 2.4', () => {
     expect(TENANT_TABLES.record_counters?.columns).toEqual(['next_value']);
     expect(TENANT_TABLES.record_counter_scopes?.columns).toEqual(['next_value']);
     expect(of('transient')).toEqual(['restore_stage', 'records_copy_dirty']);
-    expect(of('guard')).toEqual(['storage_state']);
+    expect(of('guard')).toEqual([
+      'storage_state',
+      'rt_invoice',
+      'rt_invoice_line',
+      'rt_invoice_tax',
+      'document_renders',
+    ]);
     expect(TENANT_TABLES.files?.pageRows).toBe(20);
     expect(
       ['audit_log', 'outbox', 'jobs_done', 'staff_access', 'audit_log_v2', 'outbox_v2'].map(

@@ -141,5 +141,9 @@
   "SELECT, INSERT, UPDATE on tenant.legal_entities",
   "SELECT, INSERT, UPDATE, DELETE on tenant.currencies",
   "SELECT, INSERT, UPDATE, DELETE on tenant.exchange_rates",
-  "SELECT, INSERT, UPDATE on tenant.period_locks"
+  "SELECT, INSERT, UPDATE on tenant.period_locks",
+  "SELECT, INSERT, UPDATE on tenant.rt_invoice",
+  "SELECT, INSERT, UPDATE on tenant.rt_invoice_line",
+  "SELECT, INSERT, UPDATE on tenant.rt_invoice_tax",
+  "SELECT, INSERT on tenant.document_renders"
 ]
