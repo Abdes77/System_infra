@@ -81,6 +81,23 @@ export function registerShareTests(windowType: 'object' | 'undefined'): void {
       expect(of({ measuredBp: 5500, staffBp: 3000 })).toEqual(got(3000, 30000, 2));
     });
 
+    it('reads every number from the rule it is given', () => {
+      const rule = {
+        businessesBp: 6000,
+        bothBp: 3000,
+        aiBp: 1500,
+        minPlaces: 10,
+        minApproaches: 5,
+      };
+      const by = (changed: Partial<ShareFacts>) => shareOf({ ...FACTS, ...changed }, rule);
+      expect(by({ matching: 10 })).toEqual(got(6000, 60000, 6));
+      expect(by({ matching: 9 })).toEqual(nothing(5));
+      expect(by({ sellsTo: 'both' })).toEqual(got(3000, 30000, 7));
+      expect(by({ confirmedByStaff: false })).toEqual(got(1500, 15000, 8));
+      expect(by({ monthCapacity: 5 })).toEqual(got(6000, 2500, 'capacity'));
+      expect(by({ monthCapacity: 4 })).toEqual(nothing('too_small'));
+    });
+
     it.each<[string, Partial<ShareFacts>, number | string]>([
       ['not running before 1', { running: false, channels: [] }, 'not_running'],
       ['not running before 2', { running: false, staffBp: 5000 }, 'not_running'],
@@ -138,6 +155,8 @@ export function registerShareTests(windowType: 'object' | 'undefined'): void {
       expect(of({ staffBp: 20000 })).toEqual(got(10000, 100000, 2));
       expect(of({ staffBp: -5 })).toEqual(nothing('too_small'));
       expect(of({ measuredBp: 12000 })).toEqual(got(10000, 100000, 6));
+      expect(of({ staffBp: 2500.9 })).toEqual(got(2500, 25000, 2));
+      expect(of({ staffBp: Number.NaN })).toEqual(nothing('too_small'));
     });
 
     it('is exact when a product passes 2^53', () => {
@@ -149,6 +168,9 @@ export function registerShareTests(windowType: 'object' | 'undefined'): void {
         staffBp: 9999,
       };
       expect(of(facts).minor).toBe(Number((BigInt(big) * BigInt(9999)) / BigInt(10000)));
+      // Here plain numbers would answer one more.
+      expect(of({ ...facts, staffBp: 7777 }).minor).toBe(7004898860412068);
+      expect(of({ ...facts, monthBudgetMinor: big - 1 }).minor).toBe(9006298534815515);
       expect(of({ ...facts, priceMinor: 3 })).toMatchObject({ rule: 2 });
     });
 
