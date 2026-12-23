@@ -112,7 +112,8 @@
     "TIMPRS06",
     "TIMPRS07",
     "TIMPRS08",
-    "TIMPRS09"
+    "TIMPRS09",
+    "TIMPRS10"
   ],
   "watchdog": "trig_01R3t6FSVcAqV142yVGFXfAq",
   "runner_started_at": "2026-12-21T22:51:21Z",
