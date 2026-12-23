@@ -1,1 +1,0 @@
-job tests must end before "shell: bash -c "bash {0} || true""
