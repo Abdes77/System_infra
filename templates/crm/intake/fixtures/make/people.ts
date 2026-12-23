@@ -427,3 +427,42 @@ export const LONGER_NAMES: Person[] = (
   mobile: american(761 + i * 2),
   lastTalk: `${dayAfter(260 + i * 19)}T09:15:00.000Z`,
 }));
+
+// ---------- for systems with a lead list and a list of their own users ----------
+
+/** People not yet customers: names put together anew from those above, at a company each. */
+export const PROSPECTS: Person[] = PERSON_NAMES.map(([first], i) => {
+  const [, last] = nth(PERSON_NAMES, i * 7 + 3);
+  const employer = nth(ORGANISATIONS, i * 5 + 2);
+  const swedish = employer.country === 'Sweden';
+  return {
+    first,
+    last,
+    title: nth(TITLES, i + 2),
+    organisation: (i * 5 + 2) % ORGANISATIONS.length,
+    email: `${ascii(first)}.${ascii(last)}@${ascii(employer.name)}-new.example`,
+    phone: swedish ? swedishOffice(i) : american(200 + i * 3),
+    mobile: swedish ? swedishMobile(46 + i) : american(200 + i * 3 + 1),
+    lastTalk: `${dayAfter(220 + i * 4)}T10:40:00.000Z`,
+  };
+});
+
+/** The people of the old system who have left, beside `STAFF`. */
+export const FORMER_STAFF: { first: string; last: string; email: string; phone: string }[] = (
+  [
+    ['Algot', 'Brisling'],
+    ['Perpetua', 'Lowndes'],
+    ['Ragnhild', 'Söder'],
+    ['Cormac', 'Vesey'],
+    ['Liv', 'Ahlqvist-Orr'],
+    ['Benedikt', 'Sallow'],
+    ['Tindra', 'Ljunggren'],
+    ['Rufus', "O'Keel"],
+    ['Signe', 'Mörk'],
+  ] as const
+).map(([first, last], i) => ({
+  first,
+  last,
+  email: `${ascii(first)}.${ascii(last)}@northfold.example`,
+  phone: american(780 + i),
+}));

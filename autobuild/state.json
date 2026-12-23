@@ -4,7 +4,16 @@
   "started_at": "2026-12-22T12:23:30Z",
   "runner": "01Mqro99SZDWfXDwid4Cu8oW",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPPS04b",
+    "phase": "review",
+    "attempt": 2,
+    "base": "a696a10f5a2bb500953a87f776abbe884f4904b6",
+    "issued": false,
+    "issued_at": "2026-12-23T17:22:52Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TIMPPS01": {
       "status": "done",
@@ -48,7 +57,7 @@
     },
     "TIMPPS04b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TIMPPS04c": {
       "status": "todo",
@@ -126,5 +135,13 @@
   ],
   "watchdog": "trig_01Vmxn8FATkPMLvUM4za5U18",
   "runner_started_at": "2026-12-22T12:23:33Z",
-  "taken_over_at": "2026-12-23T12:50:42Z"
+  "taken_over_at": "2026-12-23T12:50:42Z",
+  "last_failure": {
+    "id": "TIMPPS04b",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The agent changed files it must not touch: apps (protected for this step: make the code satisfy these files instead of changing them); e2e (protected for this step: make the code satisfy these files instead of changing them); package.json (protected for this step: make the code satisfy these files instead of changing them); vitest.config.ts (protected for this step: make the code satisfy these files instead of changing them); turbo.json (protected for this step: make the code satisfy these files instead of changing them); biome.json (protected for this step: make the code satisfy these files instead of changing them); tsconfig.base.json (protected for this step: make the code satisfy these files instead of changing them); playwright.config.ts (protected for this step: make the code satisfy these files instead of changing them); pnpm-workspace.yaml (protected for this step: make the code satisfy these files instead of changing them); pnpm-lock.yaml (protected for this step: make the code satisfy these files instead of changing them); .dependency-cruiser.cjs (protected for this step: make the code satisfy these files instead of changing them); CLAUDE.md (protected for this step: make the code satisfy these files instead of changing them); THIRD_PARTY.md (protected for this step: make the code satisfy these files instead of changing them); docs/contracts (protected for this step: make the code satisfy these files instead of changing them); docs/design (protected for this step: make the code satisfy these files instead of changing them); docs/plan (protected for this step: make the code satisfy these files instead of changing them); docs/README.md (protected for this step: make the code satisfy these files instead of changing them); docs/REQUIREMENTS.md (protected for this step: make the code satisfy these files instead of changing them); docs/OPEN_QUESTIONS.md (protected for this step: make the code satisfy these files instead of changing them); docs/ARCHITECTURE.md (protected for this step: make the code satisfy these files instead of changing them); docs/HOWTO.md (protected for this step: make the code satisfy these files instead of changing them); docs/BUILD_REPORT.md (protected for this step: make the code satisfy these files instead of changing them); docs/HUMAN_TODO.md (protected for this step: make the code satisfy these files instead of changing them); docs/KPI_LOG.md (protected for this step: make the code satisfy these files instead of changing them); packages (protected for this step: make the code satisfy these files instead of changing them); templates/crm/template.json (protected for this step: make the code satisfy these files instead of changing them); templates/crm/objects (protected for this step: make the code satisfy these files instead of changing them); templates/crm/intake/concepts.json (protected for this step: make the code satisfy these files instead of changing them); tools (protected for this step: make the code satisfy these files instead of changing them); templates/crm/intake/fixtures/types.ts (protected for this step: make the code satisfy these files instead of changing them); templates/crm/intake/fixtures/files/[!sz]* (protected for this step: make the code satisfy these files instead of changing them); templates/crm/intake/fixtures/expected/[!sz]* (protected for this step: make the code satisfy these files instead of changing them); templates/crm/intake/fixtures/make/[!psz]* (protected for this step: make the code satisfy these files instead of changing them); templates/crm/intake/fixtures/make/pipedrive.ts (protected for this step: make the code satisfy these files instead of changing them); autobuild/steps/timpp-noted.json (protected for this step: make the code satisfy these files instead of changing them); autobuild/steps/timpp-noted.ts (protected for this step: make the code satisfy these files instead of changing them). They were restored. Do the work without editing them.",
+    "log": null,
+    "at": "2026-12-23T17:22:52Z"
+  }
 }

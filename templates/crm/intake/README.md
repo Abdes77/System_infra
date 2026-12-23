@@ -119,3 +119,39 @@ The notes have no header of activities and notes, so the list of the noted colum
 | activities, notes | `Person - Name` | `contact`, by the name |
 
 An export of activities probably also has a due time and a location. They are in no fixture: no field takes them, and none of the reasons fits. `Person - Email - Work` (from the notes, marked [M]) and `Person - Phone - Work` (from memory), names some exports may have in place of `Person - Email` and `Person - Phone`, are in no fixture either. The file names, the words of the choices and the form of the amounts come from memory too.
+
+### salesforce
+
+One zip as the Data Export of the system writes it, one CSV an object, named by the object: `Account`, `Contact`, `Lead`, `Opportunity`, `Task` and `Note` give records; `User`, `Case` and `Event` are left out by the profile (`User` has names, e-mail and telephone like a list of people). Headers are the API names, the same in every language. Every value is in quotes.
+
+- Ids are 18 invented characters behind the usual three of the object. Every link and owner is an id; an owner is a user of `User.csv`.
+- Yes and no are `1` and `0`. A date is `YYYY-MM-DD`, a date and time `YYYY-MM-DD HH:mm:ss` in UTC without a sign.
+- `IsWon` and `IsClosed` decide the stage of an opportunity before `StageName` does; `Installed and paid` is a stage of the customer's own that counts as won.
+- `WhatId` of a task holds the id of an account or of an opportunity, and `ParentId` of a note that of an account, a contact or an opportunity. The plan cannot tell them apart: each link is expected, and only one finds a record.
+- `Last_Site_Visit__c` is an invented field of the customer's own.
+- Deleted rows and the newer notes (`ContentNote`) are in no fixture.
+
+The headers were read in a type file of the API (the notes, 2.4), except these:
+
+| Table | Header | From |
+| --- | --- | --- |
+| Lead | `MobilePhone`, `Fax`, `HasOptedOutOfEmail`, `DoNotCall` | the notes, marked [M] |
+| Opportunity | `ContactId`, `ExpectedRevenue`, `TotalOpportunityQuantity`, `CurrencyIsoCode` | the notes, marked [M] |
+| Task | `CompletedDateTime` | the notes, marked [M] |
+| Task | `IsRecurrence`, `RecurrenceActivityId`, `RecurrenceStartDateOnly`, `RecurrenceEndDateOnly`, `RecurrenceTimeZoneSidKey`, `RecurrenceType`, `RecurrenceInterval`, `RecurrenceDayOfWeekMask`, `RecurrenceDayOfMonth`, `RecurrenceInstance`, `RecurrenceMonthOfYear`, `RecurrenceRegeneratedType` | memory |
+
+The name of the zip, the yes and no form, the date forms and the words of the choices come from memory too.
+
+### zoho-crm
+
+One zip as the data backup writes it, one CSV a module: `Accounts_001`, `Contacts_001`, `Leads_001`, `Deals_001`, `Tasks_001` and `Notes_001` give records; `Calls_001` is left out by the profile. Headers are the field labels in English. A link and a user are two columns, the id (`.id`) and the name, which says the same.
+
+- Ids of accounts and contacts are written with `zcrm_` in front, the others without; a link writes an id as its module does.
+- Owners are user ids; the export has no list of users.
+- Yes and no are `true` and `false`. A date is `YYYY-MM-DD`, a date and time `YYYY-MM-DD HH:mm:ss` on the clock of the account, taken to be that of the workspace. `Last Activity Time` of an account, contact, lead or deal fills a day: the day on that clock.
+- `Related To.id` of a task and `Parent ID` of a note may hold the id of several modules: each link is expected, and only one finds a record.
+- `Potential Name` is in no file: a profile accepts it as another name of `Deal Name`.
+- `Last Site Visit` is an invented field of the customer's own.
+- Deleted rows are in no fixture.
+
+Every header comes from the notes, where all are marked [M] (only `Deal Name`, `Potential Name` and `Lead Owner` were confirmed as labels), except `Currency`, which is from memory. The names of the files and of the zip, the `zcrm_` prefix, the yes and no form, the date forms, the comma between tags and the words of the choices come from memory too.

@@ -6380,6 +6380,11 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - Part 46: limits of 200 turns a day per user and 5,000 per tenant in place of the 200 AI requests per tenant; the monthly token allowance stays the plan's limit (D19).
 - Part 46: the assistant is not registered with the improver of part 44 for now (D18).
 - Part 46: independent Fable review of the design, 20 findings and a second pass, all applied (`docs/design/part-46-review.md`).
+- TIMPPS04b, chosen, the two new makers write a table column by column (`assemble` in `make/salesforce.ts`, used by `make/zoho-crm.ts`): expected values follow from the cells left, and a column with no empty cell gets one unless it is an id or a yes or no. `make/frame.ts` is protected, so it is unchanged; the backup with every value in quotes has its own few lines beside `csv`.
+- TIMPPS04b, chosen, `zoho-crm` ids: accounts and contacts with `zcrm_`, the other modules and the users without; a link writes an id as its module does. Booleans `true`/`false`, tags joined by a comma, dates ISO-like: the note does not say.
+- TIMPPS04b, chosen, columns with the condition `if used` are in neither export, except `CurrencyIsoCode` on the opportunities; the `Recurrence…` columns (`memory`) are in `Task.csv`.
+- TIMPPS04b, chosen, a `Last Activity Time` of Zoho is a date and time that fills the date field `last_activity`: the day on the clock of the workspace is expected.
+
 ## Part 43, tests of everything: design (22 December 2026)
 
 - 22 December 2026, part 43, D1 and D2: one test engine for all kinds; tests of a tenant's own things (advertisements, sites) are kept in the tenant with their figures, tests of the platform's things on the platform. Rejected: an engine per part; one platform table for all, because a tenant's figures would leave it.
