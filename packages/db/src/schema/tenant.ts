@@ -2127,3 +2127,25 @@ export const exchangeRates = tenantSchema.table(
     check('exchange_rates_note_length', sql`char_length(${t.note}) <= 200`),
   ],
 );
+
+// The closed periods of each legal entity (part 15, migration 1511_period_locks); the guards of
+// posted documents read them.
+export const periodLocks = tenantSchema.table(
+  'period_locks',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    legalEntityId: uuid('legal_entity_id').notNull(),
+    area: text('area').notNull(),
+    lockedThrough: date('locked_through').notNull(),
+    reason: text('reason').notNull().default(''),
+    version: integer('version').notNull().default(1),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.legalEntityId, t.area] }),
+    check('period_locks_area_check', sql`${t.area} ~ '^[a-z][a-z_]{0,19}$'`),
+    check('period_locks_reason_length', sql`char_length(${t.reason}) <= 500`),
+    check('period_locks_version_check', sql`${t.version} >= 1`),
+  ],
+);

@@ -311,6 +311,14 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       },
     };
   },
+  period_locks: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      legal_entity_id: newId(),
+      area: 'sales',
+      locked_through: '2026-01-31',
+    },
+  }),
   jobs_done: (tenantId) => ({
     row: { tenant_id: tenantId, outbox_id: newId(), job: 'test.job' },
   }),
