@@ -426,6 +426,8 @@ export async function removeSourceBytes(
   db: TenantDb,
   actor: Actor,
   fileId: string,
+  /** The time the hour is measured from; default the database's (the sweep has a clock). */
+  now?: Date,
 ): Promise<boolean> {
   const dropped = `tenant_id = $1::uuid and id = $2::uuid and kind = $3
     and status in ('failed', 'infected') and deleted_at is null`;
@@ -433,9 +435,9 @@ export async function removeSourceBytes(
     // Asked before the bytes go: a link that ended after that would leave what it brought.
     const [file] = await db.read((tx) =>
       tx.query<{ settled: boolean }>(
-        `select created_at < now() - interval '1 hour' as settled
+        `select created_at < coalesce($4::timestamptz, now()) - interval '1 hour' as settled
            from tenant.file_objects where ${dropped}`,
-        [tx.tenantId, fileId, SOURCE_FILE_KIND],
+        [tx.tenantId, fileId, SOURCE_FILE_KIND, now?.toISOString() ?? null],
       ),
     );
     if (!file) return false;

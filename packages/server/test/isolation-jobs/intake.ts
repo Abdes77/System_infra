@@ -4,8 +4,15 @@
 // and end it), then waiting runs of B and C, alone and with their tenant's id and project beside
 // them. The job reads the run, its project and its owner in the tenant it runs for only, so B's and
 // C's runs stay queued. `isolation/intake-cases/collect.ts` attacks the same job inside a workspace.
+//
+// `intake.sweep` runs on its topic `job.intake.sweep`, once with an empty payload (a schedule gives
+// it none) and once each naming the removed project and the tenant of B and of C. A, B and C hold
+// the same rows that are due, for every part of the sweep (`dueRows`): A's must be gone or ended
+// after the run (the control), B's and C's stay as they are, and so do the bytes of their files.
+import { AUDIT_LOG_SOURCE } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { asTableOwner, type IntakeHome, seedIntake } from '../isolation/world.ts';
+import { objectStore } from '../../src/adapters/object-store.ts';
+import { asTableOwner, type IntakeHome, type IntakeIds, seedIntake } from '../isolation/world.ts';
 import type { JobInputs } from './types.ts';
 
 interface Waiting {
@@ -32,7 +39,167 @@ const seeded = () => {
   return runs;
 };
 
+/** What `intake.sweep` has to do in one workspace: the projects by what is due of them. */
+interface DueRows {
+  /** Nobody touched it for 40 days; its run ended then, with a settled ledger. */
+  untouched: IntakeIds;
+  removing: IntakeIds;
+  /** A run that stands still since 9 days and was asked yesterday. */
+  stuck: IntakeIds;
+  paused: IntakeIds;
+  /** An upload nobody completed, and a run that ended with a row nobody settled. */
+  upload: IntakeIds;
+  /** Its file was dropped, the bytes are still there. */
+  dropped: IntakeIds;
+  /** Its table is `stale`. */
+  stale: IntakeIds;
+  /** The project, its run and its source do not exist any more. */
+  orphan: IntakeIds;
+}
+
+const OLD = `now() - interval '40 days'`;
+
+async function dueRows(home: IntakeHome): Promise<DueRows> {
+  const seed = () => seedIntake({ ...home, recordId: newId() });
+  const rows: DueRows = {
+    untouched: await seed(),
+    removing: await seed(),
+    stuck: await seed(),
+    paused: await seed(),
+    upload: await seed(),
+    dropped: await seed(),
+    stale: await seed(),
+    orphan: await seed(),
+  };
+  const set = (table: string, id: string, what: string) =>
+    asTableOwner(home.tenantId, `update tenant.${table} set ${what} where id = $1::uuid`, [id]);
+  const drop = (table: string, id: string) =>
+    asTableOwner(home.tenantId, `delete from tenant.${table} where id = $1::uuid`, [id]);
+
+  for (const { intakeProjectId, intakeRunId, intakeFileId } of [rows.untouched, rows.removing]) {
+    await set('intake_projects', intakeProjectId, `touched_at = ${OLD}`);
+    await set('intake_runs', intakeRunId, `finished_at = ${OLD}, progress = '{"next": 3}'`);
+    await set('file_objects', intakeFileId, `created_at = ${OLD}`);
+    await asTableOwner(
+      home.tenantId,
+      `update tenant.intake_writes set state = 'written' where run_id = $1::uuid`,
+      [intakeRunId],
+    );
+  }
+  await set('intake_projects', rows.removing.intakeProjectId, `state = 'removing'`);
+  await set(
+    'intake_runs',
+    rows.stuck.intakeRunId,
+    `state = 'running', finished_at = null, asked_at = now() - interval '1 day',
+     created_at = ${OLD}, started_at = ${OLD}, progress_at = now() - interval '9 days'`,
+  );
+  await set('intake_runs', rows.paused.intakeRunId, `state = 'paused', finished_at = null`);
+  await set('intake_projects', rows.paused.intakeProjectId, `touched_at = ${OLD}`);
+  await set('file_objects', rows.paused.intakeFileId, `created_at = ${OLD}`);
+  await set(
+    'intake_sources',
+    rows.upload.intakeSourceId,
+    `state = 'uploading', created_at = ${OLD}`,
+  );
+  await set('file_objects', rows.upload.intakeFileId, `status = 'uploading', created_at = ${OLD}`);
+  await set('file_objects', rows.dropped.intakeFileId, `status = 'failed', created_at = ${OLD}`);
+  await asTableOwner(
+    home.tenantId,
+    `update tenant.intake_objects set state = 'stale' where project_id = $1::uuid`,
+    [rows.stale.intakeProjectId],
+  );
+  await set('file_objects', rows.orphan.intakeFileId, `created_at = ${OLD}`);
+  await drop('intake_sources', rows.orphan.intakeSourceId);
+  await drop('intake_runs', rows.orphan.intakeRunId);
+  await drop('intake_projects', rows.orphan.intakeProjectId);
+  return rows;
+}
+
+const FILES_GONE = ['untouched', 'removing', 'paused', 'upload', 'dropped', 'orphan'] as const;
+const hasBytes = async (tenantId: string, { intakeFileId: fileId }: IntakeIds): Promise<boolean> =>
+  (await objectStore()?.stat({ tenantId, fileId })) != null;
+
+/** What is due in each workspace, made in `setup`. */
+let due: { a: DueRows; b: DueRows; c: DueRows } | null = null;
+const dueOf = () => {
+  if (!due) throw new Error('intake.sweep: the rows of the case were not made');
+  return due;
+};
+
+const sweep: JobInputs = {
+  'intake.sweep': {
+    setup: async ({ a, b, c }) => {
+      due = {
+        a: await dueRows(a),
+        b: await dueRows(b),
+        c: await dueRows({ ...c, sharedTypeId: b.sharedTypeId, recordId: newId() }),
+      };
+    },
+    events: ({ b, c }) => {
+      const topic = 'job.intake.sweep';
+      const { b: ofB, c: ofC } = dueOf();
+      return [
+        { topic, payload: {} },
+        { topic, payload: { projectId: ofB.removing.intakeProjectId, tenantId: b.tenantId } },
+        { topic, payload: { projectId: ofC.removing.intakeProjectId, tenantId: c.tenantId } },
+      ];
+    },
+    produced: async ({ a, b, c }) => {
+      const { a: mine, b: ofB, c: ofC } = dueOf();
+      const [left] = await asTableOwner(
+        a.tenantId,
+        `select (select count(*)::int from tenant.intake_rows
+                  where project_id = any($1::uuid[])) as staged,
+                (select count(*)::int from tenant.intake_writes
+                  where run_id = any($2::uuid[])) as ledger,
+                (select count(*)::int from tenant.intake_projects where id = $3::uuid) as removed,
+                (select count(*)::int from tenant.intake_sources where id = $4::uuid) as uploads,
+                (select count(*)::int from tenant.intake_writes
+                  where run_id = $5::uuid and state = 'handed') as unsettled,
+                (select jsonb_agg(state order by state) from tenant.intake_runs
+                  where id = any($6::uuid[])) as ended`,
+        [
+          [mine.untouched, mine.removing, mine.paused, mine.stale, mine.orphan].map(
+            (p) => p.intakeProjectId,
+          ),
+          [mine.untouched, mine.removing].map((p) => p.intakeRunId),
+          mine.removing.intakeProjectId,
+          mine.upload.intakeSourceId,
+          mine.upload.intakeRunId,
+          [mine.stuck, mine.paused].map((p) => p.intakeRunId),
+        ],
+      );
+      const wanted = {
+        staged: 0,
+        ledger: 0,
+        removed: 0,
+        uploads: 0,
+        unsettled: 0,
+        ended: ['cancelled', 'failed'],
+      };
+      // The control: every part of the sweep did its work for A.
+      if (JSON.stringify(left) !== JSON.stringify(wanted)) {
+        throw new Error(`intake.sweep left of A: ${JSON.stringify(left)}`);
+      }
+      for (const name of FILES_GONE) {
+        if (await hasBytes(a.tenantId, mine[name])) {
+          throw new Error(`intake.sweep left the bytes of A's file of ${name}`);
+        }
+        if (!(await hasBytes(b.tenantId, ofB[name])) || !(await hasBytes(c.tenantId, ofC[name]))) {
+          throw new Error(`intake.sweep removed the bytes of B's or C's file of ${name}`);
+        }
+      }
+      return asTableOwner(
+        a.tenantId,
+        `select l.action, l.object_id, l.detail from ${AUDIT_LOG_SOURCE} l
+          where l.action like 'intake.%'`,
+      );
+    },
+  },
+};
+
 export const jobs: JobInputs = {
+  ...sweep,
   'intake.collect': {
     setup: async ({ a, b, c }) => {
       runs = {

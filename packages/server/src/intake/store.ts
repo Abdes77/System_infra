@@ -177,8 +177,8 @@ export const COLLECT_JOB = 'intake.collect';
  * that builds the job of a kind adds its line; a run of a kind without one is ended at once.
  */
 export const RUN_JOBS: Partial<Record<RunKind, string>> = { collect: COLLECT_JOB };
-/** The job that clears a removed project away. */
-const SWEEP_JOB = 'intake.sweep';
+/** The job that clears a removed project away, and once a day what is no longer needed. */
+export const SWEEP_JOB = 'intake.sweep';
 
 /** The runs `getProject` answers, the newest. */
 const RUNS_SHOWN = 50;
@@ -530,8 +530,8 @@ export async function startIntakeRun(tx: TenantWriteTx, run: NewRun): Promise<st
 // the whole numbers `done` and `total`, when a job keeps them there.
 
 /**
- * Writes one of the two states of an active run and moves `progress_at` and `touched_at`. A value
- * over `RUN_STATE_MAX_BYTES` is refused, measured as the table's check does: the text of a `jsonb`
+ * Writes one of the two states of an active run and moves `progress_at` and `touched_at`; the run
+ * moves, so the sweep's question whether it still does (`asked_at`) is answered. A value over `RUN_STATE_MAX_BYTES` is refused, measured as the table's check does: the text of a `jsonb`
  * has other spaces and numbers than `JSON.stringify` gives.
  */
 async function saveState(
@@ -545,7 +545,8 @@ async function saveState(
     `with given as (select $4::jsonb as value),
           measured as (select octet_length(value::text) as bytes from given),
           written as (
-            update tenant.intake_runs r set ${column} = given.value, progress_at = now()
+            update tenant.intake_runs r
+               set ${column} = given.value, progress_at = now(), asked_at = null
               from given, measured
              where r.tenant_id = $1::uuid and r.id = $2::uuid and r.project_id = $3::uuid
                and r.state in ${ACTIVE_STATES} and measured.bytes <= $5::int
@@ -571,6 +572,30 @@ export const saveCursor = (
   tx: TenantWriteTx,
   run: { projectId: string; runId: string; cursor: JsonObject },
 ): Promise<void> => saveState(tx, 'cursor', run, run.cursor);
+
+/**
+ * Marks everything that is staged in the workspace as out of date: every table `stale`, so that
+ * nothing previews or loads it and the next sweep deletes its rows, and no preview counts any more.
+ * For the erasure of one person (T12I): staged rows hold that person's data too. Files and what a
+ * connected source says about itself are not touched.
+ */
+export async function markStagingStale(tx: TenantWriteTx): Promise<void> {
+  // The projects first, as every writer of the intake, and always in the same order.
+  await tx.query(
+    'select 1 from tenant.intake_projects where tenant_id = $1::uuid order by id for update',
+    [tx.tenantId],
+  );
+  await tx.query(
+    `update tenant.intake_objects set state = 'stale'
+      where tenant_id = $1::uuid and state <> 'stale'`,
+    [tx.tenantId],
+  );
+  await tx.query(
+    `update tenant.intake_projects set preview_run_id = null
+      where tenant_id = $1::uuid and preview_run_id is not null`,
+    [tx.tenantId],
+  );
+}
 
 // ---------- a run at its job ----------
 
@@ -637,7 +662,7 @@ export async function moveRun(
   const move: RunMove = now.cancelRequested && to.state !== 'running' ? { state: 'cancelled' } : to;
   const [row] = await tx.query<RunRow>(
     `update tenant.intake_runs
-        set state = $3, error_code = $4, progress_at = now(),
+        set state = $3, error_code = $4, progress_at = now(), asked_at = null,
             started_at = case when $5 then coalesce(started_at, now()) else started_at end,
             finished_at = case when $6 then now() end
       where tenant_id = $1::uuid and id = $2::uuid
@@ -918,7 +943,7 @@ export async function startCollect(
         // take the run for one that is stuck before its job comes to it.
         await tx.query(
           `update tenant.intake_runs
-              set state = 'queued', error_code = null, progress_at = now()
+              set state = 'queued', error_code = null, progress_at = now(), asked_at = null
             where tenant_id = $1::uuid and id = $2::uuid`,
           [tx.tenantId, active.id],
         );

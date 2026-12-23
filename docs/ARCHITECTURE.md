@@ -2314,6 +2314,18 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `portalDomains` (feature `portal.domains`, grant `customize`) | `list`, `request`, `verify`, `remove` (T20ES03a, design part 20 2.23, 3.3, 4.4: the portal on names of the tenant's own, inputs, outputs and errors as `domains.*`; one implementation with the workspace's, the surface `PORTAL_DOMAINS` of `custom-domains.ts`, on `platform_api.portal_domain_*` and the hosting project `portal` (`HOSTING_PORTAL_PROJECT_ID`); `request` and `verify` answer `NOT_FOUND` while that project is unavailable; removal drops the name from this process's resolve cache and ends the portal sessions made on it in one `commitChange` (`portal.domain.removed`), and activation ends any left on it) |
 | `limits` (grant `manageMembers`) | `status` |
 
+The clean-up of the intake (TIMPS1S10a, `docs/design/part-40-core.md` C20, 5.4 and 5.7): the job
+`intake.sweep` (`packages/server/src/jobs/intake-sweep.ts`, queue `bulk`, feature `core`, once a day
+and after `intake.projects.remove`) works in slices of `SLICE_MS` with at most 20,000 rows a commit
+and goes on with `again`. In order: runs that stand still get their event again (`asked_at`) and end
+as `stalled` after 8 days when that did not help, paused ones are `cancelled` after 30 days, ended
+ones are settled (`settleRun`), all of this not in the stages `restricted` and `shut`; uploads not
+completed after 24 hours, files without a source and the bytes of dropped files go; so does the
+staging, with the files, of projects untouched for 30 days or removed; then the rows of `stale`
+tables and staging without a project; the ledger 30 days after its run, and any undo of it, ended;
+at last the links, runs and row of a removed project whose ledger is empty. `markStagingStale(tx)`
+(`intake/store.ts`) marks everything staged in a workspace as out of date.
+
 The theme (T04S21, design part 4, 2.11 and 2.12): `brandingOf` (`packages/server/src/branding.ts`)
 gives the host's tenant's name, short name, logo, colours and icons from its published theme
 (`loadTheme` of `@erp/config/server`) over `platform.tenants.branding`, which it never writes.

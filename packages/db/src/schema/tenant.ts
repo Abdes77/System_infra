@@ -2103,6 +2103,8 @@ export const intakeRuns = tenantSchema.table(
     startedAt: at('started_at'),
     progressAt: at('progress_at'),
     finishedAt: at('finished_at'),
+    /** When the sweep last sent the run's event again; null once the run moves. */
+    askedAt: at('asked_at'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.id] }),
