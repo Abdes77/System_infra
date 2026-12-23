@@ -11,8 +11,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { SigninProof } from '@erp/db';
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections, withConn } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   authRouter,
   carriedSignin,
@@ -25,6 +25,13 @@ import { DEFAULT_POLICY, LEGACY_POLICY } from '../../src/auth/signin-policy.ts';
 import { safeNext } from '../../src/routes/handoff.ts';
 import { type SeededTenant, seedTenant, testApp } from '../../src/testing.ts';
 import { codeBox, cookieOf, post, sql, unique } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const HOUR = 3600_000;
 const DAY = 24 * HOUR;

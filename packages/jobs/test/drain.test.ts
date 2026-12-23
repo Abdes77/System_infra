@@ -17,6 +17,7 @@ import {
   type TestTenant,
   withConn,
 } from '@erp/db/testing';
+import { resetJobs } from '@erp/jobs/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   type DrainOptions,
@@ -26,6 +27,12 @@ import {
   type JobDef,
   jobEvent,
 } from '../src/index.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  resetJobs();
+  vi.restoreAllMocks();
+});
 
 const EXPIRE_SECONDS = 6;
 const HOUR_AHEAD = new Date(Date.now() + 60 * 60 * 1000);

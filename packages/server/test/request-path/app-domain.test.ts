@@ -1,9 +1,17 @@
 // `APP_DOMAIN` with a port (the local stack sets `localhost:3000`): request hostnames carry no
 // port, so the host stage and the sign-in instance compare with the domain without it.
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { appDomain } from '../../src/domain.ts';
 import { testApp } from '../../src/testing.ts';
 import { APP_HOST } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterEach(() => vi.unstubAllEnvs());
 

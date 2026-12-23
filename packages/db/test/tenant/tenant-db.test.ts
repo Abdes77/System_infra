@@ -1,10 +1,11 @@
 // getTenantDb beyond the frozen contract test (docs/contracts/tenancy.md §4.1): one statement
 // per query inside `read`, and the process role of `setDbRole` as the default role.
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { SignupInput, TestTenant } from '../../src/contract.ts';
 import { newId } from '../../src/id.ts';
 import { getTenantDb, platformApi, setDbRole } from '../../src/index.ts';
 import {
+  closeConnections,
   closeTenantPool,
   createTestTenant,
   newTenantId,
@@ -13,6 +14,14 @@ import {
   purgeTenant,
   withConn,
 } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  setDbRole('client');
+  await closeConnections();
+  vi.resetModules();
+});
 
 const PROBE = `select current_setting('app.tenant_id', true) as tenant`;
 const ROLE = 'select current_user::text as role';

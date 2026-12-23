@@ -10,7 +10,7 @@ import { gunzipSync } from 'node:zlib';
 import type { DbTarget } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { setRecordStorage } from '@erp/db/storage';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { createLocalObjectStore, type LocalObjectStore } from '@erp/server/adapters';
 import { seedTenant } from '@erp/server/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -24,6 +24,13 @@ import {
   signInStaff,
   staffApp,
 } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 // Undone after the last case, so the file can share its worker with other files
 // (UNDOABLE_REASONS of vitest.config.ts).

@@ -6,7 +6,12 @@
 // settings, in the tenant's own record layout.
 import { getTenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant } from '@erp/db/testing';
+import {
+  closeConnections,
+  createTestTenant,
+  purgeTenant,
+  restoreProcessEnv,
+} from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   type AccessRule,
@@ -32,6 +37,19 @@ import {
   setReady,
   typeIn,
 } from './fixture.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 vi.stubEnv('RECORD_INDEX', '');
 

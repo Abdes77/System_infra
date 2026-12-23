@@ -16,6 +16,7 @@ import type { ConfigObject } from '@erp/config';
 import type { JsonObject, SqlRunner, UsageItem } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { configureJobs } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import type { RecordRow, RecordStore } from '@erp/records';
 import { APICallError } from 'ai';
@@ -55,6 +56,11 @@ import {
   STAGE,
   type Workspace,
 } from '../procedures/support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  configureJobs({});
+});
 
 const DESCRIPTION = objectOf('field', 'description', DEAL).id;
 const DEAL_COMPANY = objectOf('field', 'company', DEAL).id;

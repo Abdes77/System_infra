@@ -11,6 +11,7 @@
 import type { DbRole, TenantDb, TenantReadTx } from '@erp/db';
 import { bumpFeedEpoch } from '@erp/db';
 import {
+  closeConnections,
   createTestTenant,
   pollUntil,
   purgeTenant,
@@ -48,6 +49,15 @@ import {
   type Workspace,
 } from '../procedures/support.ts';
 import { rememberedSignIn } from '../request-path/remembered-sign-in.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  await closeConnections();
+  vi.resetModules();
+});
 
 // ---------- the counting wrapper ----------
 

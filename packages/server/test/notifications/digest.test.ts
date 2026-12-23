@@ -10,9 +10,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { commitChange, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFakeInbox } from '../../src/adapters/email.ts';
 import { addressHash } from '../../src/email/hash.ts';
 import { digestRun, NOTIFICATIONS_DIGEST_JOB } from '../../src/jobs/notifications-digest.ts';
@@ -20,6 +20,17 @@ import { defineNotificationKind } from '../../src/notifications/kinds.ts';
 import { commitNotify } from '../../src/notifications/notify.ts';
 import { seedTenant } from '../../src/testing.ts';
 import { ALL_FEATURES, inChange, rowsOf } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 process.env.FAKE_INBOX_DIR = mkdtempSync(join(tmpdir(), 'inbox-digest-'));
 delete process.env.RESEND_API_KEY;

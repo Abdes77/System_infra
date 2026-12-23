@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TVSP2S06",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "0efd65d5914bdda5e459765dc4922482a0878867",
     "issued": false,
-    "issued_at": "2026-12-23T11:12:31Z"
+    "issued_at": "2026-12-23T11:21:37Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TVSP2S01": {
@@ -116,7 +118,7 @@
     "TVSP2S08",
     "TVSP2S09"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01CXZZqDapvmx32a23znQqxS",
   "runner_started_at": "2026-12-18T10:20:00Z",
   "taken_over_at": "2026-12-23T11:21:34Z"
 }

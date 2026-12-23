@@ -1,6 +1,18 @@
 // T02AS15 review: the command line of `pnpm jobs:rebuild` and the environment it runs in.
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '../../../packages/db/src/testing.ts';
 import { parseRebuildArgs, rebuildEnv } from '../rebuild.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 describe('jobs:rebuild command', () => {
   it('switches the tenant transaction limit off unless TENANT_TX_LIMIT_MS is set', () => {

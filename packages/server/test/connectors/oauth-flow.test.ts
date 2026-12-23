@@ -35,6 +35,13 @@ import {
 } from '../../src/connectors/index.ts';
 import { defineFakeOAuthConnector, type FakeVendor, startFakeVendor } from './oauth-fake.ts';
 
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+  vi.unstubAllGlobals();
+  vi.resetModules();
+});
+
 const CODE_HOST = 'id.code-vendor.example.com';
 const CC_HOST = 'id.cc-vendor.example.com';
 const NOW = new Date('2026-12-17T10:00:00.000Z');

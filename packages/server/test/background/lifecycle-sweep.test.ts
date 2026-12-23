@@ -9,7 +9,7 @@
 import { commitChange, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, type TestTenant, withConn } from '@erp/db/testing';
-import { type JobContext, jobByName, registeredSchedules } from '@erp/jobs';
+import { configureJobs, type JobContext, jobByName, registeredSchedules } from '@erp/jobs';
 import { resetJobs } from '@erp/jobs/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { registerServerJobs } from '../../src/index.ts';
@@ -18,6 +18,12 @@ import {
   lifecycleSweepRun,
   SWEEP_BATCH,
 } from '../../src/jobs/lifecycle-sweep.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  resetJobs();
+  configureJobs({});
+});
 
 const DAY = 86_400_000;
 const ago = (days: number) => new Date(Date.now() - days * DAY).toISOString();
@@ -85,6 +91,15 @@ async function jobsDone(tt: TestTenant, outboxIds: string[], ageDays: number): P
     [tt.tenantId, outboxIds, ago(ageDays)],
   );
 }
+/**
+ * The statistics of the two tables, taken now. Beside other files the server may have taken them
+ * a moment before this tenant's rows were written: the planner then expects none of them and
+ * compares every row of one table with every row of the other, past the transaction's 10 s limit.
+ */
+const takeStatistics = (): Promise<void> =>
+  withConn('migrator', t.target, async (c) => {
+    await c.query('analyze tenant.outbox, tenant.jobs_done');
+  });
 /** One row of outbox_v2 (today's part); its id. */
 async function v2Event(tt: TestTenant): Promise<string> {
   const id = newId();
@@ -224,6 +239,7 @@ describe('lifecycle.sweep', () => {
       Array.from({ length: 1000 }, () => newId()),
       16,
     );
+    await takeStatistics();
     const auditsBefore = (await audits(t)).length;
     const results = [];
     // A budget of 0: one batch per run.
@@ -251,6 +267,7 @@ describe('lifecycle.sweep', () => {
       t,
       Array.from({ length: 2500 }, () => ({ ageDays: 15, processed: true })),
     );
+    await takeStatistics();
     const before = (await audits(t)).length;
     expect(await lifecycleSweepRun(runContext(t.tenantId))).toBeUndefined();
     expect((await audits(t)).length - before).toBe(3);

@@ -3,12 +3,19 @@
 // behind it (`gatherReadinessFacts`): deadlines that fail closed, the queue closed however its
 // read ends, the real local database, an unsafe role, and the settings production lacks.
 import { dispatchConfigured, dispatchDatabaseIds, type QueueOverview } from '@erp/db/queue';
-import { unsafeDbEnv } from '@erp/db/testing';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections, unsafeDbEnv } from '@erp/db/testing';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { gatherReadinessFacts, type ReadinessQueue } from '../../src/health/facts.ts';
 import type { ReadinessFacts } from '../../src/health/readiness.ts';
 import { readinessRouteWith } from '../../src/routes/health.ts';
 import { testApp } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const SECRET = 'ready-route-test-secret';
 const AUTH_SECRET_VALUE = 'ready-route-auth-secret-value';

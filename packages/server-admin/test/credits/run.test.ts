@@ -2,9 +2,9 @@
 // after a month, a tenant failing on day 2 credited on day 5, a held month, the catch-up of an
 // older month, `resume`, the audit rows, and `pnpm credits:run --month --apply --staff` with the
 // real functions. Months of this file: 2017 (and the end of 2016, which the windows reach).
-import { newTenantId } from '@erp/db/testing';
+import { closeConnections, newTenantId, restoreProcessEnv } from '@erp/db/testing';
 import type { StripeClient } from '@erp/server';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { creditFunctions, main } from '../../../../tools/credits/run.mjs';
 import * as credits from '../../src/credits/index.ts';
 import {
@@ -28,6 +28,17 @@ import {
   type StripeMock,
   standIn,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 let mock: StripeMock;
 let stripe: StripeClient;

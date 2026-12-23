@@ -22,11 +22,19 @@ import {
   withConn,
 } from '@erp/db/testing';
 import { defineJob, type JobDef } from '@erp/jobs';
+import { resetJobs } from '@erp/jobs/testing';
 import { DRAIN_BUDGET_MS } from '@erp/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type AdminDeps, createAdminApp } from '../../src/app.ts';
 import { hourOf, partsCursor } from '../../src/lifecycle/parts-tick.ts';
 import { ADMIN_TEST_HOST } from '../../src/testing.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+  resetJobs();
+  vi.restoreAllMocks();
+});
 
 const SECRET = 'admin-cron-parts-secret';
 const PATH = '/api/internal/cron';

@@ -1,8 +1,20 @@
 // `pnpm credits:run`: arguments, paging until `done`, summary line and exit codes, with fake
 // functions (the real ones are T11CS03's).
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '../../../packages/db/src/testing.ts';
 // @ts-expect-error a .mjs tool without types
 import { checkHostedEnv, lastMonth, main } from '../run.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const STAFF = '0190f300-0000-7000-8000-00000000a001';
 const NOW = new Date('2026-12-08T10:00:00Z');

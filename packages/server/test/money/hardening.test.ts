@@ -12,13 +12,18 @@ import { contract, eachProcedure, type ProcedureMeta } from '@erp/api-contract';
 import { getTenantDb, type TenantDb, type TestTenant, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant } from '@erp/db/testing';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { inTenant } from '../../../db/test/contract/support.ts';
 import { MAX_CURRENCIES, setCurrencies } from '../../src/money/currencies.ts';
 import type { MoneyCallContext } from '../../src/money/entities.ts';
 import { setRate } from '../../src/money/manual-rates.ts';
 import { clearReferenceRateCache, rateSourceFor } from '../../src/money/rates.ts';
 import { fakePlatform } from './fakes.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.restoreAllMocks();
+});
 
 const actor = { userId: newId(), staffId: null, requestId: 'test.money.hardening' };
 const tenants: TestTenant[] = [];

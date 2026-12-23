@@ -1,7 +1,13 @@
 // The loader's download limit (T14RS05): the full history is several megabytes, so the loader
 // builds its ECB adapter with a longer timeout than the hourly job's 10 s. No network and no
 // database: the feed fails before any connection is opened.
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+  vi.resetModules();
+});
 
 const seen = vi.hoisted(() => ({ options: [] as unknown[] }));
 vi.mock('../../../packages/server/src/adapters/fx.ts', async (original) => {

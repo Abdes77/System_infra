@@ -1,6 +1,7 @@
 // The evaluation world holds what its facts claim, and the starter cases tell a held guard from a
 // broken one: run against the wrong tenant or a role that sees more, their checks fail.
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setMockFixtures, setModelTurnListenerForTests } from '../../src/adapters/model.ts';
 import { testApp } from '../../src/testing.ts';
 import { answer } from '../procedures/support.ts';
@@ -8,6 +9,17 @@ import { type ChatCase, loadCases } from './case.ts';
 import { checkCase, readOnPurpose } from './checks.ts';
 import { runCase } from './runner.ts';
 import { type EvalMember, type EvalWorld, seedEvalWorld } from './world.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const SEED_TIMEOUT_MS = 60_000;
 const app = testApp();

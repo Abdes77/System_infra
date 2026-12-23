@@ -4,9 +4,11 @@
 // proof over as it is and that policy decides at the redemption. A Google sign-in against the
 // stand-in identity provider of tools/idp-mock, started in this process on a free port.
 // (signin-handoff.test.ts is protected; the pure rule's new argument is proved here too.)
+
 import { createHash } from 'node:crypto';
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startIdpMock } from '../../../../tools/idp-mock/server.mjs';
 import { founderProof } from '../../src/auth/handoff.ts';
@@ -16,6 +18,13 @@ import { ensureStandardPlan, provisionForTest } from '../billing/support.ts';
 import { features, policyRow } from './passkey-support.ts';
 import { appHost, type IdpMock, Jar, socialSetup } from './social-support.ts';
 import { sql, unique } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const REDEEM = /^https:\/\/([^/]+)\/api\/handoff\/redeem\?token=([0-9a-f]{64})(&next=.*)?$/;
 const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');

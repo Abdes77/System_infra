@@ -10,8 +10,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { type Actor, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   type ConnectorDef,
   claimRefreshLease,
@@ -28,6 +28,19 @@ import {
 import { testApp } from '../../src/testing.ts';
 import { defineFakeOAuthConnector } from '../connectors/oauth-fake.ts';
 import { answer, crmWorkspace, type Workspace } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const PROBE_HOST = 'oauth-probe.example.test';
 const probe = defineFakeOAuthConnector({ key: 'oauth_probe', host: PROBE_HOST, flow: 'code' });

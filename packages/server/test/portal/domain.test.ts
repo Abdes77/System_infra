@@ -1,7 +1,7 @@
 // The portal's addresses (T20AS02, docs/design/part-20.md 2.3, 4.2, 4.9): `PORTAL_DOMAIN` and its
 // default, the production refusal, the one-label rule of `portalLabelOf` and the links of
 // `portalHostFor` and `portalUrlFor`. Pure: no database, every setting stubbed per case.
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import {
   PORTAL_DOMAIN_INVALID,
   portalDomain,
@@ -10,6 +10,12 @@ import {
   portalLabelOf,
   portalUrlFor,
 } from '../../src/portal/domain.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+  vi.resetModules();
+});
 
 afterEach(() => {
   vi.unstubAllEnvs();

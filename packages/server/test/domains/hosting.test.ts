@@ -1,6 +1,7 @@
 // The hosting adapter (step S097): the mock follows its fixtures, and with HOSTING_API_TOKEN set
 // the adapter calls the provider's API (stubbed here; the live check is in docs/HUMAN_TODO.md).
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   addDomain,
   checkDomain,
@@ -9,6 +10,17 @@ import {
   removeDomain,
   setMockDomains,
 } from '../../src/adapters/hosting.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const KEYS = [
   'HOSTING_API_TOKEN',

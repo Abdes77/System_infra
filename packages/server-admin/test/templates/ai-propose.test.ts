@@ -9,7 +9,7 @@ import { CONFIG_SCHEMA_VERSION, type ConfigDoc } from '@erp/config';
 import { commitVersion } from '@erp/config/server';
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
+import { closeConnections, createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { insertRawRecord, sampleSchema } from '@erp/records/testing';
 import { countDailyKey } from '@erp/server';
 import { type MockFixture, setMockFixtures } from '@erp/server/adapters';
@@ -23,6 +23,14 @@ import { countDaily } from '../../../server/src/ai-limit.ts';
 import { REDACTED } from '../../src/audit.ts';
 import { STAFF_AI_DAILY_LIMIT, staffAiKey } from '../../src/procedures/templates-ai.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 // Every tenant connection any code of the request asks for goes through this spy.
 vi.mock('@erp/db', async (importOriginal) => {

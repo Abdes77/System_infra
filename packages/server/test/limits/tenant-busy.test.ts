@@ -15,13 +15,21 @@ import {
 import { newId } from '@erp/db/id';
 import type { Queue, QueueJob, QueueJobData } from '@erp/db/queue';
 import { setTenantWorkWaitMs, withConn } from '@erp/db/testing';
-import { defineJob, runJob } from '@erp/jobs';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { configureJobs, defineJob, runJob } from '@erp/jobs';
+import { resetJobs } from '@erp/jobs/testing';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerServerJobs } from '../../src/jobs/index.ts';
 import { impl } from '../../src/procedures/base.ts';
 import { procedures } from '../../src/procedures/index.ts';
 import { seedTenant, signInAs, testApp } from '../../src/testing.ts';
 import { unique } from '../request-path/support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+  resetJobs();
+  configureJobs({});
+});
 
 const WAIT_MS = 100;
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));

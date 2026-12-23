@@ -1,6 +1,6 @@
 import type { OutboxDelivery } from '@erp/db';
 import { WORK_QUEUES, type WorkQueueName } from '@erp/db/queue';
-import { beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import {
   configureJobs,
   defineJob,
@@ -16,6 +16,12 @@ import {
 } from '../src/index.ts';
 import { JOB_QUEUES } from '../src/registry.ts';
 import { resetJobs } from '../src/testing.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  resetJobs();
+  configureJobs({});
+});
 
 const noop = async () => {};
 const job = (name: string, queue: 'interactive' | 'staff' | 'bulk' = 'interactive') =>

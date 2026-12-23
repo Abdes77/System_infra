@@ -2,12 +2,24 @@
 // Other test files create owners in the same database, so nothing here relies on there being
 // none, and nothing here bans or deletes a user it did not create.
 import { spawnSync } from 'node:child_process';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { DbEnvError, localDbEnv } from '../../../packages/db/src/env.ts';
 import { newId } from '../../../packages/db/src/id.ts';
 import { authDb } from '../../../packages/db/src/index.ts';
+import { closeConnections, restoreProcessEnv } from '../../../packages/db/src/testing.ts';
 import { ensureStaffUser } from '../../../packages/server-admin/src/auth/index.ts';
 import { adminAddress, databaseOf, ownerEnv, runStaffOwner, USAGE } from '../owner.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const unique = (prefix: string) =>
   `${prefix}-${crypto.randomUUID().replaceAll('-', '').slice(0, 12)}@owner-cmd.test`;

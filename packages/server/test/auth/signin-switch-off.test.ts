@@ -12,7 +12,7 @@
 // the environment and the features the request path already read: it sends no statement.
 import { createHash, randomBytes } from 'node:crypto';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startIdpMock } from '../../../../tools/idp-mock/server.mjs';
 import {
@@ -29,6 +29,13 @@ import { type SeededTenant, seedTenant, testApp } from '../../src/testing.ts';
 import { features } from './passkey-support.ts';
 import { appHost, type IdpMock, Jar, socialSetup } from './social-support.ts';
 import { codeBox, cookieOf, post, sql, unique } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** What the counter saw while `on`. */
 const probe = vi.hoisted(() => ({ on: false, log: [] as string[] }));

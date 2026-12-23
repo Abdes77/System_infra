@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CHANNEL_CAPABILITIES,
   CHANNEL_KINDS,
@@ -22,6 +22,12 @@ import {
   MAX_OUTBOUND_PER_CHANNEL_PER_DAY,
 } from '../../src/inbox/limits.ts';
 import { inboxText } from '../../src/inbox/text.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+  vi.resetModules();
+});
 
 const textMessage = {
   channel: 'whatsapp',

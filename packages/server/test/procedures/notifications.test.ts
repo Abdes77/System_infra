@@ -9,8 +9,8 @@
 // validation of the digest hour and the time zone.
 // Hardening (T07AS14): `notifications.test` is capped per user and hour, refused before anything
 // is written; `markRead` with `all` puts a count, never the list of ids, into its event.
-import { withConn } from '@erp/db/testing';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { defineNotificationKind } from '../../src/notifications/kinds.ts';
 import { commitNotify, type NotifyInput, notify } from '../../src/notifications/notify.ts';
 import { clearPeopleCache } from '../../src/notifications/people.ts';
@@ -29,6 +29,17 @@ import {
   STAGE,
   type Workspace,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 interface Item {
   id: string;

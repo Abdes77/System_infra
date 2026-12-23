@@ -32,8 +32,10 @@ export function hasCommand(name) {
 
 // Runs psql as the local superuser. As root (the build machine) that is the `postgres`
 // operating-system user over the socket; elsewhere the current user is expected to be one.
-export function psql(sql, { db = 'postgres' } = {}) {
-  const args = ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-At', '-d', db, '-c', sql];
+// `settings` are set in the session first; `sql` stays a statement of its own (`vacuum` needs that).
+export function psql(sql, { db = 'postgres', settings = {} } = {}) {
+  const set = Object.entries(settings).flatMap(([k, v]) => ['-c', `set ${k} = ${literal(v)}`]);
+  const args = ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-At', '-d', db, ...set, '-c', sql];
   const asRoot = typeof process.getuid === 'function' && process.getuid() === 0;
   const [cmd, cmdArgs] =
     asRoot && hasCommand('runuser')
@@ -81,9 +83,10 @@ export function missing() {
  * own, apart from the one-key locks of the migrations): the delete of closed test tenants, the
  * prune of tenants, job pointers and scratch queues, and the build of the scratch template. An
  * advisory lock is per database, so two vitest processes on one database never run the same
- * upkeep at the same time.
+ * upkeep at the same time. `run` is held shared by every run from its setup to its end and
+ * exclusively by the one that compacts the databases (`holdTestDatabases` of global-setup.mjs).
  */
-export const TEST_LOCKS = { namespace: 0x7e57, delete: 1, prune: 2, template: 3 };
+export const TEST_LOCKS = { namespace: 0x7e57, delete: 1, prune: 2, template: 3, run: 4 };
 
 /** `sql` preceded by a transaction lock of `kind` (psql runs one `-c` string as one transaction). */
 export function lockedSql(kind, sql) {

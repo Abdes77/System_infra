@@ -7,11 +7,22 @@
 import { createHash } from 'node:crypto';
 import { commitChange, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cleanupRun, NOTIFICATIONS_CLEANUP_JOB } from '../../src/jobs/notifications-cleanup.ts';
 import { type NotificationTenant, notificationTenant, rowsOf } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** How the member list answers: as the sign-in library does, empty, or with an error. */
 const members = vi.hoisted(() => ({ mode: 'real' as 'real' | 'empty' | 'fail' }));

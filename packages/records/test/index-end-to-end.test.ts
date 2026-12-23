@@ -7,7 +7,13 @@
 // after the fill keeps the entries, and the pages still agree.
 import { getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
+import {
+  closeConnections,
+  createTestTenant,
+  purgeTenant,
+  restoreProcessEnv,
+  withConn,
+} from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   createRecordStore,
@@ -30,6 +36,19 @@ import {
 } from '../src/store/index-plan.ts';
 import { systemPolicy } from '../src/system.ts';
 import { insertRawRecord, sampleSchema, testIndexTable, testRecordTable } from '../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const STORAGES = ['json', 'table'] as const;
 const ACTOR = { userId: newId(), staffId: null, requestId: 'test.index-end-to-end' };

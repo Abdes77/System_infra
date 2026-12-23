@@ -4,14 +4,25 @@
 // recorder here (the real pass with the same options, on a scratch queue, is in
 // `cron-drain.test.ts`): what is proven is the route's own request, and that nothing is asked
 // for without the secret. The route walks with a cursor of this file only.
+
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import type { DrainOptions, DrainResult } from '@erp/jobs';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { CronJob } from '../../src/cron.ts';
 import { INVITATION_EMAIL_JOB } from '../../src/jobs/invitation-email.ts';
 import { CRON_CURSOR, cronRoute } from '../../src/routes/cron.ts';
 import { testApp } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  await closeConnections();
+  vi.resetModules();
+});
 
 interface Recorded {
   options: DrainOptions;

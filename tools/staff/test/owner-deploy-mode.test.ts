@@ -1,8 +1,20 @@
 // `pnpm staff:owner` in test hosting (QDEP.2): the address it prints is the admin project's own
 // host, `https://<ADMIN_HOST>`, while DEPLOY_MODE=test is honoured (decided by `deployModeTest` of
 // packages/server/src/domain.ts, on the command's environment); otherwise exactly as before.
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '../../../packages/db/src/testing.ts';
 import { adminAddress } from '../owner.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterEach(() => vi.unstubAllEnvs());
 

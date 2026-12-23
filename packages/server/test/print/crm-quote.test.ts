@@ -10,6 +10,7 @@ import { Buffer } from 'node:buffer';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { configureJobs } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { createRoleCache } from '@erp/permissions/server';
 import type { RecordRow } from '@erp/records';
@@ -27,6 +28,11 @@ import { testApp } from '../../src/testing.ts';
 import { callAs } from '../isolation/api.ts';
 import { DEAL } from '../procedures/support.ts';
 import { accessOf, type PrintWorkspace, printWorkspace } from './support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  configureJobs({});
+});
 
 const P = '0190f200-0000-7000-8000-';
 const PAGE = `${P}000000003018`;

@@ -13,12 +13,17 @@ import { parseEnv } from 'node:util';
 import { configDefaults, defineConfig } from 'vitest/config';
 import type { TestSequencer, TestSpecification, Vitest } from 'vitest/node';
 
-// The `node` side takes these packages and `tools/`; the `browser` project takes every other
-// package (including ones added later) and the apps. The node side is two projects with the same
-// environment and setup: `node-isolated` takes the files that need a fresh module context
-// (`nodeIsolationReasons`), `node` the rest, which share their worker's modules (`isolate: false`:
-// a file's imports are loaded once per worker instead of once per file); `node-alone` takes the
-// few files that run alone at the end of the run (`ALONE_FILES`).
+// The `node` side takes these packages and `tools/`; the `browser` side takes every other package
+// (including ones added later) and the apps. The projects of a side have the same environment and
+// setup; they differ in what a file shares with the files before it (TVSP2S06, docs/DECISIONS.md):
+// - `node`: the worker's modules and connections (`isolate: false`: a file's imports are loaded once
+//   per worker instead of once per file);
+// - `node-fresh`: the worker and the packages it loaded; every file starts and ends with fresh
+//   modules of its own (`FRESH_MODULE_REASONS`);
+// - `node-isolated`: nothing, the files that need a process of their own (`nodeIsolationReasons`);
+// - `node-alone`: nothing, and no other file runs beside them, at the end (`ALONE_FILES`);
+// - `browser`: the worker's modules and page; `browser-isolated`: nothing, the files that use the
+//   page or need modules of their own (`browserIsolationReasons`).
 const nodePackages = [
   'db',
   'jobs',
@@ -71,12 +76,19 @@ export const ISOLATION_PATTERNS: Record<string, RegExp> = {
   'mocks modules':
     /\bvi\s*\.\s*(mock|doMock|unmock|doUnmock|resetModules|importActual|importMock)\b/,
   'stubs env or globals': /\bvi\s*\.\s*(stubEnv|stubGlobal)\b/,
+  // Clients, sign-in instances and gates the product makes once per process, on first use, from
+  // these variables: the module keeps the values after the environment is put back.
+  'stubs what a module keeps':
+    /\bvi\s*\.\s*stubEnv\s*\(\s*['"](?:STRIPE_MOCK_URL|STRIPE_SECRET_KEY|AUTH_SECRET|APP_DOMAIN|SIGNIN_METHODS|EGRESS_BLOCKED_HOSTS)['"]/,
   'writes process.env':
     /process\.env(\.[\w$]+|\[[^\]]+\])\s*(=(?!=)|\?\?=|\|\|=|&&=)|delete\s+process\.env|Object\.assign\(\s*process\.env|process\.env\s*=(?!=)/,
   'changes the working directory': /process\.(chdir|umask)\s*\(/,
   'writes a global':
-    /\b(globalThis|global)(\.[\w$]+|\[[^\]]+\])\s*=(?!=)|\(\s*(globalThis|global)\s+as\b[^)]*\)(\.[\w$]+|\[[^\]]+\])\s*=(?!=)/,
+    /\b(globalThis|global)(\.[\w$]+|\[[^\]]+\])\s*=(?!=)|\(\s*(globalThis|global)\s+as\b[^)]*\)(\.[\w$]+|\[[^\]]+\])\s*=(?!=)|\bdefineProperty\(\s*(?:(?:globalThis|global|process|window|document|navigator)\b|[\w.]*\bproto(?:type)?\b)/,
   'fakes timers': /\bvi\s*\.\s*useFakeTimers\b/,
+  // `newId()` never goes back: after a clock set ahead every later id of its module carries that time.
+  'moves the clock':
+    /\bvi\s*\.\s*(?:setSystemTime|advanceTimers\w*|runAllTimers\w*|runOnlyPendingTimers\w*)\b|\bspyOn\s*\(\s*(?:globalThis\s*\.\s*)?Date\b|\bDate\s*\.\s*now\s*=(?!=)|\bstubGlobal\s*\(\s*['"]Date['"]/,
   'spies on shared objects': /\bvi\s*\.\s*spyOn\b/,
   // The seams of module state: registries, caches, runtimes and test hooks set from a test.
   'changes module state':
@@ -130,6 +142,157 @@ export const UNDOABLE_REASONS: Record<string, { cause: RegExp; undo: RegExp }[]>
     { cause: /\bvi\s*\.\s*useFakeTimers\b/, undo: /\bvi\s*\.\s*useRealTimers\s*\(\s*\)/ },
   ],
 };
+
+const calls = (name: string) => new RegExp(`\\b${name}\\b`);
+const callsNull = (name: string) => new RegExp(`\\b${name}\\s*\\(\\s*null\\s*\\)`);
+const EMPTY_JOBS = [calls('resetJobs')];
+// These also set the scrubber, the error reporter and the after-run hook, which `resetJobs` leaves.
+const EMPTY_JOBS_AND_OPTIONS = [...EMPTY_JOBS, /\bconfigureJobs\s*\(\s*\{\s*\}\s*\)/];
+/**
+ * What the seams of 'changes module state' do, by name, each read in its source (TVSP2S06):
+ * - `resets`: the call itself puts a cache, a counter or a registry back to what the module starts
+ *   with, so it leaves nothing for a later file;
+ * - `no state`: the name matches the pattern, but the call changes no module state (it writes rows,
+ *   calls the API, or fills an object the test made itself);
+ * - patterns: the calls that undo it. The seam is undone when a top-level `afterEach` / `afterAll`
+ *   hook of the test file itself makes every one of them, as for `UNDOABLE_REASONS`.
+ * A name that is not listed has no undo: its file keeps a fresh module context.
+ */
+export const MODULE_STATE_SEAMS: Record<string, 'resets' | 'no state' | RegExp[]> = {
+  resetGuardLimits: 'resets',
+  resetIndexPlanCounts: 'resets',
+  resetIndexPlanLimits: 'resets',
+  resetJobs: 'resets',
+  resetLoaderCaches: 'resets',
+  resetLogFlagCache: 'resets',
+  resetEInvoiceFixture: 'resets',
+  resetReportThrottle: 'resets',
+  resetSigninWarnings: 'resets',
+  resetSplitStatements: 'resets',
+  resetWorkflowCheckCache: 'resets',
+  clearPeopleCache: 'resets',
+  clearReferenceRateCache: 'resets',
+  clearStaffRoleCache: 'resets',
+  clearTestStepRunners: 'resets',
+
+  // packages/server/test/billing/support.ts: finishes a sign-up (rows only)
+  provisionForTest: 'no state',
+  // packages/server-admin/test/credits/support.ts: deletes rows
+  clearMonths: 'no state',
+  // packages/server-admin/src/credits/store.ts: writes a row
+  setManualUptime: 'no state',
+  // `Object.defineProperty` on an object of the test itself; on a global or a prototype, which
+  // outlive the file, it is 'writes a global'
+  defineProperty: 'no state',
+  // packages/server/test/auth: a passkey of a signed-in test user, through the API
+  registerOptions: 'no state',
+  registerPasskey: 'no state',
+  // packages/server/src/adapters/einvoice.ts: a method of the adapter, called on a fixture
+  registerSender: 'no state',
+  // packages/settings-registry/src/define.ts: they answer a declaration; registering it is
+  // `registerModuleSettings`
+  defineModule: 'no state',
+  defineSetting: 'no state',
+  // packages/ai-evals/src/grade/rubric.ts, packages/blocks/src/contract.ts,
+  // packages/print/src/walk.ts: they check a definition and answer it
+  defineRubric: 'no state',
+  defineBlock: 'no state',
+  definePrint: 'no state',
+  // packages/ads-signals/test/cases-run.ts: test cases, as REGISTERS_TESTS
+  registerCaseFiles: 'no state',
+  registerFile: 'no state',
+  // packages/blocks/src/standard.ts, packages/print/src/blocks/index.ts: they fill the registry
+  // they are given
+  registerStandardBlocks: 'no state',
+  registerPrintBlocks: 'no state',
+  registerReportBlocks: 'no state',
+
+  defineJob: EMPTY_JOBS,
+  defineSchedule: EMPTY_JOBS,
+  registerOutboxHandlers: EMPTY_JOBS,
+  registerRecordJobs: EMPTY_JOBS,
+  registerInboxJobs: EMPTY_JOBS,
+  registerFileJobs: EMPTY_JOBS,
+  registerRecordsImportJob: EMPTY_JOBS,
+  registerRecordIndexFillJob: EMPTY_JOBS,
+  registerFormulaReconcileJob: EMPTY_JOBS,
+  registerFormulaRecalcJob: EMPTY_JOBS,
+  registerFormulaRecomputeJob: EMPTY_JOBS,
+  registerTenantRestoreJob: EMPTY_JOBS,
+  configureJobs: EMPTY_JOBS_AND_OPTIONS,
+  registerServerJobs: EMPTY_JOBS_AND_OPTIONS,
+  registerStaffJobs: EMPTY_JOBS_AND_OPTIONS,
+
+  setTestStepRunner: [calls('clearTestStepRunners')],
+  registerModuleSettings: [calls('unregisterModuleSettings')],
+  unregisterModuleSettings: 'resets',
+  setClock: [callsNull('setClock')],
+  setEgressForTests: [callsNull('setEgressForTests')],
+  setHookRuntime: [callsNull('setHookRuntime')],
+  setIsolationCheckForTests: [callsNull('setIsolationCheckForTests')],
+  setLogFlagClock: [callsNull('setLogFlagClock')],
+  setMailSocketForTests: [callsNull('setMailSocketForTests')],
+  setMailTransportForTests: [callsNull('setMailTransportForTests')],
+  setModelStepListenerForTests: [callsNull('setModelStepListenerForTests')],
+  setModelTurnListenerForTests: [callsNull('setModelTurnListenerForTests')],
+  setStepRuntime: [callsNull('setStepRuntime')],
+  setStoreSeam: [callsNull('setStoreSeam')],
+  setTotalsMemoryForTests: [callsNull('setTotalsMemoryForTests')],
+  setTriggerRuntime: [callsNull('setTriggerRuntime')],
+  setDbRole: [/\bsetDbRole\s*\(\s*'client'\s*\)/],
+  setMockDomains: [/\bsetMockDomains\s*\(\s*\{\s*\}\s*\)/],
+};
+/** `registerSplitTests(…)`: a helper that writes the cases of a file run in two environments. */
+const REGISTERS_TESTS = /^register\w*(?:Tests|Cases)$/;
+const MODULE_STATE = 'changes module state';
+
+/**
+ * A helper (a test file another one imports, too) with cases or hooks at its top level. They are
+ * registered when it loads, which a shared worker does once: the second file that imports it would
+ * run without them, and nothing would fail.
+ */
+const HELPER_CASES = 'a helper registers cases or hooks when it loads';
+const REGISTERS_AT_LOAD =
+  /(?<![\w$.])(?:describe|it|test|bench|beforeAll|beforeEach|afterAll|afterEach|onTestFinished)\s*(?:\.\s*\w+\s*)*(?:\([^()]*\)\s*)?\(/g;
+
+/**
+ * The reasons a file undoes by fresh modules: what its cases change lives in modules (a mock and
+ * the modules that took it, a registry, a seam), or modules may have kept what they read from it
+ * (the environment). Such a file, at its own top level, both
+ * - starts with `vi.hoisted(() => vi.resetModules())`, which runs before its imports: every
+ *   module is evaluated anew for it, helpers included, whatever earlier files left; and
+ * - calls `vi.resetModules()` in an `afterEach` / `afterAll` hook: no later file meets its modules.
+ * It then pays the evaluation of the modules again (0.26 s for the whole server), and not a new
+ * process that loads and compiles every package again (2.0 s; TVSP2S06). A file that writes
+ * `process.env` takes a copy of it in the same `vi.hoisted` (`envBefore`) and also calls
+ * `restoreProcessEnv(envBefore)` (`@erp/db/testing`) in the hook. What a file changes outside modules
+ * and the environment (globals, listeners, the working directory) still keeps it isolated.
+ */
+export const FRESH_MODULE_REASONS = [
+  'mocks modules',
+  MODULE_STATE,
+  HELPER_CASES,
+  'stubs what a module keeps',
+  'moves the clock',
+  'writes process.env',
+];
+const FRESH_START =
+  /\bvi\s*\.\s*hoisted\s*\(\s*\(\s*\)\s*=>\s*(?:\{\s*)?vi\s*\.\s*resetModules\s*\(\s*\)/g;
+const ENV_COPY =
+  /\bconst envBefore = vi\s*\.\s*hoisted\s*\(\s*\(\s*\)\s*=>\s*\{\s*vi\s*\.\s*resetModules\s*\(\s*\);\s*return \{ \.\.\.process\.env \};\s*\}\s*\)/g;
+const FRESH_END = /\bvi\s*\.\s*resetModules\s*\(\s*\)/;
+const ENV_BACK = /\brestoreProcessEnv\s*\(\s*envBefore\s*\)/;
+/** Which of FRESH_MODULE_REASONS a file's text undoes by fresh modules. */
+function freshReasons(scan: TopLevel | null): string[] {
+  if (!scan) return [];
+  const atTop = (re: RegExp) => [...scan.code.matchAll(re)].some((m) => scan.depth[m.index] === 0);
+  const inHook = (re: RegExp) => scan.afterHooks.some((hook) => re.test(hook));
+  if (!atTop(FRESH_START) || !inHook(FRESH_END)) return [];
+  return FRESH_MODULE_REASONS.filter(
+    (why) => why !== 'writes process.env' || (atTop(ENV_COPY) && inHook(ENV_BACK)),
+  );
+}
+const seamName = (call: string) => call.replace(/\s*\($/, '');
 
 /** The code of a file at its top level: nesting depth per character, comments and strings blanked. */
 export interface TopLevel {
@@ -291,12 +454,20 @@ export function scanTopLevel(text: string): TopLevel | null {
   return { depth, code: code.join(''), afterHooks };
 }
 
-/** The causes of UNDOABLE_REASONS a file's text shows (`<reason>#<index>`), and where. */
-function causesOf(text: string): { causes: string[]; topCauses: string[]; undoes: string[] } {
+/**
+ * The causes of UNDOABLE_REASONS (`<reason>#<index>`) and MODULE_STATE_SEAMS (`<reason>#<name>`)
+ * a file's text shows, and where.
+ */
+function causesOf(
+  text: string,
+): Pick<FileFacts, 'causes' | 'topCauses' | 'undoes' | 'fresh' | 'registers'> {
   const scan = scanTopLevel(text);
   const causes: string[] = [];
   const topCauses: string[] = [];
   const undoes: string[] = [];
+  // a cause outside every bracket is top-level code, unless it is the text of a comment or a
+  // string; one whose place cannot be read counts so
+  const topLevel = (at: number) => !scan || (scan.depth[at] === 0 && scan.code[at] !== ' ');
   for (const [why, list] of Object.entries(UNDOABLE_REASONS)) {
     list.forEach(({ cause, undo }, index) => {
       const key = `${why}#${index}`;
@@ -305,11 +476,31 @@ function causesOf(text: string): { causes: string[]; topCauses: string[]; undoes
       const at = [...text.matchAll(new RegExp(cause.source, 'g'))].map((m) => m.index ?? 0);
       if (at.length === 0) return;
       causes.push(key);
-      // a cause outside every bracket is top-level code; one whose place cannot be read counts so
-      if (!scan || at.some((p) => scan.depth[p] === 0)) topCauses.push(key);
+      if (at.some(topLevel)) topCauses.push(key);
     });
   }
-  return { causes, topCauses, undoes };
+  // Module state: one cause per seam; a seam that is not listed is a cause nothing undoes.
+  for (const m of text.matchAll(
+    new RegExp((ISOLATION_PATTERNS[MODULE_STATE] as RegExp).source, 'g'),
+  )) {
+    const name = seamName(m[0]);
+    const seam = Object.hasOwn(MODULE_STATE_SEAMS, name) ? MODULE_STATE_SEAMS[name] : undefined;
+    if (typeof seam === 'string' || REGISTERS_TESTS.test(name)) continue;
+    const key = `${MODULE_STATE}#${name}`;
+    if (!causes.includes(key)) causes.push(key);
+    if (topLevel(m.index ?? 0) && !topCauses.includes(key)) topCauses.push(key);
+  }
+  for (const [name, seam] of Object.entries(MODULE_STATE_SEAMS)) {
+    if (typeof seam === 'string') continue;
+    const hooks = scan?.afterHooks ?? [];
+    if (seam.every((undo) => hooks.some((hook) => undo.test(hook)))) {
+      undoes.push(`${MODULE_STATE}#${name}`);
+    }
+  }
+  const registers = scan
+    ? [...scan.code.matchAll(REGISTERS_AT_LOAD)].some((m) => scan.depth[m.index] === 0)
+    : text.search(REGISTERS_AT_LOAD) >= 0;
+  return { causes, topCauses, undoes, fresh: freshReasons(scan), registers };
 }
 
 const IMPORT =
@@ -326,15 +517,49 @@ function resolveLocal(from: string, spec: string): string | null {
   return null;
 }
 
+/**
+ * What makes a browser file keep a page and modules of its own, besides the reasons of the node
+ * side: it, or a helper it imports, uses the page (one document and one window per worker, which
+ * no hook gives back whole).
+ */
+const PAGE_IMPORT =
+  /\bfrom\s+['"](?:@testing-library\/|react-dom\/(?:client|test-utils)|happy-dom)/;
+const PAGE_PATTERN = new RegExp(
+  [
+    '\\b(?:localStorage|sessionStorage|indexedDB|customElements|matchMedia|EventSource|BroadcastChannel)\\b',
+    '\\b(?:HTML\\w*Element|(?:Mutation|Resize|Intersection)Observer|requestAnimationFrame)\\b',
+    '\\bnavigator\\s*[.?[]|\\bwindow\\s*(?:\\[|as\\b)',
+    '\\bdocument\\s*\\.\\s*(?:body|head|documentElement|activeElement|cookie|title|hidden|visibilityState|create\\w+|query\\w+|getElement\\w+|\\w+EventListener|dispatchEvent|write)\\b',
+    '\\bwindow\\s*\\.\\s*(?:location|history|navigator|document|open|close|print|scroll\\w*|inner\\w+|\\w+EventListener|dispatchEvent|getComputedStyle)\\b',
+  ].join('|'),
+);
+/** Looks at code only: a comment or a text that names the page does not use it. */
+const usesPage = (text: string) =>
+  PAGE_IMPORT.test(text) || PAGE_PATTERN.test(scanTopLevel(text)?.code ?? text);
+/** A file that asks for the environment `node` has no page to share. */
+const NO_PAGE = /@vitest-environment\s+node\b/;
+
+/** Product code: not searched (its tests under it are, as test files). */
+const PRODUCT_CODE = /^(packages\/[^/]+\/src|apps\/[^/]+\/(src|server))\//;
+
 interface FileFacts {
   /** The reasons of ISOLATION_PATTERNS this file's own text shows. */
   shared: string[];
-  /** The causes of UNDOABLE_REASONS it shows (`<reason>#<index>`), anywhere in its text. */
+  /**
+   * The causes of UNDOABLE_REASONS ( it shows (`<reason>#<index>`), anywhere in its text. */
   causes: string[];
   /** Those of them it shows at its top level (or anywhere, when its text cannot be read). */
   topCauses: string[];
   /** The causes its own top-level `afterEach` / `afterAll` hooks undo. */
   undoes: string[];
+  /** Its text uses the page (PAGE_PATTERN). */
+  page: boolean;
+  /** It asks for the environment `node` itself (NO_PAGE). */
+  noPage: boolean;
+  /** It registers cases or hooks at its top level (HELPER_CASES, when another file imports it). */
+  registers: boolean;
+  /** The reasons it undoes by fresh modules (FRESH_MODULE_REASONS). */
+  fresh: string[];
   /** The reasons of OWN_FILE_PATTERNS this file's own text shows. */
   own: string[];
   /** The local files it imports (absolute), outside product code. */
@@ -347,15 +572,30 @@ const facts = new Map<string, FileFacts>();
 // in every vitest process, and reading every node test file each time costs a few hundred ms.
 const FACTS_FILE = join(root, 'node_modules', '.cache', 'erp-vitest-isolation.json');
 const FACTS_KEY = JSON.stringify([
-  ...[ISOLATION_PATTERNS, OWN_FILE_PATTERNS, IMPORT].map((p) =>
+  ...[
+    ISOLATION_PATTERNS,
+    OWN_FILE_PATTERNS,
+    IMPORT,
+    PAGE_IMPORT,
+    PAGE_PATTERN,
+    NO_PAGE,
+    PRODUCT_CODE,
+  ].map((p) =>
     p instanceof RegExp ? p.source : Object.entries(p).map(([why, re]) => [why, re.source]),
   ),
   Object.entries(UNDOABLE_REASONS).map(([why, list]) => [
     why,
     list.map(({ cause, undo }) => [cause.source, undo.source]),
   ]),
+  Object.entries(MODULE_STATE_SEAMS).map(([name, seam]) => [
+    name,
+    typeof seam === 'string' ? seam : seam.map((undo) => undo.source),
+  ]),
+  [FRESH_START, ENV_COPY, FRESH_END, ENV_BACK, REGISTERS_AT_LOAD].map((re) => re.source),
   scanTopLevel.toString(),
   causesOf.toString(),
+  freshReasons.toString(),
+  usesPage.toString(),
 ]);
 type StoredFacts = {
   stamp: string;
@@ -365,6 +605,10 @@ type StoredFacts = {
   causes: string[];
   topCauses: string[];
   undoes: string[];
+  fresh: string[];
+  registers: boolean;
+  page: boolean;
+  noPage: boolean;
 };
 let stored: Record<string, StoredFacts> = {};
 try {
@@ -388,7 +632,18 @@ function factsOf(abs: string): FileFacts {
     const st = statSync(abs);
     stamp = `${st.size}:${st.mtimeMs}:${st.ctimeMs}`;
   } catch {
-    f = { shared: [], own: [], imports: [], causes: [], topCauses: [], undoes: [] };
+    f = {
+      shared: [],
+      own: [],
+      imports: [],
+      causes: [],
+      topCauses: [],
+      undoes: [],
+      fresh: [],
+      registers: false,
+      page: false,
+      noPage: false,
+    };
     facts.set(abs, f);
     return f;
   }
@@ -401,6 +656,10 @@ function factsOf(abs: string): FileFacts {
       causes: saved.causes,
       topCauses: saved.topCauses,
       undoes: saved.undoes,
+      fresh: saved.fresh,
+      registers: saved.registers,
+      page: saved.page,
+      noPage: saved.noPage,
     };
     facts.set(abs, f);
     return f;
@@ -415,15 +674,15 @@ function factsOf(abs: string): FileFacts {
     const target = resolveLocal(abs, (m[1] ?? m[2] ?? m[3]) as string);
     if (!target) continue;
     const to = relOf(target);
-    if (to.startsWith('..') || to.includes('node_modules/') || /^packages\/[^/]+\/src\//.test(to)) {
-      continue;
-    }
+    if (to.startsWith('..') || to.includes('node_modules/') || PRODUCT_CODE.test(to)) continue;
     imports.push(target);
   }
   f = {
     shared: hits(ISOLATION_PATTERNS),
     own: hits(OWN_FILE_PATTERNS),
     imports,
+    page: usesPage(text),
+    noPage: NO_PAGE.test(text),
     ...causesOf(text),
   };
   facts.set(abs, f);
@@ -435,6 +694,10 @@ function factsOf(abs: string): FileFacts {
     causes: f.causes,
     topCauses: f.topCauses,
     undoes: f.undoes,
+    fresh: f.fresh,
+    registers: f.registers,
+    page: f.page,
+    noPage: f.noPage,
   };
   storedChanged = true;
   return f;
@@ -462,15 +725,24 @@ export function nodeIsolationReasons(file: string): string[] {
   return isolationOf(file).reasons;
 }
 
+/** Whether a node test file starts and ends with fresh modules (FRESH_MODULE_REASONS). */
+export function startsFresh(file: string): boolean {
+  return factsOf(join(root, file)).fresh.length > 0;
+}
+
 /**
- * The reasons of UNDOABLE_REASONS a node test file (path relative to the root) shows and undoes
- * itself; they are not among its `nodeIsolationReasons`.
+ * The reasons (of UNDOABLE_REASONS, MODULE_STATE_SEAMS and FRESH_MODULE_REASONS) a node test file
+ * (path relative to the root) shows and undoes itself; they are not among its `nodeIsolationReasons`.
  */
 export function nodeUndoneReasons(file: string): string[] {
   return isolationOf(file).undone;
 }
 
-function isolationOf(file: string): { reasons: string[]; undone: string[] } {
+function isolationOf(file: string): {
+  reasons: string[];
+  undone: string[];
+  browserReasons: string[];
+} {
   const reasons = new Set<string>();
   if (ISOLATED_DIRS.some((dir) => file.startsWith(`${dir}/`))) {
     reasons.add('isolation or permission suite');
@@ -480,21 +752,28 @@ function isolationOf(file: string): { reasons: string[]; undone: string[] } {
   const keep = KEEP_ISOLATED_FILES[file];
   if (keep) reasons.add(keep);
   const start = join(root, file);
-  if (!existsSync(start)) return { reasons: [...reasons].sort(), undone: [] };
+  if (!existsSync(start)) {
+    const own = [...reasons].sort();
+    return { reasons: own, undone: [], browserReasons: own };
+  }
   const own = factsOf(start);
   for (const why of own.own) reasons.add(why);
   const causes = new Set<string>();
   const helperTop = new Set<string>();
   const seen = new Set<string>();
   const stack = [start];
+  let page = false;
   while (stack.length > 0) {
     const abs = stack.pop() as string;
     if (seen.has(abs)) continue;
     seen.add(abs);
     const f = factsOf(abs);
     for (const why of f.shared) reasons.add(why);
+    page ||= f.page && !own.noPage;
+    if (abs !== start && f.registers) reasons.add(HELPER_CASES);
     for (const c of f.causes) causes.add(c);
-    if (abs !== start) for (const c of f.topCauses) helperTop.add(c);
+    // With fresh modules a helper's top level runs for every file.
+    if (abs !== start && own.fresh.length === 0) for (const c of f.topCauses) helperTop.add(c);
     stack.push(...f.imports);
   }
   const undone: string[] = [];
@@ -506,7 +785,23 @@ function isolationOf(file: string): { reasons: string[]; undone: string[] } {
       undone.push(why);
     }
   }
-  return { reasons: [...reasons].sort(), undone: undone.sort() };
+  // Everything the file loads is evaluated for it alone, so the place in a helper does not matter.
+  for (const why of own.fresh) {
+    if (reasons.delete(why)) undone.push(why);
+  }
+  if (reasons.has(MODULE_STATE)) {
+    // No cause left means every call the pattern found resets state or changes none.
+    const shown = [...causes].filter((c) => c.startsWith(`${MODULE_STATE}#`));
+    if (shown.every((c) => !helperTop.has(c) && own.undoes.includes(c))) {
+      reasons.delete(MODULE_STATE);
+      undone.push(MODULE_STATE);
+    }
+  }
+  return {
+    reasons: [...reasons].sort(),
+    undone: undone.sort(),
+    browserReasons: [...reasons, ...(page ? ['uses the page'] : [])].sort(),
+  };
 }
 
 /**
@@ -516,6 +811,23 @@ function isolationOf(file: string): { reasons: string[]; undone: string[] } {
  * by hand: this runs whenever the configuration loads).
  */
 export function nodeTestFiles(): string[] {
+  const dirs = packageNames().filter((name) => NODE_PACKAGE.test(name));
+  return testFilesIn([...dirs.map((name) => `packages/${name}`), 'tools']);
+}
+
+/** The test files of the browser side: every other package and the apps, as `nodeTestFiles`. */
+export function browserTestFiles(): string[] {
+  const dirs = packageNames().filter((name) => !NODE_PACKAGE.test(name));
+  return testFilesIn([...dirs.map((name) => `packages/${name}`), 'apps']);
+}
+
+const NODE_PACKAGE = new RegExp(`^(${nodePackages.map((n) => n.replace('*', '.*')).join('|')})$`);
+const packageNames = () =>
+  readdirSync(join(root, 'packages'), { withFileTypes: true })
+    .filter((e) => e.isDirectory())
+    .map((e) => e.name);
+
+function testFilesIn(dirs: string[]): string[] {
   const out: string[] = [];
   const walk = (dir: string) => {
     let entries: import('node:fs').Dirent[];
@@ -538,12 +850,16 @@ export function nodeTestFiles(): string[] {
       }
     }
   };
-  const node = new RegExp(`^(${nodePackages.map((n) => n.replace('*', '.*')).join('|')})$`);
-  for (const e of readdirSync(join(root, 'packages'), { withFileTypes: true })) {
-    if (e.isDirectory() && node.test(e.name)) walk(`packages/${e.name}`);
-  }
-  walk('tools');
+  for (const dir of dirs) walk(dir);
   return out.sort();
+}
+
+/**
+ * The reasons a browser test file (path relative to the root) keeps a fresh page and module
+ * context; empty when it may share its worker's with other files.
+ */
+export function browserIsolationReasons(file: string): string[] {
+  return isolationOf(file).browserReasons;
 }
 
 /** A literal path as a pattern: every glob character in a class of its own (`[*]`). */
@@ -579,12 +895,6 @@ export const ALONE_FILES: Record<string, string> = {
   // in `pnpm verify`; 5 s timeouts in whole `pnpm test:split` runs while other files ran beside
   // it (TVSPS04 review, TVSPS05).
   'packages/db/test/contract/sql-isolation.test.ts': 'near its 5 s limit when not alone',
-  // Pure CPU, no database ("over 4,000 generated rules"): 2.2 to 3.2 s alone, 3.6 to 6.5 s
-  // (median 4.57 s, 3 of 20 over 5 s) beside the whole suite (`under-load.mjs --runs 20`);
-  // over 5 s in GitHub's verify on 21 December 2026 (runs 50761698730, 50805003179 and
-  // 50808694272; docs/DECISIONS.md, "Chain C test repairs").
-  'packages/records/test/scope-index-review/implies.test.ts':
-    'pure CPU case pushed over its 5 s limit by a full run',
   // A measurement of the job path's speed (TK4: the second tenant's p95 wait from commit to
   // start at most 3 s; real commits, dispatcher and worker in one process): p95 1.26 to 1.29 s
   // (phase 1) and 1.33 to 1.70 s (phase 2) alone; 3,527 ms in GitHub's verify on 21 December
@@ -599,15 +909,36 @@ const aloneGlobs = Object.keys(ALONE_FILES).map(literalGlob);
 const isolatedFiles = nodeTestFiles().filter(
   (f) => !(f in ALONE_FILES) && nodeIsolationReasons(f).length > 0,
 );
-storeFacts();
 const isolatedGlobs = [...ISOLATED_SUITES, ...isolatedFiles.map(literalGlob)];
+const freshFiles = nodeTestFiles().filter(
+  (f) => !(f in ALONE_FILES) && nodeIsolationReasons(f).length === 0 && startsFresh(f),
+);
+const freshGlobs = freshFiles.map(literalGlob);
+const isolatedBrowserGlobs = browserTestFiles()
+  .filter((f) => browserIsolationReasons(f).length > 0)
+  .map(literalGlob);
+storeFacts();
+
+/**
+ * The kinds of shared files, in their order: those of `node`, of `node-fresh`, then those of
+ * `browser` without and with a page. A worker serves one kind.
+ */
+const sharedKind = (f: TestSpecification) =>
+  f.project.name === 'browser'
+    ? factsOf(f.moduleId).noPage
+      ? 2
+      : 3
+    : f.project.name === 'node-fresh'
+      ? 1
+      : 0;
 
 /**
  * The order of the files: Vitest's (failed first, then the longest by the durations of earlier
  * runs; a file with no earlier duration first, larger files before smaller), but over all
  * projects at once instead of one project after another, so the slowest files of every project
  * start first and short files fill the end. The shared files go before the isolated ones, all
- * together (a shared worker is kept only while the next file in the queue is a shared one): they
+ * together and one kind of worker after another, `node` first (a shared worker is kept only while
+ * the next file in the queue is a shared one of the same project and environment): they
  * then run while the run's own tenants are still few, which tests that walk every active tenant
  * of the shared database need (`upgrades.candidates` in upgrades.test.ts timed out late in the
  * run). A command line
@@ -649,6 +980,10 @@ export class SlowFirstSequencer implements TestSequencer {
       if (order !== 0) return order;
       const isolated = Number(a.project.config.isolate) - Number(b.project.config.isolate);
       if (isolated !== 0) return isolated;
+      if (!a.project.config.isolate) {
+        const kind = sharedKind(a) - sharedKind(b);
+        if (kind !== 0) return kind;
+      }
       const ra = known.get(a);
       const rb = known.get(b);
       if (!ra || !rb) {
@@ -687,7 +1022,18 @@ export default defineConfig({
           name: 'node',
           environment: 'node',
           include: nodeInclude,
-          exclude: [...exclude, ...isolatedGlobs, ...aloneGlobs],
+          exclude: [...exclude, ...isolatedGlobs, ...aloneGlobs, ...freshGlobs],
+          env,
+          globalSetup,
+          isolate: false,
+        },
+      },
+      {
+        test: {
+          name: 'node-fresh',
+          environment: 'node',
+          include: freshGlobs,
+          exclude,
           env,
           globalSetup,
           isolate: false,
@@ -720,7 +1066,21 @@ export default defineConfig({
           name: 'browser',
           environment: 'happy-dom',
           include: [`packages/*/${testFile}`, `apps/**/${testFile}`],
-          exclude: [...exclude, ...nodePackages.map((n) => `packages/${n}/**`)],
+          exclude: [
+            ...exclude,
+            ...nodePackages.map((n) => `packages/${n}/**`),
+            ...isolatedBrowserGlobs,
+          ],
+          env,
+          isolate: false,
+        },
+      },
+      {
+        test: {
+          name: 'browser-isolated',
+          environment: 'happy-dom',
+          include: isolatedBrowserGlobs,
+          exclude,
           env,
         },
       },

@@ -9,6 +9,7 @@ import { commitChange, type Json } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { type JobContext, jobByName, registeredSchedules } from '@erp/jobs';
+import { resetJobs } from '@erp/jobs/testing';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MemoryTestTransport } from '../../src/inbox/channels/test/transport.ts';
 import { ingestHooks, ingestStaged } from '../../src/inbox/ingest.ts';
@@ -35,6 +36,11 @@ import {
   rows,
   testMessage,
 } from './support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  resetJobs();
+});
 
 const tenants: string[] = [];
 let transport: MemoryTestTransport;

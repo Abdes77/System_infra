@@ -46,6 +46,11 @@ import {
   viewOf,
 } from './guard/support.ts';
 
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
+
 /** How many timed runs are measured, and how many warm-up runs come before them. */
 export const KB1_RUNS = 10;
 export const KB1_WARMUPS = 2;

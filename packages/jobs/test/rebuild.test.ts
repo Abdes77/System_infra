@@ -17,6 +17,7 @@ import {
   type TestTenant,
   withConn,
 } from '@erp/db/testing';
+import { resetJobs } from '@erp/jobs/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   type DrainOptions,
@@ -28,6 +29,12 @@ import {
   onEvent,
   rebuildPointers,
 } from '../src/index.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  resetJobs();
+  vi.restoreAllMocks();
+});
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const actor = (): Actor => ({ userId: null, staffId: newId(), requestId: newId() });

@@ -4,11 +4,18 @@
 // procedures check membership, write, and check again. A person who is no member of the
 // workspace must never be left with units or groups, because they would get them back when
 // invited again.
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { getUserRoleIds, setMembership, setUserRoles } from '@erp/permissions/server';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { testApp } from '../../src/testing.ts';
 import { answer, crmWorkspace, type Member, ROLE_IDS, type Workspace } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** Run once around the next membership read of a handler: `before` it, or `after` it answered. */
 const gap = vi.hoisted(() => ({

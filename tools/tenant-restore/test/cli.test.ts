@@ -15,9 +15,9 @@
 // - capture and sweep on the fake source; `pnpm tenant:restore` as a process.
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { newId } from '../../../packages/db/src/id.ts';
-import { withConn } from '../../../packages/db/src/testing.ts';
+import { closeConnections, restoreProcessEnv, withConn } from '../../../packages/db/src/testing.ts';
 import type { StaffAuditEntry } from '../../../packages/server-admin/src/audit.ts';
 import {
   loadRestoreRun,
@@ -35,6 +35,17 @@ import {
   seedRestoreTenant,
 } from '../../../packages/server-admin/test/restore/support.ts';
 import { type CommandDeps, main } from '../cli.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const run = promisify(execFile);
 const kit = restoreKit('cli-restore');

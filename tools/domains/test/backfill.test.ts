@@ -9,11 +9,18 @@
 // per tenant, as long as what the other files left there, and the cases would race the test time
 // limit against them (docs/DECISIONS.md, "Chain C test repairs 2").
 import { randomBytes } from 'node:crypto';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { OnlineStep, OnlineStepContext } from '../../../packages/db/src/contract.ts';
 import { runOnline } from '../../../packages/db/src/online.ts';
-import { createTestTenant, withConn } from '../../../packages/db/src/testing.ts';
+import { closeConnections, createTestTenant, withConn } from '../../../packages/db/src/testing.ts';
 import { backfillTenantDomainHosts, type TenantDomainBackfill } from '../backfill.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The tenants this file made; the runner's walk sees these and no others. */
 const owned = vi.hoisted(() => ({ ids: [] as string[] }));

@@ -14,6 +14,7 @@ import { commitChange, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { Queue } from '@erp/db/queue';
 import {
+  closeConnections,
   createTestTenant,
   purgeTenant,
   type ScratchQueue,
@@ -34,6 +35,14 @@ import {
   EFFECT_TOPIC,
   type WorkerTestJobs,
 } from './fixtures/worker-child.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const root = fileURLToPath(new URL('../../..', import.meta.url));
 const childFile = fileURLToPath(new URL('./fixtures/worker-child.ts', import.meta.url));

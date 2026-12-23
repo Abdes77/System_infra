@@ -1,7 +1,8 @@
 // The per-address limits in memory in front of the open routes (`middleware/route-limiter.ts`).
 // The two `createMemoryRateLimiter` cases are ported from the owner's repository
 // (`packages/observability/src/observability.test.ts`, see THIRD_PARTY.md).
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import {
   addressKey,
   createMemoryRateLimiter,
@@ -11,6 +12,14 @@ import {
 import { healthRouteWith } from '../../src/routes/health.ts';
 import type { RouteModule } from '../../src/routes/types.ts';
 import { testApp } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.useRealTimers();
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterEach(() => vi.unstubAllEnvs());
 

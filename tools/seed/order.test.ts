@@ -1,7 +1,19 @@
 // `seedOrder` of the seed: id order, with a type after the targets of its required references
 // (TINBS15: `inbox_conversation` requires a `lead`, whose type id is higher).
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '../../packages/db/src/testing.ts';
 import { seedOrder } from './index.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const type = (id: string, fields: object[] = []) => ({ id, fields });
 const ref = (targetTypeId: string, required: boolean) => ({

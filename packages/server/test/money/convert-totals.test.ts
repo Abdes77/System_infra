@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs';
 import { schemas } from '@erp/api-contract';
 import { getTenantDb, type TenantDb, type TestTenant, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant } from '@erp/db/testing';
+import { closeConnections, createTestTenant, purgeTenant } from '@erp/db/testing';
 import {
   createRecordStore,
   type RecordStore,
@@ -34,6 +34,14 @@ import type { MoneyCallContext } from '../../src/money/entities.ts';
 import { setRate } from '../../src/money/manual-rates.ts';
 import { clearReferenceRateCache, type RateQuery } from '../../src/money/rates.ts';
 import { type FakePlatform, fakeClock, fakePlatform } from './fakes.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 // Every `rateOn` query of the sources `convertedTotals` builds, to prove one question per currency.
 const asked = vi.hoisted(() => [] as RateQuery[]);

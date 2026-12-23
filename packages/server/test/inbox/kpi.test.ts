@@ -14,6 +14,7 @@ import { performance } from 'node:perf_hooks';
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { configureJobs } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { testIndexTable, testRecordTable } from '@erp/records/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -30,6 +31,11 @@ import {
   removeKpiRows,
   rows,
 } from './support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  configureJobs({});
+});
 
 const FULL = process.env.INBOX_KPI === '1';
 /** Messages per tenant. */

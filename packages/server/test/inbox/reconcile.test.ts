@@ -7,7 +7,8 @@ import { commitChange, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { type JobContext, jobByName, registeredSchedules } from '@erp/jobs';
-import { describe, expect, it } from 'vitest';
+import { resetJobs } from '@erp/jobs/testing';
+import { afterAll, describe, expect, it } from 'vitest';
 import { listTenantMembers } from '../../src/auth/index.ts';
 import type { ChannelKind } from '../../src/inbox/channels/contract.ts';
 import { registerInboxJobs } from '../../src/inbox/jobs.ts';
@@ -18,6 +19,11 @@ import {
   reconcileRoutes,
 } from '../../src/inbox/routes.ts';
 import { grantFeatures, type InboxTenant, inboxTenant, inChange, rows, unique } from './support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  resetJobs();
+});
 
 /** A bound inbox tenant with notifications; its owner pays, so `tenantAdmins` finds them. */
 async function fresh(): Promise<InboxTenant & { ownerId: string }> {

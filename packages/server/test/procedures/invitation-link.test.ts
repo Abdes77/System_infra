@@ -9,6 +9,7 @@
 // whatever host the inviter's call named, the link is an address of the invited workspace. The
 // cases run the job for the tenant before they read the mail.
 import { withConn } from '@erp/db/testing';
+import { configureJobs } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { createRoleCache } from '@erp/permissions/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -18,6 +19,11 @@ import { registerServerJobs } from '../../src/index.ts';
 import { seedTenant, signInAs, testApp } from '../../src/testing.ts';
 import { APP_HOST, unique } from '../request-path/support.ts';
 import { answer, crmWorkspace, type Workspace } from './support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  configureJobs({});
+});
 
 let ws: Workspace;
 const tenants: string[] = [];

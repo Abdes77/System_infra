@@ -11,6 +11,7 @@
 // or `updateRecord` sends (`packages/runtime/src/actions.ts`) cannot set a computed value.
 import type { ConfigObject } from '@erp/config';
 import { newId } from '@erp/db/id';
+import { configureJobs } from '@erp/jobs';
 import { closeJobsHarness, type RanJob, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -26,6 +27,11 @@ import {
   ROLE_IDS,
   type Workspace,
 } from './procedures/support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  configureJobs({});
+});
 
 const eur = (amount: number) => ({ amount, currency: 'EUR' });
 

@@ -4,8 +4,13 @@
 // rows in `evaluate` and in SQL. On both storage settings.
 import { getTenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant } from '@erp/db/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  closeConnections,
+  createTestTenant,
+  purgeTenant,
+  restoreProcessEnv,
+} from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { evaluate } from '../../src/expr/index.ts';
 import {
   createRecordStore,
@@ -19,6 +24,17 @@ import { indexPlanCounts, resetIndexPlanCounts } from '../../src/store/index-pla
 import { systemPolicy } from '../../src/system.ts';
 import { recordTablesOf } from '../../src/testing.ts';
 import { ADDED, asOwner, STORAGES, typeIn, unitIn, unitSchema } from './fixture.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const COUNT = 12;
 

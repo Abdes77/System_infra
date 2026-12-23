@@ -5,7 +5,7 @@
 // same change; a field that lost its formula, or is gone, loses its row and keeps its values; a
 // publish that changes no formula writes and queues nothing. Every case runs on both storage
 // settings (`pnpm test:legacy` runs the legacy layout) with a tenant of its own.
-import { jobByName, registeredJobs, subscribersOf } from '@erp/jobs';
+import { configureJobs, jobByName, registeredJobs, subscribersOf } from '@erp/jobs';
 import { closeJobsHarness, type RanJob, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import type { SchemaView } from '@erp/records';
 import { formulaHash, plansOf } from '@erp/records/formula/server';
@@ -33,6 +33,11 @@ import {
   statesOf,
   storedOf,
 } from './records-formula-support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  configureJobs({});
+});
 
 describe('the job formula.reconcile', () => {
   it('is defined once on queue automation with feature core, on config.published; formula.recalc on queue bulk', () => {

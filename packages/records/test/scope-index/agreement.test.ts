@@ -6,7 +6,12 @@
 // record layout (`pnpm test:legacy` runs the file on the legacy one).
 import type { TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant } from '@erp/db/testing';
+import {
+  closeConnections,
+  createTestTenant,
+  purgeTenant,
+  restoreProcessEnv,
+} from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { AccessRule, ListQuery, RecordRow, RecordStore } from '../../src/index.ts';
 import {
@@ -33,6 +38,19 @@ import {
   typeIn,
   unitIn,
 } from './fixture.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 vi.stubEnv('RECORD_INDEX', '');
 

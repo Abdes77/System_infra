@@ -12,6 +12,7 @@ import dns from 'node:dns';
 import { readFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import tls from 'node:tls';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
 import { EgressError } from '@erp/egress';
 import { createTestSocketResolver, type TestResolveAnswer } from '@erp/egress/testing';
 import imapkit from 'imapkit';
@@ -28,6 +29,18 @@ import {
   openSmtp,
   setMailSocketForTests,
 } from '../../src/adapters/mail-socket.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.useRealTimers();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const CERT = readFileSync(new URL('./mail-tls/cert.pem', import.meta.url), 'utf8');
 const KEY = readFileSync(new URL('./mail-tls/key.pem', import.meta.url), 'utf8');

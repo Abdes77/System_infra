@@ -11,7 +11,7 @@
 import { getTenantDb, type TenantDb, type TestTenant, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import * as dbTesting from '@erp/db/testing';
-import { createTestTenant, purgeTenant } from '@erp/db/testing';
+import { closeConnections, createTestTenant, purgeTenant } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type {
   AccessPolicy,
@@ -27,6 +27,13 @@ import { createRecordStore, type RecordStore } from '../../src/index.ts';
 import { effectivePolicy, formulaReadsHidden } from '../../src/model/index.ts';
 import { systemPolicy } from '../../src/system.ts';
 import { insertRawRecord, sampleSchema } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The calls of `plansOf` (the real one, counted): number patterns alone are no formula work. */
 const planCalls = vi.hoisted(() => ({ n: 0 }));

@@ -35,6 +35,11 @@ import { ProvisionError, provision } from '../../src/provision.ts';
 import { type SeededTenant, seedTenant, signInAs, testApp } from '../../src/testing.ts';
 import { ensureStandardPlan } from '../signup/support.ts';
 
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.restoreAllMocks();
+});
+
 const tag = () => crypto.randomUUID().replaceAll('-', '').slice(0, 10);
 const APP_LABEL = `erp-t${tag()}`;
 /** As the owner would name it (`erp-test-admin`): a look-alike, so never a workspace anyway. */

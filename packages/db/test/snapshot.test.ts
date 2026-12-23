@@ -5,7 +5,7 @@
 // ends the pool so the copy can be dropped without force.
 //
 // One capture (pg_dump of the test database), one run copy; both are dropped in `afterAll`.
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { psql } from '../../../tools/db/lib.mjs';
 import { captureFakeSnapshot } from '../../../tools/tenant-restore/capture.ts';
 import type { TestTenant } from '../src/contract.ts';
@@ -25,9 +25,16 @@ import {
   listFakeLeftovers,
   openFakeSnapshot,
 } from '../src/snapshot-fake.ts';
-import { createTestTenant, purgeTenant, withConn } from '../src/testing.ts';
+import { closeConnections, createTestTenant, purgeTenant, withConn } from '../src/testing.ts';
 import { insertSql, inTenant } from './contract/support.ts';
 import { tenantRows } from './tenant-rows.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const TAG = 'db-snapshot-test';
 const HOOK_MS = 120_000;

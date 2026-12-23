@@ -33,6 +33,13 @@ import {
 } from '../src/index.ts';
 import { resetJobs } from '../src/testing.ts';
 
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  resetJobs();
+  configureJobs({});
+  vi.restoreAllMocks();
+});
+
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const jobName = () => `jobtest.${newId().replaceAll('-', '')}`;
 const MISSING_FEATURE = 'jobtest.none';

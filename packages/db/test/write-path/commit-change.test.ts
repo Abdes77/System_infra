@@ -1,11 +1,24 @@
 // commitChange beyond the frozen contract test (docs/contracts/tenancy.md §5.1, §5.2): checks
 // registered and removed, a rolled-back apply, a database error in apply, and no handle but
 // the one of getTenantDb.
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Change, TestTenant } from '../../src/contract.ts';
 import * as erp from '../../src/index.ts';
 import { getTenantDb, InvalidChangeError, registerPreCommitCheck } from '../../src/index.ts';
-import { createTestTenant, newTenantId, purgeTenant, withConn } from '../../src/testing.ts';
+import {
+  closeConnections,
+  createTestTenant,
+  newTenantId,
+  purgeTenant,
+  withConn,
+} from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const COUNT = `select (select count(*) from tenant.audit_log where request_id = $1)::int as audit,
   (select count(*) from tenant.outbox where payload->>'request' = $1)::int as outbox`;

@@ -9,7 +9,7 @@ import {
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
-import { defineJob, onEvent } from '@erp/jobs';
+import { configureJobs, defineJob, onEvent } from '@erp/jobs';
 import {
   closeJobsHarness,
   resetJobs,
@@ -18,6 +18,12 @@ import {
 } from '@erp/jobs/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { registerServerJobs } from '../../src/index.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  resetJobs();
+  configureJobs({});
+});
 
 const unique = () => newId().replaceAll('-', '');
 const URL_SENT = 'https://sentry.test/api/1/envelope/?sentry_key=k&sentry_version=7';

@@ -4,14 +4,21 @@
 // platform's, and `workspace` names a workspace whose accepted methods are listed beside it (an
 // unknown or closed one: null). Dormant and not, and the session state of the browser.
 import { resolveTenant } from '@erp/db';
-import { createTestTenant, type TestTenant, withConn } from '@erp/db/testing';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections, createTestTenant, type TestTenant, withConn } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createAuth } from '../../src/auth/index.ts';
 import { platformOrigin } from '../../src/auth/instance.ts';
 import { platformAppHost } from '../../src/domain.ts';
 import { SIGNIN_OPTIONS_PATH } from '../../src/routes/signin.ts';
 import { signInAs, type TestApp, testApp } from '../../src/testing.ts';
 import { sql, unique } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const BUILT = ['password', 'passkey', 'totp'];
 const KEYS = ['signin.methods', 'signin.policy'];

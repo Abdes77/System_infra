@@ -25,10 +25,10 @@ import {
   type TenantTableInfo,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, withConn } from '@erp/db/testing';
+import { closeConnections, createTestTenant, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { addOrganizationMember, findOrCreateUser, provisionOrganization } from '@erp/server/auth';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { main } from '../../../../tools/tenant-restore/cli.ts';
 import { registerTenantRestoreJob, setRestoreRuntime } from '../../src/jobs/tenant-restore.ts';
 import { loadRestoreRun, type RestoreRun } from '../../src/restore/engine.ts';
@@ -60,6 +60,17 @@ import {
   onTenant,
   snapshotRows,
 } from './swap-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const SPLIT = process.env.ERP_TEST_ENV === 'split';
 const LABEL = SPLIT ? 'split' : 'one';
@@ -93,7 +104,7 @@ const FILL = [...RESTORE_TABLES.filter((t) => !CONFIG_TABLES.includes(t)), ...KE
 
 let layout: ScratchLayout | undefined;
 /** The values the run's environment had before the scratch URLs replaced them. */
-const envBefore = new Map<string, string | undefined>();
+const targetEnvBefore = new Map<string, string | undefined>();
 let staff: RestoreStaff;
 let a: RestoreTestTenant;
 let b: RestoreTestTenant;
@@ -386,7 +397,7 @@ async function expectOnlyARestored(real: RestoreRun): Promise<void> {
 beforeAll(async () => {
   layout = createScratchLayout(LABEL);
   for (const [key, value] of Object.entries(layout.env)) {
-    envBefore.set(key, process.env[key]);
+    targetEnvBefore.set(key, process.env[key]);
     process.env[key] = value;
   }
   await kit.cleanUp();
@@ -459,7 +470,7 @@ afterAll(async () => {
     await kit.cleanUp();
     expect(await kit.leftovers()).toEqual([]);
   } finally {
-    for (const [key, value] of envBefore) {
+    for (const [key, value] of targetEnvBefore) {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }

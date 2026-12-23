@@ -4,9 +4,9 @@
 // store; `me` is exactly `me.get`'s answer; every RPC answer, refusals included, is `no-store`;
 // neither the key nor the index ever reaches the console.
 import { createCipheriv, randomBytes } from 'node:crypto';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PREVIEW_HEADER } from '../../src/context.ts';
 import { DEVICE_INDEX_AAD, deriveDevice } from '../../src/device/key.ts';
 import { signInAs, testApp } from '../../src/testing.ts';
@@ -25,6 +25,13 @@ import {
 } from '../procedures/support.ts';
 import { seedPlan } from '../request-path/support.ts';
 import { supportSession } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 // Every record store the request path builds (`withAccess`) is the real one, with its `getMany`
 // counted: the type and the number of ids of each call.

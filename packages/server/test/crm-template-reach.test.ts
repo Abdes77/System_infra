@@ -5,6 +5,7 @@
 // `records.exportCsv`, `print.preview` of the quote template and the AI chat's tools are each
 // asked as `viewer` (and `limited`, which has no rule on the new types), with `admin` as the
 // control that the money is really there to leak. One CRM workspace, made once.
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { createRoleCache } from '@erp/permissions/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -20,6 +21,17 @@ import {
   objectOf,
   type Workspace,
 } from './procedures/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 // Every model turn goes through this spy, so the test reads the tool results the model was given.
 const seen = vi.hoisted((): AskModelInput[] => []);

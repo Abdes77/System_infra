@@ -4,9 +4,9 @@
 // (`createTestEgress` with `connect`) and its rate limit, and the paged call records.
 
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { createTestEgress, startTestServer, type TestServer } from '@erp/egress/testing';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import {
   type ConnectorDef,
@@ -19,6 +19,17 @@ import { openTokens } from '../../src/connectors/oauth/store.ts';
 import { testApp } from '../../src/testing.ts';
 import { type GrantWorkspace, grantWorkspace } from '../permissions/support.ts';
 import { answer, crmWorkspace, type Workspace } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const API = 'api.example.com';
 const MOVED = 'moved.example.com';

@@ -6,6 +6,7 @@ import { readdirSync, rmSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { lockedSql, psql, root, TEST_LOCKS } from './lib.mjs';
 import {
+  assertLocalTestDatabases,
   deleteClosedTestTenants,
   deleteOldTestRows,
   pruneTestTenants,
@@ -303,13 +304,224 @@ export async function buildScratchTemplate() {
   }
 }
 
+/**
+ * When the setup compacts a grown test database, and how long it may take. Runs bloat the local
+ * databases: deleting a run's rows gives no space back, and nearly all of it is empty index space
+ * that later runs drag along. At 1.8 GB a verify took 1,591 to 1,789 s against 1,150 s after a
+ * compaction, at 355 MB there was no difference (TVSP2), and one clean run leaves 340 MB: hence
+ * `thresholdMb`. Only relations of `relationMb` or more that take over `slack` times what their
+ * live rows need are rewritten, so a database that is large with rows in use is not compacted
+ * again by every run. `vacuum full` took 1.2 s from 897 to 55 MB, `reindex database` 1.0 s to 89.
+ */
+export const SETUP_COMPACT = {
+  thresholdMb: 500,
+  relationMb: 4,
+  slack: 4,
+  timeLimitMs: 20_000,
+  lockTimeoutMs: 250,
+};
+
+/** The databases this run uses and may compact: the platform database and the tenant databases. */
+const runDatabases = (target) => [
+  ...new Set([testPlatformDatabase(), ...testTenantDatabases(target)]),
+];
+
+/**
+ * Marks `database` as used by this run for as long as the handle is open: one idle connection
+ * that holds the lock `TEST_LOCKS.run` shared. Taking it waits while another run compacts the
+ * test databases, so a run that starts meanwhile waits here, in its setup, and not in its cases.
+ *
+ * `compact(options)` compacts the databases of `databases` that have grown past `thresholdMb`
+ * (`vacuum full` of every relation of at least `relationMb` that is mostly empty by `slack`, the
+ * system catalogs included) and
+ * answers `{ compacted: [{ database, beforeMb, afterMb }], skipped, seconds }`. It does nothing,
+ * and never waits, when
+ * - the environment names anything but local test databases (`assertLocalTestDatabases`; throws);
+ * - another process deletes test tenants (the delete lock) or another run is alive (its shared
+ *   lock): `skipped` is `busy`;
+ * - any other connection uses one of the databases: `skipped` is `in use`.
+ * A lock it cannot have within `lockTimeoutMs`, or a statement past what is left of `timeLimitMs`,
+ * ends that one relation; `onError` is told and the others go on until the time is up.
+ */
+export async function holdTestDatabases(
+  database = testPlatformDatabase(),
+  { target = process.env.ERP_TEST_ENV === 'split' ? 'split' : 'test' } = {},
+) {
+  assertLocalTestDatabases(process.env);
+  const { localDbEnv } = await import('../../packages/db/src/env.ts');
+  const { default: postgres } = await import('postgres');
+  const url = new URL(localDbEnv(target).MIGRATOR_PLATFORM_DATABASE_URL);
+  url.pathname = `/${database}`;
+  const sql = postgres(url.toString(), {
+    max: 1,
+    max_lifetime: null,
+    onnotice: () => {},
+    connection: { application_name: 'erp test run' },
+  });
+  const release = () => sql.end({ timeout: 5 });
+  const { namespace, delete: deleteKey, run: runKey } = TEST_LOCKS;
+  const tryLock = async (key) =>
+    (await sql`select pg_try_advisory_lock(${namespace}::int, ${key}::int) as got`)[0].got;
+  const unlock = (key) => sql`select pg_advisory_unlock(${namespace}::int, ${key}::int)`;
+  try {
+    await sql`select pg_advisory_lock_shared(${namespace}::int, ${runKey}::int)`;
+  } catch (error) {
+    await release();
+    throw error;
+  }
+
+  const sizeMb = async (name) =>
+    Number((await sql`select pg_database_size(${name}::name) as bytes`)[0].bytes) / 1048576;
+
+  async function compact(options = {}) {
+    const {
+      databases = runDatabases(target),
+      thresholdMb,
+      relationMb,
+      slack,
+      timeLimitMs,
+      lockTimeoutMs,
+      onError,
+      clock = Date.now,
+    } = { ...SETUP_COMPACT, ...options };
+    assertLocalTestDatabases(process.env);
+    const started = clock();
+    const result = (compacted, skipped) => ({
+      compacted,
+      skipped,
+      seconds: (clock() - started) / 1000,
+    });
+    const grown = [];
+    for (const name of databases) {
+      const beforeMb = await sizeMb(name);
+      if (beforeMb >= thresholdMb) grown.push({ database: name, beforeMb });
+    }
+    if (grown.length === 0) return result([], null);
+    if (!(await tryLock(deleteKey))) return result([], 'busy');
+    try {
+      // Refused while any other run holds it shared; this session's own shared hold does not count.
+      if (!(await tryLock(runKey))) return result([], 'busy');
+      try {
+        const [others] = await sql`
+          select count(*)::int as n from pg_stat_activity
+           where datname = any(${grown.map((g) => g.database)}::text[])
+             and backend_type = 'client backend' and pid <> pg_backend_pid()`;
+        if (others.n > 0) return result([], 'in use');
+        const compacted = [];
+        for (const { database: name, beforeMb } of grown) {
+          const done = compactRelations(name, {
+            relationMb,
+            slack,
+            lockTimeoutMs,
+            left: () => timeLimitMs - (clock() - started),
+            onError,
+          });
+          if (done > 0) {
+            compacted.push({ database: name, beforeMb, afterMb: await sizeMb(name) });
+          }
+        }
+        return result(compacted, null);
+      } finally {
+        await unlock(runKey);
+      }
+    } finally {
+      await unlock(deleteKey);
+    }
+  }
+  return { compact, release };
+}
+
+/**
+ * `vacuum full` of the mostly empty relations of `database`, the largest first; returns how many
+ * were rewritten. What live rows need is an estimate from the statistics: their width and 60 bytes
+ * per row for the row itself and for its entry in each index.
+ */
+function compactRelations(database, { relationMb, slack, lockTimeoutMs, left, onError }) {
+  const relations = psql(
+    `select relation from (
+       select c.oid::regclass as relation,
+              pg_relation_size(c.oid) + pg_indexes_size(c.oid) as size,
+              greatest(s.n_live_tup, c.reltuples, 0) as live,
+              coalesce((select sum(p.avg_width) from pg_stats p
+                         where p.schemaname = s.schemaname and p.tablename = s.relname), 100)
+                + 60 * (1 + (select count(*) from pg_index i where i.indrelid = c.oid)) as width
+         from pg_class c join pg_stat_all_tables s on s.relid = c.oid
+        where c.relkind = 'r' and not c.relisshared) x
+      where size >= ${relationMb} * 1048576::numeric and size > ${slack} * live * width
+      order by size desc`,
+    { db: database },
+  );
+  let done = 0;
+  for (const relation of relations === '' ? [] : relations.split('\n')) {
+    const ms = Math.floor(left());
+    if (ms < 100) break;
+    try {
+      psql(`vacuum (full, analyze) ${relation}`, {
+        db: database,
+        settings: { lock_timeout: lockTimeoutMs, statement_timeout: ms },
+      });
+      done += 1;
+    } catch (error) {
+      onError?.(relation, error);
+    }
+  }
+  return done;
+}
+
+/** Compacts grown test databases in the setup; a refusal or a failure is logged, the run goes on. */
+export async function compactGrownDatabases(held, options = {}) {
+  try {
+    const { compacted, skipped, seconds } = await held.compact({
+      onError: (relation, error) =>
+        console.warn(`global setup: ${relation} not compacted: ${error?.message ?? error}`),
+      ...options,
+    });
+    if (skipped) console.warn(`global setup: grown test databases not compacted: ${skipped}`);
+    for (const { database, beforeMb, afterMb } of compacted) {
+      console.log(
+        `global setup: ${database} compacted, ${beforeMb.toFixed(0)} MB -> ${afterMb.toFixed(0)} MB`,
+      );
+    }
+    if (compacted.length > 0) console.log(`global setup: compacted in ${seconds.toFixed(1)} s`);
+    return compacted.length;
+  } catch (error) {
+    console.warn(`global setup: grown test databases not compacted: ${error?.message ?? error}`);
+    return 0;
+  }
+}
+
+/** This run's hold on its test databases, from the setup to the last teardown. */
+let runHold;
+
+/** Ends what the setup left open for the length of the run: the one connection of its hold. */
+async function endRun() {
+  const held = runHold;
+  runHold = undefined;
+  await held?.release();
+}
+
 /** The setup's work, once per process: what it gives the projects. */
 async function prepare() {
+  try {
+    return await prepareDatabases();
+  } catch (error) {
+    await endRun();
+    throw error;
+  }
+}
+
+async function prepareDatabases() {
   const started = Date.now();
   pruneFakeInbox();
   pruneFakePdfs();
   run('node', ['tools/db/ensure.mjs']);
   const target = process.env.ERP_TEST_ENV === 'split' ? 'split' : 'test';
+  // From here on another run sees this one, and this one waits for a run that compacts.
+  try {
+    runHold = await holdTestDatabases();
+  } catch (error) {
+    console.warn(`global setup: test databases not held: ${error?.message ?? error}`);
+  }
   run('pnpm', ['db:migrate', '--target', target]);
   setTestRecordDefaults(target);
   setTestLogsFlag(target);
@@ -321,6 +533,8 @@ async function prepare() {
     // The helpers then create and migrate their scratch databases themselves.
     console.warn(`global setup: scratch template not built: ${error?.message ?? error}`);
   }
+  // Before the tenants: deleting them opens pools of this process, and a used database is left alone.
+  if (runHold) await compactGrownDatabases(runHold);
   const staleTenantsClosed = pruneTestTenants(testPlatformDatabase());
   const staleTenantsDeleted = await deleteStaleTestTenants();
   // After the tenants: the rows of a tenant deleted just now have no tenant any more.
@@ -336,22 +550,29 @@ async function prepare() {
  * A global setup that runs `work` once for every project of a vitest process that names it (each
  * project loads the file on its own and calls its setup in turn): the first call starts the work,
  * every call gives its project what the work answered (`provide`), and the last teardown forgets
- * it, so a later run of the same process (watch mode) works again. The work leaves nothing
- * running behind it: whatever it starts, it has awaited before it answers.
+ * it, so a later run of the same process (watch mode) works again, and calls `end`. The work leaves
+ * nothing running behind it: whatever it starts, it has awaited before it answers, but for what
+ * `end` ends.
  */
-export function onceForAllProjects(work, key = Symbol.for('erp.test.global-setup')) {
+export function onceForAllProjects(work, key = Symbol.for('erp.test.global-setup'), end) {
   return async function setup(project) {
     if (!globalThis[key]) globalThis[key] = { users: 0, work: undefined };
     const shared = globalThis[key];
     shared.users += 1;
-    shared.work ??= work();
+    if (!shared.work) {
+      shared.work = work();
+      // Of the same load of this file as the work: each load has its own module variables.
+      shared.end = end;
+    }
     const provided = await shared.work;
     for (const [name, value] of Object.entries(provided)) project.provide(name, value);
-    return () => {
+    return async () => {
       shared.users -= 1;
-      if (shared.users === 0) delete globalThis[key];
+      if (shared.users > 0) return;
+      delete globalThis[key];
+      await shared.end?.();
     };
   };
 }
 
-export default onceForAllProjects(prepare);
+export default onceForAllProjects(prepare, undefined, endRun);

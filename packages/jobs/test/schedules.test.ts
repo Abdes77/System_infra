@@ -18,6 +18,7 @@ import {
   tenantDatabases,
   withConn,
 } from '@erp/db/testing';
+import { resetJobs } from '@erp/jobs/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   defineJob,
@@ -30,6 +31,11 @@ import {
   syncSchedules,
   type WorkerHandle,
 } from '../src/index.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  resetJobs();
+});
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 /**
