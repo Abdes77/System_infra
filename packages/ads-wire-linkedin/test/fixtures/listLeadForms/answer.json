@@ -1,0 +1,40 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/lead-sync/leadsync?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The id of the first form is over the safe range and stands in the page's sample as a number. Only PUBLISHED is active. Fewer rows than asked and no link: the end.",
+  "ctx": {},
+  "input": {
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyText": "{\"elements\":[{\"owner\":{\"sponsoredAccount\":\"urn:li:sponsoredAccount:510000001\"},\"hiddenFields\":[],\"versionId\":1,\"creationLocale\":{\"country\":\"US\",\"language\":\"en\"},\"created\":1797760800000,\"lastModified\":1797760800000,\"name\":\"Quote [gh78]\",\"id\":6755260984438374400,\"state\":\"PUBLISHED\",\"reviewInfo\":{\"lastUpdated\":1797760900000,\"reviewStatus\":\"APPROVED\"},\"content\":{\"questions\":[{\"questionId\":10548,\"name\":\"firstName\",\"question\":{\"localized\":{\"en_US\":\"First Name\"}},\"predefinedField\":\"FIRST_NAME\",\"responseRequired\":true,\"responseEditable\":true,\"questionDetails\":{\"textQuestionDetails\":{\"maxResponseLength\":300}}}],\"headline\":{\"localized\":{\"en_US\":\"Get a free quote\"}},\"legalInfo\":{\"consents\":[],\"legalInfoId\":5604,\"privacyPolicyUrl\":\"https://example.com/privacy\"}}},{\"owner\":{\"sponsoredAccount\":\"urn:li:sponsoredAccount:510000001\"},\"hiddenFields\":[],\"versionId\":1,\"creationLocale\":{\"country\":\"US\",\"language\":\"en\"},\"created\":1797760800000,\"lastModified\":1797760800000,\"name\":\"Older form\",\"id\":6083,\"state\":\"ARCHIVED\",\"content\":{\"questions\":[{\"questionId\":10548,\"name\":\"firstName\",\"question\":{\"localized\":{\"en_US\":\"First Name\"}},\"predefinedField\":\"FIRST_NAME\",\"responseRequired\":true,\"responseEditable\":true,\"questionDetails\":{\"textQuestionDetails\":{\"maxResponseLength\":300}}}],\"headline\":{\"localized\":{\"en_US\":\"Get a free quote\"}},\"legalInfo\":{\"consents\":[],\"legalInfoId\":5604,\"privacyPolicyUrl\":\"https://example.com/privacy\"}}},{\"owner\":{\"sponsoredAccount\":\"urn:li:sponsoredAccount:510000001\"},\"hiddenFields\":[],\"versionId\":1,\"creationLocale\":{\"country\":\"US\",\"language\":\"en\"},\"created\":1797760800000,\"lastModified\":1797760800000,\"name\":\"Not ready\",\"id\":4073,\"state\":\"DRAFT\",\"content\":{\"questions\":[{\"questionId\":10548,\"name\":\"firstName\",\"question\":{\"localized\":{\"en_US\":\"First Name\"}},\"predefinedField\":\"FIRST_NAME\",\"responseRequired\":true,\"responseEditable\":true,\"questionDetails\":{\"textQuestionDetails\":{\"maxResponseLength\":300}}}],\"headline\":{\"localized\":{\"en_US\":\"Get a free quote\"}},\"legalInfo\":{\"consents\":[],\"legalInfoId\":5604,\"privacyPolicyUrl\":\"https://example.com/privacy\"}}}],\"paging\":{\"start\":0,\"count\":100,\"links\":[]}}"
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "id": "6755260984438374400",
+          "name": "Quote [gh78]",
+          "active": true
+        },
+        {
+          "id": "6083",
+          "name": "Older form",
+          "active": false
+        },
+        {
+          "id": "4073",
+          "name": "Not ready",
+          "active": false
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

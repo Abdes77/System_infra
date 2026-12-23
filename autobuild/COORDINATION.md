@@ -186,13 +186,31 @@ the finding and go on.
 
 ## 5. The owner's orders
 
+The owner speaks once, in one conversation, on any account: a chain session, a track session or
+a conversation that builds nothing. The board carries it to the others; the accounts cannot
+message each other, and the owner is never asked to repeat it elsewhere.
+
 - Whichever session hears an order of the owner that concerns more than itself records it first:
   `node autobuild/coord.mjs order "<the owner's words>" --chain <c>` (`--scope <chain>` when it is
-  for one chain). Then it acts. A conversation of the owner that is not a chain uses
-  `--chain owner`: it records the order and acts on it (`--order <n>`), and is never counted as
-  a chain.
+  for one chain). Then it acts. A conversation of the owner that is not a chain, and a track
+  session, use `--chain owner`: it records the order and acts on it (`--order <n>`), and is
+  never counted as a chain.
+- What goes this way: a rule for every session, a change of plan (a part stopped, put first or
+  moved to another chain: the order, then `hold`, `pass` or `away` with `--order <n>`), a new
+  feature (section 6), the answer to a question that waits for the owner (section 9), an
+  account's limit or reset.
+- The session that recorded it tells the chain sessions of its own account at once
+  (`send_message`: "order <n> is on the board"). The chains of the other accounts read it at
+  their next check-in, so within the hour.
 - Every chain reads the orders at every check-in (`orders --chain <c> --ack`) and follows the ones
   for it. The board shows, per chain, how many it has read, so the owner sees an order arrive.
+- A chain session passes an order on, in the owner's words, to each of its running track
+  sessions when it changes what that track builds or how every session behaves. A track
+  session does not read the board itself.
+- An order that is a rule for the sessions to come is also written where a new session reads it
+  at its start: `CLAUDE.md`, this file or `docs/REQUIREMENTS.md`, by a pull request through the
+  lane, opened by the session that recorded it. The board carries the news; `main` keeps the
+  rule.
 - A later order wins over an earlier one. `docs/REQUIREMENTS.md` still wins over everything.
 - The chain that hears an order also writes its `OWNER:` line in `docs/DECISIONS.md` on its next
   pull request, as before.
