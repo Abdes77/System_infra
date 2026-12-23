@@ -133,6 +133,26 @@ describe.each(STORAGES)('the review of setRecordOwner on %s storage', (storage) 
     expect(await stored(row.id)).toEqual({ owner: BOB, version: 1, traces: 1 });
   });
 
+  it('asks the change rule on the new row also when the owner stays the giver', async () => {
+    const row = await make();
+    // The rule holds on the stored row, which Ann wrote last, and not on the row the giver writes.
+    const by: Expr = { v: 1, root: { op: 'eq', left: { field: 'updatedBy' }, right: ANN } };
+    const target = await make();
+    const written = await createRecordStore(depsOf({}, ANN)).update(typeId, row.id, {
+      expectedVersion: 1,
+      values: { [parent]: target.id },
+    });
+    expect(written).toMatchObject({ ownerId: ME, createdBy: ME, updatedBy: ANN, version: 2 });
+    const deps = depsOf({ update: { allow: true, when: by } });
+    const update = createRecordStore(deps).update(typeId, row.id, {
+      expectedVersion: 2,
+      values: { [parent]: null },
+    });
+    expect((await answerOf(() => update)).outcome).toBe('forbidden');
+    expect((await give(deps, written, { ownerId: ME })).outcome).toBe('forbidden');
+    expect(await stored(row.id)).toEqual({ owner: ME, version: 2, traces: 2 });
+  });
+
   it('refuses in the words of update for the same record, side by side', async () => {
     const mine = await make();
     const theirs = await make(ANN);
