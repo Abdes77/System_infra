@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T22:24:15Z",
   "runner": "01Mqro987WDV1boznWRSLJqE",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TADSS15a",
+    "phase": "review",
+    "attempt": 1,
+    "base": "3c446ae0720238d284aa5225e7432c66f96a1088",
+    "issued": false,
+    "issued_at": "2026-12-23T19:36:33Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TADSS07a": {
       "status": "done",
@@ -76,7 +85,7 @@
     },
     "TADSS15a": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TADSS11a": {
       "status": "todo",
@@ -379,6 +388,5 @@
   ],
   "watchdog": "trig_01SDM9dfLEcbbfLVprYqQQKM",
   "runner_started_at": "2026-12-22T22:24:17Z",
-  "taken_over_at": "2026-12-23T18:31:10Z",
-  "reason": "gate phases side by side and the order of the free steps go in after this review"
+  "taken_over_at": "2026-12-23T18:31:10Z"
 }
