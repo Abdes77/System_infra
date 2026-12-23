@@ -11,10 +11,12 @@ const pkgRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 const VALUES = [
   'checkFacts',
+  'chooseVersion',
   'forecast',
   'leadOf',
   'limitsComplete',
   'missingCodes',
+  'nextMove',
   'splitIsBroken',
   'verdictOf',
   'verdictOfRates',

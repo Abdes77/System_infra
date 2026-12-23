@@ -47,8 +47,12 @@
       "review": "none"
     },
     "TAB7S05": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-23T04:15:28Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     },
     "TAB7S06a": {
       "status": "todo",

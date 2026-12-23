@@ -20,8 +20,10 @@ export type {
   VerdictInput,
 } from './contract.ts';
 export { forecast } from './forecast.ts';
+export { chooseVersion } from './guard.ts';
 export { leadOf } from './lead.ts';
 export { checkFacts, limitsComplete, missingCodes } from './limits.ts';
+export { nextMove } from './move.ts';
 export { verdictOfRates } from './rates.ts';
 export { splitIsBroken } from './split.ts';
 export { verdictOf } from './verdict.ts';
