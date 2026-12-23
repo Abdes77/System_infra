@@ -55,7 +55,7 @@ Everything else is applied.
 
 | Group | Steps | Needs closed |
 | --- | --- | --- |
-| 1 | TLFCS01, 03, 05, 07 | none |
+| 1 | TLFCS01, 03a (then 03b, 03c), 05, 07 | none |
 | 2 | TLFCS02, 06, 11, 14 | 01; 05; 03; 03 |
 | 3 | TLFCS04, 15 | 01, 02, 03; 06 |
 | 4 | TLFCS08, 10, 16 | 02, 03, 04, 05, 07; 01 to 04; 01, 02, 14, 15 |
@@ -71,8 +71,30 @@ Everything else is applied.
 
 The track session starts it after TLFCS15 is closed; at the latest before TLFCS17. Its brief is `autobuild/steps/TLFC-fable-review.md` (not a step; `validate` accepts the file). Its last section says how repairs are committed and what happens at 70 % of the week's Fable usage.
 
+## Corrections during the build
+
+23 December 2026, after TLFCS01 was closed, TLFCS02 built, and drafts of TLFCS03, 07, 11 and 14 made in separate trees. TLFCS01 and TLFCS02 are unchanged.
+
+| Found | Changed |
+| --- | --- |
+| The US keep 16.7 million places in about 10,000 squares; with regions in it `index.json.gz` came near its limit (draft of TLFCS03) | TLFCS03: regions in numbered parts, as the draft has them. TLFCS04, 08, 10, 11, 12: the new files, their order, `head` on all of them |
+| A postal prefix without a city would read all city parts | Allowed by design 9.1, so it gets postal parts. TLFCS03 says exactly what its draft still needs; TLFCS08 names the files of every kind of area; TLFCS17 times such searches |
+| A radius would read all city parts | TLFCS08: squares by their names in the index. **Open:** for the US its `count` with a category is a rough upper limit, so a plan check that asks for "at least 200 places" is weak there. The cure would be categories per square in parts of their own |
+| 8 files stay in memory, and a page read 8 squares beside index and part | TLFCS09: 8 files a page, index and parts counted |
+| The builder of the index alone needs 1.59 GB; DuckDB comes on top | TLFCS10: 6 GB and 12 GB of disk for the whole process, proven on the real release by `tools/finder/probe.mjs`, which stores nothing. TLFCS12 uses the same `files(country)`; TLFCS13 starts with a heap of 3 GB |
+| One query over all 16 files did not answer in 500 s | TLFCS10: file by file, a time limit and three tries each |
+| `bbox` is rounded; a tile worked out in SQL can differ on an edge | TLFCS10: position from `geometry` without `spatial`, tile from `tileOf` in the program |
+| `Overture` stands in every row; 3.7 % have no taxonomy | TLFCS04: `Overture` stays `take: true`, both are in the invented rows, no taxonomy is `other` |
+| Hard links, a helper file, folders (draft of TLFCS07) | TLFCS07: taken over |
+| The register has no filter for "either address"; the draft can miss a unit or answer for the wrong one | TLFCS14: two searches, both complete, else null; at most two requests instead of one. `@erp/einvoice` is allowed by the layer rules: packages/server/package.json and pnpm-lock.yaml are owned, the lockfile left `protect`, and the gate installs with the frozen lockfile |
+| Four drafts | One line each at the top of "Read" in TLFCS03, 07, 11, 14 |
+
+Sizes: the draft of TLFCS03 had about 1,690 lines, over the 770 of the spec, so the step is split into TLFCS03a (format), TLFCS03b (squares) and TLFCS03c (index); the draft is cut along the same line. TLFCS10 grows to about 750 (estimate), TLFCS12 gets smaller by the same loop.
+
 ## Warnings of `validate`
+
 
 - *No step of kind "harden":* the security pass is the combined review; the reliability pass is in TLFCS12, TLFCS13 (crashes, two runs at once) and TLFCS17 (real kills).
 - *The last step should be "accept":* acceptance is TLFCS17; TLFCS18 only writes documents from its readings.
+- *Milestone M0 has 5 steps but no "integrate" step:* only the split of TLFCS03 brought it over the count; TLFCS04 runs format, squares and index together.
 - *Milestone M3 has 4 steps but no "integrate" step:* its last two steps run on top of the first two and test them together (TLFCS12 reads the files back through the app's reader, TLFCS13 runs the whole command), and TLFCS17 integrates the track.

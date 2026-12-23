@@ -7,6 +7,8 @@ nothing can be written, listed, linked to or deleted there through it. **This ch
 
 ## Read
 
+- **A draft of this step is already in the working tree** (made in `/home/user/tlfc-prep/S07`; its note is `/home/user/tlfc-prep/S07/.tmp/draft-note.md`). It is complete but for the full verify and the decision lines. Check it against this brief, which is newer, complete it, and run everything yourself; nothing in the note counts as proven.
+
 - packages/server/src/adapters/object-store.ts, whole (its first lines state the rule that is opened here); packages/server/src/adapters/index.ts lines 100 to 125
 - packages/server/test/files/object-store.test.ts and support.ts; packages/server/test/isolation/part-03.test.ts, its first 80 lines (how an isolation case is written)
 - docs/design/part-39.md section 9.2, last paragraph; autobuild/SPEC.md Q39.206
@@ -29,13 +31,13 @@ readShared(key: string): Promise<Uint8Array | null>;
   The key is used exactly as checked; it is never decoded, normalised or trimmed.
 - At most 4 MiB packed: S3 is asked for `Range: bytes=0-4194304`, the local store looks at the size first; more is `store_failed`. An empty object is an empty answer, not null.
 - S3: `GetObjectCommand` with the store's own bucket and credentials; missing (404) is null; any other failure is `store_failed` as today (a bucket that may not be listed answers 403 for a missing key: that stays an error, never "no file").
-- The local stand-in reads `<dir>/<key>`; after resolving links the file must still lie under `<dir>/p/finder/`, else `store_failed`.
+- The local stand-in reads `<dir>/<key>`; after resolving links the file must still lie under `<dir>/p/finder/` and have one name only (a hard link cannot be seen by resolving), else `store_failed`; a folder is null, as S3 has no object there.
 - No other method changes. There is no `writeShared`, no `statShared`, no link, and no route answers a shared file: `routes/files-local.ts` still builds tenant keys only.
 - The header comment of the file is brought up to date: what is still true for tenants' files, what is new, and why it cannot reach them.
 
 ## Owns
 
-- packages/server/src/adapters/object-store.ts, packages/server/test/files/shared-read.test.ts, packages/server/test/isolation/finder-shared.test.ts
+- packages/server/src/adapters/object-store.ts, packages/server/test/files/shared-read.test.ts, packages/server/test/files/shared-support.ts (the refused spellings, used by both tests), packages/server/test/isolation/finder-shared.test.ts
 - packages/server/src/adapters/index.ts only if a name must be exported; packages/server-admin/test/restore/dry-run.test.ts only if its hand-made store no longer typechecks
 
 ## Rules of this track

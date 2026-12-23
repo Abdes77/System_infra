@@ -7,6 +7,7 @@ part 39 tests against; and the one function that decides whether a row of the re
 
 ## Read
 
+- The format is `format.ts` (TLFCS03a), squares are `tools/finder/squares.mjs` (TLFCS03b), `indexBuilder` and `packCountry` are in `tools/finder/country-index.mjs` (TLFCS03c); where this brief says only TLFCS03, it means these three
 - autobuild/SPEC.md Q39.202 and "Decisions taken by default" 3; docs/research/finder-places.md "Schema as found"
 - tools/finder/datasets.json, tools/finder/categories.mjs, tools/finder/squares.mjs, packages/server/src/finder/catalogue/format.ts
 
@@ -19,15 +20,16 @@ part 39 tests against; and the one function that decides whether a row of the re
    - `name`: no primary name after trimming, or `position`: no finite coordinates.
    The place: `name` at most 200 characters, control characters removed; `category` from `categoryOf`, `otherCategories` from the alternates, without repeats and without the category; `region`
    without the leading `<country>-`; `site` the first `http(s)` website as `https?://host/path` without query, fragment and user name, else null; `phone` the first number as
-   given, digits and a leading `+`; `confidence` in thousandths, rounded down; `source: 'overture'`. **An e-mail address is never copied**, not even one that stands in a website or name field.
+   given, digits and a leading `+`; `confidence` in thousandths, rounded down; a place without a `taxonomy` value (3.7 % of the release, none of them with a `basic_category`) is kept as `other`; `source: 'overture'`. **An e-mail address is never copied**, not even one that stands in a website or name field.
    The street stays: design 9.2 names it (the "address" of the spec's decision 3 is the e-mail address; settled, docs/DECISIONS.md).
 2. `tools/finder/invented/rows.mjs`: `inventedRows({ seed = 3900, places = 20000 })`, a generator of rows in the release's shape. Names of places are made of
    invented syllables and `.example` sites; cities are real names with real middles, so that places by name can be tested: per country 8 to 15 cities, one
-   dense city per country (over 5,000 places in GB, so that a square is cut to zoom 9 and more), two cities of one name in different regions of the US with different sizes, places without a city, region or
+   dense city per country (over 5,000 places in GB, so that a square is cut to zoom 9 and more), two cities of one name in different regions of the US with different sizes, British codes of the form `E1 6AN` beside `E16 4AA`, Swedish ones with and without the space, places without a city, region or
    postal code, telephone numbers from ranges reserved for fiction where the country has them. About 5 % of the rows are to be dropped, some for each reason, each marked in a second output `expected`;
    among them rows with two faults (closed and a confidence under 0.6: the first reason in the order above counts, `closed`).
+   As in the release, every row's `sources` names the dataset `Overture` (for its confidence) beside its own; `datasets.json` has it as `take: true`, and it must stay so: with `false` nothing would be kept. Some rows have no taxonomy.
    All 20,000 that count are kept ones; the dropped rows come on top.
-3. `tools/finder/invented/catalogue.mjs`: `writeInventedCatalogue(dir, options?)` → `{ release: '2000-01-01.0', countries, places }`: rows → `toPlace` → `packCountry` → files
+3. `tools/finder/invented/catalogue.mjs`: `writeInventedCatalogue(dir, options?)` → `{ release: '2000-01-01.0', countries, places }`: rows → `toPlace` → `packCountry` → every `{ key, bytes }` it returns (squares, region, postal and city parts, index) as files
    under `<dir>/<key>`, the layout of the local file store (`FILES_DIR`). No DuckDB. **At most 1.5 seconds for the 20,000 places, measured alone**
    (many test files call it, and a full verify is two to three times slower); option `places`, and the README says that a test takes about 2,000 places unless it needs the dense city. A call for the same folder writes the same bytes. `tools/finder/invented/README.md`, 15 lines: how a test of another track uses it.
 

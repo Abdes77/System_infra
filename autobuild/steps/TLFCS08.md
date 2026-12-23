@@ -2,11 +2,12 @@
 
 ## Outcome
 
-The app can say how many businesses a search has, from the index of the country alone, and finds a city by its name however it is spelled.
+The app can say how many businesses a search has, from the index of the country and its parts, without reading a square, and finds a city by its name however it is spelled.
 A missing file or release is an error with a name, never a wrong answer.
 
 ## Read
 
+- The format is `format.ts` (TLFCS03a), squares are `tools/finder/squares.mjs` (TLFCS03b), `indexBuilder` and `packCountry` are in `tools/finder/country-index.mjs` (TLFCS03c); where this brief says only TLFCS03, it means these three
 - packages/server/src/finder/catalogue/format.ts (types of design 9.2 and the files), categories.ts; tools/finder/invented/README.md
 - autobuild/SPEC.md Q39.206, Q39.207; packages/server/src/adapters/object-store.ts, `readShared`; packages/server/src/design.ts (a platform value read through `platformApi()`)
 
@@ -35,9 +36,15 @@ export interface CatalogueReader {
 - `area.ts`, for one `FinderPlace`: country alone; region; city; `postalPrefix`; `radiusKm` 1 to 100 around the middle of the city, only with a city. Names are compared folded (`foldText`). **Two cities of one name: the one with more places**, or the one in the
   region when it is given. Unknown region or city: nothing, not an error. More than 100 places or 400 categories, a radius without a city or outside 1 to 100, a country not two capitals: `search_invalid`.
 - Categories: with everything beneath them (`withChildren`); an empty list means every category; a place counts by its category and its other categories.
-- `count`: from `index.json.gz`, and city parts only when a city, postal code or radius is asked. It is never lower than the number of places `page` will give. **Exact only for a country, region or city with an empty category list, or
-  with one category that has no children**; otherwise an upper limit, because a place counts once for each of its categories. A postal prefix counts its first 3 characters, a radius every index entry whose box touches the circle. Both include the entries with `fold ''` (places without a city),
-  which `page` finds by their own coordinates and postal code. Never above the total of the area, nor of the country. Areas that overlap are counted once where the index allows it (a city in a chosen region, the same city twice). Write this into the doc comment.
+- **Which files an area needs.** A list's part is found by its range with `compareText`; beside the index only the parts named here are read:
+  country: `index.json.gz`; region: and its region part; city: and its city part (`IndexCity.region` is in it, so a named region needs no other); **postal prefix without a city, which design 9.1 allows** (each member may be null alone; only the radius needs a city): and the postal parts whose range holds the
+  prefix, usually one, with a region its region part too; city with a postal prefix: the city part alone (`IndexCity.postal`); radius: the city part of its middle, and **the squares by their keys in `index.json.gz`**: a key gives the tile, and the squares are those whose tile touches the circle (nearest point of the tile, great circle; the outermost
+  rows of tiles reach the poles). City parts are never all read for a radius in a country with more than 4 of them (the US have about 16, and only 8 files stay in memory).
+- Codes are compared by `foldPostal`: a place matches when its folded code begins with the folded prefix. For the index the prefix is cut to 3 characters; a shorter one takes every entry that begins with it. The squares of an area with region and prefix are those that both entries name.
+- `count` is never lower than the number of places `page` will give. **Exact only for a country, region or city with an empty category list, or
+  with one category that has no children**; otherwise an upper limit, because a place counts once for each of its categories. A postal prefix of at most 3 characters without a region is as exact as a region; a longer one
+  counts its first 3; with a region or city the smaller of the two sums. A radius: the places of the squares that touch the circle, and never more than the country has of these categories; in a country with at most 4 city parts also the sum over the entries whose box touches the circle, `fold ''` (places without a city) included, and the smaller of the two counts.
+  So for the US a radius with a category is only a rough upper limit; the doc comment says so. Never above the total of the area, nor of the country. Areas that overlap are counted once where the index allows it (a city in a chosen region, the same city twice). Write this into the doc comment.
 - `describePlace(place)` → `{ known: boolean; sameName: number; places: number }` beside the interface: the plan check of TLFP warns when `sameName` is over 1.
 
 ## Owns
@@ -65,7 +72,7 @@ export interface CatalogueReader {
 ## Interfaces
 
 - Consumes `readShared` (TLFCS07), `finder_catalogue_active` (TLFCS05), `writeInventedCatalogue` (TLFCS04). Tests hand in the release; one case reads it from the database under `holdFinderCatalogue`.
-- Provides to TLFCS09: `readFile`, `areaOf(index, parts, place)` with the squares and an exact test for one place, `CatalogueError`.
+- Provides to TLFCS09: `readFile`, `areaOf(place)` with the squares, the files it read and an exact test for one place, `CatalogueError`.
 
 ## Commands
 
@@ -93,8 +100,10 @@ test.
 ## Done when
 
 - on the invented catalogue, `count` equals a plain loop over all places wherever it is said to be exact, and is never lower elsewhere (300 seeded searches on 2,000 places, seed printed: among them parents with children, a place with two children of one parent, radius and postal searches that meet places without a city)
+- codes: `111 22` and `11122`, `E1` finds `E1 6AN` and `E16 4AA`, `E1 6` only the first; a prefix of 1 and of 5 characters; with a region
 - names: `Malmö`, `MALMO`, `malmö ` are one city; the two US cities of one name give the larger, with the region the other; `describePlace` says 2
-- `count` reads no square (the store in the test records the keys), and at most index and the needed parts
+- `count` reads no square, and exactly the files named above for each kind of area (the store in the test records the keys): on the invented catalogue, and on an index made by hand with 16 city parts, 2 postal parts and 1 region part, where a postal prefix and a radius read at most 3 files
+- the circle: tiles inside, cut, touched at a corner and just missed; the squares found hold every place a plain loop finds within the radius (200 seeded middles, radii 1 to 100 km)
 - each cause of `catalogue_missing` has a case; none answers 0; a file that unpacks to 5 MiB is refused without being held
 - memory: a ninth file drops the least used, the sum stays under 32 MiB, 20 callers at once cause one read, a failure is asked again
 - the three phases exit 0, the full verify ran, the report has `Verify: exit 0`

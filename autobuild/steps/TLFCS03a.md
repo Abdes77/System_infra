@@ -1,11 +1,12 @@
-# TLFCS03 · Squares, the file format, and packing
+# TLFCS03a · The file format of the catalogue
 
 ## Outcome
 
-The format of the catalogue's files is fixed in one place that the import writes and the app reads, and a pure packer turns places into those files: same places, same bytes. Every later step builds on these types.
+The format of the catalogue's files, their keys and the folding of names are fixed in one place that the import writes and the app reads. Every later step builds on these types.
 
 ## Read
 
+- **A draft of this step is already in the working tree** (its note: `/home/user/tlfc-prep/S03/.tmp/draft-note.md`, written for the whole of TLFCS03, now 03a, 03b and 03c). The postal parts and `foldPostal` are missing in it. Check it against this brief, which is newer, complete it, and run everything yourself; nothing in the note counts as proven.
 - docs/design/part-39.md section 9.2; autobuild/SPEC.md Q39.203, Q39.206, Q39.207
 - packages/server/package.json (dependencies), `.dependency-cruiser.cjs` lines 163 to 185
 
@@ -43,7 +44,7 @@ export interface FinderPlace {
 ```
 Design: "Files: `p/finder/places/<release>/<country>/<square>.json.gz` and `…/<country>/index.json.gz` (squares, counts per category, cities with their middle). A square is a web-map tile, zoom 8 to 14, cut until it holds at most 5,000 places."
 
-A file is at most 4 MiB unpacked, and the cities of a large country do not fit in one such file. So the index is `index.json.gz` plus parts `index-1.json.gz`, `index-2.json.gz`, … for the cities (settled, docs/DECISIONS.md). In the same `format.ts`:
+A file is at most 4 MiB unpacked. What grows with regions, postal codes or cities times squares does not fit beside the squares of a large country (the US keep 16.7 million places, about 10,000 squares). So the index is `index.json.gz`, which grows with the squares alone, plus numbered parts: `regions-1.json.gz`, … , `postal-1.json.gz`, … and `index-1.json.gz`, … for the cities (settled, docs/DECISIONS.md). In the same `format.ts`:
 
 ```ts
 export interface SquareFile { v: 1; square: string; places: CataloguePlace[] }          // ordered by id
@@ -56,35 +57,33 @@ export interface IndexFile {
   categories: string[];                      // sorted; own and other categories of the places
   counts: Counts;                            // whole country
   squares: IndexSquare[];                    // sorted by key
-  regions: IndexRegion[];                    // sorted by fold; fold '' = no region
-  cityParts: { from: string; to: string; bytes: number; sha256: string }[]; // folded city names, inclusive
+  regionParts: IndexPart[]; postalParts: IndexPart[]; cityParts: IndexPart[];
 }
+/** One numbered file of a list: the folds in it, both ends included; ranges of a list never overlap. Bytes and hash of the packed file. */
+export interface IndexPart { from: string; to: string; bytes: number; sha256: string }
+export interface RegionPart { v: 1; release: string; country: string; part: number; regions: IndexRegion[] } // by fold; '' = no region
+/** The places whose code begins with `fold`: the first 3 characters of `foldPostal`. No entry for places without a code. */
+export interface IndexPostal { fold: string; places: number; counts: Counts; squares: number[] }
+export interface PostalPart { v: 1; release: string; country: string; part: number; postal: IndexPostal[] } // by fold
 export interface IndexCity {
   name: string; fold: string; region: string; // region folded, '' when none; fold '' = places without a city
   lat: number; lng: number;                  // the middle: median of its places
   box: [number, number, number, number];     // min lat, min lng, max lat, max lng
-  places: number; counts: Counts; postal: [string, number][]; // first 3 characters of the folded postal code
+  places: number; counts: Counts; postal: [string, number][]; // first 3 characters of `foldPostal`
   squares: number[];                         // positions in IndexFile.squares
 }
 export interface CityPart { v: 1; release: string; country: string; part: number; cities: IndexCity[] }
 ```
 
 Also there: constants `MAX_SQUARE_PLACES` 5,000, `MIN_ZOOM` 8, `MAX_ZOOM` 14, `MAX_FILE_BYTES` 4 MiB; `squareFileKey(release, country, square)`, `indexFileKey(release, country)`,
-`cityPartKey(release, country, part)`, which throw unless the release matches `^20\d\d-\d\d-\d\d\.\d{1,3}$`, the country two capitals and the square the form below; `foldText(text)`: NFKC, lower case, marks of letters removed except that `ø æ å ä ö` become `o ae a a o`, runs of space and punctuation one space, trimmed.
+`regionPartKey`, `postalPartKey` and `cityPartKey(release, country, part)`, which throw unless the release matches `^20\d\d-\d\d-\d\d\.\d{1,3}$`, the country two capitals and the square the form below; `foldText(text)`: NFKC, lower case, marks of letters removed except that `ø æ å ä ö` become `o ae a a o`, runs of space and punctuation one space, trimmed; `foldPostal(code)`: `foldText`, and when only digits and spaces are left, the spaces removed
+(`111 22` and `11122` are one code; `E1 6AN` stays `e1 6an`, because without the space it could not be told from `E16 …`); `compareText`, the order of every list.
 
-## Squares and bytes
-
-- A square is named `<z>-<x>-<y>`. Start at zoom 8; one that holds more than 5,000 places is cut in four, down to zoom 14; then it is cut by `id` order into parts of 5,000, named `<z>-<x>-<y>-1`, `-2`, …. A square whose file would unpack to more than 4 MiB is cut into such parts too, at any zoom.
-- `tools/finder/squares.mjs` (run under `tsx`, imports `format.ts`): `tileOf(lat, lng, zoom)` (Web Mercator; latitudes beyond 85.0511 are clamped); `cutSquares(counts)` where `counts` is an iterable of `{ x, y, places }` at zoom 14 → the list of squares; `squareOf(squares)(lat, lng)`; `packSquare(name, places)` → one or
-  more `{ square, bytes, sha256, places }`; `indexBuilder({ release, country })` with `add(place, squareName)` and `finish(packedSquares)` → the index files, a city part closed before
-  4 MiB; **`finish` throws when `index.json.gz` itself would unpack to more than `MAX_FILE_BYTES`** (the reader would refuse it, so such a country must never become `ready`); `packCountry({ release, country, places })` → every file of a small country, index last.
-- The country is never held whole: places come square by square, and the builder keeps only sums and coordinates (ten million places must fit in 2 GB).
-- Same bytes: JSON members in the order of the types; coordinates rounded to 6 decimals; `gzipSync` level 9 with the header's time 0 and its "system" byte (position 9) set to 255; ties always broken by `id` or key; no locale-dependent sorting (compare code points).
+What the draft still needs: `foldPostal`, `IndexPostal`, `PostalPart`, `postalPartKey` (`partKey(…, 'postal', part)`), and `IndexFile.postalParts` between the other two lists.
 
 ## Owns
 
 - packages/server/src/finder/catalogue/format.ts, packages/server/test/finder/catalogue/format.test.ts
-- tools/finder/squares.mjs, tools/finder/test/squares.test.ts
 
 ## Rules of this track
 
@@ -99,11 +98,11 @@ Also there: constants `MAX_SQUARE_PLACES` 5,000, `MIN_ZOOM` 8, `MAX_ZOOM` 14, `M
 
 ## Interfaces
 
-- `format.ts` is read by TLFCS04 and TLFCS08 to TLFCS14; the functions of `squares.mjs` by TLFCS04, TLFCS10, TLFCS12.
+- `format.ts` is read by TLFCS03b, TLFCS03c, TLFCS04 and TLFCS08 to TLFCS14.
 
 ## Commands
 
-First `pg_ctlcluster 16 main start` (already running is fine), then `pnpm test tools/finder packages/server/test/finder`, `pnpm exec biome check --write <your files>`, then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`.
+First `pg_ctlcluster 16 main start` (already running is fine), then `pnpm test packages/server/test/finder`, `pnpm exec biome check --write <your files>`, then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`.
 Last, when every file is final, one full verify to its end, in the background, with the container to itself and nothing edited meanwhile (15 to 25 minutes here):
 
 ```sh
@@ -111,8 +110,8 @@ mkdir -p .tmp/tlfc; cat > .tmp/tlfc/verify.sh <<'SH'
 L=.tmp/tlfc/verify-$1.log; s=$(date +%s); pnpm verify > $L 2>&1; c=$?
 echo "VERIFY-END exit $c in $(( $(date +%s) - s )) s" >> $L
 SH
-nohup setsid bash .tmp/tlfc/verify.sh TLFCS03 > /dev/null 2>&1 &
-timeout 580 bash -c 'until grep -q "^VERIFY-END" .tmp/tlfc/verify-TLFCS03.log 2>/dev/null; do sleep 10; done'; tail -n 3 .tmp/tlfc/verify-TLFCS03.log
+nohup setsid bash .tmp/tlfc/verify.sh TLFCS03a > /dev/null 2>&1 &
+timeout 580 bash -c 'until grep -q "^VERIFY-END" .tmp/tlfc/verify-TLFCS03a.log 2>/dev/null; do sleep 10; done'; tail -n 3 .tmp/tlfc/verify-TLFCS03a.log
 ```
 
 Repeat the last line until `VERIFY-END` shows (delete the log before a new run). Only after `VERIFY-END exit 0` the report gets the line `Verify: exit 0`, alone on its line; the next line gives the seconds. The gate refuses a log that is older than a
@@ -120,18 +119,17 @@ changed file outside `autobuild/` and `docs/`: edit after the run means run agai
 
 ## Done when
 
-- packing the same 12,000 seeded places twice, and once in shuffled order, gives the same names, bytes and hashes
-- property cases (own seeded generator, seed printed): every place is in exactly one square, the square's tile contains it, no square has more than 5,000 places, and no square could have been left uncut
-- 12,000 places on one spot give zoom 14 parts `-1`, `-2`, `-3` in `id` order; long names force the cut by size; the poles and longitude 180 work
-- the index equals sums made by hand on 30 places: counts per category, region and city, middle, box, postal prefixes, squares; a country with many invented city names gives two or more city parts, each under 4 MiB, whose ranges do not overlap; an index that would pass 4 MiB (made with long invented region names) throws
-- `foldText` is tested with Swedish, Norwegian, Finnish and French names; the key functions refuse `..`, a slash, lower-case countries
+- the exported types equal the contract above member for member; the constants have the values above
+- `foldPostal`: `111 22`, `11122`, `E1 6AN`, `E16 4AA`, `M5V 2T6`, `94105-1234`, an empty one
+- `foldText` is tested with Swedish, Norwegian, Finnish and French names; `compareText` orders by code point
+- the key functions refuse `..`, a slash, lower-case countries, a wrong release, a part that is not a whole number from 1
 - the three phases exit 0, the full verify ran, the report has `Verify: exit 0`
 
 ## For the reviewer
 
-You did not see the work. Look for an input for which two runs differ (sorting by locale, map order, floating point), for a place on a tile edge that falls in no square or two, and for memory that grows with the number of places.
+You did not see the work. Look for a key that escapes `p/finder/places/`, a name that folds differently in Node versions or locales, and a type that differs from design 9.2.
 If you changed a file, run the step's tests and the three `--only` phases again; the full verify is run again by TLFCS17 (this replaces "keep pnpm verify passing" of your prompt).
 
 ## Out of scope
 
-- DuckDB and the release (TLFCS10), writing to a store (TLFCS11), reading (TLFCS08).
+- Cutting and packing squares (TLFCS03b), the index of a country (TLFCS03c).

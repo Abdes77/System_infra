@@ -4,7 +4,14 @@
   "started_at": "2026-12-23T02:31:38Z",
   "runner": "01LiNex2D176tziq6o9j7uH5",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TLFCS03",
+    "phase": "build",
+    "attempt": 1,
+    "base": "64bea1b674455558a8ee4ab5ff7c07a3c5677d5c",
+    "issued": true,
+    "issued_at": "2026-12-23T04:21:28Z"
+  },
   "steps": {
     "TLFCS01": {
       "status": "done",
@@ -24,7 +31,7 @@
     },
     "TLFCS03": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TLFCS04": {
       "status": "todo",

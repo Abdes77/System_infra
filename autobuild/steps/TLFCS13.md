@@ -11,7 +11,7 @@ One command that a person or the monthly workflow runs: it imports a release, do
 
 ## Contract
 
-`package.json`: `"finder:import": "tsx tools/finder/places-import.mjs"`. Usage, word for word (TLFCS16 writes the workflow and the owner's lines from it):
+`package.json`: `"finder:import": "node --max-old-space-size=3072 --import tsx tools/finder/places-import.mjs"` (the heap TLFCS10 and TLFCS12 count on; Node's own default depends on the machine). Usage, word for word (TLFCS16 writes the workflow and the owner's lines from it):
 
 ```
 pnpm finder:import --release <r | latest> [--countries SE,FI,...] [--if-new] [--source <folder>] [--report <file>] [--dry-run] [--target <local set>]

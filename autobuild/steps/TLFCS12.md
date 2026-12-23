@@ -6,6 +6,7 @@
 
 ## Read
 
+- The format is `format.ts` (TLFCS03a), squares are `tools/finder/squares.mjs` (TLFCS03b), `indexBuilder` and `packCountry` are in `tools/finder/country-index.mjs` (TLFCS03c); where this brief says only TLFCS03, it means these three
 - autobuild/SPEC.md Q39.202, Q39.205, KPIs; docs/design/part-39.md section 4.4, "Catalogue"
 - tools/finder/{release,squares,store}.mjs, tools/finder/invented/README.md; packages/db/migrations/platform/3900_finder_catalogues.sql (its comments say what `put` answers)
 - packages/db/src/migrate.ts lines 85 to 115 (`connect`, `withAdvisoryLock`: it waits, here one must not wait); tools/perf/test/resplit.test.ts lines 1 to 60 (a database of the test's own)
@@ -18,11 +19,13 @@ on it fails, and the import stops.
 `tools/finder/import.mjs`: `runImport({ release, source, countries, openCountries, store, sql, workDir, onPoint? })` → `{ state, report }`. `openCountries` is a parameter (default the eight of the spec, exported as `OPEN_COUNTRIES`), so that tests can use the five invented ones; `countries` must be among them. The whole run holds the lock:
 
 1. The row to `importing` (`put`). A release that is `active`, or `old` with its files, is refused here with `CATALOGUE_LOCKED`, before anything is written.
-2. Per country: first its entry is taken out of the row's `countries`; then the squares, the city parts, and `index.json.gz` last. Before each `put` a `head`: right length and hash → skipped and counted. Then the entry goes into the row:
+2. Per country: first its entry is taken out of the row's `countries`; then what `files(country)` of TLFCS10 gives, in its order: squares, region parts, postal parts, city parts, `index.json.gz` last. Before each `put` a `head`: right length and hash → skipped and counted. Then the entry goes into the row:
    `{ places, withSite, withPhone, files, packedBytes, index: <sha256 of index.json.gz> }`, keyed by country, with the release's report of that country in `measured`.
-3. **`ready` only when all open countries are complete:** each has its entry, its `index.json.gz` in the store has the entry's hash, and every file the index names (squares and city parts) passes `head` with length and hash. The last `put` runs on the connection that holds the lock, so a run that lost its lock cannot set it.
+3. **`ready` only when all open countries are complete:** each has its entry, its `index.json.gz` in the store has the entry's hash, and every file the index names (squares, region, postal and city parts) passes `head` with length and hash. The last `put` runs on the connection that holds the lock, so a run that lost its lock cannot set it.
    If a country is missing, the row stays `importing` and the answer says which. So runs for some countries add up, and half a release can never be activated.
-4. It never activates. An index that would pass 4 MiB, a country with no place kept, a missing column: an error, the row stays `importing`.
+4. It never activates. An index that would pass 4 MiB, a country with no place kept (`finish` gives an index with 0 places without complaint: refuse it here), a missing column: an error, the row stays `importing`.
+
+5. **Memory:** one file is held at a time; nothing is collected over a country but keys, lengths and hashes. So the bound of TLFCS10 holds for the import too: 6 GB resident for the US, DuckDB included, with `--max-old-space-size=3072` and a `memoryLimit` of 2 GB, which `runImport` passes on. Before `ready` the `head` calls for some 25,000 files run at most 16 at once.
 
 **Crash points:** `onPoint(name)` is called at 20 named points or more (`IMPORT_POINTS`, exported): after the row, in the middle of a file, before and after a put, between countries, before and after the index, before and after an entry, before `ready`. In the test a point "kills": from then on every call of the store and the database fails and the lock's
 connection is closed, so that no clean-up code can help, and a file half written stays half written.
@@ -83,7 +86,8 @@ test.
 - after a crash at each point and a second run, all files and hashes equal those of a run without a crash; in between the release is `importing` or absent, and activating it answers `CATALOGUE_NOT_READY`; each case takes at most 2 s alone
 - the second run uploads nothing that was there with the right hash, and replaces a file that was cut short
 - import beside import: the second ends with `FinderBusyError` and has written nothing; a run whose lock connection is cut in the middle stops and never sets `ready`, also when another run has begun since
-- two of five countries: `importing`, not activatable; then the other three: `ready`, with all five entries; a file removed by hand before the end: not `ready`, and named
+- memory: an import of 300,000 generated places from an iterable, not from a list, ends in a child with `--max-old-space-size=128` and a store that forgets the bytes; the case has its own limit (60 s) and takes under 30 s alone
+- two of five countries: `importing`, not activatable; then the other three: `ready`, with all five entries; a file of each kind (square, region, postal, city part) removed by hand before the end: not `ready`, and named
 - the release in use, its files and its row are the same before and after every case
 - the files are read back through `createCatalogueReader` on the same folder: counts equal the report
 - the three phases exit 0, the full verify ran, the report has `Verify: exit 0`

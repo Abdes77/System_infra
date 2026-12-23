@@ -217,14 +217,80 @@
       ]
     },
     {
-      "id": "TLFCS03",
-      "title": "Squares, the file format, and packing",
+      "id": "TLFCS03a",
+      "title": "The file format of the catalogue",
       "milestone": "M0",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "The format is copied into the import, the reader and five later tracks, and equal bytes for a country of ten million places without holding it need judgment.",
+      "why": "The format is copied into the import, the reader and five later tracks.",
       "depends_on": [],
+      "covers": [
+        "Q39.203"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/finder",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TLFCS03a.md || { echo 'TLFCS03a: the report lacks the line Verify: exit 0'; exit 1; }; if [ autobuild/reports/TLFCS03a.review.md -nt autobuild/reports/TLFCS03a.md ]; then exit 0; fi; M=.tmp/tlfc/verify-TLFCS03a.log; tail -n 1 $M | grep -q '^VERIFY-END exit 0 ' || { echo 'TLFCS03a: .tmp/tlfc holds no full pnpm verify that ended with exit 0'; exit 1; }; N=$(git ls-files -mo --exclude-standard -- . ':!autobuild' ':!docs' | while read -r f; do [ -e \"$f\" ] && [ \"$f\" -nt \"$M\" ] && echo \"$f\"; done | head -n 5); [ -z \"$N\" ] || { echo \"changed after the full verify, run it again: $N\"; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        ".claude",
+        "CLAUDE.md",
+        "apps",
+        "autobuild/kit",
+        "autobuild/specs",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "e2e",
+        "packages/db/migrations/tenant",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "templates",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        ".github/workflows/ci.yml",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "tools/checks/pins.mjs"
+      ]
+    },
+    {
+      "id": "TLFCS03b",
+      "title": "Squares and their bytes",
+      "milestone": "M0",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Equal bytes for any order of the input, and tile edges, need judgment.",
+      "depends_on": [
+        "TLFCS03a"
+      ],
       "covers": [
         "Q39.203"
       ],
@@ -245,7 +311,73 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -qxF 'Verify: exit 0' autobuild/reports/TLFCS03.md || { echo 'TLFCS03: the report lacks the line Verify: exit 0'; exit 1; }; if [ autobuild/reports/TLFCS03.review.md -nt autobuild/reports/TLFCS03.md ]; then exit 0; fi; M=.tmp/tlfc/verify-TLFCS03.log; tail -n 1 $M | grep -q '^VERIFY-END exit 0 ' || { echo 'TLFCS03: .tmp/tlfc holds no full pnpm verify that ended with exit 0'; exit 1; }; N=$(git ls-files -mo --exclude-standard -- . ':!autobuild' ':!docs' | while read -r f; do [ -e \"$f\" ] && [ \"$f\" -nt \"$M\" ] && echo \"$f\"; done | head -n 5); [ -z \"$N\" ] || { echo \"changed after the full verify, run it again: $N\"; exit 1; }"
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TLFCS03b.md || { echo 'TLFCS03b: the report lacks the line Verify: exit 0'; exit 1; }; if [ autobuild/reports/TLFCS03b.review.md -nt autobuild/reports/TLFCS03b.md ]; then exit 0; fi; M=.tmp/tlfc/verify-TLFCS03b.log; tail -n 1 $M | grep -q '^VERIFY-END exit 0 ' || { echo 'TLFCS03b: .tmp/tlfc holds no full pnpm verify that ended with exit 0'; exit 1; }; N=$(git ls-files -mo --exclude-standard -- . ':!autobuild' ':!docs' | while read -r f; do [ -e \"$f\" ] && [ \"$f\" -nt \"$M\" ] && echo \"$f\"; done | head -n 5); [ -z \"$N\" ] || { echo \"changed after the full verify, run it again: $N\"; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        ".claude",
+        "CLAUDE.md",
+        "apps",
+        "autobuild/kit",
+        "autobuild/specs",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "e2e",
+        "packages/db/migrations/tenant",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "templates",
+        "tools/accept",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        ".github/workflows/ci.yml",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "tools/checks/pins.mjs"
+      ]
+    },
+    {
+      "id": "TLFCS03c",
+      "title": "The index of a country",
+      "milestone": "M0",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Sums of 20 million places in bounded memory, cut into parts, with equal bytes, need judgment.",
+      "depends_on": [
+        "TLFCS03b"
+      ],
+      "covers": [
+        "Q39.203"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test tools/finder packages/server/test/finder",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TLFCS03c.md || { echo 'TLFCS03c: the report lacks the line Verify: exit 0'; exit 1; }; if [ autobuild/reports/TLFCS03c.review.md -nt autobuild/reports/TLFCS03c.md ]; then exit 0; fi; M=.tmp/tlfc/verify-TLFCS03c.log; tail -n 1 $M | grep -q '^VERIFY-END exit 0 ' || { echo 'TLFCS03c: .tmp/tlfc holds no full pnpm verify that ended with exit 0'; exit 1; }; N=$(git ls-files -mo --exclude-standard -- . ':!autobuild' ':!docs' | while read -r f; do [ -e \"$f\" ] && [ \"$f\" -nt \"$M\" ] && echo \"$f\"; done | head -n 5); [ -z \"$N\" ] || { echo \"changed after the full verify, run it again: $N\"; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -291,7 +423,9 @@
       "depends_on": [
         "TLFCS01",
         "TLFCS02",
-        "TLFCS03"
+        "TLFCS03a",
+        "TLFCS03b",
+        "TLFCS03c"
       ],
       "covers": [
         "Q39.202"
@@ -560,7 +694,9 @@
       "why": "An upper limit that must hold for every search, shared reads in memory and errors that may never look like an empty answer.",
       "depends_on": [
         "TLFCS02",
-        "TLFCS03",
+        "TLFCS03a",
+        "TLFCS03b",
+        "TLFCS03c",
         "TLFCS04",
         "TLFCS05",
         "TLFCS07"
@@ -702,7 +838,9 @@
       "depends_on": [
         "TLFCS01",
         "TLFCS02",
-        "TLFCS03",
+        "TLFCS03a",
+        "TLFCS03b",
+        "TLFCS03c",
         "TLFCS04"
       ],
       "covers": [
@@ -713,6 +851,7 @@
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test tools/finder",
           "timeout_s": 1200
         },
+        "grep -qx '## Packed' docs/research/finder-places.md",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -770,7 +909,7 @@
       "effort": "medium",
       "why": "One file with a written contract, modelled on tools/backup/s3.mjs and proven with a recording client; the opus review looks for a way out of the prefix.",
       "depends_on": [
-        "TLFCS03"
+        "TLFCS03a"
       ],
       "covers": [
         "Q39.202"
@@ -839,6 +978,7 @@
       "effort": "high",
       "why": "Files, a database row and a lock that must agree after a crash, a lost connection or a second run at any moment.",
       "depends_on": [
+        "TLFCS03c",
         "TLFCS05",
         "TLFCS08",
         "TLFCS10",
@@ -985,7 +1125,7 @@
       "effort": "medium",
       "why": "One function in one file with its cases listed, against the stand-in gate; the opus review compares it with the register's page.",
       "depends_on": [
-        "TLFCS03"
+        "TLFCS03a"
       ],
       "covers": [
         "Q39.208"
@@ -994,6 +1134,10 @@
         {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/finder",
           "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm install --offline --frozen-lockfile > /dev/null && node tools/checks/imports.mjs",
+          "timeout_s": 600
         },
         "node tools/checks/egress-only.mjs",
         {
@@ -1038,7 +1182,6 @@
         "turbo.json",
         "biome.json",
         ".github/workflows/ci.yml",
-        "pnpm-lock.yaml",
         "pnpm-workspace.yaml",
         "tools/checks/pins.mjs",
         "packages/egress",

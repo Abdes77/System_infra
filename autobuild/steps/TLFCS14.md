@@ -6,6 +6,8 @@ For a Norwegian business the platform can ask the state's register which form it
 
 ## Read
 
+- **A draft of this step is already in the working tree** (made in `/home/user/tlfc-prep/S14`; its note is `/home/user/tlfc-prep/S14/.tmp/draft-note.md`). Take over only `register.ts`, `register.test.ts`, the line in packages/server/package.json and its entry in pnpm-lock.yaml: its copies of TLFCS03's files are older. Its name search does not follow the rule below yet. Check it against this brief, which is newer, complete it, and run everything yourself; nothing in the note counts as proven.
+
 - autobuild/SPEC.md Q39.208; packages/egress/src/types.ts; packages/server/src/adapters/egress.ts lines 200 to 250; docs/HOWTO.md "Call an outside system"
 - packages/server/src/finder/catalogue/format.ts, `foldText`; packages/server/test/schedule/calendly-support.ts (a stand-in gate through `setEgressForTests`)
 - The register's own documentation, `https://data.brreg.no/enhetsregisteret/api/dokumentasjon/no/index.html` (it answered 200 on 23 December 2026). Read the page only; **do not call the register itself**.
@@ -20,16 +22,19 @@ export function registerFormOf(country: string, business: { name: string; postal
 ```
 
 - Only `NO`; every other country is null without a call. The code goes to TLFK's `legalFormOf({ registerForm })`, which decides what it means; nothing here says "sole trader".
-- `number` (nine digits after spaces are removed, with a correct modulus 11 check digit): one request for that unit. A number that is malformed is not asked; then name and postal code decide.
-- Else name with postal code: one search request, both sent as query values built with `URLSearchParams`. Taken only when exactly one unit has the same folded name and the same postal code (business or postal address). Without a postal code: null, no call.
+- `number` (nine digits after spaces are removed, with a correct modulus 11 check digit, by `participantOf('NO', number, null)` of `@erp/einvoice`, which the layer rules allow the server package to use): one request for that unit. A number that is malformed is not asked; then name and postal code decide.
+- Else name with postal code (four digits; without one: null, no call): **two searches at once**, because the register has a filter for the business address and one for the postal address, and both together would ask for both: `navn` with `forretningsadresse.postnummer`, and `navn` with `postadresse.postnummer`, each with
+  `navnMetodeForSoek=FORTLOEPENDE` and `size=100`, all built with `URLSearchParams`. The hits are put together by `organisasjonsnummer`. The answer is the form of the one unit with the same folded name; none or more than one: null. **Both answers must be complete** (`totalElements` equals the units received): if one fails,
+  is cut or refused, the answer is null, because a second unit of the same name could be in it. Rejected: the business address alone (it misses units, and answers for the wrong one of two); the name alone with the filter here (a common name has more hits than one answer may hold).
 - A unit that is deleted, or whose form is missing or not `^[A-ZÆØÅ]{2,10}$`: null.
-- Through `egress()` alone: hosts `['data.brreg.no']`, `timeoutMs` 5,000 for the whole, no redirect, answer at most 262,144 bytes, `GET`, no secret. At most one request per call. An `EgressError`, any other status, text that is not JSON: null.
+- Through `egress()` alone: hosts `['data.brreg.no']`, `timeoutMs` 5,000 for each request, and as the two of a name run side by side also for the whole, no redirect, answer at most 262,144 bytes, `GET`, no secret. One request for a number, two for a name, never more. An `EgressError`, any other status, text that is not JSON: null.
 - Nothing is logged with the name or number, and nothing is stored here.
 - The paths and field names come from the documentation; the test's answers are written from it with invented units, and name page and day. What the page does not settle is said in the report under `Not confirmed:` and gets a line in docs/HUMAN_TODO.md (written by TLFCS16: hand it over in the report).
 
 ## Owns
 
 - packages/server/src/finder/catalogue/register.ts, packages/server/test/finder/catalogue/register.test.ts
+- packages/server/package.json (the one line `"@erp/einvoice": "workspace:*"`) and its entry in pnpm-lock.yaml by `pnpm install`; no other line of the lockfile changes
 - Not `packages/server/src/finder/catalogue/index.ts` (TLFCS08 and TLFCS09): TLFW imports `register.ts` itself
 
 ## Rules of this track
@@ -79,8 +84,8 @@ test.
 
 ## Done when
 
-- cases: `SE` makes no call; a good number; a wrong check digit falls back to the name; one match; two matches; same name with another postal code; `æ`, `ø`, `å` and capitals; a deleted unit; 404, 500, a timeout, a redirect, text instead of JSON, an answer over the limit
-- each case checks the request the stand-in saw: host, path, query, method, the policy, and that there was at most one
+- cases: `SE` makes no call; a good number; a wrong check digit falls back to the name; one match by the business address; **one by the postal address alone; one unit found by both searches (counted once); two units of the name, one by each address (null)**; one search good and the other failed, cut or late (null); same name with another postal code; `æ`, `ø`, `å` and capitals; a deleted unit; 404, 500, a timeout, a redirect, text instead of JSON, an answer over the limit
+- each case checks the request the stand-in saw: host, path, query, method, the policy, and that there were exactly one for a number and two for a name
 - a name with `&`, `#`, `%` and a line break changes only the value of its own query parameter
 - the three phases exit 0, the full verify ran, the report has `Verify: exit 0` and `Not confirmed:`
 

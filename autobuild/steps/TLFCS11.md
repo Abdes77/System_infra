@@ -6,7 +6,9 @@ The import can put, look at, read and remove the catalogue's files, in a folder 
 
 ## Read
 
-- packages/server/src/finder/catalogue/format.ts, the three key functions; packages/server/src/adapters/object-store.ts lines 218 to 330 (how the app opens the bucket, checksum, `stat`, errors)
+- **A draft of this step is already in the working tree** (made in `/home/user/tlfc-prep/S11`; its note is `/home/user/tlfc-prep/S11/.tmp/draft-note.md`). Take over only `tools/finder/store.mjs`, `tools/finder/test/store.test.ts` and the lines of `.env.example`: its copies of TLFCS03's files are older than what is in the tree. Check it against this brief, which is newer, complete it, and run everything yourself; nothing in the note counts as proven.
+
+- packages/server/src/finder/catalogue/format.ts, the five key functions; packages/server/src/adapters/object-store.ts lines 218 to 330 (how the app opens the bucket, checksum, `stat`, errors)
 - tools/backup/s3.mjs and tools/backup/test/fake-s3.ts (an S3 driver of a tool, a recording client, errors without key, host or credential: reuse `cleanText` by import if it fits)
 - .env.example lines 279 to 296
 
@@ -28,8 +30,8 @@ openFinderStore(env, options?: { client?: S3Like }): {
 
 - **Variables of its own:** `FINDER_S3_BUCKET`, `FINDER_S3_REGION` (default `eu-central-1`), `FINDER_S3_ACCESS_KEY_ID`, `FINDER_S3_SECRET_ACCESS_KEY`. It never reads an app key: `FILES_S3_*` give every tenant's files. With `FINDER_S3_BUCKET`: S3, and both key variables are required. Without it: outside production the folder `FILES_DIR` or `.tmp/objects`; **in production (`NODE_ENV` or `APP_ENV`
   `production`) an error that names the missing variable**, also when `FILES_S3_BUCKET` is set. The four variables go into `.env.example` with a comment (only the import, never a hosted app).
-- Keys: only what `squareFileKey`, `indexFileKey` and `cityPartKey` can build is taken, checked again here by one pattern; `removeRelease` checks the release name and lists and deletes under `p/finder/places/<release>/` alone, and leaves out any listed key that does not begin so.
-- S3: `PutObjectCommand` with `ChecksumSHA256`, content type `application/gzip`; `HeadObjectCommand` with `ChecksumMode: 'ENABLED'`; `get` at most 4 MiB; the list by pages of 1,000, deletes in lots of 1,000, an error in a delete answer is an error. A put or delete that fails for a passing reason is tried again at most 3 times.
+- Keys: only what `squareFileKey`, `indexFileKey`, `regionPartKey`, `postalPartKey` and `cityPartKey` can build is taken (the draft lacks two of them), checked again here by one pattern; `removeRelease` checks the release name and lists and deletes under `p/finder/places/<release>/` alone, and leaves out any listed key that does not begin so.
+- S3: `PutObjectCommand` with `ChecksumSHA256`, content type `application/gzip`; `HeadObjectCommand` with `ChecksumMode: 'ENABLED'`; `get` at most 4 MiB; the list by pages of 1,000 (a release has more than 10,000 files in the US alone), deletes in lots of 1,000, an error in a delete answer is an error. A put or delete that fails for a passing reason is tried again at most 3 times.
 - Folder: `put` writes a temporary file beside it and renames; no `.json` beside it; `head` reads and hashes; the layout is the one the app's local store reads (`<dir>/<key>`).
 - An error's text holds the action, the error's name and status; never a key of the bucket's account, host, bucket or credential.
 
@@ -85,7 +87,7 @@ test.
 ## Done when
 
 - with a recording client: exact commands, keys, checksums; paging over 2,500 files; a partly failed delete; three tries and then the error; an error that shows no secret, host or bucket (the test puts each into the client's error text)
-- both kinds: put, head, get, a second put with other bytes, a missing file, `removeRelease` leaves another release and a file under `t/` as they were
+- both kinds: put, head, get, a second put with other bytes, a missing file, `removeRelease` leaves another release and a file under `t/` as they were; each of the five kinds of key is taken
 - refused, with nothing sent and nothing opened: a key under `t/`, `..`, another prefix, a malformed release (15 spellings)
 - the variables: production without `FINDER_S3_BUCKET` but with all `FILES_S3_*` set is an error, and no value of `FILES_S3_*` ever reaches the client; a bucket without its key is an error
 - the three phases exit 0, the full verify ran, the report has `Verify: exit 0`

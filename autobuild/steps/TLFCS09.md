@@ -13,9 +13,9 @@ same businesses.
 
 `page(search, salt, cursor)` of design 9.2: "At most 500 places a page, always in the same order for one release and salt."
 
-- The squares of the area (those the index names for it, without the ones that hold none of the categories where the index tells) are ordered by SHA-256 of salt, a line break and the square's name; ties by name. Within a square, by `id`. A part `-1`, `-2` is a square of its own.
+- The squares of the area, as `areaOf` of TLFCS08 names them (from the entry of the region, code or city; for a radius from the keys in the index; none when that entry holds none of the categories), are ordered by SHA-256 of salt, a line break and the square's name; ties by name. Within a square, by `id`. A part `-1`, `-2` is a square of its own.
 - From each square come the places that pass the exact test: area by the place's own fields (radius by great-circle distance, 6,371 km), categories with children, own or other category. A place that two areas share comes once.
-- A page ends at 500 places or after 8 files read, whichever is first: so a page may hold few places, or none, and still have a `next`. `next` is null exactly when nothing is left. This stands in the doc comment, because a caller must not stop at an empty page.
+- A page ends at 500 places or when the call has asked for 8 files, **the index and its parts counted**, whichever is first, and reads at least one square: then index, parts and squares of one page stay in memory together, and the next page does not read the index anew. So a page may hold few places, or none, and still have a `next`. `next` is null exactly when nothing is left. This stands in the doc comment, because a caller must not stop at an empty page.
 - `cursor`: base64url of JSON `{ v, release, search, square, after, sum }`, where `search` is a short hash of search and salt, `square` the name of the square reached `after` the last `id` given, and `sum` the first 16 hex digits of the SHA-256
   of the other members in this order. At most 1,000 characters. `sum` is checked first: it finds damage, it is no secret. So `square` must also be one of the squares of this very search before any file key is built from it. Anything unreadable, or of another search or salt:
   `cursor_invalid`. **A cursor of another release starts the walk of the release in use from the front**: files of the old one may be gone, and lead finding knows a business it has seen (settled, docs/DECISIONS.md). The release is read once per call.
@@ -73,9 +73,9 @@ test.
 
 ## Done when
 
-- 200 seeded searches on 2,000 places (seed printed): all pages together give exactly the places a plain loop over the catalogue finds, each once, and never more than `count` said
+- 200 seeded searches on 2,000 places (seed printed; every kind of area: country, region, code, code in a region, city, code in a city, radius): all pages together give exactly the places a plain loop over the catalogue finds, each once, and never more than `count` said
 - the same release, search and salt give the same pages, also in a fresh process state and with another cache; 50 salts give at least 40 different first places in a city of several squares
-- a country-wide search for a rare category ends, reads at most 8 files a page, and returns empty pages with a `next` on the way
+- a country-wide search for a rare category ends, asks for at most 8 files a page, index and parts included, and a second page asks the store for squares only, and returns empty pages with a `next` on the way
 - the cursor: torn, changed by one character, of another salt, of another search, of 5,000 characters: `cursor_invalid`; a `square` of another search with a correct `sum`: `cursor_invalid` and no file read; of the old release with a correct `sum`: starts anew
 - a square that is missing in the middle: `catalogue_missing`, no page with a gap
 - `finder-catalogue.test.ts` (K1): what two tenants ask changes nothing for each other (same answers with and without the other's calls, in either order), and neither answer, error nor cursor holds the salt

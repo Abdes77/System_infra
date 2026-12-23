@@ -6,6 +6,7 @@ A release, in a folder or in Overture's bucket, comes out one country and one sq
 
 ## Read
 
+- The format is `format.ts` (TLFCS03a), squares are `tools/finder/squares.mjs` (TLFCS03b), `indexBuilder` and `packCountry` are in `tools/finder/country-index.mjs` (TLFCS03c); where this brief says only TLFCS03, it means these three
 - autobuild/SPEC.md Q39.202; docs/research/finder-places.md "Schema as found" and "Source"
 - tools/finder/{measure,place,squares,categories}.mjs, tools/finder/datasets.json, tools/finder/invented/rows.mjs, the report autobuild/reports/TLFCS01.md
 
@@ -19,19 +20,31 @@ A release, in a folder or in Overture's bucket, comes out one country and one sq
 
 `tools/finder/release.mjs`, run under `tsx`:
 
-- `openRelease({ source, countries, workDir, memoryLimit = '4GB' })`: `source` is a folder of Parquet files or a release name. For one country after another it copies the needed columns of rows with that country and a confidence of at
-  least 0.6 into a table in a database file in `workDir`, with the zoom 14 tile of each row by the same formula as `tileOf`.
+- `openRelease({ release, source?, countries, workDir, memoryLimit = '2GB' })`: `release` is the name that goes into the keys, `source` a folder of Parquet files; without `source` the release is read from the bucket. **It reads one file after another**, for all wanted countries in one pass, each file in a statement of its own: one query over all 16 files gave no answer in 500 s, while a file took 11 to 20 s (TLFCS01's review). A file that has not answered after 10 minutes is
+  interrupted and tried again, three times in all; then the run ends with an error that names the file. It copies the needed columns of rows with a wanted country and a confidence of at
+  least 0.6 into a table in a database file in `workDir`.
 - `tiles(country)` → counts for `cutSquares`, over rows that **`toPlace` keeps**: the rule lives in `place.mjs` alone. So the rows go through `toPlace` once, and the kept places are stored, before anything is counted.
+  The tile of a kept place is worked out by `tileOf` **in the program** and stored with it, never by a formula in SQL: another sine can put a place on a tile's edge into the next square, and `packSquare` then throws.
+- The position comes from the column `geometry`, not from `bbox`, which is rounded to about the fifth decimal: `geometry::VARCHAR` gives `POINT (lng lat)` without the extension `spatial`, which is not loaded.
 - `squares(country, cut)` → an async iterable of `{ square, places }` by square name and `id`, one square in memory at a time. An `id` that comes twice in a release is taken once (the higher confidence, then the smaller JSON text) and counted.
+- `files(country)` → an async iterable of `{ key, bytes, sha256 }`: cuts, packs and indexes the country as squares.mjs describes at its top, keeping only `squareEntry(part)` of each part; squares first, then region, postal and city parts, `index.json.gz` last. The import (TLFCS12) stores what comes; so the memory of an import is proven here.
 - `report(country)` → `{ rows, kept, dropped: { country, closed, confidence, dataset, name, position, twice }, unknownDatasets: { name: count }, unmapped: { value: count } (the 50 most frequent), withSite, withPhone }`. Rows that SQL drops are counted by SQL **in the order of `toPlace`**: closed
   before confidence, so that a row with both faults is `closed` in both; the sums are of all rows of that country.
 - `latestRelease()` → the newest release name in the bucket (list with a delimiter), and `parseReleaseList(xml)`, tested with a stored answer in `tools/finder/fixtures/`.
 - A column that is missing in the release: `operating_status`, `emails` are optional; any other is an error that names it, before a file is written. The old field `categories` is not read.
 - `close()` removes the database file, also after an error.
 
+**The bound is of the whole process, DuckDB included.** The US keep 16.7 million places in about 10,000 squares, and the index builder alone came to 1.59 GB of a heap of 2 GB. The import runs with `--max-old-space-size=3072` and `memoryLimit` 2 GB: together at most **6 GB resident with the US, and 12 GB in `workDir`** for a whole
+release of eight countries (a GitHub runner has 14 GB of disk for certain). So nothing is sorted or grouped over the whole country in the program, and in DuckDB only what it can put on disk; if a sort of all places is too slow or too large, read them by groups of zoom 8 tiles.
+
+`tools/finder/probe.mjs --release <r> [--countries US]` proves it on the real, public release, which this machine reaches: it reads, packs and **throws the files away** (no store, no database of ours; it is not an import). It prints and writes with `--out`: squares, files, parts of each list, the largest file unpacked, bytes packed,
+peak resident memory, largest size of `workDir`, seconds. Run it once in the background for all eight countries, at most 150 minutes; if time runs out, at least US and SE. The figures go to docs/research/finder-places.md under a new heading `## Packed`, with release, day and command, beside the estimate of `## Per country`; what was not run is said.
+A bound that is missed is repaired here, not written down.
+
 ## Owns
 
-- tools/finder/release.mjs, tools/finder/fixtures/release-list.xml, tools/finder/test/release.test.ts, tools/finder/test/parquet.ts (writes the invented rows as Parquet into a temporary folder, at most 2 files, by DuckDB's `copy`)
+- docs/research/finder-places.md: the heading `## Packed` only
+- tools/finder/release.mjs, tools/finder/probe.mjs, tools/finder/fixtures/release-list.xml, tools/finder/test/release.test.ts, tools/finder/test/parquet.ts (writes the invented rows as Parquet into a temporary folder, at most 2 files, by DuckDB's `copy`)
 
 ## Rules of this track
 
@@ -53,7 +66,7 @@ A release, in a folder or in Overture's bucket, comes out one country and one sq
 
 ## Interfaces
 
-- Consumes `toPlace` (TLFCS04), `cutSquares`, `tileOf` (TLFCS03), `datasets.json` (TLFCS01). Provides the functions above to TLFCS12 and `latestRelease` to TLFCS13.
+- Consumes `toPlace` (TLFCS04), `cutSquares`, `tileOf` (TLFCS03), `datasets.json` (TLFCS01). Consumes `indexBuilder`, `packSquare`, `squareEntry` (TLFCS03). Provides the functions above to TLFCS12 and `latestRelease` to TLFCS13.
 
 ## Commands
 
@@ -83,8 +96,10 @@ test.
 - the invented release written as Parquet comes out as exactly the places `inventedRows` marks as kept, in order, and packs to the same bytes as `writeInventedCatalogue`
 - `report` equals the invented `expected`, for every reason, and the reasons and kept sum up to the rows
 - a new dataset name is dropped, counted and named; a missing `confidence` column is an error, a missing `operating_status` is not
+- positions: a row whose `geometry` and `bbox` differ in the sixth decimal is kept at `geometry`; a place on a tile edge packs; a file that hangs is given up after its time (an injected clock) and tried again
 - a test runs with the network functions replaced by ones that fail, and with the files given in another order: same result
-- **memory:** 300,000 generated rows of one country (made by SQL in DuckDB) are read to the end by a child process started with `--max-old-space-size=128`; the same rows held in one list would not fit, and the test shows that once. This case alone may set its own limit (60 s) and takes under 20 s alone
+- **memory:** 300,000 generated rows of one country (made by SQL in DuckDB) go through `files(country)` to the end in a child process started with `--max-old-space-size=128`; the same rows held in one list would not fit, and the test shows that once. This case alone may set its own limit (60 s) and takes under 30 s alone; `memoryLimit` is 256 MB there
+- the probe ran on the real release: at most 6 GB resident and 12 GB in `workDir`, every file at most 4 MiB unpacked, and `## Packed` holds the figures
 - the database file is gone after success and after an error; the other tests of this step use at most 2,000 rows
 - the three phases exit 0, the full verify ran, the report has `Verify: exit 0`
 
