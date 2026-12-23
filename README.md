@@ -67,7 +67,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 ## Who builds what
 
 - T06D: chain e, since 2026-12-22T14:35Z
-- T09A: chain b, since 2026-12-22T14:06Z
+- T09A: chain a, since 2026-12-23T09:37Z
 - T09E: chain b, since 2026-12-22T14:06Z
 - T09F: chain b, since 2026-12-22T14:06Z
 - T11F: chain a, since 2026-12-23T09:37Z
