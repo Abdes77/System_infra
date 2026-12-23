@@ -191,3 +191,6 @@ After TSCH2S07c is done and before `next` hands out TSCH2S08a, read the account'
 ## At closing (order 13)
 The orchestrator deletes `autobuild/specs/TSCH2/`, repoints every link to it and archives no patches of failed attempts;
 TSCH2S10's report repeats it with the links found.
+
+### The Fable switch, done (23 December 2026, 16:04 UTC)
+The account's Fable meter read 45 % of the week (all models 92 %), under the owner's 70 %: TSCH2S08a and TSCH2S08b run on `fable` at `high`.

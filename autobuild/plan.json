@@ -8,7 +8,8 @@
   "models": [
     "haiku",
     "sonnet",
-    "opus"
+    "opus",
+    "fable"
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmn71B6eCykWV8NqTL5",
   "requirements": {
@@ -1276,7 +1277,7 @@
       "title": "Independent review A: the booking callers, the AI tools' reach, the caller rule and lock, busy spans",
       "milestone": "M4",
       "kind": "harden",
-      "model": "opus",
+      "model": "fable",
       "effort": "high",
       "why": "The independent review of docs/REQUIREMENTS.md section 12 for the booking side, by an agent that saw none of the work, on opus at high; its own repairs get a fresh opus review at high. The orchestrator switches it to fable at high by a replan just before it starts when the account's Fable usage is under 70 % (the one Fable review of the track; how: autobuild/PLAN_REVIEW.md, Order 14); otherwise it runs as planned and gets a FABLE_OWED row.",
       "depends_on": [
@@ -1337,7 +1338,7 @@
       "title": "Independent review B: tokens, connectors, calendar writes, procedures, tables, restore lock",
       "milestone": "M4",
       "kind": "harden",
-      "model": "opus",
+      "model": "fable",
       "effort": "high",
       "why": "The independent review of docs/REQUIREMENTS.md section 12 for the outside calls, tokens, permissions and the restore lock, by a second fresh agent on opus at high; its repairs get a fresh opus review at high. The orchestrator switches it to fable at high by a replan just before it starts when the account's Fable usage is under 70 % (the one Fable review of the track; how: autobuild/PLAN_REVIEW.md, Order 14); otherwise it runs as planned and gets a FABLE_OWED row.",
       "depends_on": [
