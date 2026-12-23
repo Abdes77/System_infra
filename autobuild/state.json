@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T22:24:15Z",
   "runner": "01Mqro987WDV1boznWRSLJqE",
   "lean": true,
-  "current": {
-    "id": "TADSS05a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "7aaa89af6dd7d587779debf1c53e2e078f4d9006",
-    "issued": false,
-    "issued_at": "2026-12-23T18:34:12Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADSS07a": {
       "status": "done",
@@ -64,8 +55,12 @@
       "review": "applied"
     },
     "TADSS05a": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T19:34:46Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADSS05b": {
       "status": "todo",
@@ -384,5 +379,6 @@
   ],
   "watchdog": "trig_01SDM9dfLEcbbfLVprYqQQKM",
   "runner_started_at": "2026-12-22T22:24:17Z",
-  "taken_over_at": "2026-12-23T18:31:10Z"
+  "taken_over_at": "2026-12-23T18:31:10Z",
+  "reason": "gate phases side by side and the order of the free steps go in after this review"
 }
