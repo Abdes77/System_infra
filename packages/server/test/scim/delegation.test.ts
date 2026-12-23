@@ -26,7 +26,7 @@ import { createScimToken } from '../../src/scim/tokens.ts';
 import { saveSsoConnection } from '../../src/sso/connections.ts';
 import { ensureMembership } from '../../src/sso/membership.ts';
 import { testApp } from '../../src/testing.ts';
-import { answer, crmWorkspace, DEAL, ROLE_IDS } from '../procedures/support.ts';
+import { answer, crmWorkspace, DEAL, LIMITED_ROLE, ROLE_IDS } from '../procedures/support.ts';
 import { seedPlan, unique } from '../request-path/support.ts';
 import { rows, sql, verifyDomain } from '../sso/support.ts';
 import {
@@ -36,11 +36,12 @@ import {
   type Entry,
   issuesOf,
   roleEntry,
+  USER,
   unit,
   unitEntry,
 } from './support.ts';
 
-const { admin: ADMIN, viewer: VIEWER } = ROLE_IDS;
+const { admin: ADMIN, sales: SALES, viewer: VIEWER } = ROLE_IDS;
 const LESSER = '0190f300-0000-7000-8000-00000000e501';
 const READER = '0190f300-0000-7000-8000-00000000e502';
 const role = (id: string, key: string, manageMembers: boolean) =>
@@ -62,6 +63,8 @@ let w: Directory;
 /** The lesser admin's own calls: the member `mover` holds `LESSER`. */
 const lesser = (path: string, input?: unknown) => call(w, path, input, w.mover.session);
 const exceeds = (id: string) => [`roleIds.${id}:exceeds_own_rights`];
+/** What the lesser admin does not cover of the roles the members of the template hold. */
+const HELD_ABOVE = [ADMIN, SALES, VIEWER, LIMITED_ROLE].sort().flatMap(exceeds);
 const mapOf = async () =>
   (await call<{ entries: Entry[] }>(w, 'signin.directoryMapGet')).data.entries;
 const map = (...entries: Entry[]) =>
@@ -139,22 +142,72 @@ describe("the map of the directory's groups", () => {
     expect((await call(w, 'signin.directoryMapSet', { entries: [] })).status).toBe(200);
   });
 
-  it('the first role of the map takes what the managed members hold: a lesser admin strips nobody greater', async () => {
+  it('the first role of the map takes what anybody holds: a lesser admin strips nobody greater', async () => {
     await map();
     const boss = await person(w);
     await setUserRoles(w.db, actor, boss.userId, [ADMIN]);
     const g = await group(w);
     const entries = [roleEntry(g.id, READER)];
-    expect(issuesOf(await lesser('signin.directoryMapSet', { entries }))).toEqual(exceeds(ADMIN));
+    // Every role that is held and not covered, those of the members the directory does not manage too.
+    expect(issuesOf(await lesser('signin.directoryMapSet', { entries }))).toEqual(HELD_ABOVE);
     expect(await getUserRoleIds(w.db, boss.userId)).toEqual([ADMIN]);
     // Another kind takes no role.
     const north = await unit(w);
     const units = [unitEntry(g.id, north)];
     expect((await lesser('signin.directoryMapSet', { entries: units })).status).toBe(200);
-    // Once nobody greater is among them the lesser admin may.
+    // With nobody greater among the managed members it stays refused: the directory may name the
+    // others later (review T12Erepairs; before it this was allowed, which was the defect).
     await setUserRoles(w.db, actor, boss.userId, [READER]);
-    expect((await lesser('signin.directoryMapSet', { entries })).status).toBe(200);
-    expect(await getUserRoleIds(w.db, boss.userId)).toEqual([]);
+    expect(issuesOf(await lesser('signin.directoryMapSet', { entries }))).toEqual(HELD_ABOVE);
+    expect(await getUserRoleIds(w.db, boss.userId)).toEqual([READER]);
+    expect(await mapOf()).toEqual(units);
+    await map();
+  });
+
+  it('a lesser admin saves the first role where nobody holds more than they cover, and the managed members hold what the map gives', async () => {
+    const seeded = await crmWorkspace(await seedPlan(['core', 'signin.scim']), [
+      role(LESSER, 'x_lesser', true),
+      role(READER, 'x_reader', false),
+    ]);
+    const domain = `${unique('d')}.example`;
+    await verifyDomain(seeded, domain);
+    const b = { ...seeded, domain, token: await createScimToken(seeded.db, actor, 'directory') };
+    const set = (entries: Entry[]) =>
+      call(b, 'signin.directoryMapSet', { entries }, b.mover.session);
+    await setUserRoles(b.db, actor, b.mover.userId, [LESSER]);
+    const held = Object.values(b.members);
+    for (const { userId } of held.slice(1)) await setUserRoles(b.db, actor, userId, [READER]);
+    const who = await person(b);
+    await setUserRoles(b.db, actor, who.userId, [READER]);
+    const entries = [roleEntry((await group(b)).id, READER)];
+    // One member, whom the directory does not manage, still holds a role of the template.
+    expect((await set(entries)).status).toBe(422);
+    expect(await getUserRoleIds(b.db, who.userId)).toEqual([READER]);
+    await setUserRoles(b.db, actor, held[0]?.userId as string, []);
+    const saved = await set(entries);
+    expect(saved.status, JSON.stringify(saved.data)).toBe(200);
+    expect(await getUserRoleIds(b.db, who.userId)).toEqual([]);
+  });
+
+  it('the first role of the map decides for whoever the directory names later: a lesser admin saves none while anybody holds more', async () => {
+    await map();
+    // A greater admin the directory does not manage yet.
+    const userName = `${unique('boss')}@${w.domain}`;
+    const boss = await findOrCreateUser(userName);
+    await addOrganizationMember(w.tenantId, boss);
+    await setUserRoles(w.db, actor, boss, [ADMIN]);
+    expect(issuesOf(await lesser('members.setRoles', { userId: boss, roleIds: [] }))).toEqual(
+      exceeds(ADMIN),
+    );
+    const g = await group(w);
+    const refused = await lesser('signin.directoryMapSet', { entries: [roleEntry(g.id, READER)] });
+    expect.soft(refused.status, JSON.stringify(refused.data)).toBe(422);
+    expect.soft(issuesOf(refused)).toContain(exceeds(ADMIN)[0]);
+    expect.soft(await mapOf()).toEqual([]);
+    // What the refusal keeps from happening: the directory names the person, as its next run does
+    // for everybody of the company, and from then on they hold what the map gives.
+    await ask(w, 'POST', '/Users', 201, { schemas: [USER], userName, active: true });
+    expect(await getUserRoleIds(w.db, boss)).toEqual([ADMIN]);
     await map();
   });
 });

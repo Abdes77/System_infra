@@ -1034,6 +1034,8 @@ the database of the request's own tenant.
 | Company sign-on and the network allow-list (T12E with T12F) | a sign-on from outside the workspace's networks gives a session, mails codes, makes accounts or uses up somebody's answer; the session hook sees no address in a server call | both answers of a provider and the confirmation ask `networkRefuses` after the tenant check and before anything else is read (`signingIn` of `routes/sso.ts`): 403, nothing written; the start, the metadata and the directory feed make no session of a member and are not asked | `packages/server/test/sso/entry.test.ts`; `packages/server/test/network/harden.test.ts`, harden 3 and 9 |
 | Company sign-on and the directory feed while the database is away or moves (T12E with TS7A, TS6A) | the failure is shown as a refused sign-in, opens a session, or makes a directory give up | the app's own 503 with `Retry-After` for both; after the mailed code is used up a 500 | `packages/server/test/sso/entry.test.ts` |
 | Roles handed out by a connection, the map or a token (T12E with T12D) | a lesser admin gives themselves or a friend a greater role through default roles, the map or a group they fill with a token of their own, or strips a greater admin by a map | the delegation rule of `members.setRoles` in `signin.ssoSave`, `signin.directoryMapSet` and `signin.scimTokenCreate` (`exceeds_own_rights`) | `packages/server/test/scim/delegation.test.ts` |
+| The first role of the directory's map (T12E, second review of the repairs) | a lesser admin saves the first role of the map while no managed member holds more than they cover; the directory's next run names a greater admin, who then holds what the map gives and loses the rest, which `members.setRoles` refuses the lesser admin | the first role of a map is judged as taking every role anybody of the workspace holds, managed by the directory or not (`exceeds_own_rights`) | `packages/server/test/scim/delegation.test.ts` |
+| A SCIM patch of very many operations (T12E, second review of the repairs) | a holder of a directory token sends a `PatchOp` of some 30,000 member operations (1 MB): reading it copied the list once per operation, seconds on the one thread every tenant shares, 600 times a minute | the operations are read in time that grows with the length of the body; the body limit of 1 MB and the budget of 600 requests a minute stay | `packages/server/test/scim/repairs.test.ts` |
 
 Residual risks, admitted:
 
@@ -1061,6 +1063,12 @@ Residual risks, admitted:
   connection's provider names** (the start is a plain `GET`, as a provider's own page needs it): with a
   connection of their own, a member who manages members can put somebody's browser into a session of
   an account they made. It gives them nothing of that person's.
+- **A directory has no fair-use limit of its own**: the number of its users, groups and members of a
+  group is bounded only by the 600 requests a minute of its token and the 1 MB of a body. A user sent
+  as inactive takes no seat and still gets an account, and a list of groups answers every member of
+  each group of its page. A tenant that fills its directory on purpose makes its own lists and
+  recomputations slow and large, on the process other tenants share (second review of the repairs,
+  open; to be closed with plan limits before `signin.scim` enters a plan).
 - **The directory may take the last member who manages members**, or the role from them: neither it nor a
   map asks `last_admin`, which holds for `members.*` and publishing. Staff can give the role back.
 - **A member an administrator removes by hand comes back at their next single sign-on** while the

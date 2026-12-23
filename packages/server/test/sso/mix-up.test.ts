@@ -175,6 +175,32 @@ describe('two connections of one workspace', () => {
     expect(stolen).toEqual(['their-own']);
   });
 
+  it("an answer at the address of another connection than the cookie's asks no provider, whichever of the two it is", async () => {
+    const before = await sessions();
+    stolen = [];
+    const honest = await startOidc(app, a, acme);
+    const theirs = await startOidc(app, a, evil);
+    const answerTo = (connection: SsoConnection, begun: typeof honest, id = connection.id) => {
+      const query = new URLSearchParams({
+        code: 'any-code',
+        state: begun.url.searchParams.get('state') ?? '',
+      });
+      return get(`/api/sso/oidc/callback/${id}?${query}`, begun.cookie);
+    };
+    // The cookie of the honest connection at the attacker's address, and the other way round.
+    for (const res of [await answerTo(evil, honest), await answerTo(acme, theirs)]) {
+      expect(location(res)).toBe('/login?error=sso_state_invalid');
+      expect(sessionCookie(res)).toBe('');
+    }
+    // The id as the cookie has it, letter for letter; a part more is no address at all.
+    const loud = await answerTo(evil, theirs, evil.id.toUpperCase());
+    expect(location(loud)).toBe('/login?error=sso_state_invalid');
+    const longer = await answerTo(evil, theirs, `${evil.id}/${acme.id}`);
+    expect(longer.status).toBe(404);
+    expect(stolen).toEqual([]);
+    expect(await sessions()).toBe(before);
+  });
+
   it("the address without a connection is none, and the honest provider's part: it knows one address", async () => {
     const begun = await startOidc(app, a, acme);
     const res = await get(`/api/sso/oidc/callback${begun.url.search}`, begun.cookie);

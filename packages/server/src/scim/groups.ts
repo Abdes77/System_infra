@@ -251,7 +251,10 @@ function patchedFields(body: unknown): GroupChange {
     const { op, attribute, sub, filter } = patch;
     if (patch.extension || NOT_KEPT.has(attribute)) continue;
     if (attribute === 'members') {
-      change.members = [...(change.members ?? []), membersStepOf(patch)];
+      // Added in place: a new list for each operation would copy all before it, and a body of 1 MB
+      // holds some 30,000 of them, seconds on the thread every tenant shares.
+      change.members ??= [];
+      change.members.push(membersStepOf(patch));
       continue;
     }
     if (sub !== null || filter !== null) throw invalidPath(`${attribute} has no parts`);

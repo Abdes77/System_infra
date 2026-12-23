@@ -22,11 +22,13 @@
 //
 // Nobody hands out this way what they do not hold (the delegation rule of `members.*`, 2.13;
 // `../delegation.ts`), `exceeds_own_rights` at `roleIds.<role id>`: the default roles of a connection
-// saved with roles or active; every role a new map gives or takes; and, for a token, every role the
-// map gives, since whoever holds the token says who is in the groups, and every role anybody of the
-// workspace holds, since whoever holds the token can take each of them (it deactivates its holder,
-// or names them as a user of the directory while the map decides roles). So a lesser admin strips
-// and removes nobody greater through a token of their own, as `members.remove` refuses it.
+// saved with roles or active; every role a new map gives or takes (the first role of a map takes
+// every role anybody holds: from then on the directory decides the roles of whoever it names, now or
+// later); and, for a token, every role the map gives, since whoever holds the token says who is in
+// the groups, and every role anybody of the workspace holds, since whoever holds the token can take
+// each of them (it deactivates its holder, or names them as a user of the directory while the map
+// decides roles). So a lesser admin strips and removes nobody greater through a token of their own,
+// as `members.remove` refuses it.
 import { ValidationError, type ValidationIssue } from '@erp/db';
 import { assertFreshSignIn, SIGNIN_FRESH_SECONDS } from '../auth/index.ts';
 import { coverageOf } from '../delegation.ts';
