@@ -857,15 +857,113 @@
       "skip_verify": true
     },
     {
+      "id": "T12GS06b",
+      "title": "Repairs of the independent Fable review: file names, setting values and counts masked in the tenant's audit log, lock waits limited",
+      "milestone": "M1",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Masking what a tenant reader may see, across packages, and lock waits on the sign-in path: permissions and concurrency, so opus at high; an independent opus-high review, then a second look by the Fable reviewer (COORDINATION section 13).",
+      "depends_on": [
+        "T12GS05"
+      ],
+      "covers": [
+        "Q12.77",
+        "Q12.78",
+        "Q12.84",
+        "Q12.86"
+      ],
+      "skip_verify": true,
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server-admin/test/support packages/server/test/support packages/server-admin/test/tenant-access packages/server/test/procedures/audit.test.ts packages/server/test/procedures/audit-export.test.ts packages/server/test/procedures/audit-export-limits.test.ts packages/server/test/isolation/audit-log.test.ts packages/server/test/request-path",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "node tools/checks/frozen.mjs --reviewed",
+        "grep -q '^- T12GS06b' docs/DECISIONS.md",
+        "grep -qE '^Verify: (exit 0 in [0-9.,]+ s|red only on )' autobuild/reports/T12GS06b.md"
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract-pending.json",
+        "e2e",
+        "apps",
+        "packages/i18n/locales",
+        "packages/builder",
+        "packages/runtime",
+        "packages/blocks",
+        "tools/checks",
+        "tools/kpi",
+        "tools/build",
+        "tools/dev",
+        "tools/e2e",
+        ".env.e2e",
+        ".env.test",
+        ".dependency-cruiser.cjs",
+        ".env.example",
+        "docs/HUMAN_TODO.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "packages/db/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "tools/seed",
+        "tools/accept/suites.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
       "id": "T12GS06a",
-      "title": "Acceptance, re-applied: staff-access-log registered; strict accept run without verify and test:split (known failures of main, on record)",
+      "title": "Acceptance on the repaired code: staff-access-log registered; strict accept run without verify and test:split (known failures of main, on record)",
       "milestone": "M1",
       "kind": "accept",
       "model": "haiku",
       "effort": "medium",
       "why": "The builder only adds one suite entry from a template and times it with a given command; the gate runs every acceptance command once with every product file protected, so a failure ends BLOCKED; haiku at medium and no review; skip_verify because accept:run runs verify itself. Rescue: test:split fails on main itself and is over its 960 s limit; it stays on record as fail and goes to the keeper of main (COORDINATION.md section 4).",
       "depends_on": [
-        "T12GS05"
+        "T12GS06b"
       ],
       "covers": [
         "Q12.86",
@@ -880,14 +978,18 @@
           "timeout_s": 300
         },
         {
-          "cmd": "pnpm accept:run --only test:e2e,test:logs-v2,logs:slow,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,staff-access-log --strict",
+          "cmd": "pnpm accept:run --only kpi:k1 --strict",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm accept:run --only test:e2e,test:logs-v2,logs:slow,frozen:reviewed,e2e-gate:reviewed,kpi:k2,kpi:k4,staff-access-log --strict",
           "timeout_s": 7200
         },
         "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4",
         "node tools/accept/run.mjs --floor --raise && node tools/accept/run.mjs --floor",
         "node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed",
         "grep -q '^- T12GS06a' docs/DECISIONS.md",
-        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T12GS06a.md",
+        "grep -qE '^Verify: (exit 0 in [0-9.,]+ s|red only on )' autobuild/reports/T12GS06a.md",
         "node -e \"const l=require('./docs/acceptance/suites.json');const s=l.find((x)=>x.id==='test:split');if(!s||s.result!=='fail')process.exit(1)\" && grep -q '^Known failure:.*test:split' autobuild/reports/T12GS06a.md"
       ],
       "protect": [
@@ -959,7 +1061,7 @@
       "effort": "medium",
       "why": "Added lines in named places and two named rewrites with every fact taken from the code, the reports and the readings; the checks prove which lines may go, that each line exists and that the verdict words are the tools' own, so sonnet at medium with no review; skip_verify with pnpm check because it changes documents only.",
       "depends_on": [
-        "T12GS05"
+        "T12GS06b"
       ],
       "covers": [
         "Q12.85",

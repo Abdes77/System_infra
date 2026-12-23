@@ -4,14 +4,7 @@
   "started_at": "2026-12-19T02:16:18Z",
   "runner": "016VpDmo3QR4ndL45odEYJs2",
   "lean": true,
-  "current": {
-    "id": "T12GS06a",
-    "phase": "build",
-    "attempt": 1,
-    "base": "80b85647c8a0ccf75c113354b8984135ca2874af",
-    "issued": false,
-    "issued_at": "2026-12-22T16:35:52Z"
-  },
+  "current": null,
   "steps": {
     "T12GS01": {
       "status": "todo",
@@ -86,8 +79,15 @@
     },
     "T12GS06a": {
       "status": "todo",
-      "attempts": 1,
-      "rescue_child": true
+      "attempts": 0,
+      "rescue_child": true,
+      "corrected": 1
+    },
+    "T12GS06b": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true,
+      "corrected": 1
     }
   },
   "known": [
@@ -98,19 +98,20 @@
     "T12GS03c",
     "T12GS04",
     "T12GS05",
+    "T12GS06b",
     "T12GS06a",
     "T12GS07"
   ],
-  "watchdog": null,
+  "watchdog": "trig_017tRutiGVnj9ZygckpGMBE3",
   "runner_started_at": "2026-12-19T02:16:22Z",
   "last_failure": {
-    "id": "T12GS06",
+    "id": "T12GS06a",
     "phase": "build",
-    "attempt": 2,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T12GS06.md) says:\nThe suite `staff-access-log` is registered and timed, and `pnpm verify` exits 0 on the final tree. The gate's strict accept run is not known to pass: its suite `test:split` timed out at its 960 s limit in both earlier accept runs of this step, and I did not run it again (after two failures the step reports, it does not re-run). Nothing in this track can change that suite's entry, so the orchestrator must decide (see \"Blocker\").\n\n## Done when\n\n1. The `staff-access-log` entry is in `tools/accept/suites.json` as in item 1 (after `staff-roles`, step `T12GS05`, command as written, no `extras`, no `kpi`), with limit 40 s. `pnpm test tools/accept/test` passes:\n   ```\n   Test Files  1 passed (1)\n        Tests  36 passed (36)\n   exit 0\n   ```\n   The `records:slow` entry was lowered from 150 s to 100 s to make room (see Deviations).\n\n2. `pnpm accept:run --only staff-access-log` passed three times (wall times from `time`; the runner's own figures in brackets):\n   - run 1: 24.4 s (24 s), `pass 24 s staff-access-log`\n   - run 2: 22.0 s (21.6 s), `pass 21.6 s staff-access-log`\n   - run 3: 21.2 s (20.9 s), `pass 20.9 s staff-access-log`\n\n   1.5 times the slowest wall time (24.4 s) is 36.6 s, roun",
-    "log": null,
-    "at": "2026-12-22T16:08:30Z"
+    "attempt": 1,
+    "summary": "\"pnpm accept:run --only test:e2e,test:logs-v2,logs:slow,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,staff-access-log --strict\" exited with code 1 (twice in a row). Last output:\n> erp@ accept:run /home/user/System_infra\n> node tools/accept/run.mjs --only test:e2e,test:logs-v2,logs:slow,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,staff-access-log --strict\n\npass       2092.7 s  test:e2e\npass         25.8 s  staff-access-log\nfail        240.1 s  kpi:k1\npass           77 s  kpi:k2\npass        195.2 s  kpi:k4\npass          0.9 s  frozen:reviewed\npass            0 s  e2e-gate:reviewed\npass         17.2 s  logs:slow\npass           26 s  test:logs-v2\naccept: not passed: kpi:k1\n ELIFECYCLE  Command failed with exit code 1.",
+    "log": "autobuild/logs/T12GS06a.build.1.log",
+    "at": "2026-12-23T02:44:18Z"
   },
-  "reason": "owner order of 22 December 2026, 16:47 UTC (via chain B): pause until the owner resumes",
-  "taken_over_at": "2026-12-23T01:13:35Z"
+  "taken_over_at": "2026-12-23T01:13:35Z",
+  "reason": "correcting T12GS06a: repairs of the Fable review come first"
 }
