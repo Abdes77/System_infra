@@ -131,6 +131,26 @@ describe('start', () => {
     expect(p.status()).toBe('idle');
   });
 
+  it('start-input: a start form that throws ends no conversation that is there or starting', async () => {
+    const w = createWorld();
+    const p = w.page();
+    const broken = {
+      get name(): string {
+        throw new Error('not here');
+      },
+    };
+    const first = p.client.start();
+    expect(await rejection(p.client.start(broken))).toMatchObject({ code: 'unreachable' });
+    expect(await first).toMatchObject({ resumed: false });
+    await w.settle();
+    expect(await rejection(p.client.start(broken))).toMatchObject({ code: 'unreachable' });
+    expect(p.status()).toBe('live');
+    await p.say('hello');
+    await w.advance(3 * SECOND);
+    expect(p.texts()).toEqual(['hello']);
+    expect(p.of('session')).toHaveLength(1);
+  });
+
   it('start-profile: taken with a new session, cleaned as the server wants it', async () => {
     const w = createWorld();
     const p = w.page();

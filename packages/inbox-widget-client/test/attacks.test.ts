@@ -13,6 +13,7 @@ import {
   memoryStorage,
   type Page,
   pathOf,
+  readable,
   rejection,
   SECOND,
   type World,
@@ -976,6 +977,65 @@ describe('floods', () => {
       await w.advance(100);
     }
     expect(p.of('session').length - checks).toBeLessThanOrEqual(21);
+  });
+
+  it('attack-flood: sessions that end again and again after they worked cost no more than a healthy hour', async () => {
+    for (const lists of [1, 2, 3]) {
+      for (const seen of [false, true]) {
+        const w = createWorld();
+        let answered = 0;
+        const dying =
+          (handle: Handle): Handle =>
+          async (request) => {
+            const answer = await handle(request);
+            if (!answer.ok || request.method === 'OPTIONS') return answer;
+            if (pathOf(request) === 'session') answered = 0;
+            else if (++answered === lists) {
+              w.server.revoke(request.headers.get('authorization')?.slice(7) ?? '');
+            }
+            return answer;
+          };
+        const p = w.page({ through: (handle) => dying(seen ? readable(handle) : handle) });
+        await p.open();
+        await w.advance(HOUR);
+        const title = `${lists} lists, ${seen ? 'readable' : 'unreadable'}`;
+        // A healthy hour has 1,201; where the hour begins within the cycle adds a few.
+        expect(p.calls.length, title).toBeLessThanOrEqual(1210);
+        expect(mostPerMinute(p.calls), title).toBeLessThanOrEqual(24);
+        expect(p.of('session').length, title).toBeGreaterThan(100);
+      }
+    }
+  });
+
+  it('attack-flood: a list under way when a check has to wait does not end the recovery', async () => {
+    const w = createWorld();
+    const p = w.page({ through: readable });
+    await p.open();
+    w.server.revoke(p.token());
+    await w.advance(3 * SECOND);
+    expect(p.of('session')).toHaveLength(2);
+    // Its answer is good, and arrives only after a send was refused.
+    let release = () => {};
+    p.wire.via = async (kind, go) => {
+      const answer = await go();
+      if (kind === 'list') await new Promise<void>((resolve) => (release = resolve));
+      return answer;
+    };
+    p.client.setVisible(true);
+    await w.settle();
+    w.server.revoke(p.token());
+    const sent = p.client.send('hello');
+    await w.settle();
+    release();
+    p.wire.via = passOn;
+    await w.settle();
+    expect(p.status()).toBe('reconnecting');
+    expect(p.of('session')).toHaveLength(2);
+    await w.advance(6 * SECOND);
+    await sent;
+    expect(p.status()).toBe('live');
+    expect(p.of('session')).toHaveLength(3);
+    expect(w.server.messages()).toMatchObject([{ body: 'hello' }]);
   });
 
   it('attack-flood: a server whose session answers never arrive is asked ever more rarely', async () => {

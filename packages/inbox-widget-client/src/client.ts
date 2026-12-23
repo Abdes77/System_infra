@@ -121,6 +121,8 @@ interface Run {
   askAgain: boolean;
   /** Lists in a row that said there is more. */
   pages: number;
+  /** The first list of a new session went out without a pause: the next check waits for it. */
+  owed: boolean;
   /** Lists in a row that ended `unreachable` or `server`, and `unreachable` alone. */
   failures: number;
   unreachable: number;
@@ -335,15 +337,20 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
     return answer;
   }
 
-  /** One session call of a running conversation. No list runs beside it. */
-  async function check(r: Run): Promise<void> {
-    if (r.checking) return;
-    r.checking = true;
-    r.checkPause.clear();
+  /** No list runs or waits beside a session check. */
+  const endList = (r: Run): void => {
     r.pollPause.clear();
     r.listing?.abort();
     r.listing = null;
     r.askAgain = false;
+  };
+
+  /** One session call of a running conversation. */
+  async function check(r: Run): Promise<void> {
+    if (r.checking) return;
+    r.checking = true;
+    r.checkPause.clear();
+    endList(r);
     // Another tab may have a newer session.
     const offered = store.read() ?? token;
     const sent = profile;
@@ -371,6 +378,7 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
       accept(r, outcome.value, offered, sent);
       r.recovering = false;
       // A new session is tried at once: one that ends before it ever worked is not replaced.
+      r.owed = unproven;
       if (r.renewing || unproven) poll(r);
       else pollAfter(r, listPause(r));
       r.renewing = false;
@@ -386,7 +394,11 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
     if (r.recovering) return;
     r.recovering = true;
     status = 'reconnecting';
-    void check(r);
+    if (!r.owed) return void check(r);
+    // Sessions that end again and again make no more calls than a healthy page.
+    r.owed = false;
+    endList(r);
+    r.checkPause.set(CHECK_BACKOFF.first, () => void check(r));
   };
 
   const renew = (r: Run): void => {
@@ -552,6 +564,7 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
           listing: null,
           askAgain: false,
           pages: 0,
+          owed: false,
           failures: 0,
           unreachable: 0,
           unlisted: true,
@@ -580,14 +593,18 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
 
   return {
     async start(given) {
+      const before = run;
       try {
         return await begin(given);
       } catch (error) {
         if (error instanceof WidgetClientError) throw error;
         // A built-in the page has replaced does not do its work: nothing may go on unseen.
         starting?.catch(() => {});
-        if (run) end(run, 'stopped');
-        status = 'idle';
+        // Only the run of this call: a conversation that was there goes on.
+        if (run && run !== before) {
+          end(run, 'stopped');
+          status = 'idle';
+        }
         throw new WidgetClientError('unreachable');
       }
     },
