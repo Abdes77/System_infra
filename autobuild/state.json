@@ -174,7 +174,7 @@
   "watchdog": "trig_01YVoRo9fCHkjd1BAXVs35NJ",
   "runner_started_at": "2026-12-22T21:49:30Z",
   "taken_over_at": "2026-12-23T06:15:20Z",
-  "reason": "TS6DS10a: machine slowed down, measuring",
+  "reason": "TS6DS10a: this container became half as fast at about 12:00 UTC; resume when it is fast again or in another container",
   "last_failure": {
     "id": "TS6DS10a",
     "phase": "build",
