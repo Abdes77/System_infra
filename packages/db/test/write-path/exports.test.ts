@@ -390,7 +390,8 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         'platform-api.ts',
         // TRST1S01: the two owner-function calls of the restore stage on the admin pool.
         'restore.ts',
-        'role-safety.ts',
+        // The one read of a connection's own role; in role-safety.ts until TS7B's merge of main.
+        'role-check.ts',
         // TRST1S03: the snapshot reads (read only) and the fake source's superuser connection.
         'snapshot-fake.ts',
         'snapshot.ts',

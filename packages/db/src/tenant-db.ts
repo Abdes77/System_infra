@@ -10,7 +10,8 @@
 // statement it sends anyway; a tenant that moved is looked up and tried once more. A transaction
 // of the role `client` first takes a place of its tenant's cap on database work (tenant-work.ts,
 // design part-06 2.9), one for all its attempts. A pool of the role `client` is opened only to a
-// database this deployment's region serves (design part-31 2.18; `assertServedRegion`).
+// database this deployment's region serves (design part-31 2.18; `assertServedRegion`), its
+// reporting copy included.
 // A handle made with `{ copy: 'reporting' }` reads, as role `client`, on the reporting copy of the
 // tenant's database when one is configured and usable (design part-32 2.13), with the same place of
 // the cap and the same prologue, `hosting.enter` included; it never writes. Such a read that the
@@ -237,8 +238,11 @@ function assertServedRegion(databaseId: string, region: string, env?: Env): void
   throw new WrongRegionError(databaseId, region);
 }
 
-/** `assertServedRegion` for the role `client`, whose region is read from the list when unknown. */
-async function guardRegion(databaseId: string, role: DbRole, env?: Env): Promise<void> {
+/**
+ * `assertServedRegion` for the role `client`, whose region is read from the list when unknown.
+ * Internal to this package: the reporting copies (reporting.ts) ask it too.
+ */
+export async function guardRegion(databaseId: string, role: DbRole, env?: Env): Promise<void> {
   if (role !== 'client') return;
   assertServedRegion(databaseId, await databaseRegion(databaseId, role, env), env);
 }
@@ -426,9 +430,10 @@ function reportingPoolOfUrl(url: string, databaseId: string, env?: Env): Sql {
 
 /**
  * The pool of the reporting copy of one tenant database id; internal (the test seam). Only the
- * variable of that id is read.
+ * variable of that id is read, after the region guard.
  */
-export function reportingPool(databaseId: string, env?: Env): Sql {
+export async function reportingPool(databaseId: string, env?: Env): Promise<Sql> {
+  await guardRegion(databaseId, 'client', env);
   const url = loadReportingUrls(env ?? process.env)[databaseId.toLowerCase()];
   if (!url) throw new Error(`no reporting copy of tenant database "${databaseId}" is configured`);
   return reportingPoolOfUrl(url, databaseId, env);
@@ -459,6 +464,8 @@ export async function reportingStatement(
   text: string,
   params: readonly unknown[] = [],
 ): Promise<Row[]> {
+  // `openTenantPool` asks the region guard; the pool of a copy is opened by its URL alone.
+  if (copyUrl !== null) await guardRegion(databaseId, 'client', env);
   const rows =
     copyUrl === null
       ? await tenantStatement(
@@ -675,7 +682,9 @@ function mainRoute(databaseId: string, sql: Sql, { copy }: TenantContext): TxRou
  * when it runs on the database itself: any role but `client` (which never asks for the copy's state
  * and opens no reporting pool), no copy, or one that is behind or broken (that writes
  * `reporting.fallback`). The check of the copy (up to 2 s, on the pools, outside any transaction)
- * holds no place of the tenant's cap: this runs before `inTenantTransaction` takes one.
+ * holds no place of the tenant's cap: this runs before `inTenantTransaction` takes one. The copy of
+ * a database another region serves is refused as that database is (`guardRegion`): before its
+ * variable is read, and once more after the wait for its state, before a pool of it is taken.
  */
 async function copyRouteOf(
   tenantId: string,
@@ -683,8 +692,10 @@ async function copyRouteOf(
 ): Promise<TxRoute | null> {
   if (copy !== 'reporting' || role !== 'client') return null;
   const databaseId = await databaseIdOf(tenantId, role, env);
+  await guardRegion(databaseId, role, env);
   const { state, url } = await reportingRoute(databaseId, env);
   if (state.usable && url !== null) {
+    await guardRegion(databaseId, role, env);
     const sql = reportingPoolOfUrl(url, databaseId, env);
     return {
       databaseId,

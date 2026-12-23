@@ -31,12 +31,23 @@ import { sealSecrets } from '../../src/connectors/index.ts';
 import { bindInbox, publishedSchema } from '../../src/inbox/binding.ts';
 import { sealChannelSecrets } from '../../src/inbox/channels/secrets.ts';
 import { signTestWebhook, type TestWebhookBody } from '../../src/inbox/channels/test/webhook.ts';
+import { META_SIGNATURE_HEADER, metaSignature } from '../../src/inbox/meta/signature.ts';
+import {
+  generateWidgetKey,
+  newWidgetSigningSecret,
+  WIDGET_ROUTE_KIND,
+  WIDGET_SECRET_NAME,
+} from '../../src/inbox/widget/connection.ts';
 import type { AppEnv } from '../../src/middleware/context.ts';
 import { portalDomain } from '../../src/portal/domain.ts';
 import { portalRoutes } from '../../src/portal/routes/index.ts';
 import { provision } from '../../src/provision.ts';
 import { EMAIL_EVENTS_PATH } from '../../src/routes/email-events.ts';
-import { INBOX_TEST_HOOK_PATH } from '../../src/routes/inbox-hooks.ts';
+import { INBOX_META_HOOK_PATH, INBOX_TEST_HOOK_PATH } from '../../src/routes/inbox-hooks.ts';
+import {
+  INBOX_WIDGET_MESSAGES_PATH,
+  INBOX_WIDGET_SESSION_PATH,
+} from '../../src/routes/inbox-widget.ts';
 import { type RouteModule, routes } from '../../src/routes/index.ts';
 import { SCHEDULE_CALENDLY_HOOK_PATH } from '../../src/routes/schedule-hooks.ts';
 import { calendlyBoxOwner, newCalendlyRouteKey } from '../../src/schedule/calendly.ts';
@@ -50,6 +61,8 @@ import {
   type TestApp,
   testApp,
 } from '../../src/testing.ts';
+import { uniqueGraphId } from '../inbox/support.ts';
+import { inboundMessage as whatsappMessage } from '../inbox/whatsapp/fixtures.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { NOTHING, runCron, touched } from '../regions/cron-run.ts';
 import {
@@ -62,6 +75,7 @@ import { APP_HOST, unique } from '../request-path/support.ts';
 import { calendlyOtherDelivery, calendlySignatureHeader } from '../schedule/calendly-fixtures.ts';
 import { CALENDLY_SIGNATURE_HEADER } from '../schedule/calendly-support.ts';
 import { ensureCrmTemplate, ensureStandardPlan, startSignup } from '../signup/support.ts';
+import { removeSupportStaff } from '../support/staff-member.ts';
 import { handoffTicket, handoffUsed, sessionRows } from '../workspace/support.ts';
 import { portalContractProcedures, tenantProcedures } from './registry.ts';
 
@@ -112,6 +126,8 @@ const refusal = (call: Promise<unknown>): Promise<string> =>
     (e: { code?: string }) =>
       e instanceof PlatformApiError ? `PlatformApiError ${e.code}` : String(e.code ?? e),
   );
+
+afterAll(removeSupportStaff);
 
 beforeAll(async () => {
   // Its plan exists once a test tenant does.
@@ -402,8 +418,15 @@ interface Side {
   /** The provider's id of a message it sent; its test channel; its Calendly link. */
   providerId: string;
   channel: { account: string; secret: string };
+  /** Its WhatsApp number; its website chat: the public key and the token of a visitor's session. */
+  whatsapp: string;
+  widget: { key: string; token: string };
   calendly: { routeKey: string; signingKey: string };
 }
+
+/** The app secret Meta signs with, and the site the chat of either side stands on. */
+const META_SECRET = `meta-${newId()}`;
+const WIDGET_SITE = 'https://shop.widget.test';
 
 /** What the client server mounts (apps/client/server/index.ts). */
 const deployed: readonly RouteModule[] = [...routes, brandingColors, designDefault];
@@ -506,6 +529,8 @@ describe('a request that reaches the deployment of another region', () => {
     await overrideFeatures(tenantId, {
       'inbox.core': true,
       'inbox.test': true,
+      'inbox.whatsapp': true,
+      'inbox.widget': true,
       'schedule.core': true,
       'schedule.calendly': true,
       'portal.domains': true,
@@ -529,6 +554,8 @@ describe('a request that reaches the deployment of another region', () => {
       portalCookie: (await portalSignIn(customer, portalHost)).cookie,
       providerId: unique('provider'),
       channel: { account: unique('account-'), secret: `secret-${newId()}` },
+      whatsapp: uniqueGraphId(),
+      widget: { key: generateWidgetKey(), token: '' },
       calendly: { routeKey: newCalendlyRouteKey(), signingKey: `key-${newId()}` },
     };
     const names = platformApi();
@@ -551,7 +578,8 @@ describe('a request that reaches the deployment of another region', () => {
     });
     await bindInbox(db, actor, await publishedSchema(tenantId));
 
-    // What the three open webhooks name: a sent message, a test channel and a Calendly link.
+    // What the open routes name: a sent message, a channel of the test kind, a WhatsApp number, a
+    // website chat and a Calendly link.
     const messageId = newId();
     await names.email_send_note(tenantId, messageId, side.providerId);
     const channelId = newId();
@@ -562,6 +590,17 @@ describe('a request that reaches the deployment of another region', () => {
       { secret },
     );
     await names.inbox_route_claim(tenantId, 'test', account, channelId);
+    const whatsappId = newId();
+    await names.inbox_route_claim(tenantId, 'whatsapp', side.whatsapp, whatsappId);
+    const widgetId = newId();
+    const { key } = side.widget;
+    const widgetSettings = { allowedOrigins: [WIDGET_SITE] };
+    const widgetBox = sealChannelSecrets(
+      tenantId,
+      { id: widgetId, kind: 'widget', externalId: key, settings: widgetSettings },
+      { [WIDGET_SECRET_NAME]: newWidgetSigningSecret() },
+    );
+    await names.inbox_route_claim(tenantId, WIDGET_ROUTE_KIND, key, widgetId);
     const { routeKey, signingKey } = side.calendly;
     const connectionId = newId();
     const owner = calendlyBoxOwner({ tenantId, connectionId, routeKey });
@@ -575,11 +614,34 @@ describe('a request that reaches the deployment of another region', () => {
         [tenantId, channelId, account, JSON.stringify(channelBox)],
       );
       await c.query(
+        `insert into tenant.inbox_channels (tenant_id, id, kind, name, external_id)
+         values ($1::uuid, $2::uuid, 'whatsapp', 'WhatsApp', $3)`,
+        [tenantId, whatsappId, side.whatsapp],
+      );
+      await c.query(
+        `insert into tenant.inbox_channels
+           (tenant_id, id, kind, name, external_id, settings, secret_box, secret_names)
+         values ($1::uuid, $2::uuid, 'widget', 'Website chat', $3, $4::jsonb, $5::jsonb, $6::text[])`,
+        [
+          tenantId,
+          widgetId,
+          key,
+          JSON.stringify(widgetSettings),
+          JSON.stringify(widgetBox),
+          `{${WIDGET_SECRET_NAME}}`,
+        ],
+      );
+      await c.query(
         `insert into tenant.schedule_calendly (tenant_id, connection_id, route_key, signing_box)
          values ($1::uuid, $2::uuid, $3, $4::jsonb)`,
         [tenantId, connectionId, routeKey, JSON.stringify(linkBox)],
       );
     });
+    // A visitor's session on the chat, begun where the tenant is served.
+    const begun = await startChat(side, testApp({ routes: deployed }));
+    const session = await begun.text();
+    expect(begun.status, session).toBe(200);
+    side.widget.token = String((JSON.parse(session) as { token?: string }).token);
     return side;
   }
 
@@ -833,62 +895,174 @@ describe('a request that reaches the deployment of another region', () => {
     expect(await isMember(side.tenantId, userId)).toBe(true);
   });
 
-  /** A valid delivery to each open webhook that names a tenant by what the provider sent. */
-  const DELIVERIES: Record<string, (side: Side, app: TestApp) => Promise<Response>> = {
-    [EMAIL_EVENTS_PATH]: (side, app) => postFakeEmailEvent('delivered', side.providerId, { app }),
-    [INBOX_TEST_HOOK_PATH]: ({ channel }, app) => {
-      const body = JSON.stringify({
-        accountId: channel.account,
-        events: [
-          {
-            type: 'message',
-            id: unique('message-'),
-            from: { id: unique('sender-') },
-            text: 'Hello',
-            sentAt: new Date().toISOString(),
-          },
-        ],
-      } satisfies TestWebhookBody);
-      const signed = signTestWebhook(channel.secret, body);
-      return app.fetch(requestTo(`POST ${INBOX_TEST_HOOK_PATH}`, APP_HOST, signed, body));
+  /** A visitor's browser starts a session on the chat of `side`, on any host. */
+  const startChat = ({ widget }: Side, app: TestApp): Promise<Response> =>
+    app.fetch(
+      requestTo(
+        `POST ${INBOX_WIDGET_SESSION_PATH}`,
+        APP_HOST,
+        { origin: WIDGET_SITE },
+        JSON.stringify({ key: widget.key }),
+      ),
+    );
+
+  /** Meta's one app webhook gets a customer's WhatsApp message to the number of each side. */
+  const deliverMeta = (to: readonly Side[], app: TestApp): Promise<Response> => {
+    vi.stubEnv('META_APP_SECRET', META_SECRET);
+    const bodies = to.map((side) =>
+      whatsappMessage(
+        'text',
+        { text: { body: 'Hello' } },
+        { phoneNumberId: side.whatsapp, id: `wamid.${unique('rg')}` },
+      ),
+    );
+    const body = JSON.stringify({
+      ...bodies[0],
+      entry: bodies.flatMap((one) => one.entry as unknown[]),
+    });
+    const signed = { [META_SIGNATURE_HEADER]: metaSignature(META_SECRET, body) };
+    return app.fetch(requestTo(`POST ${INBOX_META_HOOK_PATH}`, APP_HOST, signed, body));
+  };
+
+  interface Delivery {
+    deliver: (side: Side, app: TestApp) => Promise<Response>;
+    /** The answer where the tenant is served, and how many messages it stages there. */
+    served: number;
+    stages: number;
+    /** The answer elsewhere; the default is the `404` of an unknown host. */
+    elsewhere?: number;
+  }
+
+  /** A valid delivery to each open route that names a tenant by what the sender knows. */
+  const DELIVERIES: Record<string, Delivery> = {
+    [`POST ${EMAIL_EVENTS_PATH}`]: {
+      deliver: (side, app) => postFakeEmailEvent('delivered', side.providerId, { app }),
+      served: 204,
+      stages: 0,
     },
-    [SCHEDULE_CALENDLY_HOOK_PATH]: ({ calendly }, app) => {
-      const path = SCHEDULE_CALENDLY_HOOK_PATH.replace(':key', calendly.routeKey);
-      const body = calendlyOtherDelivery();
-      const signature = calendlySignatureHeader(calendly.signingKey, body);
-      const headers = { [CALENDLY_SIGNATURE_HEADER]: signature };
-      return app.fetch(requestTo(`POST ${path}`, APP_HOST, headers, body));
+    [`POST ${INBOX_TEST_HOOK_PATH}`]: {
+      deliver: ({ channel }, app) => {
+        const body = JSON.stringify({
+          accountId: channel.account,
+          events: [
+            {
+              type: 'message',
+              id: unique('message-'),
+              from: { id: unique('sender-') },
+              text: 'Hello',
+              sentAt: new Date().toISOString(),
+            },
+          ],
+        } satisfies TestWebhookBody);
+        const signed = signTestWebhook(channel.secret, body);
+        return app.fetch(requestTo(`POST ${INBOX_TEST_HOOK_PATH}`, APP_HOST, signed, body));
+      },
+      served: 204,
+      stages: 1,
+    },
+    // One body of Meta's can hold parts of many tenants, so the part of a tenant served elsewhere
+    // is dropped like that of an account nobody has: a `404` would bring the whole body again.
+    [`POST ${INBOX_META_HOOK_PATH}`]: {
+      deliver: (side, app) => deliverMeta([side], app),
+      served: 200,
+      stages: 1,
+      elsewhere: 200,
+    },
+    [`POST ${INBOX_WIDGET_SESSION_PATH}`]: { deliver: startChat, served: 200, stages: 0 },
+    [`POST ${INBOX_WIDGET_MESSAGES_PATH}`]: {
+      deliver: ({ widget }, app) =>
+        app.fetch(
+          requestTo(
+            `POST ${INBOX_WIDGET_MESSAGES_PATH}`,
+            APP_HOST,
+            { origin: WIDGET_SITE, authorization: `Bearer ${widget.token}` },
+            JSON.stringify({ text: 'Hello' }),
+          ),
+        ),
+      served: 200,
+      stages: 1,
+    },
+    [`GET ${INBOX_WIDGET_MESSAGES_PATH}`]: {
+      deliver: ({ widget }, app) =>
+        app.fetch(
+          requestTo(`GET ${INBOX_WIDGET_MESSAGES_PATH}`, APP_HOST, {
+            origin: WIDGET_SITE,
+            authorization: `Bearer ${widget.token}`,
+          }),
+        ),
+      served: 200,
+      stages: 0,
+    },
+    [`POST ${SCHEDULE_CALENDLY_HOOK_PATH}`]: {
+      deliver: ({ calendly }, app) => {
+        const path = SCHEDULE_CALENDLY_HOOK_PATH.replace(':key', calendly.routeKey);
+        const body = calendlyOtherDelivery();
+        const signature = calendlySignatureHeader(calendly.signingKey, body);
+        const headers = { [CALENDLY_SIGNATURE_HEADER]: signature };
+        return app.fetch(requestTo(`POST ${path}`, APP_HOST, headers, body));
+      },
+      served: 204,
+      stages: 0,
     },
   };
 
-  it('regions: a signed delivery to every open webhook is 404 for a tenant of the other region, and reaches neither its database nor its rows', async () => {
-    // A new open route that takes a POST needs its delivery above (the cron has its own case).
-    const open = clientEndpoints('open').filter((endpoint) => !endpoint.startsWith('GET '));
-    expect(open.sort()).toEqual(
-      ['/api/internal/cron', ...Object.keys(DELIVERIES)].map((path) => `POST ${path}`).sort(),
+  const staged = (side: Side) =>
+    inTenant(side, (c) =>
+      c.query('select message_id from tenant.inbox_messages where tenant_id = $1::uuid', [
+        side.tenantId,
+      ]),
     );
+
+  it('regions: a signed delivery to every open webhook is 404 for a tenant of the other region, and reaches neither its database nor its rows', async () => {
+    // A new open route that takes a POST needs its delivery above (the cron has its own case). A
+    // preflight of the website chat is answered before anything is looked up.
+    const open = clientEndpoints('open');
+    expect(open.filter((endpoint) => !endpoint.startsWith('GET ')).sort()).toEqual(
+      [
+        'POST /api/internal/cron',
+        `OPTIONS ${INBOX_WIDGET_SESSION_PATH}`,
+        `OPTIONS ${INBOX_WIDGET_MESSAGES_PATH}`,
+        ...Object.keys(DELIVERIES).filter((endpoint) => !endpoint.startsWith('GET ')),
+      ].sort(),
+    );
+    expect(open).toEqual(expect.arrayContaining(Object.keys(DELIVERIES)));
     for (const [here, there] of [EU_ASKED_FOR_NA, NA_ASKED_FOR_EU]) {
       const side = sides[there];
-      const staged = () =>
-        inTenant(side, (c) =>
-          c.query('select message_id from tenant.inbox_messages where tenant_id = $1::uuid', [
-            side.tenantId,
-          ]),
-        );
-      for (const [path, deliver] of Object.entries(DELIVERIES)) {
+      let expected = 0;
+      for (const [path, { deliver, served, stages, elsewhere }] of Object.entries(DELIVERIES)) {
         const app = clientApi(here);
-        const before = await staged();
+        const before = await staged(side);
         resetRecorded();
         const answer = await deliver(side, app);
         const text = await answer.text();
-        expect(answer.status, `${path}: ${text}`).toBe(404);
-        expect(JSON.parse(text), path).toMatchObject({ json: { code: 'NOT_FOUND' } });
+        expect(answer.status, `${path}: ${text}`).toBe(elsewhere ?? 404);
+        if (elsewhere === undefined) {
+          expect(JSON.parse(text), path).toMatchObject({ json: { code: 'NOT_FOUND' } });
+        } else {
+          expect(text, path).toBe('');
+        }
         expect(touched(regions, there), path).toEqual(NOTHING);
-        expect(await staged(), path).toEqual(before);
+        expect(await staged(side), path).toEqual(before);
         // The same delivery is good where the tenant is served.
-        expect((await deliver(side, clientApi(there))).status, path).toBe(204);
+        expect((await deliver(side, clientApi(there))).status, path).toBe(served);
+        expected += stages;
       }
-      expect(await staged()).toHaveLength(1);
+      expect(await staged(side)).toHaveLength(expected);
+    }
+  });
+
+  it("regions: one body of Meta's with a part for a tenant of either region lands in the tenant served here alone, and is not asked for again", async () => {
+    for (const [here, there] of [EU_ASKED_FOR_NA, NA_ASKED_FOR_EU]) {
+      const app = clientApi(here);
+      const own = await staged(sides[here]);
+      const other = await staged(sides[there]);
+      resetRecorded();
+      // The part of the other region comes first: it stops nothing that follows.
+      const answer = await deliverMeta([sides[there], sides[here]], app);
+      expect([answer.status, await answer.text()]).toEqual([200, '']);
+      expect(touched(regions, there)).toEqual(NOTHING);
+      expect(await staged(sides[here])).toHaveLength(own.length + 1);
+      expect(await staged(sides[there])).toEqual(other);
     }
   });
 });

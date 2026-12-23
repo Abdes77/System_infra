@@ -8,6 +8,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 const driver = vi.hoisted(() => ({
   /** The clients of tenant databases made (platform-api.ts makes its own without `types`). */
   made: [] as { login: string; database: string }[],
+  /** The database of every client made, whoever made it. */
+  every: [] as string[],
   /** The logins that read `databases_list`. */
   lists: [] as string[],
   /** What the next reads of the list fail with. */
@@ -27,6 +29,7 @@ vi.mock('postgres', async (importOriginal) => {
     if (typeof args[0] !== 'string') return sql;
     const url = new URL(args[0]);
     const login = url.username;
+    driver.every.push(url.pathname.slice(1));
     if ((args[1] as { types?: unknown } | undefined)?.types) {
       driver.made.push({ login, database: url.pathname.slice(1) });
     }
@@ -65,6 +68,9 @@ const registry = await import('../../src/registry.ts');
 const { REGISTRY_LIST_TTL_MS, resetRegistryCaches, setRegistryClock } = registry;
 const { endTenantPools, getTenantDb, openTenantPool, runWriteTransaction, tenantPool } =
   await import('../../src/tenant-db.ts');
+const { reportingState } = await import('../../src/reporting.ts');
+const testing = await import('../../src/testing.ts');
+const { endReportingPools, poolProbe, setReportingProbeForTests } = testing;
 const { SCRATCH_TIMEOUT_MS, twoRegions } = await import('./two-regions.ts');
 type Regions = Awaited<ReturnType<typeof twoRegions>>;
 type Tenant = Awaited<ReturnType<Regions['createTenant']>>;
@@ -86,8 +92,11 @@ afterAll(async () => {
 
 beforeEach(async () => {
   resetRegistryCaches();
+  await endReportingPools();
   await endTenantPools();
+  setReportingProbeForTests(null);
   driver.made.length = 0;
+  driver.every.length = 0;
   driver.lists.length = 0;
 });
 
@@ -122,6 +131,8 @@ const read = (region: keyof typeof tenants, role?: 'client' | 'admin' | 'migrato
 const WAYS: [string, (tenant: Tenant) => Promise<unknown>][] = [
   ['read', (t) => getTenantDb(t.tenantId).read(nothing)],
   ['write', (t) => runWriteTransaction(getTenantDb(t.tenantId), nothing)],
+  // Without a copy of its own the read runs on the database itself.
+  ['reporting read', (t) => getTenantDb(t.tenantId, 'client', { copy: 'reporting' }).read(nothing)],
   ['feed heads', (t) => readFeedHeads(t.databaseId, null)],
   ['feed expiry', (t) => expireFeed(t.databaseId)],
   ['tenantPool', async (t) => tenantPool(t.databaseId, 'client')],
@@ -194,6 +205,65 @@ describe('a client process', () => {
       expect(() => tenantPool('nobody', 'client')).toThrow(UnknownDatabaseError);
     }
     expect(driver.made).toEqual([]);
+  });
+});
+
+describe('the reporting copy of a database', () => {
+  /** The client's URL of `na1`, as an environment of either region would name its copy. */
+  const naCopy = () => {
+    const url = new URL(euUrl());
+    url.pathname = `/${regions.naDatabase}`;
+    return { REPORTING_TENANT_DATABASE_URL_NA1: url.toString() };
+  };
+  const readCopy = (region: keyof typeof tenants) =>
+    getTenantDb(tenants[region].tenantId, 'client', { copy: 'reporting' }).read(async (tx) => {
+      const [row] = await tx.query<{ name: string }>('select current_database() as name');
+      return [row?.name, tx.source];
+    });
+
+  it('of another region is refused before a connection, though the environment names it', async () => {
+    deploy('eu', naCopy());
+    await wrongRegion(readCopy('na'), 'na1', 'na');
+    await wrongRegion(poolProbe('na1', 'select 1', 'client', { copy: 'reporting' }), 'na1', 'na');
+    expect(await reportingState('na1')).toMatchObject({ usable: false, reason: 'error' });
+    // Nor a client of the role check, which is no tenant pool.
+    expect(driver.every).not.toContain(regions.naDatabase);
+  });
+
+  it('serves where its region is served, and what was kept of it serves nobody else', async () => {
+    deploy('na', naCopy());
+    expect(await readCopy('na')).toEqual([regions.naDatabase, 'reporting']);
+    driver.every.length = 0;
+    deploy('eu');
+    await wrongRegion(readCopy('na'), 'na1', 'na');
+    expect(await reportingState('na1')).toMatchObject({ usable: false, reason: 'error' });
+    expect(driver.every).not.toContain(regions.naDatabase);
+  });
+
+  it('is refused again to what provisioning left behind while the copy was looked at', async () => {
+    deploy('eu', naCopy());
+    let release = (): void => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let asked = (): void => {};
+    const looking = new Promise<void>((resolve) => {
+      asked = resolve;
+    });
+    setReportingProbeForTests(async () => {
+      asked();
+      await held;
+      return { usable: true, lagSeconds: 0, asOf: new Date() };
+    });
+    const ran = vi.fn(nothing);
+    let left: Promise<Error> | undefined;
+    await withCrossRegion('provision', async () => {
+      left = failure(getTenantDb(tenants.na.tenantId, 'client', { copy: 'reporting' }).read(ran));
+      await looking;
+    });
+    release();
+    expect(await left).toBeInstanceOf(WrongRegionError);
+    expect(ran).not.toHaveBeenCalled();
   });
 });
 

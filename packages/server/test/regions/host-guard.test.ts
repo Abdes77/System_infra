@@ -23,6 +23,7 @@ import { setHookRuntime } from '../../src/workflows/testing.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { ROLE_IDS } from '../procedures/support.ts';
 import { APP_HOST, unique } from '../request-path/support.ts';
+import { removeSupportStaff } from '../support/staff-member.ts';
 import { handoffTicket, handoffUsed, workspaceHostname } from '../workspace/support.ts';
 
 /** What requests asked while `on`: the names of platform functions, `<tenant>` for a tenant read. */
@@ -163,6 +164,8 @@ async function world(region: Region): Promise<World> {
   await api.portal_domain_activate(tenantId, made.portalName);
   return made;
 }
+
+afterAll(removeSupportStaff);
 
 beforeAll(async () => {
   regions = await twoRegions();
