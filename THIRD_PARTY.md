@@ -8,6 +8,9 @@ shadcn/ui parts), `sadmann7/tablecn` (the table uses `@tanstack/react-table`), D
 (the board uses `@dnd-kit/core`, an installed package). Installed packages are covered by
 `pnpm check:licences`; only copied files are listed here.
 
+The installed package `@jsquash/jpeg`, whose compiled decoder a hosted function that makes pictures
+ships, contains mozjpeg. This software is based in part on the work of the Independent JPEG Group.
+
 Every row needs a source, a commit, a licence and the changes made. `pnpm check:licences` fails
 on a row with an empty cell.
 

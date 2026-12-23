@@ -4543,3 +4543,53 @@ docs/KPI_LOG.md). The gate's reading is the last K6 row there; the tool names it
 
 Not verified: KAD14 proves the shapes against TikTok's pages, not against TikTok. Nothing was sent to TikTok; the
 live check is TADT-5 in `docs/HUMAN_TODO.md`, and its tool is built by TADT2. `pnpm test:e2e` runs at closing.
+
+## Final build, track TWS18
+
+Two guards for the websites of part 45 were built (`docs/ARCHITECTURE.md`, "The public door and safe pictures"):
+the public door (`packages/server/src/sites/door/`: signed single-use tickets, counters per address and site, a
+self-hosted sum, a way without script, the browser script's part) and `safePicture`
+(`packages/server/src/images/`: a foreign JPEG, PNG or WebP becomes new WebP files within fixed limits of time
+and memory). Nothing changes for people using the app yet: no route calls either, and there is no table,
+procedure, job, feature key or screen. TWS1 and TWS8 are among the callers to come. No file was copied; the
+runtime packages added are `altcha-lib` (MIT) and `@jsquash/jpeg`, `png`, `resize`, `webp` (Apache-2.0).
+
+Deploy: nothing; the project site needs SITES_SIGNING_KEY when TWS1 creates it; no migration.
+
+| Step | What | State | Full `pnpm verify` of the step |
+| --- | --- | --- | --- |
+| TWS18S01 | The door and its tickets | done | exit 0, 1124 s |
+| TWS18S02 | The sum, without script, the script's part | done | exit 0, 1133 s |
+| TWS18S03 | Safe pictures | done | exit 0, 1114 s |
+| TWS18S03b | 500 hostile pictures | done | exit 0, 1232 s |
+| TWS18S03c | Pictures in a hosted function | done | exit 0, 1074 s |
+| TWS18S04 | Measuring the door | done | exit 0, 1079 s |
+| TWS18S05 | Independent review of the door (no MUST; 4 SHOULD, 5 NOTE) | done | not run, tests and report only |
+| TWS18S05b | Repairs (8 findings repaired, 1 noted) | done | exit 0, 1103 s |
+| TWS18S06 | Documents | this section | not run, documents only |
+| TWS18S07 | Acceptance | after this section | in its report |
+
+| KPI | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KWS9 (a): sendings straight to the address | 0 of 10,000 stored | 0 | target met |
+| KWS9 (b): programs without a browser, 50 addresses | at most 1 % stored as not suspect | 94 of 10,000 (about 774 more stored as suspect) | target met, with little room |
+| KWS9 (c) and a program that solves | at most 20 stored from each address | 500 of 1,000 (25 addresses), 200 of 500 (10 addresses) | target met |
+| KWS9: 200 people, 20 without script | refused 0, suspect at most 1 %, nothing twice | refused 0, suspect 1, twice 0 | target met |
+| Hostile pictures: 500 files | 0 exceptions, none over 10 s or 512 MB | 0 exceptions, slowest 9,517 ms, most memory added 450 MB | target met |
+| K1 | pass | see autobuild/kpi.json, measured by TWS18S07 | - |
+| K2 | pass | see autobuild/kpi.json, measured by TWS18S07 | - |
+
+The KWS9 readings are those of TWS18S05b; a later run replaces them in `autobuild/kpi.json`. The track adds no case
+to K2, because it adds no role, grant or procedure. Without a KWS9 gate, held by unit tests only: the 2 seconds,
+the limit of a site and the one over all sites. `autobuild/SPEC.md`, row KWS9, still words (c) as "reported".
+
+Not verified: no hosting, no real phone, no caller. The times of the sum are of this machine; the picture times
+and memory too. Q45.1805 is open until TWS1 puts `doorState()` into the health answer of `apps/site`. The browser
+script lies under `sites/door/browser/` until TWS7 brings `packages/site`.
+
+A suite of an earlier track that `docs/acceptance/suites.json` holds and no table of this report named
+(`node tools/checks/report.mjs` asks for one); this track did not run it:
+
+| Suite | Result recorded on 22 December 2026 |
+| --- | --- |
+| kpi:ai | pass |

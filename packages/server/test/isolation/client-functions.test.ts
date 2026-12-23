@@ -221,6 +221,11 @@ const SURFACE: Record<string, Surface> = {
   portal_domain_check_record: at('CF-8'),
   portal_domain_deactivate: at('CF-8'),
   portal_domain_due: at('CF-8'),
+  // CF-8 too: the door's own table (track TWS18, migration 4578; pg_temp last): counters by a
+  // hashed key, used tickets by their id, and what is past its end deleted; no tenant, no person.
+  door_count: at('CF-8'),
+  door_use: at('CF-8'),
+  door_clean: at('CF-8'),
 };
 
 /**
@@ -1105,6 +1110,41 @@ describe('the chain, as erp_client, from no id at all', () => {
       expect(Object.values(design ?? {})).toEqual([
         expect.stringMatching(/^[a-z][a-z0-9-]{1,39}$/),
       ]);
+    });
+  });
+
+  it('CF-8 admitted: the door’s functions answer a number, a time or a yes, never a key, and write platform.door_marks alone; what still counts cannot be cleaned (rolled back)', async () => {
+    await rolledBack(async (q) => {
+      const key = `cf-door-${newId()}`;
+      const count = async (seconds: number) =>
+        rowsOf(q, 'door_count', ['text', 'int4'], [key, seconds]);
+      const [once] = await count(60);
+      expect(Object.keys(once ?? {}).sort()).toEqual(['count', 'expires_at']);
+      expect(once?.count).toBe(1);
+      const ticket = newId();
+      const use = () => rowsOf(q, 'door_use', ['uuid', 'timestamptz'], [ticket, later(HOUR)]);
+      expect(await use()).toEqual([{ door_use: true }]);
+      // Whatever a caller cleans, a live counter keeps its count and a used ticket stays used.
+      const [cleaned] = await rowsOf(q, 'door_clean', ['int4'], [10_000]);
+      expect(Object.keys(cleaned ?? {})).toEqual(['door_clean']);
+      expect(typeof cleaned?.door_clean).toBe('number');
+      expect((await count(1))[0]).toEqual({ count: 2, expires_at: once?.expires_at });
+      expect(await use()).toEqual([{ door_use: false }]);
+      const wrote = await q(
+        `select schemaname::text || '.' || relname::text as t from pg_stat_xact_user_tables
+          where n_tup_ins + n_tup_upd + n_tup_del > 0`,
+      );
+      expect(wrote.rows).toEqual([{ t: 'platform.door_marks' }]);
+      for (const text of [
+        'select 1 from platform.door_marks',
+        'select count(*) from platform.door_marks',
+        `insert into platform.door_marks values ('${key}', 0, now())`,
+        `update platform.door_marks set count = 0 where key = '${key}'`,
+        'delete from platform.door_marks',
+        'truncate platform.door_marks',
+      ]) {
+        expect((await q(text)).code, text).toBe('42501');
+      }
     });
   });
 
