@@ -108,6 +108,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 8. Pull request 162, TAS9, chain a. Deploy: tenant migration 4630_assistant_files.sql (additive); no variable, no start-up check
 9. Pull request 163, TIMPCO, chain d. Deploy: nothing (no migration, variable, start-up check or feature key)
 10. Pull request 165, TSI0, chain c. Deploy: nothing (no migration, no variable, no start-up check, no feature key; new package packages/automations, nothing uses it yet)
+11. Pull request 160, T09A, chain a. Deploy: tenant migrations 0900 and 0902 and platform migration 0901, additive, before the new code of client and admin app serves; no new variable, no start-up check, no online step
 
 ## Who builds what
 
@@ -201,7 +202,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-23T18:15Z, orders read 88 of 91; 26 places
+- a: last heard from 2026-12-23T18:42Z, orders read 88 of 91; 26 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 91; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-23T18:36Z, orders read 91 of 91; 13 places
 - d: last heard from 2026-12-23T18:19Z, orders read 89 of 91; 21 places
