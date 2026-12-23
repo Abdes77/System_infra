@@ -133,3 +133,6 @@ documents (or a reuse line that is not true) is a MUST finding: correct it.
   the calendar by hand (the decision in the brief of TSCH2S04). This replaces any line that says such events are left out.
 - `docs/HUMAN_TODO.md` 12.TSCH2-2 (the owner's Microsoft check) also covers: what a second create with the same `transactionId`
   answers, and one delete in a calendar shared by someone else (`/me/events/{id}` may answer 404 there and leave the event).
+- `docs/RUNBOOK.md`, known limits of calendar events, each with what to do (delete the event by hand): a create whose answer was lost
+  and whose booking was cancelled before the retry; a booking whose time changed keeps its event at the old time; events in the old
+  calendar after `choose` or `disconnect`. Every one of them blocks more time, never less.

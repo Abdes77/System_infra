@@ -92,7 +92,8 @@ it, weakens no earlier test, and every finding entry is honest. A duplicate of e
 
 ## Independence
 
-The reviewers of TSCH2S01 and TSCH2S02 both saw the builder's report before they had formed their own findings. This step is the
+The step reviewers saw the builders' reports before they had formed their own findings, because the reports are in the same
+commits as the code: read every diff with `-- . ':!autobuild'`. This step is the
 independent review that counts: form your findings from the briefs and the diff first, and open no file of `autobuild/reports/`
 (not by a search over the folder either) until they are written down. Say in the report that you did.
 

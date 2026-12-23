@@ -106,3 +106,15 @@ TOAU's flow unchanged; that another tenant's ids give `NOT_FOUND` with nothing w
 holds a token, verifier or state; that each isolation input really swaps the tenant; that `choose` makes the cache fill at
 once. A duplicate of existing code (a second OAuth start, connection store or token reader) is a MUST finding: replace it
 with the existing code. Do not read `autobuild/reports/TSCH2S06.md` before you have formed your own findings. Write only your review report.
+
+## Changing the calendar (decided by the orchestrator after TSCH2S04)
+
+A hold stores its event's id but not the calendar it went to. So `choose`, in the same `commitChange` as the row and after taking the
+booking lock (the settings row, as `writeHold` in `schedule/holds.ts`), sets `calendar_event_id` and `calendar_error_code` to null on
+this tenant's holds of source `manual` or `ai` that are `confirmed` and end after now. The job then writes them into the chosen
+calendar. Choosing the same calendar again is harmless: `create_event` with the same booking id answers the event it made the first
+time. Events already in the old calendar stay there, as after `disconnect`; a cancel whose delete was still waiting may leave its
+event there. Both go into the RUNBOOK lines of your report and a `TSCH2S06:` line in `docs/DECISIONS.md`.
+Tests, both vendors: choose calendar 2 after a booking in calendar 1 → exactly one event in calendar 2, its id on the hold; choose
+the same calendar again → still one event; a hold with an error code gets its event after `choose`; a past, a cancelled and a Calendly
+hold are untouched; another tenant's holds are untouched. The reviewer checks the lock order.

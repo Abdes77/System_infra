@@ -99,3 +99,9 @@ For a sample of five cases, revert the guarded line, see the case fail, restore 
 in your report. Check that each case asserts what its title says, on the real database and the
 real gate, and that no case was weakened to pass. A duplicate of existing code (a second isolation
 world or fake beside the existing ones) is a MUST finding: replace it with the existing code.
+
+## From the review of TSCH2S04
+
+`inertLine` (`packages/scheduling/src/text.ts`) keeps invisible and direction-changing characters (U+200B to U+200F, U+202A to U+202E,
+U+2066 to U+2069) that a customer can type into a name and that reach the company's calendar. Remove them there, in `inertLine` only
+(`plainLine` keeps its behaviour), with a fast test in a new file `packages/scheduling/test/text-invisible.test.ts` (`text.test.ts` is protected), and cover them in the attack case on event text.

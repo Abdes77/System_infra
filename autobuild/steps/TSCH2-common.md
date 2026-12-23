@@ -65,3 +65,9 @@ Main and the other tracks count on; "the next free id" collides at the merge. Th
 - Audit and event rows: code outside `packages/db` writes them only through `commitChange` and never names `tenant.audit_log`,
   `tenant.outbox` or their dated twins `tenant.audit_log_v2`, `tenant.outbox_v2` (`pnpm check:log-tables`). A test that looks
   for something in them reads both tables of each pair: `AUDIT_LOG_SOURCE` and `OUTBOX_SOURCE` of `@erp/db`.
+
+## For every reviewer: how to read the diff
+
+The step's commit also holds the builder's report, so the diff command you were given prints it. Add the path filter
+`-- . ':!autobuild'` to every `git diff`, `git show` and `git log -p` until your own findings are written down. Open the report after
+that.
