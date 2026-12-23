@@ -2,6 +2,7 @@
 // `org.units`; with it, an admin builds a tree of units, moves one with the "Parent" select and
 // archives one. The tests with the feature run on `nordic`, which the seed gives it by override;
 // the tests without it on `globex`.
+// Where a page can be reached from the user menu, a later one is opened there: a full load costs about a second.
 import { expect, type Page, test } from '@playwright/test';
 import { scan } from './a11y/scan';
 import { call, signIn, tenantHost, unique } from './helpers';
@@ -124,7 +125,8 @@ test('without org.units the groups page is not found and a member has no "Units 
   await page.goto(`http://${GLOBEX}/settings/groups`);
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
 
-  await page.goto(`http://${GLOBEX}/settings/members`);
+  await page.locator('[data-slot="user-menu"]').click();
+  await page.getByRole('menuitem', { name: 'Members' }).click();
   await expect(page.locator('[data-member="sales@globex.test"]')).toBeVisible();
   await expect(page.getByRole('button', { name: /Units and groups/ })).toHaveCount(0);
 });
@@ -178,7 +180,8 @@ test('groups: create a group with a member, then give a member units and groups 
   await expect(groupRow.locator('[data-slot="member-count"]')).toHaveText('1');
 
   // The members page: the unit becomes the primary unit and a second group is added.
-  await page.goto(`http://${NORDIC}/settings/members`);
+  await page.locator('[data-slot="user-menu"]').click();
+  await page.getByRole('menuitem', { name: 'Members' }).click();
   await page
     .locator(`[data-member="${email}"]`)
     .getByRole('button', { name: /Units and groups/ })
