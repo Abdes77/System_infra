@@ -25,7 +25,7 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-23T20:02:17.065Z",
+   "beat": "2026-12-23T20:02:34.114Z",
    "slots": 26,
    "read": 103
   },
@@ -796,6 +796,14 @@
    "chain": "c",
    "deploy": "nothing (no migration, variable, start-up check or online step); lands after 158 (T14F), on whose branch it is built",
    "at": "2026-12-23T19:29:00.543Z"
+  },
+  {
+   "pr": 155,
+   "what": "BUNDLE of TKNW2, T21C, TAS9, T09A (157, 162 and 160 close with it); it stood at place 5 until 20:03 UTC and left by a mistake of chain A",
+   "branch": "claude/final-build-tknw2",
+   "chain": "a",
+   "deploy": "platform migrations 0901, 3711; tenant migrations 0900, 0902, 3710, 4630, all additive, before the new code serves; no required variable, no start-up check, no online step",
+   "at": "2026-12-23T20:02:34.114Z"
   }
  ],
  "laneHeadSince": "2026-12-23T19:49:30.535Z",

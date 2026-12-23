@@ -121,6 +121,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 9. Pull request 168, part 58 design with screens, rule 16 (screens are built), TUI01's spec: documents only, chain a. Deploy: nothing
 10. Pull request 170, TIMPDW, chain d. Deploy: nothing but code (no migration, variable, seed or feature key)
 11. Pull request 171, T14N, chain c. Deploy: nothing (no migration, variable, start-up check or online step); lands after 158 (T14F), on whose branch it is built
+12. Pull request 155, BUNDLE of TKNW2, T21C, TAS9, T09A (157, 162 and 160 close with it); it stood at place 5 until 20:03 UTC and left by a mistake of chain A, chain a. Deploy: platform migrations 0901, 3711; tenant migrations 0900, 0902, 3710, 4630, all additive, before the new code serves; no required variable, no start-up check, no online step
 
 ## Who builds what
 
