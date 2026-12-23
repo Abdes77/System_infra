@@ -1754,3 +1754,6 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | T18LS01 | K6 | navigation p95 55.4 ms; shell 320.03 kB gzip | target met; visited p95 55.4 ms, hovered p95 29.8 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-23 | T18LS01 | K6 | navigation p95 57.5 ms; shell 320.03 kB gzip | target met; visited p95 57.5 ms, hovered p95 32.2 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-23 | T18LS01 | K6 | navigation p95 61.5 ms; shell 320.03 kB gzip | target met; visited p95 61.5 ms, hovered p95 39.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | T18LS01 | K6 | navigation p95 68.2 ms; shell 320.03 kB gzip | target met; visited p95 68.2 ms, hovered p95 32.7 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | T18LS01 | K6 | navigation p95 89.9 ms; shell 320.04 kB gzip | target met; visited p95 89.9 ms, hovered p95 36.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | T18LS01 | K6 | navigation p95 64 ms; shell 320.03 kB gzip | target met; visited p95 64 ms, hovered p95 36.9 ms; browser test e2e/perf/navigation.spec.ts |
