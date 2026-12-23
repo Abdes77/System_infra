@@ -1,0 +1,44 @@
+# TAB3S16 · Documents
+
+## Outcome
+
+The next builder finds how the brake works and how to add a hard limit; staff find what to do when a version went back; the owner finds the one thing he can write. The documents say what the code does now, with the readings the gate of TAB3S15 recorded.
+
+## Read
+
+- autobuild/steps/TAB3-common.md; autobuild/kpi.json, the entries KTB3, KTB7, KTB8, KTB9, K1, K2, K4 (**every figure you write comes from here**: the gate of TAB3S15 measured once more after its report was written); autobuild/reports/TAB3S15.md for `Deploy:` and `Not verified:`
+- of autobuild/reports/TAB3S*.md the lines `Settled details:`, `For later steps:`, `Screen:`, `Findings:`, `Deviations:` (take them with grep)
+- packages/server/src/experiments/index.ts, packages/server-admin/src/experiments/index.ts, packages/experiment-rules/src/policy.ts, the comments at the head of arm.ts, apply.ts, watch.ts
+- docs/ARCHITECTURE.md: the section "Tests of everything (track TAB1)" and the list of `## ` headings; docs/HOWTO.md "Make a thing testable" and "Add an alert rule" (the form); docs/RUNBOOK.md, its last section; docs/HUMAN_TODO.md, its list of `## ` headings and one item; autobuild/UI_DEFERRED.md, its last section; docs/BUILD_REPORT.md, its last section
+
+## Owns (added lines and sections only)
+
+- docs/ARCHITECTURE.md: last section `## Tests of everything: limits, applying and going back (track TAB3)`, and the import line of `experiment-rules`
+- docs/HOWTO.md: last section `## Add a hard limit`; docs/RUNBOOK.md: last section `## A version went back (track TAB3)`; docs/BUILD_REPORT.md: last section `## Final build, track TAB3`
+- docs/HUMAN_TODO.md: item `43-1`; docs/DECISIONS.md: lines in `## Final build, track TAB3`; autobuild/UI_DEFERRED.md: last section `### Track TAB3 (limits and going back), added by TAB3S16`
+
+## Do not change
+
+- Any code, any line another track wrote.
+
+## Interfaces: what each document says
+
+- **ARCHITECTURE**: the way of one act (read, guard, draw, check, touch) and what is given when something cannot be read; modes and who may apply; the list, its one writer, revisions and what an old revision does; the start's confirmation; apply, watch, undo in both homes with their transactions; the ticks and their order; where TAB2's verdict comes in; tables with their restore treatment; what a tenant's staff alerts can and cannot see; the measurements.
+- **HOWTO "Add a hard limit"**, at most 40 lines: a limit of the code and one of the staff with a worked example of a kind that does not exist (marked as such); the fact is shipped together with the limit; every act needs one, because an act that no limit names is refused for the version in use too; `per: 'currency'` needs the fact `currency`; `per: 'currency'` and `currencies`; `subjects` and `amounts`; `registerPlatformApply` and `registerTenantApply` with a safe `undo` and `finish`; the tests and KPIs to run; that a condition never stands outside `packages/experiment-rules`.
+- **RUNBOOK "A version went back"**, for staff, in plain words: each of the seven alerts, what already happened by itself, what to look at, and what can be done; an undo that was blocked; how to switch testing off for all, a kind, a tenant.
+- **HUMAN_TODO 43-1** (no condition for anything): the owner or his staff write the hard limits of `price`, `offer` and `plan` (`experiments.limits.save`; the price floor follows C10), once TAB5 has registered these kinds. Until then the AI applies nothing there, and each test of a price or an offer asks a staff member to confirm its amounts. Say how to confirm that it is done (`experiments.kinds.list` says `complete`).
+- **UI_DEFERRED**, rows in the file's columns: *Limits and modes*: `experiments.kinds.list`, `experiments.kinds.setMode`, `experiments.limits.get`, `.save`, `.history`; *One test*: `experiments.decide`, `experiments.undo`, `experiments.applies.list`, `experiments.start` with `confirm`.
+- **DECISIONS**, one line each, unless a step wrote it already, checked against the code: `p_never`; `experiment_touch_counts`; no caller hands over a verdict; a stop of a watched winner takes it back first; `in_test` for an apply or undo beside an open test of the subject; the start compares `a` with what is in use; the AI's two limits also bind a test it only started or rewrote; codes of at most 80 characters and what `defineTestKind` refuses for it; `rev` of a mode or list starts at 0; `return_wanted` in 4323 and 4324; the added functions of `packages/experiment-rules`; a touch while `waits` drops (taken by default; TAB3S03a wrote it); the one lock order; a stop with `applied` finishes and every other outcome undoes first; a list is checked against the old version of a watched test too; the nil id of a touch without a test; the two reserved `engine.` codes; the start sets `watched_until`; the confirmation changes no `rev`; `no_guard` now means an act without a limit; `subjects`, `currencies`, `amounts` of a kind; a tenant kind never confirms amounts; the engine's two limits count in parts of 10,000; a blocked undo ends the test as `stopped`, `undo_blocked`; the mode of a tenant's apply is read in another database; `off` and `on` events give `offMs`; acts are not counted, units stand for them; a silent watch of a tenant has no alert; `watchTenantTest`; the order of the steps of this track; KTB 7 to KTB 9 are not in the acceptance list.
+- **BUILD_REPORT**: what was built, that nothing changes for people using the app, steps with status, KPIs with target, reading and verdict, what is not verified, the `Deploy:` line of TAB3S15.
+
+## Done when
+
+- every section above is there under exactly its heading; every file, function, procedure and command named in the new text exists (search each)
+- `git diff` shows only added lines in the seven files
+- `node tools/verify.mjs --only check` exits 0; `pnpm test tools/checks` passes
+- the report has `Documents:` (the seven files), `For the chain session:` (at most twelve lines: what TAB2, TAB4, TAB5, TAB6, TWS and part 44 must know, first of all which line connects the verdicts), `Not verified:`, `Rule 14:`
+- one full `pnpm verify` exits 0, last; the report has `Verify: exit 0 in <n> s`
+
+## Out of scope
+
+- Measurements, repairs, the archive, the message "ready".

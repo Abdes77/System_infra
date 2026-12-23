@@ -1,0 +1,443 @@
+// The gate commands of track TAB3 that no package script covers (after tab1-checks.mjs of track TAB1).
+//   node autobuild/steps/tab3-checks.mjs needs <step>
+//     fails unless what the step needs from the tracks TAB1 and TAB7 (plan.json, notes.needs_…) is committed on
+//     this branch, every required review before the step was made (`reviewed`), and Fable is switched off.
+//     The track session asks it before it resumes a paused run; every gate asks it first.
+//   … reviewed guard|whole
+//     fails unless that required review was applied (state.json), its report names its model, and an Opus one
+//     has its recorded reading of the week's Fable usage (70 % or more, or unreadable) and its FABLE_OWED line.
+//   … same-as-reviewed whole           the code is still the code that review left behind
+//   … found <step>                     no open finding of the KPI harness (.tmp/experiments-found), and the report
+//     line `Found:` names each closed one
+//   … told <home> <groups> <test file>
+//     runs the test file and fails unless every story of the groups passed for that home. Titles are
+//     `<home> GS<nn>: …` (packages/server-admin/test/experiments/guard, step TAB3S01).
+//   … report <step> '<Line:>' …          the report has a line that starts with each text
+//   … passed <min> <test file or folder> …   runs the tests: at least <min> passed, none skipped or todo
+//   … untouched <path> …                 the uncommitted work changes nothing there (paths may be missing, globs work)
+//   … names <file> <text> …              the file holds each text
+//   … attacks <first> <last> <test file> …   each `TAB3 attack <n>:` from first to last has a passed case
+//   … verified <step>
+//     one full `pnpm verify` (tab3-verify.sh) ended with exit 0, the report has its line with the same seconds,
+//     and in the build phase the code is the code that run saw. In the review phase of the two required reviews
+//     changed code needs a second full run, `<step>.review`.
+//   … reading <step> KTB3                 docs/acceptance/experiments.json holds a complete reading of this step,
+//     equal to autobuild/kpi.json and to the report line. A miss with its figures passes, a false verdict does not.
+//   … review-f <step>                     in the review phase of a required review: the report names the model it ran on
+//   … added-only <base step> <file> …     since the first commit of <base step> only lines were added to the files
+// Which steps carry the required reviews stands in plan.json, notes.required_reviews: a step that replaces one
+// takes its place there.
+// For the track session only (TAB3-session.md): `opus <step>`, `fable on <step> <usage %>`,
+// `fable skip <step> <usage %>|unreadable`, `fable off <step>`.
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+process.chdir(root);
+
+const range = (from, to) =>
+  Array.from({ length: to - from + 1 }, (_, i) => `GS${String(from + i).padStart(2, '0')}`);
+const GROUPS = {
+  list: range(1, 8),
+  start: [...range(9, 15), 'GS44'],
+  arm: range(16, 26),
+  touch: range(27, 32),
+  apply: [...range(33, 38), ...range(45, 47)],
+  watch: range(39, 43),
+};
+/** Stories a home does not have: only the platform's kinds confirm amounts, only a tenant can lose the feature. */
+const NOT_IN = { memory: [], platform: ['GS43'], tenant: ['GS13', 'GS14'] };
+/** From this usage of the week on, the review runs on Opus (COORDINATION.md section 13: "only … under 70 %"). */
+const FABLE_CEILING = 70;
+/** What is there once a track is merged: committed files, some with a text in them. */
+const MERGED = {
+  TAB7: [
+    ['packages/experiment-rules/src/index.ts', 'chooseVersion'],
+    ['packages/experiment-rules/src/index.ts', 'nextMove'],
+    ['tools/kpi/experiment-rules.mjs'],
+  ],
+  TAB1: [
+    ['packages/experiments/src/index.ts', 'drawArm'],
+    ['packages/db/migrations/platform/4303_experiments_functions.sql', 'experiments_open'],
+    ['packages/server/src/experiments/gates.ts', 'startGate'],
+    ['packages/server/src/experiments/units.ts', 'drawUnit'],
+    ['packages/server/src/experiments/open.ts', 'openTests'],
+    ['packages/server/src/experiments/tenant-store.ts', 'startTenantTest'],
+    ['packages/server/src/experiments/tenant-tick.ts', 'TENANT_TICK_STEPS'],
+    ['packages/server-admin/src/experiments/store.ts', 'startPlatformTest'],
+    ['packages/server-admin/src/experiments/tick.ts', 'PLATFORM_TICK_STEPS'],
+    ['packages/server-admin/src/procedures/experiments.ts'],
+    ['packages/api-contract-admin/src/roles.ts', 'experiments.limits'],
+    ['tools/kpi/experiments.mjs', 'KTB2'],
+    ['tools/checks/experiments-imports.mjs'],
+  ],
+};
+
+function fail(message) {
+  console.error(`tab3-checks: ${message}`);
+  process.exit(1);
+}
+
+function runTests(files) {
+  mkdirSync('.tmp/tab3', { recursive: true });
+  const out = `.tmp/tab3/tests-${process.pid}.json`;
+  rmSync(out, { force: true });
+  const r = spawnSync(
+    'pnpm',
+    ['test', ...files, '--reporter=default', '--reporter=json', `--outputFile.json=${out}`],
+    { encoding: 'utf8', maxBuffer: 1 << 28 },
+  );
+  if (!existsSync(out)) fail(`the tests wrote no report:\n${(r.stdout + r.stderr).slice(-3000)}`);
+  const report = JSON.parse(readFileSync(out, 'utf8'));
+  rmSync(out, { force: true });
+  const cases = report.testResults.flatMap((f) => f.assertionResults);
+  if (r.status !== 0) {
+    const bad = cases.filter((c) => c.status === 'failed').map((c) => `  ${c.fullName}`);
+    fail(`the tests failed:\n${bad.join('\n') || (r.stdout + r.stderr).slice(-3000)}`);
+  }
+  const left = cases.filter((c) => c.status !== 'passed').map((c) => `  ${c.fullName}`);
+  if (left.length > 0) fail(`tests that did not run:\n${left.join('\n')}`);
+  return cases;
+}
+
+const git = (args, env) => {
+  const r = spawnSync('git', args, {
+    encoding: 'utf8',
+    maxBuffer: 1 << 28,
+    env: { ...process.env, ...env },
+  });
+  if (r.status !== 0) fail(`git ${args.join(' ')}: ${r.stderr.trim()}`);
+  return r.stdout.trim();
+};
+/** Everything but documents and build files. */
+const CODE = [':(top)', ':(top,exclude)autobuild', ':(top,exclude)docs'];
+/** The id of the code as it lies in the working tree, new and deleted files included. */
+function codeTree() {
+  mkdirSync('.tmp/tab3', { recursive: true });
+  const index = join(root, '.tmp', 'tab3', `index-${process.pid}`);
+  const env = { GIT_INDEX_FILE: index };
+  git(['read-tree', 'HEAD'], env);
+  git(['add', '-A', '--', ...CODE], env);
+  git(['rm', '-r', '-q', '--cached', '--ignore-unmatch', '--', 'autobuild', 'docs'], env);
+  const tree = git(['write-tree'], env);
+  rmSync(index, { force: true });
+  return tree;
+}
+const json = (file) => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null);
+const text = (file) => (existsSync(file) ? readFileSync(file, 'utf8') : '');
+const planOf = () => json('autobuild/plan.json') ?? fail('autobuild/plan.json is missing');
+/** The reviews that COORDINATION.md section 13 wants on Fable: `{ guard, whole }`, step ids. */
+const required = () => planOf().notes.required_reviews;
+const current = () => json('autobuild/state.json')?.current ?? null;
+const inReviewOf = (step) => current()?.id === step && current()?.phase === 'review';
+
+/** The recorded full run `run`, checked against the line of `report`; answers the code it saw. */
+function fullRun(run, report) {
+  const file = `autobuild/reports/${run}.verify.json`;
+  const r = json(file);
+  if (!r) fail(`${file} is missing: bash autobuild/steps/tab3-verify.sh start ${run}`);
+  if (r.run !== run || r.exit !== 0) fail(`${file}: exit ${r.exit}`);
+  if (!(r.testFiles > 1000)) fail(`${file}: ${r.testFiles} test files, so it was no full run`);
+  if (r.treeAfter !== r.tree) fail('code changed while the full verify ran: run it again');
+  const log = `.tmp/tab3/verify-${run}.log`;
+  const end = `VERIFY-END exit 0 in ${r.seconds} s`;
+  if (existsSync(log) && !text(log).trimEnd().endsWith(end)) fail(`${log} does not end with "${end}"`);
+  const line = /^Verify: exit 0 in ([0-9]+) s/m.exec(text(report));
+  if (Number(line?.[1]) !== r.seconds) fail(`${report} lacks "Verify: exit 0 in ${r.seconds} s"`);
+  return r.tree;
+}
+
+/** The reading of KTB 3 by the command of track TAB1 (docs/acceptance/experiments.json). */
+function checkReading(step, kpi) {
+  if (kpi !== 'KTB3') fail(`no such reading: ${kpi}`);
+  const file = 'docs/acceptance/experiments.json';
+  const r = json(file)?.[kpi] ?? fail(`${file} has no ${kpi}`);
+  const kept = json('autobuild/kpi.json')?.[kpi] ?? fail(`autobuild/kpi.json has no ${kpi}`);
+  if (kept.value !== r.value || kept.pass !== r.pass) fail(`${kpi}: kpi.json and ${file} differ`);
+  if (r.step !== step) fail(`${kpi} was measured by ${r.step}, not ${step}: KTB_STEP=${step}`);
+  if (!(Number.isFinite(r.value) && r.value > 0)) fail(`${kpi}: not measured (${r.reason ?? r.value})`);
+  const { statementsNone, statementsOpen, plantedImportFound, importsOutside } = r.counts ?? {};
+  if (statementsNone === undefined || statementsOpen === undefined) fail(`${kpi}: no statement counts`);
+  if (statementsNone !== statementsOpen) fail(`${kpi}: a page makes ${statementsOpen} statements, not ${statementsNone}`);
+  if (plantedImportFound !== true || importsOutside !== 0) fail(`${kpi}: the import check did not hold`);
+  if (r.pass !== r.value <= 1.05) fail(`${kpi}: pass is ${r.pass} at ${r.value}`);
+  const verdict = r.pass ? 'target met' : 'target missed';
+  const line = text(`autobuild/reports/${step}.md`)
+    .split('\n')
+    .find((l) => l.startsWith(`${kpi}: ${r.value} `));
+  if (!line?.includes(verdict)) fail(`the report needs a line "${kpi}: ${r.value} …" that says "${verdict}"`);
+  console.log(`tab3-checks: ${kpi} ${r.value}, ${verdict} (${r.at})`);
+}
+
+/** Why the required review of `step` does not stand, or null. */
+function reviewFault(step) {
+  const x = json('autobuild/state.json')?.steps?.[step];
+  if (x?.status !== 'done') return `${step} is not done`;
+  if (x.review !== 'applied') return `the required review of ${step} was not made (state.json says "${x.review}")`;
+  const model = /^Model: (fable|opus)\b/m.exec(text(`autobuild/reports/${step}.review.md`))?.[1];
+  if (!model) return `autobuild/reports/${step}.review.md has no line "Model: …"`;
+  return model === 'opus' ? opusFault(step) : null;
+}
+/** Why Opus may not stand in for Fable in the review of `step`, or null. */
+function opusFault(step) {
+  const usage = planOf().notes.models.fable_usage?.[step];
+  if (usage !== 'unreadable' && !(Number(usage) >= FABLE_CEILING)) {
+    return `the review of ${step} ran on opus without a recorded reading of ${FABLE_CEILING} % or more: tab3-checks.mjs fable skip ${step} <usage %>|unreadable, or run it on fable`;
+  }
+  return text('autobuild/FABLE_OWED.md').includes(step) ? null : `autobuild/FABLE_OWED.md has no line for ${step}`;
+}
+
+const GUARD = 'autobuild/logs/guard.json';
+/** The working tree as ab.mjs hashes it (treeHash), to tell whether an agent did anything. */
+function workTree() {
+  const index = join(root, 'autobuild', 'logs', 'tab3.index');
+  rmSync(index, { force: true });
+  const env = { GIT_INDEX_FILE: index };
+  git(['read-tree', 'HEAD'], env);
+  git(['add', '-A', '--', ':(top)', ':(top,exclude)autobuild/state.json'], env);
+  const tree = git(['write-tree'], env);
+  rmSync(index, { force: true });
+  return tree;
+}
+
+/**
+ * Changes autobuild/plan.json between two actions of a paused run. `idle`: also while an action is issued whose
+ * agent never did anything (a call refused for usage); then ab.mjs is told that the new plan is no agent's work.
+ */
+function editPlan(allowed, change, idle = false) {
+  const s = json('autobuild/state.json');
+  const c = s?.current;
+  if (s?.status !== 'paused') fail('only while the run is paused: node autobuild/ab.mjs pause "<why>"');
+  const guard = c?.issued ? json(GUARD) : null;
+  if (c?.issued && !(idle && guard?.tree === workTree())) {
+    fail(`an action of ${c.id} is issued and its agent may have worked: let it finish and run its gate first`);
+  }
+  const why = allowed(c);
+  if (why) fail(why);
+  const plan = planOf();
+  change(plan);
+  writeFileSync('autobuild/plan.json', `${JSON.stringify(plan, null, 2)}\n`);
+  const r = spawnSync('node', ['autobuild/ab.mjs', 'validate'], { encoding: 'utf8' });
+  if (JSON.parse(r.stdout).result !== 'valid') fail(`the plan is not valid now:\n${r.stdout}`);
+  if (guard) {
+    guard.files['autobuild/plan.json'] = createHash('sha256').update(text('autobuild/plan.json')).digest('hex');
+    guard.tree = workTree();
+    writeFileSync(GUARD, `${JSON.stringify(guard, null, 2)}\n`);
+  }
+  console.log(
+    'autobuild/plan.json changed. Now: git commit autobuild/plan.json (with the trailer), then node autobuild/ab.mjs resume',
+  );
+}
+
+const [command, ...args] = process.argv.slice(2);
+if (command === 'needs') {
+  const [step] = args;
+  const { notes, steps } = planOf();
+  if (!steps.some((s) => s.id === step)) fail(`no step ${step}`);
+  const place = (id) => steps.findIndex((s) => s.id === id);
+  for (const id of Object.values(required())) {
+    if (place(id) < 0) fail(`notes.required_reviews names ${id}, which is no step`);
+    const fault = place(id) < place(step) ? reviewFault(id) : null;
+    if (fault) fail(`${step} may not be built yet: ${fault}`);
+  }
+  const c = current();
+  const isDue = c?.phase === 'review' && Object.values(required()).includes(c.id);
+  if (planOf().models.includes('fable') && !isDue) fail('Fable is still switched on: tab3-checks.mjs fable off <step>');
+  const wants = [
+    ...(Object.hasOwn(notes.needs_tab7, step) ? ['TAB7'] : []),
+    ...(Object.hasOwn(notes.needs_tab1, step) ? ['TAB1'] : []),
+  ];
+  if (wants.length === 0 && !Object.hasOwn(notes.early_steps, step)) fail(`the plan does not say what ${step} needs`);
+  for (const track of wants) {
+    for (const [file, has] of MERGED[track]) {
+      const r = spawnSync('git', ['show', `HEAD:${file}`], { encoding: 'utf8', maxBuffer: 1 << 26 });
+      if (r.status !== 0 || (has && !r.stdout.includes(has))) {
+        fail(`${step} needs ${track}, which is not merged: HEAD has no ${file}${has ? ` with ${has}` : ''}`);
+      }
+    }
+  }
+  console.log(`tab3-checks: ${step} has what it needs (${wants.join(', ') || 'nothing'})`);
+} else if (command === 'told') {
+  const [home, groups, file] = args;
+  if (!(home in NOT_IN) || !groups || !file) fail('usage: told <home> <groups> <test file>');
+  const want = groups
+    .split(',')
+    .flatMap((g) => GROUPS[g] ?? fail(`unknown group ${g}`))
+    .filter((id) => !NOT_IN[home].includes(id));
+  const titles = runTests([file]).map((c) => c.fullName);
+  const missing = want.filter((id) => !titles.some((t) => t.includes(`${home} ${id}: `)));
+  if (missing.length > 0) fail(`no passed story ${missing.join(', ')} for the home ${home}`);
+  console.log(`tab3-checks: ${want.length} stories passed for ${home}`);
+} else if (command === 'report') {
+  const [step, ...lines] = args;
+  const have = text(`autobuild/reports/${step}.md`).split('\n');
+  const missing = lines.filter((l) => !have.some((t) => t.startsWith(l)));
+  if (missing.length > 0) fail(`autobuild/reports/${step}.md lacks: ${missing.join(' | ')}`);
+  console.log(`tab3-checks: ${lines.length} report lines found`);
+} else if (command === 'passed') {
+  const [min, ...files] = args;
+  if (!(Number(min) > 0) || files.length === 0) fail('usage: passed <min> <test file> …');
+  const n = runTests(files).length;
+  if (n < Number(min)) fail(`${n} tests passed, at least ${min} asked`);
+  console.log(`tab3-checks: ${n} tests passed`);
+} else if (command === 'untouched') {
+  if (args.length === 0) fail('usage: untouched <path> …');
+  const changed = git(['status', '--porcelain', '-uall', '--', ...args.map((p) => `:(top,glob)${p}`)]);
+  if (changed) fail(`not a file of this step:\n${changed}`);
+  console.log(`tab3-checks: nothing changed under ${args.length} paths of others`);
+} else if (command === 'names') {
+  const [file, ...words] = args;
+  const have = text(file);
+  const missing = words.filter((w) => !have.includes(w));
+  if (words.length === 0 || missing.length > 0) fail(`${file} lacks: ${missing.join(' | ') || 'nothing asked'}`);
+  console.log(`tab3-checks: ${file} has ${words.length} texts`);
+} else if (command === 'attacks') {
+  const [first, last, ...files] = args;
+  if (!(Number(first) > 0) || !(Number(last) >= Number(first)) || files.length === 0) {
+    fail('usage: attacks <first> <last> <test file> …');
+  }
+  const titles = runTests(files).map((c) => c.title);
+  const missing = [];
+  for (let n = Number(first); n <= Number(last); n++) {
+    if (!titles.some((t) => t.startsWith(`TAB3 attack ${n}: `))) missing.push(n);
+  }
+  if (missing.length > 0) fail(`no passed case "TAB3 attack <n>: …" for ${missing.join(', ')}`);
+  console.log(`tab3-checks: attacks ${first} to ${last} each have a passed case`);
+} else if (command === 'verify-run') {
+  const [run] = args;
+  const log = `.tmp/tab3/verify-${run}.log`;
+  mkdirSync('.tmp/tab3', { recursive: true });
+  const record = `autobuild/reports/${run}.verify.json`;
+  rmSync(record, { force: true });
+  rmSync('.tmp/verify/vitest.json', { force: true });
+  spawnSync('pg_ctlcluster', ['16', 'main', 'start']);
+  const sql = "select datname from pg_database where datname like 'erp_test%' and pg_database_size(datname) > 1e9";
+  const big = spawnSync('runuser', ['-u', 'postgres', '--', 'psql', '-X', '-Atc', sql], { encoding: 'utf8' });
+  for (const db of (big.stdout ?? '').split('\n').filter(Boolean)) {
+    spawnSync('runuser', ['-u', 'postgres', '--', 'vacuumdb', '--full', '--analyze', '-d', db]);
+  }
+  const tree = codeTree();
+  const started = new Date();
+  const r = spawnSync('sh', ['-c', `pnpm verify > ${log} 2>&1`]);
+  const seconds = Math.round((Date.now() - started.getTime()) / 1000);
+  const exit = r.status ?? 1;
+  const tests = json('.tmp/verify/vitest.json');
+  const entry = {
+    run,
+    started: started.toISOString(),
+    seconds,
+    exit,
+    testFiles: tests?.testResults?.length ?? 0,
+    tests: tests?.numTotalTests ?? 0,
+    tree,
+    treeAfter: codeTree(),
+  };
+  mkdirSync('autobuild/reports', { recursive: true });
+  writeFileSync(record, `${JSON.stringify(entry, null, 1)}\n`);
+  writeFileSync(log, `${text(log).trimEnd()}\nVERIFY-END exit ${exit} in ${seconds} s\n`);
+} else if (command === 'verified') {
+  const [step] = args;
+  const seen = fullRun(step, `autobuild/reports/${step}.md`);
+  const now = codeTree();
+  if (now === seen) console.log('tab3-checks: the full verify saw exactly this code');
+  else {
+    const changed = git(['diff-tree', '-r', '--name-only', seen, now]);
+    if (!inReviewOf(step)) fail(`code changed after the full verify, run it again:\n${changed}`);
+    if (!Object.values(required()).includes(step)) {
+      console.log(`tab3-checks: changed by the review, covered by the next full run:\n${changed}`);
+    } else if (fullRun(`${step}.review`, `autobuild/reports/${step}.review.md`) !== now) {
+      fail(`code changed after the full verify of the review, run it again:\n${changed}`);
+    } else console.log('tab3-checks: the full verify of the review saw exactly this code');
+  }
+} else if (command === 'reading') {
+  checkReading(...args);
+} else if (command === 'review-f') {
+  const [step] = args;
+  if (!Object.values(required()).includes(step)) fail(`${step} has no required review`);
+  if (!inReviewOf(step)) console.log(`tab3-checks: not in the review of ${step}`);
+  else {
+    const report = text(`autobuild/reports/${step}.review.md`);
+    const frozen = 'packages/db/test/contract/platform-api.test.ts';
+    if (step === required().guard && !report.includes(frozen)) fail(`the review report does not name ${frozen}`);
+    if (!/^Own fault: .{20,}/m.test(report)) fail('the review report lacks "Own fault: <what was planted, what saw it>"');
+    const model = /^Model: (fable|opus)\b/m.exec(report)?.[1];
+    if (!model) fail('the review report lacks the line "Model: fable" or "Model: opus"');
+    const planned = planOf().steps.find((x) => x.id === step).review.model;
+    if (model !== planned) fail(`the report says ${model}, the plan ran the review on ${planned}`);
+    const fault = model === 'opus' ? opusFault(step) : null;
+    if (fault) fail(fault);
+    console.log(`tab3-checks: the review of ${step} ran on ${model}`);
+  }
+} else if (command === 'added-only') {
+  const [step, ...files] = args;
+  const base = git(['log', '--reverse', '--format=%H', '-E', `--grep=^${step}: `]).split('\n')[0];
+  if (!base) fail(`no commit of ${step}`);
+  const removed = git(['diff', '--numstat', base, '--', ...files])
+    .split('\n')
+    .filter((l) => l && l.split('\t')[1] !== '0');
+  if (removed.length > 0) fail(`lines were removed:\n${removed.join('\n')}`);
+  console.log(`tab3-checks: only lines added to ${files.length} files since ${step}`);
+} else if (command === 'opus') {
+  const [id] = args;
+  editPlan(
+    (c) => (c?.id === id && c.phase === 'build' && c.attempt > 1 ? '' : `${id} has no failed attempt`),
+    (plan) => Object.assign(plan.steps.find((x) => x.id === id), { model: 'opus', effort: 'high' }),
+  );
+} else if (command === 'reviewed') {
+  const step = required()[args[0]] ?? fail(`usage: reviewed ${Object.keys(required()).join('|')}`);
+  const fault = reviewFault(step);
+  if (fault) fail(fault);
+  console.log(`tab3-checks: the required review of ${step} was made`);
+} else if (command === 'same-as-reviewed') {
+  const step = required()[args[0]] ?? fail(`usage: same-as-reviewed ${Object.keys(required()).join('|')}`);
+  const seen = [`${step}.review`, step].map((run) => json(`autobuild/reports/${run}.verify.json`)?.tree);
+  const now = codeTree();
+  if (!seen.includes(now)) {
+    const changed = git(['diff-tree', '-r', '--name-only', seen.find(Boolean) ?? fail(`no full verify of ${step}`), now]);
+    fail(`code changed after the required review of ${step}, so that review is due again (TAB3-session.md):\n${changed}`);
+  }
+  console.log(`tab3-checks: the code is the code that the review of ${step} left`);
+} else if (command === 'found') {
+  const dir = '.tmp/experiments-found';
+  const all = existsSync(dir) ? readdirSync(dir).filter((f) => f.endsWith('.json')) : [];
+  const open = all.filter((f) => !json(`${dir}/${f}`).closed);
+  if (open.length > 0) fail(`the KPI harness holds open findings: ${open.join(', ')}`);
+  const line = /^Found: .*$/m.exec(text(`autobuild/reports/${args[0]}.md`))?.[0] ?? fail('the report lacks the line "Found: …"');
+  const silent = all.map((f) => f.slice(0, -5)).filter((id) => json(`${dir}/${id}.json`).step === args[0] && !line.includes(id));
+  if (silent.length > 0) fail(`the line "Found:" does not name ${silent.join(', ')}`);
+  console.log(`tab3-checks: ${all.length} findings, none open`);
+} else if (command === 'fable') {
+  const [way, step, usage] = args;
+  const isReading = /^[0-9]{1,3}(\.[0-9]+)?$/.test(usage ?? '');
+  if (!['on', 'skip', 'off'].includes(way) || !Object.values(required()).includes(step)) {
+    fail(`usage: fable on|skip|off ${Object.values(required()).join('|')} [usage %|unreadable]`);
+  }
+  if (way === 'on' && !(isReading && Number(usage) < FABLE_CEILING)) fail(`fable on needs a reading under ${FABLE_CEILING}`);
+  if (way === 'skip' && usage !== 'unreadable' && !(isReading && Number(usage) >= FABLE_CEILING)) {
+    fail(`fable skip needs a reading of ${FABLE_CEILING} or more, or "unreadable"`);
+  }
+  const s = json('autobuild/state.json');
+  const isReview = (c) => c?.id === step && c.phase === 'review';
+  editPlan(
+    (c) =>
+      isReview(c) || (way === 'off' && s.steps?.[step]?.status === 'done' && !c)
+        ? ''
+        : `only when the review of ${step} is the next action${way === 'off' ? ', or is done and no other step has begun' : ''}`,
+    (plan) => {
+      plan.models = ['haiku', 'sonnet', 'opus', ...(way === 'on' ? ['fable'] : [])];
+      const review = plan.steps.find((x) => x.id === step).review;
+      review.model = way === 'on' ? 'fable' : 'opus';
+      const { models } = plan.notes;
+      if (way !== 'off') models.fable_usage = { ...models.fable_usage, [step]: usage === 'unreadable' ? usage : Number(usage) };
+      else if (s.steps?.[step]?.status !== 'done') console.log(`the review of ${step} now runs on opus: record why with "fable skip ${step} <usage %>|unreadable"`);
+    },
+    way !== 'on',
+  );
+} else {
+  fail(
+    'commands: needs, reviewed, same-as-reviewed, found, told, report, passed, untouched, names, attacks, verified, reading, review-f, added-only, opus, fable',
+  );
+}

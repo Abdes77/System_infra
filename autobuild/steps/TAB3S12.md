@@ -1,0 +1,48 @@
+# TAB3S12 · KTB 8 and KTB 9: how fast a version goes back
+
+## Outcome
+
+`node tools/kpi/experiments.mjs --only KTB8,KTB9 --gate` measures in real time how long after a refused act, a worse figure, a switch or the loss of the database a challenger is still given out.
+
+## Read
+
+- autobuild/steps/TAB3-common.md
+- tools/kpi/experiments.mjs, tools/kpi/experiments-guard-child.ts, tools/kpi/test/experiments-guard.test.ts
+- packages/server/src/experiments/{arm,tenant-arm,policy,open}.ts; packages/server-admin/src/experiments/{watch,tick}.ts; `pageArm` or what TAB3S06b's report names in its place
+- packages/db/test/ping.test.ts and packages/server/test/adapters/mail-socket.test.ts where they start a local server (for a connection that is cut)
+
+## Owns
+
+- repairs in the product files of this track under the same terms as TAB3S11's "A broken rule": the cause, a case that fails without it, a line under `Repaired:`
+- tools/kpi/experiments.mjs (two entries), tools/kpi/experiments-times-child.ts (new), tools/kpi/test/experiments-times.test.ts (new); docs/KPI_LOG.md, autobuild/kpi.json by the command
+
+## Do not change
+
+- The stories, contract tests, applied migrations, `packages/experiment-rules`, the targets; of `packages/experiments` only `src/page.ts` with its test is this track's. A target that is missed without a fault in this track's files (the machine, another track's code) is `STATUS: BLOCKED` with the numbers
+
+## Interfaces
+
+- **KTB 8**, target "touch to old version for all ≤ 1 s with `fresh`, ≤ 10 s for the others; worse figure to undo ≤ 5 min; 100 % in use as before after an undo":
+  1. six processes ask without a break for 40 open tests of both homes, half with `fresh` (platform). At a noted moment one of them has an act refused by a `never` limit; for each test the reading is the last moment any process **got an answer** that was the version, minus the moment the report was answered. 40 `running` and 40 `watching`; the largest counts, not a percentile. The caches are left to age by chance: spread the touches over 15 s, so that every age of a cache is met.
+  2. a verdict that calls the watched winner worse is stored; ticks run every 30 seconds of the clock argument; the time until the undo stands, for 40 tests, with one tick that fails in every fourth. For a tenant's test the figures and the watch are the same job, so the time is counted from the verdict within that run; say so in the note.
+  3. after 200 undos of both homes the kind's own table is byte for byte what it was before the apply, or the undo was refused because the harness changed the thing in between (50 of them) and that change stands.
+- **KTB 9**, target "0 of 1,000 challengers later than 10 s after a switch, 0 at all with `fresh`": 1,000 asks a second by the server and by pages that draw from a `tenantArmsFor` answer until its `validUntil`, over 20 tests; then a switch for one tenant, one kind and all; the neighbours of the switched one go on. Then **the database is out of reach for 60 seconds of real time**: the processes reach it through a small local proxy that drops every connection and refuses new ones. For 0 to 10 s the last answer may stand, after it 0 challengers; with `fresh` none from the first moment; the caller gets an answer within 2 s each time, never hangs; how long after the return the versions are given again is noted, not judged. At least 1,000 asks must fall into each window that is judged, else the run is broken.
+- **Side by side**: KTB 8 part 1, the switches and the outage run at the same time in processes of their own; parts 2 and 3 need no waiting. The whole takes about 100 seconds, of which 60 are the outage; the deadline is 400 s. Before it starts the command measures over 3 seconds what other processes use (`/proc/stat` less its own), waits up to 90 seconds until that is under two processors, and only then refuses (`--force` overrides and is noted), because a starved process would read as a slow engine. Times are taken with one clock (`performance.timeOrigin + now` of processes of one machine).
+- A challenger that came too late is a finding and is kept as TAB3S11 keeps a history: red on the same code, whatever a second run says.
+- `--fault stale-cache` (the caches live 30 s) and `--fault no-valid-until` (a page goes on after it) must both be found; made as in TAB3S11.
+- Readings through `record`, a row each in docs/KPI_LOG.md; a broken measurement records `null` and exits 1.
+
+## Done when
+
+- `needs TAB3S12` passes; `node tools/kpi/experiments.mjs --only KTB8,KTB9 --gate` exits 0; both faults are found
+- `pnpm test tools/kpi/test/experiments-times.test.ts` passes (readings at and over each target, a window with too few asks, an answer in flight at the switch, the deadline)
+- no process, proxy or database is left behind; `node tools/checks/kpi-log.mjs KTB8` and `KTB9` exit 0
+- the three phases and one full `pnpm verify` exit 0; the report has `Verify: exit 0 in <n> s`, `Repaired:`, `Found:`, `KTB8:`, `KTB9:`, `Faults:`, `Rule 14:` (a proxy is generic: what was searched), `Settled details:`, `For later steps:`
+
+## For the reviewer
+
+Ask of each number what a slow engine would have to do to pass: a process that stops asking, a touch that meets only fresh caches, an answer that is judged by when it was asked instead of when it came. Plant a third fault of your own and see it found.
+
+## Out of scope
+
+- Speed of an ask (KTB 4, TAB1), the ticks at full size (TAB2), new behaviour.

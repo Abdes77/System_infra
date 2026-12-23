@@ -1,0 +1,46 @@
+# TAB3S10b · Seven alert rules
+
+## Outcome
+
+Staff are told when a winner waits, was put into use, went back, turned worse or could not be taken back, when nothing could be given out, and when a watch is silent. Nothing needs an answer to stay safe; an alert disappears by itself when its condition is gone.
+
+## Read
+
+- autobuild/steps/TAB3-common.md
+- docs/HOWTO.md "Add an alert rule"; packages/server-admin/src/fleet/alert-rules.ts lines 1 to 140 and from `FLEET_RULES`; src/fleet/alerts.ts lines 1 to 130; src/fleet/locales/en.json; test/fleet/alert-rules.test.ts lines 1 to 120
+- packages/db/migrations/platform/{4300,4320,4323}_*.sql (columns); the events the watch writes: packages/server-admin/src/experiments/watch.ts and steps/
+
+## Owns
+
+- packages/server-admin/src/experiments/alerts.ts (new), one line per rule in `FLEET_RULES`, texts in src/fleet/locales/en.json; packages/server-admin/test/fleet/experiment-alerts.test.ts (new); added codes in tests that list the rules
+
+## Interfaces
+
+| Code | Severity | True while |
+| --- | --- | --- |
+| `experiment_waits` | warning | a test is in `waits` (platform row; for a tenant's its index row) |
+| `experiment_applied` | warning | a version the AI or a kind put into use is watched (index row `watching`: whoever applied it) |
+| `experiment_returned` | warning | a test ended as `returned` in the last 7 days |
+| `experiment_worse` | warning | a watched winner has an event `worse` since `watch_from`; for a tenant's test the code `engine.worse` in the last 24 hours |
+| `experiment_undo_blocked` | warning | an apply that was not undone has `undo_refused_at` in the last 7 days (whenever it was applied); for a tenant's the code `engine.undo_blocked` in the last 7 days |
+| `experiment_none_allowed` | critical | a touch of version `a` in the last hour, any kind, with or without a test: nothing was given |
+| `experiment_watch_silent` | critical | an open platform test watched by the engine has `watched_until` in the past, or null and was started more than 5 minutes ago |
+
+- One rule file, one helper for "the platform's row or the index row". Every rule is one statement over platform tables, `subjectKind` `platform`, `everySeconds` 60 for the two critical ones and 300 for the others, at most 200 conditions, ordered by id.
+- The key is `<code>:<test id>`; without a test `<code>:<id in test_id>`. Params: `testId` (uuid), `tenantId` (uuid, only for a tenant's test), times and counts. **Never a kind, subject, name or limit code**: `raiseAlert` allows only numbers, times, ids and closed lists; the text says where to look.
+- A tenant's silent watch has no rule: `watched_until` lies in the tenant and rules read platform tables only. It is safe by itself (after 3 hours `a` is given), and a job that fails raises `jobs_failing`. Write this into the file's comment and into the report.
+- `experiment_none_allowed` is raised by a refusal only: a failed read counts no touch (TAB3S06a).
+
+## Done when
+
+- `needs TAB3S10b` passes; `pnpm test packages/server-admin/test/fleet` passes
+- `experiment-alerts.test.ts` has for each rule: the condition at its border and none beside it; platform and tenant; key and params; no unfilled placeholder in title or body; one email for a warning and a critical one; the alert resolves when the condition goes; a mark planted in kind, subject and content is in no alert; the plan of each statement uses an index on 10,000 touches and 1,000 tests
+- the three phases and one full `pnpm verify` exit 0; the report has `Verify: exit 0 in <n> s`, `Rule 14:`, `Settled details:`, `For later steps:`
+
+## For the reviewer
+
+For each rule: what makes it true for ever, what makes it miss its case (a test that ended, a row without a test, a tenant that was deleted), and does the text tell a staff member what happened and that nothing has to be done to stay safe?
+
+## Out of scope
+
+- New columns, screens, a rule about figures (TAB2).
