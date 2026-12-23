@@ -137,3 +137,18 @@ as it stands); never invent one.
 
 Compare each statement with the code: names, numbers, procedures, codes, jobs, hosts, grants and the reuse list must be what the
 branch holds. Nothing other tracks wrote may have changed. A duplicate named as new, or a false reuse line, is a MUST finding: correct it.
+
+## Settled after this brief was written: the documents say these too
+
+- **RUNBOOK "stops syncing" and HOWTO "Connect":** a chosen calendar that cannot be read blocks: all times when its first read was refused
+  or it is still unread 120 s after it was chosen (F-3732), and every time past `busy_until` once a later read is refused (F-3730).
+  Customers then see no free times. What to do: `list` shows `errorCode`; sign in again, choose another calendar, or `disconnect`.
+- **HOWTO "Connect":** `connect` on the connection already linked is a renewed sign-in and keeps the chosen calendar; after another
+  connection a calendar must be chosen again. The scopes are the narrow ones of F-3731 (read them from the two connector files).
+- **RUNBOOK "event was not written":** one failing event does not hold back the others; three in a row end the run (TSCH2-08b-2).
+- **BUILD_REPORT, known and not repaired** (each with its line in `autobuild/FINDINGS.md`): the three restore gaps TSCH2S08b judged; the
+  hold of a past meeting that a member moved ahead (`TSCH2-08a-1`); `schedule.slots` has no bound on far-off dates. The same lines
+  under `For the chain session:` in your report.
+- **BUILD_REPORT, acceptance:** two runs; the first was red in one browser test (Connectors page), repaired by TSCH2S09a with main's own
+  change; the second is green.
+- `autobuild/FINDINGS.md`: add to the line `TSCH2-09-2` that the seven suites were run again and passed (TSCH2S09b).
