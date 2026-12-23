@@ -25,7 +25,7 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-23T11:49:34.643Z",
+   "beat": "2026-12-23T11:50:02.578Z",
    "slots": 28,
    "read": 38
   },
@@ -641,14 +641,6 @@
  },
  "lane": [
   {
-   "pr": 127,
-   "track": "TIMPD1",
-   "branch": "claude/final-build-timpd1",
-   "chain": "d",
-   "deploy": "nothing",
-   "at": "2026-12-22T22:29:14.225Z"
-  },
-  {
    "pr": 132,
    "track": "TADB",
    "branch": "claude/final-build-tadb",
@@ -831,9 +823,17 @@
    "chain": "a",
    "deploy": "platform migration 3300 and tenant migration 3301 (additive, usual migration run); new hourly GitHub workflow generated-migrations with the existing secret MIGRATOR_PLATFORM_DATABASE_URL; no new variable, no start-up check, no online step",
    "at": "2026-12-23T09:45:18.294Z"
+  },
+  {
+   "pr": 127,
+   "track": "TIMPD1",
+   "branch": "claude/final-build-timpd1",
+   "chain": "d",
+   "deploy": "nothing",
+   "at": "2026-12-22T22:29:14.225Z"
   }
  ],
- "laneHeadSince": "2026-12-23T08:47:48.473Z",
+ "laneHeadSince": "2026-12-23T11:50:02.578Z",
  "orders": [
   {
    "n": 1,
