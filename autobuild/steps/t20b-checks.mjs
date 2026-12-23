@@ -360,6 +360,13 @@ function run(command, argv, opts = {}) {
   const t0 = Date.now();
   const r = spawnSync(command, argv, { encoding: 'utf8', maxBuffer: 1 << 28, ...opts });
   console.log(`$ ${command} ${argv.join(' ')} -> ${r.status} in ${Math.round((Date.now() - t0) / 1000)} s\n${`${r.stdout ?? ''}${r.stderr ?? ''}`.split('\n').slice(-25).join('\n')}`);
+  // What failed is kept: the last lines alone do not name the test.
+  if (r.status !== 0) {
+    const log = `.tmp/t20b/failed-${argv.join('-').replace(/[^\w-]+/g, '_').slice(0, 60)}-${t0}.log`;
+    mkdirSync('.tmp/t20b', { recursive: true });
+    writeFileSync(log, `${r.stdout ?? ''}${r.stderr ?? ''}`);
+    console.log(`the whole output: ${log}`);
+  }
   return r.status === 0;
 }
 
