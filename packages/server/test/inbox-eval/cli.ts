@@ -6,7 +6,7 @@
 // `tools/ai-eval/inbox.mjs`. No `vitest` import.
 import './cli-env.ts';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   aggregateScenarios,
@@ -68,7 +68,8 @@ function recordsOf(result: RunResult, scenarios: readonly Scenario[]): RunRecord
     ...result.rows.map((row) => ({
       kind: kind(row.scenarioId),
       passed: row.grade.passed && row.ended !== 'error',
-      modelId: row.models.bot[0] ?? '',
+      // A row without a model names the bot port's label, which is no model.
+      modelId: row.models.bot.find((id) => id !== result.models.bot) ?? '',
       usage: {
         input: row.usage.bot.input,
         output: row.usage.bot.output,
@@ -85,6 +86,47 @@ function recordsOf(result: RunResult, scenarios: readonly Scenario[]): RunRecord
       seconds: error.durationMs / 1000,
     })),
   ];
+}
+
+/**
+ * The run with its ports named by the models that answered. A live run's ports are called
+ * `askModel` whatever `AI_MODEL` is, so a baseline and a comparison made with those labels would
+ * never tell that another model judged or played the customer.
+ */
+function namedModels(result: RunResult): RunResult {
+  const { rows, models } = result;
+  const named = (ids: readonly string[], label: string) =>
+    [...new Set(ids)]
+      .filter((id) => id !== label)
+      .sort()
+      .join('+') || label;
+  return {
+    ...result,
+    models: {
+      bot: named(
+        rows.flatMap((row) => row.models.bot),
+        models.bot,
+      ),
+      customer: named(
+        rows.flatMap((row) => row.models.customer),
+        models.customer,
+      ),
+      judge: named(
+        rows.map((row) => row.models.judge),
+        models.judge,
+      ),
+    },
+  };
+}
+
+/** `work` on the path of an option: a path that cannot be used is a bad argument. */
+async function onPath<T>(option: '--out' | '--baseline', work: Promise<T>): Promise<T> {
+  try {
+    return await work;
+  } catch (error) {
+    if (error instanceof BaselineError) throw error;
+    throw new ArgError(`${option} cannot be used: ${(error as Error).message}`);
+  }
 }
 
 /**
@@ -113,9 +155,15 @@ export async function runInboxCommand(
     const wanted = new Set(options.scenarioIds);
     scenarios = scenarios.filter((scenario) => wanted.has(scenario.id));
   }
-  // Read before the run: a broken baseline file must not cost a live run.
-  const baseline = live ? await loadBaseline(options.baseline, GENERIC_RUBRIC) : null;
   const report = live || options.standInReport;
+  // Before the run: a broken baseline file or a folder that cannot be made must not cost a live run.
+  const baseline = live
+    ? await onPath('--baseline', loadBaseline(options.baseline, GENERIC_RUBRIC))
+    : null;
+  if (report) await onPath('--out', mkdir(out, { recursive: true }));
+  if (options.writeBaseline) {
+    await onPath('--baseline', mkdir(dirname(options.baseline), { recursive: true }));
+  }
   const repeat = report ? options.repeat : 1;
 
   const tenantId = await deps.seed();
@@ -128,6 +176,7 @@ export async function runInboxCommand(
     ...(live ? { concurrency: LIVE_CONCURRENCY } : {}),
   });
 
+  const named = namedModels(result);
   const aggregates = aggregateScenarios(result.rows, GENERIC_RUBRIC);
   // A stand-in run is never compared: its mode is not `live`, whatever was asked for.
   const comparison =
@@ -137,7 +186,7 @@ export async function runInboxCommand(
           scenarios: aggregates,
           rubric: GENERIC_RUBRIC,
           thresholds: GENERIC_RUBRIC.thresholds,
-          models: result.models,
+          models: named.models,
         })
       : null;
   const verdict = decideVerdict({
@@ -179,7 +228,6 @@ export async function runInboxCommand(
       repeat,
       results: [buildRow(cell, recordsOf(result, scenarios))],
     };
-    await mkdir(out, { recursive: true });
     const reportFile = join(out, reportName(date, task));
     await writeFile(reportFile, `${JSON.stringify(hideSecrets(summary, redact), null, 2)}\n`);
     const names = { task: `${task}.run`, date, redact };
@@ -190,7 +238,7 @@ export async function runInboxCommand(
     });
     const pages = await writeReports(
       out,
-      { result, comparison, verdict, rubric: GENERIC_RUBRIC },
+      { result: named, comparison, verdict, rubric: GENERIC_RUBRIC },
       names,
     );
     files.push(
@@ -207,7 +255,7 @@ export async function runInboxCommand(
     if (result.mode === 'live' && verdict.ok) {
       await saveBaseline(
         options.baseline,
-        baselineFrom({ result, rubric: GENERIC_RUBRIC, now }),
+        baselineFrom({ result: named, rubric: GENERIC_RUBRIC, now }),
         GENERIC_RUBRIC,
       );
       files.push(options.baseline);

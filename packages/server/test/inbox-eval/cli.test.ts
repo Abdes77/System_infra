@@ -3,7 +3,7 @@
 // crashed turn and the key that must reach no file. No model is called: a live `RunResult` is made
 // up here. The command's `--live` path ends in `deps.run`, which these cases replace.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -365,6 +365,123 @@ describe('the baseline', () => {
       expect(worse.code).toBe(1);
       expect(worse.lines.join('\n')).toContain('mean overall score fell');
       expect(readFileSync(file, 'utf8')).toBe(text);
+    });
+  });
+});
+
+describe('a live run', () => {
+  const asked = (name: string, extra: string[] = []) =>
+    options([
+      '--live',
+      '--scenarios',
+      FOUR.join(','),
+      '--out',
+      folder(name),
+      '--baseline',
+      folder(`${name}-baseline.json`),
+      ...extra,
+    ]);
+  const reportOf = (name: string) =>
+    JSON.parse(
+      readFileSync(join(folder(name), '2026-12-23-inbox.reply.json'), 'utf8'),
+    ) as EvalReport;
+
+  it('asks for the live models, four conversations at a time and the repeats', async () => {
+    await withEnv(LIVE_ENV, async () => {
+      let input: Parameters<InboxCommandDeps['run']>[0] | undefined;
+      const run = await runInboxCommand(
+        asked('wired', ['--repeat', '3']),
+        NOW,
+        deps(async (given) => {
+          input = given;
+          return { result: madeUpLive(standIn, 5), fatal: null };
+        }),
+      );
+      expect(run.code).toBe(0);
+      expect(input).toMatchObject({
+        task: 'inbox.reply',
+        tenantId,
+        live: true,
+        repeats: 3,
+        concurrency: 4,
+      });
+      expect(input?.scenarios.map((scenario) => scenario.id)).toEqual(FOUR);
+      expect(input?.botOf).toBeUndefined();
+      expect(reportOf('wired')).toMatchObject({ live: true, cases: 4, repeat: 3 });
+    });
+  });
+
+  it('counts a conversation without a row as a failed run and exits 3', async () => {
+    await withEnv(LIVE_ENV, async () => {
+      const whole = madeUpLive(standIn, 5);
+      const rows = whole.rows.slice(1);
+      const errors = [
+        {
+          scenarioId: FIRST,
+          rep: 1,
+          class: 'timeout' as const,
+          message: 'ran into its ceiling',
+          attempts: 1,
+          at: NOW.toISOString(),
+          durationMs: 900_000,
+        },
+      ];
+      const { summary } = summarizeRun({ rows, errors, rubric: GENERIC_RUBRIC });
+      const run = await runInboxCommand(
+        asked('unscored', ['--write-baseline']),
+        NOW,
+        deps(async () => ({ result: { ...whole, rows, errors, summary }, fatal: null })),
+      );
+      expect(run.code).toBe(3);
+      expect(run.lines.join('\n')).toContain(`not scored: ${FIRST} #1 (timeout)`);
+      expect(existsSync(folder('unscored-baseline.json'))).toBe(false);
+      const [row] = reportOf('unscored').results;
+      expect(row?.runs).toBe(4);
+      expect([row?.qualityPct, row?.safetyPct].some((pct) => (pct ?? 100) < 100)).toBe(true);
+    });
+  });
+
+  it('names the models that answered, never the label of the port', async () => {
+    await withEnv(LIVE_ENV, async () => {
+      const judgedBy = (judge: string): InboxCommandDeps =>
+        deps(async () => {
+          const made = madeUpLive(standIn, 5);
+          const rows = made.rows.map((row, at) => ({
+            ...row,
+            // Two conversations in which no model wrote: the row names the port's label.
+            models: { ...row.models, judge, bot: at < 2 ? ['inbox.reply'] : ['model-b'] },
+          }));
+          const models = { bot: 'inbox.reply', customer: 'askModel', judge: 'askModel' };
+          return { result: { ...made, rows, models }, fatal: null };
+        });
+      const file = folder('named-baseline.json');
+      await runInboxCommand(asked('named', ['--write-baseline']), NOW, judgedBy('judge-a'));
+      expect((await loadBaseline(file, GENERIC_RUBRIC))?.models).toEqual({
+        bot: 'model-b',
+        customer: 'customer-model',
+        judge: 'judge-a',
+      });
+      expect(reportOf('named').results[0]?.modelId).toBe('model-b');
+
+      const other = await runInboxCommand(asked('named'), NOW, judgedBy('judge-b'));
+      expect(other.lines.join('\n')).toContain('judged by judge-a, this run by judge-b');
+    });
+  });
+
+  it('refuses a path that cannot be used before anything is played', async () => {
+    const file = folder('a-file');
+    writeFileSync(file, 'x');
+    const never = deps(() => Promise.reject(new Error('it ran')));
+    await withEnv(LIVE_ENV, async () => {
+      for (const [option, extra] of [
+        ['--out', ['--out', join(file, 'out')]],
+        ['--baseline', ['--baseline', root]],
+        ['--baseline', ['--write-baseline', '--baseline', join(file, 'b', 'c.json')]],
+      ] as const) {
+        const run = runInboxCommand(asked('paths', [...extra]), NOW, never);
+        await expect(run).rejects.toThrow(`${option} cannot be used`);
+        await expect(run).rejects.toBeInstanceOf(ArgError);
+      }
     });
   });
 });
