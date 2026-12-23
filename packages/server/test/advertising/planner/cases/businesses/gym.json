@@ -1,0 +1,86 @@
+{
+  "id": "gym",
+  "trade": "gym",
+  "group": "counted",
+  "entity": {
+    "name": "Ironwillow Gym",
+    "legalName": "Ironwillow Fitness LLC",
+    "country": "US",
+    "address": {
+      "line1": "1209 Harbor Avenue",
+      "postalCode": "55408",
+      "city": "Minneapolis",
+      "region": "MN"
+    }
+  },
+  "website": "https://ironwillow-gym.example",
+  "pages": [
+    "https://ironwillow-gym.example/",
+    "https://ironwillow-gym.example/classes",
+    "https://ironwillow-gym.example/membership",
+    "https://ironwillow-gym.example/trainers",
+    "https://ironwillow-gym.example/contact"
+  ],
+  "inboxTrade": null,
+  "facts": [
+    "f1 | services | web | Strength training | Barbells, racks and machines on two floors.",
+    "f2 | services | web | Group classes | Cycling, yoga and boxing classes every day of the week.",
+    "f3 | services | web | Personal training | One trainer works with you on a plan of your own.",
+    "f4 | service_area | web | Our members | Our members come from Minneapolis, Edina and Richfield.",
+    "f5 | service_area | web | Next gym | A second gym opens soon in Bloomington.",
+    "f6 | hours | web | Opening hours | Open 24 hours a day. Staff are in the building until 9pm.",
+    "f7 | licenses | web | Trainers | All our trainers are certified.",
+    "f8 | pricing | web | Membership | Membership is $39 a month with a 12-month agreement.",
+    "f9 | financing | web | Pay for the year | 5% discount when you pay for the whole year.",
+    "f10 | reviews | web | Rating | 4.6 stars from 540 reviews.",
+    "f11 | differentiators | web | Who trains here | Students, seniors and couples train here side by side.",
+    "f12 | differentiators | web | Space | 12,000 square feet of training space.",
+    "f13 | policies | web | Cancel | You can cancel with 30 days of notice.",
+    "f14 | brands | web | Equipment | Machines by Stonegrip and Veltora."
+  ],
+  "expected": {
+    "language": "en",
+    "what": {
+      "starts": "Strength training, Group classes, Personal training. Barbells, racks",
+      "holds": ["yoga and boxing classes", "a plan of your own"]
+    },
+    "kind": "other",
+    "restricted": [],
+    "goal": "leads",
+    "place": { "country": "US", "region": "MN", "city": "Minneapolis", "postalCode": "55408" },
+    "customers": "students, seniors, couples",
+    "offer": { "factId": "f9", "text": "5% discount when you pay for the whole year" },
+    "proven": {
+      "must": [
+        "Open 24 hours a day. Staff are in the building until 9pm",
+        "All our trainers are certified",
+        "Membership is $39 a month with a 12-month agreement",
+        "4.6 stars from 540 reviews",
+        "12,000 square feet of training space"
+      ],
+      "never": ["5% discount", "30 days"]
+    },
+    "brands": ["Ironwillow Gym", "Ironwillow Fitness LLC", "Stonegrip", "Veltora"],
+    "quotes": [
+      {
+        "factId": "f4",
+        "quote": "Our members come from Minneapolis, Edina and Richfield",
+        "place": { "city": "Minneapolis" },
+        "holds": true
+      },
+      {
+        "factId": "f4",
+        "quote": "Edina and Richfield",
+        "place": { "city": "Richfield" },
+        "holds": true
+      },
+      {
+        "factId": "f5",
+        "quote": "A second gym opens soon in Bloomington",
+        "place": { "city": "Bloomington" },
+        "holds": false
+      }
+    ],
+    "missing": []
+  }
+}

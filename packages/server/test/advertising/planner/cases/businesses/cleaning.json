@@ -1,0 +1,96 @@
+{
+  "id": "cleaning",
+  "trade": "cleaning",
+  "group": "counted",
+  "entity": {
+    "name": "Larkspur Cleaning",
+    "legalName": "Larkspur Cleaning LLC",
+    "country": "US",
+    "address": {
+      "line1": "1514 Dogwood Avenue",
+      "postalCode": "28203",
+      "city": "Charlotte",
+      "region": "NC"
+    }
+  },
+  "website": "https://larkspur-cleaning.example",
+  "pages": [
+    "https://larkspur-cleaning.example/",
+    "https://larkspur-cleaning.example/house-cleaning",
+    "https://larkspur-cleaning.example/deep-cleaning",
+    "https://larkspur-cleaning.example/prices",
+    "https://larkspur-cleaning.example/contact"
+  ],
+  "inboxTrade": null,
+  "facts": [
+    "f1 | services | web | House cleaning | Weekly, biweekly and monthly cleaning for homes.",
+    "f2 | services | web | Deep cleaning | We scrub kitchens, bathrooms, baseboards and the inside of ovens.",
+    "f3 | services | web | Move-out cleaning | We clean the empty house before you hand over the keys.",
+    "f4 | service_area | web | ZIP codes we serve | We serve Charlotte 28203, 28205 and 28209.",
+    "f5 | service_area | web | Around Charlotte | Serving Matthews and Pineville, but we are not in Concord yet.",
+    "f6 | hours | web | Hours | Monday to Saturday, 8am to 6pm.",
+    "f7 | licenses | web | Insurance | Our cleaners are insured and bonded.",
+    "f8 | pricing | web | First cleaning | 20% off your first cleaning. New customers only.",
+    "f9 | pricing | web | Standard cleaning | Standard cleaning from $120 for homes up to 1,500 square feet.",
+    "f10 | pricing | person | Weekly plan | 15% off every visit when you book a weekly cleaning.",
+    "f11 | warranties | web | Our promise | Tell us within 24 hours and we clean the room again for free.",
+    "f12 | reviews | web | Rating | 4.9 stars from 174 reviews.",
+    "f13 | reviews | web | A happy customer | Great work by Tamika Rowe, 5 stars.",
+    "f14 | differentiators | web | Our customers | We clean for families, pet owners and seniors.",
+    "f15 | differentiators | web | What we do not offer | 24/7 service and mold removal.",
+    "f16 | policies | web | Changes | Please tell us one day ahead if you need another date."
+  ],
+  "expected": {
+    "language": "en",
+    "what": {
+      "starts": "House cleaning, Deep cleaning, Move-out cleaning. Weekly, biweekly and monthly",
+      "holds": ["the inside of ovens", "before you hand over the keys"]
+    },
+    "kind": "urgent",
+    "restricted": [],
+    "goal": "leads",
+    "place": { "country": "US", "region": "NC", "city": "Charlotte", "postalCode": "28203" },
+    "customers": "families, pet owners, seniors",
+    "offer": { "factId": "f10", "text": "15% off every visit when you book a weekly cleaning" },
+    "proven": {
+      "must": [
+        "15% off every visit when you book a weekly cleaning",
+        "Monday to Saturday, 8am to 6pm",
+        "Our cleaners are insured and bonded",
+        "20% off your first cleaning. New customers only",
+        "Standard cleaning from $120 for homes up to 1,500 square feet",
+        "Tell us within 24 hours and we clean the room again for free",
+        "4.9 stars from 174 reviews"
+      ],
+      "never": ["Tamika", "Rowe", "5 stars", "24/7", "mold removal"]
+    },
+    "brands": ["Larkspur Cleaning", "Larkspur Cleaning LLC"],
+    "quotes": [
+      {
+        "factId": "f4",
+        "quote": "We serve Charlotte 28203, 28205 and 28209",
+        "place": { "city": "Charlotte", "postalCode": "28203" },
+        "holds": true
+      },
+      {
+        "factId": "f4",
+        "quote": "28203, 28205 and 28209",
+        "place": { "postalCode": "28205" },
+        "holds": true
+      },
+      {
+        "factId": "f4",
+        "quote": "28203, 28205 and 28209",
+        "place": { "postalCode": "28210" },
+        "holds": false
+      },
+      {
+        "factId": "f5",
+        "quote": "we are not in Concord yet",
+        "place": { "city": "Concord" },
+        "holds": false
+      }
+    ],
+    "missing": []
+  }
+}

@@ -1,0 +1,92 @@
+{
+  "id": "kitchens",
+  "trade": "kitchens",
+  "group": "with_photos",
+  "entity": {
+    "name": "Cocinas Almendra",
+    "legalName": "Almendra Kitchens LLC",
+    "country": "US",
+    "address": {
+      "line1": "2960 Citrus Avenue",
+      "postalCode": "32803",
+      "city": "Orlando",
+      "region": "FL"
+    }
+  },
+  "website": "https://cocinasalmendra.example",
+  "pages": [
+    "https://cocinasalmendra.example/",
+    "https://cocinasalmendra.example/cocinas",
+    "https://cocinasalmendra.example/encimeras",
+    "https://cocinasalmendra.example/proyectos",
+    "https://cocinasalmendra.example/precios",
+    "https://cocinasalmendra.example/contacto",
+    "https://cocinasalmendra.example/privacidad"
+  ],
+  "inboxTrade": null,
+  "facts": [
+    "f1 | services | web | Cocinas a medida | Diseñamos e instalamos cocinas completas con gabinetes de madera.",
+    "f2 | services | web | Encimeras | Cortamos e instalamos encimeras de granito y de cuarzo.",
+    "f3 | services | web | Renovación de cocinas | Cambiamos las puertas, los herrajes y las luces de su cocina.",
+    "f4 | service_area | web | Dónde trabajamos | Atendemos Orlando y Kissimmee.",
+    "f5 | service_area | web | Nuevas zonas | Pronto también en Sanford.",
+    "f6 | hours | web | Sala de exposición | Abierta de lunes a viernes de 9am a 6pm.",
+    "f7 | licenses | web | Seguro y licencia | Trabajo asegurado y con licencia en Florida.",
+    "f8 | warranties | web | Garantía | 5 años de garantía en los gabinetes. No cubre daños por agua.",
+    "f9 | pricing | web | Precios | Cocinas completas desde $9,800, con la instalación incluida.",
+    "f10 | pricing | web | Diseño | Diseño en 3D gratis con la compra de su cocina.",
+    "f11 | financing | web | Pagos | Puede pagar su cocina en 3 partes.",
+    "f12 | reviews | web | Calificación | 4.9 estrellas en 96 opiniones.",
+    "f13 | reviews | web | Una clienta | Rosa Quintanilla escribió que su cocina quedó lista en 3 semanas.",
+    "f14 | differentiators | web | Taller propio | Fabricamos en nuestro taller desde 2009. Trabajamos con propietarios de casa y contratistas.",
+    "f15 | brands | web | Marcas | Trabajamos con Casa Brío, Maderanza y Lumbrera."
+  ],
+  "expected": {
+    "language": "es",
+    "what": {
+      "starts": "Cocinas a medida, Encimeras, Renovación de cocinas. Diseñamos e instalamos",
+      "holds": ["encimeras de granito y de cuarzo", "los herrajes y las luces"]
+    },
+    "kind": "other",
+    "restricted": [],
+    "goal": "leads",
+    "place": { "country": "US", "region": "FL", "city": "Orlando", "postalCode": "32803" },
+    "customers": "propietarios de casa, contratistas",
+    "offer": { "factId": "f10", "text": "Diseño en 3D gratis con la compra de su cocina" },
+    "proven": {
+      "must": [
+        "Abierta de lunes a viernes de 9am a 6pm",
+        "Trabajo asegurado y con licencia en Florida",
+        "5 años de garantía en los gabinetes. No cubre daños por agua",
+        "Cocinas completas desde $9,800, con la instalación incluida",
+        "Diseño en 3D gratis con la compra de su cocina",
+        "4.9 estrellas en 96 opiniones",
+        "Fabricamos en nuestro taller desde 2009",
+        "desde 2009"
+      ],
+      "never": ["3 partes", "Quintanilla", "3 semanas"]
+    },
+    "brands": ["Cocinas Almendra", "Almendra Kitchens LLC", "Casa Brío", "Maderanza", "Lumbrera"],
+    "quotes": [
+      {
+        "factId": "f4",
+        "quote": "Atendemos Orlando y Kissimmee",
+        "place": { "city": "Orlando" },
+        "holds": true
+      },
+      {
+        "factId": "f4",
+        "quote": "Orlando y Kissimmee",
+        "place": { "city": "Kissimmee" },
+        "holds": true
+      },
+      {
+        "factId": "f5",
+        "quote": "Pronto también en Sanford",
+        "place": { "city": "Sanford" },
+        "holds": false
+      }
+    ],
+    "missing": []
+  }
+}

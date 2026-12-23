@@ -1,0 +1,96 @@
+{
+  "id": "dentist",
+  "trade": "dentist",
+  "group": "counted",
+  "entity": {
+    "name": "Brightfern Dental",
+    "legalName": "Brightfern Dental PLLC",
+    "country": "US",
+    "address": {
+      "line1": "2207 Pecan Road",
+      "postalCode": "78704",
+      "city": "Austin",
+      "region": "TX"
+    }
+  },
+  "website": "https://brightfern-dental.example",
+  "pages": [
+    "https://brightfern-dental.example/",
+    "https://brightfern-dental.example/emergency",
+    "https://brightfern-dental.example/cleanings",
+    "https://brightfern-dental.example/implants",
+    "https://brightfern-dental.example/new-patients",
+    "https://brightfern-dental.example/our-team",
+    "https://brightfern-dental.example/contact"
+  ],
+  "inboxTrade": null,
+  "facts": [
+    "f1 | services | web | Emergency dentist | Same-day visits for a toothache, a broken tooth or a lost filling.",
+    "f2 | services | web | Teeth cleaning | Cleanings and exams for adults and children.",
+    "f3 | services | web | Dental implants | We replace missing teeth with implants and crowns.",
+    "f4 | service_area | web | Where patients come from | We see patients from Austin, Round Rock and Cedar Park. We used to have a second office in Pflugerville.",
+    "f5 | hours | web | Office hours | Monday to Thursday 7am to 4pm. Closed Friday to Sunday, except for emergencies.",
+    "f6 | licenses | web | Our dentists | Both dentists are licensed in Texas.",
+    "f7 | pricing | web | First visit | $99 for an exam, X-rays and a cleaning. Only for new patients without insurance.",
+    "f8 | pricing | web | Implants | Free consultation for dental implants.",
+    "f9 | financing | web | Payment plan | You can pay for larger treatments in 4 parts.",
+    "f10 | reviews | web | Rating | 4.9 stars from 386 reviews.",
+    "f11 | reviews | web | What patients say | “Dr. Alvarez gave us the best care we ever had.”",
+    "f12 | differentiators | web | A practice for everyone | Caring for families and seniors in Austin since 2006.",
+    "f13 | differentiators | web | Why us | Are we the best dentist in Austin? Come and see for yourself.",
+    "f14 | team | web | Dr. Nora Whitlock | Dr. Nora Whitlock leads the practice and has 15 years of experience.",
+    "f15 | brands | web | Clear aligners | Clear aligners by Alignora."
+  ],
+  "expected": {
+    "language": "en",
+    "what": {
+      "starts": "Emergency dentist, Teeth cleaning, Dental implants. Same-day visits",
+      "holds": ["exams for adults and children", "implants and crowns"]
+    },
+    "kind": "urgent",
+    "restricted": [],
+    "goal": "leads",
+    "place": { "country": "US", "region": "TX", "city": "Austin", "postalCode": "78704" },
+    "customers": "families, seniors",
+    "offer": { "factId": "f8", "text": "Free consultation for dental implants" },
+    "proven": {
+      "must": [
+        "Monday to Thursday 7am to 4pm. Closed Friday to Sunday, except for emergencies",
+        "Both dentists are licensed in Texas",
+        "$99 for an exam, X-rays and a cleaning. Only for new patients without insurance",
+        "4.9 stars from 386 reviews",
+        "Caring for families and seniors in Austin since 2006",
+        "since 2006"
+      ],
+      "never": ["4 parts", "Alvarez", "best care", "best dentist", "Whitlock", "15 years"]
+    },
+    "brands": ["Brightfern Dental", "Brightfern Dental PLLC", "Alignora"],
+    "quotes": [
+      {
+        "factId": "f4",
+        "quote": "We see patients from Austin, Round Rock and Cedar Park",
+        "place": { "city": "Austin" },
+        "holds": true
+      },
+      {
+        "factId": "f4",
+        "quote": "Austin, Round Rock and Cedar Park",
+        "place": { "city": "Round Rock" },
+        "holds": true
+      },
+      {
+        "factId": "f4",
+        "quote": "Austin, Round Rock and Cedar Park",
+        "place": { "city": "Round" },
+        "holds": false
+      },
+      {
+        "factId": "f4",
+        "quote": "We used to have a second office in Pflugerville",
+        "place": { "city": "Pflugerville" },
+        "holds": false
+      }
+    ],
+    "missing": []
+  }
+}

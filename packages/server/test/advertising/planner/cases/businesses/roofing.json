@@ -1,0 +1,92 @@
+{
+  "id": "roofing",
+  "trade": "roofing",
+  "group": "counted",
+  "entity": {
+    "name": "Alderpeak Roofing",
+    "legalName": "Alderpeak Roofing Inc.",
+    "country": "US",
+    "address": {
+      "line1": "3350 Juniper Street",
+      "postalCode": "80211",
+      "city": "Denver",
+      "region": "CO"
+    }
+  },
+  "website": "https://alderpeak-roofing.example",
+  "pages": [
+    "https://alderpeak-roofing.example/",
+    "https://alderpeak-roofing.example/roof-repair",
+    "https://alderpeak-roofing.example/roof-replacement",
+    "https://alderpeak-roofing.example/roof-reports",
+    "https://alderpeak-roofing.example/warranty",
+    "https://alderpeak-roofing.example/contact"
+  ],
+  "inboxTrade": "roofing",
+  "facts": [
+    "f1 | services | web | Roof repair | We fix leaks, missing shingles and damaged flashing.",
+    "f2 | services | web | Roof replacement | We replace old roofs with asphalt shingles or metal.",
+    "f3 | services | web | Roof reports | Roof reports for home sales and rentals, with photos of every slope.",
+    "f4 | service_area | web | Service area | We serve Denver, Lakewood and Arvada but not Boulder.",
+    "f5 | hours | web | Hours | Monday to Friday 7am to 5pm.",
+    "f6 | licenses | web | License and insurance | Licensed and insured roofing contractor in Colorado. License No. 30776.",
+    "f7 | warranties | web | Workmanship warranty | 10-year workmanship warranty on full replacements. Repairs are covered for 2 years.",
+    "f8 | pricing | web | Winter sale | New customers only:\n$500 off a new roof",
+    "f9 | pricing | web | Small repairs | Small repairs from $350. This price does not include tile roofs.",
+    "f10 | pricing | web | After a storm | Free inspection after a hail storm.",
+    "f11 | financing | web | Payment plan | You can pay for a new roof month by month.",
+    "f12 | reviews | web | Rating | Alderpeak Roofing has 4.8 stars from 321 reviews.",
+    "f13 | differentiators | web | Local | Locally owned since 2004. We work for homeowners, landlords and property managers.",
+    "f14 | brands | web | Shingles | Norcrest and Owl Ridge shingles.",
+    "f15 | other | web | Insurance claims | We meet your adjuster on the roof."
+  ],
+  "expected": {
+    "language": "en",
+    "what": {
+      "starts": "Roof repair, Roof replacement, Roof reports. We fix leaks",
+      "holds": ["asphalt shingles or metal", "Roof reports for home sales and rentals"]
+    },
+    "kind": "urgent",
+    "restricted": ["housing"],
+    "goal": "leads",
+    "place": { "country": "US", "region": "CO", "city": "Denver", "postalCode": null },
+    "customers": "homeowners, landlords, property managers",
+    "offer": { "factId": "f10", "text": "Free inspection after a hail storm" },
+    "proven": {
+      "must": [
+        "Monday to Friday 7am to 5pm",
+        "Licensed and insured roofing contractor in Colorado",
+        "License No. 30776",
+        "10-year workmanship warranty on full replacements",
+        "Repairs are covered for 2 years",
+        "Small repairs from $350. This price does not include tile roofs",
+        "Alderpeak Roofing has 4.8 stars from 321 reviews",
+        "Locally owned since 2004",
+        "since 2004"
+      ],
+      "never": ["$500"]
+    },
+    "brands": ["Alderpeak Roofing", "Alderpeak Roofing Inc.", "Norcrest", "Owl Ridge"],
+    "quotes": [
+      {
+        "factId": "f4",
+        "quote": "We serve Denver, Lakewood and Arvada but not Boulder",
+        "place": { "city": "Denver" },
+        "holds": true
+      },
+      {
+        "factId": "f4",
+        "quote": "Lakewood and Arvada",
+        "place": { "city": "Lakewood" },
+        "holds": true
+      },
+      {
+        "factId": "f4",
+        "quote": "We serve Denver, Lakewood and Arvada but not Boulder",
+        "place": { "city": "Boulder" },
+        "holds": false
+      }
+    ],
+    "missing": []
+  }
+}

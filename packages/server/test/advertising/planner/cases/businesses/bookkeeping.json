@@ -1,0 +1,95 @@
+{
+  "id": "bookkeeping",
+  "trade": "bookkeeping for firms",
+  "group": "counted",
+  "entity": {
+    "name": "Quillmark Bookkeeping",
+    "legalName": "Quillmark Bookkeeping LLC",
+    "country": "US",
+    "address": {
+      "line1": "77 Elm Street",
+      "postalCode": "43215",
+      "city": "Columbus",
+      "region": "OH"
+    }
+  },
+  "website": "https://quillmark-bookkeeping.example",
+  "pages": [
+    "https://quillmark-bookkeeping.example/",
+    "https://quillmark-bookkeeping.example/bookkeeping",
+    "https://quillmark-bookkeeping.example/payroll",
+    "https://quillmark-bookkeeping.example/pricing",
+    "https://quillmark-bookkeeping.example/contact"
+  ],
+  "inboxTrade": null,
+  "facts": [
+    "f1 | services | web | Bookkeeping for small businesses | We keep your books: bank records, invoices and monthly reports.",
+    "f2 | services | web | Payroll for businesses | We run payroll and file your payroll taxes.",
+    "f3 | services | web | Catch-up bookkeeping | We bring the books of past years up to date.",
+    "f4 | service_area | web | Where we work | We work with businesses in all of Ohio, except Cleveland.",
+    "f5 | service_area | web | Our office | Visit us in Columbus, OH.",
+    "f6 | hours | web | Hours | Monday to Friday 8:30am to 5pm.",
+    "f7 | licenses | web | Certified | Certified bookkeepers work on every account.",
+    "f8 | pricing | web | For new customers | Free consultation by video, 30 minutes long.",
+    "f9 | pricing | web | Monthly plan | Plans from $250 a month for up to 100 transactions.",
+    "f10 | pricing | web | First month | 50% discount on the first month. New customers only.",
+    "f11 | reviews | web | Rating | 5.0 stars from 64 reviews.",
+    "f12 | differentiators | web | Who we work with | Restaurants, contractors and small businesses trust us with their books.",
+    "f13 | differentiators | web | Experience | We bring 12 years of experience to your books.",
+    "f14 | team | web | Founder | Priya Nandakumar founded the firm in 2012.",
+    "f15 | brands | web | Software | We work in Ledgermoss, Tallywood and Paystone."
+  ],
+  "expected": {
+    "language": "en",
+    "what": {
+      "starts": "Bookkeeping for small businesses, Payroll for businesses, Catch-up bookkeeping. We keep your books",
+      "holds": ["file your payroll taxes", "the books of past years"]
+    },
+    "kind": "firms",
+    "restricted": [],
+    "goal": "leads",
+    "place": { "country": "US", "region": "OH", "city": "Columbus", "postalCode": "43215" },
+    "customers": "restaurants, contractors, small businesses",
+    "offer": { "factId": "f10", "text": "50% discount on the first month. New customers only" },
+    "proven": {
+      "must": [
+        "Monday to Friday 8:30am to 5pm",
+        "Certified bookkeepers work on every account",
+        "Plans from $250 a month for up to 100 transactions",
+        "50% discount on the first month. New customers only",
+        "5.0 stars from 64 reviews",
+        "We bring 12 years of experience to your books",
+        "12 years of experience"
+      ],
+      "never": ["30 minutes", "Free consultation", "Nandakumar", "2012"]
+    },
+    "brands": [
+      "Quillmark Bookkeeping",
+      "Quillmark Bookkeeping LLC",
+      "Ledgermoss",
+      "Tallywood",
+      "Paystone"
+    ],
+    "quotes": [
+      {
+        "factId": "f5",
+        "quote": "Visit us in Columbus, OH",
+        "place": { "region": "OH", "city": "Columbus" },
+        "holds": true
+      },
+      {
+        "factId": "f4",
+        "quote": "all of Ohio, except Cleveland",
+        "place": { "region": "Ohio" },
+        "holds": false
+      },
+      {
+        "factId": "f4",
+        "quote": "all of Ohio, except Cleveland",
+        "place": { "city": "Cleveland" },
+        "holds": false
+      }
+    ],
+    "missing": []
+  }
+}

@@ -1,0 +1,28 @@
+{
+ "step": "TADAS02a",
+ "at": "2026-12-22T23:38:44.446Z",
+ "exit": 0,
+ "seconds": 1311,
+ "files": 1551,
+ "tests": 59294,
+ "failedTests": 0,
+ "failedFiles": [],
+ "hash": "ee24d190608fbbf68bb5fc77d9c49f94c82fa9c73a328c2c2d918d063d657e5d",
+ "code": {
+  "packages/server/test/advertising/planner/cases.test.ts": "b5dabd4b0cd7b67b36edd275c50c0b9cbe572971342015f5461d6a4766ea4a27",
+  "packages/server/test/advertising/planner/cases/businesses/bookkeeping.json": "943906b42916a587d745f9471d41102efd8fa8173980f2194e97a3551a1ba29e",
+  "packages/server/test/advertising/planner/cases/businesses/cleaning.json": "d5eb67a5993c3d14f6ff58cb2d42dad313c7f60115e927c1e7e3ad30395d7f72",
+  "packages/server/test/advertising/planner/cases/businesses/dentist.json": "327cb310ddaad968f5d4f56f1d3aff848465649f9e3453ffd9bbcc8c126ed769",
+  "packages/server/test/advertising/planner/cases/businesses/gym.json": "538c8e9db7e389861e42bc0964a2df37b85a1ef8782e618aac02abfeac1a3f6c",
+  "packages/server/test/advertising/planner/cases/businesses/kitchens.json": "1314d1a977ae4682c99c90924ac2f4e2b15eedd0b3ddfe1e1d94fb0f2c5a85d1",
+  "packages/server/test/advertising/planner/cases/businesses/law-office.json": "e8b2b6366f375213e9d9e463d0a9c79586e9eac5d37685858d37e5093e0bf0b7",
+  "packages/server/test/advertising/planner/cases/businesses/moving-company.json": "a489e35ceb5af382f9194d73eecb9cd5b3fd59bcf2bd83512448f5fa65c18194",
+  "packages/server/test/advertising/planner/cases/businesses/online-shop.json": "e90184e521cf5f8b5fbb7141ffb6c9560a1bc358c1c46869afb0c7ddf4ae400d",
+  "packages/server/test/advertising/planner/cases/businesses/plumber.json": "68c34d113d6f9d1e45d978ebdf12baf8633a320edb495c6f9fb6325d7075d9d4",
+  "packages/server/test/advertising/planner/cases/businesses/restaurant.json": "040ea27bcba47dd335025158d0373f89076c1327138511fba4c5df7d7023fc8a",
+  "packages/server/test/advertising/planner/cases/businesses/roofing.json": "45c48bf7ea42401b273ee94641857bf91fa1b4f2dfe4976b6c76d303d5e80970",
+  "packages/server/test/advertising/planner/cases/businesses/swimming-pools.json": "cf384ecb8095d4c84d2d107a6e35143488d9c4f1c6caa3b612af3c715c9cd096",
+  "packages/server/test/advertising/planner/cases/businesses/wedding-venue.json": "97ec0f7bae82499fea766dca640ba9578be66c548b0f0e3c7db560387cd460cc",
+  "packages/server/test/advertising/planner/cases/load.ts": "09d646b940936da833628ca9c21287d80932cb33d83fb525e4f7ccbc05afc930"
+ }
+}

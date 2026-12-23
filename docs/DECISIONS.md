@@ -5981,3 +5981,11 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADFS15: the full `pnpm verify` ran to its end in this step, twice, by the builder: run 1 exit 1 after 1933.2 s (three 5 s timeouts in two files outside the package, both pass alone, findings TADF-15-1 and TADF-15-2), run 2 exit 0 in 1735.4 s; the gate checks the record of run 2 and does not repeat it.
 - TADFS16: ARCHITECTURE "Wire: Meta" also lists what `build` refuses and the reasons a result is refused, so that TADF2 can use the package without reading it; the lines TADF-1 and TADF-2 carry no usual time, because no source says how long the check takes.
 - TADFS16 (review): ARCHITECTURE tells the binding never to take `cap: null` for "nothing spent": `getAccount` names the spending only beside a cap, so the `spentMinor` of an account's first cap comes from elsewhere (0 for a new account of ours, else the account's figures); recorded as a third gap in the contract, which stays as it is.
+
+## Final build, track TADA
+
+- TADAS02a: `kind` of the cases, where Q41.1408 leaves it open: plumber, dentist, law office, cleaning, roofing and moving company are `urgent` (people search for one when they need it); restaurant, gym, kitchens, wedding venue and swimming pools are `other` (people choose them at leisure, and pictures sell them). The lists of TADAS04c follow this.
+- TADAS02a: `expected.place` keeps region and city as the entity's address has them ("FL", not "Florida"); Q41.1406 names no other form.
+- TADAS02a: in a case file a name of a quote's `place` that is null may be left out, so that an entry stays short; `load.ts` fills in the null.
+- TADAS02a: a `never` must stand in a fact of its case, else it would ask for nothing; so no `never` can stand for "the price without its condition" where price and condition are one `must`. Those phrases are proven by the `must` and by TADAS04b's own tests; the `never` covers a price whose condition stands apart.
+- TADAS02a: every `must`, offer, customer group, brand and quotation was also run against a throwaway implementation written from TADA-brief-rules.md (not committed), and none differs.

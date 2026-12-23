@@ -3,9 +3,163 @@
   "status": "running",
   "started_at": "2026-12-22T23:27:56Z",
   "runner": "01LiNex1YydAn6SX3Rz9NQZc",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "TADAS02a",
+    "phase": "review",
+    "attempt": 1,
+    "base": "c80302de71d739555b5b019a3e90c65bebff5ad8",
+    "issued": false,
+    "issued_at": "2026-12-22T23:28:00Z",
+    "idle": 0,
+    "review_try": 1
+  },
+  "steps": {
+    "TADAS02a": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TADAS02d": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADAS03a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADAS04a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADAS04b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADAS04c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADAS10a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADAS00": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADAS01": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADAS04d": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADAS05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADAS08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADAS02c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADAS09b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADAS09c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADAS02b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADAS06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADAS07b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADAS07c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADAS10c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADAS10d": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADAS11a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADAS11b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADAS12a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADAS12b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADAS13": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADAS14a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADAS14b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADAS14c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADAS14d": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADAS15a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADAS15b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADAS16": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADAS17": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADAS18a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADAS18b": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "TADAS02a",
     "TADAS02d",

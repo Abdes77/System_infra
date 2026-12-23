@@ -1,0 +1,100 @@
+{
+  "id": "plumber",
+  "trade": "plumber",
+  "group": "counted",
+  "entity": {
+    "name": "Tidewell Plumbing",
+    "legalName": "Tidewell Plumbing LLC",
+    "country": "US",
+    "address": {
+      "line1": "418 Marlin Street",
+      "postalCode": "33602",
+      "city": "Tampa",
+      "region": "FL"
+    }
+  },
+  "website": "https://tidewell-plumbing.example",
+  "pages": [
+    "https://tidewell-plumbing.example/",
+    "https://tidewell-plumbing.example/services",
+    "https://tidewell-plumbing.example/drain-cleaning",
+    "https://tidewell-plumbing.example/water-heaters",
+    "https://tidewell-plumbing.example/about",
+    "https://tidewell-plumbing.example/contact"
+  ],
+  "inboxTrade": "plumbing",
+  "facts": [
+    "f1 | services | web | Drain cleaning | We clear clogged drains, sinks and sewer lines in homes across Tampa.",
+    "f2 | services | web | Water heater repair | We repair and replace tank and tankless water heaters.",
+    "f3 | services | web | Emergency plumber | A plumber comes out for burst pipes and overflowing toilets, day or night.",
+    "f4 | service_area | web | Service area | We serve Tampa, Brandon and St. Petersburg. We do not serve Miami.",
+    "f5 | hours | web | Hours | 24/7 emergency service. Office open Monday to Friday, 8am to 5pm.",
+    "f6 | licenses | web | License and insurance | Licensed, bonded and insured in Florida. License No. 48213.",
+    "f7 | warranties | web | Water heater warranty | 2-year warranty on water heaters we install. Not valid for rust damage.",
+    "f8 | pricing | web | Drain cleaning price | Drain cleaning from $89. New customers only.",
+    "f9 | pricing | web | Camera inspection | Sewer camera inspection $149. Call us any day. New customers only.",
+    "f10 | pricing | web | Estimates | Free estimates on water heater replacement.",
+    "f11 | reviews | web | Google rating | 4.8 stars from 212 reviews on Google Reviews.",
+    "f12 | reviews | web | Customer comment | Carla Mendez said the crew fixed her sink in 1 hour.",
+    "f13 | differentiators | web | About us | Family owned since 1998. Trusted by homeowners and small businesses in Tampa.",
+    "f14 | brands | web | Water heaters | We install Norvane, Aquastead and Bellmore water heaters.",
+    "f15 | policies | web | Payment | We accept cash, checks and cards."
+  ],
+  "expected": {
+    "language": "en",
+    "what": {
+      "starts": "Drain cleaning, Water heater repair, Emergency plumber. We clear clogged drains",
+      "holds": ["tank and tankless water heaters", "burst pipes and overflowing toilets"]
+    },
+    "kind": "urgent",
+    "restricted": [],
+    "goal": "leads",
+    "place": { "country": "US", "region": "FL", "city": "Tampa", "postalCode": "33602" },
+    "customers": "homeowners, small businesses",
+    "offer": { "factId": "f10", "text": "Free estimates on water heater replacement" },
+    "proven": {
+      "must": [
+        "Office open Monday to Friday, 8am to 5pm",
+        "24/7 emergency service",
+        "24/7",
+        "Licensed, bonded and insured in Florida",
+        "Licensed, bonded and insured",
+        "License No. 48213",
+        "2-year warranty on water heaters we install. Not valid for rust damage",
+        "Drain cleaning from $89. New customers only",
+        "4.8 stars from 212 reviews on Google Reviews",
+        "Family owned since 1998",
+        "since 1998"
+      ],
+      "never": ["$149", "Carla", "Mendez", "1 hour"]
+    },
+    "brands": ["Tidewell Plumbing", "Tidewell Plumbing LLC", "Norvane", "Aquastead", "Bellmore"],
+    "quotes": [
+      {
+        "factId": "f4",
+        "quote": "We serve Tampa, Brandon and St. Petersburg",
+        "place": { "city": "Tampa" },
+        "holds": true
+      },
+      {
+        "factId": "f4",
+        "quote": "Brandon and St. Petersburg",
+        "place": { "city": "St. Petersburg" },
+        "holds": true
+      },
+      {
+        "factId": "f4",
+        "quote": "Brandon and St. Petersburg",
+        "place": { "city": "Petersburg" },
+        "holds": false
+      },
+      {
+        "factId": "f4",
+        "quote": "We do not serve Miami",
+        "place": { "city": "Miami" },
+        "holds": false
+      }
+    ],
+    "missing": []
+  }
+}

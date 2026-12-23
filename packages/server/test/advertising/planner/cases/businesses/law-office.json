@@ -1,0 +1,92 @@
+{
+  "id": "law-office",
+  "trade": "law office",
+  "group": "counted",
+  "entity": {
+    "name": "Saltbush Law",
+    "legalName": "Saltbush Law PLLC",
+    "country": "US",
+    "address": {
+      "line1": "90 Copper Avenue",
+      "postalCode": "85004",
+      "city": "Phoenix",
+      "region": "AZ"
+    }
+  },
+  "website": "https://saltbush-law.example",
+  "pages": [
+    "https://saltbush-law.example/",
+    "https://saltbush-law.example/car-accidents",
+    "https://saltbush-law.example/divorce",
+    "https://saltbush-law.example/wills",
+    "https://saltbush-law.example/fees",
+    "https://saltbush-law.example/contact"
+  ],
+  "inboxTrade": null,
+  "facts": [
+    "f1 | services | web | Car accident lawyer | We help people who were hurt in car, truck and motorcycle accidents.",
+    "f2 | services | web | Divorce lawyer | We handle divorce, custody and child support cases.",
+    "f3 | services | web | Wills | We write wills and powers of attorney.",
+    "f4 | service_area | web | Areas we serve | We represent clients in Phoenix, Mesa and Maricopa County.",
+    "f5 | service_area | web | Areas we do not cover | Tucson and Flagstaff.",
+    "f6 | hours | web | Office hours | Monday to Friday 9am to 6pm. Evening calls by appointment.",
+    "f7 | licenses | web | Bar admission | All our lawyers are licensed in Arizona.",
+    "f8 | pricing | web | Injury cases | Free consultation for injury cases. No attorney fee unless we win, but court costs may still apply.",
+    "f9 | pricing | web | Simple will | A simple will costs $450. Filing fees are not included.",
+    "f10 | reviews | web | Rating | 4.7 stars from 129 reviews.",
+    "f11 | reviews | web | A client | Ms. Dalton wrote that we settled her case in 3 months.",
+    "f12 | differentiators | web | Experience | Our team has over 20 years of experience. We speak English and Spanish.",
+    "f13 | differentiators | web | Who we help | We stand up for families, students and seniors.",
+    "f14 | faq | web | Is my call private? | Yes, what you tell us stays between us."
+  ],
+  "expected": {
+    "language": "en",
+    "what": {
+      "starts": "Car accident lawyer, Divorce lawyer, Wills. We help people who were hurt",
+      "holds": ["custody and child support", "powers of attorney"]
+    },
+    "kind": "urgent",
+    "restricted": [],
+    "goal": "leads",
+    "place": { "country": "US", "region": "AZ", "city": "Phoenix", "postalCode": "85004" },
+    "customers": "families, students, seniors",
+    "offer": {
+      "factId": "f8",
+      "text": "Free consultation for injury cases. No attorney fee unless we win, but court costs may still apply"
+    },
+    "proven": {
+      "must": [
+        "Monday to Friday 9am to 6pm",
+        "All our lawyers are licensed in Arizona",
+        "A simple will costs $450. Filing fees are not included",
+        "4.7 stars from 129 reviews",
+        "Our team has over 20 years of experience",
+        "over 20 years of experience"
+      ],
+      "never": ["Dalton", "3 months"]
+    },
+    "brands": ["Saltbush Law", "Saltbush Law PLLC"],
+    "quotes": [
+      {
+        "factId": "f4",
+        "quote": "We represent clients in Phoenix, Mesa and Maricopa County",
+        "place": { "city": "Phoenix" },
+        "holds": true
+      },
+      { "factId": "f4", "quote": "Phoenix, Mesa", "place": { "city": "Mesa" }, "holds": true },
+      {
+        "factId": "f4",
+        "quote": "Mesa and Maricopa County",
+        "place": { "city": "Maricopa" },
+        "holds": false
+      },
+      {
+        "factId": "f5",
+        "quote": "Tucson and Flagstaff",
+        "place": { "city": "Tucson" },
+        "holds": false
+      }
+    ],
+    "missing": []
+  }
+}

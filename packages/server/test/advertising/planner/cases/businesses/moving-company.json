@@ -1,0 +1,96 @@
+{
+  "id": "moving-company",
+  "trade": "moving company",
+  "group": "counted",
+  "entity": {
+    "name": "Mudanzas Río Claro",
+    "legalName": "Rio Claro Moving LLC",
+    "country": "US",
+    "address": {
+      "line1": "5802 Magnolia Road",
+      "postalCode": "77057",
+      "city": "Houston",
+      "region": "TX"
+    }
+  },
+  "website": "https://mudanzasrioclaro.example",
+  "pages": [
+    "https://mudanzasrioclaro.example/",
+    "https://mudanzasrioclaro.example/mudanzas-locales",
+    "https://mudanzasrioclaro.example/larga-distancia",
+    "https://mudanzasrioclaro.example/precios",
+    "https://mudanzasrioclaro.example/contacto"
+  ],
+  "inboxTrade": null,
+  "facts": [
+    "f1 | services | web | Mudanzas locales | Llevamos los muebles de su casa u oficina a cualquier parte de Houston.",
+    "f2 | services | web | Mudanzas de larga distancia | Llevamos sus cosas a otros estados en nuestro propio camión.",
+    "f3 | services | web | Empaque | Empacamos la vajilla, los cuadros y la ropa.",
+    "f4 | service_area | web | Zona de servicio | Servimos Houston, Katy y Sugar Land pero no Galveston.",
+    "f5 | service_area | web | Lista de ciudades | Ciudades que atendemos:\nPasadena, Pearland\nCiudades que ya no atendemos:\nBaytown, Conroe",
+    "f6 | hours | web | Horario | Lunes a sábado de 7am a 7pm. Domingos solo con cita.",
+    "f7 | licenses | web | Licencia y seguro | Empresa con licencia y seguro de carga. Licencia No. 71904.",
+    "f8 | pricing | web | Precio por hora | Dos ayudantes y un camión por $119 la hora, con un mínimo de 3 horas.",
+    "f9 | pricing | web | Presupuesto | Presupuesto gratis y sin compromiso.",
+    "f10 | pricing | web | Entre semana | 10% de descuento de martes a jueves. No incluye días festivos.",
+    "f11 | reviews | web | Calificación | 4.8 estrellas en 377 opiniones.",
+    "f12 | reviews | web | Testimonio | «Llegaron en 20 minutos», dijo la señora Paredes.",
+    "f13 | differentiators | web | Experiencia | Más de 20 años de trabajo con familias y pequeños negocios.",
+    "f14 | team | web | El dueño | Ernesto Villaseñor abrió la empresa en 2003."
+  ],
+  "expected": {
+    "language": "es",
+    "what": {
+      "starts": "Mudanzas locales, Mudanzas de larga distancia, Empaque. Llevamos los muebles",
+      "holds": ["a otros estados", "la vajilla, los cuadros y la ropa"]
+    },
+    "kind": "urgent",
+    "restricted": [],
+    "goal": "leads",
+    "place": { "country": "US", "region": "TX", "city": "Houston", "postalCode": "77057" },
+    "customers": "familias, pequeños negocios",
+    "offer": { "factId": "f9", "text": "Presupuesto gratis y sin compromiso" },
+    "proven": {
+      "must": [
+        "Lunes a sábado de 7am a 7pm. Domingos solo con cita",
+        "Empresa con licencia y seguro de carga",
+        "Licencia No. 71904",
+        "Dos ayudantes y un camión por $119 la hora, con un mínimo de 3 horas",
+        "10% de descuento de martes a jueves. No incluye días festivos",
+        "4.8 estrellas en 377 opiniones",
+        "Más de 20 años de trabajo con familias y pequeños negocios",
+        "Más de 20 años"
+      ],
+      "never": ["20 minutos", "Paredes", "Villaseñor", "2003"]
+    },
+    "brands": ["Mudanzas Río Claro", "Rio Claro Moving LLC"],
+    "quotes": [
+      {
+        "factId": "f4",
+        "quote": "Servimos Houston, Katy y Sugar Land pero no Galveston",
+        "place": { "city": "Houston" },
+        "holds": true
+      },
+      {
+        "factId": "f4",
+        "quote": "Servimos Houston, Katy y Sugar Land pero no Galveston",
+        "place": { "city": "Galveston" },
+        "holds": false
+      },
+      {
+        "factId": "f4",
+        "quote": "Katy y Sugar Land",
+        "place": { "city": "Sugar" },
+        "holds": false
+      },
+      {
+        "factId": "f5",
+        "quote": "Pasadena, Pearland",
+        "place": { "city": "Pasadena" },
+        "holds": true
+      },
+      { "factId": "f5", "quote": "Baytown, Conroe", "place": { "city": "Baytown" }, "holds": false }
+    ],
+    "missing": []
+  }
+}

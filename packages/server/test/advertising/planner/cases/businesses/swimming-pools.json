@@ -1,0 +1,93 @@
+{
+  "id": "swimming-pools",
+  "trade": "swimming pools",
+  "group": "with_photos",
+  "entity": {
+    "name": "Copperline Pools",
+    "legalName": "Copperline Pools LLC",
+    "country": "US",
+    "address": {
+      "line1": "8120 Ocotillo Road",
+      "postalCode": "85251",
+      "city": "Scottsdale",
+      "region": "AZ"
+    }
+  },
+  "website": "https://copperline-pools.example",
+  "pages": [
+    "https://copperline-pools.example/",
+    "https://copperline-pools.example/custom-pools",
+    "https://copperline-pools.example/remodeling",
+    "https://copperline-pools.example/gallery",
+    "https://copperline-pools.example/prices",
+    "https://copperline-pools.example/contact",
+    "https://copperline-pools.example/privacy"
+  ],
+  "inboxTrade": null,
+  "facts": [
+    "f1 | services | web | Custom pools | We design and build in-ground pools with tile, stone and lights.",
+    "f2 | services | web | Pool remodeling | New plaster, new tile and a new deck for an older pool.",
+    "f3 | services | web | Hot tubs | We build hot tubs that share the look of your pool.",
+    "f4 | service_area | web | Cities | Scottsdale, Tempe and Paradise Valley.",
+    "f5 | service_area | web | Outside our area | Tucson and Yuma.",
+    "f6 | hours | web | Showroom | Open Monday to Saturday, 9am to 5pm.",
+    "f7 | licenses | web | License | We are a licensed pool contractor in Arizona. License No. 20954.",
+    "f8 | warranties | web | Pool shell | 25-year warranty on the pool shell. Valid for the first owner.",
+    "f9 | pricing | web | Starting price | In-ground pools from $58,000. Call us for a date. Permits and fences are not included.",
+    "f10 | pricing | web | Tile sale | Call 480-555-0147 for 10% off all tile.",
+    "f11 | pricing | web | Design visit | Free estimates with a 3D drawing of your pool.",
+    "f12 | reviews | web | Rating | Rated 4.9 by 208 customers.",
+    "f13 | reviews | web | A review | Best pool builder ever, thanks to Dennis Okafor.",
+    "f14 | differentiators | web | Our crews | Established in 1998, with crews of our own. We build for homeowners and builders.",
+    "f15 | brands | web | Equipment | Pumps by Hydrelle; heaters by Suncrest Thermal."
+  ],
+  "expected": {
+    "language": "en",
+    "what": {
+      "starts": "Custom pools, Pool remodeling, Hot tubs. We design and build",
+      "holds": ["a new deck for an older pool", "share the look of your pool"]
+    },
+    "kind": "other",
+    "restricted": [],
+    "goal": "leads",
+    "place": { "country": "US", "region": "AZ", "city": "Scottsdale", "postalCode": "85251" },
+    "customers": "homeowners, contractors",
+    "offer": { "factId": "f11", "text": "Free estimates with a 3D drawing of your pool" },
+    "proven": {
+      "must": [
+        "Open Monday to Saturday, 9am to 5pm",
+        "We are a licensed pool contractor in Arizona",
+        "License No. 20954",
+        "25-year warranty on the pool shell. Valid for the first owner",
+        "Free estimates with a 3D drawing of your pool",
+        "Rated 4.9 by 208 customers",
+        "Established in 1998, with crews of our own",
+        "Established in 1998"
+      ],
+      "never": ["$58,000", "555", "10% off", "Best pool builder", "Okafor"]
+    },
+    "brands": ["Copperline Pools", "Copperline Pools LLC", "Hydrelle", "Suncrest Thermal"],
+    "quotes": [
+      {
+        "factId": "f4",
+        "quote": "Scottsdale, Tempe and Paradise Valley",
+        "place": { "city": "Scottsdale" },
+        "holds": true
+      },
+      {
+        "factId": "f4",
+        "quote": "Scottsdale, Tempe and Paradise Valley",
+        "place": { "city": "Paradise Valley" },
+        "holds": true
+      },
+      {
+        "factId": "f4",
+        "quote": "Tempe and Paradise Valley",
+        "place": { "city": "Paradise" },
+        "holds": false
+      },
+      { "factId": "f5", "quote": "Tucson and Yuma", "place": { "city": "Tucson" }, "holds": false }
+    ],
+    "missing": []
+  }
+}

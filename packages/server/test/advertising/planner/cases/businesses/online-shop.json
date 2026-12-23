@@ -1,0 +1,90 @@
+{
+  "id": "online-shop",
+  "trade": "online shop",
+  "group": "counted",
+  "entity": {
+    "name": "Fernhollow Candles",
+    "legalName": "Fernhollow Goods LLC",
+    "country": "US",
+    "address": {
+      "line1": "640 Alder Street",
+      "postalCode": "97209",
+      "city": "Portland",
+      "region": "OR"
+    }
+  },
+  "website": "https://fernhollow-candles.example",
+  "pages": [
+    "https://fernhollow-candles.example/",
+    "https://fernhollow-candles.example/candles",
+    "https://fernhollow-candles.example/soaps",
+    "https://fernhollow-candles.example/gift-boxes",
+    "https://fernhollow-candles.example/shipping",
+    "https://fernhollow-candles.example/returns",
+    "https://fernhollow-candles.example/cart",
+    "https://fernhollow-candles.example/about"
+  ],
+  "inboxTrade": null,
+  "facts": [
+    "f1 | services | web | Online store | Shop our candles and soaps online and we ship them to your door.",
+    "f2 | services | web | Soy candles | Hand-poured soy candles in 14 scents.",
+    "f3 | services | web | Gift boxes | Pick three candles and we add a card with your words.",
+    "f4 | service_area | web | Shipping | We ship to all 50 states. No shipping to Canada.",
+    "f5 | pricing | web | Delivery | Free delivery on orders over $60 in the United States.",
+    "f6 | pricing | web | Candle prices | Candles from $18.",
+    "f7 | pricing | web | Newsletter | 10% off your first order with the code HELLO.",
+    "f8 | warranties | web | Returns | 30-day returns on unused items.",
+    "f9 | reviews | web | Shop rating | 4.8 stars from 1,920 reviews.",
+    "f10 | reviews | web | A customer | “Smells like my garden, 10 out of 10!”",
+    "f11 | differentiators | web | Made by hand | Made by hand in Oregon since 2015.",
+    "f12 | faq | web | How long does a candle burn? | A large candle burns for about 45 hours.",
+    "f13 | brands | web | Our lines | Mossember, Tidepool and Night Garden."
+  ],
+  "expected": {
+    "language": "en",
+    "what": {
+      "starts": "Online store, Soy candles, Gift boxes. Shop our candles",
+      "holds": ["we ship them to your door", "soy candles in 14 scents"]
+    },
+    "kind": "shop",
+    "restricted": [],
+    "goal": "sales",
+    "place": { "country": "US", "region": "OR", "city": "Portland", "postalCode": "97209" },
+    "customers": null,
+    "offer": { "factId": "f5", "text": "Free delivery on orders over $60 in the United States" },
+    "proven": {
+      "must": [
+        "Free delivery on orders over $60 in the United States",
+        "Candles from $18",
+        "10% off your first order with the code HELLO",
+        "30-day returns on unused items",
+        "4.8 stars from 1,920 reviews",
+        "Made by hand in Oregon since 2015",
+        "since 2015"
+      ],
+      "never": ["14 scents", "10 out of 10", "45 hours", "50 states"]
+    },
+    "brands": [
+      "Fernhollow Candles",
+      "Fernhollow Goods LLC",
+      "Mossember",
+      "Tidepool",
+      "Night Garden"
+    ],
+    "quotes": [
+      {
+        "factId": "f4",
+        "quote": "No shipping to Canada",
+        "place": { "region": "Canada" },
+        "holds": false
+      },
+      {
+        "factId": "f4",
+        "quote": "We ship to all 50 states",
+        "place": { "city": "Portland" },
+        "holds": false
+      }
+    ],
+    "missing": []
+  }
+}

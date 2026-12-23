@@ -1,0 +1,88 @@
+{
+  "id": "restaurant",
+  "trade": "restaurant",
+  "group": "counted",
+  "entity": {
+    "name": "La Ceiba Cocina",
+    "legalName": "La Ceiba Cocina LLC",
+    "country": "US",
+    "address": {
+      "line1": "Calle Ocho 1420",
+      "postalCode": "33135",
+      "city": "Miami",
+      "region": "FL"
+    }
+  },
+  "website": "https://laceibacocina.example",
+  "pages": [
+    "https://laceibacocina.example/",
+    "https://laceibacocina.example/menu",
+    "https://laceibacocina.example/almuerzos",
+    "https://laceibacocina.example/fiestas",
+    "https://laceibacocina.example/contacto"
+  ],
+  "inboxTrade": null,
+  "facts": [
+    "f1 | services | web | Comida cubana | Servimos ropa vieja, lechón asado y arroz con frijoles.",
+    "f2 | services | web | Almuerzo del día | Cada día un plato distinto, con sopa y postre.",
+    "f3 | services | web | Banquetes | Preparamos la comida para bodas, cumpleaños y reuniones.",
+    "f4 | service_area | web | Zona de entrega | Entregamos en Miami, Hialeah y Coral Gables. En Homestead ya no entregamos.",
+    "f5 | hours | web | Horario | Abierto los 7 días de la semana, de 11am a 10pm.",
+    "f6 | pricing | web | Almuerzo | Almuerzo completo por $12.95. Solo de lunes a viernes.",
+    "f7 | pricing | web | Entrega | Entrega gratis en pedidos de más de $30.",
+    "f8 | reviews | web | Calificación | 4.7 estrellas en 858 opiniones.",
+    "f9 | reviews | web | Un cliente | Yolanda Prieto nos dio 5 estrellas.",
+    "f10 | reviews | web | Premio | Premiado en 2022 por el mejor lechón de la ciudad.",
+    "f11 | differentiators | web | Negocio familiar | La receta de la abuela desde 1994. Un lugar para familias y parejas.",
+    "f12 | differentiators | web | Dónde estamos | Nos encuentra en la Calle Ocho 1420, con 60 mesas.",
+    "f13 | faq | web | ¿Hay estacionamiento? | Sí, detrás del edificio."
+  ],
+  "expected": {
+    "language": "es",
+    "what": {
+      "starts": "Comida cubana, Almuerzo del día, Banquetes. Servimos ropa vieja",
+      "holds": ["con sopa y postre", "bodas, cumpleaños y reuniones"]
+    },
+    "kind": "other",
+    "restricted": [],
+    "goal": "leads",
+    "place": { "country": "US", "region": "FL", "city": "Miami", "postalCode": "33135" },
+    "customers": "familias, parejas",
+    "offer": { "factId": "f7", "text": "Entrega gratis en pedidos de más de $30" },
+    "proven": {
+      "must": [
+        "Abierto los 7 días de la semana, de 11am a 10pm",
+        "Almuerzo completo por $12.95. Solo de lunes a viernes",
+        "Entrega gratis en pedidos de más de $30",
+        "4.7 estrellas en 858 opiniones",
+        "Premiado en 2022 por el mejor lechón de la ciudad",
+        "La receta de la abuela desde 1994",
+        "desde 1994"
+      ],
+      "never": ["Yolanda", "Prieto", "5 estrellas", "Calle Ocho", "60 mesas"]
+    },
+    "brands": ["La Ceiba Cocina", "La Ceiba Cocina LLC"],
+    "quotes": [
+      {
+        "factId": "f4",
+        "quote": "Entregamos en Miami, Hialeah y Coral Gables",
+        "place": { "city": "Miami" },
+        "holds": true
+      },
+      { "factId": "f4", "quote": "Miami, Hialeah", "place": { "city": "Hialeah" }, "holds": true },
+      {
+        "factId": "f4",
+        "quote": "Hialeah y Coral Gables",
+        "place": { "city": "Coral" },
+        "holds": false
+      },
+      {
+        "factId": "f4",
+        "quote": "En Homestead ya no entregamos",
+        "place": { "city": "Homestead" },
+        "holds": false
+      }
+    ],
+    "missing": []
+  }
+}

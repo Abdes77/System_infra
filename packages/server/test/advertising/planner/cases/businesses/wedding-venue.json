@@ -1,0 +1,97 @@
+{
+  "id": "wedding-venue",
+  "trade": "wedding venue",
+  "group": "with_photos",
+  "entity": {
+    "name": "Willowmere Barn",
+    "legalName": "Willowmere Events LLC",
+    "country": "US",
+    "address": {
+      "line1": "4100 Orchard Road",
+      "postalCode": "37064",
+      "city": "Franklin",
+      "region": "TN"
+    }
+  },
+  "website": "https://willowmere-barn.example",
+  "pages": [
+    "https://willowmere-barn.example/",
+    "https://willowmere-barn.example/weddings",
+    "https://willowmere-barn.example/gallery",
+    "https://willowmere-barn.example/packages",
+    "https://willowmere-barn.example/tours",
+    "https://willowmere-barn.example/contact",
+    "https://willowmere-barn.example/privacy"
+  ],
+  "inboxTrade": null,
+  "facts": [
+    "f1 | services | web | Wedding venue | A restored barn and a garden for your ceremony and reception.",
+    "f2 | services | web | Rehearsal dinners | Dinner in the old stable on the evening before the wedding.",
+    "f3 | services | web | Day-of coordination | A coordinator runs the day so that you can enjoy it.",
+    "f4 | service_area | web | Where our couples live | We welcome couples from Nashville, Franklin and Murfreesboro.",
+    "f5 | hours | web | Tours | Tours on Saturdays from 10am to 2pm, by appointment only.",
+    "f6 | licenses | web | Insurance | Licensed and insured event venue.",
+    "f7 | pricing | web | Packages | Weekday weddings from $3,200. Saturday weddings from $5,400.",
+    "f8 | pricing | web | Winter dates | $500 discount on weddings in January and February. Not valid with other offers.",
+    "f9 | differentiators | web | The barn | Room for 180 guests at long tables.",
+    "f10 | differentiators | web | Our story | More than 300 couples have married here since 2011.",
+    "f11 | reviews | web | Rating | 5 stars from 143 reviews.",
+    "f12 | reviews | web | Award | Winner of a local wedding award in 2023.",
+    "f13 | reviews | web | From the guest book | “Our best day ever, thank you Hannah!”",
+    "f14 | faq | web | Can we bring our own caterer? | Yes, any licensed caterer is welcome.",
+    "f15 | policies | web | Deposit | A deposit of 25% holds your date."
+  ],
+  "expected": {
+    "language": "en",
+    "what": {
+      "starts": "Wedding venue, Rehearsal dinners, Day-of coordination. A restored barn",
+      "holds": ["on the evening before the wedding", "A coordinator runs the day"]
+    },
+    "kind": "other",
+    "restricted": [],
+    "goal": "leads",
+    "place": { "country": "US", "region": "TN", "city": "Franklin", "postalCode": "37064" },
+    "customers": "couples",
+    "offer": {
+      "factId": "f8",
+      "text": "$500 discount on weddings in January and February. Not valid with other offers"
+    },
+    "proven": {
+      "must": [
+        "Tours on Saturdays from 10am to 2pm, by appointment only",
+        "Licensed and insured event venue",
+        "Weekday weddings from $3,200",
+        "Saturday weddings from $5,400",
+        "$500 discount on weddings in January and February. Not valid with other offers",
+        "Room for 180 guests at long tables",
+        "More than 300 couples have married here since 2011",
+        "since 2011",
+        "5 stars from 143 reviews",
+        "Winner of a local wedding award in 2023"
+      ],
+      "never": ["best day", "Hannah", "licensed caterer", "25%"]
+    },
+    "brands": ["Willowmere Barn", "Willowmere Events LLC"],
+    "quotes": [
+      {
+        "factId": "f4",
+        "quote": "We welcome couples from Nashville, Franklin and Murfreesboro",
+        "place": { "city": "Nashville" },
+        "holds": true
+      },
+      {
+        "factId": "f4",
+        "quote": "Franklin and Murfreesboro",
+        "place": { "city": "Murfreesboro" },
+        "holds": true
+      },
+      {
+        "factId": "f4",
+        "quote": "Franklin and Murfreesboro",
+        "place": { "city": "Nashville" },
+        "holds": false
+      }
+    ],
+    "missing": []
+  }
+}
