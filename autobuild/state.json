@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T21:52:07Z",
   "runner": "016VpDmjoQDKJWxhD1cWgXez",
   "lean": true,
-  "current": {
-    "id": "TS6CS12",
-    "phase": "review",
-    "attempt": 1,
-    "base": "c6c8b7731aa46bc427f30c45a320fa0ad539d910",
-    "issued": false,
-    "issued_at": "2026-12-23T17:36:29Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS6CS01": {
       "status": "done",
@@ -117,8 +108,12 @@
       "review": "applied"
     },
     "TS6CS12": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T18:23:36Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TS6CS13": {
       "status": "todo",
@@ -152,5 +147,6 @@
     "TS6CS15"
   ],
   "watchdog": "trig_01CFe8HFNUtnHDUBGNzLMcfW",
-  "runner_started_at": "2026-12-22T21:52:09Z"
+  "runner_started_at": "2026-12-22T21:52:09Z",
+  "reason": "setting the Fable review of TS6CS13"
 }

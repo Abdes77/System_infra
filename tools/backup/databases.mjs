@@ -25,13 +25,38 @@ export class BackupError extends Error {
 }
 
 /**
+ * The pieces of the user part of a connection URL whose password holds an unencoded `/`, `?`, `#`,
+ * `@` or `,`: the driver ends the host at such a character, so it takes `user:<first piece>` or a
+ * later piece for the host and its error names it (`getaddrinfo ENOTFOUND user:<piece>`). Pieces
+ * of one or two characters are left out: removing them would make every line unreadable.
+ */
+function brokenPassword(url) {
+  const rest = url.replace(/^[^:/]*:\/\//, '');
+  // An `@` of a real query (`?key=a@b`) ends no user part, unless there is no other one.
+  const plain = rest.replace(/\?\w+=.*$/s, '');
+  const head = plain.includes('@') ? plain : rest;
+  const user = head.slice(0, Math.max(head.lastIndexOf('@'), 0));
+  if (!/[/?#@,]/.test(user)) return [];
+  const password = user.slice(user.indexOf(':') + 1);
+  return [user, password, ...user.split(/[/?#@,]/), ...password.split(/[/?#@,]/)]
+    .flatMap((piece) => {
+      try {
+        return [piece, decodeURIComponent(piece)];
+      } catch {
+        return [piece];
+      }
+    })
+    .filter((piece) => piece.length > 2);
+}
+
+/**
  * The texts of a connection URL (or, with `address`, of a heartbeat address) that must never be
  * printed: the URL, its password as written and decoded and, for an address, host and path (the
  * path and query of a heartbeat carry its token).
  */
 export function secretsOf(url, { address = false } = {}) {
   if (!url) return [];
-  const out = [url];
+  const out = address ? [url] : [url, ...brokenPassword(url)];
   try {
     const u = new URL(url);
     for (const p of [u.password, u.searchParams.get('password')]) {

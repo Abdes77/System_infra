@@ -12,7 +12,7 @@ import { migrate } from '../../../packages/db/src/migrate.ts';
 import { credentialAad, sealSecret } from '../../../packages/db/src/seal.ts';
 import { createFromScratchTemplate } from '../../../packages/db/src/testing.ts';
 import { literal, psql, superuser } from '../../db/lib.mjs';
-import { backupSecrets, backupSources } from '../databases.mjs';
+import { backupSecrets, backupSources, secretsOf } from '../databases.mjs';
 import { runRestore } from '../restore.mjs';
 import { runBackup } from '../run.mjs';
 import { dailyKey, openStore, sidecarKey } from '../store.mjs';
@@ -349,8 +349,37 @@ describe('the registry form of the copy tools', () => {
       BACKUP_DATABASE_URL_MAIN: 'mysql://u:other-Pw-8844@h/x',
       BACKUP_STORE: `file:${join(folder.dir, 'leak2')}`,
     });
+    // A password with an unencoded delimiter: the driver takes a piece of it for the host and names
+    // it in its error. As the platform's address, a database's, one of the list and a target.
+    for (const [i, password] of [
+      'cut-Pw-1/x9',
+      'cut-Pw-2?x9',
+      'q1@cut-Pw-3/x9',
+      'cut%2DPw-4/x9',
+    ].entries()) {
+      const url = `postgres://u:${password}@127.0.0.1:1/x`;
+      const store = { BACKUP_STORE: `file:${join(folder.dir, `leak-cut-${i}`)}` };
+      expect((await run({ BACKUP_PLATFORM_URL: url })).code).toBe(1);
+      expect((await run({ BACKUP_DATABASES: `main=${url}`, ...store })).code).toBe(1);
+      const r = recorder();
+      const argv = ['--name', 'main', '--to', url];
+      expect(await runRestore({ argv, env: env(), log: r.log })).toBe(1);
+    }
+    const cut = await run({
+      BACKUP_DATABASE_URL_MAIN: 'postgres://u:cut-Pw-5/x9@127.0.0.1:1/x',
+      BACKUP_STORE: `file:${join(folder.dir, 'leak3')}`,
+    });
+    expect(cut.lines.join('\n')).toContain('backup main: FAILED');
+    // An address without such a character gives no further text, also with an `@` in its query.
+    expect(secretsOf('postgres://u:pass@host.example/db?application_name=a@b')).toEqual([
+      'postgres://u:pass@host.example/db?application_name=a@b',
+      'pass',
+      'pass',
+    ]);
+
     const text = seen.join('\n');
     expect(text).toContain('backup main: FAILED');
+    expect(text).not.toMatch(/cut-Pw/);
     for (const secret of [
       superuser.password,
       'wrong-Pw-5521',
