@@ -239,6 +239,7 @@ describe('@erp/server/experiments', () => {
       'measureTenantSlice',
       'measuredKinds',
       'measuringKind',
+      'missingResults',
       'noteTenantUnits',
       'oldUnitsBefore',
       'openTenantForVerdict',
@@ -290,6 +291,7 @@ describe('@erp/server/experiments', () => {
       'unitDays',
       'verdictChanged',
       'verdictInputOf',
+      'verdictMarks',
     ]);
     const source = readFileSync('packages/server/src/experiments/index.ts', 'utf8');
     expect(source).not.toMatch(/export\s*\*|ForTests/);

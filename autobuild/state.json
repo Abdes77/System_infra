@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T07:34:31Z",
   "runner": "016VpDmkzSGCBLeHyPxxnwRJ",
   "lean": true,
@@ -151,8 +151,12 @@
       "review": "applied"
     },
     "TAB2S07a": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T20:43:50Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     },
     "TAB2S07b": {
       "status": "todo",
@@ -216,6 +220,5 @@
     "TAB2S12"
   ],
   "watchdog": "trig_017kEhjSUNMVsYhFvgoRUF8T",
-  "runner_started_at": "2026-12-23T07:34:35Z",
-  "reason": "merge TAB1 S09 and S10"
+  "runner_started_at": "2026-12-23T07:34:35Z"
 }

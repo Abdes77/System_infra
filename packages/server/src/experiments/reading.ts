@@ -191,7 +191,7 @@ function winnerGoal({ test }: ReadingInput): Goal {
 }
 
 /** The moment the figures are read at: an ended test stands still. */
-function timeOf({ test, now }: ReadingInput): number {
+function timeOf({ test, now }: Pick<ReadingInput, 'test' | 'now'>): number {
   return test.state === 'ended' && test.endedAt !== null ? Date.parse(test.endedAt) : now.getTime();
 }
 
@@ -202,14 +202,19 @@ function timeOf({ test, now }: ReadingInput): number {
 const isWatched = ({ state, watchFrom }: TestRow): boolean =>
   state === 'watching' || (state === 'ended' && watchFrom !== null);
 
-function daysOf(input: ReadingInput): number {
+function daysOf(input: Pick<ReadingInput, 'test' | 'now'>): number {
   const { startedAt, watchFrom } = input.test;
   const from = isWatched(input.test) ? (watchFrom ?? startedAt) : startedAt;
   return from === null ? 0 : Math.max(0, (timeOf(input) - Date.parse(from)) / DAY);
 }
 
+/** What F12 asks: of the units of a test only whether one still waits. */
+type CompleteInput = Pick<ReadingInput, 'test' | 'now'> & {
+  own: null | Pick<NonNullable<ReadingInput['own']>, 'waiting'>;
+};
+
 /** F12. */
-function completeOf(input: ReadingInput): boolean {
+function completeOf(input: CompleteInput): boolean {
   const { intakeUntil } = input.test;
   if (intakeUntil === null || timeOf(input) < Date.parse(intakeUntil)) return false;
   return input.own === null || input.own.waiting === 0;
@@ -235,8 +240,21 @@ function totalOf(
 }
 
 /** The units in the totals of `goal`, of all versions and stages. */
-const unitsOf = (totals: readonly TotalRow[], goal: string): number =>
+const unitsOf = (totals: readonly Pick<TotalRow, 'goal' | 'n'>[], goal: string): number =>
   totals.reduce((n, row) => (row.goal === goal ? n + row.n : n), 0);
+
+/**
+ * F14: the units whose value for the winner goal `goal` never came, out of all that are settled. The totals may be
+ * those of the whole test.
+ */
+export function missingResults(
+  goal: string,
+  totals: readonly Pick<TotalRow, 'goal' | 'n'>[],
+): { missing: number; settled: number; tooMany: boolean } {
+  const missing = unitsOf(totals, missingKey(goal));
+  const settled = unitsOf(totals, goal) + missing;
+  return { missing, settled, tooMany: missing > MOST_MISSING * settled };
+}
 
 const rulesOf = ({ measure, better, baseline, tolerance, uncutBaseline }: Goal): GoalRules => ({
   measure,
@@ -312,8 +330,7 @@ function liveReading(input: ReadingInput): Reading {
   const missing = Object.fromEntries(
     test.goals.map((g) => [g.key, unitsOf(totals, missingKey(g.key))]),
   );
-  const gone = missing[key] ?? 0;
-  const tooManyMissing = gone > MOST_MISSING * (unitsOf(totals, key) + gone);
+  const { tooMany: tooManyMissing } = missingResults(key, totals);
   const complete = completeOf(input);
   if (tooManyMissing && verdict.state === 'winner') {
     const state = complete ? 'undecided' : 'too_early';
@@ -440,4 +457,24 @@ export function verdictChanged(kept: Json | null, next: Verdict): boolean {
   const told = ({ state, winner, drop, leadsDiffer }: Kept): string =>
     JSON.stringify([state, winner, drop.map((d) => [d.key, d.goal]), leadsDiffer]);
   return told(before) !== told(next);
+}
+
+/**
+ * F15: what a new verdict depends on beside the totals. While these and the totals stay the same it is not worked
+ * out again. How many units were drawn is not among them: a split that is broken is seen with the next total, and
+ * after a day at the latest.
+ */
+export function verdictMarks(input: CompleteInput): {
+  wholeDays: number;
+  complete: boolean;
+  dropped: readonly VersionKey[];
+  rev: number;
+} {
+  const { versions, rev } = input.test;
+  return {
+    wholeDays: Math.floor(daysOf(input)),
+    complete: completeOf(input),
+    dropped: versions.filter((v) => v.droppedAt !== null).map((v) => v.key),
+    rev,
+  };
 }

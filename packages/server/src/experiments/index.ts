@@ -65,6 +65,7 @@ export {
   closingDetail,
   GIVE_UP_MS,
   goalOrder,
+  missingResults,
   OWN_SOURCE,
   type Reading,
   type ReadingInput,
@@ -77,6 +78,7 @@ export {
   type TotalRow,
   verdictChanged,
   verdictInputOf,
+  verdictMarks,
 } from './reading.ts';
 export {
   columnsOf,

@@ -6275,6 +6275,13 @@ check of a database holds a defect or an error; key `isolation_defect:<databaseI
 `credits_pending` (info, platform, hourly: a month's credits computed and still not applied 6 days
 after the month ended; key `credits_pending:<month>`).
 
+**The figures of the platform's tests in the tick** (track TAB2, `packages/server-admin/src/experiments/figures.ts`).
+Two steps of the part `experiments`: `due-units` measures the units that are due, one slice per test in turn, and
+`verdicts` goes over the open tests at most every five minutes and works a verdict out only where the totals, the
+whole days, `complete`, the dropped versions or `rev` changed (cursor `<prefix>.experiments.verdicts`). A sixth rule
+stands beside the five above: `experiment_figures_missing` (warning, platform, hourly: more than 2 % of the results of
+an open test never came; key `experiment_figures_missing:<test id>`).
+
 **Alert text.** The title and body are not stored: `alertText(code, params)` fills them on the
 server from `packages/server-admin/src/fleet/locales/en.json` (`alerts.<code>.title|body`, the
 health reasons under `reasons.<code>`, the email lines under `email`) through `catalogText`

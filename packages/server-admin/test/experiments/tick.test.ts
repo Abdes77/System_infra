@@ -159,6 +159,8 @@ describe('the part', () => {
     ]);
     expect(PLATFORM_TICK_STEPS.map(({ name }) => name)).toEqual([
       'closing',
+      'due-units',
+      'verdicts',
       'purge-units',
       'upkeep',
     ]);

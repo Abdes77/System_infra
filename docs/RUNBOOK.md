@@ -1737,6 +1737,10 @@ for the owner's mockups); until then read the alert through `alerts.list`.
 - `credits_pending` (info, no email): a month's service credits are computed and still not applied 6
   days after the month ended. Open the credits ("Service credits each month"), then apply, hold or
   waive them. It resolves when the month is applied or waived.
+- `experiment_figures_missing` (warning): of an open test of the platform more than 2 % of the results
+  that decide it never came, a week after they were due. The test names no winner until then. Find out
+  why the source of these results has no answer. It resolves when the share is 2 % or less again, or the
+  test ends (looked at every hour).
 
 **Acknowledge.** `alerts.acknowledge` (permission `alerts.manage`, audited as `alert:<id>`) marks an
 open alert as seen, with who and when; it does not close it. An alert closes only when its rule no
