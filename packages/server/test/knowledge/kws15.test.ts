@@ -73,6 +73,11 @@ const OTHER = [
 
 const LEGAL_NAME = 'zzlegalname Roofing';
 const PHONE = '+1 zzphone';
+/** The website and a picture of it, which `readKnowledge` gives too. */
+const SITE_HOST = 'zzsite.example.test';
+const SITE = `https://${SITE_HOST}/`;
+const SITE_PAGE = `${SITE}zzsitepage`;
+const PICTURE_ALT = 'zzpicture of a roof';
 const PAGE_TEXT = 'zzpagetext: we repair roofs in the whole county.';
 
 const textsOf = (facts: readonly { title: string; content: string }[]) =>
@@ -80,7 +85,8 @@ const textsOf = (facts: readonly { title: string; content: string }[]) =>
 const PUBLIC_TEXTS = [...textsOf(PUBLIC), LEGAL_NAME, PHONE];
 const INTERNAL_TEXTS = textsOf(INTERNAL);
 const NEVER_TEXTS = textsOf([...GONE, ...OTHER]);
-const EVERY_TEXT = [...PUBLIC_TEXTS, ...INTERNAL_TEXTS, ...NEVER_TEXTS, PAGE_TEXT];
+const SITE_TEXTS = [SITE_HOST, SITE, SITE_PAGE, PICTURE_ALT];
+const EVERY_TEXT = [...PUBLIC_TEXTS, ...SITE_TEXTS, ...INTERNAL_TEXTS, ...NEVER_TEXTS, PAGE_TEXT];
 
 /** The characters of the knowledge base a text holds: of each listed text and of every mark. */
 function charactersOf(request: string, texts: readonly string[]): number {
@@ -143,6 +149,25 @@ beforeAll(async () => {
     legalName: { value: LEGAL_NAME, from: 'person' },
     phone: { value: PHONE, from: 'person' },
   });
+  const siteId = newId();
+  await inChange(a.db, async (tx) => {
+    await tx.query(
+      `insert into tenant.knowledge_sources (tenant_id, id, url, host)
+       values ($1::uuid, $2::uuid, $3, $4)`,
+      [tx.tenantId, siteId, SITE, SITE_HOST],
+    );
+    await tx.query(
+      `insert into tenant.knowledge_crawl_pages (tenant_id, source_id, url_hash, url, state)
+       values ($1::uuid, $2::uuid, $3, $4, 'read')`,
+      [tx.tenantId, siteId, sha256(SITE_PAGE), SITE_PAGE],
+    );
+    await tx.query(
+      `insert into tenant.knowledge_images (tenant_id, id, source, page_url, object_key, sha256,
+         width, height, role, alt)
+       values ($1::uuid, $2::uuid, 'website', $3, 'images/kws15', $4, 10, 10, 'photo', $5)`,
+      [tx.tenantId, newId(), SITE_PAGE, '1'.repeat(64), PICTURE_ALT],
+    );
+  });
   session = await signInAs(a.email, a.host);
 }, 120_000);
 
@@ -184,7 +209,7 @@ function expectRequest(request: string, speaksTo: KnowledgeReader['speaksTo'], s
     return;
   }
   // An empty request would pass the counts: what may leave has to be in it.
-  for (const f of PUBLIC) expect(request).toContain(f.title);
+  for (const text of [...PUBLIC_TEXTS, ...SITE_TEXTS]) expect(request).toContain(text);
   if (sends === 'all' && speaksTo === 'members') {
     for (const text of INTERNAL_TEXTS) expect(request).toContain(text);
   } else {

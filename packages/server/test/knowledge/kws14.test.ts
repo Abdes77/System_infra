@@ -54,6 +54,8 @@ interface World {
   texts: string[];
   /** Marks of what no reader is ever given: hidden pictures and pages not read. */
   never: string[];
+  /** The hidden picture, which the profile names as its logo. */
+  hiddenLogo: string;
   images: string[];
   pages: string[];
   site: string;
@@ -103,6 +105,7 @@ async function seedWorld(t: KnowledgeTenant, tenant: 'a' | 'b'): Promise<World> 
   const alt = `A roof ${tag()}`;
   const sourceId = newId();
   const shown = newId();
+  const hiddenLogo = newId();
   await inChange(t.db, async (tx) => {
     await tx.query(
       `insert into tenant.knowledge_sources (tenant_id, id, url, host)
@@ -127,7 +130,7 @@ async function seedWorld(t: KnowledgeTenant, tenant: 'a' | 'b'): Promise<World> 
         `images/${tag()}`,
         '1'.repeat(64),
         alt,
-        newId(),
+        hiddenLogo,
         `${site}${hidden}`,
         `images/${hidden}`,
         '2'.repeat(64),
@@ -138,12 +141,14 @@ async function seedWorld(t: KnowledgeTenant, tenant: 'a' | 'b'): Promise<World> 
   await saveProfile(t.db, t.actor(), {
     legalName: { value: legalName, from: 'person' },
     phone: { value: phone, from: 'person' },
+    logoId: { value: hiddenLogo, from: 'person' },
   });
   return {
     t,
     facts,
     texts: [legalName, phone, host, alt, shown, ...pages],
     never: [unread, hidden],
+    hiddenLogo,
     images: [shown],
     pages,
     site,
@@ -200,6 +205,8 @@ function expectNoLeak(answer: unknown, may: Given, where: string): void {
   const json = JSON.stringify(answer);
   const forbidden = [
     ...forbiddenMarks(may),
+    a.hiddenLogo,
+    b.hiddenLogo,
     ...b.texts,
     ...b.facts.flatMap((f) => [f.id, f.title, f.content]),
     ...(may === 'nothing'
