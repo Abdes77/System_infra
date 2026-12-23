@@ -44,11 +44,16 @@ interface Fake {
   closed: number;
   /** A use of the queue waits for this. */
   held: Promise<void> | null;
+  /** It was opened, and its database has not answered since. */
+  gone?: boolean;
 }
 const fakes = new Map<string, Fake>();
 let opens: string[] = [];
 
 function fakeQueue(databaseId: string, fake: Fake): Queue {
+  const answers = () => {
+    if (fake.gone) throw Object.assign(new Error('no answer'), { code: 'ECONNRESET' });
+  };
   return {
     databaseId,
     schema: 'fake',
@@ -57,6 +62,7 @@ function fakeQueue(databaseId: string, fake: Fake): Queue {
       return kind === 'worker' && now.getTime() - fake.seen <= seconds * 1000;
     },
     async stats() {
+      answers();
       return {
         workers: [],
         queues: [{ name: 'bulk', queued: fake.open, active: 0, oldestQueuedSeconds: 0 }],
@@ -68,7 +74,12 @@ function fakeQueue(databaseId: string, fake: Fake): Queue {
       async openCounts() {
         return { total: fake.open, byTenant: new Map() };
       },
+      async get() {
+        answers();
+        return null;
+      },
       async list({ cursor, limit = 50 }: ListFailuresOptions = {}) {
+        answers();
         const from = Number(cursor ?? 0);
         const next = from + limit;
         return {
@@ -247,6 +258,27 @@ describe('the alert rules and a sleeping database', () => {
     expect(await workerDown([SLEEPER])).toEqual([down(SLEEPER)]);
   });
 
+  it('asleep-touched-down: a database that people keep writing to counts from its first touch', async () => {
+    fake(SLEEPER, { seen: hourAgo() });
+    const start = Date.now();
+    await sleep();
+    const at = (minutes: number) =>
+      WORKER_DOWN_RULE.evaluate({
+        now: new Date(start + minutes * MINUTE),
+        databaseIds: [SLEEPER],
+        queueOf,
+      });
+    for (const minutes of [0, 2, 4]) {
+      await touch(new Date(start + minutes * MINUTE));
+      expect(await at(minutes), `${minutes}`).toEqual([]);
+    }
+    await touch(new Date(start + 6 * MINUTE));
+    expect(await at(6)).toEqual([down(SLEEPER)]);
+    // A new sleep begins with a count of its own.
+    await sleep({ until: start + 30 * MINUTE });
+    expect(await at(6)).toEqual([]);
+  });
+
   it('alert-no-credential: a listed database without a usable credential is worker_down', async () => {
     fake(KEYLESS);
     expect(await workerDown([KEYLESS])).toEqual([down(KEYLESS)]);
@@ -293,6 +325,55 @@ describe('the jobs procedures and the registry', () => {
     // A person asked for the failures themselves: that may wake it.
     await call<Page>('jobs.failures');
     expect(opens).toContain(SLEEPER);
+  });
+
+  it('staff-registry: a database that no longer answers is left out; when none answers it is an error', async () => {
+    useFakes();
+    fake(SHARED, { open: 3, rows: failureRows(SHARED, 3) });
+    fake(OTHER, { open: 2, rows: failureRows(OTHER, 3) });
+    const first = await call<Page>('jobs.failures', { limit: 2 });
+    (fakes.get(OTHER) as Fake).gone = true;
+    expect((await call<Overview>('jobs.overview')).openFailures).toBe(3);
+    const page = await call<Page>('jobs.failures', { limit: 2, cursor: first.nextCursor });
+    expect(page.rows.map((r) => r.job)).toEqual(['ts6c.shared', 'ts6c.shared']);
+    // It keeps its position: once it answers again, the rest of its rows follow.
+    (fakes.get(OTHER) as Fake).gone = false;
+    const rest = await call<Page>('jobs.failures', { limit: 50, cursor: page.nextCursor });
+    const jobs = [...first.rows, ...page.rows, ...rest.rows].map((r) => r.job).sort();
+    expect(jobs).toEqual([...Array(3).fill('ts6c.other'), ...Array(3).fill('ts6c.shared')]);
+
+    // A failure that was not found where one database gave no answer may be there.
+    const discard = async () =>
+      (await staff.call('jobs.discard', { id: newId() }, owner.cookie)).status;
+    expect(await discard()).toBe(404);
+    (fakes.get(OTHER) as Fake).gone = true;
+    expect(await discard()).toBe(500);
+
+    setJobsQueueOpener(async () => {
+      throw Object.assign(new Error('no queue here'), { code: 'ECONNREFUSED' });
+    });
+    for (const procedure of ['jobs.overview', 'jobs.failures']) {
+      expect((await staff.call(procedure, {}, owner.cookie)).status, procedure).toBe(500);
+    }
+  });
+
+  it('staff-paging: a plain cursor stays the position of main while main cannot be opened', async () => {
+    fake(SHARED, { rows: failureRows(SHARED, 3) });
+    setJobsQueueOpener(queueOf);
+    const without = await call<Page>('jobs.failures', { limit: 50, cursor: '2' });
+    expect(without.rows).toEqual([]);
+    fake('main', { rows: failureRows(id('main'), 3) });
+    setJobsQueueOpener(queueOf);
+    const again = await call<Page>('jobs.failures', { limit: 50, cursor: without.nextCursor });
+    expect(again.rows.map((r) => r.job)).toEqual(['ts6c.main']);
+    // The only database that opens is not main: its page has a cursor that names it.
+    fakes.delete('main');
+    setJobsQueueOpener(queueOf);
+    const first = await call<Page>('jobs.failures', { limit: 2 });
+    fake('main', { rows: failureRows(id('main'), 3) });
+    setJobsQueueOpener(queueOf);
+    const next = await call<Page>('jobs.failures', { limit: 50, cursor: first.nextCursor });
+    expect(next.rows.map((r) => r.job)).toEqual(['ts6c.shared']);
   });
 
   it('staff-paging: a database that leaves the list between two pages keeps its position', async () => {
@@ -363,6 +444,7 @@ describe('the jobs procedures and the registry', () => {
     expect(await running).toBe(true);
     await elapse();
     expect([busy.closed, shared.closed]).toEqual([1, 0]);
+    expect(queue.schema).toBe('fake');
 
     // The next use opens it again.
     opens = [];

@@ -108,11 +108,31 @@ async function noteOf(kind: ServingKind, { id, entry }: Watched): Promise<SleepN
 const touchOf = (entry: DatabaseEntry): number | null => entry.touchedAt?.getTime() ?? null;
 
 /**
- * Whether a note still keeps `worker_down` from asking: the database sleeps by it, or its end or a
- * touch newer than the one it noted is less than `WORKER_DOWN_SECONDS` ago, so that a woken worker
- * may not have beaten yet.
+ * The first touch this process saw that differs from a note's, by worker kind and database. The
+ * registry holds the last touch only, and a database in use is touched every minute: judged by the
+ * last one, a worker that died asleep would stay unreported for as long as people work.
  */
-function noteStillCounts(note: SleepNote, entry: DatabaseEntry, now: number): boolean {
+const firstTouches = new Map<string, { note: string; at: number }>();
+
+function firstTouchSince(key: string, note: SleepNote, touchedAt: number): number {
+  const of = `${note.worker}:${note.since}:${note.touchedAt}`;
+  const seen = firstTouches.get(key);
+  const at = seen?.note === of ? Math.min(seen.at, touchedAt) : touchedAt;
+  firstTouches.set(key, { note: of, at });
+  return at;
+}
+
+/**
+ * Whether a note still keeps `worker_down` from asking: the database sleeps by it, or its end or
+ * the first touch newer than the one it noted is less than `WORKER_DOWN_SECONDS` ago, so that a
+ * woken worker may not have beaten yet.
+ */
+function noteStillCounts(
+  kind: ServingKind,
+  note: SleepNote,
+  entry: DatabaseEntry,
+  now: number,
+): boolean {
   const grace = WORKER_DOWN_SECONDS * 1000;
   const touchedAt = touchOf(entry);
   // Whether the note is one the rule of sleep accepts, judged within its own time.
@@ -122,7 +142,9 @@ function noteStillCounts(note: SleepNote, entry: DatabaseEntry, now: number): bo
     now: Math.min(now, note.until - 1),
   });
   if (!sound || now >= note.until + grace) return false;
-  return touchedAt === note.touchedAt || (touchedAt !== null && now - touchedAt < grace);
+  if (touchedAt === note.touchedAt) return true;
+  if (touchedAt === null) return false;
+  return now - firstTouchSince(`${kind}:${entry.id}`, note, touchedAt) < grace;
 }
 
 function unavailable(databaseId: string, error: unknown): void {
@@ -214,9 +236,10 @@ export const WORKER_DOWN_RULE: AlertRule = defineAlertRule({
       // The kinds to ask the database about: not the one whose note says that it sleeps.
       const asked: WorkerKind[] = [];
       for (const kind of WATCHED_WORKER_KINDS) {
-        const note = await noteOf(kind as ServingKind, database);
+        const serving = kind as ServingKind;
+        const note = await noteOf(serving, database);
         const { entry } = database;
-        if (note && entry && noteStillCounts(note, entry, ctx.now.getTime())) continue;
+        if (note && entry && noteStillCounts(serving, note, entry, ctx.now.getTime())) continue;
         asked.push(kind);
       }
       if (asked.length === 0) continue;
