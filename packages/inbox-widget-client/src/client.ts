@@ -7,12 +7,19 @@
 // (`startSession`, `schedule`, `poll`, `post` and `sendText` in `boot`).
 
 import { WidgetClientError, type WidgetErrorCode } from './errors.ts';
-import { checkProfile, checkText, isWidgetKey, parseBaseUrl, type WidgetProfile } from './input.ts';
+import {
+  checkProfile,
+  checkText,
+  isWidgetKey,
+  lengthOf,
+  parseBaseUrl,
+  type WidgetProfile,
+} from './input.ts';
 import { createMessageList, type OwnMessage, type WidgetMessage } from './messages.ts';
 import type { ClockPort, FetchPort, StoragePort } from './ports.ts';
 import { createTokenStore } from './store.ts';
 import { createTransport, type Outcome } from './transport.ts';
-import type { ListResponse, PostResponse, SessionResponse } from './wire.ts';
+import { AFTER_MAX, type ListResponse, type PostResponse, type SessionResponse } from './wire.ts';
 
 export type WidgetStatus = 'idle' | 'starting' | 'live' | 'reconnecting' | 'refused' | 'stopped';
 
@@ -58,6 +65,8 @@ const LIST_BACKOFF = { first: 3 * SECOND, most: 60 * SECOND };
 const CHECK_BACKOFF = { first: 6 * SECOND, most: 300 * SECOND };
 /** A send asks for a session check no sooner than this after the last one. */
 const CHECK_APART = 3 * SECOND;
+/** Pages of a long conversation asked for without a pause: a cursor that moves for ever is no loop. */
+const PAGES_AT_ONCE = 50;
 const RENEW_AFTER = 12 * 60 * 60 * SECOND;
 
 /** One pause of its own length, never a comparison of two readings of the clock. */
@@ -110,6 +119,8 @@ interface Run {
   listing: AbortController | null;
   /** Ask again as soon as the list under way, or its `retry-after`, is over. */
   askAgain: boolean;
+  /** Lists in a row that said there is more. */
+  pages: number;
   /** Lists in a row that ended `unreachable` or `server`, and `unreachable` alone. */
   failures: number;
   unreachable: number;
@@ -215,18 +226,21 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
     changed = true;
     if (telling) return;
     telling = true;
-    while (changed) {
-      changed = false;
-      const messages = list.view();
-      if (status === told.status && sameMessages(messages, told.messages)) continue;
-      told = { messages, status };
-      for (const entry of [...listeners]) {
-        // What a listener changed is told next, to all, instead of the older state.
-        if (changed) break;
-        if (listeners.has(entry)) tell(entry);
+    try {
+      while (changed) {
+        changed = false;
+        const messages = list.view();
+        if (status === told.status && sameMessages(messages, told.messages)) continue;
+        told = { messages, status };
+        for (const entry of [...listeners]) {
+          // What a listener changed is told next, to all, instead of the older state.
+          if (changed) break;
+          if (listeners.has(entry)) tell(entry);
+        }
       }
+    } finally {
+      telling = false;
     }
-    telling = false;
   };
 
   // --- Pauses ----------------------------------------------------------------------------------
@@ -345,7 +359,7 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
     const soon = r.checkSoon && outcome.kind !== 'ok';
     r.checkSoon = false;
     let wait: number;
-    if (outcome.kind === 'limited') wait = outcome.retryAfterMs;
+    if (outcome.kind === 'limited') wait = Math.max(outcome.retryAfterMs, CHECK_BACKOFF.first);
     else {
       wait = backoff(CHECK_BACKOFF, r.checks++);
       if (soon) wait = CHECK_APART;
@@ -356,7 +370,8 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
     if (outcome.kind === 'ok') {
       accept(r, outcome.value, offered, sent);
       r.recovering = false;
-      if (r.renewing) poll(r);
+      // A new session is tried at once: one that ends before it ever worked is not replaced.
+      if (r.renewing || unproven) poll(r);
       else pollAfter(r, listPause(r));
       r.renewing = false;
       pump(r);
@@ -419,7 +434,7 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
     publish();
   }
 
-  function takeList(r: Run, asked: string, { items, cursor: next }: ListResponse): void {
+  function takeList(r: Run, asked: string, { items, cursor: given }: ListResponse): void {
     r.failures = 0;
     r.unreachable = 0;
     r.unlisted = false;
@@ -427,11 +442,13 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
     r.checkPause.clear();
     unproven = false;
     status = 'live';
-    cursor = next;
-    const moved = next !== asked;
+    // With a longer one every later list would be refused.
+    cursor = lengthOf(given) > AFTER_MAX ? asked : given;
+    const moved = cursor !== asked;
     const news = list.take(items, moved);
     // Repeats behind a message that is stuck are no reason to ask without a pause.
-    if (r.askAgain || (moved && (items.length === 0 || news))) poll(r);
+    r.pages = moved && (items.length === 0 || news) ? r.pages + 1 : 0;
+    if (r.askAgain || (r.pages > 0 && r.pages <= PAGES_AT_ONCE)) poll(r);
     else pollAfter(r, usualPause());
   }
 
@@ -519,46 +536,60 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
 
   // --- What the page calls ---------------------------------------------------------------------
 
+  async function begin(given: WidgetProfile | undefined): Promise<WidgetStart> {
+    const checked = checkProfile(given);
+    if (!isEmpty(checked)) profile = checked;
+    const mine = profile;
+    let answer = run?.started ? info : null;
+    if (!answer) {
+      let shared = starting;
+      if (!shared) {
+        run = {
+          started: false,
+          abort: new AbortController(),
+          jobs: [],
+          posting: false,
+          listing: null,
+          askAgain: false,
+          pages: 0,
+          failures: 0,
+          unreachable: 0,
+          unlisted: true,
+          pollPause: new Timer(clock),
+          pollHold: new Timer(clock),
+          checking: false,
+          recovering: false,
+          renewing: false,
+          checks: 0,
+          checkedAt: Number.NEGATIVE_INFINITY,
+          checkPause: new Timer(clock),
+          checkLimited: false,
+          checkSoon: false,
+        };
+        shared = open(run);
+        starting = shared;
+        status = 'starting';
+        publish();
+      }
+      answer = await shared;
+    }
+    const { greeting, resumed, stored } = answer;
+    const profileTaken = stored !== null && !isEmpty(mine) && sameProfile(mine, stored);
+    return { greeting, resumed, profileTaken };
+  }
+
   return {
     async start(given) {
-      const checked = checkProfile(given);
-      if (!isEmpty(checked)) profile = checked;
-      const mine = profile;
-      let answer = run?.started ? info : null;
-      if (!answer) {
-        let shared = starting;
-        if (!shared) {
-          run = {
-            started: false,
-            abort: new AbortController(),
-            jobs: [],
-            posting: false,
-            listing: null,
-            askAgain: false,
-            failures: 0,
-            unreachable: 0,
-            unlisted: true,
-            pollPause: new Timer(clock),
-            pollHold: new Timer(clock),
-            checking: false,
-            recovering: false,
-            renewing: false,
-            checks: 0,
-            checkedAt: Number.NEGATIVE_INFINITY,
-            checkPause: new Timer(clock),
-            checkLimited: false,
-            checkSoon: false,
-          };
-          shared = open(run);
-          starting = shared;
-          status = 'starting';
-          publish();
-        }
-        answer = await shared;
+      try {
+        return await begin(given);
+      } catch (error) {
+        if (error instanceof WidgetClientError) throw error;
+        // A built-in the page has replaced does not do its work: nothing may go on unseen.
+        starting?.catch(() => {});
+        if (run) end(run, 'stopped');
+        status = 'idle';
+        throw new WidgetClientError('unreachable');
       }
-      const { greeting, resumed, stored } = answer;
-      const profileTaken = stored !== null && !isEmpty(mine) && sameProfile(mine, stored);
-      return { greeting, resumed, profileTaken };
     },
     async send(text) {
       const r = running();

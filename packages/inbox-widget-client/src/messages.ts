@@ -5,7 +5,7 @@
 // 5e75fe36b576617e6b0c1c77781239d5c18196c1, packages/widget-embed/src/browser/main.ts (`remember`
 // in `boot`, and the local messages of `sendText`).
 
-import type { WidgetAuthor, WidgetListItem } from './wire.ts';
+import { LOCAL_ID, type WidgetAuthor, type WidgetListItem } from './wire.ts';
 
 export interface WidgetMessage {
   id: string;
@@ -104,11 +104,13 @@ export function createMessageList(): MessageList {
 
   /** After a doubt: without one id in common this is another conversation, so it replaces ours. */
   const decide = (items: readonly WidgetListItem[]): void => {
-    doubtful = false;
     const before = (o: OwnMessage) =>
       o.state === 'sent' && o.attempt !== null && o.attempt.session < session;
     const ours = new Set([...listed.keys(), ...own.filter(before).map((o) => o.id)]);
-    if (listed.size === 0 || items.some((item) => ours.has(item.id))) return;
+    // Nothing listed before nor now: the messages answered but not listed yet leave it open.
+    if (listed.size === 0 && items.length === 0) return;
+    doubtful = false;
+    if (ours.size === 0 || items.some((item) => ours.has(item.id))) return;
     reachable = session;
     listed.clear();
     own = own.filter((o) => !before(o));
@@ -116,16 +118,17 @@ export function createMessageList(): MessageList {
 
   return {
     view() {
-      const server = [...listed.values()]
-        .sort((a, b) => a.time - b.time || a.tick - b.tick)
-        .map(({ item }): WidgetMessage => ({ ...item, state: 'sent' }));
+      const entries = [...listed.values()];
+      // Its result is not used: a page's own `sort` may give none.
+      entries.sort((a, b) => a.time - b.time || a.tick - b.tick);
+      const server = entries.map(({ item }): WidgetMessage => ({ ...item, state: 'sent' }));
       const local = own.map(
         ({ id, body, at, state }): WidgetMessage => ({ id, author: 'customer', body, at, state }),
       );
       return [...server, ...local];
     },
     add(body, at) {
-      const id = `local:${++locals}`;
+      const id = `${LOCAL_ID}${++locals}`;
       const message: OwnMessage = { id, body, at, state: 'sending', attempt: null, lost: null };
       own.push(message);
       return message;
@@ -142,7 +145,9 @@ export function createMessageList(): MessageList {
       message.id = id;
       message.state = 'sent';
       ownIds.add(id);
-      if (listed.has(id)) own = own.filter((o) => o !== message);
+      // One that went to a session since replaced is in no list any more, as in `forget`.
+      const gone = message.attempt !== null && message.attempt.session < reachable;
+      if (gone || listed.has(id)) own = own.filter((o) => o !== message);
       match();
     },
     fail(message, answerLost) {

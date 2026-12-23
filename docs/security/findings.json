@@ -449,5 +449,16 @@
     "test": "None closes it. What holds today: packages/server/test/procedures/inbox-channels-2.test.ts (an account another tenant holds is refused inbox_route_taken; an account the connection's own token does not prove is refused before any claim; a removed channel's route is free).",
     "step": "accepted",
     "reason": "low: it needs an account that changes hands between two workspaces of the platform while Meta still delivers its webhooks to the platform's app, and the holder can end it by removing the channel. Not repaired with the merge review because the change is neither small nor safe in passing: a platform migration with two definer functions across tenants, the pair and business account routes, and a new proof on reactivation. The short form (such a channel takes no hooks, or its route is released at once) would drop the customers' messages of every workspace whose token merely ran out, and Meta does not deliver them again."
+  },
+  {
+    "id": "F-TWEM-1",
+    "title": "A website chat session revoked before its first good messages call leaves that page reconnecting for up to 12 hours",
+    "severity": "low",
+    "boundary": "Website chat client on a stranger's website (part 37)",
+    "where": "packages/inbox-widget-client/src/client.ts (listFailed and renewDue: `unproven`)",
+    "fix": "Kept in TWEMS06. On another site the refusal of a dead session has no CORS headers, so the page cannot tell it from being offline, and only POST session with the dead token would tell, which makes a second new session. The client makes no second one without a good messages call between, so that a server that forgets sessions is not flooded. So a session that is revoked (inbox.widget.rotateKey, or its row) after its POST session was answered and before a list or a send worked leaves the page reconnecting until the renewal after 12 hours, stop() and start(), or a reload. TWEMS06 cut the window to one round trip, or as long as every list of the new session fails for another reason: a new session is tried by a list at once, where a page that had recovered waited 6 s, hidden 30 s, so that a key turned twice stranded every open page. A full repair needs a refusal the page can read, a change of the server's one-answer rule.",
+    "test": "packages/inbox-widget-client/test/attacks.test.ts (attack-revoked-early: on a cross-site page the status is reconnecting, each send fails as unreachable, the words stay in the list, one session call and one new session in an hour; it ends by the renewal after 12 hours, by stop and start, and by a reload; a key turned twice within seconds strands no page)",
+    "step": "open",
+    "reason": "low: only a member with the right `customize` causes it, in the one round trip between a new session and its first list, or while those lists fail for another reason; nothing leaks or is stored elsewhere, the words stay on the page as failed, the page makes about one call a minute, and a reload ends it, though the failed words must then be typed again (docs/HUMAN_TODO.md item 11.5)"
   }
 ]

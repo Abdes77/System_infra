@@ -15,6 +15,10 @@ export const PHONE_MAX = 25;
 
 /** Most items in one list answer. */
 export const LIST_LIMIT = 100;
+/** Longest cursor the server takes back as `after`. */
+export const AFTER_MAX = 200;
+/** What the client's own ids begin with, for a message no server has given an id yet. */
+export const LOCAL_ID = 'local:';
 export const TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
 export const TOKEN_MAX_LENGTH = 2000;
 export const KEY_PATTERN = /^wpk_[A-Za-z0-9]{24}$/;

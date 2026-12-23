@@ -3,7 +3,7 @@
 
 import type { WidgetClient, WidgetMessage, WidgetStatus } from '../src/index.ts';
 import { type ClockPort, createWidgetClient, type StoragePort } from '../src/index.ts';
-import type { FetchPort, WidgetResponse } from '../src/ports.ts';
+import type { FetchPort, WidgetRequestInit, WidgetResponse } from '../src/ports.ts';
 import { browserFetch, createFakeWidgetServer, type Handle } from '../src/testing/index.ts';
 
 export const SECOND = 1000;
@@ -105,6 +105,8 @@ export function createWorld() {
   function page(options: PageOptions = {}) {
     const storage = options.storage ?? memoryStorage();
     const calls: Call[] = [];
+    /** Every call as the client made it. */
+    const requests: { url: string; init: WidgetRequestInit }[] = [];
     const handle = (options.through ?? ((h) => h))(server.handle);
     const net = browserFetch(handle, {
       origin: options.origin ?? server.site,
@@ -118,6 +120,7 @@ export function createWorld() {
     const fetch: FetchPort = async (url, init) => {
       const kind = url.includes('/session') ? 'session' : init.method === 'GET' ? 'list' : 'post';
       const body = init.body === undefined ? undefined : JSON.parse(init.body);
+      requests.push({ url, init });
       calls.push({
         kind,
         at: (awake + slept) / SECOND,
@@ -148,6 +151,7 @@ export function createWorld() {
       client,
       storage,
       calls,
+      requests,
       told,
       wire,
       of,

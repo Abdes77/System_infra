@@ -9,6 +9,7 @@ import { isToken } from './input.ts';
 import type { ClockPort, FetchPort, WidgetRequestInit, WidgetResponse } from './ports.ts';
 import {
   type ListResponse,
+  LOCAL_ID,
   MESSAGES_PATH,
   type PostResponse,
   SESSION_PATH,
@@ -67,6 +68,10 @@ const instant = (value: unknown): value is string =>
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/.test(value) &&
   !Number.isNaN(Date.parse(value));
 
+/** An id only the server gives; one like the client's own would take the place of an unsent message. */
+const serverId = (value: unknown): value is string =>
+  typeof value === 'string' && value !== '' && !value.startsWith(LOCAL_ID);
+
 function sessionOf(body: unknown): SessionResponse | null {
   const b = record(body);
   if (!b) return null;
@@ -78,14 +83,14 @@ function sessionOf(body: unknown): SessionResponse | null {
 
 function postOf(body: unknown): PostResponse | null {
   const messageId = record(body)?.messageId;
-  return typeof messageId === 'string' && messageId !== '' ? { messageId } : null;
+  return serverId(messageId) ? { messageId } : null;
 }
 
 function itemOf(value: unknown): WidgetListItem | null {
   const item = record(value);
   if (!item) return null;
   const { id, author, body, at } = item;
-  if (typeof id !== 'string' || id === '' || typeof body !== 'string' || !instant(at)) return null;
+  if (!serverId(id) || typeof body !== 'string' || !instant(at)) return null;
   if (!VISIBLE_AUTHORS.includes(author as WidgetAuthor)) return null;
   return { id, author: author as WidgetAuthor, body, at };
 }

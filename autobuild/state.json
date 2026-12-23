@@ -4,7 +4,16 @@
   "started_at": "2026-12-22T22:09:02Z",
   "runner": "016VpDmmEcngNP9zSqWnu6HK",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TWEMS06",
+    "phase": "review",
+    "attempt": 1,
+    "base": "29b59007342e785f1c3ebf7f60364c9cd4e079d6",
+    "issued": false,
+    "issued_at": "2026-12-23T03:40:11Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TWEMS01": {
       "status": "done",
@@ -48,7 +57,7 @@
     },
     "TWEMS06": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TWEMS07": {
       "status": "todo",

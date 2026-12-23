@@ -5,6 +5,7 @@
 
 import { checkProfile, checkText, isWidgetKey, lengthOf } from '../input.ts';
 import {
+  AFTER_MAX,
   LIST_LIMIT,
   MESSAGES_PATH,
   MESSAGES_PER_MINUTE,
@@ -50,7 +51,6 @@ export interface FakeWidgetServerOptions {
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
-const AFTER_MAX = 200;
 const BEARER = /^Bearer\s+([A-Za-z0-9._-]{1,2000})$/;
 const SESSION_MEMBERS = new Set(['key', 'token', 'name', 'email', 'phone']);
 const GREETING = 'greeting';
