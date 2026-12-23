@@ -374,3 +374,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-23 21:15 UTC: main 84d043c3e: see run 51431917616:  completed success.
 - 2026-12-23 21:18 UTC: main 84d043c3e all green; its deploy job skipped itself (log read). TAS10 READY (12 of 12): pull request 173 joins the lane. Its place goes to TUI04.
 - 2026-12-23 21:20 UTC: TUI04 started (session_016VpDmmKVEQPWmQ7FxHwkrQ); TAS5 may merge TAS10's head 6bd1eb955; TAS8 told of screens.check.
+- 2026-12-23 21:42 UTC: pull request 175 (repairs 2: csv hook, browser suite on three machines, timing test) opened, in the lane as a repair, review running; lands only after its approval.
