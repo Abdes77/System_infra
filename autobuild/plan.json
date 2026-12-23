@@ -8,8 +8,7 @@
   "models": [
     "haiku",
     "sonnet",
-    "opus",
-    "fable"
+    "opus"
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro96RYMy5BxbNMWA2ouj",
   "milestones": [
@@ -64,7 +63,7 @@
       "id": "KE2E",
       "name": "Browser time",
       "target": "at most 40 s added by the three new files; floors raised by what is added",
-      "how": "the list reporter's times of e2e/channels.spec.ts, e2e/website-chat.spec.ts, e2e/a11y/channels.spec.ts; node tools/accept/run.mjs --floor",
+      "how": "the sum of Playwright's own times in its JSON report of e2e/channels.spec.ts, e2e/website-chat.spec.ts, e2e/a11y/channels.spec.ts; node tools/accept/run.mjs --floor",
       "step": "TUI18S24"
     },
     {
@@ -84,7 +83,7 @@
     {
       "id": "K6",
       "name": "First load and navigation",
-      "target": "at most 350 kB gzip, p95 at most 150 ms, not worse than main",
+      "target": "at most 350 kB gzip, p95 at most 150 ms, first load at most 1 kB above the 321.27 kB measured at main 84d043c3",
       "how": "pnpm kpi:k6",
       "step": "TUI18S24"
     }
@@ -103,21 +102,30 @@
         "QU18.11"
       ],
       "checks": [
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S01.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^Browser seconds: [0-9.]+' autobuild/reports/TUI18S01.md || { echo 'report line \"Browser seconds: <n>\" is missing'; exit 1; }",
+        "grep -q '^Second site:' autobuild/reports/TUI18S01.md",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S01.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
+        {
+          "cmd": "node tools/db/ensure.mjs && mkdir -p .tmp && { pnpm typecheck > .tmp/gate-typecheck.log 2>&1 & a=$!; pnpm lint > .tmp/gate-lint.log 2>&1 & b=$!; ra=0; rb=0; wait $a || ra=$?; wait $b || rb=$?; echo \"typecheck exit $ra, lint exit $rb\"; test $ra -eq 0 || tail -c 700 .tmp/gate-typecheck.log; test $rb -eq 0 || tail -c 700 .tmp/gate-lint.log; test $ra -eq 0 && test $rb -eq 0; }",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
         {
           "cmd": "pnpm test tools/dev tools/seed tools/checks/test",
           "timeout_s": 600
         },
         {
-          "cmd": "pnpm test:e2e e2e/website-chat.spec.ts",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
+          "cmd": "mkdir -p .tmp; rm -f .tmp/tui18-e2e.json; PLAYWRIGHT_JSON_OUTPUT_NAME=.tmp/tui18-e2e.json pnpm test:e2e e2e/website-chat.spec.ts --reporter=list,json && node -e \"let ms=0;const w=s=>{for(const x of s.suites||[])w(x);for(const p of s.specs||[])for(const t of p.tests)for(const q of t.results)ms+=q.duration};w(require('./.tmp/tui18-e2e.json'));console.log('browser time '+ms+' ms of 8000');process.exit(ms>0&&ms<=8000?0:1)\"",
           "timeout_s": 1200
         },
-        "awk '/^Browser seconds: /{s=$3} END{exit !(s>0 && s<=40)}' autobuild/reports/TUI18S01.md || { echo 'report line \"Browser seconds: <n>\" (at most 40) is missing'; exit 1; }",
-        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S01.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
-        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S01.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+        {
+          "cmd": "pnpm test:e2e e2e/skeleton.spec.ts e2e/navigation.spec.ts e2e/home.spec.ts",
+          "timeout_s": 900
+        }
       ],
       "protect": [
         "packages/blocks",
@@ -176,31 +184,37 @@
       "model": "opus",
       "effort": "high",
       "why": "Ten later steps copy its form, its error texts and its conflict handling; opus at high to set the pattern, reviewed before anything builds on it.",
-      "depends_on": [
-        "TUI18S01"
-      ],
+      "depends_on": [],
       "covers": [
         "QU18.1",
         "QU18.16",
         "QU18.17"
       ],
       "checks": [
+        "grep -qE '^- TUI18S02: D1' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line \"- TUI18S02: D1 ...\"'; exit 1; }",
+        "grep -q '^Measures:' autobuild/reports/TUI18S02.md",
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S02.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S02.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
+        {
+          "cmd": "node tools/db/ensure.mjs && mkdir -p .tmp && { pnpm typecheck > .tmp/gate-typecheck.log 2>&1 & a=$!; pnpm lint > .tmp/gate-lint.log 2>&1 & b=$!; ra=0; rb=0; wait $a || ra=$?; wait $b || rb=$?; echo \"typecheck exit $ra, lint exit $rb\"; test $ra -eq 0 || tail -c 700 .tmp/gate-typecheck.log; test $rb -eq 0 || tail -c 700 .tmp/gate-lint.log; test $ra -eq 0 && test $rb -eq 0; }",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
         {
           "cmd": "pnpm test apps/client/test/inbox-setup apps/client/test/page-data-chunks.test.tsx packages/i18n",
           "timeout_s": 900
         },
         {
-          "cmd": "mkdir -p .tmp && cp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm test packages/i18n",
-          "timeout_s": 300
+          "cmd": "mkdir -p .tmp && cp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json",
+          "timeout_s": 120
         },
         {
-          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
-          "timeout_s": 1200
-        },
-        "grep -qE '^- TUI18S02: D1' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line \"- TUI18S02: D1 ...\"'; exit 1; }",
-        "grep -q '^Measures:' autobuild/reports/TUI18S02.md",
-        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S02.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
-        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S02.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+          "cmd": "mkdir -p .tmp; pnpm bundle:report > .tmp/bundle-report.txt 2>&1 || { tail -c 1400 .tmp/bundle-report.txt; exit 1; }; node -e \"const k=require('./apps/client/dist/bundle-report.json').shellKb;console.log('Shell gzip '+k+' kB, base 321.27, at most 322.27');process.exit(k<=322.27?0:1)\"",
+          "timeout_s": 300
+        }
       ],
       "protect": [
         "packages/blocks",
@@ -264,20 +278,24 @@
         "QU18.16"
       ],
       "checks": [
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S03.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S03.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
         {
-          "cmd": "pnpm test apps/client/test/inbox-setup",
+          "cmd": "node tools/db/ensure.mjs && mkdir -p .tmp && { pnpm typecheck > .tmp/gate-typecheck.log 2>&1 & a=$!; pnpm lint > .tmp/gate-lint.log 2>&1 & b=$!; ra=0; rb=0; wait $a || ra=$?; wait $b || rb=$?; echo \"typecheck exit $ra, lint exit $rb\"; test $ra -eq 0 || tail -c 700 .tmp/gate-typecheck.log; test $rb -eq 0 || tail -c 700 .tmp/gate-lint.log; test $ra -eq 0 && test $rb -eq 0; }",
           "timeout_s": 900
         },
         {
-          "cmd": "mkdir -p .tmp && cp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm test packages/i18n",
-          "timeout_s": 300
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
         },
         {
-          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
-          "timeout_s": 1200
+          "cmd": "pnpm test apps/client/test/inbox-setup packages/i18n",
+          "timeout_s": 900
         },
-        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S03.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
-        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S03.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+        {
+          "cmd": "mkdir -p .tmp && cp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json",
+          "timeout_s": 120
+        }
       ],
       "protect": [
         "packages/blocks",
@@ -346,20 +364,24 @@
         "QU18.16"
       ],
       "checks": [
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S04.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S04.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
         {
-          "cmd": "pnpm test apps/client/test/inbox-setup",
+          "cmd": "node tools/db/ensure.mjs && mkdir -p .tmp && { pnpm typecheck > .tmp/gate-typecheck.log 2>&1 & a=$!; pnpm lint > .tmp/gate-lint.log 2>&1 & b=$!; ra=0; rb=0; wait $a || ra=$?; wait $b || rb=$?; echo \"typecheck exit $ra, lint exit $rb\"; test $ra -eq 0 || tail -c 700 .tmp/gate-typecheck.log; test $rb -eq 0 || tail -c 700 .tmp/gate-lint.log; test $ra -eq 0 && test $rb -eq 0; }",
           "timeout_s": 900
         },
         {
-          "cmd": "mkdir -p .tmp && cp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm test packages/i18n",
-          "timeout_s": 300
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
         },
         {
-          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
-          "timeout_s": 1200
+          "cmd": "pnpm test apps/client/test/inbox-setup packages/i18n",
+          "timeout_s": 900
         },
-        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S04.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
-        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S04.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+        {
+          "cmd": "mkdir -p .tmp && cp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json",
+          "timeout_s": 120
+        }
       ],
       "protect": [
         "packages/blocks",
@@ -421,6 +443,7 @@
       "effort": "medium",
       "why": "One form and one small console whose reads and waits the brief fixes; sonnet at medium, reviewed by opus for the polling and the shown-once secret.",
       "depends_on": [
+        "TUI18S03",
         "TUI18S04"
       ],
       "covers": [
@@ -428,20 +451,24 @@
         "QU18.16"
       ],
       "checks": [
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S05.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S05.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
         {
-          "cmd": "pnpm test apps/client/test/inbox-setup",
+          "cmd": "node tools/db/ensure.mjs && mkdir -p .tmp && { pnpm typecheck > .tmp/gate-typecheck.log 2>&1 & a=$!; pnpm lint > .tmp/gate-lint.log 2>&1 & b=$!; ra=0; rb=0; wait $a || ra=$?; wait $b || rb=$?; echo \"typecheck exit $ra, lint exit $rb\"; test $ra -eq 0 || tail -c 700 .tmp/gate-typecheck.log; test $rb -eq 0 || tail -c 700 .tmp/gate-lint.log; test $ra -eq 0 && test $rb -eq 0; }",
           "timeout_s": 900
         },
         {
-          "cmd": "mkdir -p .tmp && cp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm test packages/i18n",
-          "timeout_s": 300
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
         },
         {
-          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
-          "timeout_s": 1200
+          "cmd": "pnpm test apps/client/test/inbox-setup packages/i18n",
+          "timeout_s": 900
         },
-        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S05.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
-        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S05.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+        {
+          "cmd": "mkdir -p .tmp && cp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json",
+          "timeout_s": 120
+        }
       ],
       "protect": [
         "packages/blocks",
@@ -496,35 +523,42 @@
     },
     {
       "id": "TUI18S06",
-      "title": "WhatsApp, Messenger and Instagram",
+      "title": "WhatsApp, Messenger, Instagram, and the WhatsApp templates",
       "milestone": "M2",
       "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "Two calls that can half succeed, with access tokens; opus at high for the recovery path, reviewed.",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One package, a pure state machine written out in the brief and a list with one button, each with named tests that count calls; sonnet at medium, reviewed by opus at high because access tokens and a half-finished pair of calls are at stake.",
       "depends_on": [
-        "TUI18S05"
+        "TUI18S03",
+        "TUI18S04"
       ],
       "covers": [
         "QU18.5",
+        "QU18.6",
         "QU18.16"
       ],
       "checks": [
+        "grep -qi '^- TUI18S06: .*verify token' docs/DECISIONS.md || { echo 'the decision line on the verify token is missing'; exit 1; }",
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S06.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S06.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
         {
-          "cmd": "pnpm test apps/client/test/inbox-setup",
+          "cmd": "node tools/db/ensure.mjs && mkdir -p .tmp && { pnpm typecheck > .tmp/gate-typecheck.log 2>&1 & a=$!; pnpm lint > .tmp/gate-lint.log 2>&1 & b=$!; ra=0; rb=0; wait $a || ra=$?; wait $b || rb=$?; echo \"typecheck exit $ra, lint exit $rb\"; test $ra -eq 0 || tail -c 700 .tmp/gate-typecheck.log; test $rb -eq 0 || tail -c 700 .tmp/gate-lint.log; test $ra -eq 0 && test $rb -eq 0; }",
           "timeout_s": 900
         },
         {
-          "cmd": "mkdir -p .tmp && cp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm test packages/i18n",
-          "timeout_s": 300
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "for f in meta-flow.test.ts meta-form.test.tsx templates.test.tsx; do test -s apps/client/test/inbox-setup/$f || { echo \"missing $f\"; exit 1; }; done",
+        {
+          "cmd": "pnpm test apps/client/test/inbox-setup packages/i18n",
+          "timeout_s": 900
         },
         {
-          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
-          "timeout_s": 1200
-        },
-        "grep -qi '^- TUI18S06: .*verify token' docs/DECISIONS.md || { echo 'the decision line on the verify token is missing'; exit 1; }",
-        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S06.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
-        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S06.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+          "cmd": "mkdir -p .tmp && cp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json",
+          "timeout_s": 120
+        }
       ],
       "protect": [
         "packages/blocks",
@@ -579,34 +613,129 @@
     },
     {
       "id": "TUI18S07",
-      "title": "WhatsApp templates",
+      "title": "The website chat channel and its snippet",
       "milestone": "M2",
       "kind": "build",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "A list with one button; sonnet at medium, reviewed by opus with the other pages of the group.",
+      "model": "opus",
+      "effort": "high",
+      "why": "Contract, server and client together, a new field of an answer with its isolation and matrix cases, and text that is pasted into other people's pages; opus at high, reviewed.",
       "depends_on": [
-        "TUI18S06"
+        "TUI18S03",
+        "TUI18S04"
       ],
       "covers": [
-        "QU18.6",
+        "QU18.7",
         "QU18.16"
       ],
       "checks": [
+        "grep -qiE '^- TUI18S07: .*(public key|secret)' docs/DECISIONS.md || { echo 'the decision line on the key rotation is missing'; exit 1; }",
+        "grep -q '| TUI18 | TUI18S07 |' autobuild/FABLE_OWED.md || { echo 'the line in autobuild/FABLE_OWED.md is missing'; exit 1; }",
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S07.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S07.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
+        "node tools/checks/frozen.mjs --reviewed",
         {
-          "cmd": "pnpm test apps/client/test/inbox-setup",
+          "cmd": "node tools/db/ensure.mjs && mkdir -p .tmp && { pnpm typecheck > .tmp/gate-typecheck.log 2>&1 & a=$!; pnpm lint > .tmp/gate-lint.log 2>&1 & b=$!; ra=0; rb=0; wait $a || ra=$?; wait $b || rb=$?; echo \"typecheck exit $ra, lint exit $rb\"; test $ra -eq 0 || tail -c 700 .tmp/gate-typecheck.log; test $rb -eq 0 || tail -c 700 .tmp/gate-lint.log; test $ra -eq 0 && test $rb -eq 0; }",
           "timeout_s": 900
         },
         {
-          "cmd": "mkdir -p .tmp && cp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm test packages/i18n",
-          "timeout_s": 300
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
         },
         {
-          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
+          "cmd": "pnpm test apps/client/test/inbox-setup packages/i18n packages/server/test/procedures/inbox-admin.test.ts packages/server/test/isolation/inbox.test.ts packages/server/test/billing-stage/matrix.test.ts packages/api-contract",
           "timeout_s": 1200
         },
-        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S07.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
-        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S07.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+        {
+          "cmd": "mkdir -p .tmp && cp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json",
+          "timeout_s": 120
+        }
+      ],
+      "protect": [
+        "packages/blocks",
+        "packages/runtime",
+        "packages/ui",
+        "packages/builder",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "packages/knowledge",
+        "packages/server/test/contract",
+        "packages/server-admin",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps/client/src/views/shell.tsx",
+        "apps/client/src/views/settings/connections.tsx",
+        "apps/admin",
+        "apps/portal",
+        "templates",
+        "tools/kpi",
+        "packages/server/src/inbox",
+        "packages/server/src/routes",
+        "packages/server/src/domain.ts",
+        "packages/inbox-widget-client",
+        "packages/inbox-widget-chat",
+        "e2e",
+        "apps/client/src/router.tsx",
+        "packages/i18n/src",
+        "tools"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI18S08",
+      "title": "AI replies: the form model, on and off, manner",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The form model that replaces all AI settings at once, shared by three steps, with conflicts and unreadable stored values; opus at high, reviewed.",
+      "depends_on": [
+        "TUI18S02",
+        "TUI18S03"
+      ],
+      "covers": [
+        "QU18.12",
+        "QU18.16",
+        "QU18.17"
+      ],
+      "checks": [
+        "grep -qE '^- TUI18S08: D4' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line \"- TUI18S08: D4 ...\"'; exit 1; }",
+        "grep -qE '^- TUI18S08: D7' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line \"- TUI18S08: D7 ...\"'; exit 1; }",
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S08.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S08.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
+        {
+          "cmd": "node tools/db/ensure.mjs && mkdir -p .tmp && { pnpm typecheck > .tmp/gate-typecheck.log 2>&1 & a=$!; pnpm lint > .tmp/gate-lint.log 2>&1 & b=$!; ra=0; rb=0; wait $a || ra=$?; wait $b || rb=$?; echo \"typecheck exit $ra, lint exit $rb\"; test $ra -eq 0 || tail -c 700 .tmp/gate-typecheck.log; test $rb -eq 0 || tail -c 700 .tmp/gate-lint.log; test $ra -eq 0 && test $rb -eq 0; }",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test apps/client/test/inbox-setup packages/i18n",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "mkdir -p .tmp && cp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json",
+          "timeout_s": 120
+        }
       ],
       "protect": [
         "packages/blocks",
@@ -660,119 +789,40 @@
       "skip_verify": true
     },
     {
-      "id": "TUI18S08",
-      "title": "The website chat channel and its snippet",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "Contract, server and client together, a new field of an answer with its isolation and matrix cases, and text that is pasted into other people's pages; opus at high, reviewed.",
-      "depends_on": [
-        "TUI18S07"
-      ],
-      "covers": [
-        "QU18.7",
-        "QU18.16"
-      ],
-      "checks": [
-        {
-          "cmd": "pnpm test apps/client/test/inbox-setup packages/server/test/procedures/inbox-admin.test.ts packages/server/test/isolation/inbox.test.ts packages/server/test/billing-stage/matrix.test.ts packages/api-contract",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "mkdir -p .tmp && cp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm test packages/i18n",
-          "timeout_s": 300
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
-          "timeout_s": 1200
-        },
-        "node tools/checks/frozen.mjs --reviewed",
-        "grep -qiE '^- TUI18S08: .*(public key|secret)' docs/DECISIONS.md || { echo 'the decision line on the key rotation is missing'; exit 1; }",
-        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S08.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
-        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S08.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
-      ],
-      "protect": [
-        "packages/blocks",
-        "packages/runtime",
-        "packages/ui",
-        "packages/builder",
-        "packages/config",
-        "packages/db",
-        "packages/permissions",
-        "packages/records",
-        "packages/knowledge",
-        "packages/server/test/contract",
-        "packages/server-admin",
-        "docs/contracts",
-        "tools/contract-frozen.json",
-        "tools/contract-baseline.json",
-        "CLAUDE.md",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/README.md",
-        "docs/plan",
-        "docs/design",
-        "autobuild/archive",
-        "autobuild/specs",
-        "playwright.config.ts",
-        "playwright.perf.config.ts",
-        "playwright.pwa.config.ts",
-        "apps/client/src/views/shell.tsx",
-        "apps/client/src/views/settings/connections.tsx",
-        "apps/admin",
-        "apps/portal",
-        "templates",
-        "tools/kpi",
-        "packages/server/src/inbox",
-        "packages/server/src/routes",
-        "packages/server/src/domain.ts",
-        "packages/inbox-widget-client",
-        "packages/inbox-widget-chat",
-        "e2e",
-        "apps/client/src/router.tsx",
-        "packages/i18n/src",
-        "tools"
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true
-    },
-    {
       "id": "TUI18S09",
-      "title": "AI replies: on and off, your business, manner",
+      "title": "AI replies: your business and opening hours",
       "milestone": "M2",
       "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "The form model that replaces all AI settings at once, shared by three steps, with conflicts and unreadable stored values; opus at high, reviewed.",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Two tabs on the form model of S08 with exact limits; sonnet at medium, reviewed by opus.",
       "depends_on": [
         "TUI18S08"
       ],
       "covers": [
         "QU18.12",
-        "QU18.16",
-        "QU18.17"
+        "QU18.13",
+        "QU18.16"
       ],
       "checks": [
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S09.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S09.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
         {
-          "cmd": "pnpm test apps/client/test/inbox-setup",
+          "cmd": "node tools/db/ensure.mjs && mkdir -p .tmp && { pnpm typecheck > .tmp/gate-typecheck.log 2>&1 & a=$!; pnpm lint > .tmp/gate-lint.log 2>&1 & b=$!; ra=0; rb=0; wait $a || ra=$?; wait $b || rb=$?; echo \"typecheck exit $ra, lint exit $rb\"; test $ra -eq 0 || tail -c 700 .tmp/gate-typecheck.log; test $rb -eq 0 || tail -c 700 .tmp/gate-lint.log; test $ra -eq 0 && test $rb -eq 0; }",
           "timeout_s": 900
         },
         {
-          "cmd": "mkdir -p .tmp && cp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm test packages/i18n",
-          "timeout_s": 300
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
         },
         {
-          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
-          "timeout_s": 1200
+          "cmd": "pnpm test apps/client/test/inbox-setup packages/i18n",
+          "timeout_s": 900
         },
-        "grep -qE '^- TUI18S09: D4' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line \"- TUI18S09: D4 ...\"'; exit 1; }",
-        "grep -qE '^- TUI18S09: D7' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line \"- TUI18S09: D7 ...\"'; exit 1; }",
-        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S09.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
-        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S09.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+        {
+          "cmd": "mkdir -p .tmp && cp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json",
+          "timeout_s": 120
+        }
       ],
       "protect": [
         "packages/blocks",
@@ -827,12 +877,12 @@
     },
     {
       "id": "TUI18S10",
-      "title": "AI replies: opening hours",
+      "title": "AI replies: limits, hand-over, more, and no key forgotten",
       "milestone": "M2",
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "One tab on the form model of S09 with exact limits; sonnet at medium, reviewed by opus.",
+      "why": "Three tabs of plain fields on an existing form model, and a test that compares the keys with the server; sonnet at medium, reviewed by opus.",
       "depends_on": [
         "TUI18S09"
       ],
@@ -841,20 +891,25 @@
         "QU18.16"
       ],
       "checks": [
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S10.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "test -s apps/client/test/inbox-setup/ai-keys.test.ts || { echo \"missing ai-keys.test.ts\"; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S10.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
         {
-          "cmd": "pnpm test apps/client/test/inbox-setup",
+          "cmd": "node tools/db/ensure.mjs && mkdir -p .tmp && { pnpm typecheck > .tmp/gate-typecheck.log 2>&1 & a=$!; pnpm lint > .tmp/gate-lint.log 2>&1 & b=$!; ra=0; rb=0; wait $a || ra=$?; wait $b || rb=$?; echo \"typecheck exit $ra, lint exit $rb\"; test $ra -eq 0 || tail -c 700 .tmp/gate-typecheck.log; test $rb -eq 0 || tail -c 700 .tmp/gate-lint.log; test $ra -eq 0 && test $rb -eq 0; }",
           "timeout_s": 900
         },
         {
-          "cmd": "mkdir -p .tmp && cp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm test packages/i18n",
-          "timeout_s": 300
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
         },
         {
-          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
-          "timeout_s": 1200
+          "cmd": "pnpm test apps/client/test/inbox-setup packages/i18n",
+          "timeout_s": 900
         },
-        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S10.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
-        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S10.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+        {
+          "cmd": "mkdir -p .tmp && cp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json",
+          "timeout_s": 120
+        }
       ],
       "protect": [
         "packages/blocks",
@@ -909,35 +964,40 @@
     },
     {
       "id": "TUI18S11",
-      "title": "AI replies: limits, hand-over, more, and no key forgotten",
+      "title": "Knowledge: the facts",
       "milestone": "M2",
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Three tabs of plain fields on an existing form model, and a test that compares the keys with the server; sonnet at medium, reviewed by opus.",
+      "why": "A list with a form after the exemplar; moving a fact is several writes, which the brief spells out; sonnet at medium, reviewed by opus.",
       "depends_on": [
-        "TUI18S10"
+        "TUI18S02"
       ],
       "covers": [
-        "QU18.13",
-        "QU18.16"
+        "QU18.14",
+        "QU18.16",
+        "QU18.17"
       ],
       "checks": [
+        "grep -qiE '^- TUI18S11: .*(up and down|reorder)' docs/DECISIONS.md || { echo 'the decision line on reordering is missing'; exit 1; }",
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S11.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S11.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
         {
-          "cmd": "pnpm test apps/client/test/inbox-setup",
+          "cmd": "node tools/db/ensure.mjs && mkdir -p .tmp && { pnpm typecheck > .tmp/gate-typecheck.log 2>&1 & a=$!; pnpm lint > .tmp/gate-lint.log 2>&1 & b=$!; ra=0; rb=0; wait $a || ra=$?; wait $b || rb=$?; echo \"typecheck exit $ra, lint exit $rb\"; test $ra -eq 0 || tail -c 700 .tmp/gate-typecheck.log; test $rb -eq 0 || tail -c 700 .tmp/gate-lint.log; test $ra -eq 0 && test $rb -eq 0; }",
           "timeout_s": 900
         },
-        "test -s apps/client/test/inbox-setup/ai-keys.test.ts || { echo \"missing ai-keys.test.ts\"; exit 1; }",
         {
-          "cmd": "mkdir -p .tmp && cp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm test packages/i18n",
-          "timeout_s": 300
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
         },
         {
-          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
-          "timeout_s": 1200
+          "cmd": "pnpm test apps/client/test/inbox-setup packages/i18n",
+          "timeout_s": 900
         },
-        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S11.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
-        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S11.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+        {
+          "cmd": "mkdir -p .tmp && cp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json",
+          "timeout_s": 120
+        }
       ],
       "protect": [
         "packages/blocks",
@@ -992,36 +1052,38 @@
     },
     {
       "id": "TUI18S12",
-      "title": "Knowledge: the facts",
+      "title": "Knowledge: the website source and \"Try a question\"",
       "milestone": "M2",
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "A list with a form after the exemplar; moving a fact is two writes, which the brief spells out; sonnet at medium, reviewed by opus.",
+      "why": "Two panels on an existing page with fixed waits; sonnet at medium, reviewed by opus because reading a site costs money and must not run twice.",
       "depends_on": [
         "TUI18S11"
       ],
       "covers": [
-        "QU18.14",
-        "QU18.16",
-        "QU18.17"
+        "QU18.15",
+        "QU18.16"
       ],
       "checks": [
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S12.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S12.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
         {
-          "cmd": "pnpm test apps/client/test/inbox-setup",
+          "cmd": "node tools/db/ensure.mjs && mkdir -p .tmp && { pnpm typecheck > .tmp/gate-typecheck.log 2>&1 & a=$!; pnpm lint > .tmp/gate-lint.log 2>&1 & b=$!; ra=0; rb=0; wait $a || ra=$?; wait $b || rb=$?; echo \"typecheck exit $ra, lint exit $rb\"; test $ra -eq 0 || tail -c 700 .tmp/gate-typecheck.log; test $rb -eq 0 || tail -c 700 .tmp/gate-lint.log; test $ra -eq 0 && test $rb -eq 0; }",
           "timeout_s": 900
         },
         {
-          "cmd": "mkdir -p .tmp && cp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm test packages/i18n",
-          "timeout_s": 300
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
         },
         {
-          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
-          "timeout_s": 1200
+          "cmd": "pnpm test apps/client/test/inbox-setup packages/i18n",
+          "timeout_s": 900
         },
-        "grep -qiE '^- TUI18S12: .*(up and down|reorder)' docs/DECISIONS.md || { echo 'the decision line on reordering is missing'; exit 1; }",
-        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S12.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
-        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S12.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+        {
+          "cmd": "mkdir -p .tmp && cp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json",
+          "timeout_s": 120
+        }
       ],
       "protect": [
         "packages/blocks",
@@ -1076,116 +1138,37 @@
     },
     {
       "id": "TUI18S13",
-      "title": "Knowledge: the website source and \"Try a question\"",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "Two panels on an existing page with fixed waits; sonnet at medium, reviewed by opus because reading a site costs money and must not run twice.",
-      "depends_on": [
-        "TUI18S12"
-      ],
-      "covers": [
-        "QU18.15",
-        "QU18.16"
-      ],
-      "checks": [
-        {
-          "cmd": "pnpm test apps/client/test/inbox-setup",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "mkdir -p .tmp && cp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm test packages/i18n",
-          "timeout_s": 300
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
-          "timeout_s": 1200
-        },
-        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S13.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
-        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S13.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
-      ],
-      "protect": [
-        "packages/blocks",
-        "packages/runtime",
-        "packages/ui",
-        "packages/builder",
-        "packages/config",
-        "packages/db",
-        "packages/permissions",
-        "packages/records",
-        "packages/knowledge",
-        "packages/server/test/contract",
-        "packages/server-admin",
-        "docs/contracts",
-        "tools/contract-frozen.json",
-        "tools/contract-baseline.json",
-        "CLAUDE.md",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/README.md",
-        "docs/plan",
-        "docs/design",
-        "autobuild/archive",
-        "autobuild/specs",
-        "playwright.config.ts",
-        "playwright.perf.config.ts",
-        "playwright.pwa.config.ts",
-        "apps/client/src/views/shell.tsx",
-        "apps/client/src/views/settings/connections.tsx",
-        "apps/admin",
-        "apps/portal",
-        "templates",
-        "tools/kpi",
-        "packages/server/src",
-        "packages/api-contract",
-        "packages/server/test/isolation",
-        "packages/inbox-widget-client",
-        "packages/inbox-widget-chat",
-        "e2e",
-        "apps/client/src/router.tsx",
-        "packages/i18n/src",
-        "tools/checks",
-        "tools/accept",
-        "tools/build",
-        "tools/dev"
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true
-    },
-    {
-      "id": "TUI18S14",
       "title": "Chat client: stored session, peek, and no nameless conversation",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
       "why": "Concurrency of the public client: recovery, a held queue and a look that must never make a session; opus at high, reviewed.",
-      "depends_on": [
-        "TUI18S13"
-      ],
+      "depends_on": [],
       "covers": [
         "QU18.8"
       ],
       "checks": [
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S13.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^KW2: [0-9]+ bytes' autobuild/reports/TUI18S13.md || { echo 'report line \"KW2: <n> bytes\" is missing'; exit 1; }",
+        "test -s packages/inbox-widget-client/test/peek.test.ts || { echo \"missing peek.test.ts\"; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S13.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
+        {
+          "cmd": "node tools/db/ensure.mjs && mkdir -p .tmp && { pnpm typecheck > .tmp/gate-typecheck.log 2>&1 & a=$!; pnpm lint > .tmp/gate-lint.log 2>&1 & b=$!; ra=0; rb=0; wait $a || ra=$?; wait $b || rb=$?; echo \"typecheck exit $ra, lint exit $rb\"; test $ra -eq 0 || tail -c 700 .tmp/gate-typecheck.log; test $rb -eq 0 || tail -c 700 .tmp/gate-lint.log; test $ra -eq 0 && test $rb -eq 0; }",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
         {
           "cmd": "pnpm test packages/inbox-widget-client packages/server/test/inbox/widget tools/build/test/widget.test.ts",
           "timeout_s": 1200
         },
-        "test -s packages/inbox-widget-client/test/peek.test.ts || { echo \"missing peek.test.ts\"; exit 1; }",
         {
-          "cmd": "pnpm build:widget",
+          "cmd": "mkdir -p .tmp; pnpm build:widget > .tmp/build-widget.txt 2>&1; r=$?; cat .tmp/build-widget.txt; test $r -eq 0 && { awk '/^KW2: /{n=$2} END{exit !(n>0 && n<=15360)}' .tmp/build-widget.txt || { echo 'KW2 is over 15360 bytes, the budget of this step'; exit 1; }; }",
           "timeout_s": 180
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
-          "timeout_s": 1200
-        },
-        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S14.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
-        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S14.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+        }
       ],
       "protect": [
         "packages/blocks",
@@ -1228,7 +1211,8 @@
         "apps/client/src",
         "tools/accept",
         "tools/dev",
-        "tools/checks"
+        "tools/checks",
+        "tools/build/widget.mjs"
       ],
       "review": {
         "model": "opus",
@@ -1237,7 +1221,7 @@
       "skip_verify": true
     },
     {
-      "id": "TUI18S15",
+      "id": "TUI18S14",
       "title": "Chat client: sending a file",
       "milestone": "M2",
       "kind": "build",
@@ -1245,27 +1229,32 @@
       "effort": "high",
       "why": "Four calls of which each answer can be lost, a link that expires and a limit nobody may read; opus at high, reviewed; the shared contract cases run on the real routes.",
       "depends_on": [
-        "TUI18S14"
+        "TUI18S13"
       ],
       "covers": [
         "QU18.9"
       ],
       "checks": [
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S14.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^KW2: [0-9]+ bytes' autobuild/reports/TUI18S14.md || { echo 'report line \"KW2: <n> bytes\" is missing'; exit 1; }",
+        "test -s packages/inbox-widget-client/test/send-file.test.ts || { echo \"missing send-file.test.ts\"; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S14.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
+        {
+          "cmd": "node tools/db/ensure.mjs && mkdir -p .tmp && { pnpm typecheck > .tmp/gate-typecheck.log 2>&1 & a=$!; pnpm lint > .tmp/gate-lint.log 2>&1 & b=$!; ra=0; rb=0; wait $a || ra=$?; wait $b || rb=$?; echo \"typecheck exit $ra, lint exit $rb\"; test $ra -eq 0 || tail -c 700 .tmp/gate-typecheck.log; test $rb -eq 0 || tail -c 700 .tmp/gate-lint.log; test $ra -eq 0 && test $rb -eq 0; }",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
         {
           "cmd": "pnpm test packages/inbox-widget-client packages/server/test/inbox/widget tools/build/test/widget.test.ts",
           "timeout_s": 1200
         },
-        "test -s packages/inbox-widget-client/test/send-file.test.ts || { echo \"missing send-file.test.ts\"; exit 1; }",
         {
-          "cmd": "pnpm build:widget",
+          "cmd": "mkdir -p .tmp; pnpm build:widget > .tmp/build-widget.txt 2>&1; r=$?; cat .tmp/build-widget.txt; test $r -eq 0 && { awk '/^KW2: /{n=$2} END{exit !(n>0 && n<=8000)}' .tmp/build-widget.txt || { echo 'KW2 is over 8000 bytes, the budget of this step'; exit 1; }; }",
           "timeout_s": 180
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
-          "timeout_s": 1200
-        },
-        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S15.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
-        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S15.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+        }
       ],
       "protect": [
         "packages/blocks",
@@ -1309,7 +1298,7 @@
         "tools/accept",
         "tools/dev",
         "tools/checks/egress-only.mjs",
-        "packages/server/src/files"
+        "tools/build/widget.mjs"
       ],
       "review": {
         "model": "opus",
@@ -1318,42 +1307,45 @@
       "skip_verify": true
     },
     {
-      "id": "TUI18S16",
-      "title": "The chat: package, bubble, panel, start form, messages",
+      "id": "TUI18S15",
+      "title": "The chat: package, build, checks and the bubble",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "A new public package with its build, its checks and its own rules on text and styles inside strangers' pages; opus at high, reviewed.",
+      "why": "A new public package with its build, its size limit and the rules on text and styles inside strangers' pages; opus at high, reviewed before anything is drawn on it.",
       "depends_on": [
-        "TUI18S15"
+        "TUI18S14"
       ],
       "covers": [
         "QU18.8",
         "QU18.16"
       ],
       "checks": [
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S15.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^KW3: [0-9]+ bytes' autobuild/reports/TUI18S15.md || { echo 'report line \"KW3: <n> bytes\" is missing'; exit 1; }",
+        "grep -q 'GZIP_BUDGET_BYTES = 15 \\* 1024;' tools/build/widget.mjs || { echo 'the size limit in tools/build/widget.mjs was changed'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S15.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
+        {
+          "cmd": "node tools/db/ensure.mjs && mkdir -p .tmp && { pnpm typecheck > .tmp/gate-typecheck.log 2>&1 & a=$!; pnpm lint > .tmp/gate-lint.log 2>&1 & b=$!; ra=0; rb=0; wait $a || ra=$?; wait $b || rb=$?; echo \"typecheck exit $ra, lint exit $rb\"; test $ra -eq 0 || tail -c 700 .tmp/gate-typecheck.log; test $rb -eq 0 || tail -c 700 .tmp/gate-lint.log; test $ra -eq 0 && test $rb -eq 0; }",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
         {
           "cmd": "pnpm test packages/inbox-widget-chat packages/inbox-widget-client tools/build/test",
           "timeout_s": 900
         },
         {
-          "cmd": "mkdir -p .tmp && pnpm build:widget > .tmp/build-widget.txt 2>&1; r=$?; cat .tmp/build-widget.txt; test $r -eq 0 && grep -q '^KW3: ' .tmp/build-widget.txt",
+          "cmd": "mkdir -p .tmp; pnpm build:widget > .tmp/build-widget.txt 2>&1; r=$?; cat .tmp/build-widget.txt; test $r -eq 0 && grep -qE '^KW3: [0-9]+ bytes gzipped of 15360$' .tmp/build-widget.txt && { awk '/^KW3: /{n=$2} END{exit !(n>0 && n<=15360)}' .tmp/build-widget.txt || { echo 'KW3 is over 15360 bytes, the budget of this step'; exit 1; }; }",
           "timeout_s": 180
         },
         {
           "cmd": "pnpm check:selftest",
           "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
-          "timeout_s": 1200
-        },
-        "grep -qE '^- TUI18S16: D3' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line \"- TUI18S16: D3 ...\"'; exit 1; }",
-        "grep -qE '^- TUI18S16: D5' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line \"- TUI18S16: D5 ...\"'; exit 1; }",
-        "grep -qE '^- TUI18S16: D6' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line \"- TUI18S16: D6 ...\"'; exit 1; }",
-        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S16.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
-        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S16.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+        }
       ],
       "protect": [
         "packages/blocks",
@@ -1406,6 +1398,98 @@
       "skip_verify": true
     },
     {
+      "id": "TUI18S16",
+      "title": "The chat: panel, start form, messages",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Every state of a conversation with an anonymous visitor and the exact rule when a call is made; opus at high, reviewed.",
+      "depends_on": [
+        "TUI18S15"
+      ],
+      "covers": [
+        "QU18.8",
+        "QU18.16"
+      ],
+      "checks": [
+        "grep -qE '^- TUI18S16: D3' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line \"- TUI18S16: D3 ...\"'; exit 1; }",
+        "grep -qE '^- TUI18S16: D5' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line \"- TUI18S16: D5 ...\"'; exit 1; }",
+        "grep -qE '^- TUI18S16: D6' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line \"- TUI18S16: D6 ...\"'; exit 1; }",
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S16.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^KW3: [0-9]+ bytes' autobuild/reports/TUI18S16.md || { echo 'report line \"KW3: <n> bytes\" is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S16.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
+        {
+          "cmd": "node tools/db/ensure.mjs && mkdir -p .tmp && { pnpm typecheck > .tmp/gate-typecheck.log 2>&1 & a=$!; pnpm lint > .tmp/gate-lint.log 2>&1 & b=$!; ra=0; rb=0; wait $a || ra=$?; wait $b || rb=$?; echo \"typecheck exit $ra, lint exit $rb\"; test $ra -eq 0 || tail -c 700 .tmp/gate-typecheck.log; test $rb -eq 0 || tail -c 700 .tmp/gate-lint.log; test $ra -eq 0 && test $rb -eq 0; }",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/inbox-widget-chat packages/inbox-widget-client tools/build/test",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "mkdir -p .tmp; pnpm build:widget > .tmp/build-widget.txt 2>&1; r=$?; cat .tmp/build-widget.txt; test $r -eq 0 && grep -qE '^KW3: [0-9]+ bytes gzipped of 15360$' .tmp/build-widget.txt && { awk '/^KW3: /{n=$2} END{exit !(n>0 && n<=12500)}' .tmp/build-widget.txt || { echo 'KW3 is over 12500 bytes, the budget of this step'; exit 1; }; }",
+          "timeout_s": 180
+        }
+      ],
+      "protect": [
+        "packages/blocks",
+        "packages/runtime",
+        "packages/ui",
+        "packages/builder",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "packages/knowledge",
+        "packages/server/test/contract",
+        "packages/server-admin",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps/client/src/views/shell.tsx",
+        "apps/client/src/views/settings/connections.tsx",
+        "apps/admin",
+        "apps/portal",
+        "templates",
+        "tools/kpi",
+        "packages/server/src",
+        "packages/api-contract",
+        "packages/server/test/isolation",
+        "apps/client/src/views/settings/inbox-setup",
+        "packages/inbox-widget-client",
+        "packages/server/test",
+        "e2e",
+        "packages/i18n",
+        "apps/client",
+        "tools/accept",
+        "tools/dev",
+        "tools/checks",
+        "tools/build/widget.mjs",
+        ".dependency-cruiser.cjs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
       "id": "TUI18S17",
       "title": "The chat: keyboard, screen reader, colour, direction, phone",
       "milestone": "M2",
@@ -1421,20 +1505,25 @@
         "QU18.16"
       ],
       "checks": [
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S17.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^KW3: [0-9]+ bytes' autobuild/reports/TUI18S17.md || { echo 'report line \"KW3: <n> bytes\" is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S17.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
+        {
+          "cmd": "node tools/db/ensure.mjs && mkdir -p .tmp && { pnpm typecheck > .tmp/gate-typecheck.log 2>&1 & a=$!; pnpm lint > .tmp/gate-lint.log 2>&1 & b=$!; ra=0; rb=0; wait $a || ra=$?; wait $b || rb=$?; echo \"typecheck exit $ra, lint exit $rb\"; test $ra -eq 0 || tail -c 700 .tmp/gate-typecheck.log; test $rb -eq 0 || tail -c 700 .tmp/gate-lint.log; test $ra -eq 0 && test $rb -eq 0; }",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
         {
           "cmd": "pnpm test packages/inbox-widget-chat packages/inbox-widget-client tools/build/test",
           "timeout_s": 900
         },
         {
-          "cmd": "mkdir -p .tmp && pnpm build:widget > .tmp/build-widget.txt 2>&1; r=$?; cat .tmp/build-widget.txt; test $r -eq 0 && grep -q '^KW3: ' .tmp/build-widget.txt",
+          "cmd": "mkdir -p .tmp; pnpm build:widget > .tmp/build-widget.txt 2>&1; r=$?; cat .tmp/build-widget.txt; test $r -eq 0 && grep -qE '^KW3: [0-9]+ bytes gzipped of 15360$' .tmp/build-widget.txt && { awk '/^KW3: /{n=$2} END{exit !(n>0 && n<=14000)}' .tmp/build-widget.txt || { echo 'KW3 is over 14000 bytes, the budget of this step'; exit 1; }; }",
           "timeout_s": 180
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
-          "timeout_s": 1200
-        },
-        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S17.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
-        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S17.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+        }
       ],
       "protect": [
         "packages/blocks",
@@ -1480,6 +1569,7 @@
         "packages/inbox-widget-client",
         "packages/server/test",
         "tools/checks",
+        "tools/build/widget.mjs",
         "apps/client"
       ],
       "review": {
@@ -1504,21 +1594,26 @@
         "QU18.16"
       ],
       "checks": [
+        "grep -qiE '^- TUI18S18: .*File sent' docs/DECISIONS.md || { echo 'the decision line on \"File sent\" is missing'; exit 1; }",
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S18.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^KW3: [0-9]+ bytes' autobuild/reports/TUI18S18.md || { echo 'report line \"KW3: <n> bytes\" is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S18.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
+        {
+          "cmd": "node tools/db/ensure.mjs && mkdir -p .tmp && { pnpm typecheck > .tmp/gate-typecheck.log 2>&1 & a=$!; pnpm lint > .tmp/gate-lint.log 2>&1 & b=$!; ra=0; rb=0; wait $a || ra=$?; wait $b || rb=$?; echo \"typecheck exit $ra, lint exit $rb\"; test $ra -eq 0 || tail -c 700 .tmp/gate-typecheck.log; test $rb -eq 0 || tail -c 700 .tmp/gate-lint.log; test $ra -eq 0 && test $rb -eq 0; }",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
         {
           "cmd": "pnpm test packages/inbox-widget-chat packages/inbox-widget-client tools/build/test",
           "timeout_s": 900
         },
         {
-          "cmd": "mkdir -p .tmp && pnpm build:widget > .tmp/build-widget.txt 2>&1; r=$?; cat .tmp/build-widget.txt; test $r -eq 0 && grep -q '^KW3: ' .tmp/build-widget.txt",
+          "cmd": "mkdir -p .tmp; pnpm build:widget > .tmp/build-widget.txt 2>&1; r=$?; cat .tmp/build-widget.txt; test $r -eq 0 && grep -qE '^KW3: [0-9]+ bytes gzipped of 15360$' .tmp/build-widget.txt && { awk '/^KW3: /{n=$2} END{exit !(n>0 && n<=15360)}' .tmp/build-widget.txt || { echo 'KW3 is over 15360 bytes, the budget of this step'; exit 1; }; }",
           "timeout_s": 180
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
-          "timeout_s": 1200
-        },
-        "grep -qiE '^- TUI18S18: .*File sent' docs/DECISIONS.md || { echo 'the decision line on \"File sent\" is missing'; exit 1; }",
-        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S18.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
-        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S18.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+        }
       ],
       "protect": [
         "packages/blocks",
@@ -1564,6 +1659,7 @@
         "packages/inbox-widget-client",
         "packages/server/test",
         "tools/checks",
+        "tools/build/widget.mjs",
         "apps/client"
       ],
       "review": {
@@ -1581,33 +1677,45 @@
       "effort": "high",
       "why": "New for the public on every workspace host, beside the app's own service worker and headers; opus at high, with an independent review by an agent that did not see the work (Fable by COORDINATION section 13, owed).",
       "depends_on": [
+        "TUI18S01",
         "TUI18S18"
       ],
       "covers": [
         "QU18.10"
       ],
       "checks": [
+        "grep -qE '^- TUI18S19: D2' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line \"- TUI18S19: D2 ...\"'; exit 1; }",
+        "grep -q '| TUI18 | TUI18S19 |' autobuild/FABLE_OWED.md || { echo 'the line in autobuild/FABLE_OWED.md is missing'; exit 1; }",
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S19.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^KW3: [0-9]+ bytes' autobuild/reports/TUI18S19.md || { echo 'report line \"KW3: <n> bytes\" is missing'; exit 1; }",
+        "grep -q 'GZIP_BUDGET_BYTES = 15 \\* 1024;' tools/build/widget.mjs || { echo 'the size limit in tools/build/widget.mjs was changed'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S19.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
+        "node tools/checks/deploy-config.mjs",
+        {
+          "cmd": "node tools/db/ensure.mjs && mkdir -p .tmp && { pnpm typecheck > .tmp/gate-typecheck.log 2>&1 & a=$!; pnpm lint > .tmp/gate-lint.log 2>&1 & b=$!; ra=0; rb=0; wait $a || ra=$?; wait $b || rb=$?; echo \"typecheck exit $ra, lint exit $rb\"; test $ra -eq 0 || tail -c 700 .tmp/gate-typecheck.log; test $rb -eq 0 || tail -c 700 .tmp/gate-lint.log; test $ra -eq 0 && test $rb -eq 0; }",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
         {
           "cmd": "pnpm test tools/build/test tools/dev apps/client/test/sw-push.test.ts apps/client/test/install-meta.test.ts",
           "timeout_s": 900
         },
         {
-          "cmd": "mkdir -p .tmp && pnpm build:widget > .tmp/build-widget.txt 2>&1; r=$?; cat .tmp/build-widget.txt; test $r -eq 0 && grep -q '^KW3: ' .tmp/build-widget.txt",
+          "cmd": "mkdir -p .tmp; pnpm build:widget > .tmp/build-widget.txt 2>&1; r=$?; cat .tmp/build-widget.txt; test $r -eq 0 && grep -qE '^KW3: [0-9]+ bytes gzipped of 15360$' .tmp/build-widget.txt && { awk '/^KW3: /{n=$2} END{exit !(n>0 && n<=15360)}' .tmp/build-widget.txt || { echo 'KW3 is over 15360 bytes, the budget of this step'; exit 1; }; }",
           "timeout_s": 180
         },
         {
-          "cmd": "pnpm --filter @erp/client build && test -s apps/client/dist/widget/v1/chat.js && test -s apps/client/dist/sw.js && ! grep -q \"/widget/\" apps/client/dist/sw.js && test ! -e apps/client/dist/widget/v1/chat.js.map",
-          "timeout_s": 600
+          "cmd": "mkdir -p .tmp; pnpm bundle:report > .tmp/bundle-report.txt 2>&1 || { tail -c 1400 .tmp/bundle-report.txt; exit 1; }; node -e \"const k=require('./apps/client/dist/bundle-report.json').shellKb;console.log('Shell gzip '+k+' kB, base 321.27, at most 322.27');process.exit(k<=322.27?0:1)\"",
+          "timeout_s": 300
         },
-        "node tools/checks/deploy-config.mjs",
+        "test -s apps/client/dist/widget/v1/chat.js && test -s apps/client/dist/sw.js && ! grep -q \"widget/v1\" apps/client/dist/sw.js && test ! -e apps/client/dist/widget/v1/chat.js.map",
         {
-          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
-          "timeout_s": 1200
-        },
-        "grep -qE '^- TUI18S19: D2' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line \"- TUI18S19: D2 ...\"'; exit 1; }",
-        "grep -q '| TUI18 | TUI18S19 |' autobuild/FABLE_OWED.md || { echo 'the line in autobuild/FABLE_OWED.md is missing'; exit 1; }",
-        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S19.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
-        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S19.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+          "cmd": "pnpm test:pwa",
+          "timeout_s": 600
+        }
       ],
       "protect": [
         "packages/blocks",
@@ -1647,7 +1755,55 @@
         "apps/client/src/views/settings/inbox-setup",
         "packages/inbox-widget-client",
         "packages/inbox-widget-chat",
-        "e2e",
+        "e2e/README.md",
+        "e2e/a11y",
+        "e2e/admin",
+        "e2e/blocks-actions.spec.ts",
+        "e2e/blocks-board.spec.ts",
+        "e2e/blocks-calendar.spec.ts",
+        "e2e/blocks-form.spec.ts",
+        "e2e/blocks-list.spec.ts",
+        "e2e/builder-flow.spec.ts",
+        "e2e/builder-gates.spec.ts",
+        "e2e/builder-many-roles.spec.ts",
+        "e2e/builder-page.spec.ts",
+        "e2e/builder-permissions.spec.ts",
+        "e2e/builder-preview.spec.ts",
+        "e2e/builder-roles.spec.ts",
+        "e2e/builder-schema.spec.ts",
+        "e2e/builder-theme.spec.ts",
+        "e2e/connections.spec.ts",
+        "e2e/crm.spec.ts",
+        "e2e/db.ts",
+        "e2e/design-pickers.spec.ts",
+        "e2e/device",
+        "e2e/email-settings.spec.ts",
+        "e2e/email.ts",
+        "e2e/extras",
+        "e2e/fixtures",
+        "e2e/helpers.ts",
+        "e2e/home.spec.ts",
+        "e2e/jobs.spec.ts",
+        "e2e/live-data.spec.ts",
+        "e2e/members.spec.ts",
+        "e2e/modal.spec.ts",
+        "e2e/navigation.spec.ts",
+        "e2e/nonpayment.spec.ts",
+        "e2e/org-units.spec.ts",
+        "e2e/perf",
+        "e2e/picker.spec.ts",
+        "e2e/plan.ts",
+        "e2e/print",
+        "e2e/rtl.spec.ts",
+        "e2e/seats.spec.ts",
+        "e2e/signin.spec.ts",
+        "e2e/signup.spec.ts",
+        "e2e/skeleton.spec.ts",
+        "e2e/smoke.spec.ts",
+        "e2e/support.spec.ts",
+        "e2e/ui.ts",
+        "e2e/website-chat.spec.ts",
+        "e2e/pwa/pwa.spec.ts",
         "packages/i18n",
         "tools/checks",
         "tools/accept",
@@ -1676,19 +1832,24 @@
         "QU18.11"
       ],
       "checks": [
+        "awk '/^Mutations: /{ok=($2>=8 && $2==$4 && $5 ~ /^caught/)} END{exit !ok}' autobuild/reports/TUI18S20.md || { echo 'report line \"Mutations: <n> of <n> caught\" (at least 8) is missing'; exit 1; }",
+        "grep -q '^Defects:' autobuild/reports/TUI18S20.md || { echo 'report line \"Defects:\" is missing'; exit 1; }",
+        "grep -q '| TUI18 | TUI18S20 |' autobuild/FABLE_OWED.md || { echo 'the line in autobuild/FABLE_OWED.md is missing'; exit 1; }",
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S20.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "for f in packages/server/test/inbox/widget/chat-script.test.ts tools/build/test/chat-bytes.test.ts; do test -s $f || { echo \"missing $f\"; exit 1; }; done",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S20.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
+        {
+          "cmd": "node tools/db/ensure.mjs && mkdir -p .tmp && { pnpm typecheck > .tmp/gate-typecheck.log 2>&1 & a=$!; pnpm lint > .tmp/gate-lint.log 2>&1 & b=$!; ra=0; rb=0; wait $a || ra=$?; wait $b || rb=$?; echo \"typecheck exit $ra, lint exit $rb\"; test $ra -eq 0 || tail -c 700 .tmp/gate-typecheck.log; test $rb -eq 0 || tail -c 700 .tmp/gate-lint.log; test $ra -eq 0 && test $rb -eq 0; }",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
         {
           "cmd": "pnpm test tools/build/test packages/server/test/inbox/widget packages/server/test/isolation/inbox.test.ts packages/inbox-widget-client/test/attacks.test.ts",
           "timeout_s": 1500
-        },
-        "test -s packages/server/test/inbox/widget/chat-script.test.ts || { echo \"missing chat-script.test.ts\"; exit 1; }",
-        "grep -qE '^Mutations: [0-9]+ of [0-9]+ caught' autobuild/reports/TUI18S20.md",
-        {
-          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
-          "timeout_s": 1200
-        },
-        "grep -q '| TUI18 | TUI18S20 |' autobuild/FABLE_OWED.md || { echo 'the line in autobuild/FABLE_OWED.md is missing'; exit 1; }",
-        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S20.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
-        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S20.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+        }
       ],
       "protect": [
         "packages/blocks",
@@ -1750,6 +1911,11 @@
       "effort": "high",
       "why": "The first real browser on the chat across two origins, inside 40 seconds and without waiting for a clock; opus at high, reviewed.",
       "depends_on": [
+        "TUI18S01",
+        "TUI18S05",
+        "TUI18S07",
+        "TUI18S10",
+        "TUI18S12",
         "TUI18S20"
       ],
       "covers": [
@@ -1757,26 +1923,35 @@
         "QU18.16"
       ],
       "checks": [
+        "grep -qE '^Browser seconds: [0-9.]+' autobuild/reports/TUI18S21.md || { echo 'report line \"Browser seconds: <n>\" is missing'; exit 1; }",
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S21.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -q 'GZIP_BUDGET_BYTES = 15 \\* 1024;' tools/build/widget.mjs || { echo 'the size limit in tools/build/widget.mjs was changed'; exit 1; }",
+        "node -e \"const {readFileSync:r}=require('node:fs');let bad=0;for(const [f,n] of [['e2e/website-chat.spec.ts',4],['e2e/channels.spec.ts',1],['e2e/a11y/channels.spec.ts',1]]){const s=r(f,'utf8');const k=(s.match(/^\\s*test\\(/gm)||[]).length;console.log(f+': '+k+' tests of '+n);if(k<n||/waitForTimeout/.test(s))bad=1;if(f.includes('a11y')&&(s.match(/\\bscan\\(/g)||[]).length<5){console.error('fewer than five scans');bad=1}}process.exit(bad)\"",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S21.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
         {
-          "cmd": "pnpm test:e2e e2e/channels.spec.ts e2e/website-chat.spec.ts e2e/a11y/channels.spec.ts",
-          "timeout_s": 1200
+          "cmd": "node tools/db/ensure.mjs && mkdir -p .tmp && { pnpm typecheck > .tmp/gate-typecheck.log 2>&1 & a=$!; pnpm lint > .tmp/gate-lint.log 2>&1 & b=$!; ra=0; rb=0; wait $a || ra=$?; wait $b || rb=$?; echo \"typecheck exit $ra, lint exit $rb\"; test $ra -eq 0 || tail -c 700 .tmp/gate-typecheck.log; test $rb -eq 0 || tail -c 700 .tmp/gate-lint.log; test $ra -eq 0 && test $rb -eq 0; }",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
         },
         {
           "cmd": "pnpm test tools/seed apps/client/test/inbox-setup packages/inbox-widget-chat",
           "timeout_s": 900
         },
         {
-          "cmd": "mkdir -p .tmp && pnpm build:widget > .tmp/build-widget.txt 2>&1; r=$?; cat .tmp/build-widget.txt; test $r -eq 0 && grep -q '^KW3: ' .tmp/build-widget.txt",
+          "cmd": "mkdir -p .tmp; pnpm build:widget > .tmp/build-widget.txt 2>&1; r=$?; cat .tmp/build-widget.txt; test $r -eq 0 && grep -qE '^KW3: [0-9]+ bytes gzipped of 15360$' .tmp/build-widget.txt && { awk '/^KW3: /{n=$2} END{exit !(n>0 && n<=15360)}' .tmp/build-widget.txt || { echo 'KW3 is over 15360 bytes, the budget of this step'; exit 1; }; }",
           "timeout_s": 180
         },
-        "node -e \"const {readFileSync:r}=require('node:fs');let n=0;for(const f of ['e2e/channels.spec.ts','e2e/website-chat.spec.ts','e2e/a11y/channels.spec.ts']){const s=r(f,'utf8');if(/waitForTimeout/.test(s)){console.error('fixed wait in '+f);process.exit(1)}n+=(s.match(/^\\s*test\\(/gm)||[]).length}console.log(n+' tests');process.exit(n>=3?0:1)\"",
         {
-          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
+          "cmd": "mkdir -p .tmp; rm -f .tmp/tui18-e2e.json; PLAYWRIGHT_JSON_OUTPUT_NAME=.tmp/tui18-e2e.json pnpm test:e2e e2e/channels.spec.ts e2e/website-chat.spec.ts e2e/a11y/channels.spec.ts --reporter=list,json && node -e \"let ms=0;const w=s=>{for(const x of s.suites||[])w(x);for(const p of s.specs||[])for(const t of p.tests)for(const q of t.results)ms+=q.duration};w(require('./.tmp/tui18-e2e.json'));console.log('browser time '+ms+' ms of 40000');process.exit(ms>0&&ms<=40000?0:1)\"",
           "timeout_s": 1200
         },
-        "awk '/^Browser seconds: /{s=$3} END{exit !(s>0 && s<=40)}' autobuild/reports/TUI18S21.md || { echo 'report line \"Browser seconds: <n>\" (at most 40) is missing'; exit 1; }",
-        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S21.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
-        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S21.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+        {
+          "cmd": "pnpm test:e2e e2e/skeleton.spec.ts e2e/navigation.spec.ts e2e/home.spec.ts e2e/connections.spec.ts",
+          "timeout_s": 1200
+        }
       ],
       "protect": [
         "packages/blocks",
@@ -1836,6 +2011,7 @@
       "effort": "high",
       "why": "Twenty steps meet here, and the entries depend on what another track has landed; opus at high, reviewed.",
       "depends_on": [
+        "TUI18S06",
         "TUI18S21"
       ],
       "covers": [
@@ -1843,30 +2019,40 @@
         "QU18.17"
       ],
       "checks": [
+        "for l in 'Menu entries:' 'Shell gzip:' 'Repairs:' 'Open:' 'At closing:' 'Plan changes needed:'; do grep -q \"^$l\" autobuild/reports/TUI18S22.md || { echo \"report line missing: $l\"; exit 1; }; done",
+        "grep -qE '^Browser seconds: [0-9.]+' autobuild/reports/TUI18S22.md || { echo 'report line \"Browser seconds: <n>\" is missing'; exit 1; }",
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S22.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -q 'GZIP_BUDGET_BYTES = 15 \\* 1024;' tools/build/widget.mjs || { echo 'the size limit in tools/build/widget.mjs was changed'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S22.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
         {
-          "cmd": "pnpm test apps/client/test/inbox-setup apps/client/test/page-data-chunks.test.tsx packages/inbox-widget-chat packages/inbox-widget-client packages/server/test/inbox/widget packages/server/test/procedures/inbox-admin.test.ts tools/build/test tools/dev tools/seed",
+          "cmd": "node tools/db/ensure.mjs && mkdir -p .tmp && { pnpm typecheck > .tmp/gate-typecheck.log 2>&1 & a=$!; pnpm lint > .tmp/gate-lint.log 2>&1 & b=$!; ra=0; rb=0; wait $a || ra=$?; wait $b || rb=$?; echo \"typecheck exit $ra, lint exit $rb\"; test $ra -eq 0 || tail -c 700 .tmp/gate-typecheck.log; test $rb -eq 0 || tail -c 700 .tmp/gate-lint.log; test $ra -eq 0 && test $rb -eq 0; }",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test apps/client/test/inbox-setup apps/client/test/page-data-chunks.test.tsx packages/i18n packages/inbox-widget-chat packages/inbox-widget-client packages/server/test/inbox/widget packages/server/test/procedures/inbox-admin.test.ts tools/build/test tools/dev tools/seed",
           "timeout_s": 1800
         },
+        "if grep -q '^Menu entries: registered' autobuild/reports/TUI18S22.md; then pnpm test packages/server/test/shell; fi",
         {
-          "cmd": "mkdir -p .tmp && cp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm test packages/i18n",
-          "timeout_s": 300
+          "cmd": "mkdir -p .tmp && cp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json",
+          "timeout_s": 120
         },
         {
-          "cmd": "mkdir -p .tmp && pnpm build:widget > .tmp/build-widget.txt 2>&1; r=$?; cat .tmp/build-widget.txt; test $r -eq 0 && grep -q '^KW3: ' .tmp/build-widget.txt",
+          "cmd": "mkdir -p .tmp; pnpm build:widget > .tmp/build-widget.txt 2>&1; r=$?; cat .tmp/build-widget.txt; test $r -eq 0 && grep -qE '^KW3: [0-9]+ bytes gzipped of 15360$' .tmp/build-widget.txt && { awk '/^KW3: /{n=$2} END{exit !(n>0 && n<=15360)}' .tmp/build-widget.txt || { echo 'KW3 is over 15360 bytes, the budget of this step'; exit 1; }; }",
           "timeout_s": 180
         },
         {
-          "cmd": "pnpm test:e2e e2e/channels.spec.ts e2e/website-chat.spec.ts e2e/a11y/channels.spec.ts",
-          "timeout_s": 1200
+          "cmd": "mkdir -p .tmp; pnpm bundle:report > .tmp/bundle-report.txt 2>&1 || { tail -c 1400 .tmp/bundle-report.txt; exit 1; }; node -e \"const k=require('./apps/client/dist/bundle-report.json').shellKb;console.log('Shell gzip '+k+' kB, base 321.27, at most 322.27');process.exit(k<=322.27?0:1)\"",
+          "timeout_s": 300
         },
-        "for l in 'Menu entries:' 'Shell gzip:' 'Repairs:' 'Open:' 'Plan changes needed:'; do grep -q \"^$l\" autobuild/reports/TUI18S22.md || { echo \"report line missing: $l\"; exit 1; }; done",
         {
-          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
+          "cmd": "mkdir -p .tmp; rm -f .tmp/tui18-e2e.json; PLAYWRIGHT_JSON_OUTPUT_NAME=.tmp/tui18-e2e.json pnpm test:e2e e2e/channels.spec.ts e2e/website-chat.spec.ts e2e/a11y/channels.spec.ts --reporter=list,json && node -e \"let ms=0;const w=s=>{for(const x of s.suites||[])w(x);for(const p of s.specs||[])for(const t of p.tests)for(const q of t.results)ms+=q.duration};w(require('./.tmp/tui18-e2e.json'));console.log('browser time '+ms+' ms of 40000');process.exit(ms>0&&ms<=40000?0:1)\"",
           "timeout_s": 1200
-        },
-        "awk '/^Browser seconds: /{s=$3} END{exit !(s>0 && s<=40)}' autobuild/reports/TUI18S22.md || { echo 'report line \"Browser seconds: <n>\" (at most 40) is missing'; exit 1; }",
-        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S22.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
-        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S22.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+        }
       ],
       "protect": [
         "packages/blocks",
@@ -1903,7 +2089,7 @@
         "packages/server/src/inbox",
         "packages/server/src/routes",
         "packages/server/src/domain.ts",
-        "packages/server/test",
+        "packages/server/test/isolation",
         "packages/api-contract",
         "e2e/helpers.ts",
         "e2e/a11y/scan.ts",
@@ -1936,8 +2122,24 @@
         "QU18.11"
       ],
       "checks": [
+        "grep -qE '^Defects: [0-9]+ found, [0-9]+ repaired, [0-9]+ open' autobuild/reports/TUI18S23.md || { echo 'report line \"Defects: <n> found, ...\" is missing'; exit 1; }",
+        "grep -qE '^Browser seconds: [0-9.]+' autobuild/reports/TUI18S23.md || { echo 'report line \"Browser seconds: <n>\" is missing'; exit 1; }",
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S23.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -q 'GZIP_BUDGET_BYTES = 15 \\* 1024;' tools/build/widget.mjs || { echo 'the size limit in tools/build/widget.mjs was changed'; exit 1; }",
+        "node -e \"const {readFileSync:r}=require('node:fs');const F={'chat-script':'packages/server/test/inbox/widget/chat-script.test.ts','chat-bytes':'tools/build/test/chat-bytes.test.ts'};const p=r('autobuild/reports/TUI18S20.md','utf8');const m=[...p.matchAll(/^- case \\\"(.+?)\\\" in (chat-script|chat-bytes)\\.test\\.ts/gm)];let bad=m.length===0&&!/^Defects: none/m.test(p)?1:0;if(bad)console.error('Defects: of S20 is neither none nor a list of cases');for(const x of m)if(!r(F[x[2]],'utf8').includes(x[1])){console.error('case of S20 missing: '+x[1]);bad=1}process.exit(bad)\"",
+        "test -z \"$(git status --porcelain -- apps/client/vite.config.ts apps/client/vercel.json tools/build/widget.mjs tools/build/chat-plugin.mjs packages/inbox-widget-client packages/inbox-widget-chat)\" || grep -q '| TUI18 | TUI18S23 |' autobuild/FABLE_OWED.md || { echo 'served files changed and the line in autobuild/FABLE_OWED.md is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S23.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
+        "node tools/checks/deploy-config.mjs",
         {
-          "cmd": "pnpm test apps/client/test/inbox-setup apps/client/test/page-data-chunks.test.tsx packages/inbox-widget-chat packages/inbox-widget-client packages/server/test/inbox/widget packages/server/test/procedures/inbox-admin.test.ts tools/build/test tools/dev tools/seed",
+          "cmd": "node tools/db/ensure.mjs && mkdir -p .tmp && { pnpm typecheck > .tmp/gate-typecheck.log 2>&1 & a=$!; pnpm lint > .tmp/gate-lint.log 2>&1 & b=$!; ra=0; rb=0; wait $a || ra=$?; wait $b || rb=$?; echo \"typecheck exit $ra, lint exit $rb\"; test $ra -eq 0 || tail -c 700 .tmp/gate-typecheck.log; test $rb -eq 0 || tail -c 700 .tmp/gate-lint.log; test $ra -eq 0 && test $rb -eq 0; }",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test apps/client/test/inbox-setup apps/client/test/page-data-chunks.test.tsx packages/i18n packages/inbox-widget-chat packages/inbox-widget-client packages/server/test/inbox/widget packages/server/test/procedures/inbox-admin.test.ts tools/build/test tools/dev tools/seed",
           "timeout_s": 1800
         },
         {
@@ -1945,21 +2147,13 @@
           "timeout_s": 900
         },
         {
-          "cmd": "mkdir -p .tmp && pnpm build:widget > .tmp/build-widget.txt 2>&1; r=$?; cat .tmp/build-widget.txt; test $r -eq 0 && grep -q '^KW3: ' .tmp/build-widget.txt",
+          "cmd": "mkdir -p .tmp; pnpm build:widget > .tmp/build-widget.txt 2>&1; r=$?; cat .tmp/build-widget.txt; test $r -eq 0 && grep -qE '^KW3: [0-9]+ bytes gzipped of 15360$' .tmp/build-widget.txt && { awk '/^KW3: /{n=$2} END{exit !(n>0 && n<=15360)}' .tmp/build-widget.txt || { echo 'KW3 is over 15360 bytes, the budget of this step'; exit 1; }; }",
           "timeout_s": 180
         },
         {
-          "cmd": "pnpm test:e2e e2e/channels.spec.ts e2e/website-chat.spec.ts e2e/a11y/channels.spec.ts",
+          "cmd": "mkdir -p .tmp; rm -f .tmp/tui18-e2e.json; PLAYWRIGHT_JSON_OUTPUT_NAME=.tmp/tui18-e2e.json pnpm test:e2e e2e/channels.spec.ts e2e/website-chat.spec.ts e2e/a11y/channels.spec.ts --reporter=list,json && node -e \"let ms=0;const w=s=>{for(const x of s.suites||[])w(x);for(const p of s.specs||[])for(const t of p.tests)for(const q of t.results)ms+=q.duration};w(require('./.tmp/tui18-e2e.json'));console.log('browser time '+ms+' ms of 40000');process.exit(ms>0&&ms<=40000?0:1)\"",
           "timeout_s": 1200
-        },
-        "grep -qE '^Defects: [0-9]+ found, [0-9]+ repaired, [0-9]+ open' autobuild/reports/TUI18S23.md",
-        {
-          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
-          "timeout_s": 1200
-        },
-        "awk '/^Browser seconds: /{s=$3} END{exit !(s>0 && s<=40)}' autobuild/reports/TUI18S23.md || { echo 'report line \"Browser seconds: <n>\" (at most 40) is missing'; exit 1; }",
-        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S23.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
-        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S23.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+        }
       ],
       "protect": [
         "packages/blocks",
@@ -2012,9 +2206,9 @@
       "title": "Acceptance: every KPI, the floors, the full verify",
       "milestone": "M3",
       "kind": "accept",
-      "model": "opus",
-      "effort": "high",
-      "why": "Running, reading and recording every KPI and diagnosing a red suite; opus at high, reviewed because small repairs of tests and screens are allowed; the server is protected, so a defect there stops the step.",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Named commands run, read and recorded, as in the acceptance steps of the other tracks; sonnet at medium (a red suite moves to opus on the retry ladder), reviewed by opus at high because small repairs of tests and screens are allowed; the server is protected, so a defect there stops the step.",
       "depends_on": [
         "TUI18S23"
       ],
@@ -2038,32 +2232,62 @@
         "QU18.17"
       ],
       "checks": [
+        "grep -q 'TUI18S24' docs/KPI_LOG.md || { echo 'no row of TUI18S24 in docs/KPI_LOG.md'; exit 1; }",
+        "grep -qE '^Browser seconds: [0-9.]+' autobuild/reports/TUI18S24.md || { echo 'report line \"Browser seconds: <n>\" is missing'; exit 1; }",
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S24.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S24.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
+        "for i in 07 19 20; do grep -q \"| TUI18 | TUI18S$i |\" autobuild/FABLE_OWED.md || { echo \"no FABLE_OWED line of TUI18S$i\"; exit 1; }; done",
+        "if git log --format= --name-only --grep '^TUI18S23:' -- apps/client/vite.config.ts apps/client/vercel.json tools/build/widget.mjs tools/build/chat-plugin.mjs packages/inbox-widget-client packages/inbox-widget-chat | grep -q .; then grep -q '| TUI18 | TUI18S23 |' autobuild/FABLE_OWED.md || { echo 'no FABLE_OWED line of TUI18S23, which changed served files'; exit 1; }; fi",
+        "for i in 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23; do test -s autobuild/reports/TUI18S$i.review.md || { echo \"missing review of TUI18S$i\"; exit 1; }; done",
+        "grep -q 'GZIP_BUDGET_BYTES = 15 \\* 1024;' tools/build/widget.mjs || { echo 'the size limit in tools/build/widget.mjs was changed'; exit 1; }",
         {
-          "cmd": "pnpm accept:run --only test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2 --strict",
-          "timeout_s": 7200
+          "cmd": "node tools/db/ensure.mjs && mkdir -p .tmp && { pnpm typecheck > .tmp/gate-typecheck.log 2>&1 & a=$!; pnpm lint > .tmp/gate-lint.log 2>&1 & b=$!; ra=0; rb=0; wait $a || ra=$?; wait $b || rb=$?; echo \"typecheck exit $ra, lint exit $rb\"; test $ra -eq 0 || tail -c 700 .tmp/gate-typecheck.log; test $rb -eq 0 || tail -c 700 .tmp/gate-lint.log; test $ra -eq 0 && test $rb -eq 0; }",
+          "timeout_s": 900
         },
         {
-          "cmd": "K6_STEP=TUI18S24 pnpm accept:run --only kpi:k6 --strict",
-          "timeout_s": 1800
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
         },
         {
-          "cmd": "mkdir -p .tmp && pnpm build:widget > .tmp/build-widget.txt 2>&1; r=$?; cat .tmp/build-widget.txt; test $r -eq 0 && grep -q '^KW3: ' .tmp/build-widget.txt",
+          "cmd": "mkdir -p .tmp; pnpm build:widget > .tmp/build-widget.txt 2>&1; r=$?; cat .tmp/build-widget.txt; test $r -eq 0 && grep -qE '^KW3: [0-9]+ bytes gzipped of 15360$' .tmp/build-widget.txt && { awk '/^KW3: /{n=$2} END{exit !(n>0 && n<=15360)}' .tmp/build-widget.txt || { echo 'KW3 is over 15360 bytes, the budget of this step'; exit 1; }; }",
           "timeout_s": 180
         },
         {
           "cmd": "pnpm test packages/inbox-widget-client packages/server/test/inbox/widget/client-contract.test.ts",
           "timeout_s": 900
         },
+        {
+          "cmd": "mkdir -p .tmp; rm -f .tmp/tui18-e2e.json; PLAYWRIGHT_JSON_OUTPUT_NAME=.tmp/tui18-e2e.json pnpm test:e2e e2e/channels.spec.ts e2e/website-chat.spec.ts e2e/a11y/channels.spec.ts --reporter=list,json && node -e \"let ms=0;const w=s=>{for(const x of s.suites||[])w(x);for(const p of s.specs||[])for(const t of p.tests)for(const q of t.results)ms+=q.duration};w(require('./.tmp/tui18-e2e.json'));console.log('browser time '+ms+' ms of 40000');process.exit(ms>0&&ms<=40000?0:1)\"",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm accept:run --only kpi:k1 --strict",
+          "timeout_s": 420
+        },
+        {
+          "cmd": "pnpm accept:run --only kpi:k2 --strict",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm accept:run --only test:a11y --strict",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm accept:run --only test:e2e --strict",
+          "timeout_s": 2700
+        },
+        {
+          "cmd": "K6_STEP=TUI18S24 pnpm accept:run --only kpi:k6 --strict",
+          "timeout_s": 600
+        },
+        "node -e \"const k=require('./autobuild/kpi.json').K6.value.shellKb;console.log('first load '+k+' kB, at most 322.27');process.exit(k<=322.27?0:1)\"",
         "node tools/accept/run.mjs --floor",
-        "node -e \"const s=require('./tools/accept/suites.json').suites;const m=i=>s.find(x=>x.id===i).minPassed;process.exit(m('test:e2e')>190&&m('test:a11y')>29?0:1)\"",
-        "node tools/checks/frozen.mjs --reviewed",
-        "node tools/checks/e2e-gate.mjs --reviewed",
-        "node tools/checks/findings.mjs --schema",
-        "for i in 19 20; do grep -q \"| TUI18 | TUI18S$i |\" autobuild/FABLE_OWED.md || { echo \"no FABLE_OWED line of TUI18S$i\"; exit 1; }; done",
-        "for i in 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23; do test -s autobuild/reports/TUI18S$i.review.md || { echo \"missing review of TUI18S$i\"; exit 1; }; done",
-        "grep -q 'TUI18S24' docs/KPI_LOG.md",
-        "awk '/^Browser seconds: /{s=$3} END{exit !(s>0 && s<=40)}' autobuild/reports/TUI18S24.md || { echo 'report line \"Browser seconds: <n>\" (at most 40) is missing'; exit 1; }",
-        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S24.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }"
+        "node -e \"const {execSync:x}=require('node:child_process');const g=c=>x(c,{encoding:'utf8'}).trim();const m=(j,i)=>j.suites.find(s=>s.id===i).minPassed;const old=JSON.parse(g('git show '+g('git merge-base HEAD origin/main')+':tools/accept/suites.json'));const now=require('./tools/accept/suites.json');let bad=0;for(const [i,n] of [['test:e2e',6],['test:a11y',1]]){const d=m(now,i)-m(old,i);console.log(i+' floor '+m(old,i)+' to '+m(now,i));if(d<n)bad=1}process.exit(bad)\"",
+        "node tools/checks/findings.mjs --schema"
       ],
       "protect": [
         "packages/blocks",
@@ -2108,7 +2332,8 @@
       "review": {
         "model": "opus",
         "effort": "high"
-      }
+      },
+      "skip_verify": true
     },
     {
       "id": "TUI18S25",
@@ -2131,22 +2356,27 @@
         "n=$(grep -c 'built by TUI18' autobuild/UI_DEFERRED.md); test \"$n\" -eq 15 || { echo \"$n rows marked, 15 expected\"; exit 1; }",
         "for d in D1 D2 D3 D4 D5 D6 D7; do grep -qE \"^- TUI18S[0-9]+: $d \" docs/DECISIONS.md || { echo \"no decision line $d\"; exit 1; }; done; grep -qi '^- TUI18S06: .*verify token' docs/DECISIONS.md && grep -qE '^- TUI18S25: ' docs/DECISIONS.md",
         "grep -q TUI18 autobuild/FINDINGS.md || { echo \"no TUI18 in autobuild/FINDINGS.md\"; exit 1; }",
-        "git diff --numstat HEAD -- docs/ARCHITECTURE.md docs/BUILD_REPORT.md | awk '$2 != 0 {bad=1} END {exit bad}'",
+        "git diff --numstat HEAD -- docs/ARCHITECTURE.md docs/BUILD_REPORT.md docs/HOWTO.md docs/HUMAN_TODO.md | awk '$2 != 0 {bad=1} END {exit bad}'",
+        "grep -q TUI18 docs/HUMAN_TODO.md && grep -q TUI18 docs/HOWTO.md && grep -q connect-src docs/HOWTO.md || { echo 'the file store address (connect-src) is missing in docs/HOWTO.md or docs/HUMAN_TODO.md'; exit 1; }",
+        "grep -qE '^Browser seconds: [0-9.]+' autobuild/reports/TUI18S25.md || { echo 'report line \"Browser seconds: <n>\" is missing'; exit 1; }",
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S25.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S25.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
         "node tools/checks/report.mjs --extras",
         "node tools/checks/owner-docs.mjs",
         "node tools/checks/findings.mjs --report",
         "pnpm check:licences",
         {
-          "cmd": "pnpm test packages/api-contract/test/contract.test.ts",
-          "timeout_s": 600
+          "cmd": "node tools/db/ensure.mjs && mkdir -p .tmp && { pnpm typecheck > .tmp/gate-typecheck.log 2>&1 & a=$!; pnpm lint > .tmp/gate-lint.log 2>&1 & b=$!; ra=0; rb=0; wait $a || ra=$?; wait $b || rb=$?; echo \"typecheck exit $ra, lint exit $rb\"; test $ra -eq 0 || tail -c 700 .tmp/gate-typecheck.log; test $rb -eq 0 || tail -c 700 .tmp/gate-lint.log; test $ra -eq 0 && test $rb -eq 0; }",
+          "timeout_s": 900
         },
         {
-          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
-          "timeout_s": 1200
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
         },
-        "awk '/^Browser seconds: /{s=$3} END{exit !(s>0 && s<=40)}' autobuild/reports/TUI18S25.md || { echo 'report line \"Browser seconds: <n>\" (at most 40) is missing'; exit 1; }",
-        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S25.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
-        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S25.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+        {
+          "cmd": "pnpm test packages/api-contract/test/contract.test.ts",
+          "timeout_s": 600
+        }
       ],
       "protect": [
         "CLAUDE.md",
