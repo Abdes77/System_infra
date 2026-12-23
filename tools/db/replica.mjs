@@ -1,7 +1,7 @@
 // pnpm db:replica start|stop|status
 // pnpm test:replica [vitest options]   (node tools/db/replica.mjs test)
-// A real hot standby of the local PostgreSQL cluster for the one suite that proves the reporting
-// copy against it (docs/design/part-32.md 2.15, autobuild/SPEC.md Q32.8, KR1).
+// A real hot standby of the local PostgreSQL cluster for the suite that proves the reporting copy
+// against it (docs/design/part-32.md 2.15, autobuild/SPEC.md Q32.8, KR1).
 // - `start` makes it with `pg_basebackup -R -X stream` as the `postgres` system user over the
 //   local socket, into `.tmp/replica` (owned by `postgres`, mode 0700), gives it a minimal
 //   `postgresql.conf` of its own (port 5434; the cluster's configuration lives in /etc, not in the
@@ -9,9 +9,10 @@
 //   `pg_is_in_recovery()` is true. Already running: nothing to do.
 // - `stop` stops it (`pg_ctl stop -m fast`) and removes the folder; nothing is left running.
 // - `status` prints `replica: running on port 5434 (in recovery)` or `replica: not running`.
-// - `test` (pnpm test:replica) starts it, runs packages/db/test/reporting.replica.test.ts with
-//   ERP_REPLICA_TESTS=1 and the standby's URL as the reporting copy, and stops it in every case
-//   (pass, failure, error, SIGINT/SIGTERM/SIGHUP). Its exit code is vitest's.
+// - `test` (pnpm test:replica) starts it, runs the files of TEST_FILES with ERP_REPLICA_TESTS=1 and
+//   the standby's URL as the reporting copy, one vitest run after the other (each with the options
+//   given), and stops it in every case (pass, failure, error, SIGINT/SIGTERM/SIGHUP). Its exit code
+//   is that of the first vitest run that failed.
 // Exit codes: 0 done; 1 an error or a bad command line; 3 the operating system or the permission
 // system refused `runuser`, `pg_basebackup` or the standby's `pg_ctl start` itself
 // (`replica: refused: <reason>`).
@@ -32,7 +33,14 @@ import { answers, asPostgres, hasCommand, literal, psql, root } from './lib.mjs'
 
 export const PORT = 5434;
 export const DIR = join(root, '.tmp', 'replica');
-export const TEST_FILE = 'packages/db/test/reporting.replica.test.ts';
+/**
+ * The files of `pnpm test:replica`, in the order they run. The last case of reporting.replica
+ * promotes the standby, so that file is always the last one.
+ */
+export const TEST_FILES = [
+  'packages/server/test/reports/export.replica.test.ts',
+  'packages/db/test/reporting.replica.test.ts',
+];
 export const RUNNING = `replica: running on port ${PORT} (in recovery)`;
 export const NOT_RUNNING = 'replica: not running';
 export const EXIT_REFUSED = 3;
@@ -373,24 +381,36 @@ export function standbyUrl(envFile = join(root, '.env.test')) {
 
 const SIGNAL_CODES = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 };
 
+/**
+ * Runs `runFile(file)` (resolves to its exit code) for each of `files`, one after the other, the
+ * later ones after a failure too. Resolves to the first exit code that is not 0, else 0.
+ */
+export async function runInOrder(files, runFile) {
+  let code = 0;
+  for (const file of files) {
+    stopIfInterrupted();
+    const result = await runFile(file);
+    if (code === 0) code = result;
+  }
+  return code;
+}
+
 /** pnpm test:replica: start, the suite, stop in every case. Resolves to the exit code. */
 export async function testReplica(vitestArgs) {
   let code = 1;
   try {
     await start();
-    stopIfInterrupted();
     const vitest = join(root, 'node_modules', '.bin', 'vitest');
-    const r = await run(vitest, ['run', TEST_FILE, ...vitestArgs], {
-      inherit: true,
-      cwd: root,
-      env: {
-        ...process.env,
-        ERP_REPLICA_TESTS: '1',
-        REPORTING_TENANT_DATABASE_URL: standbyUrl(),
-      },
+    const env = {
+      ...process.env,
+      ERP_REPLICA_TESTS: '1',
+      REPORTING_TENANT_DATABASE_URL: standbyUrl(),
+    };
+    code = await runInOrder(TEST_FILES, async (file) => {
+      const r = await run(vitest, ['run', file, ...vitestArgs], { inherit: true, cwd: root, env });
+      if (r.error) throw new Error(`vitest: ${r.error.message}`);
+      return r.code ?? SIGNAL_CODES[r.signal] ?? 1;
     });
-    if (r.error) throw new Error(`vitest: ${r.error.message}`);
-    code = r.code ?? SIGNAL_CODES[r.signal] ?? 1;
   } catch (error) {
     code = error instanceof RefusedError ? EXIT_REFUSED : 1;
     console.error(`replica: ${error instanceof RefusedError ? 'refused: ' : ''}${error.message}`);

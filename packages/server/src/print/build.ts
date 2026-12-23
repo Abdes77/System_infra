@@ -30,6 +30,7 @@ import { buildDocument } from '@erp/print/html';
 import {
   buildReportSheets,
   calculatedIssues,
+  dataAsOfLine,
   exportPaper,
   REPORT_FORMAT_KEY,
   type ReportFormat,
@@ -99,6 +100,12 @@ export interface BuildPrintInput {
    * (a report export's 15 seconds, design 2.25). Absent: no deadline.
    */
   deadline?: number | undefined;
+  /**
+   * A report only: asked once, after everything is loaded, for the instant the records were read
+   * as of when they came from the reporting copy; the document then says "Data as of". Null (or
+   * absent): the document says nothing.
+   */
+  dataAsOf?: (() => Date | null) | undefined;
 }
 
 export interface BuildNotice {
@@ -457,6 +464,17 @@ function reportNotices(
   ];
 }
 
+/** `body` with `node` before its content. */
+function withFirst(body: DocNode, node: DocNode): DocNode {
+  return { kind: 'stack', children: [node, ...(body.kind === 'stack' ? body.children : [body])] };
+}
+
+/** The line "Data as of" of a PDF. */
+const asOfNode = (ctx: PrintCtx, at: Date): DocNode => ({
+  kind: 'keyValues',
+  rows: [dataAsOfLine(ctx, at)],
+});
+
 /** The report page `pageId` of the person's configuration; `print_template_missing` otherwise. */
 function reportPage(input: BuildPrintInput): ResolvedPage {
   const page = input.access.config.pages.find((p) => p.id === input.pageId);
@@ -514,6 +532,7 @@ async function buildReport(input: BuildPrintInput): Promise<BuiltPrint> {
     personVars: personVarsOf(page.root),
   });
   const { ctx } = loaded;
+  const dataAsOf = input.dataAsOf?.() ?? null;
   const title = pickText(page.title, lang);
   const settings = reportPaper(page.root);
   const result = {
@@ -523,7 +542,7 @@ async function buildReport(input: BuildPrintInput): Promise<BuiltPrint> {
   };
 
   if (format === 'xlsx') {
-    const built = buildReportSheets(page.root, walk, ctx);
+    const built = buildReportSheets(page.root, walk, ctx, dataAsOf);
     return {
       ...result,
       document: null,
@@ -537,8 +556,9 @@ async function buildReport(input: BuildPrintInput): Promise<BuiltPrint> {
   }
 
   const { tree, notices } = buildTree(page.root, walk, ctx);
+  const body = dataAsOf ? withFirst(tree, asOfNode(ctx, dataAsOf)) : tree;
   const document = buildDocument({
-    body: tree,
+    body,
     paper: {
       size: settings.paper,
       orientation: settings.orientation,
@@ -550,7 +570,7 @@ async function buildReport(input: BuildPrintInput): Promise<BuiltPrint> {
   return {
     ...result,
     document,
-    parts: { settings, body: tree, header: null, footer: null },
+    parts: { settings, body, header: null, footer: null },
     notices: reportNotices(notices, loaded, {
       leftOut: leftOutNodes(page.root, walk),
       calculated: calculatedIssues(page.root, walk, ctx),

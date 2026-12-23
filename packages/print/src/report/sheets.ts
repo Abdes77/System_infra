@@ -2,7 +2,8 @@
 // the walk's own rules (visibility, feature, migration, slots; `@erp/print/walk`), and each
 // report definition's `sheet` gives a sheet of its own, a row of "Figures" or rows of
 // "Parameters". The workbook holds "Parameters" first, then the sheets in page order with
-// "Figures" where its first row came from; at most `PRINT_LIMITS.xlsxSheets` sheets. The
+// "Figures" where its first row came from; at most `PRINT_LIMITS.xlsxSheets` sheets. When the
+// records were read on the reporting copy, "Data as of" is the last row of "Parameters". The
 // calculated columns with issues of the visible `report.table` nodes are counted
 // (`calculatedInvalid`; `calculatedIssues` gives the same count for a PDF).
 import type { BlockNode } from '@erp/config';
@@ -87,6 +88,14 @@ function sharedColumns(
   return Array.from({ length: width }, (_, i) => ({ title: titles[i] ?? '' }));
 }
 
+/** "Data as of" and the instant as every `dateTime`, in the language and time zone of `ctx`. */
+export function dataAsOfLine(ctx: PrintCtx, at: Date): { label: string; value: string } {
+  return {
+    label: ctx.t('reports:dataAsOf'),
+    value: ctx.format({ type: 'dateTime' }, at.toISOString()),
+  };
+}
+
 /**
  * The sheets of the page. `leftOut` counts what the workbook does not hold: a node with no
  * definition and nothing inside it, a definition without `sheet` and without slots (not a report
@@ -94,11 +103,16 @@ function sharedColumns(
  * Hidden nodes and nodes of a feature the tenant lacks are left out silently, as in `buildTree`.
  * `calculatedInvalid` counts the calculated columns with issues of the visible `report.table`
  * nodes (their cells are empty).
+ *
+ * With `dataAsOf` (how old the records of the reporting copy are) its line is the last row of
+ * "Parameters", a sheet made for it when the page has no parameters. It takes no other sheet's
+ * place: when the page's own sheets fill the workbook, the line is the last row of the first.
  */
 export function buildReportSheets(
   root: BlockNode,
   walk: PrintWalk,
   ctx: PrintCtx,
+  dataAsOf: Date | null = null,
 ): { sheets: XlsxSheet[]; leftOut: number; calculatedInvalid: number } {
   let leftOut = 0;
   let calculatedInvalid = 0;
@@ -138,8 +152,14 @@ export function buildReportSheets(
     },
   });
 
+  const max = PRINT_LIMITS.xlsxSheets;
+  const line = dataAsOf === null ? null : dataAsOfLine(ctx, dataAsOf);
+  const asOfRow: XlsxCell[] | null = line && [line.label, line.value];
+  const ownSheet = asOfRow !== null && (hasParams || order.length < max);
+  if (ownSheet) params.push(asOfRow);
+
   const sheets: XlsxSheet[] = [];
-  if (hasParams) {
+  if (hasParams || ownSheet) {
     sheets.push({
       name: ctx.t('reports:sheet.parameters'),
       columns: sharedColumns(
@@ -169,7 +189,8 @@ export function buildReportSheets(
       rows: figures,
     });
   }
-  const max = PRINT_LIMITS.xlsxSheets;
+  const [first] = sheets;
+  if (asOfRow && !ownSheet && first) sheets[0] = { ...first, rows: [...first.rows, asOfRow] };
   if (sheets.length > max) leftOut += sheets.length - max;
   return { sheets: sheets.slice(0, max), leftOut, calculatedInvalid };
 }

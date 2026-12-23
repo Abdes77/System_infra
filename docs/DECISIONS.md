@@ -6037,3 +6037,6 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 ## Final build, track TS9C
 
 - TS9CS01: the "Figures as of {time}" line takes the oldest computedAt of every totals result the block got back (pivot: also when a refused cells or columns total leaves the table empty, as before for the cells); `report.table` now prints through `frame` of report/shared.ts instead of its own copy of it.
+- TS9CS05a: a report export builds its document again with the person's own store only when a refusal "still being prepared" can be the copy's (`TrackedDb.databaseOnly`, reporting-as-of.ts): with no usable copy the database itself refused, and reading everything twice would only use up the 15 seconds. After such a refusal of the copy its later reads are refused at once, since that document is not used.
+- TS9CS05a: `trackingAsOf` gives two times: `earliest` (every transaction that began, a cancelled one included: `asOf` of the CSV export, unchanged) and `dataAsOf` (the runs that gave a result, null unless one of them ran on the copy: "Data as of" of a report file).
+- TS9CS05a: docs/HOWTO.md "Make a heavy read use the reporting copy" names the new place of `trackingAsOf`; nothing else of that section changed.

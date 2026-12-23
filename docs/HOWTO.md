@@ -1629,8 +1629,9 @@ decides a write.
 3. `fn` of `read` can run twice (once more on the database itself after a recovery conflict or a lost
    connection), so it only reads and starts no side effect.
 4. Answer with `asOf`: the earliest `tx.asOf` over all the transactions of the result, as
-   `trackingAsOf` in `csv.ts` keeps it (move it where both callers can use it rather than writing it
-   again). Show "Data as of" where the result is shown or in the file.
+   `trackingAsOf` in `packages/server/src/reporting-as-of.ts` keeps it (`earliest`; `dataAsOf` is
+   null unless a read got its result on the copy). Show "Data as of" where the result is shown or in
+   the file.
 5. Handle what a copy that is behind may refuse: `records.exportCsv` reads again from the database
    itself on `field_not_ready` or `FILTER_INDEX_FILLING`.
 6. A wrapper of a handle keeps `TenantDb.copy` (`{ ...db }`). Keep no answer of the copy in a

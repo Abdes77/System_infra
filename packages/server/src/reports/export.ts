@@ -7,15 +7,23 @@
 // ended (no transaction is open while it runs); a spreadsheet is written by `buildXlsx`. Nothing
 // here reads as the system.
 //
+// The records are read on the tenant's reporting copy when one is configured and usable (design
+// part 32, 2.14): through a second store built with exactly the dependencies of the person's own
+// (`storeDeps`) but its `db`, and the file says "Data as of". A copy that says "still being
+// prepared" is not the last word: the document is built again with the person's own store.
+// Everything else (the output row, the access, images) is read, and everything is written, on
+// the database itself: a reporting handle never writes.
+//
 // One export has 15 seconds from its start (design 2.25): the loader stops at the deadline
 // (`PrintDeadlineError`), the renderer gets the time left, and a build or a workbook that ends
 // past it, or a document or workbook over the limits of `@erp/print`, is `report_too_large`.
 // The tenant must still have `reports.pages` (`report_feature_off`); the job's own feature
 // `reports.export` is checked by `@erp/jobs` before the run.
-import { type Json, platformApi, type TenantDb } from '@erp/db';
+import { getTenantDb, type Json, platformApi, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { type BuiltDocument, PrintLimitError } from '@erp/print';
 import { buildXlsx } from '@erp/print/xlsx';
+import { createRecordStore, type RecordStore } from '@erp/records';
 import type { ScopeValue } from '@erp/records/expr';
 import { renderPdf } from '../adapters/pdf.ts';
 import { permissionsVersion } from '../context.ts';
@@ -28,6 +36,7 @@ import {
   readOutput,
   XLSX_CONTENT_TYPE,
 } from '../print/outputs.ts';
+import { stillPreparing, trackingAsOf } from '../reporting-as-of.ts';
 
 /** How long one export may take from its start (design 2.25). */
 export const REPORT_EXPORT_MS = 15_000;
@@ -101,6 +110,42 @@ async function inLimits<T>(run: () => Promise<T> | T): Promise<T> {
 }
 
 /**
+ * `store` as a store of the same reads that remembers a refusal "still being prepared" when
+ * `counts()` says it is the copy's: a block built after it would be empty (`whyEmpty` of
+ * `print/load.ts`), so the document is not used and the later reads are refused at once, which
+ * leaves the time to the database itself. An export writes nothing through a store.
+ */
+function noticingRefusal(
+  store: RecordStore,
+  counts: () => boolean,
+): { store: RecordStore; refused: () => boolean } {
+  let refusal: { error: unknown } | null = null;
+  const noticed =
+    <A extends unknown[], R>(read: (...args: A) => Promise<R>) =>
+    async (...args: A): Promise<R> => {
+      if (refusal && counts()) throw refusal.error;
+      try {
+        return await read(...args);
+      } catch (error) {
+        if (stillPreparing(error)) refusal ??= { error };
+        throw error;
+      }
+    };
+  return {
+    store: {
+      ...store,
+      list: noticed(store.list),
+      get: noticed(store.get),
+      totals: noticed(store.totals),
+      labels: noticed(store.labels),
+      getMany: noticed(store.getMany),
+      computed: noticed(store.computed),
+    },
+    refused: () => refusal !== null && counts(),
+  };
+}
+
+/**
  * The file of the report output `outputId` of the tenant of `db`, built as the row's person.
  * Throws `ReportExportError`, `PrintRenderError` (`print_member_missing`,
  * `print_template_missing`) and `PdfRendererError` of the renderer. Call it outside any
@@ -124,10 +169,10 @@ export async function exportReport(
   const found = await printAccess(db, tenantId, row.userId, newId());
   if (!found) throw new PrintRenderError('print_member_missing');
   const format: OutputFormat = row.format === 'xlsx' ? 'xlsx' : 'pdf';
-  const built: BuiltPrint = await inLimits(() =>
+  const build = (store: RecordStore, dataAsOf?: () => Date | null): Promise<BuiltPrint> =>
     buildPrint({
       access: { ...found.access, features },
-      store: found.store,
+      store,
       db,
       tenantId,
       userId: row.userId,
@@ -139,8 +184,23 @@ export async function exportReport(
       format,
       deadline,
       now: input.now,
-    }),
+      dataAsOf,
+    });
+  const copy = trackingAsOf(getTenantDb(tenantId, undefined, { copy: 'reporting' }));
+  // When every read ran on the database itself (no usable copy), its refusal is the last word.
+  const onCopy = noticingRefusal(
+    createRecordStore({ ...found.access.storeDeps, db: copy.db }),
+    () => !copy.databaseOnly(),
   );
+  const built: BuiltPrint = await inLimits(async () => {
+    try {
+      const read = await build(onCopy.store, copy.dataAsOf);
+      if (!onCopy.refused()) return read;
+    } catch (error) {
+      if (!onCopy.refused()) throw error;
+    }
+    return build(found.store);
+  });
   inTime();
   const permVersion = permissionsVersion(
     found.access.config.heldRoleIds,

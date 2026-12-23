@@ -12,6 +12,7 @@
     "other": "Other",
     "total": "Total",
     "asOf": "Figures as of {time}",
+    "dataAsOf": "Data as of",
     "calculatedInvalid": "{count} calculated columns could not be computed and are left empty",
     "measure": {
       "count": "Count",

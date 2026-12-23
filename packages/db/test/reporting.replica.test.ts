@@ -15,10 +15,10 @@ import {
   purgeTenant,
   setReportingProbeForTests,
 } from '../src/testing.ts';
+import { CATCH_UP_MS, caughtUp } from './replica-support.ts';
 
 const REPORTING = { copy: 'reporting' } as const;
 const STANDBY_PORT = '5434';
-const CATCH_UP_MS = 30_000;
 /** The limit of a case that waits for the standby: the catch-up and some room. */
 const WAITS_MS = CATCH_UP_MS + 15_000;
 
@@ -65,19 +65,6 @@ describe('TS9AS04: the reporting copy on a real hot standby', () => {
   afterAll(async () => {
     await purgeTenant(tenant.tenantId);
   });
-
-  /** Polls `reportingState('main')` (a fresh check each time) until usable with lag 0. */
-  async function caughtUp(): Promise<void> {
-    const deadline = Date.now() + CATCH_UP_MS;
-    let last: Awaited<ReturnType<typeof reportingState>> | undefined;
-    while (Date.now() < deadline) {
-      setReportingProbeForTests(null);
-      last = await reportingState('main');
-      if (last.usable && last.lagSeconds === 0) return;
-      await new Promise((resolve) => setTimeout(resolve, 200));
-    }
-    throw new Error(`the standby did not catch up within 30 s: ${JSON.stringify(last)}`);
-  }
 
   it(
     'a read of the reporting handle runs on the standby: pg_is_in_recovery() is true, source "reporting"',

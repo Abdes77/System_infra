@@ -1,7 +1,7 @@
 // TS9AS04 review: the pure parts of `pnpm db:replica` / `pnpm test:replica` that need no standby.
 // Exit 3 is only for a refusal of the tool itself (runuser, pg_basebackup, pg_ctl start); the
 // tool's own errors are failures. The standby's configuration and URL follow the brief.
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -11,8 +11,10 @@ import {
   PORT,
   RUNNING,
   refusalOf,
+  runInOrder,
   standbyConf,
   standbyUrl,
+  TEST_FILES,
 } from './replica.mjs';
 
 const result = (over: Record<string, unknown>) => ({
@@ -51,6 +53,38 @@ describe('refusalOf: exit 3 only for a denial of the tool itself', () => {
     ).toBeNull();
     expect(refusalOf('pg_basebackup', result({ code: null, signal: 'SIGINT' }))).toBeNull();
     expect(refusalOf('pg_basebackup', result({ code: 0 }))).toBeNull();
+  });
+});
+
+describe('the files of pnpm test:replica', () => {
+  const PROMOTES = 'packages/db/test/reporting.replica.test.ts';
+
+  it('are there, the one that promotes the standby last', () => {
+    expect(TEST_FILES).toContain('packages/server/test/reports/export.replica.test.ts');
+    expect(TEST_FILES.at(-1)).toBe(PROMOTES);
+    expect(TEST_FILES.filter((file) => file === PROMOTES)).toHaveLength(1);
+    for (const file of TEST_FILES) expect(existsSync(file), file).toBe(true);
+    expect(readFileSync(PROMOTES, 'utf8')).toContain('pg_promote(');
+  });
+
+  it('run one after the other, all of them, and fail when either fails', async () => {
+    const runs = async (codes: Record<string, number>) => {
+      const seen: string[] = [];
+      let running = 0;
+      const code = await runInOrder(['first', 'last'], async (file: string) => {
+        expect(running++).toBe(0);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        running--;
+        seen.push(file);
+        return codes[file] ?? 0;
+      });
+      expect(seen).toEqual(['first', 'last']);
+      return code;
+    };
+    expect(await runs({})).toBe(0);
+    expect(await runs({ first: 1 })).toBe(1);
+    expect(await runs({ last: 2 })).toBe(2);
+    expect(await runs({ first: 130, last: 1 })).toBe(130);
   });
 });
 

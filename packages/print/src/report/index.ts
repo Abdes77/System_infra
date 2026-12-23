@@ -104,7 +104,7 @@ export {
   rangeFilter,
   withInitialPeriods,
 } from './range.ts';
-export { buildReportSheets, calculatedIssues } from './sheets.ts';
+export { buildReportSheets, calculatedIssues, dataAsOfLine } from './sheets.ts';
 export { reportTable, tableCalculatedInvalid, tableNeeds } from './table.ts';
 
 /** Every report definition of this entry, in the order of design 4.3. */
