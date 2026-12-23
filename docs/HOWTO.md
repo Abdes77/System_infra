@@ -1587,3 +1587,67 @@ The package is `packages/ads-wire-meta` (what it does: `docs/ARCHITECTURE.md`, "
    `docs/DECISIONS.md`.
 7. **Live check.** `node tools/ads/live-meta.mjs` (TADF2 builds it) against a real account before the new version
    serves customers; see `docs/HUMAN_TODO.md`, TADF-1.
+
+## Add or change an advertising text rule
+
+The package is `packages/ads-text` (what it does: `docs/ARCHITECTURE.md`, "Ad text"). Rules are data: no number or
+word of a platform stands in the code.
+
+1. **The page.** Open the vendor's page (or the authority's, where a law is behind the rule): the rule's
+   `source.page`, or the tables of `docs/research/advertising-text-rules.md`. Read what it says today.
+2. **The JSON.** Edit `src/rules/length.<platform>.json`, `style.json`, `words.en.json` or `words.es.json`. The
+   shape is `test/rule-schema.ts`: ids are unique, words are plain text (no patterns), and no word is listed twice
+   for one code, language and platform. A word usually belongs in both languages.
+3. **`source`.** Set `page`, `read` (the day) and `confirmed`: `true` only when the page states what the rule
+   checks.
+4. **Research file.** Add or correct the row in `docs/research/advertising-text-rules.md`.
+5. **Examples.** In `test/fixtures/examples/<code>.json` add a line that the rule must refuse (`bad`) and a near
+   miss that must pass (`near`, with a `note` that says why). A changed length or number of lines also changes the
+   expected table in `test/lengths.test.ts`. See the new tests fail before the rule, when you can.
+6. **Run** `pnpm test packages/ads-text` (the example set must pass no bad line and refuse at most 5 % of the good
+   ones: `.tmp/ads-text-examples.json`), then `node tools/kpi/ads-text.mjs --gate` (it needs the local database and
+   records a KAD9 reading), then `pnpm verify`.
+7. **The prompt.** `packages/server/src/ai/ads-text/prompt.ts` says in words what the checker judges. A new word
+   rule may also fail a recorded answer: 57 of the 60 briefs must pass at the first try, and today exactly 57 do.
+
+**A change of a length or of the prompt changes the requests**, and the test of the recorded answers then fails.
+The answers are recorded again, as a new round `<n>`, by an agent that sees only the rendered prompts and neither
+the rules, the checker nor the repository. No answer is edited by hand.
+
+```
+pnpm exec tsx --tsconfig packages/server/tsconfig.json \
+  packages/server/test/ai-eval/ads-text/recording.ts render --round <n>
+# the agent reads .tmp/ads-text/round-<n>/prompts/<number>.txt and writes
+# packages/server/test/ai-eval/ads-text/recorded/round-<n>/<number>.json
+… recording.ts check --round <n>
+… recording.ts assemble --round <n>
+… first-try.ts --gate
+```
+
+## Add a language to the ad text rules
+
+Today the checker reads English and Spanish (`CHECKED_LANGUAGES`); any other language is `not_supported`, so the
+steps below are all needed before a language is switched on. A language in another script than Latin needs more:
+the matcher and its look-alike tables are built for Latin letters, and letters of another script are refused as
+words the checker cannot read (`unreadable` in `src/check.ts`).
+
+1. **Examples first** (Q41.310): lines in the language that must be refused and lines that must pass, written by
+   someone who does not write the rules. Allow the language in the `language` member of `exampleSchema`
+   (`test/examples.ts`).
+2. **Word lists.** `src/rules/words.<language>.json` with every code the other two have, all errors, for all
+   platforms, each rule with its `source` and a row in `docs/research/advertising-text-rules.md`. Decide which
+   claim words are also looked for in texts of the other languages (`languages` of the rule).
+3. **Code.** In `src/check.ts` import the file into `WORD_RULES` and add the language to `CHECKED_LANGUAGES`. Look
+   at the patterns that hold words of the two languages (`src/facts.ts`, `src/contacts.ts`).
+4. **Data.** Add the language's words to `src/data/figures.json` (currencies, per cent, scales, units, terms,
+   discounts, credit), `contacts.json` (number words, "dot", words before a document number), `small-words.json`
+   (small words and ordinary pairs) and, where needed, `acronyms.json` and `lookalikes.json`.
+5. **Tests that name the two languages:** `test/check.test.ts` (the list), `test/categories.test.ts` (each code in
+   each language, accents). `loop-language-without-rules` in `cases/ads.text` uses `fr`: if French is added, give
+   that case a language that still has no rules, and say so in `docs/DECISIONS.md`.
+6. **Prompt.** The "Language" part of `prompt.ts` names the words that need a proven claim; add the language's.
+7. **Briefs.** Add quality briefs in the language. The number 60 and the floor are fixed in several places, which
+   change together: `BRIEFS` in `tools/kpi/ads-text.mjs`, `FIRST_TRY_FLOOR` in `ads-text/first-try.ts`, and the
+   counts in `ads-text-cases.test.ts`, `ads-text-eval.test.ts`, `ads-text.test.ts` and
+   `tools/kpi/test/ads-text.test.ts`. Then record a new round (above), because the requests changed.
+8. Run `pnpm test packages/ads-text`, `node tools/kpi/ads-text.mjs --gate` and `pnpm verify`.

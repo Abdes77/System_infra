@@ -4,7 +4,16 @@
   "started_at": "2026-12-22T00:00:35Z",
   "runner": "01LiNewzqJ7G1wHSipk44WoT",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TADWS14",
+    "phase": "review",
+    "attempt": 2,
+    "base": "da712c3c77c03fb3a451c7f93bd479977a95fbaf",
+    "issued": false,
+    "issued_at": "2026-12-23T02:56:10Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TADWS01": {
       "status": "done",
@@ -160,7 +169,7 @@
     },
     "TADWS14": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TADWS09e1": {
       "status": "done",
@@ -231,5 +240,13 @@
     "TADWS14"
   ],
   "watchdog": "trig_01SfQpvoY2PazNUV6f7GWtpN",
-  "runner_started_at": "2026-12-22T00:00:40Z"
+  "runner_started_at": "2026-12-22T00:00:40Z",
+  "last_failure": {
+    "id": "TADWS14",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"h='## Final build, track TADW'; test \"$(grep -cxF \"$h\" docs/BUILD_REPORT.md)\" = 1 && for w in 'TADWS01' 'TADWS14' 'KAD9' 'KX1' 'K6' 'recorded answers' 'Limits of the recording:' 'tuned against these 60 briefs' 'Not verified' 'TADW-1' 'pnpm verify' 'pnpm test:e2e' 'no security finding'; do awk -v h=\"$h\" '$0==h{s=1;next} /^## /{s=0} s' docs/BUILD_REPORT.md | grep -qF -- \"$w\" || { echo \"docs/BUILD_REPORT.md: section lacks $w\"; exit 1; }; done\" exited with code 1 (twice in a row). Last output:\ndocs/BUILD_REPORT.md: section lacks no security finding",
+    "log": "autobuild/logs/TADWS14.build.1.log",
+    "at": "2026-12-23T02:56:10Z"
+  }
 }
