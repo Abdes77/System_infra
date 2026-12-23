@@ -7,10 +7,11 @@
   "current": {
     "id": "TADCS09a",
     "phase": "build",
-    "attempt": 1,
+    "attempt": 2,
     "base": "c5b69526caeaea424d7f7df270083a0fb3b78a4c",
     "issued": true,
-    "issued_at": "2026-12-23T03:01:45Z"
+    "issued_at": "2026-12-23T03:24:21Z",
+    "idle": 0
   },
   "steps": {
     "TADCS02a": {
@@ -79,7 +80,7 @@
     },
     "TADCS09a": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 2
     },
     "TADCS05b": {
       "status": "todo",
@@ -194,5 +195,13 @@
     "TADCS17b"
   ],
   "watchdog": "trig_01BTsnSf4hSN5nFWuPU86E8Q",
-  "runner_started_at": "2026-12-23T01:17:41Z"
+  "runner_started_at": "2026-12-23T01:17:41Z",
+  "last_failure": {
+    "id": "TADCS09a",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"node autobuild/steps/tadc-checks.mjs verified TADCS09a\" exited with code 1 (twice in a row). Last output:\ntadc-checks verified: FAILED\n- autobuild/reports/TADCS09a.verify.json: step TADCS09a, exit 1, failed tests 1\n- the report of TADCS09a lacks the line \"Verify: exit 0 in 1319 s\"",
+    "log": "autobuild/logs/TADCS09a.build.1.log",
+    "at": "2026-12-23T03:24:21Z"
+  }
 }

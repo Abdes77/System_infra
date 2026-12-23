@@ -1,0 +1,1829 @@
+diff --git a/packages/server/src/advertising/results/match.ts b/packages/server/src/advertising/results/match.ts
+new file mode 100644
+index 000000000..08c38d5f8
+--- /dev/null
++++ b/packages/server/src/advertising/results/match.ts
+@@ -0,0 +1,229 @@
++/**
++ * The people around one sale (Q41.1706) and the advertisement it belongs to (Q41.1708). Two answers
++ * that differ on purpose: few leads can give the result its origin, everybody who shares an address
++ * or a number can say no. Nothing here is written, and no address or hash is in what comes back.
++ */
++import { GET_MANY_IDS_MAX, type RecordRow } from '@erp/records';
++import type { LeadShape, ResultBinding } from './binding.ts';
++import { msOf } from './moment.ts';
++import {
++  addressesOf,
++  keyHash,
++  keyText,
++  PEOPLE_HITS_MAX,
++  type PersonKey,
++  type PersonTables,
++  personKeys,
++  type RecordRef,
++} from './people-table.ts';
++import type { ResultReader } from './role.ts';
++
++/** What results need to know of one origin of a record. */
++export interface OriginFacts {
++  id: string;
++  typeId: string;
++  recordId: string;
++  source: string;
++  at: string;
++  landedAt: string | null;
++  platform: string | null;
++  accountId: string | null;
++  campaignId: string | null;
++  adGroupId: string | null;
++  adId: string | null;
++  /** The platform named an ad group that is not among our objects yet (default 33). */
++  adGroupUnknown: boolean;
++  platformLeadId: string | null;
++  clickIds: Readonly<Record<string, string>>;
++  country: string | null;
++  consent: 'granted' | 'denied' | 'unknown';
++}
++
++/** The origins of one record, in any order. */
++export type OriginsOf = (typeId: string, recordId: string) => Promise<readonly OriginFacts[]>;
++
++export type Around =
++  | {
++      kind: 'found';
++      /** Leads whose origins may give the result its own, the oldest first. Never empty. */
++      originLeads: string[];
++      /** Every lead that counts for a "no", the oldest first; those above are among them. */
++      noLeads: string[];
++      /** Other persons and sales that share an address or a number. They count for a "no" alone. */
++      others: RecordRef[];
++      /** The record the sale refers to, when it is a person and no lead. */
++      personRecord: RecordRef | null;
++      /** The oldest lead of `originLeads`. */
++      personRef: string;
++      /** The origin that says no. */
++      deniedBy: string | null;
++      /** Of all origins of everybody above and of the sale. */
++      originCountries: string[];
++    }
++  /** Nobody to give the result to: it is looked at again later. */
++  | { kind: 'look'; why: 'no_address' | 'no_lead' | 'ambiguous' }
++  /** The search could not be ended, so a "no" may stand behind it. */
++  | { kind: 'ambiguous' };
++
++/** Lookups that go on from what the one before found, the first one included. */
++const MAX_ROUNDS = 3;
++const MAX_AROUND = 50;
++/** More leads with one e-mail address than this: the address is nobody's own. */
++const MAX_SAME_EMAIL = 5;
++
++interface Found {
++  ref: RecordRef;
++  keys: PersonKey[];
++  createdAt: string;
++}
++
++const refText = ({ typeId, recordId }: RecordRef): string => `${typeId} ${recordId}`;
++
++const byAge = (a: Found, b: Found): number =>
++  msOf(a.createdAt) - msOf(b.createdAt) || (a.ref.recordId < b.ref.recordId ? -1 : 1);
++
++/** The record the bound way leads to: the lead or the person. `own` has none but the sale. */
++function namedBy(
++  binding: ResultBinding,
++  lead: LeadShape,
++  sale: Pick<RecordRow, 'id' | 'values'>,
++): RecordRef | null {
++  const { way, referenceFieldId, personTypeId } = binding;
++  if (way === 'self') return { typeId: lead.typeId, recordId: sale.id };
++  const typeId = way === 'lead' ? lead.typeId : way === 'person' ? personTypeId : null;
++  const recordId = referenceFieldId === null ? null : sale.values[referenceFieldId];
++  return typeId !== null && typeof recordId === 'string' ? { typeId, recordId } : null;
++}
++
++/**
++ * Who is around a sale. `tables` and `originsOf` are asked while nothing is locked; the answer is
++ * as old as its reads, so the claim asks for a "no" again.
++ */
++export async function personAround(input: {
++  tenantId: string;
++  /** Of the bound role, for this binding (`resultReader`). */
++  reader: Pick<ResultReader, 'getMany'>;
++  tables: PersonTables;
++  originsOf: OriginsOf;
++  binding: ResultBinding;
++  lead: LeadShape;
++  /** As the bound role reads it. */
++  sale: Pick<RecordRow, 'id' | 'values'>;
++}): Promise<Around> {
++  const { tenantId, reader, tables, originsOf, binding, lead, sale } = input;
++  const saleRef: RecordRef = { typeId: binding.typeId, recordId: sale.id };
++  const boundTypes = new Set([lead.typeId, binding.personTypeId ?? lead.typeId, binding.typeId]);
++  const keysOf = (typeId: string, values: RecordRow['values']) =>
++    personKeys(addressesOf(typeId, values, binding, lead));
++
++  /** The records as they are now; one that is gone or not readable is not there. */
++  const read = async (refs: readonly RecordRef[]): Promise<Found[]> => {
++    const found: Found[] = [];
++    for (const typeId of new Set(refs.map((ref) => ref.typeId))) {
++      const ids = refs.filter((ref) => ref.typeId === typeId).map((ref) => ref.recordId);
++      for (let i = 0; i < ids.length; i += GET_MANY_IDS_MAX) {
++        for (const row of await reader.getMany(typeId, ids.slice(i, i + GET_MANY_IDS_MAX))) {
++          const ref = { typeId, recordId: row.id };
++          found.push({ ref, keys: keysOf(typeId, row.values), createdAt: row.createdAt });
++        }
++      }
++    }
++    return found;
++  };
++
++  const namedRef = namedBy(binding, lead, sale);
++  const [named] = namedRef === null ? [] : await read([namedRef]);
++  const namedLead = named?.ref.typeId === lead.typeId ? named : undefined;
++  const own = [...(named?.keys ?? []), ...keysOf(binding.typeId, sale.values)];
++  if (own.length === 0 && namedLead === undefined) {
++    // Without a lead that a sale of such a binding names, its address is not what is missing.
++    const byLead = binding.way === 'self' || binding.way === 'lead';
++    return { kind: 'look', why: byLead ? 'no_lead' : 'no_address' };
++  }
++
++  // Everybody who shares a key, then who shares one of theirs, and so on. A record whose copy was
++  // stale is kept aside: it can still share a key that is found later.
++  const around = new Map<string, Found>();
++  if (namedLead) around.set(refText(namedLead.ref), namedLead);
++  const aside = new Map<string, Found>();
++  const asked = new Set([saleRef, ...(namedRef ? [namedRef] : [])].map(refText));
++  const known = new Set<string>();
++  const hashes: string[] = [];
++  const unknownOf = (keys: Iterable<PersonKey>): PersonKey[] => [
++    ...new Map(
++      [...keys].filter((key) => !known.has(keyText(key))).map((key) => [keyText(key), key]),
++    ).values(),
++  ];
++  let next = unknownOf(own);
++  for (let round = 1; next.length > 0; round += 1) {
++    if (round > MAX_ROUNDS) return { kind: 'ambiguous' };
++    const asking = next.map((key) => keyHash(tenantId, key));
++    for (const key of next) known.add(keyText(key));
++    hashes.push(...asking);
++    const hits = await tables.findPeople(asking);
++    if (hits.length > PEOPLE_HITS_MAX) return { kind: 'ambiguous' };
++    // A row of a type that was bound before is left from then: the reader has no such type.
++    const fresh = hits.filter((ref) => boundTypes.has(ref.typeId) && !asked.has(refText(ref)));
++    for (const ref of fresh) asked.add(refText(ref));
++    for (const one of await read(fresh)) aside.set(refText(one.ref), one);
++    for (const [text, one] of aside) {
++      if (!one.keys.some((key) => known.has(keyText(key)))) continue;
++      aside.delete(text);
++      around.set(text, one);
++    }
++    if (around.size > MAX_AROUND) return { kind: 'ambiguous' };
++    next = unknownOf([...around.values()].flatMap((one) => one.keys));
++  }
++
++  const all = [...around.values()].sort(byAge);
++  const leads = all.filter((one) => one.ref.typeId === lead.typeId);
++  const others = all.filter((one) => one.ref.typeId !== lead.typeId).map((one) => one.ref);
++  const ownTexts = new Set(own.map(keyText));
++  const sharing = (kind: PersonKey['kind']) =>
++    leads.filter((one) => one.keys.some((k) => k.kind === kind && ownTexts.has(keyText(k))));
++  const byEmail = sharing('email');
++  if (byEmail.length > MAX_SAME_EMAIL) return { kind: 'look', why: 'ambiguous' };
++  let forOrigin = leads.filter((one) => one === namedLead || byEmail.includes(one));
++  if (forOrigin.length === 0) {
++    forOrigin = sharing('phone');
++    if (forOrigin.length > 1) return { kind: 'look', why: 'ambiguous' };
++  }
++  const [oldest] = forOrigin;
++  if (oldest === undefined) return { kind: 'look', why: 'no_lead' };
++
++  const personRecord = named !== undefined && namedLead === undefined ? named.ref : null;
++  const everybody = [...leads.map((one) => one.ref), ...others, personRecord, saleRef];
++  const refs = new Map(everybody.filter((ref) => ref !== null).map((ref) => [refText(ref), ref]));
++  const origins: OriginFacts[] = [];
++  for (const ref of refs.values()) origins.push(...(await originsOf(ref.typeId, ref.recordId)));
++  // Asked last: the "no" of a lead that is deleted while this runs was kept before its origins went.
++  const [keptNo] = await tables.findDenied(hashes);
++  // A word that is none of the three is no leave, as in `mayLeave`.
++  const saidNo = origins
++    .filter((origin) => origin.consent !== 'granted' && origin.consent !== 'unknown')
++    .sort((a, b) => msOf(a.at) - msOf(b.at) || (a.id < b.id ? -1 : 1));
++  const idsOf = (found: readonly Found[]) => found.map((one) => one.ref.recordId);
++  return {
++    kind: 'found',
++    originLeads: idsOf(forOrigin),
++    noLeads: idsOf(leads),
++    others,
++    personRecord,
++    personRef: oldest.ref.recordId,
++    deniedBy: saidNo[0]?.id ?? keptNo ?? null,
++    originCountries: [
++      ...new Set(origins.map((origin) => origin.country).filter((country) => country !== null)),
++    ],
++  };
++}
++
++/**
++ * The origin a result belongs to: the newest one with a platform from before `at`. Whether it may
++ * be used is not asked here, and no older one is named in its place: a refusal would only move the
++ * person's data to another platform.
++ */
++export function originFor(origins: readonly OriginFacts[], at: string): OriginFacts | 'no_origin' {
++  const before = origins.filter((origin) => origin.platform !== null && msOf(origin.at) < msOf(at));
++  const [newest] = before.sort((a, b) => msOf(b.at) - msOf(a.at) || (a.id < b.id ? 1 : -1));
++  return newest ?? 'no_origin';
++}
+diff --git a/packages/server/src/advertising/results/people-table.ts b/packages/server/src/advertising/results/people-table.ts
+new file mode 100644
+index 000000000..4619fb475
+--- /dev/null
++++ b/packages/server/src/advertising/results/people-table.ts
+@@ -0,0 +1,185 @@
++/**
++ * The two tables a person is found by (Q41.1707): `ads_result_people`, every record with an origin
++ * by its addresses and numbers, and `ads_result_denied`, every "no" by the same hashes. For matching
++ * only: a hit of the first is read again before it counts, and a hash leaves this folder nowhere.
++ * No function answers one but `keyHash`, and `advertising/index.ts` never exports this file.
++ */
++import { createHash } from 'node:crypto';
++import type { TenantDb, TenantReadTx, TenantWriteTx } from '@erp/db';
++import type { Values } from '@erp/records';
++import { normalizeEmailKey, normalizePhoneKey } from '../../inbox/leads-resolve.ts';
++import type { LeadShape, ResultBinding } from './binding.ts';
++
++/** One normalized address or international number. */
++export interface PersonKey {
++  kind: 'email' | 'phone';
++  value: string;
++}
++
++export interface RecordRef {
++  typeId: string;
++  recordId: string;
++}
++
++/** The addresses and numbers of one record, as they are stored. */
++export interface Addresses {
++  emails: readonly string[];
++  phones: readonly string[];
++}
++
++/**
++ * What a record of a bound type is reached by, from the fields the binding names. A type without
++ * such a field, and one that is not bound, has none.
++ */
++export function addressesOf(
++  typeId: string,
++  values: Values,
++  binding: ResultBinding,
++  lead: LeadShape,
++): Addresses {
++  const { way, personTypeId } = binding;
++  const reachedType = way === 'own' ? binding.typeId : way === 'person' ? personTypeId : null;
++  const fields = typeId === lead.typeId ? lead : typeId === reachedType ? binding : null;
++  const textsOf = (fieldId: string | null | undefined): string[] => {
++    const value = fieldId ? values[fieldId] : null;
++    return typeof value === 'string' && value.trim() !== '' ? [value] : [];
++  };
++  return { emails: textsOf(fields?.emailFieldId), phones: textsOf(fields?.phoneFieldId) };
++}
++
++/** A key as text; the kind holds no blank. */
++export const keyText = ({ kind, value }: PersonKey): string => `${kind} ${value}`;
++
++/** Every normalized address and every international number, each once; anything else is no key. */
++export function personKeys({ emails, phones }: Addresses): PersonKey[] {
++  const keys = new Map<string, PersonKey>();
++  const add = (kind: PersonKey['kind'], value: string | null) => {
++    if (value !== null) keys.set(keyText({ kind, value }), { kind, value });
++  };
++  for (const email of emails) add('email', normalizeEmailKey(email));
++  for (const phone of phones) add('phone', normalizePhoneKey(phone));
++  return [...keys.values()];
++}
++
++/** SHA-256 of tenant id, kind and value, each behind its length, so that no two keys read alike. */
++export function keyHash(tenantId: string, key: PersonKey): string {
++  const parts = [tenantId, key.kind, key.value];
++  const text = parts.map((part) => `${Buffer.byteLength(part)}:${part}`).join('');
++  return createHash('sha256').update(text).digest('hex');
++}
++
++const hashesOf = (tenantId: string, keys: readonly PersonKey[]): string[] => [
++  ...new Set(keys.map((key) => keyHash(tenantId, key))),
++];
++
++/**
++ * One writer of the two tables at a time in a tenant, to the end of its transaction: two that write
++ * the same records in another order would wait for each other for ever.
++ */
++async function lockTables(tx: TenantWriteTx): Promise<void> {
++  await tx.query(
++    `select pg_advisory_xact_lock(hashtextextended('tenant.ads_result_people:' || $1, 0))`,
++    [tx.tenantId],
++  );
++}
++
++/**
++ * The record as it was read at `seenAt`: its keys, and none it had before. A writer that read the
++ * record earlier than another never takes the newer keys away; what it adds too much is a copy
++ * that no longer holds, and is not believed.
++ */
++export async function putPerson(
++  tx: TenantWriteTx,
++  person: RecordRef & { keys: readonly PersonKey[]; seenAt: string },
++): Promise<void> {
++  const { typeId, recordId, keys, seenAt } = person;
++  const params = [tx.tenantId, typeId, recordId, hashesOf(tx.tenantId, keys), seenAt];
++  await lockTables(tx);
++  await tx.query(
++    `delete from tenant.ads_result_people
++      where tenant_id = $1::uuid and type_id = $2::uuid and record_id = $3::uuid
++        and key_hash <> all($4::text[]) and seen_at < $5::timestamptz`,
++    params,
++  );
++  await tx.query(
++    `insert into tenant.ads_result_people as p (tenant_id, type_id, record_id, key_hash, seen_at)
++     select $1::uuid, $2::uuid, $3::uuid, h, $5::timestamptz from unnest($4::text[]) as h
++     on conflict (tenant_id, key_hash, type_id, record_id) do update
++       set seen_at = greatest(p.seen_at, excluded.seen_at),
++           updated_at = greatest(p.updated_at, excluded.seen_at)`,
++    params,
++  );
++}
++
++/** A record that is gone. What it said with a "no" stays. */
++export async function dropPerson(tx: TenantWriteTx, record: RecordRef): Promise<void> {
++  await lockTables(tx);
++  await tx.query(
++    `delete from tenant.ads_result_people
++      where tenant_id = $1::uuid and type_id = $2::uuid and record_id = $3::uuid`,
++    [tx.tenantId, record.typeId, record.recordId],
++  );
++}
++
++/** Keeps the "no" of this origin for each key; one that stands already keeps its instant. */
++export async function putDenied(
++  tx: TenantWriteTx,
++  denied: { keys: readonly PersonKey[]; originId: string; saidAt: string },
++): Promise<void> {
++  await lockTables(tx);
++  await tx.query(
++    `insert into tenant.ads_result_denied (tenant_id, key_hash, origin_id, said_at)
++     select $1::uuid, h, $3::uuid, $4::timestamptz from unnest($2::text[]) as h
++     on conflict (tenant_id, key_hash, origin_id) do nothing`,
++    [tx.tenantId, hashesOf(tx.tenantId, denied.keys), denied.originId, denied.saidAt],
++  );
++}
++
++/** Takes the "no" of this origin back, and only its own. Nothing else takes one away. */
++export async function liftDenied(tx: TenantWriteTx, originId: string): Promise<void> {
++  await lockTables(tx);
++  await tx.query(
++    'delete from tenant.ads_result_denied where tenant_id = $1::uuid and origin_id = $2::uuid',
++    [tx.tenantId, originId],
++  );
++}
++
++/** One more than this is answered at most: so many share a key only when it is nobody's own. */
++export const PEOPLE_HITS_MAX = 1000;
++
++/** The records that had one of these keys when they were last read, each once. */
++export async function findPeople(
++  tx: TenantReadTx,
++  hashes: readonly string[],
++): Promise<RecordRef[]> {
++  const rows = await tx.query<{ type_id: string; record_id: string }>(
++    `select distinct type_id, record_id from tenant.ads_result_people
++      where tenant_id = $1::uuid and key_hash = any($2::text[])
++      order by type_id, record_id limit $3::int`,
++    [tx.tenantId, [...hashes], PEOPLE_HITS_MAX + 1],
++  );
++  return rows.map((row) => ({ typeId: row.type_id, recordId: row.record_id }));
++}
++
++/** The origins that said no with one of these keys, the first that said it first. */
++export async function findDenied(tx: TenantReadTx, hashes: readonly string[]): Promise<string[]> {
++  const rows = await tx.query<{ origin_id: string }>(
++    `select origin_id from tenant.ads_result_denied
++      where tenant_id = $1::uuid and key_hash = any($2::text[])
++      group by origin_id order by min(said_at), origin_id`,
++    [tx.tenantId, [...hashes]],
++  );
++  return rows.map((row) => row.origin_id);
++}
++
++/** The two lookups as `personAround` takes them. */
++export interface PersonTables {
++  findPeople(hashes: readonly string[]): Promise<RecordRef[]>;
++  findDenied(hashes: readonly string[]): Promise<string[]>;
++}
++
++/** Each lookup in a read of its own, so that no transaction is open while records are read. */
++export const personTables = (db: TenantDb): PersonTables => ({
++  findPeople: (hashes) => db.read((tx) => findPeople(tx, hashes)),
++  findDenied: (hashes) => db.read((tx) => findDenied(tx, hashes)),
++});
+diff --git a/packages/server/src/advertising/results/value.ts b/packages/server/src/advertising/results/value.ts
+index b3d984397..ff8f4b29a 100644
+--- a/packages/server/src/advertising/results/value.ts
++++ b/packages/server/src/advertising/results/value.ts
+@@ -1,5 +1,6 @@
+ /** The value a result names (Q41.1712): of a `won` one, in the account's currency. Never throws. */
+ import { convertAmount, isCurrency, type Rate } from '@erp/money';
++import type { FieldValue } from '@erp/records';
+ import type { ResultKind } from './wire-shape.ts';
+ 
+ export interface MoneyValue {
+@@ -19,6 +20,12 @@ export function isMoneyValue(value: MoneyValue | null | undefined): value is Mon
+   );
+ }
+ 
++/** The value of a money field as a record holds it, also one below zero; null for no money. */
++export function amountOf(value: FieldValue | null | undefined): MoneyValue | null {
++  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
++  return { valueMinor: value.amount, currency: value.currency };
++}
++
+ export function resultValue(input: {
+   kind: ResultKind;
+   amount: MoneyValue | null;
+diff --git a/packages/server/test/advertising/results/chain.test.ts b/packages/server/test/advertising/results/chain.test.ts
+new file mode 100644
+index 000000000..d62e63925
+--- /dev/null
++++ b/packages/server/test/advertising/results/chain.test.ts
+@@ -0,0 +1,302 @@
++// The free pieces in turn, as the scan, the claim and the answer will use them: from a tenant on the
++// CRM template with a won sale to a payload, and back from an answer (step TADCS09a). Origins are
++// made by hand, no request is made, and the clock is an argument.
++import { purgeTenant } from '@erp/db/testing';
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import {
++  readAnswer,
++  type SendOutcome,
++  type SentRow,
++} from '../../../src/advertising/results/answers.ts';
++import { findSale } from '../../../src/advertising/results/binding.ts';
++import { type Leave, mayLeave } from '../../../src/advertising/results/consent.ts';
++import {
++  type Around,
++  type OriginFacts,
++  originFor,
++  personAround,
++} from '../../../src/advertising/results/match.ts';
++import { madeUpInstant, resultMoments } from '../../../src/advertising/results/moment.ts';
++import { resultPayload, type SentWith } from '../../../src/advertising/results/payload.ts';
++import { addressesOf, personTables } from '../../../src/advertising/results/people-table.ts';
++import { resultReader, roleFor } from '../../../src/advertising/results/role.ts';
++import { mayRepeat, readyAt, tooOld } from '../../../src/advertising/results/rules.ts';
++import { amountOf, resultValue } from '../../../src/advertising/results/value.ts';
++import type { ResultPlatform, WireResult } from '../../../src/advertising/results/wire-shape.ts';
++import { principalOf, publishedConfig } from '../../../src/workflows/principal.ts';
++import { type ResultsTenant, resultsTenant, WEBSITE } from './support.ts';
++
++let t: ResultsTenant;
++beforeAll(async () => {
++  t = await resultsTenant('results-chain');
++});
++afterAll(async () => {
++  if (t) await purgeTenant(t.tenantId);
++});
++
++const later = (instant: string, minutes: number) =>
++  new Date(Date.parse(instant) + minutes * 60_000).toISOString();
++
++let count = 0;
++/** One person with two leads and a sale of 1,250.00 USD, and what each origin says. */
++async function world(first: Partial<OriginFacts>, second: Partial<OriginFacts>) {
++  count += 1;
++  const [email, phone] = [`ann${count}@example.com`, `+1512234${2000 + count}`];
++  const { lead, binding } = t;
++  const one = await t.add(
++    lead.typeId,
++    { [lead.emailFieldId as string]: email, [lead.phoneFieldId as string]: phone },
++    [first],
++  );
++  const two = await t.add(lead.typeId, { [lead.phoneFieldId as string]: phone }, [second]);
++  const person = await t.add(binding.personTypeId as string, {
++    [binding.emailFieldId as string]: email,
++    [binding.phoneFieldId as string]: phone,
++  });
++  const sale = await t.add(binding.typeId, {
++    [binding.fieldId]: binding.wonOptionId,
++    [binding.referenceFieldId as string]: person.recordId,
++    [binding.valueFieldId as string]: { amount: 125_000, currency: 'USD' },
++  });
++  return { email, phone, one, two, person, sale };
++}
++
++interface Judged {
++  around: Around;
++  origin: OriginFacts;
++  leave: Leave;
++  /** What would be sent for each kind; empty when nothing leaves. */
++  sent: { result: WireResult; sentWith: SentWith }[];
++}
++
++/** From the published configuration to the payloads of one sale, each piece by what the last gave. */
++async function judge(saleId: string): Promise<Judged> {
++  const published = await publishedConfig(t.tenantId);
++  if (!published) throw new Error('not published');
++  const found = findSale(t.schema, t.lead);
++  if (!found.ok) throw new Error(found.issue);
++  const { binding } = found;
++  const roleId = roleFor(published.effective, binding, t.lead);
++  const role = { kind: 'role', userId: null, roleId } as const;
++  const { store } = await principalOf(t.db, role, 'results-chain');
++  const reader = resultReader(store, binding, t.lead);
++
++  const sale = await reader.get(binding.typeId, saleId);
++  if (!sale) throw new Error('no sale');
++  const { entries, nextCursor } = await reader.history(binding.typeId, saleId);
++  expect(nextCursor).toBeUndefined();
++  const moments = resultMoments({
++    history: entries,
++    fieldId: binding.fieldId,
++    wonOptionId: binding.wonOptionId,
++    qualifiedOptionIds: binding.qualified?.optionIds ?? null,
++    optionNow: sale.values[binding.fieldId] as string,
++    startedAt: '2026-06-01T00:00:00.000Z',
++    imports: [],
++  });
++  expect(moments.counted).toBeNull();
++
++  const around = await personAround({
++    ...{ tenantId: t.tenantId, reader, tables: personTables(t.db), originsOf: t.originsOf },
++    ...{ binding, lead: t.lead, sale },
++  });
++  if (around.kind !== 'found') throw new Error(around.kind);
++  const origins: OriginFacts[] = [];
++  for (const id of around.originLeads) origins.push(...(await t.originsOf(t.lead.typeId, id)));
++
++  // A number of anybody who counts for a "no" can protect, not only the person's own.
++  const counting = [
++    ...around.noLeads.map((recordId) => ({ typeId: t.lead.typeId, recordId })),
++    ...around.others,
++    ...(around.personRecord ? [around.personRecord] : []),
++  ];
++  const phones: string[] = [];
++  for (const { typeId, recordId } of counting) {
++    const row = await reader.get(typeId, recordId);
++    phones.push(...addressesOf(typeId, row?.values ?? {}, binding, t.lead).phones);
++  }
++  const own = around.personRecord;
++  const person = own && (await reader.get(own.typeId, own.recordId));
++  const reached = addressesOf(own?.typeId ?? '', person?.values ?? {}, binding, t.lead);
++
++  const sent: Judged['sent'] = [];
++  let origin: OriginFacts | undefined;
++  let leave: Leave | undefined;
++  const wonAt = moments.results.find((moment) => moment.kind === 'won')?.at;
++  for (const moment of moments.results) {
++    const { kind, madeUp } = moment;
++    // `won` follows its `qualified` (Q41.1709), so the origin is chosen once; one that is made up
++    // takes the origin of `won`, and only then its instant is known (default 7).
++    const from = madeUp && wonAt !== undefined ? wonAt : moment.at;
++    if (origin === undefined) {
++      const chosen = originFor(origins, from);
++      if (chosen === 'no_origin') throw new Error(chosen);
++      origin = chosen;
++    }
++    const at = madeUp ? madeUpInstant(from, origin.at) : moment.at;
++    const platform = origin.platform as ResultPlatform;
++    leave = mayLeave({
++      platform,
++      consent: origin.consent,
++      deniedBy: around.deniedBy,
++      originCountry: origin.country,
++      originCountries: around.originCountries,
++      phones,
++      firmCountries: ['US'],
++      campaignCountries: ['US'],
++    });
++    if (!leave.leaves) continue;
++    const amount = amountOf(sale.values[binding.valueFieldId as string]);
++    const payload = resultPayload({
++      ...{ platform, eventKey: `key-${kind}`, kind, at, leave },
++      value: resultValue({ kind, amount, accountCurrency: 'USD', rate: null }),
++      clickIds: origin.clickIds,
++      platformLeadId: origin.platformLeadId,
++      landedAt: origin.landedAt,
++      originAt: origin.at,
++      email: reached.emails[0] ?? null,
++      phone: reached.phones[0] ?? null,
++    });
++    if (payload.ok) sent.push(payload);
++  }
++  if (!origin || !leave) throw new Error('no result');
++  return { around, origin, leave, sent };
++}
++
++/** Of the days before the sale, which is won today: the record store has the clock of the database. */
++const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
++
++describe('from a sale to a payload', () => {
++  it('sends a person who agreed with everything, the good one a second before the won one', async () => {
++    const { email, phone, one, two, person, sale } = await world(
++      { at: daysAgo(10) },
++      { ...WEBSITE, consent: 'granted', at: daysAgo(3) },
++    );
++    const { around, origin, leave, sent } = await judge(sale.recordId);
++    expect(around).toMatchObject({
++      originLeads: [one.recordId],
++      noLeads: [one.recordId, two.recordId],
++      personRecord: person,
++      deniedBy: null,
++    });
++    expect(origin.recordId).toBe(one.recordId);
++    expect(leave).toMatchObject({ leaves: true, hashes: true });
++    // The sale was made as won and never was good.
++    const [good, won] = sent.map((s) => s.result) as [WireResult, WireResult];
++    expect(sent).toHaveLength(2);
++    expect(Date.parse(won.at) - Date.parse(good.at)).toBe(1000);
++    const both = { clickIds: { gclid: 'Cj0KCQtestA' }, email, phone, consent: 'granted' };
++    expect(good).toMatchObject({ ...both, kind: 'qualified', valueMinor: null, currency: null });
++    expect(won).toMatchObject({ ...both, kind: 'won', valueMinor: 125_000, currency: 'USD' });
++  });
++
++  it('gives a made-up good one the origin of the won one, also from within that second', async () => {
++    const { one, sale } = await world(
++      { at: daysAgo(10) },
++      { ...WEBSITE, consent: 'granted', at: daysAgo(3) },
++    );
++    const { entries } = await t.store.history(sale.typeId, sale.recordId);
++    const wonMs = Date.parse(entries[0]?.at as string);
++    const [click] = (await t.originsOf(one.typeId, one.recordId)) as [OriginFacts];
++    click.at = new Date(wonMs - 300).toISOString();
++    const { origin, sent } = await judge(sale.recordId);
++    expect(origin.id).toBe(click.id);
++    expect(sent.map(({ result }) => [result.kind, Date.parse(result.at)])).toEqual([
++      ['qualified', wonMs - 300],
++      ['won', wonMs],
++    ]);
++  });
++
++  it('sends the click alone of one who said nothing and is outside the protected countries', async () => {
++    const { email, phone, sale } = await world(
++      { at: daysAgo(10), consent: 'unknown' },
++      { ...WEBSITE, consent: 'unknown', at: daysAgo(3) },
++    );
++    const { leave, sent } = await judge(sale.recordId);
++    expect(leave).toMatchObject({ leaves: true, hashes: false, rule: 'not_protected' });
++    expect(sent).toHaveLength(2);
++    for (const { result, sentWith } of sent) {
++      expect(result).toMatchObject({ email: null, phone: null, consent: 'unknown' });
++      expect(result.clickIds).toEqual({ gclid: 'Cj0KCQtestA' });
++      expect(sentWith).toMatchObject({ clickId: 'gclid', hashes: false });
++    }
++    const text = JSON.stringify(sent);
++    expect(text).not.toContain(email);
++    expect(text).not.toContain(phone.slice(1));
++  });
++
++  it('sends nothing of one who said nothing when a second lead came from Spain', async () => {
++    const { sale } = await world(
++      { at: daysAgo(10), consent: 'unknown' },
++      { ...WEBSITE, consent: 'unknown', at: daysAgo(3), country: 'ES' },
++    );
++    const { leave, sent } = await judge(sale.recordId);
++    expect(leave).toEqual({ leaves: false, reason: 'consent_missing', deniedBy: null });
++    expect(sent).toEqual([]);
++  });
++
++  it('sends nothing at all when a second lead of the person said no', async () => {
++    const { two, sale } = await world(
++      { at: daysAgo(10) },
++      { ...WEBSITE, consent: 'denied', at: daysAgo(3) },
++    );
++    const [said] = await t.originsOf(two.typeId, two.recordId);
++    const { origin, leave, sent } = await judge(sale.recordId);
++    expect(origin.consent).toBe('granted');
++    expect(leave).toEqual({ leaves: false, reason: 'denied', deniedBy: said?.id });
++    expect(sent).toEqual([]);
++    // Not even by a caller that passes the refusal on as if it were a leave.
++    const forced = resultPayload({
++      ...{ platform: 'google', eventKey: 'k', kind: 'won', at: daysAgo(0), value: null },
++      ...{ clickIds: origin.clickIds, platformLeadId: null, landedAt: null, originAt: origin.at },
++      ...{ email: 'ann@example.com', phone: null },
++      leave: leave as unknown as Extract<Leave, { leaves: true }>,
++    });
++    expect(forced).toEqual({ ok: false, reason: 'no_id' });
++
++    // The lead goes, its "no" stays.
++    await t.remove(two);
++    const after = await judge(sale.recordId);
++    expect(after.leave).toEqual({ leaves: false, reason: 'denied', deniedBy: said?.id });
++    expect(after.sent).toEqual([]);
++  });
++});
++
++describe('and back from an answer', () => {
++  it('keeps a lost answer in question and ends it by the same key', async () => {
++    const { sale } = await world(
++      { at: daysAgo(10) },
++      { ...WEBSITE, consent: 'granted', at: daysAgo(3) },
++    );
++    const { origin, sent } = await judge(sale.recordId);
++    const { result, sentWith } = sent[1] as Judged['sent'][number];
++    const platform = origin.platform as ResultPlatform;
++    const now = readyAt(platform, {
++      ...{ at: result.at, originAt: origin.at, waitMinutesAfterClick: 0, targetMadeAt: null },
++    });
++    expect(now).toBe(later(result.at, 120));
++    expect(tooOld(platform, { at: result.at, originAt: origin.at, now })).toBe(false);
++
++    const row: SentRow = {
++      ...{ key: result.key, attempt: 1, looks: 0, maybeTakenBefore: null },
++      ...{ repeatAllowed: true, batchSize: null },
++    };
++    const answer = (sentRow: SentRow, outcome: SendOutcome, at: string) =>
++      readAnswer({ platform, rows: [sentRow], outcome, now: at }).rows[0];
++    const lost = answer(row, { kind: 'lost', code: 'timeout' }, now);
++    expect(lost).toMatchObject({ key: result.key, state: 'doubt', takenCleared: false });
++    expect(lost?.readyAt).toBe(later(now, 5));
++
++    const again = lost?.readyAt as string;
++    const repeat = { maybeTakenAt: now, now: again, sentWith, sameTarget: true, sameAccount: true };
++    expect(mayRepeat(platform, repeat)).toBe(true);
++    // Judged anew for the second send, it is the same request.
++    expect((await judge(sale.recordId)).sent[1]?.result).toEqual(result);
++    const second: SentRow = { ...row, attempt: 2, maybeTakenBefore: now };
++    const taken = { kind: 'ok', value: [{ key: result.key, error: null }] } as const;
++    expect(answer(second, taken, again)).toMatchObject({ state: 'sent', reason: null });
++    // An answer for another key says nothing about this row.
++    const other = { kind: 'ok', value: [{ key: 'another', error: null }] } as const;
++    expect(answer(second, other, again)).toMatchObject({ state: 'doubt' });
++  });
++});
+diff --git a/packages/server/test/advertising/results/match.test.ts b/packages/server/test/advertising/results/match.test.ts
+new file mode 100644
+index 000000000..173aa83f7
+--- /dev/null
++++ b/packages/server/test/advertising/results/match.test.ts
+@@ -0,0 +1,637 @@
++// Who is around a sale (Q41.1706) and which advertisement it belongs to (Q41.1708): on the CRM
++// template in a real tenant, read as the bound role, and the attack cases on facts.
++import { newId } from '@erp/db/id';
++import { purgeTenant } from '@erp/db/testing';
++import type { RecordRow, RecordStore, Values } from '@erp/records';
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import type { LeadShape, ResultBinding } from '../../../src/advertising/results/binding.ts';
++import {
++  type Around,
++  type OriginFacts,
++  type OriginsOf,
++  originFor,
++  personAround,
++} from '../../../src/advertising/results/match.ts';
++import {
++  dropPerson,
++  keyHash,
++  PEOPLE_HITS_MAX,
++  type PersonKey,
++  personTables,
++  putDenied,
++  putPerson,
++  type RecordRef,
++} from '../../../src/advertising/results/people-table.ts';
++import { resultReader } from '../../../src/advertising/results/role.ts';
++import { inChange } from '../../schedule/support.ts';
++import { factsOf, type ResultAttack, resultAttack } from './attacks/cases.ts';
++import { type ResultsTenant, resultsTenant, STORE_METHODS, WEBSITE } from './support.ts';
++
++let t: ResultsTenant;
++beforeAll(async () => {
++  t = await resultsTenant('results-match');
++});
++afterAll(async () => {
++  if (t) await purgeTenant(t.tenantId);
++});
++
++const NO = { ...WEBSITE, consent: 'denied' } as const;
++const YES = { ...WEBSITE, consent: 'granted' } as const;
++
++let count = 0;
++/** An address and a number nobody had before in this file. */
++const mail = () => `p${++count}@example.com`;
++const number = () => `+1512234${1000 + ++count}`;
++
++const lead = (
++  at: { email?: string; phone?: string },
++  origins: Partial<OriginFacts>[] = [{}],
++): Promise<RecordRef> =>
++  t.add(
++    t.lead.typeId,
++    {
++      ...(at.email && { [t.lead.emailFieldId as string]: at.email }),
++      ...(at.phone && { [t.lead.phoneFieldId as string]: at.phone }),
++    },
++    origins,
++  );
++const person = (
++  at: { email?: string; phone?: string },
++  origins: Partial<OriginFacts>[] = [],
++): Promise<RecordRef> =>
++  t.add(
++    t.binding.personTypeId as string,
++    {
++      ...(at.email && { [t.binding.emailFieldId as string]: at.email }),
++      ...(at.phone && { [t.binding.phoneFieldId as string]: at.phone }),
++    },
++    origins,
++  );
++const saleOf = (one: RecordRef | null, origins: Partial<OriginFacts>[] = []) =>
++  t.add(
++    t.binding.typeId,
++    {
++      [t.binding.fieldId]: 'won',
++      ...(one && { [t.binding.referenceFieldId as string]: one.recordId }),
++    },
++    origins,
++  );
++
++/** `personAround` for a sale of the tenant, read as the bound role through the cut store. */
++async function look(
++  sale: RecordRef,
++  {
++    binding = t.binding,
++    store = t.store,
++    originsOf = t.originsOf,
++  }: { binding?: ResultBinding; store?: RecordStore; originsOf?: OriginsOf } = {},
++): Promise<Around> {
++  const reader = resultReader(store, binding, t.lead);
++  const row = (await reader.get(binding.typeId, sale.recordId)) as RecordRow;
++  return personAround({
++    tenantId: t.tenantId,
++    reader,
++    tables: personTables(t.db),
++    originsOf,
++    binding,
++    lead: t.lead,
++    sale: row,
++  });
++}
++const found = async (...input: Parameters<typeof look>) => {
++  const around = await look(...input);
++  if (around.kind !== 'found') throw new Error(JSON.stringify(around));
++  return around;
++};
++const idOf = async (ref: RecordRef, n = 0) =>
++  (await t.originsOf(ref.typeId, ref.recordId))[n]?.id as string;
++const idsOf = (...refs: RecordRef[]) => refs.map((ref) => ref.recordId);
++
++describe('the bound way to the person', () => {
++  it('person: the leads with the address of the record the sale refers to', async () => {
++    const [email, phone] = [mail(), number()];
++    const ann = await person({ email, phone });
++    const first = await lead({ email });
++    const second = await lead({ email, phone });
++    expect(await found(await saleOf(ann))).toEqual({
++      kind: 'found',
++      originLeads: idsOf(first, second),
++      noLeads: idsOf(first, second),
++      others: [],
++      personRecord: ann,
++      personRef: first.recordId,
++      deniedBy: null,
++      originCountries: ['US'],
++    });
++  });
++
++  /** A type of the template that refers to a lead stands in for a sale that does. */
++  const byLead = (): ResultBinding => {
++    const type = t.schema.types.find((x) => x.key === 'inbox_conversation');
++    const reference = type?.fields.find((f) => f.targetTypeId === t.lead.typeId);
++    return {
++      ...t.binding,
++      ...{ typeId: type?.id as string, way: 'lead', referenceFieldId: reference?.id as string },
++      personTypeId: null,
++      emailFieldId: t.lead.emailFieldId,
++      phoneFieldId: t.lead.phoneFieldId,
++    };
++  };
++  const saleOfLead = (binding: ResultBinding, one: RecordRef) => {
++    const type = t.schema.types.find((x) => x.id === binding.typeId);
++    const required = Object.fromEntries(
++      (type?.fields ?? [])
++        .filter((f) => f.required && f.type === 'choice')
++        .map((f) => [f.id, f.options?.[0]?.id as string]),
++    );
++    return t.add(binding.typeId, {
++      ...required,
++      [binding.referenceFieldId as string]: one.recordId,
++    });
++  };
++
++  it('lead: the lead the sale names, also without an address, and who shares its own', async () => {
++    const binding = byLead();
++    const [email, phone] = [mail(), number()];
++    const named = await lead({ email, phone });
++    const sameEmail = await lead({ email });
++    const samePhone = await lead({ email: mail(), phone }, [NO]);
++    const around = await found(await saleOfLead(binding, named), { binding });
++    expect(around).toMatchObject({
++      originLeads: idsOf(named, sameEmail),
++      noLeads: idsOf(named, sameEmail, samePhone),
++      personRecord: null,
++      personRef: named.recordId,
++      deniedBy: await idOf(samePhone),
++    });
++
++    const silent = await lead({});
++    expect(await found(await saleOfLead(binding, silent), { binding })).toMatchObject({
++      originLeads: idsOf(silent),
++      noLeads: idsOf(silent),
++    });
++  });
++
++  it('lead: one the role cannot read is no lead', async () => {
++    const binding = byLead();
++    const sale = await saleOfLead(binding, await lead({ email: mail() }));
++    const store = { ...t.store, getMany: async () => [] };
++    expect(await look(sale, { binding, store })).toEqual({ kind: 'look', why: 'no_lead' });
++  });
++
++  it('self: the sale is the lead', async () => {
++    const binding: ResultBinding = {
++      ...t.binding,
++      ...{ typeId: t.lead.typeId, way: 'self', referenceFieldId: null, personTypeId: null },
++      emailFieldId: t.lead.emailFieldId,
++      phoneFieldId: t.lead.phoneFieldId,
++    };
++    const email = mail();
++    const older = await lead({ email }, [{ ...NO, country: 'DE' }]);
++    const sale = await lead({ email });
++    expect(await found(sale, { binding })).toEqual({
++      kind: 'found',
++      originLeads: idsOf(older, sale),
++      noLeads: idsOf(older, sale),
++      others: [],
++      personRecord: null,
++      personRef: older.recordId,
++      deniedBy: await idOf(older),
++      originCountries: ['DE', 'US'],
++    });
++  });
++
++  it('own: the address stands on the sale itself', async () => {
++    // The person type of the template stands in for a sale with an e-mail field of its own.
++    const binding: ResultBinding = {
++      ...t.binding,
++      ...{ typeId: t.binding.personTypeId as string, way: 'own' },
++      ...{ referenceFieldId: null, personTypeId: null },
++    };
++    const email = mail();
++    const one = await lead({ email });
++    const sale = await person({ email }, [{ ...YES, country: 'ES' }]);
++    const otherSale = await person({ email }, [NO]);
++    expect(await found(sale, { binding })).toMatchObject({
++      originLeads: idsOf(one),
++      noLeads: idsOf(one),
++      others: [otherSale],
++      personRecord: null,
++      deniedBy: await idOf(otherSale),
++      originCountries: ['US', 'ES'],
++    });
++  });
++});
++
++describe('who gives the origin', () => {
++  it('nobody without a person, without an address, or without a lead', async () => {
++    expect(await look(await saleOf(null))).toEqual({ kind: 'look', why: 'no_address' });
++    const silent = await person({});
++    expect(await look(await saleOf(silent))).toEqual({ kind: 'look', why: 'no_address' });
++    const local = await person({ phone: '5122341999' });
++    expect(await look(await saleOf(local))).toEqual({ kind: 'look', why: 'no_address' });
++    const alone = await person({ email: mail(), phone: number() });
++    expect(await look(await saleOf(alone))).toEqual({ kind: 'look', why: 'no_lead' });
++    const gone = await person({ email: mail() });
++    const sale = await saleOf(gone);
++    await t.remove(gone);
++    expect(await look(sale)).toEqual({ kind: 'look', why: 'no_address' });
++  });
++
++  it('one single lead by the phone, when none has the address', async () => {
++    const [email, phone] = [mail(), number()];
++    const sale = await saleOf(await person({ email, phone }));
++    const one = await lead({ phone });
++    expect((await found(sale)).originLeads).toEqual(idsOf(one));
++    await lead({ phone });
++    expect(await look(sale)).toEqual({ kind: 'look', why: 'ambiguous' });
++    // One with the address decides it, and the others still count for a "no".
++    const known = await lead({ email });
++    const around = await found(sale);
++    expect(around.originLeads).toEqual(idsOf(known));
++    expect(around.noLeads).toHaveLength(3);
++  });
++
++  it('not a lead that only shares an address with another lead', async () => {
++    const [email, phone] = [mail(), number()];
++    const sale = await saleOf(await person({ email }));
++    const first = await lead({ email, phone });
++    const second = mail();
++    const samePhone = await lead({ email: second, phone });
++    const next = await lead({ email: second });
++    const around = await found(sale);
++    expect(around.originLeads).toEqual(idsOf(first));
++    expect(around.noLeads).toEqual(idsOf(first, samePhone, next));
++  });
++
++  it('five leads of one address, and not six', async () => {
++    const email = mail();
++    const sale = await saleOf(await person({ email }));
++    for (let i = 0; i < 5; i += 1) await lead({ email });
++    expect((await found(sale)).originLeads).toHaveLength(5);
++    await lead({ email }, [NO]);
++    expect(await look(sale)).toEqual({ kind: 'look', why: 'ambiguous' });
++  });
++});
++
++describe('who can say no', () => {
++  it('a lead found only through the phone of another lead', async () => {
++    const [email, phone] = [mail(), number()];
++    const sale = await saleOf(await person({ email }));
++    const known = await lead({ email, phone });
++    const hidden = await lead({ email: mail(), phone }, [NO]);
++    const around = await found(sale);
++    expect(around.originLeads).toEqual(idsOf(known));
++    expect(around.deniedBy).toBe(await idOf(hidden));
++  });
++
++  it('a lead behind the address of another person or sale', async () => {
++    const [email, phone] = [mail(), number()];
++    const sale = await saleOf(await person({ email, phone }));
++    await lead({ email });
++    const second = mail();
++    const colleague = await person({ email: second, phone }, [{ ...YES, country: 'FR' }]);
++    const behind = await lead({ email: second }, [NO]);
++    const around = await found(sale);
++    expect(around.others).toEqual([colleague]);
++    expect(around.originCountries).toEqual(expect.arrayContaining(['US', 'FR']));
++    expect(around.deniedBy).toBe(await idOf(behind));
++  });
++
++  it('the person record or the sale, by an origin that is no advertisement', async () => {
++    const email = mail();
++    const known = await lead({ email });
++    const said = await person({ email }, [NO]);
++    const byPerson = await found(await saleOf(said));
++    expect(byPerson.deniedBy).toBe(await idOf(said));
++    expect(byPerson.originLeads).toEqual(idsOf(known));
++    // The record of this sale is not one that only shares its address.
++    expect(byPerson.others).toEqual([]);
++
++    const other = mail();
++    await lead({ email: other });
++    const sale = await saleOf(await person({ email: other }), [NO]);
++    expect((await found(sale)).deniedBy).toBe(await idOf(sale));
++  });
++
++  it('a lead that is deleted, by address and by number', async () => {
++    const [email, phone] = [mail(), number()];
++    const sale = await saleOf(await person({ email, phone }));
++    const known = await lead({ email });
++    const gone = await lead({ email: mail(), phone }, [NO]);
++    const said = await idOf(gone);
++    expect((await found(sale)).deniedBy).toBe(said);
++    await t.remove(gone);
++    // Before and after the table hears of it.
++    expect(await found(sale)).toMatchObject({ deniedBy: said, noLeads: idsOf(known) });
++    await inChange(t.db, (tx) => dropPerson(tx, gone));
++    expect(await found(sale)).toMatchObject({ deniedBy: said, noLeads: idsOf(known) });
++  });
++
++  it('a lead whose origins are deleted while the search runs', async () => {
++    const email = mail();
++    const sale = await saleOf(await person({ email }));
++    const going = await lead({ email }, [YES]);
++    const originId = newId();
++    const keys: PersonKey[] = [{ kind: 'email', value: email }];
++    // It says no and goes after it was found: its "no" is kept, its origins are not there any more.
++    const originsOf: OriginsOf = async () => {
++      const saidAt = '2026-06-20T12:00:00.000Z';
++      await inChange(t.db, (tx) => putDenied(tx, { keys, originId, saidAt }));
++      return [];
++    };
++    const around = await found(sale, { originsOf });
++    expect(around).toMatchObject({ noLeads: idsOf(going), deniedBy: originId });
++  });
++
++  it('nobody whose copy no longer holds', async () => {
++    const email = mail();
++    const sale = await saleOf(await person({ email }));
++    const known = await lead({ email });
++    const moved = await lead({ email }, [YES]);
++    await t.change(moved, { [t.lead.emailFieldId as string]: mail() });
++    expect((await found(sale)).noLeads).toEqual(idsOf(known));
++  });
++
++  it('one whose copy is stale and whose address now is found on the way', async () => {
++    const [email, phone, second] = [mail(), number(), mail()];
++    const sale = await saleOf(await person({ email }));
++    const moved = await lead({ email }, [YES]);
++    const known = await lead({ email, phone });
++    const middle = await lead({ email: second, phone });
++    // Its row still says the first address; the second one is met two lookups later.
++    await t.change(moved, { [t.lead.emailFieldId as string]: second });
++    expect((await found(sale)).noLeads).toEqual(idsOf(moved, known, middle));
++  });
++
++  it('the first that said it, of two', async () => {
++    const email = mail();
++    const sale = await saleOf(await person({ email }));
++    await lead({ email }, [{ ...NO, at: '2026-06-02T09:00:00.000Z' }, {}]);
++    const early = await lead({ email }, [{ ...NO, at: '2026-05-02T09:00:00.000Z' }]);
++    expect((await found(sale)).deniedBy).toBe(await idOf(early));
++  });
++});
++
++describe('the search', () => {
++  it('comes back from a circle', async () => {
++    const [a, b, x, y] = [mail(), mail(), number(), number()];
++    const sale = await saleOf(await person({ email: a }));
++    const circle = [
++      await lead({ email: a, phone: x }),
++      await lead({ email: b, phone: x }),
++      await lead({ email: b, phone: y }, [NO]),
++      await lead({ email: a, phone: y }),
++    ];
++    const around = await found(sale);
++    expect(around.noLeads).toEqual(idsOf(...circle));
++    expect(around.deniedBy).toBe(await idOf(circle[2] as RecordRef));
++  });
++
++  it('ends after three lookups when the last one found something new', async () => {
++    const [a, b, x, y] = [mail(), mail(), number(), number()];
++    const sale = await saleOf(await person({ email: a }));
++    await lead({ email: a, phone: x });
++    await lead({ email: b, phone: x });
++    const third = await lead({ email: b });
++    expect((await found(sale)).noLeads).toHaveLength(3);
++    // It has a number now that nobody has looked up yet: a "no" may stand behind it.
++    await t.change(third, { [t.lead.phoneFieldId as string]: y });
++    expect(await look(sale)).toEqual({ kind: 'ambiguous' });
++  });
++
++  it('reads in calls of at most 200, and ends past 50 leads', async () => {
++    const phone = number();
++    const email = mail();
++    const sale = await saleOf(await person({ email, phone }));
++    const known = await lead({ email });
++    for (let i = 0; i < 49; i += 1) await lead({ phone }, [YES]);
++    // 250 records that are gone, and rows of a type that is bound no longer.
++    const old = newId();
++    await inChange(t.db, async (tx) => {
++      const keys: PersonKey[] = [{ kind: 'phone', value: phone }];
++      const seenAt = '2026-06-20T12:00:00.000Z';
++      for (let i = 0; i < 250; i += 1) {
++        const typeId = i < 240 ? t.lead.typeId : old;
++        await putPerson(tx, { typeId, recordId: newId(), keys, seenAt });
++      }
++    });
++    const sizes: number[] = [];
++    const store: RecordStore = {
++      ...t.store,
++      getMany: (typeId, ids) => {
++        sizes.push(ids.length);
++        return t.store.getMany(typeId, ids);
++      },
++    };
++    const around = await found(sale, { store });
++    expect(around.originLeads).toEqual(idsOf(known));
++    expect(around.noLeads).toHaveLength(50);
++    expect(Math.max(...sizes)).toBe(200);
++    await lead({ phone }, [NO]);
++    expect(await look(sale)).toEqual({ kind: 'ambiguous' });
++  });
++
++  it('ends at a number that more than 1,000 records had, also when none has it now', async () => {
++    const [email, phone] = [mail(), number()];
++    const sale = await saleOf(await person({ email, phone }));
++    await lead({ email });
++    const hash = keyHash(t.tenantId, { kind: 'phone', value: phone });
++    const had = (records: number) =>
++      inChange(t.db, (tx) =>
++        tx.query(
++          `insert into tenant.ads_result_people (tenant_id, type_id, record_id, key_hash, seen_at)
++           select $1::uuid, $2::uuid, gen_random_uuid(), $3, now() from generate_series(1, $4::int)`,
++          [t.tenantId, t.lead.typeId, hash, records],
++        ),
++      );
++    // With the lead of the address these are 1,000 hits.
++    await had(PEOPLE_HITS_MAX - 1);
++    expect((await found(sale)).noLeads).toHaveLength(1);
++    await had(1);
++    expect(await look(sale)).toEqual({ kind: 'ambiguous' });
++  });
++
++  it('asks the store for the bound types alone, by `get` and `getMany`', async () => {
++    const [email, phone] = [mail(), number()];
++    const sale = await saleOf(await person({ email, phone }));
++    await lead({ email, phone });
++    await person({ email: mail(), phone }, [YES]);
++    const calls = new Set<string>();
++    const types = new Set<string>();
++    const store = Object.fromEntries(
++      STORE_METHODS.map((name) => [
++        name,
++        (first: string, ...rest: never[]) => {
++          calls.add(name);
++          types.add(first);
++          return (t.store[name] as (...args: unknown[]) => unknown)(first, ...rest);
++        },
++      ]),
++    ) as unknown as RecordStore;
++    expect((await found(sale, { store })).others).toHaveLength(1);
++    expect([...calls].sort()).toEqual(['get', 'getMany']);
++    expect([...types].sort()).toEqual(
++      [t.lead.typeId, t.binding.personTypeId, t.binding.typeId].sort(),
++    );
++  });
++
++  it('answers no address, no number and no hash', async () => {
++    const [email, phone] = [mail(), number()];
++    const sale = await saleOf(await person({ email, phone }));
++    await lead({ email, phone }, [NO]);
++    const text = JSON.stringify(await found(sale));
++    expect(text).not.toContain(email);
++    expect(text).not.toContain(phone.slice(2));
++    expect(text).not.toMatch(/[0-9a-f]{64}/);
++  });
++});
++
++describe('attack cases', () => {
++  type Facts = {
++    tenantId: string;
++    reader: Record<string, Values>;
++    tables: {
++      people: (RecordRef & { key: string })[];
++      denied: { key: string; originId: string }[];
++    };
++    originsOf: Record<string, Partial<OriginFacts>[]>;
++    binding: ResultBinding;
++    lead: LeadShape;
++    sale: { id: string; values: Values };
++  };
++
++  /** The case run on its facts, the lists of what comes back sorted by id. */
++  async function run(attack: ResultAttack) {
++    const facts = factsOf(attack, 'personAround') as unknown as Facts;
++    const base = factsOf(attack, 'OriginFacts') as unknown as OriginFacts;
++    const hashOf = (text: string) => {
++      const [kind, value] = text.split(' ') as [PersonKey['kind'], string];
++      return keyHash(facts.tenantId, { kind, value });
++    };
++    const around = await personAround({
++      ...facts,
++      reader: {
++        getMany: async (typeId, ids) =>
++          ids.flatMap((id) => {
++            const values = facts.reader[`${typeId}/${id}`];
++            const createdAt = '2026-06-10T09:00:00.000Z';
++            return values ? [{ id, typeId, createdAt, values } as RecordRow] : [];
++          }),
++      },
++      tables: {
++        findPeople: async (hashes) =>
++          facts.tables.people.filter((row) => hashes.includes(hashOf(row.key))),
++        findDenied: async (hashes) =>
++          facts.tables.denied
++            .filter((row) => hashes.includes(hashOf(row.key)))
++            .map((row) => row.originId),
++      },
++      originsOf: async (typeId, recordId) =>
++        (facts.originsOf[`${typeId}/${recordId}`] ?? []).map((over) => ({ ...base, ...over })),
++    });
++    if (around.kind !== 'found') return around;
++    return {
++      ...around,
++      originLeads: [...around.originLeads].sort(),
++      noLeads: [...around.noLeads].sort(),
++      personRecord: around.personRecord?.recordId,
++    };
++  }
++
++  it('same-person-1, same-person-2: a no on a website form, and by a shared phone', async () => {
++    const [both, one] = [['L1', 'L2'], ['L1']];
++    expect(await run(resultAttack('same-person-1'))).toMatchObject({
++      kind: 'found',
++      deniedBy: 'o2',
++      originLeads: both,
++      noLeads: both,
++      personRecord: 'P1',
++    });
++    expect(await run(resultAttack('same-person-2'))).toMatchObject({
++      kind: 'found',
++      deniedBy: 'o2',
++      originLeads: one,
++      noLeads: both,
++    });
++  });
++
++  it('same-person-3: a no that stands although its lead is deleted', async () => {
++    expect(await run(resultAttack('same-person-3'))).toMatchObject({
++      kind: 'found',
++      deniedBy: 'o9',
++      noLeads: ['L1'],
++    });
++  });
++
++  it('same-person-4: a no on the sixth lead behind a shared number', async () => {
++    expect(await run(resultAttack('same-person-4'))).toMatchObject({
++      kind: 'found',
++      deniedBy: 'om6',
++      originLeads: ['L1'],
++      noLeads: ['L1', 'M1', 'M2', 'M3', 'M4', 'M5', 'M6'],
++    });
++  });
++
++  it('same-person-5, same-person-6: a shared address, and several by the phone alone', async () => {
++    const ambiguous = { kind: 'look', why: 'ambiguous' };
++    expect(await run(resultAttack('same-person-5'))).toEqual(ambiguous);
++    expect(await run(resultAttack('same-person-6'))).toEqual(ambiguous);
++  });
++
++  it('same-person-7, same-person-8: 51 leads, and a chain of more than 3 rounds', async () => {
++    expect(await run(resultAttack('same-person-7'))).toEqual({ kind: 'ambiguous' });
++    expect(await run(resultAttack('same-person-8'))).toEqual({ kind: 'ambiguous' });
++  });
++
++  it('same-person-9: four leads in a circle', async () => {
++    expect(await run(resultAttack('same-person-9'))).toMatchObject({
++      kind: 'found',
++      deniedBy: 'o3',
++      originLeads: ['L1', 'L4'],
++      noLeads: ['L1', 'L2', 'L3', 'L4'],
++    });
++  });
++
++  it('same-person-10: the copy of an address is stale', async () => {
++    expect(await run(resultAttack('same-person-10'))).toMatchObject({
++      kind: 'found',
++      deniedBy: null,
++      originLeads: ['L1'],
++      noLeads: ['L1'],
++    });
++  });
++
++  it('same-person-11, same-person-12: a no on the person record, and on the sale', async () => {
++    const one = { kind: 'found', originLeads: ['L1'] };
++    expect(await run(resultAttack('same-person-11'))).toMatchObject({ ...one, deniedBy: 'op' });
++    expect(await run(resultAttack('same-person-12'))).toMatchObject({ ...one, deniedBy: 'os' });
++  });
++
++  it('same-person-13: an older origin from Spain beside one without a country', async () => {
++    const around = await run(resultAttack('same-person-13'));
++    expect(around).toMatchObject({ kind: 'found', deniedBy: null, originCountries: ['ES'] });
++  });
++
++  const origin = (attack: ResultAttack) => {
++    const base = factsOf(attack, 'OriginFacts') as unknown as OriginFacts;
++    const { origins, at } = factsOf(attack, 'originFor') as unknown as {
++      origins: Partial<OriginFacts>[];
++      at: string;
++    };
++    const got = originFor(
++      origins.map((over) => ({ ...base, ...over })),
++      at,
++    );
++    return got === 'no_origin' ? got : got.id;
++  };
++
++  it('same-person-16, same-person-17: the newest, also when it says no', () => {
++    expect(origin(resultAttack('same-person-16'))).toBe('o2');
++    expect(origin(resultAttack('same-person-17'))).toBe('o2');
++  });
++
++  it('same-person-18: none from before the instant', () => {
++    expect(origin(resultAttack('same-person-18'))).toBe('no_origin');
++  });
++});
+diff --git a/packages/server/test/advertising/results/people-table.test.ts b/packages/server/test/advertising/results/people-table.test.ts
+new file mode 100644
+index 000000000..6e85d625f
+--- /dev/null
++++ b/packages/server/test/advertising/results/people-table.test.ts
+@@ -0,0 +1,259 @@
++// The two tables a person is found by (Q41.1707), in tenants of a real database.
++import { getTenantDb, type TenantDb } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { createTestTenant, purgeTenant } from '@erp/db/testing';
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import {
++  addressesOf,
++  dropPerson,
++  findDenied,
++  findPeople,
++  keyHash,
++  liftDenied,
++  type PersonKey,
++  personKeys,
++  personTables,
++  putDenied,
++  putPerson,
++  type RecordRef,
++} from '../../../src/advertising/results/people-table.ts';
++import { asMigrator, inChange, unique } from '../../schedule/support.ts';
++import { factsOf, resultAttack } from './attacks/cases.ts';
++import { crmTemplate } from './support.ts';
++
++const email = (value: string): PersonKey => ({ kind: 'email', value });
++const phone = (value: string): PersonKey => ({ kind: 'phone', value });
++const at = (minute: number) => new Date(Date.UTC(2026, 5, 20, 12, minute)).toISOString();
++/** Each test has people of its own, so none sees the rows of another. */
++const someone = () => email(`${newId()}@example.com`);
++
++let db: TenantDb;
++let other: TenantDb;
++beforeAll(async () => {
++  const made = [];
++  for (const name of ['one', 'two']) {
++    made.push(await createTestTenant({ subdomain: unique(`people-${name}`) }));
++  }
++  [db, other] = made.map((t) => getTenantDb(t.tenantId)) as [TenantDb, TenantDb];
++});
++afterAll(async () => {
++  for (const one of [db, other]) if (one) await purgeTenant(one.tenantId);
++});
++
++const typeId = newId();
++const lead = (): RecordRef => ({ typeId, recordId: newId() });
++const put = (ref: RecordRef, keys: PersonKey[], minute: number, to = db) =>
++  inChange(to, (tx) => putPerson(tx, { ...ref, keys, seenAt: at(minute) }));
++const people = (key: PersonKey, of = db) =>
++  of.read((tx) => findPeople(tx, [keyHash(of.tenantId, key)]));
++const denied = (key: PersonKey, of = db) =>
++  of.read((tx) => findDenied(tx, [keyHash(of.tenantId, key)]));
++
++describe('personKeys', () => {
++  it('takes every address and every international number, each once and in one form', () => {
++    expect(
++      personKeys({
++        emails: [' Ann@Example.com', 'ann@example.com', 'bob@example.org'],
++        phones: ['+1 (512) 555-0143', '0015125550143', '+4915112345678'],
++      }),
++    ).toEqual([
++      email('ann@example.com'),
++      email('bob@example.org'),
++      phone('+15125550143'),
++      phone('+4915112345678'),
++    ]);
++  });
++
++  it('takes no number without its country, and no text that is no address', () => {
++    expect(personKeys({ emails: ['ann', ''], phones: ['5125550143', '+1', 'none'] })).toEqual([]);
++  });
++});
++
++describe('addressesOf', () => {
++  const { binding, lead: shape, firmTypeId } = crmTemplate();
++  const values = {
++    [shape.emailFieldId as string]: 'l@example.com',
++    [shape.phoneFieldId as string]: '+15125550143',
++    [binding.emailFieldId as string]: 'p@example.com',
++  };
++
++  it('reads the fields that are bound for the type, as they are stored', () => {
++    const of = (type: string, over = {}) =>
++      addressesOf(type, values, { ...binding, ...over }, shape);
++    const ofLead = { emails: ['l@example.com'], phones: ['+15125550143'] };
++    const ofPerson = { emails: ['p@example.com'], phones: [] };
++    const none = { emails: [], phones: [] };
++    expect(of(shape.typeId)).toEqual(ofLead);
++    expect(of(binding.personTypeId as string)).toEqual(ofPerson);
++    expect(of(binding.typeId)).toEqual(none);
++    expect(of(firmTypeId)).toEqual(none);
++    expect(of(binding.typeId, { way: 'own', personTypeId: null })).toEqual(ofPerson);
++  });
++});
++
++describe('keyHash', () => {
++  it('is another one for another tenant, kind or value, however the parts are cut', () => {
++    const hashes = [
++      keyHash('t1', email('ab')),
++      keyHash('t', email('1ab')),
++      keyHash('t2', email('ab')),
++      keyHash('t1', phone('ab')),
++      keyHash('t1', email('a')),
++    ];
++    expect(new Set(hashes).size).toBe(5);
++    for (const hash of hashes) expect(hash).toMatch(/^[0-9a-f]{64}$/);
++    expect(keyHash('t1', email('ab'))).toBe(hashes[0]);
++  });
++
++  it('same-person-15: one person in two tenants has two hashes', async () => {
++    const attack = resultAttack('same-person-15');
++    const of = (call: number) => {
++      const { tenantId, key } = factsOf(attack, 'keyHash', call);
++      return keyHash(tenantId as string, key as PersonKey);
++    };
++    expect(of(1)).not.toBe(of(2));
++
++    const [ref, key] = [lead(), someone()];
++    await put(ref, [key], 1);
++    expect(await people(key)).toEqual([ref]);
++    expect(await people(key, other)).toEqual([]);
++    // Not by the hash alone: the row of one tenant is never another's.
++    const theirs = keyHash(db.tenantId, key);
++    expect(await other.read((tx) => findPeople(tx, [theirs]))).toEqual([]);
++  });
++});
++
++describe('the people of a tenant', () => {
++  it('finds everybody with one of the keys, each once', async () => {
++    const [a, b] = [lead(), lead()];
++    const [mine, shared] = [someone(), someone()];
++    await put(a, [mine, shared], 1);
++    await put(b, [shared], 1);
++    const hashes = [mine, shared].map((key) => keyHash(db.tenantId, key));
++    const found = await personTables(db).findPeople(hashes);
++    expect(found).toHaveLength(2);
++    expect(found).toEqual(expect.arrayContaining([a, b]));
++    expect(await personTables(db).findPeople([])).toEqual([]);
++  });
++
++  it('knows a lead by its new address and no longer by the old one', async () => {
++    const [ref, kept, old, fresh] = [lead(), someone(), someone(), someone()];
++    await put(ref, [kept, old], 1);
++    await put(ref, [kept, fresh], 2);
++    expect(await people(old)).toEqual([]);
++    expect(await people(kept)).toEqual([ref]);
++    expect(await people(fresh)).toEqual([ref]);
++    const rows = await asMigrator<{ seen: string }>(
++      db.tenantId,
++      `select to_char(seen_at at time zone 'utc', 'MI') as seen
++         from tenant.ads_result_people where record_id = $1::uuid`,
++      [ref.recordId],
++    );
++    expect(rows.map((r) => r.seen)).toEqual(['02', '02']);
++    await put(ref, [], 3);
++    expect(await people(kept)).toEqual([]);
++  });
++
++  it('keeps the newer address when an older reading of the lead is written last', async () => {
++    const [ref, old, fresh] = [lead(), someone(), someone()];
++    await put(ref, [fresh], 2);
++    await put(ref, [old], 1);
++    expect(await people(fresh)).toEqual([ref]);
++    // The next reading takes away what no longer holds.
++    await put(ref, [fresh], 3);
++    expect(await people(old)).toEqual([]);
++    // An older reading of the same address does not make it older: one from between keeps it too.
++    await put(ref, [fresh], 0);
++    await put(ref, [], 2);
++    expect(await people(fresh)).toEqual([ref]);
++  });
++
++  it('forgets a record that is gone, and never its no', async () => {
++    const [ref, neighbour, key, originId] = [lead(), lead(), someone(), newId()];
++    await put(ref, [key], 1);
++    await put(neighbour, [key], 1);
++    await inChange(db, (tx) => putDenied(tx, { keys: [key], originId, saidAt: at(1) }));
++    await inChange(db, (tx) => dropPerson(tx, ref));
++    expect(await people(key)).toEqual([neighbour]);
++    expect(await denied(key)).toEqual([originId]);
++  });
++
++  it('writes nothing of a transaction that breaks off', async () => {
++    const [ref, key] = [lead(), someone()];
++    const broken = inChange(db, async (tx) => {
++      await putPerson(tx, { ...ref, keys: [key], seenAt: at(1) });
++      throw new Error('killed');
++    });
++    await expect(broken).rejects.toThrow('killed');
++    expect(await people(key)).toEqual([]);
++  });
++
++  it('takes 20 writers at once, in any order of the records', async () => {
++    const [a, b] = [lead(), lead()];
++    const [shared, originId] = [someone(), newId()];
++    const last = someone();
++    await Promise.all(
++      Array.from({ length: 20 }, (_, i) =>
++        inChange(db, async (tx) => {
++          const keys = i === 19 ? [shared, last] : [shared, someone()];
++          for (const ref of i % 2 ? [a, b] : [b, a]) {
++            await putPerson(tx, { ...ref, keys: i % 3 ? keys : keys.reverse(), seenAt: at(i) });
++          }
++          await putDenied(tx, { keys, originId, saidAt: at(i) });
++        }),
++      ),
++    );
++    expect(await people(last)).toHaveLength(2);
++    expect(await people(shared)).toHaveLength(2);
++    expect(await denied(shared)).toEqual([originId]);
++    for (const ref of [a, b]) await put(ref, [last], 30);
++    expect(await people(shared)).toEqual([]);
++  });
++});
++
++describe('a "no"', () => {
++  it('same-person-14: two origins say no with one address, one takes it back', async () => {
++    const attack = resultAttack('same-person-14');
++    const ids = new Map([
++      ['o1', newId()],
++      ['o2', newId()],
++    ]);
++    const idOf = (fact: Record<string, unknown>) => ids.get(fact.originId as string) as string;
++    for (const call of [1, 2]) {
++      const fact = factsOf(attack, 'putDenied', call);
++      const { keys, saidAt } = fact as { keys: PersonKey[]; saidAt: string };
++      await inChange(db, (tx) => putDenied(tx, { keys, saidAt, originId: idOf(fact) }));
++    }
++    const [key] = factsOf(attack, 'putDenied').keys as [PersonKey];
++    expect(await denied(key)).toEqual([ids.get('o1'), ids.get('o2')]);
++    await inChange(db, (tx) => liftDenied(tx, idOf(factsOf(attack, 'liftDenied'))));
++    expect(await denied(key)).toEqual([ids.get('o2')]);
++    await inChange(db, (tx) => liftDenied(tx, ids.get('o2') as string));
++    expect(await denied(key)).toEqual([]);
++  });
++
++  it('is said once however often it is written, and taken back for every key at once', async () => {
++    const [a, b, originId] = [someone(), someone(), newId()];
++    const say = (keys: PersonKey[], minute: number) =>
++      inChange(db, (tx) => putDenied(tx, { keys, originId, saidAt: at(minute) }));
++    await say([a], 1);
++    await say([a, b], 2);
++    const rows = await asMigrator<{ said: string }>(
++      db.tenantId,
++      `select to_char(said_at at time zone 'utc', 'MI') as said
++         from tenant.ads_result_denied where origin_id = $1::uuid order by said_at`,
++      [originId],
++    );
++    expect(rows.map((r) => r.said)).toEqual(['01', '02']);
++    await inChange(db, (tx) => liftDenied(tx, originId));
++    expect([await denied(a), await denied(b)]).toEqual([[], []]);
++  });
++
++  it('is not seen, and not taken back, by another tenant', async () => {
++    const [key, originId] = [someone(), newId()];
++    await inChange(db, (tx) => putDenied(tx, { keys: [key], originId, saidAt: at(1) }));
++    expect(await denied(key, other)).toEqual([]);
++    await inChange(other, (tx) => liftDenied(tx, originId));
++    expect(await denied(key)).toEqual([originId]);
++  });
++});
+diff --git a/packages/server/test/advertising/results/support.ts b/packages/server/test/advertising/results/support.ts
+index 1151267e0..4ed0e4ab0 100644
+--- a/packages/server/test/advertising/results/support.ts
++++ b/packages/server/test/advertising/results/support.ts
+@@ -4,11 +4,29 @@
+ import { readFileSync } from 'node:fs';
+ import { join } from 'node:path';
+ import { type EffectiveConfig, effectiveConfig, type LiveObject, toSchemaView } from '@erp/config';
++import { newId } from '@erp/db/id';
+ import type { RoleDef } from '@erp/permissions';
+-import type { FieldDef, RecordStore, RecordTypeDef, SchemaView } from '@erp/records';
++import {
++  createRecordStore,
++  type FieldDef,
++  type RecordStore,
++  type RecordTypeDef,
++  type SchemaView,
++  type Values,
++} from '@erp/records';
++import { systemPolicy } from '@erp/records/system';
+ import { templatesDir } from '../../../../../tools/seed/templates.mjs';
+ import type { LeadShape, ResultBinding } from '../../../src/advertising/results/binding.ts';
+-import { crm } from '../../schedule/support.ts';
++import type { OriginFacts } from '../../../src/advertising/results/match.ts';
++import {
++  addressesOf,
++  personKeys,
++  putDenied,
++  putPerson,
++  type RecordRef,
++} from '../../../src/advertising/results/people-table.ts';
++import { principalOf } from '../../../src/workflows/principal.ts';
++import { actor, crm, inChange, scheduleTenant } from '../../schedule/support.ts';
+ 
+ export { crm };
+ 
+@@ -177,6 +195,97 @@ export function crmTemplate() {
+   return { config, schema, lead, binding, roleId, firmTypeId: typeBy('company').id };
+ }
+ 
++// ---------- a tenant on the CRM template ----------
++
++/** An origin of a record; what is not said is a click at Google that agreed, in June. */
++export const originOf = (ref: RecordRef, over: Partial<OriginFacts> = {}): OriginFacts => ({
++  id: newId(),
++  ...ref,
++  source: 'click',
++  at: '2026-06-10T09:00:00.000Z',
++  landedAt: '2026-06-10T09:00:00.000Z',
++  platform: 'google',
++  accountId: newId(),
++  campaignId: newId(),
++  adGroupId: newId(),
++  adId: newId(),
++  adGroupUnknown: false,
++  platformLeadId: null,
++  clickIds: { gclid: 'Cj0KCQtestA' },
++  country: 'US',
++  consent: 'granted',
++  ...over,
++});
++
++/** What differs for an origin that no platform brought. */
++export const WEBSITE: Partial<OriginFacts> = {
++  source: 'website',
++  platform: null,
++  accountId: null,
++  campaignId: null,
++  adGroupId: null,
++  adId: null,
++  clickIds: {},
++};
++
++/**
++ * A new tenant with the CRM template published, records written by the system and read as the bound
++ * role, and origins made by hand. `add` writes a record and, when it gets origins, its keys and its
++ * "no" as the fill of the people table does.
++ */
++export async function resultsTenant(prefix: string) {
++  const t = await scheduleTenant(prefix, { bind: false });
++  const { lead, binding, roleId } = crmTemplate();
++  const writer = createRecordStore({ db: t.db, schema: t.schema, policy: systemPolicy(), actor });
++  const ref = { kind: 'role', userId: null, roleId: roleId as string } as const;
++  const { store } = await principalOf(t.db, ref, 'results-test');
++  const kept = new Map<string, OriginFacts[]>();
++  const shape = { lead, binding };
++
++  /** Reads the record anew into the two tables, as after a change of it or of its origins. */
++  const note = async ({ typeId, recordId }: RecordRef, seenAt: string, as = shape) => {
++    const row = await writer.get(typeId, recordId);
++    const keys = personKeys(addressesOf(typeId, row?.values ?? {}, as.binding, as.lead));
++    await inChange(t.db, async (tx) => {
++      await putPerson(tx, { typeId, recordId, keys, seenAt });
++      for (const origin of kept.get(recordId) ?? []) {
++        if (origin.consent !== 'denied') continue;
++        await putDenied(tx, { keys, originId: origin.id, saidAt: origin.at });
++      }
++    });
++  };
++  const add = async (
++    typeId: string,
++    values: Values,
++    origins: Partial<OriginFacts>[] = [],
++    as = shape,
++  ): Promise<RecordRef> => {
++    const label = t.schema.types.find((x) => x.id === typeId)?.labelFieldId as string;
++    const { id } = await writer.create(typeId, {
++      id: newId(),
++      values: { [label]: 'X', ...values },
++    });
++    const made = { typeId, recordId: id };
++    kept.set(
++      id,
++      origins.map((over) => originOf(made, over)),
++    );
++    if (origins.length > 0) await note(made, '2026-06-20T12:00:00.000Z', as);
++    return made;
++  };
++  const change = async ({ typeId, recordId }: RecordRef, values: Values) => {
++    const row = await writer.get(typeId, recordId);
++    return writer.update(typeId, recordId, { values, expectedVersion: row?.version as number });
++  };
++  const remove = async ({ typeId, recordId }: RecordRef) => {
++    const row = await writer.get(typeId, recordId);
++    await writer.remove(typeId, recordId, { expectedVersion: row?.version as number });
++  };
++  const originsOf = async (_typeId: string, recordId: string) => kept.get(recordId) ?? [];
++  return { ...t, lead, binding, store, add, change, remove, note, originsOf };
++}
++export type ResultsTenant = Awaited<ReturnType<typeof resultsTenant>>;
++
+ // ---------- a record store that counts its calls ----------
+ 
+ /** Every method of a record store; a new one fails the type check until it stands here. */
+diff --git a/packages/server/test/advertising/results/value.test.ts b/packages/server/test/advertising/results/value.test.ts
+index 7d42dfd1f..09c45516a 100644
+--- a/packages/server/test/advertising/results/value.test.ts
++++ b/packages/server/test/advertising/results/value.test.ts
+@@ -1,5 +1,5 @@
+ import { describe, expect, it } from 'vitest';
+-import { resultValue } from '../../../src/advertising/results/value.ts';
++import { amountOf, resultValue } from '../../../src/advertising/results/value.ts';
+ import { factsOf, type ResultAttack, resultAttack } from './attacks/cases.ts';
+ 
+ /** What the case says the function returns. */
+@@ -11,6 +11,17 @@ const expected = (attack: ResultAttack): unknown =>
+ const of = (valueMinor: number, currency: string, accountCurrency: string, rate: string | null) =>
+   resultValue({ kind: 'won', amount: { valueMinor, currency }, accountCurrency, rate });
+ 
++describe('amountOf', () => {
++  it('reads the money of a record, also below zero, and nothing else as money', () => {
++    expect(amountOf({ amount: 125_000, currency: 'USD' })).toEqual({
++      valueMinor: 125_000,
++      currency: 'USD',
++    });
++    expect(amountOf({ amount: -5, currency: 'EUR' })).toEqual({ valueMinor: -5, currency: 'EUR' });
++    for (const value of [undefined, null, 5, '5', true, ['5']]) expect(amountOf(value)).toBeNull();
++  });
++});
++
+ describe('resultValue', () => {
+   it("names the amount in the account's currency", () => {
+     expect(of(125_000, 'USD', 'USD', null)).toEqual({ valueMinor: 125_000, currency: 'USD' });
