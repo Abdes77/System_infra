@@ -395,6 +395,25 @@
     "expect": { "throws": { "member": ["hitShare"], "value": "1.75" } }
   },
   {
+    "name": "refused: a hitShare of 0",
+    "why": "section 1, [S2]: hitShare is above 0 and at most 1; a contradictory input is a TypeError",
+    "input": {
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 136.735,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "spread": 534.437,
+      "share": 0.5,
+      "unitsPerDay": 10,
+      "afterHours": 0,
+      "hitShare": 0
+    },
+    "expect": { "throws": { "member": ["hitShare"] } }
+  },
+  {
     "name": "refused: a number of challengers that is not whole",
     "why": "section 1, [S2]: challengers is a whole number from 1; a contradictory input is a TypeError",
     "input": {
@@ -412,5 +431,24 @@
       "challengers": 2.75
     },
     "expect": { "throws": { "member": ["challengers"], "value": "2.75" } }
+  },
+  {
+    "name": "refused: a number of challengers of 0",
+    "why": "section 1, [S2]: challengers is a whole number from 1; a contradictory input is a TypeError",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "spread": 0.217945,
+      "share": 0.5,
+      "unitsPerDay": 10,
+      "afterHours": 0,
+      "challengers": 0
+    },
+    "expect": { "throws": { "member": ["challengers"] } }
   }
 ]

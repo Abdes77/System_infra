@@ -1048,6 +1048,53 @@
     }
   },
   {
+    "name": "the same totals beside a second challenger that has no share yet: c is 2, not worse",
+    "why": "section 3, line 2: worse, e = 0.025 / c with [S4]: c is the number of challengers where fewer have a share, here 0.025 / 2",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.2,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 2000, "sum": 400, "squares": 400, "hits": 400 },
+            "b": { "n": 2000, "sum": 318, "squares": 318, "hits": 318 }
+          }
+        }
+      ],
+      "challengers": ["b", "c"],
+      "drawnCounts": [],
+      "days": 20,
+      "minDays": 14,
+      "complete": false,
+      "watching": false
+    },
+    "values": { "stages": [{ "a": [[1, 400], [0, 1600]], "b": [[1, 318], [0, 1682]] }] },
+    "expect": {
+      "state": "too_early",
+      "winner": null,
+      "drop": [],
+      "leads": {
+        "b": {
+          "units": 4000,
+          "lead": -0.041,
+          "low": -0.0828324855758,
+          "high": 0.000832485575791,
+          "enough": true,
+          "uncutLead": null
+        },
+        "c": { "units": 0, "lead": 0, "low": 0, "high": 0, "enough": false, "uncutLead": null }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
     "name": "the same totals while watching: half the error, not worse",
     "why": "section 3, line 2: worse, in watching 0.0125 / c",
     "input": {
@@ -1538,6 +1585,52 @@
     "expect": {
       "state": "undecided",
       "winner": null,
+      "drop": [],
+      "leads": {
+        "b": {
+          "units": 4000,
+          "lead": 0.07,
+          "low": 0.0269050148658,
+          "high": 0.113094985134,
+          "enough": true,
+          "uncutLead": null
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "ahead with all results in: the winner, complete changes nothing",
+    "why": "section 3, line 4: ahead; undecided when complete only where the winner is refused, and line 6 comes later",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.2,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 2000, "sum": 400, "squares": 400, "hits": 400 },
+            "b": { "n": 2000, "sum": 540, "squares": 540, "hits": 540 }
+          }
+        }
+      ],
+      "challengers": ["b"],
+      "drawnCounts": [],
+      "days": 20,
+      "minDays": 14,
+      "complete": true,
+      "watching": false
+    },
+    "values": { "stages": [{ "a": [[1, 400], [0, 1600]], "b": [[1, 540], [0, 1460]] }] },
+    "expect": {
+      "state": "winner",
+      "winner": "b",
       "drop": [],
       "leads": {
         "b": {
@@ -2645,6 +2738,52 @@
       "days": 9,
       "minDays": 14,
       "complete": false,
+      "watching": false
+    },
+    "values": { "stages": [{ "a": [[1, 5000], [0, 5000]], "b": [[1, 5040], [0, 4960]] }] },
+    "expect": {
+      "state": "no_difference",
+      "winner": null,
+      "drop": [],
+      "leads": {
+        "b": {
+          "units": 20000,
+          "lead": 0.004,
+          "low": -0.0202872111451,
+          "high": 0.0282872111451,
+          "enough": true,
+          "uncutLead": null
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "both ends inside the band and all results in: no difference, not undecided",
+    "why": "section 3, line 5: no difference stands before line 6, complete",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.5,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 10000, "sum": 5000, "squares": 5000, "hits": 5000 },
+            "b": { "n": 10000, "sum": 5040, "squares": 5040, "hits": 5040 }
+          }
+        }
+      ],
+      "challengers": ["b"],
+      "drawnCounts": [],
+      "days": 20,
+      "minDays": 14,
+      "complete": true,
       "watching": false
     },
     "values": { "stages": [{ "a": [[1, 5000], [0, 5000]], "b": [[1, 5040], [0, 4960]] }] },

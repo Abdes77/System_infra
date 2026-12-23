@@ -132,6 +132,49 @@
     }
   },
   {
+    "name": "50/50, amount: every unit of the challenger has the same value, its squares are short by rounding only",
+    "why": "section 2, TypeError: n · squares below sum² only by more than one part in 10⁹; less is rounding and no error",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": {
+              "n": 350,
+              "sum": 29.999999999999925,
+              "squares": 6.000000000000004,
+              "hits": 150
+            },
+            "b": {
+              "n": 320,
+              "sum": 32.000000000000185,
+              "squares": 3.1999999999999758,
+              "hits": 320
+            }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 0.1,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "key": "b",
+      "error": 0.025
+    },
+    "values": { "stages": [{ "a": [[0.2, 150], [0, 200]], "b": [[0.1, 320]] }] },
+    "expect": {
+      "units": 670,
+      "lead": 0.0149253731343,
+      "low": -0.00198819573372,
+      "high": 0.0318389420024,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
     "name": "80/20, share, more: the challenger is ahead",
     "why": "section 2, formula of g, G, W and R",
     "input": {
@@ -2055,6 +2098,53 @@
       "stages": [{ "a": [[5000, 110], [0, 890]], "b": [[5000, 140], [0, 860]] }],
       "uncut": [
         { "a": [[5000, 80], [11000, 30], [0, 889]], "b": [[5000, 100], [11000, 40], [0, 860]] }
+      ]
+    },
+    "expect": {
+      "units": 2000,
+      "lead": 150,
+      "low": -81.8881936453,
+      "high": 381.888193645,
+      "enough": true,
+      "uncutLead": null
+    }
+  },
+  {
+    "name": "uncut: null, because one unit stands with the other version in uncut, although the sum of both is the same",
+    "why": "section 2, uncutLead: null when a version's units differ, not only the units of both [S8]",
+    "input": {
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 1000, "sum": 550000, "squares": 2750000000, "hits": 110 },
+            "b": { "n": 1000, "sum": 700000, "squares": 3500000000, "hits": 140 }
+          }
+        }
+      ],
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 500,
+        "tolerance": 0.1,
+        "uncutBaseline": 900
+      },
+      "key": "b",
+      "error": 0.025,
+      "uncut": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 999, "sum": 730000, "squares": 5630000000, "hits": 110 },
+            "b": { "n": 1001, "sum": 940000, "squares": 7340000000, "hits": 140 }
+          }
+        }
+      ]
+    },
+    "values": {
+      "stages": [{ "a": [[5000, 110], [0, 890]], "b": [[5000, 140], [0, 860]] }],
+      "uncut": [
+        { "a": [[5000, 80], [11000, 30], [0, 889]], "b": [[5000, 100], [11000, 40], [0, 861]] }
       ]
     },
     "expect": {
