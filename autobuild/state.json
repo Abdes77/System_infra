@@ -5,12 +5,14 @@
   "runner": "016VpDmnininh7rx8XVdjQzT",
   "lean": true,
   "current": {
-    "id": "TVSP2S06b",
-    "phase": "build",
+    "id": "TVSP2S06c",
+    "phase": "review",
     "attempt": 1,
-    "base": "e0f399b8925008926bf84323b3efa89a95652606",
+    "base": "68cd8f7c23c7f761571df9d9d8b7a088291303ee",
     "issued": false,
-    "issued_at": "2026-12-23T17:43:15Z"
+    "issued_at": "2026-12-23T17:43:34Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TVSP2S01": {
@@ -114,6 +116,10 @@
     },
     "TVSP2S06c": {
       "status": "todo",
+      "attempts": 1
+    },
+    "TVSP2S06d": {
+      "status": "todo",
       "attempts": 0
     }
   },
@@ -128,7 +134,7 @@
     "TVSP2S08",
     "TVSP2S09"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01CXZZqDapvmx32a23znQqxS",
   "runner_started_at": "2026-12-18T10:20:00Z",
   "taken_over_at": "2026-12-23T17:43:31Z"
 }

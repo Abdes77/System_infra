@@ -170,6 +170,10 @@ describe('billingPolicies.list and billingPolicies.save', () => {
   });
 
   it('edits default with the values it has; there is no procedure that removes a policy', async () => {
+    // A plan of this file on `default`: the other plans there come and go with their own files.
+    const own = testKey('t6p');
+    madePlans.push(own);
+    await sql('insert into platform.plans (key, name) values ($1, $1)', [own]);
     const before = (await list()).find((p) => p.key === 'default') as Policy;
     const [stamp] = await sql<{ updated_at: string; updated_by: string | null }>(
       `select updated_at::text as updated_at, updated_by::text as updated_by
@@ -216,7 +220,15 @@ describe('billingPolicies.list and billingPolicies.save', () => {
       shut_days: before.shutDays,
       updated_by: owner.staffId,
     });
-    expect(res.data).toEqual(before);
+    const { plans: plansBefore, ...fieldsBefore } = before;
+    const { plans: plansAfter, ...fieldsAfter } = res.data as Policy;
+    expect(fieldsAfter).toEqual(fieldsBefore);
+    // Another file may add or remove a plan of its own meanwhile. The save itself loses none: this
+    // file's plan is still listed, and one that is not listed any more no longer exists.
+    expect(plansBefore).toContain(own);
+    expect(plansAfter).toContain(own);
+    const missing = plansBefore.filter((key) => !plansAfter.includes(key));
+    expect(await sql('select key from platform.plans where key = any($1)', [missing])).toEqual([]);
     const audit = await staffAuditRows(owner.staffId, 'billing_policy:default');
     expect(audit.map((r) => r.action)).toEqual(['billingPolicies.save']);
     expect(

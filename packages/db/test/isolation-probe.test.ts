@@ -8,19 +8,19 @@
 // clean databases are only clean without the other's planted schema; and the snapshot compares
 // the roles this run owns (the app roles of `pnpm db:setup` and the scratch roles of PREFIX), not
 // every `erp_*` role, since other files make and drop roles of their own (tools/backup/test).
+//
+// The defects are planted in a copy of the planted database's own (TVSP2S06c), so no shared
+// database ever names a scratch role: a capture of a restore test (tools/tenant-restore/capture.ts)
+// copied the planted table with its owner and grants, and then the role could not be dropped here,
+// or was missing there when the capture was restored.
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { DbRole } from '../src/contract.ts';
+import type { DbRole, SqlRunner } from '../src/contract.ts';
 import { newId } from '../src/id.ts';
 import { type IsolationProbeOptions, type IsolationReport, probeIsolation } from '../src/index.ts';
-import {
-  closeTenantPool,
-  poolProbe,
-  tenantDatabases,
-  unsafeDbEnv,
-  withConn,
-} from '../src/testing.ts';
-import { SCRATCH_TIMEOUT_MS, scratchDatabases } from './dated/scratch.ts';
+import { tenantPool } from '../src/tenant-db.ts';
+import { tenantDatabases, unsafeDbEnv } from '../src/testing.ts';
+import { SCRATCH_TIMEOUT_MS, type ScratchDb, scratchDatabases } from './dated/scratch.ts';
 
 const SCHEMA = 'tenant_selftest';
 const ROLES: DbRole[] = ['admin', 'client', 'migrator'];
@@ -51,10 +51,37 @@ const LEAKY_ROW = { tenantId: newId(), id: newId() };
 // role, so on a scratch database of its own (a copy of the global setup's template), never on the
 // shared test databases, whose grants other files read at the same time.
 const scratchDbs = scratchDatabases('erp_isoprobe_t11a_');
+/** The copy of the planted database that holds the defects; none until they are planted. */
+const PLANTED_PREFIX = 'erp_isoprobe_defects_';
+const plantedDbs = scratchDatabases(PLANTED_PREFIX);
+let plantedIn: ScratchDb | undefined;
+
+/** The variables `env` with the planted database's URLs naming its copy, once there is one. */
+function withPlanted(env: Record<string, string | undefined>): Record<string, string | undefined> {
+  if (!plantedIn) return env;
+  const suffix = planted?.id === 'main' ? '' : `_${planted?.id.toUpperCase()}`;
+  const out = { ...env };
+  for (const role of ['ADMIN', 'CLIENT', 'MIGRATOR']) {
+    const name = `${role}_TENANT_DATABASE_URL${suffix}`;
+    const value = env[name];
+    // `unsafeDbEnv` gives the superuser's URLs under the client's names only.
+    if (!value) continue;
+    const url = new URL(value);
+    url.pathname = `/${plantedIn.name}`;
+    out[name] = url.toString();
+  }
+  return out;
+}
+
+/** Runs `fn` on one connection of the migrator to a scratch database. */
+async function asMigrator(db: ScratchDb, fn: (c: SqlRunner) => Promise<void>): Promise<void> {
+  const sql = db.connect('migrator');
+  await fn({ query: async (text) => (await sql.unsafe(text)).map((row) => ({ ...row })) as never });
+}
 
 /** One statement per call as the local superuser, on one tenant database of this run. */
 async function asSuperuser<T = Record<string, unknown>>(databaseId: string, statements: string[]) {
-  const env = unsafeDbEnv('superuser');
+  const env = withPlanted(unsafeDbEnv('superuser'));
   const name =
     databaseId === 'main'
       ? 'CLIENT_TENANT_DATABASE_URL'
@@ -74,6 +101,20 @@ async function asSuperuser<T = Record<string, unknown>>(databaseId: string, stat
 /** Drops the scratch schema and every scratch role of this run, also those of a crashed run. */
 async function dropScratch(): Promise<void> {
   let roles: string[] = [];
+  // The copy a crashed run left still names its roles. Only this file makes such a database, and
+  // only the run that holds FILE_LOCK names roles of PREFIX, so one that does is not in use.
+  const [left = []] = await asSuperuser<{ name: string }>(databases[0]?.id ?? 'main', [
+    `select distinct d.datname::text as name from pg_shdepend s
+       join pg_database d on d.oid = s.dbid
+       join pg_roles r on s.refclassid = 'pg_authid'::regclass and r.oid = s.refobjid
+      where left(d.datname, ${PLANTED_PREFIX.length}) = '${PLANTED_PREFIX}'
+        and left(r.rolname, ${PREFIX.length}) = '${PREFIX}'
+        and d.datname <> '${plantedIn?.name ?? ''}'`,
+  ]);
+  await asSuperuser(
+    databases[0]?.id ?? 'main',
+    left.map((d) => `drop database if exists "${d.name}" with (force)`),
+  );
   for (const db of databases) {
     const [, found = []] = await asSuperuser<{ name: string }>(db.id, [
       `drop schema if exists ${SCHEMA} cascade`,
@@ -134,21 +175,20 @@ let before: Snapshot = {};
 
 /** Runs the probe, then checks that it left no tenant setting and changed nothing. */
 async function probe(opts: IsolationProbeOptions = {}): Promise<IsolationReport> {
-  const report = await probeIsolation(opts);
+  const env = withPlanted(process.env);
+  const report = await probeIsolation({ env, ...opts });
   const role = opts.role ?? 'admin';
   for (const db of report.databases) {
     const settings = await Promise.all(
       Array.from({ length: 10 }, () =>
-        poolProbe<{ t: string | null }>(
-          db.id,
+        tenantPool(db.id, role, env).unsafe<{ t: string | null }[]>(
           "select current_setting('app.tenant_id', true) as t, pg_sleep(0.05)",
-          role,
         ),
       ),
     );
     // Ten connections for each role and database: open all at once, with the pools of the other
     // test processes, they are more than a server with 100 connections has left.
-    await closeTenantPool(db.id, role);
+    await tenantPool(db.id, role, env).close();
     expect(settings.flat().map((r) => r.t ?? '')).toEqual(settings.map(() => ''));
   }
   expect(await snapshot()).toEqual(before);
@@ -219,12 +259,13 @@ describe('probeIsolation on the clean test databases (runs before anything is pl
 
 describe('probeIsolation reports each planted defect', () => {
   beforeAll(async () => {
+    plantedIn = await plantedDbs.createMigrated();
     const protect = (t: string) => `select tenant_fn.protect('${SCHEMA}.${t}')`;
     const table = (t: string, key = 'tenant_id, id') =>
       `create table ${SCHEMA}.${t} (tenant_id uuid not null, id uuid not null, primary key (${key}))`;
     const policy = (t: string, name: string, using: string, check: string) =>
       `create policy ${name} on ${SCHEMA}.${t} for all to public using (${using}) with check (${check})`;
-    await withConn('migrator', planted.target, async (c) => {
+    await asMigrator(plantedIn, async (c) => {
       for (const statement of [
         `create schema ${SCHEMA}`,
         table('clean'),

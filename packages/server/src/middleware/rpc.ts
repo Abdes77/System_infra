@@ -15,7 +15,7 @@
 // (`TenantBusyError`, in the access loading, a lazy `buildAccess` or a handler) answers
 // `429 TENANT_BUSY` and is never reported, and what the cap counted in observe is added to the
 // request's usage as `over.db.concurrent`.
-import { contract, contractToJson, type ProcedureMeta } from '@erp/api-contract';
+import { contract, eachProcedure, type ProcedureMeta } from '@erp/api-contract';
 import { getTenantDb, setTenantWorkLimit, TenantBusyError, tenantWorkSettingsOf } from '@erp/db';
 import type { AttributeCache, RoleCache } from '@erp/permissions/server';
 import { ORPCError, type Router } from '@orpc/server';
@@ -56,13 +56,20 @@ export const RPC_PREFIX = '/api/rpc';
 // `stageRefusal` lives in stage.ts (it loads no sign-in code); callers keep importing it here.
 export { stageRefusal };
 
-/** The meta of every procedure of the contract by its path (`records/list`). */
-const METAS: ReadonlyMap<string, ProcedureMeta> = new Map(
-  contractToJson(contract).procedures.map((p) => [
-    p.path.replaceAll('.', '/'),
-    p.meta as unknown as ProcedureMeta,
-  ]),
-);
+/**
+ * The meta of every procedure of the contract by its path (`records/list`), each a copy. As
+ * `contractToJson` gives them, without the JSON Schemas it also builds (TVSP2S06c).
+ */
+export const METAS: ReadonlyMap<string, ProcedureMeta> = metasOfContract();
+
+function metasOfContract(): Map<string, ProcedureMeta> {
+  const metas = new Map<string, ProcedureMeta>();
+  eachProcedure(contract, (path, p) => {
+    const { meta } = (p as unknown as { '~orpc': { meta: ProcedureMeta } })['~orpc'];
+    metas.set(path.join('/'), structuredClone(meta));
+  });
+  return metas;
+}
 
 /**
  * The only procedures that may set `meta.access: 'lazy'` (docs/design/part-06.md 2.3): a poll of
