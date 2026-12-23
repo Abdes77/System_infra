@@ -227,5 +227,17 @@
     "target": "0 states after a cut that break Q40.556",
     "pass": true,
     "detail": "cut at every step of keepBytes, scanKept, dropKept, releaseForAttach, takeBack; 251 tests passed"
+  },
+  "KWS14": {
+    "value": 0,
+    "target": "0 facts a reader may not have, over >= 40 cases",
+    "pass": true,
+    "detail": "51 cases, 0 failed"
+  },
+  "KWS15": {
+    "value": 0,
+    "target": "0 characters of the knowledge base at off, 0 internal facts at public, over >= 21 cases",
+    "pass": true,
+    "detail": "24 cases, 0 failed"
   }
 }

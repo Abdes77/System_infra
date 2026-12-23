@@ -10,7 +10,8 @@
 // adds `added.<subdomain>.example.com` (its first crawl queued; no job runs in this suite). The
 // valid `crawl` and `remove` then find A's world source again: their `prepare` writes it back
 // (`ready`, same id) when it is gone. `remove` comes last. `knowledge.search` has no id: its valid
-// call asks for A's own fact.
+// call asks for A's own fact. `knowledge.profile.*` has no id either: the valid `update`, called
+// once, writes A's first profile.
 import { seedKnowledge } from '../isolation/world.ts';
 import type { PrepareCall, ProcedureEntry, ProcedureInputs, TenantIds } from './types.ts';
 
@@ -46,6 +47,11 @@ export const procedures: ProcedureInputs = {
         expectedVersion: t.knowledgeSourceVersion,
       });
     },
+  },
+  'knowledge.profile.get': { input: () => undefined, swap: {} },
+  'knowledge.profile.update': {
+    input: (t) => ({ expectedVersion: null, fields: { names: [`${t.subdomain} Roofing`] } }),
+    swap: {},
   },
   'knowledge.items.list': { input: () => ({ includeArchived: true }), swap: {} },
   // The valid call adds a second fact of A.

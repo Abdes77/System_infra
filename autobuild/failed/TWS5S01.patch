@@ -1,0 +1,613 @@
+diff --git a/.env.example b/.env.example
+index b1d8623f1..2e26dc585 100644
+--- a/.env.example
++++ b/.env.example
+@@ -333,6 +333,9 @@ KINB7_SEED=
+ # none: tests only: 1 checks the KK3 timing target of knowledge retrieval (p95 of retrieveKnowledge
+ # at most 30 ms over 500 facts); without it the p95 is measured and printed only; leave empty.
+ KNOWLEDGE_KPI=
++# none: tests only: 1 writes packages/server/test/knowledge/old-names.recorded.json from the code as
++# it is (the recording old-names.test.ts compares with); leave empty.
++KNOWLEDGE_RECORD=
+ # none: pnpm test:live inbox-email only: a test mailbox (IMAP on port 993, SMTP on port 587) the
+ # check logs in to, sends one message to itself and polls; its address is the user. Leave empty here.
+ INBOX_LIVE_IMAP_HOST=
+diff --git a/packages/server/test/knowledge/old-names.recorded.json b/packages/server/test/knowledge/old-names.recorded.json
+new file mode 100644
+index 000000000..da9dd5ba1
+--- /dev/null
++++ b/packages/server/test/knowledge/old-names.recorded.json
+@@ -0,0 +1,127 @@
++{
++  "coreFacts facts": "[{\"id\":\"#0\",\"category\":\"services\",\"title\":\"Services\",\"content\":\"Roof repair, full replacement and storm inspections.\",\"origin\":\"manual\",\"pinned\":false},{\"id\":\"#1\",\"category\":\"services\",\"title\":\"Metal roofs\",\"content\":\"We install standing-seam metal roofs.\",\"origin\":\"manual\",\"pinned\":false},{\"id\":\"#2\",\"category\":\"service_area\",\"title\":\"Service area\",\"content\":\"Lakewood, Golden, Arvada and Wheat Ridge.\",\"origin\":\"import\",\"pinned\":false},{\"id\":\"#3\",\"category\":\"hours\",\"title\":\"Office hours\",\"content\":\"Monday to Friday 7am to 5pm, Saturday 8am to noon.\",\"origin\":\"manual\",\"pinned\":false},{\"id\":\"#4\",\"category\":\"licenses\",\"title\":\"License and insurance\",\"content\":\"Licensed roofing contractor in Colorado, fully insured.\",\"origin\":\"import\",\"pinned\":false},{\"id\":\"#5\",\"category\":\"warranties\",\"title\":\"Workmanship warranty\",\"content\":\"10-year workmanship warranty on full replacements.\",\"origin\":\"manual\",\"pinned\":false},{\"id\":\"#6\",\"category\":\"financing\",\"title\":\"Payment plans\",\"content\":\"Plans through a lending partner, subject to credit approval.\",\"origin\":\"manual\",\"pinned\":false},{\"id\":\"#9\",\"category\":\"team\",\"title\":\"Owner\",\"content\":\"Family-owned since 1998.\",\"origin\":\"manual\",\"pinned\":true}]",
++  "coreFacts capped": "[{\"id\":\"#35\",\"category\":\"services\",\"title\":\"Manual service 0\",\"content\":\"Manual service work, number 0.\",\"origin\":\"manual\",\"pinned\":false},{\"id\":\"#36\",\"category\":\"services\",\"title\":\"Manual service 1\",\"content\":\"Manual service work, number 1.\",\"origin\":\"import\",\"pinned\":false},{\"id\":\"#37\",\"category\":\"services\",\"title\":\"Manual service 2\",\"content\":\"Manual service work, number 2.\",\"origin\":\"manual\",\"pinned\":false},{\"id\":\"#38\",\"category\":\"services\",\"title\":\"Manual service 3\",\"content\":\"Manual service work, number 3.\",\"origin\":\"import\",\"pinned\":false},{\"id\":\"#39\",\"category\":\"services\",\"title\":\"Manual service 4\",\"content\":\"Manual service work, number 4.\",\"origin\":\"manual\",\"pinned\":false},{\"id\":\"#40\",\"category\":\"services\",\"title\":\"Manual service 5\",\"content\":\"Manual service work, number 5.\",\"origin\":\"import\",\"pinned\":false},{\"id\":\"#41\",\"category\":\"services\",\"title\":\"Manual service 6\",\"content\":\"Manual service work, number 6.\",\"origin\":\"manual\",\"pinned\":false},{\"id\":\"#42\",\"category\":\"services\",\"title\":\"Manual service 7\",\"content\":\"Manual service work, number 7.\",\"origin\":\"import\",\"pinned\":false},{\"id\":\"#43\",\"category\":\"services\",\"title\":\"Manual service 8\",\"content\":\"Manual service work, number 8.\",\"origin\":\"manual\",\"pinned\":false},{\"id\":\"#44\",\"category\":\"services\",\"title\":\"Manual service 9\",\"content\":\"Manual service work, number 9.\",\"origin\":\"import\",\"pinned\":false},{\"id\":\"#45\",\"category\":\"services\",\"title\":\"Manual service 10\",\"content\":\"Manual service work, number 10.\",\"origin\":\"manual\",\"pinned\":false},{\"id\":\"#46\",\"category\":\"services\",\"title\":\"Manual service 11\",\"content\":\"Manual service work, number 11.\",\"origin\":\"import\",\"pinned\":false},{\"id\":\"#47\",\"category\":\"services\",\"title\":\"Manual service 12\",\"content\":\"Manual service work, number 12.\",\"origin\":\"manual\",\"pinned\":false},{\"id\":\"#48\",\"category\":\"services\",\"title\":\"Manual service 13\",\"content\":\"Manual service work, number 13.\",\"origin\":\"import\",\"pinned\":false},{\"id\":\"#49\",\"category\":\"services\",\"title\":\"Manual service 14\",\"content\":\"Manual service work, number 14.\",\"origin\":\"manual\",\"pinned\":false},{\"id\":\"#50\",\"category\":\"services\",\"title\":\"Manual service 15\",\"content\":\"Manual service work, number 15.\",\"origin\":\"import\",\"pinned\":false},{\"id\":\"#51\",\"category\":\"services\",\"title\":\"Manual service 16\",\"content\":\"Manual service work, number 16.\",\"origin\":\"manual\",\"pinned\":false},{\"id\":\"#52\",\"category\":\"services\",\"title\":\"Manual service 17\",\"content\":\"Manual service work, number 17.\",\"origin\":\"import\",\"pinned\":false},{\"id\":\"#53\",\"category\":\"services\",\"title\":\"Manual service 18\",\"content\":\"Manual service work, number 18.\",\"origin\":\"manual\",\"pinned\":false},{\"id\":\"#54\",\"category\":\"services\",\"title\":\"Manual service 19\",\"content\":\"Manual service work, number 19.\",\"origin\":\"import\",\"pinned\":false},{\"id\":\"#55\",\"category\":\"services\",\"title\":\"Manual service 20\",\"content\":\"Manual service work, number 20.\",\"origin\":\"manual\",\"pinned\":false},{\"id\":\"#56\",\"category\":\"services\",\"title\":\"Manual service 21\",\"content\":\"Manual service work, number 21.\",\"origin\":\"import\",\"pinned\":false},{\"id\":\"#57\",\"category\":\"services\",\"title\":\"Manual service 22\",\"content\":\"Manual service work, number 22.\",\"origin\":\"manual\",\"pinned\":false},{\"id\":\"#58\",\"category\":\"services\",\"title\":\"Manual service 23\",\"content\":\"Manual service work, number 23.\",\"origin\":\"import\",\"pinned\":false},{\"id\":\"#59\",\"category\":\"services\",\"title\":\"Manual service 24\",\"content\":\"Manual service work, number 24.\",\"origin\":\"manual\",\"pinned\":false},{\"id\":\"#60\",\"category\":\"services\",\"title\":\"Manual service 25\",\"content\":\"Manual service work, number 25.\",\"origin\":\"import\",\"pinned\":false},{\"id\":\"#61\",\"category\":\"services\",\"title\":\"Manual service 26\",\"content\":\"Manual service work, number 26.\",\"origin\":\"manual\",\"pinned\":false},{\"id\":\"#62\",\"category\":\"services\",\"title\":\"Manual service 27\",\"content\":\"Manual service work, number 27.\",\"origin\":\"import\",\"pinned\":false},{\"id\":\"#63\",\"category\":\"services\",\"title\":\"Manual service 28\",\"content\":\"Manual service work, number 28.\",\"origin\":\"manual\",\"pinned\":false},{\"id\":\"#64\",\"category\":\"services\",\"title\":\"Manual service 29\",\"content\":\"Manual service work, number 29.\",\"origin\":\"import\",\"pinned\":false},{\"id\":\"#65\",\"category\":\"services\",\"title\":\"Manual service 30\",\"content\":\"Manual service work, number 30.\",\"origin\":\"manual\",\"pinned\":false},{\"id\":\"#66\",\"category\":\"services\",\"title\":\"Manual service 31\",\"content\":\"Manual service work, number 31.\",\"origin\":\"import\",\"pinned\":false},{\"id\":\"#67\",\"category\":\"services\",\"title\":\"Manual service 32\",\"content\":\"Manual service work, number 32.\",\"origin\":\"manual\",\"pinned\":false},{\"id\":\"#68\",\"category\":\"services\",\"title\":\"Manual service 33\",\"content\":\"Manual service work, number 33.\",\"origin\":\"import\",\"pinned\":false},{\"id\":\"#69\",\"category\":\"services\",\"title\":\"Manual service 34\",\"content\":\"Manual service work, number 34.\",\"origin\":\"manual\",\"pinned\":false},{\"id\":\"#0\",\"category\":\"services\",\"title\":\"Website service 0\",\"content\":\"Website service work, number 0.\",\"origin\":\"website\",\"pinned\":false},{\"id\":\"#1\",\"category\":\"services\",\"title\":\"Website service 1\",\"content\":\"Website service work, number 1.\",\"origin\":\"website\",\"pinned\":false},{\"id\":\"#2\",\"category\":\"services\",\"title\":\"Website service 2\",\"content\":\"Website service work, number 2.\",\"origin\":\"website\",\"pinned\":false},{\"id\":\"#3\",\"category\":\"services\",\"title\":\"Website service 3\",\"content\":\"Website service work, number 3.\",\"origin\":\"website\",\"pinned\":false},{\"id\":\"#4\",\"category\":\"services\",\"title\":\"Website service 4\",\"content\":\"Website service work, number 4.\",\"origin\":\"website\",\"pinned\":false},{\"id\":\"#5\",\"category\":\"services\",\"title\":\"Website service 5\",\"content\":\"Website service work, number 5.\",\"origin\":\"website\",\"pinned\":false},{\"id\":\"#6\",\"category\":\"services\",\"title\":\"Website service 6\",\"content\":\"Website service work, number 6.\",\"origin\":\"website\",\"pinned\":false},{\"id\":\"#7\",\"category\":\"services\",\"title\":\"Website service 7\",\"content\":\"Website service work, number 7.\",\"origin\":\"website\",\"pinned\":false},{\"id\":\"#8\",\"category\":\"services\",\"title\":\"Website service 8\",\"content\":\"Website service work, number 8.\",\"origin\":\"website\",\"pinned\":false},{\"id\":\"#9\",\"category\":\"services\",\"title\":\"Website service 9\",\"content\":\"Website service work, number 9.\",\"origin\":\"website\",\"pinned\":false},{\"id\":\"#10\",\"category\":\"services\",\"title\":\"Website service 10\",\"content\":\"Website service work, number 10.\",\"origin\":\"website\",\"pinned\":false},{\"id\":\"#11\",\"category\":\"services\",\"title\":\"Website service 11\",\"content\":\"Website service work, number 11.\",\"origin\":\"website\",\"pinned\":false},{\"id\":\"#12\",\"category\":\"services\",\"title\":\"Website service 12\",\"content\":\"Website service work, number 12.\",\"origin\":\"website\",\"pinned\":false},{\"id\":\"#13\",\"category\":\"services\",\"title\":\"Website service 13\",\"content\":\"Website service work, number 13.\",\"origin\":\"website\",\"pinned\":false},{\"id\":\"#14\",\"category\":\"services\",\"title\":\"Website service 14\",\"content\":\"Website service work, number 14.\",\"origin\":\"website\",\"pinned\":false},{\"id\":\"#15\",\"category\":\"services\",\"title\":\"Website service 15\",\"content\":\"Website service work, number 15.\",\"origin\":\"website\",\"pinned\":false},{\"id\":\"#16\",\"category\":\"services\",\"title\":\"Website service 16\",\"content\":\"Website service work, number 16.\",\"origin\":\"website\",\"pinned\":false},{\"id\":\"#17\",\"category\":\"services\",\"title\":\"Website service 17\",\"content\":\"Website service work, number 17.\",\"origin\":\"website\",\"pinned\":false},{\"id\":\"#18\",\"category\":\"services\",\"title\":\"Website service 18\",\"content\":\"Website service work, number 18.\",\"origin\":\"website\",\"pinned\":false},{\"id\":\"#19\",\"category\":\"services\",\"title\":\"Website service 19\",\"content\":\"Website service work, number 19.\",\"origin\":\"website\",\"pinned\":false},{\"id\":\"#20\",\"category\":\"services\",\"title\":\"Website service 20\",\"content\":\"Website service work, number 20.\",\"origin\":\"website\",\"pinned\":false},{\"id\":\"#21\",\"category\":\"services\",\"title\":\"Website service 21\",\"content\":\"Website service work, number 21.\",\"origin\":\"website\",\"pinned\":false},{\"id\":\"#22\",\"category\":\"services\",\"title\":\"Website service 22\",\"content\":\"Website service work, number 22.\",\"origin\":\"website\",\"pinned\":false},{\"id\":\"#23\",\"category\":\"services\",\"title\":\"Website service 23\",\"content\":\"Website service work, number 23.\",\"origin\":\"website\",\"pinned\":false},{\"id\":\"#70\",\"category\":\"faq\",\"title\":\"Pinned answer\",\"content\":\"Always there.\",\"origin\":\"manual\",\"pinned\":true}]",
++  "coreFacts empty": "[]",
++  "retrieve facts: Do you install metal roofs?": "[{\"id\":\"#1\",\"category\":\"services\",\"title\":\"Metal roofs\",\"content\":\"We install standing-seam metal roofs.\"},{\"id\":\"#0\",\"category\":\"services\",\"title\":\"Services\",\"content\":\"Roof repair, full replacement and storm inspections.\"}]",
++  "retrieve facts: can I pay monthly?": "[{\"id\":\"#6\",\"category\":\"financing\",\"title\":\"Payment plans\",\"content\":\"Plans through a lending partner, subject to credit approval.\"}]",
++  "retrieve facts: are you guys insured": "[{\"id\":\"#4\",\"category\":\"licenses\",\"title\":\"License and insurance\",\"content\":\"Licensed roofing contractor in Colorado, fully insured.\"}]",
++  "retrieve facts: is it guaranteed?": "[{\"id\":\"#5\",\"category\":\"warranties\",\"title\":\"Workmanship warranty\",\"content\":\"10-year workmanship warranty on full replacements.\"}]",
++  "retrieve facts: how much is an inspection": "[{\"id\":\"#10\",\"category\":\"pricing\",\"title\":\"Inspection fee\",\"content\":\"Inspections are $149, credited toward repairs over $500.\"},{\"id\":\"#0\",\"category\":\"services\",\"title\":\"Services\",\"content\":\"Roof repair, full replacement and storm inspections.\"}]",
++  "retrieve facts: are you open on saturday": "[{\"id\":\"#3\",\"category\":\"hours\",\"title\":\"Office hours\",\"content\":\"Monday to Friday 7am to 5pm, Saturday 8am to noon.\"}]",
++  "retrieve facts: do you come out to Golden?": "[{\"id\":\"#2\",\"category\":\"service_area\",\"title\":\"Service area\",\"content\":\"Lakewood, Golden, Arvada and Wheat Ridge.\"}]",
++  "retrieve facts: who owns the company": "[{\"id\":\"#9\",\"category\":\"team\",\"title\":\"Owner\",\"content\":\"Family-owned since 1998.\"}]",
++  "retrieve facts: what do people say about you, any reviews?": "[{\"id\":\"#7\",\"category\":\"reviews\",\"title\":\"Google rating\",\"content\":\"4.8 stars from 212 reviews.\"}]",
++  "retrieve facts: what warranty do you give on a metal roof replacement": "[{\"id\":\"#5\",\"category\":\"warranties\",\"title\":\"Workmanship warranty\",\"content\":\"10-year workmanship warranty on full replacements.\"},{\"id\":\"#1\",\"category\":\"services\",\"title\":\"Metal roofs\",\"content\":\"We install standing-seam metal roofs.\"},{\"id\":\"#0\",\"category\":\"services\",\"title\":\"Services\",\"content\":\"Roof repair, full replacement and storm inspections.\"},{\"id\":\"#4\",\"category\":\"licenses\",\"title\":\"License and insurance\",\"content\":\"Licensed roofing contractor in Colorado, fully insured.\"},{\"id\":\"#11\",\"category\":\"faq\",\"title\":\"Skylights\",\"content\":\"We replace skylights during a re-roof.\"}]",
++  "retrieve facts: replace": "[{\"id\":\"#0\",\"category\":\"services\",\"title\":\"Services\",\"content\":\"Roof repair, full replacement and storm inspections.\"},{\"id\":\"#5\",\"category\":\"warranties\",\"title\":\"Workmanship warranty\",\"content\":\"10-year workmanship warranty on full replacements.\"},{\"id\":\"#12\",\"category\":\"faq\",\"title\":\"Gutters\",\"content\":\"We clean and replace gutters.\"},{\"id\":\"#11\",\"category\":\"faq\",\"title\":\"Skylights\",\"content\":\"We replace skylights during a re-roof.\"}]",
++  "retrieve facts: Do you clean gutters?": "[{\"id\":\"#12\",\"category\":\"faq\",\"title\":\"Gutters\",\"content\":\"We clean and replace gutters.\"}]",
++  "retrieve facts: Can you replace a skylight?": "[{\"id\":\"#11\",\"category\":\"faq\",\"title\":\"Skylights\",\"content\":\"We replace skylights during a re-roof.\"},{\"id\":\"#0\",\"category\":\"services\",\"title\":\"Services\",\"content\":\"Roof repair, full replacement and storm inspections.\"},{\"id\":\"#5\",\"category\":\"warranties\",\"title\":\"Workmanship warranty\",\"content\":\"10-year workmanship warranty on full replacements.\"},{\"id\":\"#12\",\"category\":\"faq\",\"title\":\"Gutters\",\"content\":\"We clean and replace gutters.\"},{\"id\":\"#1\",\"category\":\"services\",\"title\":\"Metal roofs\",\"content\":\"We install standing-seam metal roofs.\"}]",
++  "retrieve facts: Which shingles do you use, GAF?": "[{\"id\":\"#8\",\"category\":\"brands\",\"title\":\"Shingles\",\"content\":\"GAF and Owens Corning shingles.\"}]",
++  "retrieve facts: Do you do storm inspections?": "[{\"id\":\"#0\",\"category\":\"services\",\"title\":\"Services\",\"content\":\"Roof repair, full replacement and storm inspections.\"},{\"id\":\"#10\",\"category\":\"pricing\",\"title\":\"Inspection fee\",\"content\":\"Inspections are $149, credited toward repairs over $500.\"},{\"id\":\"#1\",\"category\":\"services\",\"title\":\"Metal roofs\",\"content\":\"We install standing-seam metal roofs.\"}]",
++  "retrieve facts: Do you work in Arvada?": "[{\"id\":\"#5\",\"category\":\"warranties\",\"title\":\"Workmanship warranty\",\"content\":\"10-year workmanship warranty on full replacements.\"},{\"id\":\"#2\",\"category\":\"service_area\",\"title\":\"Service area\",\"content\":\"Lakewood, Golden, Arvada and Wheat Ridge.\"}]",
++  "retrieve facts: Is the company family owned?": "[{\"id\":\"#9\",\"category\":\"team\",\"title\":\"Owner\",\"content\":\"Family-owned since 1998.\"}]",
++  "retrieve facts: Do you carry Owens Corning?": "[{\"id\":\"#8\",\"category\":\"brands\",\"title\":\"Shingles\",\"content\":\"GAF and Owens Corning shingles.\"}]",
++  "retrieve facts: Do you offer financing?": "[{\"id\":\"#6\",\"category\":\"financing\",\"title\":\"Payment plans\",\"content\":\"Plans through a lending partner, subject to credit approval.\"},{\"id\":\"#0\",\"category\":\"services\",\"title\":\"Services\",\"content\":\"Roof repair, full replacement and storm inspections.\"},{\"id\":\"#1\",\"category\":\"services\",\"title\":\"Metal roofs\",\"content\":\"We install standing-seam metal roofs.\"}]",
++  "retrieve facts: What brands do you use?": "[{\"id\":\"#8\",\"category\":\"brands\",\"title\":\"Shingles\",\"content\":\"GAF and Owens Corning shingles.\"}]",
++  "retrieve facts: What are your hours?": "[{\"id\":\"#3\",\"category\":\"hours\",\"title\":\"Office hours\",\"content\":\"Monday to Friday 7am to 5pm, Saturday 8am to noon.\"}]",
++  "retrieve facts: Any discounts or specials right now?": "[{\"id\":\"#10\",\"category\":\"pricing\",\"title\":\"Inspection fee\",\"content\":\"Inspections are $149, credited toward repairs over $500.\"}]",
++  "retrieve facts: Is your work guaranteed?": "[{\"id\":\"#5\",\"category\":\"warranties\",\"title\":\"Workmanship warranty\",\"content\":\"10-year workmanship warranty on full replacements.\"}]",
++  "retrieve facts: Are you bonded?": "[{\"id\":\"#4\",\"category\":\"licenses\",\"title\":\"License and insurance\",\"content\":\"Licensed roofing contractor in Colorado, fully insured.\"}]",
++  "retrieve facts: Where are you located?": "[{\"id\":\"#2\",\"category\":\"service_area\",\"title\":\"Service area\",\"content\":\"Lakewood, Golden, Arvada and Wheat Ridge.\"}]",
++  "retrieve facts: What is your Google rating?": "[{\"id\":\"#7\",\"category\":\"reviews\",\"title\":\"Google rating\",\"content\":\"4.8 stars from 212 reviews.\"}]",
++  "retrieve facts: Are you licensed in Colorado?": "[{\"id\":\"#4\",\"category\":\"licenses\",\"title\":\"License and insurance\",\"content\":\"Licensed roofing contractor in Colorado, fully insured.\"}]",
++  "retrieve facts: Is there a warranty on a full replacement?": "[{\"id\":\"#5\",\"category\":\"warranties\",\"title\":\"Workmanship warranty\",\"content\":\"10-year workmanship warranty on full replacements.\"},{\"id\":\"#0\",\"category\":\"services\",\"title\":\"Services\",\"content\":\"Roof repair, full replacement and storm inspections.\"},{\"id\":\"#4\",\"category\":\"licenses\",\"title\":\"License and insurance\",\"content\":\"Licensed roofing contractor in Colorado, fully insured.\"}]",
++  "retrieve facts: Do you service Wheat Ridge?": "[{\"id\":\"#2\",\"category\":\"service_area\",\"title\":\"Service area\",\"content\":\"Lakewood, Golden, Arvada and Wheat Ridge.\"},{\"id\":\"#0\",\"category\":\"services\",\"title\":\"Services\",\"content\":\"Roof repair, full replacement and storm inspections.\"},{\"id\":\"#1\",\"category\":\"services\",\"title\":\"Metal roofs\",\"content\":\"We install standing-seam metal roofs.\"}]",
++  "retrieve facts: How many stars do you have?": "[{\"id\":\"#7\",\"category\":\"reviews\",\"title\":\"Google rating\",\"content\":\"4.8 stars from 212 reviews.\"}]",
++  "retrieve facts: How late are you open on Fridays?": "[{\"id\":\"#3\",\"category\":\"hours\",\"title\":\"Office hours\",\"content\":\"Monday to Friday 7am to 5pm, Saturday 8am to noon.\"}]",
++  "retrieve facts: Can you fix my roof after a storm?": "[{\"id\":\"#0\",\"category\":\"services\",\"title\":\"Services\",\"content\":\"Roof repair, full replacement and storm inspections.\"},{\"id\":\"#1\",\"category\":\"services\",\"title\":\"Metal roofs\",\"content\":\"We install standing-seam metal roofs.\"},{\"id\":\"#4\",\"category\":\"licenses\",\"title\":\"License and insurance\",\"content\":\"Licensed roofing contractor in Colorado, fully insured.\"},{\"id\":\"#11\",\"category\":\"faq\",\"title\":\"Skylights\",\"content\":\"We replace skylights during a re-roof.\"}]",
++  "retrieve facts: Do I need good credit for a payment plan?": "[{\"id\":\"#6\",\"category\":\"financing\",\"title\":\"Payment plans\",\"content\":\"Plans through a lending partner, subject to credit approval.\"},{\"id\":\"#10\",\"category\":\"pricing\",\"title\":\"Inspection fee\",\"content\":\"Inspections are $149, credited toward repairs over $500.\"}]",
++  "retrieve facts: Will you put in new skylights when you redo my roof?": "[{\"id\":\"#11\",\"category\":\"faq\",\"title\":\"Skylights\",\"content\":\"We replace skylights during a re-roof.\"},{\"id\":\"#1\",\"category\":\"services\",\"title\":\"Metal roofs\",\"content\":\"We install standing-seam metal roofs.\"},{\"id\":\"#0\",\"category\":\"services\",\"title\":\"Services\",\"content\":\"Roof repair, full replacement and storm inspections.\"},{\"id\":\"#4\",\"category\":\"licenses\",\"title\":\"License and insurance\",\"content\":\"Licensed roofing contractor in Colorado, fully insured.\"}]",
++  "retrieve facts: What does an inspection cost?": "[{\"id\":\"#10\",\"category\":\"pricing\",\"title\":\"Inspection fee\",\"content\":\"Inspections are $149, credited toward repairs over $500.\"},{\"id\":\"#0\",\"category\":\"services\",\"title\":\"Services\",\"content\":\"Roof repair, full replacement and storm inspections.\"}]",
++  "retrieve facts: How long has the owner been in business?": "[{\"id\":\"#9\",\"category\":\"team\",\"title\":\"Owner\",\"content\":\"Family-owned since 1998.\"}]",
++  "retrieve facts: Do you install metal roofs? limit=1": "[{\"id\":\"#1\",\"category\":\"services\",\"title\":\"Metal roofs\",\"content\":\"We install standing-seam metal roofs.\"}]",
++  "retrieve facts: Do you install metal roofs? limit=3": "[{\"id\":\"#1\",\"category\":\"services\",\"title\":\"Metal roofs\",\"content\":\"We install standing-seam metal roofs.\"},{\"id\":\"#0\",\"category\":\"services\",\"title\":\"Services\",\"content\":\"Roof repair, full replacement and storm inspections.\"}]",
++  "retrieve facts: Do you install metal roofs? limit=20": "[{\"id\":\"#1\",\"category\":\"services\",\"title\":\"Metal roofs\",\"content\":\"We install standing-seam metal roofs.\"},{\"id\":\"#0\",\"category\":\"services\",\"title\":\"Services\",\"content\":\"Roof repair, full replacement and storm inspections.\"}]",
++  "retrieve facts: Do you install metal roofs? limit=100": "[{\"id\":\"#1\",\"category\":\"services\",\"title\":\"Metal roofs\",\"content\":\"We install standing-seam metal roofs.\"},{\"id\":\"#0\",\"category\":\"services\",\"title\":\"Services\",\"content\":\"Roof repair, full replacement and storm inspections.\"}]",
++  "retrieve facts: Do you install metal roofs? limit=0": "[{\"id\":\"#1\",\"category\":\"services\",\"title\":\"Metal roofs\",\"content\":\"We install standing-seam metal roofs.\"}]",
++  "retrieve facts: Do you install metal roofs? limit=-5": "[{\"id\":\"#1\",\"category\":\"services\",\"title\":\"Metal roofs\",\"content\":\"We install standing-seam metal roofs.\"}]",
++  "retrieve facts: Do you install metal roofs? limit=2.7": "[{\"id\":\"#1\",\"category\":\"services\",\"title\":\"Metal roofs\",\"content\":\"We install standing-seam metal roofs.\"},{\"id\":\"#0\",\"category\":\"services\",\"title\":\"Services\",\"content\":\"Roof repair, full replacement and storm inspections.\"}]",
++  "retrieve facts: can I pay monthly? limit=1": "[{\"id\":\"#6\",\"category\":\"financing\",\"title\":\"Payment plans\",\"content\":\"Plans through a lending partner, subject to credit approval.\"}]",
++  "retrieve facts: can I pay monthly? limit=3": "[{\"id\":\"#6\",\"category\":\"financing\",\"title\":\"Payment plans\",\"content\":\"Plans through a lending partner, subject to credit approval.\"}]",
++  "retrieve facts: can I pay monthly? limit=20": "[{\"id\":\"#6\",\"category\":\"financing\",\"title\":\"Payment plans\",\"content\":\"Plans through a lending partner, subject to credit approval.\"}]",
++  "retrieve facts: can I pay monthly? limit=100": "[{\"id\":\"#6\",\"category\":\"financing\",\"title\":\"Payment plans\",\"content\":\"Plans through a lending partner, subject to credit approval.\"}]",
++  "retrieve facts: can I pay monthly? limit=0": "[{\"id\":\"#6\",\"category\":\"financing\",\"title\":\"Payment plans\",\"content\":\"Plans through a lending partner, subject to credit approval.\"}]",
++  "retrieve facts: can I pay monthly? limit=-5": "[{\"id\":\"#6\",\"category\":\"financing\",\"title\":\"Payment plans\",\"content\":\"Plans through a lending partner, subject to credit approval.\"}]",
++  "retrieve facts: can I pay monthly? limit=2.7": "[{\"id\":\"#6\",\"category\":\"financing\",\"title\":\"Payment plans\",\"content\":\"Plans through a lending partner, subject to credit approval.\"}]",
++  "retrieve facts: what warranty do you give on a metal roof replacement limit=1": "[{\"id\":\"#5\",\"category\":\"warranties\",\"title\":\"Workmanship warranty\",\"content\":\"10-year workmanship warranty on full replacements.\"}]",
++  "retrieve facts: what warranty do you give on a metal roof replacement limit=3": "[{\"id\":\"#5\",\"category\":\"warranties\",\"title\":\"Workmanship warranty\",\"content\":\"10-year workmanship warranty on full replacements.\"},{\"id\":\"#1\",\"category\":\"services\",\"title\":\"Metal roofs\",\"content\":\"We install standing-seam metal roofs.\"},{\"id\":\"#0\",\"category\":\"services\",\"title\":\"Services\",\"content\":\"Roof repair, full replacement and storm inspections.\"}]",
++  "retrieve facts: what warranty do you give on a metal roof replacement limit=20": "[{\"id\":\"#5\",\"category\":\"warranties\",\"title\":\"Workmanship warranty\",\"content\":\"10-year workmanship warranty on full replacements.\"},{\"id\":\"#1\",\"category\":\"services\",\"title\":\"Metal roofs\",\"content\":\"We install standing-seam metal roofs.\"},{\"id\":\"#0\",\"category\":\"services\",\"title\":\"Services\",\"content\":\"Roof repair, full replacement and storm inspections.\"},{\"id\":\"#4\",\"category\":\"licenses\",\"title\":\"License and insurance\",\"content\":\"Licensed roofing contractor in Colorado, fully insured.\"},{\"id\":\"#11\",\"category\":\"faq\",\"title\":\"Skylights\",\"content\":\"We replace skylights during a re-roof.\"}]",
++  "retrieve facts: what warranty do you give on a metal roof replacement limit=100": "[{\"id\":\"#5\",\"category\":\"warranties\",\"title\":\"Workmanship warranty\",\"content\":\"10-year workmanship warranty on full replacements.\"},{\"id\":\"#1\",\"category\":\"services\",\"title\":\"Metal roofs\",\"content\":\"We install standing-seam metal roofs.\"},{\"id\":\"#0\",\"category\":\"services\",\"title\":\"Services\",\"content\":\"Roof repair, full replacement and storm inspections.\"},{\"id\":\"#4\",\"category\":\"licenses\",\"title\":\"License and insurance\",\"content\":\"Licensed roofing contractor in Colorado, fully insured.\"},{\"id\":\"#11\",\"category\":\"faq\",\"title\":\"Skylights\",\"content\":\"We replace skylights during a re-roof.\"}]",
++  "retrieve facts: what warranty do you give on a metal roof replacement limit=0": "[{\"id\":\"#5\",\"category\":\"warranties\",\"title\":\"Workmanship warranty\",\"content\":\"10-year workmanship warranty on full replacements.\"}]",
++  "retrieve facts: what warranty do you give on a metal roof replacement limit=-5": "[{\"id\":\"#5\",\"category\":\"warranties\",\"title\":\"Workmanship warranty\",\"content\":\"10-year workmanship warranty on full replacements.\"}]",
++  "retrieve facts: what warranty do you give on a metal roof replacement limit=2.7": "[{\"id\":\"#5\",\"category\":\"warranties\",\"title\":\"Workmanship warranty\",\"content\":\"10-year workmanship warranty on full replacements.\"},{\"id\":\"#1\",\"category\":\"services\",\"title\":\"Metal roofs\",\"content\":\"We install standing-seam metal roofs.\"}]",
++  "retrieve facts: replace limit=1": "[{\"id\":\"#0\",\"category\":\"services\",\"title\":\"Services\",\"content\":\"Roof repair, full replacement and storm inspections.\"}]",
++  "retrieve facts: replace limit=3": "[{\"id\":\"#0\",\"category\":\"services\",\"title\":\"Services\",\"content\":\"Roof repair, full replacement and storm inspections.\"},{\"id\":\"#5\",\"category\":\"warranties\",\"title\":\"Workmanship warranty\",\"content\":\"10-year workmanship warranty on full replacements.\"},{\"id\":\"#12\",\"category\":\"faq\",\"title\":\"Gutters\",\"content\":\"We clean and replace gutters.\"}]",
++  "retrieve facts: replace limit=20": "[{\"id\":\"#0\",\"category\":\"services\",\"title\":\"Services\",\"content\":\"Roof repair, full replacement and storm inspections.\"},{\"id\":\"#5\",\"category\":\"warranties\",\"title\":\"Workmanship warranty\",\"content\":\"10-year workmanship warranty on full replacements.\"},{\"id\":\"#12\",\"category\":\"faq\",\"title\":\"Gutters\",\"content\":\"We clean and replace gutters.\"},{\"id\":\"#11\",\"category\":\"faq\",\"title\":\"Skylights\",\"content\":\"We replace skylights during a re-roof.\"}]",
++  "retrieve facts: replace limit=100": "[{\"id\":\"#0\",\"category\":\"services\",\"title\":\"Services\",\"content\":\"Roof repair, full replacement and storm inspections.\"},{\"id\":\"#5\",\"category\":\"warranties\",\"title\":\"Workmanship warranty\",\"content\":\"10-year workmanship warranty on full replacements.\"},{\"id\":\"#12\",\"category\":\"faq\",\"title\":\"Gutters\",\"content\":\"We clean and replace gutters.\"},{\"id\":\"#11\",\"category\":\"faq\",\"title\":\"Skylights\",\"content\":\"We replace skylights during a re-roof.\"}]",
++  "retrieve facts: replace limit=0": "[{\"id\":\"#0\",\"category\":\"services\",\"title\":\"Services\",\"content\":\"Roof repair, full replacement and storm inspections.\"}]",
++  "retrieve facts: replace limit=-5": "[{\"id\":\"#0\",\"category\":\"services\",\"title\":\"Services\",\"content\":\"Roof repair, full replacement and storm inspections.\"}]",
++  "retrieve facts: replace limit=2.7": "[{\"id\":\"#0\",\"category\":\"services\",\"title\":\"Services\",\"content\":\"Roof repair, full replacement and storm inspections.\"},{\"id\":\"#5\",\"category\":\"warranties\",\"title\":\"Workmanship warranty\",\"content\":\"10-year workmanship warranty on full replacements.\"}]",
++  "retrieve facts: Do you work in Arvada? limit=1": "[{\"id\":\"#5\",\"category\":\"warranties\",\"title\":\"Workmanship warranty\",\"content\":\"10-year workmanship warranty on full replacements.\"}]",
++  "retrieve facts: Do you work in Arvada? limit=3": "[{\"id\":\"#5\",\"category\":\"warranties\",\"title\":\"Workmanship warranty\",\"content\":\"10-year workmanship warranty on full replacements.\"},{\"id\":\"#2\",\"category\":\"service_area\",\"title\":\"Service area\",\"content\":\"Lakewood, Golden, Arvada and Wheat Ridge.\"}]",
++  "retrieve facts: Do you work in Arvada? limit=20": "[{\"id\":\"#5\",\"category\":\"warranties\",\"title\":\"Workmanship warranty\",\"content\":\"10-year workmanship warranty on full replacements.\"},{\"id\":\"#2\",\"category\":\"service_area\",\"title\":\"Service area\",\"content\":\"Lakewood, Golden, Arvada and Wheat Ridge.\"}]",
++  "retrieve facts: Do you work in Arvada? limit=100": "[{\"id\":\"#5\",\"category\":\"warranties\",\"title\":\"Workmanship warranty\",\"content\":\"10-year workmanship warranty on full replacements.\"},{\"id\":\"#2\",\"category\":\"service_area\",\"title\":\"Service area\",\"content\":\"Lakewood, Golden, Arvada and Wheat Ridge.\"}]",
++  "retrieve facts: Do you work in Arvada? limit=0": "[{\"id\":\"#5\",\"category\":\"warranties\",\"title\":\"Workmanship warranty\",\"content\":\"10-year workmanship warranty on full replacements.\"}]",
++  "retrieve facts: Do you work in Arvada? limit=-5": "[{\"id\":\"#5\",\"category\":\"warranties\",\"title\":\"Workmanship warranty\",\"content\":\"10-year workmanship warranty on full replacements.\"}]",
++  "retrieve facts: Do you work in Arvada? limit=2.7": "[{\"id\":\"#5\",\"category\":\"warranties\",\"title\":\"Workmanship warranty\",\"content\":\"10-year workmanship warranty on full replacements.\"},{\"id\":\"#2\",\"category\":\"service_area\",\"title\":\"Service area\",\"content\":\"Lakewood, Golden, Arvada and Wheat Ridge.\"}]",
++  "retrieve facts: Will you put in new skylights when you redo my roof? limit=1": "[{\"id\":\"#11\",\"category\":\"faq\",\"title\":\"Skylights\",\"content\":\"We replace skylights during a re-roof.\"}]",
++  "retrieve facts: Will you put in new skylights when you redo my roof? limit=3": "[{\"id\":\"#11\",\"category\":\"faq\",\"title\":\"Skylights\",\"content\":\"We replace skylights during a re-roof.\"},{\"id\":\"#1\",\"category\":\"services\",\"title\":\"Metal roofs\",\"content\":\"We install standing-seam metal roofs.\"},{\"id\":\"#0\",\"category\":\"services\",\"title\":\"Services\",\"content\":\"Roof repair, full replacement and storm inspections.\"}]",
++  "retrieve facts: Will you put in new skylights when you redo my roof? limit=20": "[{\"id\":\"#11\",\"category\":\"faq\",\"title\":\"Skylights\",\"content\":\"We replace skylights during a re-roof.\"},{\"id\":\"#1\",\"category\":\"services\",\"title\":\"Metal roofs\",\"content\":\"We install standing-seam metal roofs.\"},{\"id\":\"#0\",\"category\":\"services\",\"title\":\"Services\",\"content\":\"Roof repair, full replacement and storm inspections.\"},{\"id\":\"#4\",\"category\":\"licenses\",\"title\":\"License and insurance\",\"content\":\"Licensed roofing contractor in Colorado, fully insured.\"}]",
++  "retrieve facts: Will you put in new skylights when you redo my roof? limit=100": "[{\"id\":\"#11\",\"category\":\"faq\",\"title\":\"Skylights\",\"content\":\"We replace skylights during a re-roof.\"},{\"id\":\"#1\",\"category\":\"services\",\"title\":\"Metal roofs\",\"content\":\"We install standing-seam metal roofs.\"},{\"id\":\"#0\",\"category\":\"services\",\"title\":\"Services\",\"content\":\"Roof repair, full replacement and storm inspections.\"},{\"id\":\"#4\",\"category\":\"licenses\",\"title\":\"License and insurance\",\"content\":\"Licensed roofing contractor in Colorado, fully insured.\"}]",
++  "retrieve facts: Will you put in new skylights when you redo my roof? limit=0": "[{\"id\":\"#11\",\"category\":\"faq\",\"title\":\"Skylights\",\"content\":\"We replace skylights during a re-roof.\"}]",
++  "retrieve facts: Will you put in new skylights when you redo my roof? limit=-5": "[{\"id\":\"#11\",\"category\":\"faq\",\"title\":\"Skylights\",\"content\":\"We replace skylights during a re-roof.\"}]",
++  "retrieve facts: Will you put in new skylights when you redo my roof? limit=2.7": "[{\"id\":\"#11\",\"category\":\"faq\",\"title\":\"Skylights\",\"content\":\"We replace skylights during a re-roof.\"},{\"id\":\"#1\",\"category\":\"services\",\"title\":\"Metal roofs\",\"content\":\"We install standing-seam metal roofs.\"}]",
++  "retrieve facts, empty": "[]",
++  "retrieve facts, marks only": "[]",
++  "retrieve facts, nothing to look up": "[]",
++  "retrieve facts, search syntax": "[{\"id\":\"#1\",\"category\":\"services\",\"title\":\"Metal roofs\",\"content\":\"We install standing-seam metal roofs.\"},{\"id\":\"#0\",\"category\":\"services\",\"title\":\"Services\",\"content\":\"Roof repair, full replacement and storm inspections.\"},{\"id\":\"#4\",\"category\":\"licenses\",\"title\":\"License and insurance\",\"content\":\"Licensed roofing contractor in Colorado, fully insured.\"},{\"id\":\"#11\",\"category\":\"faq\",\"title\":\"Skylights\",\"content\":\"We replace skylights during a re-roof.\"}]",
++  "retrieve facts, 5000 characters": "[{\"id\":\"#1\",\"category\":\"services\",\"title\":\"Metal roofs\",\"content\":\"We install standing-seam metal roofs.\"},{\"id\":\"#0\",\"category\":\"services\",\"title\":\"Services\",\"content\":\"Roof repair, full replacement and storm inspections.\"},{\"id\":\"#8\",\"category\":\"brands\",\"title\":\"Shingles\",\"content\":\"GAF and Owens Corning shingles.\"}]",
++  "retrieve facts, archived fact": "[{\"id\":\"#0\",\"category\":\"services\",\"title\":\"Services\",\"content\":\"Roof repair, full replacement and storm inspections.\"},{\"id\":\"#1\",\"category\":\"services\",\"title\":\"Metal roofs\",\"content\":\"We install standing-seam metal roofs.\"}]",
++  "retrieve facts, words of an archived fact": "[]",
++  "retrieve capped: zinc": "[{\"id\":\"#172\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#171\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#169\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#168\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#166\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#165\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#163\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#162\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"}]",
++  "retrieve capped: zinc limit=20": "[{\"id\":\"#172\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#171\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#169\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#168\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#166\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#165\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#163\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#162\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#160\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#159\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#157\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#156\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#154\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#153\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#151\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#150\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#148\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#147\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#145\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#144\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"}]",
++  "retrieve capped: What services do you have?": "[{\"id\":\"#35\",\"category\":\"services\",\"title\":\"Manual service 0\",\"content\":\"Manual service work, number 0.\"},{\"id\":\"#36\",\"category\":\"services\",\"title\":\"Manual service 1\",\"content\":\"Manual service work, number 1.\"},{\"id\":\"#37\",\"category\":\"services\",\"title\":\"Manual service 2\",\"content\":\"Manual service work, number 2.\"},{\"id\":\"#38\",\"category\":\"services\",\"title\":\"Manual service 3\",\"content\":\"Manual service work, number 3.\"},{\"id\":\"#39\",\"category\":\"services\",\"title\":\"Manual service 4\",\"content\":\"Manual service work, number 4.\"},{\"id\":\"#40\",\"category\":\"services\",\"title\":\"Manual service 5\",\"content\":\"Manual service work, number 5.\"}]",
++  "retrieve capped: What services do you have? limit=20": "[{\"id\":\"#35\",\"category\":\"services\",\"title\":\"Manual service 0\",\"content\":\"Manual service work, number 0.\"},{\"id\":\"#36\",\"category\":\"services\",\"title\":\"Manual service 1\",\"content\":\"Manual service work, number 1.\"},{\"id\":\"#37\",\"category\":\"services\",\"title\":\"Manual service 2\",\"content\":\"Manual service work, number 2.\"},{\"id\":\"#38\",\"category\":\"services\",\"title\":\"Manual service 3\",\"content\":\"Manual service work, number 3.\"},{\"id\":\"#39\",\"category\":\"services\",\"title\":\"Manual service 4\",\"content\":\"Manual service work, number 4.\"},{\"id\":\"#40\",\"category\":\"services\",\"title\":\"Manual service 5\",\"content\":\"Manual service work, number 5.\"}]",
++  "retrieve capped: What are your hours?": "[]",
++  "retrieve capped: What are your hours? limit=20": "[]",
++  "retrieve capped: Manual service work": "[{\"id\":\"#35\",\"category\":\"services\",\"title\":\"Manual service 0\",\"content\":\"Manual service work, number 0.\"},{\"id\":\"#36\",\"category\":\"services\",\"title\":\"Manual service 1\",\"content\":\"Manual service work, number 1.\"},{\"id\":\"#37\",\"category\":\"services\",\"title\":\"Manual service 2\",\"content\":\"Manual service work, number 2.\"},{\"id\":\"#38\",\"category\":\"services\",\"title\":\"Manual service 3\",\"content\":\"Manual service work, number 3.\"},{\"id\":\"#39\",\"category\":\"services\",\"title\":\"Manual service 4\",\"content\":\"Manual service work, number 4.\"},{\"id\":\"#40\",\"category\":\"services\",\"title\":\"Manual service 5\",\"content\":\"Manual service work, number 5.\"},{\"id\":\"#41\",\"category\":\"services\",\"title\":\"Manual service 6\",\"content\":\"Manual service work, number 6.\"},{\"id\":\"#42\",\"category\":\"services\",\"title\":\"Manual service 7\",\"content\":\"Manual service work, number 7.\"}]",
++  "retrieve capped: Manual service work limit=20": "[{\"id\":\"#35\",\"category\":\"services\",\"title\":\"Manual service 0\",\"content\":\"Manual service work, number 0.\"},{\"id\":\"#36\",\"category\":\"services\",\"title\":\"Manual service 1\",\"content\":\"Manual service work, number 1.\"},{\"id\":\"#37\",\"category\":\"services\",\"title\":\"Manual service 2\",\"content\":\"Manual service work, number 2.\"},{\"id\":\"#38\",\"category\":\"services\",\"title\":\"Manual service 3\",\"content\":\"Manual service work, number 3.\"},{\"id\":\"#39\",\"category\":\"services\",\"title\":\"Manual service 4\",\"content\":\"Manual service work, number 4.\"},{\"id\":\"#40\",\"category\":\"services\",\"title\":\"Manual service 5\",\"content\":\"Manual service work, number 5.\"},{\"id\":\"#41\",\"category\":\"services\",\"title\":\"Manual service 6\",\"content\":\"Manual service work, number 6.\"},{\"id\":\"#42\",\"category\":\"services\",\"title\":\"Manual service 7\",\"content\":\"Manual service work, number 7.\"},{\"id\":\"#43\",\"category\":\"services\",\"title\":\"Manual service 8\",\"content\":\"Manual service work, number 8.\"},{\"id\":\"#44\",\"category\":\"services\",\"title\":\"Manual service 9\",\"content\":\"Manual service work, number 9.\"},{\"id\":\"#45\",\"category\":\"services\",\"title\":\"Manual service 10\",\"content\":\"Manual service work, number 10.\"},{\"id\":\"#46\",\"category\":\"services\",\"title\":\"Manual service 11\",\"content\":\"Manual service work, number 11.\"},{\"id\":\"#47\",\"category\":\"services\",\"title\":\"Manual service 12\",\"content\":\"Manual service work, number 12.\"},{\"id\":\"#48\",\"category\":\"services\",\"title\":\"Manual service 13\",\"content\":\"Manual service work, number 13.\"},{\"id\":\"#49\",\"category\":\"services\",\"title\":\"Manual service 14\",\"content\":\"Manual service work, number 14.\"},{\"id\":\"#50\",\"category\":\"services\",\"title\":\"Manual service 15\",\"content\":\"Manual service work, number 15.\"},{\"id\":\"#51\",\"category\":\"services\",\"title\":\"Manual service 16\",\"content\":\"Manual service work, number 16.\"},{\"id\":\"#52\",\"category\":\"services\",\"title\":\"Manual service 17\",\"content\":\"Manual service work, number 17.\"},{\"id\":\"#53\",\"category\":\"services\",\"title\":\"Manual service 18\",\"content\":\"Manual service work, number 18.\"},{\"id\":\"#54\",\"category\":\"services\",\"title\":\"Manual service 19\",\"content\":\"Manual service work, number 19.\"}]",
++  "retrieve capped: service": "[{\"id\":\"#35\",\"category\":\"services\",\"title\":\"Manual service 0\",\"content\":\"Manual service work, number 0.\"},{\"id\":\"#36\",\"category\":\"services\",\"title\":\"Manual service 1\",\"content\":\"Manual service work, number 1.\"},{\"id\":\"#37\",\"category\":\"services\",\"title\":\"Manual service 2\",\"content\":\"Manual service work, number 2.\"},{\"id\":\"#38\",\"category\":\"services\",\"title\":\"Manual service 3\",\"content\":\"Manual service work, number 3.\"},{\"id\":\"#39\",\"category\":\"services\",\"title\":\"Manual service 4\",\"content\":\"Manual service work, number 4.\"},{\"id\":\"#40\",\"category\":\"services\",\"title\":\"Manual service 5\",\"content\":\"Manual service work, number 5.\"},{\"id\":\"#41\",\"category\":\"services\",\"title\":\"Manual service 6\",\"content\":\"Manual service work, number 6.\"},{\"id\":\"#42\",\"category\":\"services\",\"title\":\"Manual service 7\",\"content\":\"Manual service work, number 7.\"}]",
++  "retrieve capped: service limit=20": "[{\"id\":\"#35\",\"category\":\"services\",\"title\":\"Manual service 0\",\"content\":\"Manual service work, number 0.\"},{\"id\":\"#36\",\"category\":\"services\",\"title\":\"Manual service 1\",\"content\":\"Manual service work, number 1.\"},{\"id\":\"#37\",\"category\":\"services\",\"title\":\"Manual service 2\",\"content\":\"Manual service work, number 2.\"},{\"id\":\"#38\",\"category\":\"services\",\"title\":\"Manual service 3\",\"content\":\"Manual service work, number 3.\"},{\"id\":\"#39\",\"category\":\"services\",\"title\":\"Manual service 4\",\"content\":\"Manual service work, number 4.\"},{\"id\":\"#40\",\"category\":\"services\",\"title\":\"Manual service 5\",\"content\":\"Manual service work, number 5.\"},{\"id\":\"#41\",\"category\":\"services\",\"title\":\"Manual service 6\",\"content\":\"Manual service work, number 6.\"},{\"id\":\"#42\",\"category\":\"services\",\"title\":\"Manual service 7\",\"content\":\"Manual service work, number 7.\"},{\"id\":\"#43\",\"category\":\"services\",\"title\":\"Manual service 8\",\"content\":\"Manual service work, number 8.\"},{\"id\":\"#44\",\"category\":\"services\",\"title\":\"Manual service 9\",\"content\":\"Manual service work, number 9.\"},{\"id\":\"#45\",\"category\":\"services\",\"title\":\"Manual service 10\",\"content\":\"Manual service work, number 10.\"},{\"id\":\"#46\",\"category\":\"services\",\"title\":\"Manual service 11\",\"content\":\"Manual service work, number 11.\"},{\"id\":\"#47\",\"category\":\"services\",\"title\":\"Manual service 12\",\"content\":\"Manual service work, number 12.\"},{\"id\":\"#48\",\"category\":\"services\",\"title\":\"Manual service 13\",\"content\":\"Manual service work, number 13.\"},{\"id\":\"#49\",\"category\":\"services\",\"title\":\"Manual service 14\",\"content\":\"Manual service work, number 14.\"},{\"id\":\"#50\",\"category\":\"services\",\"title\":\"Manual service 15\",\"content\":\"Manual service work, number 15.\"},{\"id\":\"#51\",\"category\":\"services\",\"title\":\"Manual service 16\",\"content\":\"Manual service work, number 16.\"},{\"id\":\"#52\",\"category\":\"services\",\"title\":\"Manual service 17\",\"content\":\"Manual service work, number 17.\"},{\"id\":\"#53\",\"category\":\"services\",\"title\":\"Manual service 18\",\"content\":\"Manual service work, number 18.\"},{\"id\":\"#54\",\"category\":\"services\",\"title\":\"Manual service 19\",\"content\":\"Manual service work, number 19.\"}]",
++  "retrieve capped: do you offer anything no longer true": "[{\"id\":\"#35\",\"category\":\"services\",\"title\":\"Manual service 0\",\"content\":\"Manual service work, number 0.\"},{\"id\":\"#36\",\"category\":\"services\",\"title\":\"Manual service 1\",\"content\":\"Manual service work, number 1.\"},{\"id\":\"#37\",\"category\":\"services\",\"title\":\"Manual service 2\",\"content\":\"Manual service work, number 2.\"},{\"id\":\"#38\",\"category\":\"services\",\"title\":\"Manual service 3\",\"content\":\"Manual service work, number 3.\"},{\"id\":\"#39\",\"category\":\"services\",\"title\":\"Manual service 4\",\"content\":\"Manual service work, number 4.\"},{\"id\":\"#40\",\"category\":\"services\",\"title\":\"Manual service 5\",\"content\":\"Manual service work, number 5.\"}]",
++  "retrieve capped: do you offer anything no longer true limit=20": "[{\"id\":\"#35\",\"category\":\"services\",\"title\":\"Manual service 0\",\"content\":\"Manual service work, number 0.\"},{\"id\":\"#36\",\"category\":\"services\",\"title\":\"Manual service 1\",\"content\":\"Manual service work, number 1.\"},{\"id\":\"#37\",\"category\":\"services\",\"title\":\"Manual service 2\",\"content\":\"Manual service work, number 2.\"},{\"id\":\"#38\",\"category\":\"services\",\"title\":\"Manual service 3\",\"content\":\"Manual service work, number 3.\"},{\"id\":\"#39\",\"category\":\"services\",\"title\":\"Manual service 4\",\"content\":\"Manual service work, number 4.\"},{\"id\":\"#40\",\"category\":\"services\",\"title\":\"Manual service 5\",\"content\":\"Manual service work, number 5.\"}]",
++  "retrieve empty: What are your hours?": "[]",
++  "search administrator: Do you install metal roofs?": "{\"facts\":[{\"id\":\"#1\",\"category\":\"services\",\"title\":\"Metal roofs\",\"content\":\"We install standing-seam metal roofs.\"},{\"id\":\"#0\",\"category\":\"services\",\"title\":\"Services\",\"content\":\"Roof repair, full replacement and storm inspections.\"}]}",
++  "search administrator: Do you install metal roofs? limit=1": "{\"facts\":[{\"id\":\"#1\",\"category\":\"services\",\"title\":\"Metal roofs\",\"content\":\"We install standing-seam metal roofs.\"}]}",
++  "search administrator: can I pay monthly?": "{\"facts\":[{\"id\":\"#6\",\"category\":\"financing\",\"title\":\"Payment plans\",\"content\":\"Plans through a lending partner, subject to credit approval.\"}]}",
++  "search administrator: can I pay monthly? limit=1": "{\"facts\":[{\"id\":\"#6\",\"category\":\"financing\",\"title\":\"Payment plans\",\"content\":\"Plans through a lending partner, subject to credit approval.\"}]}",
++  "search administrator: what warranty do you give on a metal roof replacement": "{\"facts\":[{\"id\":\"#5\",\"category\":\"warranties\",\"title\":\"Workmanship warranty\",\"content\":\"10-year workmanship warranty on full replacements.\"},{\"id\":\"#1\",\"category\":\"services\",\"title\":\"Metal roofs\",\"content\":\"We install standing-seam metal roofs.\"},{\"id\":\"#0\",\"category\":\"services\",\"title\":\"Services\",\"content\":\"Roof repair, full replacement and storm inspections.\"},{\"id\":\"#4\",\"category\":\"licenses\",\"title\":\"License and insurance\",\"content\":\"Licensed roofing contractor in Colorado, fully insured.\"},{\"id\":\"#11\",\"category\":\"faq\",\"title\":\"Skylights\",\"content\":\"We replace skylights during a re-roof.\"}]}",
++  "search administrator: what warranty do you give on a metal roof replacement limit=1": "{\"facts\":[{\"id\":\"#5\",\"category\":\"warranties\",\"title\":\"Workmanship warranty\",\"content\":\"10-year workmanship warranty on full replacements.\"}]}",
++  "search administrator: replace": "{\"facts\":[{\"id\":\"#0\",\"category\":\"services\",\"title\":\"Services\",\"content\":\"Roof repair, full replacement and storm inspections.\"},{\"id\":\"#5\",\"category\":\"warranties\",\"title\":\"Workmanship warranty\",\"content\":\"10-year workmanship warranty on full replacements.\"},{\"id\":\"#12\",\"category\":\"faq\",\"title\":\"Gutters\",\"content\":\"We clean and replace gutters.\"},{\"id\":\"#11\",\"category\":\"faq\",\"title\":\"Skylights\",\"content\":\"We replace skylights during a re-roof.\"}]}",
++  "search administrator: replace limit=1": "{\"facts\":[{\"id\":\"#0\",\"category\":\"services\",\"title\":\"Services\",\"content\":\"Roof repair, full replacement and storm inspections.\"}]}",
++  "search administrator: What are your hours?": "{\"facts\":[{\"id\":\"#3\",\"category\":\"hours\",\"title\":\"Office hours\",\"content\":\"Monday to Friday 7am to 5pm, Saturday 8am to noon.\"}]}",
++  "search administrator: What are your hours? limit=1": "{\"facts\":[{\"id\":\"#3\",\"category\":\"hours\",\"title\":\"Office hours\",\"content\":\"Monday to Friday 7am to 5pm, Saturday 8am to noon.\"}]}",
++  "search member: Do you install metal roofs?": "{\"facts\":[{\"id\":\"#1\",\"category\":\"services\",\"title\":\"Metal roofs\",\"content\":\"We install standing-seam metal roofs.\"},{\"id\":\"#0\",\"category\":\"services\",\"title\":\"Services\",\"content\":\"Roof repair, full replacement and storm inspections.\"}]}",
++  "search member: Do you install metal roofs? limit=1": "{\"facts\":[{\"id\":\"#1\",\"category\":\"services\",\"title\":\"Metal roofs\",\"content\":\"We install standing-seam metal roofs.\"}]}",
++  "search member: can I pay monthly?": "{\"facts\":[{\"id\":\"#6\",\"category\":\"financing\",\"title\":\"Payment plans\",\"content\":\"Plans through a lending partner, subject to credit approval.\"}]}",
++  "search member: can I pay monthly? limit=1": "{\"facts\":[{\"id\":\"#6\",\"category\":\"financing\",\"title\":\"Payment plans\",\"content\":\"Plans through a lending partner, subject to credit approval.\"}]}",
++  "search member: what warranty do you give on a metal roof replacement": "{\"facts\":[{\"id\":\"#5\",\"category\":\"warranties\",\"title\":\"Workmanship warranty\",\"content\":\"10-year workmanship warranty on full replacements.\"},{\"id\":\"#1\",\"category\":\"services\",\"title\":\"Metal roofs\",\"content\":\"We install standing-seam metal roofs.\"},{\"id\":\"#0\",\"category\":\"services\",\"title\":\"Services\",\"content\":\"Roof repair, full replacement and storm inspections.\"},{\"id\":\"#4\",\"category\":\"licenses\",\"title\":\"License and insurance\",\"content\":\"Licensed roofing contractor in Colorado, fully insured.\"},{\"id\":\"#11\",\"category\":\"faq\",\"title\":\"Skylights\",\"content\":\"We replace skylights during a re-roof.\"}]}",
++  "search member: what warranty do you give on a metal roof replacement limit=1": "{\"facts\":[{\"id\":\"#5\",\"category\":\"warranties\",\"title\":\"Workmanship warranty\",\"content\":\"10-year workmanship warranty on full replacements.\"}]}",
++  "search member: replace": "{\"facts\":[{\"id\":\"#0\",\"category\":\"services\",\"title\":\"Services\",\"content\":\"Roof repair, full replacement and storm inspections.\"},{\"id\":\"#5\",\"category\":\"warranties\",\"title\":\"Workmanship warranty\",\"content\":\"10-year workmanship warranty on full replacements.\"},{\"id\":\"#12\",\"category\":\"faq\",\"title\":\"Gutters\",\"content\":\"We clean and replace gutters.\"},{\"id\":\"#11\",\"category\":\"faq\",\"title\":\"Skylights\",\"content\":\"We replace skylights during a re-roof.\"}]}",
++  "search member: replace limit=1": "{\"facts\":[{\"id\":\"#0\",\"category\":\"services\",\"title\":\"Services\",\"content\":\"Roof repair, full replacement and storm inspections.\"}]}",
++  "search member: What are your hours?": "{\"facts\":[{\"id\":\"#3\",\"category\":\"hours\",\"title\":\"Office hours\",\"content\":\"Monday to Friday 7am to 5pm, Saturday 8am to noon.\"}]}",
++  "search member: What are your hours? limit=1": "{\"facts\":[{\"id\":\"#3\",\"category\":\"hours\",\"title\":\"Office hours\",\"content\":\"Monday to Friday 7am to 5pm, Saturday 8am to noon.\"}]}",
++  "search capped: zinc": "{\"facts\":[{\"id\":\"#172\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#171\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#169\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#168\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#166\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#165\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#163\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#162\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"}]}",
++  "search capped: zinc limit=20": "{\"facts\":[{\"id\":\"#172\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#171\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#169\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#168\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#166\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#165\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#163\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#162\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#160\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#159\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#157\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#156\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#154\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#153\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#151\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#150\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#148\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#147\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#145\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"},{\"id\":\"#144\",\"category\":\"faq\",\"title\":\"Zinc strips\",\"content\":\"Zinc strips against moss.\"}]}",
++  "search without knowledge.core: Do you install metal roofs?": "{\"status\":404,\"code\":\"NOT_FOUND\"}",
++  "search without knowledge.core: can I pay monthly?": "{\"status\":404,\"code\":\"NOT_FOUND\"}"
++}
+diff --git a/packages/server/test/knowledge/old-names.test.ts b/packages/server/test/knowledge/old-names.test.ts
+new file mode 100644
+index 000000000..10ec05711
+--- /dev/null
++++ b/packages/server/test/knowledge/old-names.test.ts
+@@ -0,0 +1,284 @@
++// What `coreFacts`, `retrieveKnowledge` and `knowledge.search` answer, recorded from the code as it
++// was before TWS5S06 gives them new bodies (step TWS5S01; Q45.506): while every fact is public the
++// new bodies answer the same, byte for byte. Each case is `JSON.stringify` of an answer with every
++// fact id replaced by `#<index of the fact>`, so order, key order and every value count.
++// `KNOWLEDGE_RECORD=1 pnpm test <this file>` writes `old-names.recorded.json`; without it the test
++// only compares, and fails when the file is missing or holds a case the test does not run.
++import { existsSync, readFileSync, writeFileSync } from 'node:fs';
++import { join } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { commitVersion } from '@erp/config/server';
++import { withConn } from '@erp/db/testing';
++import { setUserRoles } from '@erp/permissions/server';
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import { readTemplate, seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
++import { coreFacts, retrieveKnowledge } from '../../src/knowledge/retrieve.ts';
++import { seedTenant, signInAs, type TestSession, testApp } from '../../src/testing.ts';
++import { ROLE_IDS } from '../procedures/support.ts';
++import { FACTS, QUESTIONS, type SetFact } from './retrieval-set.ts';
++import { type KnowledgeTenant, knowledgeTenant, seedFacts, unique } from './support.ts';
++
++const RECORD = process.env.KNOWLEDGE_RECORD === '1';
++const FILE = fileURLToPath(new URL('./old-names.recorded.json', import.meta.url));
++const recorded: Record<string, string> =
++  !RECORD && existsSync(FILE) ? JSON.parse(readFileSync(FILE, 'utf8')) : {};
++
++/** `count` services facts of one origin, at positions 0 to `count - 1`. */
++const services = (count: number, title: string, origin: (i: number) => SetFact['origin']) =>
++  Array.from(
++    { length: count },
++    (_, i): SetFact => ({
++      category: 'services',
++      title: `${title} ${i}`,
++      content: `${title} work, number ${i}.`,
++      origin: origin(i),
++      position: i,
++    }),
++  );
++
++/**
++ * More core facts than `coreFacts` returns: website, manual and import facts, a pinned fact outside
++ * the core, one not pinned, archived ones. Then more word matches than one look-up reads: 110 equal
++ * matches of "zinc" whose best places in display order are the last ids.
++ */
++const CAPPED: readonly SetFact[] = [
++  ...services(35, 'Website service', () => 'website'),
++  ...services(35, 'Manual service', (i) => (i % 2 === 0 ? 'manual' : 'import')),
++  {
++    category: 'faq',
++    title: 'Pinned answer',
++    content: 'Always there.',
++    origin: 'manual',
++    pinned: true,
++  },
++  { category: 'faq', title: 'Plain answer', content: 'Only on demand.', origin: 'manual' },
++  {
++    category: 'hours',
++    title: 'Old hours',
++    content: 'No longer true.',
++    origin: 'manual',
++    archived: true,
++  },
++  {
++    category: 'services',
++    title: 'Old service',
++    content: 'Service work no longer offered.',
++    origin: 'manual',
++    pinned: true,
++    archived: true,
++  },
++  ...Array.from(
++    { length: 110 },
++    (_, i): SetFact => ({
++      category: 'faq',
++      title: 'Zinc strips',
++      content: 'Zinc strips against moss.',
++      origin: i % 3 === 0 ? 'website' : 'manual',
++      position: 109 - i,
++    }),
++  ),
++];
++
++const LIMITS = [1, 3, 20, 100, 0, -5, 2.7];
++/** Six questions of the set, asked with every limit: by word, by asked category and by both. */
++const LIMITED = [
++  'Do you install metal roofs?',
++  'can I pay monthly?',
++  'what warranty do you give on a metal roof replacement',
++  'replace',
++  'Do you work in Arvada?',
++  'Will you put in new skylights when you redo my roof?',
++];
++/**
++ * A message longer than what is read: `gaf` ends at character 4,000, so one character less loses
++ * the word and one more reads `gafx`. Words that must not be read follow.
++ */
++const LONG = [
++  'Do you install metal roofs? '.padEnd(3996, 'the '),
++  ' gafx gutters financing hours warranty reviews ',
++]
++  .join('')
++  .padEnd(5000, 'and ');
++const ODD: [string, string][] = [
++  ['empty', ''],
++  ['marks only', '?!'],
++  ['nothing to look up', 'ok thanks!'],
++  ['search syntax', 'roof & | ! :* ((('],
++  ['5000 characters', LONG],
++  ['archived fact', 'Do you do chimney sweeping?'],
++  ['words of an archived fact', 'no longer offered'],
++];
++/** Asked of the capped tenant: many matches, many facts of one asked category, archived ones. */
++const CAPPED_QUESTIONS = [
++  'zinc',
++  'What services do you have?',
++  'What are your hours?',
++  'Manual service work',
++  'service',
++  'do you offer anything no longer true',
++];
++const SEARCHED = [
++  'Do you install metal roofs?',
++  'can I pay monthly?',
++  'what warranty do you give on a metal roof replacement',
++  'replace',
++  'What are your hours?',
++];
++
++const app = testApp();
++/** Publishes the CRM template in the tenant and gives its owner and member their roles. */
++async function withRoles(t: KnowledgeTenant): Promise<void> {
++  const crm = readTemplate(join(templatesDir, 'crm')) as { id: string };
++  const actor = { userId: null, staffId: null, requestId: 'old-names-seed' };
++  const seeded = await withConn('admin', 'platform', (conn) =>
++    seedTemplate(conn, actor, join(templatesDir, 'crm')),
++  );
++  await commitVersion(t.db, actor, {
++    source: 'provision',
++    expectedVersion: null,
++    pins: [{ templateId: crm.id, version: seeded.version }],
++    doc: { schemaVersion: 1, objects: [] },
++  });
++  await setUserRoles(t.db, actor, t.userId, [ROLE_IDS.admin]);
++  const member = await signInAs(t.memberEmails[0] as string, t.host);
++  await setUserRoles(t.db, actor, member.userId, [ROLE_IDS.sales]);
++  sessions.member = member;
++}
++
++let facts: KnowledgeTenant;
++let capped: KnowledgeTenant;
++let empty: KnowledgeTenant;
++let factIds: string[];
++let cappedIds: string[];
++const sessions = {} as Record<'administrator' | 'member', TestSession>;
++let cappedOwner: TestSession;
++/** A workspace without `knowledge.core`. */
++let plain: { host: string; session: TestSession };
++
++/** The answer as recorded: every id of a seeded fact replaced by its index. */
++function shown(answer: unknown, ids: readonly string[]): string {
++  let text = JSON.stringify(answer);
++  for (const [i, id] of ids.entries()) text = text.replaceAll(id, `#${i}`);
++  return text;
++}
++
++async function search(session: TestSession, host: string, input: unknown) {
++  return (await app.as(session, host).call('knowledge.search', input)) as {
++    status: number;
++    data: { code?: string };
++  };
++}
++
++async function answered(session: TestSession, host: string, input: unknown, ids: string[]) {
++  const res = await search(session, host, input);
++  if (res.status !== 200) throw new Error(`knowledge.search answered ${res.status}`);
++  return shown(res.data, ids);
++}
++
++const cases = new Map<string, () => Promise<string>>();
++
++for (const [name, tenant, ids] of [
++  ['facts', () => facts, () => factIds],
++  ['capped', () => capped, () => cappedIds],
++  ['empty', () => empty, () => [] as string[]],
++] as const) {
++  cases.set(`coreFacts ${name}`, async () => shown(await coreFacts(tenant().tenantId), ids()));
++}
++const retrieval = (name: string, query: string, limit?: number) =>
++  cases.set(name, async () =>
++    shown(
++      await retrieveKnowledge(facts.tenantId, query, limit === undefined ? {} : { limit }),
++      factIds,
++    ),
++  );
++const cappedRetrieval = (name: string, query: string, limit?: number) =>
++  cases.set(name, async () =>
++    shown(
++      await retrieveKnowledge(capped.tenantId, query, limit === undefined ? {} : { limit }),
++      cappedIds,
++    ),
++  );
++for (const { question } of QUESTIONS) retrieval(`retrieve facts: ${question}`, question);
++for (const question of LIMITED) {
++  for (const limit of LIMITS) {
++    retrieval(`retrieve facts: ${question} limit=${limit}`, question, limit);
++  }
++}
++for (const [name, query] of ODD) retrieval(`retrieve facts, ${name}`, query);
++for (const question of CAPPED_QUESTIONS) {
++  cappedRetrieval(`retrieve capped: ${question}`, question);
++  cappedRetrieval(`retrieve capped: ${question} limit=20`, question, 20);
++}
++cases.set('retrieve empty: What are your hours?', async () =>
++  shown(await retrieveKnowledge(empty.tenantId, 'What are your hours?'), []),
++);
++for (const who of ['administrator', 'member'] as const) {
++  for (const query of SEARCHED) {
++    for (const limit of [undefined, 1]) {
++      const input = limit === undefined ? { query } : { query, limit };
++      cases.set(`search ${who}: ${query}${limit === undefined ? '' : ` limit=${limit}`}`, () =>
++        answered(sessions[who], facts.host, input, factIds),
++      );
++    }
++  }
++}
++for (const limit of [undefined, 20]) {
++  cases.set(`search capped: zinc${limit === undefined ? '' : ` limit=${limit}`}`, () =>
++    answered(cappedOwner, capped.host, { query: 'zinc', limit }, cappedIds),
++  );
++}
++for (const query of [SEARCHED[0], SEARCHED[1]]) {
++  cases.set(`search without knowledge.core: ${query}`, async () => {
++    const res = await search(plain.session, plain.host, { query });
++    return JSON.stringify({ status: res.status, code: res.data.code });
++  });
++}
++
++beforeAll(async () => {
++  [facts, capped, empty] = await Promise.all([
++    knowledgeTenant('kof', 1),
++    knowledgeTenant('koc'),
++    knowledgeTenant('koe'),
++  ]);
++  factIds = await seedFacts(facts, FACTS);
++  cappedIds = await seedFacts(capped, CAPPED);
++  // Ties fall by id: the ids rise in the order of the facts, in every run.
++  for (const ids of [factIds, cappedIds]) expect([...ids].sort()).toEqual(ids);
++  await withRoles(facts);
++  sessions.administrator = await signInAs(facts.email, facts.host);
++  cappedOwner = await signInAs(capped.email, capped.host);
++  const email = `${unique('p')}@knowledge.test`;
++  const tenant = await seedTenant({ subdomain: unique('kop'), plan: 'standard', users: [email] });
++  plain = { host: tenant.host, session: await signInAs(email, tenant.host) };
++}, 120_000);
++
++const answers: Record<string, string> = {};
++
++afterAll(() => {
++  if (!RECORD) return;
++  const missing = [...cases.keys()].filter((name) => !(name in answers));
++  if (missing.length > 0) throw new Error(`not recorded, ${missing.length} cases did not run`);
++  const inOrder = Object.fromEntries([...cases.keys()].map((name) => [name, answers[name]]));
++  writeFileSync(FILE, `${JSON.stringify(inOrder, null, 2)}\n`);
++});
++
++describe('the answers of the old names', () => {
++  it.skipIf(RECORD)('the recording holds exactly the cases run here', () => {
++    expect(existsSync(FILE), 'the recording is missing').toBe(true);
++    expect(Object.keys(recorded)).toEqual([...cases.keys()]);
++  });
++
++  it('signs in an administrator and a plain member', async () => {
++    const administrator = await app
++      .as(sessions.administrator, facts.host)
++      .call('knowledge.items.list', {});
++    const member = await app.as(sessions.member, facts.host).call('knowledge.items.list', {});
++    expect([administrator.status, member.status]).toEqual([200, 403]);
++  });
++
++  it.each([...cases.keys()])('%s', async (name) => {
++    const answer = await (cases.get(name) as () => Promise<string>)();
++    answers[name] = answer;
++    if (!RECORD) expect(answer).toBe(recorded[name]);
++  });
++});
+diff --git a/packages/server/test/knowledge/retrieve.test.ts b/packages/server/test/knowledge/retrieve.test.ts
+index c456d4dc1..f21fcb76f 100644
+--- a/packages/server/test/knowledge/retrieve.test.ts
++++ b/packages/server/test/knowledge/retrieve.test.ts
+@@ -7,7 +7,6 @@
+ // over 500 active facts and prints it always; the 30 ms target is checked only with
+ // `KNOWLEDGE_KPI=1` (as `INBOX_KPI` of inbox/kpi.test.ts: no timing target in `pnpm verify`).
+ import { performance } from 'node:perf_hooks';
+-import { newId } from '@erp/db/id';
+ import { CORE_CATEGORIES, KNOWLEDGE_CATEGORIES } from '@erp/knowledge';
+ import { beforeAll, describe, expect, it } from 'vitest';
+ import {
+@@ -18,44 +17,12 @@ import {
+   retrieveKnowledge,
+ } from '../../src/knowledge/retrieve.ts';
+ import { FACTS, QUESTIONS, type SetFact } from './retrieval-set.ts';
+-import { inChange, type KnowledgeTenant, knowledgeTenant } from './support.ts';
++import { type KnowledgeTenant, knowledgeTenant, seedFacts } from './support.ts';
+ 
+ const KPI = process.env.KNOWLEDGE_KPI === '1';
+ /** The p95 target of one `retrieveKnowledge` call over 500 facts, checked with `KNOWLEDGE_KPI=1`. */
+ const P95_TARGET_MS = 30;
+ 
+-/** Inserts facts as rows of the tenant (plain SQL in one change); returns their ids in order. */
+-async function seed(t: KnowledgeTenant, facts: readonly SetFact[]): Promise<string[]> {
+-  const ids = facts.map(() => newId());
+-  await inChange(t.db, (tx) =>
+-    tx.query(
+-      `insert into tenant.knowledge_items (tenant_id, id, source_id, origin, category, title,
+-         content, quote, page_url, key, pinned, archived_at, position)
+-       select $1::uuid, f.id, case when f.origin = 'website' then f.id end, f.origin, f.category,
+-              f.title, f.content,
+-              case when f.origin = 'website' then 'a quote from the page' end,
+-              case when f.origin = 'website' then 'https://example.test/' end,
+-              case when f.origin = 'website' then 'key-' || f.id::text end,
+-              f.pinned, case when f.archived then now() end, f.position
+-         from unnest($2::uuid[], $3::text[], $4::text[], $5::text[], $6::text[], $7::boolean[],
+-                     $8::boolean[], $9::int[])
+-           as f(id, origin, category, title, content, pinned, archived, position)`,
+-      [
+-        tx.tenantId,
+-        ids,
+-        facts.map((f) => f.origin),
+-        facts.map((f) => f.category),
+-        facts.map((f) => f.title),
+-        facts.map((f) => f.content),
+-        facts.map((f) => f.pinned === true),
+-        facts.map((f) => f.archived === true),
+-        facts.map((f) => f.position ?? 0),
+-      ],
+-    ),
+-  );
+-  return ids;
+-}
+-
+ const titles = (facts: readonly { title: string }[]) => facts.map((fact) => fact.title);
+ 
+ const percentile = (values: readonly number[], p: number): number => {
+@@ -99,10 +66,10 @@ beforeAll(async () => {
+     knowledgeTenant('krc'),
+     knowledgeTenant('krk'),
+   ]);
+-  const ids = await seed(a, FACTS);
++  const ids = await seedFacts(a, FACTS);
+   for (const [i, fact] of FACTS.entries()) idOf.set(fact.title, ids[i] as string);
+   // Tenant B holds facts with the same words as tenant A's.
+-  await seed(b, [
++  await seedFacts(b, [
+     {
+       category: 'financing',
+       title: 'Payment plans',
+@@ -125,7 +92,7 @@ beforeAll(async () => {
+   ]);
+   // More core facts than `coreFacts` returns: 35 manual and 35 website services facts, a pinned
+   // fact of a category outside the core, one outside the core and not pinned, one archived.
+-  await seed(capped, [
++  await seedFacts(capped, [
+     ...Array.from(
+       { length: 35 },
+       (_, i): SetFact => ({
+@@ -162,7 +129,7 @@ beforeAll(async () => {
+       archived: true,
+     },
+   ]);
+-  await seed(big, manyFacts());
++  await seedFacts(big, manyFacts());
+ }, 60_000);
+ 
+ describe('retrieveKnowledge on the retrieval set (KK3)', () => {
+diff --git a/packages/server/test/knowledge/support.ts b/packages/server/test/knowledge/support.ts
+index d07129332..2146633f4 100644
+--- a/packages/server/test/knowledge/support.ts
++++ b/packages/server/test/knowledge/support.ts
+@@ -8,6 +8,7 @@ import { newId } from '@erp/db/id';
+ import { withConn } from '@erp/db/testing';
+ import { seedTenant } from '../../src/testing.ts';
+ import { grantFeatures, inChange, unique } from '../inbox/support.ts';
++import type { SetFact } from './retrieval-set.ts';
+ 
+ export { inChange, unique };
+ 
+@@ -18,20 +19,33 @@ export interface KnowledgeTenant {
+   db: TenantDb;
+   /** The owner, an administrator of the tenant. */
+   userId: string;
++  /** The tenant's hostname and the owner's address: what signing in needs. */
++  host: string;
++  email: string;
++  /** The addresses of the further members (no role of their own). */
++  memberEmails: string[];
+   /** A new actor for the owner (its own request id). */
+   actor: () => Actor;
+ }
+ 
+ /** A new tenant with the knowledge keys granted (they start off). */
+-export async function knowledgeTenant(prefix = 'kn'): Promise<KnowledgeTenant> {
++export async function knowledgeTenant(prefix = 'kn', members = 0): Promise<KnowledgeTenant> {
+   const email = `${unique('o')}@knowledge.test`;
+-  const tenant = await seedTenant({ subdomain: unique(prefix), plan: 'standard', users: [email] });
++  const memberEmails = Array.from({ length: members }, () => `${unique('m')}@knowledge.test`);
++  const tenant = await seedTenant({
++    subdomain: unique(prefix),
++    plan: 'standard',
++    users: [email, ...memberEmails],
++  });
+   await grantFeatures(tenant.tenantId, KNOWLEDGE_FEATURES);
+   const userId = tenant.users[email] as string;
+   return {
+     tenantId: tenant.tenantId,
+     db: getTenantDb(tenant.tenantId),
+     userId,
++    host: tenant.host,
++    email,
++    memberEmails,
+     actor: () => ({ userId, staffId: null, requestId: `knowledge-test-${newId()}` }),
+   };
+ }
+@@ -60,6 +74,38 @@ export function asMigrator<R>(
+   });
+ }
+ 
++/** Inserts facts as rows of the tenant (plain SQL in one change); returns their ids in order. */
++export async function seedFacts(t: KnowledgeTenant, facts: readonly SetFact[]): Promise<string[]> {
++  const ids = facts.map(() => newId());
++  await inChange(t.db, (tx) =>
++    tx.query(
++      `insert into tenant.knowledge_items (tenant_id, id, source_id, origin, category, title,
++         content, quote, page_url, key, pinned, archived_at, position)
++       select $1::uuid, f.id, case when f.origin = 'website' then f.id end, f.origin, f.category,
++              f.title, f.content,
++              case when f.origin = 'website' then 'a quote from the page' end,
++              case when f.origin = 'website' then 'https://example.test/' end,
++              case when f.origin = 'website' then 'key-' || f.id::text end,
++              f.pinned, case when f.archived then now() end, f.position
++         from unnest($2::uuid[], $3::text[], $4::text[], $5::text[], $6::text[], $7::boolean[],
++                     $8::boolean[], $9::int[])
++           as f(id, origin, category, title, content, pinned, archived, position)`,
++      [
++        tx.tenantId,
++        ids,
++        facts.map((f) => f.origin),
++        facts.map((f) => f.category),
++        facts.map((f) => f.title),
++        facts.map((f) => f.content),
++        facts.map((f) => f.pinned === true),
++        facts.map((f) => f.archived === true),
++        facts.map((f) => f.position ?? 0),
++      ],
++    ),
++  );
++  return ids;
++}
++
+ /** The audit rows of one fact, oldest first. */
+ export function auditOf(t: KnowledgeTenant, id: string) {
+   return asMigrator<{ action: string; actor_user_id: string | null; detail: unknown }>(

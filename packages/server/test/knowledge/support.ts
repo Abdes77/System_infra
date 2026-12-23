@@ -6,8 +6,10 @@ import type { Actor, TenantDb } from '@erp/db';
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import type { KnowledgeAudience } from '../../src/knowledge/items.ts';
 import { seedTenant } from '../../src/testing.ts';
 import { grantFeatures, inChange, unique } from '../inbox/support.ts';
+import type { SetFact } from './retrieval-set.ts';
 
 export { inChange, unique };
 
@@ -18,20 +20,33 @@ export interface KnowledgeTenant {
   db: TenantDb;
   /** The owner, an administrator of the tenant. */
   userId: string;
+  /** The tenant's hostname and the owner's address: what signing in needs. */
+  host: string;
+  email: string;
+  /** The addresses of the further members (no role of their own). */
+  memberEmails: string[];
   /** A new actor for the owner (its own request id). */
   actor: () => Actor;
 }
 
 /** A new tenant with the knowledge keys granted (they start off). */
-export async function knowledgeTenant(prefix = 'kn'): Promise<KnowledgeTenant> {
+export async function knowledgeTenant(prefix = 'kn', members = 0): Promise<KnowledgeTenant> {
   const email = `${unique('o')}@knowledge.test`;
-  const tenant = await seedTenant({ subdomain: unique(prefix), plan: 'standard', users: [email] });
+  const memberEmails = Array.from({ length: members }, () => `${unique('m')}@knowledge.test`);
+  const tenant = await seedTenant({
+    subdomain: unique(prefix),
+    plan: 'standard',
+    users: [email, ...memberEmails],
+  });
   await grantFeatures(tenant.tenantId, KNOWLEDGE_FEATURES);
   const userId = tenant.users[email] as string;
   return {
     tenantId: tenant.tenantId,
     db: getTenantDb(tenant.tenantId),
     userId,
+    host: tenant.host,
+    email,
+    memberEmails,
     actor: () => ({ userId, staffId: null, requestId: `knowledge-test-${newId()}` }),
   };
 }
@@ -58,6 +73,42 @@ export function asMigrator<R>(
     await c.query('commit');
     return out;
   });
+}
+
+/** A fact to seed; without an audience it is `public`, as the column's default. */
+export type SeedFact = SetFact & { audience?: KnowledgeAudience };
+
+/** Inserts facts as rows of the tenant (plain SQL in one change); returns their ids in order. */
+export async function seedFacts(t: KnowledgeTenant, facts: readonly SeedFact[]): Promise<string[]> {
+  const ids = facts.map(() => newId());
+  await inChange(t.db, (tx) =>
+    tx.query(
+      `insert into tenant.knowledge_items (tenant_id, id, source_id, origin, category, title,
+         content, quote, page_url, key, pinned, archived_at, position, audience)
+       select $1::uuid, f.id, case when f.origin = 'website' then f.id end, f.origin, f.category,
+              f.title, f.content,
+              case when f.origin = 'website' then 'a quote from the page' end,
+              case when f.origin = 'website' then 'https://example.test/' end,
+              case when f.origin = 'website' then 'key-' || f.id::text end,
+              f.pinned, case when f.archived then now() end, f.position, f.audience
+         from unnest($2::uuid[], $3::text[], $4::text[], $5::text[], $6::text[], $7::boolean[],
+                     $8::boolean[], $9::int[], $10::text[])
+           as f(id, origin, category, title, content, pinned, archived, position, audience)`,
+      [
+        tx.tenantId,
+        ids,
+        facts.map((f) => f.origin),
+        facts.map((f) => f.category),
+        facts.map((f) => f.title),
+        facts.map((f) => f.content),
+        facts.map((f) => f.pinned === true),
+        facts.map((f) => f.archived === true),
+        facts.map((f) => f.position ?? 0),
+        facts.map((f) => f.audience ?? 'public'),
+      ],
+    ),
+  );
+  return ids;
 }
 
 /** The audit rows of one fact, oldest first. */

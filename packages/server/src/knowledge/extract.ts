@@ -171,12 +171,12 @@ async function readPage(db: TenantDb, page: ChangedPage): Promise<{ url: string 
   });
 }
 
-/** The tenant's active facts as the prompt lists them: "category: title". */
+/** The tenant's active public facts as the prompt lists them: "category: title". */
 async function knownFacts(db: TenantDb): Promise<{ category: string; title: string }[]> {
   return db.read((tx) =>
     tx.query<{ category: string; title: string }>(
       `select category, title from tenant.knowledge_items
-        where tenant_id = $1::uuid and archived_at is null
+        where tenant_id = $1::uuid and archived_at is null and audience = 'public'
         order by category, position, id limit $2`,
       [tx.tenantId, MAX_KNOWN_SENT],
     ),
@@ -228,7 +228,7 @@ export interface WebsiteFactCounts {
   created: number;
   updated: number;
   unchanged: number;
-  /** Left alone: a person's version, or a better-ranked fact says the same. */
+  /** Left alone: a person's version, a better-ranked fact, or the quote of an internal fact. */
   kept: number;
   /** Not stored because the tenant is at a limit. */
   overLimit: number;
@@ -242,6 +242,7 @@ type ActiveRow = {
   category: string;
   title: string;
   content: string;
+  audience: string;
 };
 
 type KeyedRow = {
@@ -258,8 +259,10 @@ type KeyedRow = {
 /**
  * The change that stores the checked facts of one page by the source's ranking rules, and gives
  * the page its hash back with no error code:
- * - a fact is not stored when a `manual` or `import` fact has the same category and title
+ * - a fact is not stored when a public `manual` or `import` fact has the same category and title
  *   (compared loosely), or any other active fact the same content;
+ * - nor when its quote is the quote of an internal fact of the same source, archived or not: what
+ *   a person marked internal does not come back as a public fact under another key;
  * - a website fact of the same source and key that a person edited or archived is left alone;
  * - otherwise the source's fact of that key is updated in place (title, content, quote, page
  *   URL), or a new one is created within `MAX_ACTIVE_ITEMS` and `MAX_WEBSITE_FACTS`.
@@ -296,15 +299,15 @@ export function storeWebsiteFacts(
       if (facts.length > 0) {
         const active = (
           await tx.query<ActiveRow>(
-            `select id::text, origin, category, title, content from tenant.knowledge_items
+            `select id::text, origin, category, title, content, audience from tenant.knowledge_items
               where tenant_id = $1::uuid and archived_at is null`,
             [tx.tenantId],
           )
         ).map((r) => ({ ...r, text: comparable(r.content) }));
-        // What outranks the website: a manual or imported fact by category and title.
+        // What outranks the website: a public manual or imported fact by category and title.
         const better = new Set(
           active
-            .filter((r) => r.origin !== 'website')
+            .filter((r) => r.origin !== 'website' && r.audience === 'public')
             .map((r) => `${r.category}:${comparable(r.title)}`),
         );
         let activeCount = await activeItemCount(tx);
@@ -322,9 +325,20 @@ export function storeWebsiteFacts(
           [tx.tenantId, page.sourceId, keys],
         );
         const byKey = new Map(existing.map((r) => [r.key, r]));
+        const internal = await tx.query<{ quote: string }>(
+          `select quote from tenant.knowledge_items
+            where tenant_id = $1::uuid and source_id = $2::uuid and audience <> 'public'
+              and quote is not null`,
+          [tx.tenantId, page.sourceId],
+        );
+        const internalQuotes = new Set(internal.map((r) => comparable(r.quote)));
         const handled = new Set<string>();
 
         for (const fact of facts) {
+          if (internalQuotes.has(comparable(fact.quote))) {
+            counts.kept += 1;
+            continue;
+          }
           const key = websiteKey(fact);
           if (handled.has(key)) continue;
           handled.add(key);
@@ -392,6 +406,7 @@ export function storeWebsiteFacts(
             category: fact.category,
             title: fact.title,
             content: fact.content,
+            audience: 'public',
             text,
           });
           activeCount += 1;

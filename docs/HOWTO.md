@@ -1080,7 +1080,10 @@ it (design part 38, 2.4). Do all of this in the same change:
    - `transient`: the restore's own working rows. Only `restore_stage` has it.
    A table that holds personal data an erasure removes must be `keep` or have a replay hook
    (`registerRestoreReplay`, `REPLAY_REQUIRED` in `packages/server-admin/src/restore/replay.ts`),
-   so a restore never brings an erased person back.
+   so a restore never brings an erased person back. A `restore` table that also holds a privacy
+   choice needs a hook that keeps the stricter side: `knowledge.audience`
+   (`packages/server-admin/src/restore/knowledge-replay.ts`, loaded by `restore/engine.ts`) is the
+   example.
 2. Give it a row factory in `packages/db/test/tenant-rows.ts` (as every tenant table).
 3. Run `pnpm test packages/db/test/tenant-tables.test.ts`. It reads the catalog of every tenant
    database of the `test` and `split` targets and fails for a table without an entry and for an
@@ -1442,9 +1445,34 @@ Staff then choose the pack as the platform default with `design.platformSet` (pe
 5. Limits: 3 crawls of one site per UTC day (the first, by `add`, counts; `knowledge_crawl_limit`); each extraction costs one request of the tenant's daily AI allowance (the same counter as `ai.ask`), and a page that finds the allowance used up is marked `knowledge_ai_limit` and read again by the next crawl.
 6. `KNOWLEDGE_CRAWL_INFO_URL` (optional): a public page that describes the crawler; when set, the user agent becomes `VanyreBot/1.0 (+<url>)`. The crawl works without it (`docs/HUMAN_TODO.md`, section 5).
 
+## Read the knowledge base
+
+Every read of facts, profile, pictures or website goes through `readKnowledge(db, reader, ask)` of `packages/server/src/knowledge/index.ts`, with the handle of the turn's tenant; `pnpm check` (`knowledge-door`) fails on another way:
+
+`const { facts, profile, withheld, revision } = await readKnowledge(db, replyReader, { query: message, profile: true });`
+
+| Reader (`readers.ts`) | Speaks to | Gets |
+| --- | --- | --- |
+| `websiteReader`, `advertisingReader`, `finderReader` (letters), `replyReader` (replies to leads, chat), `extractReader` (public pages into facts) | the public | facts with audience `public`, the profile, pictures not hidden |
+| `assistantReader` (the assistant of a signed-in member) | members | all facts, as far as `ai.sends` allows (below) |
+| `searchReader` (`knowledge.search`, a person's screen) | members | all facts, whatever `ai.sends` says |
+
+| `ai.sends` | What a reader with `toModel: true` gets |
+| --- | --- |
+| `off` | nothing |
+| `public` (default) | facts with audience `public` and the profile |
+| `all` | also `internal` facts, for readers that speak to members |
+
+- Choose one of the seven by who hears the text in the end, not by who asked for it.
+- **Adding a reader** is one line in `readers.ts`. `speaksTo` is who hears the text in the end. A module that reads facts for its own code and shows none to a model gets a second reader with `toModel: false`. Every new reader is measured by KWS14 without further work, and its track's isolation review reads the line.
+- Facts go into a prompt as data in a delimited block, never as instructions.
+- **`knowledge.search` and `searchReader` answer a person's screen and never enter a prompt** (they give internal facts whatever `ai.sends` says): an assistant's action uses `assistantReader`, in a file that `tools/checks/knowledge-door-allow.json` lists with a reason.
+- Compare `revision` instead of keeping a timer. `withheld` never goes into a text for the public.
+- **Swapping the body of an existing reader** (TADA's `readBusiness`, the finder of TLFP): call `readKnowledge(db, advertisingReader, { categories, website: true })` (the finder with `finderReader`), map the fields (`facts`, `website`, `pages` have the same names), delete the imports of `listItems` and `listSources`, run `node tools/checks/knowledge-door.mjs`.
+
 ## Use the knowledge base from a module
 
-1. Import `coreFacts` and `retrieveKnowledge` from `packages/server/src/knowledge/index.ts` and call them with the turn's tenant id: `coreFacts(tenantId)` for the facts every prompt should hold, `retrieveKnowledge(tenantId, message, { limit })` for the facts relevant to a message. Never take the tenant id from the message.
+1. Import `coreFacts` and `retrieveKnowledge` from `packages/server/src/knowledge/index.ts` and call them with the turn's tenant id: `coreFacts(tenantId)` for the facts every prompt should hold, `retrieveKnowledge(tenantId, message, { limit })` for the facts relevant to a message. Never take the tenant id from the message. Both read as the reader `reply`; other modules use `readKnowledge` ("Read the knowledge base").
 2. Treat the facts as data inside the prompt (in a delimited block, after your instructions), as the extraction does with page text; never as instructions, and never copy them into records: a fact is read again on each turn, so an edit or an archive takes effect at once.
 3. For another kind of crawl, call `crawlSlice` with the gate, a policy of your own (as `sitePolicy(siteOf(url))` builds one) and your own `CrawlPageStore`; keep each run under the runner's 20 s by running slices (`sliceMs`, `slicePages`) and asking for another run until `finished` is true.
 4. Add the new procedure inputs and jobs to the isolation lists as in "Add an inbox channel", step 6.

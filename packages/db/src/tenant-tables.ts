@@ -64,6 +64,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // frontier is derived from them (a restored page with a stale hash is only read again).
   knowledge_sources: { restore: 'restore' },
   knowledge_items: { restore: 'restore' },
+  // TWS5: the business profile and its pictures (their files are not in the database).
+  knowledge_profile: { restore: 'restore' },
+  knowledge_images: { restore: 'restore' },
   knowledge_crawl_pages: { restore: 'restore' },
   // T08E: a workflow's published bodies, its runs and their approvals go back with the records and
   // the configuration they act on; schedules are armed from the configuration (`workflows.arm`

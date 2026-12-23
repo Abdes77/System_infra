@@ -665,6 +665,24 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       content: 'We repair gas boilers of every brand.',
     },
   }),
+  // The business profile and its pictures (TWS5, migrations 4541 and 4542).
+  knowledge_profile: (tenantId) => ({ row: { tenant_id: tenantId } }),
+  knowledge_images: (tenantId) => {
+    const id = newId();
+    return {
+      row: {
+        tenant_id: tenantId,
+        id,
+        source: 'website',
+        page_url: 'https://example.test/',
+        object_key: `knowledge/${id}`,
+        sha256: createHash('sha256').update(id).digest('hex'),
+        width: 400,
+        height: 120,
+        role: 'logo',
+      },
+    };
+  },
   knowledge_crawl_pages: (tenantId) => {
     const url = `https://example.test/${newId()}`;
     return {

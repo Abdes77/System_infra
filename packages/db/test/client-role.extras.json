@@ -118,6 +118,8 @@
   "SELECT, INSERT, UPDATE, DELETE on tenant.schedule_calendly",
   "SELECT, INSERT, UPDATE, DELETE on tenant.knowledge_sources",
   "SELECT, INSERT, UPDATE, DELETE on tenant.knowledge_items",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.knowledge_profile",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.knowledge_images",
   "SELECT, INSERT, UPDATE, DELETE on tenant.knowledge_crawl_pages",
   "SELECT, INSERT, UPDATE, DELETE on tenant.portal_settings",
   "SELECT, INSERT, UPDATE, DELETE on tenant.portal_users",

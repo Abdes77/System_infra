@@ -8,6 +8,12 @@ code, the staff preset the tenant is assigned, the tenant's own value. The Layer
 where a value may be stored; a stored value that is not valid is skipped and the layer below
 applies.
 
+## knowledge
+
+| Key | Label | Accepts | Default | Layers | Tenant-editable |
+| --- | --- | --- | --- | --- | --- |
+| `ai.sends` | What the AI may be sent | one of: `off`, `public`, `all` | `"public"` | tenant | yes |
+
 ## shell
 
 | Key | Label | Accepts | Default | Layers | Tenant-editable |

@@ -17,3 +17,25 @@ export type { KnowledgeFact } from './retrieve.ts';
 export { coreFacts, retrieveKnowledge } from './retrieve.ts';
 export type { Site } from './site.ts';
 export { siteOf, sitePolicy } from './site.ts';
+
+// The one way to read the facts, the profile, the pictures and the website (docs/design/part-45.md).
+
+export type { KnowledgeAudience } from './items.ts';
+export type { MayLeave } from './may-leave.ts';
+export { mayLeave } from './may-leave.ts';
+export type {
+  BusinessProfile,
+  KnowledgeAnswer,
+  KnowledgeAsk,
+  KnowledgeImage,
+  KnowledgeReader,
+} from './read.ts';
+export { readKnowledge } from './read.ts';
+export {
+  advertisingReader,
+  assistantReader,
+  extractReader,
+  finderReader,
+  replyReader,
+  websiteReader,
+} from './readers.ts';

@@ -4,7 +4,8 @@
 // holds `queued` or `running` would skip the rows whose commands were claimed after the point: the
 // swap fails it (`finished_at`, the error `restored`) and deletes its chunks. A finished import is
 // untouched, and another tenant's running import is never seen. One capture (tag
-// `admin-restore-imports`), one dry run and one real run of A, with no replay hook registered.
+// `admin-restore-imports`), one dry run and one real run of A, with no replay hook but
+// the product's own `knowledge.audience`.
 import { type JsonObject, TENANT_TABLES } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeJobsHarness, resetJobs } from '@erp/jobs/testing';
@@ -155,7 +156,7 @@ describe('a tenant restore and the imports of the restore point', () => {
   it(
     'with no hook registered: a running or queued import ends failed without chunks; a done one is untouched',
     async () => {
-      expect(restoreReplays()).toEqual([]);
+      expect(restoreReplays().map((h) => h.name)).toEqual(['knowledge.audience']);
       const dry = await requestRun(
         { tenantId: a.tenantId, at: at.toISOString(), reason: REASON },
         staff.actor(),
@@ -195,7 +196,7 @@ describe('a tenant restore and the imports of the restore point', () => {
       expect(after.chunks).toEqual([]);
 
       const [detail] = (await appliedEntries(a.tenantId, runId)) as JsonObject[];
-      expect(detail?.replays).toEqual(['config.republish', IMPORTS_STOP]);
+      expect(detail?.replays).toEqual(['config.republish', IMPORTS_STOP, 'knowledge.audience']);
       expect(detail?.imports).toEqual({ stopped: 2 });
 
       // Another tenant's running import is never seen.
