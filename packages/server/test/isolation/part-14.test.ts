@@ -8,14 +8,20 @@
 // B, and in the reverse order, in one process: B's answer is the reference rate, never A's manual
 // rate, and the cache shared by both sources names no tenant. Case 9 (at the very end): the online step
 // 1415_money_default_entity, run for fresh tenants A and B, writes one entity per tenant in its own
-// tenant, and nothing on a second run. Case 3 (before case 10): the three money
-// tables have row factories and the table-driven suite lists them. Case 2 (at the end): the cron job
+// tenant, and nothing on a second run. Case 3 (the describe before case 14): the three money
+// tables have row factories and the table-driven suite lists them. Case 14 (after case 3): the same
+// for `country_pack_entities`, the country pack applied to each entity (T14KS01). Cases 15 to 17
+// (after case 7, same world, on the shipped packs): `money.packs.status` and `money.packs.apply` in A
+// with B's entity id are the NOT_FOUND of an unknown id and leave B's rows as they were; the pack B
+// applied is in none of A's answers, and `list` and `defaults` answer both tenants the same; an
+// applier run for A and B at the same time gets the caller's transaction only (T14KS03).
+// Case 2 (at the end): the cron job
 // `money-rates-fetch`, run with tenant A's id, writes nothing of A or B and nothing that names a
 // tenant. Case 1: the reference rates, as the client
 // role. A second put of a stored day changes nothing; each batch of the inputs is refused whole
 // with INVALID_BATCH and stores nothing; the table itself refuses every verb (42501). The inputs
 // are in packages/server/test/isolation-inputs/money.ts. Case 10 (same world, with a
-// `legalEntity` field in A, before case 9): `records.create` and `records.update` in A with B's
+// `legalEntity` field in A, between cases 14 and 9): `records.create` and `records.update` in A with B's
 // entity id are VALIDATION `unknown_entity`, the answer for a random id, and write nothing. Case 11
 // (same world): a CSV import in A with B's entity code or id, in the request, its dry run and the
 // job `records.import`, is the row error `unknown_entity` of a random value and writes no record.
@@ -32,7 +38,7 @@ import { newId } from '@erp/db/id';
 import { createTestTenant, grantTenantFeature, purgeTenant, withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { getEntity, listEntities } from '@erp/records/entities';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OnlineStepContext } from '../../../db/src/contract.ts';
 import { loadSteps } from '../../../db/src/online.ts';
 import { tenantDbFor } from '../../../db/src/tenant-db.ts';
@@ -45,6 +51,11 @@ import {
   rateSourceFor,
   referenceRateCacheEntries,
 } from '../../src/money/rates.ts';
+import {
+  type PackApplier,
+  type PackApplierContext,
+  usePackAppliersForTests,
+} from '../../src/packs/index.ts';
 import { testApp } from '../../src/testing.ts';
 import { defaultSchemaOf } from '../../src/usage-sweep.ts';
 import {
@@ -76,7 +87,7 @@ const migrator = (text: string, params: unknown[] = []) =>
 const asClient = platformApi('client');
 const seedActor = { userId: null, staffId: null, requestId: 'k1-part-14-seed' };
 const app = testApp();
-/** One world for every case that needs one (2, 4 to 8, 10 and 11), built once. */
+/** One world for every case that needs one (2, 4 to 8, 10, 11 and 15 to 17), built once. */
 let built: Promise<World> | undefined;
 const theWorld = (): Promise<World> => {
   built ??= createWorld(app);
@@ -627,6 +638,187 @@ describe('part 14: the rate source of two tenants in one process', () => {
   );
 });
 
+describe('part 14: the country packs of two tenants', () => {
+  let w: World;
+  beforeAll(async () => {
+    w = await theWorld();
+    await Promise.all([inSweden(w.a), inSweden(w.b)]);
+  }, 180_000);
+  afterEach(() => usePackAppliersForTests(null));
+
+  type Side = World['a'];
+  const as = (side: Side, path: string, input?: unknown) =>
+    callAs(app, { host: side.ids.host, cookie: side.owner.cookie }, path, input);
+  const answered = async <T>(side: Side, path: string, input?: unknown): Promise<T> => {
+    const answer = await as(side, path, input);
+    expect(answer.status, `${path} ${JSON.stringify(answer.data)}`).toBe(200);
+    return answer.data as T;
+  };
+  /** Puts the tenant's entity in Sweden, which has a shipped pack; no case changes it after. */
+  const inSweden = async (side: Side) => {
+    await refresh(side);
+    const { entityId: id, entityVersion: expectedVersion } = side.ids;
+    const patch = { country: 'SE' };
+    await answered(side, 'money.entities.update', { id, expectedVersion, patch });
+  };
+  const apply = (side: Side) =>
+    answered<{ legalEntityId: string; parts: Record<string, string> }>(side, 'money.packs.apply', {
+      legalEntityId: side.ids.entityId,
+    });
+  interface Status {
+    legalEntityId: string;
+    status: string;
+    applied: { parts: Record<string, string> } | null;
+    rowVersion: number;
+  }
+
+  it("part 14 case 15: money.packs.status and apply in A with B's entity id are the NOT_FOUND of an unknown id, and B's rows stay the same", async () => {
+    await apply(w.b);
+    const before = await fingerprint(w.b);
+
+    const idOfB = w.b.ids.entityId;
+    for (const [path, more] of [
+      ['money.packs.status', {}],
+      ['money.packs.apply', {}],
+      ['money.packs.apply', { expectedVersion: 0 }],
+      ['money.packs.apply', { expectedVersion: 1 }],
+    ] as const) {
+      const unknown = await as(w.a, path, { legalEntityId: newId(), ...more });
+      expect(unknown.status, path).toBe(404);
+      expect((unknown.data as { code?: string }).code).toBe('NOT_FOUND');
+      for (const legalEntityId of [idOfB, idOfB.toUpperCase()]) {
+        const answer = await as(w.a, path, { legalEntityId, ...more });
+        expect(answer, `${path} ${JSON.stringify(more)}`).toEqual(unknown);
+      }
+    }
+    expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+
+    // The control: with its own entity A is answered, and that changes nothing of B either.
+    const { entityId } = w.a.ids;
+    expect((await apply(w.a)).legalEntityId).toBe(entityId);
+    const own = await answered<Status>(w.a, 'money.packs.status', { legalEntityId: entityId });
+    expect(own).toMatchObject({ legalEntityId: entityId, status: 'ready' });
+    expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+
+  it("part 14 case 16: B's applied pack appears in none of A's answers; list and defaults answer both the same and name no tenant", async () => {
+    // Only B gets a part of this name, so an answer that holds B's row shows it.
+    const part = 'k1_only_b';
+    usePackAppliersForTests([{ part, apply: async () => {} }]);
+    expect((await apply(w.b)).parts).toHaveProperty(part);
+    usePackAppliersForTests([]);
+
+    const ofA = [
+      await answered(w.a, 'money.packs.status'),
+      await answered(w.a, 'money.packs.status', { legalEntityId: w.a.ids.entityId }),
+      await answered(w.a, 'money.packs.list'),
+      await answered(w.a, 'money.packs.defaults', { country: 'SE' }),
+      await apply(w.a),
+      await answered(w.a, 'money.packs.status'),
+    ];
+    for (const data of ofA) {
+      expect(leaksOf(data, w.b), 'B in the answer').toEqual([]);
+      const text = JSON.stringify(data);
+      expect(text).not.toContain(w.b.ids.entityId);
+      expect(text).not.toContain(part);
+    }
+    expect((ofA[5] as Status).legalEntityId).toBe(w.a.ids.entityId);
+    // The control: B's own status holds the part.
+    const ofB = await answered<Status>(w.b, 'money.packs.status');
+    expect(ofB.legalEntityId).toBe(w.b.ids.entityId);
+    expect(ofB.applied?.parts).toHaveProperty(part);
+
+    for (const [path, input] of [
+      ['money.packs.list', undefined],
+      ['money.packs.list', {}],
+      ['money.packs.defaults', { country: 'SE' }],
+      ['money.packs.defaults', { country: 'FR' }],
+    ] as const) {
+      const [a, b] = [await answered(w.a, path, input), await answered(w.b, path, input)];
+      expect(a, path).toEqual(b);
+      for (const side of [w.a, w.b]) {
+        expect(leaksOf(a, side), path).toEqual([]);
+        expect(JSON.stringify(a)).not.toContain(side.ids.tenantId);
+      }
+    }
+  });
+
+  it("part 14 case 17: an applier run for A and B at the same time sees only its caller's tenant, and its ctx has no database handle", async () => {
+    const sides = [w.a, w.b];
+    const entityIds = sides.map((side) => side.ids.entityId);
+    interface Seen {
+      txTenant: string;
+      ctx: PackApplierContext;
+      entityId: string;
+      session: unknown;
+      entities: unknown[];
+      written: unknown[];
+    }
+    const seen: Seen[] = [];
+    // Each applier waits until the other tenant's runs too: both transactions are open at once.
+    let bothIn = () => {};
+    const both = new Promise<void>((resolve) => {
+      bothIn = resolve;
+    });
+    let inside = 0;
+    const applier: PackApplier = {
+      part: 'k1_probe',
+      apply: async (tx, ctx, entity) => {
+        inside += 1;
+        if (inside === sides.length) bothIn();
+        await both;
+        const [session] = await tx.query<{ id: string }>(
+          `select current_setting('app.tenant_id') as id`,
+        );
+        // Without a tenant condition on purpose: the transaction itself is what keeps B out.
+        const entities = await tx.query<{ tenant_id: string }>(
+          'select distinct tenant_id::text as tenant_id from tenant.legal_entities',
+        );
+        const written = await tx.query<{ id: string }>(
+          `update tenant.legal_entities set registration_number = 'k1 ' || tenant_id::text
+            where id = any($1::uuid[]) returning id::text as id`,
+          [entityIds],
+        );
+        seen.push({
+          txTenant: tx.tenantId,
+          ctx,
+          entityId: entity.id,
+          session: session?.id,
+          entities: entities.map((row) => row.tenant_id),
+          written: written.map((row) => row.id),
+        });
+      },
+    };
+    usePackAppliersForTests([applier]);
+    const rows = await Promise.all(sides.map(apply));
+
+    expect(seen).toHaveLength(sides.length);
+    for (const [i, side] of sides.entries()) {
+      const { tenantId, entityId } = side.ids;
+      expect(rows[i]).toMatchObject({ legalEntityId: entityId });
+      const own = seen.filter((s) => s.txTenant === tenantId);
+      expect(own).toHaveLength(1);
+      const [{ ctx, ...rest }] = own as [Seen];
+      expect(rest).toEqual({
+        txTenant: tenantId,
+        entityId,
+        session: tenantId,
+        entities: [tenantId],
+        written: [entityId],
+      });
+      // Plain data of the caller only: no handle, no function, nothing of the other tenant.
+      expect(Object.keys(ctx).sort()).toEqual(['actor', 'appliedVersion', 'limits', 'tenant']);
+      expect(structuredClone(ctx), 'plain data, so no handle').toEqual(ctx);
+      expect(ctx.tenant.id).toBe(tenantId);
+      expect(ctx.actor.userId).toBe(side.ids.ownerId);
+      const other = side === w.a ? w.b : w.a;
+      expect(leaksOf(ctx, other), 'the other tenant in ctx').toEqual([]);
+      const stored = await getEntity(side.db, entityId);
+      expect(stored?.registrationNumber).toBe(`k1 ${tenantId}`);
+    }
+  });
+});
+
 describe('part 14: the money tables of the tenant database', () => {
   const MONEY_TABLES = ['legal_entities', 'currencies', 'exchange_rates'];
 
@@ -652,6 +844,27 @@ describe('part 14: the money tables of the tenant database', () => {
       { name: 'exchange_rates', rls: true },
       { name: 'legal_entities', rls: true },
     ]);
+    const suite = readFileSync(new URL('./tables.test.ts', import.meta.url), 'utf8');
+    expect(suite).toContain("n.nspname = 'tenant'");
+    expect(suite).toContain('tenantRows[name]');
+  });
+});
+
+describe('part 14: the country pack table of the tenant database', () => {
+  it('part 14 case 14: country_pack_entities has a row factory, so isolation/tables.test.ts covers it', async () => {
+    const tenantId = newId();
+    const made = tenantRows.country_pack_entities?.(tenantId);
+    expect(made?.row).toMatchObject({ tenant_id: tenantId, pack_id: 'xa' });
+    // As in case 3: the suite reads the catalog, so the table must be there and protected.
+    const catalog = await withConn('migrator', 'tenant', (c) =>
+      c.query(
+        `select c.relrowsecurity as rls, c.relforcerowsecurity as forced
+           from pg_class c join pg_namespace n on n.oid = c.relnamespace
+          where n.nspname = 'tenant' and c.relkind in ('r', 'p')
+            and c.relname = 'country_pack_entities'`,
+      ),
+    );
+    expect(catalog).toEqual([{ rls: true, forced: true }]);
     const suite = readFileSync(new URL('./tables.test.ts', import.meta.url), 'utf8');
     expect(suite).toContain("n.nspname = 'tenant'");
     expect(suite).toContain('tenantRows[name]');

@@ -109,6 +109,31 @@ export async function readConnection(db: TenantDb, id: string): Promise<Connecti
   });
 }
 
+/** One connection of this tenant by its key, or null (also for a malformed key). */
+export async function readConnectionByKey(
+  db: TenantDb,
+  key: string,
+): Promise<ConnectionRow | null> {
+  if (typeof key !== 'string' || !KEY_PATTERN.test(key)) return null;
+  return db.read(async (tx) => {
+    const rows = await tx.query<ConnectionSqlRow>(`${SELECT_CONNECTION} where key = $1`, [key]);
+    const row = rows[0];
+    return row ? toConnection(row) : null;
+  });
+}
+
+/**
+ * What a kept answer of a connection depends on: it changes with every `updateConnection` and with
+ * a connection removed and made again under the same id (which starts at version 1 again). It does
+ * not change with an OAuth token refresh, nor when somebody signs an OAuth connection in to another
+ * account (`storeTokens` of `oauth/store.ts` raises no version). That is harmless while only the
+ * `http` connector gives rows; the first OAuth connector with `ConnectorOperation.rows` must pin
+ * the sign-in here too.
+ */
+export function connectionPin(row: ConnectionRow): string {
+  return `${row.version}:${row.createdAt.toISOString()}`;
+}
+
 /**
  * One connection of this tenant read inside a write transaction with a row lock (`update` or
  * `key share`), or null (also for a malformed id). The box it returns is the box as it is under

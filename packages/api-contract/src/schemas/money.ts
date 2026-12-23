@@ -1,8 +1,9 @@
 // The Zod forms of part 14's money types (docs/design/part-14.md 4.3): the legal entity, the money
-// context a form reads, the manual rate, and the inputs of `money.entities.*`. Codes are plain
-// strings here (at most the shape of a currency code where one is required): this package may not
-// import the money package (`.dependency-cruiser.cjs`), so the rule checks (known currency, country,
-// time zone, VAT number, lengths) stay in the server (`packages/server/src/money/entities.ts`).
+// context a form reads, the manual rate, the country packs of the entities (P10), and the inputs of
+// `money.entities.*`. Codes are plain strings here (at most the shape of a currency code where one
+// is required): this package may not import the money package nor `@erp/country-packs`
+// (`.dependency-cruiser.cjs`), so the rule checks (known currency, country, time zone, VAT number,
+// lengths) stay in the server (`packages/server/src/money/entities.ts`).
 import { z } from 'zod';
 
 /** The shape of an ISO 4217 code; whether the code is known is the server's check. */
@@ -189,6 +190,80 @@ export const rateKeySchema = z.object({
   day: z.string(),
 });
 
+/** An entity id a caller sends to `money.packs.*`; the server answers a malformed one `NOT_FOUND`. */
+const entityIdInput = z.string().max(200);
+/** Per part of a pack, the pack version it was last applied at. */
+const packParts = z.record(z.string(), z.string());
+
+export const packListInputSchema = z.strictObject({}).optional();
+/** `money.packs.list`: the country packs the platform ships; the same for every tenant. */
+export const packListSchema = z.object({
+  packs: z.array(
+    z.object({
+      id: z.string(),
+      /** A language map. */
+      name: z.record(z.string(), z.string()),
+      countries: z.array(z.string()),
+      version: z.string(),
+      /** `regime` and `engine` are null for a pack without tax data. */
+      regime: z.string().nullable(),
+      engine: z.string().nullable(),
+    }),
+  ),
+});
+
+export const packStatusInputSchema = z
+  .strictObject({ legalEntityId: entityIdInput.optional() })
+  .optional();
+/** Where an entity stands with the pack of its country. */
+export const packStatusSchema = z.object({
+  legalEntityId: z.string(),
+  country: z.string().nullable(),
+  packId: z.string().nullable(),
+  status: z.enum(['ready', 'not_applied', 'outdated', 'no_pack', 'no_country']),
+  /** What was applied of the pack `packId`; `version` is the pack's. */
+  applied: z.object({ version: z.string(), parts: packParts, appliedAt: z.string() }).nullable(),
+  latestVersion: z.string().nullable(),
+  /** The `expectedVersion` of an apply; 0 before the first one. */
+  rowVersion: z.number().int(),
+});
+
+/** The form of the country is the server's check (`invalid_country`). */
+export const packDefaultsInputSchema = z.strictObject({ country: z.string() });
+/** What a new entity of the country starts from; without a pack only the months are set. */
+export const packDefaultsSchema = z.object({
+  packId: z.string().nullable(),
+  currency: z.string().nullable(),
+  timeZone: z.string().nullable(),
+  fiscalYearStartMonth: z.number().int(),
+  allowedStartMonths: z.array(z.number().int()),
+  locale: z
+    .object({
+      language: z.string(),
+      numberLocale: z.string(),
+      dateFormat: z.string(),
+      currency: z.string(),
+      timeZone: z.string(),
+      weekStart: z.number().int(),
+    })
+    .nullable(),
+});
+
+export const packApplyInputSchema = z.strictObject({
+  legalEntityId: entityIdInput,
+  expectedVersion: z.number().int().optional(),
+});
+/** The stored row of an entity's applied pack; `version` is the row's, `packVersion` the pack's. */
+export const appliedPackSchema = z.object({
+  legalEntityId: z.string(),
+  packId: z.string(),
+  packVersion: z.string(),
+  parts: packParts,
+  appliedAt: z.string(),
+  appliedBy: z.string().nullable(),
+  version: z.number().int(),
+});
+
 /** `money.numbering.list`: the counters of one record type, or of every type. */
 export const numberCountersInputSchema = z
   .strictObject({ typeId: z.string().optional() })
@@ -225,3 +300,7 @@ export type MoneyContext = z.infer<typeof moneyContextSchema>;
 export type ManualRate = z.infer<typeof manualRateSchema>;
 export type CurrencyList = z.infer<typeof currencyListSchema>;
 export type RatesTable = z.infer<typeof ratesTableSchema>;
+export type PackList = z.infer<typeof packListSchema>;
+export type PackStatus = z.infer<typeof packStatusSchema>;
+export type PackDefaults = z.infer<typeof packDefaultsSchema>;
+export type AppliedPack = z.infer<typeof appliedPackSchema>;

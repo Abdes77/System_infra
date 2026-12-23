@@ -19,6 +19,9 @@ import {
 import { newId } from '@erp/db/id';
 import { isCurrency, isTimeZone } from '@erp/money';
 import { getEntity, type LegalEntity, listEntities } from '@erp/records/entities';
+// Only these two of `../packs/`: `index.ts` and `apply.ts` import this file.
+import { appliedPackIn } from '../packs/applied.ts';
+import { packRegistry } from '../packs/registry.ts';
 import { entityName } from './entity-names.ts';
 
 /** The limits key of the number of entities not archived (plan limits with tenant overrides). */
@@ -260,7 +263,7 @@ type SqlRunner = Pick<TenantReadTx, 'query' | 'tenantId'>;
  * The tenant's entity lock: every change here takes it before it reads anything, so the limit
  * count, the free code and the one default are judged on what the previous change committed.
  */
-async function lockEntities(tx: SqlRunner): Promise<void> {
+export async function lockEntities(tx: SqlRunner): Promise<void> {
   await tx.query(
     `select pg_advisory_xact_lock(hashtextextended('tenant.legal_entities:' || $1, 0))`,
     [tx.tenantId],
@@ -278,7 +281,7 @@ async function idOf(tx: SqlRunner, id: string): Promise<string> {
 }
 
 /** The row of `id` locked for this transaction, read through the entity helpers' shape. */
-async function lockedEntity(tx: SqlRunner, id: string): Promise<LegalEntity> {
+export async function lockedEntity(tx: SqlRunner, id: string): Promise<LegalEntity> {
   await idOf(tx, id);
   const entity = await entityIn(tx, id);
   if (!entity) throw new MoneyEntityNotFound();
@@ -286,7 +289,7 @@ async function lockedEntity(tx: SqlRunner, id: string): Promise<LegalEntity> {
 }
 
 /** One entity read in the caller's transaction (the helpers read in their own). */
-async function entityIn(tx: SqlRunner, id: string): Promise<LegalEntity | null> {
+export async function entityIn(tx: SqlRunner, id: string): Promise<LegalEntity | null> {
   const rows = await tx.query<{ entity: LegalEntity }>(
     `select json_build_object(
         'id', id::text, 'code', code, 'name', name, 'legalName', legal_name, 'country', country,
@@ -503,6 +506,34 @@ export async function createEntity(
 }
 
 /**
+ * What an applied country pack refuses of a change (design part 14, Q14.93): once a row of
+ * `tenant.country_pack_entities` exists, the country is fixed, and the fiscal year starts only in
+ * a month the pack of the stored country allows. Only a member that really changes is judged, so
+ * a stored month the pack no longer allows stays. A pack without `fiscalYear`, or a country whose
+ * pack is gone, sets no rule for the month.
+ */
+async function packIssues(
+  tx: SqlRunner,
+  before: LegalEntity,
+  given: Partial<Values>,
+): Promise<ValidationIssue[]> {
+  const country = given.country !== undefined && given.country !== before.country;
+  const month = given.fiscalYearStartMonth;
+  const newMonth = month !== undefined && month !== before.fiscalYearStartMonth;
+  if (!(country || newMonth) || !(await appliedPackIn(tx, before.id))) return [];
+  const issues: ValidationIssue[] = [];
+  if (country) issues.push({ path: 'country', code: 'locked' });
+  if (newMonth) {
+    const answer = packRegistry().packFor(before.country);
+    const allowed = answer.ok ? answer.pack.fiscalYear?.allowedStartMonths : undefined;
+    if (allowed && !allowed.includes(month)) {
+      issues.push({ path: 'fiscalYearStartMonth', code: 'not_in_pack' });
+    }
+  }
+  return issues;
+}
+
+/**
  * `money.entity.update`: the members of `patch`, when `expectedVersion` is the stored one. A patch
  * that changes nothing is answered with the stored entity, nothing written.
  */
@@ -541,6 +572,7 @@ export async function updateEntity(
         ) {
           issues.push({ path: 'fiscalYearStartMonth', code: 'locked' });
         }
+        issues.push(...(await packIssues(tx, before, given)));
         refuse(issues);
         const after = { ...valuesOf(before), ...given };
         if (same(valuesOf(before), after)) throw new SettledMeanwhile(before);
