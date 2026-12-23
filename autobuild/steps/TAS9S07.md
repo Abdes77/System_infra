@@ -93,3 +93,13 @@ Flag as MUST a second implementation of something the repository already has (bu
 ## Out of scope
 
 - What the assistant may do (TAS8), what it does with a file (TAS1, TAS2).
+
+## K1 and the local test database
+
+K1 is measured on a fresh local test database, as GitHub does. Many runs in one container leave thousands of closed test tenants in `erp_test` (2,641 on 23 December 2026) and slow it: 245 to 282 s there, 231 s on a fresh one, same code. Before a K1 run, with no other test running:
+
+```
+pg_ctlcluster 16 main start >/dev/null 2>&1; su postgres -c 'dropdb --if-exists erp_test' && pnpm db:setup && pnpm db:migrate --target test
+```
+
+The gate prepares the database in the same way before its K1.

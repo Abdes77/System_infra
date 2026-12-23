@@ -6301,3 +6301,6 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TAS9S03: the limits of 200,000 characters and 50,000 lines count the lines given out (after splitting), each with its line end. The line that does not fit is cut inside only when no text, or only empty lines, would remain.
 - TAS9S03: `kindOf` also answers `table` for the old Excel type and `document` for the old Word, PowerPoint and the ODP type; no reader exists for them yet.
 - TAS9S03: the memory test of texts and tables collects garbage after each file (`--expose-gc`), so it measures what reading a file takes and keeps, not how late V8 collects; the limit of 128 MB is unchanged.
+- TAS9S04: `get` and `remove` also answer `files_not_configured` without an object store, checked before the file is looked up, so the three procedures differ in nothing a caller could learn from.
+- TAS9S04: a file that has no hash on its `file_objects` row gets one only when its bytes are read; for a kind without a reader, a blocked file or missing bytes `sha256` stays null, since no byte of those is read. `files.uploadStart` always writes a hash, so this is for rows made another way.
+- TAS9S04: `assistant.files.sweep` treats a row whose upload has no `file_objects` row at all as one whose bytes are gone, and names its two rules `expired` and `unreachable` in audit and event.

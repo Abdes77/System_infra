@@ -738,6 +738,7 @@ async function buildTenant(
       where id = $1::uuid`,
     [staleFileId],
   );
+  const assistantFiles = await seedAssistantFiles(seeded.tenantId, sentinel, user(ownerEmail));
   const platform = platformApi('client');
   await platformApi('admin').branding_set(seeded.tenantId, { logoFileId: fileId });
   const signup = await platform.signup_create({
@@ -1209,6 +1210,7 @@ async function buildTenant(
     uploadingFileId,
     unscannedFileId,
     staleFileId,
+    ...assistantFiles,
     staffAccessId,
     connectionId: connection.id,
     oauthConnectionId: oauthConnection.id,
@@ -1292,6 +1294,8 @@ async function buildTenant(
       ids.uploadingFileId,
       ids.unscannedFileId,
       ids.staleFileId,
+      ids.assistantFileId,
+      ids.expiredAssistantFileId,
       ids.staffAccessId,
       ids.connectionId,
       ids.oauthConnectionId,
@@ -1407,6 +1411,46 @@ export async function seedKnowledge(
     await c.query('commit');
   });
   return ids;
+}
+
+/**
+ * The files the owner handed to the assistant (TAS9): one read and one whose row is expired. One
+ * statement of plain SQL on the migrator's held connection, no bytes in the store; the same rows
+ * again (`on conflict do nothing`) when a call removed them.
+ */
+export async function seedAssistantFiles(
+  tenantId: string,
+  sentinel: string,
+  ownerId: string,
+  ids: { assistantFileId: string; expiredAssistantFileId: string } = {
+    assistantFileId: newId(),
+    expiredAssistantFileId: newId(),
+  },
+): Promise<{ assistantFileId: string; expiredAssistantFileId: string }> {
+  const { assistantFileId, expiredAssistantFileId } = ids;
+  await onHeld('tenant', async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    await c.query(
+      `with upload as (
+       insert into tenant.file_objects
+         (tenant_id, id, kind, name, content_type, size, sha256, status, uploaded_by)
+       values ($1::uuid, $2::uuid, 'attachment', $5 || ' offer.txt', 'text/plain', 10,
+               repeat('a', 64), 'clean', $4::uuid)
+       on conflict do nothing)
+     insert into tenant.assistant_files
+       (tenant_id, file_id, user_id, kind, state, sha256, pages, lines, expires_at)
+     values
+       ($1::uuid, $2::uuid, $4::uuid, 'text', 'ready', repeat('a', 64), 1,
+        jsonb_build_array(jsonb_build_array(1, $5 || ' line')), now() + interval '24 hours'),
+       ($1::uuid, $3::uuid, $4::uuid, 'text', 'ready', repeat('b', 64), 1,
+        jsonb_build_array(jsonb_build_array(1, $5 || ' line')), now() - interval '1 hour')
+     on conflict do nothing`,
+      [tenantId, assistantFileId, expiredAssistantFileId, ownerId, sentinel],
+    );
+    await c.query('commit');
+  });
+  return { assistantFileId, expiredAssistantFileId };
 }
 
 /**

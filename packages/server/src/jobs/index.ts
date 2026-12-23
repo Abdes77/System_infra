@@ -11,6 +11,7 @@ import { over } from '../limits/mode.ts';
 import { reportError } from '../middleware/report.ts';
 import { registerScheduleJobs } from '../schedule/jobs.ts';
 import { registerWorkflowJobs } from '../workflows/index.ts';
+import { registerAssistantFilesSweepJob } from './assistant-files-sweep.ts';
 import { registerBillingNoticeJob } from './billing-notice.ts';
 import { registerCommentsNotifyJob } from './comments-notify.ts';
 import { registerConnectionsOAuthRefreshJob } from './connections-oauth-refresh.ts';
@@ -73,6 +74,7 @@ export function registerServerJobs(): void {
   registerRecordsImportJob();
   registerRecordsImportSweepJob();
   registerFileJobs();
+  registerAssistantFilesSweepJob();
   registerNotificationsDeliverJob();
   registerNotificationsDigestJob();
   registerNotificationsCleanupJob();

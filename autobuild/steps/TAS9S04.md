@@ -121,3 +121,15 @@ Flag as MUST a second implementation of something the repository already has (bu
 ## Out of scope
 
 - What the model gets, attachments of records (TAS9S05); any screen (rule 16).
+
+## K1 and the local test database
+
+K1 is measured on a fresh local test database, as GitHub does. Many runs in one container leave thousands of closed test tenants in `erp_test` (2,641 on 23 December 2026) and slow it: 245 to 282 s there, 231 s on a fresh one, same code. Before a K1 run, with no other test running:
+
+```
+pg_ctlcluster 16 main start >/dev/null 2>&1; su postgres -c 'dropdb --if-exists erp_test' && pnpm db:setup && pnpm db:migrate --target test
+```
+
+Second attempt: the first built everything and stopped only at the K1 time (`autobuild/reports/TAS9S04.md`). Its work is in the working tree. Check it against this brief, measure K1 this way, and
+bring the report up to date. The full verify of the first attempt stays valid only if no code file changes; else run it again.
+The gate prepares the database in the same way before its K1.

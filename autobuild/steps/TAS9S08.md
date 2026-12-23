@@ -75,3 +75,13 @@ Report lines the gate looks for stand alone, from the first character, no bullet
 ## Out of scope
 
 - Repairs; documents (TAS9S09); merging `main` and the pull request (the track session).
+
+## K1 and the local test database
+
+K1 is measured on a fresh local test database, as GitHub does. Many runs in one container leave thousands of closed test tenants in `erp_test` (2,641 on 23 December 2026) and slow it: 245 to 282 s there, 231 s on a fresh one, same code. Before a K1 run, with no other test running:
+
+```
+pg_ctlcluster 16 main start >/dev/null 2>&1; su postgres -c 'dropdb --if-exists erp_test' && pnpm db:setup && pnpm db:migrate --target test
+```
+
+Here: prepare the database so after the full verify, then run `pnpm accept:run --only kpi:k1 --strict` first and the other suites in a second `accept:run` without `kpi:k1`.

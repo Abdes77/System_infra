@@ -2,6 +2,7 @@
 import { ai } from './ai.ts';
 import { aiBuilder } from './ai-builder.ts';
 import { approvals } from './approvals.ts';
+import { assistantFiles } from './assistant-files.ts';
 import { billing } from './billing.ts';
 import { branding } from './branding.ts';
 import { builder } from './builder.ts';
@@ -67,6 +68,7 @@ export const procedures = {
   design,
   offline,
   files,
+  assistantFiles,
   formulas,
   inbox,
   limits,

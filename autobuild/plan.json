@@ -329,6 +329,10 @@
           "timeout_s": 1200
         },
         {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; su postgres -c 'dropdb --if-exists erp_test' && pnpm db:setup && pnpm db:migrate --target test",
+          "timeout_s": 300
+        },
+        {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
           "timeout_s": 240
         },
@@ -562,6 +566,10 @@
         "node tools/checks/findings.mjs --closed TAS9S07",
         "node tools/checks/findings.mjs --schema",
         "node tools/checks/findings.mjs --report",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; su postgres -c 'dropdb --if-exists erp_test' && pnpm db:setup && pnpm db:migrate --target test",
+          "timeout_s": 300
+        },
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
           "timeout_s": 240

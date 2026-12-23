@@ -4,7 +4,17 @@
   "started_at": "2026-12-23T02:30:31Z",
   "runner": "016VpDmk7bb4Py3uzx8aG1y7",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TAS9S04",
+    "phase": "review",
+    "attempt": 2,
+    "base": "8391a0efe2f493684c915a83a35e5ccc455b8cc4",
+    "issued": false,
+    "issued_at": "2026-12-23T07:53:55Z",
+    "top": true,
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TAS9S01": {
       "status": "done",
@@ -32,7 +42,9 @@
     },
     "TAS9S04": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2,
+      "rescued": true,
+      "retried": true
     },
     "TAS9S05": {
       "status": "todo",
@@ -67,5 +79,13 @@
     "TAS9S09"
   ],
   "watchdog": "trig_01GBpAk5WjocCe1PctYW3Zc9",
-  "runner_started_at": "2026-12-23T02:30:34Z"
+  "runner_started_at": "2026-12-23T02:30:34Z",
+  "last_failure": {
+    "id": "TAS9S04",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TAS9S04.md) says:\nTAS9S04 \"Procedures and clean-up\": everything is built and green. One \"Done when\" item does not hold: `pnpm kpi:k1 --gate` passes, but took 245 to 267 s on this container, not under 240 s. The unchanged `HEAD` takes 250 to 282 s here, so nothing in this step can bring it under.\n\nVerify: exit 0 in 1882 s\n\nWhat is needed to unblock: either accept the K1 time of this container (it is over the limit without this step), or have a K1 run on the machine whose acceptance recorded 219 s. No code of this step is missing.\n\n## Done when\n\n1. `pnpm test packages/server/test/assistant-files packages/server/test/billing-stage/matrix.test.ts packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/jobs.test.ts packages/api-contract/test/contract.test.ts`: holds. `Test Files 10 passed (10)`, `Tests 1018 passed (1018)`. Afterwards only `seedAssistantFiles` in `world.ts` changed (its connection); the K1 runs and the full verify below ran on the final files.\n2. `pnpm kpi:k1 --gate`: passes and covers everything, **but not in under 240 s**. `K1: 0 leaks (2527 cases, 0 failed; tenant tables covered 97 of 97; tenant procedures covered 228 of 228; tenant jobs covered 50 of 50)`. Bef",
+    "log": null,
+    "at": "2026-12-23T07:49:35Z"
+  }
 }

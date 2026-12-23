@@ -55,6 +55,11 @@ function limited(content: FileContent): FileContent {
   return { ...content, ...limitContent(content.lines, content.notices) };
 }
 
+/** Whether a reader for the content type is registered; without one its bytes need not be read. */
+export function canRead(contentType: string): boolean {
+  return readers.has(normalizeContentType(contentType));
+}
+
 /** The content of a file of a content type. It never rejects: what fails is a code. */
 export async function readContent(
   bytes: Uint8Array,
