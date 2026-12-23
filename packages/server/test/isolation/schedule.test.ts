@@ -447,17 +447,21 @@ const bookInput = (slotId: string, title: string) => ({
   commandId: newId(),
 });
 
+/** The connection that holds the lock of `underLock`. */
+type LockConn = { query(sql: string, params?: unknown[]): Promise<unknown> };
+
 /**
  * Holds the row lock every writer of a hold of the tenant takes first (`writeHold`'s `LOCK`),
  * from a connection of its own, runs `start` (the calls to race), and releases the lock only once
  * `waiters` sessions are waiting for that row: they all passed every check before the lock. Runs
- * `meanwhile` while the lock is still held. Answers what `start` gave, settled.
+ * `meanwhile` while the lock is still held, with the connection that holds it. Answers what
+ * `start` gave, settled.
  */
 async function underLock<T>(
   tenantId: string,
   waiters: number,
   start: () => Promise<T>[],
-  meanwhile: () => Promise<void> = async () => {},
+  meanwhile: (conn: LockConn) => Promise<void> = async () => {},
 ): Promise<PromiseSettledResult<T>[]> {
   let racing: Promise<PromiseSettledResult<T>[]> | null = null;
   await withConn('migrator', 'tenant', async (conn) => {
@@ -492,7 +496,7 @@ async function underLock<T>(
         }
         await new Promise((resolve) => setTimeout(resolve, 10));
       }
-      await meanwhile();
+      await meanwhile(conn);
     } finally {
       await conn.query('commit');
     }
@@ -2459,6 +2463,12 @@ describe('the inbox AI and the calendars across tenants (design part 37, 5; Q37.
         expect(changed(before[i] ?? {}, await fingerprint(t)), `tenant ${i}`).toEqual([]);
       }
       expect(await holdsBy(guest)).toEqual([]);
+      // A key is nothing without its kind: a lead whose conversation has the user's id.
+      const [, , [member, membersSlot]] = theirs as [unknown, unknown, [Of<'user'>, string]];
+      // (Not one of `secrets`: a user's id may be in an audit row.)
+      const sameKey = { ...lead(), conversationId: member.actor.userId ?? '' };
+      expect(await books(sameKey, membersSlot)).toEqual(NOT_OFFERED_TO);
+      expect(await holdsBy(sameKey)).toEqual([]);
       // Control: a slot offered to the visitor is booked, in A alone.
       const { bookingId } = await books1(guest);
       expect((await holdsBy(guest)).map((h) => h.booking_id)).toEqual([bookingId]);
@@ -2763,6 +2773,35 @@ describe('the inbox AI and the calendars across tenants (design part 37, 5; Q37.
       );
       expect(made && settledValue(made)).toMatchObject({ status: 'booked', repeated: false });
       expect((await stateOf(tenantId, bookingId))[0]).toBe('cancelled');
+    }, 60_000);
+
+    // Guards: `schedule/book.ts` `followRecords`: `if (locked.length === 0) throw …`: it takes the lock
+    // before `writeHold` does, so it must notice the swap that `writeHold` would have noticed.
+    it('TSCH2 attack 22: a booking that waited while a restore replaced the settings row is refused, also when a past meeting is to follow its record', async () => {
+      const { tenantId } = w.a.ids;
+      const guest = visitor();
+      const [next = '', first = ''] = await offered(guest);
+      const { booking } = (await books(guest, first)) as Booked;
+      await move(booking.bookingId, spanOn(-2, 9));
+      const before = await holdsBy(guest);
+      const [answer] = await underLock(
+        tenantId,
+        1,
+        () => [books(guest, next)],
+        async (conn) => {
+          // As the swap of a tenant restore: the row deleted, and the restored one inserted.
+          const own = 'from tenant.schedule_settings where tenant_id = $1::uuid';
+          await conn.query(`create temp table k1_swap on commit drop as select * ${own}`, [
+            tenantId,
+          ]);
+          await conn.query(`delete ${own}`, [tenantId]);
+          await conn.query('insert into tenant.schedule_settings select * from k1_swap');
+        },
+      );
+      expect(answer && settledValue(answer)).toEqual(refusal('schedule_unavailable'));
+      expect(await holdsBy(guest)).toEqual(before);
+      // Sent again it works on the restored rows.
+      expect(await books(guest, next)).toMatchObject({ status: 'booked', repeated: false });
     }, 60_000);
 
     // Guards: the same line of `callerBookings`, and `callerHolds`, which asks for no end of the hold.

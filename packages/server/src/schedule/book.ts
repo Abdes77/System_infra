@@ -38,7 +38,7 @@ import {
   setHoldState,
   writeHold,
 } from './holds.ts';
-import { ScheduleTypeNotBoundError } from './records.ts';
+import { ScheduleBindingError, ScheduleTypeNotBoundError } from './records.ts';
 import type { ScheduleSettings } from './settings.ts';
 import { BUSY_STATUSES, bookingSpan, scheduleSearch } from './slots.ts';
 
@@ -526,7 +526,8 @@ async function overHolds(input: CallerInput, caller: HoldCaller): Promise<OverHo
 /**
  * Gives each hold its record's times, as `schedule.holds.sweep` would, inside the caller's change:
  * under the booking lock, and only while it is the confirmed hold of the times that were read. A
- * past time blocks nothing, so no overlap or day is checked. Answers the booking ids that moved.
+ * past time blocks nothing, so no overlap or day is checked. Answers the booking ids that moved;
+ * without a settings row to lock it is a `ScheduleBindingError`, as in `writeHold`.
  */
 async function followRecords(
   tx: TenantWriteTx,
@@ -534,9 +535,13 @@ async function followRecords(
   rules: BookSlotInput['settings']['rules'],
 ): Promise<string[]> {
   if (over.length === 0) return [];
-  await tx.query('select 1 from tenant.schedule_settings where tenant_id = $1::uuid for update', [
-    tx.tenantId,
-  ]);
+  const locked = await tx.query(
+    'select 1 from tenant.schedule_settings where tenant_id = $1::uuid for update',
+    [tx.tenantId],
+  );
+  // A restore replaced the row while this waited. `writeHold` would find the restored one, whose
+  // lock it then gets, and go on with what was read before (holds.ts).
+  if (locked.length === 0) throw new ScheduleBindingError('schedule_not_bound');
   const moved: string[] = [];
   for (const { hold, startsAt, endsAt } of over) {
     const { bookingId, typeId, source } = hold;
