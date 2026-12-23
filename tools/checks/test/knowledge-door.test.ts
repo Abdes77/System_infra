@@ -157,6 +157,83 @@ describe('knowledge-door check', () => {
     );
   });
 
+  it('fails a guarded name that is hidden behind another one', () => {
+    const lines: Record<string, [string, number[]]> = {
+      // The list of all readers holds the two insiders without naming them.
+      [`${SRC}/inbox/a.ts`]: [
+        "import { KNOWLEDGE_READERS } from '../knowledge/readers.ts';\n" +
+          "export const r = KNOWLEDGE_READERS.find((x) => x.key === 'search');\n",
+        [1],
+      ],
+      [`${SRC}/inbox/b.ts`]: ["import { readHooks } from '../knowledge/read.ts';\n", [1]],
+      // Files of the folder that do not say "knowledge" themselves.
+      [`${SRC}/knowledge/c.ts`]: ["export { listItems as every } from './items.ts';\n", [1]],
+      [`${SRC}/knowledge/d.ts`]: [
+        "import { listItems as li } from './items.ts';\n" +
+          'export { li };\nexport const all = li;\nexport default li;\n',
+        [2, 3, 4],
+      ],
+      [`${SRC}/knowledge/e.ts`]: ["export * as store from './items.ts';\n", [1]],
+      [`${SRC}/knowledge/f.ts`]: ["import * as store from './items.ts';\nexport { store };\n", [2]],
+      [`${SRC}/knowledge/g.ts`]: [
+        "import { defineKnowledgeReader as d } from './readers.ts';\nd({});\n",
+        [2],
+      ],
+      [`${SRC}/knowledge/index.ts`]: [
+        "import { readHooks as h } from './read.ts';\nexport { h };\n" +
+          "export { assistantReader as helper } from './readers.ts';\n" +
+          "export { KNOWLEDGE_READERS } from './readers.ts';\n",
+        [2, 3, 4],
+      ],
+      [`${SRC}/procedures/knowledge.ts`]: [
+        "import { listItems as li } from '../knowledge/items.ts';\n" +
+          "import { searchReader as s } from '../knowledge/readers.ts';\n" +
+          'export { li };\nexport const reader = s;\n',
+        [3, 4],
+      ],
+    };
+    for (const [rel, [text]] of Object.entries(lines)) put(rel, text);
+    const names = ['listItems', 'searchReader'];
+    allow([{ file: `${SRC}/procedures/knowledge.ts`, names, reason: 'r' }]);
+    const r = run();
+    expect(r.status).toBe(1);
+    expect(places(r.stderr)).toEqual(
+      Object.entries(lines)
+        .flatMap(([rel, [, at]]) => at.map((n) => `${rel}:${n}`))
+        .sort(),
+    );
+  });
+
+  it('fails a file that holds or hands on @erp/db whole and so its knowledge tables', () => {
+    const files: Record<string, string> = {
+      [`${SRC}/a.ts`]: "export * from '@erp/db';\n",
+      [`${SRC}/b.ts`]: "export * as db from '@erp/db';\n",
+      [`${SRC}/c.ts`]: "import * as db from '@erp/db'; const { knowledgeItems } = db;\n",
+      [`${SRC}/d.ts`]: "const db = await import('@erp/db'); db['knowledgeItems'];\n",
+      [`${SRC}/e.ts`]: "import * as db from '@erp/db'; db[`knowledgeImages`];\n",
+      [`${SRC}/knowledge/e.ts`]: "import * as db from '@erp/db'; db.knowledgeItems;\n",
+    };
+    for (const [rel, text] of Object.entries(files)) put(rel, text);
+    // Without a knowledge table in it, the whole module may be held.
+    put(
+      `${SRC}/ok.ts`,
+      "import * as db from '@erp/db'; // knowledge\nexport const n = db.newId;\n",
+    );
+    const r = run();
+    expect(r.status).toBe(1);
+    expect(places(r.stderr)).toEqual(Object.keys(files).map((rel) => `${rel}:1`));
+  });
+
+  it('names the line of the file for SQL with line breaks of either form', () => {
+    put(
+      `${SRC}/a.ts`,
+      "export const a = 'select 1\\n\\n from tenant.knowledge_items';\n" +
+        'export const b = `select 1\n  from tenant.knowledge_items`;\n',
+    );
+    const r = run();
+    expect(places(r.stderr)).toEqual([`${SRC}/a.ts:1`, `${SRC}/a.ts:3`]);
+  });
+
   it('keeps searchReader to its one file, whatever the list says', () => {
     put(`${SRC}/inbox/a.ts`, "import { searchReader } from '../knowledge/readers.ts';\n");
     allow([{ file: `${SRC}/inbox/a.ts`, names: ['searchReader'], reason: 'r' }]);

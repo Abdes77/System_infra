@@ -5,15 +5,18 @@
 //   reads past that door, also renamed; `import *`, `export *`, `import()` and `require` of it;
 // - SQL naming one of the five tables of facts, and their Drizzle definitions of @erp/db;
 // - `searchReader` outside the one procedure file, and `assistantReader` outside its listed files;
-// - `defineKnowledgeReader` outside readers.ts;
-// - inside the knowledge folder, SQL naming the tables in a file that is not listed, and an
-//   export of the list's inner parts from index.ts.
+// - `defineKnowledgeReader` outside readers.ts, and the inner parts of the list (that function,
+//   `KNOWLEDGE_READERS`, which holds every reader, `assertKnowledgeReader`, `readHooks`) outside
+//   the folder or exported from index.ts;
+// - inside the knowledge folder, SQL naming the tables in a file that is not listed, and an export
+//   of a guarded name under another name, which would hide it from the rules above.
 // The exceptions are tools/checks/knowledge-door-allow.json; an entry without a reason, or one
 // that is no longer used, fails. The files are parsed with @swc/core, so comments are no code.
 //
 // What a text check cannot see, so a review has to:
-// - a table name or a module path put together at run time (`'tenant.' + name`,
-//   `knowledge_${kind}`, `import(path)`), or SQL that relies on a search path;
+// - a table name or a module path put together, of literals too (`'tenant.' + 'knowledge_items'`,
+//   `knowledge_${kind}`, `import(path)`), SQL that relies on a search path or has a comment inside
+//   the name, or a Drizzle table defined anew (`pgSchema('tenant').table('knowledge_items', …)`);
 // - a loader that is no `import` or `require` (`createRequire(…)(path)`, `import.meta.glob`);
 // - a function that hands on what it read, in a listed file or in a file of the folder under a new
 //   name (`export const all = (db) => listItems(db)`), and the fact that a write of the fact store
@@ -54,7 +57,10 @@ const DOORS = new Set([
 /** The two readers that may give internal facts. */
 const INSIDERS = new Set(['searchReader', 'assistantReader']);
 const DEFINE = 'defineKnowledgeReader';
-const INNER = new Set([DEFINE, 'assertKnowledgeReader', 'readHooks']);
+/** Parts of the folder's own machinery; `KNOWLEDGE_READERS` holds the two insiders too. */
+const INNER = new Set([DEFINE, 'KNOWLEDGE_READERS', 'assertKnowledgeReader', 'readHooks']);
+/** The names that must stay visible under their own name. */
+const GUARDED = new Set([...DOORS, ...INSIDERS, ...INNER]);
 const DRIZZLE = new Set([
   'knowledgeItems',
   'knowledgeSources',
@@ -64,8 +70,10 @@ const DRIZZLE = new Set([
 ]);
 // `tenant.knowledge_items`, also quoted, spaced or in capitals.
 const TABLE = /\btenant[\s"]*\.[\s"]*knowledge_(items|sources|crawl_pages|profile|images)(?!\w)/gi;
-// Every failure names one of these words, so a file without them needs no parse.
-const WORTH_PARSING = /knowledge|searchReader|assistantReader/i;
+const DB_STAR = 'exports all of @erp/db, its knowledge tables too';
+// Outside the folder every failure names one of these words or hands on a whole module, so a file
+// without them needs no parse. A file of the folder reaches the others without a word (`./items.ts`).
+const WORTH_PARSING = /knowledge|searchReader|assistantReader|export\s*\*/i;
 
 const errors = [];
 const fail = (file, line, what) => errors.push(`${file}:${line}: ${what}; ${HINT}`);
@@ -200,8 +208,19 @@ function checkFile(rel, text, allow) {
   };
 
   const all = [...nodes(tree, tree)];
-  const dbNames = new Set(); // namespaces of @erp/db
-  let loadsDb = false;
+  let wholeDb = false; // the file holds @erp/db as one object
+  // What the file imports from the knowledge folder: local name to original name, '*' for all.
+  const origins = new Map();
+  for (const { node } of all) {
+    if (node.type !== 'ImportDeclaration' || node.typeOnly) continue;
+    if (!reachesFolder(rel, node.source.value)) continue;
+    for (const s of node.specifiers) {
+      if (s.type === 'ImportNamespaceSpecifier') origins.set(s.local.value, '*');
+      else if (s.type === 'ImportSpecifier') {
+        origins.set(s.local.value, (s.imported ?? s.local).value);
+      }
+    }
+  }
 
   // A named import or `export … from`.
   const named = (node, spec, name) => {
@@ -211,8 +230,26 @@ function checkFile(rel, text, allow) {
     }
     if (!reachesFolder(rel, spec) || inside) return;
     if (DOORS.has(name) && !listed(name)) report(node, `names ${name} of the knowledge folder`);
-    if (name === DEFINE) report(node, `names ${DEFINE}, which only readers.ts calls`);
+    if (INNER.has(name)) report(node, `names ${name}, an inner part of the knowledge folder`);
   };
+
+  // An export of `name` (its original name) as `exported`: a listed file hands on nothing, and a
+  // file of the folder hands on under the same name only, which the rules for its importers know.
+  const handsOn = (node, name, exported) => {
+    if (!inside) {
+      if (entry !== undefined && GUARDED.has(name)) {
+        report(node, `hands on ${name} from a listed file`);
+      }
+    } else if (name === '*') {
+      report(node, 'exports a whole file of the folder as one name');
+    } else if (rel === INDEX && INNER.has(name)) {
+      report(node, `index.ts exports ${name}`);
+    } else if (GUARDED.has(name) && exported !== name) {
+      report(node, `exports ${name} under another name`);
+    }
+  };
+  /** The original name of a local one; a file of the folder may also declare it itself. */
+  const originOf = (local) => origins.get(local) ?? (inside ? local : null);
 
   // A load that hands over everything a module has.
   const whole = (node, spec, how) => {
@@ -229,7 +266,7 @@ function checkFile(rel, text, allow) {
         for (const s of node.specifiers) {
           if (s.type === 'ImportNamespaceSpecifier') {
             whole(node, spec, 'import *');
-            if (reachesDb(rel, spec)) dbNames.add(s.local.value);
+            if (reachesDb(rel, spec)) wholeDb = true;
           } else if (s.type === 'ImportSpecifier' && !s.isTypeOnly) {
             named(s.local, spec, (s.imported ?? s.local).value);
           }
@@ -240,14 +277,18 @@ function checkFile(rel, text, allow) {
         if (node.typeOnly) break;
         const spec = node.source?.value;
         for (const s of node.specifiers) {
-          if (s.type === 'ExportNamespaceSpecifier') whole(node, spec, 'export *');
+          if (s.type === 'ExportNamespaceSpecifier') {
+            whole(node, spec, 'export *');
+            if (inside && reachesFolder(rel, spec)) handsOn(node, '*');
+            if (reachesDb(rel, spec)) report(node, DB_STAR);
+          }
           if (s.type !== 'ExportSpecifier' || s.isTypeOnly) continue;
           const name = s.orig.value;
-          if (spec !== undefined) named(s.orig, spec, name);
-          else if (entry?.names.has(name)) report(s.orig, `hands on ${name} from a listed file`);
-          if (rel === INDEX && INNER.has(name)) report(s.orig, `index.ts exports ${name}`);
-          if (rel === INDEX && DOORS.has(name) && (s.exported ?? s.orig).value !== name) {
-            report(s.orig, `index.ts exports ${name} under another name`);
+          const exported = (s.exported ?? s.orig).value;
+          if (spec === undefined) handsOn(s.orig, originOf(name), exported);
+          else {
+            named(s.orig, spec, name);
+            if (reachesFolder(rel, spec)) handsOn(s.orig, name, exported);
           }
         }
         break;
@@ -256,9 +297,20 @@ function checkFile(rel, text, allow) {
         const spec = node.source.value;
         whole(node, spec, 'export *');
         if (rel === INDEX) report(node, `index.ts exports all of '${spec}'`);
+        if (reachesDb(rel, spec)) report(node, DB_STAR);
+        break;
+      }
+      case 'ExportDefaultExpression': {
+        if (node.expression.type === 'Identifier') {
+          handsOn(node, originOf(node.expression.value), 'default');
+        }
         break;
       }
       case 'ExportDeclaration': {
+        // `export const other = listItems`.
+        for (const d of node.declaration.declarations ?? []) {
+          if (d.init?.type === 'Identifier') handsOn(d, originOf(d.init.value), d.id.value);
+        }
         // `export const readHooks …` written in index.ts itself.
         if (rel !== INDEX) break;
         for (const child of nodes(node.declaration, node)) {
@@ -285,12 +337,12 @@ function checkFile(rel, text, allow) {
           const spec = literalOf(node.arguments[0]?.expression);
           if (spec !== null) {
             whole(at, spec, how);
-            if (reachesDb(rel, spec)) loadsDb = true;
+            if (reachesDb(rel, spec)) wholeDb = true;
           }
         }
         const called =
           callee.type === 'Identifier'
-            ? callee.value
+            ? (origins.get(callee.value) ?? callee.value)
             : callee.type === 'MemberExpression'
               ? callee.property.value
               : null;
@@ -304,7 +356,9 @@ function checkFile(rel, text, allow) {
         const sql = value.replace(/\\[nrt]/g, '  ').replace(/\\/g, ' ');
         for (const m of sql.matchAll(TABLE)) {
           const table = `tenant.knowledge_${m[1].toLowerCase()}`;
-          const below = sql.slice(0, m.index).split('\n').length - 1;
+          // A `\n` in a quoted string is no line of the file.
+          const below =
+            node.type === 'StringLiteral' ? 0 : sql.slice(0, m.index).split('\n').length - 1;
           if (!inside) report(at, `SQL names ${table}`, below);
           else if (allow.inside.has(rel)) allow.inside.get(rel).used.add(table);
           else report(at, `SQL names ${table} in a file of the folder that is not listed`, below);
@@ -328,15 +382,12 @@ function checkFile(rel, text, allow) {
     }
   }
 
-  // `db.knowledgeItems` of a namespace, or the name taken out of a loaded @erp/db.
-  if (dbNames.size === 0 && !loadsDb) return;
+  // A file that holds @erp/db as one object may not name the tables in any form
+  // (`db.knowledgeItems`, `db['knowledgeItems']`, `const { knowledgeItems } = db`).
+  if (!wholeDb || (inside && allow.inside.has(rel))) return;
   for (const { node, at } of all) {
-    const taken = loadsDb && node.type === 'Identifier' && DRIZZLE.has(node.value);
-    const member =
-      node.type === 'MemberExpression' &&
-      dbNames.has(node.object.value) &&
-      DRIZZLE.has(node.property.value ?? literalOf(node.property.expression));
-    if ((taken || member) && !inside) report(at, 'uses a knowledge table of @erp/db');
+    const name = node.type === 'Identifier' ? node.value : literalOf(node);
+    if (DRIZZLE.has(name)) report(at, 'uses a knowledge table of @erp/db');
   }
 }
 
@@ -349,7 +400,7 @@ const files = sourceFiles(root, {
 });
 for (const rel of files) {
   const text = read(root, rel);
-  if (WORTH_PARSING.test(text)) checkFile(rel, text, allow);
+  if (rel.startsWith(`${FOLDER}/`) || WORTH_PARSING.test(text)) checkFile(rel, text, allow);
 }
 
 for (const [file, entry] of allow.outside) {

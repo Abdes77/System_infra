@@ -1308,7 +1308,7 @@ Every read of facts, profile, pictures or website goes through `readKnowledge(db
 | Reader (`readers.ts`) | Speaks to | Gets |
 | --- | --- | --- |
 | `websiteReader`, `advertisingReader`, `finderReader` (letters), `replyReader` (replies to leads, chat), `extractReader` (public pages into facts) | the public | facts with audience `public`, the profile, pictures not hidden |
-| `assistantReader` (the assistant of a signed-in member) | members | all facts |
+| `assistantReader` (the assistant of a signed-in member) | members | all facts, as far as `ai.sends` allows (below) |
 | `searchReader` (`knowledge.search`, a person's screen) | members | all facts, whatever `ai.sends` says |
 
 | `ai.sends` | What a reader with `toModel: true` gets |
