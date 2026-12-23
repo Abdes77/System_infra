@@ -13,6 +13,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import type { PortalContext } from '../../src/portal/context.ts';
 import { portalHostFor } from '../../src/portal/domain.ts';
 import { portalImpl } from '../../src/portal/rpc.ts';
+import { PORTAL_START_MIN_MS } from '../../src/portal/signin.ts';
 import { portalApp, portalSignIn, seedPortalUser } from '../../src/testing.ts';
 
 let tenant: Awaited<ReturnType<typeof createTestTenant>>;
@@ -107,6 +108,41 @@ describe('SERVICE_UNAVAILABLE on the portal API', () => {
     vi.unstubAllEnvs();
     // The session still works: a sign-out that could not run is no sign-out.
     expect((await app.as(session, host).call('portal.me')).status).toBe(200);
+  });
+
+  // Independent review of the merge of TS6A and TS7A: the 503 of a refused connection says no more
+  // about an address than `TENANT_MOVING` does (tenant-moving.test.ts), and waits for the same floor.
+  it('both sign-in steps answer a known and an unknown address or challenge alike, after the floor', async () => {
+    const waits: number[] = [];
+    const reported: { code?: string }[] = [];
+    const app = portalApp({
+      reportError: (error) => void reported.push(error as never),
+      startMinMs: PORTAL_START_MIN_MS,
+      sleep: async (ms) => void waits.push(ms),
+    });
+    const started = await app.fetch(request('POST portal/signin/start', { email }));
+    const { challengeId } = (await started.json()) as { challengeId: string };
+    await refuse('tenant');
+    const answers: unknown[] = [];
+    for (const [route, body] of [
+      ['POST portal/signin/start', { email }],
+      ['POST portal/signin/start', { email: `nobody-${newId().slice(-10)}@example.test` }],
+      ['POST portal/signin/verify', { challengeId, code: '123456' }],
+      ['POST portal/signin/verify', { challengeId: newId(), code: '123456' }],
+    ] as const) {
+      waits.length = 0;
+      reported.length = 0;
+      const began = performance.now();
+      const res = await app.fetch(request(route, body));
+      const elapsed = performance.now() - began;
+      const headers = [...res.headers.entries()].filter(([n]) => n !== 'x-request-id').sort();
+      answers.push({ status: res.status, headers, body: await res.clone().text() });
+      await expectUnavailable(res, reported);
+      expect(waits).toHaveLength(1);
+      expect(waits[0]).toBeLessThanOrEqual(PORTAL_START_MIN_MS);
+      expect(waits[0]).toBeGreaterThanOrEqual(PORTAL_START_MIN_MS - elapsed);
+    }
+    expect(answers).toEqual(answers.map(() => answers[0]));
   });
 
   it('a handler: a lost connection is a 503, one lost inside a started transaction a 500', async () => {

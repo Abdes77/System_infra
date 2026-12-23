@@ -252,7 +252,8 @@ export const handoffRoute: RouteModule = {
       const handoff = await platformApi().handoff_redeem(sha256(token));
       if (!handoff) return fail(c, 'NOT_FOUND');
       // The token is spent from here on: a database connection lost now is a 500, not the 503 that
-      // asks the browser to load the same address again (design part 31, 2.10).
+      // asks the browser to load the same address again (design part 31, 2.10); so is a refusal of the
+      // tenant's database (a move or restore), whose `TENANT_MOVING` asks for the same.
       return afterSpent('handoff', () =>
         handoff.kind === 'support'
           ? redeemSupport(c, tenant, handoff)

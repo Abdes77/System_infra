@@ -22,32 +22,35 @@ const SERVER_CODES: ReadonlySet<string> = new Set(['57P01', '57P03']);
 const CONNECT_CODES: ReadonlySet<string> = new Set(['42501', '28000']);
 
 /**
- * The mark of an error raised once `begin` had succeeded. A registered symbol, so the copy of this
- * package an online step loads (tenancy.md §8) marks and reads the same property.
+ * The errors raised once `begin` had succeeded. Kept beside the errors and never as a property of
+ * them: when a connection cannot be opened the driver hands later callers copies of the one error it
+ * kept, with all its properties, so a property set for one caller's transaction would mark the
+ * failures of every other caller until the pool's next attempt. The set lives on `globalThis` under
+ * a registered symbol, so the copy of this package an online step loads (tenancy.md §8) marks and
+ * reads the same one.
  */
 const IN_TRANSACTION = Symbol.for('erp.db.inStartedTransaction');
+function markedErrors(): WeakSet<object> {
+  const holder = globalThis as { [IN_TRANSACTION]?: WeakSet<object> };
+  holder[IN_TRANSACTION] ??= new WeakSet<object>();
+  return holder[IN_TRANSACTION];
+}
+
+const isObject = (value: unknown): value is object =>
+  value !== null && (typeof value === 'object' || typeof value === 'function');
 
 /**
  * Marks `error` as raised inside a transaction that had started: `isDbUnavailable` answers
- * false for it from then on. The transaction helpers call it; a value that is not an object, or an
- * object that cannot take the mark (frozen), is left as it is.
+ * false for it from then on. The transaction helpers call it; a value that is not an object is left
+ * as it is.
  */
 export function markInTransaction(error: unknown): void {
-  if (error === null || (typeof error !== 'object' && typeof error !== 'function')) return;
-  try {
-    Object.defineProperty(error, IN_TRANSACTION, { value: true, configurable: true });
-  } catch {
-    // A frozen error keeps no mark; it is no driver error either.
-  }
+  if (isObject(error)) markedErrors().add(error);
 }
 
 /** Whether `error` carries the mark of `markInTransaction`. */
 export function raisedInTransaction(error: unknown): boolean {
-  return (
-    error !== null &&
-    (typeof error === 'object' || typeof error === 'function') &&
-    (error as { [IN_TRANSACTION]?: unknown })[IN_TRANSACTION] === true
-  );
+  return isObject(error) && markedErrors().has(error);
 }
 
 /**

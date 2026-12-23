@@ -16,7 +16,8 @@
 // `429 TENANT_BUSY` and is never reported, and what the cap counted in observe is added to the
 // request's usage as `over.db.concurrent`. A transaction the tenant's database refuses because the
 // tenant is moving (`hosting.ts`, design part 30, 2.4) answers `503 TENANT_MOVING` in the same way.
-// A connection failure of the database answers `503 SERVICE_UNAVAILABLE` (design part 31, 2.10).
+// A connection failure of the database is reported and answers `503 SERVICE_UNAVAILABLE` (design
+// part 31, 2.10).
 import { contract, contractToJson, type ProcedureMeta } from '@erp/api-contract';
 import {
   getTenantDb,
