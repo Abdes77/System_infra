@@ -43,6 +43,9 @@ column goes where. A plan with an error is refused whole, with every error named
 - The rules alone leave about half of the columns open and one table in three without a type on tables nobody had seen
   (measured by TIMPK). Open columns and tables without a type are the ordinary case: the answers say clearly what is
   open, and the tests use such tables, not only clean ones.
+- **From the review of S06b** (autobuild/reports/TIMPS1S06b.review.md, note 1; read it): `planSchema` refuses an unknown member at every depth and has limits the
+  design does not name (`from.columns` 1 to 20, `join` 20, `separator` 1 to 10, `label` and `newOption` 1 to 200). `format.currency` of a profile may be a sign (`kr`), while
+  `currency: { fixed }` needs a code; a number profile may have no `decimal`. In `packages/api-contract` write `import type` from `@erp/intake`: no check enforces it.
 - **TIMPK as merged (chain session, 23 December 2026)**: a known kind fills a field only when the column has no header; a named, unknown header
   comes back `column_unmatched`. A two-digit birthday year and a number column with an unproven thousands or decimal sign come back open.
   `applyPlan` reads a plan as fixed after its first call: change a copy, never the plan itself.

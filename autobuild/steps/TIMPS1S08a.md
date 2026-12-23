@@ -17,7 +17,7 @@ files are. A run that fails or is cut leaves the earlier plan as it was.
 
 ## Owns
 
-- packages/db/migrations/tenant/4005_*.sql, packages/db/src/schema/tenant.ts and packages/db/test/intake-tables.test.ts (the list of kinds)
+- packages/db/migrations/tenant/4005_*.sql, packages/db/src/schema/tenant.ts and packages/db/test/intake-tables.test.ts (the list of kinds, the column)
 - packages/server/src/intake/{propose,plan,store,jobs}.ts, packages/server/src/jobs/intake-propose.ts (new)
 - packages/api-contract/src/contract/intake/{plan,projects}.ts, packages/server/src/procedures/intake/plan.ts
 - packages/server/test/intake/{propose-job.test.ts,propose.slow.test.ts} (new), isolation-inputs/intake.ts, isolation-jobs/intake.ts,
@@ -43,10 +43,14 @@ files are. A run that fails or is cut leaves the earlier plan as it was.
 - The rules alone leave about half of the columns open and one table in three without a type on tables nobody had seen
   (measured by TIMPK). Open columns and tables without a type are the ordinary case: the answers say clearly what is
   open, and the tests use such tables, not only clean ones.
+- **From the review of S06b** (autobuild/reports/TIMPS1S06b.review.md, note 1; read it): `planSchema` refuses an unknown member at every depth and has limits the
+  design does not name (`from.columns` 1 to 20, `join` 20, `separator` 1 to 10, `label` and `newOption` 1 to 200). `format.currency` of a profile may be a sign (`kr`), while
+  `currency: { fixed }` needs a code; a number profile may have no `decimal`. In `packages/api-contract` write `import type` from `@erp/intake`: no check enforces it.
 - **TIMPK as merged (chain session, 23 December 2026)**: a known kind fills a field only when the column has no header; a named, unknown header
   comes back `column_unmatched`. A two-digit birthday year and a number column with an unproven thousands or decimal sign come back open.
   `applyPlan` reads a plan as fixed after its first call: change a copy, never the plan itself.
-**Migration 4005** widens `intake_runs_kind_check` by `propose` (drop and add, as the comment in 4000 foresees); nothing else. `RunKind`, the contract's list,
+**Migration 4005** widens `intake_runs_kind_check` by `propose` (drop and add, as the comment in 4000 foresees) and adds `intake_projects.plan_checks jsonb not null default '[]'` (what S08 fills; a new proposal
+and a new collect empty it, like `plan_to_ask`). `RunKind`, the contract's list,
 the schema and `RUN_JOBS` follow, so that cancel, the sweep's question to a stuck run and the restore hook know the new kind. Test each of the three.
 
 **`intake.plan.propose`** `{ projectId, expectedVersion }` → `{ runId }`. Preview refused, `ownProject`, `run_active`, `version`, `nothing_staged` (no `ready`
@@ -61,7 +65,12 @@ targets, dictionary, hints, types? })` over the `ready` objects with their store
 - **A wider one**: table by table, as many as fit a slice under 20 s, the type of each found by a call with that table alone (`plan.objects[0]?.typeKey`); only table
   names and type keys are kept in `progress` (correction 5). Then **one last call** with all tables and `types` filled in, in a slice of its own. Calls per table are never put together
   to a plan: references between tables, keys of new fields, repeated names and the limits of a plan are decided across all tables of one call.
-- `proposePlan` cannot be stopped half-way, so what may pass 20 s is refused beforehand by the measured bound: the run ends `failed` with `too_wide`, its counts (tables,
+- **A table name that occurs twice stays out of `types`** (measured: `types` goes by name, so with it the plan differs from that of one call; without it they are equal). Test it.
+- Measured by the orchestrating session on 23 December 2026 (50 types x 200 fields x 5 labels, 4 CPUs under load, so rough): typing one table 0.3 to 0.8 s. The last call is cheap for tables
+  that got a type (50 x 200 headers: 0.3 s, one call 9.7 s) and slow for open ones, which are ranked again, when headers nearly match labels (misspelt): 20 tables x 500 headers 10 s,
+  35 x 500 16 s, 200 x 100 19 s; 200 x 500 did not end within 280 s. Headers unlike any label: 200 x 500 in 5 s. So take the bound from misspelt labels, over the headers of tables
+  **left without a type** times the labels, and decide on the refusal after the typing, not before it.
+- `proposePlan` cannot be stopped half-way, so a last call that may pass 20 s is not begun, by the measured bound: the run ends `failed` with `too_wide`, its counts (tables,
   headers, target fields) in `counts`, so that the person chooses fewer tables; the case goes into autobuild/FINDINGS.md with its figures.
 - **The end is one commit**: the plan (through `savePlan`), `plan_open`, `plan_to_ask` = every table of the plan's input as `{ table, from: 0, type: true }` ("nothing asked yet" for TIMPA; `[]`
   when nothing is open), the run `done`. Before it nothing of the project changes: a failed, cancelled or cut run leaves the earlier plan, version and `plan_open`.
@@ -73,9 +82,10 @@ targets, dictionary, hints, types? })` over the `ready` objects with their store
 
 - `pnpm test packages/server/test/intake/propose-job.test.ts packages/db/test/intake-tables.test.ts` passes: several tables; a second call and two at once answer the same run;
   slices cut with the clock and `sliceMs`, never by waiting; **the sliced plan equals the plan of one call** on a set with references between tables and new fields shared by two
-  tables of one type, one table left open among them; cancel, a cut run and a member who leaves midway keep the earlier plan; `too_wide` (with a lowered bound); a role with hidden and
+  tables of one type, one table left open among them (assert that the plan has references: tables get a type only with enough known columns; see O7 in packages/intake/test/propose.test.ts),
+  and with a repeated table name; cancel, a cut run and a member who leaves midway keep the earlier plan; `too_wide` (with a lowered bound); a role with hidden and
   read-only fields; the sweep and the cancel know the kind; a request never calls `proposePlan` (asserted)
-- `ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/propose.slow.test.ts` passes: 200 tables of 500 unknown headers against 50 types of 200 fields: seconds of each slice, all under 20,
+- `ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/propose.slow.test.ts` passes: 200 tables of 500 headers against 50 types of 200 fields, once with unknown headers and once with misspelt labels: seconds of each slice, all under 20,
   of the last call too, or the refusal; the figures under `Slices:` in the report
 - `pnpm test packages/server-admin/test/restore/intake.test.ts packages/server/test/intake/sweep.test.ts packages/server/test/isolation/jobs.test.ts
   packages/server/test/isolation/procedures.test.ts packages/api-contract` passes; `node autobuild/steps/timps1-gate.mjs cases 1 3 16` exits 0

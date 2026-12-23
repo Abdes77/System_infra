@@ -58,7 +58,8 @@ together; at most 5,000 rows a call.
   of the page is written. `bytes` is the length of `cells` and `places` as text, kept in step with every change.
 
 **`endObject(tx, { projectId, objectKey })`**: `profiles` from `detectColumns` over the first 1,000 stored rows, `signature`,
-`rows` as counted, state `ready`. `sourceId` is the plan's business. **`addSourceInfo(tx, { projectId, runId, kind,
+`rows` as counted, state `ready`: only from `staging`. An object that
+became `stale` meanwhile (`markStagingStale`, review of S10a) stays so, and the sweep may already have emptied it: tell the caller, never make it `ready`. `sourceId` is the plan's business. **`addSourceInfo(tx, { projectId, runId, kind,
 object, seq, items })`**: a page of `intake_source_info`, replacing the same page; the five kinds.
 
 Any change of staging clears `preview_run_id` and moves `touched_at`. No cell reaches an audit entry, event, error or log: the

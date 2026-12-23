@@ -66,6 +66,9 @@ and over 600 MB for the largest workbook its limits allow. So:
   (wide, long, shared strings, zip), write the figures under `Memory:`, and take the limits from them. A file over a limit is refused before or while it is
   read, with a code that names the limit, so that the person can split it. The gap to the design's limits goes into autobuild/FINDINGS.md,
   for the owner. The KPI below (250,000 rows of 10 columns) may be reached with more than one file; say so when you do.
+- From the review of S06b: a `limits` value that is no whole number of at least 0 silently becomes the package's default. So check the values before
+  the call. A lowered `maxUnpackedBytes` also bounds the cells of a JSON file outside a zip. NUL characters stay in JSON and workbook cells; `stagePage` removes them: test a file with one.
+- TIMPR's hardening added fixed limits with existing error codes (docs/DECISIONS.md, the TIMPR lines).
 - The readers also refuse, on their own: over 5,000,000 cell or row elements in a workbook, over 200,000 different JSON keys, over 20,000 entries
   in a zip with its workbooks. These codes reach the person as they come; test one of them.
 - Write the peak memory you saw under `Memory:` in the report, and `- TIMPS1S06d:` lines in docs/DECISIONS.md.

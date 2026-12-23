@@ -44,12 +44,16 @@ set, never more.
 - The rules alone leave about half of the columns open and one table in three without a type on tables nobody had seen
   (measured by TIMPK). Open columns and tables without a type are the ordinary case: the answers say clearly what is
   open, and the tests use such tables, not only clean ones.
+- **From the review of S06b** (autobuild/reports/TIMPS1S06b.review.md, note 1; read it): `planSchema` refuses an unknown member at every depth and has limits the
+  design does not name (`from.columns` 1 to 20, `join` 20, `separator` 1 to 10, `label` and `newOption` 1 to 200). `format.currency` of a profile may be a sign (`kr`), while
+  `currency: { fixed }` needs a code; a number profile may have no `decimal`. In `packages/api-contract` write `import type` from `@erp/intake`: no check enforces it.
 - **TIMPK as merged (chain session, 23 December 2026)**: a known kind fills a field only when the column has no header; a named, unknown header
   comes back `column_unmatched`. A two-digit birthday year and a number column with an unproven thousands or decimal sign come back open.
   `applyPlan` reads a plan as fixed after its first call: change a copy, never the plan itself.
 **`intake.plan.propose` with `goOn: true`** (S08a built the call without it, which answers a run and stays as it is): `{ projectId, expectedVersion,
 useAi, goOn: true }` → as `plan.get` plus `source: 'rules' | 'rules+ai'`, `stillToAsk`, `taken`, `dropped`. Preview refused, `ownProject`, `run_active`,
-`version`, `nothing_staged`, and `no_plan` when nothing was proposed yet. Plan and `plan_to_ask` come from the project; the rules never run here, whatever the
+`version`, `nothing_staged`, and `no_plan` when the project has no plan or no `propose` run has ended `done` since its last collect: then the `[]` of
+`plan_to_ask` is only the column's default, and the model side is not called (test it). Plan and `plan_to_ask` come from the project; the rules never run here, whatever the
 input. Nothing left to ask, or `useAi` false, or the feature `intake.ai` off: nothing changes, not the version either, and the answer is `plan.get`'s.
 
 **The model.** One turn a call, in the request: `timeLimitMs` 20,000 less the time already spent on reading, because the hosted functions end after 30 s. **No
@@ -58,7 +62,10 @@ meanwhile is `CONFLICT` `version`, and the answer is dropped. A failure of the m
 as it was and is never an error to the person. **A table whose turn failed counts as asked and is not put back** into
 `plan_to_ask` (else a client repeats for ever): it is reported in `dropped` (code `not_finished`), and asking again is a new
 `plan.propose` by the person. When the whole call throws, the tables of that call are likewise not asked again.
-`plan.propose` answers `taken` and `dropped` of this one call; nothing of them is stored, the client adds them up.
+`plan.propose` answers `taken` and `dropped` of this one call; the client adds them up. Stored is one thing of them: an entry of `taken` with `check: 'signs'` (a number column whose
+decimal or thousands sign the cells do not prove) goes as `{ table, column, code: 'signs' }`, no cell, into `intake_projects.plan_checks` (S08a), in the commit that saves the plan. `plan.get`
+answers it as `checks`, so that a person can confirm it. It goes away when the person changes that column's field in `plan.save`, names it in the new optional input
+`checked: { table, column }[]` of `plan.save`, or the table or column is no longer in the plan. A mark never stops a save. An own column, because `planSchema` refuses a member it does not know.
 
 **What may leave.** This step decides the level, once: the caller's `useAi: false`, then `ai.sends` through
 `moduleSettingsFor(ctx)` and `mayLeave`. `off`: the model side is not called at all. Otherwise it is called with `samples`
@@ -85,12 +92,12 @@ TIMPAS04.md on `origin/claude/final-build-timpa` (the code there wins, once it e
   exact input asserted (`off`: never called); `useAi: false` under each; a file that needs three calls asks each open column once; `goOn` with nothing
   left changes nothing; a model that throws, times out, refuses, answers rubbish: the plan stays and its tables are not asked again; a save during the turn; no transaction open
   during it (asserted on the pool); the first call after S08a's job really asks; `proposePlan` is never called in a
-  request (asserted)
+  request (asserted); a `signs` mark is stored, shown, confirmed, and gone after a change of its column
 - The plan it saves always passes `checkPlan` without an error, also for a role with hidden and read-only fields
 - `node autobuild/steps/timps1-gate.mjs cases 1 3 16` exits 0; `pnpm test packages/server/test/isolation/procedures.test.ts
   packages/api-contract` passes
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0
-- The report holds `TIMPA:`, `For the chain session:` and the `Verify:` line
+- The report holds `TIMPA:`, `For the chain session:` (the form of `checks` and `checked`, for the screens) and the `Verify:` line
 
 ## Out of scope
 
