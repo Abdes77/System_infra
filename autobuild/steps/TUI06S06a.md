@@ -65,3 +65,4 @@ The setting `convertMoney` (`autobuild/SPEC.md` QU06.7) in `figure`, `chart`, `b
 ## Out of scope
 
 - The browser flow (TUI06S06b), totals converted to another currency (D2), the block `calendar`, printing.
+- Reviewer (order 143): in every file of `e2e/` this step changed, each `page.`, `locator.` and `expect(locator)` statement is awaited; one without `await` proves nothing and stays green, and no lint sees it. Builder: the same before you report.

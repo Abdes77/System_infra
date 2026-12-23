@@ -32,7 +32,7 @@
     "QU06.17": "limits:quota.datasources.calls_month exists; a refused dataSources.rows or importSchedules.preview raises no general message, decided by the procedure path; every other call as today",
     "QU06.18": "Connected accounts: state of each OAuth connection, connect and connect again, lost connection with its reason, no button for client_credentials, statuses read side by side",
     "QU06.19": "Coming back from the vendor: oauth and code leave the address, statuses are read again (with connectors.oauth), the texts shown whatever the feature, \"Connected\" only when a status proves it, a text for each of our codes and a general one for others",
-    "QU06.20": "Staff: the plan tab lists datasources.calls_month and imports.schedules with defaults, name and unit and offers the known keys; the usage tab names datasource_calls"
+    "QU06.20": "Staff: the usage tab names datasource_calls (one catalog text); the two limits on the plan tab are built by TUI08 (order 109)"
   },
   "kpis": [
     {
@@ -59,14 +59,14 @@
     {
       "id": "A11Y",
       "name": "Accessibility",
-      "target": "0 serious or critical findings on every new page, drawer and state, each scanned in en at 1280 px and in ar-XB at 390 px",
-      "how": "e2e/a11y/data-in.spec.ts, and pnpm test:a11y through accept:run",
+      "target": "0 serious or critical findings on every new page (en at 1280 px and ar-XB at 390 px) and at least once on every other new state",
+      "how": "e2e/a11y/data-in.spec.ts for the pages and the scans in the journeys, and pnpm test:a11y and test:e2e through accept:run",
       "step": "TUI06S16"
     },
     {
       "id": "BROWSER",
       "name": "Browser suite time",
-      "target": "whole suite inside 2,400 s; the track adds at most 120 s, accessibility included",
+      "target": "whole suite inside 2,400 s; the track adds at most 60 s, accessibility included",
       "how": "report lines \"Browser seconds:\" of each step, their sum in TUI06S15b, and the seconds of test:e2e in docs/acceptance/suites.json",
       "step": "TUI06S15b"
     },
@@ -289,7 +289,9 @@
         "packages/blocks/src/blocks/detail",
         "apps/client/src/views/shell.tsx",
         "packages/ui/src/layout",
-        "packages/ui/src/styles.css"
+        "packages/ui/src/styles.css",
+        "apps/admin",
+        "e2e/admin"
       ],
       "review": {
         "model": "opus",
@@ -317,7 +319,7 @@
           "cmd": "pnpm test apps/client/test/company.test.tsx apps/client/test/page-data-settings.test.tsx apps/client/test/page-data-chunks.test.tsx packages/i18n",
           "timeout_s": 900
         },
-        "test -f apps/client/src/views/settings/company.tsx && grep -q \"/settings/company\" apps/client/src/router.tsx",
+        "test -f apps/client/src/views/settings/company.tsx && grep -q \"/settings/company\" apps/client/src/views/settings/data-in-pages.tsx && ! grep -q \"/settings/company\" apps/client/src/router.tsx",
         "for w in 'currencyLockedAt' 'code_taken' 'too_many' 'is_default' 'expectedVersion' 'Try again'; do grep -q -e \"$w\" apps/client/test/company.test.tsx || { echo \"company.test.tsx misses $w\"; exit 1; }; done",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -386,7 +388,9 @@
         "apps/client/src/views/shell.tsx",
         "packages/ui/src/layout",
         "packages/ui/src/styles.css",
-        "tools/seed"
+        "tools/seed",
+        "apps/admin",
+        "e2e/admin"
       ],
       "review": {
         "model": "opus",
@@ -481,7 +485,9 @@
         "apps/client/src/views/shell.tsx",
         "packages/ui/src/layout",
         "packages/ui/src/styles.css",
-        "tools/seed"
+        "tools/seed",
+        "apps/admin",
+        "e2e/admin"
       ],
       "review": {
         "model": "opus",
@@ -510,7 +516,7 @@
           "cmd": "pnpm test apps/client/test/currencies.test.tsx apps/client/test/rate-input.test.ts apps/client/test/page-data-settings.test.tsx packages/i18n",
           "timeout_s": 900
         },
-        "test -f apps/client/src/views/settings/currencies.tsx && grep -q \"/settings/currencies\" apps/client/src/router.tsx",
+        "test -f apps/client/src/views/settings/currencies.tsx && grep -q \"/settings/currencies\" apps/client/src/views/settings/data-in-pages.tsx && ! grep -q \"/settings/currencies\" apps/client/src/router.tsx",
         "! grep -rnE \"parseFloat|Number\\(|toFixed\" apps/client/src/views/settings/currencies/rate-input.ts",
         "for w in 'ambiguous' '1.234' '11.25' 'de'; do grep -q -e \"$w\" apps/client/test/rate-input.test.ts || { echo \"rate-input.test.ts misses $w\"; exit 1; }; done",
         "for w in 'nextCursor' 'stale' 'missing' 'duplicate' 'same_currency' 'invalid_rate'; do grep -q -e \"$w\" apps/client/test/currencies.test.tsx || { echo \"currencies.test.tsx misses $w\"; exit 1; }; done",
@@ -581,7 +587,9 @@
         "apps/client/src/views/shell.tsx",
         "packages/ui/src/layout",
         "packages/ui/src/styles.css",
-        "tools/seed"
+        "tools/seed",
+        "apps/admin",
+        "e2e/admin"
       ],
       "review": {
         "model": "opus",
@@ -680,7 +688,9 @@
         "apps/client/src/views/shell.tsx",
         "packages/ui/src/layout",
         "packages/ui/src/styles.css",
-        "tools/seed"
+        "tools/seed",
+        "apps/admin",
+        "e2e/admin"
       ],
       "review": {
         "model": "opus",
@@ -782,7 +792,9 @@
         "packages/server/src/datasources",
         "packages/server/src/import-schedules",
         "packages/server/src/connectors",
-        "packages/server/src/jobs"
+        "packages/server/src/jobs",
+        "apps/admin",
+        "e2e/admin"
       ],
       "review": {
         "model": "opus",
@@ -796,7 +808,7 @@
       "kind": "integrate",
       "model": "opus",
       "effort": "high",
-      "why": "The browser flow that joins company, pack, currency, rate, field and figure, leaves a permanent company in the shared test workspace and repairs across the steps before it, so opus at high; the independent opus-high review also reads the seams.",
+      "why": "The browser flow that joins company, pack, currency, rate, field and figure, leaves a permanent company in the shared test workspace, the shared helpers of the track's browser tests and repairs across the steps before it, so opus at high; the independent opus-high review also reads the seams.",
       "depends_on": [
         "TUI06S02",
         "TUI06S03",
@@ -821,7 +833,8 @@
           "cmd": "pnpm test:e2e e2e/money-settings.spec.ts",
           "timeout_s": 600
         },
-        "node -e \"const m=/^Browser seconds: ([0-9.]+)/m.exec(require('fs').readFileSync('autobuild/reports/TUI06S06b.md','utf8'));if(!m||Number(m[1])>18){console.error('Browser seconds missing or over 18');process.exit(1)}\"",
+        "node -e \"const m=/^Browser seconds: ([0-9.]+)/m.exec(require('fs').readFileSync('autobuild/reports/TUI06S06b.md','utf8'));if(!m||Number(m[1])>16){console.error('Browser seconds missing or over 16');process.exit(1)}\"",
+        "for w in adminOfGallery scanState ensureCompany; do grep -q \"$w\" e2e/journey.ts || { echo \"journey.ts misses $w\"; exit 1; }; done && ! grep -n waitForTimeout e2e/journey.ts e2e/money-settings.spec.ts",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -891,7 +904,9 @@
         "apps/client/src/views/shell.tsx",
         "packages/ui/src/layout",
         "packages/ui/src/styles.css",
-        "tools/seed"
+        "tools/seed",
+        "apps/admin",
+        "e2e/admin"
       ],
       "review": {
         "model": "opus",
@@ -988,7 +1003,9 @@
         "apps/client/src/views/shell.tsx",
         "packages/ui/src/layout",
         "packages/ui/src/styles.css",
-        "tools/seed"
+        "tools/seed",
+        "apps/admin",
+        "e2e/admin"
       ],
       "review": {
         "model": "opus",
@@ -1005,7 +1022,8 @@
       "why": "One component family in one package on hooks that stand, with every state, text and test written out, so sonnet at medium; an independent opus-high review.",
       "depends_on": [
         "TUI06S01a",
-        "TUI06S07"
+        "TUI06S07",
+        "TUI06S06b"
       ],
       "covers": [
         "QU06.8",
@@ -1023,7 +1041,7 @@
           "timeout_s": 165
         },
         "for w in 'too_large' 'too_many_rows' 'duplicate_column' 'unknown_column' 'QUOTA_EXCEEDED' 'cancelled' 'progressbar' 'notices' 'no_access' 'rows_missing'; do grep -q -e \"$w\" packages/blocks/test/list/import-dialog.test.tsx || { echo \"import-dialog.test.tsx misses $w\"; exit 1; }; done",
-        "node -e \"const m=/^Browser seconds: ([0-9.]+)/m.exec(require('fs').readFileSync('autobuild/reports/TUI06S08.md','utf8'));if(!m||Number(m[1])>13){console.error('Browser seconds missing or over 13');process.exit(1)}\"",
+        "node -e \"const m=/^Browser seconds: ([0-9.]+)/m.exec(require('fs').readFileSync('autobuild/reports/TUI06S08.md','utf8'));if(!m||Number(m[1])>9){console.error('Browser seconds missing or over 9');process.exit(1)}\"",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -1093,7 +1111,9 @@
         "apps/client/src/views/shell.tsx",
         "packages/ui/src/layout",
         "packages/ui/src/styles.css",
-        "tools/seed"
+        "tools/seed",
+        "apps/admin",
+        "e2e/admin"
       ],
       "review": {
         "model": "opus",
@@ -1198,7 +1218,9 @@
         "packages/server/src/datasources",
         "packages/server/src/import-schedules",
         "packages/server/src/connectors",
-        "packages/server/src/jobs"
+        "packages/server/src/jobs",
+        "apps/admin",
+        "e2e/admin"
       ],
       "review": {
         "model": "opus",
@@ -1294,7 +1316,9 @@
         "apps/client/src/views/shell.tsx",
         "packages/ui/src/layout",
         "packages/ui/src/styles.css",
-        "tools/seed"
+        "tools/seed",
+        "apps/admin",
+        "e2e/admin"
       ],
       "review": {
         "model": "opus",
@@ -1310,6 +1334,7 @@
       "effort": "medium",
       "why": "One panel in the builder on a client that stands, with its states and one browser flow written out, so sonnet at medium; an independent opus-high review.",
       "depends_on": [
+        "TUI06S06b",
         "TUI06S10"
       ],
       "covers": [
@@ -1324,11 +1349,12 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pnpm test:e2e e2e/data-sources.spec.ts",
+          "cmd": "pnpm test:e2e e2e/data-from-outside.spec.ts",
           "timeout_s": 600
         },
+        "! grep -n waitForTimeout e2e/data-from-outside.spec.ts",
         "for w in 'config.publish' 'NOT_FOUND' 'QUOTA_EXCEEDED' 'flush' 'held'; do grep -q -e \"$w\" packages/builder/test/datasource-editor/try.test.tsx || { echo \"try.test.tsx misses $w\"; exit 1; }; done",
-        "node -e \"const m=/^Browser seconds: ([0-9.]+)/m.exec(require('fs').readFileSync('autobuild/reports/TUI06S11.md','utf8'));if(!m||Number(m[1])>13){console.error('Browser seconds missing or over 13');process.exit(1)}\"",
+        "node -e \"const m=/^Browser seconds: ([0-9.]+)/m.exec(require('fs').readFileSync('autobuild/reports/TUI06S11.md','utf8'));if(!m||Number(m[1])>12){console.error('Browser seconds missing or over 12');process.exit(1)}\"",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -1397,7 +1423,9 @@
         "apps/client/src/views/shell.tsx",
         "packages/ui/src/layout",
         "packages/ui/src/styles.css",
-        "tools/seed"
+        "tools/seed",
+        "apps/admin",
+        "e2e/admin"
       ],
       "review": {
         "model": "opus",
@@ -1419,7 +1447,8 @@
       ],
       "covers": [
         "QU06.14",
-        "QU06.15"
+        "QU06.15",
+        "QU06.20"
       ],
       "skip_verify": true,
       "checks": [
@@ -1427,9 +1456,10 @@
           "cmd": "pnpm test apps/client/test/imports.test.tsx apps/client/test/import-reasons.test.ts apps/client/test/page-data-settings.test.tsx packages/i18n",
           "timeout_s": 900
         },
-        "test -f apps/client/src/views/settings/imports.tsx && test -f apps/client/src/views/settings/imports/reasons.ts && grep -q \"/settings/imports\" apps/client/src/router.tsx",
+        "test -f apps/client/src/views/settings/imports.tsx && test -f apps/client/src/views/settings/imports/reasons.ts && grep -q \"/settings/imports\" apps/client/src/views/settings/data-in-pages.tsx && ! grep -q \"/settings/imports\" apps/client/src/router.tsx",
         "for w in 'workspace_read_only' 'owner_gone' 'owner_no_grant' 'connection_changed' 'unknown_field' 'match_not_indexed' 'still_running' 'upstream_invalid' 'quota_exceeded' 'invalid_schedule' 'secrets_unavailable'; do grep -q -e \"$w\" apps/client/src/views/settings/imports/reasons.ts || { echo \"reasons.ts misses $w\"; exit 1; }; done",
         "for w in 'rate_limited' 'resume' 'connectors.core' 'cannot see' 'NOT_FOUND'; do grep -q -e \"$w\" apps/client/test/imports.test.tsx || { echo \"imports.test.tsx misses $w\"; exit 1; }; done",
+        "node -e \"const c=require('./packages/i18n/locales/en.json'),x=require('./packages/i18n/locales/ar-XB.json');const g=(o,k)=>k.split('.').reduce((a,b)=>a==null?a:a[b],o);const bad=['admin.usage.metric.datasource_calls'].filter((k)=>typeof g(c,k)!=='string'||typeof g(x,k)!=='string');if(bad.length){console.error('no text:',bad.join(' '));process.exit(1)}\"",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -1497,7 +1527,9 @@
         "apps/client/src/views/shell.tsx",
         "packages/ui/src/layout",
         "packages/ui/src/styles.css",
-        "tools/seed"
+        "tools/seed",
+        "apps/admin",
+        "e2e/admin"
       ],
       "review": {
         "model": "opus",
@@ -1530,11 +1562,12 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pnpm test:e2e e2e/import-schedules.spec.ts",
+          "cmd": "pnpm test:e2e e2e/data-from-outside.spec.ts",
           "timeout_s": 600
         },
+        "! grep -n waitForTimeout e2e/data-from-outside.spec.ts",
         "for w in 'part_mismatch' 'match_not_indexed' 'invalid_schedule' 'limit_reached' 'connection' 'preview' 'mapping.'; do grep -q -e \"$w\" apps/client/test/import-editor.test.tsx || { echo \"import-editor.test.tsx misses $w\"; exit 1; }; done",
-        "node -e \"const m=/^Browser seconds: ([0-9.]+)/m.exec(require('fs').readFileSync('autobuild/reports/TUI06S13.md','utf8'));if(!m||Number(m[1])>13){console.error('Browser seconds missing or over 13');process.exit(1)}\"",
+        "node -e \"const m=/^Browser seconds: ([0-9.]+)/m.exec(require('fs').readFileSync('autobuild/reports/TUI06S13.md','utf8'));if(!m||Number(m[1])>8){console.error('Browser seconds missing or over 8');process.exit(1)}\"",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -1603,7 +1636,9 @@
         "apps/client/src/views/shell.tsx",
         "packages/ui/src/layout",
         "packages/ui/src/styles.css",
-        "tools/seed"
+        "tools/seed",
+        "apps/admin",
+        "e2e/admin"
       ],
       "review": {
         "model": "opus",
@@ -1621,7 +1656,8 @@
       "depends_on": [
         "TUI06S01a",
         "TUI06S01b",
-        "TUI06S10"
+        "TUI06S10",
+        "TUI06S13"
       ],
       "covers": [
         "QU06.18",
@@ -1634,11 +1670,12 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pnpm test:e2e e2e/connections.spec.ts",
+          "cmd": "pnpm test:e2e e2e/connections.spec.ts e2e/data-from-outside.spec.ts",
           "timeout_s": 600
         },
+        "! grep -n waitForTimeout e2e/data-from-outside.spec.ts",
         "for w in 'oauth_access_denied' 'oauth_wrong_user' 'oauth_state_limit' 'client_credentials' 'refreshFailedAt' 'connectedAt' 'oauth_not_configured' 'connectors.oauth'; do grep -q -e \"$w\" apps/client/test/oauth-accounts.test.tsx || { echo \"oauth-accounts.test.tsx misses $w\"; exit 1; }; done",
-        "node -e \"const m=/^Browser seconds: ([0-9.]+)/m.exec(require('fs').readFileSync('autobuild/reports/TUI06S14a.md','utf8'));if(!m||Number(m[1])>5){console.error('Browser seconds missing or over 5');process.exit(1)}\"",
+        "node -e \"const m=/^Browser seconds: ([0-9.]+)/m.exec(require('fs').readFileSync('autobuild/reports/TUI06S14a.md','utf8'));if(!m||Number(m[1])>3){console.error('Browser seconds missing or over 3');process.exit(1)}\"",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -1707,109 +1744,9 @@
         "apps/client/src/views/shell.tsx",
         "packages/ui/src/layout",
         "packages/ui/src/styles.css",
-        "tools/seed"
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      }
-    },
-    {
-      "id": "TUI06S14b",
-      "title": "The two staff limits and the name of the usage metric",
-      "milestone": "M2",
-      "kind": "build",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "Two small additions to two existing staff views in one package with their tests named, so sonnet at medium; an independent opus-high review.",
-      "depends_on": [
-        "TUI06S01a"
-      ],
-      "covers": [
-        "QU06.20"
-      ],
-      "skip_verify": true,
-      "checks": [
-        {
-          "cmd": "pnpm test apps/admin/test packages/i18n",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pnpm test:e2e e2e/admin/overrides.spec.ts",
-          "timeout_s": 600
-        },
-        "for w in 'FAIR_USE'; do grep -q -e \"$w\" apps/admin/src/views/tenants/plan.tsx || { echo \"plan.tsx misses $w\"; exit 1; }; done",
-        "node -e \"const c=require('./packages/i18n/locales/en.json'),x=require('./packages/i18n/locales/ar-XB.json');const g=(o,k)=>k.split('.').reduce((a,b)=>a==null?a:a[b],o);const bad=['admin.usage.metric.datasource_calls'].filter((k)=>typeof g(c,k)!=='string'||typeof g(x,k)!=='string');if(bad.length){console.error('no text:',bad.join(' '));process.exit(1)}\"",
-        "node -e \"const m=/^Browser seconds: ([0-9.]+)/m.exec(require('fs').readFileSync('autobuild/reports/TUI06S14b.md','utf8'));if(!m||Number(m[1])>3){console.error('Browser seconds missing or over 3');process.exit(1)}\"",
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        },
-        "grep -q '^- TUI06S14b' docs/DECISIONS.md",
-        "grep -q '^Browser seconds:' autobuild/reports/TUI06S14b.md",
-        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TUI06S14b.md"
-      ],
-      "protect": [
-        ".github",
-        "packages/db/online",
-        "packages/db/migrations",
-        "CLAUDE.md",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/README.md",
-        "docs/plan",
-        "docs/design",
-        "docs/contracts",
-        "autobuild/archive",
-        "autobuild/specs",
-        "autobuild/designs",
-        "vitest.config.ts",
-        "playwright.config.ts",
-        "tools/verify.mjs",
-        "tools/verify-run.mjs",
-        "tools/accept/run.mjs",
-        "tools/accept/test",
-        "tools/accept/suites.json",
-        "tools/contract-pending.json",
-        "tools/contract-frozen.json",
-        "tools/checks",
-        "tools/kpi",
-        "tools/build",
-        "tools/dev",
-        "tools/e2e",
-        ".env.e2e",
-        ".env.test",
-        ".env.example",
-        ".dependency-cruiser.cjs",
-        "docs/HUMAN_TODO.md",
-        "packages/blocks/test/contract",
-        "packages/config/test/contract",
-        "packages/permissions/test/contract",
-        "packages/records/test/contract",
-        "packages/server/test/contract",
-        "packages/server-admin/test/contract",
-        "packages/db/test/contract",
-        "packages/api-contract",
-        "packages/api-contract-admin",
-        "packages/config/src",
-        "packages/permissions/src",
-        "packages/records/src",
-        "packages/server-admin/src",
-        "packages/server/src",
-        "packages/blocks/src/blocks/form",
-        "packages/blocks/src/blocks/detail",
-        "apps/client/src/views/shell.tsx",
-        "packages/ui/src/layout",
-        "packages/ui/src/styles.css",
-        "tools/seed"
+        "tools/seed",
+        "apps/admin",
+        "e2e/admin"
       ],
       "review": {
         "model": "opus",
@@ -1818,19 +1755,18 @@
     },
     {
       "id": "TUI06S15a",
-      "title": "Accessibility of every new screen and state, and pictures against the boards",
+      "title": "Accessibility of the new pages, the scans of every other state, and pictures against the boards",
       "milestone": "M2",
       "kind": "test",
       "model": "sonnet",
       "effort": "medium",
-      "why": "A list of screens, two scans each, a list of pictures and the boards they are held against are written out, and repairs stay inside the screens, so sonnet at medium; an independent opus-high review looks at the pictures and the repairs.",
+      "why": "Four pages with two scans each, a list of twelve states the journeys scan, a list of pictures and the boards they are held against are written out, and repairs stay inside the screens, so sonnet at medium; an independent opus-high review looks at the pictures and the repairs.",
       "depends_on": [
         "TUI06S06b",
         "TUI06S08",
         "TUI06S11",
         "TUI06S13",
-        "TUI06S14a",
-        "TUI06S14b"
+        "TUI06S14a"
       ],
       "covers": [
         "QU06.1",
@@ -1845,8 +1781,7 @@
         "QU06.13",
         "QU06.14",
         "QU06.16",
-        "QU06.18",
-        "QU06.20"
+        "QU06.18"
       ],
       "skip_verify": true,
       "checks": [
@@ -1855,10 +1790,11 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pnpm test:e2e e2e/a11y/data-in.spec.ts",
+          "cmd": "pnpm test:e2e e2e/a11y/data-in.spec.ts e2e/money-settings.spec.ts e2e/data-from-outside.spec.ts e2e/extras/csv.spec.ts",
           "timeout_s": 600
         },
-        "node -e \"const m=/^Browser seconds: ([0-9.]+)/m.exec(require('fs').readFileSync('autobuild/reports/TUI06S15a.md','utf8'));if(!m||Number(m[1])>55){console.error('Browser seconds missing or over 55');process.exit(1)}\"",
+        "! grep -n waitForTimeout e2e/a11y/data-in.spec.ts",
+        "node -e \"const m=/^Browser seconds: ([0-9.]+)/m.exec(require('fs').readFileSync('autobuild/reports/TUI06S15a.md','utf8'));if(!m||Number(m[1])>12){console.error('Browser seconds missing or over 12');process.exit(1)}\"",
         "bash -c 'n=$(ls autobuild/reports/TUI06S15a-*.jpg | wc -l); [ $n -ge 16 ] || { echo \"only $n pictures\"; exit 1; }; big=$(find autobuild/reports -name \"TUI06S15a-*\" -size +150k); [ -z \"$big\" ] || { echo \"over 150 kB: $big\"; exit 1; }'",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -1931,7 +1867,9 @@
         "apps/client/src/views/shell.tsx",
         "packages/ui/src/layout",
         "packages/ui/src/styles.css",
-        "tools/seed"
+        "tools/seed",
+        "apps/admin",
+        "e2e/admin"
       ],
       "review": {
         "model": "opus",
@@ -1974,7 +1912,7 @@
       "skip_verify": true,
       "checks": [
         {
-          "cmd": "pnpm test apps/client/test/settings-parts.test.tsx apps/client/test/countries.test.ts apps/client/test/api-limits.test.ts apps/client/test/company.test.tsx apps/client/test/company-pack.test.tsx apps/client/test/currencies.test.tsx apps/client/test/rate-input.test.ts apps/client/test/imports.test.tsx apps/client/test/import-reasons.test.ts apps/client/test/import-editor.test.tsx apps/client/test/oauth-accounts.test.tsx apps/client/test/connections.test.tsx apps/client/test/page-data-settings.test.tsx apps/admin/test/plan-limits.test.tsx packages/ui/test/progress.test.tsx packages/blocks/test/standard.test.ts packages/blocks/test/fields/money.test.tsx packages/blocks/test/list/import-dialog.test.tsx packages/blocks/test/datasource packages/runtime/test/money packages/runtime/test/data/import-jobs.test.tsx packages/builder/test/datasource-editor",
+          "cmd": "pnpm test apps/client/test/settings-parts.test.tsx apps/client/test/countries.test.ts apps/client/test/api-limits.test.ts apps/client/test/company.test.tsx apps/client/test/company-pack.test.tsx apps/client/test/currencies.test.tsx apps/client/test/rate-input.test.ts apps/client/test/imports.test.tsx apps/client/test/import-reasons.test.ts apps/client/test/import-editor.test.tsx apps/client/test/oauth-accounts.test.tsx apps/client/test/connections.test.tsx apps/client/test/page-data-settings.test.tsx packages/ui/test/progress.test.tsx packages/blocks/test/standard.test.ts packages/blocks/test/fields/money.test.tsx packages/blocks/test/list/import-dialog.test.tsx packages/blocks/test/datasource packages/runtime/test/money packages/runtime/test/data/import-jobs.test.tsx packages/builder/test/datasource-editor",
           "timeout_s": 900
         },
         {
@@ -1982,7 +1920,7 @@
           "timeout_s": 600
         },
         "node -e \"const {execSync:x}=require('child_process');const kb=(t)=>JSON.parse(t).K6.value.shellKb;const base=kb(x('git show $(git merge-base HEAD origin/main):autobuild/kpi.json').toString());const now=kb(require('fs').readFileSync('autobuild/kpi.json','utf8'));if(!(now<=base+1&&now<=350)){console.error('shell '+now+' kB, base of main '+base+' kB');process.exit(1)}\"",
-        "node -e \"const m=/^Browser seconds: ([0-9.]+)/m.exec(require('fs').readFileSync('autobuild/reports/TUI06S15b.md','utf8'));if(!m||Number(m[1])>120){console.error('Browser seconds missing or over 120');process.exit(1)}\"",
+        "node -e \"const m=/^Browser seconds: ([0-9.]+)/m.exec(require('fs').readFileSync('autobuild/reports/TUI06S15b.md','utf8'));if(!m||Number(m[1])>60){console.error('Browser seconds missing or over 60');process.exit(1)}\"",
         "node tools/checks/frozen.mjs --reviewed",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -2060,7 +1998,9 @@
         "packages/server/src/datasources",
         "packages/server/src/import-schedules",
         "packages/server/src/connectors",
-        "packages/server/src/jobs"
+        "packages/server/src/jobs",
+        "apps/admin",
+        "e2e/admin"
       ],
       "review": {
         "model": "opus",
@@ -2069,7 +2009,7 @@
     },
     {
       "id": "TUI06S16",
-      "title": "Acceptance: full verify, browser suite, accessibility, K1, K2, K6, frozen and e2e gates",
+      "title": "Acceptance: full verify, own browser specs, accessibility, K1, K2, K6, frozen and e2e gates",
       "milestone": "M3",
       "kind": "accept",
       "model": "sonnet",
@@ -2107,8 +2047,8 @@
           "timeout_s": 260
         },
         {
-          "cmd": "pnpm accept:run --only test:e2e --strict",
-          "timeout_s": 2700
+          "cmd": "pnpm test:e2e e2e/money-settings.spec.ts e2e/data-from-outside.spec.ts e2e/connections.spec.ts e2e/skeleton.spec.ts",
+          "timeout_s": 600
         },
         {
           "cmd": "pnpm accept:run --only frozen:reviewed --strict",
@@ -2122,7 +2062,8 @@
         "node tools/accept/run.mjs --floor --raise && node tools/accept/run.mjs --floor",
         "node -e \"const r=JSON.parse(require('fs').readFileSync('.tmp/verify/vitest.json','utf8'));const at=Number(require('child_process').execSync('git log -1 --format=%ct -- packages apps tools templates').toString())*1000;const bad=[];if(r.success!==true)bad.push('success '+r.success);if(r.numFailedTests!==0)bad.push('failed '+r.numFailedTests);if(!(r.numTotalTests>=57000))bad.push('total '+r.numTotalTests);if(!(r.startTime>at))bad.push('older than the code');if(bad.length){console.error(bad.join('; '));process.exit(1)}\"",
         "grep -q '^- TUI06S16' docs/DECISIONS.md",
-        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TUI06S16.md"
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TUI06S16.md",
+        "grep -q '^test:e2e: not run whole locally' autobuild/reports/TUI06S16.md"
       ],
       "protect": [
         ".github",

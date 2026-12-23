@@ -4,10 +4,18 @@ Rule 16 as it stands in autobuild/RULES.md holds: this step builds its screens.
 
 ## Outcome
 
-**A. The money flow in the browser**: `e2e/money-settings.spec.ts`, one test on `tenantHost('gallery')` as `admin@gallery.test`: add the company with a country, see its pack's state and apply it, enable a second currency, type its rate, create an item with an amount in it through the form (currency select), see "≈" in its detail and the converted figure.
-A gallery page `e2e/fixtures/gallery/money.json` holds a figure with `convertMoney`, a list and what the flow needs (rules in that folder's `README.md`; `tools/seed` reads every file there, it is not edited). A new page is a new navigation item; the specs named below see it.
-The default company **cannot be removed or archived** afterwards: the test sets the currencies back, removes its item and rate, and the report says what stays in `gallery` and that the specs running after it (alphabetical order) hold with it. The test must also pass when a company already exists (a second run on the same database).
-Once the company exists it stays: run the specs that read the gallery **with it there** (same database): `e2e/blocks-*.spec.ts`, `modal`, `rtl`, `skeleton`, `signin`, `support`, `e2e/a11y/role-apps`, `e2e/a11y/calendar`, `e2e/device/wipe`. Write their result in the report. A fault that lies in the seed (`tools/seed`) is not yours to repair: it goes under `Plan changes needed:`.
+**A. The money journey in the browser**: `e2e/money-settings.spec.ts`, **one** test on `tenantHost('gallery')`: add a company with a country, see its pack's state and apply it, enable a second currency, type its rate, then on one gallery page type an amount in the form (currency select) and see "≈" beside the value and the converted figure with a currency left over.
+Everything that is no part of the way (a third currency, the record without a rate, the clean-up) goes through the API. It scans four states as it passes them: company drawer, pack dialog, rate drawer, the gallery page with field, value and figure together.
+The gallery page `e2e/fixtures/gallery/money.json` holds the form, the value, a figure with `convertMoney` and a list, so that one page and one scan show them all (rules in that folder's `README.md`; `tools/seed` reads every file there, it is not edited). A new page is a new navigation item; the specs named below see it.
+The default company **cannot be removed or archived** afterwards: the test sets the currencies back, removes its item and rate, and the report says what stays in `gallery`. It must also pass when a company is there already, whose currency is then the base (read `money.context`): `e2e/a11y/data-in.spec.ts` (TUI06S15a) will make one before it.
+
+**Shared by the browser tests of the track**: `e2e/journey.ts` (new).
+- `adminOfGallery(browser)`: a page signed in as `admin@gallery.test`. The first call signs in and saves Playwright's `storageState` under `.tmp/`; a later file of the same run opens it, asks `me.get` once and signs in anew when it is refused (every run starts from a new database, `playwright.config.ts`).
+- `scanState(page, label)`: waits until the page's running animations have finished (reduced motion on, `document.getAnimations()`), not for a time, then `findings` of `e2e/a11y/scan.ts` with `expect.soft`, as `scan` does; `scan.ts` is not changed.
+- `ensureCompany(page)`: through the API, one company with a country when there is none.
+
+Once a company exists it stays: run the specs that read the gallery **with it there**: `e2e/blocks-*.spec.ts`, `modal`, `rtl`, `skeleton`, `signin`, `support`, `e2e/a11y/role-apps`, `e2e/a11y/calendar`, `e2e/device/wipe`. Every start of Playwright makes a new database, so it has to be made in the same run, before them: a temporary spec that calls `ensureCompany` and runs first (see the order in the list reporter), not kept.
+Write their result in the report. A fault that lies in the seed (`tools/seed`) is not yours to repair: it goes under `Plan changes needed:`.
 
 **B. The seams of the money part**: read the diffs of TUI06S01a to S06a (`git log --oneline`, `git show`), and check: page checks, `loadData` and texts use the same rule; a money mutation of each page refreshes the runtime (a rate typed in settings changes an open page's "≈" without a reload); no second copy of a helper; the open findings of their reviews. Repair what is wrong with a test and list it.
 Write `Plan changes needed:` with the changes later steps need, or `none`.
@@ -27,11 +35,11 @@ Write `Plan changes needed:` with the changes later steps need, or `none`.
 
 - `autobuild/SPEC.md` section 2 (3 to 6), section 4; the reports `autobuild/reports/TUI06S01a.md` to `S06a.md` and their reviews
 - `apps/client/src/views/settings/{company,currencies}.tsx`, `packages/blocks/src/fields/MoneyValue.tsx`, `packages/runtime/src/data/money.ts`
-- `e2e/README.md`, `e2e/helpers.ts`, `e2e/blocks-form.spec.ts`, `e2e/fixtures/gallery/README.md`
+- `e2e/README.md`, `e2e/helpers.ts`, `e2e/a11y/scan.ts`, `e2e/blocks-form.spec.ts`, `e2e/fixtures/gallery/README.md`
 
 ## Owns
 
-- `e2e/money-settings.spec.ts`, `e2e/fixtures/gallery/money.json` (new); repairs inside the files of TUI06S01a to S06a, with their tests
+- `e2e/money-settings.spec.ts`, `e2e/journey.ts`, `e2e/fixtures/gallery/money.json` (new); repairs inside the files of TUI06S01a to S06a, with their tests
 
 ## Do not change
 
@@ -43,7 +51,7 @@ Write `Plan changes needed:` with the changes later steps need, or `none`.
 
 ## Done when
 
-- `e2e/money-settings.spec.ts` passes twice in a row and alone; `Browser seconds:` is at most 18.
+- `e2e/money-settings.spec.ts` passes twice in a row, alone, and with a company there before it; its four scans have 0 serious or critical findings; `Browser seconds:` is at most 16.
 - The gallery specs named above pass with the company there; the report names each with its result and what stays in `gallery`.
 - `Plan changes needed:` and the list of repairs are in the report.
 - The plan's checks and one full `pnpm verify` exit 0; the report has the `Verify:` line; `docs/DECISIONS.md` your `- TUI06S06b:` lines.
@@ -60,8 +68,11 @@ Write `Plan changes needed:` with the changes later steps need, or `none`.
 - Browser test: one Playwright suite at a time (`pnpm test:e2e <file>`), never `playwright install`; wait for states,
   never for a time. Names from `unique()`; what the test made is removed at its end. Measure the seconds the new tests
   add (Playwright's own times, not the start of the stack) and write `Browser seconds: <number>` at the start of a line.
+- This step may add **16 s** to the browser suite and no more; the whole track has 60 (`autobuild/SPEC.md` section 4). Measure the test's own time before and after your change. Over it: fewer page loads, data through the API, no wait for a time. A scan is never dropped and an existing test never shortened; if it still does not fit, end `STATUS: BLOCKED` with the numbers.
 - Reviewer: run the plan's checks and the tests of the files you changed; no full `pnpm verify` (this replaces that sentence of your prompt; chain C, difference 8).
 
 ## Out of scope
 
-- Totals converted to another currency (D2), accessibility scans (TUI06S15a), the menu (TUI06S15b).
+- Totals converted to another currency (D2), the scans of the pages themselves (TUI06S15a), the menu (TUI06S15b).
+- Order 139: on GitHub the browser suite runs in three parts, each with a fresh database, and a spec file lands in any of them. A spec of ours needs no row, company, feature switch or saved sign-in that another spec FILE made: it makes its own, and the shared signed-in state of `e2e/journey.ts` is made anew when it is missing or no longer valid. Prove it: the file passes alone on a fresh `erp_e2e`.
+- Reviewer (order 143): in every file of `e2e/` this step changed, each `page.`, `locator.` and `expect(locator)` statement is awaited; one without `await` proves nothing and stays green, and no lint sees it. Builder: the same before you report.

@@ -8,14 +8,14 @@ procedure, no change to a permission rule.
 
 For whom: the company's admin. They enter their companies, apply the country's rules, switch on currencies and
 type a rate, bring a file in and see how far it is, connect an outside account, show an outside table on a page
-and fetch records from outside on a schedule. Every user sees converted amounts. Staff set two limits.
+and fetch records from outside on a schedule. Every user sees converted amounts. The two staff limits are built by TUI08.
 
 ## 1. What stands in main and is used as it is
 
 - Procedures: `money.context`, `money.entities.*`, `money.currencies.*`, `money.rates.*`, `money.packs.*`
   (`packages/api-contract/src/contract/money.ts`); `records.exportCsv`, `importCsv`, `importStart`, `importStatus`,
   `importCancel` (`contract/records.ts`); `dataSources.rows`; `importSchedules.*`; `connections.*` with
-  `connections.oauth.start` and `status`; `people.list`; admin `overrides.*`, `usage.daily`.
+  `connections.oauth.start` and `status`; `people.list`.
 - Hooks: `useMoney`, `useTotals` with `convert`, `useCsv`, `useDataSource`, `useDataSourceRows`
   (`packages/blocks/src/hooks.ts`); `convertAmount`, `CURRENCY_CODES` of `@erp/money`; no list of the world's countries
   exists (`packages/tax/src/countries.ts` holds only the EU): one new constant file with all ISO 3166-1 alpha-2 codes, names from `Intl.DisplayNames`.
@@ -155,8 +155,8 @@ Cancel and Save), table of board 13. No control is disabled in a way that loses 
 
 ### Staff
 
-- **QU06.20** The plan tab lists `datasources.calls_month` and `imports.schedules` with their defaults (`FAIR_USE` of `@erp/config`), a name and unit in words beside the key, and offers the known keys while typing one. The usage
-  tab names `datasource_calls`. Nothing else of that page changes (TUI08 rebuilds it).
+- **QU06.20** The usage tab names `datasource_calls` ("Calls to outside systems"): one catalog text, `admin:usage.metric.datasource_calls`; the tab already reads the names of its metrics from there, so no code changes. The two limits `datasources.calls_month` and `imports.schedules` on the plan tab
+  are built by TUI08, which rebuilds that page (board order 109).
 
 ## 4. KPIs and acceptance
 
@@ -164,32 +164,36 @@ Cancel and Save), table of board 13. No control is disabled in a way that loses 
 | --- | --- |
 | K1, K2 | 0 leaks, full coverage; 100 % (run at closing; nothing of the track should move them) |
 | K6 shell | at most 350 kB gzip; at most 1 kB above the base of main (`autobuild/kpi.json` at the merge-base with main, so a merge of main moves the base) |
-| `pnpm test:a11y` | 0 serious or critical on every new page, drawer and state named in the plan, each scanned twice: `en` at 1280 px and `ar-XB` at 390 px |
-| Browser suite | inside 2,400 s; the track adds at most 120 s in all: money flow 18, file import 13, data source 13, schedules 13, the return address and staff limits together 8, accessibility 55 |
+| `pnpm test:a11y` | 0 serious or critical on every new page, drawer and state named in the plan, each new page scanned twice in `e2e/a11y` (`en` at 1280 px, `ar-XB` at 390 px), every other state at least once, there or in the journey that reaches it |
+| Browser suite | inside 2,400 s; the track adds at most **60 s** in all, accessibility included (order 109: 297 s are left for all screen tracks): money journey 16, file import 9, outside data 12 + 8 + 3 (source, schedule, return address), new pages in `e2e/a11y` 12 |
 | Import | with 1,000 rows the progress bar is visible (queued or running, 0 of 1,000 counts) within 3 s of "Import"; the list shows the rows within 5 s of the end. The worker does 1,000 rows in one go, so the numbers in between are proven in the component test |
 | QU06.6 | 0 more requests on a page without a money value |
 
-Browser tests, one flow per file: `e2e/money-settings.spec.ts` (company, pack, currency, rate, a converted figure and field), `e2e/data-sources.spec.ts` (source, try, publish, block), `e2e/import-schedules.spec.ts` (preview,
-save, run now), `e2e/extras/csv.spec.ts` (1,000 rows with progress; cancel with 5,000 rows), one test in `e2e/connections.spec.ts` (the return address), one in `e2e/admin/overrides.spec.ts`; accessibility in one
-file. States belong to component tests. Outside answers come from the file fake of the e2e server (`responses.json`, a path of its own per test). The features (`money.*`, `datasources.core`, `imports.scheduled`, the connectors, `records.csv`) are seeded by
-override on the tenant `gallery` in `tools/seed/index.mjs`, so no test waits up to 30 s for a switch; `connectors.oauth` is not seeded. "Take over" needs a second admin and is proven by component tests. The imported rows go into a type that no other test counts and are removed in bulk through `e2e/db.ts`; after a cancel only once the import's outbox event is processed, since a running slice still writes.
+The whole browser suite is proven by GitHub's `e2e` on the pull request (orders 124 and 132); locally the track runs its own specs and reports the suite as "not run whole locally", never as met.
+
+Browser tests are journeys, not one test per page: `e2e/money-settings.spec.ts` (company, pack, currency, rate, field, converted figure), `e2e/data-from-outside.spec.ts` (one journey that three steps lengthen: source, "Try it", publish, block; schedule, preview, save, run now; the return address of an outside account), one test more in
+`e2e/extras/csv.spec.ts` (1,000 rows with progress), and `e2e/a11y/data-in.spec.ts` (the new pages: company, currencies, imports, the builder's data sources). A journey scans the drawers, dialogs and states it reaches. They share one signed-in state (the admin of `gallery`, `e2e/journey.ts`) and wait for states, never for a time.
+What component or server tests prove is not repeated in the browser: every other state, cancelling an import, "Take over", `oauth=ok`. Existing tests are neither shortened nor loosened, and no limit changes.
+Outside answers come from the file fake of the e2e server (`responses.json`, a path of its own per test). The features (`money.*`, `datasources.core`, `imports.scheduled`, the connectors, `records.csv`) are seeded by override on the tenant `gallery` in `tools/seed/index.mjs`, so no test waits up to 30 s for a switch; `connectors.oauth` is not seeded.
+The imported rows go into a type that no other test counts and are removed in bulk through `e2e/db.ts`.
 
 ## 5. Files
 
-**Owned:** `apps/client/src/views/settings/{company,currencies,imports}.tsx` and their folders, `views/settings/parts/`, `views/settings/connections.tsx` (and a file beside it for OAuth); `packages/blocks/src/blocks/datasource.table/` (the folder carries the block's type, `standard.test.ts`),
+**Owned:** `apps/client/src/views/settings/{company,currencies,imports}.tsx` and their folders, `views/settings/data-in-pages.tsx` (address, label key, feature, grant and route of the three pages, in one place), `views/settings/parts/`, `views/settings/connections.tsx` (and a file beside it for OAuth); `packages/blocks/src/blocks/datasource.table/` (the folder carries the block's type, `standard.test.ts`),
 `packages/blocks/src/blocks/list/CsvTools.tsx` and new files beside it for the import; `packages/blocks/src/fields/` for the amount control in a file of its own; `packages/builder/src/datasource-editor/` and the module behind `@erp/builder/operation-inputs`; `packages/runtime/src/data/money.ts` and a new file for import jobs;
 `packages/ui/src/components/ui/progress.tsx`; catalog namespaces `money`, `datasources`, `imports`; the browser tests of section 4.
 
-**One small entry, nothing else** (other screen tracks touch them): `router.tsx` (three routes), `packages/builder/src/sections.ts`, `packages/blocks/src/standard.ts`, `hooks.ts` (additive members), `RuntimeDataProvider.tsx`, `fields/FieldInput.tsx` and `fields/FieldValue.tsx` (one branch each),
+**One small entry, nothing else** (other screen tracks touch them): `router.tsx` (three routes, one line each), `packages/builder/src/sections.ts`, `packages/blocks/src/standard.ts`, `hooks.ts` (additive members), `RuntimeDataProvider.tsx`, `fields/FieldInput.tsx` and `fields/FieldValue.tsx` (one branch each),
 `settings.ts` and the total of `figure`, `chart`, `board`, `list`, and the prop where `list` and `board` draw a `FieldValue` (TUI05 changes these blocks),
 of the builder `forms/schema.ts`, `forms/SettingsForm.tsx`, `forms/context.tsx` (one widget for a data source, one lookup; TUI05 adds a widget too), `source.ts` (`BuilderApi` gains `connections`), `Builder.tsx` and `context.tsx` (the preview client handed on),
-`packages/ui/src/index.ts`, `apps/client/package.json` with the lockfile (`@erp/money`), `tools/seed/index.mjs`, `apps/client/src/api.ts` and `limits:*`, `apps/admin/src/views/tenants/plan.tsx` (TUI08), `en.json`, `ar-XB.json`, `init.ts`, the namespace test, `docs/BLOCKS.md`.
+`packages/ui/src/index.ts`, `apps/client/package.json` with the lockfile (`@erp/money`), `tools/seed/index.mjs`, `apps/client/src/api.ts` and `limits:*`, `en.json` (with the one text `admin:usage.metric.datasource_calls`), `ar-XB.json`, `init.ts`, the namespace test, `docs/BLOCKS.md`.
 
 **Existing tests that follow the change** (corrected, never loosened): `tools/ai/test/block-catalogue.test.ts` (one block type more; `pnpm ai:catalogue`; the block's name in `en.json` is the flat key `"datasource.table"` under `builder.pages.block`), `packages/runtime/test/money/queries.test.tsx` (the rate's `day`), the namespace list of `packages/i18n/test/i18n.test.ts`.
 
-**Never touched:** `packages/blocks/src/blocks/form/` and `blocks/detail/` (TUI09, order 100), `views/shell.tsx`, `packages/ui/src/layout/`, `styles.css`, the design packs. The three menu entries are asked of TUI01: `/settings/company` (`money:company.menu`, `money.entities`, `customize`), `/settings/currencies` (`money:currencies.menu`, `money.currencies`, `customize`),
-`/settings/imports` (`imports:menu`, `imports.scheduled`, `config.edit.workflows`); they are on the board (order 101). The planned interface (order 97) is `registerShellEntries` in a file of the module under `packages/server/src/procedures/`, and a page with an address as one file
-in `apps/client/src/screens/`. When it is in main at our closing, the track registers its three entries and moves its three routes there; if not, the routes stay in `router.tsx` and the "ready" message says that the pages open by address only.
+**Never touched:** `packages/blocks/src/blocks/form/` and `blocks/detail/` (TUI09, order 100), `views/shell.tsx`, `packages/ui/src/layout/`, `styles.css`, the design packs, `apps/admin` and `e2e/admin` (TUI08, order 109). The three menu entries are asked of TUI01: `/settings/company` (`money:company.menu`, `money.entities`, `customize`), `/settings/currencies` (`money:currencies.menu`, `money.currencies`, `customize`),
+`/settings/imports` (`imports:menu`, `imports.scheduled`, `config.edit.workflows`); they are on the board (order 101). TUI01 adds none (order 104): the track registers them itself, but
+`registerShellEntries` and `apps/client/src/screens/` exist only once TUI01's part A is in main. Until then the three pages stand in `views/settings/data-in-pages.tsx` and nowhere else, so that the later change is one line per page: `apps/client/src/screens/settings.company.tsx`, `settings.currencies.tsx` and `settings.imports.tsx` export the page and its `loadData`,
+and the entries are registered in the modules' own handler files, `packages/server/src/procedures/money.ts` (two) and `import-schedules.ts` (one). When part A is not in main at our closing, the routes stay and the "ready" message says that the pages open by address only.
 
 ## 6. Rows of `UI_DEFERRED.md`
 
@@ -198,8 +202,8 @@ in `apps/client/src/screens/`. When it is in main at our closing, the track regi
 | 37 | Import dialog, progress, cancel | QU06.8, QU06.9 |
 | 64 | Data source table block | QU06.11 |
 | 65 | Data source editor, "Try it" | QU06.12, QU06.13 |
-| 66 | Import schedules page; staff usage shows `datasource_calls`; browser tests | QU06.14 to QU06.16, QU06.20 |
-| 67 | Staff limits | QU06.20 |
+| 66 | Import schedules page; staff usage shows `datasource_calls`; browser tests | QU06.14 to QU06.16; of the staff part only the name of the metric (QU06.20), the rest TUI08 |
+| 67 | Staff limits | **not built here**: TUI08 (order 109) |
 | 68 | Why it stopped, "take over", quota text | QU06.15, QU06.17 |
 | 69 | Who may try a draft | decided: D1; the sentence of QU06.13 |
 | 104 | Amount field | QU06.5; "currency rule" is not built: no field has such a rule in main |
@@ -216,7 +220,7 @@ in `apps/client/src/screens/`. When it is in main at our closing, the track regi
 - "The locked country" comes from the pack's state, not from the entity. Applying a pack installs nothing in main.
 - A field has no currency rule. `datasource_calls` already appears in the usage table, without a name.
 - "End date" of an outside account is the end of a token that renews itself: shown as a warning only when it matters.
-- Menu entries belong to TUI01 (orders 80 and 88).
+- The shell belongs to TUI01 (orders 80 and 88); the track registers its own entries there once it can (order 104).
 
 ## 8. Decided by default (copied to `docs/DECISIONS.md`)
 
@@ -230,4 +234,4 @@ in `apps/client/src/screens/`. When it is in main at our closing, the track regi
 ## 9. Out of scope
 
 Mapping the columns of a file, undoing an import, other systems as source (part 40); the raw answer of a source to pick columns from (finding); disconnecting without deleting a connection (no procedure); numbering, tax and
-periods (TUI11); the `legalEntity` field (T14F); API keys and scripts (TUI07); the shell; the plan page of staff (TUI08).
+periods (TUI11); the `legalEntity` field (T14F); API keys and scripts (TUI07); the shell; the plan page of staff with the two limits (TUI08).

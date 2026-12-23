@@ -6,15 +6,18 @@ Rule 16 as it stands in autobuild/RULES.md holds: this step builds its screens.
 
 The track as one piece (`autobuild/SPEC.md` sections 3, 4 and 5). No boards are read here: the pictures are done (TUI06S15a).
 
-1. **Menu entries.** `git fetch origin main`, then look for `registerShellEntries` (board order 97) in this branch and in `origin/main` (`git grep registerShellEntries HEAD -- packages apps`, the same with `origin/main`). You do **not** merge main; the track session does.
-   - In this branch (main was merged meanwhile): register the three entries in one new file under `packages/server/src/procedures/` as its neighbours do, move the three routes into one file each in `apps/client/src/screens/`, take them out of `router.tsx`, with the tests that interface asks for. Report `Menu entries: registered`.
-   - Only in `origin/main`: `Menu entries: at closing`, with the exact text of those files, ready for the track session to add after the merge.
-   - In neither: nothing is built. `Menu entries: open` names the three as the spec's section 5 has them (`/settings/company` `money:company.menu` `money.entities` `customize`; `/settings/currencies` `money:currencies.menu` `money.currencies` `customize`; `/settings/imports` `imports:menu` `imports.scheduled` `config.edit.workflows`), and that the pages open by address only.
+1. **Menu entries.** `git fetch origin main`, then look for `registerShellEntries` (part A of TUI01, board orders 97 and 104) in this branch and in `origin/main` (`git grep registerShellEntries HEAD -- packages apps`, the same with `origin/main`). You do **not** merge main; the track session does. First check that address, label key, feature and grant of the three pages stand in `apps/client/src/views/settings/data-in-pages.tsx` only. The target files are:
+   - `apps/client/src/screens/settings.company.tsx`, `settings.currencies.tsx`, `settings.imports.tsx`: a few lines each that export the page (`default`) and its `loadData` from `views/settings/`; their routes leave `router.tsx`;
+   - the entries in the modules' own handler files, `packages/server/src/procedures/money.ts` (company, currencies) and `packages/server/src/procedures/import-schedules.ts` (imports), `place: 'settings'`, with route, label key, feature and right of `data-in-pages.tsx` and an order and icon as their neighbours have them.
+   Read the interface as it stands in the code then, not from here. Three cases:
+   - In this branch (main was merged meanwhile): do it, with the tests that interface asks for. Report `Menu entries: registered`.
+   - Only in `origin/main`: `Menu entries: at closing`, with the exact text of those changes, ready for the track session to add after the merge.
+   - In neither: nothing is built. `Menu entries: open` names the three (`/settings/company` `money:company.menu` `money.entities` `customize`; `/settings/currencies` `money:currencies.menu` `money.currencies` `customize`; `/settings/imports` `imports:menu` `imports.scheduled` `config.edit.workflows`), the target files, and that the pages open by address only.
 2. **Seams**: read the diffs of TUI06S07 to S15a, every review report and the `Open:` list of TUI06S15a. Check: the same condition in page, `loadData` and menu; one source for texts of the same code (`datasources:reason.*`, `imports:reason.*`, `limits:*`); no helper twice; `convertMoney`, the amount field and the pages refresh each other; an import that ends refreshes the list and the figures; no id, code or server `message` on a screen; QU06.17 for both paths and no other.
    Repair with a test, list every repair under `Repairs:`, and what stays open under `Open:` with its reason.
 3. **Size**: `pnpm kpi:k6` writes `autobuild/kpi.json`; `Shell gzip: base <kB> kB, now <kB> kB`. The base is `K6.value.shellKb` of `autobuild/kpi.json` at the merge-base with `origin/main` (319.73 kB at the branch's start); at most 1 kB more, else find what entered the first load. After a merge of main the merge-base is main's newer commit, so the check of the plan takes main's newer reading by itself;
    when main's shell changed without a new reading, the track session measures main in a worktree of its own (`pnpm kpi:k6` there) and writes both numbers in its report.
-4. **Time**: `Browser seconds:` is the **sum** of all browser tests the track added, measured again here: at most 120 (money flow 18, file import 13, data source 13, schedules 13, return address and staff limits together 8, accessibility 55).
+4. **Time**: `Browser seconds:` is the **sum** of all browser tests the track added, measured again here: at most **60** (money journey 16, file import 9, outside data 12 + 8 + 3, new pages in `e2e/a11y` 12). The report lists each file with its seconds.
 5. `Plan changes needed:` for the last two steps, or `none`.
 
 ## For every screen of this step
@@ -44,12 +47,12 @@ The track as one piece (`autobuild/SPEC.md` sections 3, 4 and 5). No boards are 
 - No contract, server procedure, permission rule, feature key, migration, frozen test or check. The plan's `protect`
   list restores such files and fails the attempt.
 - `e2e/a11y/scan.ts` and other tracks' tests.
-- The one exception to the rule on `packages/server` is the new file of menu entries (point 1, first case).
+- The one exception to the rule on `packages/server` are the entries in the two handler files (point 1, first case). `apps/admin` is TUI08's.
 
 ## Done when
 
 - `Menu entries:` says what holds, from a reading of `origin/main` made in this step (its commit named).
-- `Shell gzip:` and `Browser seconds:` are inside their limits; when the sum is over 120, tests are made shorter (fewer sign-ins, data through the API), never dropped.
+- `Shell gzip:` and `Browser seconds:` are inside their limits; when the sum is over 60, our journeys are made shorter (fewer page loads, data through the API); no scan is dropped, no existing test touched, no limit changed.
 - `Repairs:`, `Open:` and `Plan changes needed:` are in the report; no MUST finding of a review is open.
 - `node tools/checks/frozen.mjs --reviewed` exits 0: the track changed no frozen contract.
 - The plan's checks and one full `pnpm verify` exit 0; the report has the `Verify:` line; `docs/DECISIONS.md` your `- TUI06S15b:` lines.
@@ -70,4 +73,5 @@ The track as one piece (`autobuild/SPEC.md` sections 3, 4 and 5). No boards are 
 
 ## Out of scope
 
-- Merging main, any change under `packages/server` but the one file of menu entries, a full browser run (TUI06S16), documents (TUI06S17).
+- Merging main, any change under `packages/server` but the menu entries, a full browser run (TUI06S16), documents (TUI06S17).
+- Reviewer (order 143): in every file of `e2e/` this step changed, each `page.`, `locator.` and `expect(locator)` statement is awaited; one without `await` proves nothing and stays green, and no lint sees it. Builder: the same before you report.

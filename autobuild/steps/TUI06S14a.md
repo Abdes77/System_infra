@@ -19,7 +19,7 @@ No connector in main has OAuth yet: everything is built and tested against a sta
 4. `refreshFailedCode`: texts for `oauth_no_refresh_token`, `oauth_refresh_failed`, `oauth_bad_answer`, `oauth_not_connected`, `oauth_refresh_busy`, `oauth_not_configured`, `secrets_unavailable`, the gate's codes as one text ("<vendor> could not be reached"); check them against `packages/server/src/connectors/oauth/`.
 All of it in a file beside the page (`oauth-accounts.tsx` with `useOAuthReturn`, `AccountState`), one small place in `connections.tsx`. **No sign-in or permission rule changes**: the server decides everything, the page only shows it.
 
-**Browser**: one test in `e2e/connections.spec.ts` as an admin of a seeded tenant, with the feature off: `?oauth=failed&code=…` in words, `?oauth=ok` with the neutral sentence, the address cleaned, a reload says nothing.
+**Browser**: the last leg of the one test of `e2e/data-from-outside.spec.ts` (TUI06S11, S13), with the feature off: `/settings/connections?oauth=failed&code=…` says the failure in words, the address is cleaned, a reload says nothing; the state with the message is scanned once. `oauth=ok` and every other state are component tests. `e2e/connections.spec.ts` stays as it is and must pass.
 
 ## For every screen of this step
 
@@ -35,13 +35,13 @@ All of it in a file beside the page (`oauth-accounts.tsx` with `useOAuthReturn`,
 ## Read
 
 - `autobuild/SPEC.md` section 2 (10), QU06.18, QU06.19; `packages/api-contract/src/contract/connections.ts` (`oauth`); `packages/server/src/connectors/oauth/{start,callback,flow,store,refresh}.ts`
-- `apps/client/src/views/settings/connections.tsx`, `apps/client/test/connections.test.tsx`, `e2e/connections.spec.ts`
+- `apps/client/src/views/settings/connections.tsx`, `apps/client/test/connections.test.tsx`, `e2e/connections.spec.ts`, `e2e/data-from-outside.spec.ts`, `e2e/journey.ts`
 - Measures: the section `Measures:` at the end of `autobuild/reports/TUI06S01a.md` (badge, table, states); no board, the page stands
 
 ## Owns
 
 - `apps/client/src/views/settings/oauth-accounts.tsx` (new), its place in `connections.tsx`; `apps/client/test/oauth-accounts.test.tsx` (new), `apps/client/test/connections.test.tsx`
-- One test in `e2e/connections.spec.ts`; `connectors:oauth.*` in `en.json`, `ar-XB.json`
+- Your leg in `e2e/data-from-outside.spec.ts`; `connectors:oauth.*` in `en.json`, `ar-XB.json`
 
 ## Do not change
 
@@ -49,14 +49,14 @@ All of it in a file beside the page (`oauth-accounts.tsx` with `useOAuthReturn`,
   `packages/ui/src/layout/`, `packages/ui/src/styles.css`, the design packs: other tracks own them.
 - No contract, server procedure, permission rule, feature key, migration, frozen test or check. The plan's `protect`
   list restores such files and fails the attempt.
-- `apps/client/src/router.tsx`, sign-in code, `tools/seed`, the standing tests of `e2e/connections.spec.ts`.
+- `apps/client/src/router.tsx`, sign-in code, `tools/seed`, `e2e/connections.spec.ts`, the other legs of the journey.
 
 ## Done when
 
 - `oauth-accounts.test.tsx` proves each state of point 1, one failing status among several, each refusal of `start`, each text of points 3 and 4, an unknown code (general, not printed), `oauth=ok` with an old, a fresh and no `connectedAt`, a cleaned address with other parameters kept.
 - With `connectors.oauth` off: no `oauth.*` call, no state, no button; a failure in words; `oauth=ok` gives the neutral sentence.
 - An address that `start` answers and that is not `https:` is not opened.
-- `e2e/connections.spec.ts` passes whole; `Browser seconds:` of the new test is at most 5.
+- `e2e/connections.spec.ts` passes unchanged and `e2e/data-from-outside.spec.ts` whole; `Browser seconds:` (what your leg adds) is at most 3.
 - The report says plainly that no real vendor was tried.
 - The plan's checks and one full `pnpm verify` exit 0; the report has the `Verify:` line; `docs/DECISIONS.md` your `- TUI06S14a:` lines.
 
@@ -71,8 +71,11 @@ All of it in a file beside the page (`oauth-accounts.tsx` with `useOAuthReturn`,
 - Browser test: one Playwright suite at a time (`pnpm test:e2e <file>`), never `playwright install`; wait for states,
   never for a time. Names from `unique()`; what the test made is removed at its end. Measure the seconds the new tests
   add (Playwright's own times, not the start of the stack) and write `Browser seconds: <number>` at the start of a line.
+- This step may add **3 s** to the browser suite and no more; the whole track has 60 (`autobuild/SPEC.md` section 4). Measure the test's own time before and after your change. Over it: fewer page loads, data through the API, no wait for a time. A scan is never dropped and an existing test never shortened; if it still does not fit, end `STATUS: BLOCKED` with the numbers.
 - Reviewer: run the plan's checks and the tests of the files you changed; no full `pnpm verify` (this replaces that sentence of your prompt; chain C, difference 8).
 
 ## Out of scope
 
-- A connector with OAuth, disconnecting without deleting a connection (no procedure), whether an account can renew itself (D6, a finding), the staff limits (TUI06S14b).
+- A connector with OAuth, disconnecting without deleting a connection (no procedure), whether an account can renew itself (D6, a finding).
+- Order 139: on GitHub the browser suite runs in three parts, each with a fresh database, and a spec file lands in any of them. A spec of ours needs no row, company, feature switch or saved sign-in that another spec FILE made: it makes its own, and the shared signed-in state of `e2e/journey.ts` is made anew when it is missing or no longer valid. Prove it: the file passes alone on a fresh `erp_e2e`.
+- Reviewer (order 143): in every file of `e2e/` this step changed, each `page.`, `locator.` and `expect(locator)` statement is awaited; one without `await` proves nothing and stays green, and no lint sees it. Builder: the same before you report.

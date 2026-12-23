@@ -6,16 +6,14 @@ Rule 16 as it stands in autobuild/RULES.md holds: this step builds its screens.
 
 Every new screen and state of the track scanned and seen (`autobuild/SPEC.md` sections 3 and 4).
 
-1. **Accessibility**, one file `e2e/a11y/data-in.spec.ts` with `scan` of `e2e/a11y/scan.ts`. Each state is scanned **twice**, `en` at 1280 px and `ar-XB` at 390 px, nothing more: set language and width once and walk through the states (`scanBoth` switches the language at one width: not used here). States:
-   - company page, its drawer, the pack dialog; currencies, the rate drawer;
-   - an amount field with the currency select and the converted value beside a value; a converted figure with a currency left over;
-   - the list's import dialog with a check, and with progress; a page with `datasource.table`;
-   - the data source editor with a mistake; "Try it" with rows, and with a reason;
-   - imports with an opened row, the schedule's drawer, its preview; the connections page after a return address; the staff plan tab with the two limits.
-   0 serious or critical findings; a finding is repaired in the screen, never left out of the scan. Data through the API and the file fake (`e2e/egress.ts`), one sign-in for as many states as possible (the staff tab needs its own). The language switch may be out of reach in a drawer: set the language before opening it.
-2. **Pictures**: with a script in the scratch folder or a run of the same spec that is not kept (`trace` and output settings stay as they are), a JPEG of each screen of point 1 at 1280 and 390 px, `en`, and four in `ar-XB`: `autobuild/reports/TUI06S15a-<screen>-<width>[-ar].jpg`, each under 150 kB, at least 16. Compare each with its board for order, sizes (36 px buttons and inputs, 40 px table head), spacing and colours,
+1. **Accessibility of the new pages**, one file `e2e/a11y/data-in.spec.ts`, one test, so that `pnpm test:a11y` covers each: `/settings/company`, `/settings/currencies`, `/settings/imports` and the section "Data sources" of the builder, each with a row in it, made through the API (`e2e/journey.ts` (`adminOfGallery`, `scanState`) and `ensureCompany`; what it makes, but the company, is removed).
+   Each page is scanned **twice**: a first round in `en` at 1280 px, then language and width set **once**, and a second round in `ar-XB` at 390 px: eight scans, eight page loads, nothing more. 0 serious or critical findings; a finding is repaired in the screen, never left out of the scan.
+2. **Every other state is scanned at least once** by the journeys: company drawer, pack dialog, rate drawer, the page with amount field, converted value and figure (`e2e/money-settings.spec.ts`); the import dialog with a check and at its end (`e2e/extras/csv.spec.ts`); "Try it" with a reason, with rows and a mistake, the page with `datasource.table`, the schedule's drawer with its preview, an opened row, the connections page after a return address (`e2e/data-from-outside.spec.ts`).
+   Check that each of the twelve is there; a missing one is added to its journey within your seconds.
+3. **Pictures**: with a script in the scratch folder that is not kept (`trace` and output settings stay as they are), a JPEG of each screen of points 1 and 2 at 1280 and 390 px, `en`, and four in `ar-XB`: `autobuild/reports/TUI06S15a-<screen>-<width>[-ar].jpg`, each under 150 kB, at least 16. Compare each with its board for order, sizes (36 px buttons and inputs, 40 px table head), spacing and colours,
    and repair what differs without a reason. The report's `Pictures:` line begins a table: picture, board, differences left and why.
-3. **Repairs in the screens**, each with its test: `Repairs:` lists them, `Open:` what stays and why (or `none`). What lies between two screens is for TUI06S15b: write it under `Open:`.
+   The same script scans the states of point 2 once in `ar-XB` at 390 px too, since the kept journeys see them in one language and width only; what it finds is repaired. It costs the suite nothing.
+4. **Repairs in the screens**, each with its test: `Repairs:` lists them, `Open:` what stays and why (or `none`). What lies between two screens is for TUI06S15b: write it under `Open:`.
 
 ## For every screen of this step
 
@@ -31,12 +29,12 @@ Every new screen and state of the track scanned and seen (`autobuild/SPEC.md` se
 ## Read
 
 - `autobuild/SPEC.md` section 4; the section `Measures:` of `autobuild/reports/TUI06S01a.md`; the last parts of the other reports only where a screen needs its data (TUI06S06b, S08, S11, S13)
-- `e2e/a11y/{scan.ts,connections.spec.ts,admin.spec.ts}`, `e2e/egress.ts`, the track's browser tests (how each state is reached)
-- Boards in `autobuild/designs/vanyre/mockups/`, main part only: `NavSettingsV2` 52 to 115, `DesignClient` 52 to 81, `BlockForm` 189 to 203, `ShellDesktop` 54 to 180, `Components` 26 to 65, `BlockOverview` 54 to 65, `BlockDetail` 54 to 80, `NavBottomMobile` 24 to 100, `DesignAdmin` 43 to 65
+- `e2e/a11y/{scan.ts,connections.spec.ts}`, `e2e/{journey,egress}.ts`, the track's browser tests (how each state is reached)
+- Boards in `autobuild/designs/vanyre/mockups/`, main part only: `NavSettingsV2` 52 to 115, `DesignClient` 52 to 81, `BlockForm` 189 to 203, `ShellDesktop` 54 to 180, `Components` 26 to 65, `BlockOverview` 54 to 65, `BlockDetail` 54 to 80, `NavBottomMobile` 24 to 100
 
 ## Owns
 
-- `e2e/a11y/data-in.spec.ts` (new), the pictures; repairs in the screens the track made, with their tests; the catalogs
+- `e2e/a11y/data-in.spec.ts` (new), the pictures; a missing scan in a journey; repairs in the screens the track made, with their tests; the catalogs
 
 ## Do not change
 
@@ -44,11 +42,11 @@ Every new screen and state of the track scanned and seen (`autobuild/SPEC.md` se
   `packages/ui/src/layout/`, `packages/ui/src/styles.css`, the design packs: other tracks own them.
 - No contract, server procedure, permission rule, feature key, migration, frozen test or check. The plan's `protect`
   list restores such files and fails the attempt.
-- `e2e/a11y/scan.ts`, `packages/server` and other tracks' tests.
+- `e2e/a11y/scan.ts`, `packages/server`, `apps/admin` and other tracks' tests.
 
 ## Done when
 
-- `e2e/a11y/data-in.spec.ts` covers every state of point 1 twice and passes; `Browser seconds:` of this file is at most 55 (fewer sign-ins and data through the API when it is more, never a dropped state).
+- `e2e/a11y/data-in.spec.ts` scans the four pages twice and passes; the twelve states of point 2 are each scanned by a journey (list them with file and line); `Browser seconds:` (this file and what you added to a journey) is at most 12.
 - The standing files of `e2e/a11y` pass.
 - At least 16 pictures, each looked at and compared; the table is in the report.
 - `Repairs:` and `Open:` are in the report.
@@ -66,8 +64,11 @@ Every new screen and state of the track scanned and seen (`autobuild/SPEC.md` se
 - Browser test: one Playwright suite at a time (`pnpm test:e2e <file>`), never `playwright install`; wait for states,
   never for a time. Names from `unique()`; what the test made is removed at its end. Measure the seconds the new tests
   add (Playwright's own times, not the start of the stack) and write `Browser seconds: <number>` at the start of a line.
+- This step may add **12 s** to the browser suite and no more; the whole track has 60 (`autobuild/SPEC.md` section 4). Measure the test's own time before and after your change. Over it: fewer page loads, data through the API, no wait for a time. A scan is never dropped and an existing test never shortened; if it still does not fit, end `STATUS: BLOCKED` with the numbers.
 - Reviewer: run the plan's checks and the tests of the files you changed; no full `pnpm verify` (this replaces that sentence of your prompt; chain C, difference 8).
 
 ## Out of scope
 
 - Menu entries, seams between the steps, size (TUI06S15b); a new state or screen.
+- Order 139: on GitHub the browser suite runs in three parts, each with a fresh database, and a spec file lands in any of them. A spec of ours needs no row, company, feature switch or saved sign-in that another spec FILE made: it makes its own, and the shared signed-in state of `e2e/journey.ts` is made anew when it is missing or no longer valid. Prove it: the file passes alone on a fresh `erp_e2e`.
+- Reviewer (order 143): in every file of `e2e/` this step changed, each `page.`, `locator.` and `expect(locator)` statement is awaited; one without `await` proves nothing and stays green, and no lint sees it. Builder: the same before you report.

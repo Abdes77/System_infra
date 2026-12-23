@@ -1,7 +1,7 @@
 # Review of the plan of TUI06
 
 23 December 2026. The spec was reviewed first by an agent that did not see it written (23 findings, all applied).
-The plan (first 17 steps, now 21) was then read by three critics, each on opus at high, read-only. One round.
+The plan (first 17 steps, then 21, now 20) was then read by three critics, each on opus at high, read-only. One round.
 
 | Critic | Findings | Most important |
 | --- | --- | --- |
@@ -17,3 +17,14 @@ All were applied but these, decided by the track session:
 - `connectors.oauth` is not seeded: the return address is handled whatever the feature, so the browser test needs no feature.
 
 Left on purpose: no step of kind "harden" (no server surface is added), documents after acceptance (as T12G).
+
+**Changed after the review, 23 December 2026, before the second step** (orders 104 and 109 of the board): the step for the
+staff limits is gone (TUI08 builds that tab with both limits); the browser tests of the track have 60 s in place of 120, in
+fewer and longer journeys; each new page's route and entry stand in one place until TUI01's shell is in main.
+The whole browser suite is not run locally at acceptance (orders 124 and 132): GitHub's `e2e` on the pull request and the track's own
+specs are the proof, and it is reported as "not run whole locally". `BuilderApi.connections` is shared with TUI04 (order 131).
+
+## Orders 139 and 143
+
+- Order 139: the browser suite runs on GitHub in three parts, each with its own fresh database. The briefs of S06b, S08, S11, S13, S14a and S15a say that a spec file needs nothing another spec file made.
+- Order 143: every Playwright statement is awaited. The note stands in 16 briefs (all but S01a, S01b, S16 and S17); no browser spec of this track was written before the order.
