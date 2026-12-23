@@ -12,6 +12,7 @@ export {
 } from './baseline.ts';
 export { type By, byOfActor } from './by.ts';
 export { ExperimentError } from './errors.ts';
+export { tenantFiguresStep, tickTenantTest } from './figures.ts';
 export { type GateAnswer, type GateTest, stageGate, startGate } from './gates.ts';
 export {
   isRevenueGoal,

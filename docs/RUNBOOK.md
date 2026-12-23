@@ -1741,6 +1741,8 @@ for the owner's mockups); until then read the alert through `alerts.list`.
   that decide it never came, a week after they were due. The test names no winner until then. Find out
   why the source of these results has no answer. It resolves when the share is 2 % or less again, or the
   test ends (looked at every hour).
+  For a test of a tenant there is no alert: the error reports hold a line with the same code and the kind of
+  test, once per test and day, and no tenant. Look for a fault in the source of that kind's results.
 
 **Acknowledge.** `alerts.acknowledge` (permission `alerts.manage`, audited as `alert:<id>`) marks an
 open alert as seen, with who and when; it does not close it. An alert closes only when its rule no

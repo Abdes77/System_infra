@@ -3,6 +3,7 @@
 // `TENANT_TICK_STEPS`. The runner skips a tenant without the feature; its open tests are closed, and
 // its old units deleted, by the platform's tick (packages/server-admin/src/experiments/tick.ts).
 import { defineJob, defineSchedule, type JobContext, type JobResult, jobByName } from '@erp/jobs';
+import { tenantFiguresStep } from './figures.ts';
 import { purgeUnitsStep } from './steps/purge-units.ts';
 import { resendIndexStep } from './steps/resend-index.ts';
 import { tenantWork } from './work.ts';
@@ -18,8 +19,12 @@ export interface TenantTickStep {
   run(ctx: JobContext, now: Date): Promise<{ again: boolean }>;
 }
 
-/** Every step of the job, in the order they run. */
-export const TENANT_TICK_STEPS: readonly TenantTickStep[] = [resendIndexStep(), purgeUnitsStep];
+/** Every step of the job, in the order they run: the one that takes the longest is the last. */
+export const TENANT_TICK_STEPS: readonly TenantTickStep[] = [
+  resendIndexStep(),
+  purgeUnitsStep,
+  tenantFiguresStep,
+];
 
 /** One run at `now`. A step that fails does not keep the next from running; the run then fails. */
 export async function tenantTick(
