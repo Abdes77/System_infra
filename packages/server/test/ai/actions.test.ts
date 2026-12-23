@@ -8,14 +8,17 @@
 // behind a spy that notes what each turn was given.
 //
 // T13BS03A: `confirmProposal` performs the stored action once and `dismissProposal` turns it down,
-// called as server functions with a member's context (no procedure calls them yet).
+// called as server functions with a member's context.
+//
+// T13BS03B: `ai.actionConfirm` and `ai.actionDismiss` through the app: each refusal as its error.
 import type { ConfigObject } from '@erp/config';
-import type { UsageItem } from '@erp/db';
+import { platformApi, type UsageItem } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import { commandIdOf } from '@erp/records';
 import { recordTablesOf } from '@erp/records/testing';
+import { call as callProcedure } from '@orpc/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   type AskModelInput,
@@ -47,8 +50,10 @@ import { showParts } from '../../src/ai/proposals.ts';
 import { PREVIEW_HEADER, PREVIEW_VALUES } from '../../src/context.ts';
 import { quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
 import type { TenantContext } from '../../src/middleware/context.ts';
+import { ai } from '../../src/procedures/ai.ts';
 import { testApp } from '../../src/testing.ts';
 import { UsageCounters } from '../../src/usage.ts';
+import { supportSession } from '../device/support.ts';
 import {
   AMOUNT,
   answer,
@@ -183,6 +188,8 @@ let ctx: TenantContext;
 let admin: TenantContext;
 /** The tools each turn of `ai.converse` was given while the tenant had no `ai.actions`. */
 let toolsWithout: string[][];
+/** What the two procedures answered there. */
+const answersWithout: { status: number; data: unknown }[] = [];
 beforeAll(async () => {
   delete process.env.ANTHROPIC_API_KEY;
   ws = await crmWorkspace('standard', [secretField, role, ownRole, createRole]);
@@ -202,13 +209,15 @@ beforeAll(async () => {
   );
   // Without `ai.actions` first, on an app of its own: the tenant state is cached per app.
   await grant(ws.tenantId, { 'ai.chat': true, 'ai.history': true });
+  const client = testApp().as(ws.members.admin.session, ws.host);
   const without = await answer(
-    testApp()
-      .as(ws.members.admin.session, ws.host)
-      .call('ai.converse', { conversationId: null, messageId: newId(), text: 'Hello' }),
+    client.call('ai.converse', { conversationId: null, messageId: newId(), text: 'Hello' }),
   );
   expect(without.status, JSON.stringify(without.data)).toBe(200);
   toolsWithout = spied.turns.map((t) => t.tools);
+  for (const procedure of ['ai.actionConfirm', 'ai.actionDismiss']) {
+    answersWithout.push(await client.call(procedure, { proposalId: newId() }));
+  }
   await grant(ws.tenantId, { 'ai.actions': true });
 }, 120_000);
 beforeEach(() => {
@@ -1405,5 +1414,266 @@ describe('confirmProposal and dismissProposal', () => {
     await dismissProposal(c, (await proposed(c, createAction())).id);
     expect(spied.turns).toEqual([]);
     expect(counters.items(ws.tenantId, new Date())).toEqual([]);
+  });
+});
+
+// ---------- the procedures (T13BS03B) ----------
+
+const DECIDE = ['ai.actionConfirm', 'ai.actionDismiss'] as const;
+
+describe('ai.actionConfirm and ai.actionDismiss', () => {
+  let me: TenantContext;
+  beforeAll(async () => {
+    me = await memberContext(ws.members.admin);
+  });
+
+  interface Refusal {
+    code?: string;
+    data?: unknown;
+  }
+  /** The status, code and data of a refused call; the message is the contract's own. */
+  const refusedOf = ({ status, data }: { status: number; data: unknown }) => {
+    const { code, data: more } = data as Refusal;
+    return { status, code, ...(more === undefined || more === null ? {} : { data: more }) };
+  };
+  const send = async (
+    procedure: (typeof DECIDE)[number],
+    proposalId: string,
+    { by = ws.members.admin.session, through = app } = {},
+  ) => through.as(by, ws.host).call(procedure, { proposalId });
+  const NOT_FOUND = { status: 404, code: 'NOT_FOUND' };
+  const FORBIDDEN = { status: 403, code: 'FORBIDDEN' };
+  const READ_ONLY = { status: 402, code: 'TENANT_READ_ONLY' };
+  const invalid = (code: string, path = 'proposalId') => ({
+    status: 422,
+    code: 'VALIDATION',
+    data: { issues: [{ path, code }] },
+  });
+  /** Both procedures refuse the open proposal `id` with `expected` and leave it as it is. */
+  const bothRefuse = async (
+    id: string,
+    expected: unknown,
+    more?: Parameters<typeof send>[2],
+  ): Promise<void> => {
+    for (const procedure of DECIDE) {
+      expect(refusedOf(await send(procedure, id, more)), procedure).toEqual(expected);
+    }
+    expect(await rowOf(id)).toEqual(UNTOUCHED);
+  };
+
+  it('are not there without ai.actions', () => {
+    expect(answersWithout.map(refusedOf)).toEqual([NOT_FOUND, NOT_FOUND]);
+  });
+
+  it('confirm and dismiss, and answer the same when sent again', async () => {
+    const p = await proposed(me, createAction());
+    const confirmed = {
+      status: 200,
+      data: { state: 'confirmed', typeId: DEAL, recordId: p.action.recordId, version: 1 },
+    };
+    expect(await send('ai.actionConfirm', p.id)).toEqual(confirmed);
+    expect(await send('ai.actionConfirm', p.id)).toEqual(confirmed);
+    expect(await versionsOf(p.action.recordId)).toEqual([1]);
+    expect(refusedOf(await send('ai.actionDismiss', p.id))).toEqual(invalid('not_open'));
+
+    const turnedDown = await proposed(me, createAction());
+    const dismissed = { status: 200, data: { state: 'dismissed' } };
+    expect(await send('ai.actionDismiss', turnedDown.id)).toEqual(dismissed);
+    expect(await send('ai.actionDismiss', turnedDown.id)).toEqual(dismissed);
+    expect(refusedOf(await send('ai.actionConfirm', turnedDown.id))).toEqual(invalid('not_open'));
+    expect(await versionsOf(turnedDown.action.recordId)).toEqual([]);
+
+    // No longer open to the person: only that it is done.
+    const actor = { ...me.actor, userId: me.user.id };
+    await closeConversation(ws.db, actor, p.conversationId, 'another digest');
+    expect(await send('ai.actionConfirm', p.id)).toEqual({
+      status: 200,
+      data: { state: 'confirmed' },
+    });
+  });
+
+  it('T13B case 1: over HTTP, another user of the tenant gets NOT_FOUND for both', async () => {
+    const p = await proposed(me, createAction());
+    const before = await written();
+    await bothRefuse(p.id, NOT_FOUND, { by: ws.members.sales.session });
+    for (const procedure of DECIDE) {
+      expect(refusedOf(await send(procedure, newId()))).toEqual(NOT_FOUND);
+    }
+    expect(await written()).toEqual(before);
+  });
+
+  it('two confirms at once through two apps give one record and equal answers', async () => {
+    const p = await proposed(me, createAction());
+    const [first, second] = await Promise.all(
+      [app, testApp()].map((through) => send('ai.actionConfirm', p.id, { through })),
+    );
+    expect(first).toEqual({
+      status: 200,
+      data: { state: 'confirmed', typeId: DEAL, recordId: p.action.recordId, version: 1 },
+    });
+    expect(second).toEqual(first);
+    expect(await versionsOf(p.action.recordId)).toEqual([1]);
+    expect(await actionsOf(p.id)).toEqual(['ai.action_start', 'ai.action_confirm']);
+  });
+
+  it('refuse a closed conversation, a withheld answer and an expired proposal', async () => {
+    const before = await written();
+    const closed = await proposed(me, createAction());
+    const actor = { ...me.actor, userId: me.user.id };
+    await closeConversation(ws.db, actor, closed.conversationId, 'another digest');
+    await bothRefuse(closed.id, invalid('conversation_closed'));
+    const withheld = await proposed(me, createAction(), { overflow: true });
+    await bothRefuse(withheld.id, invalid('answer_withheld'));
+    const expired = await proposed(me, createAction());
+    await setProposal(expired.id, `expires_at = now() - interval '1 second'`);
+    await bothRefuse(expired.id, invalid('expired'));
+    expect(await written()).toEqual(before);
+  });
+
+  it('refuse a support session and a preview request', async () => {
+    const p = await proposed(me, createAction());
+    const support = await supportSession(app, ws.members.admin.userId, ws);
+    await bothRefuse(p.id, invalid('support_session'), { by: support });
+    for (const value of Object.values(PREVIEW_VALUES)) {
+      for (const procedure of DECIDE) {
+        const res = await app.fetch(
+          new Request(`https://${ws.host}/api/rpc/${procedure.replace('.', '/')}`, {
+            method: 'POST',
+            headers: {
+              origin: `https://${ws.host}`,
+              cookie: ws.members.admin.session.cookie,
+              'content-type': 'application/json',
+              [PREVIEW_HEADER]: value,
+            },
+            body: JSON.stringify({ json: { proposalId: p.id } }),
+          }),
+        );
+        const { json } = (await res.json()) as { json: unknown };
+        expect(refusedOf({ status: res.status, data: json }), procedure).toEqual(
+          invalid('preview'),
+        );
+      }
+    }
+    expect(await rowOf(p.id)).toEqual(UNTOUCHED);
+  });
+
+  it('refuse a tenant without the features of the conversation', async () => {
+    const p = await proposed(me, createAction());
+    await grant(ws.tenantId, { 'ai.history': false });
+    try {
+      await bothRefuse(p.id, invalid('feature_off'), { through: testApp() });
+    } finally {
+      await grant(ws.tenantId, { 'ai.history': true });
+    }
+  });
+
+  it('T13B case 8: in the restricted stage both answer TENANT_READ_ONLY and change nothing', async () => {
+    const p = await proposed(me, createAction());
+    const before = await written();
+    const setStage = async (stage: string, daysOverdue: number | null) => {
+      const since = daysOverdue === null ? null : new Date(Date.now() - daysOverdue * 86_400_000);
+      await withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.tenant_billing (tenant_id, past_due_since, updated_at)
+           values ($1::uuid, $2, now())
+           on conflict (tenant_id) do update set past_due_since = $2, updated_at = now()`,
+          [ws.tenantId, since],
+        ),
+      );
+      expect((await platformApi().billing_stage(ws.tenantId)).stage).toBe(stage);
+    };
+    await setStage('restricted', 15);
+    try {
+      await bothRefuse(p.id, READ_ONLY, { through: testApp() });
+    } finally {
+      await setStage('ok', null);
+    }
+    // The request path answers before the handler; the handler alone says the same.
+    const context = { ...me, runtime: { billing: { stage: 'restricted' } } } as never;
+    for (const handler of [ai.actionConfirm, ai.actionDismiss]) {
+      await expect(callProcedure(handler, { proposalId: p.id }, { context })).rejects.toMatchObject(
+        READ_ONLY,
+      );
+    }
+    expect(await rowOf(p.id)).toEqual(UNTOUCHED);
+    expect(await written()).toEqual(before);
+    expect(await send('ai.actionConfirm', p.id, { through: testApp() })).toMatchObject({
+      status: 200,
+    });
+  });
+
+  it('confirm refuses a create while the quota of records is used up', async () => {
+    const p = await proposed(me, createAction());
+    const day = new Date().toISOString().slice(0, 10);
+    const was = setQuotaUsage(
+      quotaUsageCache({
+        read: async () => [{ metric: 'records', latestDay: day, latest: 5, monthSum: 5 }],
+      }),
+    );
+    await grant(ws.tenantId, {}, { 'records.count': 5, 'limits.enforce': 1 });
+    try {
+      expect(refusedOf(await send('ai.actionConfirm', p.id, { through: testApp() }))).toEqual({
+        status: 402,
+        code: 'QUOTA_EXCEEDED',
+        data: { key: 'records.count', used: 5, limit: 5 },
+      });
+    } finally {
+      setQuotaUsage(was);
+      await withConn('migrator', 'platform', (c) =>
+        c.query(
+          `update platform.tenant_overrides
+              set limits = limits - 'records.count' - 'limits.enforce' where tenant_id = $1`,
+          [ws.tenantId],
+        ),
+      );
+    }
+    expect(await rowOf(p.id)).toEqual(UNTOUCHED);
+  });
+
+  it('confirm answers what the record store refuses, and the proposal has failed', async () => {
+    const mover = await memberContext(ws.mover);
+    const by = ws.mover.session;
+    const company = await admin.store.create(COMPANY, { values: { [COMPANY_NAME]: 'Kept' } });
+    const before = await written();
+    const forged: [string, string, unknown][] = [
+      [
+        'forbidden',
+        `kind = 'update', type_id = '${COMPANY}', record_id = '${company.id}', expected_version = 1,
+         "values" = '{"${COMPANY_NAME}": "Changed"}'`,
+        FORBIDDEN,
+      ],
+      ['not_found', `type_id = '${newId()}'`, FORBIDDEN],
+      ['not_found', `kind = 'update', record_id = '${newId()}', expected_version = 1`, FORBIDDEN],
+      [
+        'invalid',
+        `"values" = "values" || '{"${PROBABILITY}": 5}'::jsonb`,
+        invalid('read_only_field', PROBABILITY),
+      ],
+    ];
+    for (const [code, set, expected] of forged) {
+      const p = await proposed(mover, createAction());
+      await setProposal(p.id, set);
+      expect(refusedOf(await send('ai.actionConfirm', p.id, { by })), set).toEqual(expected);
+      expect(await rowOf(p.id)).toEqual({ state: 'failed', result: { code }, decided: true });
+      // The stored code is not told apart from any other decided proposal.
+      expect(refusedOf(await send('ai.actionConfirm', p.id, { by }))).toEqual(invalid('not_open'));
+    }
+    expect(await written()).toEqual(before);
+
+    // A conflict shows the record as the person may see it.
+    const row = await stored({});
+    const clash = await proposed(mover, updateAction(row, { [NAME]: 'Mine' }));
+    await admin.store.update(DEAL, row.id, {
+      expectedVersion: row.version,
+      values: { [NAME]: 'Theirs', [SECRET]: 'not for the mover' },
+    });
+    const conflict = refusedOf(await send('ai.actionConfirm', clash.id, { by }));
+    expect(conflict).toEqual({
+      status: 409,
+      code: 'CONFLICT',
+      data: { current: await mover.store.get(DEAL, row.id), fields: [NAME] },
+    });
+    expect(JSON.stringify(conflict)).not.toContain('not for the mover');
+    expect(await rowOf(clash.id)).toMatchObject({ state: 'failed', result: { code: 'conflict' } });
   });
 });

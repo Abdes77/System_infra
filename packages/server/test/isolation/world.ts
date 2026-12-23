@@ -51,7 +51,9 @@ import { insertSql } from '../../../db/test/contract/support.ts';
 import { heldConn } from '../../../db/test/held-conn.ts';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import { storeFile } from '../../src/adapters/files.ts';
+import { type MockFixture, setMockFixtures } from '../../src/adapters/model.ts';
 import { setPushLookup } from '../../src/adapters/push.ts';
+import { findOrCreateUser } from '../../src/auth/index.ts';
 import { createConnection } from '../../src/connectors/index.ts';
 import { permissionsVersion } from '../../src/context.ts';
 import { bindInbox, publishedSchema } from '../../src/inbox/binding.ts';
@@ -619,9 +621,32 @@ interface TenantPlan {
   manualRate: { day: string; rate: string };
 }
 
+/** The question of the tenant's stored chat conversation. */
+const aiQuestion = (sentinel: string): string =>
+  `${sentinel} question: how many records are there?`;
+
+/** What the stand-in model does with `aiQuestion`: it proposes two records of the shared type. */
+function proposalFixture(shared: World['shared'], sentinel: string): MockFixture {
+  const proposeRecord = (name: string) => ({
+    name: 'propose_create',
+    input: {
+      typeId: shared.sharedTypeId,
+      values: { [shared.nameFieldId]: `${sentinel} ${name}` },
+    },
+  });
+  return {
+    match: aiQuestion(sentinel),
+    steps: [
+      { toolCalls: [proposeRecord('proposed'), proposeRecord('spare proposed')] },
+      { text: 'Proposed.' },
+    ],
+  };
+}
+
 async function buildTenant(
   app: TestApp,
   shared: World['shared'],
+  crm: Pin,
   plan: TenantPlan,
 ): Promise<{ tenant: Tenant; draftTypeId: string; dualId: string }> {
   const { sentinel } = plan;
@@ -656,7 +681,7 @@ async function buildTenant(
   await commitVersion(db, actor, {
     source: 'provision',
     expectedVersion: null,
-    pins: [await crmPin()],
+    pins: [crm],
     doc: provisionDoc(shared, own, sentinel),
     storage: 2,
   });
@@ -1179,17 +1204,26 @@ async function buildTenant(
     ],
   });
   // A stored chat conversation of the owner (T13DS03a), asked through the real `ai.converse`
-  // (the scripted stand-in model answers); its title is the question, which names the sentinel.
+  // (the scripted stand-in model answers); its title is the question, which names the sentinel. The
+  // answer proposes two records of the shared type (`proposalFixture`), for `ai.actionConfirm` and
+  // `ai.actionDismiss`.
   const aiMessageId = newId();
   const asked = await as.call('ai.converse', {
     conversationId: null,
     messageId: aiMessageId,
-    text: `${sentinel} question: how many records are there?`,
+    text: aiQuestion(sentinel),
   });
   if (asked.status !== 200) {
     throw new Error(`world: ai.converse answered ${asked.status} ${JSON.stringify(asked.data)}`);
   }
-  const aiConversationId = (asked.data as { conversationId: string }).conversationId;
+  const { conversationId: aiConversationId, message } = asked.data as {
+    conversationId: string;
+    message: { parts: { kind: string; proposalId?: string }[] };
+  };
+  const [aiProposalId, aiSpareProposalId] = message.parts.flatMap((p) => p.proposalId ?? []);
+  if (!aiProposalId || !aiSpareProposalId) {
+    throw new Error(`world: ai.converse proposed nothing: ${JSON.stringify(message.parts)}`);
+  }
   // A second one for `ai.conversationRemove` (T13DS03b): removing it leaves the first in place.
   const askedSpare = await as.call('ai.converse', {
     conversationId: null,
@@ -1282,6 +1316,8 @@ async function buildTenant(
     aiConversationId,
     aiMessageId,
     aiSpareConversationId,
+    aiProposalId,
+    aiSpareProposalId,
     portalSettingsVersion: 1,
     portalUserId,
     portalUserVersion: 1,
@@ -1355,6 +1391,8 @@ async function buildTenant(
       ids.aiConversationId,
       ids.aiMessageId,
       ids.aiSpareConversationId,
+      ids.aiProposalId,
+      ids.aiSpareProposalId,
       ids.portalUserId,
       ids.portalActiveUserId,
       // The token of the portal session: an answer to A that holds B's shows it.
@@ -1382,7 +1420,7 @@ async function seedSchedule(
   await bindSchedule(db, actor, await publishedSchema(db.tenantId));
   const { version } = await readScheduleSettings(db);
   await setScheduleSettings(db, actor, SCHEDULE_WORLD_RULES, version);
-  const offered = await as.call('schedule.slots', { days: 3 });
+  const offered = await as.call('schedule.slots', { days: 2 });
   const slots = (offered.data as { slots?: { id: string }[] }).slots ?? [];
   const [first, second] = slots;
   if (offered.status !== 200 || !first || !second) {
@@ -1548,67 +1586,63 @@ async function seedInbox(
  * group and the legal entity.
  */
 export async function refresh(t: Tenant): Promise<void> {
-  const draft = await getDraft(t.db);
-  const versions = await listVersions(t.db);
-  t.ids.draftRev = draft?.rev ?? 0;
-  t.ids.latestVersion = Math.max(0, ...versions.map((v) => v.version));
-  // The record table of the tenant's own storage state (the seam of @erp/records/testing): the
-  // run's layout for the world's tenants, and still right for a tenant moved to the other one.
-  const { records } = await recordTablesOf(t.db);
+  // Read at once: this runs before every valid call of the suite.
+  const [orgUnits, groups, entity, { records }] = await Promise.all([
+    listOrgUnits(t.db),
+    listGroups(t.db),
+    getEntity(t.db, t.ids.entityId),
+    // The record table of the tenant's own storage state (the seam of @erp/records/testing): the
+    // run's layout for the world's tenants, and still right for a tenant moved to the other one.
+    recordTablesOf(t.db),
+  ]);
   const [row] = await onHeld('tenant', async (c) => {
     await c.query('begin');
     await c.query(`select set_config('app.tenant_id', $1, true)`, [t.ids.tenantId]);
-    const rows = await c.query(`select version from ${records} where id = $1::uuid`, [
-      t.ids.recordId,
-    ]);
-    const channels = await c.query(
-      'select version from tenant.inbox_channels where id = $1::uuid',
-      [t.ids.inboxChannelId],
-    );
-    const conversations = await c.query(`select version from ${records} where id = $1::uuid`, [
-      t.ids.inboxConversationId,
-    ]);
-    const schedule = await c.query(
-      'select version from tenant.schedule_settings where tenant_id = $1::uuid',
-      [t.ids.tenantId],
-    );
-    const knowledgeSources = await c.query(
-      'select version from tenant.knowledge_sources where id = $1::uuid',
-      [t.ids.knowledgeSourceId],
-    );
-    const knowledgeItems = await c.query(
-      'select version from tenant.knowledge_items where id = $1::uuid',
-      [t.ids.knowledgeItemId],
+    const rows = await c.query(
+      `select version,
+              (select version from tenant.inbox_channels where id = $2::uuid) as "channelVersion",
+              (select version from ${records} where id = $3::uuid) as "conversationVersion",
+              (select version from tenant.schedule_settings
+                where tenant_id = $4::uuid) as "scheduleVersion",
+              (select version from tenant.knowledge_sources
+                where id = $5::uuid) as "knowledgeSourceVersion",
+              (select version from tenant.knowledge_items
+                where id = $6::uuid) as "knowledgeItemVersion",
+              (select draft_rev from tenant.config_state
+                where tenant_id = $4::uuid) as "draftRev",
+              (select max(version) from tenant.config_versions
+                where tenant_id = $4::uuid) as "latestVersion"
+         from ${records} where id = $1::uuid`,
+      [
+        t.ids.recordId,
+        t.ids.inboxChannelId,
+        t.ids.inboxConversationId,
+        t.ids.tenantId,
+        t.ids.knowledgeSourceId,
+        t.ids.knowledgeItemId,
+      ],
     );
     await c.query('commit');
-    if (!rows[0]) return [];
-    return [
-      {
-        ...rows[0],
-        channelVersion: channels[0]?.version,
-        conversationVersion: conversations[0]?.version,
-        scheduleVersion: schedule[0]?.version,
-        knowledgeSourceVersion: knowledgeSources[0]?.version,
-        knowledgeItemVersion: knowledgeItems[0]?.version,
-      },
-    ];
+    return rows;
   });
   // The record exists from the build on (removal is soft): no row means the table of the run's
   // layout is not the tenant's, and a version guessed from nothing would prove nothing.
   if (!row) {
     throw new Error(`refresh: ${records} holds no row ${t.ids.recordId} of tenant A`);
   }
+  t.ids.draftRev = Number(row.draftRev ?? 0);
+  t.ids.latestVersion = Number(row.latestVersion ?? 0);
   t.ids.recordVersion = Number(row.version);
   t.ids.inboxChannelVersion = Number(row.channelVersion ?? 1);
   t.ids.inboxConversationVersion = Number(row.conversationVersion ?? 1);
   t.ids.scheduleSettingsVersion = Number(row.scheduleVersion ?? 0);
   t.ids.knowledgeSourceVersion = Number(row.knowledgeSourceVersion ?? 1);
   t.ids.knowledgeItemVersion = Number(row.knowledgeItemVersion ?? 1);
-  const unit = (await listOrgUnits(t.db)).find((u) => u.id === t.ids.orgUnitId);
-  const group = (await listGroups(t.db)).find((g) => g.id === t.ids.groupId);
+  const unit = orgUnits.find((u) => u.id === t.ids.orgUnitId);
+  const group = groups.find((g) => g.id === t.ids.groupId);
   t.ids.orgUnitVersion = unit?.version ?? 1;
   t.ids.groupVersion = group?.version ?? 1;
-  t.ids.entityVersion = (await getEntity(t.db, t.ids.entityId))?.version ?? 1;
+  t.ids.entityVersion = entity?.version ?? 1;
 }
 
 /**
@@ -1659,18 +1693,29 @@ export async function createWorld(app: TestApp): Promise<World> {
     roleId: newId(),
   };
   const dualEmail = `dual.k1${run}@example.test`;
-  const a = await buildTenant(app, shared, {
-    sentinel: `k1a${run}`,
-    extraVersions: 0,
-    dualEmail,
-    manualRate: { day: '2026-01-05', rate: '10.5' },
-  });
-  const b = await buildTenant(app, shared, {
-    sentinel: `k1b${run}`,
-    extraVersions: 2,
-    dualEmail,
-    manualRate: { day: '2026-01-06', rate: '99' },
-  });
+  const plans: [TenantPlan, TenantPlan] = [
+    {
+      sentinel: `k1a${run}`,
+      extraVersions: 0,
+      dualEmail,
+      manualRate: { day: '2026-01-05', rate: '10.5' },
+    },
+    {
+      sentinel: `k1b${run}`,
+      extraVersions: 2,
+      dualEmail,
+      manualRate: { day: '2026-01-06', rate: '99' },
+    },
+  ];
+  // The two tenants are built at once: 30 test files wait for a world. What both use is made
+  // before (the user of both, the template) or set for both (the stand-in model's fixtures).
+  await findOrCreateUser(dualEmail);
+  const crm = await crmPin();
+  setMockFixtures(plans.map((plan) => proposalFixture(shared, plan.sentinel)));
+  const [a, b] = await Promise.all([
+    buildTenant(app, shared, crm, plans[0]),
+    buildTenant(app, shared, crm, plans[1]),
+  ]).finally(() => setMockFixtures([]));
   const onA = await signInAs(dualEmail, a.tenant.ids.host);
   const outsider = await signInAs(`outsider.k1${run}@example.test`, b.tenant.ids.host);
   return {
@@ -1691,6 +1736,9 @@ const held = { tenant: heldConn('migrator', 'tenant'), platform: heldConn('migra
 const onHeld = <T>(target: 'tenant' | 'platform', fn: (c: SqlRunner) => Promise<T>): Promise<T> =>
   held[target].run(fn);
 
+/** The text of the statement `k1_fingerprint` each held connection has prepared. */
+const fingerprintOn = new WeakMap<SqlRunner, string>();
+
 const TENANT_TABLES_SQL = `select c.relname::text as name
     from pg_class c join pg_namespace n on n.oid = c.relnamespace
    where n.nspname = 'tenant' and c.relkind in ('r', 'p') order by 1`;
@@ -1707,6 +1755,13 @@ export async function tenantTables(): Promise<string[]> {
  * request counters (`usage_daily`) are left out: every request to B's host counts, refused or not.
  */
 export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
+  // The two parts are on connections of their own and are read at once.
+  const [tenant, platform] = await Promise.all([tenantPart(t), platformPart(t)]);
+  return { ...tenant, ...platform };
+}
+
+/** The rows of `t` in every table of schema `tenant`: per table their count and hash. */
+async function tenantPart(t: Tenant): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
   await onHeld('tenant', async (c) => {
     await c.query('begin');
@@ -1717,21 +1772,34 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
       await c.query('set local max_parallel_workers_per_gather = 0');
       const tables = (await c.query(TENANT_TABLES_SQL)).map((r) => String(r.name));
       // One statement for all tables: per table the same count and hash as a query of its own.
-      const rows = await c.query<{ i: number; n: number; h: string }>(
-        tables
-          .map(
-            (table, i) =>
-              `select ${i} as i, count(*)::int as n,
-                      coalesce(md5(string_agg(x::text, '|' order by x::text)), '') as h
-                 from tenant."${table}" x`,
-          )
-          .join('\nunion all\n'),
-      );
+      const text = tables
+        .map(
+          (table, i) =>
+            `select ${i} as i, count(*)::int as n,
+                    coalesce(md5(string_agg(x::text, '|' order by x::text)), '') as h
+               from tenant."${table}" x`,
+        )
+        .join('\nunion all\n');
+      // Prepared once per connection: planning it (every table and partition) takes twice as long
+      // as running it. PostgreSQL plans it again by itself when a table changes.
+      if (fingerprintOn.get(c) !== text) {
+        if (fingerprintOn.has(c)) await c.query('deallocate k1_fingerprint');
+        await c.query(`prepare k1_fingerprint as ${text}`);
+        fingerprintOn.set(c, text);
+      }
+      await c.query('set local plan_cache_mode = force_generic_plan');
+      const rows = await c.query<{ i: number; n: number; h: string }>('execute k1_fingerprint');
       for (const row of rows) out[`tenant.${tables[Number(row.i)]}`] = `${row.n}:${row.h}`;
     } finally {
       await c.query('commit');
     }
   });
+  return out;
+}
+
+/** The organization of `t`, its members, invitations, subscriptions, sessions and platform rows. */
+async function platformPart(t: Tenant): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
   // [what of a row counts, the rows of B]; `$1` is B's tenant id, `$2` its owner's user id; with
   // a third element `owner`, `$1` is the owner's user id.
   const platform: Record<string, [string, string, 'owner'?]> = {

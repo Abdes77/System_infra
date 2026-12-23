@@ -210,6 +210,13 @@ export interface TenantIds {
    * name in each tenant without removing the one the other procedures use.
    */
   aiSpareConversationId: string;
+  /**
+   * A change the assistant proposed to the owner in `aiConversationId` (T13BS03B): a new record of
+   * the shared type, for `ai.actionConfirm`.
+   */
+  aiProposalId: string;
+  /** A second one of the same answer, for `ai.actionDismiss`. */
+  aiSpareProposalId: string;
 }
 export type IdKind = keyof TenantIds;
 

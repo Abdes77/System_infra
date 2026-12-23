@@ -24,10 +24,17 @@
 // With feature `ai.actions` (track T13B, §4.5) the model of `ai.converse` may also propose changes.
 // They are stored with the answer and nothing is written until the user confirms one. Every answer
 // given out goes through `showParts`, which makes the part of a proposal from its row as it is now.
+// `ai.actionConfirm` and `ai.actionDismiss` (T13BS03B) call `confirmProposal` and `dismissProposal` of
+// `../ai/actions.ts`, which hold every check; the handlers only map a refusal (`refusalError`).
 import { ValidationError } from '@erp/db';
 import { NotFoundError } from '@erp/records';
 import { askModel, type ModelTurn, ModelUnavailableError } from '../adapters/model.ts';
-import { PROPOSALS_PER_ANSWER } from '../ai/actions.ts';
+import {
+  confirmProposal,
+  dismissProposal,
+  PROPOSALS_PER_ANSWER,
+  ProposalRefusal,
+} from '../ai/actions.ts';
 import {
   actorOf,
   answerShown,
@@ -112,6 +119,32 @@ function refuseUnlessOwn(ctx: TenantContext, refuse: (path: string, code: string
   if (!ctx.features.includes('ai.chat')) throw refuse('', 'feature_off');
   if (ctx.session.supportStaffId) throw refuse('', 'support_session');
   if (previewAsked(ctx.headers)) throw refuse('', 'preview');
+}
+
+type ActionErrors = Parameters<Parameters<typeof impl.ai.actionConfirm.handler>[0]>[0]['errors'];
+
+/**
+ * The contract's error for a refused confirm or dismiss. What the record store refused is told as
+ * `mapped` of `./records.ts` tells it, but a record or type that is gone is `FORBIDDEN`: `NOT_FOUND`
+ * is only for a proposal that is not the caller's. Any other refusal is an issue at `proposalId`.
+ */
+function refusalError(errors: ActionErrors, { code, data, from }: ProposalRefusal): Error {
+  if (code === 'not_found') return from === 'action' ? errors.FORBIDDEN() : errors.NOT_FOUND();
+  if (code === 'forbidden') return errors.FORBIDDEN();
+  if (code === 'read_only') return errors.TENANT_READ_ONLY();
+  if (data && 'issues' in data) return errors.VALIDATION({ data });
+  if (data && 'current' in data) return errors.CONFLICT({ data });
+  if (data) return errors.QUOTA_EXCEEDED({ data });
+  return errors.VALIDATION({ data: { issues: [{ path: 'proposalId', code }] } });
+}
+
+/** Runs a confirm or a dismiss and raises the contract's error for what it refused. */
+async function decide<T>(errors: ActionErrors, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    throw error instanceof ProposalRefusal ? refusalError(errors, error) : error;
+  }
 }
 
 export const ai = {
@@ -317,4 +350,18 @@ export const ai = {
     }
     return { ok: true as const };
   }),
+
+  actionConfirm: impl.ai.actionConfirm.handler(({ input, context, errors }) =>
+    decide(errors, async () => ({
+      state: 'confirmed' as const,
+      ...(await confirmProposal(tenantContext(context), input.proposalId)),
+    })),
+  ),
+
+  actionDismiss: impl.ai.actionDismiss.handler(({ input, context, errors }) =>
+    decide(errors, async () => {
+      await dismissProposal(tenantContext(context), input.proposalId);
+      return { state: 'dismissed' as const };
+    }),
+  ),
 };
