@@ -29,35 +29,35 @@
       "name": "Isolation leaks",
       "target": "0; three more tenant tables and nine more procedures covered (100 and 238)",
       "how": "pnpm kpi:k1 --gate and node autobuild/steps/t15k-checks.mjs k1 100 238",
-      "step": "T15KS09a"
+      "step": "T15KS09b"
     },
     {
       "id": "K2",
       "name": "Permission matrix",
       "target": "100 %",
       "how": "pnpm kpi:k2 --gate",
-      "step": "T15KS09a"
+      "step": "T15KS09b"
     },
     {
       "id": "K4",
       "name": "Upgrade without failed requests",
       "target": "0 failed of at least 5,000 with migrations 1500 to 1502 applied under load",
-      "how": "pnpm kpi:k4 --gate (T15KS02 and T15KS09a) and node autobuild/steps/t15k-checks.mjs k4",
-      "step": "T15KS09a"
+      "how": "pnpm kpi:k4 --gate (T15KS02 and T15KS09b) and node autobuild/steps/t15k-checks.mjs k4",
+      "step": "T15KS09b"
     },
     {
       "id": "K6",
       "name": "Navigation and shell size",
       "target": "at target and not worse than the start reading T15KMAIN, taken on the merged main without this track (at most 1.0 kB and 30 ms more)",
       "how": "pnpm kpi:k6 --gate and node autobuild/steps/t15k-checks.mjs k6",
-      "step": "T15KS09a"
+      "step": "T15KS09b"
     },
     {
       "id": "KA",
       "name": "Browser suite",
       "target": "100 % pass, none skipped or flaky (existing files; no new screen)",
       "how": "pnpm test:e2e through accept:run --strict, then node tools/accept/run.mjs --floor",
-      "step": "T15KS09a"
+      "step": "T15KS09b"
     }
   ],
   "milestones": [
@@ -1138,6 +1138,170 @@
       "checks": [
         "node autobuild/steps/t15k-checks.mjs docs",
         "grep -q '^- T15KS10:' docs/DECISIONS.md || { echo \"docs/DECISIONS.md has no line - T15KS10:\"; exit 1; }",
+        "node tools/checks/report.mjs && node tools/checks/report.mjs --extras",
+        "node tools/checks/findings.mjs --report",
+        {
+          "cmd": "node autobuild/steps/t15k-checks.mjs beside packages/api-contract/test/contract.test.ts packages/einvoice/test/docs-samples.test.ts tools/accept/test tools/checks/test/findings tools/checks/test/frozen tools/kpi/test",
+          "timeout_s": 1800
+        }
+      ],
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "tools",
+        "packages",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        ".env.example",
+        ".env.test",
+        ".env.test.split",
+        ".env.e2e",
+        ".github",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "pnpm-lock.yaml",
+        "autobuild/steps/t15k-checks.mjs",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/SPEC.md",
+        "docs/design",
+        "docs/plan",
+        "docs/acceptance",
+        "docs/contracts",
+        "docs/THREAT_MODEL.md",
+        "docs/KPI_LOG.md",
+        "autobuild/kpi.json",
+        "docs/HUMAN_TODO.md"
+      ],
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      }
+    },
+    {
+      "id": "T15KS09b",
+      "title": "Acceptance run of track T15K (full verify by the builder; browser suites, reviewed checks, K1, K2, K4, K6 by the gate)",
+      "milestone": "M3",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs and records measurements with no design left; every reading is judged by a command of the gate, so no review.",
+      "depends_on": [
+        "T15KS08"
+      ],
+      "covers": [
+        "Q15.30",
+        "Q15.31",
+        "Q15.32",
+        "Q15.33",
+        "Q15.34",
+        "Q15.35",
+        "Q15.36",
+        "Q15.37",
+        "Q15.38"
+      ],
+      "checks": [
+        "node autobuild/steps/t15k-checks.mjs ready",
+        "node autobuild/steps/t15k-checks.mjs verified T15KS09b",
+        "for l in 'Start readings:' 'Not verified:' 'Deploy:' 'Servers left running: none'; do grep -qF \"$l\" autobuild/reports/T15KS09b.md || { echo \"autobuild/reports/T15KS09b.md lacks the line $l\"; exit 1; }; done",
+        "for p in $(pgrep -f 'tools/dev/[s]tack.mjs'); do [ \"$(readlink /proc/$p/cwd)\" != \"$PWD\" ] || { echo \"tools/dev/[s]tack.mjs still runs here (process $p)\"; exit 1; }; done",
+        {
+          "cmd": "node autobuild/steps/t15k-checks.mjs beside packages/server/test/isolation/part-15.test.ts packages/permissions/test/matrix/part-15.test.ts packages/server/test/finance",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k2 --strict",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "{ pnpm accept:run --only kpi:k1 --strict || { node autobuild/steps/t15k-checks.mjs k1-time-only && pnpm kpi:k1 --gate; }; } && node autobuild/steps/t15k-checks.mjs k1 100 238",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "K4_STEP=T15KS09b pnpm accept:run --only kpi:k4 --strict && node autobuild/steps/t15k-checks.mjs k4",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "K6_STEP=T15KS09b pnpm accept:run --only kpi:k6 --strict && node autobuild/steps/t15k-checks.mjs k6",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm accept:run --only test:a11y --strict",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node autobuild/steps/t15k-checks.mjs e2e && node tools/accept/run.mjs --floor",
+          "timeout_s": 5400
+        }
+      ],
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "tools",
+        "packages",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        ".env.example",
+        ".env.test",
+        ".env.test.split",
+        ".env.e2e",
+        ".github",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "pnpm-lock.yaml",
+        "autobuild/steps/t15k-checks.mjs",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/SPEC.md",
+        "docs/design",
+        "docs/plan",
+        "docs/contracts",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HOWTO.md",
+        "docs/RUNBOOK.md",
+        "docs/THREAT_MODEL.md",
+        "docs/HUMAN_TODO.md"
+      ],
+      "skip_verify": true,
+      "review": null
+    },
+    {
+      "id": "T15KS10a",
+      "title": "Documents: architecture section, how-to, runbook, build report",
+      "milestone": "M3",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Writing from the code and the reports, with a check for every required section and name, so sonnet at medium; an opus review at medium reads each sentence against the code.",
+      "depends_on": [
+        "T15KS09b"
+      ],
+      "covers": [
+        "Q15.39"
+      ],
+      "checks": [
+        "node autobuild/steps/t15k-checks.mjs docs",
+        "grep -q '^- T15KS10a:' docs/DECISIONS.md || { echo \"docs/DECISIONS.md has no line - T15KS10a:\"; exit 1; }",
         "node tools/checks/report.mjs && node tools/checks/report.mjs --extras",
         "node tools/checks/findings.mjs --report",
         {

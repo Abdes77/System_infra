@@ -7,6 +7,7 @@
 //   beside <test path>...   typecheck, lint and check in one lane beside `pnpm test <paths>`
 //   k1 <tables> <procedures>  coverage of the last K1 reading
 //   k4                      the last K4 run applied 1500, 1501 and 1502 under load
+//   k1-time-only            passes only when kpi:k1 stopped at its time limit without a failed test
 //   k1own                   runs the isolation suite once: its seconds, those of this track's cases, the slowest files
 //   ready                   the orchestrator's merge of main before the acceptance is here, with its two facts
 //   k6                      the last K6 reading against the start reading T15KMAIN (merged main without this track)
@@ -168,6 +169,15 @@ function k4() {
 /** The titles the K1 suite gives this track's cases: hand-written, generated per procedure and per table. */
 const OWN_CASE = /^(part 15 case |tenant procedure finance\.|tenant table tax_)/;
 
+/** Passes only when the last accept:run stopped K1 at its time limit; the gate then runs K1 to its end. */
+function k1TimeOnly() {
+  const entry = JSON.parse(text('docs/acceptance/suites.json')).find((s) => s.id === 'kpi:k1');
+  if (!entry || Date.now() - Date.parse(entry.at) > 600_000) stop('no fresh kpi:k1 entry in docs/acceptance/suites.json');
+  if (entry.timedOut !== true) stop(`kpi:k1 ended "${entry.result}" and not on time: that is a failure`);
+  if ((entry.counts?.failed ?? 0) > 0) stop('kpi:k1 had a failed test before its time limit');
+  ok(`kpi:k1 stopped at its time limit after ${entry.seconds} s; it stays recorded as missed and now runs to its end`);
+}
+
 /** A measurement for the report of T15KS08, no gate: exits 0 whatever the seconds are, 1 when the suite is red. */
 async function k1own() {
   mkdirSync(join(root, '.tmp'), { recursive: true });
@@ -206,12 +216,12 @@ function ready() {
   ok(`main ${sha} is merged; ${line.slice(0, 300)}`);
 }
 
-/** At most 1.0 kB and 30 ms above the start; more only with a line of T15KS09a naming the exact value. */
+/** At most 1.0 kB and 30 ms above the start; more only with a line of T15KS09b naming the exact value. */
 function k6() {
   const { value } = kpi('K6');
   const start = k6Rows('T15KMAIN').at(-1);
   if (!start) stop('docs/KPI_LOG.md has no K6 row T15KMAIN (the start reading on the merged main)');
-  const notes = text('docs/DECISIONS.md').split('\n').filter((l) => l.startsWith('- T15KS09a: K6 '));
+  const notes = text('docs/DECISIONS.md').split('\n').filter((l) => l.startsWith('- T15KS09b: K6 '));
   const named = (number, unit) =>
     notes.some((l) => new RegExp(`(^|[^\\d.])${String(number).replace('.', '\\.')} ${unit}(?![A-Za-z])`).test(l));
   const over = [];
@@ -220,7 +230,7 @@ function k6() {
   if (grown > 1 && !named(value.shellKb, 'kB')) over.push(`the shell grew ${grown} kB (at most 1.0)`);
   if (slower > 30 && !named(value.navP95Ms, 'ms')) over.push(`navigation p95 rose ${slower} ms (at most 30)`);
   const now = `shell ${value.shellKb} kB (start ${start[2]}), p95 ${value.navP95Ms} ms (start ${start[1]})`;
-  if (over.length) stop(`${now}: ${over.join('; ')}, and docs/DECISIONS.md has no line "- T15KS09a: K6 ..." with that exact value`);
+  if (over.length) stop(`${now}: ${over.join('; ')}, and docs/DECISIONS.md has no line "- T15KS09b: K6 ..." with that exact value`);
   ok(now);
 }
 
@@ -386,6 +396,6 @@ function docs() {
   ok('the documents hold their T15K text and nothing else changed');
 }
 
-const commands = { verify, wait, verified, beside, k1, k1own, k4, ready, k6, e2e, docs };
+const commands = { verify, wait, verified, beside, k1, 'k1-time-only': k1TimeOnly, k1own, k4, ready, k6, e2e, docs };
 if (!Object.hasOwn(commands, cmd ?? '')) stop(`usage: ${Object.keys(commands).join(' | ')}`);
 await commands[cmd]();
