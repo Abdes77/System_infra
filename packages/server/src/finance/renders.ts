@@ -156,6 +156,25 @@ async function removeQuietly(store: ObjectStore, tenantId: string, fileId: strin
 }
 
 /**
+ * Whether the render `id` is stored; true too when the database does not say, so that a file whose
+ * row may exist is never taken away (a second one is refused for ever).
+ */
+async function mayBeStored(db: TenantDb, id: string): Promise<boolean> {
+  try {
+    const rows = await db.read((tx) =>
+      tx.query(
+        `select 1 as done from tenant.document_renders
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [tx.tenantId, id],
+      ),
+    );
+    return rows.length > 0;
+  } catch {
+    return true;
+  }
+}
+
+/**
  * Keeps `bytes` as the file of this kind of a posted or reversed document, once. Throws
  * `ValidationError` (`documentId`, `not_posted`) for anything else, one answer for a draft and for
  * an id the tenant has no such document for, and `DocumentRenderConflict` when the kind has its
@@ -172,7 +191,9 @@ export async function storeDocumentFile(
   const id = newId();
   const sha256 = createHash('sha256').update(file.bytes).digest('hex');
   const size = file.bytes.byteLength;
-  let written: string | null = null;
+  /** The object's id and its write, once begun; `applied` once both rows were taken. */
+  let written: { fileId: string; done: Promise<void> } | null = null;
+  let applied = false;
   try {
     return await commitChange(db, {
       actor,
@@ -194,13 +215,14 @@ export async function storeDocumentFile(
       apply: async (tx) => {
         const fileId = newId();
         // The object first; a failure after this point removes it (below).
-        written = fileId;
-        await store.write({
+        const done = store.write({
           tenantId: tx.tenantId,
           fileId,
           contentType: file.contentType,
           bytes: file.bytes,
         });
+        written = { fileId, done };
+        await done;
         await tx.query(
           `insert into tenant.file_objects
              (tenant_id, id, kind, name, content_type, size, sha256, status, uploaded_by,
@@ -242,6 +264,7 @@ export async function storeDocumentFile(
             actor.userId,
           ],
         );
+        applied = true;
         return renderOf(row as RenderRow);
       },
       // Never the file's name: it can carry a value of the document.
@@ -261,7 +284,18 @@ export async function storeDocumentFile(
       ],
     });
   } catch (error) {
-    if (written !== null) await removeQuietly(store, db.tenantId, written);
+    // TypeScript does not see the assignment inside `apply`.
+    const begun = written as { fileId: string; done: Promise<void> } | null;
+    if (begun) {
+      // The transaction's time limit can end the change while the store still writes: an object
+      // removed before it is there would stay.
+      await begun.done.catch(() => {});
+      // Before `applied` nothing was committed. After it the commit itself may have reached the
+      // database and only its answer been lost: then the file stays.
+      if (!applied || !(await mayBeStored(db, id))) {
+        await removeQuietly(store, db.tenantId, begun.fileId);
+      }
+    }
     // Two calls at once both pass `validate`; the unique key decides.
     if (isSecondRender(error)) throw new DocumentRenderConflict();
     throw error;

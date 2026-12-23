@@ -3,7 +3,7 @@
 // local object store. Every case makes its own tenant and documents.
 import { readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ForbiddenError, getTenantDb, ValidationError } from '@erp/db';
+import { ForbiddenError, getTenantDb, TransactionTimeoutError, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
 import {
@@ -29,8 +29,21 @@ import {
 } from '../../src/finance/renders.ts';
 import { bytesOf, sha256Hex, useLocalStore } from '../files/support.ts';
 
-/** Runs around the write of the object, for the two-calls-at-once and failing-store cases. */
-const hook = vi.hoisted(() => ({ afterWrite: null as null | (() => Promise<void>) }));
+/** Run around the write of the object and after the commit, for the cases of a failure there. */
+const hook = vi.hoisted(() => ({
+  beforeWrite: null as null | (() => Promise<void>),
+  afterWrite: null as null | (() => Promise<void>),
+  afterCommit: null as null | (() => void),
+}));
+vi.mock('@erp/db', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@erp/db')>();
+  const commitChange: typeof actual.commitChange = async (db, change) => {
+    const result = await actual.commitChange(db, change);
+    hook.afterCommit?.();
+    return result;
+  };
+  return { ...actual, commitChange };
+});
 vi.mock('../../src/adapters/object-store.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/adapters/object-store.ts')>();
   return {
@@ -41,6 +54,7 @@ vi.mock('../../src/adapters/object-store.ts', async (importOriginal) => {
       const wrapped: ObjectStore = {
         ...store,
         write: async (input) => {
+          await hook.beforeWrite?.();
           await store.write(input);
           await hook.afterWrite?.();
         },
@@ -52,7 +66,9 @@ vi.mock('../../src/adapters/object-store.ts', async (importOriginal) => {
 
 const made: string[] = [];
 afterEach(() => {
+  hook.beforeWrite = null;
   hook.afterWrite = null;
+  hook.afterCommit = null;
   vi.unstubAllEnvs();
 });
 afterAll(async () => {
@@ -303,6 +319,58 @@ describe('storeDocumentFile', () => {
     expect(written).toBe(1);
     expect(objects(dir)).toEqual([]);
     expect(await rows(t)).toEqual(NOTHING);
+  });
+
+  it('renders failure: a failure after both rows leaves no row and no object', async () => {
+    const dir = useLocalStore();
+    const t = await tenant();
+    const doc = await invoice(t);
+    let written = 0;
+    hook.afterWrite = async () => {
+      written += 1;
+    };
+    // Only the audit row, written after `apply`, takes the staff id: the database refuses it.
+    const broken = { ...actor, staffId: 'no-uuid' };
+    await expect(
+      storeDocumentFile(getTenantDb(t.tenantId), broken, inputFor(doc)),
+    ).rejects.toMatchObject({ code: '22P02' });
+    expect(written).toBe(1);
+    expect(objects(dir)).toEqual([]);
+    expect(await rows(t)).toEqual(NOTHING);
+  });
+
+  it('renders failure: a write that outlasts the time limit of the change leaves no object', async () => {
+    const dir = useLocalStore();
+    const t = await tenant();
+    const doc = await invoice(t);
+    let written = 0;
+    hook.beforeWrite = () => new Promise((resolve) => setTimeout(resolve, 2_500));
+    hook.afterWrite = async () => {
+      written += 1;
+    };
+    vi.stubEnv('TENANT_TX_LIMIT_MS', '1000');
+    await expect(store(t, inputFor(doc))).rejects.toBeInstanceOf(TransactionTimeoutError);
+    await vi.waitFor(() => expect(written).toBe(1), 10_000);
+    expect(objects(dir)).toEqual([]);
+    vi.stubEnv('TENANT_TX_LIMIT_MS', '');
+    expect(await rows(t)).toEqual(NOTHING);
+  });
+
+  it('renders failure: a lost answer to the commit keeps the file that was stored', async () => {
+    useLocalStore();
+    const t = await tenant();
+    const doc = await invoice(t);
+    hook.afterCommit = () => {
+      throw new Error('the connection was lost');
+    };
+    await expect(store(t, inputFor(doc))).rejects.toThrow('the connection was lost');
+    hook.afterCommit = null;
+    const [render] = await documentRenders(getTenantDb(t.tenantId), doc.id);
+    const stored = await objectStore()?.read({
+      tenantId: t.tenantId,
+      fileId: (render as DocumentRender).fileId,
+    });
+    expect(sha256Hex(stored as Uint8Array)).toBe((render as DocumentRender).sha256);
   });
 
   it('renders failure: without an object store nothing is written', async () => {
