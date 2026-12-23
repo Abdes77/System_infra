@@ -126,6 +126,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 9. Pull request 170, TIMPDW, chain d. Deploy: nothing but code (no migration, variable, seed or feature key)
 10. Pull request 171, T14N, chain c. Deploy: nothing (no migration, variable, start-up check or online step); lands after 158 (T14F), on whose branch it is built
 11. Pull request 155, BUNDLE of TKNW2, T21C, TAS9, T09A (157, 162 and 160 close with it); it stood at place 5 until 20:03 UTC and left by a mistake of chain A, chain a. Deploy: platform migrations 0901, 3711; tenant migrations 0900, 0902, 3710, 4630, all additive, before the new code serves; no required variable, no start-up check, no online step
+12. Pull request 172, TWS7, chain a. Deploy: nothing (no migration, variable or start-up check); the branch holds pull request 150's documents
 
 ## Who builds what
 
@@ -227,7 +228,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-23T20:34Z, orders read 107 of 108; 26 places
+- a: last heard from 2026-12-23T20:36Z, orders read 107 of 108; 26 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 108; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-23T19:45Z, orders read 102 of 108; 14 places
 - d: last heard from 2026-12-23T20:35Z, orders read 108 of 108; 16 places
