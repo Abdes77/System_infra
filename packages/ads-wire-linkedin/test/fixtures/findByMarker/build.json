@@ -1,0 +1,24 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-campaigns?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Sorted by id, so the newest comes first (question 5). The marker is not sent.",
+  "ctx": {},
+  "input": {
+    "kind": "ad_group",
+    "parentId": "610000001",
+    "marker": "cd34",
+    "cursor": "DgExampleToken_2"
+  },
+  "request": {
+    "method": "GET",
+    "url": "https://api.linkedin.com/rest/adAccounts/510000001/adCampaigns?q=search&search=(campaignGroup:(values:List(urn%3Ali%3AsponsoredCampaignGroup%3A610000001)),status:(values:List(ACTIVE,PAUSED,ARCHIVED,COMPLETED,CANCELED,DRAFT,PENDING_DELETION)))&pageSize=100&sortOrder=DESCENDING&pageToken=DgExampleToken_2",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "LinkedIn-Version": "202611",
+      "X-Restli-Protocol-Version": "2.0.0"
+    },
+    "secrets": ["oauthAccessToken"],
+    "maxResponseBytes": 8388608
+  }
+}

@@ -1,0 +1,155 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/lead-sync/leadsync?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Not confirmed: `state` PUBLISHED on creation; the page's sample sends DRAFT and the schema calls the field read-only. Every field: a full name is two questions, and the message has no predefined field.",
+  "ctx": {},
+  "input": {
+    "name": "Quote [gh78]",
+    "marker": "gh78",
+    "headline": "Get a free quote",
+    "description": "We call you back within a day.",
+    "privacyUrl": "https://example.com/privacy",
+    "thankYouUrl": "https://example.com/thanks",
+    "fields": ["full_name", "email", "phone", "postal_code", "city", "message"],
+    "notify": null
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://api.linkedin.com/rest/leadForms",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "LinkedIn-Version": "202611",
+      "X-Restli-Protocol-Version": "2.0.0",
+      "Content-Type": "application/json"
+    },
+    "secrets": ["oauthAccessToken"],
+    "body": {
+      "owner": {
+        "sponsoredAccount": "urn:li:sponsoredAccount:510000001"
+      },
+      "name": "Quote [gh78]",
+      "state": "PUBLISHED",
+      "creationLocale": {
+        "country": "US",
+        "language": "en"
+      },
+      "hiddenFields": [],
+      "content": {
+        "headline": {
+          "localized": {
+            "en_US": "Get a free quote"
+          }
+        },
+        "description": {
+          "localized": {
+            "en_US": "We call you back within a day."
+          }
+        },
+        "questions": [
+          {
+            "name": "first_name",
+            "question": {
+              "localized": {
+                "en_US": "First name"
+              }
+            },
+            "questionDetails": {
+              "textQuestionDetails": {}
+            },
+            "predefinedField": "FIRST_NAME"
+          },
+          {
+            "name": "last_name",
+            "question": {
+              "localized": {
+                "en_US": "Last name"
+              }
+            },
+            "questionDetails": {
+              "textQuestionDetails": {}
+            },
+            "predefinedField": "LAST_NAME"
+          },
+          {
+            "name": "email",
+            "question": {
+              "localized": {
+                "en_US": "Email address"
+              }
+            },
+            "questionDetails": {
+              "textQuestionDetails": {}
+            },
+            "predefinedField": "EMAIL"
+          },
+          {
+            "name": "phone",
+            "question": {
+              "localized": {
+                "en_US": "Phone number"
+              }
+            },
+            "questionDetails": {
+              "textQuestionDetails": {}
+            },
+            "predefinedField": "PHONE_NUMBER"
+          },
+          {
+            "name": "postal_code",
+            "question": {
+              "localized": {
+                "en_US": "Postal code"
+              }
+            },
+            "questionDetails": {
+              "textQuestionDetails": {}
+            },
+            "predefinedField": "ZIP_CODE"
+          },
+          {
+            "name": "city",
+            "question": {
+              "localized": {
+                "en_US": "City"
+              }
+            },
+            "questionDetails": {
+              "textQuestionDetails": {}
+            },
+            "predefinedField": "CITY"
+          },
+          {
+            "name": "message",
+            "question": {
+              "localized": {
+                "en_US": "Message"
+              }
+            },
+            "questionDetails": {
+              "textQuestionDetails": {
+                "maxResponseLength": 300
+              }
+            }
+          }
+        ],
+        "legalInfo": {
+          "privacyPolicyUrl": "https://example.com/privacy"
+        },
+        "postSubmissionInfo": {
+          "message": {
+            "localized": {
+              "en_US": "Thank you. We will be in touch."
+            }
+          },
+          "callToAction": {
+            "callToActionLabel": "VISIT_COMPANY_WEBSITE",
+            "callToActionTarget": {
+              "landingPageUrl": "https://example.com/thanks"
+            }
+          }
+        }
+      }
+    }
+  }
+}

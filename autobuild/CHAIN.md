@@ -1,5 +1,11 @@
 # The build chain: from the MVP to the final version
 
+**From 22 December 2026, by the owner's order (`docs/DECISIONS.md`): `autobuild/COORDINATION.md`
+is in force.** It wins over this file wherever the two disagree about what the chains share: who
+builds a track, how a pull request reaches `main`, the owner's orders, when the owner is asked,
+the bar for what is built. The chain session does what its section "Joining" says at its next
+check-in, and what its section 8 says at every check-in after that.
+
 This file is the procedure of the unattended build of everything left in
 `docs/plan/ROADMAP.md`. The work is cut into **tracks** (`autobuild/tracks.json`): a part of
 `docs/plan/BUILD_ORDER.md`, or one work group of a part where splitting it lets more work run
@@ -402,7 +408,10 @@ is `chain_session` in `autobuild/tracks.json`. The owner reads another conversat
 - **Keep `main` whole.** After every merge, `main`'s own `verify` check must be green. If it is
   red, the next thing that runs is a repair track.
 - **Check-in.** A scheduled task fires into the chain session every hour. On a check-in:
-  `git pull --no-rebase`, `node autobuild/tracks.mjs`. For a running track with no commit for
+  `git pull --no-rebase`, `git fetch origin main`; first the four commands of section 8 of
+  `autobuild/COORDINATION.md` (when this chain is not on the board yet: `git merge origin/main`
+  and its section "Joining" before them); then
+  `node autobuild/tracks.mjs`. For a running track with no commit for
   three hours, or whose session is idle with a failed last turn (`get_session`):
   look at its session (`get_session`, `list_events` with kinds `["result"]`); send it one
   message asking it to continue from `autobuild/CHAIN.md`; if it is dead, start a new session

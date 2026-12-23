@@ -37,7 +37,7 @@ block and form defaults (T10C) and the money package (T14P).
 T11B (tenant list for thousands of tenants, two usage meters, isolation probe) and T01B (fast
 lists: list page 31.5 ms against 300 ms) are in main, merged by the owner's conversation on
 each track's own checks (GitHub's checks are off until the billing is fixed; the skipped
-checks are listed in autobuild/DEFERRED_CI.md).
+checks are listed in autobuild/DEFERRED_CI.md, closed the same day and since removed).
 
 ## 8 December 2026, 11:20 UTC
 

@@ -2,7 +2,7 @@
 
 Each subject has one home. If two documents disagree, the one higher in this order wins, and the other one is wrong and should be fixed:
 
-1. `docs/REQUIREMENTS.md` and the `OWNER:` lines at the end of `docs/DECISIONS.md`: what the owner wants and has decided.
+1. `docs/REQUIREMENTS.md` and the lines of `docs/DECISIONS.md` that start with `- OWNER` (all through the file, `grep -n '^- OWNER' docs/DECISIONS.md`; a later one wins over an earlier one): what the owner wants and has decided.
 2. `docs/OPEN_QUESTIONS.md`: what the owner has not decided yet, with the default that applies until then.
 3. What is built: the code itself, then the documents that describe it: `docs/ARCHITECTURE.md` and `docs/contracts/` (how it works), `docs/BUILD_REPORT.md` (what was measured), `docs/RUNBOOK.md` (how it is operated), and the rows of the plan marked "Built". `docs/SPEC.md` is the input the MVP was built from: where the build departs from it, `docs/ARCHITECTURE.md` and `docs/DECISIONS.md` say so, and where the owner's requirements changed since, `docs/REQUIREMENTS.md` wins.
 4. What comes next: `docs/plan/`. The plan keeps the stack the MVP was built on and changes only what that stack cannot do (`docs/plan/STACK.md`).
@@ -14,13 +14,15 @@ The launch checklist, `docs/HUMAN_TODO.md`, is work to do that follows from leve
 | Document | What it is for |
 | --- | --- |
 | `REQUIREMENTS.md` | What the platform must do. |
-| `OPEN_QUESTIONS.md` | Decisions still open, each with a default (today three owner questions and the checks with vendors). |
+| `OPEN_QUESTIONS.md` | Decisions still open, each with a default (owner questions and checks with vendors). |
 | `ACCOUNTS.md` | Accounts and keys already connected, where they are kept, and what is still missing. |
 | `HUMAN_TODO.md` | The launch checklist: one ordered list, with how to confirm each step. |
 | `BUILD_REPORT.md` | What the MVP build delivered and measured. |
 | `RUNBOOK.md` | Day-to-day operations after launch: deploy, roll back, restore. |
-| `plan/ROADMAP.md` | What is left to build after the MVP, in groups, with sizes. |
+| `plan/ROADMAP.md` | The work after the MVP as planned on 7 December 2026, in groups, with sizes. Parts added later (37, 40, 41) are in `plan/BUILD_ORDER.md`; how much is left today is `node autobuild/coord.mjs progress`. |
 | `plan/BUILD_ORDER.md` | The order of that work, in parts that each leave a usable app, as the owner adopted it; what each part interrupts for people using the app; what the audit of 7 December 2026 found. |
+| `plan/OWNER_PLAN_2026-12-22.md` | The owner's plan of 22 December 2026: the seven new parts, what they cost, and what changed in the paused work. |
+| `../autobuild/OWNER_WORDS.md` | The owner's messages of 22 December 2026, word for word. |
 | `plan/COSTS.md` | Monthly running cost at 100, 1,000 and 5,000 tenants. |
 | `plan/RISKS.md` | The largest risks and their mitigations. |
 | `samples/` | Sample files to look at or validate, such as the six e-invoices of `samples/einvoice/` (`pnpm einvoice:samples`). |
@@ -41,7 +43,8 @@ The launch checklist, `docs/HUMAN_TODO.md`, is work to do that follows from leve
 | `WORKFLOWS.md` | The workflow format: every member, what formulas may name, templates, limits and issue codes. |
 | `DECISIONS.md` | Choices made while building, one line each; the owner's launch decisions at the end. |
 | `../autobuild/CHAIN.md` | How the unattended build from the MVP to the final version runs: one run per part of `plan/BUILD_ORDER.md`, what is measured, how a part is merged, and where the chain is. |
-| `../autobuild/COORDINATION.md` | How the chains that build at the same time work together: one board (`node autobuild/coord.mjs board`), one lane into `main`, one keeper of `main`, one place for the owner's orders and new features. Proposed on 21 December 2026; it starts when the owner tells each chain to join. |
+| `../autobuild/COORDINATION.md` | How the chains that build at the same time work together: one board (`node autobuild/coord.mjs board`), one lane into `main`, one keeper of `main`, one place for the owner's orders and new features; the accounts and their weekly limits, when the owner is asked, one bar for what is built, and the progress report (`node autobuild/coord.mjs progress`). In force since 22 December 2026. |
+| `design/part-<NN>.md` | The design of each part of `plan/BUILD_ORDER.md`, with its vendor notes and design reviews. For a part that is in `main` it is history: `ARCHITECTURE.md` and `contracts/` say what was built. |
 | `THREAT_MODEL.md`, `security/` | Security findings and the inventory they were checked against. |
 | `KPI_LOG.md`, `acceptance/` | Measured readings of the build. |
 | `research/` | Background research kept for its sources. |
@@ -49,3 +52,31 @@ The launch checklist, `docs/HUMAN_TODO.md`, is work to do that follows from leve
 | `plan/DATA_MODEL.md` | The target data and configuration model. |
 | `plan/STACK.md` | One row per layer: the choice, what was rejected, limits, exit path. |
 | `plan/decisions/` | One record per major design decision for the finished platform. |
+
+## The unattended build (`autobuild/`)
+
+`../autobuild/COORDINATION.md` wins over the other files here about anything two chains share.
+
+| Document | What it is for |
+| --- | --- |
+| `../autobuild/CHAIN.md`, `CHAIN_C.md`, `CHAIN_D.md`, `CHAIN_E.md` | Each chain's own rules (chain B's file is on the branch `claude/final-build-b`). Who builds what now is on the board, not in these files. |
+| `../autobuild/CHAIN_LOG.md` | Chain A's log: history, not instructions. |
+| `../autobuild/PLANNING.md`, `RULES.md`, `ORCHESTRATOR.md` | How a track is planned, what every builder and reviewer follows, how a run is driven. |
+| `../autobuild/kit/` | Templates: design brief, designer prompt, step brief, example plan, KPIs. |
+| `../autobuild/tracks.json`, `tracks/` | The catalog of tracks: parts 0 to 38, then one file per later part. |
+| `../autobuild/specs/<track>/` | The specs of tracks that are not in `main` yet. A part's own notes are in `specs/part-<NN>/`. |
+| `../autobuild/archive/<track>/` | The finished tracks: final spec, plan, step briefs, reports and state. The checks, the KPIs and the board read it; never remove a folder. |
+| `../autobuild/reports/` | The reports of a track while it runs, on its own branch. A record that names `autobuild/reports/<file>` for a finished track means the file of that name in the track's archive. |
+| `../autobuild/designs/` | Module designs and the approved look of the screens (`designs/vanyre/BRIEF.md` says which mock-ups were chosen). |
+| `../autobuild/FINDINGS.md`, `FABLE_OWED.md`, `UI_DEFERRED.md` | Open work: findings for repair, reviews still owed, screens put off until the mock-ups. |
+| `../autobuild/audit/` | Snapshot of the code and contracts of 7 December 2026, cited by the designs. Not today's state. |
+| `../autobuild/merge-checks/`, `reviews/` | Independent reviews that open lists still cite. |
+
+`../THIRD_PARTY.md` lists copied code and licences; `../e2e/README.md` explains the browser tests.
+
+## Keeping it tidy
+
+- One subject, one file. Correct a document in place; never add a second version beside it.
+- When a track closes, its spec leaves `autobuild/specs/`: the archive keeps the final one.
+- Patches of failed attempts are not archived unless `HUMAN_TODO.md` names them.
+- A document that is replaced is deleted in the same pull request; git keeps it.
