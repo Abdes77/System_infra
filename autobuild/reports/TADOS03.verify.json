@@ -1,0 +1,18 @@
+{
+ "step": "TADOS03",
+ "at": "2026-12-23T01:13:23.306Z",
+ "exit": 0,
+ "seconds": 1624,
+ "files": 1602,
+ "tests": 62333,
+ "failedTests": 0,
+ "hash": "ddba07d68c22c59ca436137d2ea71be1a621e4f6a423c5d113cd1d533114ca73",
+ "head": "085c2af53e81efcf3a7b7c503e9f37c175a70b22",
+ "code": {
+  "packages/db/migrations/platform/4180_ads_overview.sql": "4f72ce4fd855f2be5b5d8dbe285940aa0690a0f9",
+  "packages/db/src/schema/platform.ts": "ad8608f0b505bf1af8ff74dbfceed2aa121b5477",
+  "packages/db/test/ads-overview-tables.test.ts": "6d0d4b25f077f5fc0c86d53254762d7f11f555b9",
+  "packages/server-admin/src/restore/outside.ts": "ed0c4c558813816f309087900be22feec6138aca",
+  "packages/server-admin/test/export-delete/export-delete.test.ts": "6153a62659ede38a73e44f960d13748bb42ad40f"
+ }
+}

@@ -4,10 +4,12 @@
 // packages/db/migrations/platform are the source of the real tables; this file only describes
 // them to the query builder.
 
-import { sql } from 'drizzle-orm';
+import { type SQL, sql } from 'drizzle-orm';
 import {
+  type AnyPgColumn,
   bigint,
   boolean,
+  char,
   check,
   date,
   index,
@@ -15,6 +17,7 @@ import {
   jsonb,
   pgSchema,
   primaryKey,
+  smallint,
   text,
   timestamp,
   unique,
@@ -514,5 +517,285 @@ export const scheduleHookRoutes = platformSchema.table(
       sql`char_length(${t.externalId}) between 1 and 320`,
     ),
     index('schedule_hook_routes_tenant_idx').on(t.tenantId),
+  ],
+);
+
+// The seven tables of the staff side of advertising (track TADO, migration 4180). Null is "not
+// known" and never 0. erp_client has no right on them and no function reaches them.
+const adsPlatformName = (column: AnyPgColumn) =>
+  sql`${column} in ('google', 'meta', 'microsoft', 'tiktok', 'linkedin', 'amazon')`;
+const adsCode = (column: AnyPgColumn) => sql`${column} ~ '^[a-z][a-z0-9_]{0,59}$'`;
+/** A json array of codes; `strict` keeps a nested array from being looked into. */
+const adsCodes = (column: AnyPgColumn) =>
+  sql`jsonb_typeof(${column}) = 'array' and not jsonb_path_exists(${column}, 'strict $[*] ? (!(@.type() == "string" && @ like_regex "^[a-z][a-z0-9_]{0,59}$"))', '{}', true)`;
+/** One check `<table>_<column>_check` per column: a count or an amount is never negative. */
+const adsNotNegative = (table: string, columns: readonly AnyPgColumn[]) =>
+  columns.map((c) => check(`${table}_${c.name}_check`, sql`${c} >= 0`));
+const adsAmount = (name: string) => bigint(name, { mode: 'number' });
+
+/** One row per tenant: the summary the staff pass rewrites (Q41.1901). */
+export const adsOverview = platformSchema.table(
+  'ads_overview',
+  {
+    tenantId: uuid('tenant_id')
+      .primaryKey()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    refreshedAt: at('refreshed_at'),
+    state: text('state'),
+    stoppedBy: text('stopped_by'),
+    mode: text('mode'),
+    currency: char('currency', { length: 3 }),
+    budgetMinor: adsAmount('budget_minor'),
+    ceilingMinor: adsAmount('ceiling_minor'),
+    ceilingDefault: boolean('ceiling_default'),
+    spentMinor: adsAmount('spent_minor'),
+    unlistedMinor: adsAmount('unlisted_minor'),
+    fundsLeftMinor: adsAmount('funds_left_minor'),
+    shareMinor: adsAmount('share_minor'),
+    budgetUsdCents: adsAmount('budget_usd_cents'),
+    spentUsdCents: adsAmount('spent_usd_cents'),
+    worstUsdCents: adsAmount('worst_usd_cents'),
+    managed: integer('managed'),
+    connected: integer('connected'),
+    campaigns: integer('campaigns'),
+    proposed: integer('proposed'),
+    inDoubt: integer('in_doubt'),
+    failedDay: integer('failed_day'),
+    openTasks: integer('open_tasks'),
+    testsRunning: integer('tests_running'),
+    figuresThrough: date('figures_through', { mode: 'string' }),
+    health: text('health'),
+    healthRank: smallint('health_rank').generatedAlwaysAs(
+      (): SQL =>
+        sql`case ${adsOverview.health} when 'bad' then 0 when 'watch' then 1 when 'ok' then 2 else 3 end`,
+    ),
+    reasons: jsonb('reasons').notNull().default(sql`'[]'`),
+    indexAt: at('index_at'),
+    indexId: uuid('index_id'),
+    offAt: at('off_at'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check('ads_overview_state_check', sql`${t.state} in ('off', 'starting', 'on', 'stopping')`),
+    check('ads_overview_stopped_by_check', sql`${t.stoppedBy} in ('tenant', 'staff')`),
+    check('ads_overview_mode_check', adsCode(t.mode)),
+    check('ads_overview_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    ...adsNotNegative('ads_overview', [
+      t.budgetMinor,
+      t.ceilingMinor,
+      t.spentMinor,
+      t.unlistedMinor,
+      t.fundsLeftMinor,
+      t.shareMinor,
+      t.budgetUsdCents,
+      t.spentUsdCents,
+      t.worstUsdCents,
+      t.managed,
+      t.connected,
+      t.campaigns,
+      t.proposed,
+      t.inDoubt,
+      t.failedDay,
+      t.openTasks,
+      t.testsRunning,
+    ]),
+    check('ads_overview_health_check', sql`${t.health} in ('ok', 'watch', 'bad')`),
+    check('ads_overview_reasons_check', adsCodes(t.reasons)),
+    // A sort or a cursor uses these very expressions.
+    index('ads_overview_worst_idx').on(
+      sql`coalesce(${t.worstUsdCents}, -1) desc`,
+      t.tenantId.desc(),
+    ),
+    index('ads_overview_spent_idx').on(
+      sql`coalesce(${t.spentUsdCents}, -1) desc`,
+      t.tenantId.desc(),
+    ),
+    index('ads_overview_health_idx').on(t.healthRank, t.tenantId),
+  ],
+);
+
+/** The overview of one tenant per platform and origin of the account. */
+export const adsOverviewPlatforms = platformSchema.table(
+  'ads_overview_platforms',
+  {
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    platform: text('platform').notNull(),
+    origin: text('origin').notNull(),
+    accounts: integer('accounts').notNull(),
+    paused: integer('paused').notNull(),
+    campaigns: integer('campaigns').notNull(),
+    spentUsdCents: adsAmount('spent_usd_cents'),
+    figuresThrough: date('figures_through', { mode: 'string' }),
+    stopCauses: jsonb('stop_causes').notNull().default(sql`'[]'`),
+    readAt: at('read_at').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.platform, t.origin] }),
+    check('ads_overview_platforms_platform_check', adsPlatformName(t.platform)),
+    check('ads_overview_platforms_origin_check', sql`${t.origin} in ('managed', 'connected')`),
+    ...adsNotNegative('ads_overview_platforms', [
+      t.accounts,
+      t.paused,
+      t.campaigns,
+      t.spentUsdCents,
+    ]),
+    check('ads_overview_platforms_stop_causes_check', adsCodes(t.stopCauses)),
+    index('ads_overview_platforms_platform_idx').on(t.platform, t.tenantId),
+  ],
+);
+
+/** The changes of every tenant as codes, times and ids; `made_at` is the change's `created_at`. */
+export const adsChangeIndex = platformSchema.table(
+  'ads_change_index',
+  {
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    changeId: uuid('change_id').notNull(),
+    accountId: uuid('account_id'),
+    platform: text('platform').notNull(),
+    kind: text('kind').notNull(),
+    basis: text('basis'),
+    reason: text('reason'),
+    state: text('state').notNull(),
+    waitReason: text('wait_reason'),
+    raising: boolean('raising').notNull(),
+    errorClass: text('error_class'),
+    errorCode: text('error_code'),
+    undoOf: uuid('undo_of'),
+    madeAt: at('made_at').notNull(),
+    movedAt: at('moved_at').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.changeId] }),
+    check('ads_change_index_platform_check', adsPlatformName(t.platform)),
+    check('ads_change_index_kind_check', adsCode(t.kind)),
+    check('ads_change_index_basis_check', adsCode(t.basis)),
+    check('ads_change_index_reason_check', adsCode(t.reason)),
+    check('ads_change_index_state_check', adsCode(t.state)),
+    check('ads_change_index_wait_reason_check', adsCode(t.waitReason)),
+    check(
+      'ads_change_index_error_class_check',
+      sql`${t.errorClass} in ('auth', 'permission', 'rate', 'quota', 'policy', 'billing', 'invalid', 'notFound', 'conflict', 'transient', 'unknown', 'other')`,
+    ),
+    check('ads_change_index_error_code_check', sql`${t.errorCode} ~ '^[A-Za-z0-9_.:/-]{1,100}$'`),
+    index('ads_change_index_made_idx').on(t.madeAt.desc(), t.tenantId.desc(), t.changeId.desc()),
+    index('ads_change_index_platform_idx').on(
+      t.platform,
+      t.madeAt.desc(),
+      t.tenantId.desc(),
+      t.changeId.desc(),
+    ),
+    index('ads_change_index_state_idx').on(
+      t.state,
+      t.madeAt.desc(),
+      t.tenantId.desc(),
+      t.changeId.desc(),
+    ),
+    index('ads_change_index_platform_state_idx').on(
+      t.platform,
+      t.state,
+      t.madeAt.desc(),
+      t.tenantId.desc(),
+      t.changeId.desc(),
+    ),
+    index('ads_change_index_open_idx')
+      .on(t.tenantId, t.updatedAt)
+      .where(sql`${t.state} in ('proposed', 'waiting', 'ready', 'sending', 'unknown')`),
+  ],
+);
+
+/** Requests to one platform in 10 minutes, and the most in one second of them. */
+export const adsQuotaSlots = platformSchema.table(
+  'ads_quota_slots',
+  {
+    platform: text('platform').notNull(),
+    slot: at('slot').notNull(),
+    used: adsAmount('used').notNull(),
+    peak: integer('peak').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.platform, t.slot] }),
+    check('ads_quota_slots_platform_check', adsPlatformName(t.platform)),
+    ...adsNotNegative('ads_quota_slots', [t.used, t.peak]),
+  ],
+);
+
+/** What staff know of a platform; the migration inserts five rows, none for `amazon`. */
+export const adsPlatformFacts = platformSchema.table(
+  'ads_platform_facts',
+  {
+    platform: text('platform').primaryKey(),
+    versionEndsOn: date('version_ends_on', { mode: 'string' }),
+    versionFor: text('version_for'),
+    versionCheckedAt: at('version_checked_at'),
+    dailyLimit: adsAmount('daily_limit'),
+    setBy: uuid('set_by'),
+    note: text('note'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check('ads_platform_facts_platform_check', adsPlatformName(t.platform)),
+    check('ads_platform_facts_version_for_check', sql`${t.versionFor} ~ '^[A-Za-z0-9._-]{1,40}$'`),
+    ...adsNotNegative('ads_platform_facts', [t.dailyLimit]),
+    check('ads_platform_facts_note_check', sql`char_length(${t.note}) <= 500`),
+  ],
+);
+
+/** One row (`id` 1): the switch of the pass and when a walk last began. */
+export const adsOverviewState = platformSchema.table(
+  'ads_overview_state',
+  {
+    id: smallint('id').primaryKey(),
+    offAt: at('off_at'),
+    offBy: uuid('off_by'),
+    reason: text('reason'),
+    onSince: at('on_since'),
+    lastWalkBeganAt: at('last_walk_began_at'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check('ads_overview_state_id_check', sql`${t.id} = 1`),
+    check('ads_overview_state_reason_check', sql`char_length(${t.reason}) <= 500`),
+  ],
+);
+
+/** What the last reading of a tenant at one platform saw that matters for a stop. */
+export const adsStopChecks = platformSchema.table(
+  'ads_stop_checks',
+  {
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    platform: text('platform').notNull(),
+    readAt: at('read_at'),
+    structureAt: at('structure_at'),
+    openAccounts: integer('open_accounts'),
+    campaigns: integer('campaigns'),
+    inFlight: integer('in_flight'),
+    quietSince: at('quiet_since'),
+    keyOff: boolean('key_off'),
+    problem: text('problem'),
+    triedAt: at('tried_at'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.platform] }),
+    check('ads_stop_checks_platform_check', adsPlatformName(t.platform)),
+    ...adsNotNegative('ads_stop_checks', [t.openAccounts, t.campaigns, t.inFlight]),
+    check('ads_stop_checks_problem_check', sql`${t.problem} in ('unreadable', 'slow')`),
+    index('ads_stop_checks_tried_idx').on(t.platform, t.triedAt),
   ],
 );

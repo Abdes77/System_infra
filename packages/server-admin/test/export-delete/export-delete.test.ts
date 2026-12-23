@@ -871,4 +871,78 @@ describe('tenant export and deletion', () => {
     expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
     expect(await routesOfB()).toEqual(before);
   });
+
+  it('deletes the advertising rows of the tenant (TADOS03) and keeps those of B', async () => {
+    const { tenantId } = await seedTenant({
+      subdomain: unique('xa'),
+      plan: 'standard',
+      users: [`${unique('a')}@example.test`],
+    });
+    const TABLES = [
+      'ads_overview',
+      'ads_overview_platforms',
+      'ads_change_index',
+      'ads_stop_checks',
+    ];
+    // Two rows in every table whose key allows them, one in the overview.
+    const fill = (owner: string) =>
+      withConn('migrator', 'platform', async (c) => {
+        await c.query(
+          `insert into platform.ads_overview (tenant_id, health, reasons)
+           values ($1::uuid, 'watch', '["sealed"]')`,
+          [owner],
+        );
+        await c.query(
+          `insert into platform.ads_overview_platforms
+             (tenant_id, platform, origin, accounts, paused, campaigns, read_at)
+           select $1::uuid, 'google', o, 1, 0, 2, now() from unnest(array['managed', 'connected']) o`,
+          [owner],
+        );
+        await c.query(
+          `insert into platform.ads_change_index
+             (tenant_id, change_id, platform, kind, state, raising, made_at, moved_at)
+           select $1::uuid, i, 'google', 'set_budget', 'done', true, now(), now()
+             from unnest(array[$2::uuid, $3::uuid]) i`,
+          [owner, newId(), newId()],
+        );
+        await c.query(
+          `insert into platform.ads_stop_checks (tenant_id, platform, tried_at)
+           select $1::uuid, p, now() from unnest(array['google', 'meta']) p`,
+          [owner],
+        );
+      });
+    const rowsOf = (owner: string) =>
+      withConn('migrator', 'platform', async (c) => {
+        const out: Record<string, string[]> = {};
+        for (const table of TABLES) {
+          const rows = await c.query<{ r: string }>(
+            `select x::text as r from platform.${table} x where x.tenant_id = $1::uuid order by 1`,
+            [owner],
+          );
+          out[table] = rows.map((r) => r.r);
+        }
+        return out;
+      });
+    const counts = (rows: Record<string, string[]>) => TABLES.map((t) => rows[t]?.length);
+    try {
+      await fill(tenantId);
+      await fill(b.tenantId);
+      const before = await rowsOf(b.tenantId);
+      expect(counts(await rowsOf(tenantId))).toEqual([1, 2, 2, 2]);
+      expect(counts(before)).toEqual([1, 2, 2, 2]);
+      await deleteTenant(tenantId);
+      expect(counts(await rowsOf(tenantId))).toEqual([0, 0, 0, 0]);
+      expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+      expect(await rowsOf(b.tenantId)).toEqual(before);
+    } finally {
+      // Every count over all tenants sees these tables: B's rows do not stay behind.
+      await withConn('migrator', 'platform', async (c) => {
+        for (const table of TABLES) {
+          await c.query(`delete from platform.${table} where tenant_id = any($1::uuid[])`, [
+            `{${tenantId},${b.tenantId}}`,
+          ]);
+        }
+      });
+    }
+  });
 });
