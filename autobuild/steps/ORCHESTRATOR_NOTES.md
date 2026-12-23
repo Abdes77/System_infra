@@ -11,53 +11,37 @@
 - `max_attempts` is 2. In a rescue always `replan`, never `retry`. A step that failed on sonnet is replanned **under its own id with model opus, effort high** and its brief corrected by what failed (section 13: a step that failed once is Opus work). A step that failed on opus is split or its brief corrected by one opus agent at high.
 - Before the first gate: `git rev-parse --is-shallow-repository` prints `false`, or `git fetch --unshallow origin`. A new container may be shallow again.
 
-The order since the replan of 23 December 2026: TS7BS08, 09, 10, 12, 13, 11, 14, 15, 16 (nothing of TS6B) · **stop 1b** (TS6B) · TS7BS16b, 11b · **stop 2** (security review) · TS7BS17 · **stop 3** · TS7BS18, 19.
+The order since the second replan of 23 December 2026 (chain session, 18:20 UTC: TS7B lands before TS6B): TS7BS08 to TS7BS16 **done** · `main` 4f3f199ba merged · **TS7BS16c** · **stop 2** (security review) · TS7BS17 · **stop 3** · TS7BS18, 19 · closing.
 
 ## Stop 1: done (TS6A and TS7A)
 
-Both waited in the lane, which counts as met (COORDINATION.md, section 2). Merged into this branch on 23 December 2026: TS6A 1d8fa6c3 and its final head 97c0c027 (309cdd5d, f858bc33), TS7A 3e2d258f (84aa571d); reports autobuild/reports/TS7B-merge-TS6A.md and TS7B-merge-TS7A.md, with a full `pnpm verify` at exit 0 on the merged tree. `main` itself was not merged: that happens at the head of the lane only (section 3).
-The name check against that tree is autobuild/reports/TS7B-name-check.md, and the briefs and the plan were rewritten by it. Now: commit and push them, `node autobuild/ab.mjs replan`, `resume`, `next`: it issues TS7BS08.
+Both waited in the lane, which counts as met (COORDINATION.md, section 2). Merged into this branch on 23 December 2026: TS6A 1d8fa6c3 and its final head 97c0c027 (309cdd5d, f858bc33), TS7A 3e2d258f (84aa571d); reports autobuild/reports/TS7B-merge-TS6A.md and TS7B-merge-TS7A.md, with a full `pnpm verify` at exit 0 on the merged tree. `main` itself was merged later: stop 1b, item 1.
+The name check against that tree is autobuild/reports/TS7B-name-check.md; the briefs of TS7BS08 to TS7BS16 were rewritten by it.
 
-- TS7BS08, TS7BS15 and TS7BS16b are of kind `integrate`: read "Plan changes needed" in the report, have one opus agent at high correct the briefs and the review prompt, then `node autobuild/ab.mjs replan` (or `next` when there are none).
-- **T12D (pull request 134, 49bf3254) is merged here** (23 December, 6c0367db; autobuild/reports/TS7B-merge-T12D.md); the briefs of TS7BS12 and TS7BS18 and the security review's prompt were corrected by it. Every line below that says "when T12D is not in this branch" is settled, unless its head changes: then merge the new head at the next point between steps.
-- **T12D's founder repair** (pull request 134, claude/final-build-t12d-a) is in the lane too, not in this branch. TS7BS12 looks for it and is right both ways. If it is merged here before TS7BS12 (tried on 23 December: of product code only packages/server/src/procedures/signup.ts conflicts), nothing has to be joined later; both sides stay whole there: TS7BS03b's `signup.status` and T12D's `provisionState`, `resumeProvision` and `ready()`. A founder removed from a finished workspace stays out, in every region, and the EU still opens no database of another region for it.
-- TS7BS11 or TS7BS14 blocked for good must not cancel the track: `replan` with the `depends_on` of TS7BS16b (and of TS7BS11b) without it, and the notes on closing say what is then missing.
+- **T12D and its founder repair** (pull request 134) are here (6c0367db, autobuild/reports/TS7B-merge-T12D.md) and in `main`; nothing of them is owed. A founder removed from a finished workspace stays out, in every region, and the EU still opens no database of another region for it.
 
-## Stop 1b: every step free of TS6B is done, before TS7BS16b (track TS6B)
+## Stop 1b: settled, there is no wait for TS6B
 
-The last step before TS7BS16b is TS7BS16, or whatever replaced it. The stop belongs before the **last gate, `block` or `replan` of the last unfinished step in front of TS7BS16b**; with TS7BS16 built normally that is when its reviewer has written `autobuild/reports/TS7BS16.review.md`:
+Decision of the chain session, 23 December 2026, 18:20 UTC: **TS7B lands first**; TS6B lands second and takes the former steps TS7BS16b and TS7BS11b into its own last steps, by `autobuild/specs/TS7B-JOIN.md` on this branch. TS6B's head is never merged here. Conditions: North America stays closed until TS6B has joined, with tests that a signup for it is refused (TS7BS16c), and the documents say so (TS7BS19).
 
-1. `node autobuild/ab.mjs pause "stop 1b, do autobuild/steps/ORCHESTRATOR_NOTES.md stop 1b items 3 to 8 before resume: waiting for TS6B in main or in the lane"`
-2. `node autobuild/ab.mjs gate --wait 540`, repeated until it is not `running`. `pass` with `next.action: paused`: go on with 3. `fail`: `resume`, `next`, start the agent it names, and begin again at 1.
-3. **The wait.** It ends with a message of the chain session, or a check-in that finds TS6B in `main` or in the lane: `git fetch -q origin main claude/coord && git ls-tree -d --name-only origin/main autobuild/archive/TS6B && git show origin/claude/coord:state.json | node -e "const l=JSON.parse(require('fs').readFileSync(0)).lane.find(e=>e.track==='TS6B');if(l)console.log('lane',l.pr,l.branch)"` prints a line.
-   Tell the chain session once that everything free of TS6B is done and the track waits; then only wait, the hourly check-in stays. A check-in during the wait runs that one command and nothing else, reads no file, and ends in one line. (TS6B itself waits for track T11F before its Neon part.) If TS6B is there already, there is no wait: go on.
-4. `git status --short` prints nothing; merge **TS6B's head**, not `main`: `git merge --no-edit origin/<the branch the lane names, else claude/final-build-ts6b>` (when the branch is gone, the second parent of its merge commit in `main`). It brings T11F with it. Conflicts by autobuild/CHAIN.md, "Rules that keep parallel tracks from colliding": an opus agent does them, never by hand; both sides' added lines stay. Expected (tried on 23 December with d57dfaf72, the part of TS6B built then):
-   - autobuild/plan.json, state.json, SPEC.md, PLAN_REVIEW.md, steps/ and this track's reports: this branch's; autobuild/archive/** comes in whole; autobuild/kpi.json and docs/acceptance: rules 5 and 8 of CHAIN.md; tools/accept/suites.json: the suites of both sides;
-   - autobuild/FINDINGS.md, docs/DECISIONS.md, docs/KPI_LOG.md, packages/db/src/schema/platform.ts (`regions` and `database_versions` both), package.json, packages/db/test/write-path/exports.test.ts, and the documents both tracks add to: both sides;
-   - tools/db/databases.mjs: TS6B's (the functions moved to packages/db/src/registry-write.ts); packages/db/src/role-safety.ts: TS7A's `unsafeRoleReason`, TS7BS13's regional check and TS6B's `assertSafeDbRoleAt`, over one `check`;
-   - .github/workflows/ci.yml, tools/checks/ci-workflow.mjs, its test: TS6B's job `migrate` (with `pnpm standby:migrate --all`; if it is still without `--all`, TS6B's own notes say what is owed), this track's North American step in job `deploy`; the fixtures `deploy-na-*` are TS7BS16b's;
-   - T11F's side: docs/contracts/tenancy.md with tools/contract-frozen.json, packages/db/src/index.ts, .env.example.
-   Then `pnpm install`. **While the merge commit is HEAD or still open**, `pnpm contract:record`: it prints `- CONTRACT … merge of: …` for docs/contracts/tenancy.md only then. Append that line unchanged to the end of docs/DECISIONS.md, together with the manifest, in the merge commit or the very next one; later the tool would ask for a clause and a review instead.
-   Then `pnpm db:setup`, `pnpm db:migrate`, `pnpm db:migrate --target multi --all`. The agent writes `autobuild/reports/TS7B-merge-TS6B.md` in the form of the two earlier merge reports. Commit and push.
-   **T12D**, when it is in `main` or in the lane and still not in this branch: its head the same way, in a merge commit of its own, right after; TS7BS16b joins it, so that the security review sees sign-up, provisioning and guard as they will be in `main`.
-5. `ls packages/db/src/registry-write.ts packages/db/src/migrate-targets.ts packages/db/src/create.ts packages/db/src/hosts/regions.ts tools/db/create.mjs tools/db/versions.mjs` finds all six. If not: back to 3.
-6. `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` on the merged tree: a failure is the merge's, repaired by an opus agent and committed before 7.
-7. **The name check still due**, for what TS6B brings: start one agent, `sonnet` at `medium`, `subagent_type` `autobuild-reviewer`, whose whole prompt is the text of `autobuild/steps/TS7B-name-check.prompt.md`. It writes `autobuild/reports/TS7B-name-check-2.md`. Commit and push it.
-8. `node autobuild/ab.mjs resume`, then `node autobuild/ab.mjs next`: it issues TS7BS16b.
+Before TS7BS16c is issued, in this order:
 
-If TS7BS16b was issued before the merge all the same: start no agent, `pause` with the text of item 1, do 3 to 7, then `resume` and `next`.
+1. The merge of `main` (4f3f199ba) is committed and pushed, its report `autobuild/reports/TS7B-merge-main-1.md` written, typecheck, lint and check exit 0 on it. That report says which conflicts were in the guard, sweeps, provisioning, hand-off or host stage: the security review reads it.
+2. The replan (this file, plan.json, the briefs, TS7B-JOIN.md) is committed and pushed. Then `node autobuild/ab.mjs replan`; when the run is paused `resume`; `next` issues TS7BS16c.
+3. **Tell the chain session** (`send_message`): "TS7B: what TS6B takes over is `autobuild/specs/TS7B-JOIN.md` on claude/final-build-ts7b, commit <hash of the commit that holds the file>; in short: two steps before TS6B's stop B, both opus high and reviewed. `pnpm regions:set` refuses to open North America on a hosted database until TS6B **and TS6C** took their names out of `OPENING_WAITS_FOR` (tools/regions/set.mjs): please tell TS6C too." A later change of the file: the new commit, the same way.
 
-## Stop 2: TS7BS11b done, before TS7BS17 (the Fable review)
+## Stop 2: TS7BS16c done, before TS7BS17 (the Fable review)
 
-TS7BS11b is the last step that changes product code. When its reviewer (or that of what replaced it) has written its review:
+TS7BS16c is the last step that changes product code before the review. When its reviewer (or that of what replaced it) has written its review:
 
 1. `node autobuild/ab.mjs pause "stop 2, do autobuild/steps/ORCHESTRATOR_NOTES.md stop 2 items 3 to 5 before resume: security review of TS7B"`
 2. `node autobuild/ab.mjs gate --wait 540` until it is not `running`; a `fail` as in stop 1. If a step before it was blocked or skipped, decide first whether the track can be finished.
-3. **The Fable usage of the week.** Read it from this session's own rate-limit events; if they do not show it, ask the chain session once and wait for its answer until the next check-in. Only after both gave nothing does "unknown" count as 70 %.
+   Then look at the prompt once, without reading code: `git merge-base HEAD origin/main` prints the `main` commit that was merged (4f3f199ba; the second parent of the merge that TS7B-merge-main-1.md names), and the first command under "Your scope" in the prompt lists about 150 files.
+3. **The Fable usage of the week.** The chain session said on 23 December 2026 that it is far under 70 % (the week was reset at 17:07 UTC that day): the review runs on Fable, nothing has to be asked. Only when this session's own rate-limit events show 70 % or more, or a Fable agent ends with a usage limit, the second line below holds.
    *Under 70 %:* one agent, model `fable`, effort `high`, `subagent_type` `autobuild-reviewer` (a quarter of the base context of general-purpose), whose whole prompt is the text of `autobuild/steps/TS7B-security-review.prompt.md`. It writes only `autobuild/reports/TS7B-security-review.md`.
    *70 % or more:* the same agent on `opus` at `high` now, and a line in `autobuild/FABLE_OWED.md`: TS7B, what (independent review of regions, section 12, tenant isolation and sign-in), the head commit, the prompt file, "done on Opus; to be done again on Fable after the reset".
 4. The report exists and `git status --short` names only it (and FABLE_OWED.md). Commit and push as "TS7B: security review" with the session's attribution lines.
-5. `node autobuild/ab.mjs resume`, then `node autobuild/ab.mjs next`: it issues TS7BS17. A finding it marks `left` because it needs a contract clause becomes a step of its own (opus, high, reviewed) by `replan` before TS7BS18.
+5. `node autobuild/ab.mjs resume`, then `node autobuild/ab.mjs next`: it issues TS7BS17. A finding it marks `left` because it needs a contract clause becomes a step of its own (opus, high, reviewed) by `replan` before TS7BS18. One it marks `left | TS7B-JOIN.md: …` is written into that file by one opus agent, committed, and its commit sent to the chain session.
 
 ## Stop 3: TS7BS17 done (and any step replanned from it), before TS7BS18 (Fable on the repairs)
 
@@ -69,17 +53,26 @@ Repairs of isolation or sign-in are such a change themselves. With `<head>` the 
   The rule of your agent type to fix what you find does not apply; write only autobuild/reports/TS7B-security-review-2.md, in the form of the first report. Do not run pnpm verify." Commit and push the report.
 - A critical or high finding there: `replan` one repair step (opus, high, reviewed) before TS7BS18, and look once more at its diff the same way. Then `resume`, `next`.
 
-The same look is due when a repair after a failed acceptance, or in the closing merge of main, touches those paths **and** this track's guard, sweeps, provisioning, hand-off or host stage.
+The same look is due when a repair after a failed acceptance, or the closing merge of `main`, touches those paths **and** this track's guard, sweeps, provisioning, hand-off or host stage. For the merge its diff is `git show --remerge-diff <merge commit>` and the repairs after it.
 
 ## TS7BS18 (acceptance)
 
 Its builder makes every long run once and the gate reads the records. Its last command is the full `pnpm verify`; run no `tools/verify.mjs` command between its report and the gate, because that empties .tmp/verify. The three `--only` checks stand last in its list for that reason; when the gate failed after them, the next attempt runs `pnpm verify` again as its last command.
-Its strict run is the first of the browser suites on the joined code, and its item 4 the first of K3 and K5 to K7.
+Its strict run is the first of the browser suites, of the slow standby tests and of K4 on the joined code, and its item 4 the first of K3 and K5 to K7.
+**K1 over 240 s with 0 leaks is accepted** (chain session, 23 December 2026): the gate runs K1 itself, for up to 600 s. Never lower a cap or drop a case for it.
 **If it reports BLOCKED** (a suite red twice): the rescue is known. `replan` two steps in its place: a repair step (opus, high, reviewed) for exactly the failing test and its cause, then the acceptance again with this brief. A suite that fails on main too is the keeper's: a line in the report and in the message to the chain session, no repair here.
 
 ## Closing
 
-`main` is merged when this track's pull request is at the head of the lane. If T12D comes only then (the report of TS7BS16b says `T12D: not in the tree`), an opus agent joins it by "The founder repair of track T12D" in autobuild/steps/TS7BS12.md, tests included, and the look of stop 3 at that diff follows. Track TS6C, if it comes then: item 4 of TS7BS16b's "What to do".
-Fixtures of other tracks that hold a whole ci.yml, and new code of theirs that opens a client pool or walks tenants or databases, are looked at in that merge: `node tools/checks/region-sweeps.mjs` and the tests of packages/server/test/isolation/regions.test.ts say so.
-Before the release, once, on the hosted platform database (read only, by the owner or as docs/ACCOUNTS.md allows): `select 'database', id, region from platform.databases union all select 'tenant', id::text, region from platform.tenants` must name no region but `eu`; another word would be refused by the guards. It belongs in the "ready" message and in docs/HUMAN_TODO.md (TS7BS19).
-The `Deploy:` line of the "ready" message: migrations 3110, 3111, 3112 (and 3113 to 3119 if a step made any); no variable is needed to start (`APP_REGION` empty means `eu`; `HOSTING_PROJECT_ID_NA`, `HOSTING_PORTAL_PROJECT_ID_NA`, `VERCEL_CLIENT_NA_PROJECT_ID` and `SWITCH_CLIENT_NA_PLATFORM_DATABASE_URL` stay empty until North America is opened, which waits for track TS6C).
+- **The archive** (CHAIN.md on `main`, step 6 a): it deletes the folder `autobuild/specs/TS7B/`. **`autobuild/specs/TS7B-JOIN.md` is not in that folder and stays on `main`**: TS6B builds from it and deletes it. Look with `git ls-files autobuild/specs/TS7B-JOIN.md` after the archive commit.
+- **`main` is merged once more** before the pull request, and once at the head of the lane when it moved (section 3 of COORDINATION.md). In each merge:
+  - **ci.yml**: claude/final-build-ci-shards-a, which splits the test job over several machines, may have landed. Then its shape is right: take `main`'s file and put this track's lines into it (in job `deploy` the variable `VERCEL_CLIENT_NA_PROJECT_ID` in the job's `env` and the last step "Deploy the North American client app"), and give the fixtures `deploy-na-*` of tools/checks/fixtures/ci-workflow the same shape. `node tools/checks/ci-workflow.mjs`, `pnpm check:selftest` and `pnpm test tools/checks/test/ci-workflow` say whether it is right.
+  - New code of other tracks that opens a client pool, walks tenants or databases, or adds an open webhook: `node tools/checks/region-sweeps.mjs` and the tests of packages/server/test/isolation/regions.test.ts say so; docs/HOWTO.md has the two rules (TS7BS16c).
+  - A new file that creates `platform_api.provision_tenant` after 3111 would drop the tenant's region: `git grep -ln "function platform_api.provision_tenant" -- packages/db/migrations | sort | tail -1` names 3111.
+  - The two caps of tools/accept/suites.json: `pnpm test tools/accept/test`. Suites that came with `main` can use up the room TS7BS18 made.
+  - `git diff --numstat` of the merge shows no line of TS7B-JOIN.md lost.
+- If TS6B or TS6C is in `main` by then after all: TS7B-JOIN.md is then this track's to do (`replan` with its two steps), and the chain session is told first.
+- Before the release, once, on the hosted platform database (read only, by the owner or as docs/ACCOUNTS.md allows): `select 'database', id, region from platform.databases union all select 'tenant', id::text, region from platform.tenants` must name no region but `eu`; another word would be refused by the guards. It belongs in the "ready" message and in docs/HUMAN_TODO.md (TS7BS19).
+- **The "ready" message** to the chain session: the pull request and its head, KPI readings (K1's time), what is not verified (nothing hosted), open lines of FABLE_OWED.md, and:
+  - `Join: autobuild/specs/TS7B-JOIN.md, commit <hash> on main after the merge; TS6B builds from it; TS6C takes its name out of OPENING_WAITS_FOR.`
+  - `Deploy: platform migrations 3110, 3111, 3112 (and 3113 to 3119 if a step made any), all additive; no variable is needed to start (APP_REGION empty means eu); no feature key. North America is closed in the database and pnpm regions:set refuses to open it until TS6B and TS6C have landed: HOSTING_PROJECT_ID_NA, HOSTING_PORTAL_PROJECT_ID_NA, VERCEL_CLIENT_NA_PROJECT_ID and SWITCH_CLIENT_NA_PLATFORM_DATABASE_URL stay empty. Before the release: the read-only query on regions.`

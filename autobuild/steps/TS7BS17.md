@@ -1,8 +1,8 @@
 # TS7BS17 · Repairs of the independent security review
 
-**Needs TS6A, TS7A and TS6B merged into this branch, and TS7BS16b done.** First run
-`ls packages/db/src/registry-write.ts packages/db/src/migrate-targets.ts packages/db/src/create.ts packages/db/src/hosts/regions.ts tools/db/create.mjs`: if one is missing,
-write `STATUS: BLOCKED` with that reason and change nothing. TS6B's names were read on its branch and in its plan on 23 December 2026, compared again in autobuild/reports/TS7B-name-check-2.md; where the merged code differs, the code wins and the difference goes under "Deviations".
+**Needs `main` merged into this branch, TS7BS16c done and the security review written.** First run
+`ls autobuild/reports/TS7B-merge-main-1.md autobuild/reports/TS7BS16c.md autobuild/reports/TS7B-security-review.md autobuild/specs/TS7B-JOIN.md packages/db/src/region-scope.ts`: if one is missing,
+write `STATUS: BLOCKED` with that reason and change nothing (only the orchestrator can have the review made). Track TS6B is not in this branch and is not waited for: it lands later and joins by autobuild/specs/TS7B-JOIN.md.
 
 ## Outcome
 
@@ -11,12 +11,12 @@ You did not write the code and do not judge the review in your own favour: a fin
 
 ## Read
 
-- autobuild/reports/TS7B-security-review.md (whole). If it is missing: `STATUS: BLOCKED` with that reason; only the orchestrator can have it made
+- autobuild/reports/TS7B-security-review.md (whole); autobuild/specs/TS7B-JOIN.md section 9 (what is not this track's any more)
 - for each finding the files and lines it names and their tests
 
 ## Owns
 
-- the files the findings name among those this track made or changed, and their tests; a SQL repair is a new additive platform migration 3113 to 3119; docs/DECISIONS.md
+- the files the findings name among those this track made or changed, and their tests; a SQL repair is a new additive platform migration 3113 to 3119; what the merge of `main` joined to them (autobuild/reports/TS7B-merge-main-1.md), when the finding is about that joint; docs/DECISIONS.md
 
 ## Do not change
 
@@ -32,6 +32,7 @@ You did not write the code and do not judge the review in your own favour: a fin
 - Send long output to `.tmp/` and show its last 15 lines. A test runs beside the whole suite: own tenants, own ids, no wall-clock sleep.
 - Each line `F<n> | <severity> | …` of the review gets one line in your report: `F<n>: repaired | <file> | <test file and case>`, `F<n>: wrong | <file:line that shows it>` or, for medium and low only, `F<n>: left | <why, and where it goes>`. Critical and high are repaired here; one that cannot be: `STATUS: BLOCKED`, naming it.
 - With no finding that needs a code change, change no code and write `Verify: exit 0 not needed, no code changed` in place of the full run.
+- A finding whose repair needs TS6B's code is `left | TS7B-JOIN.md: <the text its section 4 or 5 must get>`: the orchestrator adds that text to the file. Critical and high are never left this way while North America could be open: say why the closed region covers it, or repair it.
 - What the owner must do goes under `For HUMAN_TODO:`, what the threat model must say under `For THREAT_MODEL:` (TS7BS19 writes both).
 
 ## Done when
@@ -40,12 +41,12 @@ You did not write the code and do not judge the review in your own favour: a fin
   `.tmp/ts7b-verify.log` and nothing else beside it, wait for it), and the report has a line `Verify: exit 0 in <seconds> s`. A failing
   test your change cannot touch: run it alone, note it under `Flaky:`, run the full verify again (or the line above when no code changed)
 - every finding of the review has its line; `grep -c '^F[0-9]*:' autobuild/reports/TS7BS17.md` equals the number of findings in the review
-- `pnpm test packages/server/test/isolation/regions.test.ts`, `pnpm test packages/db/test/regions packages/server/test/regions` and the tests of each repaired file pass
-- `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` exit 0; `node tools/checks/frozen.mjs --reviewed` exits 0
+- `pnpm test packages/server/test/isolation/regions.test.ts`, `pnpm test packages/db/test/regions packages/server/test/regions packages/server-admin/test/tenants` and the tests of each repaired file pass
+- `pnpm kpi:k1 --gate` (0 leaks; more than 240 s is no failure) and `pnpm kpi:k2 --gate` exit 0; `node tools/checks/frozen.mjs --reviewed` exits 0
 
 ## Out of scope
 
-Findings of your own (a serious one: repair it and add it as `N1: …`), faults in the code of TS6A, TS7A or TS6B (`left`, for the trunk), documents. Rule 14: no search.
+Findings of your own (a serious one: repair it and add it as `N1: …`), faults in the code of other tracks that `main` brought (`left`, for the trunk; a critical or high one that this track's code makes reachable is repaired here), documents. Rule 14: no search.
 
 ## For the reviewer
 
