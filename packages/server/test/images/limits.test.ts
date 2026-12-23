@@ -9,12 +9,14 @@ import {
   exif,
   jpegOf,
   PNG_START,
+  pixel,
   pngBomb,
   pngChunk,
   pngHead,
   pngOfRaster,
   quarters,
   raster,
+  readWebp,
   riff,
   vp8x,
   webpChunk,
@@ -276,6 +278,47 @@ describe('held in the thread', () => {
         error: 'picture_memory',
       });
     }
+  });
+});
+
+describe('making the files with little memory', () => {
+  const picture = quarters(640, 400);
+  const task = (numbers: object) => ({
+    task: 'make',
+    file: undefined,
+    pixels: picture.data.slice().buffer,
+    width: 640,
+    height: 400,
+    orientation: 1,
+    sizes: [
+      { width: 320, height: 200 },
+      { width: 160, height: 100 },
+    ],
+    ...numbers,
+  });
+
+  it('works in the buffer it has when there is no room for a second one', async () => {
+    const answer = await thread('', Buffer.alloc(0), task({ room: 0 }));
+    const { files } = answer as { files: ArrayBuffer[] };
+    expect(files).toHaveLength(2);
+    for (const [i, file] of files.entries()) {
+      const back = await readWebp(new Uint8Array(file));
+      const { width, height } = back;
+      expect([width, height]).toEqual([320 / (i + 1), 200 / (i + 1)]);
+      expect(pixel(back, width / 4, height / 4)[0]).toBeGreaterThan(200);
+      expect(pixel(back, (width * 3) / 4, height / 4)[1]).toBeGreaterThan(180);
+      expect(pixel(back, width / 4, (height * 3) / 4)[2]).toBeGreaterThan(200);
+    }
+  });
+
+  it('picture_memory: what the encoder needs is counted together with the pixels', async () => {
+    const own = { width: 2000, height: 1500, sizes: [{ width: 2000, height: 1500 }] };
+    const pixels = () => quarters(2000, 1500).data.buffer;
+    // The encoder takes 30 MB for them, and the pixels are 11 MB.
+    const run = (mb: number) =>
+      thread('', Buffer.alloc(0), task({ ...own, pixels: pixels(), wasmBytes: mb * 1_048_576 }));
+    expect(await run(56)).toEqual({ files: [expect.any(ArrayBuffer)] });
+    expect(await run(36)).toEqual({ error: 'picture_memory' });
   });
 });
 

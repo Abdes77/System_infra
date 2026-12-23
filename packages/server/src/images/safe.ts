@@ -46,7 +46,10 @@ const BUDGET = 500 * MB;
 const THREAD = 70 * MB;
 /** Decoders ask for a little more than they use. */
 const SLACK = 8 * MB;
-/** The encoder's own bytes for a pixel (`LEAN` in picture-worker.mjs) and the four of the pixel. */
+/**
+ * The encoder's own bytes for a pixel of an ordinary large picture and the four of the pixel. Noise
+ * and transparency take more, which no header tells: picture-worker.mjs holds the encoder to it.
+ */
 const ENCODING = 17;
 
 const TASK_ERRORS = new Set<unknown>(['picture_memory', 'picture_broken']);

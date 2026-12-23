@@ -63,6 +63,18 @@ const CASES: [string, [number, number], number[], () => Promise<Buffer>][] = [
     WIDTHS,
     async () => pngOf(2560, 10_300, { colour: 0, depth: 1 }, noise),
   ],
+  [
+    // Not large, but packing its transparency takes the encoder three times as much as colours.
+    'noise in the transparency',
+    [3000, 3800],
+    [2560],
+    async () =>
+      pngOf(3000, 3800, { colour: 4 }, (line, y) => {
+        noise(line, y);
+        for (let i = 0; i < line.length; i += 2)
+          line.writeUInt16LE(line.readUInt16LE(i) & 0x1f00, i);
+      }),
+  ],
 ];
 
 describe('the largest pictures add at most 512 MB and take under 10 s', () => {

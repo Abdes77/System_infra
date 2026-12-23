@@ -593,7 +593,7 @@ export const ALONE_FILES: Record<string, string> = {
   // file takes about 37 s alone.
   'packages/jobs/test/tenant-drain.test.ts':
     'a speed measurement pushed over its target by a full run',
-  // Seven pictures of up to 40 million pixels, each in a process of its own whose memory (at most
+  // Eight pictures of up to 40 million pixels, each in a process of its own whose memory (at most
   // 512 MB) and time (under 10 s) are measured (TWS18S03): 2.7 to 6.0 s a test alone, the slowest
   // ("progressive JPEG, turned") 9.0 to 9.6 s beside the whole suite, 0 of 5 under 5 s
   // (`under-load.mjs --runs 5`). The file takes about 27 s alone.

@@ -8,14 +8,19 @@ import { crc32 } from 'node:zlib';
 
 const job = workerData;
 let refused = false;
+let limit = job.wasmBytes;
+/** What the codec holds since it last grew. */
+let grown = 0;
 
-// JPEG and WebP grow their memory through this function: past the limit of the job they get none.
+// JPEG and WebP grow their memory through this function: past the limit they get none.
 const grow = WebAssembly.Memory.prototype.grow;
 WebAssembly.Memory.prototype.grow = function (pages) {
-  if (this.buffer.byteLength + pages * 65_536 > job.wasmBytes) {
+  const size = this.buffer.byteLength + pages * 65_536;
+  if (size > limit) {
     refused = true;
     throw new RangeError('picture_memory');
   }
+  grown = size;
   return grow.call(this, pages);
 };
 
@@ -166,7 +171,7 @@ function release(px) {
 
 /** The first `size` bytes in a buffer of their own; the old one is given back. */
 function cut(px, size) {
-  if (px.byteLength === size) return px;
+  if (px.buffer.byteLength === size) return px;
   const small = px.slice(0, size);
   release(px);
   return small;
@@ -181,8 +186,7 @@ function hasAlpha(px) {
  * Makes the picture smaller in its own buffer: every new pixel is the mean of the area it covers,
  * each colour counted by its alpha. Takes no memory, for any size; used while the picture is large.
  */
-function shrink(px, w, h, w2, h2) {
-  const alpha = hasAlpha(px);
+function shrink(px, w, h, w2, h2, alpha = hasAlpha(px)) {
   const row = new Float64Array((w2 + 1) * 4);
   const sum = new Float64Array(w2 * 4);
   const across = w2 / w;
@@ -290,10 +294,12 @@ function divide(px) {
 
 // ---------- making the files ----------
 
-// What the encoder takes for a pixel, measured on noise: method 4 keeps a list of all it will write,
-// method 2 does not, and is quicker.
-const FULL = { method: 4, bytes: 27 };
-const LEAN = { method: 2, bytes: 13 };
+// What the encoder takes for a pixel at most, measured on noise: method 4 keeps a list of all it will
+// write, method 2 does not, and is quicker. Transparency is packed without loss, and that alone takes
+// more than either: 48 on noise, 31 to 38 on a soft one.
+const FULL = { method: 4, bytes: 29 };
+const LEAN = { method: 2, bytes: 17 };
+const ALPHA = 48;
 
 async function makeJob() {
   const { init, default: encode } = await import('@jsquash/webp/encode.js');
@@ -308,17 +314,20 @@ async function makeJob() {
   let { width: w, height: h } = job;
   let px = cut(new Uint8ClampedArray(job.pixels), w * h * 4);
   if (job.orientation > 1) ({ px, w, h } = turned(px, w, h, job.orientation));
+  const alpha = hasAlpha(px);
+  const encoding = (size, way) => (size / 4) * (alpha ? ALPHA : way.bytes);
   let way = FULL;
+  let filesHeld = 0;
   const files = [];
   for (const { width, height } of job.sizes) {
     const next = width * height * 4;
     if (width !== w || height !== h) {
       const old = w * h * 4;
       const inside = Math.max(resizeHeld, old + w * height * 16 + next);
-      const during = old + inside + next + encodeHeld;
-      const after = next + inside + Math.max(encodeHeld, (next / 4) * LEAN.bytes);
-      if (Math.max(during, after) <= room) {
-        const alpha = hasAlpha(px);
+      const during = old + inside + next + encodeHeld + filesHeld;
+      const after = next + inside + Math.max(encodeHeld, encoding(next, LEAN)) + filesHeld;
+      // `resize` reads the whole buffer, so not when the picture is only the start of it.
+      if (px.buffer.byteLength === old && Math.max(during, after) <= room) {
         if (alpha) multiply(px);
         const small = await resize(
           { data: px, width: w, height: h },
@@ -329,16 +338,22 @@ async function makeJob() {
         if (alpha) divide(px);
         resizeHeld = inside;
       } else {
-        shrink(px, w, h, width, height);
-        px = cut(px, next);
+        shrink(px, w, h, width, height, alpha);
+        const both = px.buffer.byteLength + next + resizeHeld + encodeHeld + filesHeld;
+        px = both <= room ? cut(px, next) : px.subarray(0, next);
       }
       w = width;
       h = height;
     }
+    const held = px.buffer.byteLength + resizeHeld + filesHeld;
     // Once a file is too large for the full way, the smaller ones save the time as well.
-    if (next + resizeHeld + Math.max(encodeHeld, (next / 4) * way.bytes) > room) way = LEAN;
-    encodeHeld = Math.max(encodeHeld, (next / 4) * way.bytes);
-    files.push(await encode({ data: px, width, height }, { quality: 80, method: way.method }));
+    if (held + Math.max(encodeHeld, encoding(next, way)) > room) way = LEAN;
+    // The encoder gets what the rest leaves: together they stay in the budget, whatever it packs.
+    limit = job.wasmBytes - held;
+    const file = await encode({ data: px, width, height }, { quality: 80, method: way.method });
+    encodeHeld = grown;
+    filesHeld += file.byteLength;
+    files.push(file);
   }
   return files;
 }
