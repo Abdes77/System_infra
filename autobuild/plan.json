@@ -2091,6 +2091,10 @@
           "cmd": "pnpm test packages/runtime/test/offline-app packages/runtime/test/data packages/runtime/test/device packages/server/test/offline apps/client/test --reporter=default --reporter=json --outputFile.json=.tmp/verify/vitest.json",
           "timeout_s": 900
         },
+        {
+          "cmd": "node autobuild/steps/T21CS12a.check.mjs 7c48a8388 30 packages/runtime/test/offline-app/binding.test.ts apps/client/test/offline-start.test.ts",
+          "timeout_s": 1200
+        },
         "for f in packages/runtime/test/offline-app/at-rest.test.ts packages/runtime/test/offline-app/identity.test.ts packages/runtime/test/offline-app/window.test.ts packages/server/test/offline/replay.test.ts packages/server/test/offline/runtime-api.ts; do test -f $f || { echo \"missing $f\"; exit 1; }; done",
         "node -e 'const r=require(\"./.tmp/verify/vitest.json\");const all=(r.testResults||[]).flatMap(t=>t.assertionResults||[]);const need=process.argv.slice(1);const bad=need.filter(n=>!all.some(a=>a.status===\"passed\"&&String(a.title).startsWith(\"T21C \"+n+\":\")));if(bad.length){console.error(\"no passed test in the gate verify report titled: \"+bad.map(n=>\"T21C \"+n+\":\").join(\", \"));process.exit(1)}console.log(\"passed: \"+need.map(n=>\"T21C \"+n+\":\").join(\" \"))' 1 2 3 4 5 6 7 8 9 10 11 12 13 work",
         "node -e 'const r=require(\"./.tmp/verify/vitest.json\");const want=JSON.parse(process.argv[1]);const bad=[];for(const [f,ms] of Object.entries(want)){const t=(r.testResults||[]).find(x=>String(x.name).endsWith(f));if(!t){bad.push(f+\": not in the gate verify report\");continue}const d=Math.round(t.endTime-t.startTime);console.log(f+\": \"+d+\" ms (budget \"+ms+\" ms)\");if(d>ms)bad.push(f+\" took \"+d+\" ms, over its \"+ms+\" ms\")}if(bad.length){console.error(bad.join(\"; \"));process.exit(1)}' '{\"packages/runtime/test/offline-app/at-rest.test.ts\": 20000, \"packages/runtime/test/offline-app/identity.test.ts\": 20000, \"packages/runtime/test/offline-app/window.test.ts\": 20000, \"packages/server/test/offline/replay.test.ts\": 30000}'",
@@ -2203,11 +2207,9 @@
         "packages/runtime/test/offline-app/idb-queue.test.ts",
         "packages/runtime/test/data/offline-reads.test.tsx",
         "packages/runtime/test/data/write-first.test.tsx",
-        "packages/runtime/test/offline-app/binding.test.ts",
         "packages/runtime/test/offline-app/workset.test.ts",
         "packages/runtime/test/offline-app/workset-fresh.test.ts",
         "packages/runtime/test/device/boot-offline.test.tsx",
-        "apps/client/test/offline-start.test.ts",
         "packages/runtime/test/offline-app/wipe.test.ts",
         "apps/client/test/sign-out.test.ts",
         "apps/client/test/sw-navigate.test.ts"
