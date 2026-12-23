@@ -522,7 +522,59 @@ const SALESFORCE_TABLES: [name: string, columns: string, profileTable: string | 
   ],
 ];
 
+/** Google's parts of an address, in the order of a letter; its files have them in another. */
+const partsOf = (n: number) =>
+  ['Street', 'Extended Address', 'PO Box', 'City', 'Region', 'Postal Code', 'Country'].map(
+    (part) => `Address ${n} - ${part}`,
+  );
+/** Address books whose first source of an address is missing, and what is read in its place. */
+const SECOND_SOURCES: [id: string, first: RegExp, second: Record<string, string[]>][] = [
+  ['google-contacts-new', / Formatted$/, { address: partsOf(1), other_address: partsOf(2) }],
+  ['google-contacts-old', / Formatted$/, { address: partsOf(1), other_address: partsOf(2) }],
+  [
+    'google-contacts-outlook',
+    /^(?:Business|Home|Other) (?:Street|City|State|Postal|Country|Address PO)/,
+    {
+      address: ['Business Address'],
+      home_address: ['Home Address'],
+      other_address: ['Other Address'],
+    },
+  ],
+];
+
 describe('exports the fixtures do not show', () => {
+  for (const state of ['missing', 'empty']) {
+    it.each(SECOND_SOURCES)(`second source: %s, the first ${state}`, async (id, first, second) => {
+      const made = EXPORTS.find((one) => one.id === id);
+      if (!made) throw new Error(`no export ${id}`);
+      const { objects } = await planExport(made, {
+        read: async (input) => {
+          const result = await readSource(input);
+          if (!result.ok) return result;
+          const tables = result.bundle.tables.map(({ name, columns, rows }) => {
+            const kept = columns.flatMap((column, c) =>
+              state === 'missing' && first.test(column) ? [] : [c],
+            );
+            const cell = (row: (typeof rows)[number], c: number) =>
+              first.test(columns[c] ?? '') ? null : (row[c] ?? null);
+            return {
+              name,
+              columns: columns.filter((_, c) => kept.includes(c)),
+              rows: rows.map((row) => kept.map((c) => cell(row, c))),
+            };
+          });
+          return { ...result, bundle: { ...result.bundle, tables } };
+        },
+      });
+      const fields = objects.flatMap((object) => object.fields);
+      const got = Object.keys(second).map((key) => [
+        key,
+        fields.filter(({ to }) => valueKey(to) === key).flatMap(readBy),
+      ]);
+      expect(Object.fromEntries(got)).toEqual(second);
+    });
+  }
+
   it.each(SALESFORCE_TABLES)('look-alike: salesforce %s', (name, columns, profileTable) => {
     const match = matchProfile([{ name, columns: columns.split(' ') }], PROFILES);
     expect(match?.tables[0]?.profileTable ?? null).toBe(profileTable);

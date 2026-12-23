@@ -1227,7 +1227,7 @@ The newer set is known by `First Name`, `Last Name`, `File As` and `Labels`, the
 | `Custom Field 2 - Value` | | `custom_fields` | `google-contacts.md` 2.4, by its numbering |
 
 - The numbered groups are named as far as the note's list goes: five e-mails and telephones, two of each other group, one chat address and one organisation. A higher number goes to the rules.
-- An address comes from `Formatted`; in a file without that column it is joined from its parts. The choice is made for the file, not for each row.
+- An address comes from `Formatted`; in a file without that column, or with nothing in it, it is joined from its parts. The choice is made for the file, not for each row.
 - `Labels` and `Group Membership` stay text: as tags the system group `* myContacts` would become an option on everybody.
 - Labels of several e-mails, telephones, addresses or websites are joined in the order of their numbers; an empty one leaves no gap.
 - A cell with several values, divided by ` ::: `, is an issue of its row where one address or number is expected.
@@ -1411,7 +1411,7 @@ Both are known by `First Name`, `Last Name` and `E-mail Address`, the classic fo
 
 - `Title` is a form of address and never the job title, which is `Job Title`.
 - The mobile number is the main one; a row without it has no `phone`, only the fields of its other numbers.
-- A box number is joined between the street and the city. The whole address of Google's form is read only when the file has none of its parts.
+- A box number is joined between the street and the city. The whole address of Google's form is read only when the file has none of its parts, or nothing in them.
 - `Categories` are divided at `;`. The note expects a comma on a computer with American settings: there several categories become one tag.
 - A path inside Exchange (`/o=…`) is no e-mail address and an issue of its row.
 - The words `Sant` and `Falskt` of a Swedish `Private` come from memory.
