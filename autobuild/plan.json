@@ -134,7 +134,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "f=autobuild/reports/TUI08S01.md; grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: exit 1, time limits under load only: .+' $f && grep -q 'TUI08S01' docs/DECISIONS.md; } || { echo \"$f lacks the line Verify: exit 0 (or: exit 1, time limits under load only: <files>, with a line in docs/DECISIONS.md)\"; exit 1; }"
+        "f=autobuild/reports/TUI08S01.md; grep -qE '^Verify: exit 0' $f || { grep -q 'TUI08S01' docs/DECISIONS.md && { grep -qE '^Verify: exit 1, time limits under load only: .+' $f || { grep -qE '^Verify: exit 1, known reds of the baseline: .+' $f && grep -q 'facts/baseline.md' $f; }; }; } || { echo \"$f lacks the line Verify: exit 0, or one of the two exit 1 lines of the gate note with a line in docs/DECISIONS.md\"; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -223,7 +223,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "f=autobuild/reports/TUI08S02.md; grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: exit 1, time limits under load only: .+' $f && grep -q 'TUI08S02' docs/DECISIONS.md; } || { echo \"$f lacks the line Verify: exit 0 (or: exit 1, time limits under load only: <files>, with a line in docs/DECISIONS.md)\"; exit 1; }"
+        "f=autobuild/reports/TUI08S02.md; grep -qE '^Verify: exit 0' $f || { grep -q 'TUI08S02' docs/DECISIONS.md && { grep -qE '^Verify: exit 1, time limits under load only: .+' $f || { grep -qE '^Verify: exit 1, known reds of the baseline: .+' $f && grep -q 'facts/baseline.md' $f; }; }; } || { echo \"$f lacks the line Verify: exit 0, or one of the two exit 1 lines of the gate note with a line in docs/DECISIONS.md\"; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -316,7 +316,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "f=autobuild/reports/TUI08S03.md; grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: exit 1, time limits under load only: .+' $f && grep -q 'TUI08S03' docs/DECISIONS.md; } || { echo \"$f lacks the line Verify: exit 0 (or: exit 1, time limits under load only: <files>, with a line in docs/DECISIONS.md)\"; exit 1; }"
+        "f=autobuild/reports/TUI08S03.md; grep -qE '^Verify: exit 0' $f || { grep -q 'TUI08S03' docs/DECISIONS.md && { grep -qE '^Verify: exit 1, time limits under load only: .+' $f || { grep -qE '^Verify: exit 1, known reds of the baseline: .+' $f && grep -q 'facts/baseline.md' $f; }; }; } || { echo \"$f lacks the line Verify: exit 0, or one of the two exit 1 lines of the gate note with a line in docs/DECISIONS.md\"; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -412,7 +412,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "f=autobuild/reports/TUI08S04.md; grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: exit 1, time limits under load only: .+' $f && grep -q 'TUI08S04' docs/DECISIONS.md; } || { echo \"$f lacks the line Verify: exit 0 (or: exit 1, time limits under load only: <files>, with a line in docs/DECISIONS.md)\"; exit 1; }"
+        "f=autobuild/reports/TUI08S04.md; grep -qE '^Verify: exit 0' $f || { grep -q 'TUI08S04' docs/DECISIONS.md && { grep -qE '^Verify: exit 1, time limits under load only: .+' $f || { grep -qE '^Verify: exit 1, known reds of the baseline: .+' $f && grep -q 'facts/baseline.md' $f; }; }; } || { echo \"$f lacks the line Verify: exit 0, or one of the two exit 1 lines of the gate note with a line in docs/DECISIONS.md\"; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -510,7 +510,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "f=autobuild/reports/TUI08S05.md; grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: exit 1, time limits under load only: .+' $f && grep -q 'TUI08S05' docs/DECISIONS.md; } || { echo \"$f lacks the line Verify: exit 0 (or: exit 1, time limits under load only: <files>, with a line in docs/DECISIONS.md)\"; exit 1; }"
+        "f=autobuild/reports/TUI08S05.md; grep -qE '^Verify: exit 0' $f || { grep -q 'TUI08S05' docs/DECISIONS.md && { grep -qE '^Verify: exit 1, time limits under load only: .+' $f || { grep -qE '^Verify: exit 1, known reds of the baseline: .+' $f && grep -q 'facts/baseline.md' $f; }; }; } || { echo \"$f lacks the line Verify: exit 0, or one of the two exit 1 lines of the gate note with a line in docs/DECISIONS.md\"; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -608,7 +608,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "f=autobuild/reports/TUI08S06.md; grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: exit 1, time limits under load only: .+' $f && grep -q 'TUI08S06' docs/DECISIONS.md; } || { echo \"$f lacks the line Verify: exit 0 (or: exit 1, time limits under load only: <files>, with a line in docs/DECISIONS.md)\"; exit 1; }"
+        "f=autobuild/reports/TUI08S06.md; grep -qE '^Verify: exit 0' $f || { grep -q 'TUI08S06' docs/DECISIONS.md && { grep -qE '^Verify: exit 1, time limits under load only: .+' $f || { grep -qE '^Verify: exit 1, known reds of the baseline: .+' $f && grep -q 'facts/baseline.md' $f; }; }; } || { echo \"$f lacks the line Verify: exit 0, or one of the two exit 1 lines of the gate note with a line in docs/DECISIONS.md\"; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -681,6 +681,7 @@
         "TUI08S05"
       ],
       "covers": [
+        "QU08.1",
         "QU08.4",
         "QU08.5",
         "QU08.15",
@@ -708,7 +709,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "f=autobuild/reports/TUI08S07.md; grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: exit 1, time limits under load only: .+' $f && grep -q 'TUI08S07' docs/DECISIONS.md; } || { echo \"$f lacks the line Verify: exit 0 (or: exit 1, time limits under load only: <files>, with a line in docs/DECISIONS.md)\"; exit 1; }"
+        "f=autobuild/reports/TUI08S07.md; grep -qE '^Verify: exit 0' $f || { grep -q 'TUI08S07' docs/DECISIONS.md && { grep -qE '^Verify: exit 1, time limits under load only: .+' $f || { grep -qE '^Verify: exit 1, known reds of the baseline: .+' $f && grep -q 'facts/baseline.md' $f; }; }; } || { echo \"$f lacks the line Verify: exit 0, or one of the two exit 1 lines of the gate note with a line in docs/DECISIONS.md\"; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -805,7 +806,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "f=autobuild/reports/TUI08S08.md; grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: exit 1, time limits under load only: .+' $f && grep -q 'TUI08S08' docs/DECISIONS.md; } || { echo \"$f lacks the line Verify: exit 0 (or: exit 1, time limits under load only: <files>, with a line in docs/DECISIONS.md)\"; exit 1; }"
+        "f=autobuild/reports/TUI08S08.md; grep -qE '^Verify: exit 0' $f || { grep -q 'TUI08S08' docs/DECISIONS.md && { grep -qE '^Verify: exit 1, time limits under load only: .+' $f || { grep -qE '^Verify: exit 1, known reds of the baseline: .+' $f && grep -q 'facts/baseline.md' $f; }; }; } || { echo \"$f lacks the line Verify: exit 0, or one of the two exit 1 lines of the gate note with a line in docs/DECISIONS.md\"; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -905,7 +906,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "f=autobuild/reports/TUI08S09.md; grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: exit 1, time limits under load only: .+' $f && grep -q 'TUI08S09' docs/DECISIONS.md; } || { echo \"$f lacks the line Verify: exit 0 (or: exit 1, time limits under load only: <files>, with a line in docs/DECISIONS.md)\"; exit 1; }"
+        "f=autobuild/reports/TUI08S09.md; grep -qE '^Verify: exit 0' $f || { grep -q 'TUI08S09' docs/DECISIONS.md && { grep -qE '^Verify: exit 1, time limits under load only: .+' $f || { grep -qE '^Verify: exit 1, known reds of the baseline: .+' $f && grep -q 'facts/baseline.md' $f; }; }; } || { echo \"$f lacks the line Verify: exit 0, or one of the two exit 1 lines of the gate note with a line in docs/DECISIONS.md\"; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -1012,7 +1013,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "f=autobuild/reports/TUI08S10.md; grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: exit 1, time limits under load only: .+' $f && grep -q 'TUI08S10' docs/DECISIONS.md; } || { echo \"$f lacks the line Verify: exit 0 (or: exit 1, time limits under load only: <files>, with a line in docs/DECISIONS.md)\"; exit 1; }"
+        "f=autobuild/reports/TUI08S10.md; grep -qE '^Verify: exit 0' $f || { grep -q 'TUI08S10' docs/DECISIONS.md && { grep -qE '^Verify: exit 1, time limits under load only: .+' $f || { grep -qE '^Verify: exit 1, known reds of the baseline: .+' $f && grep -q 'facts/baseline.md' $f; }; }; } || { echo \"$f lacks the line Verify: exit 0, or one of the two exit 1 lines of the gate note with a line in docs/DECISIONS.md\"; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -1111,7 +1112,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "f=autobuild/reports/TUI08S11.md; grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: exit 1, time limits under load only: .+' $f && grep -q 'TUI08S11' docs/DECISIONS.md; } || { echo \"$f lacks the line Verify: exit 0 (or: exit 1, time limits under load only: <files>, with a line in docs/DECISIONS.md)\"; exit 1; }"
+        "f=autobuild/reports/TUI08S11.md; grep -qE '^Verify: exit 0' $f || { grep -q 'TUI08S11' docs/DECISIONS.md && { grep -qE '^Verify: exit 1, time limits under load only: .+' $f || { grep -qE '^Verify: exit 1, known reds of the baseline: .+' $f && grep -q 'facts/baseline.md' $f; }; }; } || { echo \"$f lacks the line Verify: exit 0, or one of the two exit 1 lines of the gate note with a line in docs/DECISIONS.md\"; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -1216,7 +1217,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "f=autobuild/reports/TUI08S12.md; grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: exit 1, time limits under load only: .+' $f && grep -q 'TUI08S12' docs/DECISIONS.md; } || { echo \"$f lacks the line Verify: exit 0 (or: exit 1, time limits under load only: <files>, with a line in docs/DECISIONS.md)\"; exit 1; }"
+        "f=autobuild/reports/TUI08S12.md; grep -qE '^Verify: exit 0' $f || { grep -q 'TUI08S12' docs/DECISIONS.md && { grep -qE '^Verify: exit 1, time limits under load only: .+' $f || { grep -qE '^Verify: exit 1, known reds of the baseline: .+' $f && grep -q 'facts/baseline.md' $f; }; }; } || { echo \"$f lacks the line Verify: exit 0, or one of the two exit 1 lines of the gate note with a line in docs/DECISIONS.md\"; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -1318,7 +1319,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "f=autobuild/reports/TUI08S13.md; grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: exit 1, time limits under load only: .+' $f && grep -q 'TUI08S13' docs/DECISIONS.md; } || { echo \"$f lacks the line Verify: exit 0 (or: exit 1, time limits under load only: <files>, with a line in docs/DECISIONS.md)\"; exit 1; }"
+        "f=autobuild/reports/TUI08S13.md; grep -qE '^Verify: exit 0' $f || { grep -q 'TUI08S13' docs/DECISIONS.md && { grep -qE '^Verify: exit 1, time limits under load only: .+' $f || { grep -qE '^Verify: exit 1, known reds of the baseline: .+' $f && grep -q 'facts/baseline.md' $f; }; }; } || { echo \"$f lacks the line Verify: exit 0, or one of the two exit 1 lines of the gate note with a line in docs/DECISIONS.md\"; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -1424,7 +1425,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "f=autobuild/reports/TUI08S14.md; grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: exit 1, time limits under load only: .+' $f && grep -q 'TUI08S14' docs/DECISIONS.md; } || { echo \"$f lacks the line Verify: exit 0 (or: exit 1, time limits under load only: <files>, with a line in docs/DECISIONS.md)\"; exit 1; }"
+        "f=autobuild/reports/TUI08S14.md; grep -qE '^Verify: exit 0' $f || { grep -q 'TUI08S14' docs/DECISIONS.md && { grep -qE '^Verify: exit 1, time limits under load only: .+' $f || { grep -qE '^Verify: exit 1, known reds of the baseline: .+' $f && grep -q 'facts/baseline.md' $f; }; }; } || { echo \"$f lacks the line Verify: exit 0, or one of the two exit 1 lines of the gate note with a line in docs/DECISIONS.md\"; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -1530,7 +1531,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "f=autobuild/reports/TUI08S15.md; grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: exit 1, time limits under load only: .+' $f && grep -q 'TUI08S15' docs/DECISIONS.md; } || { echo \"$f lacks the line Verify: exit 0 (or: exit 1, time limits under load only: <files>, with a line in docs/DECISIONS.md)\"; exit 1; }"
+        "f=autobuild/reports/TUI08S15.md; grep -qE '^Verify: exit 0' $f || { grep -q 'TUI08S15' docs/DECISIONS.md && { grep -qE '^Verify: exit 1, time limits under load only: .+' $f || { grep -qE '^Verify: exit 1, known reds of the baseline: .+' $f && grep -q 'facts/baseline.md' $f; }; }; } || { echo \"$f lacks the line Verify: exit 0, or one of the two exit 1 lines of the gate note with a line in docs/DECISIONS.md\"; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -1645,7 +1646,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "f=autobuild/reports/TUI08S16.md; grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: exit 1, time limits under load only: .+' $f && grep -q 'TUI08S16' docs/DECISIONS.md; } || { echo \"$f lacks the line Verify: exit 0 (or: exit 1, time limits under load only: <files>, with a line in docs/DECISIONS.md)\"; exit 1; }"
+        "f=autobuild/reports/TUI08S16.md; grep -qE '^Verify: exit 0' $f || { grep -q 'TUI08S16' docs/DECISIONS.md && { grep -qE '^Verify: exit 1, time limits under load only: .+' $f || { grep -qE '^Verify: exit 1, known reds of the baseline: .+' $f && grep -q 'facts/baseline.md' $f; }; }; } || { echo \"$f lacks the line Verify: exit 0, or one of the two exit 1 lines of the gate note with a line in docs/DECISIONS.md\"; exit 1; }"
       ],
       "review": {
         "model": "opus",

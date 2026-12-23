@@ -36,7 +36,7 @@ data and several prices per plan; until then a price lives in Stripe under the p
 - Calls `plans.list`, `plans.get`, `plans.save`, `plans.setFeature`, `plans.setLimit`, `billingPolicies.list` (choice of the policy).
 - List: name, key, status, public or not, features, workspaces; main button "New plan" opens the form drawer (board 25). A new plan starts not public, active, seats from 1, no upper bound.
 - Plan page: content (name, description per language of the app, public, order, least and most seats, billing policy, status) in the same drawer; features as today; limits as a table (limit, value, remove) with one row to add: known keys
-  come from `QUOTA_KEYS`, the rate keys and `CONFIG_LIMIT_KEYS` with a readable name, any other key can be typed. The key of a plan is typed once and never changes.
+  come from `QUOTA_KEYS`, the rate keys and `CONFIG_LIMIT_KEYS` with a readable name, any other key can be typed. `datasources.calls_month` and `imports.schedules` are named like the others. The key of a plan is typed once and never changes.
 - Making a plan public or retiring it asks once more and says how many workspaces are on it. A plan in use cannot be retired: the server's `plan_in_use` is said in words. The page says that prices are kept in Stripe under the plan's key.
 - An edit sends the version the form was opened with (M5): someone else's change in between is said, the newest values are shown, nothing is overwritten; a new plan with a key that exists is refused.
 
@@ -57,6 +57,7 @@ data and several prices per plan; until then a price lives in Stripe under the p
 - New facts: state in words for each `billingState`, end of the trial, policy in force and whether it is the plan's or this customer's own, last override with reason, who and when. "Who" is a staff id: the name comes from `staffUsers.list` when the reader holds `staff.manage`, else the id is not shown and the line says "a staff member".
 - The stage form replaces the separate date and day fields: policy (or "as the plan"), days until read-only, days until shut, fixed dates, reason. It calls `overrides.setStage`; a date without a reason cannot be sent. "Extend by N days" stays as a quick choice that fills the date. What `overrides.setGrace` did on this page is done by `setStage`; the procedure stays.
 - Changing the plan asks once more and names both plans.
+- The limits table always lists `datasources.calls_month` and `imports.schedules` too, with names from the catalog and values from the plan, the override and the default like the other limits. `apps/admin/src/views/tenants/plan.tsx` is this track's file: TUI06 dropped its own change of it (board orders 101, 102, 104).
 
 **QU08.6 How often a limit would have acted, and use beyond it.** Route `/limits`. Seen with `usage.read`. Calls `limits.report`.
 - Days 1, 7 or 30 (in the address). Table: workspace, plan, limit in words, how often, last day; the workspace's name links to `/tenants/$tenantId?tab=plan`. The page says that 500 rows are shown at most, when 500 came.
@@ -165,7 +166,8 @@ whether a trial has no card (the shape of `overrides.get` and the server's `no_t
 
 The shared shell, the navigation and the tokens are TUI01's; this track never touches `apps/client/src/views/shell.tsx`, `packages/ui/src/layout` or `styles.css`. Until TUI01 is in main:
 - `apps/client/src/views/plan-pages/entries.ts` holds this track's three entries in the shape of `registerShellEntries` (key, place, labelKey, opens, feature, right, order); `plan-pages/parts.tsx` holds the page head with the one main button and the row of links between the three pages. Links in: one on `/settings/members` beside the seats, one on `/settings/navigation`.
-- When the registry is in the tree at TUI08S16 the entries move there: billing (`place: 'user'`, right `'billingUser'`, feature `core`), usage (`place: 'settings'`, `manageMembers`, `core`), module settings (`place: 'settings'`, `customize`, `settings.module`, sold apart). If it is not, the report names the three lines and the coordinator gives them to TUI01's closing or to whoever merges second.
+- **Once TUI01's part A is in main**, a module registers its Settings entries with `registerShellEntries` in its own procedures file and adds its page as one file under `apps/client/src/screens/`, not in `router.tsx`; until then today's shell, with the entry in one place. For this track: billing in `packages/server/src/procedures/billing.ts` (`place: 'user'`, right `'billingUser'`, feature `core`), usage in `limits.ts` (`place: 'settings'`, `manageMembers`, `core`, page `settings.usage.tsx`), module settings in `settings.ts` (`place: 'settings'`, `customize`, `settings.module`, sold apart, page `settings.modules.tsx` and its page per module).
+- TUI08S16 makes the move when part A is in the tree: entries, page files, and this track's routes out of `router.tsx`. `/billing` keeps opening for a locked workspace; its route stays where it is if `screens/` cannot carry that, and the report says so. If part A is not there, the report names the three lines and the coordinator gives them to TUI01's closing or to whoever merges second.
 - The admin app's own menu (`apps/admin/src/views/shell.tsx`) gets one entry per new page; `apps/admin/src/views/page-parts.tsx` holds the page head with the main button, the states and the form drawer of all staff pages of this track.
 
 ## 7. Catalog
@@ -203,6 +205,7 @@ The other screen tracks plan 450 s more together (TUI01 60, TUI06 120, TUI09 150
 **First load.** The client's first load is 319.73 of 350 kB. `/billing`, `/signup` and `/signup/done` become chunks of their own like the new pages, so this track must end **at or under 320 kB**. `packages/ui` exports the field form through its own path `@erp/ui/setting-field`, never through the index.
 
 **Verify.** On a loaded container a full `pnpm verify` takes up to 50 minutes (baseline 3,119 s, exit 1 with 4 failures on time only: `facts/baseline.md`). It runs once per step, detached, after the step's own tests pass.
+Two files are red now and then without this track's code, even alone (2 of 3 each): `packages/server/test/inbox/send/window.test.ts` (a time limit of 5 s) and `packages/ads-wire-tiktok/test/harden/files.test.ts` (a duration assertion, "less than a second", not a time limit). A build step's report that meets them says exactly that and points to `facts/baseline.md`; the reviewer confirms it from the log. The acceptance and the closing need a true exit 0.
 
 ## 9. KPIs
 
