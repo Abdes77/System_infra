@@ -1,0 +1,53 @@
+# Review of the plan of track TAS5
+
+One round, 23 December 2026: three critics that did not write the plan. Each finding was checked against the code before it was applied. "Settled" is a decision of the track session.
+
+Step ids: the review step the spec's outline and design 5.4 speak of (S07 there) is **TAS5S14**. The outline's S01 to S06 became TAS5S01 to S13 with TAS5S06a, S08 and S10 became TAS5S17, S09 became TAS5S16. TAS5S15 does not exist (merged into TAS5S17, finding 9).
+
+## Step design
+
+| # | Finding | Answer |
+| --- | --- | --- |
+| 1 | S02: `@erp/blocks` does not depend on `@erp/print` | right (`packages/blocks/package.json`); applied: `package.json` and `pnpm-lock.yaml` owned, lock file not protected in S02. No cycle: print depends on config, formula, records. The browser gets only the subpath `@erp/print/markdown`; a check refuses any other import from print, the report shows the build sizes |
+| 2 | S13: pairs cannot be made from screens with planted hidden ids | right for the purpose, one number wrong: of 16,667 screens planted for the five other roles, `full` accepts 11,255, but almost none with a planted **field** (2 to 28 a path; none for the board's field paths; `board typeId` 201). Applied as proposed; measured again: 5,004 pairs from 8,442 numbers of seed 2001, rarest path (`chart measure.field`) hidden 82 times, 0 leaks |
+| 3 | S12: the first case of `isolation/jobs.test.ts` runs all of A's waiting jobs | right (`runJobsUntilIdle` for A); applied: the rows are inserted with `seedWorkflowRows`, without the job's event, as `printOutputId` is. The `prepare` hook is not needed then |
+| 4 | S12: the kill test must use the real cut | applied, with a check |
+| 5 | S10: more of TAS10 to check | applied: both `screens.ts` files, and `Verdict: ships` in `autobuild/archive/TAS10/reports/TAS10S08.review.md` |
+| 6 | A reviewer's change needs its own `Verify: exit 0` | applied to S01 to S14. Confirmed in `ab.mjs`: a passed build gate commits everything, so at the review gate only the reviewer's changes are uncommitted, and `.review.md` exists (`quickChecks`); at a build gate it does not |
+| 7 | The mail path as a step of its own | applied: TAS5S06a, Opus at high; the three files are protected in S07; the notification kinds are in S06 |
+| 8 | S07: where the features come from | applied |
+| 9 | S15's checks count wrongly; merge it into S17 | applied: distinct items, rows and all four procedures; S16 depends on S14 |
+
+## Architecture
+
+| # | Finding | Answer |
+| --- | --- | --- |
+| 10 | Rights as of now are up to 30 s old | right: `recipientAccess` uses the shared role and attribute caches (the configuration's version is read each time); applied: an optional `AccessOptions` argument, two new caches a run, tests with warm caches |
+| 11 | First claim and lease are two things | applied. Added: after no answer at all the lease runs on, so that `other_payload` is read as `sent` only when the earlier call is certainly over; and a limit of 8 tries, because `again` starts the queue's count anew |
+| 12 | A send without an end | right: the driver's `fetch` has no signal; applied (S06a, S07) |
+| 13 | A permanent refusal, no host, every ending | applied |
+| 14 | The kill test must meet a provider that keeps payloads | applied: the child replaces its own `globalThis.fetch`, which the driver reads at each call, and sends the calls to the parent's server. So the product gets **no** variable for the provider's address. The tests of today use the driver's option `baseUrl` or a stubbed `fetch` |
+| 15 | A `commandId` the log has forgotten | right: `command_log` is swept after 14 days, a share lives up to 90, the unique index would have refused with a database error; applied |
+| 16 | `sent` beside `not_sent` shows who is a member | settled: accepted; promise removed from S05, S14's Q9 rates it, test in S12, DECISIONS lines (S05, S17), row in the threat model |
+
+## Models and cost
+
+| # | Finding | Answer |
+| --- | --- | --- |
+| 17 | Nothing but the one review may reach Fable | applied as TAS9 does it: `models` without `fable`, S14 planned on Opus, `SPEC.md` "Independent review" |
+| 18 | S14 is too long for Fable | applied: Q1 to Q5, Q9, Q10; its own reading list and the commit range |
+| 19 | The full measurement only with `SHARE_KPI=1` | applied for the times. For the pairs the reason does not hold: 5,000 pairs take about 5 s (measured without the judge), so `pnpm verify` runs all of them. **Openly:** should they take more than 15 s there, `pnpm verify` runs a short form of at least 500 pairs over all six roles; the printed line says how many, and the full 5,000 run in the gates of S13, S14 and S16. `SHARE_KPI` goes into `.env.example` (the check `env-example` asks for it) |
+| 20 | Time of verify, order, kill test at 5 minutes | applied |
+| 21 | Rules repeated in the briefs | applied: a pointer at rules 4, 14, 15, 16; S16 and S17 have no code rules |
+
+## Not applied
+
+- **Skipping K1, K4, K2 or the kill test at a gate when the review changed nothing**, and **taking K2 out of S10, S11 and S14**: no check is run less often than planned, and permissions are this track's subject.
+
+## Warnings of `node autobuild/ab.mjs validate`
+
+0 errors. One warning, "the last step should be kind accept": the documents come last, as the assignment asks and as in TAS9 and TAS10; the acceptance (TAS5S16) is the last step that runs suites.
+
+## Which model reviewed TAS5S14
+
+(The track session adds the line here.)

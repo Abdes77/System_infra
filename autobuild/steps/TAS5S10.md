@@ -1,0 +1,83 @@
+# TAS5S10 · Procedure screens.share
+
+## Outcome
+
+`screens.share` takes a screen, checks it as the person who shares may see it, and keeps it as a link or sends it by mail. So
+nothing the sender may not see is ever stored, and nothing that is not in the workspace's published configuration.
+
+## Precondition: TAS10 is merged into this branch
+
+This is the first step that needs track TAS10. The orchestrator merges it before this step starts. **Check first, in this order, and write
+`TAS10:` with the result into the report. Something missing: `STATUS: BLOCKED`, "TAS10 is not merged into this branch", and nothing else.**
+
+| File | Must hold (built when this was written) |
+| --- | --- |
+| `packages/api-contract/src/schemas/screen.ts` (`@erp/api-contract/screen`) | `interface ScreenDoc { format: 1; title: string; root: BlockNode }`; `SCREEN_BLOCKS`; `SCREEN_LIMITS = { blocks: 12, depth: 4, bytes: 32_768, title: 120 }`; `screenSchema: z.ZodType<ScreenDoc>`, `screenDraftSchema: z.ZodType<ScreenDraft>`, whose issues are only `{ path, message }` |
+| `packages/server/src/assistant/screens.ts` | `type ScreenContext = Pick<TenantContext, 'config' \| 'policy' \| 'schema' \| 'features' \| 'store'>`; `checkScreen(ctx: Omit<ScreenContext, 'store'>, input: unknown): { screen: ScreenDoc } \| { issues: ScreenIssue[] }`; `interface ScreenIssue { path: string; code: ScreenIssueCode }`; `trimScreen(ctx: ScreenContext, screen: ScreenDoc, options?: { dropText?: boolean }): Promise<{ screen: ScreenDoc \| null; removed: number }>` |
+| `packages/server/src/assistant/screen-refs.ts` | `SCREEN_REFS: Record<ScreenBlockType, Readonly<Record<string, ScreenRef>>>`, `ScreenRef` with `{ is: 'type' }`, `{ is: 'record' }`, `{ is: 'filter' }` and others |
+| `packages/api-contract/src/contract/screens.ts`, `packages/server/src/procedures/screens.ts`, `packages/server/test/isolation-inputs/screens.ts` (from TAS10's brief, compare before use) | the group `screens` with `check({ screen }) -> { screen: ScreenDoc \| null, removed: number }`, feature `assistant.screens` in `packages/config/src/features.ts` |
+| `autobuild/archive/TAS10/reports/TAS10S08.review.md` | the independent review of `trimScreen`, on which this track stands, with the line `Verdict: ships` |
+
+A name that differs: its code wins; use it, write it under `Deviations:` and under `Plan changes needed:` for S11 to S14. Then look at how the merge
+joined the shared lists: `screens: { ...screens, ...sharedScreens }` in both index files, `assistant.screens` before `assistant.share` in every list of keys.
+
+## Read
+
+- the files of the table; `packages/server/src/share/store.ts`, `addresses.ts`, `reports/may-export.ts`
+- `packages/server/src/procedures/screens-shared.ts`, `packages/api-contract/src/contract/screens-shared.ts` (TAS5S05), `packages/server/src/procedures/print.ts` lines 85 to 120 (`catalogLang`, `zoneOf`), `packages/server/src/procedures/reports.ts` lines 48 to 68 (a list of refusals) and `packages/server/test/reports/codes.test.ts`
+- `packages/server/src/print/outputs.ts` (`isPreviewRequest`), `packages/server/src/procedures/me.ts` line 75 (`permissionsVersion` with the attributes)
+
+## Owns
+
+- `contract/screens-shared.ts`, `procedures/screens-shared.ts`, `packages/server/src/share/screen-types.ts` (new), the row in `docs/ARCHITECTURE.md` section 10, `packages/server/test/isolation-inputs/screens-shared.ts`
+- `packages/i18n/locales/en.json` and `ar-XB.json` (run `pnpm i18n:test-language`): the texts of the refusals under `records` `share.error`
+- `packages/server/test/share/share.test.ts`, `packages/server/test/share/codes.test.ts` (new)
+
+## Do not change
+
+- Every file of TAS10: `packages/api-contract/src/schemas/screen.ts`, `packages/server/src/assistant/**`, `packages/server/test/assistant/**`, `packages/runtime/**`, `packages/blocks/**`. A fault there goes under `For the chain session:`.
+
+## Interfaces
+
+```ts
+share: effect 'change', feature 'assistant.share', input (not strict: an unknown member is dropped, its name never answered)
+  { screen: screenSchema; title?: string (≤ 120); to: 'link' | 'email'; kind: 'link' | 'copy'; emails?: string[] (1 to 5, each ≤ 254);
+    note?: string (≤ 500); lang?: string (≤ 100); timeZone?: string (≤ 100); commandId: string (≤ 100) }
+  -> { id: string; path: string | null; state: 'ready' | 'queued' }
+```
+
+In this order, each a neutral `VALIDATION` (`SCREENS_SHARE_REFUSALS` lists all, each with a text):
+
+1. A support session (`actor.staffId`): `FORBIDDEN`. Without `assistant.screens`: `NOT_FOUND`. An honoured preview: `{ path: 'screen', code: 'share_preview' }` (what is kept comes only from the published configuration and rights).
+2. `kind: 'copy'` with `to: 'link'`: `{ kind, invalid }`; `emails` or `note` with `to: 'link'`: `{ emails | note, not_allowed }`; `to: 'email'` without `emails`: `{ emails, required }`; then `shareAddresses`. `timeZone` through `zoneOf`, `lang` through `catalogLang`.
+3. A copy: `mayExport`, else `{ kind, share_no_export }`; `pdfRendererMode() === null`: `{ kind, share_unavailable }`.
+4. `checkScreen(ctx, input.screen)` with the caller's own context: issues come back as `{ path: 'screen.' + path, code }`. What is stored is the **checked** screen with `title` set to `''`: the screen's own title is not taken over and not used as the share's title. `ctx.config` never holds an unpublished field, so one's own fields (part 47) fall out here without a rule of their own: prove it with an id that is in no published type.
+5. `title`: control and bidi characters out, trimmed, empty is null. `note` the same but line breaks stay. Neither is refused for holding a web address.
+6. `createShare` with the actor, `permissionsVersion(heldRoleIds, configVersion, attributesHash)` for a copy, `typeIds` from `screenTypeIds(screen)` (walks the tree with `SCREEN_REFS`, kind `type`, each once, sorted). `share_day` and `key_reused` come from it.
+
+A replayed command answers the first share, whatever the rest of the input says. But steps 1 to 4 run first, so a sender who lost a right gets a refusal, not a replay. The answer says nothing about the addresses.
+
+K1: valid call: `to: 'link'`, a `figure` of A's own type and field (`typeId`, `fieldId`), a new `commandId` each; swaps of both to B are refused and store nothing.
+
+## Done when
+
+- `pnpm test packages/server/test/share/share.test.ts` passes: `describe('screens.share')`, at least 20 tests through `testApp()`: link and mail and copy, the row, audit and event of each; `limited` shares a list with the amount column, sorted by it, or filtered by it: refused with the same issues as for an invented id, nothing stored; an unpublished field; every refusal above; the list of refusals equals what the file met; the 51st of a day; ten equal commands at once; marker words of title, note, address and screen in no audit row, event, log line or error body; a screen of 40 kB; the feature off, `assistant.screens` off, another tenant's member, not signed in.
+- `pnpm test packages/server/test/share/codes.test.ts packages/api-contract/test packages/server/test/billing-stage packages/i18n/test packages/server/test/share` passes: `describe('the texts of the share codes')`, at least 2.
+- `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` pass.
+- The report has `TAS10:`, `Plan changes needed:`, `Rows for TAS8:` (`screens.share` `always`; the card writes each address out in full and says that a copy cannot be called back) and `UI deferred:` (the share form).
+- `pnpm verify` exits 0 (last section).
+
+## Out of scope
+
+- Opening a share (S11), registering the job (S12). Until then no process knows it, so the tests here look at the event only and run no jobs.
+
+## Rules for this step
+
+- Rules 4, 14, 15 and 16 of `autobuild/RULES.md` hold (tests, existing code first, licences, no screen and no browser test). Everything here is specific to this product or small glue, so no package search is needed. The report has the lines `Rule 14:`, `Reuse:` and, when a person would see something, `UI deferred:`.
+- No change of a frozen file, no migration, no new dependency.
+- **TAS10's files are its own** (`packages/server/src/assistant/screen*.ts`, `schemas/screen.ts`, `contract/screens.ts`, `procedures/screens.ts`, `packages/server/test/assistant/**`, `packages/runtime/**`): used, never changed. Where a name differs from this brief, the code wins and the report says so.
+- TAS8 (`packages/server/src/assistant/{rules/**,decide.ts,reactions.ts}`, `middleware/gate.ts`) and TAS9 (all named `assistant-files`) are built at the same time: touch none of it. New files lie in `packages/server/{src,test}/share/` or carry `share` in their name.
+- No variable is read at start-up. Never an address, a title, a note or a piece of a screen in a log line, an error text, an audit row or an event.
+- Each choice this brief leaves to you: one line `- TAS5S10: ...` in `docs/DECISIONS.md` under `## Final build, track TAS5` (do not read the rest of that file).
+- PostgreSQL: `pg_ctlcluster 16 main start`; stop everything you started. Order: the step's own tests; then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` (these three at the same time, never beside a test that uses the database or measures time); then the K commands; last one full `pnpm verify`. It takes about 30 minutes: in the background, output in a file, and do not stop it before 60. The report has the line `Verify: exit 0 in <s> s`; with another code repair the cause and run it again.
+- **Reviewer:** if you change anything under `packages/`, run the step's tests and one full `pnpm verify` in the same way and write **your own** line `Verify: exit 0 in <s> s`: the gate refuses the review without it. If you changed nothing there, say so.

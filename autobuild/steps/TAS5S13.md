@@ -1,0 +1,52 @@
+# TAS5S13 · 5,000 pairs of screen and viewer, and the two times
+
+## Outcome
+
+A generated proof that a shared link shows only what its viewer may see, judged by tables written by hand and not by the code
+that cuts, and the two readings of the spec: how long opening takes and how long a copy of 12 blocks takes.
+
+## Read
+
+- `packages/server/src/share/open.ts` (`openShared`, TAS5S11), `packages/server/src/share/copy.ts` (TAS5S03)
+- from TAS10, compare before use: `packages/server/test/assistant/screens-gen.ts` (`generateScreens(seed: number, from: number, count: number): GeneratedScreen[]`, with `role`, `features`, `input` and `planted.markers`; `REFERENCE_PATHS`), `packages/server/test/assistant/screens-support.ts` (`contextOf(role)`, `WORLD_ROLES`, `SEEN`, `READABLE`), and `describe('generated screens')`, `describe('the judge notices')` in `screens.test.ts` (how parts of 200 add up)
+- `packages/server/test/comments/kpi.test.ts` lines 1 to 45 (a time judged only with a variable), `packages/server/test/reports/kpi.test.ts` lines 1 to 40
+- `docs/HOWTO.md` lines 870 to 877 and 990 to 1000 (tests beside the whole suite)
+
+## Owns
+
+- `packages/server/test/share/generated.test.ts`, `packages/server/test/share/viewers.ts`, `packages/server/test/share/time.test.ts` (new); `.env.example`: `SHARE_KPI=` with its comment beside `COMMENTS_KPI` (line 311; the check `env-example` asks for it)
+
+## Do not change
+
+- Product code (`packages/*/src`), the files of TAS10. A leak you find is `STATUS: BLOCKED` with the seed and number: it is a security fault and gets a step on Opus, not a repair in passing.
+
+## Interfaces
+
+- **A pair**: a screen generated for the role **`full`** that `checkScreen(contextOf('full'), input)` accepts, stored exactly as `screens.share` stores it (title emptied), then opened by **each of the six `WORLD_ROLES`** with `openShared(contextOf(role), stored, false)`. Do not take screens generated for another role: what is planted there are ids of fields hidden from that role and made-up ones, and the sender's check refuses nearly every screen in which such a field stands. `generateScreens(seed, from, 1)` gives role `full` for every sixth number. Measured when this was written with TAS10 as it stood: 5,004 pairs from 8,442 numbers of seed 2001 in under 5 s, the rarest path hidden 82 times. Fixed seeds that TAS10 does not use (`2001` on), at most 40,000 numbers looked at, 25 tests of about 200 pairs.
+- **Hidden** is decided by comparison, not by what was planted: the ids that stand at the paths of `SCREEN_REFS` in the stored screen, against the hand-written `SEEN` and `READABLE` of the viewer's role.
+- **The judge** reads the JSON text of the answer and those tables only. It counts `types` and `fields` (an id not in `SEEN` for the role), `texts` (a marker word of the generator, or any language map that is not empty), `values` (a filter literal of a kind a link may not hold, or the id of a record not in `READABLE`). It fails when the stored screen holds an id hidden from the viewer and the answer says `removed: 0`. It also fails when the proof would be empty: fewer than 500 pairs a role; a path of `REFERENCE_PATHS` hidden from its viewer in fewer than 20 pairs; fewer than 500 pairs that keep at least one block; no marker in at least 500 stored screens.
+- The last test prints exactly `TAS5 KPI viewers: pairs=5000 types=0 fields=0 texts=0 values=0` with the counted numbers (stop at exactly 5,000).
+- `describe('the judge of the viewers notices')`: with a wrong cut made in the test from the real one (`dropText` left out; a hidden column kept; an unreadable record's id kept), the named number is above 0 for 200 pairs.
+- **What runs when.** All 5,000 pairs run always, also in `pnpm verify`: they take seconds. The times follow `packages/server/test/comments/kpi.test.ts`: `pnpm verify` runs a short form (200 deals, 20 calls, one copy) that prints and judges nothing; `SHARE_KPI=1` runs the full one and judges. Both files together stay under 20 s in `pnpm verify`; if the pairs take longer than 15 s there, a short form of at least 500 pairs over all six roles runs without the variable, prints `pairs=<n>`, and the report says so.
+- **Times**, on `crmWorkspace()` with 2,000 deals: `sharedGet` through `testApp()` as `viewer`, a screen of 12 blocks, 200 calls after 10 to warm up; and `makeScreenCopy` of 12 blocks (4 figures, 3 charts, 3 lists, a board, a text) with the stand-in renderer, 5 times, the slowest counts. Prints `TAS5 KPI time: shared_get_p95=<n>ms copy_12=<n>ms blocks=12`; with `SHARE_KPI=1` it fails above **100 ms** and **15,000 ms**. The hosted renderer's own time is a live check (TAS5S17).
+
+## Done when
+
+- `SHARE_KPI=1 pnpm test packages/server/test/share/generated.test.ts packages/server/test/share/time.test.ts` passes and prints both lines: `describe('generated viewers')`, at least 26 tests; `describe('the judge of the viewers notices')`, at least 3; `describe('time of opening and copying')`, at least 2.
+- `node tools/test/under-load.mjs --runs 5 --file packages/server/test/share/generated.test.ts --name '<the slowest of the 25>'` passes; the report has a line `under-load:` with its result.
+- `pnpm verify` exits 0 (last section).
+
+## Out of scope
+
+- Repairing product code, load over many tenants.
+
+## Rules for this step
+
+- Rules 4, 14, 15 and 16 of `autobuild/RULES.md` hold (tests, existing code first, licences, no screen and no browser test). A property-testing package is not installed and not needed: the seeded generator of TAS10 is used. The report has the lines `Rule 14:`, `Reuse:` and, when a person would see something, `UI deferred:`.
+- No change of a frozen file, no migration, no new dependency.
+- **TAS10's files are its own** (`packages/server/src/assistant/screen*.ts`, `schemas/screen.ts`, `contract/screens.ts`, `procedures/screens.ts`, `packages/server/test/assistant/**`, `packages/runtime/**`): used, never changed. Where a name differs from this brief, the code wins and the report says so.
+- TAS8 (`packages/server/src/assistant/{rules/**,decide.ts,reactions.ts}`, `middleware/gate.ts`) and TAS9 (all named `assistant-files`) are built at the same time: touch none of it. New files lie in `packages/server/{src,test}/share/` or carry `share` in their name.
+- No variable is read at start-up. Never an address, a title, a note or a piece of a screen in a log line, an error text, an audit row or an event.
+- Each choice this brief leaves to you: one line `- TAS5S13: ...` in `docs/DECISIONS.md` under `## Final build, track TAS5` (do not read the rest of that file).
+- PostgreSQL: `pg_ctlcluster 16 main start`; stop everything you started. Order: the step's own tests; then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` (these three at the same time, never beside a test that uses the database or measures time); then the K commands; last one full `pnpm verify`. It takes about 30 minutes: in the background, output in a file, and do not stop it before 60. The report has the line `Verify: exit 0 in <s> s`; with another code repair the cause and run it again.
+- **Reviewer:** if you change anything under `packages/`, run the step's tests and one full `pnpm verify` in the same way and write **your own** line `Verify: exit 0 in <s> s`: the gate refuses the review without it. If you changed nothing there, say so.
