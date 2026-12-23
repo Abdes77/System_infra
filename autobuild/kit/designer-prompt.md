@@ -70,10 +70,10 @@ Notes from the chain session:
    which API calls a connector needs, never copied. Write in the step report what was searched
    and what was used.
 
-9. No new UI until the owner's mockups (owner, 9 December 2026): specs plan data, logic, API
-   procedures and background work, proven by API-level and unit tests; no step builds a screen,
-   page, block's visual part or layout. Each screen the feature will need is described (what it
-   must do, which procedures it calls) in a section "Screens for later" of the spec, and goes to
-   `autobuild/UI_DEFERRED.md`.
+9. Screens are built with their feature (owner, 23 December 2026): the design has a section
+   "Screens" (route, who sees it, blocks and parts, procedures, every state, phone, keyboard,
+   screen reader, texts, tests), in the design of `autobuild/designs/vanyre/` and by
+   `docs/REQUIREMENTS.md` section 23; each screen is a step of the track that builds its feature.
+   The shared shell is changed by track TUI01 only: list what the part needs from it.
 
 Return the summary the brief asks for (at most 15 lines).
