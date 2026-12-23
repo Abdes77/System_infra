@@ -90,6 +90,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 6. Pull request 155, TKNW2, chain a. Deploy: tenant migration 3710_knowledge_playbook_overrides.sql and platform migration 3711_knowledge_playbooks.sql, both additive; no new variable, no start-up check, no online step
 7. Pull request 157, T21C, chain a. Deploy: nothing (no migration, no new variable, no start-up check)
 8. Pull request 90, T15P, chain c. Deploy: nothing needed to start (no migration, no required variable); new start-up check refuses only wrong values (unknown TAX_PROVIDER, TAX_PROVIDER=fake in production, malformed STRIPE_TAX_API_KEY); STRIPE_TAX_API_KEY on client, portal and worker switches the provider on
+9. Pull request 162, TAS9, chain a. Deploy: tenant migration 4630_assistant_files.sql (additive); no variable, no start-up check
 
 ## Who builds what
 
@@ -183,7 +184,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-23T17:39Z, orders read 75 of 75; 26 places
+- a: last heard from 2026-12-23T17:45Z, orders read 75 of 75; 26 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 75; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-23T17:30Z, orders read 73 of 75; 13 places
 - d: last heard from 2026-12-23T17:37Z, orders read 74 of 75; 19 places
