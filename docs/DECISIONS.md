@@ -6607,3 +6607,4 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TIMPU2S01: `LIMITS.contextLineChars` is 300 characters for one context line; the design does not name it.
 - TIMPU2S01: `LIMITS.contextBefore` and `contextAfter` are 7, not in the design: a row has at most 8 lines, so 7 lines around a piece show every row that crosses its border; without them 3 of the 24 made-up text documents lose a row.
 - TIMPU2S01: `LIMITS.namesCharsInAll` is 8,000, not in the design: the names of tables and columns go with every request and stand in the state, and 50 tables of 50 long names would be 200,000 characters.
+- TIMPU2S01: `intake/documents/types.ts` also re-exports, as types only, `DocLine`, `FoundTable`, `Place`, `Turn` (`@erp/intake-docs`) and `SourceTable` (`@erp/intake`), beyond the names of the brief: the next steps have one place to import them from, and none of them needs a line that names the package with the canvas.

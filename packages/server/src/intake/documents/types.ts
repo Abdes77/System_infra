@@ -111,7 +111,7 @@ export interface Estimate {
 export const LIMITS = {
   pieceChars: 1_500, // characters of the lines of one piece
   pieceLines: 20, // lines of one piece
-  smallestLines: 5, // a piece is not split below this
+  smallestLines: 5, // a piece is not split into parts of fewer lines
   openingLines: 60, // lines the opening turn sees
   openingChars: 6_000, // characters the opening turn sees: 60 long lines would not fit a turn
   contextLineChars: 300, // characters of one context line
@@ -122,17 +122,17 @@ export const LIMITS = {
   reserveMs: 1_000, // time kept back after the last turn
   minTurnMs: 10_000, // no turn starts with less time left
   outputTokens: 4_000, // the task's maxOutputTokens
-  turnsPerDocument: 400,
-  charsPerDocument: 200_000,
-  pagesPerDocument: 50,
-  rowsPerDocument: 20_000,
-  columnsPerTable: 50,
-  tables: 50,
-  linesPerRow: 8,
+  turnsPerDocument: 400, // stops endless halving
+  charsPerDocument: 200_000, // characters given to the model, about 130 pieces
+  pagesPerDocument: 50, // pages the model reads; the rest is noticed
+  rowsPerDocument: 20_000, // beyond that it is an export, not a document
+  columnsPerTable: 50, // columns of one table
+  tables: 50, // tables of one document
+  linesPerRow: 8, // lines one row may stand on
   nameChars: 80, // of the name of a table or column
   namesCharsInAll: 8_000, // all names together: they go with every request and stand in the state
-  stateBytes: 256_000,
-  openingTries: 2,
+  stateBytes: 256_000, // the state between runs, as JSON
+  openingTries: 2, // the second on half of the lines
   triesAtSmallest: 2, // tries of a piece that cannot be split further
   budgetTimes: 2, // the token budget is this many times the estimate
 } as const;
