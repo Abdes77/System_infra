@@ -11,7 +11,7 @@ import {
   effectiveConfig,
   type PageBody,
 } from '@erp/config';
-import { act } from 'react';
+import { act, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import {
@@ -21,6 +21,7 @@ import {
   type DraftSource,
   type DraftState,
 } from '../../src/index.tsx';
+import { AddBlock } from '../../src/page-editor/AddBlock.tsx';
 import type { PreviewApi } from '../../src/preview/Preview.tsx';
 import { chooseRole, click, type Mounted, mount, pickerOf, setValue } from '../forms/helpers.tsx';
 
@@ -422,6 +423,111 @@ describe('the roles of a block', () => {
     expect(panel.textContent).toContain('Your plan does not include blocks per role');
     expect(panel.querySelector('input, button')).toBeNull();
     expect(source.calls).toHaveLength(0);
+  });
+});
+
+describe('the block type chosen to add', () => {
+  const typeSelect = (host: HTMLElement) =>
+    host.querySelector('[data-slot="add-block"] select') as HTMLSelectElement;
+
+  /** The first moment `ready` holds after a change of the page: before React runs its effects. */
+  const asSoonAs = (host: HTMLElement, ready: () => boolean, then: () => void) =>
+    new Promise<void>((resolve) => {
+      const seen = new MutationObserver(() => {
+        if (!ready()) return;
+        seen.disconnect();
+        then();
+        resolve();
+      });
+      seen.observe(host, { childList: true, subtree: true });
+    });
+
+  it('keeps a type chosen the moment the types appear, and adds it', async () => {
+    let answer = (_: { features: string[] }) => {};
+    const api = {
+      me: { get: () => new Promise<{ features: string[] }>((r) => (answer = r)) },
+      builder: {},
+    } as unknown as BuilderApi;
+    const source = memorySource();
+    view = mount();
+    const { host } = view;
+    await view.render(<Builder api={api} registry={registry} source={source} />);
+    await settle();
+    await selectPage(host, 'Dashboard');
+    expect(typeSelect(host).options).toHaveLength(0);
+
+    // Outside `act`, so that React schedules its effects as in a browser: a person (or a browser
+    // test) can choose between the types' first appearance and the effects of that render.
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    env.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      const chosen = asSoonAs(
+        host,
+        () => typeSelect(host).options.length > 0,
+        () => {
+          typeSelect(host).value = 'text';
+          typeSelect(host).dispatchEvent(new Event('change', { bubbles: true }));
+        },
+      );
+      answer({ features: ['core', 'builder'] });
+      await chosen;
+      await new Promise((r) => setTimeout(r, 50));
+    } finally {
+      env.IS_REACT_ACT_ENVIRONMENT = true;
+    }
+    expect(typeSelect(host).options[0]?.value).not.toBe('text');
+    expect(typeSelect(host).value).toBe('text');
+    await click(buttonNamed(host, 'Add block'));
+    await settle();
+    expect(pageNow(source).root.children?.at(-1)?.type).toBe('text');
+  });
+
+  it('adds what the select shows while the chosen type is not offered, and keeps the choice', async () => {
+    const added: string[] = [];
+    const defs = registry.list();
+    function Harness({ offered }: { offered: typeof defs }) {
+      const [type, setType] = useState('');
+      return (
+        <AddBlock
+          defs={offered}
+          type={type}
+          onType={setType}
+          target={{ id: 'root', name: 'Page', slots: ['children'] }}
+          blocked={false}
+          wraps={false}
+          onAdd={(d) => added.push(d.type)}
+        />
+      );
+    }
+    view = mount();
+    const { host } = view;
+    const press = async () => {
+      const shown = typeSelect(host).value;
+      await click(buttonNamed(host, 'Add block'));
+      expect(added.at(-1)).toBe(shown);
+      return shown;
+    };
+    await view.render(<Harness offered={defs} />);
+    await setValue(typeSelect(host), 'text');
+    expect(await press()).toBe('text');
+    await view.render(<Harness offered={defs.filter((d) => d.type !== 'text')} />);
+    expect(await press()).toBe(defs[0]?.type);
+    await view.render(<Harness offered={[...defs]} />);
+    expect(await press()).toBe('text');
+  });
+
+  it('keeps the choice when the editor is left and mounted again', async () => {
+    const { host, source } = await open();
+    await selectPage(host, 'Dashboard');
+    await setValue(typeSelect(host), 'text');
+    await click(buttonNamed(host, 'Navigation'));
+    expect(host.querySelector('[data-slot="page-editor"]')).toBeNull();
+    await click(buttonNamed(host, 'Pages'));
+    await settle();
+    expect(typeSelect(host).value).toBe('text');
+    await click(buttonNamed(host, 'Add block'));
+    await settle();
+    expect(pageNow(source).root.children?.at(-1)?.type).toBe('text');
   });
 });
 
