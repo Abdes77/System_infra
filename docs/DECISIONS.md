@@ -6296,3 +6296,11 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - **A tenant can report a "no" it heard by telephone**, compared only with what it approached itself, always with the same answer. Rejected: a lookup that says found or not; it would tell what others did.
 - **While lead finding is off, advertising is kept from what is held or charged and not booked**, not only from what is charged (the review's wording): a letter going out at that moment is still to be paid.
 - Chain E (22 December 2026): `autobuild/CHAIN_E.md` tidied by order 13 of the board: its table of where the chain is, its own merge rule, the expired pause and the log of merges are removed (the board and the catalog hold them); what was still open is carried over into its section "Still open". The brief of the pause of 16:50 to 18:58 UTC is removed with it. The catalog of part 41 now has the step counts of the specs written since (TADS 58, TADM 33, TADP 16, TADA 18, TADI 20, TADV 10).
+
+## Final build, track TAS10
+
+- TAS10S01: the exported screen schemas judge the size first and alone (`too_large`, or `too_deep` when `JSON.stringify` runs out of stack, `shape` for a cycle or a `BigInt`), then the number of blocks together with the shape; so a huge document costs one `JSON.stringify` and nothing more. At most 20 issues are given, as `checkScreen` will.
+- TAS10S01: every fault of the shape that is no limit of the tree has the one code `shape` (the word `checkScreen` uses); an issue inside a slot ends at `slots`, without the slot's name or what is below it.
+- TAS10S01: `v` of a node is a whole number of at least 1, and a slot's name has the form of `SLOT_PATTERN`; the brief names neither.
+- TAS10S01: the schemas carry the JSON Schema of the inner strict document as their description, so `contractToJson` shows the shape of a screen instead of an empty schema, and a later change of the shape is seen by the contract check.
+- TAS10S01: `filterLiterals` lists a literal once for each field on the other side of its node (a literal before a list can meet several), and with `null` when the other side has no field or one of unknown type; also for a literal of a list whose left side is a literal, even when another entry of that list is a field. The stricter reading: a value is never called checked by a field it is not compared with.

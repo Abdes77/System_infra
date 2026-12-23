@@ -163,7 +163,7 @@ export class BuilderRunError extends Error {
 
 // ---------- the block catalogue ----------
 
-interface CatalogueEntry {
+export interface CatalogueEntry {
   type: string;
   feature: string;
   version: number;
@@ -175,7 +175,7 @@ const CATALOGUE = catalogue as CatalogueEntry[];
 const settingsSchemas = new Map<string, z.ZodType>();
 
 /** The settings schema of a catalogue entry, read once with the installed zod. */
-function settingsSchema(entry: CatalogueEntry): z.ZodType {
+export function settingsSchema(entry: CatalogueEntry): z.ZodType {
   let schema = settingsSchemas.get(entry.type);
   if (!schema) {
     schema = z.fromJSONSchema(entry.settings as Parameters<typeof z.fromJSONSchema>[0]);
@@ -185,7 +185,7 @@ function settingsSchema(entry: CatalogueEntry): z.ZodType {
 }
 
 /** The catalogue entries whose feature is on. */
-const blockTypesOn = (features: readonly string[]): CatalogueEntry[] =>
+export const blockTypesOn = (features: readonly string[]): CatalogueEntry[] =>
   CATALOGUE.filter((e) => features.includes(e.feature));
 
 interface Node {

@@ -16,6 +16,7 @@ export { FAIR_USE, type FairUse, fairUseOf } from './fair-use.ts';
 export * from './features.ts';
 export {
   changeIssues,
+  conditionFields,
   effectiveConfig,
   isPatchEntry,
   migrateConfigDoc,
