@@ -23,7 +23,7 @@ import { isCurrency } from '@erp/money';
 import { z } from 'zod';
 
 import { moneyAmounts } from '../extract.ts';
-import { looksLikeInstruction } from '../text.ts';
+import { cleanLine, looksLikeInstruction } from '../text.ts';
 
 // ---------- the document ----------
 
@@ -208,6 +208,15 @@ interface TextEntry {
   readonly text: string;
 }
 
+/**
+ * A text as the prompt shows it: on one line, runs of white space as one space, no control
+ * characters. The rules read this form, or "$  450" would pass here and be a price there. White
+ * space goes first: `cleanLine` drops U+FEFF, which the prompt turns into a space.
+ */
+function asShown(value: string): string {
+  return cleanLine(value.replaceAll(/\s+/g, ' '));
+}
+
 /** Every text of the document outside the price norms and the sources, with its place. */
 function textsOutsidePrices(document: PlaybookDocument): TextEntry[] {
   const out: TextEntry[] = [];
@@ -281,7 +290,7 @@ function duplicates<T>(
 export function documentRuleIssues(document: PlaybookDocument): PlaybookIssue[] {
   const issues: PlaybookIssue[] = [];
   for (const entry of textsOutsidePrices(document)) {
-    if (moneyAmounts(entry.text).length > 0) {
+    if (moneyAmounts(asShown(entry.text)).length > 0) {
       issues.push({
         section: entry.section,
         path: entry.path,
@@ -310,7 +319,7 @@ export function documentRuleIssues(document: PlaybookDocument): PlaybookIssue[] 
   ];
   const flagged = new Set<string>();
   for (const entry of instructionTexts) {
-    if (flagged.has(entry.path) || !looksLikeInstruction(entry.text)) continue;
+    if (flagged.has(entry.path) || !looksLikeInstruction(asShown(entry.text))) continue;
     flagged.add(entry.path);
     issues.push({
       section: entry.section,
