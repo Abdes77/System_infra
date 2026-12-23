@@ -1,1 +1,1 @@
-uses the secret VERCEL_TOKEN; only MIGRATOR_PLATFORM_DATABASE_URL is allowed
+uses the secret VERCEL_TOKEN; only MIGRATOR_PLATFORM_DATABASE_URL and DATABASE_SECRET_KEYS are allowed

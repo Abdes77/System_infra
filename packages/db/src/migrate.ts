@@ -15,9 +15,10 @@
 // fails does not stop the others. `--database <id>` migrates that tenant database only. Both record
 // what each registered database has in `platform.database_versions`, name databases by their id,
 // and end with exit code 1 when one failed. Without these flags nothing of this happens. The
-// generated phase follows `--all` once every database is migrated, on the databases of the
-// environment (a type move in another one is named as skipped and stays pending); `--database`
-// leaves it out, and `--generated` goes with neither.
+// generated phase follows `--all` once every database is migrated; `--database` leaves it out, and
+// `--generated` goes with neither. In each of its forms the phase visits the databases of the
+// environment and those of the registry in use (TS6BS09b), whose sealed URLs need
+// DATABASE_SECRET_KEYS; a type move it cannot reach is a failed item.
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -879,7 +880,7 @@ export async function migrate(options: MigrateOptions = {}): Promise<MigrateResu
     );
     // As without the flags, the phase needs every file applied; `--database` is one database's files.
     if (options.all && mode !== 'skip' && failed.length === 0) {
-      result.generated = await migrateGenerated(env, options, s);
+      result.generated = await migrateGenerated(options, s);
     }
     return result;
   }
@@ -896,7 +897,7 @@ export async function migrate(options: MigrateOptions = {}): Promise<MigrateResu
     for (const [url, planned] of plan) await migrateDatabase(url, planned, s, result);
     s.log(`migrate: ok, ${result.applied.length} file(s) applied`);
   }
-  if (mode !== 'skip') result.generated = await migrateGenerated(env, options, s);
+  if (mode !== 'skip') result.generated = await migrateGenerated(options, s);
   return result;
 }
 
@@ -914,14 +915,13 @@ export function standbyRefusal(env: Env): string | undefined {
   return typeof urls === 'string' && urls.trim() !== '' ? STANDBY_REFUSAL : undefined;
 }
 
-/** The generated-migrations phase with the runner's settings. */
-function migrateGenerated(
-  env: Env,
-  options: MigrateOptions,
-  s: Settings,
-): Promise<ApplyGeneratedResult> {
+/**
+ * The generated-migrations phase with the runner's settings. In every form of the command it visits
+ * the databases of the registry too, so it gets the caller's keys also beside a target.
+ */
+function migrateGenerated(options: MigrateOptions, s: Settings): Promise<ApplyGeneratedResult> {
   return applyGeneratedMigrations({
-    env,
+    env: registryEnv(options.target, options.env),
     schema: s.schema,
     lockTimeoutMs: s.lockTimeoutMs,
     retries: s.retries,

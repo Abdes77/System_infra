@@ -756,10 +756,15 @@ describe('the generated-migrations phase', () => {
         log: (line) => log.push(line),
         retryPauseMs: 50,
       });
-      expect(result).toEqual({ applied: [`g_${table}_create_1`], failed: [] });
+      expect(result).toEqual({
+        applied: [`g_${table}_create_1`],
+        failed: [{ name: `${odd}/${typeId}`, error: 'database_not_reached' }],
+      });
       expect(log).toContain(
-        `migrate: generated ${odd}/${typeId} skipped: database constructor is not among the tenant URLs`,
+        `migrate: generated ${odd}/${typeId} failed: database_not_reached: ` +
+          'database constructor: it has no migrator credential in the registry',
       );
+      expect((await platformRow(odd, typeId))?.ddl_pending).toBe(true);
     } finally {
       await deleteMovedTenants([odd]);
       await onPlatform((c) =>

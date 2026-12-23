@@ -59,4 +59,5 @@ jobs:
         env:
           MIGRATOR_PLATFORM_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
           MIGRATOR_TENANT_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
+          DATABASE_SECRET_KEYS: ${{ secrets.DATABASE_SECRET_KEYS }}
         run: pnpm db:migrate --generated

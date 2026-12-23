@@ -369,7 +369,7 @@ describe('KDB3: pnpm db:migrate --all over 12 databases of the registry', () => 
   );
 
   it(
-    'names the pending type move of a tenant in a registry database, which stays pending',
+    'reaches the pending type move of a tenant in a registry database, which has no placement',
     async () => {
       const [tenantId, typeId] = [newId(), newId()];
       await sql().unsafe(
@@ -394,14 +394,14 @@ describe('KDB3: pnpm db:migrate --all over 12 databases of the registry', () => 
         expect(result).toEqual({ applied: [], retries: 0, failed: [], generated: NO_MOVES });
         expect(lines).toEqual([
           'migrate: ok, 0 file(s) applied',
-          `migrate: generated ${tenantId}/${typeId} skipped: database kdb01 is not among the tenant URLs`,
+          `migrate: generated ${tenantId}/${typeId} skipped: no placement`,
           PHASE_OK,
         ]);
         const [row] = await sql().unsafe(
           'select ddl_pending, state from platform.record_type_moves where tenant_id = $1',
           [tenantId],
         );
-        expect(row).toEqual({ ddl_pending: true, state: 'planned' });
+        expect(row).toEqual({ ddl_pending: false, state: 'planned' });
       } finally {
         await sql().unsafe('delete from platform.tenants where id = $1', [tenantId]);
         await accept(false);

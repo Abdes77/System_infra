@@ -345,7 +345,8 @@ describe('ci-workflow: the migrate job', () => {
 });
 
 // The hourly workflow of the generated migrations (TS10AS07, TS10AS17): the check demands a group
-// of its own, a time limit and the secret on two steps only, and every fixture breaks one rule.
+// of its own, a time limit, the migrator secret on two steps only and the keys of the sealed URLs on
+// the step that runs the phase only (TS6BS09b), and every fixture breaks one rule.
 describe('ci-workflow: generated-migrations.yml', () => {
   const generatedRel = join('.github', 'workflows', 'generated-migrations.yml');
   const errorsOf = (r: { stderr: string }) =>
@@ -368,6 +369,7 @@ describe('ci-workflow: generated-migrations.yml', () => {
       'generated-cancel-in-progress',
       'generated-install-secret',
       'generated-job-secret',
+      'generated-keys-in-install',
       'generated-no-gate',
       'generated-no-schedule',
       'generated-no-step-env',
@@ -378,6 +380,7 @@ describe('ci-workflow: generated-migrations.yml', () => {
       'generated-secret-index',
       'generated-secrets-inherit',
       'generated-step-without-if',
+      'generated-without-keys',
       'generated-workflow-secret',
       'generated-wrong-command',
     ]);
@@ -388,5 +391,79 @@ describe('ci-workflow: generated-migrations.yml', () => {
     expect(r.status).toBe(1);
     const expected = readFileSync(join(fixtures, name, 'expect.txt'), 'utf8').trim();
     expect(errorsOf(r)).toEqual([expect.stringContaining(expected)]);
+  });
+
+  describe('the keys of the sealed URLs', () => {
+    const ref = (secret: string) => `\${{ secrets.${secret} }}`;
+    const MIGRATOR = `          MIGRATOR_PLATFORM_DATABASE_URL: ${ref('MIGRATOR_PLATFORM_DATABASE_URL')}`;
+    const KEYS = `          DATABASE_SECRET_KEYS: ${ref('DATABASE_SECRET_KEYS')}`;
+    const PHASE = '        run: pnpm db:migrate --generated';
+    const NO_KEYS = 'has no "DATABASE_SECRET_KEYS" in its own "env:"';
+    const OUTSIDE = 'DATABASE_SECRET_KEYS is outside the "env:" of the step that runs the phase';
+
+    /** The errors of the repository's workflow with its lines changed by `edit`. */
+    function errorsWith(edit: (lines: string[]) => string[]): string[] {
+      const root = mkdtempSync(join(tmpdir(), 'ci-workflow-'));
+      roots.push(root);
+      mkdirSync(dirname(join(root, workflowRel)), { recursive: true });
+      writeFileSync(join(root, workflowRel), readFileSync(join(repo, workflowRel), 'utf8'));
+      const lines = readFileSync(join(repo, generatedRel), 'utf8').trimEnd().split('\n');
+      for (const line of [KEYS, PHASE]) expect(lines.filter((l) => l === line)).toHaveLength(1);
+      writeFileSync(join(root, generatedRel), `${edit(lines).join('\n')}\n`);
+      const r = run(root);
+      expect(r.status).toBe(1);
+      return errorsOf(r);
+    }
+    const swapKeys = (by: string) => (lines: string[]) => lines.map((l) => (l === KEYS ? by : l));
+    /** A further step after the phase, with the env both secrets need. */
+    const another = (command: string) => (lines: string[]) => [
+      ...lines,
+      '      - name: Another step',
+      "        if: steps.gate.outputs.run == 'true'",
+      '        env:',
+      MIGRATOR,
+      KEYS,
+      `        run: ${command}`,
+    ];
+
+    it.each<[string, (lines: string[]) => string[], string]>([
+      [
+        'in the gate step',
+        (lines) => lines.toSpliced(lines.indexOf(MIGRATOR) + 1, 0, KEYS),
+        OUTSIDE,
+      ],
+      ['in another step that migrates', another('pnpm db:migrate --all'), OUTSIDE],
+      [
+        'under a second name of the step that runs the phase',
+        (lines) =>
+          lines.flatMap((l) =>
+            l === KEYS ? [l, `          K: ${ref('DATABASE_SECRET_KEYS')}`] : l,
+          ),
+        OUTSIDE,
+      ],
+      [
+        'as an argument of the command',
+        (lines) => [
+          ...lines.slice(0, lines.indexOf(PHASE)),
+          '        run: |',
+          `          echo "${ref('DATABASE_SECRET_KEYS')}"`,
+          '          pnpm db:migrate --generated',
+        ],
+        OUTSIDE,
+      ],
+      [
+        'in the env of the job',
+        (lines) => lines.flatMap((l) => (l === '    steps:' ? ['    env:', KEYS.slice(4), l] : l)),
+        'the secret is outside the "env:"',
+      ],
+      ['empty', swapKeys("          DATABASE_SECRET_KEYS: ''"), NO_KEYS],
+      [
+        'filled with the other secret',
+        swapKeys(`          DATABASE_SECRET_KEYS: ${ref('MIGRATOR_PLATFORM_DATABASE_URL')}`),
+        NO_KEYS,
+      ],
+    ])('refuses them %s with one message', (_name, edit, message) => {
+      expect(errorsWith(edit)).toEqual([expect.stringContaining(message)]);
+    });
   });
 });

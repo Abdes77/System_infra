@@ -1,15 +1,17 @@
 // TS10AS07: the command line of `pnpm db:typemoves`, the lines of `status`, and its exit codes
 // (the live runs read the test database of `.env.test`, which the command reads without `--target`).
 import { describe, expect, it } from 'vitest';
+import { localDbEnv } from '../../packages/db/src/env.ts';
 import { formatTypemovesStatus, main, parseTypemovesArgs } from './typemoves.mjs';
 
-async function run(argv: string[]): Promise<{ code: number; out: string[]; err: string[] }> {
+async function run(
+  argv: string[],
+  env?: Record<string, string | undefined>,
+): Promise<{ code: number; out: string[]; err: string[] }> {
   const out: string[] = [];
   const err: string[] = [];
-  const code = await main(argv, {
-    out: (l: string) => out.push(l),
-    err: (l: string) => err.push(l),
-  });
+  const io = { out: (l: string) => out.push(l), err: (l: string) => err.push(l) };
+  const code = await main(argv, io, env);
   return { code, out, err };
 }
 
@@ -107,5 +109,38 @@ describe('db:typemoves exit codes', () => {
     expect(r.out.some((l) => /^database .+: \d+ generated table\(s\), ledger /.test(l))).toBe(true);
     expect(r.out.some((l) => /^pending \d+$/.test(l))).toBe(true);
     expect(r.out.join('\n')).not.toMatch(/postgres(ql)?:\/\//);
+  });
+
+  // The databases only the registry knows: packages/db/test/generated/registry.slow.test.ts.
+  const closed = 'postgres://erp_migrator:hidden@127.0.0.1:1/erp_nowhere';
+  const quiet = (r: { out: string[]; err: string[] }) =>
+    expect([...r.out, ...r.err].join('\n')).not.toMatch(
+      /postgres(ql)?:|127\.0\.0\.1|hidden|erp_nowhere/,
+    );
+
+  it('says of a database that does not answer an error code at most, and exits 0', async () => {
+    const r = await run(['status'], {
+      ...localDbEnv('test'),
+      MIGRATOR_TENANT_DATABASE_URL_GONE: closed,
+    });
+    expect(r.err).toEqual([]);
+    expect(r.code).toBe(0);
+    expect(r.out).toContain(
+      'database gone: not read: it could not be read as the migrator (ECONNREFUSED)',
+    );
+    quiet(r);
+  });
+
+  it('exits 1 with a fixed sentence when the platform database does not answer', async () => {
+    const r = await run(['status'], {
+      ...localDbEnv('test'),
+      MIGRATOR_PLATFORM_DATABASE_URL: closed,
+    });
+    expect(r.code).toBe(1);
+    expect(r.out).toEqual([]);
+    expect(r.err).toEqual([
+      'db:typemoves: the registry of the platform database cannot be read as the migrator (ECONNREFUSED)',
+    ]);
+    quiet(r);
   });
 });

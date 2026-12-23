@@ -1,15 +1,20 @@
 // pnpm db:typemoves status [--target dev|test|split|moved|e2e|perf]
 // Where the generated tables of moved record types stand (docs/design/part-33.md 2.2 and 4.1):
-// `status` reads only, as the migrator: per tenant database its `tenant.rt_m_%` tables (name,
-// columns, size) and its `meta.generated_migrations` entries (count, the last name and time, the
-// count per kind), then from the platform database the rows of `platform.record_type_moves` with
-// `ddl_pending` (tenant, type, state). Exits 0 on success, 1 with the reason on a bad command line
+// `status` reads only, as the migrator: per tenant database the phase visits (`generatedDatabases`:
+// those of the environment, then those only the registry knows, whose sealed URLs need
+// DATABASE_SECRET_KEYS) its `tenant.rt_m_%` tables (name, columns, size) and its
+// `meta.generated_migrations` entries (count, the last name and time, the count per kind), then
+// from the platform database the rows of `platform.record_type_moves` with `ddl_pending` (tenant,
+// type, state). Exits 0 on success, 1 with the reason on a bad command line
 // or any other error. The commands are a table (`commands`): TS10B adds `revert` and placements.
-// No URL is ever printed.
+// No URL is ever printed, nor what a driver said: a fixed sentence and an error code at most.
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { commandEnv, loadDbEnv, targetFromArgs } from '../../packages/db/src/env.ts';
+import { loadDbEnv, targetFromArgs } from '../../packages/db/src/env.ts';
+import { generatedDatabases } from '../../packages/db/src/generated/apply.ts';
 import { connect } from '../../packages/db/src/migrate.ts';
+import { codeSuffix, registryEnv, TARGET_PROBLEMS } from '../../packages/db/src/migrate-targets.ts';
+import { DatabasesError } from '../../packages/db/src/registry-write.ts';
 
 const USAGE = 'usage: pnpm db:typemoves status [--target <t>]';
 
@@ -142,26 +147,26 @@ async function readPending(platformUrl) {
         state: String(r.state),
       }));
     });
+  } catch (e) {
+    throw new DatabasesError(`the pending requests could not be read${codeSuffix(e)}`);
   } finally {
     await sql.end({ timeout: 5 });
   }
 }
 
 async function statusLines(env) {
-  const { platformUrl, tenantUrls } = loadDbEnv('migrator', env);
-  // Several ids may name one database: it is read once.
-  const byUrl = new Map();
-  for (const [id, url] of Object.entries(tenantUrls))
-    byUrl.set(url, [...(byUrl.get(url) ?? []), id]);
+  const { platformUrl } = loadDbEnv('migrator', env);
   const databases = [];
-  for (const [url, ids] of byUrl) {
+  for (const { ids, url, problem } of await generatedDatabases(env)) {
+    ids.sort();
+    if (url === null) {
+      databases.push({ ids, error: TARGET_PROBLEMS[problem] });
+      continue;
+    }
     try {
-      databases.push(await readDatabase(url, ids.sort()));
+      databases.push(await readDatabase(url, ids));
     } catch (e) {
-      databases.push({
-        ids: ids.sort(),
-        error: e instanceof Error ? e.message : String(e),
-      });
+      databases.push({ ids, error: `it could not be read as the migrator${codeSuffix(e)}` });
     }
   }
   return formatTypemovesStatus(databases, await readPending(platformUrl));
@@ -173,7 +178,7 @@ export async function main(argv, io = {}, env = process.env) {
   const err = io.err ?? ((line) => console.error(line));
   try {
     const args = parseTypemovesArgs(argv);
-    const vars = commandEnv(args.target, env);
+    const vars = registryEnv(args.target, env);
     for (const line of await commands[args.command].run(args, vars)) out(line);
     return 0;
   } catch (e) {

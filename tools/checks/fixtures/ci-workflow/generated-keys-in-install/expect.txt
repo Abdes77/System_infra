@@ -1,0 +1,1 @@
+step "- name: Install packages": the secret is outside the "env:" of the gate step and of the step that runs the phase

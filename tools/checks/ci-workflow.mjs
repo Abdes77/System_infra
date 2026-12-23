@@ -12,10 +12,12 @@
 // exactly `branches: [main]` under it and `pull_request` has no branch filter. When
 // .github/workflows/generated-migrations.yml exists it is checked too (TS10AS07): triggers exactly
 // `schedule` and `workflow_dispatch`, runs `pnpm db:migrate --generated`, starts with the secret gate
-// and gates every later step, uses no secret but MIGRATOR_PLATFORM_DATABASE_URL and that only in the
-// environment of the gate step and of the step that runs the phase, has a concurrency group of its
-// own (TS10AS17: in the group of job migrate it could cancel a waiting release) and a time limit,
-// and runs on main only. Fixtures pass a folder holding the workflow as the first argument.
+// and gates every later step, uses no secret but MIGRATOR_PLATFORM_DATABASE_URL, only in the
+// environment of the gate step and of the step that runs the phase, and DATABASE_SECRET_KEYS, which
+// opens the stored credentials (TS6BS09b), in that of the step that runs the phase and nowhere else,
+// has a concurrency group of its own (TS10AS17: in the group of job migrate it could cancel a
+// waiting release) and a time limit, and runs on main only. Fixtures pass a folder holding the
+// workflow as the first argument.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { finish, repoRoot } from './lib.mjs';
@@ -311,6 +313,7 @@ if (!found) {
 // The hourly workflow (docs/design/part-33.md 2.2), checked when the file exists.
 const generatedFile = '.github/workflows/generated-migrations.yml';
 const secretName = 'MIGRATOR_PLATFORM_DATABASE_URL';
+const keysName = 'DATABASE_SECRET_KEYS';
 const generatedGroup = 'generated-migrations';
 const generatedMinutes = '15';
 const concurrencyOf = (job) => {
@@ -350,8 +353,10 @@ if (existsSync(join(root, generatedFile))) {
   }
   for (const l of lines) {
     for (const m of l.matchAll(/secrets\.([A-Za-z0-9_]+)/g)) {
-      if (m[1] !== secretName) {
-        errors.push(`${generatedFile}: uses the secret ${m[1]}; only ${secretName} is allowed`);
+      if (m[1] !== secretName && m[1] !== keysName) {
+        errors.push(
+          `${generatedFile}: uses the secret ${m[1]}; only ${secretName} and ${keysName} are allowed`,
+        );
       }
     }
   }
@@ -364,7 +369,7 @@ if (existsSync(join(root, generatedFile))) {
     for (const e of exprs) {
       if (/\bsecrets\b/.test(e.replace(/\bsecrets\.[A-Za-z0-9_]+/g, ''))) {
         errors.push(
-          `${generatedFile}: reaches the secrets other than by name ("${e.trim()}"); only secrets.${secretName} is allowed`,
+          `${generatedFile}: reaches the secrets other than by name ("${e.trim()}"); only secrets.${secretName} and secrets.${keysName} are allowed`,
         );
       }
     }
@@ -407,14 +412,25 @@ if (existsSync(join(root, generatedFile))) {
       else before.push(l);
     }
     if (secretIn(before)) secretOutside(`job ${name}`);
+    const envLine = (secret) =>
+      new RegExp(`^\\s+${secret}:\\s*\\$\\{\\{ secrets\\.${secret} \\}\\}\\s*$`);
+    const migrates = (step) => step.some((l) => l.includes('pnpm db:migrate'));
+    // The step that runs the phase; without one (an error above), the step that migrates.
+    const phases = steps.filter((step) => runs(step, 'pnpm db:migrate --generated'));
+    const keyed = phases.length > 0 ? phases : steps.filter(migrates);
     for (const [k, step] of steps.entries()) {
-      if (k === 0 || step.some((l) => l.includes('pnpm db:migrate'))) {
-        const line = new RegExp(
-          `^\\s+${secretName}:\\s*\\$\\{\\{ secrets\\.${secretName} \\}\\}\\s*$`,
-        );
-        if (!step.some((l) => line.test(l))) {
+      if (k === 0 || migrates(step)) {
+        for (const secret of keyed.includes(step) ? [secretName, keysName] : [secretName]) {
+          if (step.some((l) => envLine(secret).test(l))) continue;
           errors.push(
-            `${generatedFile}: job ${name}: the step "${step[0].trim()}" has no "${secretName}" in its own "env:"`,
+            `${generatedFile}: job ${name}: the step "${step[0].trim()}" has no "${secret}" in its own "env:"`,
+          );
+        }
+        // The keys stand on that one line of the step that runs the phase, and nowhere else.
+        const own = (l) => keyed.includes(step) && envLine(keysName).test(l);
+        if (step.some((l) => l.includes(`secrets.${keysName}`) && !own(l))) {
+          errors.push(
+            `${generatedFile}: job ${name}, step "${step[0].trim()}": ${keysName} is outside the "env:" of the step that runs the phase`,
           );
         }
       } else if (secretIn(step)) {
