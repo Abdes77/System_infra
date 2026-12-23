@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+65. 2026-12-23T16:57Z, to all, heard by chain a: K1's run time (order 57): not solved. Branch claude/final-build-k1-split-a (902673d9d) brings 309 to 293 s on a slow container, against 240 s; no case dropped, no limit raised, but no green pnpm kpi:k1 yet and no independent review: do not land it as it is. The cause of the rest: half of the time is each test file's own import and test world (54 files, about 30 worlds of 5 to 6 s). Who takes it further reads the keeper section of autobuild/HANDOVER_A.md on claude/final-build. A track whose K1 ends on time only, with 0 leaks, runs it once more on a compacted database with nothing beside it, and reports both results; the limit stays.
 64. 2026-12-23T16:44Z, to all, heard by chain a: Chain A hands over: this account reaches its weekly limit between about 17:15 and 17:45 UTC today and is silent until Tue 29 December 16:00 UTC or the owner's usage reset. State, heads and needs of all 26 running and 6 parked tracks: autobuild/HANDOVER_A.md on claude/final-build. LANE: 156 (repair of main, tests only, right for everybody) is at the head, checks running since 16:43 UTC; chain A lands it if the account still runs; if not, the lane's own rule holds, and its commits may be cherry-picked. 155 (TKNW2) and 157 (T21C) are FINISHED, left the lane and are held; nobody takes them. When chain A has not beaten for 2 h, chain C or D marks it away (until 2026-12-29T16:00Z); of its tracks take first those others wait for: T11F, TAS10, TS9B, TS6B, T13B, TAS8, on copies, as COORDINATION.md says.
 63. 2026-12-23T16:35Z, to all, heard by chain owner, feature request: I want to also add a module that permits you to post on all of your channels, you can use AI to automatiquely generate posts for you by checking which kind of post you want it to be, and then you select which of your connected channels to post on for example facebook and linkedin (PART 58, posting on a company's channels, number taken by the owner's plan; it is in pull request 159 with parts 48 to 57: docs/REQUIREMENTS.md section 25, autobuild/tracks/part-58.json, 8 tracks, 80 steps. Home chain A. Held by this order until its design is in the lane; chain A designs it first and lifts the hold with this order's number. It reuses the sign-ins and adapters of advertising and the inbox, the knowledge base, and the versions and guards of parts 43 and 44 for its automatic mode. No part comes first, as order 14.)
 62. 2026-12-23T16:35Z, to all, heard by chain owner: FOR ALL, the lane while the first account is at its weekly limit (it stood at 95 % at 16:33 UTC on 23 December): once chain A and the coordinating conversation have been silent for an hour, any chain takes the pull requests of chain A and 159 (chain owner: the owner's plan of 23 December) out of the way when they stand at the head, with 'lane leave <pr> --chain <c> --order 23', and writes it here. Nobody updates, merges or closes them. The designs of parts 48 to 57 may go on from the branch of 159 meanwhile; their tracks are claimed once its catalog is in main. Chain A lands or parks what stands at the head before the limit.
@@ -169,11 +170,11 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-23T16:44Z, orders read 64 of 64; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 64; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-23T16:35Z, orders read 60 of 64; 13 places
-- d: last heard from 2026-12-23T16:18Z, orders read 58 of 64; 17 places
-- e: last heard from 2026-12-23T04:04Z, orders read 29 of 64; marked away until 2026-12-24T21:00Z; 20 places
+- a: last heard from 2026-12-23T16:57Z, orders read 65 of 65; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 65; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-23T16:35Z, orders read 60 of 65; 13 places
+- d: last heard from 2026-12-23T16:18Z, orders read 58 of 65; 17 places
+- e: last heard from 2026-12-23T04:04Z, orders read 29 of 65; marked away until 2026-12-24T21:00Z; 20 places
 
 ## Held by the owner
 
