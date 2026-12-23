@@ -45,6 +45,9 @@ Guard and exception share one invariant, so they are one step.
 - `provision` refuses at its very start, before anything is written, with a new `ProvisionRefusal` `not_control_plane` in a regional deployment under role `client`: signups and payments belong to the EU until TS7E, and a project set to `na` by mistake must not create tenants.
 - `provisionRun`: right after `provision_tenant`, `resolve_host(host)` gives the region; `attachWorkspaceHost(host, region)` comes next, before the organization exists, so a hosting failure leaves the signup "paid" for its owner and `resumeProvision` tries again. Everything after it runs inside `withCrossRegion('provision', …)` when the region is not served here, and without it when it is.
   `signup.status` keeps answering from the platform database.
+- **The founder repair of track T12D (in main before this step) stays whole.** The first configuration version is written last, after membership, `admin` role and default entity, and marks a finished provisioning (`provisionState`): what this step adds goes before it, and nothing writes it earlier.
+  A provisioned signup is resumed only while its organization or first configuration is missing, never because the founder is not a member. `provisionState` opens the tenant's database itself, also from `resumeProvision` and from `ready()` in signup.ts, before any run starts: for a tenant of a region not served here put that read in `withCrossRegion('provision', …)` inside `provisionState`, so that no other file names the scope, or the guard refuses it. Where `ready()` of TS7BS03b already answers such a tenant without its database, that stays.
+  Add to provision.test.ts: the founder of a finished `na` workspace who is removed stays out after `signup.status` is called again past the waiting time.
 
 ## Existing tests that change, and nothing else in them
 

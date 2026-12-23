@@ -23,6 +23,7 @@ The last step before TS7BS08 is TS7BS07, or whatever replaced it. The stop belon
    feed/expire-job.ts, packages/server/src/index.ts, .env.example, docs/contracts/tenancy.md with its manifest and record lines). Then `pnpm install`.
    **While the merge commit is HEAD or still open**, `pnpm contract:record`: it prints `- CONTRACT … merge of: …` for docs/contracts/tenancy.md only then. Append that line unchanged to the end of docs/DECISIONS.md, together with the manifest, in the merge commit or the very next one; later the tool would ask for a clause and a review instead.
    Then `pnpm db:setup`, `pnpm db:migrate`; commit and push.
+   Track T12D's founder repair (`provisionState`, `resumeProvision`, `ready()` in packages/server/src/{provision,procedures/signup}.ts) meets TS7BS03b's `signup.status` there: both stay whole. A founder removed from a finished workspace stays out, in every region, and the EU still opens no database of another region for it.
 5. `ls packages/db/src/registry.ts packages/db/src/registry-write.ts tools/db/create.mjs tools/deploy/regions.mjs tools/standby/targets.json` finds all five. If not: back to 3.
 6. `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` on the merged tree: a failure is the merge's, repaired by an opus agent and committed before 7.
 7. Start one agent, `sonnet` at `medium`, `subagent_type` `autobuild-reviewer`, whose whole prompt is the text of `autobuild/steps/TS7B-name-check.prompt.md`. It writes `autobuild/reports/TS7B-name-check.md`. Commit and push it.
