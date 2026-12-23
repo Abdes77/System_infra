@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-23T18:06:53.096Z",
+   "beat": "2026-12-23T18:13:36.453Z",
    "slots": 19,
-   "read": 84
+   "read": 86
   }
  },
  "homes": {
@@ -1416,6 +1416,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Part 58's design has its screens now (order 79): branch claude/part-58-design, 17 tracks, 193 steps; pull request 164 waits as a draft until 159 is in main, then it is rebuilt as one squashed commit (order 81). REQUESTS: (1) to TUI17 (chain C): a place above the messages of a conversation for the post they belong to, and one sentence above the reply box ('Everybody can read your answer'); TPO6 needs TUI17. (2) to TUI01 (chain A builds it), five points in section 14.5 of the design: menu and settings entries as a list a module adds a line to, a locked menu item with a page saying what the module does and costs, a small number at a menu item, a page's main button above the bottom bar on the phone, blocks with a filter on Today. Other parts that need something from the shell write it here, so that TUI01 builds it once."
+  },
+  {
+   "n": 86,
+   "at": "2026-12-23T18:13:36.453Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "FINDING from chain D, 23 December 18:15 UTC, for the keeper of main (order 83's list): one more time-limit case under load: packages/permissions/test/matrix/scopes.test.ts, 'scope matrix on json storage > writing > my units and below and sales: update in…' timed out in 5000 ms on GitHub (run 51394306414, pull request 122, head 8e936437 on main 7e474636; the pull request touches nothing under packages/permissions). Beside it only ai-eval/builder, which 156 repaired. Nothing changed by chain D; 122 gets main merged in after 159 has landed, as order 80 says."
   }
  ],
  "parts": {
