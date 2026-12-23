@@ -136,7 +136,8 @@ function marksOf(scores: readonly (Score | undefined)[], documents: ReadonlySet<
     documents: documents.size,
     rows: sum('expectedRows'),
     rowsRight: sum('rowsRight'),
-    error: values > 0 ? round(faults / values, 4) : Number(faults + sum('extraRows') > 0),
+    // Fine enough that a share just over a mark (KIMP33: 3 %) is not rounded down to it.
+    error: values > 0 ? round(faults / values, 6) : Number(faults + sum('extraRows') > 0),
     invented: sum('invented'),
   };
 }

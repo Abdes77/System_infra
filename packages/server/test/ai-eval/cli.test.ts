@@ -481,4 +481,35 @@ describe('intake.extract', () => {
     },
     SEED_TIMEOUT_MS,
   );
+
+  it(
+    'keeps the error of a reading fine enough to be held against a mark',
+    async () => {
+      const cases = loadExtractCases().filter((c) => c.id === ids[0]);
+      const documents = await readCaseDocuments(cases);
+      const tables = madeUp('text-01').tables.map((t) => t.table);
+      const values = tables.flatMap((t) => t.rows.flat()).filter((v) => v !== null).length;
+      // One value of the document is missing.
+      const [first] = tables;
+      const rows = first?.rows.map((row) => [...row]) ?? [];
+      const [row] = rows;
+      if (!first || !row) throw new Error('text-01 has rows');
+      row[row.findLastIndex((v) => v !== null)] = null;
+      const outcome = {
+        bundle: { tables: [{ ...first, rows }, ...tables.slice(1)] },
+      } as unknown as ExtractOutcome;
+      const { tune } = buildReading(
+        cases.map((c) => ({
+          case: c,
+          document: documents.get(c.id) as ExtractRun['document'],
+          outcome,
+        })),
+        false,
+      ).quality;
+      expect(tune.rowsRight).toBe(tune.rows - 1);
+      expect(Math.abs(tune.error - 1 / values)).toBeLessThan(1e-6);
+      expect(Math.abs(Number(tune.error.toFixed(4)) - 1 / values)).toBeGreaterThan(1e-6);
+    },
+    SEED_TIMEOUT_MS,
+  );
 });
