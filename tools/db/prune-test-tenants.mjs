@@ -510,6 +510,14 @@ export const SETUP_OLD_ROWS = { olderThanMinutes: 60, timeLimitMs: 10_000, wait:
 /** No row of `platform.tenants` has the id in `column`: its tenant was deleted, or never made. */
 const noTenant = (column) => `not exists (select from platform.tenants t where t.id = x.${column})`;
 
+/**
+ * The organization in `column` was made before the cutoff `$1` too. Tests date the members and
+ * invitations of an organization of their own back (packages/db/test/auth-functions-org.test.ts),
+ * so the age of such a row alone does not say that its run is over.
+ */
+const oldOrganization = (column) =>
+  `exists (select from auth.organization o where o.id = x.${column} and o.created_at < $1)`;
+
 /** Someone still uses the account `x`: a session written after the cutoff `$1`. */
 const noYoungSession = (schema) =>
   `not exists (select from ${schema}.session s
@@ -518,8 +526,9 @@ const noYoungSession = (schema) =>
 /**
  * The tables of the platform database that keep rows of earlier runs after their tenants are
  * deleted, in the order of their foreign keys: `[table, condition]`, the condition on the row `x`
- * with the cutoff `$1`. Every condition holds the age of the row; a row that names a tenant
- * goes only when `platform.tenants` has no such tenant (whatever its status).
+ * with the cutoff `$1`. Every condition holds the age of the row, or of the row it belongs to
+ * when it has none; a row that names a tenant goes only when `platform.tenants` has no such
+ * tenant (whatever its status).
  */
 const OLD_PLATFORM_ROWS = [
   ['platform.service_credits', `x.computed_at < $1 and ${noTenant('tenant_id')}`],
@@ -541,8 +550,16 @@ const OLD_PLATFORM_ROWS = [
       and not exists (select from platform.funnel_events e where e.signup_id = x.id)`,
   ],
   // An organization has the id of its tenant.
-  ['auth.invitation', `x.created_at < $1 and ${noTenant('organization_id')}`],
-  ['auth.member', `x.created_at < $1 and ${noTenant('organization_id')}`],
+  [
+    'auth.invitation',
+    `x.created_at < $1 and ${oldOrganization('organization_id')} and ${noTenant('organization_id')}`,
+  ],
+  [
+    'auth.member',
+    `x.created_at < $1 and ${oldOrganization('organization_id')} and ${noTenant('organization_id')}`,
+  ],
+  // It has no time of its own; left behind, it would keep its organization for ever.
+  ['auth.subscription', `${oldOrganization('reference_id')} and ${noTenant('reference_id')}`],
   [
     'auth.organization',
     `x.created_at < $1 and ${noTenant('id')}

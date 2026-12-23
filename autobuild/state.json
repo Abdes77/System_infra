@@ -4,16 +4,7 @@
   "started_at": "2026-12-18T10:19:56Z",
   "runner": "01LiNex3ADxEFTwcEbVKWKhW",
   "lean": true,
-  "current": {
-    "id": "TVSP2S05e",
-    "phase": "review",
-    "attempt": 1,
-    "base": "0521aeb9e20373e11d27ea28982e29fc8bb56c09",
-    "issued": false,
-    "issued_at": "2026-12-23T01:01:54Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TVSP2S01": {
       "status": "done",
@@ -96,8 +87,15 @@
       "review": "applied"
     },
     "TVSP2S05e": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "mkdir -p .tmp/tvsp2 && rm -f .tmp/tvsp2/s05e-split-1.json && ERP_TEST_ENV=split pnpm exec vitest run --shard=1/3 --reporter=dot --reporter=json --outputFile.json=.tmp/tvsp2/s05e-split-1.json"
+      ],
+      "done_at": "2026-12-23T04:16:50Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [

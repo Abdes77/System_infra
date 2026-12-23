@@ -811,6 +811,8 @@ function plantOfTenant(tenant: string, minutes: number): Planted {
        values (${literal(member)}, ${literal(tenant)}, ${literal(user)}, 'owner', ${at});
      insert into auth.invitation (id, organization_id, email, expires_at, created_at, inviter_id)
        values (${literal(invitation)}, ${literal(tenant)}, 'x@prune.test', ${at}, ${at}, ${literal(user)});
+     insert into auth.subscription (id, plan, reference_id, status)
+       values (${literal(randomUUID())}, 'prune', ${literal(tenant)}, 'canceled');
      insert into auth.session (id, expires_at, token, created_at, updated_at, user_id, active_organization_id, tenant_id)
        values (${literal(session)}, ${at}, ${literal(`tok-${session}`)}, ${at}, ${at}, ${literal(user)}, ${literal(tenant)}, ${literal(tenant)});
      insert into platform.service_credits
@@ -826,6 +828,7 @@ function plantOfTenant(tenant: string, minutes: number): Planted {
       'auth.organization': `id = ${literal(tenant)}`,
       'auth.member': `organization_id = ${literal(tenant)}`,
       'auth.invitation': `organization_id = ${literal(tenant)}`,
+      'auth.subscription': `reference_id = ${literal(tenant)}`,
       'auth.session': `user_id = ${literal(user)}`,
       'platform.service_credits': `tenant_id = ${literal(tenant)}`,
       'platform.staff_audit': `target = ${literal(tenant)}`,
@@ -922,6 +925,23 @@ describe('deleteOldTestRows', () => {
       expect((await deleteOldTestRows(OWN_ROWS)).failed).toBe(0);
       expect(planted.map(left)).toEqual(before);
     }
+  });
+
+  it('leaves the members and invitations another run dated back in an organization it just made', async () => {
+    const organization = randomUUID();
+    const planted = plantOfTenant(organization, CENTURY);
+    platformSql(
+      `update auth.organization set created_at = now() where id = ${literal(organization)}`,
+    );
+    expect((await deleteOldTestRows(OWN_ROWS)).failed).toBe(0);
+    expect(left(planted)).toEqual({
+      'auth."user"': 1,
+      'auth.organization': 1,
+      'auth.member': 1,
+      'auth.invitation': 1,
+      'auth.subscription': 1,
+      'auth.session': 1,
+    });
   });
 
   it('leaves the old rows of a living tenant; of a closed one only the ticks go', async () => {
