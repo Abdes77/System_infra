@@ -921,5 +921,16 @@ check-in it created itself).
   test that fails before and passes after, an independent review, and its own pull request
   through the lane. T15K goes on with its closing, measures K4 once more alone, and parks if it
   misses again until the repair is in main.
+- 23 December 2026, 21:15 UTC: **the five-hour limit stopped the account at about 20:16**
+  (reset 20:30; the chain session's 20:25 check-in arrived at 21:03). TUI17, TADK, T15U, T18L,
+  T15I, T15D and T15K had failed turns; each got one message to continue at 21:05. Main is
+  84d043c3 (pull requests 167 and 169: GitHub's verify on several machines, about 15 minutes).
+  Pull request 171 (T14N): verify and e2e green on ccca9a62. **TUI18** started at 21:05 on
+  `claude/final-build-tui18` (session_01Mqro96RYMy5BxbNMWA2ouj; refused once at 19:39). The
+  generated agent types still carried the old rule 16 (found by TUI17, order 102): each screen
+  track runs `node autobuild/ab.mjs agents` and says so in its briefs. TUI06: 21 steps planned,
+  rows 37, 64 to 69, 104 to 107, 206, 273, 331. The browser suite has 297 s left for all screen
+  tracks (order 109): TUI06 plans 60 s or less, TUI17 and TUI18 40 s or less. The lane: 158
+  (T14F) third, 90 (T15P) fourth, 165 (TSI0) sixth, 171 (T14N) behind.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
