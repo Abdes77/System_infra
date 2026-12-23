@@ -39,6 +39,7 @@ import { signin } from './signin.ts';
 import { signup } from './signup.ts';
 import { staffAccess } from './staff-access.ts';
 import { tenants } from './tenants.ts';
+import { voice } from './voice.ts';
 import { workflowHooks } from './workflow-hooks.ts';
 import { workflows } from './workflows.ts';
 
@@ -87,6 +88,7 @@ export const contract = {
   portalSettings,
   portalUsers,
   portalDomains,
+  voice,
   billing,
 };
 export type TenantContract = typeof contract;

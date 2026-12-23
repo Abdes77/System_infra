@@ -28,7 +28,7 @@ const CANNOT_OPEN = 'the secret box cannot be opened';
 type MasterKey = { kid: string; key: Buffer };
 
 /** Bytes of a strict base64 text (canonical: re-encoding gives the same text), else null. */
-function decodeBase64(text: unknown): Buffer | null {
+export function decodeBase64(text: unknown): Buffer | null {
   if (typeof text !== 'string' || !BASE64.test(text) || text.length % 4 !== 0) return null;
   const bytes = Buffer.from(text, 'base64');
   return bytes.toString('base64') === text ? bytes : null;

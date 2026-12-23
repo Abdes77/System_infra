@@ -307,6 +307,7 @@ export const FEATURES = [
     description:
       'Describe a page, fields or a workflow and get proposed changes to the draft; off unless granted',
   },
+  { key: 'assistant.voice', description: 'Speaking to the assistant; off unless granted' },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

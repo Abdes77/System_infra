@@ -3062,6 +3062,9 @@
       "ai": {
         "tokens_month": "This workspace has used its AI allowance for this month."
       },
+      "voice": {
+        "seconds_month": "This workspace has used its voice allowance for this month."
+      },
       "other": "This workspace has reached a usage limit."
     }
   },

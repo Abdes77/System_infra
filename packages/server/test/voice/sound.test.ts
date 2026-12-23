@@ -1,6 +1,5 @@
 // What a sound is (TAS3S03a, Q46.72): kind and length come from the bytes, and everything that is
 // no sound, too long, empty or lying about its length is refused with its code.
-import { readFileSync } from 'node:fs';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import { inspect } from 'node:util';
 import { deflateSync } from 'node:zlib';
@@ -13,9 +12,8 @@ import {
   SOUND_GRACE_SECONDS,
   SoundError,
 } from '../../src/voice/sound.ts';
+import { fixture, wav } from './support.ts';
 
-const fixture = (name: string): Uint8Array =>
-  new Uint8Array(readFileSync(new URL(`./fixtures/${name}`, import.meta.url)));
 const text = (s: string): Uint8Array => new TextEncoder().encode(s);
 const cat = (...parts: (Uint8Array | number[])[]): Uint8Array =>
   new Uint8Array(Buffer.concat(parts.map((p) => Uint8Array.from(p))));
@@ -38,26 +36,6 @@ async function refusal(bytes: Uint8Array): Promise<string> {
 }
 
 // ---------- sounds made here ----------
-
-/** A WAV of 8-bit mono PCM, `rate` bytes a second. */
-function wav(seconds: number, rate = 8000): Uint8Array {
-  const size = Math.round(seconds * rate);
-  const out = new Uint8Array(44 + size).fill(128, 44);
-  const view = new DataView(out.buffer);
-  out.set(text('RIFF'), 0);
-  view.setUint32(4, 36 + size, true);
-  out.set(text('WAVEfmt '), 8);
-  view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true);
-  view.setUint16(22, 1, true);
-  view.setUint32(24, rate, true);
-  view.setUint32(28, rate, true);
-  view.setUint16(32, 1, true);
-  view.setUint16(34, 8, true);
-  out.set(text('data'), 36);
-  view.setUint32(40, size, true);
-  return out;
-}
 
 const uint32 = (n: number): number[] => [n >>> 24, (n >> 16) & 255, (n >> 8) & 255, n & 255];
 const float64 = (n: number): Uint8Array => {

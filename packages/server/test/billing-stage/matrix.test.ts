@@ -146,7 +146,7 @@ describe('the classification of the contract', () => {
       signin.devices money.context money.entities.list money.currencies.list
       money.rates.list money.rates.table`.split(/\s+/);
     // What costs money: the AI, a plan or seat change and a workspace's Checkout (design part 6,
-    // 4.3), and a crawl of a website (it reads pages and asks the model).
+    // 4.3), a crawl of a website (it reads pages and asks the model), and speech.
     const spends = [
       'ai.ask',
       'aiBuilder.propose',
@@ -154,6 +154,7 @@ describe('the classification of the contract', () => {
       'billing.checkout',
       'knowledge.sources.add',
       'knowledge.sources.crawl',
+      'voice.transcribe',
     ];
     for (const name of reads) expect(effectOf[name], name).toBe('read');
     for (const name of spends) expect(effectOf[name], name).toBe('spend');
