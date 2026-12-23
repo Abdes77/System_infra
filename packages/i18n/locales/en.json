@@ -2364,6 +2364,89 @@
         }
       }
     },
+    "whatsapp_cloud": {
+      "name": "WhatsApp Cloud API",
+      "settings": {
+        "phoneNumberId": "Phone number ID",
+        "businessAccountId": "WhatsApp Business account ID"
+      },
+      "secrets": {
+        "accessToken": "Access token"
+      },
+      "operations": {
+        "send_message": {
+          "label": "Send a message",
+          "message": "Message (JSON)",
+          "messageId": "Message ID"
+        },
+        "mark_read": {
+          "label": "Mark a message read",
+          "messageId": "Message ID",
+          "typing": "Show typing",
+          "success": "Done"
+        },
+        "media_info": {
+          "label": "Read media details",
+          "mediaId": "Media ID",
+          "url": "Download link",
+          "mimeType": "Media type",
+          "fileSize": "Size in bytes",
+          "sha256": "SHA-256"
+        },
+        "media_download": {
+          "label": "Download media",
+          "url": "Download link",
+          "size": "Size in bytes"
+        },
+        "templates_list": {
+          "label": "List message templates",
+          "after": "Next page cursor"
+        },
+        "account_check": {
+          "label": "Check the account",
+          "count": "Phone numbers"
+        }
+      }
+    },
+    "meta_messaging": {
+      "name": "Messenger and Instagram",
+      "settings": {
+        "pageId": "Facebook Page ID",
+        "instagramAccountId": "Instagram account ID"
+      },
+      "secrets": {
+        "pageAccessToken": "Page access token"
+      },
+      "operations": {
+        "send_message": {
+          "label": "Send a message",
+          "recipientId": "Recipient ID",
+          "message": "Message (JSON)",
+          "senderAction": "Sender action",
+          "humanAgent": "Reply by a person (human agent tag)",
+          "messageId": "Message ID"
+        },
+        "media_download": {
+          "label": "Download media",
+          "url": "Download link",
+          "size": "Size in bytes"
+        },
+        "account_check": {
+          "label": "Check the Page",
+          "pageId": "Page ID",
+          "name": "Page name",
+          "instagramAccountId": "Instagram account ID",
+          "instagramUsername": "Instagram user name"
+        },
+        "user_profile": {
+          "label": "Read a person's name",
+          "userId": "Person ID",
+          "platform": "Platform",
+          "name": "Name",
+          "username": "User name"
+        }
+      }
+    },
     "menu": "Connections",
     "title": "Connections",
     "intro": "Connections let this workspace talk to outside systems. Add a connection, set its secrets and test it. Secrets can be set or cleared but never read back.",

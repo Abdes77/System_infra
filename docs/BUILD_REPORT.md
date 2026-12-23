@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 37 findings, 31 closed by a test, 5 accepted, 1 open (F-18).
+- Security: 41 findings, 34 closed by a test, 6 accepted, 1 open (F-18).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -163,6 +163,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | kpi:logs | `pnpm kpi:logs --gate` | pass | 230.2 | KL1 and KL2 (track T11A; reading of `docs/acceptance/suites.json`, row added by track T14C because the report check reads every entry) |
 | logs:slow | `ERP_SLOW_TESTS=1 pnpm test packages/db/test/dated/flag.slow.test.ts packages/db/test/dated-parts.slow.test.ts packages/db/test/logs-switch.slow.test.ts packages/db/test/dated/isolation.slow.test.ts` | pass | 10.8 | the slow tests of the dated log tables and the switch (track T11A; reading of `docs/acceptance/suites.json`) |
 | test:logs-v2 | `pnpm test:logs-v2` | pass | 18.4 | the test suite with the logs flag on `v2` (track T11A; reading of `docs/acceptance/suites.json`) |
+| kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | KX1, KX2 and KX7 of the AI evaluation (track T13C); reading of `docs/acceptance/suites.json` of 2026-12-22, row added by track TINB2 because the report check reads every entry |
 
 ## Requirements
 
@@ -359,6 +360,10 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-35 | low | A crawl slice could read more than its 16 MiB when calls were cut off mid-answer | closed by TKNWS11 (`packages/server/test/knowledge/crawl.test.ts`) |
 | F-36 | medium | A failed AI turn turned a member's hold into the AI's own, so an AI message queued before the takeover was sent | closed by TINB3S10 (`packages/server/test/inbox/ai/takeover.test.ts`) |
 | F-37 | low | A card-less trial could send external mail and add sending domains: the offer's limits did not reach tenant mail | closed by T06BS11 (`packages/server/test/isolation/billing.test.ts`) |
+| F-TINB2-1 | low | A channel create whose write failed gave back its route claim without checking the claim was still its own | closed by TINB2S12 (`packages/server/test/inbox/channels-release.test.ts`) |
+| F-TINB2-2 | low | K1 attack case TINB2 9 passed with either widget origin check left out | closed by TINB2S12 (`packages/server/test/isolation/inbox.test.ts`) |
+| F-TINB2-3 | low | K1 attack case TINB2 7 passed with the WhatsApp account proof left out | closed by TINB2S12 (`packages/server/test/isolation/inbox.test.ts`) |
+| F-TINB2-4 | low | A Meta channel whose access was taken away keeps its account's route and messages until it is removed | accepted: low: it needs an account that changes hands between two workspaces of the platform while Meta still delivers its webhooks to the platform's app, and the holder can end it by removing the channel. Not repaired with the merge review because the change is neither small nor safe in passing: a platform migration with two definer functions across tenants, the pair and business account routes, and a new proof on reactivation. The short form (such a channel takes no hooks, or its route is released at once) would drop the customers' messages of every workspace whose token merely ran out, and Meta does not deliver them again. |
 
 ## Skipped live checks
 
@@ -4435,3 +4440,47 @@ Gaps in the contract (`src/wire.ts`): it has no text for the open question of a 
 constant `Message`; no instant for when an `fbclid` was first seen, so a bare click id gets the time of the
 result; and `WireAccount` says what was spent only beside a cap, so `getAccount` cannot give the `spentMinor` that the
 first `setAccountCap` of an account needs.
+
+## Final build, track TINB2
+
+Track TINB2 adds WhatsApp, Messenger, Instagram and the website chat to the unified inbox, proves who owns a mailbox or a Meta account before its route is claimed, makes the open hooks answer refusals the same way, and adds templates, the messaging window, media and the widget's routes. New feature keys `inbox.whatsapp`, `inbox.meta` and `inbox.widget` are off for every tenant, and no screen was built (`autobuild/UI_DEFERRED.md`). Tables: tenant `3610` to `3617`, platform `3610`. Design: `docs/ARCHITECTURE.md`, "Meta, WhatsApp and website chat channels (track TINB2)"; setup `docs/HOWTO.md`; operations `docs/RUNBOOK.md`. After the merge of `main` (with TINB3) an independent review asked for changes; its findings F-1, F-2, F-4 and F-5 were repaired and F-3 is accepted as F-TINB2-4; the second round passed (`autobuild/archive/TINB2/reports/TINB2.merge.review.md`, `TINB2.review-repairs.md`).
+
+Steps: TINB2S01, S15a, S15b, S16, S17 (tables, route safety, refusals, mailbox proof, KINB1), S02 to S07, S08a, S08b (shared Meta code, connectors, adapters, Meta route, window and templates, system files, media), S09, S18, S10 (widget, procedures), S11 (attack cases), S12 (independent review), S13 (acceptance, blocked by one browser test), S13a (the repair), S13b (acceptance), S14 (documents).
+
+Readings of TINB2S13b (`autobuild/archive/TINB2/reports/TINB2S13b.md`, `docs/KPI_LOG.md`). Verify and the browser suite were run in S13b; the KPI and KINB rows are taken over from S13 (the product code differs only by two table cells of S13a).
+
+| Measure | Reading | Target | Verdict |
+| --- | --- | --- | --- |
+| verify | exit 0, 1615.4 s, 58086 passed, 50 skipped | exit 0 | pass (over 1,000 s with every test passing: a note) |
+| test:e2e (strict) | 190 passed, 0 failed, 2083.2 s | 2,100 s cap | pass (17 s under the cap) |
+| K1 | 0 leaks, 2,566 cases; tables 98 of 98, procedures 229 of 229, jobs 51 of 51 | 0 leaks | pass |
+| K2 | 13,105 of 13,105 | 100 % | pass |
+| K3 | list p95 51.3 ms; total 740 ms | 300 ms; 1,000 ms | pass |
+| K4 | run 1: 1 failed of 5,116; run 2: 0 of 5,109, 0 jobs lost or twice | 0 failed of at least 5,000 | missed once, then pass |
+| K5 | signup 6.65 s, provisioning 1.33 s | as main | pass |
+| K6 | navigation p95 82.2 ms, shell 319.84 kB | as main | pass |
+| K7 | 69 of 69 | as main | pass |
+| KINB1 | 600 messages: 0 lost, 0 duplicates, 0 wrong tenant; answer p95 20.7 ms; stored p95 4,188 ms | 0; 150 ms; 5 s | pass (0.8 s under) |
+| KINB4 | 48 recorded webhooks; 300 and 120 replays: 0/0/0; 29.8 ms | 0; 150 ms | pass |
+| KINB5 | 0 free texts outside the window | 0 | pass |
+| KINB6 | 0 of 44 forged or stale widget requests accepted | 0 | pass |
+| KINB13 | 300 of 300 people with one lead on three channels | one lead per person | pass (email and WhatsApp join only where a channel proved a common key) |
+
+The eight must-close points of TINB and their tests (under `packages/server/test/` unless a path says otherwise):
+
+1. Ownership proof: `inbox/email/ownership.test.ts`; `procedures/inbox-channels-2.test.ts`.
+2. Webhook timing: `inbox/hooks-timing.test.ts`; K1 attack 14.
+3. Suspended tenants: `packages/db/test/inbox-routes-2.test.ts`; K1 attack 5.
+4. Route-release race: `inbox/reconcile.test.ts`.
+5. Poll and a taken route: `inbox/email/poll.test.ts`.
+6. `command_id` index: `packages/db/test/inbox-routes-2.test.ts`.
+7. KINB1 without an exception: `inbox/kpi.test.ts`.
+8. KINB1's p95 rise: cause in the `TINB2S17` line of `docs/DECISIONS.md`; `inbox/kpi.test.ts` holds the target.
+
+Reuse instead of port (the lines `TINB2S.. reuse existing` of `docs/DECISIONS.md`): TINB's route functions and reconcile, test hook and channel secret box, `sendEmail` and the email poll; `callConnector`, the outgoing-call gate, `defineConnector` and the connection secret box; the channel store, `stageInbound`, `resolveLead`, the `inbox.send` job, `queueOutbound` and the channel capabilities; the hook route and `signals.ts`; the object store, `files/detect.ts`, `files.scan`, `files.download` and the signed upload flow; `countRequest`; `inbox.channels.*`; and at the merge `main`'s `middleware/client-ip.ts` and `binding/by-keys.ts`.
+
+Frozen change: `docs/contracts/records.md` 1.8 and the attachment clause of 6.8 (the system-file writer and a system write's claim of a file no member uploaded; TINB2S08a, review `autobuild/archive/TINB2/reports/TINB2S08a.review.md`, record line in `docs/DECISIONS.md`).
+
+Security findings F-TINB2-1 to 3 are closed by a test and F-TINB2-4 is accepted (low); see "Security findings". Left open for later: record-store statements name no `tenant_id`, so each is planned over all partitions of `records_v2` (TINB2S17); a member cannot send an image to a website visitor; the website chat has no embed script.
+
+Not verified: the live Meta check. No Meta app exists, so `pnpm test:live inbox-meta` was never run and no real Meta webhook was received (`docs/HUMAN_TODO.md` 9.TINB2-1, 9.TINB2-2); the channels are proven against fake Graph servers behind the real outgoing-call gate. The Graph API version `v27.0` is unchecked. No live mailbox either (9.TINB-1).
