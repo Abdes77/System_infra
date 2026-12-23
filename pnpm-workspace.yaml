@@ -98,6 +98,8 @@ catalog:
   "smtp-server": 3.21.7
   "libphonenumber-js": 1.13.17
   "simple-statistics": 8.0.0
+  # The sum the browser solves at the door of the websites (TWS18S02; MIT, no dependencies).
+  "altcha-lib": 2.10.0
   # Bundles the hosted function of each app (tools/build/functions.mjs, TDEPS01; MIT).
   esbuild: 0.28.2
   # Vercel's own route merging, used by tools/build/test to emulate `vercel build` (TDEPS01; Apache-2.0).

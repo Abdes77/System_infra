@@ -160,7 +160,10 @@ describe('a flood', () => {
     const [s, site] = [newStand(), newSite()];
     const rule = newRule({ proofAfter: 1 });
     const over: typeof s.deps.count = async () => ({ allowed: false, retryAfter: 60 });
-    const ticket = ticketOf(site, s.deps);
+    // A plain ticket: every refused script ticket would cost a challenge.
+    const early = { ...s.deps, now: () => s.clock.at - 5_000 };
+    const first = await openDoor(sending(site, { place: newPlace() }), site, rule, early);
+    const ticket = confirmed(first);
     for (let i = 0; i < MAX_REMEMBERED + 50; i += 1) {
       const ip = `10.${i >> 16}.${(i >> 8) & 255}.${i & 255}`;
       await openDoor(sending(site, { ticket, ip }), site, rule, { ...s.deps, count: over });

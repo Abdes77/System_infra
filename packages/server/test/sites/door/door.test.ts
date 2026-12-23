@@ -147,6 +147,7 @@ describe('confirm', () => {
       status: 200,
       code: 'confirm',
       ticket: expect.any(String),
+      place,
       body: { name: ['Åsa'], topic: ['a', 'b'] },
     });
     const later = { ...s.deps, now: () => s.clock.at + 3_000 };
@@ -198,10 +199,38 @@ describe('confirm', () => {
     expect(result).toMatchObject({ ok: true, suspect: true });
   });
 
+  it('carries the place, so a page left open for 25 hours is asked again with its words', async () => {
+    const own = newStand();
+    const fields = { name: 'Åsa', topic: ['a', 'b'], empty: '' };
+    const body = { name: ['Åsa'], topic: ['a', 'b'], empty: [''] };
+    // One page of each kind: without a ticket, with a young one, for a used one.
+    const used = passed(
+      await open({ fields, ticket: ticketOf(site, own.deps, 5_000, place) }, own.deps),
+    );
+    const pages = [
+      await open({ fields, place }, own.deps),
+      await open({ fields, ticket: ticketOf(site, own.deps, 500, place) }, own.deps),
+      askAgain(site, used, own.deps),
+    ];
+    /** What the button of the page `asked` was made for sends. */
+    const press = (asked: DoorResult) => {
+      if (!('place' in asked)) throw new Error('not a confirm page');
+      return open({ fields, ticket: asked.ticket, place: asked.place }, own.deps);
+    };
+    own.clock.at += 25 * 60 * 60 * 1000;
+    const again = [];
+    for (const page of pages) again.push(await press(page));
+    for (const answer of again) expect(answer).toMatchObject({ code: 'confirm', place, body });
+    own.clock.at += 3_000;
+    for (const answer of again) {
+      expect(passed(await press(answer))).toMatchObject({ body, ticket: place });
+    }
+  });
+
   it('for other words with a used ticket is a new plain ticket for the same place', async () => {
     const used = passed(await open({ ticket: ticketOf(site, s.deps, 5_000, place) }, s.deps));
     const again = askAgain(site, used, s.deps);
-    expect(again.body).toEqual(used.body);
+    expect(again).toMatchObject({ place, body: used.body });
     // Without trust it passes as suspect: who has no script is not asked for a proof.
     const later = { ...s.deps, now: () => s.clock.at + 3_000 };
     const strict = newRule({ proofAfter: 0 });

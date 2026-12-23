@@ -13,6 +13,9 @@ export interface DoorKeys {
   readonly ticket: Buffer;
   /** Hashes the words sent with a ticket. */
   readonly digest: Buffer;
+  /** Signs the sums, and the key each has as its solution; texts, as altcha takes them. */
+  readonly proof: string;
+  readonly proofKey: string;
   /** Hashes the addresses of the UTC day `at` (milliseconds) lies in. */
   address(at: number): Buffer;
 }
@@ -26,6 +29,8 @@ export function doorKeys(env: NodeJS.ProcessEnv = process.env): DoorKeys | null 
   return {
     ticket: derive('ticket'),
     digest: derive('digest'),
+    proof: derive('proof').toString('hex'),
+    proofKey: derive('proof-key').toString('hex'),
     address: (at) => derive(`address|${new Date(at).toISOString().slice(0, 10)}`),
   };
 }

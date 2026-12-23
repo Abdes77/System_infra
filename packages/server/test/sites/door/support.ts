@@ -1,6 +1,8 @@
 // What the tests of the door share: a signing key, a site of its own per test, ordinary sendings
 // and a counter table in memory that counts as `countRequest` does.
 import { newId } from '@erp/db/id';
+import { solveChallenge } from 'altcha-lib';
+import { deriveKey } from 'altcha-lib/algorithms/web/pbkdf2';
 import type { countRequest, RateLimitRule } from '../../../src/auth/rate-limit.ts';
 import {
   DOOR_FIELDS,
@@ -8,6 +10,7 @@ import {
   type DoorResult,
   type DoorRule,
   makeTicket,
+  type ProofChallenge,
   type SiteRef,
   type TicketPlace,
 } from '../../../src/sites/door/index.ts';
@@ -41,6 +44,7 @@ export const newRule = (over: Partial<DoorRule> = {}): DoorRule => ({
 export interface Sending {
   fields?: Record<string, string | string[]>;
   ticket?: string | undefined;
+  proof?: string | undefined;
   place?: TicketPlace | undefined;
   /** null sends no address. */
   ip?: string | null;
@@ -56,6 +60,7 @@ export function sending(site: SiteRef, over: Sending = {}): Request {
     for (const one of [value].flat()) values.append(name, one);
   }
   if (over.ticket !== undefined) values.append(DOOR_FIELDS.ticket, over.ticket);
+  if (over.proof !== undefined) values.append(DOOR_FIELDS.proof, over.proof);
   if (over.place !== undefined) {
     values.append(DOOR_FIELDS.version, over.place.versionId);
     values.append(DOOR_FIELDS.page, over.place.pageKey);
@@ -129,4 +134,20 @@ export function confirmed(result: DoorResult): string {
     throw new Error(`expected confirm, got ${JSON.stringify(result)}`);
   }
   return result.ticket;
+}
+
+/** The challenge of a `proof_needed` answer. */
+export function challenged(result: DoorResult): ProofChallenge {
+  if (result.ok || result.code !== 'proof_needed' || !('challenge' in result)) {
+    throw new Error(`expected proof_needed, got ${JSON.stringify(result)}`);
+  }
+  return result.challenge as ProofChallenge;
+}
+
+export const encoded = (value: unknown): string =>
+  Buffer.from(JSON.stringify(value)).toString('base64');
+
+/** The field `_proof` for this challenge, solved as a browser does. */
+export async function proofOf(challenge: ProofChallenge): Promise<string> {
+  return encoded({ challenge, solution: await solveChallenge({ challenge, deriveKey }) });
 }

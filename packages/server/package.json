@@ -45,6 +45,7 @@
     "file-type": "catalog:",
     "@orpc/server": "catalog:",
     "ai": "catalog:",
+    "altcha-lib": "catalog:",
     "better-auth": "catalog:",
     "hono": "catalog:",
     "htmlparser2": "catalog:",

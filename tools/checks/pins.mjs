@@ -144,6 +144,9 @@ const allowedMajor = {
   'csv-parse': '7',
   // Median, MAD and Poisson of the test reference of @erp/ads-signals (TADN; ISC, development only).
   'simple-statistics': '8',
+  // The sum a browser solves at the door of the websites, made and checked by packages/server/src/sites/door
+  // and solved by its browser part (TWS18S02, design part 45 section 13; MIT, no dependencies).
+  'altcha-lib': '2',
 };
 
 const errors = [];

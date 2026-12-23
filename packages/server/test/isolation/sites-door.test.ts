@@ -5,7 +5,7 @@
 // A with two sites. In A a ticket of B, a ticket of A's other site and an altered one store
 // nothing; the same words twice, one after the other and at once, are one stored change with one
 // answer; other words with a used ticket store nothing, tell nothing and pass with the new
-// ticket. B's rows are the same before and after every case.
+// ticket. A sum solved for a ticket of one tenant does nothing at the other. B's rows are the same before and after every case.
 import {
   type Change,
   claimCommand,
@@ -26,10 +26,12 @@ import {
   type SiteRef,
 } from '../../src/sites/door/index.ts';
 import {
+  challenged,
   confirmed,
   env,
   newPlace,
   newRule,
+  proofOf,
   type Sending,
   sending,
   ticketOf,
@@ -50,8 +52,8 @@ class Replay extends Error {
 type Answer = { stored: string } | Exclude<DoorResult, { ok: true }> | Confirm;
 
 /** A public endpoint as the door asks for it. */
-async function receive(site: SiteRef, request: Request): Promise<Answer> {
-  const sent = await openDoor(request, site, rule, deps);
+async function receive(site: SiteRef, request: Request, limits = rule): Promise<Answer> {
+  const sent = await openDoor(request, site, limits, deps);
   if (!sent.ok) return sent;
   const { ticket, body } = sent;
   const id = newId();
@@ -208,6 +210,7 @@ describe('one ticket', () => {
       status: 200,
       code: 'confirm',
       ticket: expect.any(String),
+      place,
       body: { message: ['other words'] },
     });
     // Nothing of the first sending is in the answer, and nothing of the second in the tables.
@@ -237,5 +240,32 @@ describe('one ticket', () => {
     const messages = (await storedInA()).map(({ message }) => message);
     expect(messages).toContain(words[kept]);
     expect(messages).not.toContain(words[1 - kept]);
+  });
+});
+
+describe('a proof', () => {
+  it('solved for a ticket of one tenant does nothing at the other', async () => {
+    // Nobody is trusted without a proof, at either.
+    const strict = newRule({ proofAfter: 0 });
+    const ticketB = ticketOf(siteB, deps, 5_000, place);
+    const atB = await openDoor(sending(siteB, { ticket: ticketB }), siteB, strict, deps);
+    const proof = await proofOf(challenged(atB));
+
+    const ticketA = ticketOf(siteA, deps, 5_000, place);
+    const over = { proof };
+    // With a ticket of A it is no proof; with its own ticket not even the ticket holds.
+    const refused = await receive(siteA, say('not proven', ticketA, over), strict);
+    expect(refused).toMatchObject({ status: 429, code: 'proof_needed' });
+    expect(await receive(siteA, say('not proven', ticketB, over), strict)).toMatchObject({
+      code: 'confirm',
+    });
+    expect(await storedInA()).toEqual(beforeA);
+
+    // The control: the sum of this ticket stores at A.
+    const own = { proof: await proofOf(challenged(refused as DoorResult)) };
+    const { stored } = (await receive(siteA, say('proven', ticketA, own), strict)) as {
+      stored: string;
+    };
+    expect(await storedInA()).toContainEqual({ id: stored, message: 'proven' });
   });
 });

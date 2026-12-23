@@ -128,8 +128,10 @@ describe('the key', () => {
 
   it('gives different bytes for every purpose and day, the same with blanks around it', () => {
     const keys = keysOf();
-    const all = [keys.ticket, keys.digest, keys.address(NOON), keys.address(NOON + 86_400_000)];
-    expect(new Set(all.map((k) => k.toString('hex'))).size).toBe(4);
+    const proofs = [keys.proof, keys.proofKey].map((text) => Buffer.from(text, 'hex'));
+    const days = [keys.address(NOON), keys.address(NOON + 86_400_000)];
+    const all = [keys.ticket, keys.digest, ...proofs, ...days];
+    expect(new Set(all.map((k) => k.toString('hex'))).size).toBe(6);
     expect(all.every((k) => k.length === 32 && !k.toString().includes(KEY))).toBe(true);
     const padded = keysOf({ SITES_SIGNING_KEY: ` ${KEY}\n` } as NodeJS.ProcessEnv);
     expect(padded.ticket).toEqual(keys.ticket);

@@ -2,7 +2,8 @@
 // public endpoint of the websites calls before it does anything with what a stranger sent.
 // `openDoor` checks in a fixed order and the first failure answers: the key, the method and
 // content type, the origin, the size and form of the body, the trap field, the ticket, the
-// counters. Only the counters touch the database. A refusal is a status and a short code; it
+// counters, a solved sum among them for a script above the threshold. Only the counters touch the
+// database. A refusal is a status and a short code; it
 // names no record, no other site and not which check of a group failed. When the counters cannot
 // be read `openDoor` throws: the caller answers 5xx and stores nothing.
 //
@@ -15,18 +16,23 @@
 //    `ValidationError` `key_reused`: other words with a used ticket; nothing was stored, so answer
 //    `askAgain(site, sent)`, never "sent".
 // 2. `code: 'confirm'` is a question, not a refusal: show `body` on a page with a button, the
-//    fields again and `ticket` in the hidden field `_ticket`. That page holds a person's words, so
-//    it is `cache-control: no-store`. Its referrer policy, like that of every page with a form, is
+//    fields again, `ticket` in the hidden field `_ticket` and `place` in `_version`, `_page` and
+//    `_section`; without the place a page left open until its ticket ran out loses the words. That
+//    page holds a person's words, so it is `cache-control: no-store`. Its referrer policy, like that of every page with a form, is
 //    not `no-referrer`: a browser then sends `Origin: null` and no `Referer`, which is refused.
 // 3. Check that the ticket's place (version, page, section) belongs to the site and takes
 //    sendings: anybody can ask a ticket for any place.
 // 4. Put `doorState()` in its health answer: without `SITES_SIGNING_KEY` the door refuses all.
 // 5. Pass `SiteRef` from the host table, never from the request.
+// 6. Answer `GET /_s/ticket` with `ticketAnswer`, and what `openDoor` or `askAgain` refused or asks
+//    with `doorRefusal` when the sending's `Accept` asks for JSON: that is the page's script
+//    (./browser/ticket.ts), which solves the sum of `proof_needed` and repeats by itself.
 import { countRequest } from '../../auth/rate-limit.ts';
 import { clientIp } from '../../middleware/client-ip.ts';
 import { addressKey } from '../../middleware/route-limiter.ts';
 import { checkRule, type DoorRule, doorCounters } from './counters.ts';
 import { doorKeys, mac } from './keys.ts';
+import { newChallenge, type ProofChallenge, provesTicket } from './proof.ts';
 import { DOOR_FIELDS, type FormValues, isFormPost, isFromHost, readForm } from './request.ts';
 import {
   newTicket,
@@ -38,7 +44,7 @@ import {
 } from './ticket.ts';
 
 export type { DoorRule, WindowRule } from './counters.ts';
-export type { FormValues, SiteRef, TicketPlace };
+export type { FormValues, ProofChallenge, SiteRef, TicketPlace };
 export { DOOR_FIELDS, ticketPlace };
 
 /** The ticket a sending came with. */
@@ -53,12 +59,19 @@ export type Confirm = {
   status: 200;
   code: 'confirm';
   ticket: string;
+  place: TicketPlace;
   body: FormValues;
 };
 export type DoorResult =
   /** `suspect`: let through without trust; the caller may hold it back from people's lists. */
   | { ok: true; body: FormValues; ticket: Ticket; suspect: boolean }
-  | { ok: false; status: 400 | 403 | 413 | 429; code: string }
+  /** `challenge`: with `proof_needed` and only there. */
+  | {
+      ok: false;
+      status: 400 | 403 | 413 | 429;
+      code: string;
+      challenge?: ProofChallenge;
+    }
   | Confirm;
 /** For tests and the measurement. */
 export interface DoorDeps {
@@ -74,11 +87,12 @@ const refuse = (status: 400 | 403 | 413 | 429, code: string): DoorResult => ({
   status,
   code,
 });
-const confirm = (ticket: string, body: FormValues): Confirm => ({
+const confirm = (ticket: string, place: TicketPlace, body: FormValues): Confirm => ({
   ok: false,
   status: 200,
   code: 'confirm',
   ticket,
+  place,
   body,
 });
 
@@ -123,7 +137,37 @@ export function askAgain(
   if (place === null) throw new TypeError('askAgain: the place is malformed');
   const keys = doorKeys(deps.env);
   const at = (deps.now ?? Date.now)();
-  return confirm(keys === null ? '' : newTicket(keys, site, 'plain', place, at), sent.body);
+  const ticket = keys === null ? '' : newTicket(keys, site, 'plain', place, at);
+  return confirm(ticket, place, sent.body);
+}
+
+const json = (status: number, value: object, headers: Record<string, string> = {}): Response =>
+  Response.json(value, { status, headers: { 'cache-control': 'no-store', ...headers } });
+
+/** The answer to `GET /_s/ticket?version=&page=&section=`: a ticket for the page's script. */
+export function ticketAnswer(request: Request, site: SiteRef, deps: DoorDeps = {}): Response {
+  if (doorKeys(deps.env) === null) return json(403, { code: 'door_closed' });
+  const asked = new URL(request.url).searchParams;
+  const place = ticketPlace({
+    versionId: only(asked.getAll('version')),
+    pageKey: only(asked.getAll('page')),
+    sectionId: only(asked.getAll('section')),
+  });
+  if (place === null) return json(400, { code: 'bad_request' });
+  return json(200, { ticket: makeTicket(site, place, deps) });
+}
+
+/**
+ * What the door refused or asks, for a sending whose `Accept` asks for JSON. The header `x-door`
+ * tells the page's script this answer from one of the endpoint itself.
+ */
+export function doorRefusal(result: Exclude<DoorResult, { ok: true }>): Response {
+  const { status, code } = result;
+  const more =
+    'ticket' in result
+      ? { ticket: result.ticket }
+      : result.challenge && { challenge: result.challenge };
+  return json(status, { code, ...more }, { 'x-door': code });
 }
 
 /** Checks one sending to `site`; the head of this file says what the caller owes afterwards. */
@@ -155,12 +199,12 @@ export async function openDoor(
       sectionId: only(door.section),
     });
     if (place === null) return refuse(403, 'refused');
-    return confirm(newTicket(keys, site, 'plain', place, at), body);
+    return confirm(newTicket(keys, site, 'plain', place, at), place, body);
   }
   if (ticket.young) {
     // The same id and issue time: a second click passes, and is still one ticket.
     const { id, issuedAt, place } = ticket;
-    return confirm(signTicket(keys, site, { kind: 'plain', id, issuedAt, place }), body);
+    return confirm(signTicket(keys, site, { kind: 'plain', id, issuedAt, place }), place, body);
   }
 
   const ip = clientIp(request);
@@ -172,10 +216,16 @@ export async function openDoor(
     count: deps.count ?? countRequest,
     now,
   });
-  // Refused whatever its trust: a flood without script then uses up nobody's trust either.
-  if (ticket.kind === 'plain' && counters.laneIsFull('plain')) return refuse(429, 'too_many');
-  const trusted = await counters.trusted();
-  if (!trusted && ticket.kind === 'script') return refuse(429, 'proof_needed');
+  // Refused whatever its trust: a flood then uses up nobody's trust, and no browser solves in vain.
+  if (counters.laneIsFull(ticket.kind)) return refuse(429, 'too_many');
+  // A proof comes before the counting of trust: who solves is not held up by those who do not.
+  const proven =
+    ticket.kind === 'script' && (await provesTicket(keys, ticket.id, only(door.proof), at));
+  const trusted = proven || (await counters.trusted());
+  if (!trusted && ticket.kind === 'script') {
+    const challenge = await newChallenge(keys, ticket.id, at);
+    return { ok: false, status: 429, code: 'proof_needed', challenge };
+  }
   if (!(await counters.enterLane(ticket.kind))) return refuse(429, 'too_many');
   return {
     ok: true,
