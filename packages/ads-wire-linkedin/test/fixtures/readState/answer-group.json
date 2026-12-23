@@ -1,0 +1,47 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-campaign-groups?view=li-lms-2026-11",
+  "read": "2026-12-23",
+  "confirmed": true,
+  "note": "A group without an end, as the page's search sample shows one: \"an open range with no end date\".",
+  "ctx": {},
+  "input": {
+    "kind": "campaign",
+    "id": "610000001"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "runSchedule": {
+        "start": 1493228897000
+      },
+      "changeAuditStamps": {
+        "created": {
+          "time": 1493228897000
+        },
+        "lastModified": {
+          "time": 1493228897000
+        }
+      },
+      "name": "New Campaign Group",
+      "test": false,
+      "servingStatuses": ["BILLING_HOLD"],
+      "allowedCampaignTypes": ["SPONSORED_UPDATES", "TEXT_AD"],
+      "backfilled": false,
+      "id": 610000001,
+      "account": "urn:li:sponsoredAccount:510000001",
+      "status": "DRAFT"
+    }
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "id": "610000001",
+      "word": "DRAFT",
+      "startAt": 1493228897000,
+      "endAt": null
+    }
+  }
+}

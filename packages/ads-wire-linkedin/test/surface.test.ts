@@ -2,9 +2,16 @@
 // Q41.1004 and Q41.1005: what the package exports, its constants, and which operations may exist.
 import { describe, expect, it } from 'vitest';
 import * as surface from '../src/index.ts';
-import { EFFECTS, EXCLUDED, MANAGER_OPERATIONS, OPERATIONS } from './operations.ts';
+import {
+  EFFECTS,
+  EXCLUDED,
+  EXTRA_EFFECTS,
+  EXTRAS,
+  MANAGER_OPERATIONS,
+  OPERATIONS,
+} from './operations.ts';
 
-const { WIRE_NOTES, wire } = surface;
+const { LINKEDIN_NOTES, linkedinAds, WIRE_NOTES, wire } = surface;
 
 const MEMBERS = [
   'platform',
@@ -48,7 +55,13 @@ function violations(candidate: Shape): string[] {
 
 describe('the public surface', () => {
   it('exports the values wire and WIRE_NOTES and no other', () => {
-    expect(Object.keys(surface).sort()).toEqual(['WIRE_NOTES', 'wire']);
+    // And, since Q41.1586, the two of LinkedIn's own operations beside the contract.
+    expect(Object.keys(surface).sort()).toEqual([
+      'LINKEDIN_NOTES',
+      'WIRE_NOTES',
+      'linkedinAds',
+      'wire',
+    ]);
   });
 
   it('holds the constants', () => {
@@ -84,6 +97,23 @@ describe('the public surface', () => {
     expect(bad({ manager: { findAccounts: { effect: 'change' } } })).toHaveLength(1);
     expect(bad({ extra: 1 })).toHaveLength(1);
     expect(bad({ operations: { createAd: { effect: 'change' } } })).toEqual([]);
+  });
+});
+
+describe('the operations beside the contract', () => {
+  it('are frozen, and exactly the extras, each with its effect and its note', () => {
+    expect(Object.isFrozen(linkedinAds)).toBe(true);
+    expect(Object.keys(linkedinAds).sort()).toEqual([...EXTRAS].sort());
+    const effects = Object.entries(linkedinAds).map(([name, { effect }]) => [name, effect]);
+    expect(Object.fromEntries(effects)).toEqual(EXTRA_EFFECTS);
+    expect(Object.keys(LINKEDIN_NOTES).sort()).toEqual([...EXTRAS].sort());
+    expect(Object.values(LINKEDIN_NOTES).filter(({ confirmed }) => confirmed)).toEqual([]);
+  });
+
+  it('have names the contract does not have', () => {
+    const names: string[] = [...OPERATIONS, ...MANAGER_OPERATIONS, ...EXCLUDED];
+    expect(EXTRAS.filter((name) => names.includes(name))).toEqual([]);
+    expect(new Set(EXTRAS).size).toBe(EXTRAS.length);
   });
 });
 

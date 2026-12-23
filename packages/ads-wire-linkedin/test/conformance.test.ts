@@ -1,9 +1,10 @@
 // @vitest-environment node
 // Q41.1026: every fixture against `wire`, and the rules each request must keep. No gap is left
-// (KAD14): the operations of `wire` are exactly the 28, each with its fixtures and its note.
+// (KAD14): the operations of `wire` are exactly the 28, each with its fixtures and its note. All of it
+// runs a second time over `linkedinAds`, LinkedIn's own operations beside the contract (Q41.1586).
 import { inspect, isDeepStrictEqual } from 'node:util';
 import { describe, expect, it } from 'vitest';
-import { WIRE_NOTES, wire } from '../src/index.ts';
+import { LINKEDIN_NOTES, linkedinAds, WIRE_NOTES, wire } from '../src/index.ts';
 import type { WireError, WireOperation, WireRequest } from '../src/wire.ts';
 import {
   answerFixture,
@@ -13,9 +14,11 @@ import {
   fixtureFiles,
   fixtureFolders,
 } from './fixtures.ts';
-import { MANAGER_OPERATIONS, OPERATIONS } from './operations.ts';
+import { EXTRAS, MANAGER_OPERATIONS, OPERATIONS } from './operations.ts';
 
-const NAMES: readonly string[] = [...OPERATIONS, ...MANAGER_OPERATIONS.map((m) => `manager.${m}`)];
+/** The names of a set of operations. */
+type Names = readonly string[];
+const NAMES: Names = [...OPERATIONS, ...MANAGER_OPERATIONS.map((m) => `manager.${m}`)];
 const DOC = 'https://learn.microsoft.com/en-us/linkedin/';
 const KINDS = ['build', 'answer', 'error'] as const;
 
@@ -109,9 +112,9 @@ function lossy(x: unknown, fractions: boolean): boolean {
   return typeof x === 'object' && x !== null && Object.values(x).some((v) => lossy(v, fractions));
 }
 
-function formProblems(file: FixtureFile): string[] {
+function formProblems(file: FixtureFile, names: Names): string[] {
   const kind = kindOf(file);
-  if (!NAMES.includes(file.operation)) return [`${file.operation} is not an operation`];
+  if (!names.includes(file.operation)) return [`${file.operation} is not an operation`];
   if (!kind) return [`${file.name} is not a build, answer or error file`];
   const f: unknown = JSON.parse(file.text);
   const parts = kind === 'build' ? 'request' : 'response expected';
@@ -177,9 +180,9 @@ function runProblems(file: FixtureFile, operation: Operation | undefined): strin
 }
 
 /** Everything wrong with one file; an exception is a problem too. */
-function problemsOf(file: FixtureFile, from: Wire): string[] {
+function problemsOf(file: FixtureFile, from: Wire, names: Names): string[] {
   try {
-    const bad = formProblems(file);
+    const bad = formProblems(file, names);
     return bad.length > 0 ? bad : runProblems(file, operationOf(from, file.operation));
   } catch (error) {
     return [`threw ${inspect(error)}`];
@@ -188,9 +191,10 @@ function problemsOf(file: FixtureFile, from: Wire): string[] {
 
 // ---------- the table ----------
 
-function coverage(files: readonly FixtureFile[], from: Wire): string {
+/** `title`: what the last line counts. */
+function coverage(files: readonly FixtureFile[], from: Wire, names: Names, title: string): string {
   let complete = 0;
-  const rows = NAMES.map((name) => {
+  const rows = names.map((name) => {
     const own = files.filter((f) => f.operation === name);
     const counts = KINDS.map((kind) => own.filter((f) => kindOf(f) === kind).length);
     const open = own.filter((f) => JSON.parse(f.text).confirmed !== true).length;
@@ -206,25 +210,56 @@ function coverage(files: readonly FixtureFile[], from: Wire): string {
       .map((c, i) => c.padEnd(i === 0 ? 24 : 10))
       .join('')
       .trimEnd();
-  return [...[head, ...rows].map(line), `KAD14 ${complete} of ${NAMES.length}`].join('\n');
+  return [...[head, ...rows].map(line), `${title} ${complete} of ${names.length}`].join('\n');
 }
 
 type Notes = Readonly<Record<string, unknown>>;
 
+/** A set of operations that must have no gap. */
+interface Suite {
+  title: string;
+  names: Names;
+  /** What has a note: the operations, and the hook of the contract. */
+  noted: Names;
+  from: Wire;
+  notes: Notes;
+}
+const CONTRACT: Suite = {
+  title: 'KAD14',
+  names: NAMES,
+  noted: [...NAMES, 'leadHook'],
+  from: wire,
+  notes: WIRE_NOTES,
+};
+const BESIDE: Suite = {
+  title: 'KAD14 extras',
+  names: EXTRAS,
+  noted: EXTRAS,
+  from: { operations: linkedinAds, manager: null },
+  notes: LINKEDIN_NOTES,
+};
+const SUITES = [CONTRACT, BESIDE] as const;
+
 /** One line for whatever is missing, or there and unknown: code, a fixture, or a part of a note. */
-function gaps(files: readonly FixtureFile[], from: Wire, notes: Notes): string[] {
-  const names = [
+function gaps(
+  files: readonly FixtureFile[],
+  from: Wire,
+  notes: Notes,
+  { names, noted }: Pick<Suite, 'names' | 'noted'>,
+): string[] {
+  const there = [
     ...Object.keys(from.operations),
     ...Object.keys(from.manager ?? {}).map((name) => `manager.${name}`),
   ];
-  const noted = [...NAMES, 'leadHook'];
   const bad = [
-    ...names.filter((name) => !NAMES.includes(name)).map((name) => `${name}: not one of the 28`),
+    ...there
+      .filter((name) => !names.includes(name))
+      .map((name) => `${name}: not one of the ${names.length}`),
     ...Object.keys(notes)
       .filter((name) => !noted.includes(name))
       .map((name) => `${name}: a note of nothing`),
   ];
-  for (const name of NAMES) {
+  for (const name of names) {
     if (!operationOf(from, name)) bad.push(`${name}: no code`);
     const kinds = files.filter((f) => f.operation === name).map(kindOf);
     for (const kind of KINDS) if (!kinds.includes(kind)) bad.push(`${name}: no ${kind} fixture`);
@@ -245,22 +280,37 @@ function gaps(files: readonly FixtureFile[], from: Wire, notes: Notes): string[]
 // ---------- the fixtures of the package ----------
 
 const folders = fixtureFolders();
-const files = folders.filter((name) => NAMES.includes(name)).flatMap(fixtureFiles);
+const filesOf = (names: Names) =>
+  folders.filter((name) => names.includes(name)).flatMap(fixtureFiles);
 
 describe('the fixtures', () => {
   it('lie in folders with the name of an operation', () => {
-    expect(folders.filter((name) => !NAMES.includes(name))).toEqual([]);
+    const names = SUITES.flatMap((suite) => suite.names);
+    expect(folders.filter((name) => !names.includes(name))).toEqual([]);
   });
 
-  it.each(files.map((f) => [`${f.operation}/${f.name}`, f] as const))('%s', (_, file) => {
-    expect(problemsOf(file, wire).join('\n')).toBe('');
+  const cases = SUITES.flatMap(({ from, names }) =>
+    filesOf(names).map((f) => [`${f.operation}/${f.name}`, f, from, names] as const),
+  );
+  it.each(cases)('%s', (_, file, from, names) => {
+    expect(problemsOf(file, from, names).join('\n')).toBe('');
   });
 
   it('leave no gap: 28 operations with code, fixtures and notes, and the note of the hook', () => {
-    const table = coverage(files, wire);
+    const files = filesOf(NAMES);
+    const table = coverage(files, wire, NAMES, 'KAD14');
     console.log(`\n${table}\n`);
-    expect(gaps(files, wire, WIRE_NOTES)).toEqual([]);
+    expect(gaps(files, wire, WIRE_NOTES, CONTRACT)).toEqual([]);
     expect(table).toMatch(/^KAD14 28 of 28$/m);
+  });
+
+  it('leave no gap beside the contract: 3 operations with code, fixtures and notes', () => {
+    const { title, names, from, notes } = BESIDE;
+    const files = filesOf(names);
+    const table = coverage(files, from, names, title);
+    console.log(`\n${table}\n`);
+    expect(gaps(files, from, notes, BESIDE)).toEqual([]);
+    expect(table).toMatch(/^KAD14 extras 3 of 3$/m);
   });
 });
 
@@ -336,17 +386,65 @@ const toys: Wire = {
   manager: { findAccounts: toy },
 };
 
-describe('the harness', () => {
+/** The sample as one of another operation. */
+const as = (operation: string, { file, json }: Sample): Sample => ({
+  json,
+  file: { ...file, operation },
+});
+/** What the planted faults need of a set: samples under its names, and toys for its code. */
+interface Planted {
+  suite: Suite;
+  post: Sample;
+  put: Sample;
+  answer: Sample;
+  failed: Sample;
+  toys: Wire;
+  /** A name of the set, and the toys without its code. */
+  spare: string;
+  bare: Wire;
+  /** The table of the good fixtures. */
+  rows: readonly RegExp[];
+}
+const PLANTED: readonly Planted[] = [
+  {
+    suite: CONTRACT,
+    ...{ post, put, answer, failed, toys, spare: 'listLeads', bare: toys },
+    rows: [
+      /^manager\.findAccounts +1 +1 +1 +yes +yes$/m,
+      /^listLeads +missing +1 +missing +yes +no$/m,
+      /^setBid +missing +missing +missing +- +yes$/m,
+      /^KAD14 1 of 28$/m,
+    ],
+  },
+  {
+    suite: BESIDE,
+    post: as('setRun', post),
+    put: as('setGroupTotal', put),
+    answer: as('readState', answer),
+    failed: as('readState', failed),
+    toys: { operations: { readState: toy, setRun: toy, setGroupTotal: toy }, manager: null },
+    spare: 'setGroupTotal',
+    bare: { operations: { readState: toy, setRun: toy }, manager: null },
+    rows: [
+      /^readState +1 +1 +1 +yes +yes$/m,
+      /^setRun +1 +missing +missing +yes +yes$/m,
+      /^setGroupTotal +1 +1 +missing +yes +no$/m,
+      /^KAD14 extras 1 of 3$/m,
+    ],
+  },
+];
+
+describe.each(PLANTED)('the harness over $suite.title', (planted) => {
+  const { post, put, answer, failed, toys, spare, bare, rows, suite } = planted;
+  const { names, noted } = suite;
+
   it('passes good fixtures: JSON in another order, bytes, raw text, a manager operation', () => {
     const good = [post, put, answer, failed].map((s) => s.file);
-    good.push({ ...post.file, operation: 'manager.findAccounts' });
-    good.push({ ...answer.file, operation: 'listLeads' });
-    expect(good.flatMap((f) => problemsOf(f, toys))).toEqual([]);
-    const table = coverage(good, toys);
-    expect(table).toMatch(/^manager\.findAccounts +1 +1 +1 +yes +yes$/m);
-    expect(table).toMatch(/^listLeads +missing +1 +missing +yes +no$/m);
-    expect(table).toMatch(/^setBid +missing +missing +missing +- +yes$/m);
-    expect(table).toMatch(/^KAD14 1 of 28$/m);
+    good.push({ ...post.file, operation: answer.file.operation });
+    good.push({ ...answer.file, operation: spare });
+    expect(good.flatMap((f) => problemsOf(f, bare, names))).toEqual([]);
+    const table = coverage(good, bare, names, suite.title);
+    for (const row of rows) expect(table).toMatch(row);
   });
 
   const wrong = { ok: true, value: { id: '6755260984438374401', currency: 'USD' } };
@@ -371,12 +469,12 @@ describe('the harness', () => {
     ['an error that is ok', { ...answer.file, name: 'error.json' }, /error is missing/],
     ['a header in capitals', vary(answer, { headers: { 'X-Id': '1' } }, 'response'), /lower case/],
   ])('finds %s', (_, bad, problem) => {
-    expect(problemsOf(bad, toys).join('\n')).toMatch(problem);
+    expect(problemsOf(bad, toys, names).join('\n')).toMatch(problem);
   });
 
   it.each([post, answer])('finds each missing member, $file.name', (good) => {
     for (const member of Object.keys(good.json)) {
-      const found = problemsOf(vary(good, { [member]: undefined }), toys);
+      const found = problemsOf(vary(good, { [member]: undefined }), toys, names);
       expect(found).toContain(`fixture: member ${member} is missing`);
     }
   });
@@ -384,13 +482,14 @@ describe('the harness', () => {
   it('finds each gap', () => {
     const without = (holder: object, name: string) =>
       Object.fromEntries(Object.entries(holder).filter(([key]) => key !== name));
-    const { operations, manager } = wire;
+    const { operations, manager } = suite.from;
     const all = { operations, manager };
+    const files = filesOf(names);
     const found = (change: { files?: FixtureFile[]; from?: Wire; notes?: Notes }) =>
-      gaps(change.files ?? files, change.from ?? all, change.notes ?? WIRE_NOTES);
+      gaps(change.files ?? files, change.from ?? all, change.notes ?? suite.notes, suite);
     expect(found({})).toEqual([]);
 
-    for (const name of NAMES) {
+    for (const name of names) {
       for (const kind of KINDS) {
         const left = files.filter((f) => f.operation !== name || kindOf(f) !== kind);
         expect(found({ files: left })).toEqual([`${name}: no ${kind} fixture`]);
@@ -402,13 +501,16 @@ describe('the harness', () => {
           : { operations, manager: without(manager ?? {}, short) };
       expect(found({ from })).toEqual([`${name}: no code`]);
     }
-    expect(found({ from: { operations, manager: null } })).toHaveLength(MANAGER_OPERATIONS.length);
+    const managed = names.filter((name) => name.startsWith('manager.'));
+    expect(managed).toHaveLength(suite === CONTRACT ? MANAGER_OPERATIONS.length : 0);
+    expect(found({ from: { operations, manager: null } })).toHaveLength(managed.length);
     expect(found({ from: { operations: { ...operations, getLead: toy }, manager } })).toEqual([
-      'getLead: not one of the 28',
+      `getLead: not one of the ${names.length}`,
     ]);
 
-    for (const name of [...NAMES, 'leadHook']) {
-      expect(found({ notes: without(WIRE_NOTES, name) })).toHaveLength(1);
+    for (const name of noted) {
+      expect(found({ notes: without(suite.notes, name) })).toHaveLength(1);
+      const note = suite.notes[name] as Json;
       const wrong: [string, unknown][] = [
         ['page', 'https://example.com/'],
         ['read', '2026-02-30'],
@@ -417,14 +519,14 @@ describe('the harness', () => {
       ];
       for (const [member, value] of wrong) {
         for (const x of [value, undefined]) {
-          const notes = { ...WIRE_NOTES, [name]: { ...WIRE_NOTES[name], [member]: x } };
+          const notes = { ...suite.notes, [name]: { ...note, [member]: x } };
           expect(found({ notes }), `${name}.${member}`).toHaveLength(1);
         }
-        const notes = { ...WIRE_NOTES, [name]: without(WIRE_NOTES[name] ?? {}, member) };
+        const notes = { ...suite.notes, [name]: without(note, member) };
         expect(found({ notes })).toEqual([`${name}: member ${member} is missing`]);
       }
     }
-    expect(found({ notes: { ...WIRE_NOTES, getLead: WIRE_NOTES.leadHook } })).toHaveLength(1);
+    expect(found({ notes: { ...suite.notes, getLead: WIRE_NOTES.leadHook } })).toHaveLength(1);
   });
 
   const at = (url: string): [Sample, Json] => [post, { url }];
@@ -459,15 +561,15 @@ describe('the harness', () => {
     ['a secret not used', [post, { secrets: [...secrets, 'clientId'] }], /^secrets/],
     ['a broken placeholder', at(`${API}?a={{secret:`), /broken placeholder/],
   ])('refuses a request with %s, also without code', (_, [good, change], problem) => {
-    const bad = { ...vary(good, change, 'request'), operation: 'listLeads' };
-    expect(problemsOf(bad, toys).join('\n')).toMatch(problem);
+    const bad = { ...vary(good, change, 'request'), operation: spare };
+    expect(problemsOf(bad, bare, names).join('\n')).toMatch(problem);
   });
 
   it('takes the method of Rest.li, and holds the rules for what `build` gives too', () => {
     const finder = vary(post, { headers: { ...POST, [X_METHOD]: 'FINDER' } }, 'request');
-    expect(problemsOf(finder, { operations: {}, manager: null })).toEqual([]);
+    expect(problemsOf(finder, { operations: {}, manager: null }, names)).toEqual([]);
     const build = () => ({ ...buildFixture(post.file).request, url: 'x' });
-    const from = { operations: { createAd: { ...toy, build } }, manager: null };
-    expect(problemsOf(post.file, from).join('\n')).toMatch(/^built: address/);
+    const from = { operations: { [post.file.operation]: { ...toy, build } }, manager: null };
+    expect(problemsOf(post.file, from, names).join('\n')).toMatch(/^built: address/);
   });
 });

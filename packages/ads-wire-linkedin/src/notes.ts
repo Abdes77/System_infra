@@ -200,3 +200,25 @@ export const WIRE_NOTES: Record<string, WireNote> = {
     note: 'One lead a notification, for an account. The same one can come twice: LinkedIn knows it by the lead and occurredAt, which read does not give. The id of a lead comes again when the same person sends the same form again, so an id already known is no reason to skip a notification: read the leads. A lead that was deleted gives an entry without lead ids. The body is not the lead: read it with listLeads. For whoever builds the answer to the challenge of LinkedIn: it is signed with the same secret, over challengeCode alone, so answer only a code that is a UUID. A code that starts with hmacsha256= would give a stranger the signature of any body.',
   },
 };
+
+/** The same for each operation of `linkedinAds` (Q41.1586). None is tried against LinkedIn yet. */
+export const LINKEDIN_NOTES: Record<string, WireNote> = {
+  readState: {
+    page: CAMPAIGNS,
+    read: '2026-12-23',
+    confirmed: false,
+    note: 'Not confirmed: that every answer has the status and the schedule; no sample of a COMPLETED LinkedIn campaign is shown. The word is the status as LinkedIn writes it, also one that no page names. The start and the end are epoch milliseconds, the end exclusive, and null when LinkedIn gives none. A member of the schedule that is there and is no whole number above 0 makes the answer class unknown: a doubt is never read as "no end". Not found is null; LinkedIn says that some restricted interfaces of its ads answer 404 too. Only a campaign (campaign group) and an ad group (LinkedIn campaign) have a schedule; another kind throws.',
+  },
+  setRun: {
+    page: CAMPAIGNS,
+    read: '2026-12-23',
+    confirmed: false,
+    note: 'Not confirmed: the schedule without the status, which the page shows only together, to start a COMPLETED LinkedIn campaign again; and whether LinkedIn takes a start that has passed for one that runs: the page calls the start immutable, the page of errors shows DATE_TOO_EARLY and DATE_IMMUTABLE_WHEN_PASSED, a 400 with nothing changed. Send the start that readState gave, unchanged. startAgain sends the status ACTIVE and so starts a paused ad group too: only the caller knows whether COMPLETED hides a pause. Without startAgain no status is sent. The end is 00:00 UTC of the day after endDay; an end that is over, or not after the start, throws.',
+  },
+  setGroupTotal: {
+    page: CAMPAIGN_GROUPS,
+    read: '2026-12-23',
+    confirmed: false,
+    note: 'Nothing sends it but the live check (Q41.1595): no limit may count on it. Not confirmed: the schedule in an update of a campaign group; the page shows the total alone and says that the end is required when a total is set. Nor does a page say what a total below the amount already spent does, whether the end can be moved later, or what the smallest total is. In an account of type ENTERPRISE only name and status can be changed. The total covers all LinkedIn campaigns of the group, for its whole run. The end is 00:00 UTC of the day after endDay, and when it comes the whole group stops.',
+  },
+};

@@ -6128,6 +6128,7 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADL2 plan, Q41.1586 corrected (isolation): the door lets `DELETE` out only for one group, one LinkedIn campaign or one creative, for managed and connected rows.
 - TADL2 plan, Q41.1587 and Q41.1597 corrected: `tieConversion` is the seventh operation whose `permission` is `not_the_account`; `transient` counts as done for the tie at creation; the binding fills the optional member for `callWire` when the merged contract has it.
 - TADL2 plan, further corrections of Part B: "Frozen clauses changed" names `surface.test.ts` line 51; a start day that has passed when `start` is sent is in "Not verified" and `TADL2-2`; the simulated drafts are built in S07.
+<<<<<<< ours
 - TADL2S01: a read in `cases/order.json` has `after` `repeat` in every change, also where the table of Q41.1587 writes `value` for the whole row: a read has nothing to clear up, and TADS asks a lost read again.
 - TADL2S01: a start makes all three reads before it is refused; a LinkedIn campaign alone looks at the group's word first, so `COMPLETED` under a group that is not `ACTIVE` is `changed_outside`.
 - TADL2S01: further pages of `under` before a removal have the keys `under:2`, `under:3` (the spec names no key); a LinkedIn campaign that is not ours refuses as soon as its page is read.
@@ -6137,3 +6138,7 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADL2S01 (review): `order-19` corrected: when the address names another picture than `image_start` did, `image_put` is not sent; the binding compares the two before it. The case let the upload leave, against Q41.1509 and `attacks-158`.
 - TADL2S01 (review): a create under an empty group that is still open counts also when it began before the read was asked for (Q41.1590, 3): it can appear at LinkedIn after the list was written.
 - TADL2S01 (review), open for `TADL2S05` and `TADL2S11` (money): `setRun` without `startAgain` on a LinkedIn campaign that says `ACTIVE`, whose end is over and whose row is paused, may start it again by the later end alone. Q41.1591 reads neither group nor `under` there; no case settles it.
+=======
+- TADL2S02: the test of broken answers gives each operation of `linkedinAds` as many cases as each of the 28 (172), on top of the 5,000 of Q41.1027 (5,516 now), so no operation of the contract gets fewer than before.
+- TADL2S02: `readState` answers `unreadable` also for an answer without an id or without a status; the brief names only another id and another form of the word.
+>>>>>>> theirs

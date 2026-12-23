@@ -4,17 +4,26 @@
 // throws a TypeError, or the request asks for the same thing as before.
 import { inspect, isDeepStrictEqual } from 'node:util';
 import { describe, expect, it } from 'vitest';
-import { wire } from '../src/index.ts';
+import { linkedinAds, wire } from '../src/index.ts';
 import type { WireContext, WireOperation, WireRequest } from '../src/wire.ts';
 import { buildFixture, fixtureFile, fixtureFiles } from './fixtures.ts';
-import { EFFECTS, MANAGER_OPERATIONS, OPERATIONS, type OperationName } from './operations.ts';
+import {
+  EFFECTS,
+  EXTRAS,
+  type ExtraName,
+  MANAGER_OPERATIONS,
+  OPERATIONS,
+  type OperationName,
+} from './operations.ts';
 
-const NAMES = Object.keys(EFFECTS) as OperationName[];
+type Name = OperationName | ExtraName;
+const NAMES = [...Object.keys(EFFECTS), ...EXTRAS] as Name[];
 type Operation = WireOperation<unknown, unknown>;
 const operations = Object.fromEntries([
   ...OPERATIONS.map((name) => [name, wire.operations[name]]),
   ...MANAGER_OPERATIONS.map((name) => [`manager.${name}`, wire.manager?.[name]]),
-]) as Record<OperationName, Operation>;
+  ...Object.entries(linkedinAds),
+]) as Record<Name, Operation>;
 
 const EMAIL = 'marker.person@example.com';
 const PHONE = '+16505550199';
@@ -71,7 +80,7 @@ const HOSTILE = [
  * A cursor that is not hostile, to compare with. A list without an entry has no pages (`null`): it
  * takes no cursor at all.
  */
-const CURSORS: Partial<Record<OperationName, string | null>> = {
+const CURSORS: Partial<Record<Name, string | null>> = {
   listAccounts: 'token',
   listIdentities: '100',
   listObjects: 'token',
@@ -162,7 +171,7 @@ const signsOf = ({ url }: WireRequest) => url.replace(/[^(),?&=/]/g, '');
 const ALL_OF_A_RESULT = meaningOf(buildFixture(fixtureFile('sendResults', 'build')).request)
   .members as string[];
 
-function problemsOf(built: WireRequest, harmless: WireRequest, name: OperationName): string[] {
+function problemsOf(built: WireRequest, harmless: WireRequest, name: Name): string[] {
   const [got, wanted] = [meaningOf(built), meaningOf(harmless)];
   const bad: string[] = [];
   // The address of an upload is LinkedIn's own, with its query; `images.test.ts` holds what it may be.
@@ -197,7 +206,7 @@ function exceptionProblems(error: unknown): string[] {
 
 // ---------- the tests ----------
 
-const tried = new Map<OperationName, Set<string>>();
+const tried = new Map<Name, Set<string>>();
 
 /** Lists of texts that no fixture fills, because LinkedIn has no field for them. */
 const UNUSED = ['descriptions', 'longHeadlines', 'paths', 'productIds', 'negativeKeywords'];
@@ -210,7 +219,7 @@ function filled(input: unknown): unknown {
 }
 
 /** The harmless input to compare with, for a text in this place. */
-function harmlessOf(name: OperationName, given: Given, place: Place, text: unknown): Given {
+function harmlessOf(name: Name, given: Given, place: Place, text: unknown): Given {
   const at = place.join('.');
   const token = CURSORS[name];
   if (at === 'input.cursor' && token) return laid(given, place, token) as Given;
@@ -222,7 +231,7 @@ function harmlessOf(name: OperationName, given: Given, place: Place, text: unkno
 }
 
 /** A member's id may have these signs, so such a text is a right one there. */
-const isMemberId = (name: OperationName, place: Place, text: unknown) =>
+const isMemberId = (name: Name, place: Place, text: unknown) =>
   name === 'manager.requestIdentity' &&
   place.join('.') === 'ctx.accountId' &&
   /^[A-Za-z0-9_-]{1,64}$/.test(String(text));
@@ -264,7 +273,7 @@ describe('a hostile text in each place', () => {
   });
 
   it('was tried in every text of the inputs', () => {
-    const inputs: Partial<Record<OperationName, string>> = {
+    const inputs: Partial<Record<Name, string>> = {
       listAccounts: 'cursor',
       listIdentities: 'cursor',
       listObjects: 'cursor kind parentId',
@@ -297,6 +306,9 @@ describe('a hostile text in each place', () => {
       'manager.requestIdentity': 'identityId',
       'manager.identityState': 'identityId',
       'manager.closeAccount': 'accountId',
+      readState: 'id kind',
+      setRun: 'adGroupId endDay',
+      setGroupTotal: 'campaignId endDay',
     };
     for (const name of NAMES) {
       const places = [...(tried.get(name) ?? [])];

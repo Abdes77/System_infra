@@ -1,0 +1,53 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-campaigns?view=li-lms-2026-11",
+  "read": "2026-12-23",
+  "confirmed": true,
+  "note": "`COMPLETED`: the LinkedIn campaign \"has reached a specified budgetary or chronological limit\". The member is the page's sample with this word of its table.",
+  "ctx": {},
+  "input": {
+    "kind": "ad_group",
+    "id": "140000001"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "account": "urn:li:sponsoredAccount:510000001",
+      "associatedEntity": "urn:li:organization:2414183",
+      "campaignGroup": "urn:li:sponsoredCampaignGroup:610000001",
+      "costType": "CPC",
+      "dailyBudget": {
+        "amount": "1800",
+        "currencyCode": "USD"
+      },
+      "id": 140000001,
+      "name": "Campaign Sponsored update B",
+      "test": false,
+      "runSchedule": {
+        "start": 1796083200000,
+        "end": 1797811200000
+      },
+      "servingStatuses": ["CAMPAIGN_END_DATE_HOLD"],
+      "status": "COMPLETED",
+      "type": "SPONSORED_UPDATES",
+      "unitCost": {
+        "amount": "15",
+        "currencyCode": "USD"
+      },
+      "version": {
+        "versionTag": "1"
+      }
+    }
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "id": "140000001",
+      "word": "COMPLETED",
+      "startAt": 1796083200000,
+      "endAt": 1797811200000
+    }
+  }
+}

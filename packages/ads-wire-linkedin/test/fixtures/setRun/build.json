@@ -1,0 +1,35 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-campaigns?view=li-lms-2026-11",
+  "read": "2026-12-23",
+  "confirmed": false,
+  "note": "Not confirmed: the whole `runSchedule` without `status`. The page shows it only with `status`, for a LinkedIn campaign that is `COMPLETED`. The start has passed and goes out as it was given.",
+  "ctx": {},
+  "input": {
+    "adGroupId": "140000001",
+    "startAt": 1796083200000,
+    "endDay": "2027-01-10",
+    "startAgain": false
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://api.linkedin.com/rest/adAccounts/510000001/adCampaigns/140000001",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "LinkedIn-Version": "202611",
+      "X-Restli-Protocol-Version": "2.0.0",
+      "Content-Type": "application/json",
+      "X-RestLi-Method": "PARTIAL_UPDATE"
+    },
+    "body": {
+      "patch": {
+        "$set": {
+          "runSchedule": {
+            "start": 1796083200000,
+            "end": 1799625600000
+          }
+        }
+      }
+    },
+    "secrets": ["oauthAccessToken"]
+  }
+}
