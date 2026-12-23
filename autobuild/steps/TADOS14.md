@@ -4,8 +4,7 @@ wins over the names here and in the spec (contract section 3).
 # TADOS14 · Changing procedures
 
 - Requirements, in full: `node autobuild/steps/tado-checks.mjs req Q41.1913 Q41.1920 Q41.1923 Q41.1924 Q41.1925 Q41.1940 Q41.1950`
-- After: TADOS13
-- Beside: TADOS15 (no dependency between them, no file in common; contract section 1 on the full run and on decision lines)
+- After: TADOS02b, TADOS13
 
 ## Outcome
 
@@ -37,7 +36,8 @@ version facts and switch the overview off; everybody else is refused, and each u
 
 - The eight: `overview.switch`, `platforms.stop`, `.start`, `.seal`, `.closeBreaker`, `.setSwitch`, `.setFacts`, `exposure.set`.
   Each is a thin call in one transaction with `context.audit.record`; `stale`, `still_running`, `large_change` are `CONFLICT` with
-  that reason. The contracts take the five platforms and refuse `amazon`.
+  that reason. The contracts take the five platforms and refuse `amazon`. `setFacts` and `dailyLimit`: contract section 2, "One
+  number with TADR".
 - The member `what` of `setSwitch` lists only the switches whose column is in `main`.
 - `renewTenant` runs after the commit and never fails its caller.
 
@@ -60,8 +60,13 @@ version facts and switch the overview off; everybody else is refused, and each u
 
 ## Review
 
-**On Fable, over TADOS13, TADOS14 and what TADOS07 to TADOS09 and TADOS11 write** (`git log --oneline --grep '^TADOS'`), on these
-questions and nothing else: who can call each of the thirteen with one right short; what an answer shows of a tenant that
-`advertising.read` should not; does a staff page or the pass write or read under a wrong tenant. When no Fable review may start
-(`autobuild/COORDINATION.md` section 13), it runs on opus at high and gets its line in `autobuild/FABLE_OWED.md`. No full `pnpm
-verify` unless you changed product code.
+Read exactly: `src/procedures/advertising/{overview,platforms}.ts` and the two lines in `tenant.ts`;
+`packages/api-contract-admin/src/advertising/{overview,platforms}.ts`; the lines of this track in `src/audit.ts`;
+`src/advertising/{read-tenant,write-tenant,change-index,improve}.ts`, with TADOS12's lines in `read-tenant.ts`;
+`src/fleet/ads-overview.ts`; `T/{permissions,change-procedures,read-procedures}.test.ts` and `T/cases/permissions.ts`;
+`src/gate.ts`; Q41.1904, Q41.1940, Q41.1942, Q41.1950. (`src/` and `T/` as in the contract.)
+
+**The session starts this review on fable, high** (contract section 7), over TADOS13, TADOS14 and what TADOS07 to TADOS09, TADOS11
+and TADOS12 read and write, on these questions and nothing else: who can call each of the thirteen with one right short; what an
+answer shows of a tenant that `advertising.read` should not; does a staff page or the pass write or read under a wrong tenant.
+(TADOS18 reads this step's diff for ordinary correctness.) No full `pnpm verify` unless you changed product code.

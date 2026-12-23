@@ -5,9 +5,7 @@ here and in the spec (contract section 3).
 # TADOS10 · The switches
 
 - Requirements, in full: `node autobuild/steps/tado-checks.mjs req Q41.1920 Q41.1921 Q41.1923 Q41.1924 Q41.1925`
-- After: TADOS01, TADOS02, TADOS03
-- Beside: TADOS05, TADOS06, TADOS07 (no dependency between them, no file in common; contract section 1 on the full run and on
-  decision lines)
+- After: TADOS01, TADOS02b, TADOS03
 
 ## Outcome
 
@@ -34,7 +32,9 @@ together or not at all; nobody ends a newer stop with an old page or a retry.
 
 ## Do not change
 
-- `tools/test/ads-platform-switch.test.ts`: it passes unchanged. The cases. TADS's handlers and `platform_api`.
+- `tools/test/ads-platform-switch.test.ts`: it passes unchanged. If it still says that a tenant without a row of `ads_exposure`
+  ranks smallest (N17; asked of TADS), the session took it out of `protect`, and you change exactly that assertion, with a line in
+  `docs/DECISIONS.md`. The cases. TADS's handlers and `platform_api`.
 
 ## Interfaces and what is settled
 

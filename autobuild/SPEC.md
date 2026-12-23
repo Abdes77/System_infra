@@ -152,10 +152,23 @@ ceiling. Platform keys are the six of `AdsPlatformKey`. Paths without a folder a
 them; `erp_admin` has the default rights of `0001`; a test proves both. All have `created_at` and
 `updated_at`. No SQL of this track names a platform table and a tenant table in one statement.
 
+**What may be null** (S5; `tenant_id`, the other key columns and `created_at`, `updated_at` with
+`default now()` are never null):
+
+| Table | Not null | Null while not known, no default |
+| --- | --- | --- |
+| `ads_overview` | `reasons` (default `[]`) | all others, `refreshed_at`, `state`, `mode`, `currency` and every count included; `health_rank` is generated and is 3 for a null `health` |
+| `ads_overview_platforms` | `accounts`, `paused`, `campaigns`, `read_at`, `stop_causes` (default `[]`) | `spent_usd_cents`, `figures_through` |
+| `ads_change_index` | `platform`, `kind`, `state`, `raising`, `made_at`, `moved_at` | `account_id`, `basis`, `reason`, `wait_reason`, `error_class`, `error_code`, `undo_of` |
+| `ads_quota_slots` | `used`, `peak` | none |
+| `ads_platform_facts`, `ads_overview_state` | none | all others |
+| `ads_stop_checks` | none | all others: a row that was only claimed shows no 0 |
+
 - `platform.ads_overview` (`tenant_id` primary key, `references platform.tenants (id) on delete
   cascade`): `refreshed_at timestamptz`, `state text` (`off`, `starting`, `on`, `stopping`),
   `stopped_by text` (`tenant`, `staff`, null), `mode text`, `currency char(3)`, `budget_minor`,
-  `ceiling_minor`, `spent_minor` (this month), `unlisted_minor`, `funds_left_minor`,
+  `ceiling_minor` (in the row's `currency`; null without a rate), `ceiling_default boolean` (no
+  ceiling of its own: the 5,000 US dollars), `spent_minor` (this month), `unlisted_minor`, `funds_left_minor`,
   `share_minor`, `budget_usd_cents`, `spent_usd_cents`, `worst_usd_cents` (all `bigint`, null when
   not known), `managed int`, `connected int`, `campaigns int`, `proposed int`, `in_doubt int`,
   `failed_day int`, `open_tasks int`, `tests_running int` (null when not known),
@@ -188,7 +201,10 @@ them; `erp_admin` has the default rights of `0001`; a test proves both. All have
 - `platform.ads_stop_checks` (`tenant_id, platform`), the same foreign key: what the last reading
   saw that matters for a stop. `read_at timestamptz` (the instant before the reading, null when
   never read), `structure_at timestamptz` (the oldest `structure_read_at` of its accounts there that
-  are not closed), `campaigns int` (ours that may be active), `in_flight int`, `key_off boolean`,
+  are not closed; when none is open, the last one of its most recently closed account),
+  `open_accounts int` (not closed), `campaigns int` (ours that may be active, in closed accounts
+  too), `in_flight int` (the same), `quiet_since timestamptz` (Q41.1922: the first of the unbroken
+  readings that saw no open account, no campaign and nothing in flight), `key_off boolean`,
   `problem text` (null, `unreadable`, `slow`), `tried_at timestamptz`. Index `(platform, tried_at)`.
 
 **Q41.1902 `tenant/4181_ads_changes_moved.sql`, `platform/4182_ads_alarms_day.sql`.** One index
@@ -250,14 +266,14 @@ and recorded:
 
 | Member | From |
 | --- | --- |
-| `state`, `mode`, `stopped_by`, ceiling | `ads_settings`; no own ceiling: 5,000 US dollars, shown as such |
+| `state`, `mode`, `stopped_by`, ceiling | `ads_settings`; no own ceiling: 5,000 US dollars converted into the row's currency, `ceiling_default` true; no rate: `ceiling_minor` null |
 | `budget_minor`, `currency` | the row of `ads_limits` whose `scope_id` is the tenant id (the budget in force); without one `ads_settings.budget_minor` |
 | `spent_minor`, per platform | `adsReport(db, { from: <1st of the month>, to: <today>, by: 'platform' })`, so that staff and tenant see one number; rows of another currency are converted for the US cents and left out of `spent_minor`, reason `mixed_currency` |
 | `unlisted_minor` | `ads_figures` of the month: level `account` less level `campaign`, where both exist, never below 0 (TikTok's Promote, Branded Mission and GMV Max stand in no list) |
 | `funds_left_minor` | `fundsPort()?.summary(db)`, its `leftMinor`; no port or no managed account: null |
 | `share_minor` | what lead finding claimed of the month: Q41.1907 |
 | accounts, paused, causes, `figures_through` | `ads_accounts` that are not closed; `figures_through` is the oldest of the accounts with running campaigns |
-| `campaigns`, in flight, per platform | **one statement** over `ads_objects` and `ads_changes`, so that no change can slip between two snapshots: campaigns of ours that may be active, by the same condition as TADS's own stop (`stopIn`), not only `status = 'active'`; changes in flight as in Q41.1922 |
+| `campaigns`, in flight, per platform | **one statement** over `ads_objects` and `ads_changes`, so that no change can slip between two snapshots: campaigns of ours that may be active, by the same condition as TADS's own stop (`stopIn`), not only `status = 'active'`, **in closed accounts too** (staff's forced close sends no pause); changes in flight as in Q41.1922 |
 | `proposed`, `in_doubt`, `failed_day` | `ads_changes`: `proposed`; `unknown` or `sending`; `failed` in the last 24 hours |
 | `worst_usd_cents`, `open_tasks`, alarms | platform tables, in one query for the page |
 | `tests_running` | platform table, in the same query: Q41.1945 |
@@ -279,17 +295,20 @@ before the tenant is read (the tick's `now` is too old for this). Then one trans
 the platform database:
 1. Lock the row of `platform.tenants` `for key share`. No row: nothing is written, nothing fails. A
    tenant that is not active: only point 4.
-2. Upsert the overview row `where ads_overview.refreshed_at < excluded.refreshed_at`; `off_at` is
+2. Upsert the overview row `where ads_overview.refreshed_at is null or ads_overview.refreshed_at <
+   excluded.refreshed_at`; `off_at` is
    never touched. **No row came back: a newer read was here; go on with
    point 4 only.**
 3. Replace its platform rows, upsert the index rows, move the watermark (Q41.1910).
 4. Upsert one row of `ads_stop_checks` for every pair of the tenant (Q41.1922), zeros included,
-   where the stored `read_at` is older; also for a tenant without `ads_settings`. `tried_at` never
-   goes back.
+   where the stored `read_at` is null or older; also for a tenant without `ads_settings`. `tried_at`
+   never goes back. `quiet_since` keeps its value while the pair stays quiet, else it is null.
 
 So two passes at once are harmless. A tenant that cannot be read keeps its values and its
-`refreshed_at` and gets health `watch`, reason `unreadable`; in `ads_stop_checks` only
-`problem` and `tried_at` change. The page goes on.
+`refreshed_at`; one that was never read gets a row with a null `refreshed_at`, which the first
+reading that finds no `ads_settings` removes. Its health is judged from what platform tables say
+(alarms, sealed, breaker, staff tasks), `unreadable` is added, and the worst decides; in
+`ads_stop_checks` only `problem` and `tried_at` change. The page goes on.
 
 **Q41.1909 Killed or run twice.** The cursor moves when a page is claimed. A tick killed after the
 claim leaves that page to the next pass: rows up to 45 minutes old (two starts of a pass and its
@@ -335,8 +354,8 @@ elsewhere) and finds every code covered, and a phone number and a 15-digit id re
 | Health | Reason | When |
 | --- | --- | --- |
 | bad | `over_limit`, `pause_failed`, `wrong_account`, `created_twice`, `feature_off_running` | that alarm today or yesterday (UTC) |
-| bad | `runs_though_stopped` | tenant, platform or everything stopped for more than 180 minutes, and active campaigns or changes in flight were read after that |
-| bad | `figures_missing` | active campaigns and `figures_through` more than 2 days back |
+| bad | `runs_though_stopped` | tenant, platform or everything stopped for more than 180 minutes, and active campaigns or changes in flight were read after that: `read_at > stopped_at + 180 minutes` at that platform, by the earliest standing stop over it |
+| bad | `figures_missing` | active campaigns and figures that reach no further than more than 2 days back; an account without any figure counts with the day before its first campaign ran |
 | bad | `in_doubt` | a change `unknown` or `sending` for more than 60 minutes |
 | watch | `sealed`, `breaker` | a platform of the tenant is sealed or its breaker is open |
 | watch | `account_paused` | an account paused for a cause other than a stop |
@@ -436,24 +455,45 @@ platform database when the row is written, not the start of the transaction.
 ours can still spend.** Where we do not know, the answer is `notRead`. The numbers are counted from
 the live routes of today, never from the old summary.
 
-*Pairs.* The set of a stop is made of pairs (tenant, platform): a live route of kind `account`; or a
-route released after `stopped_at`; or a row of `ads_stop_checks` that shows
-`campaigns` or `in_flight`. For `all`: the pairs of every platform.
+*Pairs.* The set of a stop is made of pairs (tenant, platform) with one of these. For `all`: the
+pairs of every platform.
+- a route of kind `account` that is not released, `kept_closed` or not: staff's forced close (TADM)
+  sends nothing, so campaigns may go on;
+- a route released after `stopped_at`, or released before it without a reading later than
+  `released_at` (`problem` null, `read_at > released_at`);
+- a row of `ads_stop_checks` that shows `campaigns` or `in_flight`.
 
-*Confirmed.* A pair is confirmed when all four points hold. It is running when 1 and 4 hold and 2
-does not. In every other case it is not read:
+*What leaves the set.* A pair whose only unreleased routes are `kept_closed`, once it was **quiet before
+the stop**: `quiet_since` is not null and not later than `stopped_at`. So an account that was closed in
+the ordinary way does not hold up later stops for ever: closing asks that no campaign of ours may be
+active and nothing is in flight (TADSS11b, TADM). A route released before the stop leaves it by the
+second line above.
+
+*Confirmed.* A pair is confirmed when all four points hold. It is running when 1 and 4 hold, 2 does
+not and it has an open account. In every other case it is not read:
 1. it was read after the stop: `problem` is null and `read_at > stopped_at + 60 seconds`. A claim
    that saw no stop may commit up to 30 seconds later, and the stop's own commit takes a moment;
 2. `campaigns` and `in_flight` are 0. In flight: `sending` or `unknown`, and `ready` or `waiting`
    with `partial`;
 3. **the platform itself was asked**: `structure_at > stopped_at + 60 seconds`. Our mirror may say
-   paused for a campaign that a person switched on again. A sealed platform cannot be asked, so its
-   pairs stay not read. (A tenant that is not active: not asked for, because no job of it runs and
-   `tenants.close` refused while something might run.);
+   paused for a campaign that a person switched on again. With an open account `structure_at` is
+   also less than **150 minutes** old (`STRUCTURE_FRESH_MINUTES`), because a confirmation ages. A
+   sealed platform cannot be asked, so its pairs stay not read. (A tenant that is not active: not
+   asked for, because no job of it runs and `tenants.close` refused while something might run.);
 4. it is fresh: `read_at` less than 90 minutes old, and the tenant is not switched off by itself.
 
-One limit, said openly: what a person switches on at the platform after the confirmation is seen
-with the next reading of structure, not at once.
+*A pair without an open account* can no longer be asked. Closed after the stop: `structure_at` is the
+last reading of its most recently closed account; later than the stop (and points 1, 2 and 4 hold), the
+pair is confirmed without the 150 minutes, because our part there is over: what a person switches on in
+an account they disconnected is theirs, as in any connected account; earlier, it is not read **for as long as the stop stands**. With campaigns that may be active (a forced close, access
+lost) it is not read, never running: nobody can pause them. "Not read" is the right answer to both; the
+runbook says that staff look at the platform by hand.
+
+Limits, said openly. What a person switches on at the platform after the confirmation is seen with the
+next reading of structure, at the latest when the 150 minutes are over. A closed account leaves the
+set by our mirror and by the pause that was read back before the closing, not by a new question. A
+managed account closed between the last reading and the stop (minutes; longer when the pass was off) is
+not read until that stop ends.
 
 *Numbers*, each counted in tenants; a tenant is `confirmed` when **every** pair of it in the set is,
 `notRead` when one of them is not read, else `running`:
@@ -473,12 +513,14 @@ interface Pausing {
 
 **Asked of TADS, and `done` rests on it:** under a stop a watch reads structure once as soon as its
 pauses are out, and every 60 minutes after that. Until it is merged, structure is read every 6 hours
-(TADSS23), so `done` comes hours late, never too early.
+(TADSS23), so `done` comes hours late and goes again after 150 minutes until the next reading, never
+too early.
 
 **The walk of a stop.** It runs as long as a stop stands, whether the pass is on or off; also when
 `done` holds, because a confirmation grows old.
-- It chooses active and other tenants with a pair that is not confirmed, or whose confirmation is
-  older than 60 minutes, but none that is switched off by itself; the longest untried first, 50 a
+- It chooses active and other tenants with a pair that is not confirmed, or whose `read_at` is older
+  than 45 minutes (structure every 60 minutes, 10 to do it, 45, and a round of 25 make 140, under the
+  150; `read_at` gets 70 at most, under the 90), but none that is switched off by itself; the longest untried first, 50 a
   page, at most 200 a tick; it begins 60 seconds after the stop.
 - **The claim is per tenant**: one `insert … select` of **all** pairs of the chosen tenants in the
   order `tenant_id, platform`, `on conflict (tenant_id, platform) do update set tried_at =
@@ -704,7 +746,7 @@ bindings, KAD36 to KAD42 to TADC and TADX.
 | --- | --- | --- |
 | KAD32 pages at 5,000 tenants | p95 of `overview.summary`, `overview.tenants` (each sort, a filter, page 2, a search), `changes.all` (no filter, platform, state, both with a rare pair; page 50), `alarms.list`, `platforms.list`: at most 200 ms each; 0 transactions on tenant schemas; no plan reads all index rows. At 50,000 tenants: recorded | `node tools/kpi/ads-overview.mjs --only KAD32 --gate` |
 | KAD33 the pass | All 5,000 advertising tenants renewed in 15 ticks of one minute with 8 seconds each (the cron's worst case) beside the health pass, whose KF2 still passes; **the same again with a stop for all standing and 50 tenants that can never be paused**: in at most 30 ticks, and none starves; no tick over its budget, also with 20 tenants whose reading hangs; with a kill at 200 random points and with two passes at once: no row wrong, none older than 45 minutes (without a stop), 0 index rows missing or in an old state after the next pass | `… --only KAD33 --gate`; `pnpm kpi:fleet --gate` |
-| KAD34 a stop for all | Transaction at most 2 seconds with 5,000 tenants; killed at 100 random points: stop, wakes and audit row all there or none; 0 raises whose reading of the stop came after the commit, and every other one gets its pause; a stop beside `deleteTenant` fails neither; all 5,000 handed out by `ads_due_tenants` in at most 6 runs of 1,000, the 500 with the most money in the first; the time is recorded. **`done` is never true while something of ours is active or in flight**, one case per path: (1) the moment of the stop; (2) a tenant nobody has read; (3) a first campaign newer than the last pass; (4) an unreadable and a slow tenant; (5) a raise `sending` and one `unknown`; (6) a tenant switched off, and the whole pass off; (7) normal watches falling due all the time, and a stop that stands still: `ads_stop_slow` opens; (8) a tenant without the key; (9) a campaign switched on after `confirmed`; (10) active at the simulated platform, paused in the mirror; (11) a claim that saw no stop and commits after the reading; (12) a change recorded between two statements of the reading; (13) `all` with one platform confirmed and a route of another released with campaigns running; (14) a closed tenant with something running; (15) confirmed, then the pass and that tenant switched off for 2 hours | `… --only KAD34 --gate` |
+| KAD34 a stop for all | Transaction at most 2 seconds with 5,000 tenants; killed at 100 random points: stop, wakes and audit row all there or none; 0 raises whose reading of the stop came after the commit, and every other one gets its pause; a stop beside `deleteTenant` fails neither; all 5,000 handed out by `ads_due_tenants` in at most 6 runs of 1,000, the 500 with the most money in the first; the time is recorded. **`done` is never true while something of ours is active or in flight**, one case per path: (1) the moment of the stop; (2) a tenant nobody has read; (3) a first campaign newer than the last pass; (4) an unreadable and a slow tenant; (5) a raise `sending` and one `unknown`; (6) a tenant switched off, and the whole pass off; (7) normal watches falling due all the time, and a stop that stands still: `ads_stop_slow` opens; (8) a tenant without the key; (9) a campaign switched on after `confirmed`: the one path on which `done` may stay true, for at most 150 minutes after the last reading of structure that saw it paused; (10) active at the simulated platform, paused in the mirror; (11) a claim that saw no stop and commits after the reading; (12) a change recorded between two statements of the reading (proven in `read-tenant.test.ts`, not as a stop's case); (13) `all` with one platform confirmed and a route of another released with campaigns running; (14) a closed tenant with something running; (15) confirmed, then the pass and that tenant switched off for 2 hours | `… --only KAD34 --gate` |
 | KAD35 the app's normal pages | p95 of the home page and `records.list` at most 1.05 × while the pass runs; 0 queries of this track in both; no file of this track in the client bundle | `… --only KAD35 --gate`; `pnpm kpi:k6 --gate` |
 | KAD13 leaks; K1, K2, K4 | 0; pass; not worse than at the start | `pnpm verify`; `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `pnpm kpi:k4 --gate` |
 | Off without a deployment | After `overview.switch` off: 0 tenant databases opened from the next tick on, for one tenant and for all, but for the walk of a standing stop; pages and stops still work | a case of KAD33's run |
@@ -837,7 +879,7 @@ packages/server-admin/test/advertising/overview`. No step is longer than about 7
 | TADOS16 | 5,000 tenants: the pages | test | The seed, `tools/kpi/ads-overview.mjs`, KAD32, KAD35. Proven by the two commands with `--gate` | `opus` high | `opus` high | Q41.1942, Q41.1951 |
 | TADOS17 | 5,000 tenants: pass and stop | test | KAD33, KAD34 with kills. Proven by the two commands with `--gate`, `pnpm kpi:fleet --gate` | `opus` high | `opus` high | Q41.1909, Q41.1921, Q41.1951 |
 | TADOS18 | Break it | harden | By an agent that did not see the work: marks in every column, mixed ticks, tenants deleted in the middle, each procedure one right short; faults fixed at the cause. Proven by `T`, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | `opus` high | `opus` high | Q41.1904, Q41.1950 |
-| TADOS19 | Licences, acceptance, documents | accept | `THIRD_PARTY.md` if anything was copied; `pnpm check:licences`; `pnpm accept:run --only verify,check:selftest --strict`; all KPIs against the start; Q41.1952. Proven by `pnpm verify` | `sonnet` medium | none | Q41.1952, all |
+| TADOS19 | Licences, acceptance, documents | accept | `THIRD_PARTY.md` if anything was copied; `pnpm check:licences`; `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict`; one full `pnpm verify`; all KPIs against the start; Q41.1952. Proven by `pnpm verify` | `sonnet` medium | none | Q41.1952, all |
 
 **Order.** Free: TADOS02, TADOS03, then TADOS04. TADOS01 comes when TADM is in `main`; TADOS05 and
 TADOS06 need only TADH and the wires and may come before it. Then TADOS07, TADOS08, TADOS09, and so
@@ -856,3 +898,23 @@ session, and a stop takes longer until then.
 **Reuse** (builder rule 14): `claimPage`, `claimSlot`, `mapLimit` of `fleet/`, `defineAlertRule`,
 the cursor form of `tenants.list`, `context.audit.record`, the harness of `tools/perf`. No new
 package is needed.
+
+## Corrections from the plan review
+
+Made on 23 December 2026, before the first step; the text above already has them. Where the step outline
+and `autobuild/plan.json` differ, the plan wins.
+
+| No. | Where | What |
+| --- | --- | --- |
+| S1 | Q41.1922, Q41.1906 | A route `kept_closed` stays in the set of a stop; `campaigns` and `in_flight` count our objects and changes in closed accounts too |
+| S2 | Q41.1922 | A route released before the stop is in the set until a reading later than `released_at` |
+| S3 | Q41.1922, KAD34 | The answer of the platform ages too: 150 minutes; the walk reads again after 45 minutes instead of 60; how long path 9 may read as done |
+| S4 | Q41.1901, Q41.1922 | A pair without an open account: which `structure_at`, when it is confirmed, when it leaves the set. New columns `open_accounts`, `quiet_since` |
+| S5 | Q41.1901, Q41.1908 | What may be null; comparisons are `is null or <`; a tenant that could never be read has a row |
+| S6 | Q41.1901, Q41.1906 | `ceiling_default`; the ceiling in the row's currency |
+| S7 | Q41.1908 | An unreadable tenant is still judged by what platform tables say |
+| S8 | Q41.1911 | The comparison of `runs_though_stopped`; an account that never had a figure |
+| P2 | Step outline | TADOS02 is TADOS02a (types, health, reader) and TADOS02b (stops, switches, permissions); TADOS04 needs 02a; TADOS10, 11, 14 need 02b |
+| P8 | Step outline | TADOS01 has kind `integrate` (the run stops for corrections of the briefs), answers a fixed list of questions, and waits for TADG and TADB too |
+| P9 | Step outline, TADOS19 | One full `pnpm verify`, by the gate, because the suite `verify` of `accept:run` ends after 1,000 s; an Opus review of the texts people act on |
+| P10 | Q41.1930, Q41.1940 | `daily_limit` and TADR's `dailyRequests` (Q41.2209) are one number: whichever track is later reads the other's. If TADR is in `main` first, the column here stays unused |

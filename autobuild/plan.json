@@ -8,8 +8,7 @@
  "models": [
   "haiku",
   "sonnet",
-  "opus",
-  "fable"
+  "opus"
  ],
  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex1VNaA1EefeMrQ1pXp",
  "requirements": {
@@ -137,52 +136,6 @@
  ],
  "steps": [
   {
-   "id": "TADOS02",
-   "title": "Cases first",
-   "milestone": "M0",
-   "kind": "test",
-   "model": "opus",
-   "effort": "high",
-   "why": "free. Health, the switches and how far a stop is are worked out by hand before any code, and no command can tell that a case is missing or wrong; so opus writes them and a second opus works them out again. Free: data and its reader, no name that is not in main is imported.",
-   "depends_on": [],
-   "covers": [
-    "Q41.1911",
-    "Q41.1920",
-    "Q41.1922",
-    "Q41.1950"
-   ],
-   "checks": [
-    {
-     "cmd": "node autobuild/steps/tado-checks.mjs tests packages/server-admin/test/advertising/overview",
-     "timeout_s": 1800
-    },
-    "node autobuild/steps/tado-checks.mjs scope",
-    "node autobuild/steps/tado-checks.mjs verified TADOS02",
-    {
-     "cmd": "node tools/verify.mjs --only typecheck",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only lint",
-     "timeout_s": 900
-    },
-    {
-     "cmd": "node tools/verify.mjs --only check",
-     "timeout_s": 900
-    }
-   ],
-   "review": {
-    "model": "opus",
-    "effort": "high"
-   },
-   "skip_verify": true,
-   "protect": [
-    "autobuild/steps/tado-checks.mjs",
-    "autobuild/SPEC.md",
-    "autobuild/specs"
-   ]
-  },
-  {
    "id": "TADOS03",
    "title": "Platform tables",
    "milestone": "M0",
@@ -196,6 +149,7 @@
     "Q41.1903"
    ],
    "checks": [
+    "node autobuild/steps/tado-checks.mjs protected TADOS03",
     {
      "cmd": "pnpm db:migrate",
      "timeout_s": 900
@@ -244,6 +198,50 @@
    ]
   },
   {
+   "id": "TADOS02a",
+   "title": "Cases first: health",
+   "milestone": "M0",
+   "kind": "test",
+   "model": "opus",
+   "effort": "high",
+   "why": "free. Health is worked out by hand before any code, and no command can tell that a case is missing or wrong; so opus writes the states and a second opus works them out again. Free: data and its reader, no import of an unmerged name.",
+   "depends_on": [],
+   "covers": [
+    "Q41.1911"
+   ],
+   "checks": [
+    "node autobuild/steps/tado-checks.mjs protected TADOS02a",
+    {
+     "cmd": "node autobuild/steps/tado-checks.mjs tests packages/server-admin/test/advertising/overview/cases.test.ts",
+     "timeout_s": 1800
+    },
+    "node autobuild/steps/tado-checks.mjs scope cases",
+    "node autobuild/steps/tado-checks.mjs verified TADOS02a",
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tado-checks.mjs",
+    "autobuild/SPEC.md",
+    "autobuild/specs"
+   ]
+  },
+  {
    "id": "TADOS04",
    "title": "Health",
    "milestone": "M0",
@@ -252,12 +250,13 @@
    "effort": "medium",
    "why": "free. One pure function with a fixed signature against more than forty worked states the builder may not change: sonnet at medium, with an opus review. Free: it takes facts and imports nothing.",
    "depends_on": [
-    "TADOS02"
+    "TADOS02a"
    ],
    "covers": [
     "Q41.1911"
    ],
    "checks": [
+    "node autobuild/steps/tado-checks.mjs protected TADOS04",
     {
      "cmd": "node autobuild/steps/tado-checks.mjs tests packages/server-admin/test/advertising/overview/health.test.ts packages/server-admin/test/advertising/overview/cases.test.ts",
      "timeout_s": 1800
@@ -291,18 +290,71 @@
    ]
   },
   {
+   "id": "TADOS02b",
+   "title": "Cases first: stops, switches, permissions",
+   "milestone": "M0",
+   "kind": "test",
+   "model": "opus",
+   "effort": "high",
+   "why": "free. When a stop may be called done, what a switch refuses and who may call what are decided here by hand; a missing case is found by no command, so opus writes and a second opus attacks. Free: data and its reader, no import of an unmerged name.",
+   "depends_on": [
+    "TADOS02a"
+   ],
+   "covers": [
+    "Q41.1920",
+    "Q41.1922",
+    "Q41.1950"
+   ],
+   "checks": [
+    "node autobuild/steps/tado-checks.mjs protected TADOS02b",
+    {
+     "cmd": "node autobuild/steps/tado-checks.mjs tests packages/server-admin/test/advertising/overview/cases-switch.test.ts packages/server-admin/test/advertising/overview/cases.test.ts",
+     "timeout_s": 1800
+    },
+    "node autobuild/steps/tado-checks.mjs scope cases",
+    "node autobuild/steps/tado-checks.mjs verified TADOS02b",
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tado-checks.mjs",
+    "autobuild/SPEC.md",
+    "autobuild/specs",
+    "packages/server-admin/test/advertising/overview/cases/types.ts",
+    "packages/server-admin/test/advertising/overview/cases/health.ts",
+    "packages/server-admin/test/advertising/overview/cases.test.ts"
+   ]
+  },
+  {
    "id": "TADOS01",
    "title": "Check what was merged",
    "milestone": "M1",
    "kind": "integrate",
    "model": "sonnet",
    "effort": "medium",
-   "why": "after TADM (with it TADS and TADH). Looking up a fixed list of names and writing down the differences is reading work for sonnet; every later brief also says that merged code wins, and the gate proves that the tracks are there. Kind integrate, because only then the run stops for the briefs to be corrected.",
+   "why": "after TADM (with it TADS and TADH), TADG and TADB. Looking up a fixed list of names and writing down the differences is reading work for sonnet; a command proves that every question has an answer whose place exists, and every later brief says that merged code wins. Kind integrate, because only then the run stops for the corrections.",
    "depends_on": [],
    "covers": [],
    "checks": [
-    "node autobuild/steps/tado-checks.mjs needs tadh tads tadm",
-    "for w in 'Missing:' 'Optional tracks:' 'Shared files:' 'Plan changes needed'; do grep -q \"$w\" autobuild/reports/TADOS01.md || { echo \"the report lacks $w\"; exit 1; }; done",
+    "node autobuild/steps/tado-checks.mjs protected TADOS01",
+    "node autobuild/steps/tado-checks.mjs needs tadh tads tadm tadg tadb",
+    "node autobuild/steps/tado-checks.mjs answers",
+    "for w in 'Missing:' 'Optional tracks:' 'Shared files:' 'Corrections to cases:' 'Plan changes needed'; do grep -q \"$w\" autobuild/reports/TADOS01.md || { echo \"the report lacks $w\"; exit 1; }; done",
     "grep -q 'TADO: names that differ from the spec' docs/DECISIONS.md",
     "node autobuild/steps/tado-checks.mjs scope",
     {
@@ -315,7 +367,8 @@
    "protect": [
     "autobuild/steps/tado-checks.mjs",
     "autobuild/SPEC.md",
-    "autobuild/specs"
+    "autobuild/specs",
+    "packages/server-admin/test/advertising/overview/cases"
    ]
   },
   {
@@ -334,6 +387,7 @@
     "Q41.1930"
    ],
    "checks": [
+    "node autobuild/steps/tado-checks.mjs protected TADOS05",
     "node autobuild/steps/tado-checks.mjs needs tadh",
     {
      "cmd": "node autobuild/steps/tado-checks.mjs tests packages/server-admin/test/advertising/overview/quota.test.ts packages/server-admin/test/fleet",
@@ -382,6 +436,7 @@
     "Q41.1910"
    ],
    "checks": [
+    "node autobuild/steps/tado-checks.mjs protected TADOS06",
     "node autobuild/steps/tado-checks.mjs needs tadg tadb",
     {
      "cmd": "node autobuild/steps/tado-checks.mjs tests packages/server-admin/test/advertising/overview/versions.test.ts packages/server-admin/test/advertising/overview/error-codes.test.ts",
@@ -438,6 +493,7 @@
     "Q41.1907"
    ],
    "checks": [
+    "node autobuild/steps/tado-checks.mjs protected TADOS07",
     {
      "cmd": "pnpm db:migrate",
      "timeout_s": 900
@@ -502,6 +558,7 @@
     "Q41.1912"
    ],
    "checks": [
+    "node autobuild/steps/tado-checks.mjs protected TADOS08",
     {
      "cmd": "node autobuild/steps/tado-checks.mjs tests packages/server-admin/test/advertising/overview/pass.test.ts packages/server-admin/test/fleet",
      "timeout_s": 1800
@@ -549,6 +606,7 @@
     "Q41.1910"
    ],
    "checks": [
+    "node autobuild/steps/tado-checks.mjs protected TADOS09",
     {
      "cmd": "node autobuild/steps/tado-checks.mjs tests packages/server-admin/test/advertising/overview/change-index.test.ts packages/server-admin/test/advertising/overview/pass.test.ts",
      "timeout_s": 1800
@@ -590,7 +648,7 @@
    "why": "after TADS (with TADH). Money path, lock order and one transaction for 5,000 wakes inside another track's module: opus with an opus review; the Fable review comes with TADOS11, as the spec's outline says.",
    "depends_on": [
     "TADOS01",
-    "TADOS02",
+    "TADOS02b",
     "TADOS03"
    ],
    "covers": [
@@ -601,6 +659,7 @@
     "Q41.1925"
    ],
    "checks": [
+    "node autobuild/steps/tado-checks.mjs protected TADOS10",
     {
      "cmd": "node autobuild/steps/tado-checks.mjs tests packages/server-admin/test/advertising/overview/switches.test.ts tools/test/ads-platform-switch.test.ts",
      "timeout_s": 1800
@@ -640,8 +699,9 @@
    "kind": "build",
    "model": "opus",
    "effort": "high",
-   "why": "after TADS, TADM (with TADH). Whether a stop may be called done decides whether people stop watching money being spent; many moments and two processes: opus, and the Fable review of the spec's outline, over TADOS10 and TADOS11.",
+   "why": "after TADS, TADM (with TADH). Whether a stop may be called done decides whether people stop watching money being spent; many moments and two processes: opus; the review is the first of the two the session starts on Fable (contract section 7), over TADOS10 and TADOS11.",
    "depends_on": [
+    "TADOS02b",
     "TADOS08",
     "TADOS10"
    ],
@@ -649,6 +709,7 @@
     "Q41.1922"
    ],
    "checks": [
+    "node autobuild/steps/tado-checks.mjs protected TADOS11",
     {
      "cmd": "node autobuild/steps/tado-checks.mjs tests packages/server-admin/test/advertising/overview/stop-progress.test.ts packages/server-admin/test/advertising/overview/switches.test.ts packages/server-admin/test/advertising/overview/pass.test.ts packages/server-admin/test/fleet",
      "timeout_s": 1800
@@ -669,7 +730,7 @@
     }
    ],
    "review": {
-    "model": "fable",
+    "model": "opus",
     "effort": "high"
    },
    "skip_verify": true,
@@ -695,6 +756,7 @@
     "Q41.1945"
    ],
    "checks": [
+    "node autobuild/steps/tado-checks.mjs protected TADOS12",
     {
      "cmd": "node autobuild/steps/tado-checks.mjs tests packages/server-admin/test/advertising/overview/improve.test.ts packages/server-admin/test/advertising/overview/pass.test.ts",
      "timeout_s": 1800
@@ -748,6 +810,7 @@
     "Q41.1942"
    ],
    "checks": [
+    "node autobuild/steps/tado-checks.mjs protected TADOS13",
     {
      "cmd": "node autobuild/steps/tado-checks.mjs tests packages/server-admin/test/advertising/overview/read-procedures.test.ts packages/api-contract-admin packages/server-admin/test/staff-roles packages/server-admin/test/coverage.test.ts",
      "timeout_s": 1800
@@ -786,8 +849,9 @@
    "kind": "build",
    "model": "opus",
    "effort": "high",
-   "why": "after TADH, TADS, TADM. Permissions and money switches for staff: opus, and the Fable review of the spec's outline, over the procedures and everything the pass writes.",
+   "why": "after TADH, TADS, TADM. Permissions and money switches for staff: opus; the review is the second of the two the session starts on Fable (contract section 7), over the procedures and everything the pass writes.",
    "depends_on": [
+    "TADOS02b",
     "TADOS13"
    ],
    "covers": [
@@ -797,6 +861,7 @@
     "Q41.1950"
    ],
    "checks": [
+    "node autobuild/steps/tado-checks.mjs protected TADOS14",
     {
      "cmd": "node autobuild/steps/tado-checks.mjs tests packages/server-admin/test/advertising/overview/change-procedures.test.ts packages/server-admin/test/advertising/overview/permissions.test.ts packages/server-admin/test/staff-roles packages/server-admin/test/coverage.test.ts packages/api-contract-admin",
      "timeout_s": 1800
@@ -825,7 +890,7 @@
     }
    ],
    "review": {
-    "model": "fable",
+    "model": "opus",
     "effort": "high"
    },
    "skip_verify": true,
@@ -854,6 +919,7 @@
     "Q41.1933"
    ],
    "checks": [
+    "node autobuild/steps/tado-checks.mjs protected TADOS15",
     {
      "cmd": "node autobuild/steps/tado-checks.mjs tests packages/server-admin/test/advertising/overview/alert-rules.test.ts packages/server-admin/test/fleet",
      "timeout_s": 1800
@@ -901,12 +967,13 @@
     "Q41.1951"
    ],
    "checks": [
+    "node autobuild/steps/tado-checks.mjs protected TADOS16",
     {
-     "cmd": "node tools/kpi/ads-overview.mjs --only KAD32 --gate",
+     "cmd": "node autobuild/steps/tado-checks.mjs once TADOS16 \"node tools/kpi/ads-overview.mjs --only KAD32 --gate\"",
      "timeout_s": 5400
     },
     {
-     "cmd": "node tools/kpi/ads-overview.mjs --only KAD35 --gate",
+     "cmd": "node autobuild/steps/tado-checks.mjs once TADOS16 \"node tools/kpi/ads-overview.mjs --only KAD35 --gate\"",
      "timeout_s": 5400
     },
     {
@@ -958,16 +1025,17 @@
     "Q41.1951"
    ],
    "checks": [
+    "node autobuild/steps/tado-checks.mjs protected TADOS17",
     {
-     "cmd": "node tools/kpi/ads-overview.mjs --only KAD33 --gate",
+     "cmd": "node autobuild/steps/tado-checks.mjs once TADOS17 \"node tools/kpi/ads-overview.mjs --only KAD33 --gate\"",
      "timeout_s": 7200
     },
     {
-     "cmd": "node tools/kpi/ads-overview.mjs --only KAD34 --gate",
+     "cmd": "node autobuild/steps/tado-checks.mjs once TADOS17 \"node tools/kpi/ads-overview.mjs --only KAD34 --gate\"",
      "timeout_s": 7200
     },
     {
-     "cmd": "pnpm kpi:fleet --gate",
+     "cmd": "node autobuild/steps/tado-checks.mjs once TADOS17 \"pnpm kpi:fleet --gate\"",
      "timeout_s": 3600
     },
     {
@@ -1017,10 +1085,12 @@
     "Q41.1950"
    ],
    "checks": [
+    "node autobuild/steps/tado-checks.mjs protected TADOS18",
     {
      "cmd": "node autobuild/steps/tado-checks.mjs tests packages/server-admin/test/advertising/overview",
      "timeout_s": 1800
     },
+    "node autobuild/steps/tado-checks.mjs since",
     {
      "cmd": "pnpm kpi:k1 --gate",
      "timeout_s": 900
@@ -1063,7 +1133,7 @@
    "kind": "accept",
    "model": "sonnet",
    "effort": "medium",
-   "why": "after TADH, TADS, TADM. It runs fixed commands and writes down what the reports hold in a fixed list of places; the commands are the proof, so sonnet without a review, as the spec's outline says.",
+   "why": "after TADH, TADS, TADM. It runs fixed commands and writes down what the reports hold in a fixed list of places; the commands are the proof, so sonnet; an opus review of only the texts people act on.",
    "depends_on": [
     "TADOS18"
    ],
@@ -1100,6 +1170,7 @@
     "Q41.1952"
    ],
    "checks": [
+    "node autobuild/steps/tado-checks.mjs protected TADOS19",
     {
      "cmd": "pnpm check:licences",
      "timeout_s": 300
@@ -1113,48 +1184,51 @@
      "timeout_s": 1800
     },
     {
-     "cmd": "pnpm kpi:k1 --gate",
+     "cmd": "node autobuild/steps/tado-checks.mjs once TADOS19 \"pnpm kpi:k1 --gate\"",
      "timeout_s": 900
     },
     {
-     "cmd": "pnpm kpi:k2 --gate",
+     "cmd": "node autobuild/steps/tado-checks.mjs once TADOS19 \"pnpm kpi:k2 --gate\"",
      "timeout_s": 900
     },
     {
-     "cmd": "pnpm kpi:k4 --gate",
+     "cmd": "node autobuild/steps/tado-checks.mjs once TADOS19 \"pnpm kpi:k4 --gate\"",
      "timeout_s": 3600
     },
     {
-     "cmd": "pnpm kpi:k6 --gate",
+     "cmd": "node autobuild/steps/tado-checks.mjs once TADOS19 \"pnpm kpi:k6 --gate\"",
      "timeout_s": 2400
     },
     {
-     "cmd": "node tools/kpi/ads-overview.mjs --only KAD32 --gate",
+     "cmd": "node autobuild/steps/tado-checks.mjs once TADOS19 \"node tools/kpi/ads-overview.mjs --only KAD32 --gate\"",
      "timeout_s": 5400
     },
     {
-     "cmd": "node tools/kpi/ads-overview.mjs --only KAD33 --gate",
+     "cmd": "node autobuild/steps/tado-checks.mjs once TADOS19 \"node tools/kpi/ads-overview.mjs --only KAD33 --gate\"",
      "timeout_s": 7200
     },
     {
-     "cmd": "node tools/kpi/ads-overview.mjs --only KAD34 --gate",
+     "cmd": "node autobuild/steps/tado-checks.mjs once TADOS19 \"node tools/kpi/ads-overview.mjs --only KAD34 --gate\"",
      "timeout_s": 7200
     },
     {
-     "cmd": "node tools/kpi/ads-overview.mjs --only KAD35 --gate",
+     "cmd": "node autobuild/steps/tado-checks.mjs once TADOS19 \"node tools/kpi/ads-overview.mjs --only KAD35 --gate\"",
      "timeout_s": 5400
     },
     "grep -q 'Stop a platform or everything' docs/RUNBOOK.md && grep -q 'Add a number to the advertising overview' docs/HOWTO.md && grep -q '41-TADO-1' docs/HUMAN_TODO.md && grep -q '41-TADO-2' docs/HUMAN_TODO.md && grep -q 'TADO' docs/ARCHITECTURE.md && grep -q 'TADO' docs/BUILD_REPORT.md && grep -q 'TADO' autobuild/UI_DEFERRED.md",
+    "node autobuild/steps/tado-checks.mjs since closed",
     "test -z \"$(git diff --name-only --diff-filter=D origin/main...HEAD -- . ':!autobuild')\"",
     "for w in 'Deploy:' 'Deleted files:' 'Hand-over:' 'For the chain session:'; do grep -q \"^$w\" autobuild/reports/TADOS19.md || { echo \"the report lacks the line $w\"; exit 1; }; done",
     {
-     "cmd": "pnpm verify",
+     "cmd": "node autobuild/steps/tado-checks.mjs once TADOS19 \"pnpm verify\"",
      "timeout_s": 3600
     },
-    "node autobuild/steps/tado-checks.mjs scope",
-    "node autobuild/steps/tado-checks.mjs verified TADOS19"
+    "node autobuild/steps/tado-checks.mjs scope"
    ],
-   "review": null,
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
    "skip_verify": true,
    "protect": [
     "autobuild/steps/tado-checks.mjs",

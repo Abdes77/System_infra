@@ -1,26 +1,64 @@
 # Plan review, track TADO
 
+20 steps. Free: TADOS03, TADOS02a, TADOS04, TADOS02b, in this order; then the pause; then TADOS01 and the rest.
+
 ## Decided by the planner
 
-- **Free: TADOS02, TADOS03, TADOS04**, as the spec's writer held, each judged again against `main` of 23 December 2026.
-  - TADOS02: cases are data; the permissions `advertising.*` stand in them as text and are not in the staff matrix before TADOS14.
-  - TADOS03: the migrator applies every file that is not recorded yet, whatever its number, and `check:migrations` knows no order; the
-    foreign keys go to `platform.tenants` only; `RESTORE_OUTSIDE` is compared with the catalog, which then has the tables.
-  - TADOS04: a pure function of facts whose shape stands in `autobuild/steps/TADO-contract.md`, section 4.
-- **TADOS06 is not split** into the three wires that are in `main` and the two that are not. The later half would edit the same two files
-  and the same dependency lines, with a second builder, review and full verify for about 100 lines, and nothing waits for the first half.
+- **Free**, each judged against `main` of 23 December 2026. Cases (02a, 02b) are data; other tracks' words stand in them as text. 4180:
+  the migrator applies every file not yet recorded, whatever its number, `check:migrations` knows no order, the foreign keys go to
+  `platform.tenants` only. Health is a pure function of facts whose shape the contract fixes.
+- **TADOS06 is not split** into the wires that are in `main` and the two that are not: the second half would cost another builder, review and
+  full verify for about 100 lines, and nothing waits for the first.
 - **Nothing else is split off as free.** The numbers of a stop come from one SQL query, so a function beside it would be a second
-  implementation; contracts without handlers fail the staff coverage test; cursors alone are too small to be a step.
-- **TADOS05 and TADOS06 come after TADOS01**, as asked; by their own needs they could start when TADH, or TADG and TADB, are in `main`.
-- **TADOS01 has kind `integrate`**, not `docs` as in the spec's outline: only then does the run stop for its "Plan changes needed", and a
-  builder may not edit a brief itself.
-- **The gate**: `autobuild/steps/tado-checks.mjs` (`save` runs the full verify and writes the line only after exit 0; `verified` fails
-  without the line, on a red or partial run and when code changed after it). Tried on each of these states with a stand-in for `pnpm verify`, not yet with a real full run. The acceptance step's
-  gate runs `pnpm verify` itself, as a check with 3,600 s, because the plan's 1,000 s are too short on four processors
-  (TADFS15: 1,735 s, green). The limit itself is unchanged.
-- **Fable** only for the reviews of TADOS11 and TADOS14, as the spec's outline says; the chain session wrote TADOS10 and TADOS13, and the
-  Fable reviews cover these two steps as well.
+  implementation; contracts without handlers fail the staff coverage test.
+- **TADOS01 has kind `integrate`**: only then does the run stop for its corrections, and a builder may not edit a brief.
+- `autobuild/steps/tado-checks.mjs`: `scope`, `protected`, `save`, `verified`, `once`, `answers`, `since` were each tried red and green in a
+  scratch clone, with a stand-in for `pnpm verify` and small commands. A real full run has not been made.
+
+## Findings of the three critics
+
+| No. | Applied | How, or why not |
+| --- | --- | --- |
+| S1 | yes | True: TADM's `force` sends nothing, and TADS keeps the route of a closed managed account with `kept_closed` for good |
+| S2 | yes | As asked |
+| S3 | yes | 150 minutes. The walk then has to read again after 45 minutes, not 60: 60 (structure) + 10 + 45 + 25 (a round) = 140. Path 9: at most 150 minutes |
+| S4 | yes, with two columns more | S1 alone would hold up every later stop for ever, because an ordinarily closed managed account keeps its route. `open_accounts` and `quiet_since` in `ads_stop_checks` let such a pair leave the set; see "How S1 to S4 fit together" |
+| S5 to S8 | yes | An unreadable first-timer's row goes when the tenant turns out to have no settings. S8 takes the planner's rule for "no figure ever read" |
+| Shapes | yes | Contract section 4. Path 12 is proven in `read-tenant.test.ts` (TADOS07) |
+| P1 | yes | Contract section 7, both briefs; `tado-checks.mjs since` compares with the commits `TADOS11: review` and `TADOS14: review` |
+| P2 | yes | 02b has a reader file of its own, so that 04 and 02b own no common file |
+| P3 | yes | Contract section 7. In a pair no builder runs `save`; the session does, for the first step too, because the second builder may still work |
+| P4 | yes | `gate` does not look at the pause, `next` does (read in `ab.mjs`). The pause stands before the gate of 02b's **review**: after the build gate `next` is still needed to issue that review. One pause for all five needs, not two |
+| P5 | yes | Contract section 2, with `erp_perf` in the list. Not run here |
+| P6 | yes | Contract section 1 |
+| P7 | yes | `verified` compares the whole code tree. A review that changed only tests may name them instead of a second full run, as before |
+| P8 | yes | True: `git add` with one unknown path adds nothing, so `pathsHash` is the same before and after. `protected` runs in every step, not only in TADOS10. 29 questions in `TADO-names.md` |
+| P9 | yes | The gate runs `pnpm verify` through `once`, so the review's gate does not repeat it. Its limit there is 3,600 s, because a green run takes up to 1,900 s; the plan's 1,000 s are unchanged |
+| P10 | yes, as a note | 4180 keeps `daily_limit`. If TADR is in `main` first, the column gives way and stays unused; else TADR reads it. TADOS05 only counts and does not read the limit; its brief says so |
+| P11 | yes | Next section |
+
+**How S1 to S4 fit together** (Q41.1922)
+
+| Pair | Answer |
+| --- | --- |
+| Has an open account | Confirmed when read (under 90 minutes) and structure (after the stop, under 150 minutes) show nothing; else running or not read |
+| Disconnected before the stop | In the set and not read until one reading after the release; quiet then: out of the set |
+| Managed account closed before the stop, route kept | Out of the set once a reading before the stop saw it quiet; a closing between that last reading and the stop is not read until the stop ends |
+| Closed or disconnected after the stop | Confirmed when structure was read after the stop, and it does not age; else not read until the stop ends: it can truly not be asked any more |
+| Force-closed or access lost with campaigns that may be active | Not read, at every stop, never running: nobody can pause them |
+
+One limit is left and stands in the spec: a closed account leaves the set by our mirror, without a new question to the platform.
+
+## Asks to the chain session
+
+- **TADS (TADSS19b):** a tenant without a row of `ads_exposure` ranks **first** in the wake, not as the smallest (Q41.1921: nobody can say it is
+  small). Its own test should say so, because TADO has to pass that test unchanged. If TADS keeps its rule, the session takes that test out of
+  TADOS10's `protect`, and TADOS10 changes exactly that assertion, with a line in `docs/DECISIONS.md`.
+- **TADS:** under a stop, structure once when the pauses are out and then every 60 minutes. Without it `done` comes late and goes again after
+  150 minutes until the next reading.
+- **TADS, TADM:** an instant of closing on `ads_accounts`, if there is none (question N09): it orders the closed accounts of a pair.
+- **TADR:** `daily_limit` and `dailyRequests` are one number; the later track reads the other's.
 
 ## Warnings of validate
 
-None: `node autobuild/ab.mjs validate` reports no error and no warning.
+- "milestone M0 has 4 steps but no integrate step": TADOS01, kind `integrate`, is the next step after them and compares all four with merged code.

@@ -46,12 +46,13 @@ nobody, two passes at once do no harm, and staff can switch it off without a dep
 - both walks find whom they should, and a tenant without `ads_settings` gets no overview row but its row in `ads_stop_checks`
 - two passes at once, a kill after the claim, a kill inside the write: rows whole, the newer reading wins, the next pass completes
 - one hanging tenant and 20 of them: the others are renewed, the tick stays inside its budget, the hanging ones are `unreadable` and
-  keep their values
+  keep their values; an unreadable tenant's bad alarm still makes it bad
+- a tenant that could never be read has an overview row with a null `refreshed_at` and the reasons of its platform tables, and loses
+  it when it turns out to have no settings; `quiet_since` starts, stays and ends as Q41.1922 says
 - a tenant deleted or closed between reading and writing: nothing written, nothing fails (but for point 4)
 - off for all: 0 tenant databases opened from the next tick on, and `last_walk_began_at` as Q41.1905 says; off for one tenant; on
   again
-- without `createAdminApp` the same rows as with it
-- pages of two ticks mixed: a row of A only from A's database
+- without `createAdminApp` the same rows as with it; pages of two ticks mixed: a row of A only from A's database
 - the gate's other commands exit 0 (contract section 1), and last, builder only, `node autobuild/steps/tado-checks.mjs save
   TADOS08`: the full `pnpm verify` ended with exit 0 and its line `Verify: exit 0 in <s> s` is in the report
 

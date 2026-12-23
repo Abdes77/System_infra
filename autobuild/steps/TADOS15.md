@@ -5,7 +5,6 @@ the spec (contract section 3).
 
 - Requirements, in full: `node autobuild/steps/tado-checks.mjs req Q41.1933 Q41.1930 Q41.1931 Q41.1922`
 - After: TADOS05, TADOS06, TADOS09, TADOS11
-- Beside: TADOS14 (no dependency between them, no file in common; contract section 1 on the full run and on decision lines)
 
 ## Outcome
 
@@ -34,7 +33,8 @@ ceiling or the overview is old.
 
 - The seven codes, severities and limits of Q41.1933, subject `platform`, platform tables only. `ads_stop_slow` keeps `confirmed`
   and since when in its own row of `job_cursors`, is judged while the pass is off, and gives the numbers of `Pausing`.
-- The text of `ads_quota_near` says that we count requests and that it is a lower bound.
+- The text of `ads_quota_near` says that we count requests and that it is a lower bound. The limit it compares with: contract
+  section 2, "One number with TADR"; TADR's own rule `ads_pace_near` is another number.
 
 ## Done when
 

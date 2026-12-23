@@ -40,6 +40,7 @@ only.
   checks. If TADA's `platforms.setOrder` is there, the member `platforms` is shared.
 - Cursors are keys with the sort's own expression (`coalesce(…, -1)`), so nulls have their place; an unreadable one: `VALIDATION`,
   `invalid_cursor`.
+- `refreshedAt` may be null (never read). `quota.dailyLimit`: contract section 2, "One number with TADR".
 - The handlers import nothing that opens a tenant's database; at most 12 statements a call.
 - The chain session's own list of Fable reviews named this step; the spec's outline counts: opus here, Fable with TADOS14.
 

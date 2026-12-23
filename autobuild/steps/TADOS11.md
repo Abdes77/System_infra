@@ -4,7 +4,7 @@ and in the spec (contract section 3).
 # TADOS11 · How far a stop is
 
 - Requirements, in full: `node autobuild/steps/tado-checks.mjs req Q41.1922 Q41.1921 Q41.1905 Q41.1912`
-- After: TADOS08, TADOS10
+- After: TADOS02b, TADOS08, TADOS10
 
 ## Outcome
 
@@ -33,12 +33,13 @@ be not read.
 
 - Provides `Pausing` and `stopProgress(db, now)`: for every standing stop its `Pausing`, in **one** platform query whatever the
   number of tenants. TADOS13 (`platforms.list`) and TADOS15 (`ads_stop_slow`) use it.
-- Pairs, the four points of `confirmed`, the counting per tenant, the walk with its claim of all pairs of a tenant, its pauses of 2,
-  5 and 30 minutes and its place before walk 1: Q41.1922 and Q41.1905 word for word. It runs while the pass is off.
+- Pairs, what leaves the set, the four points of `confirmed`, pairs without an open account, the counting per tenant, the walk with
+  its claim of all pairs of a tenant, its new reading after 45 minutes, its pauses of 2, 5 and 30 minutes and its place before walk
+  1: Q41.1922 and Q41.1905 word for word. It runs while the pass is off.
 
 ## Done when
 
-- all fifteen paths and every other case of `stops.ts`, each moment as real rows, give exactly the expected `Pausing`
+- every case of `stops.ts`, each moment as real rows, gives exactly the expected `Pausing` for each stop
 - two ticks at once never read the same tenant; a killed page is free again after the pause in force; a tenant that can never be
   paused does not use up the ticks
 - `all` and one platform's stop together: the later one counts for the walk, each entry has its own numbers
@@ -53,8 +54,12 @@ be not read.
 
 ## Review
 
-**On Fable, over TADOS10 and TADOS11 together** (`git log --oneline --grep '^TADOS1[01]'`), on these questions and nothing else: can
-a stop read as done while something of ours can still spend; can it commit without its wakes, or leave a tenant out; can a ceiling
-be raised, or a newer stop, seal or breaker be ended, by an old page or a retry; does the wake keep the rule of `ads_due`. When no
-Fable review may start (`autobuild/COORDINATION.md` section 13), it runs on opus at high and gets its line in
-`autobuild/FABLE_OWED.md`. No full `pnpm verify` unless you changed product code.
+Read exactly: `src/advertising/{switch,stop-progress,write-tenant,read-tenant}.ts`, `src/fleet/ads-overview.ts`,
+`tools/ads/platform-switch.mjs`; `T/{switches,stop-progress}.test.ts` and `T/cases/{stops,switches}.ts`; the SQL of `ads_due_put`,
+`ads_due_tenants`, `ads_exposure_put`, `ads_platform_state` and `ads_breaker_open`; the claim that calls them; Q41.1920 to Q41.1923.
+(`src/` and `T/` as in the contract.)
+
+**The session starts this review on fable, high** (contract section 7), over TADOS10 and TADOS11 together (`git log --oneline --grep
+'^TADOS1[01]'`), on these questions and nothing else: can a stop read as done while something of ours can still spend; can it commit
+without its wakes, or leave a tenant out; can a ceiling be raised, or a newer stop, seal or breaker be ended, by an old page or a
+retry; does the wake keep the rule of `ads_due`. No full `pnpm verify` unless you changed product code.

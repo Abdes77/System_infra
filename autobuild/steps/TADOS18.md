@@ -30,6 +30,11 @@ The track was attacked as a whole, and what was found is repaired at its cause w
 ## Interfaces and what is settled
 
 - You did not build any of this: read it as somebody who wants a wrong number, a foreign tenant's data or a silent failure.
+- **The Fable review of TADOS14 looked at permissions only.** Read `git show` of the commit `TADOS14: Changing procedures` and of
+  its review for ordinary correctness: audit rows, the reasons of `CONFLICT`, `renewTenant` after the commit, tests that prove what
+  they say.
+- Last, `node autobuild/steps/tado-checks.mjs since` prints what changed in money and permission files after the two Fable reviews;
+  the report names each file on one line `Since the Fable reviews: <path>, …`, or `nothing`. The session has such a diff read again.
 
 ## Done when
 

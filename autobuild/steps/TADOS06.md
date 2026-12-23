@@ -5,8 +5,6 @@ TikTok are in `main`. Merged code wins over the names here and in the spec (cont
 
 - Requirements, in full: `node autobuild/steps/tado-checks.mjs req Q41.1931 Q41.1910`
 - After: TADOS01
-- Beside: TADOS05, TADOS07, TADOS10 (no dependency between them, no file in common; contract section 1 on the full run and on
-  decision lines)
 
 ## Outcome
 

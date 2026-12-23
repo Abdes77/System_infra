@@ -40,16 +40,21 @@ what to do with it.
 
 ## Done when
 
-- `pnpm check:licences` and `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` exit 0; after `save`:
-  `pnpm accept:run --only verify --strict` when `save` took less than 1,000 s (that suite's own limit), else a line in the report
-  and in `docs/DECISIONS.md` with the time, as `autobuild/CHAIN_C.md` difference 5 says
-- every KPI command of the plan with `--gate` exits 0, one at a time; K1, K2, K4, K6 are not worse than at the start
+- `pnpm check:licences` and `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` exit 0
+- every KPI command of the plan with `--gate` exits 0, one at a time, through `once` as the plan writes it; K1, K2, K4, K6 are not
+  worse than at the start
 - the documents hold what Q41.1952 names
 - the report has `Deploy:` with the sentence of the spec, `Deleted files:` (`git diff --name-only --diff-filter=D origin/main...HEAD
   -- . ':!autobuild'` prints nothing), `Hand-over:` and `For the chain session:`
-- last: `node autobuild/steps/tado-checks.mjs save TADOS19` ends with exit 0 and its line `Verify: exit 0 in <s> s` is in the
-  report. The gate runs the full `pnpm verify` once more by itself
+- you do **not** run the full `pnpm verify` and not `save`: the gate runs it once, on the final code; write `Verify: run by the
+  gate`
 
 ## Out of scope
 
 - Closing the track; opening a pull request.
+
+## Review
+
+By an agent that did not see the work, on Opus at high. Only the texts people act on: the sections of `docs/RUNBOOK.md`,
+`docs/THREAT_MODEL.md` and `docs/HUMAN_TODO.md` this track added, against the code they describe. Would somebody at night stop the
+right thing, read `notRead` rightly, and know what a stop does not reach? Run no command.

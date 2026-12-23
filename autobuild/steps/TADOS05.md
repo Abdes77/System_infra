@@ -5,8 +5,6 @@ the names here and in the spec (contract section 3).
 
 - Requirements, in full: `node autobuild/steps/tado-checks.mjs req Q41.1930`
 - After: TADOS01, TADOS03
-- Beside: TADOS06, TADOS07, TADOS10 (no dependency between them, no file in common; contract section 1 on the full run and on
-  decision lines)
 
 ## Outcome
 
@@ -34,7 +32,8 @@ gap is shown as a gap.
 ## Interfaces and what is settled
 
 - Provides `adsQuotaPart(deps?): FleetPart`, name `adsQuota`, after `sweep` (TADOS08 puts `adsOverview` behind it), and `quotaOf(db,
-  now)`: per platform `used24h`, `peakPerSecond`, `gaps` as Q41.1932 needs them.
+  now)`: per platform `used24h`, `peakPerSecond`, `gaps` as Q41.1932 needs them. The limit of the day is not read here; who reads
+  it: contract section 2, "One number with TADR".
 - The slot, its limits (began at most 50 minutes ago, ended at least 1 minute ago) and `on conflict` by the higher value: Q41.1930,
   with the database's clock. A gap is a slot of the last 24 hours without a row.
 

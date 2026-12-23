@@ -3,8 +3,8 @@ Mark: **free**. It is a pure function of facts; the names of alarms are text. It
 # TADOS04 · Health
 
 - Requirements, in full: `node autobuild/steps/tado-checks.mjs req Q41.1911 Q41.1908`
-- After: TADOS02
-- Beside: TADOS03 (no dependency between them, no file in common; contract section 1 on the full run and on decision lines)
+- After: TADOS02a
+- Beside: TADOS02b, which is built in a worktree; no file in common. You do not run `save` (contract section 1)
 
 ## Outcome
 
@@ -30,8 +30,9 @@ One pure function says whether a tenant's advertising is fine, to be watched or 
 
 ## Interfaces and what is settled
 
-- Exports `AdsHealth`, `AdsHealthFacts`, `adsHealth` exactly as contract section 4, and `ADS_HEALTH_REASONS`, the reasons in the
-  order of the table with their weight (the staff filter `reason` and the alert texts use it).
+- Exports `AdsHealth`, `AdsHealthFacts`, `adsHealth` with the shapes and the settled rules of contract section 4, and
+  `ADS_HEALTH_REASONS`, the reasons in the order of the table with their weight (the staff filter `reason` and the alert texts use
+  it).
 - The limits stand as named constants at the top, as in `rules.ts`. No clock is read: `now` comes in.
 
 ## Done when
@@ -41,8 +42,7 @@ One pure function says whether a tenant's advertising is fine, to be watched or 
   only without reasons, `bad` exactly when a reason of weight bad is there
 - `node autobuild/steps/tado-checks.mjs tests packages/server-admin/test/advertising/overview/health.test.ts
   packages/server-admin/test/advertising/overview/cases.test.ts` passes
-- the gate's other commands exit 0 (contract section 1), and last, builder only, `node autobuild/steps/tado-checks.mjs save
-  TADOS04`: the full `pnpm verify` ended with exit 0 and its line `Verify: exit 0 in <s> s` is in the report
+- the gate's other commands exit 0 (contract section 1). The session runs the full `pnpm verify` when both steps are built
 
 ## Out of scope
 

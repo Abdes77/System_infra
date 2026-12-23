@@ -32,8 +32,9 @@ ordered, and that `done` is never true too early.
 
 ## Interfaces and what is settled
 
-- The numbers and cases are those of the two rows of the spec, all of them. KAD34's paths run with real claims and a simulated
-  platform, not with rows written by hand (TADOS11 did that).
+- The numbers and cases are those of the two rows of the spec, all of them, path 9 with its 150 minutes. KAD34's fourteen paths (12
+  is proven in `read-tenant.test.ts`) run with real claims and a simulated platform, not with rows written by hand (TADOS11 did
+  that).
 - The off switch is a case of KAD33's run and gets its own reading `KAD33-off` in `autobuild/kpi.json`.
 
 ## Done when

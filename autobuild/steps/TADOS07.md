@@ -5,8 +5,6 @@ Mark: **after TADS, TADM (with TADH)**. Needs the tenant tables `ads_*` of TADS,
 
 - Requirements, in full: `node autobuild/steps/tado-checks.mjs req Q41.1902 Q41.1904 Q41.1906 Q41.1907 Q41.1911`
 - After: TADOS01, TADOS03, TADOS04
-- Beside: TADOS05, TADOS06, TADOS10 (no dependency between them, no file in common; contract section 1 on the full run and on
-  decision lines)
 
 ## Outcome
 
@@ -39,7 +37,9 @@ the way of a claim or a pause.
   one platform query of a page (exposure, open tasks, alarms, stops, seals, breakers; TADOS12 adds the tests). Together they give
   the overview row, its platform rows, one entry per pair for `ads_stop_checks` and `AdsHealthFacts` (contract section 4).
 - At most 8 statements of its own, whatever the number of campaigns. Campaigns that may be active and changes in flight come from
-  **one** statement (Q41.1906, Q41.1922); its instant is taken before the reading.
+  **one** statement, closed accounts included (Q41.1906, Q41.1922); its instant is taken before the reading.
+- For `ads_stop_checks`: `open_accounts`, and `structure_at` as Q41.1901 says: the oldest of the open accounts, or of the most
+  recently closed one when none is open (N09 of TADOS01 says what orders them).
 - `figuresDay` of the facts as contract section 4 says; the column `figures_through` stays null where nothing is known.
 - `share_minor` only through `look?` (Q41.1907): never the port's `view`, which wants a lock. No port, no member: null.
 
@@ -50,8 +50,10 @@ the way of a claim or a pause.
 - the number of statements is counted: at most 8 of its own with 1 and with 500 campaigns; what `adsReport` and `summary` add is in
   the report
 - no row lock is taken: the reading ends while another connection holds the row of `ads_settings` for update
-- no settings, no budget, no rate, no port, no figures, a closed account: null and never 0; the default ceiling of 5,000 dollars is
-  marked as such
+- no settings, no budget, no rate, no port, no figures: null and never 0; the default ceiling in the row's currency with
+  `ceiling_default`
+- **path 12 of KAD34 is proven here**: a change recorded, and one that moves from in flight to active, between any two statements of
+  the reading: it is counted; a force-closed account's campaigns are counted
 - marks in every text column of the tenant tables appear nowhere in the answer (Q41.1904)
 - both `db:migrate` commands twice; `pnpm test packages/db` passes
 - the gate's other commands exit 0 (contract section 1), and last, builder only, `node autobuild/steps/tado-checks.mjs save
