@@ -194,3 +194,145 @@ The money model holds against double spending in every order of events I tried. 
 - No simulation was run; the money cases above are worked by hand.
 
 cut into tracks: after the blockers
+
+---
+
+<!-- The same reviewer, second look, at head cff298303 (the corrections of the first review), 22 December 2026, with the points the TADY track raised on HANDOVER.md. -->
+
+# Second look at part 39
+
+Head `cff298303`, read-only; nothing in the repository was changed. The four blockers of the first review are closed. Two new blockers remain, both small in text: the rule that gives lead finding the whole budget, and the share port's contract in HANDOVER.md and design 9.6. TADY's points are right; they are judged one by one below.
+
+## Findings, most serious first
+
+**1. Blocker: rule 6 can take the whole budget by a loop.**
+- **Where:** design 4.2 rule 6 and 9.3 `adPlatforms`; TLFM Q39.503; HANDOVER TADA 1 and 3.
+- **Wrong:** the fact "no advertising platform can be used" is `choosePlatforms`' `use`, which TADA 1 makes run on the budget less the share. The fallback is the number of accounts in use.
+- **Failure:** a new order, whom it sells to confirmed by staff, mailbox ready, managed accounts still `preparing` (a skip reason in Q41.1409). `use` is empty, so rule 6 applies at once, because the share of an order that starts both begins at once and is granted before any account gets a limit. The planner then sees a budget of 0, chooses nothing, and the count stays 0. It stays at 100 % whenever capacity × price reaches the budget (a 500 dollar budget at 2 dollars a letter). The same happens on a first of the month to a running tenant whose only account is not ready that day.
+- **Correction:** drop rule 6 as an automatic rule; "all of it" exists only as a share set by staff (rule 2). TADA 3's count is then not needed. If it must stay: count platforms that are not `not_possible` at the whole budget (TADA's list for `registerWantedPlatforms`), treat unknown as "not 0", and add a staff task.
+
+**2. Blocker: the share port's contract.**
+- **Where:** HANDOVER "The port"; design 9.6; TLFM Q39.502 and Q39.508.
+- **Wrong:** the comment "After the locks on ads_settings, ads_months, ads_funding" is a duty TADY cannot meet. Nothing says `view` only reads, that `settle` can be repeated, or where the port is registered (no line in the TLFM spec).
+- **Correction:** the texts under TADY's points 1, a, b and c below.
+
+**3. Should: the second sum of granting is circular as written.**
+- **Where:** design 4.3 "Granting" item 2; TLFM Q39.504; TLFK Q39.109.
+- **Wrong:** "the row gets the smallest of `wanted` and … less what this row has granted and not booked yet".
+- **Failure:** read literally, in the normal state (advertising keeps exactly `open` free) the sum is 0 on the day after a full grant. `granted` falls to `charged + reserved`, returns the next day, and letters go every second day. Budget 1,000, advertising needs 500, granted 300 of wanted 400: the grant swings between 200 and 300.
+- **Correction:** write it as a bound: `granted ≤ booked + received − advertising's funds need − what the other rows keep open`, and `granted ≤ min(budget, ceiling) − Σ max(limit, spent and still to spend)`. Put one worked case in TLFKS02.
+
+**4. Should: tenants whose advertising accounts are connected, or who have none.**
+- **Where:** design 4.2 ("of the money collected for that month"); HANDOVER TADS 3 and TADY 3; TLFZ Q39.1203.
+- **Wrong:** TADS passes TADY only the managed part (Q41.1130: budget less the limits of connected accounts, nothing when no managed account exists), so TADY's `monthMedia` is that part. The share is then a percentage of an amount that itself depends on the share.
+- **Failure:** at the order no share exists, so the port is not called and nothing is collected. Later only a person may call `setBudget`. Such tenants never get money for letters, or, at the next budget change, 40 % of 40 %. Read the other way, TADS collects the whole budget while the tenant also pays the platform.
+- **Correction:** the percentage is of TADS's budget in force (the tenant's row in `ads_limits`, with the ceiling) times the part of the month that is paid. HANDOVER TADS 3 must say which amount is collected at the order, and what a tenant is asked to pay when the share later exceeds it. Simpler for a first version: share 0 without prepaid money, and Q39.1203's two cases moved to a later part.
+
+**5. Should: a release that changes a fixed text costs every tenant of that country the month.**
+- **Where:** design 5 (hash), 4.2 ("what a person did counts at once"); TLFG Q39.312; TLFM Q39.503.
+- **Failure:** a corrected comma in the Swedish letter voids the approval. The channel is not ready, the share is 0 at once, and after staff approve again the share is a raise that waits for the first.
+- **Correction:** a voided approval stops the letters at once (the guard does that) and counts for the share like the brake, after 7 days; only a withdrawal by a person counts at once. Add a check with the hashes pinned in a file, so a release cannot change one unnoticed.
+
+**6. Should: HANDOVER is not exact enough in five more places.**
+- **Kind `shared`:** see TADY's point 2.
+- **Months:** five callers each work out `months` (guard input, split, TADA, TADP, renewal). An empty list (no account yet, the planner's first run) gives claimed 0, and the first run fails as TADA 1 fears. Give one helper in TADS that returns at least the present and next UTC month, and say that TADY uses `openMinor` only.
+- **Step ids:** the plan on `final-build-tads` has split steps (12a/12b, 15a to 15c, 19b to 19d, 25b/25c), and the terms text is in TADSS07a, not TADSS19. No TADS step is built yet, so everything can still land.
+- **TADY 4, "the budget less the share":** say that the share is `claimedMinor`.
+- **Stop:** say that TADS sets its own stop before it calls the funds port's `stop`, so `advertisingStopped` is true whenever TADY counts days after a stop.
+
+**7. Should: `running(tx)` and `isOff(tx)` are two definitions.**
+- **Where:** TLFM Q39.505 against Q39.502; TLFS line 40.
+- **Failure:** with the key `finder.core` off, `view` already frees the share, but a letter job in flight can still take a hold if `running` does not ask the key. That letter is our loss.
+- **Correction:** `running` answers a reason whenever `isOff` is true.
+
+**8. Should: two Fable reviews are missing in TLFN.**
+- TLFNS04 builds `finder.answers.stop`, a tenant permission with an effect on all tenants. TLFL has Fable for the same kind of rule.
+- TLFNS08 moves the split of money. TADP's `split-accounts.ts` is Fable for that reason.
+
+**9. Should: a "no" said to the tenant without an answer by mail.**
+- **Where:** design 4.7; TLFN Q39.1009.
+- **Wrong:** `finder.answers.stop` needs a lead with origin `lead_finding`. A business that telephones the tenant has none, and the reminder goes out five working days later.
+- **Correction:** a tenant procedure that takes an address, domain or number, matches it only against this tenant's own approach keys, and always answers the same.
+- **Also:** both readers see only "the text above the quoted letter". An answer written below or between the quoted lines is read as a lead. Read the new text without the quoted lines.
+
+**10. Should: letters from a mailbox of a tenant that never accepted the terms that name them.**
+- **Where:** design 4.5, line 1002.
+- **Wrong:** a tenant whose advertising already runs gets lead finding through `tenant.start` under the old terms.
+- **Correction:** `ready` asks for the terms version that names lead finding, or `finder.mailbox.choose` records the agreement.
+
+**11. Notes.**
+- A stop pressed by a tenant is for ever and for all, so a tenant can keep others from its leads. Record who pressed it (as an HMAC) and alarm on the rate.
+- `finder.answer` is the one AI cost without a brake, and a business can answer a thousand times. Cap the text length and the judgements per prospect and day; above the cap the business is quiet and the tenant gets the task.
+- Booking (Q39.506): read the amount and `n` after the locks, and raise `booked` only by what `bookEntry` wrote. A key that exists writes nothing and is no error (`planBooking`).
+- West of UTC, approaches of the first hours of a new UTC month fall into the account's old month (see the money walk).
+
+## TADY's points
+
+1. **Locks: right.** TADY's code locks only `ads_funding` (`lockFunding` in `book.ts`), and `ads_settings` and `ads_months` are TADS's tables. Text: "The caller holds the row lock on `ads_funding`; TADS's callers took `ads_settings` and `ads_months` before it. `view` and `settle` lock nothing but `finder_shares` and finder tables after it, and call nothing that locks (`budgetShareChanged` and the watchdog run later, in a transaction of their own)."
+2. **Kind `shared`: right.** The check also stands in `packages/db/src/schema/tenant.ts:2083`, and `packages/db/test/ads-funds-tables.test.ts:129` lists the kinds. Also `funds/types.ts` (`LedgerKind`) and the test oracle `ledger.reference.ts`, which lists kinds for `received` and would accept a `shared` row of any sign. Migration 4107 is right: it is free, in TADY's block 4105 to 4109, and migrations are additive. TLFM's step 1 then writes none.
+3. **The comment in `FundsPort` stays: right.** TADS Q41.1102 and TADYS09b compare it word for word. Text below the block: "`receivedMinor` is `ledgerView`'s: everything but `spent` and `corrected`; a `shared` row lowers it." Q41.503's own wording is corrected, and the test "book a `shared` row, `view` falls by it" stays.
+4. **The renewal's need: right.** With the 7-day guess, January is short by what advertising spends from the last booked day to the end of December, about 12 days. The guard's funds check means it only pauses early.
+   - **TADS's way** (0 booked for the day before an account's first day) holds in the code: `planSpend` writes a `spent` row with 0 "so that the day is remembered".
+   - **Two conditions to write down:** TADS books every day of an open managed account, also with 0; and TADY's window is longer than the settling lag (14 days, not 7), or day 8 falls back to "none".
+   - **Default without a share port:** today's rule, unchanged.
+- **a. Right.** Text for TLFM Q39.502: "`startBudgetShare()` in `createApp`, `createAdminApp` and `registerServerJobs`; a test starts the staff app and finds the port."
+- **b. Right.** Q39.502 only computes, and a month without a row is counted, not written. Text: "`view` reads only; only `settle` writes, and its caller holds `ads_funding` for update." PostgreSQL would abort one of the two callers rather than wait for ever, which on the claim path is still a failure.
+- **c. Right.** `settle` runs in the caller's transaction; repeated after a commit it finds `charged = booked`.
+- **d. 'open' is the safe default.** Extend the test to "`shared` rows exist, or the tenant has the key `finder.core`": on the first day nothing is booked yet. Without a stop it never ends, which is right for a staff refund.
+- **e, corrected version: acceptable.**
+  - **Bounded: yes.** After a stop `hold` refuses (Q39.505: `running` asks `advertisingStopped`; TLFE claim step 4; TLFL Q39.902). Only holds taken before the stop can still be charged: one letter per mailbox in `sending`, one call entry per hand-over in flight.
+  - **Worst case of a defect:** `granted − booked` of the open rows, never more than the share. The later booking cannot fail: the ledger writes `absorbed` (`absorbedBy`).
+  - **35 days is enough.** By Q39.507 a hold ends within a day, and the planned refund comes after 7 or 30 days.
+  - **Add:** raise the alarm when 'open' is two days old, not only on day 35.
+
+## The four blockers
+
+1. **Stop by reply: closed.** Design 4.7, TLFN Q39.1002 and Q39.1009, TLFG Q39.307. The business is quiet first, two readers judge, it runs under `inbox.core`, and a daily search catches what was missed. Opened: findings 9 and 11.
+2. **Approval: closed.** Design 5, TLFG Q39.312, TLFK Q39.106. It is the guard's first question on every system, a row per country and channel with a hash, and no variable is left (`FINDER_TERMS_READY` appears nowhere). Opened: finding 5.
+3. **Calls in the United States: closed.** Design 6.2, Q39.106, Q39.903; an open row without an official source fails the tests.
+4. **Months: closed.** Design 4.3, Q39.502 to Q39.507. "Three or four months" is right for UTC−10 and UTC+13. Closing and opening is one transaction at 12:00 UTC. Unpaid and late months keep nothing open. Opened: findings 3 and 4.
+
+## The money, walked
+
+Walked by hand: a raise, a lowering, a planned refund, a refund by staff, a dispute, a stop, lead finding stopped alone, the key off, two jobs, a kill between writes, a first partial month, the renewal with the new need (the example gives 1,000), and an unpaid and a late renewal.
+
+- **Spent twice:** no order found. Grant and guard are serialised by `ads_funding`, hold and lowering by the row of `finder_shares`.
+- **Charged past the budget:** no. The charge is `budget − carried`, at most the budget.
+- **Findings 5 to 9 of the first review:** closed, with the limits named in findings 4, 6 and 7 here.
+
+A simulation of my own reading of 4.3 (grant read as in finding 3), hourly from November to March, both sides greedy, 20 configurations × 14 seeds:
+- **Spent over paid in:** 0 everywhere. This included unpaid and late renewals, a raise on 20 December, a lowering on 30 December and one at 06:00 on 1 January.
+- **Accounts in UTC:** 0 over budget.
+- **One account at UTC−10:** in the account's own month, up to 18.6 % over the budget in this greedy model (8 approaches an hour). That is what lead finding charges between 00:00 and 10:00 UTC on the first. At the design's pace (30 letters a day, in the recipients' working hours) it is a few approaches.
+- **Part 41 alone** shows the same kind of overlap between accounts in different zones in this model. In the UTC month of the invoice, lead finding never passes its grant.
+- **Not in the model:** refunds, disputes, stops, kills, concurrency.
+
+Files are in /tmp/claude-0/s/628264993050/scratchpad/review-d39:
+- sim.py
+
+## The three differences
+
+- **a. Holds for a stop for ever.** A website's "no" that only the AI saw refuses for this tenant only; every tenant asks the same question again. Suggestion: when the quote stands on the page, keep the business quiet for all for 12 months (`quietBusiness`), which is not for ever.
+- **b. Holds.** A hold open at switch-off can still become a charge. While off no new hold may be taken (finding 7), so `reserved` only falls.
+- **c. Holds.** `defineSchedule` throws "a staff job cannot be scheduled" (`packages/jobs/src/registry.ts:198`). `fleet/tick.ts` exists, runs every 30 seconds and from the admin cron, and `enqueueJob` is usable from staff code.
+
+## Checked and found right
+
+- **TADY branch** (at TADYS09a): `ledger.ts` (`ledgerView`, `isWellFormed`, `absorbedBy`, `planBooking`, `planSpend`), `book.ts` (`VIEW`, `lockFunding`), migration 4105, the schema, the table test, the reference oracle, the step file TADYS09b.
+- **TADY spec:** Q41.514 to Q41.525.
+- **TADS:** spec Q41.1130 to Q41.1135 and Q41.1102, the plan's step titles, TADSS12b, TADSS13 and TADSS07a. The fixtures do not move with no port registered.
+- **TADA:** Q41.1409, Q41.1410, Q41.1424; `gatherBrief` and `readBusiness` exist.
+- **TADP:** Q41.1320, `meta_data_rule`.
+- **Kernel:** `watch.ts` `isOver` and `limitOf`.
+- **Part 39:** 147 steps equal the sum of the twelve step tables; the nine Fable reviews named are in the specs; automatic mail is stored as `skipped` by the inbox (`classify.ts`).
+
+## Not checked
+
+- The other corrections of the 26 (catalogue, reading, mailbox rules, retention, scale figures), beyond what is named above.
+- The law, again.
+- TADI and TADV.
+- Whether TADS books days before they are settled.
+- Any code of TADS, TADA or TADP: none exists.
+- No build or test was run.
+
+cut into tracks: after the blockers

@@ -11,13 +11,13 @@ import type { Row, SqlRunner, TestTenant } from '../src/contract.ts';
 import { newId } from '../src/id.ts';
 import {
   bumpFeedEpoch,
+  configuredDatabaseIds,
   expireFeed,
   FEED_ROW_LIMIT,
   type FeedRead,
   getTenantDb,
   readChanges,
   readFeedHeads,
-  tenantDatabaseIds,
 } from '../src/index.ts';
 import { AUDIT_LOG_SOURCE, OUTBOX_SOURCE } from '../src/logs.ts';
 import {
@@ -344,7 +344,7 @@ describe('expireFeed', () => {
   });
 });
 
-describe('tenantDatabaseIds', () => {
+describe('configuredDatabaseIds', () => {
   it('lists the configured database ids without DISPATCH_TENANT_DATABASE_URL', () => {
     const url = (db: string) => `postgres://someone:secret@localhost:5432/${db}`;
     const env = {
@@ -353,16 +353,14 @@ describe('tenantDatabaseIds', () => {
       TENANT_DATABASE_URL_B: url('b'),
       CLIENT_TENANT_DATABASE_URL_C: url('c'),
     };
-    expect(tenantDatabaseIds(env).sort()).toEqual(['b', 'c', 'main']);
-    expect(tenantDatabaseIds({ ...env, ADMIN_TENANT_DATABASE_URL_D: url('d') }).sort()).toEqual([
-      'b',
-      'c',
-      'main',
-    ]);
+    expect(configuredDatabaseIds(env).sort()).toEqual(['b', 'c', 'main']);
+    expect(configuredDatabaseIds({ ...env, ADMIN_TENANT_DATABASE_URL_D: url('d') }).sort()).toEqual(
+      ['b', 'c', 'main'],
+    );
   });
 
   it("lists this run's tenant databases from the process environment", () => {
-    expect(tenantDatabaseIds().sort()).toEqual(
+    expect(configuredDatabaseIds().sort()).toEqual(
       tenantDatabases()
         .map((d) => d.id)
         .sort(),

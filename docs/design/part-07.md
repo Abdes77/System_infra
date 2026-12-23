@@ -6,10 +6,10 @@ Requirement ids are `Q7.<n>`; they are listed in the four specs. Migration block
 
 | Track | Holds | Needs | Steps | Migrations (tenant) | Spec |
 | --- | --- | --- | --- | --- | --- |
-| T07A | Notifications, inbox, email and push channels, preferences, people lookup | T02A | 17 | `0700` to `0702` | `autobuild/specs/T07A/SPEC.md` |
-| T07B | The formula language as a package, and its adapter to records | none | 14 | none | `autobuild/specs/T07B/SPEC.md` |
-| T07C | Comments, mentions, the timeline block | T07A, T03 | 11 | `0720`, `0721` | `autobuild/specs/T07C/SPEC.md` |
-| T07D | Computed fields, defaults, show-when, validation rules, number patterns, formula editor, recalculation | T07B, T02A, T02B, T03, T04 | 22 | `0740` to `0742` | `autobuild/specs/T07D/SPEC.md` |
+| T07A | Notifications, inbox, email and push channels, preferences, people lookup | T02A | 17 | `0700` to `0702` | `autobuild/archive/T07A/SPEC.md` |
+| T07B | The formula language as a package, and its adapter to records | none | 14 | none | `autobuild/archive/T07B/SPEC.md` |
+| T07C | Comments, mentions, the timeline block | T07A, T03 | 11 | `0720`, `0721` | `autobuild/archive/T07C/SPEC.md` |
+| T07D | Computed fields, defaults, show-when, validation rules, number patterns, formula editor, recalculation | T07B, T02A, T02B, T03, T04 | 22 | `0740` to `0742` | `autobuild/archive/T07D/SPEC.md` |
 
 No platform migration and no online step in this part. Numbers `0703` to `0719`, `0722` to
 `0739` and `0743` to `0799` stay free for repairs inside the same track.
