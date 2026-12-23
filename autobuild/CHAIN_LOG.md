@@ -355,3 +355,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-23 20:00 UTC: 167 head 7a5c17523: verify green on GitHub in 15 min (parts 15, 12, 11), e2e running; guard repaired, reviewer's second look asked.
 - 2026-12-23 20:05 UTC: 167: second look: the gate's three jobs hold; looser rules around e2e, the release jobs and other workflow files (mostly old) are repaired apart on claude/final-build-ci-guard-a by comparing the whole file; 167 is not held for it. 169: Fable review approves, remaining points of the reset in work.
 - 2026-12-23 20:10 UTC: Fable review of bundle 2: OK to merge, six low points (reports/BUNDLE-2026-12-23b.fable-review.md); full verify still running.
+- 2026-12-23 19:35 UTC: TUI01: plan of part A (9 steps, no migration) reviewed, building; interface on the board; part A is archived as TUI01A and joins the lane with --what.
