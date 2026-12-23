@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T23:48:04Z",
   "runner": "016VpDmmBeCBQD5TaSc61Yuo",
   "lean": true,
-  "current": {
-    "id": "TS7BS16c",
-    "phase": "review",
-    "attempt": 1,
-    "base": "54c79501cc9f5e22342bb0a9dfd9c54bca41612c",
-    "issued": false,
-    "issued_at": "2026-12-23T20:36:23Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS7BS01": {
       "status": "done",
@@ -172,9 +163,13 @@
       "attempts": 0
     },
     "TS7BS16c": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
-      "rescued": true
+      "rescued": true,
+      "done_at": "2026-12-23T21:37:25Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
@@ -202,12 +197,5 @@
   ],
   "watchdog": "trig_01T88bUZ62KCQbLyocXMRxro",
   "runner_started_at": "2026-12-22T23:48:11Z",
-  "last_failure": {
-    "id": "TS7BS16c",
-    "phase": "build",
-    "attempt": 2,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TS7BS16c.md) says:\nWritten by the track's orchestrator, not by a builder. No agent was started for attempt 2.\n\nThe step's work is complete in the working tree (attempt 1: every other check up to this one passed). It cannot pass the gate because the gate is wrong: the brief asks for `OPENING_WAITS_FOR = ['TS6B', 'TS6C', 'TS7B-F2', 'TS7B-F3']`, and the check in autobuild/plan.json still looks for the first two names alone. The orchestrator added the two findings to the brief after the merge of main and did not change the check. The plan needs a check for all four names.",
-    "log": null,
-    "at": "2026-12-23T20:36:13Z"
-  }
+  "reason": "stop 2, do autobuild/steps/ORCHESTRATOR_NOTES.md stop 2 items 3 to 5 before resume: security review of TS7B"
 }

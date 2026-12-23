@@ -368,8 +368,15 @@ describe('a hosted platform database, while other tracks must land first', () =>
   });
 
   it('keeps the error of a URL that cannot be read', async () => {
-    for (const url of [`not a url ${password}`, `postgres://u:${password}@/erp`]) {
-      expect(await refused(OPEN_NA, at(url))).toBe(await refused(['--list'], at(url)));
+    for (const url of [
+      `not a url ${password}`,
+      `postgres://u:${password}@/erp`,
+      // The driver would read these two hosts; `connect` refuses the URL before it is asked.
+      `postgres://u:${password}@localhost:5432,${HOST}:5432/erp`,
+    ]) {
+      const line = await refused(OPEN_NA, at(url));
+      expect(line).toBe('regions:set: a database URL is not a valid URL');
+      expect(line).toBe(await refused(['--list'], at(url)));
     }
   });
 

@@ -1042,8 +1042,9 @@ reach the deployment of a region that does not serve the tenant it is for.
      your route answers when it is another (`200` for the website chat).
    - `stages`: how many inbox messages one delivery stages there; `0` for a route that stages none.
    - `elsewhere`: only for a route whose one body holds parts of many tenants (Meta's). It drops the
-     foreign part and answers its success, because a `404` would bring the whole body again. Say so
-     in `docs/DECISIONS.md`; every other route leaves this out.
+     foreign part and answers its success with an empty body (the test asks for both), because a
+     `404` would bring the whole body again. Say so in `docs/DECISIONS.md`; every other route leaves
+     this out.
 4. The test then sends it to the other region and expects `404` with nothing asked of that tenant's
    database and no row changed, and to the tenant's own region and expects `served`.
 5. A route that names no tenant (as the cron does) has no delivery: add its endpoint to the list
