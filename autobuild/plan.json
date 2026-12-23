@@ -531,7 +531,11 @@
         "effort": "high"
       },
       "protect": [
-        "packages/db",
+        "packages/db/migrations",
+        "packages/db/test/contract",
+        "packages/db/src/tenant-db.ts",
+        "packages/db/src/contract.ts",
+        "packages/db/src/platform-api.ts",
         "apps",
         "packages/jobs/src/dispatch.ts",
         "packages/jobs/src/run.ts",

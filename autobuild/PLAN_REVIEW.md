@@ -111,6 +111,7 @@ orchestrator's rulings. Each was compared with the code first.
 | The values compared with are those of the commit `base` prints | TS6CS14 |
 | Section 20.8 and the table of narrow functions, the HOWTO sentence "Until TS6C", the pool sentence, `feed-expire`, 70 minutes | TS6CS15 |
 | TS6CS12: nothing in the report; the setup of `multi` and `parts-tick.ts` as exemplar still hold with the lines above | checked |
+| TS6CS08 also closes the gap TS6CS07 found (a retired database, restored copies among them, that a variable still names was served after a restart) and makes the 60 s look real | TS6CS08 items 4 and 5, tag `registry-unlisted:` |
 
 ## Warnings of `node autobuild/ab.mjs validate`
 

@@ -21,8 +21,16 @@ of the every-minute cron routes) serves the same databases, and costs nothing wh
    `liveWorker`), from `queueDatabases()`; when that rejects, one `drain.error` line and the last list this process read, or `main` alone. The
    cursor unreadable: as today. The cursor obeys the drain's test seams, or tests that share one platform fail at random: with `workerIds` it counts
    only when its `worker` is in that list (`[]` counts none), and its age is measured against `now` when that is given. With more databases than fit in the budget the pass starts at `minute % count`, so none is starved.
-4. `databaseIds` (tests) works in both as before, and an id neither the environment nor the registry knows is still a `TypeError`.
-5. The staff worker (`apps/admin/server/worker.ts`) and the client worker need no change of their own; prove it for both roles.
+4. **A database the registry does not list is not served.** `databases_list` leaves retired rows out, so today a process started after a
+   retirement serves a retired database, a restored copy among them, that a variable still names (known gap of TS6CS07, autobuild/reports/TS6CS07.review.md).
+   Repair it in `queueDatabases` (packages/db/src/queue.ts): once the list has answered, an id of the environment other than `main` that is not in it is left out,
+   with one log line per process and id (id only). Nothing is lost by it: `platform.tenants.database_id` references `platform.databases`, so a
+   database without a row holds no tenant. `main` is always served unless its row forbids it, as now. Correct the header comments and the cases of packages/db/test/registry/dispatch.test.ts that
+   say the old rule (each named in the report), and write the line in docs/DECISIONS.md that replaces TS6CS07's on this gap.
+5. **Within 70 s for real.** The list is cached for 60 s and the worker asks every 60 s: a timer a moment early gets the old list, and a new database waits
+   about 120 s. The worker's look must not be answered from a list older than the look before it; registry.ts has no such option today: add one to `listDatabases` (an answer at most so old, which also refreshes the cache; calls at the same time share one query) and pass it through `queueDatabases`. Prove it with both real intervals on a fake clock.
+6. `databaseIds` (tests) works in both as before, and an id neither the environment nor the registry knows is still a `TypeError`.
+7. The staff worker (`apps/admin/server/worker.ts`) and the client worker need no change of their own; prove it for both roles.
 
 The report has the line `Load:` with the measured queries a second and connections of one idle shared and one idle
 dedicated lane, and what that makes for 300 dedicated databases (all awake) in one worker.
@@ -37,11 +45,12 @@ dedicated lane, and what that makes for 300 dedicated databases (all awake) in o
 ## Owns
 
 - packages/jobs/src/{worker,lane,drain,index}.ts
+- `queueDatabases` and the comments on it in packages/db/src/queue.ts, its option for a list of limited age, there and in `listDatabases` of packages/db/src/registry.ts (nothing else in that file); the cases of packages/db/test/registry/dispatch.test.ts that say the old rule, and one for the new
 - packages/jobs/test/registry-databases.test.ts (new, with its fixture under packages/jobs/test/fixtures), added cases in drain.test.ts
 
 ## Do not change
 
-- packages/jobs/src/{dispatch,run,sleep}.ts, packages/db/**, apps/**, the tests TS6CS02 pinned, packages/jobs/test/worker-lanes.test.ts
+- packages/jobs/src/{dispatch,run,sleep}.ts, everything else in packages/db, apps/**, the tests TS6CS02 pinned, packages/jobs/test/worker-lanes.test.ts
 
 ## Tests
 
@@ -55,14 +64,15 @@ are sealed with a key made in the test. Never write credentials or rows of `b` o
 - `registry-added:` the worker runs, then `y` is registered with its credentials: a job of a tenant in `y` runs **in `y`**, no restart
 - `registry-retired:` state `disabled`, then `retired`: the lane closes and no connection of the worker to `y` is left
 - `registry-restore:` a row of kind `restore` with a sealed dispatch credential never gets a connection of the worker or the drain; nor does a restore database **the environment names**, while the first list is slow, while it fails, and after it answered
+- `registry-unlisted:` a process started after the retirement of `y` never connects to it although the environment names it, neither for a retired shared database nor for a retired restored copy; `main` without a listed row is served
 - `registry-down:` the platform list fails: the lanes keep running jobs; at start `main` opens, and the others once a list answers
 - `registry-drain:` without a worker the pass runs a job in `y`; two passes a minute apart start at different databases
 - `drain-live-worker:` with a fresh cursor 0 connections to a served database; with a stale, broken or future one it looks as today; with `workerIds` a cursor of another worker does not count, and a worker with `tenantIds` writes none
-- `registry-interval:` the product asks every 60,000 ms, so a new database is served within 70 s (the test uses `refreshMs`)
+- `registry-interval:` the product asks every 60,000 ms, so a new database is served within 70 s (the lane test uses `refreshMs`; the two 60 s intervals together on a fake clock)
 
 ## Done when
 
-- `node autobuild/steps/ts6c-checks.mjs cases TS6CS08` passes (all of packages/jobs, cron-drain.test.ts, records-index-fill.test.ts and server-admin/test/cron), the pinned files unchanged
+- `node autobuild/steps/ts6c-checks.mjs cases TS6CS08` passes (all of packages/jobs, packages/db/test/registry, cron-drain.test.ts, records-index-fill.test.ts and server-admin/test/cron), the pinned files unchanged
 - the report has the common lines, `Load:` and `Verify: exit 0`
 
 The gate also runs `pnpm test:split packages/jobs/test`.

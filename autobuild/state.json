@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T21:52:07Z",
   "runner": "016VpDmjoQDKJWxhD1cWgXez",
   "lean": true,
@@ -123,6 +123,5 @@
     "TS6CS15"
   ],
   "watchdog": "trig_01CFe8HFNUtnHDUBGNzLMcfW",
-  "runner_started_at": "2026-12-22T21:52:09Z",
-  "reason": "TS6CS08 closes the gap of retired databases"
+  "runner_started_at": "2026-12-22T21:52:09Z"
 }
