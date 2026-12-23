@@ -12,13 +12,13 @@
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmm7AaKKh4xNvH4m5vT",
   "notes": [
-    "1. EARLY: TS9CS01 only. It depends on nothing of TS9A or TS9B and shares no file with them. LATER: TS9CS03 to TS9CS12; all depend, directly or through another step, on TS9CS02. These notes are for the running session; ab.mjs never prints them, and the reports of TS9CS01 and TS9CS02 point here.",
-    "2. After TS9CS01 (the gate prints milestone_closed and issues nothing) at once, also when both tracks are in main already: node autobuild/ab.mjs pause \"waiting for TS9A and TS9B in main\"; git add autobuild/state.json; git commit -m \"TS9C: paused, waiting for TS9A and TS9B in main\"; git push; then check that git show origin/claude/final-build-ts9c:autobuild/state.json says \"status\": \"paused\". pause itself pushes nothing, and a fresh container would go on without the hold. Never run next before the merge: TS9CS02 would report BLOCKED and use up its one rescue.",
-    "3. The merge, by the running session, while the run is paused: git fetch origin main; git merge --no-edit origin/main; conflicts by autobuild/CHAIN.md, \"Rules that keep parallel tracks from colliding\", rules 4 to 8 (both sides of docs/DECISIONS.md and autobuild/FINDINGS.md, main for autobuild/kpi.json and docs/acceptance/suites.json); pnpm install; pg_ctlcluster 16 main start; pnpm db:setup; pnpm db:migrate --target test; node tools/checks/frozen.mjs. autobuild/archive/TS9A and autobuild/archive/TS9B must be there. Then one full pnpm verify to its end on the merged tree (the commands of autobuild/steps/TS9C-common.md), and a builder agent on opus repairs what the merge broke. Only when it is green: commit, push, node autobuild/ab.mjs resume, commit and push state.json again, node autobuild/ab.mjs next.",
+    "1. Order after the replan of 23 December 2026: TS9CS01 (done), TS9CS05a (needs TS9A only, which is merged), then the merge of TS9B, TS9CS02, and TS9CS03, TS9CS04, TS9CS05b, TS9CS06 to TS9CS12. These notes are for the running session; ab.mjs never prints them, the reports of TS9CS05a and TS9CS02 point here.",
+    "2. After TS9CS05a (the gate prints milestone_closed and issues nothing) at once, also when TS9B is ready already: node autobuild/ab.mjs pause \"waiting for TS9B\"; git add autobuild/state.json; git commit -m \"TS9C: paused, waiting for TS9B\"; git push; then check that git show origin/claude/final-build-ts9c:autobuild/state.json says \"status\": \"paused\". pause itself pushes nothing, and a fresh container would go on without the hold. Never run next before the merge: TS9CS02 would report BLOCKED and use up its one rescue. If TS9CS05a itself has to be blocked, pause first: block issues the next step, which is TS9CS02.",
+    "3. The merge, by the running session, while the run is paused: git fetch origin, then the head that carries TS9B with its archive folder: origin/claude/final-build-ts9b when TS9B is finished but not in main yet, origin/main when it is (one of the two; if TS9B did not merge main itself, main follows at closing). git merge --no-edit <that head>; conflicts by autobuild/CHAIN.md, \"Rules that keep parallel tracks from colliding\", rules 4 to 8 (both sides of docs/DECISIONS.md, docs/KPI_LOG.md and autobuild/FINDINGS.md; of autobuild/kpi.json and docs/acceptance/suites.json the merged side). Two places need reading, not only merging: packages/records/src/store/computed.ts and totals.ts, where TS9A (readsCopy, accessIn) and TS9B both changed the store, and packages/db/test/write-path/exports.test.ts. Then pnpm install; pg_ctlcluster 16 main start; pnpm db:setup; pnpm db:migrate --target test; pnpm contract:record only if both sides changed one contract, with its merge line; node tools/checks/frozen.mjs. autobuild/archive/TS9A and autobuild/archive/TS9B must be there. Then one full pnpm verify to its end on the merged tree (the commands of autobuild/steps/TS9C-common.md), and a builder agent on opus repairs what the merge broke. Only when it is green: commit, push, node autobuild/ab.mjs resume, commit and push state.json again, node autobuild/ab.mjs next.",
     "4. After TS9CS02 the gate stops again. Do not have the briefs rewritten: read Open: in its report and decide it, then put the reviewed copies in place and replan, which validates them: for f in autobuild/reports/TS9CS02-briefs/*; do case $f in */plan.json) cp $f autobuild/;; *.md) cp $f autobuild/steps/;; esac; done; node autobuild/ab.mjs replan. The step cannot do this itself: ab.mjs takes back every edit of plan.json and steps/*.md an agent makes and counts the attempt as failed.",
-    "5. Never merge main while a step is current. Every passing gate issues the next step in the same call and fixes its protected paths, so a merge then fails that step. After the merge for TS9CS02 the next one is at closing, after TS9CS12.",
-    "6. Section 12 of docs/REQUIREMENTS.md: this track does not change tenant isolation or sign-in code, but it changes what a person gets from stored totals (two keys), the handle a report export reads through, one sentence in two contracts, and what staff with jobs.read may ask. The independent whole-track review is TS9CS09 (Opus, high), its repairs reviewed by a second Opus. The rows of this track stand in autobuild/FABLE_OWED.md. At closing, outside the steps: a Fable review of them if the Fable usage of the account is under 70 %, otherwise the owed rows stand.",
-    "7. Independent of each other, with files of their own: TS9CS03, TS9CS04, TS9CS06; TS9CS05 with TS9CS03 and TS9CS06; TS9CS08 with TS9CS03, TS9CS06 and TS9CS07. TS9CS04 and TS9CS05 share store-totals.ts. ab.mjs runs them one after another.",
+    "5. Never merge anything while a step is current. Every passing gate issues the next step in the same call and fixes its protected paths, so a merge then fails that step. After the merge for TS9CS02 the next one is at closing, after TS9CS12.",
+    "6. Section 12 of docs/REQUIREMENTS.md: this track does not change the way into tenant data or sign-in code, but it changes the handle a report export reads through (TS9CS05a), what a person gets from stored totals (TS9CS04, TS9CS05b) with a sentence each in the contracts, and what staff with jobs.read may ask. The independent whole-track review is TS9CS09 (Opus, high), its repairs reviewed by a second Opus. The rows of this track stand in autobuild/FABLE_OWED.md. At closing, outside the steps: a Fable review of them if the Fable usage of the account is under 70 %, otherwise the owed rows stand.",
+    "7. Independent of each other, with files of their own: TS9CS03, TS9CS04, TS9CS06; TS9CS05b with TS9CS03 and TS9CS06; TS9CS08 with TS9CS03, TS9CS06 and TS9CS07. TS9CS04 and TS9CS05b share store-totals.ts, docs/contracts/records.md and the manifest. ab.mjs runs them one after another. TS9CS06 needs TS9A only, but edits the seven files TS9BS11 edits (the staff contract, its handlers, the audit list and four test lists), so it stays behind the merge.",
     "8. Step gates follow autobuild/CHAIN_C.md difference 8: own checks, typecheck, lint, check and the report line Verify: exit 0; the full pnpm verify is run to its end in TS9CS11, whose gate reads its record."
   ],
   "requirements": {
@@ -106,11 +106,11 @@
   "milestones": [
     {
       "id": "M1",
-      "title": "Early: what needs nothing of TS9A and TS9B"
+      "title": "What needs nothing of TS9B"
     },
     {
       "id": "M2",
-      "title": "Main with TS9A and TS9B merged, briefs corrected"
+      "title": "TS9B merged, briefs corrected"
     },
     {
       "id": "M3",
@@ -166,13 +166,154 @@
       "skip_verify": true
     },
     {
+      "id": "TS9CS05a",
+      "title": "Report exports read the reporting copy (needs TS9A only)",
+      "milestone": "M1",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "It changes the database handle a person's report is read through, over three packages, so Opus at high with an independent Opus review; kind integrate because the run must issue nothing after it until TS9B is merged.",
+      "depends_on": [
+        "TS9CS01"
+      ],
+      "covers": [
+        "Q32.53",
+        "Q32.55"
+      ],
+      "checks": [
+        "bash -c 'f=autobuild/reports/TS9CS05a.md; grep -qxF \"Verify: exit 0\" $f || { echo \"$f lacks the line Verify: exit 0 of a full run\"; exit 1; }; for l in \"Reused:\" \"Deviations:\" \"Replica:\" \"Plan changes needed:\" \"Pause and push, wait for TS9B, merge (plan.json, notes 2 and 3), then resume.\"; do grep -qF \"$l\" $f || { echo \"$f lacks $l\"; exit 1; }; done'",
+        "bash -c 'f=packages/server/test/reports/export-reporting.test.ts; test -f $f || { echo \"missing $f\"; exit 1; }; for t in \"copy-equal:\" \"copy-none:\" \"copy-unusable:\" \"copy-rerun:\" \"copy-preparing:\" \"copy-time:\" \"copy-writes:\" \"copy-roles:\" \"copy-hidden:\"; do grep -qF \"$t\" $f || { echo \"$f has no test $t\"; exit 1; }; done; if grep -nE \"\\.(skip|only|todo)\\(\" $f; then echo \"$f skips a test\"; exit 1; fi'",
+        "bash -c 'f=packages/print/test/report/sheets.test.ts; test -f $f || { echo \"missing $f\"; exit 1; }; for t in \"data-as-of:\"; do grep -qF \"$t\" $f || { echo \"$f has no test $t\"; exit 1; }; done; if grep -nE \"\\.(skip|only|todo)\\(\" $f; then echo \"$f skips a test\"; exit 1; fi'",
+        "bash -c 'f=packages/server/test/isolation/reports-copy.test.ts; test -f $f || { echo \"missing $f\"; exit 1; }; for t in \"TS9C case 1:\" \"TS9C case 3:\"; do grep -qF \"$t\" $f || { echo \"$f has no test $t\"; exit 1; }; done; if grep -nE \"\\.(skip|only|todo)\\(\" $f; then echo \"$f skips a test\"; exit 1; fi'",
+        "bash -c 'f=packages/server/test/reports/export.replica.test.ts; test -f $f || { echo \"missing $f\"; exit 1; }; for t in \"replica-export:\"; do grep -qF \"$t\" $f || { echo \"$f has no test $t\"; exit 1; }; done; if grep -nE \"\\.(skip|only|todo)\\(\" $f; then echo \"$f skips a test\"; exit 1; fi'",
+        "bash -c 'f=packages/server/src/reports/export.ts; grep -qE \"copy: .reporting.\" $f && grep -q storeDeps $f || { echo \"the export must build its store from storeDeps on the reporting handle\"; exit 1; }; grep -qF \"\\\"dataAsOf\\\"\" packages/server/src/print/locales/en.json || { echo \"the text reports.dataAsOf is missing\"; exit 1; }; if grep -qE \"^(export )?function trackingAsOf\" packages/server/src/procedures/csv.ts; then echo \"trackingAsOf has to move out of csv.ts, not to be copied\"; exit 1; fi; grep -qF \"export.replica.test.ts\" tools/db/replica.mjs || { echo \"pnpm test:replica does not run export.replica.test.ts\"; exit 1; }'",
+        {
+          "cmd": "bash -c 'pnpm test:replica; s=$?; [ $s -eq 0 ] && exit 0; if [ $s -eq 3 ] && grep -qF \"TS9CS05a: the local standby could not run in this sandbox\" docs/DECISIONS.md; then echo \"the sandbox refused the standby: recorded, not run\"; exit 0; fi; exit 1'",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/print packages/server/test/reports packages/server/test/print packages/server/test/csv tools/db/replica.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm test packages/permissions/test/matrix/part-10b.test.ts packages/server/test/isolation/reports.test.ts packages/server/test/isolation/reporting-copy.test.ts packages/server/test/isolation/reports-copy.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "RECORDS_TEST_LAYOUT=legacy ERP_CONTRACT=1 pnpm exec vitest run packages/server/test/isolation/reports-copy.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 1800
+        },
+        "node tools/checks/frozen.mjs",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/SPEC.md",
+        "docs/plan",
+        "docs/design",
+        "docs/research",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/SPEC.md",
+        "autobuild/CHAIN.md",
+        "autobuild/COORDINATION.md",
+        "autobuild/tracks.json",
+        "autobuild/tracks",
+        "autobuild/UI_DEFERRED.md",
+        ".claude",
+        ".github",
+        "contracts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/test",
+        "tools/contract",
+        "tools/accept",
+        "tools/checks",
+        "playwright.config.ts",
+        "vitest.config.ts",
+        "turbo.json",
+        "e2e",
+        "apps",
+        "templates",
+        "packages/ui",
+        "packages/blocks",
+        "packages/blocks-staff",
+        "packages/builder",
+        "packages/runtime",
+        "packages/db/migrations",
+        "packages/db/online",
+        "tools/perf",
+        "tools/seed",
+        "docs/ARCHITECTURE.md",
+        "docs/RUNBOOK.md",
+        "docs/BUILD_REPORT.md",
+        "docs/THREAT_MODEL.md",
+        "docs/HUMAN_TODO.md",
+        "tools/kpi",
+        "packages/db/src",
+        "packages/db/test/contract",
+        "packages/records",
+        "packages/jobs",
+        "packages/config",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/server-admin",
+        "packages/permissions/test/matrix/part-10b.test.ts",
+        "packages/permissions/test/matrix/part-10b-oracle.ts",
+        "packages/server/src/context.ts",
+        "packages/server/src/testing.ts",
+        "packages/server/src/jobs",
+        "packages/server/src/totals",
+        "packages/server/src/money",
+        "packages/server/src/procedures/records.ts",
+        "packages/server/src/notifications",
+        "packages/server/test/totals",
+        "packages/server/test/background",
+        "packages/server/test/isolation-jobs",
+        "package.json"
+      ]
+    },
+    {
       "id": "TS9CS02",
-      "title": "Main with TS9A and TS9B: the later briefs against the merged code",
+      "title": "TS9B merged: the later briefs against the merged code",
       "milestone": "M2",
       "kind": "integrate",
       "model": "opus",
       "effort": "high",
-      "why": "Every later step builds on what this comparison says about two other tracks, and one item is a permission question (storeDeps), so Opus at high and a second Opus that did not see the work.",
+      "why": "Every later step builds on what this comparison says about another track, and some items are permission questions (storeDeps, stored totals on a copy), so Opus at high and a second Opus that did not see the work.",
       "depends_on": [
         "TS9CS01"
       ],
@@ -183,8 +324,8 @@
         "Q32.54"
       ],
       "checks": [
-        "bash -c 'for x in TS9A TS9B; do test -f autobuild/archive/$x/plan.json && test -d autobuild/archive/$x/reports || { echo \"autobuild/archive/$x is missing: main with $x is not merged into this branch\"; exit 1; }; done'",
-        "bash -c 'f=autobuild/reports/TS9CS02.md; for l in \"Plan changes needed:\" \"Do not rewrite the briefs.\" \"autobuild/reports/TS9CS02-briefs/\" \"node autobuild/ab.mjs replan\" \"Compared:\" \"Open:\" \"TS9CS03\" \"TS9CS04\" \"TS9CS05\" \"TS9CS06\" \"TS9CS07\" \"TS9CS08\" \"TS9CS09\" \"TS9CS10\" \"TS9CS11\" \"TS9CS12\"; do grep -qF \"$l\" $f || { echo \"$f lacks $l\"; exit 1; }; done'",
+        "bash -c 'for x in TS9A TS9B; do test -f autobuild/archive/$x/plan.json && test -d autobuild/archive/$x/reports || { echo \"autobuild/archive/$x is missing: $x is not merged into this branch\"; exit 1; }; done'",
+        "bash -c 'f=autobuild/reports/TS9CS02.md; for l in \"Plan changes needed:\" \"Do not rewrite the briefs.\" \"autobuild/reports/TS9CS02-briefs/\" \"node autobuild/ab.mjs replan\" \"Compared:\" \"Open:\" \"TS9CS03\" \"TS9CS04\" \"TS9CS05b\" \"TS9CS06\" \"TS9CS07\" \"TS9CS08\" \"TS9CS09\" \"TS9CS10\" \"TS9CS11\" \"TS9CS12\"; do grep -qF \"$l\" $f || { echo \"$f lacks $l\"; exit 1; }; done'",
         "bash -c 't=$(mktemp -d) && mkdir $t/autobuild && cp autobuild/ab.mjs autobuild/plan.json $t/autobuild/ && cp -r autobuild/steps $t/autobuild/ && for f in autobuild/reports/TS9CS02-briefs/*; do case $f in */plan.json) cp $f $t/autobuild/;; *.md) cp $f $t/autobuild/steps/;; esac; done; node $t/autobuild/ab.mjs validate'",
         "bash -c 'x=$( { git diff --name-only HEAD; git ls-files --others --exclude-standard; } | grep -vE \"^(autobuild/reports/TS9CS02|autobuild/state\\.json$|autobuild/logs/)\" ); [ -z \"$x\" ] || { echo \"changed outside this step (the briefs are corrected as copies in the report folder):\"; echo \"$x\"; exit 1; }'"
       ],
@@ -312,7 +453,8 @@
         "Q32.51"
       ],
       "checks": [
-        "bash -c 'f=autobuild/reports/TS9CS04.md; grep -qxF \"Verify: exit 0\" $f || { echo \"$f lacks the line Verify: exit 0 of a full run\"; exit 1; }; for l in \"Reused:\" \"Deviations:\" \"Stored cases:\" \"Time added:\"; do grep -qF \"$l\" $f || { echo \"$f lacks $l\"; exit 1; }; done'",
+        "bash -c 'f=autobuild/reports/TS9CS04.md; grep -qxF \"Verify: exit 0\" $f || { echo \"$f lacks the line Verify: exit 0 of a full run\"; exit 1; }; for l in \"Reused:\" \"Deviations:\" \"Stored cases:\" \"Frozen files:\" \"Time added:\"; do grep -qF \"$l\" $f || { echo \"$f lacks $l\"; exit 1; }; done'",
+        "bash -c 'if tr \"\\n\" \" \" < docs/contracts/records.md | grep -qE \"thenBy. is always computed\"; then echo \"docs/contracts/records.md still says that thenBy is always computed on the records\"; exit 1; fi'",
         "bash -c 'f=packages/records/test/rollup/store-then-by.test.ts; test -f $f || { echo \"missing $f\"; exit 1; }; for t in \"thenby-cases:\" \"thenby-refusals:\" \"thenby-policy:\" \"thenby-limit:\" \"thenby-money:\" \"thenby-range:\" \"thenby-range-live:\" \"thenby-live:\" \"unknown-member-live:\"; do grep -qF \"$t\" $f || { echo \"$f has no test $t\"; exit 1; }; done; if grep -nE \"\\.(skip|only|todo)\\(\" $f; then echo \"$f skips a test\"; exit 1; fi'",
         "bash -c 'f=packages/server/test/totals/request.test.ts; test -f $f || { echo \"missing $f\"; exit 1; }; for t in \"convert-two-keys:\"; do grep -qF \"$t\" $f || { echo \"$f has no test $t\"; exit 1; }; done; if grep -nE \"\\.(skip|only|todo)\\(\" $f; then echo \"$f skips a test\"; exit 1; fi'",
         {
@@ -358,8 +500,6 @@
         "packages/records/test/contract",
         "packages/server/test/contract",
         "packages/server-admin/test/contract",
-        "docs/contracts",
-        "tools/contract-frozen.json",
         "CLAUDE.md",
         "docs/REQUIREMENTS.md",
         "docs/OPEN_QUESTIONS.md",
@@ -406,6 +546,8 @@
         "docs/BUILD_REPORT.md",
         "docs/THREAT_MODEL.md",
         "docs/HUMAN_TODO.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/tenancy.md",
         "tools/kpi",
         "packages/db/src",
         "packages/print",
@@ -417,17 +559,18 @@
       ]
     },
     {
-      "id": "TS9CS05",
-      "title": "Exports from the reporting copy and from stored totals",
+      "id": "TS9CS05b",
+      "title": "Report exports use stored totals",
       "milestone": "M3",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "It crosses four packages, changes the handle a person's report is read through and one sentence in two contracts, so Opus at high with an independent Opus review.",
+      "why": "It decides that an export may be answered from stored totals, on a copy that may be behind, and changes one sentence in two contracts (permissions), so Opus at high with an independent Opus review.",
       "depends_on": [
         "TS9CS01",
         "TS9CS02",
-        "TS9CS04"
+        "TS9CS04",
+        "TS9CS05a"
       ],
       "covers": [
         "Q32.52",
@@ -435,23 +578,21 @@
         "Q32.56"
       ],
       "checks": [
-        "bash -c 'f=autobuild/reports/TS9CS05.md; grep -qxF \"Verify: exit 0\" $f || { echo \"$f lacks the line Verify: exit 0 of a full run\"; exit 1; }; for l in \"Reused:\" \"Deviations:\" \"Frozen files:\" \"Replica:\"; do grep -qF \"$l\" $f || { echo \"$f lacks $l\"; exit 1; }; done'",
-        "bash -c 'f=packages/server/test/reports/export-reporting.test.ts; test -f $f || { echo \"missing $f\"; exit 1; }; for t in \"copy-equal:\" \"copy-none:\" \"copy-unusable:\" \"copy-rerun:\" \"copy-time:\" \"copy-writes:\" \"copy-hidden:\" \"copy-roles:\" \"stored-export:\"; do grep -qF \"$t\" $f || { echo \"$f has no test $t\"; exit 1; }; done; if grep -nE \"\\.(skip|only|todo)\\(\" $f; then echo \"$f skips a test\"; exit 1; fi'",
+        "bash -c 'f=autobuild/reports/TS9CS05b.md; grep -qxF \"Verify: exit 0\" $f || { echo \"$f lacks the line Verify: exit 0 of a full run\"; exit 1; }; for l in \"Reused:\" \"Deviations:\" \"Frozen files:\" \"Replica:\"; do grep -qF \"$l\" $f || { echo \"$f lacks $l\"; exit 1; }; done'",
+        "bash -c 'f=packages/server/test/reports/export-reporting.test.ts; test -f $f || { echo \"missing $f\"; exit 1; }; for t in \"stored-export:\" \"stored-no-copy:\" \"stored-hidden:\"; do grep -qF \"$t\" $f || { echo \"$f has no test $t\"; exit 1; }; done; if grep -nE \"\\.(skip|only|todo)\\(\" $f; then echo \"$f skips a test\"; exit 1; fi'",
         "bash -c 'f=packages/records/test/rollup/store-answer.test.ts; test -f $f || { echo \"missing $f\"; exit 1; }; for t in \"computed-at-copy:\"; do grep -qF \"$t\" $f || { echo \"$f has no test $t\"; exit 1; }; done; if grep -nE \"\\.(skip|only|todo)\\(\" $f; then echo \"$f skips a test\"; exit 1; fi'",
-        "bash -c 'f=packages/print/test/report/sheets.test.ts; test -f $f || { echo \"missing $f\"; exit 1; }; for t in \"data-as-of:\"; do grep -qF \"$t\" $f || { echo \"$f has no test $t\"; exit 1; }; done; if grep -nE \"\\.(skip|only|todo)\\(\" $f; then echo \"$f skips a test\"; exit 1; fi'",
         "bash -c 'f=packages/records/test/rollup/store.replica.test.ts; test -f $f || { echo \"missing $f\"; exit 1; }; for t in \"replica-two-keys:\"; do grep -qF \"$t\" $f || { echo \"$f has no test $t\"; exit 1; }; done; if grep -nE \"\\.(skip|only|todo)\\(\" $f; then echo \"$f skips a test\"; exit 1; fi'",
+        "bash -c 'grep -qF \"store.replica.test.ts\" tools/db/replica.mjs || { echo \"pnpm test:replica does not run store.replica.test.ts\"; exit 1; }; for f in docs/contracts/permissions.md docs/contracts/records.md; do tr \"\\n\" \" \" < $f | grep -qE \"reporting copy.{0,160}asOf\" || { echo \"$f does not say how old a stored total read on the reporting copy may be\"; exit 1; }; done; f=packages/server/src/reports/export.ts; grep -q \"rollups\" $f || { echo \"the export does not switch stored totals on\"; exit 1; }; if grep -q explainTotals $f; then echo \"an export must not ask for advice\"; exit 1; fi'",
         {
-          "cmd": "bash -c 'pnpm test:replica; s=$?; [ $s -eq 0 ] && exit 0; if [ $s -eq 3 ] && grep -qF \"TS9CS05: the local standby could not run in this sandbox\" docs/DECISIONS.md; then echo \"the sandbox refused the standby: recorded, not run\"; exit 0; fi; exit 1'",
+          "cmd": "bash -c 'pnpm test:replica; s=$?; [ $s -eq 0 ] && exit 0; if [ $s -eq 3 ] && grep -qF \"TS9CS05b: the local standby could not run in this sandbox\" docs/DECISIONS.md; then echo \"the sandbox refused the standby: recorded, not run\"; exit 0; fi; exit 1'",
           "timeout_s": 900
         },
-        "bash -c 'for f in docs/contracts/permissions.md docs/contracts/records.md; do tr \"\\n\" \" \" < $f | grep -qE \"reporting copy.{0,160}asOf\" || { echo \"$f does not say how old a stored total read on the reporting copy may be\"; exit 1; }; done'",
-        "bash -c 'f=packages/server/src/reports/export.ts; grep -qE \"copy: .reporting.\" $f && grep -q storeDeps $f || { echo \"the export must build its store from storeDeps on the reporting handle\"; exit 1; }; grep -qF \"\\\"dataAsOf\\\"\" packages/server/src/print/locales/en.json || { echo \"the text reports.dataAsOf is missing\"; exit 1; }'",
         {
-          "cmd": "pnpm test packages/print packages/server/test/reports packages/server/test/print packages/server/test/csv packages/records/test/rollup",
+          "cmd": "pnpm test packages/print packages/server/test/reports packages/server/test/csv packages/records/test/rollup",
           "timeout_s": 1800
         },
         {
-          "cmd": "pnpm test packages/permissions/test/matrix/part-10b.test.ts packages/server/test/isolation/reports.test.ts",
+          "cmd": "pnpm test packages/permissions/test/matrix/part-10b.test.ts packages/server/test/isolation/reports.test.ts packages/server/test/isolation/reports-copy.test.ts",
           "timeout_s": 1200
         },
         "node tools/checks/frozen.mjs",
@@ -528,14 +669,15 @@
         "docs/THREAT_MODEL.md",
         "docs/HUMAN_TODO.md",
         "tools/kpi",
-        "packages/db/src",
         "docs/contracts/tenancy.md",
+        "packages/db/src",
         "packages/records/src/rollup",
         "packages/records/src/store/totals.ts",
         "packages/permissions/test/matrix/part-10b.test.ts",
         "packages/permissions/test/matrix/part-10b-oracle.ts",
         "packages/server/src/jobs/reports-export.ts",
-        "packages/server/src/notifications"
+        "packages/server/src/notifications",
+        "packages/server/src/context.ts"
       ]
     },
     {
@@ -651,7 +793,7 @@
       "depends_on": [
         "TS9CS03",
         "TS9CS04",
-        "TS9CS05",
+        "TS9CS05b",
         "TS9CS06"
       ],
       "covers": [
@@ -660,7 +802,7 @@
       "checks": [
         "bash -c 'f=autobuild/reports/TS9CS07.md; grep -qxF \"Verify: exit 0\" $f || { echo \"$f lacks the line Verify: exit 0 of a full run\"; exit 1; }; for l in \"Reused:\" \"Deviations:\" \"Suite times:\" \"Stored answers:\"; do grep -qF \"$l\" $f || { echo \"$f lacks $l\"; exit 1; }; done'",
         "bash -c 'f=packages/permissions/test/matrix/part-32-reports.test.ts; test -f $f || { echo \"missing $f\"; exit 1; }; for t in \"part-32-reports matrix\"; do grep -qF \"$t\" $f || { echo \"$f has no test $t\"; exit 1; }; done; if grep -nE \"\\.(skip|only|todo)\\(\" $f; then echo \"$f skips a test\"; exit 1; fi'",
-        "bash -c 'f=packages/server/test/isolation/part-32-reports.test.ts; test -f $f || { echo \"missing $f\"; exit 1; }; for t in \"TS9C case 1:\" \"TS9C case 2:\" \"TS9C case 3:\" \"TS9C case 4:\"; do grep -qF \"$t\" $f || { echo \"$f has no test $t\"; exit 1; }; done; if grep -nE \"\\.(skip|only|todo)\\(\" $f; then echo \"$f skips a test\"; exit 1; fi'",
+        "bash -c 'f=packages/server/test/isolation/part-32-reports.test.ts; test -f $f || { echo \"missing $f\"; exit 1; }; for t in \"TS9C case 2:\" \"TS9C case 4:\"; do grep -qF \"$t\" $f || { echo \"$f has no test $t\"; exit 1; }; done; if grep -nE \"\\.(skip|only|todo)\\(\" $f; then echo \"$f skips a test\"; exit 1; fi'",
         {
           "cmd": "RECORDS_TEST_LAYOUT=legacy ERP_CONTRACT=1 pnpm exec vitest run packages/server/test/isolation/part-32-reports.test.ts",
           "timeout_s": 900

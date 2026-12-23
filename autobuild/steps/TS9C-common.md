@@ -71,8 +71,8 @@ typecheck`, `--only lint`, `--only check`. Rule 4 for reviewers ("keep the verif
    place: the store `exportReport` builds, for a tenant with `totals.rollups`. No other job gets it.
 5. **A stored figure read on the copy is never newer than the copy:** its `computedAt` is at most `tx.asOf`.
 6. **KPI ids are TS9B's:** `TS9B-KT1` (answer time) and `TS9B-KT2` (exactness), measured by `pnpm kpi:totals`, which is a command
-   and not a suite of `pnpm accept:run`. The step name is given to the tool in `TS9B_STEP`. The code "before the track" is the
-   merged tree of TS9CS02: `git log -1 --format=%H --grep='^TS9CS02: '`.
+   and not a suite of `pnpm accept:run`. The step name is given to the tool in `TS9B_STEP`. The code "before the track" (before its
+   first change to the record store) is the tree of TS9CS02: `git log -1 --format=%H --grep='^TS9CS02: '`.
 7. **Suites near their limit** (`kpi:k1` 240 s, `kpi:k2` 100 s, `test:legacy` 250 s, `check:selftest` 60 s): additions are cheap (one
    shared set-up per file, small data). A suite that ends on its own limit although every test passes is run directly to its
    end, named as "over its limit" with both times, and gets a finding for the keeper in `autobuild/FINDINGS.md`. No limit is raised.

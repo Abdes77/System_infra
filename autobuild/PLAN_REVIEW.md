@@ -53,3 +53,16 @@ Fable was not used; what it still owes this track stands in `autobuild/FABLE_OWE
 
 - `ab.mjs validate` warns that the last step is not of kind `accept`: acceptance comes first because the documents report its readings.
 - What the briefs say about TS9B comes from its plan; TS9CS02 compares it with the merged code.
+
+## Replan of 23 December 2026: TS9A merged, TS9B not
+
+TS9A's head `0873399ae` is in this branch; TS9B has 8 of its 19 steps in code. Written by the planning agent, not attacked by critics again; `replan`, the stop after the
+moved step and the order of `next` were tried with the real `ab.mjs` in a scratch copy.
+
+- **TS9CS05 is split.** TS9CS05a (before the merge): the export's store on the reporting handle, "Data as of", the fall-backs, the isolation cases 1 and 3, one case on the real standby. It is complete and useful without TS9B, and touches no file TS9B's branch or briefs name; the gate protects those. TS9CS05b (after it): `rollups`, `computedAt` against `tx.asOf`, the two contract sentences, "Figures as of" in a file, two keys on the standby.
+- **Corrected against TS9A's code:** `storeDeps` holds the effective policy, so the policy question is answered and only tested. New in TS9CS05a: a copy that says "still being prepared" (`FieldNotReadyError`, `FILTER_INDEX_FILLING`) must not leave a block empty, as the CSV export already does; TS9A's replica file promotes the standby in its last case, so `pnpm test:replica` runs its files one after the other, that one last.
+- **TS9CS06 stays behind the merge.** It needs TS9A only, but it edits the files TS9BS11 edits: the staff contract, the handlers' index, the audit list and four test lists.
+- **TS9CS02** compares the later briefs with TS9B only, and also whether TS9A's `readsCopy` and TS9B's stored totals fit together after the merge.
+- **TS9CS04 changes a contract.** TS9B's records.md §6.7 now says "A query with `thenBy` is always computed on the records."; the step changes that sentence with its record line, and the gate looks for it.
+- The isolation cases `TS9C case 1` and `case 3` moved from TS9CS07 to TS9CS05a; case 2 now also covers both export jobs beside B's stored rows. No check, review or model was lowered.
+- Ids in the sections above are the old ones: TS9CS05 there means TS9CS05a and TS9CS05b.

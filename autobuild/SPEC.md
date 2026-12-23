@@ -93,8 +93,9 @@ read from it and say "Data as of". Staff see the copy's state on the Operations 
 ## Frozen clauses changed
 
 `docs/contracts/permissions.md` §5.2 and `docs/contracts/records.md` §6.7, one added sentence each (step
-TS9CS05): read on the reporting copy, the age of a stored total counts from the copy's `asOf`, and
-`computedAt` is never later than it. The `thenBy` answers fall under the clauses TS9B changed there.
+TS9CS05b): read on the reporting copy, the age of a stored total counts from the copy's `asOf`, and
+`computedAt` is never later than it. Step TS9CS04 changes the sentence of `docs/contracts/records.md` §6.7 by
+which TS9B computes a query with `thenBy` always on the records.
 (Corrected at planning, 22 December 2026: "None" was wrong, because TS9B's clauses promise an age of at
 most 120 seconds and a usable copy may be 300 seconds behind.)
 

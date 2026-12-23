@@ -20,11 +20,12 @@ A mistake here would show a person a total they may not see.
 
 - packages/records/src/store/rollup/store-totals.ts (the handling of `thenBy` and of unknown members; answer.ts only for a fault a proof finds, with that case as its test)
 - packages/records/test/rollup/store-then-by.test.ts (new), added cases in oracle.test.ts and oracle.slow.test.ts, one added case in packages/server/test/totals/request.test.ts
+- docs/contracts/records.md §6.7: the sentence "A query with `thenBy` is always computed on the records." becomes "A query with `thenBy` is answered from them under the same rules, both group fields included."; tools/contract-frozen.json (by `pnpm contract:record`) and the record line in docs/DECISIONS.md (clause, reason, review `autobuild/reports/TS9CS04.review.md`; docs/HOWTO.md "How to change a frozen contract")
 - a test of TS9B that used `thenBy` as its example of advice `group`: give it a grouping by a field that is no dimension, and say so in the report
 
 ## Do not change
 
-- packages/records/test/contract, totals-then-by*.test.ts, packages/records/src/rollup, packages/records/src/store/totals.ts (the live path), docs/contracts
+- packages/records/test/contract, totals-then-by*.test.ts, packages/records/src/rollup, packages/records/src/store/totals.ts (the live path), any other clause of docs/contracts
 
 ## Interfaces
 
@@ -56,12 +57,12 @@ A mistake here would show a person a total they may not see.
 - `pnpm test packages/records/test` passes, and `pnpm test:contract packages/records/test/contract packages/permissions/test/contract` unchanged
 - `pnpm test packages/server/test/totals/request.test.ts` passes
 - `node tools/checks/frozen.mjs` and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` pass
-- the report has `Verify: exit 0`, `Reused:`, `Deviations:`, `Stored cases:` (which of T10B's cases are answered from stored totals) and `Time added:`
+- the report has `Verify: exit 0`, `Reused:`, `Deviations:`, `Stored cases:` (which of T10B's cases are answered from stored totals) `Frozen files:` and `Time added:`
 
 ## Out of scope
 
-- Exports (TS9CS05), the permission matrix (TS9CS07), speed (TS9CS08).
+- Exports (TS9CS05b), the permission matrix (TS9CS07), speed (TS9CS08).
 
 ## For the reviewer
 
-Check above all that no path answers without `matchRollup` for both keys, that the caller's own rule decides on every request, and that a hidden second key is refused before stored totals are looked at.
+Check above all that no path answers without `matchRollup` for both keys, that the caller's own rule decides on every request, and that a hidden second key is refused before stored totals are looked at. Read the changed sentence against the code, and name docs/contracts/records.md by full path in your report.

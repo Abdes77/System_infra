@@ -11,7 +11,7 @@ is not used. The answer holds database ids, numbers and times, nothing of a tena
 - packages/server-admin/src/procedures/record-storage.ts (the exemplar) and index.ts; packages/server-admin/src/audit.ts lines 1 to 45 (`READ_ONLY_PROCEDURES`)
 - packages/api-contract-admin/src/contract.ts: `recordStorage`, `jobs` and the object `adminContract`; its exports in index.ts
 - `reportingState` and `ReportingState` in packages/db/src/reporting.ts (exported by `@erp/db`); `databasesOf` in packages/server-admin/src/fleet/alert-rules.ts (the list of tenant databases, `platform.databases`)
-- packages/server-admin/test/record-storage.test.ts (form of the test); packages/server/test/csv/csv-reporting.test.ts (stand-in and probe)
+- packages/server-admin/test/record-storage.test.ts (form of the test); packages/server/test/csv/csv-reporting.test.ts (stand-in and probe). A server that is not in recovery is a copy only when it is the database itself, so a promoted standby says `error`
 - the lists that name every procedure: `grep -rn "recordStorage" packages/server-admin/test/gate/gate.test.ts packages/server-admin/test/overrides/no-record-data.test.ts packages/api-contract-admin/test/contract.test.ts packages/server/test/isolation/staff.test.ts`
 
 ## Owns

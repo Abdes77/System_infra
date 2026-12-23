@@ -12,7 +12,7 @@ with stored totals as without.
 - packages/permissions/test/matrix/part-32.test.ts and packages/server/test/isolation/part-32.test.ts (TS9B: how rollups are planned, built and synced in a test)
 - packages/server/test/isolation/reports.test.ts (T10B cases 1 to 5), packages/server/test/isolation-jobs/reports.ts, world.ts
 - packages/server/test/isolation/reporting-copy.test.ts, "TS9A case 6" (an export through the stand-in)
-- packages/server/test/reports/export-reporting.test.ts (TS9CS05: its set-up), packages/server/test/totals/request.test.ts (a tenant with the key)
+- packages/server/test/reports/export-reporting.test.ts (TS9CS05a and b: its set-up), packages/server/test/isolation/reports-copy.test.ts (`TS9C case 1` and `case 3`, done: an export of A through the copy beside B; roles taken away after asking), packages/server/test/totals/request.test.ts (a tenant with the key)
 
 ## Owns
 
@@ -35,9 +35,7 @@ rollups come from the plan job over the published report pages (its option for s
 
 ## Isolation: `part-32-reports.test.ts`, names with these tags
 
-- `TS9C case 1:` the jobs `reports.export.pdf` and `reports.export.xlsx` of A through the stand-in, with B holding the same type ids, pages and rollup definitions: A's file equals the one made without a copy (but the line "Data as of") and holds nothing of B; B's output id makes nothing
-- `TS9C case 2:` a two-key total of A over stored rows, on screen and in the export, while B's stored rows of the same definition hold other values: only A's
-- `TS9C case 3:` a person whose role is taken away after asking gets the file with the roles at run time; one who left the workspace gets none, through the copy too
+- `TS9C case 2:` a two-key total of A over stored rows, on screen and in both export jobs through the stand-in, while B holds the same type ids, pages and rollup definitions with other values: A's figures only, equal to those without stored totals and without a copy; B's output id makes nothing
 - `TS9C case 4:` `reporting.status` while A and B hold marker texts: no marker, no tenant id
 
 Say in the report where each case of design 5.4 is proven.
@@ -56,4 +54,4 @@ Say in the report where each case of design 5.4 is proven.
 
 ## Out of scope
 
-- The browser test (deferred). New behaviour. Speed (TS9CS08). The export end to end through the API (`stored-export:` of TS9CS05).
+- The browser test (deferred). New behaviour. Speed (TS9CS08). The export end to end through the API (`stored-export:` of TS9CS05b).
