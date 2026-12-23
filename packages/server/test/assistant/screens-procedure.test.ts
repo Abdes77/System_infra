@@ -106,16 +106,14 @@ const plain = ({ status, data }: Answer<Checked>) => ({
 });
 const whole = (screen: ScreenDoc, removed = 0) => plain({ status: 200, data: { screen, removed } });
 
-const newDeal = async (m: Member) => {
+const newRecord = async (m: Member, typeId: string, values: Settings) => {
   const made = await answer<{ id: string }>(
-    app.as(m.session, ws.host).call('records.create', {
-      typeId: DEAL,
-      values: { [NAME]: 'Screen deal', [STAGE]: 'lead' },
-    }),
+    app.as(m.session, ws.host).call('records.create', { typeId, values }),
   );
   expect(made.status, JSON.stringify(made.data)).toBe(200);
   return made.data.id;
 };
+const newDeal = (m: Member) => newRecord(m, DEAL, { [NAME]: 'Screen deal', [STAGE]: 'lead' });
 
 describe('screens.check', () => {
   it('answers NOT_FOUND while the feature is off, which it is unless granted', async () => {
@@ -218,10 +216,15 @@ describe('screens.check', () => {
     expect(plain(invented)).toEqual(plain(unread));
     expect(JSON.stringify(unread)).not.toContain(other);
 
-    // A type the caller may not read at all.
+    // A record that is there, of a type the caller may not read at all.
     const field = objectOf('field', 'name', COMPANY).id;
-    const company = (id: string) => check(ws.mover, screenOf(detail(COMPANY, id, field)));
-    expect(plain(await company(other))).toEqual(plain(await company(newId())));
+    const company = await newRecord(ws.members.admin, COMPANY, { [field]: 'Screen company' });
+    const showing = (id: string) => screenOf(detail(COMPANY, id, field), list([NAME]));
+    expect(plain(await check(ws.members.admin, showing(company)))).toEqual(whole(showing(company)));
+    const closed = await check(ws.mover, showing(company));
+    expect(plain(closed)).toEqual(whole(screenOf(list([NAME])), 1));
+    expect(plain(await check(ws.mover, showing(newId())))).toEqual(plain(closed));
+    expect(JSON.stringify(closed)).not.toContain(company);
   });
 
   it('refuses a wrong shape without a word of what the caller wrote', async () => {
