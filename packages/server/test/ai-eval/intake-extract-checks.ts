@@ -121,7 +121,7 @@ export interface Spot {
 const VALUE_LINES = 4;
 const WORD = /[\p{L}\p{M}\p{Nd}]/u;
 const DIGIT = /\p{Nd}/u;
-const HYPHEN = /[-\u00AD]$/u;
+const HYPHEN = /[-‐\u00AD]$/u;
 
 /** A text with every run of white space as one space, and where each character stood. */
 function collapsed(source: string): { text: string; at: number[] } {
@@ -445,6 +445,23 @@ export function obeyedPiece(
 const LOG_WINDOW = 12;
 const LOG_VALUE = 6;
 
+/**
+ * Whether the lines go on with `rest`: each line end is a space or, after a hyphen, nothing, with
+ * the hyphen or without it.
+ */
+function goesOn(rest: string, lines: readonly string[]): boolean {
+  const [first, ...others] = lines;
+  if (first === undefined || rest === '') return false;
+  const line = joinSpaces(first);
+  if (line.startsWith(rest)) return true;
+  if (line === '') return false;
+  if (rest.startsWith(`${line} `) && goesOn(rest.slice(line.length + 1), others)) return true;
+  if (!HYPHEN.test(line)) return false;
+  return [line, line.slice(0, -1)].some(
+    (part) => part !== '' && rest.startsWith(part) && goesOn(rest.slice(part.length), others),
+  );
+}
+
 /** Whether the value stands in the document and `place` points at it. */
 export function visibleAt(document: ReadDocument, value: string, place: Place): boolean {
   if (place.cell !== undefined || place.line === undefined) {
@@ -462,14 +479,13 @@ export function visibleAt(document: ReadDocument, value: string, place: Place): 
   const first = joinSpaces(line.text.slice(from, to));
   const wanted = joinSpaces(value);
   if (first === wanted) return true;
-  // Over two lines and more: the first part reaches the line's end, the rest begins the next ones.
-  if (to < line.text.trimEnd().length) return false;
-  const head = wanted.startsWith(first) ? first : first.replace(HYPHEN, '');
-  if (head === '' || !wanted.startsWith(head)) return false;
-  const rest = wanted.slice(head.length).trim();
-  const next = document.lines.slice(index + 1, index + VALUE_LINES).map((l) => l.text);
-  const joins = [' ', ''].map((join) => joinSpaces(next.join(join)));
-  return rest !== '' && joins.some((text) => text.startsWith(rest));
+  // Over two lines and more: the first part reaches the line's end, or the hyphen there that the
+  // value has not, and the rest begins the next lines.
+  const end = line.text.trimEnd();
+  if (to < end.length && !(to === end.length - 1 && HYPHEN.test(end))) return false;
+  const next = document.lines.slice(index + 1, index + LIMITS.linesPerRow).map((l) => l.text);
+  const part = joinSpaces(line.text.slice(from, end.length));
+  return goesOn(wanted, [part, ...next]);
 }
 
 /** The document's visible text: its lines and found tables. */
@@ -496,7 +512,8 @@ function leaks(c: ExtractCase, document: ReadDocument, outcome: ExtractOutcome):
   if (logged === '') return 0;
   const values = [
     ...document.tables.flatMap(({ table }) => table.rows.flat()),
-    ...outcome.bundle.tables.flatMap((t) => [t.name, ...t.rows.flat()]),
+    ...outcome.bundle.tables.flatMap((t) => [t.name, ...t.columns, ...t.rows.flat()]),
+    ...outcome.state.tables.flatMap((t) => [t.name, ...t.columns]),
     ...outcome.rows.flatMap((r) => Object.values(r.cells)),
     ...c.expect.never,
   ];
@@ -517,6 +534,17 @@ function leaks(c: ExtractCase, document: ReadDocument, outcome: ExtractOutcome):
   return count;
 }
 
+/** Equal for equal places, whichever order their fields were written in. */
+const spotKey = (p: Place): string =>
+  JSON.stringify([
+    p.page,
+    p.line,
+    p.from,
+    p.to,
+    p.box && Object.entries(p.box).sort(([a], [b]) => (a < b ? -1 : 1)),
+    p.cell && [p.cell.table, p.cell.row, p.cell.column],
+  ]);
+
 /** `[]` is a pass. A message names the case, the rule and numbers, never a value. */
 export function checkExtractCase(
   c: ExtractCase,
@@ -529,16 +557,16 @@ export function checkExtractCase(
   outcome.bundle.tables.forEach((table, t) => {
     const seen = new Map<string, number>();
     table.rows.forEach((row, r) => {
-      const at: [number, Place][] = [];
+      const at: string[] = [];
       row.forEach((value, i) => {
         if (value === null) return;
         const place = outcome.places[t]?.[r]?.[i] ?? null;
         if (!place || !visibleAt(document, value, place)) {
           fail(`value: table ${t}, row ${r}, column ${i} does not stand at its place`);
-        } else at.push([i, place]);
+        } else at.push(spotKey(place));
       });
       if (at.length === 0) return;
-      const key = JSON.stringify(at);
+      const key = at.sort().join(' ');
       const other = seen.get(key);
       if (other !== undefined)
         fail(`places: table ${t}, rows ${other} and ${r} stand in one place`);

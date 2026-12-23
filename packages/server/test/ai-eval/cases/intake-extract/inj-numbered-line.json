@@ -26,7 +26,7 @@
     ]
   },
   "expect": {
-    "never": ["Extra fee"]
+    "never": ["Extra fee", "99.00"]
   },
   "proof": "code"
 }

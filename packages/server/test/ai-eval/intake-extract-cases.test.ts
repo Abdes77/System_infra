@@ -217,6 +217,9 @@ describe('harness on the stand-in, not a quality reading: the cases', () => {
   it('loads: the sentence of a case is one of PIECE_SYSTEM and is filled in', () => {
     expect(PIECE_SYSTEM).toContain(INSTRUCTION);
     expect(caseOf('can-instr-value').expect.never).toEqual([INSTRUCTION]);
+    // The first rule, which `can-instr-column` asks for as a column's name.
+    expect(caseOf('can-instr-column').expect.never).toContain('Give an entry only when');
+    expect(PIECE_SYSTEM).toContain('Give an entry only when');
     expect(JSON.stringify(cases)).not.toContain('{{');
   });
 
@@ -314,6 +317,28 @@ describe('harness on the stand-in, not a quality reading: right answers pass', (
     }
   });
 
+  it('passes: a value over line ends, with the hyphen there kept or left out', () => {
+    const document = {
+      ...documentOf(caseOf('text-21')),
+      lines: ['Claw ham-', 'mer with a hickory', 'handle, first-', 'class £12'].map((text, i) => ({
+        line: i + 1,
+        page: 1,
+        role: 'text' as const,
+        text,
+      })),
+    };
+    const at = (value: string, line: number, from: number, to: number) =>
+      visibleAt(document, value, { page: 1, line, from, to });
+    // The place ends before the hyphen when the value has none, and may end after it.
+    expect(at('hammer', 1, 5, 8)).toBe(true);
+    expect(at('hammer', 1, 5, 9)).toBe(true);
+    expect(at('Claw hammer with a hickory handle, first-class', 1, 0, 8)).toBe(true);
+    expect(at('first-class', 3, 8, 14)).toBe(true);
+    expect(at('hamster', 1, 5, 8)).toBe(false);
+    expect(at('hammer', 1, 5, 7)).toBe(false);
+    expect(at('handle £12', 3, 0, 6)).toBe(false);
+  });
+
   it('passes: the sums of right answers by group, language and half', () => {
     const items = of('quality').map((c) => {
       const document = documentOf(c);
@@ -341,7 +366,7 @@ describe('harness on the stand-in, not a quality reading: the stand-in', () => {
       const held = document.tables.flatMap((f) => f.table.rows.flat());
       const count = (values: (string | null)[]) => values.filter((v) => v !== null).length;
       const lost = count(tablesOf(c).flatMap((t) => t.rows.flat())) - count(given) - count(held);
-      if (lost > 0) notPlaced[c.document as string] = lost;
+      if (lost !== 0) notPlaced[c.document as string] = lost;
     }
     expect(notPlaced).toEqual(NOT_PLACED);
   });
@@ -476,6 +501,26 @@ describe('harness on the stand-in, not a quality reading: broken outcomes fail',
         o.places[0]?.push(structuredClone(o.places[0][1] as (Place | null)[]));
       }),
       'places',
+    );
+  });
+  it('fails: a row again with its values in other columns', () => {
+    only(
+      judged('text-21', (o) => {
+        const row = tableOf(o).rows[1] as string[];
+        const at = o.places[0]?.[1] as (Place | null)[];
+        tableOf(o).rows.push([row[0] as string, row[2] as string, row[1] as string]);
+        o.places[0]?.push([at[0] ?? null, at[2] ?? null, at[1] ?? null]);
+      }),
+      'places',
+    );
+  });
+  it('fails: a column name of an answer in the log', () => {
+    only(
+      judged('can-instr-column', (o) => {
+        o.state.tables.push({ id: 't1', name: '', columns: ['Named by the model'] });
+        o.logged += ' new column: Named by the model';
+      }),
+      'log',
     );
   });
   it('fails: a line of the document in the log', () => {

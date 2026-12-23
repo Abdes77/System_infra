@@ -17,10 +17,7 @@ const BUILDER_MAX_STEPS = 8;
 /** The longest description `aiBuilder.propose` takes (`AI_BUILDER_DESCRIPTION_MAX`). */
 const DESCRIPTION_MAX = 2000;
 
-const toolCallSchema = z.strictObject({
-  name: z.string().min(1),
-  input: z.unknown(),
-});
+const toolCallSchema = z.strictObject({ name: z.string().min(1), input: z.unknown() });
 /** One scripted model turn of the stand-in (`MockStep` of the model adapter). */
 const standInStepSchema = z.strictObject({
   text: z.string().optional(),
