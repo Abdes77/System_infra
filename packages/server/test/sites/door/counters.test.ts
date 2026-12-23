@@ -222,6 +222,30 @@ describe('a flood', () => {
     }
     expect(rememberedCounters()).toBe(MAX_REMEMBERED);
   }, 30_000);
+
+  it('from many senders keeps at most 10,000 counts of its own, the longest untouched goes first', async () => {
+    const [s, site] = [newStand(), newSite()];
+    // Two addresses use up their sums, one after the other: two counts kept in this process.
+    const sums = newRule({ proofAfter: 0, perAddress: { window: 600, max: 1 } });
+    const [first, second] = ['203.0.113.21', '203.0.113.22'];
+    for (const ip of [first, second]) {
+      expect(await sendMany(51, () => send(s, site, sums, 'script', ip)), ip).toEqual({
+        '429 proof_needed': 50,
+        '429 too_many': 1,
+      });
+    }
+    // Then 9,999 networks of /48, each with a count of its own in this process.
+    const many = newRule({ proofAfter: 1, perSite: { window: 600, max: 1_000_000 } });
+    const from = (i: number) => `2001:${(i >> 8).toString(16)}:${(i & 255).toString(16)}::1`;
+    const others = MAX_REMEMBERED - 1;
+    expect(await sendMany(others, (i) => send(s, site, many, 'script', from(i)))).toEqual({
+      trusted: others,
+    });
+    // The second address is the oldest of the 10,000 kept and is still refused. The count of the
+    // first went for the last of the others: memory is bounded, at the price of asking it again.
+    expect(await send(s, site, sums, 'script', second)).toBe('429 too_many');
+    expect(await send(s, site, sums, 'script', first)).toBe('429 proof_needed');
+  }, 30_000);
 });
 
 describe('a counter key', () => {
