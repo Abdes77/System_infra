@@ -1,0 +1,549 @@
+{
+  "version": 1,
+  "project": "erp-final-timpcb",
+  "branch": "claude/final-build-timpcb",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro96dedLaF48wnGLTUrT",
+  "requirements": {
+    "Q40.507": "The shapes of design 4.2 for this track in packages/server/src/intake-setup/types.ts, word for word",
+    "Q40.508": "proposeSetup maps to an existing object when name and type fit and never proposes a second one; reviseSetup matches again after a person's choice; equal input gives an equal result",
+    "Q40.509": "Names, types, limits and languages of proposed fields as P7; keys are chosen in setupOps from all of live",
+    "Q40.510": "Pipelines, stage matching, order and shared labels as P8; no option is ever removed",
+    "Q40.511": "templates/crm/intake/setup.json and a shape check that is handed the data; every name in it exists in the template",
+    "Q40.512": "setupOps gives types, roles, fields, label fields, options, look in batches of at most 200, one update per object at most, nothing for what is published; applyOps accepts every batch; after a cut the rest, roles and label fields included",
+    "Q40.513": "The only operation on a role adds the allow-all rules of new types to roles with customize, equal to addTypeOps",
+    "Q40.514": "The grants (config.edit.data, customize for a new type, config.edit.pages for a look, config.publish) and the features (builder, builder.theme) needed are named",
+    "Q40.515": "Hostile names and 5,000 fields give a valid result or a code, never an exception"
+  },
+  "kpis": [
+    {
+      "id": "KIMP40",
+      "name": "Set-up",
+      "target": "on 200 generated set-ups: 0 changes of a role beyond Q40.513, 0 doubled fields, 0 operations on a second run",
+      "how": "pnpm test packages/server/test/intake-setup (the tests named KIMP40:); one row in docs/KPI_LOG.md",
+      "step": "TIMPCBS05"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Shapes, names, matching"
+    },
+    {
+      "id": "M2",
+      "title": "Stages, operations and their proof"
+    },
+    {
+      "id": "M3",
+      "title": "Acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TIMPCBS01",
+      "title": "What exists; the shapes; the test helpers",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "The shapes are copied from the design and compared by a script, and the helpers are specified in the brief, so sonnet at medium; opus at medium reads the report on existing code, which no command can judge.",
+      "depends_on": [],
+      "covers": [
+        "Q40.507"
+      ],
+      "checks": [
+        "node autobuild/steps/timpcb-checks.mjs types",
+        "node autobuild/steps/timpcb-checks.mjs pure",
+        "node autobuild/steps/timpcb-checks.mjs paths '^packages/server/src/intake-setup/' '^packages/server/test/intake-setup/'",
+        "node autobuild/steps/timpcb-checks.mjs tests 7 'support:>=7'",
+        "node autobuild/steps/timpcb-checks.mjs report TIMPCBS01 'Existing code:' 'Packages:' 'Rule 14:'",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "node autobuild/steps/timpcb-checks.mjs verify TIMPCBS01"
+      ],
+      "protect": [
+        "apps",
+        "e2e",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "packages/config",
+        "packages/records",
+        "packages/permissions",
+        "packages/db",
+        "packages/api-contract",
+        "packages/builder/src",
+        "packages/server/src/procedures",
+        "packages/server/src/limits",
+        "packages/server/test/limits",
+        "packages/server/test/contract",
+        "templates/crm/objects",
+        "templates/crm/template.json",
+        "tools",
+        "vitest.config.ts",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "packages/server/package.json",
+        "autobuild/steps/timpcb-checks.mjs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TIMPCBS02",
+      "title": "Names, field types and options (names.ts, fields.ts)",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Which text counts as the same name, in every script, and which field may take which value decide whether data lands in the right place; hostile inputs need judgment, so opus at high with an opus review.",
+      "depends_on": [
+        "TIMPCBS01"
+      ],
+      "covers": [
+        "Q40.509",
+        "Q40.515"
+      ],
+      "checks": [
+        "node autobuild/steps/timpcb-checks.mjs types",
+        "node autobuild/steps/timpcb-checks.mjs pure",
+        "node autobuild/steps/timpcb-checks.mjs paths '^packages/server/src/intake-setup/' '^packages/server/test/intake-setup/'",
+        "node autobuild/steps/timpcb-checks.mjs tests 45 'support:>=7' 'names:>=14' 'fields:>=8' 'options:>=6' 'hostile:>=8'",
+        "node autobuild/steps/timpcb-checks.mjs report TIMPCBS02 'Rule 14:' 'Settled details:'",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "node autobuild/steps/timpcb-checks.mjs verify TIMPCBS02"
+      ],
+      "protect": [
+        "apps",
+        "e2e",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "packages/config",
+        "packages/records",
+        "packages/permissions",
+        "packages/db",
+        "packages/api-contract",
+        "packages/builder/src",
+        "packages/server/src/procedures",
+        "packages/server/src/limits",
+        "packages/server/test/limits",
+        "packages/server/test/contract",
+        "templates/crm/objects",
+        "templates/crm/template.json",
+        "tools",
+        "vitest.config.ts",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "packages/server/package.json",
+        "autobuild/steps/timpcb-checks.mjs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TIMPCBS02b",
+      "title": "Matching: proposing and revising (match.ts)",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Whether a second run gives nothing, no field is doubled and a person's choice survives is decided here by the order of matching; that is judgment inside fixed rules, so opus at high with an opus review.",
+      "depends_on": [
+        "TIMPCBS02"
+      ],
+      "covers": [
+        "Q40.508",
+        "Q40.515"
+      ],
+      "checks": [
+        "node autobuild/steps/timpcb-checks.mjs types",
+        "node autobuild/steps/timpcb-checks.mjs pure",
+        "node autobuild/steps/timpcb-checks.mjs paths '^packages/server/src/intake-setup/' '^packages/server/test/intake-setup/'",
+        "node autobuild/steps/timpcb-checks.mjs tests 70 'matching:>=15' 'revise:>=9' 'hostile:>=10' 'review 5:'",
+        "node autobuild/steps/timpcb-checks.mjs report TIMPCBS02b 'Rule 14:' 'Settled details:' 'For TIMPC:'",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "node autobuild/steps/timpcb-checks.mjs verify TIMPCBS02b"
+      ],
+      "protect": [
+        "apps",
+        "e2e",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "packages/config",
+        "packages/records",
+        "packages/permissions",
+        "packages/db",
+        "packages/api-contract",
+        "packages/builder/src",
+        "packages/server/src/procedures",
+        "packages/server/src/limits",
+        "packages/server/test/limits",
+        "packages/server/test/contract",
+        "templates/crm/objects",
+        "templates/crm/template.json",
+        "tools",
+        "vitest.config.ts",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "packages/server/package.json",
+        "autobuild/steps/timpcb-checks.mjs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TIMPCBS03",
+      "title": "Stages, tags, pipelines and the template hints",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Merging stages of several pipelines into one field without losing or doubling a stage is judgment inside a fixed contract, so opus at high with an opus review.",
+      "depends_on": [
+        "TIMPCBS02b"
+      ],
+      "covers": [
+        "Q40.510",
+        "Q40.511"
+      ],
+      "checks": [
+        "node autobuild/steps/timpcb-checks.mjs types",
+        "node autobuild/steps/timpcb-checks.mjs pure",
+        "node autobuild/steps/timpcb-checks.mjs paths '^packages/server/src/intake-setup/' '^packages/server/test/intake-setup/' '^templates/crm/intake/setup\\.json$'",
+        "node autobuild/steps/timpcb-checks.mjs tests 95 'stages:>=11' 'tags:>=2' 'pipeline:>=3' 'hints:>=8' 'review 7:'",
+        "test \"$(ls templates/crm/intake)\" = setup.json",
+        "node autobuild/steps/timpcb-checks.mjs report TIMPCBS03 'Rule 14:' 'Settled details:' 'For TIMPC:'",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "node autobuild/steps/timpcb-checks.mjs verify TIMPCBS03"
+      ],
+      "protect": [
+        "apps",
+        "e2e",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "packages/config",
+        "packages/records",
+        "packages/permissions",
+        "packages/db",
+        "packages/api-contract",
+        "packages/builder/src",
+        "packages/server/src/procedures",
+        "packages/server/src/limits",
+        "packages/server/test/limits",
+        "packages/server/test/contract",
+        "templates/crm/objects",
+        "templates/crm/template.json",
+        "tools",
+        "vitest.config.ts",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "packages/server/package.json",
+        "autobuild/steps/timpcb-checks.mjs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TIMPCBS04",
+      "title": "Operations, grants and features (ops.ts), equal to the builder's",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "These operations change roles and fields of a workspace, and an update replaces a whole body, so a slip loses data or rights; opus at high builds, an opus review reads, and the shared expected file ties it to the builder.",
+      "depends_on": [
+        "TIMPCBS03"
+      ],
+      "covers": [
+        "Q40.509",
+        "Q40.512",
+        "Q40.513",
+        "Q40.514",
+        "Q40.515"
+      ],
+      "checks": [
+        "node autobuild/steps/timpcb-checks.mjs types",
+        "node autobuild/steps/timpcb-checks.mjs pure",
+        "node autobuild/steps/timpcb-checks.mjs paths '^packages/server/src/intake-setup/' '^packages/server/test/intake-setup/' '^packages/builder/test/schema-editor/intake-type-ops\\.test\\.ts$'",
+        "node autobuild/steps/timpcb-checks.mjs tests 135 'ops:>=20' 'roles:>=4' 'cut:>=4' 'review 1:' 'review 2:' 'review 3:' 'review 4:' 'review 5:' 'review 6:' 'expected:>=3'",
+        "node autobuild/steps/timpcb-checks.mjs expected",
+        "pnpm test packages/builder/test/schema-editor/intake-type-ops.test.ts",
+        "node autobuild/steps/timpcb-checks.mjs report TIMPCBS04 'Rule 14:' 'Settled details:' 'For TIMPC:'",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "node autobuild/steps/timpcb-checks.mjs verify TIMPCBS04"
+      ],
+      "protect": [
+        "apps",
+        "e2e",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "packages/config",
+        "packages/records",
+        "packages/permissions",
+        "packages/db",
+        "packages/api-contract",
+        "packages/builder/src",
+        "packages/server/src/procedures",
+        "packages/server/src/limits",
+        "packages/server/test/limits",
+        "packages/server/test/contract",
+        "templates/crm/objects",
+        "templates/crm/template.json",
+        "tools",
+        "vitest.config.ts",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "packages/server/package.json",
+        "autobuild/steps/timpcb-checks.mjs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TIMPCBS05",
+      "title": "Harden: 200 generated set-ups (KIMP40)",
+      "milestone": "M2",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "The generator has to reach the cases nobody thought of and the repairs touch all modules, so opus at high; the review checks that the generator and its independent readings are honest.",
+      "depends_on": [
+        "TIMPCBS04"
+      ],
+      "covers": [
+        "Q40.508",
+        "Q40.509",
+        "Q40.510",
+        "Q40.511",
+        "Q40.512",
+        "Q40.513",
+        "Q40.514",
+        "Q40.515"
+      ],
+      "checks": [
+        "node autobuild/steps/timpcb-checks.mjs types",
+        "node autobuild/steps/timpcb-checks.mjs pure",
+        "node autobuild/steps/timpcb-checks.mjs paths '^packages/server/src/intake-setup/' '^packages/server/test/intake-setup/' '^packages/builder/test/schema-editor/intake-type-ops\\.test\\.ts$'",
+        "node autobuild/steps/timpcb-checks.mjs tests 165 'KIMP40:>=21' 'KIMP40: reading' 'generator:>=8' 'large:>=3' 'review 1:' 'review 2:' 'review 3:' 'review 4:' 'review 5:' 'review 6:' 'review 7:'",
+        "node autobuild/steps/timpcb-checks.mjs expected",
+        "pnpm test packages/builder/test/schema-editor/intake-type-ops.test.ts",
+        "node autobuild/steps/timpcb-checks.mjs report TIMPCBS05 'KIMP40:' 'Probed:' 'Repaired:'",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "node autobuild/steps/timpcb-checks.mjs verify TIMPCBS05"
+      ],
+      "protect": [
+        "apps",
+        "e2e",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "CLAUDE.md",
+        "packages/config",
+        "packages/records",
+        "packages/permissions",
+        "packages/db",
+        "packages/api-contract",
+        "packages/builder/src",
+        "packages/server/src/procedures",
+        "packages/server/src/limits",
+        "packages/server/test/limits",
+        "packages/server/test/contract",
+        "templates/crm/objects",
+        "templates/crm/template.json",
+        "tools",
+        "vitest.config.ts",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "packages/server/package.json",
+        "autobuild/steps/timpcb-checks.mjs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TIMPCBS06",
+      "title": "Acceptance, KIMP40 and documents",
+      "milestone": "M3",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs named commands and adds prescribed sections; every number comes from a command, and opus at medium checks the text against the code.",
+      "depends_on": [
+        "TIMPCBS05"
+      ],
+      "covers": [
+        "Q40.507",
+        "Q40.508",
+        "Q40.509",
+        "Q40.510",
+        "Q40.511",
+        "Q40.512",
+        "Q40.513",
+        "Q40.514",
+        "Q40.515"
+      ],
+      "checks": [
+        "node autobuild/steps/timpcb-checks.mjs paths '^docs/(ARCHITECTURE|BUILD_REPORT|KPI_LOG|DECISIONS)\\.md$' '^docs/acceptance/'",
+        "node autobuild/steps/timpcb-checks.mjs tests 165 'KIMP40:>=21' 'KIMP40: reading' 'generator:>=8' 'large:>=3' 'review 1:' 'review 2:' 'review 3:' 'review 4:' 'review 5:' 'review 6:' 'review 7:'",
+        "pnpm test packages/builder/test/schema-editor/intake-type-ops.test.ts",
+        {
+          "cmd": "pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict",
+          "timeout_s": 600
+        },
+        "node tools/checks/kpi-log.mjs KIMP40 && node tools/checks/findings.mjs --report",
+        "git diff --numstat $(git merge-base origin/main HEAD) -- docs/ARCHITECTURE.md docs/BUILD_REPORT.md docs/KPI_LOG.md docs/DECISIONS.md | awk '$2 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
+        "for f in ARCHITECTURE BUILD_REPORT; do grep -q '^## .*TIMPCB' docs/$f.md || { echo \"docs/$f.md has no TIMPCB section\"; exit 1; }; done; for w in proposeSetup reviseSetup setupOps parseTemplateHints setup.json KIMP40; do awk '/^## .*TIMPCB/{s=1;next} /^## /{s=0} s' docs/ARCHITECTURE.md | grep -qF \"$w\" || { echo \"the ARCHITECTURE section lacks $w\"; exit 1; }; done",
+        "node autobuild/steps/timpcb-checks.mjs report TIMPCBS06 'KIMP40:' 'Deploy: nothing' 'Deleted files:' 'For the chain session:'",
+        "node autobuild/steps/timpcb-checks.mjs verify TIMPCBS06"
+      ],
+      "protect": [
+        "apps",
+        "e2e",
+        "packages",
+        "templates",
+        "tools",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/HUMAN_TODO.md",
+        "vitest.config.ts",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "autobuild/steps/timpcb-checks.mjs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "skip_verify": true
+    }
+  ]
+}
