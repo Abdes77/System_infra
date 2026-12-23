@@ -29,6 +29,7 @@
     "hono": "catalog:"
   },
   "devDependencies": {
+    "@erp/experiment-rules": "workspace:*",
     "typescript": "catalog:"
   }
 }
