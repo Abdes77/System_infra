@@ -6337,3 +6337,8 @@ Settled while planning (23 December 2026); the steps add their lines below as `-
 - TLFCS03c: a region or city is written as most of its places write it, of two as frequent the first by code point; the median of an even number of places is the mean of the two in the middle, in whole millionths of a degree.
 - TLFCS03c: a square that was cut into parts stands with all its parts in the entries of its places. Rejected: noting the part of each place, which the builder would have to be told after packing.
 - TLFCS03c: all entries of one city name are in one part, so that ranges never overlap; `finish` throws when they do not fit into one, and when the places added to a square and those packed for it differ.
+- TLFCS04: a row that names no source at all is dropped as `dataset` (`(none)`), because no dataset of it is on the list.
+- TLFCS04: `toPlace` also drops as `position` a latitude beyond 90 or a longitude beyond 180 degrees and a null coordinate, each with an invented row, because `tileOf` throws for them and one bad row must not end an import.
+- TLFCS04: no `@` is kept in any text of a place: an e-mail address is removed, a lone `@` becomes a space, a website path that holds an address is cut to `/`.
+- TLFCS04: `toPlace` also drops a row without an id (`id`), and cuts id, street, city, region and postal code at 200 characters and a site at 500, so that one row cannot end an import.
+- TLFCS04: the invented Norwegian numbers begin `+47 00`, which no Norwegian number does; the other countries use the ranges kept for fiction.
