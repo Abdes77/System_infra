@@ -664,5 +664,24 @@ check-in it created itself).
   before has its branch and its plan (T15D after T14N; then T18L, T15I), so that no track plans
   against a need that has no plan yet. Running: T14F, T14K, T14N, T15K; held for the keeper:
   T15P.
+- 23 December 2026, 02:25 UTC: the account's five-hour limit stopped chains C and D from about
+  22:50 to 02:10 UTC (the check-ins of 22:25 to 01:25 arrived together). Main dac7efae (pull
+  request 119: the clean-up and the owner's plan) is merged into this branch. Orders 18 to 26
+  read. Places: 13 (14 less 1 after the stop, order 15). **Order 20** (to chain C, via owner:
+  "9 of your 14 places have been idle for over an hour ... claim with --early now T15D, T15I,
+  T18L and T15N, then the next ones whose needs are claimed") replaces the decision of 22
+  December to add one level per check-in. Claimed early and started, all from this branch at
+  73dab2b5: T15D `session_01Mqro997mc7tJd4r6xqAbYz`, T15I `session_01Mqro98Md2TF28HbUgSMA4t`,
+  T18L `session_01Mqro99H7SBeK21dTdaVkFZ`, T15U `session_01Mqro96R6a23LRMS9X7hfej`, T15N
+  `session_01Mqro96Py7F7hXDDb6wbt6E`, T16C `session_01Mqro97PYaRb1cbhuSYupgT`, T17O
+  `session_01Mqro99GqpdtaXtD5DDnok1`, T18A `session_01Mqro98HbBuRYWnrgBjP1qV`, T18R
+  `session_01Mqro98d2EH9iyXKNyumGS3`. Each plans, has the plan reviewed, builds only what does
+  not touch an open need and merges the need's branch before the rest. T14K reported ready at
+  02:12 (head 491485be, all 8 steps, verify exit 0, e2e 190 of 190, K1 0 leaks of 2,532); the
+  chain session's checks exit 0; **pull request 136** is open and is number 9 in the lane.
+  T14N and T15K, idle after a failed turn at 01:20, were told to continue. T12D is finished by
+  chain A on `claude/final-build-t12d-a` (pull request 134, number 6 in the lane); chain B is
+  marked away. Decision: while pull request 136 is further back than third, the lane is read at
+  the hourly check-in and once in between; every 15 minutes from third place on.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
