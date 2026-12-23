@@ -2,7 +2,7 @@
 // text form `openingHours`. The data is a stranger's: only own properties are read, the walk ends
 // at depth 8 and 2,000 nodes, and a node that cannot be read whole gives nothing.
 import { sameSite } from '../frontier.ts';
-import { OTHERS } from './details-jsonld.ts';
+import { isBusinessType, OTHERS, typesOf } from './details-jsonld.ts';
 import {
   closingMinute,
   type Reading,
@@ -60,6 +60,8 @@ const NOT_OURS_BY_ID = new Set([
   'memberof',
   'sponsor',
 ]);
+/** Said by a person or an article, these can name the business itself: a staff member is in it. */
+const PERHAPS_OURS = new Set(['memberof', 'sponsor']);
 const NOT_OUR_TYPES = /(?:event|review|offer|contactpoint)$/i;
 
 const DAY_NAMES = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
@@ -74,10 +76,14 @@ const own = (node: Node, key: string): unknown =>
 const list = (value: unknown): readonly unknown[] =>
   value === undefined || value === null ? [] : Array.isArray(value) ? value : [value];
 
+const isOnSite = (value: unknown, pageUrl: string): boolean =>
+  typeof value === 'string' && value.length <= 2_000 && sameSite(value, pageUrl);
+
 /** The business's own nodes that state hours, in document order. */
-function nodesWithHours(structured: readonly unknown[]): Node[] {
+function nodesWithHours(structured: readonly unknown[], pageUrl: string): Node[] {
   const found: Node[] = [];
   const notOurs = new Set<string>();
+  const perhapsNotOurs = new Set<string>();
   let visited = 0;
   const walk = (value: unknown, depth: number, ours: boolean): void => {
     if (visited >= MAX_NODES || depth > MAX_DEPTH) return;
@@ -105,9 +111,10 @@ function nodesWithHours(structured: readonly unknown[]): Node[] {
       if (key === 'openingHoursSpecification') continue;
       const name = key.toLowerCase();
       if (mine && NOT_OURS_BY_ID.has(name)) {
+        const isSure = !PERHAPS_OURS.has(name) || isBusinessType(typesOf(node));
         for (const item of list(node[key]).slice(0, MAX_NODES)) {
           const id = isNode(item) ? own(item, '@id') : item;
-          if (typeof id === 'string') notOurs.add(id);
+          if (typeof id === 'string') (isSure ? notOurs : perhapsNotOurs).add(id);
         }
       }
       walk(node[key], depth + 1, mine && !NOT_OURS.has(name));
@@ -116,7 +123,8 @@ function nodesWithHours(structured: readonly unknown[]): Node[] {
   for (const block of structured) walk(block, 0, true);
   return found.filter((node) => {
     const id = own(node, '@id');
-    return typeof id !== 'string' || !notOurs.has(id);
+    if (typeof id !== 'string') return true;
+    return !notOurs.has(id) && (!perhapsNotOurs.has(id) || isOnSite(own(node, 'url'), pageUrl));
   });
 }
 
@@ -271,14 +279,11 @@ function weekOfNode(node: Node): Week | 'none' | 'unreadable' | 'conflict' {
 }
 
 const onThisSite = (node: Node, pageUrl: string) =>
-  ['url', '@id'].some((key) => {
-    const value = own(node, key);
-    return typeof value === 'string' && value.length <= 2_000 && sameSite(value, pageUrl);
-  });
+  ['url', '@id'].some((key) => isOnSite(own(node, key), pageUrl));
 
 export function hoursFromStructured(structured: readonly unknown[], pageUrl: string): Reading {
   const read: { node: Node; week: Week | null }[] = [];
-  for (const node of nodesWithHours(structured)) {
+  for (const node of nodesWithHours(structured, pageUrl)) {
     const week = weekOfNode(node);
     if (week === 'conflict') return { kind: 'conflict' };
     if (week !== 'none') read.push({ node, week: week === 'unreadable' ? null : week });

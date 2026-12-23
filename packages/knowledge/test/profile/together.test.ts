@@ -107,6 +107,44 @@ describe('the early readers together', () => {
     },
   );
 
+  describe('take a business named by its @id', () => {
+    const graph = (...nodes: unknown[]) => page([{ '@graph': nodes }]);
+    const ours = { ...business, '@id': `${URL_}#business` };
+    const other = {
+      '@id': `${URL_}#other`,
+      '@type': 'ProfessionalService',
+      name: 'Example Agency',
+      telephone: '+46 8 465 004 99',
+      openingHours: 'Mo-Su 00:00-24:00',
+      sameAs: ['https://www.facebook.com/exampleagency'],
+    };
+    const nothing = (of: ProfilePage) => {
+      expect(hoursFrom(of)).toEqual([]);
+      expect(socialFrom(of)).toEqual([]);
+      expect(contactFrom(of).phone).toBeUndefined();
+    };
+
+    it.each([
+      ['Person', 'memberOf'],
+      ['Article', 'sponsor'],
+      ['Event', 'sponsor'],
+    ])('for this one when a %s has it as %s', (type, key) => {
+      const of = graph(ours, { '@type': type, name: 'Example', [key]: { '@id': ours['@id'] } });
+      const alone = graph(ours);
+      expect(hoursFrom(alone)).toHaveLength(1);
+      expect(hoursFrom(of)).toEqual(hoursFrom(alone));
+      expect(socialFrom(of)).toEqual(socialFrom(alone));
+      expect(contactFrom(of)).toEqual(contactFrom(alone));
+    });
+    it.each(['memberOf', 'sponsor'])('for another one when this one has it as %s', (key) => {
+      const bare = { '@type': 'Bakery', url: URL_, name: 'Example Bakery' };
+      nothing(graph({ ...bare, [key]: { '@id': other['@id'] } }, other));
+    });
+    it('for another one when a person is in it and nothing says it is of this site', () => {
+      nothing(graph({ '@type': 'Person', memberOf: { '@id': other['@id'] } }, other));
+    });
+  });
+
   it('count one profile written two ways on two pages once', () => {
     const social = (url: string, value: string): PageFound => ({
       url,

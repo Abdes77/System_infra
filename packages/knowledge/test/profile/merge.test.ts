@@ -427,7 +427,12 @@ const values: { [K in keyof FoundFields]-?: fc.Arbitrary<unknown> } = {
   hours: pick(week(), week('10:00')),
   languages: pick('sv', 'SV', 'en'),
   colors: pick('#000000', '#ffffff'),
-  social: pick('https://social.example/a', 'https://social.example/a/'),
+  social: pick(
+    'https://social.example/a',
+    'https://social.example/a/',
+    'https://www.facebook.com/Bakery',
+    'https://facebook.com/bakery',
+  ),
 };
 const url = pick(`${SITE}/`, `${SITE}/a`, `${SITE}/b`, `${SITE}/about`, `${DIRECTORY}/x`);
 const anyPage: fc.Arbitrary<PageFound> = fc

@@ -81,10 +81,14 @@ export function values(value: unknown): unknown[] {
   return Array.isArray(value) ? (value as unknown[]).slice(0, MAX_VALUES) : [value];
 }
 
-const typesOf = (node: object): string[] =>
+export const typesOf = (node: object): string[] =>
   values(own(node, '@type'))
     .filter((type): type is string => typeof type === 'string' && type.length <= 100)
     .map((type) => type.replace(/^https?:\/\/schema\.org\//, ''));
+
+/** Whether schema.org calls one of the types a business. */
+export const isBusinessType = (types: readonly string[]): boolean =>
+  types.some((type) => KINDS.has(type));
 
 interface Entry {
   readonly value: unknown;
@@ -111,6 +115,8 @@ export function businessesIn(structured: readonly unknown[], pageUrl: string): B
   const found: object[] = [];
   const byId = new Map<string, object>();
   const away = new Set<string>();
+  // The same said by a person or an article: a staff member is `memberOf` the business itself.
+  const perhapsAway = new Set<string>();
   for (let at = 0; at < queue.length; at += 1) {
     const { value, depth, other, offer } = queue[at] as Entry;
     if (Array.isArray(value)) {
@@ -126,7 +132,7 @@ export function businessesIn(structured: readonly unknown[], pageUrl: string): B
     const id = own(node, '@id');
     const keys = Object.keys(node);
     if (typeof id === 'string' && keys.length > 1 && !byId.has(id)) byId.set(id, node);
-    if (!other && types.some((type) => KINDS.has(type))) found.push(node);
+    if (!other && isBusinessType(types)) found.push(node);
     for (const key of keys) {
       if (pushed >= MAX_NODES) break;
       if (key === '__proto__') continue;
@@ -135,7 +141,7 @@ export function businessesIn(structured: readonly unknown[], pageUrl: string): B
       if (AWAY.has(key)) {
         for (const item of values(child)) {
           const ref = typeof item === 'object' && item !== null ? own(item, '@id') : item;
-          if (typeof ref === 'string') away.add(ref);
+          if (typeof ref === 'string') (isBusinessType(types) ? away : perhapsAway).add(ref);
         }
       }
       const elsewhere = other || OTHERS.has(key) || (key === 'provider' && isOffer);
@@ -158,6 +164,9 @@ export function businessesIn(structured: readonly unknown[], pageUrl: string): B
   for (const node of found) {
     const id = own(node, '@id');
     if (typeof id === 'string' && away.has(id)) continue;
+    const url = absolute(own(node, 'url'));
+    if (typeof id === 'string' && perhapsAway.has(id) && !(url !== null && sameSite(url, pageUrl)))
+      continue;
     if (!READ.some((key) => own(node, key) !== undefined)) continue;
     const name = values(own(node, 'name')).find((v): v is string => typeof v === 'string');
     const named = name === undefined ? '' : comparable(name.slice(0, 200));
@@ -171,7 +180,7 @@ export function businessesIn(structured: readonly unknown[], pageUrl: string): B
       group = { values: new Map(), own: false, foreign: false, start: false, here: false };
       groups.set(key, group);
     }
-    const addresses = [absolute(own(node, 'url')), absolute(id)].filter((a) => a !== null);
+    const addresses = [url, absolute(id)].filter((a) => a !== null);
     const onSite = addresses.filter((a) => sameSite(a, pageUrl)).map(pageKey);
     if (onSite.some((key) => key !== null && !/[/?]/.test(key))) group.start = true;
     if (onSite.includes(pageAddress)) group.here = true;
