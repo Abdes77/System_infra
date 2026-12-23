@@ -80,15 +80,11 @@ describe('designFrom', () => {
         .padStart(6, '0')}`;
     const found: unknown[] = [];
     for (let i = 0; i < 10_000; i += 1) {
-      const given = i % 3; // no, one or two colours
+      const given = i === 0 ? 0 : 1 + (i % 2); // one or two colours; without any there is one seed
       const one = given === 1 && random() < 0.5 ? 'accent' : 'main';
-      found.push(
-        ...problems({
-          main: given === 2 || (given === 1 && one === 'main') ? color() : null,
-          accent: given === 2 || (given === 1 && one === 'accent') ? color() : null,
-          dark: random() < 0.5,
-        }),
-      );
+      const main = given === 2 || (given === 1 && one === 'main') ? color() : null;
+      const accent = given === 2 || (given === 1 && one === 'accent') ? color() : null;
+      for (const dark of [false, true]) found.push(...problems({ main, accent, dark }));
     }
     expect(found).toEqual([]);
   });
@@ -110,6 +106,26 @@ describe('designFrom', () => {
     const colors = designFrom({ main: '#1b3a8f', accent: null, dark: false });
     expect([colors.link, colors.focus]).toEqual(['#1b3a8f', '#1b3a8f']);
     expect(colors.accent).not.toBe(colors.main);
+  });
+
+  it('moves a brand colour that cannot be read in lightness only, and no further than needed', () => {
+    const light = designFrom({ main: '#ffff00', accent: null, dark: false });
+    const dark = designFrom({ main: '#0000ff', accent: null, dark: true });
+    for (const [role, min] of [
+      ['link', 4.5],
+      ['focus', 3],
+    ] as const) {
+      expect(light[role]).toMatch(/^#([0-9a-f]{2})\1(?:00)$/); // still yellow, darker
+      expect(dark[role]).toMatch(/^#([0-9a-f]{2})\1ff$/); // still blue, lighter
+      for (const colors of [light, dark]) {
+        const least = Math.min(
+          contrast(colors[role], colors.page),
+          contrast(colors[role], colors.surface),
+        );
+        expect(least).toBeGreaterThanOrEqual(min);
+        expect(least).toBeLessThan(min + 0.1);
+      }
+    }
   });
 
   it('accepts the short and the long spelling of a colour', () => {
