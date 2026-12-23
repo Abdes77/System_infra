@@ -230,3 +230,8 @@ My reading (mine): (1) the marketplace and auctions between companies are wanted
 ## Message 27 (verbatim)
 "Now give me the forecast of how much usage all of this is going to take."
 (Answered from `node autobuild/coord.mjs progress` of 23 December 2026: 1,966 steps left in what is on the board, about 6.0 weeks of one account; plus the first estimate for parts 48 to 57 and for the postponed screens, both marked as estimates.)
+
+## Message 28 (verbatim) — a module for posting on all channels
+"I want to also add a module that permits you to post on all of your channels, you can use AI to automatiquely generate posts for you by checking which kind of post you want it to be, and then you select which of your connected channels to post on for example facebook and linkedin"
+
+My reading (mine): a new module for a company's own (unpaid) posts on its social channels. The user ticks the kind of post wanted, the AI writes it, the user selects which connected channels it goes to (for example Facebook and LinkedIn), and it is posted on all of them. Not said and asked: whether the AI may also post by itself on a schedule; where pictures come from; whether comments on posts come back into the inbox; which channels first.
