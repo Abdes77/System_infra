@@ -15,7 +15,7 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-23T07:10:32.992Z",
+   "beat": "2026-12-23T07:12:20.872Z",
    "slots": 27,
    "read": 31
   },
@@ -741,6 +741,14 @@
    "chain": "a",
    "deploy": "nothing (no variable, no start-up check, no migration of its own); must land after 137, whose commits it holds",
    "at": "2026-12-23T06:57:23.138Z"
+  },
+  {
+   "pr": 145,
+   "track": "T13D",
+   "branch": "claude/final-build-t13d-a",
+   "chain": "a",
+   "deploy": "tenant migration 1320_ai_conversations.sql, additive, run by CI's migrate job; no new variable, no start-up check, no online step",
+   "at": "2026-12-23T07:12:20.872Z"
   }
  ],
  "laneHeadSince": "2026-12-23T05:47:33.027Z",

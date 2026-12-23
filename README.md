@@ -54,6 +54,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 14. Pull request 142, T12F, chain a. Deploy: tenant migration 1215_network_policy.sql, additive, run by CI's migrate job; no new variable, no start-up check
 15. Pull request 143, TS7A, chain a. Deploy: platform migration 3100 and tenant migration 3101, additive (schema standby), run by CI's migrate job, which now calls pnpm standby:migrate (same as db:migrate without standby secrets); no new variable, no start-up check
 16. Pull request 144, TWEM, chain a. Deploy: nothing (no variable, no start-up check, no migration of its own); must land after 137, whose commits it holds
+17. Pull request 145, T13D, chain a. Deploy: tenant migration 1320_ai_conversations.sql, additive, run by CI's migrate job; no new variable, no start-up check, no online step
 
 ## Who builds what
 
@@ -157,7 +158,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-23T07:10Z, orders read 31 of 31; 27 places
+- a: last heard from 2026-12-23T07:12Z, orders read 31 of 31; 27 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 31; 10 places
 - c: last heard from 2026-12-23T02:52Z, orders read 29 of 31; 13 places
 - d: last heard from 2026-12-23T02:21Z, orders read 26 of 31; 15 places
