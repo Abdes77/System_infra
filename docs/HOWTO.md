@@ -297,6 +297,8 @@ A promise in test code that is neither awaited nor returned is refused by `pnpm 
 (`noFloatingPromises` in the overrides of `biome.json`, held by
 `tools/checks/test/floating-promises.test.ts`): await `fc.assert(...)`, `expect(...).rejects` and a
 helper that returns them.
+It does not see the browser suite's own promises: `expect(page.locator('a')).toBeVisible()` or `page.goto('/')`
+without `await` in `e2e/` passes the lint and proves nothing. Await each; reviewers look for it.
 
 ## Add a workflow step type
 
