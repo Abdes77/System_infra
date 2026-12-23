@@ -36,7 +36,7 @@ Two more profiles, six tables of records each and those that must be left out, t
 - `pnpm verify` exits 0 (TIMPP-DETAILS A; the report has `Verify: exit 0`)
 - `pnpm exec tsx autobuild/steps/timpp-noted.ts profiles salesforce zoho-crm` exits 0
 - `crm-profiles.test.ts` passes unchanged: `static:`, `owner:`, `readme:`, `named:`, `apart:`, `subset:` for both, 3 `none:`, `recognise:` and `columns:` for `salesforce` and `zoho-crm`, and still for the exports before
-- `crm-exports-run.test.ts` passes unchanged with `1a recognised:`, `1a rows:`, `1a columns:`, `1a plan:` and `left out:` for `salesforce` and `zoho-crm` (their zips are unread before TIMPRS06, so the run takes the generator's tables; TIMPPS08b reads them), and still for the exports before
+- `crm-exports-run.test.ts` passes unchanged with `1a recognised:`, `1a rows:`, `1a columns:`, `1a plan:` and `left out:` for `salesforce` and `zoho-crm` and with `1a read:` for both (their zips are read by `readSource`), and still for the exports before
 - at most three rounds of repair, then `STATUS: BLOCKED` with the misses by cause
 
 ## Out of scope

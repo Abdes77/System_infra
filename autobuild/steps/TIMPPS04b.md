@@ -36,7 +36,7 @@ The two larger systems, six tables of records each and some that must be left ou
 
 - typecheck, lint and check pass (`node tools/verify.mjs --only …`); no full verify in this step (`pnpm verify` runs in a later step and must then exit 0)
 - `pnpm exec tsx autobuild/steps/timpp-noted.ts fixtures salesforce zoho-crm` exits 0
-- `crm-exports.test.ts` passes unchanged with its five titles for `salesforce` and for `zoho-crm`, and the earlier exports. Both are zips: no reader opens them before TIMPRS06, so there is no `1a read:` yet; open each written zip once with another program (`python3 -m zipfile -l` and its `csv` module) and
+- `crm-exports.test.ts` passes unchanged with its five titles for `salesforce` and for `zoho-crm`, and the earlier exports. Both are zips, and `readSource` opens zips now: `crm-exports-run.test.ts` passes unchanged with `1a read: salesforce` and `1a read: zoho-crm`, the reader giving exactly the generator's tables (a table in a zip is named by its path without the extension: `a/Lead.csv` is `a/Lead`; the fixtures name theirs so). Besides, open each written zip once with another program (`python3 -m zipfile -l` and its `csv` module) and
   say in the report that rows and columns agree
 - the README names every header that came from memory; all written files together stay under 2 MB; the earlier written files are byte for byte the same
 

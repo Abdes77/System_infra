@@ -1,10 +1,10 @@
 # TIMPPS08b · KIMP1a: all thirteen exports, every file read
 
-**Waits for: TIMPRS06 (zip bundles in `readSource`), merged into this branch by the orchestrator.** Everything else it needs is in the tree: the runner and the command since TIMPPS08a, the vCard since TIMPPS07b. The orchestrator may merge heads of TIMPK and TIMPR that are further along than this. If `readSource` still answers `unknown_format` for the zip of `salesforce`: `STATUS: BLOCKED`. Never merge, never write a stand-in.
+This step waits for nothing: `readSource` reads CSV, xlsx, vCard, JSON and zip.
 
 ## Outcome
 
-Every fixture file goes the whole way a customer's file will go, the zips of Salesforce and Zoho CRM included, and the three figures of KIMP1a are measured over all systems and hold; beside them stand the rows the plan format cannot serve. Until now the two zips went in by the generator's tables. (Q40.45)
+Every fixture file goes the whole way a customer's file will go, the zips of Salesforce and Zoho CRM included, and the three figures of KIMP1a are measured over all systems and hold; beside them stand the rows the plan format cannot serve. (Q40.45)
 
 ## Read
 
@@ -23,7 +23,7 @@ Every fixture file goes the whole way a customer's file will go, the zips of Sal
 
 ## Interfaces
 
-- With TIMPRS06 merged the runner should need no change: the zips are read, `1a read: salesforce` and `1a read: zoho-crm` appear by themselves, `unread` is empty. Where the reader's tables differ from the generator's (the order of the files, a name with its folder, an encoding), find out which side is wrong; never make the runner turn one into the other.
+- The runner should need no change: every file is read since the steps before, `1a read:` is there for every export and `unread` is empty. Confirm it. Where the reader's tables differ from the generator's (the order of the files, a name with its folder, an encoding), find out which side is wrong; never make the runner turn one into the other.
 - The way out for unread files stays in the runner, but nothing may use it any more: `--gate` fails if one does.
 - Then the whole: all profiles against all exports at once, with no system taking another's table.
 

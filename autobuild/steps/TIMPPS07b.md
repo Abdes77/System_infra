@@ -1,6 +1,6 @@
 # TIMPPS07b · The vCard address book
 
-**Waits for: TIMPRS05 (vCard in `readSource` of `packages/intake-files`), merged into this branch by the orchestrator.** Everything else it needs is in the tree. The orchestrator may merge heads of TIMPK and TIMPR that are further along than this. If `readSource` still answers `unknown_format` for a vCard: `STATUS: BLOCKED`. Never merge, never write a reader.
+This step waits for nothing: `readSource` reads vCards. If it should not: `STATUS: BLOCKED`. Never merge, never write a reader.
 
 ## Outcome
 

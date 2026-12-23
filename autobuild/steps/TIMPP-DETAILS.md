@@ -179,7 +179,7 @@ export function score(exports: VendorExport[], runs: ExportRun[]): SystemScore[]
 ## G. The run (`tools/seed/crm-exports-run.ts`, written in TIMPPS08a)
 
 - `runExport(export, { profiles?, read? } = {}): Promise<ExportRun & { unread: string[] }>` (`profiles`: those of `readIntake`; `read`: `readSource`; both only for the runner's own tests): the reader on each file → all tables → `detectColumns` → `matchProfile` with **all** profiles → `planFromProfile` → `applyPlan` on every row; then `score` (F).
-- **A file no reader knows yet.** `readSource` answers `unknown_format` for a `.zip` or a `.vcf` until TIMPRS06 and TIMPRS05 are merged. Only then the run goes on with the generator's own tables, and names the file in `unread`. That stands in for no reader: `1a read:` proves for every file that is read that the reader's tables equal the
+- **A file no reader knows yet.** `readSource` reads zips and vCards since the merge of 23 December, so no export of this track is unread any more. Should a file answer `unknown_format`, the run goes on with the generator's own tables, and names the file in `unread`. That stands in for no reader: `1a read:` proves for every file that is read that the reader's tables equal the
   generator's. While anything is unread, KIMP1a does not pass; TIMPPS08b demands every file read.
 - `crm-exports-run.test.ts` loops over `EXPORTS`, so a later step adds data and gets its tests:
   - `1a read: <export>` for each export whose files are all read (tables, names, columns, cells equal the generator's);
