@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fiscalYearOf, isTimeZone, localDay } from '../src/fiscal.ts';
+import { fiscalYearOf, fiscalYearsBetween, isTimeZone, localDay } from '../src/fiscal.ts';
 
 const LAST_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 const pad = (n: number): string => String(n).padStart(2, '0');
@@ -116,6 +116,78 @@ function prevDay(day: string): string {
   const py = m === 1 ? y - 1 : y;
   return `${py}-${pad(pm)}-${new Date(Date.UTC(py, pm, 0)).getUTCDate()}`;
 }
+
+describe('fiscalYearsBetween', () => {
+  it('start month 3: February of a leap year ends the year on the 29th', () => {
+    const [year, ...rest] = fiscalYearsBetween(3, '2028-01-15', '2028-01-15');
+    expect(rest).toEqual([]);
+    expect(year).toMatchObject({ label: 2028, start: '2027-03-01', end: '2028-02-29' });
+    expect(year?.months).toHaveLength(12);
+    expect(year?.months[0]).toEqual({ start: '2027-03-01', end: '2027-03-31' });
+    expect(year?.months[11]).toEqual({ start: '2028-02-01', end: '2028-02-29' });
+  });
+
+  it('start month 7: the leap February is the eighth month', () => {
+    const [year] = fiscalYearsBetween(7, '2027-07-01', '2028-06-30');
+    expect(year).toMatchObject({ label: 2028, start: '2027-07-01', end: '2028-06-30' });
+    expect(year?.months.map((month) => month.end)).toEqual([
+      '2027-07-31',
+      '2027-08-31',
+      '2027-09-30',
+      '2027-10-31',
+      '2027-11-30',
+      '2027-12-31',
+      '2028-01-31',
+      '2028-02-29',
+      '2028-03-31',
+      '2028-04-30',
+      '2028-05-31',
+      '2028-06-30',
+    ]);
+  });
+
+  it('one day gives the one year of fiscalYearOf', () => {
+    for (let s = 1; s <= 12; s += 1) {
+      const years = fiscalYearsBetween(s, '2026-08-10', '2026-08-10');
+      expect(years.map(({ months: _, ...year }) => year)).toEqual([fiscalYearOf(s, '2026-08-10')]);
+    }
+  });
+
+  it('a range over one border gives both years, ascending', () => {
+    expect(fiscalYearsBetween(1, '2026-12-31', '2027-01-01').map((y) => y.label)).toEqual([
+      2026, 2027,
+    ]);
+    expect(fiscalYearsBetween(7, '2026-06-30', '2026-07-01').map((y) => y.label)).toEqual([
+      2026, 2027,
+    ]);
+  });
+
+  it('reaches the first and the last years that can be written', () => {
+    expect(fiscalYearsBetween(1, '0001-01-01', '0001-01-01')[0]?.start).toBe('0001-01-01');
+    expect(fiscalYearsBetween(1, '9998-12-31', '9999-12-31').map((y) => y.label)).toEqual([
+      9998, 9999,
+    ]);
+  });
+
+  it('refuses from after to', () => {
+    expect(() => fiscalYearsBetween(1, '2026-01-02', '2026-01-01')).toThrow(RangeError);
+  });
+  it('refuses a day that does not exist, as either end', () => {
+    expect(() => fiscalYearsBetween(1, '2026-02-29', '2026-03-01')).toThrow(RangeError);
+    expect(() => fiscalYearsBetween(1, '2026-01-01', '2026-04-31')).toThrow(RangeError);
+    expect(() => fiscalYearsBetween(1, '2026-01-01', '')).toThrow(RangeError);
+  });
+  it('refuses a start month outside 1 to 12', () => {
+    for (const month of [0, 13, 1.5, Number.NaN]) {
+      expect(() => fiscalYearsBetween(month, '2026-01-01', '2026-01-02')).toThrow(RangeError);
+    }
+  });
+  it('refuses a fiscal year outside the years 0001 to 9999', () => {
+    expect(() => fiscalYearsBetween(2, '0001-01-01', '0001-03-01')).toThrow(RangeError);
+    expect(() => fiscalYearsBetween(2, '9999-01-01', '9999-12-31')).toThrow(RangeError);
+    expect(() => fiscalYearsBetween(1, '0000-12-31', '0001-01-01')).toThrow(RangeError);
+  });
+});
 
 describe('localDay', () => {
   const cases: Array<[string, string, string]> = [

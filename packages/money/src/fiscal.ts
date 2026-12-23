@@ -53,6 +53,43 @@ export function fiscalYearOf(
   };
 }
 
+export type FiscalYear = { label: number; start: string; end: string };
+
+/** The twelve calendar months, first to last day, of the fiscal year beginning on `start`. */
+function monthsOfYear(start: string): { start: string; end: string }[] {
+  const first = parseDay(start);
+  return Array.from({ length: 12 }, (_, index) => {
+    const passed = first.month - 1 + index;
+    const year = first.year + Math.floor(passed / 12);
+    const month = (passed % 12) + 1;
+    return { start: dayText(year, month, 1), end: dayText(year, month, daysInMonth(year, month)) };
+  });
+}
+
+/**
+ * Every fiscal year (as `fiscalYearOf` gives it) holding at least one day of `from` to `to`, both
+ * included, ascending, each with its twelve months in order.
+ */
+export function fiscalYearsBetween(
+  startMonth: number,
+  from: string,
+  to: string,
+): (FiscalYear & { months: { start: string; end: string }[] })[] {
+  parseDay(from);
+  parseDay(to);
+  // Both are real days in the fixed form `YYYY-MM-DD`, so the order of the texts is that of the days.
+  if (from > to) throw new RangeError(`the first day ${from} is after the last day ${to}`);
+  let year = fiscalYearOf(startMonth, from);
+  const years = [{ ...year, months: monthsOfYear(year.start) }];
+  while (year.end < to) {
+    // The next year begins in the calendar year this one ends in, or the one after for January.
+    const nextStart = dayText(startMonth === 1 ? year.label + 1 : year.label, startMonth, 1);
+    year = fiscalYearOf(startMonth, nextStart);
+    years.push({ ...year, months: monthsOfYear(year.start) });
+  }
+  return years;
+}
+
 /** True when `name` is a time zone name in IANA form that `Intl` accepts; offsets are refused. */
 export function isTimeZone(name: unknown): boolean {
   if (typeof name !== 'string' || !ZONE_FORM.test(name)) return false;
