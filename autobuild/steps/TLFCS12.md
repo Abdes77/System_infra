@@ -1,36 +1,37 @@
-# TLFCS12 · Norway's register
+# TLFCS12 · The import, with crashes
 
 ## Outcome
 
-For a Norwegian business the platform can ask the state's register which form it has (a limited company, a sole trader), because the law treats them differently. One answer, or null; never a guess.
+`runImport` turns a release into files in the store and a row in state `ready`. Killed at any point and started again it finishes with the same files; two of them never work at once; a release is `ready` only when every open country is complete, and the release in use is never touched.
 
 ## Read
 
-- autobuild/SPEC.md Q39.208; packages/egress/src/types.ts; packages/server/src/adapters/egress.ts lines 200 to 250; docs/HOWTO.md "Call an outside system"
-- packages/server/src/finder/catalogue/format.ts, `foldText`; packages/server/test/schedule/calendly-support.ts (a stand-in gate through `setEgressForTests`)
-- The register's own documentation, `https://data.brreg.no/enhetsregisteret/api/dokumentasjon/no/index.html` (it answered 200 on 23 December 2026). Read the page only; **do not call the register itself**.
+- autobuild/SPEC.md Q39.202, Q39.205, KPIs; docs/design/part-39.md section 4.4, "Catalogue"
+- tools/finder/{release,squares,store}.mjs, tools/finder/invented/README.md; packages/db/migrations/platform/3900_finder_catalogues.sql (its comments say what `put` answers)
+- packages/db/src/migrate.ts lines 85 to 115 (`connect`, `withAdvisoryLock`: it waits, here one must not wait); tools/perf/test/resplit.test.ts lines 1 to 60 (a database of the test's own)
 
 ## Contract
 
-`packages/server/src/finder/catalogue/register.ts`:
+`tools/finder/lock.mjs`: `withFinderLock(sql, fn)`: `pg_try_advisory_lock` of one fixed name on a connection of its own from `connect` (one session, a direct address). Taken by somebody: `FinderBusyError`, nothing done. It hands `fn` that same connection. When the connection is lost, every later statement
+on it fails, and the import stops.
 
-```ts
-/** The register's code of the form (`AS`, `ENK`, …), or null: not Norway, not found, more than one, no answer. Never throws. */
-export function registerFormOf(country: string, business: { name: string; postalCode: string | null; number: string | null }): Promise<string | null>;
-```
+`tools/finder/import.mjs`: `runImport({ release, source, countries, openCountries, store, sql, workDir, onPoint? })` → `{ state, report }`. `openCountries` is a parameter (default the eight of the spec, exported as `OPEN_COUNTRIES`), so that tests can use the five invented ones; `countries` must be among them. The whole run holds the lock:
 
-- Only `NO`; every other country is null without a call. The code goes to TLFK's `legalFormOf({ registerForm })`, which decides what it means; nothing here says "sole trader".
-- `number` (nine digits after spaces are removed, with a correct modulus 11 check digit): one request for that unit. A number that is malformed is not asked; then name and postal code decide.
-- Else name with postal code: one search request, both sent as query values built with `URLSearchParams`. Taken only when exactly one unit has the same folded name and the same postal code (business or postal address). Without a postal code: null, no call.
-- A unit that is deleted, or whose form is missing or not `^[A-ZÆØÅ]{2,10}$`: null.
-- Through `egress()` alone: hosts `['data.brreg.no']`, `timeoutMs` 5,000 for the whole, no redirect, answer at most 262,144 bytes, `GET`, no secret. At most one request per call. An `EgressError`, any other status, text that is not JSON: null.
-- Nothing is logged with the name or number, and nothing is stored here.
-- The paths and field names come from the documentation; the test's answers are written from it with invented units, and name page and day. What the page does not settle is said in the report under `Not confirmed:` and gets a line in docs/HUMAN_TODO.md (written by TLFCS14: hand it over in the report).
+1. The row to `importing` (`put`). A release that is `active`, or `old` with its files, is refused here with `CATALOGUE_LOCKED`, before anything is written.
+2. Per country: first its entry is taken out of the row's `countries`; then the squares, the city parts, and `index.json.gz` last. Before each `put` a `head`: right length and hash → skipped and counted. Then the entry goes into the row:
+   `{ places, withSite, withPhone, files, packedBytes, index: <sha256 of index.json.gz> }`, keyed by country, with the release's report of that country in `measured`.
+3. **`ready` only when all open countries are complete:** each has its entry, its `index.json.gz` in the store has the entry's hash, and every file the index names (squares and city parts) passes `head` with length and hash. The last `put` runs on the connection that holds the lock, so a run that lost its lock cannot set it.
+   If a country is missing, the row stays `importing` and the answer says which. So runs for some countries add up, and half a release can never be activated.
+4. It never activates. An index that would pass 4 MiB, a country with no place kept, a missing column: an error, the row stays `importing`.
+
+**Crash points:** `onPoint(name)` is called at 20 named points or more (`IMPORT_POINTS`, exported): after the row, in the middle of a file, before and after a put, between countries, before and after the index, before and after an entry, before `ready`. In the test a point "kills": from then on every call of the store and the database fails and the lock's
+connection is closed, so that no clean-up code can help, and a file half written stays half written.
+
+**The tests' database is their own** (`tools/finder/test/database.ts`, `ownDatabase()`: `createFromScratchTemplate`, else migrated, dropped at the end; one per test file, made in `beforeAll` with 180 s). No test of this step takes a lock or leaves a row in `erp_test`. Rows come as JSON rows of about 600 invented places, through the interface of `openRelease`, not through DuckDB, except in one case.
 
 ## Owns
 
-- packages/server/src/finder/catalogue/register.ts, packages/server/test/finder/catalogue/register.test.ts
-- Not `packages/server/src/finder/catalogue/index.ts` (TLFCS08 and TLFCS09): TLFW imports `register.ts` itself
+- tools/finder/{lock,import}.mjs, tools/finder/test/{import,import-crash,lock}.test.ts, tools/finder/test/database.ts
 
 ## Rules of this track
 
@@ -40,22 +41,24 @@ export function registerFormOf(country: string, business: { name: string; postal
   Norway's register. Such a command goes to docs/HUMAN_TODO.md. No key is printed or committed.
 - `pnpm check` refuses the words company, companies, contact and deal in code and strings of `packages/*/src` (JSON files
   are not read): write `business`, `legal_person`, `approach`.
-- The database `erp_test` is shared by every test file. A test that leaves a row in `platform.finder_catalogues` or
-  `platform.finder_changes` holds the lock of `packages/db/test/finder-catalogue.ts` (made in TLFCS05) while it runs, or
-  works in a transaction that is rolled back.
-- Decisions: lines `- <step id>: ...` at the end of docs/DECISIONS.md under the heading `## Final build, track TLFC` (add the
-  heading at the end of the file if it is missing). No other line of that file changes.
+- The database `erp_test` is shared by every test file. A test that commits a row in `platform.finder_catalogues` or
+  `platform.finder_changes` there holds the lock of `packages/db/test/finder-catalogue.ts` (made in TLFCS05) for that one case,
+  at most 1 second; better is a transaction that is rolled back. Tests of the import use a database of their own.
+- Test limits are vitest's own: 5 s a case, 10 s a hook. Everything runs two to three times slower in a full verify, so plan for
+  at most 2 s; only the creation of a database may set its hook's timeout (180 s, as `tools/perf/test/resplit.test.ts` does).
+- Decisions: lines `- <step id>: ...` at the end of the section `## Final build, track TLFC` of docs/DECISIONS.md. The section is
+  there and holds what was settled while planning: read it, do not repeat it. No other line of that file changes.
 - No screen, no browser test, no new package beyond what this brief names, no limit raised, no test loosened. Use code of
   the repository before writing your own (builder rules 14 and 15); the report says what was reused.
 
 ## Interfaces
 
-- Used by TLFW. Consumes `foldText` (TLFCS03).
+- Consumes TLFCS05 (`put`), TLFCS10 (`openRelease`), TLFCS11 (`openFinderStore`), TLFCS08 (`createCatalogueReader`, in one test). Provides `withFinderLock`, `runImport`, `IMPORT_POINTS`, `OPEN_COUNTRIES`, `ownDatabase` to TLFCS13 and TLFCS17.
 
 ## Commands
 
 First `pg_ctlcluster 16 main start` (already running is fine), then
-`pnpm test packages/server/test/finder`, `node tools/checks/egress-only.mjs`,
+`pnpm test tools/finder`,
 `pnpm exec biome check --write <your files>`, then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`.
 Last, when every file is final, one full verify to its end, in the background, with the container to itself and nothing
 edited meanwhile (15 to 25 minutes here):
@@ -70,23 +73,27 @@ timeout 580 bash -c 'until grep -q "^VERIFY-END" .tmp/tlfc/verify-TLFCS12.log 2>
 ```
 
 Repeat the last line until `VERIFY-END` shows (delete the log before a new run). Only after `VERIFY-END exit 0` the report
-gets the line `Verify: exit 0`, alone on its line; the next line gives the seconds. A red test outside this step: write it
+gets the line `Verify: exit 0`, alone on its line; the next line gives the seconds. The gate refuses a log that is older than a
+changed file outside `autobuild/` and `docs/`: edit after the run means run again. A red test outside this step: write it
 to the report (file, test, that it passes alone) and run the full verify again; never close on a red run, never touch that
 test.
 
 ## Done when
 
-- cases: `SE` makes no call; a good number; a wrong check digit falls back to the name; one match; two matches; same name with another postal code; `æ`, `ø`, `å` and capitals; a deleted unit; 404, 500, a timeout, a redirect, text instead of JSON, an answer over the limit
-- each case checks the request the stand-in saw: host, path, query, method, the policy, and that there was at most one
-- a name with `&`, `#`, `%` and a line break changes only the value of its own query parameter
-- the three phases exit 0, the full verify ran, the report has `Verify: exit 0` and `Not confirmed:`
+- after a crash at each point and a second run, all files and hashes equal those of a run without a crash; in between the release is `importing` or absent, and activating it answers `CATALOGUE_NOT_READY`; each case takes at most 2 s alone
+- the second run uploads nothing that was there with the right hash, and replaces a file that was cut short
+- import beside import: the second ends with `FinderBusyError` and has written nothing; a run whose lock connection is cut in the middle stops and never sets `ready`, also when another run has begun since
+- two of five countries: `importing`, not activatable; then the other three: `ready`, with all five entries; a file removed by hand before the end: not `ready`, and named
+- the release in use, its files and its row are the same before and after every case
+- the files are read back through `createCatalogueReader` on the same folder: counts equal the report
+- the three phases exit 0, the full verify ran, the report has `Verify: exit 0`
 
 ## For the reviewer
 
-You did not see the work. Compare path, parameters and field names with the register's page yourself. Look for a case that answers a form for the wrong business.
-If you changed a file, run the step's tests and the three `--only` phases again; the full verify is run again by TLFCS15
+You did not see the work. Look for a moment at which a crash, a lost connection or a second run leaves a release `ready` with a file missing or old, or changes the release in use.
+If you changed a file, run the step's tests and the three `--only` phases again; the full verify is run again by TLFCS17
 (this replaces "keep pnpm verify passing" of your prompt).
 
 ## Out of scope
 
-- The meaning of a form (TLFK), any other register, storing the answer (TLFW).
+- The command, `--if-new`, `--clean` (TLFCS13); real kills (TLFCS17); a run against a real bucket (never here).

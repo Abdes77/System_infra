@@ -46,11 +46,13 @@ readShared(key: string): Promise<Uint8Array | null>;
   Norway's register. Such a command goes to docs/HUMAN_TODO.md. No key is printed or committed.
 - `pnpm check` refuses the words company, companies, contact and deal in code and strings of `packages/*/src` (JSON files
   are not read): write `business`, `legal_person`, `approach`.
-- The database `erp_test` is shared by every test file. A test that leaves a row in `platform.finder_catalogues` or
-  `platform.finder_changes` holds the lock of `packages/db/test/finder-catalogue.ts` (made in TLFCS05) while it runs, or
-  works in a transaction that is rolled back.
-- Decisions: lines `- <step id>: ...` at the end of docs/DECISIONS.md under the heading `## Final build, track TLFC` (add the
-  heading at the end of the file if it is missing). No other line of that file changes.
+- The database `erp_test` is shared by every test file. A test that commits a row in `platform.finder_catalogues` or
+  `platform.finder_changes` there holds the lock of `packages/db/test/finder-catalogue.ts` (made in TLFCS05) for that one case,
+  at most 1 second; better is a transaction that is rolled back. Tests of the import use a database of their own.
+- Test limits are vitest's own: 5 s a case, 10 s a hook. Everything runs two to three times slower in a full verify, so plan for
+  at most 2 s; only the creation of a database may set its hook's timeout (180 s, as `tools/perf/test/resplit.test.ts` does).
+- Decisions: lines `- <step id>: ...` at the end of the section `## Final build, track TLFC` of docs/DECISIONS.md. The section is
+  there and holds what was settled while planning: read it, do not repeat it. No other line of that file changes.
 - No screen, no browser test, no new package beyond what this brief names, no limit raised, no test loosened. Use code of
   the repository before writing your own (builder rules 14 and 15); the report says what was reused.
 
@@ -76,7 +78,8 @@ timeout 580 bash -c 'until grep -q "^VERIFY-END" .tmp/tlfc/verify-TLFCS07.log 2>
 ```
 
 Repeat the last line until `VERIFY-END` shows (delete the log before a new run). Only after `VERIFY-END exit 0` the report
-gets the line `Verify: exit 0`, alone on its line; the next line gives the seconds. A red test outside this step: write it
+gets the line `Verify: exit 0`, alone on its line; the next line gives the seconds. The gate refuses a log that is older than a
+changed file outside `autobuild/` and `docs/`: edit after the run means run again. A red test outside this step: write it
 to the report (file, test, that it passes alone) and run the full verify again; never close on a red run, never touch that
 test.
 
@@ -88,12 +91,14 @@ test.
 - a file over 4 MiB, a missing file, an empty file and a refused request each have a case, on both stores
 - every test of `packages/server/test/files` passes unchanged
 - the three phases exit 0, the full verify ran, the report has `Verify: exit 0`
-- the report has a section `For docs/THREAT_MODEL.md:` with the row TLFCS16 will add (what is opened, what closes it, which test proves it)
+- the report has a section `For docs/THREAT_MODEL.md:` with the row TLFCS18 will add (what is opened, what closes it, which test proves it)
 
 ## For the reviewer
 
-You did not see the work. You are the independent review of a change to tenant isolation (docs/REQUIREMENTS.md section 12), before the merge. Try to make `readShared` return a byte under `t/`, on S3 and on disk: spellings, encodings, types that are not strings, a key that changes between check and use, links, limits. Check that no caller passes text of a request into it, that no error or log carries a key of a tenant, and that nothing but reading was opened. Say in the report in one sentence whether a tenant's file can be reached.
-If you changed a file, run the step's tests, the three `--only` phases and one full `pnpm verify` again.
+You did not see the work. This is a change to tenant isolation (docs/REQUIREMENTS.md section 12). Try to make `readShared` return a byte under `t/`, on S3 and on disk: spellings, encodings, types that are not strings, a key that changes between check and use, links, limits. Check that no caller passes text of a request into it, that no error or log carries a key of a tenant, and that nothing but reading was opened. Say in the report in one sentence whether a tenant's file can be reached.
+If you changed a file, run the step's tests, the three `--only` phases, `pnpm test packages/server/test/isolation packages/db/test/security` and
+`pnpm kpi:k2 --gate` again; the full verify is run again by TLFCS17 (this replaces "keep pnpm verify passing" of your prompt). This step is also part of the
+combined review on Fable that the track session starts before TLFCS17 (`autobuild/steps/TLFC-fable-review.md`); it does not replace yours.
 
 ## Out of scope
 

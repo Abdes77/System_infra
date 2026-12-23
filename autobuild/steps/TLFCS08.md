@@ -35,8 +35,9 @@ export interface CatalogueReader {
 - `area.ts`, for one `FinderPlace`: country alone; region; city; `postalPrefix`; `radiusKm` 1 to 100 around the middle of the city, only with a city. Names are compared folded (`foldText`). **Two cities of one name: the one with more places**, or the one in the
   region when it is given. Unknown region or city: nothing, not an error. More than 100 places or 400 categories, a radius without a city or outside 1 to 100, a country not two capitals: `search_invalid`.
 - Categories: with everything beneath them (`withChildren`); an empty list means every category; a place counts by its category and its other categories.
-- `count`: from `index.json.gz`, and city parts only when a city, postal code or radius is asked. It is never lower than the number of places `page` will give; it is exact for a country, region or city with one category, and may be higher for several
-  categories, a postal prefix (first 3 characters are counted) or a radius (cities whose box touches the circle). Areas that overlap are counted once where the index allows it (a city in a chosen region, the same city twice), and never above the country's total. Write this into the doc comment.
+- `count`: from `index.json.gz`, and city parts only when a city, postal code or radius is asked. It is never lower than the number of places `page` will give. **Exact only for a country, region or city with an empty category list, or
+  with one category that has no children**; otherwise an upper limit, because a place counts once for each of its categories. A postal prefix counts its first 3 characters, a radius every index entry whose box touches the circle. Both include the entries with `fold ''` (places without a city),
+  which `page` finds by their own coordinates and postal code. Never above the total of the area, nor of the country. Areas that overlap are counted once where the index allows it (a city in a chosen region, the same city twice). Write this into the doc comment.
 - `describePlace(place)` → `{ known: boolean; sameName: number; places: number }` beside the interface: the plan check of TLFP warns when `sameName` is over 1.
 
 ## Owns
@@ -51,17 +52,19 @@ export interface CatalogueReader {
   Norway's register. Such a command goes to docs/HUMAN_TODO.md. No key is printed or committed.
 - `pnpm check` refuses the words company, companies, contact and deal in code and strings of `packages/*/src` (JSON files
   are not read): write `business`, `legal_person`, `approach`.
-- The database `erp_test` is shared by every test file. A test that leaves a row in `platform.finder_catalogues` or
-  `platform.finder_changes` holds the lock of `packages/db/test/finder-catalogue.ts` (made in TLFCS05) while it runs, or
-  works in a transaction that is rolled back.
-- Decisions: lines `- <step id>: ...` at the end of docs/DECISIONS.md under the heading `## Final build, track TLFC` (add the
-  heading at the end of the file if it is missing). No other line of that file changes.
+- The database `erp_test` is shared by every test file. A test that commits a row in `platform.finder_catalogues` or
+  `platform.finder_changes` there holds the lock of `packages/db/test/finder-catalogue.ts` (made in TLFCS05) for that one case,
+  at most 1 second; better is a transaction that is rolled back. Tests of the import use a database of their own.
+- Test limits are vitest's own: 5 s a case, 10 s a hook. Everything runs two to three times slower in a full verify, so plan for
+  at most 2 s; only the creation of a database may set its hook's timeout (180 s, as `tools/perf/test/resplit.test.ts` does).
+- Decisions: lines `- <step id>: ...` at the end of the section `## Final build, track TLFC` of docs/DECISIONS.md. The section is
+  there and holds what was settled while planning: read it, do not repeat it. No other line of that file changes.
 - No screen, no browser test, no new package beyond what this brief names, no limit raised, no test loosened. Use code of
   the repository before writing your own (builder rules 14 and 15); the report says what was reused.
 
 ## Interfaces
 
-- Consumes `readShared` (TLFCS07), `finder_catalogue_active` (TLFCS05), `writeInventedCatalogue` (TLFCS04). Tests hand in the release; one case reads it from the database inside a rolled-back transaction or under `holdFinderCatalogue`.
+- Consumes `readShared` (TLFCS07), `finder_catalogue_active` (TLFCS05), `writeInventedCatalogue` (TLFCS04). Tests hand in the release; one case reads it from the database under `holdFinderCatalogue`.
 - Provides to TLFCS09: `readFile`, `areaOf(index, parts, place)` with the squares and an exact test for one place, `CatalogueError`.
 
 ## Commands
@@ -82,13 +85,14 @@ timeout 580 bash -c 'until grep -q "^VERIFY-END" .tmp/tlfc/verify-TLFCS08.log 2>
 ```
 
 Repeat the last line until `VERIFY-END` shows (delete the log before a new run). Only after `VERIFY-END exit 0` the report
-gets the line `Verify: exit 0`, alone on its line; the next line gives the seconds. A red test outside this step: write it
+gets the line `Verify: exit 0`, alone on its line; the next line gives the seconds. The gate refuses a log that is older than a
+changed file outside `autobuild/` and `docs/`: edit after the run means run again. A red test outside this step: write it
 to the report (file, test, that it passes alone) and run the full verify again; never close on a red run, never touch that
 test.
 
 ## Done when
 
-- on the invented catalogue, `count` equals a plain loop over all places wherever it is said to be exact, and is never lower elsewhere (300 seeded searches, seed printed)
+- on the invented catalogue, `count` equals a plain loop over all places wherever it is said to be exact, and is never lower elsewhere (300 seeded searches on 2,000 places, seed printed: among them parents with children, a place with two children of one parent, radius and postal searches that meet places without a city)
 - names: `Malmö`, `MALMO`, `malmö ` are one city; the two US cities of one name give the larger, with the region the other; `describePlace` says 2
 - `count` reads no square (the store in the test records the keys), and at most index and the needed parts
 - each cause of `catalogue_missing` has a case; none answers 0; a file that unpacks to 5 MiB is refused without being held
@@ -98,7 +102,7 @@ test.
 ## For the reviewer
 
 You did not see the work. Look for a search whose count is lower than the truth, for a wrong or empty answer where an error belongs, and for anything about a tenant that stays in memory.
-If you changed a file, run the step's tests and the three `--only` phases again; the full verify is run again by TLFCS15
+If you changed a file, run the step's tests and the three `--only` phases again; the full verify is run again by TLFCS17
 (this replaces "keep pnpm verify passing" of your prompt).
 
 ## Out of scope

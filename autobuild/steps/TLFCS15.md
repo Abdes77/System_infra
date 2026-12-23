@@ -1,37 +1,41 @@
-# TLFCS15 · Measure and accept
+# TLFCS15 · Staff procedures: catalogue and changes
 
 ## Outcome
 
-The track is proven as a whole: the search is fast enough (KLF13), an import killed twenty times by a real signal ends in the same files, no tenant sees another's data, and every suite of the repository passes.
+Staff can see the releases with their counts per country and days, put one into use with a reason, see every change that holds for the whole platform, and undo one.
 
 ## Read
 
-- autobuild/SPEC.md "KPIs of this track"; docs/design/part-39.md section 10, row KLF13
-- tools/kpi/limits.mjs lines 1 to 60 and its use of children (`node --import tsx …`), tools/kpi/lib.mjs (`record`, `kpiVerdict`), `logRow` in tools/kpi/k3.mjs, tools/kpi/test/limits.test.ts
-- tools/finder/invented/README.md, tools/finder/places-import.mjs (`runImport`, points), packages/server/src/finder/catalogue/index.ts; docs/research/finder-places.md; the reports of TLFCS01 to TLFCS14, their `Deviations:` and `Not confirmed:`
+- docs/design/part-39.md section 9.7, "Staff"; autobuild/SPEC.md Q39.209
+- packages/server-admin/src/finder/** (TLFCS06); packages/server-admin/src/procedures/{design,credits,index,base}.ts; packages/server-admin/src/audit.ts (`READ_ONLY_PROCEDURES`, `record`)
+- packages/api-contract-admin/src/contract.ts lines 1195 to 1260 and its last 35; packages/api-contract/src/errors.ts lines 30 to 50
+- packages/server-admin/test/fleet/permissions.test.ts; packages/server-admin/test/coverage.test.ts lines 110 to 130; packages/api-contract-admin/test/contract.test.ts lines 24 to 60
 
-## What to build
+## Contract
 
-`node tools/kpi/finder-catalogue.mjs [--gate] [--only search,kill]`, with `tools/kpi/finder-catalogue-child.ts`:
+Design 9.7, `admin.finder.*`, "the four staff packages …, journal and staff audit row for each change. No new permission: it is managed as one thing with advertising":
 
-1. **Search (KLF13).** Files in a temporary folder: the invented catalogue and one country more, made of 400,000 invented places with a city of 60,000, so that the index has the size of a real country's. The store answers each read after 40 ms, a stand-in for S3 (no bucket exists). After one warm-up, 300 seeded searches of a
-   city, `count` and first page together, with other categories and salts, 4 at once. The reading is p95 in ms, target `<= 2000 ms`; also p50, the slowest, files read per search, and one cold figure. It says that the catalogue is invented and the 40 ms are assumed.
-   The fill rates per country come from `tools/finder/measured/places.json`, with its word: `release` or `sample, not a measurement of the release`. They have no target.
-2. **Kill.** The import of the invented release runs as a child process against a database of its own (`createFromScratchTemplate`, removed at the end) and is killed with SIGKILL 20 times at moments spread over its run (seed printed), then runs to its end. Reading: files that differ from an
-   undisturbed run (target 0), times a release was `active` or `ready` too early (target 0).
-3. Both write `autobuild/kpi.json` (`KLF13`, `KLF13b`) and rows of `docs/KPI_LOG.md`; a measurement that breaks is `value: null, pass: false`; `--gate` exits 1 on a miss. Children and folders are gone at the end, also after an error. `tools/kpi/test/finder-catalogue.test.ts` tests the arithmetic and the verdicts
-   without running a measurement.
+| Procedures | Permission | Track |
+| --- | --- | --- |
+| `catalogue.list`, `.activate` | read; manage | TLFC |
+| `changes.list`, `.undo` (platform-wide: prices, rules, switches, catalogue) | read; as the change itself | TLFC |
 
-If KLF13 misses: find the largest part, improve the reader (never the target), measure again; at most three rounds, each reading in the log.
+In the contract the group is `finder` (`packages/api-contract-admin/src/finder.ts`, one line in `contract.ts`), paths `finder.catalogue.list` and so on:
 
-Then run, one after another, each in the background with its log under `.tmp/tlfc/`: `pnpm verify`, `pnpm test:e2e`, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `pnpm kpi:k4 --gate` (two migrations), `node tools/checks/frozen.mjs --reviewed`,
-`node tools/checks/e2e-gate.mjs --reviewed`, `node tools/checks/findings.mjs --report`. K3, K5, K6 and K7 are not measured: no record path, sign-up, client file or migration of a tenant changed; prove it with `git diff --stat origin/main...HEAD -- apps packages/records packages/runtime packages/ui packages/db/migrations/tenant`, which
-must be empty. If `pnpm verify` ends on time alone with every test passing, `autobuild/CHAIN_C.md` difference 5 says what to do; no limit is raised.
+- `catalogue.list` (`advertising.read`): `{}` → `{ releases: { release, source, state, places, countries: { country, places, withSite, withPhone, packedBytes }[], importedAt, activatedAt, filesRemoved }[] }`, newest first, at most 60.
+- `catalogue.activate` (`advertising.manage`): `{ release, reason }` → `{ release, previous }`. `activateCatalogue` and the audit row in one transaction, target `finder:catalogue`. Unknown: `NOT_FOUND`; importing or files removed: `VALIDATION` with `[{ path: 'release', code: 'not_ready' }]`; someone else was
+  faster: `CONFLICT` with `reason: 'changed_since'`; already in use: the same answer again, without a new row in `finder_changes`.
+- `changes.list` (`advertising.read`): `{ kind?, cursor? }` → `{ changes: { id, kind, subject, before, after, reason, by, at, undoOf, undone, canUndo }[], next }`, 50 a page, newest first. `canUndo`: the kind is known, it is not undone, and this person holds the kind's permission.
+- `changes.undo`: `{ id, reason }` → `{ id }` of the new row. A contract names one permission: the gate asks `advertising.read`, and the handler then asks the permission of the change's kind (`undoFinderChange` with `context.permissions`): `FORBIDDEN` without it, and nothing changed.
+  So a role that holds only a kind's permission and not `advertising.read` cannot undo: slightly narrower than the design (settled, docs/DECISIONS.md).
+  `not_found` → `NOT_FOUND`; the others → `CONFLICT` with the reason. The audit row (target `finder:change:<id>`) commits with the undo.
+- `reason` in both: 3 to 500 characters after trimming, else `VALIDATION`. A malformed id is `VALIDATION` before the database is asked.
+- Both `list` procedures join `READ_ONLY_PROCEDURES`. No tenant procedure is added, so no isolation input and no row for the assistant (`defineRules`); if `defineRules` of part 46 came with a merge of `main`, check that it does not ask for staff procedures.
 
 ## Owns
 
-- tools/kpi/finder-catalogue.mjs, tools/kpi/finder-catalogue-child.ts, tools/kpi/test/finder-catalogue.test.ts; readings in autobuild/kpi.json, docs/KPI_LOG.md, docs/acceptance/**
-- Repairs in files of this track, each with a test and a line in the report
+- packages/api-contract-admin/src/finder.ts, packages/server-admin/src/procedures/finder.ts, packages/server-admin/test/finder/procedures.test.ts
+- Added lines only: packages/api-contract-admin/src/{contract,index}.ts, packages/api-contract-admin/test/contract.test.ts (group list), packages/server-admin/src/procedures/index.ts, packages/server-admin/src/audit.ts, packages/server-admin/test/coverage.test.ts (`advertising.manage` in the list of what support lacks)
 
 ## Rules of this track
 
@@ -41,22 +45,24 @@ must be empty. If `pnpm verify` ends on time alone with every test passing, `aut
   Norway's register. Such a command goes to docs/HUMAN_TODO.md. No key is printed or committed.
 - `pnpm check` refuses the words company, companies, contact and deal in code and strings of `packages/*/src` (JSON files
   are not read): write `business`, `legal_person`, `approach`.
-- The database `erp_test` is shared by every test file. A test that leaves a row in `platform.finder_catalogues` or
-  `platform.finder_changes` holds the lock of `packages/db/test/finder-catalogue.ts` (made in TLFCS05) while it runs, or
-  works in a transaction that is rolled back.
-- Decisions: lines `- <step id>: ...` at the end of docs/DECISIONS.md under the heading `## Final build, track TLFC` (add the
-  heading at the end of the file if it is missing). No other line of that file changes.
+- The database `erp_test` is shared by every test file. A test that commits a row in `platform.finder_catalogues` or
+  `platform.finder_changes` there holds the lock of `packages/db/test/finder-catalogue.ts` (made in TLFCS05) for that one case,
+  at most 1 second; better is a transaction that is rolled back. Tests of the import use a database of their own.
+- Test limits are vitest's own: 5 s a case, 10 s a hook. Everything runs two to three times slower in a full verify, so plan for
+  at most 2 s; only the creation of a database may set its hook's timeout (180 s, as `tools/perf/test/resplit.test.ts` does).
+- Decisions: lines `- <step id>: ...` at the end of the section `## Final build, track TLFC` of docs/DECISIONS.md. The section is
+  there and holds what was settled while planning: read it, do not repeat it. No other line of that file changes.
 - No screen, no browser test, no new package beyond what this brief names, no limit raised, no test loosened. Use code of
   the repository before writing your own (builder rules 14 and 15); the report says what was reused.
 
 ## Interfaces
 
-- `node tools/kpi/finder-catalogue.mjs` is named in the design; TLFZ runs it again. TLFCS16 copies the readings from this step's report.
+- Consumes TLFCS06. TLFG, TLFS, TLFM, TLFP and TLFZ add their groups under `finder`.
 
 ## Commands
 
 First `pg_ctlcluster 16 main start` (already running is fine), then
-`pnpm test tools/kpi tools/finder packages/server/test/finder`,
+`pnpm test packages/server-admin/test/finder packages/server-admin/test/staff-roles packages/server-admin/test/coverage.test.ts packages/server/test/isolation/staff.test.ts packages/api-contract-admin`,
 `pnpm exec biome check --write <your files>`, then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`.
 Last, when every file is final, one full verify to its end, in the background, with the container to itself and nothing
 edited meanwhile (15 to 25 minutes here):
@@ -71,26 +77,27 @@ timeout 580 bash -c 'until grep -q "^VERIFY-END" .tmp/tlfc/verify-TLFCS15.log 2>
 ```
 
 Repeat the last line until `VERIFY-END` shows (delete the log before a new run). Only after `VERIFY-END exit 0` the report
-gets the line `Verify: exit 0`, alone on its line; the next line gives the seconds. A red test outside this step: write it
+gets the line `Verify: exit 0`, alone on its line; the next line gives the seconds. The gate refuses a log that is older than a
+changed file outside `autobuild/` and `docs/`: edit after the run means run again. A red test outside this step: write it
 to the report (file, test, that it passes alone) and run the full verify again; never close on a red run, never touch that
 test.
 
 ## Done when
 
-- `node tools/kpi/finder-catalogue.mjs --gate` exits 0, and `node tools/checks/kpi-log.mjs KLF13` finds its row
-- 20 real kills are counted in the output (a child that ended before its signal does not count), 0 files differ
-- `pnpm verify` and `pnpm test:e2e` exit 0 on the final code; the report has `Verify: exit 0` and the counts of the browser suite
-- K1 is 0 leaks, K2 100 %, K4 0 failed; the two `--reviewed` checks pass
-- a table in the report: each requirement Q39.201 to Q39.210 with the test that proves it, and what is not verified (a real bucket, S3's speed, a real release imported whole, the register, the workflow on GitHub)
-- the report has the lines `Deploy:` (what a merge does: migrations 3900 and 3901 run on the hosted database by the `migrate` job of CI; no new variable; no start-up check) and `For the chain session:`
-- the output of `git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive'` is in the report and empty
+- permission cases for all four: owner; support (reads both lists, is refused `activate`, and is refused `undo` of a catalogue change with nothing written); a role with only `usage.read`; a role with `advertising.read` and `.manage`; no session
+- activate, then undo, then undo of the undo: `finder_catalogue_active()` answers the right release after each, with three change rows and three audit rows
+- a failure after the change leaves no change row, no audit row and the old release; every refusal above has a case and leaves no audit row
+- the permission of a kind is proven by the named cases of `procedures.test.ts`, one per role above: the staff matrix (`staff-roles/matrix.test.ts`) and `coverage.test.ts` see only the gate's `advertising.read`, and `pnpm kpi:k2` does not run staff procedures at all
+- no answer holds a tenant's name or id
+- the three phases exit 0, the full verify ran, the report has `Verify: exit 0`
 
 ## For the reviewer
 
-You did not see the work. Run `node tools/kpi/finder-catalogue.mjs --gate` once yourself. Is the search measured what a tenant would do, or something easier (one file, a cached answer)? Are the kills real? Does a figure claim more than was measured?
-If you changed a file, run the step's tests and the three `--only` phases again; the full verify is run again by TLFCS15
-(this replaces "keep pnpm verify passing" of your prompt).
+You did not see the work. Permissions are the point. Try to undo a change without the permission of its kind, also by an id of another kind, and look whether `canUndo` or an error tells more than `advertising.read` may know.
+If you changed a file, run the step's tests, the three `--only` phases, `pnpm test packages/server/test/isolation packages/db/test/security` and
+`pnpm kpi:k2 --gate` again; the full verify is run again by TLFCS17 (this replaces "keep pnpm verify passing" of your prompt). This step is also part of the
+combined review on Fable that the track session starts before TLFCS17 (`autobuild/steps/TLFC-fable-review.md`); it does not replace yours.
 
 ## Out of scope
 
-- Documents apart from the KPI log (TLFCS16), merging `main` and the closing run (the track session), a new browser test or acceptance suite.
+- Screens (none; a line for autobuild/UI_DEFERRED.md goes into the report: staff page of the catalogue and the changes, with these four procedures), prices, switches and rules.

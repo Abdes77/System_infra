@@ -20,10 +20,11 @@ A release, in a folder or in Overture's bucket, comes out one country and one sq
 `tools/finder/release.mjs`, run under `tsx`:
 
 - `openRelease({ source, countries, workDir, memoryLimit = '4GB' })`: `source` is a folder of Parquet files or a release name. For one country after another it copies the needed columns of rows with that country and a confidence of at
-  least 0.6 into a table in a database file in `workDir` (never the whole release in memory), with the zoom 14 tile of each row by the same formula as `tileOf`.
+  least 0.6 into a table in a database file in `workDir`, with the zoom 14 tile of each row by the same formula as `tileOf`.
 - `tiles(country)` → counts for `cutSquares`, over rows that **`toPlace` keeps**: the rule lives in `place.mjs` alone. So the rows go through `toPlace` once, and the kept places are stored, before anything is counted.
 - `squares(country, cut)` → an async iterable of `{ square, places }` by square name and `id`, one square in memory at a time. An `id` that comes twice in a release is taken once (the higher confidence, then the smaller JSON text) and counted.
-- `report(country)` → `{ rows, kept, dropped: { country, closed, confidence, dataset, name, position, twice }, unknownDatasets: { name: count }, unmapped: { value: count } (the 50 most frequent), withSite, withPhone }`. Rows dropped by SQL are counted by SQL, so that the sums are of all rows of that country.
+- `report(country)` → `{ rows, kept, dropped: { country, closed, confidence, dataset, name, position, twice }, unknownDatasets: { name: count }, unmapped: { value: count } (the 50 most frequent), withSite, withPhone }`. Rows that SQL drops are counted by SQL **in the order of `toPlace`**: closed
+  before confidence, so that a row with both faults is `closed` in both; the sums are of all rows of that country.
 - `latestRelease()` → the newest release name in the bucket (list with a delimiter), and `parseReleaseList(xml)`, tested with a stored answer in `tools/finder/fixtures/`.
 - A column that is missing in the release: `operating_status`, `emails` are optional; any other is an error that names it, before a file is written. The old field `categories` is not read.
 - `close()` removes the database file, also after an error.
@@ -40,17 +41,19 @@ A release, in a folder or in Overture's bucket, comes out one country and one sq
   Norway's register. Such a command goes to docs/HUMAN_TODO.md. No key is printed or committed.
 - `pnpm check` refuses the words company, companies, contact and deal in code and strings of `packages/*/src` (JSON files
   are not read): write `business`, `legal_person`, `approach`.
-- The database `erp_test` is shared by every test file. A test that leaves a row in `platform.finder_catalogues` or
-  `platform.finder_changes` holds the lock of `packages/db/test/finder-catalogue.ts` (made in TLFCS05) while it runs, or
-  works in a transaction that is rolled back.
-- Decisions: lines `- <step id>: ...` at the end of docs/DECISIONS.md under the heading `## Final build, track TLFC` (add the
-  heading at the end of the file if it is missing). No other line of that file changes.
+- The database `erp_test` is shared by every test file. A test that commits a row in `platform.finder_catalogues` or
+  `platform.finder_changes` there holds the lock of `packages/db/test/finder-catalogue.ts` (made in TLFCS05) for that one case,
+  at most 1 second; better is a transaction that is rolled back. Tests of the import use a database of their own.
+- Test limits are vitest's own: 5 s a case, 10 s a hook. Everything runs two to three times slower in a full verify, so plan for
+  at most 2 s; only the creation of a database may set its hook's timeout (180 s, as `tools/perf/test/resplit.test.ts` does).
+- Decisions: lines `- <step id>: ...` at the end of the section `## Final build, track TLFC` of docs/DECISIONS.md. The section is
+  there and holds what was settled while planning: read it, do not repeat it. No other line of that file changes.
 - No screen, no browser test, no new package beyond what this brief names, no limit raised, no test loosened. Use code of
   the repository before writing your own (builder rules 14 and 15); the report says what was reused.
 
 ## Interfaces
 
-- Consumes `toPlace` (TLFCS04), `cutSquares`, `tileOf` (TLFCS03), `datasets.json` (TLFCS01). Provides the functions above to TLFCS11.
+- Consumes `toPlace` (TLFCS04), `cutSquares`, `tileOf` (TLFCS03), `datasets.json` (TLFCS01). Provides the functions above to TLFCS12 and `latestRelease` to TLFCS13.
 
 ## Commands
 
@@ -70,7 +73,8 @@ timeout 580 bash -c 'until grep -q "^VERIFY-END" .tmp/tlfc/verify-TLFCS10.log 2>
 ```
 
 Repeat the last line until `VERIFY-END` shows (delete the log before a new run). Only after `VERIFY-END exit 0` the report
-gets the line `Verify: exit 0`, alone on its line; the next line gives the seconds. A red test outside this step: write it
+gets the line `Verify: exit 0`, alone on its line; the next line gives the seconds. The gate refuses a log that is older than a
+changed file outside `autobuild/` and `docs/`: edit after the run means run again. A red test outside this step: write it
 to the report (file, test, that it passes alone) and run the full verify again; never close on a red run, never touch that
 test.
 
@@ -80,15 +84,16 @@ test.
 - `report` equals the invented `expected`, for every reason, and the reasons and kept sum up to the rows
 - a new dataset name is dropped, counted and named; a missing `confidence` column is an error, a missing `operating_status` is not
 - a test runs with the network functions replaced by ones that fail, and with the files given in another order: same result
-- the database file is gone after success and after an error; the whole of `tools/finder` tests stays under 40 seconds
+- **memory:** 300,000 generated rows of one country (made by SQL in DuckDB) are read to the end by a child process started with `--max-old-space-size=128`; the same rows held in one list would not fit, and the test shows that once. This case alone may set its own limit (60 s) and takes under 20 s alone
+- the database file is gone after success and after an error; the other tests of this step use at most 2,000 rows
 - the three phases exit 0, the full verify ran, the report has `Verify: exit 0`
 
 ## For the reviewer
 
 You did not see the work. Look for SQL built from text of the release or the command line without quoting, for a country that would be held whole in memory (US: about ten million rows), for a row that is dropped and not counted, and for an order that depends on DuckDB's threads.
-If you changed a file, run the step's tests and the three `--only` phases again; the full verify is run again by TLFCS15
+If you changed a file, run the step's tests and the three `--only` phases again; the full verify is run again by TLFCS17
 (this replaces "keep pnpm verify passing" of your prompt).
 
 ## Out of scope
 
-- Writing files to a store, the database row, the command line (TLFCS11).
+- Writing files to a store, the database row, the command line (TLFCS11 to TLFCS13).

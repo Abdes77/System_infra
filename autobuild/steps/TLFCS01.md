@@ -31,7 +31,7 @@ program that counted is in the repository, DuckDB is an allowed tool, and two sm
    `pnpm install`, a line in `allowedMajor` of `pins.mjs` (`'2'`, with a comment: monthly import, `tools/` only, MIT). For the
    suffix add a small table in `pins.mjs`, `exactForms = { '@duckdb/node-api': /^\d+\.\d+\.\d+-r\.\d+$/ }`: this one package must
    match its own form, every other one `x.y.z` as before. Two fixtures prove that the check did not get weaker: a range on this package fails, and
-   a suffix on another package fails. One line in docs/DECISIONS.md. A test in `tools/finder/test/duckdb-only-tools.test.ts` fails when
+   a suffix on another package fails. (Recorded in docs/DECISIONS.md already.) A test in `tools/finder/test/duckdb-only-tools.test.ts` fails when
    a file under `packages/` or `apps/` names `@duckdb/`.
 2. **`tools/finder/measure.mjs`** `--release <r> | --source <folder of parquet files> [--countries SE,FI,…] [--out <folder>]`, aggregates only. First
    `DESCRIBE` on one file; the real schema goes into the report. Fields expected: `id`, `names`, `addresses`, `websites`, `phones`,
@@ -52,15 +52,13 @@ program that counted is in the repository, DuckDB is an allowed tool, and two sm
 5. **`tools/finder/datasets.json`**: `[{ "dataset", "licence", "take": true|false, "note" }]` for every dataset found and every one the page names for places, licences from
    `https://docs.overturemaps.org/attribution/` (it answered 200) with the day read. AllThePlaces is `take: false`. A dataset
    whose licence cannot be established is `take: false`.
-6. **First line in docs/DECISIONS.md** (new heading `## Final build, track TLFC`): the step gates of this track follow
-   `autobuild/CHAIN_C.md` difference 8 and `CHAIN_E.md` difference 12 (one full `pnpm verify` per step, by the builder), because the spec's own
-   wording (own tests and three phases) is lighter and COORDINATION section 7 holds for every chain.
 
 ## Owns
 
 - tools/finder/measure.mjs, tools/finder/fixtures/sample.mjs, tools/finder/datasets.json, tools/finder/measured/**, tools/finder/test/{measure,duckdb-only-tools}.test.ts,
   docs/research/finder-places.md, tools/checks/fixtures/pins/{duckdb-range,suffix-elsewhere}/**
-- Shared files, only this step in the whole track: package.json (one `devDependencies` line), pnpm-lock.yaml, pnpm-workspace.yaml (one line), tools/checks/pins.mjs
+- Shared files: package.json (one `devDependencies` line; TLFCS13 later adds one script line), and only this step in the whole track: pnpm-lock.yaml,
+  pnpm-workspace.yaml (one line), tools/checks/pins.mjs
 
 ## Rules of this track
 
@@ -70,17 +68,19 @@ program that counted is in the repository, DuckDB is an allowed tool, and two sm
   Norway's register. Such a command goes to docs/HUMAN_TODO.md. No key is printed or committed.
 - `pnpm check` refuses the words company, companies, contact and deal in code and strings of `packages/*/src` (JSON files
   are not read): write `business`, `legal_person`, `approach`.
-- The database `erp_test` is shared by every test file. A test that leaves a row in `platform.finder_catalogues` or
-  `platform.finder_changes` holds the lock of `packages/db/test/finder-catalogue.ts` (made in TLFCS05) while it runs, or
-  works in a transaction that is rolled back.
-- Decisions: lines `- <step id>: ...` at the end of docs/DECISIONS.md under the heading `## Final build, track TLFC` (add the
-  heading at the end of the file if it is missing). No other line of that file changes.
+- The database `erp_test` is shared by every test file. A test that commits a row in `platform.finder_catalogues` or
+  `platform.finder_changes` there holds the lock of `packages/db/test/finder-catalogue.ts` (made in TLFCS05) for that one case,
+  at most 1 second; better is a transaction that is rolled back. Tests of the import use a database of their own.
+- Test limits are vitest's own: 5 s a case, 10 s a hook. Everything runs two to three times slower in a full verify, so plan for
+  at most 2 s; only the creation of a database may set its hook's timeout (180 s, as `tools/perf/test/resplit.test.ts` does).
+- Decisions: lines `- <step id>: ...` at the end of the section `## Final build, track TLFC` of docs/DECISIONS.md. The section is
+  there and holds what was settled while planning: read it, do not repeat it. No other line of that file changes.
 - No screen, no browser test, no new package beyond what this brief names, no limit raised, no test loosened. Use code of
   the repository before writing your own (builder rules 14 and 15); the report says what was reused.
 
 ## Interfaces
 
-- TLFCS02 reads `measured/taxonomy.json`; TLFCS04 and TLFCS10 read `datasets.json`; TLFCS15 copies the fill rates of `measured/places.json`.
+- TLFCS02 reads `measured/taxonomy.json`; TLFCS04 and TLFCS10 read `datasets.json`; TLFCS17 copies the fill rates of `measured/places.json`.
 
 ## Commands
 
@@ -100,7 +100,8 @@ timeout 580 bash -c 'until grep -q "^VERIFY-END" .tmp/tlfc/verify-TLFCS01.log 2>
 ```
 
 Repeat the last line until `VERIFY-END` shows (delete the log before a new run). Only after `VERIFY-END exit 0` the report
-gets the line `Verify: exit 0`, alone on its line; the next line gives the seconds. A red test outside this step: write it
+gets the line `Verify: exit 0`, alone on its line; the next line gives the seconds. The gate refuses a log that is older than a
+changed file outside `autobuild/` and `docs/`: edit after the run means run again. A red test outside this step: write it
 to the report (file, test, that it passes alone) and run the full verify again; never close on a red run, never touch that
 test.
 
@@ -116,9 +117,9 @@ test.
 ## For the reviewer
 
 You did not see the work. Look first at the honesty of the figures: does the report say what was read, and would the command give them again? Then at `pins.mjs`: is any other package treated more loosely than before? Then compare two licences of `datasets.json` with the page.
-If you changed a file, run the step's tests and the three `--only` phases again; the full verify is run again by TLFCS15
+If you changed a file, run the step's tests and the three `--only` phases again; the full verify is run again by TLFCS17
 (this replaces "keep pnpm verify passing" of your prompt).
 
 ## Out of scope
 
-- The list of categories (TLFCS02), the import (TLFCS10, TLFCS11), any database.
+- The list of categories (TLFCS02), the import (TLFCS10 to TLFCS13), any database.
