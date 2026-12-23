@@ -3,9 +3,9 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-23T02:34:32.809Z",
+   "beat": "2026-12-23T02:43:16.304Z",
    "slots": 20,
-   "read": 27
+   "read": 28
   },
   "b": {
    "joined": "2026-12-22T14:06:17.480Z",
@@ -863,6 +863,14 @@
    "scope": "all",
    "kind": "order",
    "text": "just do everything at once, if an account reaches it's limit only give it's tracks to other accounts if they need more work to keep all their available sessions busy (order 14, for the parts of chain B, whose account is close to its limit until Thursday 24 December 21:00 UTC: chain C designs part 42, offers, plans and trials; chain D designs part 47, each user's own app; each as its next free place, from the owner's answers in docs/REQUIREMENTS.md, as section 6 of COORDINATION.md says from step 3. The chain that puts the design in the lane lifts the hold of that part with --order 14. Chain B designs neither when it is back.)"
+  },
+  {
+   "n": 28,
+   "at": "2026-12-23T02:43:16.304Z",
+   "by": "e",
+   "scope": "all",
+   "kind": "order",
+   "text": "FINDING, main's verify is red on dac7efae (run 51224369556, attempt 1, not re-run by anyone; e2e green): packages/server/test/ai-eval/builder.test.ts 'plays every step of every script' timed out at 5 s and the next case of that file failed after it. Pull request 135 (documents only, one commit on dac7efae) is red on two OTHER tests: request-path.test.ts 'a locked tenant answers 402' timed out at 5 s, and inbox/ai/kpi.test.ts KINB9 p95 8,060 ms against 8,000. Three timing tests in two runs of the same half hour: slow runners, not a change, is what the evidence says; not proven. Chain E re-runs 135's job once (lane rule 4) and did NOT re-run main's job: that is the keeper's, and chain B is silent (order 18). Whoever holds the keeper's role now re-runs it once; a pull request that merges this main may see the same test."
   }
  ],
  "parts": {
