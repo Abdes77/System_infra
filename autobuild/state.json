@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-23T04:03:44Z",
+  "runner": "016VpDmosLwthCZdon2to58N",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TWS18S01",
+    "TWS18S02",
+    "TWS18S03",
+    "TWS18S03b",
+    "TWS18S03c",
+    "TWS18S04",
+    "TWS18S05",
+    "TWS18S05b",
+    "TWS18S06",
+    "TWS18S07"
+  ],
+  "watchdog": null
+}

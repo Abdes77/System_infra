@@ -1,0 +1,679 @@
+{
+  "version": 1,
+  "project": "erp-final-TWS18",
+  "branch": "claude/final-build-tws18",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 2,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus",
+    "fable"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmosLwthCZdon2to58N",
+  "requirements": {
+    "Q45.1801": "The door: fixed order of checks, counters per address and site, a solved sum above the threshold, refusals that tell nothing",
+    "Q45.1802": "Tickets: signed, own random id, 24 hours, not before 2 seconds, used once, never part of a page",
+    "Q45.1803": "Without script: confirm once, suspect above the threshold, never refused for having no script",
+    "Q45.1804": "Safe pictures: JPEG, PNG, WebP by content, 10 MB, 40 million pixels, new WebP files, no metadata, 10 s and 512 MB added",
+    "Q45.1805": "Missing key: everything refused with door_closed, and a state for the health answer"
+  },
+  "kpis": [
+    {
+      "id": "KWS9",
+      "name": "Robots and people at the door",
+      "target": "(a) 0 of 10,000 stored; (b) at most 1 % of 10,000 stored as not suspect; people refused 0, suspect at most 1 % of 200; (c) and people behind a robot's address reported",
+      "how": "node tools/kpi/sites.mjs --only KWS9 --gate",
+      "step": "TWS18S07"
+    },
+    {
+      "id": "TWS18-pictures",
+      "name": "Hostile pictures",
+      "target": "500 files: 0 exceptions, none over 10 s or over 512 MB added",
+      "how": "pnpm test packages/server/test/images",
+      "step": "TWS18S03b"
+    },
+    {
+      "id": "K1",
+      "name": "Isolation",
+      "target": "0 leaks, with this track's cases (sites-door.test.ts)",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "TWS18S07"
+    },
+    {
+      "id": "K2",
+      "name": "Permissions",
+      "target": "100 %; this track adds no role, grant or procedure, so no case",
+      "how": "pnpm kpi:k2 --gate",
+      "step": "TWS18S07"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "The door"
+    },
+    {
+      "id": "M2",
+      "title": "Pictures"
+    },
+    {
+      "id": "M3",
+      "title": "Measured, reviewed, repaired"
+    },
+    {
+      "id": "M4",
+      "title": "Acceptance"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TWS18S01",
+      "title": "The door and its tickets",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Order of checks, keys, tickets and counters share invariants and touch the database and concurrency: opus at high, an independent opus review at high; Fable reads the whole door in S05.",
+      "depends_on": [],
+      "covers": [
+        "Q45.1801",
+        "Q45.1802",
+        "Q45.1803",
+        "Q45.1805"
+      ],
+      "checks": [
+        {
+          "cmd": "echo '352ce4da674d33b29a6f08c51dfcae43c87fe7e04cd6b1f11fd65e9cb52ec474  autobuild/steps/tws18-checks.mjs' | sha256sum -c -",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tws18-checks.mjs verified TWS18S01",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tws18-checks.mjs scope",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tws18-checks.mjs tests packages/server/test/sites/door request.test.ts ticket.test.ts counters.test.ts door.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/isolation/sites-door.test.ts",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tws18-checks.mjs"
+      ]
+    },
+    {
+      "id": "TWS18S02",
+      "title": "The sum the browser solves, and the script's part",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A protocol between browser and server with replay, binding and lock-out questions: opus at high, an independent opus review at high.",
+      "depends_on": [
+        "TWS18S01"
+      ],
+      "covers": [
+        "Q45.1801",
+        "Q45.1803"
+      ],
+      "checks": [
+        {
+          "cmd": "echo '352ce4da674d33b29a6f08c51dfcae43c87fe7e04cd6b1f11fd65e9cb52ec474  autobuild/steps/tws18-checks.mjs' | sha256sum -c -",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tws18-checks.mjs verified TWS18S02",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tws18-checks.mjs scope",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tws18-checks.mjs ticket",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tws18-checks.mjs tests packages/server/test/sites/door proof.test.ts browser.test.ts door.test.ts ticket.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/isolation/sites-door.test.ts",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tws18-checks.mjs"
+      ]
+    },
+    {
+      "id": "TWS18S03",
+      "title": "Safe pictures",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Threads, a memory budget and WebAssembly need judgment and measuring: opus at high, reviewed as an attacker by an independent opus at high.",
+      "depends_on": [],
+      "covers": [
+        "Q45.1804"
+      ],
+      "checks": [
+        {
+          "cmd": "echo '352ce4da674d33b29a6f08c51dfcae43c87fe7e04cd6b1f11fd65e9cb52ec474  autobuild/steps/tws18-checks.mjs' | sha256sum -c -",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tws18-checks.mjs verified TWS18S03",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tws18-checks.mjs scope",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tws18-checks.mjs tests packages/server/test/images safe.test.ts memory.test.ts limits.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tws18-checks.mjs"
+      ]
+    },
+    {
+      "id": "TWS18S03b",
+      "title": "500 hostile pictures",
+      "milestone": "M2",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "What the files find is repaired here, in thread and memory code that needs opus at high; an independent opus at high probes the repaired code once more.",
+      "depends_on": [
+        "TWS18S03"
+      ],
+      "covers": [
+        "Q45.1804"
+      ],
+      "checks": [
+        {
+          "cmd": "echo '352ce4da674d33b29a6f08c51dfcae43c87fe7e04cd6b1f11fd65e9cb52ec474  autobuild/steps/tws18-checks.mjs' | sha256sum -c -",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tws18-checks.mjs verified TWS18S03b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tws18-checks.mjs scope",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tws18-checks.mjs says TWS18S03b 'Hostile pictures: 500 files, 0 exceptions'",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tws18-checks.mjs tests packages/server/test/images hostile.test.ts safe.test.ts memory.test.ts limits.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tws18-checks.mjs"
+      ]
+    },
+    {
+      "id": "TWS18S03c",
+      "title": "Pictures in a hosted function",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A small addition to one build script with its test named and the real apps built by the check deploy-build: sonnet at medium, an opus review at high because every hosted app is built by it.",
+      "depends_on": [
+        "TWS18S03"
+      ],
+      "covers": [
+        "Q45.1804"
+      ],
+      "checks": [
+        {
+          "cmd": "echo '352ce4da674d33b29a6f08c51dfcae43c87fe7e04cd6b1f11fd65e9cb52ec474  autobuild/steps/tws18-checks.mjs' | sha256sum -c -",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tws18-checks.mjs verified TWS18S03c",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tws18-checks.mjs scope",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tws18-checks.mjs tests tools/build/test picture-worker.test.ts functions.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tws18-checks.mjs"
+      ]
+    },
+    {
+      "id": "TWS18S04",
+      "title": "Measuring the door: KWS9",
+      "milestone": "M3",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "What counts as stored, refused and suspect decides whether the KPI means anything, over database, simulated clock and a real browser: opus at high, opus review at high.",
+      "depends_on": [
+        "TWS18S02"
+      ],
+      "covers": [
+        "Q45.1801",
+        "Q45.1802",
+        "Q45.1803"
+      ],
+      "checks": [
+        {
+          "cmd": "echo '352ce4da674d33b29a6f08c51dfcae43c87fe7e04cd6b1f11fd65e9cb52ec474  autobuild/steps/tws18-checks.mjs' | sha256sum -c -",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tws18-checks.mjs verified TWS18S04",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tws18-checks.mjs scope",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tws18-checks.mjs tests tools/kpi/test/kws9.test.ts kws9.test.ts",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node tools/kpi/sites.mjs --only KWS9 --gate",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tws18-checks.mjs kpi KWS9",
+          "timeout_s": 60
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tws18-checks.mjs"
+      ]
+    },
+    {
+      "id": "TWS18S05",
+      "title": "Independent review of the public door [Fable; if refused or over 70 %: PLAN_REVIEW.md, procedure 1]",
+      "milestone": "M3",
+      "kind": "harden",
+      "model": "fable",
+      "effort": "high",
+      "why": "COORDINATION section 13 point 1 requires Fable for the boundary between tenants and strangers, by an agent that saw none of the work; it changes no product code, the gate runs its probes and compares its changes, so no second review.",
+      "depends_on": [
+        "TWS18S01",
+        "TWS18S02",
+        "TWS18S04"
+      ],
+      "covers": [
+        "Q45.1801",
+        "Q45.1802",
+        "Q45.1803",
+        "Q45.1805"
+      ],
+      "checks": [
+        {
+          "cmd": "echo '352ce4da674d33b29a6f08c51dfcae43c87fe7e04cd6b1f11fd65e9cb52ec474  autobuild/steps/tws18-checks.mjs' | sha256sum -c -",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tws18-checks.mjs findings",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tws18-checks.mjs probes",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tws18-checks.mjs tests packages/server/test/sites/door review.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/isolation/sites-door.test.ts",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        }
+      ],
+      "review": null,
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tws18-checks.mjs",
+        "packages/server/src",
+        "tools"
+      ]
+    },
+    {
+      "id": "TWS18S05b",
+      "title": "Repair what the review of the door found [procedures 1 and 2 of PLAN_REVIEW.md]",
+      "milestone": "M3",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Repairs at this boundary need judgment (opus at high) and are themselves changes section 13 point 1 names, so their review, one small diff, is on fable at high.",
+      "depends_on": [
+        "TWS18S05"
+      ],
+      "covers": [
+        "Q45.1801",
+        "Q45.1802",
+        "Q45.1803",
+        "Q45.1805"
+      ],
+      "checks": [
+        {
+          "cmd": "echo '352ce4da674d33b29a6f08c51dfcae43c87fe7e04cd6b1f11fd65e9cb52ec474  autobuild/steps/tws18-checks.mjs' | sha256sum -c -",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "git diff --exit-code \"$(git log --format=%H -1 --grep='^TWS18S05: ')\" -- packages/server/test/sites/door/review.test.ts",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tws18-checks.mjs repaired",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tws18-checks.mjs verified TWS18S05b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tws18-checks.mjs scope",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tws18-checks.mjs ticket",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tws18-checks.mjs tests packages/server/test/sites/door review.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/isolation/sites-door.test.ts",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; KL_STEP=TWS18S05b node tools/kpi/sites.mjs --only KWS9 --gate",
+          "timeout_s": 600
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tws18-checks.mjs",
+        "packages/server/test/sites/door/review.test.ts"
+      ]
+    },
+    {
+      "id": "TWS18S06",
+      "title": "Documents",
+      "milestone": "M4",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Added sections whose facts the gate checks: sonnet at medium; an opus review at high reads every claim against the code.",
+      "depends_on": [
+        "TWS18S03b",
+        "TWS18S03c",
+        "TWS18S05b"
+      ],
+      "covers": [
+        "Q45.1801",
+        "Q45.1804",
+        "Q45.1805"
+      ],
+      "checks": [
+        {
+          "cmd": "echo '352ce4da674d33b29a6f08c51dfcae43c87fe7e04cd6b1f11fd65e9cb52ec474  autobuild/steps/tws18-checks.mjs' | sha256sum -c -",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tws18-checks.mjs docs",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tws18-checks.mjs scope",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/checks/report.mjs --extras",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/checks/owner-docs.mjs",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tws18-checks.mjs",
+        "packages",
+        "tools",
+        "apps"
+      ]
+    },
+    {
+      "id": "TWS18S07",
+      "title": "Acceptance",
+      "milestone": "M4",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One full verify by the agent and named commands by the gate, each once: sonnet at medium, no review, because nothing but a report is written.",
+      "depends_on": [
+        "TWS18S06"
+      ],
+      "covers": [
+        "Q45.1801",
+        "Q45.1802",
+        "Q45.1803",
+        "Q45.1804",
+        "Q45.1805"
+      ],
+      "checks": [
+        {
+          "cmd": "echo '352ce4da674d33b29a6f08c51dfcae43c87fe7e04cd6b1f11fd65e9cb52ec474  autobuild/steps/tws18-checks.mjs' | sha256sum -c -",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tws18-checks.mjs verified TWS18S07",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tws18-checks.mjs scope",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tws18-checks.mjs docs",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tws18-checks.mjs says TWS18S07 'Deploy:' 'Deleted files:' 'For the chain session:'",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/checks/frozen.mjs --reviewed",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/checks/e2e-gate.mjs --reviewed",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k2 --gate",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; KL_STEP=TWS18S07 node tools/kpi/sites.mjs --only KWS9 --gate",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test:e2e",
+          "timeout_s": 2800
+        }
+      ],
+      "review": null,
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tws18-checks.mjs",
+        "packages",
+        "tools",
+        "apps"
+      ]
+    }
+  ]
+}
