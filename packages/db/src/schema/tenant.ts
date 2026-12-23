@@ -2127,3 +2127,29 @@ export const exchangeRates = tenantSchema.table(
     check('exchange_rates_note_length', sql`char_length(${t.note}) <= 200`),
   ],
 );
+
+/**
+ * Kept voice recordings (migration 4620, track TAS3; autobuild/SPEC.md Q46.77): one row per
+ * recording a workspace chose to keep, with its speaker and the file of the sound; it ends 30 days
+ * after it was made.
+ */
+export const voiceRecordings = tenantSchema.table(
+  'voice_recordings',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    userId: uuid('user_id').notNull(),
+    fileId: uuid('file_id').notNull(),
+    seconds: integer('seconds').notNull(),
+    language: text('language').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+    expiresAt: at('expires_at').notNull().default(sql`now() + interval '30 days'`),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('voice_recordings_seconds_check', sql`${t.seconds} between 0 and 600`),
+    check('voice_recordings_language_len', sql`char_length(${t.language}) <= 35`),
+    index('voice_recordings_user_idx').on(t.tenantId, t.userId, t.createdAt.desc(), t.id),
+    index('voice_recordings_expiry_idx').on(t.tenantId, t.expiresAt),
+  ],
+);

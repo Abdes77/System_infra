@@ -13,6 +13,7 @@ import { defineJob, type JobContext, type JobDef, type JobResult, jobByName } fr
 import { advanceRun, failRun, RestoreError, RestoreRefusal } from '../restore/engine.ts';
 import { assertRestoreFeature } from '../restore/feature.ts';
 import { type RestoreSource, restoreSource } from '../restore/source.ts';
+import { registerVoiceRestoreReplay } from '../restore/voice.ts';
 
 export const TENANT_RESTORE_JOB = 'staff.tenant_restore.run';
 /** How long one call of the job works on its run, in milliseconds. */
@@ -87,8 +88,12 @@ export async function runTenantRestoreJob(ctx: JobContext): Promise<JobResult> {
   return { again: { afterSeconds: RESTORE_JOB_AGAIN_SECONDS } };
 }
 
-/** Registers `staff.tenant_restore.run`; a second call changes nothing. */
+/**
+ * Registers `staff.tenant_restore.run` and the replay hook its swaps run; a second call changes
+ * nothing.
+ */
 export function registerTenantRestoreJob(): JobDef {
+  registerVoiceRestoreReplay();
   return (
     jobByName(TENANT_RESTORE_JOB) ??
     defineJob({

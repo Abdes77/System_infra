@@ -18,6 +18,10 @@ import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { newId } from '../../../packages/db/src/id.ts';
 import { withConn } from '../../../packages/db/src/testing.ts';
+import {
+  ASSISTANT_MODULE,
+  VOICE_KEEP_RECORDINGS,
+} from '../../../packages/server/src/voice/settings.ts';
 import type { StaffAuditEntry } from '../../../packages/server-admin/src/audit.ts';
 import {
   loadRestoreRun,
@@ -34,6 +38,7 @@ import {
   restoreStaffOwner,
   seedRestoreTenant,
 } from '../../../packages/server-admin/test/restore/support.ts';
+import { onTenant } from '../../../packages/server-admin/test/restore/swap-support.ts';
 import { type CommandDeps, main } from '../cli.ts';
 
 const run = promisify(execFile);
@@ -195,6 +200,14 @@ beforeAll(async () => {
     });
     expect(res.status, JSON.stringify(res.data)).toBe(200);
   }
+  // At the restore point N keeps voice recordings: its resumed swap must switch that off.
+  await onTenant(n.tenantId, (q) =>
+    q(
+      `insert into tenant.module_settings (tenant_id, module, key, value)
+       values ($1::uuid, $2, $3, 'true'::jsonb)`,
+      [n.tenantId, ASSISTANT_MODULE, VOICE_KEEP_RECORDINGS],
+    ),
+  );
   const takenAt = new Date(Date.now() - 180_000);
   at = new Date(takenAt.getTime() + 30_000);
   await kit.capture(takenAt);
@@ -439,6 +452,15 @@ describe('needs_command and resume', () => {
       expect(runIdOf(resumed, 'done')).toBe(runId);
       expect(process.env.TENANT_TX_LIMIT_MS).toBe('0');
       expect(((await loadRestoreRun(runId)) as RestoreRun).state).toBe('done');
+      // The command's swap runs the replay hooks of the staff worker (TAS3S02).
+      const [keeping] = await onTenant(n.tenantId, (q) =>
+        q(
+          `select value, version from tenant.module_settings
+            where tenant_id = $1::uuid and module = $2 and key = $3`,
+          [n.tenantId, ASSISTANT_MODULE, VOICE_KEEP_RECORDINGS],
+        ),
+      );
+      expect(keeping).toEqual({ value: false, version: 2 });
       // A resume of a finished run changes nothing and ends with its state.
       const again = await cli(['resume', '--run', runId, '--staff', ownerEmail]);
       expect([again.code, runIdOf(again, 'done')]).toEqual([0, runId]);

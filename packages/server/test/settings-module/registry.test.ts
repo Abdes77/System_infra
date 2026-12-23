@@ -77,9 +77,15 @@ describe('moduleSettingsRegistry', () => {
           .matchAll(/\bfrom\s*['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]/g),
       ].map((m) => m[1] ?? m[2]);
     expect(importsOf('registry.ts')).toEqual(['@erp/settings-registry', './modules.ts']);
-    // A module's declaration file (the first is the shell's navigation) imports the registry only.
-    expect(importsOf('modules.ts')).toEqual(['@erp/settings-registry', '../shell/settings.ts']);
+    // A module's declaration file (the shell's navigation, the voice settings) imports the
+    // registry only.
+    expect(importsOf('modules.ts')).toEqual([
+      '@erp/settings-registry',
+      '../shell/settings.ts',
+      '../voice/settings.ts',
+    ]);
     expect(importsOf('../shell/settings.ts')).toEqual(['@erp/settings-registry']);
+    expect(importsOf('../voice/settings.ts')).toEqual(['@erp/settings-registry']);
     const text = readFileSync(
       new URL('../../src/settings-module/registry.ts', import.meta.url),
       'utf8',

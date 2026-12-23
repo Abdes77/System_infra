@@ -4,6 +4,7 @@
 // environment): `pnpm settings:docs` (TSETS07) loads it alone.
 import type { ModuleSettings } from '@erp/settings-registry';
 import { shellSettings } from '../shell/settings.ts';
+import { assistantSettings } from '../voice/settings.ts';
 
 /** Every module's settings. */
-export const MODULE_SETTINGS: readonly ModuleSettings[] = [shellSettings];
+export const MODULE_SETTINGS: readonly ModuleSettings[] = [shellSettings, assistantSettings];

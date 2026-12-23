@@ -147,6 +147,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // TSCH: the Calendly link holds a sealed signing key and the live webhook route; a rewind must
   // not undo them.
   schedule_calendly: { restore: 'keep' },
+  // TAS3: a recording its speaker removed must not come back with a restore, and one made after
+  // the snapshot must stay listed, so that the sweep still removes its sound.
+  voice_recordings: { restore: 'keep' },
   imports: { restore: 'restore' },
   import_chunks: { restore: 'restore' },
   // counter: sequences of issued numbers.

@@ -676,6 +676,17 @@ export const tenantRows: Record<string, TenantRowFactory> = {
     },
   }),
   change_feed_epoch: (tenantId) => ({ row: { tenant_id: tenantId } }),
+  // A kept voice recording (track TAS3, migration 4620).
+  voice_recordings: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      user_id: newId(),
+      file_id: newId(),
+      seconds: 12,
+      language: 'en',
+    },
+  }),
   // One staged page of a restore run (part 38, migration 3810). Neither app role holds any
   // privilege on it: the client's cases answer 42501, the migrator's reach the rows.
   restore_stage: (tenantId) => ({
