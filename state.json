@@ -15,7 +15,7 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-23T05:47:33.027Z",
+   "beat": "2026-12-23T05:48:46.189Z",
    "slots": 27,
    "read": 30
   },
@@ -690,6 +690,14 @@
    "chain": "d",
    "deploy": "nothing",
    "at": "2026-12-22T21:33:05.981Z"
+  },
+  {
+   "pr": 140,
+   "track": "TS6A",
+   "branch": "claude/final-build-ts6a",
+   "chain": "a",
+   "deploy": "platform migrations 3000 and 3002 and tenant migration 3001 (additive), applied before the new code serves; no new variable needed to start (DATABASE_SECRET_KEYS and TENANT_POOL_MAX optional); no start-up check",
+   "at": "2026-12-23T05:48:46.189Z"
   }
  ],
  "laneHeadSince": "2026-12-23T05:47:33.027Z",

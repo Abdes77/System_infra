@@ -48,6 +48,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 9. Pull request 138, T20C, chain e. Deploy: nothing
 10. Pull request 139, TADW, chain e. Deploy: nothing
 11. Pull request 122, chain D: CHAIN_D.md tidied by order 13, part 40 catalog corrected (documents only), chain d. Deploy: nothing
+12. Pull request 140, TS6A, chain a. Deploy: platform migrations 3000 and 3002 and tenant migration 3001 (additive), applied before the new code serves; no new variable needed to start (DATABASE_SECRET_KEYS and TENANT_POOL_MAX optional); no start-up check
 
 ## Who builds what
 
@@ -149,7 +150,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-23T05:47Z, orders read 30 of 30; 27 places
+- a: last heard from 2026-12-23T05:48Z, orders read 30 of 30; 27 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 30; 10 places
 - c: last heard from 2026-12-23T02:52Z, orders read 29 of 30; 13 places
 - d: last heard from 2026-12-23T02:21Z, orders read 26 of 30; 15 places
