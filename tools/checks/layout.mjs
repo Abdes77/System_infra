@@ -45,6 +45,7 @@ const expected = {
     'ads-wire-meta',
     'ads-wire-tiktok',
     'ads-wire-microsoft',
+    'ads-wire-google',
   ],
 };
 
