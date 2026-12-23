@@ -219,8 +219,8 @@
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tas5-s02.json .tmp/tas5-s02.txt; pnpm exec vitest run packages/print/test packages/blocks/test packages/server/test/print/ packages/server/test/reports/ packages/server/test/procedures/print.test.ts packages/server/test/procedures/reports.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/tas5-s02.json >.tmp/tas5-s02.txt 2>&1; test -s .tmp/tas5-s02.json || { tail -n 60 .tmp/tas5-s02.txt; exit 1; }; node -e 'const j=JSON.parse(require(\"fs\").readFileSync(process.argv[1],\"utf8\"));const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status===\"failed\"||x.status===\"todo\").map((x)=>x.fullName+\": \"+x.status+\" \"+((x.failureMessages||[])[0]||\"\").slice(0,300));if(j.success!==true)bad.push(\"the run did not succeed\");for(const a of process.argv.slice(2)){const i=a.lastIndexOf(\"=\");const d=a.slice(0,i),n=Number(a.slice(i+1));const m=t.filter((x)=>x.ancestorTitles.includes(d));const p=m.filter((x)=>x.status===\"passed\").length;if(p<n)bad.push(\"describe \\\"\"+d+\"\\\": \"+p+\" passing tests, at least \"+n+\" expected\");if(p!==m.length)bad.push(\"describe \\\"\"+d+\"\\\": \"+(m.length-p)+\" tests failed or skipped\")}if(bad.length){console.error(bad.join(\"\\n\"));process.exit(1)}console.log(t.length+\" tests, none failed\")' .tmp/tas5-s02.json 'screen.figure=7' 'screen.text=7' 'a given page=8'",
           "timeout_s": 1200
         },
-        "node -e 'const d=require(\"./packages/blocks/package.json\").dependencies;if(d[\"@erp/print\"]!==\"workspace:*\"){console.error(\"packages/blocks/package.json lacks @erp/print\");process.exit(1)}'",
-        "! grep -rnE \"from '@erp/print'|from '@erp/print/(html|report|blocks|xlsx|svg|email|walk)\" packages/blocks/src || { echo 'blocks may import @erp/print/markdown only'; exit 1; }",
+        "test -s packages/config/src/markdown.ts && test ! -e packages/print/src/markdown.ts || { echo 'the Markdown reader is not in packages/config/src/markdown.ts alone'; exit 1; }",
+        "! grep -rn '@erp/print' packages/blocks/src packages/blocks/package.json || { echo 'blocks may not import @erp/print'; exit 1; }",
         {
           "cmd": "pnpm ai:catalogue >/dev/null && git diff --exit-code packages/server/src/ai/block-catalogue.json",
           "timeout_s": 300
@@ -281,12 +281,19 @@
         "docs/contracts",
         "tools/contract-frozen.json",
         "packages/db",
-        "packages/config",
         "packages/api-contract",
         "packages/i18n",
         "packages/server/src/reports",
         "packages/server/src/procedures",
-        "packages/server/src/jobs"
+        "packages/server/src/jobs",
+        "pnpm-lock.yaml",
+        "packages/blocks/test",
+        "packages/blocks/package.json",
+        "packages/config/src/format",
+        "packages/config/src/server",
+        "packages/config/src/contract.ts",
+        "packages/config/src/features.ts",
+        "packages/config/test"
       ]
     },
     {

@@ -1,0 +1,1066 @@
+diff --git a/autobuild/PLAN_REVIEW.md b/autobuild/PLAN_REVIEW.md
+index bad59dbdc..be5e8cfad 100644
+--- a/autobuild/PLAN_REVIEW.md
++++ b/autobuild/PLAN_REVIEW.md
+@@ -51,3 +51,7 @@ Step ids: the review step the spec's outline and design 5.4 speak of (S07 there)
+ ## Which model reviewed TAS5S14
+ 
+ (The track session adds the line here.)
++
++## Correction during the build
++
++- TAS5S02 (23 December 2026): the plan put the moved Markdown reader into `@erp/print`; `packages/blocks/test/standard.test.ts` allows a block's folder no import of that package. The brief was wrong, not the test: the reader goes to `@erp/config`, which blocks may already import. The test is unchanged; no new package link is needed.
+diff --git a/packages/blocks/src/blocks/text/markdown.ts b/packages/blocks/src/blocks/text/markdown.ts
+index 04f914256..a54b83b95 100644
+--- a/packages/blocks/src/blocks/text/markdown.ts
++++ b/packages/blocks/src/blocks/text/markdown.ts
+@@ -1,92 +1,7 @@
+-// A small safe subset of Markdown as data: headings (#, ##, ###), paragraphs, bullet lists (- or *),
+-// numbered lists (1.), **bold**, *italic*, `code` and [links](http, https or mailto). Anything else
+-// is plain text. The result is a tree the component turns into elements; no HTML is ever built.
+-
+-export type Inline =
+-  | { kind: 'text'; text: string }
+-  | { kind: 'bold' | 'italic'; children: Inline[] }
+-  | { kind: 'code'; text: string }
+-  | { kind: 'link'; href: string; children: Inline[] };
+-
+-export type MarkdownBlock =
+-  | { kind: 'heading'; level: 1 | 2 | 3; children: Inline[] }
+-  | { kind: 'paragraph'; children: Inline[] }
+-  | { kind: 'list'; ordered: boolean; items: Inline[][] };
+-
+-const SAFE_HREF = /^(https?:\/\/|mailto:)[^\s]+$/i;
+-
+-/** Whether a link target may be followed: http, https or mailto only. */
+-export const isSafeHref = (href: string): boolean => SAFE_HREF.test(href);
+-
+-const TOKEN = /`([^`]+)`|\*\*([^*]+)\*\*|\*([^*\s][^*]*)\*|\[([^\]]+)\]\(([^)\s]+)\)/;
+-
+-/** Inline spans of one line of text. */
+-export function parseInline(source: string): Inline[] {
+-  const out: Inline[] = [];
+-  let rest = source;
+-  while (rest.length > 0) {
+-    const m = TOKEN.exec(rest);
+-    if (!m) {
+-      out.push({ kind: 'text', text: rest });
+-      break;
+-    }
+-    if (m.index > 0) out.push({ kind: 'text', text: rest.slice(0, m.index) });
+-    if (m[1] !== undefined) out.push({ kind: 'code', text: m[1] });
+-    else if (m[2] !== undefined) out.push({ kind: 'bold', children: parseInline(m[2]) });
+-    else if (m[3] !== undefined) out.push({ kind: 'italic', children: parseInline(m[3]) });
+-    else if (m[4] !== undefined && m[5] !== undefined) {
+-      if (isSafeHref(m[5])) out.push({ kind: 'link', href: m[5], children: parseInline(m[4]) });
+-      else out.push({ kind: 'text', text: m[4] });
+-    }
+-    rest = rest.slice(m.index + m[0].length);
+-  }
+-  return out;
+-}
+-
+-const HEADING = /^(#{1,3})\s+(.*)$/;
+-const BULLET = /^[-*]\s+(.*)$/;
+-const NUMBERED = /^\d+\.\s+(.*)$/;
+-
+-/** The blocks of a Markdown text. */
+-export function parseMarkdown(source: string): MarkdownBlock[] {
+-  const blocks: MarkdownBlock[] = [];
+-  let paragraph: string[] = [];
+-  const flush = () => {
+-    if (paragraph.length > 0) {
+-      blocks.push({ kind: 'paragraph', children: parseInline(paragraph.join(' ')) });
+-      paragraph = [];
+-    }
+-  };
+-  for (const raw of source.replaceAll('\r\n', '\n').split('\n')) {
+-    const line = raw.trim();
+-    if (line === '') {
+-      flush();
+-      continue;
+-    }
+-    const heading = HEADING.exec(line);
+-    if (heading) {
+-      flush();
+-      blocks.push({
+-        kind: 'heading',
+-        level: (heading[1] as string).length as 1 | 2 | 3,
+-        children: parseInline(heading[2] as string),
+-      });
+-      continue;
+-    }
+-    const bullet = BULLET.exec(line);
+-    const numbered = bullet ? null : NUMBERED.exec(line);
+-    const item = bullet ?? numbered;
+-    if (item) {
+-      flush();
+-      const ordered = numbered !== null;
+-      const last = blocks.at(-1);
+-      const content = parseInline(item[1] as string);
+-      if (last?.kind === 'list' && last.ordered === ordered) last.items.push(content);
+-      else blocks.push({ kind: 'list', ordered, items: [content] });
+-      continue;
+-    }
+-    paragraph.push(line);
+-  }
+-  flush();
+-  return blocks;
+-}
++export {
++  type Inline,
++  isSafeHref,
++  type MarkdownBlock,
++  parseInline,
++  parseMarkdown,
++} from '@erp/config';
+diff --git a/packages/config/src/index.ts b/packages/config/src/index.ts
+index d3bfc3ab0..0cdf8844b 100644
+--- a/packages/config/src/index.ts
++++ b/packages/config/src/index.ts
+@@ -35,6 +35,13 @@ export {
+   configLimitsOf,
+   DEFAULT_CONFIG_LIMITS,
+ } from './limits.ts';
++export {
++  type Inline,
++  isSafeHref,
++  type MarkdownBlock,
++  parseInline,
++  parseMarkdown,
++} from './markdown.ts';
+ export {
+   applyPatch,
+   diffBody,
+diff --git a/packages/config/src/markdown.ts b/packages/config/src/markdown.ts
+new file mode 100644
+index 000000000..04f914256
+--- /dev/null
++++ b/packages/config/src/markdown.ts
+@@ -0,0 +1,92 @@
++// A small safe subset of Markdown as data: headings (#, ##, ###), paragraphs, bullet lists (- or *),
++// numbered lists (1.), **bold**, *italic*, `code` and [links](http, https or mailto). Anything else
++// is plain text. The result is a tree the component turns into elements; no HTML is ever built.
++
++export type Inline =
++  | { kind: 'text'; text: string }
++  | { kind: 'bold' | 'italic'; children: Inline[] }
++  | { kind: 'code'; text: string }
++  | { kind: 'link'; href: string; children: Inline[] };
++
++export type MarkdownBlock =
++  | { kind: 'heading'; level: 1 | 2 | 3; children: Inline[] }
++  | { kind: 'paragraph'; children: Inline[] }
++  | { kind: 'list'; ordered: boolean; items: Inline[][] };
++
++const SAFE_HREF = /^(https?:\/\/|mailto:)[^\s]+$/i;
++
++/** Whether a link target may be followed: http, https or mailto only. */
++export const isSafeHref = (href: string): boolean => SAFE_HREF.test(href);
++
++const TOKEN = /`([^`]+)`|\*\*([^*]+)\*\*|\*([^*\s][^*]*)\*|\[([^\]]+)\]\(([^)\s]+)\)/;
++
++/** Inline spans of one line of text. */
++export function parseInline(source: string): Inline[] {
++  const out: Inline[] = [];
++  let rest = source;
++  while (rest.length > 0) {
++    const m = TOKEN.exec(rest);
++    if (!m) {
++      out.push({ kind: 'text', text: rest });
++      break;
++    }
++    if (m.index > 0) out.push({ kind: 'text', text: rest.slice(0, m.index) });
++    if (m[1] !== undefined) out.push({ kind: 'code', text: m[1] });
++    else if (m[2] !== undefined) out.push({ kind: 'bold', children: parseInline(m[2]) });
++    else if (m[3] !== undefined) out.push({ kind: 'italic', children: parseInline(m[3]) });
++    else if (m[4] !== undefined && m[5] !== undefined) {
++      if (isSafeHref(m[5])) out.push({ kind: 'link', href: m[5], children: parseInline(m[4]) });
++      else out.push({ kind: 'text', text: m[4] });
++    }
++    rest = rest.slice(m.index + m[0].length);
++  }
++  return out;
++}
++
++const HEADING = /^(#{1,3})\s+(.*)$/;
++const BULLET = /^[-*]\s+(.*)$/;
++const NUMBERED = /^\d+\.\s+(.*)$/;
++
++/** The blocks of a Markdown text. */
++export function parseMarkdown(source: string): MarkdownBlock[] {
++  const blocks: MarkdownBlock[] = [];
++  let paragraph: string[] = [];
++  const flush = () => {
++    if (paragraph.length > 0) {
++      blocks.push({ kind: 'paragraph', children: parseInline(paragraph.join(' ')) });
++      paragraph = [];
++    }
++  };
++  for (const raw of source.replaceAll('\r\n', '\n').split('\n')) {
++    const line = raw.trim();
++    if (line === '') {
++      flush();
++      continue;
++    }
++    const heading = HEADING.exec(line);
++    if (heading) {
++      flush();
++      blocks.push({
++        kind: 'heading',
++        level: (heading[1] as string).length as 1 | 2 | 3,
++        children: parseInline(heading[2] as string),
++      });
++      continue;
++    }
++    const bullet = BULLET.exec(line);
++    const numbered = bullet ? null : NUMBERED.exec(line);
++    const item = bullet ?? numbered;
++    if (item) {
++      flush();
++      const ordered = numbered !== null;
++      const last = blocks.at(-1);
++      const content = parseInline(item[1] as string);
++      if (last?.kind === 'list' && last.ordered === ordered) last.items.push(content);
++      else blocks.push({ kind: 'list', ordered, items: [content] });
++      continue;
++    }
++    paragraph.push(line);
++  }
++  flush();
++  return blocks;
++}
+diff --git a/packages/print/src/report/index.ts b/packages/print/src/report/index.ts
+index 1ca88699d..1c6c420b1 100644
+--- a/packages/print/src/report/index.ts
++++ b/packages/print/src/report/index.ts
+@@ -37,6 +37,9 @@
+ //   print, sheet, hidden column, null totals, `computedAt`, `thenBy`), with the fake context of
+ //   packages/print/test/blocks/fake-ctx.ts and the types of ./fixtures.ts there; a new type adds
+ //   itself to the lists of index.test.ts and settings-entry.test.ts.
++// - The paper form of a screen (./screen.ts: `screen.figure`, `screen.text`) follows the same
++//   pattern but is no report block: it is in neither `reportDefs` nor `reportBlockSettings`, and
++//   the server registers it only for a page it made itself.
+ import type { PrintRegistry } from '../walk.ts';
+ import { reportChart } from './chart.ts';
+ import type { ReportDef } from './common.ts';
+@@ -101,6 +104,14 @@ export {
+   rangeFilter,
+   withInitialPeriods,
+ } from './range.ts';
++export {
++  registerScreenBlocks,
++  type ScreenFigureSettings,
++  type ScreenTextSettings,
++  screenDefs,
++  screenFigure,
++  screenText,
++} from './screen.ts';
+ export { buildReportSheets, calculatedIssues } from './sheets.ts';
+ export { reportTable, tableCalculatedInvalid, tableNeeds } from './table.ts';
+ 
+diff --git a/packages/print/src/report/screen.ts b/packages/print/src/report/screen.ts
+new file mode 100644
+index 000000000..859b90f2b
+--- /dev/null
++++ b/packages/print/src/report/screen.ts
+@@ -0,0 +1,144 @@
++// The paper form of two screen blocks no report block can print: a single number
++// (`screen.figure`) and a text (`screen.text`). The server puts them on a page it makes itself
++// for one build (`page` of `buildPrint`). They are not offered in the builder, so they are in
++// neither `reportDefs` nor `reportBlockSettings`, and a stored page that names one leaves it out.
++import { type Inline, LANGUAGE_PATTERN, type MarkdownBlock, parseMarkdown } from '@erp/config';
++import { z } from 'zod';
++import { pickText } from '../blocks/common.ts';
++import { chars, parseWith } from '../blocks/settings/common.ts';
++import type { DocNode } from '../model.ts';
++import { definePrint, type PrintCtx, type PrintRegistry } from '../walk.ts';
++import {
++  type MeasureColumn,
++  measureColumn,
++  measureHeading,
++  measureText,
++  type ReportDef,
++} from './common.ts';
++import { compareSettings } from './settings/compare.ts';
++import { ctxEnv, frame, totalsBase } from './shared.ts';
++
++// ---------- screen.figure ----------
++
++/** One number over records: the settings of `report.compare` without its dates. */
++const figureSettings = compareSettings.pick({
++  typeId: true,
++  filter: true,
++  measure: true,
++  label: true,
++  format: true,
++});
++export type ScreenFigureSettings = z.output<typeof figureSettings>;
++
++/**
++ * The value on paper. `compact` shortens plain numbers as `report.compare` does; money, a hidden
++ * field and a missing value are written as in every report block.
++ */
++function figureText(
++  ctx: PrintCtx,
++  settings: ScreenFigureSettings,
++  measure: MeasureColumn,
++  value: unknown,
++): string {
++  if (
++    settings.format !== 'compact' ||
++    measure.hidden ||
++    typeof value !== 'number' ||
++    !Number.isFinite(value)
++  ) {
++    return measureText(ctx, measure, value);
++  }
++  const n = measure.measure.fn === 'avg' ? Number(value.toFixed(2)) : value;
++  for (const lang of [ctx.lang, 'en']) {
++    try {
++      return new Intl.NumberFormat(lang, { notation: 'compact' }).format(n);
++    } catch {
++      // an unknown language tag: English
++    }
++  }
++  return measureText(ctx, measure, value);
++}
++
++export const screenFigure = definePrint<ScreenFigureSettings, ReportDef<ScreenFigureSettings>>({
++  type: 'screen.figure',
++  version: 1,
++  feature: 'reports.pages',
++  settings: figureSettings,
++  migrate: parseWith(figureSettings),
++  needs: (settings, scope, env) => {
++    const need = totalsBase(settings, scope, env);
++    return need ? [need] : [];
++  },
++  print: (settings, ctx) => {
++    const need = totalsBase(settings, ctx.scope, ctxEnv(ctx));
++    const totals = need ? ctx.totals(need) : null;
++    const measure = measureColumn(ctx.recordTypes, settings.typeId, settings.measure);
++    const row = {
++      label: settings.label ? pickText(settings.label, ctx.lang) : measureHeading(ctx, measure),
++      value: figureText(ctx, settings, measure, totals?.groups[0]?.values[0]),
++      strong: true,
++    };
++    return frame(ctx, '', [{ kind: 'keyValues', rows: [row] }], totals?.computedAt);
++  },
++});
++
++// ---------- screen.text ----------
++
++/** Characters of the text in one language, as the screen's text block allows. */
++const TEXT_LIMIT = 20_000;
++
++const textSettings = z.object({
++  /** A language map. Unlike a label, a text may be empty: the screen's text block allows it. */
++  text: z
++    .record(z.string().regex(LANGUAGE_PATTERN), z.string())
++    .refine(
++      (t) => Object.values(t).every((text) => chars(text) <= TEXT_LIMIT),
++      `a text is longer than ${TEXT_LIMIT} characters`,
++    ),
++  style: z.enum(['markdown', 'heading', 'muted']).optional(),
++});
++export type ScreenTextSettings = z.output<typeof textSettings>;
++
++/** The words of inline Markdown: marks dropped, a link without its address. */
++const words = (nodes: readonly Inline[]): string =>
++  nodes.map((n) => ('children' in n ? words(n.children) : n.text)).join('');
++
++/** A block of Markdown as texts; a list is one text for each item. */
++function blockNodes(block: MarkdownBlock): DocNode[] {
++  switch (block.kind) {
++    case 'heading':
++      return [{ kind: 'text', text: words(block.children), style: 'heading' }];
++    case 'paragraph':
++      return [{ kind: 'text', text: words(block.children) }];
++    case 'list':
++      return block.items.map((item, i) => ({
++        kind: 'text',
++        text: `${block.ordered ? `${i + 1}.` : '•'} ${words(item)}`,
++      }));
++  }
++}
++
++export const screenText = definePrint<ScreenTextSettings, ReportDef<ScreenTextSettings>>({
++  type: 'screen.text',
++  version: 1,
++  feature: 'reports.pages',
++  settings: textSettings,
++  migrate: parseWith(textSettings),
++  print: (settings, ctx) => {
++    const text = pickText(settings.text, ctx.lang);
++    if (text.trim() === '') return null;
++    const style = settings.style ?? 'markdown';
++    if (style !== 'markdown') return { kind: 'text', text, style };
++    return { kind: 'stack', children: parseMarkdown(text).flatMap(blockNodes) };
++  },
++});
++
++// ---------- the entry ----------
++
++/** The two definitions, only for a page the server made. */
++export const screenDefs: readonly ReportDef<any>[] = [screenFigure, screenText];
++
++/** Registers the two definitions; the report definitions are registered apart. */
++export function registerScreenBlocks(registry: PrintRegistry): void {
++  for (const def of screenDefs) registry.register(def);
++}
+diff --git a/packages/print/test/report/screen.test.ts b/packages/print/test/report/screen.test.ts
+new file mode 100644
+index 000000000..ef906265d
+--- /dev/null
++++ b/packages/print/test/report/screen.test.ts
+@@ -0,0 +1,273 @@
++// The paper form of two screen blocks (`packages/print/src/report/screen.ts`): `screen.figure`, one
++// number through one exact totals need, and `screen.text`, a text read as Markdown or printed as it
++// stands. Neither is a report block: a stored report page does not know them.
++import type { Expr } from '@erp/records/expr';
++import { describe, expect, it } from 'vitest';
++import { buildDocument } from '../../src/html/index.ts';
++import { DEFAULT_PAPER, type DocNode } from '../../src/model.ts';
++import {
++  registerScreenBlocks,
++  reportDefs,
++  type ScreenFigureSettings,
++  type ScreenTextSettings,
++  screenDefs,
++  screenFigure,
++  screenText,
++} from '../../src/report/index.ts';
++import { reportBlockSettings } from '../../src/report/settings/index.ts';
++import { buildTree, collectNeeds, type PrintTotalsResult } from '../../src/walk.ts';
++import type { FakeOptions } from '../blocks/fake-ctx.ts';
++import { D, DEAL, node, reportCtx, reportWalk } from './fixtures.ts';
++
++const own: Expr = { v: 1, root: { op: 'eq', left: { field: D.won }, right: { value: true } } };
++
++const figure = (more: object = {}): ScreenFigureSettings =>
++  screenFigure.settings.parse({ typeId: DEAL, measure: { fn: 'count' }, ...more });
++const answer =
++  (value: unknown, more: Partial<PrintTotalsResult> = {}) =>
++  (): PrintTotalsResult => ({
++    groups: [{ key: null, values: [value as never] }],
++    truncated: false,
++    ...more,
++  });
++
++/** The rows of the one `keyValues` the figure prints. */
++function rowsOf(settings: ScreenFigureSettings, options: FakeOptions) {
++  const doc = screenFigure.print(settings, reportCtx(options), {}) as DocNode & { kind: 'stack' };
++  const kv = doc.children.filter((n) => n.kind === 'keyValues');
++  expect(kv).toHaveLength(1);
++  return (kv[0] as DocNode & { kind: 'keyValues' }).rows;
++}
++
++const sumOf = (field: string, more: object = {}) =>
++  figure({ measure: { fn: 'sum', field }, ...more });
++
++/** A walk that knows the screen's two blocks besides the report blocks. */
++function screenWalk() {
++  const walk = reportWalk();
++  registerScreenBlocks(walk.registry);
++  return walk;
++}
++
++describe('screen.figure', () => {
++  it('prints a count as one strong row, 0 as 0', () => {
++    expect(rowsOf(figure(), { totals: answer(1500) })).toEqual([
++      { label: 'Count', value: '1,500', strong: true },
++    ]);
++    expect(rowsOf(figure(), { totals: answer(0) })[0]?.value).toBe('0');
++  });
++
++  it('prints a sum and an average, the average to two decimals', () => {
++    expect(rowsOf(sumOf(D.qty), { totals: answer(42) })).toEqual([
++      { label: 'Sum of Quantity', value: '42', strong: true },
++    ]);
++    const avg = figure({ measure: { fn: 'avg', field: D.qty } });
++    expect(rowsOf(avg, { totals: answer(2.3333333) })).toEqual([
++      { label: 'Average of Quantity', value: '2.33', strong: true },
++    ]);
++  });
++
++  it('prints money one line for each currency, compact or not', () => {
++    const money = [
++      { currency: 'EUR', amount: 150000 },
++      { currency: 'USD', amount: 500 },
++    ];
++    for (const format of ['standard', 'compact'] as const) {
++      const [row] = rowsOf(sumOf(D.amount, { format }), { totals: answer(money) });
++      expect(row?.value, format).toBe('€1,500.00\n$5.00');
++    }
++  });
++
++  it('prints a hidden measure empty, even when a value came back', () => {
++    for (const format of ['standard', 'compact'] as const) {
++      const [row] = rowsOf(sumOf(D.margin, { format }), { totals: answer(987654) });
++      expect(row?.value, format).toBe('');
++    }
++  });
++
++  it('prints the empty text for a refused or an empty total, never 0', () => {
++    for (const format of ['standard', 'compact'] as const) {
++      const none: [string, FakeOptions['totals']][] = [
++        ['refused', () => null],
++        ['no group', () => ({ groups: [], truncated: false })],
++        ['no value', answer(null)],
++        ['no money', answer([])],
++      ];
++      for (const [name, totals] of none) {
++        expect(rowsOf(figure({ format }), { totals })[0]?.value, `${format} ${name}`).toBe('—');
++      }
++    }
++  });
++
++  it('writes numbers compactly in the language of the context', () => {
++    const s = figure({ format: 'compact' });
++    expect(rowsOf(s, { totals: answer(1500) })[0]?.value).toBe('1.5K');
++    expect(rowsOf(s, { totals: answer(2_500_000), lang: 'nl' })[0]?.value).toBe(
++      new Intl.NumberFormat('nl', { notation: 'compact' }).format(2_500_000),
++    );
++    expect(rowsOf(s, { totals: answer(1500), lang: 'not a tag' })[0]?.value).toBe('1.5K');
++    // An average is cut to two decimals first, as `report.compare` does.
++    const avg = figure({ measure: { fn: 'avg', field: D.qty }, format: 'compact' });
++    expect(rowsOf(avg, { totals: answer(2.345) })[0]?.value).toBe('2.4');
++  });
++
++  it('uses the label of the settings in another language', () => {
++    const s = figure({ label: { en: 'Won deals', nl: 'Gewonnen deals' } });
++    expect(rowsOf(s, { totals: answer(1), lang: 'nl' })[0]?.label).toBe('Gewonnen deals');
++    expect(rowsOf(s, { totals: answer(1), lang: 'fr' })[0]?.label).toBe('Won deals');
++  });
++
++  it('asks one totals need with report: true, the one its print reads', () => {
++    const s = sumOf(D.amount, { filter: own });
++    const needs = collectNeeds(node('screen.figure', s), screenWalk());
++    expect(needs).toEqual([
++      {
++        source: 'records',
++        kind: 'totals',
++        report: true,
++        typeId: DEAL,
++        filter: own,
++        measures: [{ fn: 'sum', field: D.amount }],
++      },
++    ]);
++    const ctx = reportCtx({ totals: answer(1) });
++    screenFigure.print(s, ctx, {});
++    expect(ctx.calls.totals).toEqual(needs);
++  });
++
++  it('says the time of a total that was computed earlier', () => {
++    const totals = answer(1, { computedAt: '2026-03-05T09:30:00.000Z' });
++    const doc = screenFigure.print(figure(), reportCtx({ totals }), {});
++    expect((doc as DocNode & { kind: 'stack' }).children.at(-1)).toMatchObject({ style: 'muted' });
++  });
++
++  it('refuses a sum without a field and an unknown format', () => {
++    const ok = (more: object) =>
++      screenFigure.settings.safeParse({ typeId: DEAL, measure: { fn: 'count' }, ...more }).success;
++    expect(ok({})).toBe(true);
++    expect(ok({ measure: { fn: 'sum' } })).toBe(false);
++    expect(ok({ format: 'long' })).toBe(false);
++    expect(ok({ typeId: 'deal' })).toBe(false);
++  });
++});
++
++const text = (value: string | Record<string, string>, style?: string): ScreenTextSettings =>
++  screenText.settings.parse({
++    text: typeof value === 'string' ? { en: value } : value,
++    ...(style ? { style } : {}),
++  });
++const printed = (s: ScreenTextSettings, lang = 'en') =>
++  screenText.print(s, reportCtx({ lang }), {});
++/** The nodes a Markdown text prints. */
++const nodes = (value: string) => (printed(text(value)) as DocNode & { kind: 'stack' }).children;
++const html = (body: DocNode, lang = 'en') =>
++  buildDocument({ body, paper: DEFAULT_PAPER, lang, title: 'T' }).html;
++
++describe('screen.text', () => {
++  it('prints a heading of each level and a paragraph', () => {
++    expect(nodes('# One\n\nA first line\nand a second.\n\n### Three')).toEqual([
++      { kind: 'text', text: 'One', style: 'heading' },
++      { kind: 'text', text: 'A first line and a second.' },
++      { kind: 'text', text: 'Three', style: 'heading' },
++    ]);
++  });
++
++  it('prints a list as one text for each item, with a bullet or its number', () => {
++    expect(nodes('- Apples\n* Pears\n\nThen\n\n1. First\n2. Second')).toEqual([
++      { kind: 'text', text: '• Apples' },
++      { kind: 'text', text: '• Pears' },
++      { kind: 'text', text: 'Then' },
++      { kind: 'text', text: '1. First' },
++      { kind: 'text', text: '2. Second' },
++    ]);
++  });
++
++  it('prints bold, italic, code and a link as their words, without the address', () => {
++    const doc = nodes(
++      'A **bold** and *slanted* `code`, see [the **big** page](https://example.com/secret).',
++    );
++    expect(doc).toEqual([{ kind: 'text', text: 'A bold and slanted code, see the big page.' }]);
++    expect(JSON.stringify(nodes('- [Mail](mailto:a@example.com)'))).not.toContain('example.com');
++  });
++
++  it('prints no image: only the words of one', () => {
++    const doc = nodes('![A cat](https://example.com/cat.png)');
++    expect(doc.map((n) => n.kind)).toEqual(['text']);
++    expect(JSON.stringify(doc)).not.toContain('example.com');
++  });
++
++  it('leaves {= 1 } as typed and asks for no data', () => {
++    for (const style of ['markdown', 'heading', 'muted']) {
++      const s = text('Total {= 1 } and {= amount * 2 }', style);
++      expect(JSON.stringify(printed(s)), style).toContain('Total {= 1 } and {= amount * 2 }');
++      expect(collectNeeds(node('screen.text', s), screenWalk())).toEqual([]);
++    }
++  });
++
++  it('prints HTML as text, escaped in the document', () => {
++    const source = '<img src=x onerror="alert(1)"> <b>no</b>';
++    expect(nodes(source)).toEqual([{ kind: 'text', text: source }]);
++    for (const style of ['markdown', 'heading', 'muted']) {
++      const page = html(printed(text(source, style)) as DocNode);
++      expect(page, style).not.toContain('<img');
++      expect(page, style).not.toContain('<b>');
++      expect(page, style).toContain('&lt;b&gt;no&lt;/b&gt;');
++    }
++  });
++
++  it('prints nothing for an empty text', () => {
++    for (const style of [undefined, 'heading', 'muted']) {
++      expect(printed(text('', style))).toBeNull();
++      expect(printed(text(' \n ', style))).toBeNull();
++    }
++    expect(printed(text({ en: 'English', nl: '' }), 'nl')).toBeNull();
++    const { tree } = buildTree(node('screen.text', text('')), screenWalk(), reportCtx());
++    expect(tree).toEqual({ kind: 'stack', children: [] });
++  });
++
++  it('prints heading and muted as one node with the text as it is', () => {
++    const source = '# Not a **heading**\n- nor a list';
++    expect(printed(text(source, 'heading'))).toEqual({
++      kind: 'text',
++      text: source,
++      style: 'heading',
++    });
++    expect(printed(text(source, 'muted'))).toEqual({ kind: 'text', text: source, style: 'muted' });
++  });
++
++  it('prints a right to left text in its own language and direction', () => {
++    const s = text({ en: '- Hello', ar: '# مرحبا\n\n- تفاح **أحمر**' });
++    const doc = printed(s, 'ar') as DocNode & { kind: 'stack' };
++    expect(doc.children).toEqual([
++      { kind: 'text', text: 'مرحبا', style: 'heading' },
++      { kind: 'text', text: '• تفاح أحمر' },
++    ]);
++    const page = html(doc, 'ar');
++    expect(page).toContain('dir="rtl"');
++    expect(page).toContain('• تفاح أحمر');
++  });
++
++  it('takes 20,000 characters in each language and not one more', () => {
++    const ok = (t: Record<string, string>) => screenText.settings.safeParse({ text: t }).success;
++    expect(ok({ en: 'a'.repeat(20_000), nl: '😀'.repeat(20_000) })).toBe(true);
++    expect(ok({ en: 'a', nl: 'a'.repeat(20_001) })).toBe(false);
++    expect(ok({ 'not a tag': 'a' })).toBe(false);
++    expect(screenText.settings.safeParse({ text: { en: 'a' }, style: 'title' }).success).toBe(
++      false,
++    );
++  });
++});
++
++describe('the two screen definitions', () => {
++  it('are version 1 of reports.pages, migrated by parsing, and no report blocks', () => {
++    expect(screenDefs.map((d) => [d.type, d.version, d.feature])).toEqual([
++      ['screen.figure', 1, 'reports.pages'],
++      ['screen.text', 1, 'reports.pages'],
++    ]);
++    expect(screenFigure.migrate(figure(), 1)).toEqual(figure());
++    expect(screenText.migrate(text('a'), 1)).toEqual(text('a'));
++    const offered = [...reportDefs, ...reportBlockSettings].map((d) => d.type);
++    expect(offered.filter((type) => type.startsWith('screen.'))).toEqual([]);
++    expect(reportWalk().registry.get('screen.figure')).toBeUndefined();
++  });
++});
+diff --git a/packages/server/src/print/build.ts b/packages/server/src/print/build.ts
+index 8eb6b71c0..22ca09e33 100644
+--- a/packages/server/src/print/build.ts
++++ b/packages/server/src/print/build.ts
+@@ -12,6 +12,10 @@
+ // registry of the report definitions only (any other block is left out and counted), the same
+ // loader with a deadline, then the document of `@erp/print/html` (a PDF) or the sheets of
+ // `buildReportSheets` (a spreadsheet). Its notices are catalog keys and counts only.
++//
++// A report page may also be given (`page`): one the server made for this build, the paper form of
++// a screen. It takes the same path; only the lookup is left out, and its registry holds the two
++// blocks of `screenDefs` as well.
+ import type { BlockNode, LocalizedText, ResolvedPage } from '@erp/config';
+ import { platformApi, type TenantDb } from '@erp/db';
+ import { type BuiltDocument, DEFAULT_PAPER, type DocNode, type XlsxSheet } from '@erp/print';
+@@ -34,6 +38,7 @@ import {
+   REPORT_FORMAT_KEY,
+   type ReportFormat,
+   registerReportBlocks,
++  registerScreenBlocks,
+   reportExport,
+   withInitialPeriods,
+ } from '@erp/print/report';
+@@ -78,7 +83,15 @@ export interface BuildPrintInput {
+   tenantId: string;
+   /** The person, for `user.id` in the scope and `USER()` in formulas; null when not given. */
+   userId?: string | null | undefined;
+-  pageId: string;
++  /** The page, looked up in the person's configuration. Exactly one of `pageId` and `page`. */
++  pageId?: string | undefined;
++  /**
++   * A report page made by the server for this one build, only with the root `report`. The caller
++   * decided that the person may have it: nothing is looked up, and the report blocks print
++   * whether or not the tenant has the report features. What the page reads is still read as the
++   * person. Never pass a page that came from outside unchecked.
++   */
++  page?: ResolvedPage | undefined;
+   /** The printed record, of the template's `typeId`. */
+   recordId?: string | undefined;
+   /** Values of the page's variables. */
+@@ -149,6 +162,7 @@ const NOTICE_REASONS: readonly PrintNotice['reason'][] = [
+ 
+ let registry: PrintRegistry | undefined;
+ let reports: PrintRegistry | undefined;
++let given: PrintRegistry | undefined;
+ /** The report definitions of `@erp/print/report` only, registered once. */
+ function reportRegistry(): PrintRegistry {
+   if (!reports) {
+@@ -158,6 +172,19 @@ function reportRegistry(): PrintRegistry {
+   return reports;
+ }
+ 
++/** The registry of a given page: the report definitions and the screen's two, registered once. */
++function givenRegistry(): PrintRegistry {
++  if (!given) {
++    given = createPrintRegistry();
++    registerReportBlocks(given);
++    registerScreenBlocks(given);
++  }
++  return given;
++}
++
++/** The report features a given page's blocks print under, whatever the tenant has. */
++const GIVEN_FEATURES = ['reports.pages', 'reports.export'] as const;
++
+ /** The print definitions of `@erp/print/blocks`, registered once. */
+ function printRegistry(): PrintRegistry {
+   if (!registry) {
+@@ -243,12 +270,20 @@ function unique(needs: readonly PrintNeed[]): PrintNeed[] {
+  * `strict`, `PrintStrictError` for a hidden used field or a missing image. The root `report`
+  * builds the report page `pageId` (`print_template_missing` when the person's configuration holds
+  * no such page with report blocks) as a PDF's document or, with `format: 'xlsx'`, as `sheets`;
+- * past `deadline` the loader throws `PrintDeadlineError`.
++ * past `deadline` the loader throws `PrintDeadlineError`. The root `report` also takes a `page`
++ * the server made instead of `pageId`. Anything but exactly one of the two, or `page` with another
++ * root, is a caller's mistake and throws a plain `Error`.
+  */
+ export async function buildPrint(input: BuildPrintInput): Promise<BuiltPrint> {
+   const { access, store, db, tenantId, lang, timeZone } = input;
+   if (db.tenantId !== tenantId) throw new Error('buildPrint: the database is not of the tenant');
++  if ((input.pageId === undefined) === (input.page === undefined)) {
++    throw new Error('buildPrint: exactly one of pageId and page must be given');
++  }
+   if (input.root === 'report') return buildReport(input);
++  if (input.pageId === undefined) {
++    throw new Error('buildPrint: a given page is built with the root report only');
++  }
+   const found = findTemplate(access.config, input.pageId, input.root);
+   if (!found) throw new PrintRenderError('print_template_missing');
+   const { page, settings } = found;
+@@ -457,8 +492,12 @@ function reportNotices(
+   ];
+ }
+ 
+-/** The report page `pageId` of the person's configuration; `print_template_missing` otherwise. */
++/**
++ * The given `page`, else the report page `pageId` of the person's configuration;
++ * `print_template_missing` when that is not theirs or holds no report block.
++ */
+ function reportPage(input: BuildPrintInput): ResolvedPage {
++  if (input.page !== undefined) return input.page;
+   const page = input.access.config.pages.find((p) => p.id === input.pageId);
+   if (!page || !hasReportBlocks(page)) {
+     throw new PrintRenderError(
+@@ -492,9 +531,10 @@ async function buildReport(input: BuildPrintInput): Promise<BuiltPrint> {
+ 
+   const features =
+     access.features ?? (await platformApi().tenant_runtime(tenantId))?.features ?? [];
++  const isGiven = input.page !== undefined;
+   const walk: PrintWalk = {
+-    registry: reportRegistry(),
+-    features,
++    registry: isGiven ? givenRegistry() : reportRegistry(),
++    features: isGiven ? [...features, ...GIVEN_FEATURES] : features,
+     scope,
+     recordTypes: access.config.recordTypes,
+     timeZone,
+diff --git a/packages/server/test/print/given-page.test.ts b/packages/server/test/print/given-page.test.ts
+new file mode 100644
+index 000000000..71067582d
+--- /dev/null
++++ b/packages/server/test/print/given-page.test.ts
+@@ -0,0 +1,253 @@
++// `buildPrint` with a page that is given (the paper form of a screen): a report page the server
++// made for one build, in no configuration, printed as one person may see it. `admin` sees every
++// field; `limited`'s role hides the deal's AMOUNT. The page's blocks print whatever report
++// features the tenant has, because the caller has checked the right to export; a page by id is
++// built as before and does not know the screen's two blocks.
++import type { ResolvedPage } from '@erp/config';
++import { newId } from '@erp/db/id';
++import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
++import { type BuildPrintInput, buildPrint, PrintDeadlineError } from '../../src/print/index.ts';
++import {
++  AMOUNT,
++  block,
++  DEAL,
++  exportWorkspace,
++  MARK,
++  NAME,
++  reportPage,
++  STAGE,
++  setFeatures,
++  spyStore,
++  totalsCalls,
++} from '../reports/support.ts';
++import { accessOf, type PrintWorkspace } from './support.ts';
++
++const mine = {
++  v: 1,
++  root: { op: 'startsWith', left: { field: NAME }, right: { value: MARK } },
++};
++
++/** A figure over the suite's deals. */
++const figure = (measure: object, more: object = {}) =>
++  block('screen.figure', { typeId: DEAL, filter: mine, measure, ...more });
++
++/** A page the server made: a text, two figures and a table; in no configuration. */
++const givenPage = (): ResolvedPage => ({
++  id: newId(),
++  key: 'given',
++  title: { en: 'Shared screen', ar: 'شاشة' },
++  params: [],
++  vars: [],
++  root: block('stack', {}, [
++    block('screen.text', { text: { en: '# Quarter\n\nRead [the plan](https://example.com/x).' } }),
++    figure({ fn: 'count' }, { label: { en: 'Open deals' } }),
++    figure({ fn: 'sum', field: AMOUNT }, { label: { en: 'Pipeline' } }),
++    block('report.table', {
++      typeId: DEAL,
++      title: { en: 'By stage' },
++      filter: mine,
++      groupBy: { field: STAGE },
++      measures: [
++        { key: 'n', fn: 'count' },
++        { key: 'total', fn: 'sum', field: AMOUNT },
++      ],
++    }),
++  ]),
++});
++
++/** A stored report page that names one of the screen's blocks. */
++const STORED = newId();
++
++let ws: PrintWorkspace;
++type As = Awaited<ReturnType<typeof accessOf>>;
++let admin: As;
++let limited: As;
++
++const NOW = new Date('2026-03-05T10:00:00.000Z');
++const build = (as: As, input: Partial<BuildPrintInput>) =>
++  buildPrint({
++    access: as.access,
++    store: as.store,
++    db: ws.db,
++    tenantId: ws.tenantId,
++    lang: 'en',
++    timeZone: 'UTC',
++    root: 'report',
++    now: NOW,
++    ...input,
++  });
++
++/** The amounts of the two deals and their total, in minor units and as printed. */
++const AMOUNTS = ['123456', '654321', '777777', '1,234.56', '6,543.21', '7,777.77'];
++
++beforeAll(async () => {
++  ws = await exportWorkspace([
++    reportPage(STORED, 'x_report_stored_screen', 'Stored page', [
++      block('report.table', {
++        typeId: DEAL,
++        title: { en: 'By stage' },
++        filter: mine,
++        groupBy: { field: STAGE },
++        measures: [{ key: 'n', fn: 'count' }],
++      }),
++      figure({ fn: 'count' }, { label: { en: 'Open deals' } }),
++    ]),
++  ]);
++  admin = await accessOf(ws, ws.members.admin.userId);
++  limited = await accessOf(ws, ws.members.limited.userId);
++  for (const [name, stage, amount] of [
++    ['Alpha', 'lead', 123456],
++    ['Beta', 'won', 654321],
++  ] as const) {
++    await admin.store.create(DEAL, {
++      values: {
++        [NAME]: `${MARK} ${name}`,
++        [STAGE]: stage,
++        [AMOUNT]: { amount, currency: 'EUR' },
++      },
++    });
++  }
++}, 240_000);
++
++afterEach(() => vi.restoreAllMocks());
++
++describe('a given page', () => {
++  it('in no configuration prints a table, a figure and a text for admin', async () => {
++    const page = givenPage();
++    expect(admin.access.config.pages.some((p) => p.id === page.id)).toBe(false);
++    const built = await build(admin, { page });
++    const html = built.document?.html ?? '';
++    expect(built.title).toBe('Shared screen');
++    expect(html).toContain('Quarter');
++    expect(html).toContain('Read the plan.');
++    expect(html).not.toContain('example.com');
++    expect(built.parts.body).toMatchObject({
++      children: [
++        { kind: 'stack' },
++        { children: [{ rows: [{ label: 'Open deals', value: '2', strong: true }] }] },
++        { children: [{ rows: [{ label: 'Pipeline', value: '€7,777.77', strong: true }] }] },
++        { kind: 'stack' },
++      ],
++    });
++    expect(html).toContain('By stage');
++    expect(html).toContain('€1,234.56');
++    expect(html).toContain('€6,543.21');
++    expect(built.notices).toEqual([]);
++    expect(built.hiddenFieldIds).toEqual([]);
++  });
++
++  it('prints the amount empty for a role that never sees it, and the document holds none', async () => {
++    const built = await build(limited, { page: givenPage() });
++    const html = built.document?.html ?? '';
++    expect(built.parts.body).toMatchObject({
++      children: [
++        {},
++        { children: [{ rows: [{ label: 'Open deals', value: '2' }] }] },
++        { children: [{ rows: [{ label: 'Pipeline', value: '' }] }] },
++        {},
++      ],
++    });
++    expect(html).toContain('By stage');
++    const printed = html + JSON.stringify(built.parts.body);
++    for (const amount of AMOUNTS) expect(printed, amount).not.toContain(amount);
++    expect(built.hiddenFieldIds).toEqual([AMOUNT]);
++    expect(built.notices).toContainEqual({ key: 'reports:notice.hidden', count: 1 });
++  });
++
++  it('asks the store of the person for exact totals only', async () => {
++    const spied = spyStore(admin.store);
++    await build(admin, { page: givenPage(), store: spied.store });
++    const totals = totalsCalls(spied.calls);
++    expect(totals).toHaveLength(3);
++    for (const query of totals) expect(query.exactCount).toBe(true);
++  });
++
++  it('is the same document for a tenant without reports.pages', async () => {
++    const page = givenPage();
++    const before = await build(admin, { page });
++    await setFeatures(ws.tenantId, { 'reports.pages': false, 'reports.export': false });
++    try {
++      const without = await accessOf(ws, ws.members.admin.userId);
++      const after = await build(without, { page });
++      expect(after.document?.html).toBe(before.document?.html);
++      expect(after.notices).toEqual(before.notices);
++      // The features are really off: a page by id prints no report block for this tenant.
++      const stored = await build(
++        {
++          ...without,
++          access: {
++            ...without.access,
++            config: { ...without.access.config, pages: admin.access.config.pages },
++          },
++        },
++        { pageId: STORED },
++      );
++      expect(stored.document?.html).not.toContain('By stage');
++    } finally {
++      await setFeatures(ws.tenantId, { 'reports.pages': true, 'reports.export': true });
++    }
++  });
++
++  it('throws when both or neither of pageId and page are given, for every root', async () => {
++    for (const root of ['report', 'print.document', 'email.document'] as const) {
++      await expect(build(admin, { root })).rejects.toThrow(/exactly one of pageId and page/);
++      await expect(build(admin, { root, pageId: STORED, page: givenPage() })).rejects.toThrow(
++        /exactly one of pageId and page/,
++      );
++    }
++  });
++
++  it('throws with another root than report', async () => {
++    for (const root of ['print.document', 'email.document'] as const) {
++      await expect(build(admin, { root, page: givenPage() })).rejects.toThrow(
++        /with the root report only/,
++      );
++    }
++  });
++
++  it('throws PrintDeadlineError past its deadline', async () => {
++    const spied = spyStore(admin.store);
++    await expect(
++      build(admin, { page: givenPage(), store: spied.store, deadline: Date.now() - 1 }),
++    ).rejects.toBeInstanceOf(PrintDeadlineError);
++    expect(spied.calls).toEqual([]);
++  });
++
++  it('leaves a screen.figure of a page by id out and counts it', async () => {
++    const built = await build(admin, { pageId: STORED });
++    const html = built.document?.html ?? '';
++    expect(html).toContain('By stage');
++    expect(html).not.toContain('Open deals');
++    expect(built.notices).toEqual([{ key: 'reports:notice.leftOut', count: 1 }]);
++    // The same blocks on a given page print, also after the page by id was built.
++    const stored = admin.access.config.pages.find((p) => p.id === STORED);
++    if (!stored) throw new Error('the stored page is missing');
++    const given = await build(admin, { page: stored });
++    expect(given.document?.html).toContain('Open deals');
++    expect(given.notices).toEqual([]);
++  });
++
++  it('counts a block it has no paper form for, and needs no report block', async () => {
++    const page = givenPage();
++    page.root = block('stack', {}, [
++      block('screen.text', { text: { en: 'Only words' } }),
++      block('board', { typeId: DEAL }),
++    ]);
++    const built = await build(admin, { page });
++    expect(built.document?.html).toContain('Only words');
++    expect(built.notices).toEqual([{ key: 'reports:notice.leftOut', count: 1 }]);
++  });
++
++  it("does not change the caller's page object", async () => {
++    const page = givenPage();
++    const copy = structuredClone(page);
++    const freeze = (value: unknown): void => {
++      if (typeof value !== 'object' || value === null) return;
++      Object.freeze(value);
++      for (const v of Object.values(value)) freeze(v);
++    };
++    freeze(page);
++    await build(admin, { page });
++    expect(page).toEqual(copy);
++  });
++});
