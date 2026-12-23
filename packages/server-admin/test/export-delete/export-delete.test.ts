@@ -871,4 +871,67 @@ describe('tenant export and deletion', () => {
     expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
     expect(await routesOfB()).toEqual(before);
   });
+
+  it('deletes the test index and the off switch of the tenant (TAB1S03) and keeps those of B', async () => {
+    const { tenantId } = await seedTenant({
+      subdomain: unique('xt'),
+      plan: 'standard',
+      users: [`${unique('t')}@example.test`],
+    });
+    // A switch of no tenant: a kind that no code registers, so it switches nothing off.
+    const kindScope = `kind:export_delete.${newId()}`.replaceAll('-', '');
+    const switchOff = (scope: string, owner: string | null) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.experiment_switches (scope, tenant_id, off, reason, set_by)
+           values ($1, $2::uuid, true, 'off for a test', $3::uuid)`,
+          [scope, owner, newId()],
+        ),
+      );
+    const indexRow = (owner: string) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.experiment_index (tenant_id, test_id, kind, state, rev)
+           values ($1::uuid, $2::uuid, 'test.kind', 'running', 2)`,
+          [owner, newId()],
+        ),
+      );
+    const rowsOf = async (owner: string) =>
+      (
+        await withConn('migrator', 'platform', (c) =>
+          c.query<{ r: string }>(
+            `select 'index:' || x::text as r from platform.experiment_index x
+              where x.tenant_id = $1::uuid
+             union all
+             select 'switch:' || x::text from platform.experiment_switches x
+              where x.tenant_id = $1::uuid
+             order by 1`,
+            [owner],
+          ),
+        )
+      ).map((row) => row.r);
+    await switchOff(kindScope, null);
+    try {
+      for (const owner of [tenantId, b.tenantId]) {
+        await switchOff(`tenant:${owner}`, owner);
+        await indexRow(owner);
+      }
+      await indexRow(tenantId);
+      expect(await rowsOf(tenantId)).toHaveLength(3);
+      const ofB = await rowsOf(b.tenantId);
+      expect(ofB).toHaveLength(2);
+      await deleteTenant(tenantId);
+      expect(await rowsOf(tenantId)).toEqual([]);
+      expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+      expect(await rowsOf(b.tenantId)).toEqual(ofB);
+      const kept = await withConn('migrator', 'platform', (c) =>
+        c.query('select scope from platform.experiment_switches where scope = $1', [kindScope]),
+      );
+      expect(kept).toEqual([{ scope: kindScope }]);
+    } finally {
+      await withConn('migrator', 'platform', (c) =>
+        c.query('delete from platform.experiment_switches where scope = $1', [kindScope]),
+      );
+    }
+  });
 });

@@ -573,6 +573,44 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       signing_box: { v: 1 },
     },
   }),
+  // Tests with real visitors or cases (TAB1, migration 4301): a started test, one unit, one event.
+  experiments: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      kind: 'test.kind',
+      subject: newId(),
+      name: 'Test',
+      delivery: 'drawn',
+      watched_by: 'engine',
+      state: 'running',
+      versions: [
+        { key: 'a', ref: 'now', content: { text: 'A' }, droppedAt: null, dropCode: null },
+        { key: 'b', ref: 'new', content: { text: 'B' }, droppedAt: null, dropCode: null },
+      ],
+      stages: [{ no: 1, from: '2026-01-01T10:00:00.000Z', shares: { a: 5000, b: 5000 } }],
+      goals: [{ key: 'booked_14d', measure: 'share', role: 'winner', afterHours: 336 }],
+      min_days: 14,
+      max_days: 60,
+      origin: 'staff',
+      started_at: '2026-01-01T10:00:00Z',
+      intake_until: '2026-03-02T10:00:00Z',
+    },
+  }),
+  experiment_units: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      test_id: newId(),
+      unit: `case:${newId()}`,
+      version: 'a',
+      stage: 1,
+      share: 5000,
+      seen_at: '2026-01-01T10:00:00Z',
+    },
+  }),
+  experiment_events: (tenantId) => ({
+    row: { tenant_id: tenantId, id: newId(), test_id: newId(), event: 'started', origin: 'staff' },
+  }),
   // Knowledge base (TKNW, migrations 3700 to 3702).
   knowledge_sources: (tenantId) => {
     const id = newId();
