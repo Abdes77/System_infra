@@ -621,6 +621,23 @@ export interface PlatformApi {
     testId: string,
     since: string,
   ): Promise<ExperimentTouchCount[]>;
+  /**
+   * Reports an act of `version` that the limit `code` refused, and counts it for today (UTC). Without
+   * `tenantId` and with `never` (a limit of kind `never`) the version of that open platform test is
+   * not given out again after this call: `dropped`, or for a watched winner `return_wanted`; a
+   * version dropped before, `a`, and a test that is not open are `counted`. With `tenantId` it only
+   * counts, the tenant's own test is moved in the tenant. `testId` null: no open test.
+   * `INVALID_TOUCH` for a kind that is none, a code without 1 to 80 characters or a version that is
+   * no key; `TENANT_NOT_FOUND`; `TEST_TAKEN` when the test is another owner's (track TAB3).
+   */
+  experiment_touch(
+    kind: string,
+    testId: string | null,
+    version: string,
+    code: string,
+    never: boolean,
+    tenantId: string | null,
+  ): Promise<ExperimentTouchEffect>;
   /** Every open test of the platform (`running`, `waits` or `watching`), by id (design part 43). */
   experiments_open(): Promise<ExperimentRow[]>;
   /**
@@ -689,6 +706,8 @@ export interface ExperimentRow {
   readonly limitsRev: number | null;
   readonly waived: readonly string[];
   readonly rev: number;
+  /** The code of the limit for which the watched winner goes back; null: nothing asks for it. */
+  readonly returnWanted: string | null;
 }
 /** `a` is the version in use when the test began. */
 export type ExperimentVersionKey = 'a' | 'b' | 'c' | 'd';
@@ -787,6 +806,9 @@ export interface ExperimentTouchCount {
   code: string;
   refused: number;
 }
+
+/** What a reported touch did, as `experiment_touch` answers it. */
+export type ExperimentTouchEffect = 'counted' | 'dropped' | 'return_wanted';
 
 /** What `inbox_route_find` answers: the tenant and channel of an account id, nothing else. */
 export interface InboxRouteTarget {
@@ -919,7 +941,8 @@ export type PlatformErrorCode =
   | 'USER_REQUIRED'
   | 'INVALID_DRAW'
   | 'INVALID_UNIT'
-  | 'TEST_TAKEN';
+  | 'TEST_TAKEN'
+  | 'INVALID_TOUCH';
 
 // ---------- write path (tenancy.md §5) ----------
 

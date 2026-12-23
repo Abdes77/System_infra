@@ -22,8 +22,6 @@ const MAX_TENANTS = 1_000;
 const platformTestOf = ({ goals: _, ...row }: ExperimentRow): OpenTest => ({
   ...row,
   scope: 'platform',
-  // Comes with the applies (track TAB3).
-  returnWanted: null,
 });
 
 /** What a test may put in the place of the clock and of the two reads. */

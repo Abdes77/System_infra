@@ -210,9 +210,11 @@ const SURFACE: Record<string, Surface> = {
   schedule_route_find: at('CF-8'),
   // CF-8 too: the brake of the test engine, track TAB3 (migration 4321; pg_temp last): the stored
   // modes and limits of a kind, platform data of no tenant, and the refusal counts of one test by
-  // the tenant id the server passes.
+  // the tenant id the server passes; and the report of a refused act (migration 4323), which counts
+  // it for the tenant id the server passes, or takes a version of a platform test out of use.
   experiment_policy: at('CF-8'),
   experiment_touch_counts: at('CF-8'),
+  experiment_touch: at('CF-8'),
   // CF-8 too: the tests with real visitors of track TAB1 (migration 4303; pg_temp last): the open
   // tests of the platform, data of no tenant; which version a unit of one got, by the unit and user
   // the server passes; the staff index row of a tenant's test by tenant and test id; whether testing

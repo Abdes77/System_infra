@@ -28,6 +28,7 @@
   "EXECUTE on platform_api.schedule_route_find",
   "EXECUTE on platform_api.experiment_policy",
   "EXECUTE on platform_api.experiment_touch_counts",
+  "EXECUTE on platform_api.experiment_touch",
   "SELECT, INSERT, UPDATE on tenant.experiment_applies",
   "EXECUTE on platform_api.experiments_open",
   "EXECUTE on platform_api.experiment_unit_note",

@@ -135,20 +135,17 @@ export async function deleteTenant(
     await tx.query('delete from platform.schedule_hook_routes where tenant_id = $1::uuid', [
       tenantId,
     ]);
-    // Refused acts of the tenant's tests, and those without a test (TAB3S02a): no foreign key.
-    await tx.query('delete from platform.experiment_touches where tenant_id = $1::uuid', [
-      tenantId,
-    ]);
     // Restore runs (part 38): the procedure refuses while one is open; one statement, so a real
     // run and its dry run go together.
     await tx.query('delete from platform.tenant_restore_runs where tenant_id = $1::uuid', [
       tenantId,
     ]);
     await tx.query('delete from platform.tenants where id = $1::uuid', [tenantId]);
-    // Tests of the tenant (TAB1S03): the staff index and the tenant's off switch, no foreign key. After
-    // the tenant's own row, whose deletion waits for an `experiment_index_put` that is under way and
-    // refuses every later one: an index row written in the meantime is seen here and goes too.
-    for (const table of ['experiment_index', 'experiment_switches']) {
+    // Tests of the tenant (TAB1S03): the staff index and the tenant's off switch, and the refused acts,
+    // with and without a test (TAB3S02a); no foreign key. After the tenant's own row, whose deletion
+    // waits for an `experiment_index_put` or an `experiment_touch` that is under way and refuses every
+    // later one: a row written in the meantime is seen here and goes too.
+    for (const table of ['experiment_index', 'experiment_switches', 'experiment_touches']) {
       await tx.query(`delete from platform.${table} where tenant_id = $1::uuid`, [tenantId]);
     }
     const deleted: DeletedTenant = {

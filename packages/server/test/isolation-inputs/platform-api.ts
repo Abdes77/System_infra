@@ -1180,6 +1180,21 @@ export const functions: PlatformInputs = {
       { type: 'date', value: () => '2000-01-01' },
     ],
   },
+  // A refused act of a tenant's test (TAB3S02c, migration 4323). The staff index holds each tenant's
+  // test, its id the tenant's record: B's tenant id with A's test, and A's with B's test, are
+  // TEST_TAKEN, and so is A's with B's tenant id as the test; an id of B that names no tenant is
+  // TENANT_NOT_FOUND, one that names no test is counted as A's own. With a tenant the call moves no
+  // test, so `never` changes nothing of B's.
+  experiment_touch: {
+    args: [
+      { type: 'text', value: () => 'isolation.kind' },
+      { type: 'uuid', value: (t) => t.recordId, id: 'recordId', swap: ['recordId', ...FOREIGN] },
+      { type: 'text', value: () => 'b' },
+      { type: 'text', value: () => 'floor' },
+      { type: 'boolean', value: () => true },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
   // The reference rates take no tenant id and store public data only. A's tenant id rides in the
   // provider argument, which both refuse for anything but `ecb` (fx_rates_put: INVALID_BATCH,
   // fx_rates_on: UNKNOWN_PROVIDER), so each swap proves a call carrying B's id changes and

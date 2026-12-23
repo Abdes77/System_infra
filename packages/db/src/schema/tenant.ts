@@ -2237,6 +2237,8 @@ export const experiments = tenantSchema.table(
     rev: integer('rev').notNull().default(1),
     createdAt: at('created_at').notNull().defaultNow(),
     updatedAt: at('updated_at').notNull().defaultNow(),
+    /** The code of the limit for which the watched winner goes back (track TAB3). */
+    returnWanted: text('return_wanted'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.id] }),
@@ -2285,6 +2287,7 @@ export const experiments = tenantSchema.table(
       'experiments_ended_outcome_check',
       sql`(${t.state} = 'ended') = (${t.outcome} is not null)`,
     ),
+    check('experiments_return_wanted_len', sql`char_length(${t.returnWanted}) between 1 and 80`),
   ],
 );
 

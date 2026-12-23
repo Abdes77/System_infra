@@ -50,6 +50,8 @@ export interface TestRow {
   rev: number;
   createdAt: string;
   updatedAt: string;
+  /** The code of the limit for which the watched winner goes back; null: nothing asks for it. */
+  returnWanted: string | null;
 }
 
 const COLUMNS: Readonly<
@@ -89,6 +91,7 @@ const COLUMNS: Readonly<
   rev: ['rev', 'int'],
   createdAt: ['created_at', 'timestamptz'],
   updatedAt: ['updated_at', 'timestamptz'],
+  returnWanted: ['return_wanted', 'text'],
 };
 const FIELDS = Object.keys(COLUMNS) as (keyof TestRow)[];
 
@@ -158,8 +161,7 @@ export function openTestOf(row: TestRow, scope: Scope): OpenTest | null {
     intakeUntil: row.intakeUntil,
     watchedUntil: row.watchedUntil,
     limitsRev: row.limitsRev,
-    // Comes with the applies (track TAB3).
-    returnWanted: null,
+    returnWanted: row.returnWanted,
     rev: row.rev,
     waived: row.waived,
   };

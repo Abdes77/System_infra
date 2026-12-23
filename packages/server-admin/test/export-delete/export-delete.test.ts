@@ -57,6 +57,23 @@ const UNUSED = { legacy: 'records_v2', split: 'records' } as const;
 /** The stage of a tenant restore (part 38): the archive leaves it out too. */
 const STAGE = ['restore_stage'];
 
+/** Waits until a call waits for the connection `pid`. */
+const somebodyWaitsFor = (pid: unknown) =>
+  expect
+    .poll(
+      () =>
+        withConn('migrator', 'platform', async (c) => {
+          const [row] = await c.query<{ n: number }>(
+            `select count(*)::int as n from pg_stat_activity
+              where $1::int = any(pg_blocking_pids(pid))`,
+            [pid],
+          );
+          return row?.n ?? 0;
+        }),
+      { timeout: 20_000, interval: 20 },
+    )
+    .toBeGreaterThan(0);
+
 const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 
 async function tenantTables(): Promise<string[]> {
@@ -988,22 +1005,6 @@ describe('tenant export and deletion', () => {
       });
     const rowsOf = (tenantId: string) =>
       platformCount('platform.experiment_index where tenant_id = $1::uuid', tenantId);
-    /** Waits until a call waits for the connection `pid`. */
-    const somebodyWaitsFor = (pid: unknown) =>
-      expect
-        .poll(
-          () =>
-            withConn('migrator', 'platform', async (c) => {
-              const [row] = await c.query<{ n: number }>(
-                `select count(*)::int as n from pg_stat_activity
-                  where $1::int = any(pg_blocking_pids(pid))`,
-                [pid],
-              );
-              return row?.n ?? 0;
-            }),
-          { timeout: 20_000, interval: 20 },
-        )
-        .toBeGreaterThan(0);
 
     // A move was committed just before the purge, and its index row is on its way.
     const { tenantId } = await seed();
@@ -1040,6 +1041,59 @@ describe('tenant export and deletion', () => {
       await somebodyWaitsFor(own?.pid);
     });
     await expect(put).rejects.toMatchObject({ code: 'TENANT_NOT_FOUND' });
+    expect(await rowsOf(next)).toBe(0);
+  });
+
+  it('leaves no refused act that was counted while the tenant was deleted (TAB3S02c)', async () => {
+    const seed = async () =>
+      (
+        await seedTenant({
+          subdomain: unique('xu'),
+          plan: 'standard',
+          users: [`${unique('u')}@example.test`],
+        })
+      ).tenantId;
+    const rowsOf = (tenantId: string) =>
+      platformCount('platform.experiment_touches where tenant_id = $1::uuid', tenantId);
+
+    // The touch first: the deletion waits for it and takes its rows, with a test and without one.
+    const tenantId = await seed();
+    await withConn('client', 'platform', async (c) => {
+      const [own] = await c.query('select pg_backend_pid() as pid');
+      await c.query('begin');
+      for (const test of [newId(), null]) {
+        await c.query(
+          `select platform_api.experiment_touch(
+             'test.kind', $1::uuid, 'b', 'floor', true, $2::uuid)`,
+          [test, tenantId],
+        );
+      }
+      const deleting = deleteTenant(tenantId);
+      deleting.catch(() => {});
+      await somebodyWaitsFor(own?.pid);
+      await c.query('commit');
+      await deleting;
+    });
+    expect(await rowsOf(tenantId)).toBe(0);
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+
+    // The deletion first: the touch waits, and is refused.
+    const next = await seed();
+    let touch: Promise<unknown> = Promise.resolve();
+    await deleteTenant(next, async (tx) => {
+      const [own] = await tx.query('select pg_backend_pid() as pid');
+      touch = platformApi('client').experiment_touch(
+        'test.kind',
+        newId(),
+        'b',
+        'floor',
+        true,
+        next,
+      );
+      touch.catch(() => {});
+      await somebodyWaitsFor(own?.pid);
+    });
+    await expect(touch).rejects.toMatchObject({ code: 'TENANT_NOT_FOUND' });
     expect(await rowsOf(next)).toBe(0);
   });
 });

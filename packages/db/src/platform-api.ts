@@ -18,6 +18,7 @@ import type {
   EmailPauseReason,
   ExperimentPolicyRow,
   ExperimentRow,
+  ExperimentTouchEffect,
   ExperimentUnitRow,
   FunnelEvent,
   FxRateItem,
@@ -80,6 +81,7 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'INVALID_DRAW',
   'INVALID_UNIT',
   'TEST_TAKEN',
+  'INVALID_TOUCH',
 ]);
 
 type Sql = ReturnType<typeof postgres>;
@@ -235,6 +237,7 @@ const experimentOf = (r: Row): ExperimentRow => ({
   limitsRev: r.limits_rev as number | null,
   waived: r.waived as string[],
   rev: r.rev as number,
+  returnWanted: r.return_wanted as string | null,
 });
 
 const emailDomainOf = (r: Row): EmailDomain => ({
@@ -907,6 +910,14 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         code: r.code as string,
         refused: Number(r.refused),
       }));
+    },
+    async experiment_touch(kind, testId, version, code, never, tenantId) {
+      const r = await first(
+        `select platform_api.experiment_touch(
+           $1::text, $2::uuid, $3::text, $4::text, $5::bool, $6::uuid) as effect`,
+        [kind, testId, version, code, never, tenantId],
+      );
+      return (r as Row).effect as ExperimentTouchEffect;
     },
     async experiments_open() {
       return (await rows('select * from platform_api.experiments_open()')).map(experimentOf);

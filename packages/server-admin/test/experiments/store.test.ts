@@ -739,6 +739,7 @@ describe('row.ts', () => {
     rev: 11,
     createdAt: past(3 * DAY).toISOString(),
     updatedAt: past(6 * HOUR).toISOString(),
+    returnWanted: 'floor',
   });
   const EMPTY: Partial<TestRow> = {
     key: null,
@@ -757,6 +758,7 @@ describe('row.ts', () => {
     watchFrom: null,
     watchedUntil: null,
     endedAt: null,
+    returnWanted: null,
   };
 
   it.each([
@@ -814,7 +816,7 @@ describe('row.ts', () => {
           intakeUntil: test.intakeUntil,
           watchedUntil: test.watchedUntil,
           limitsRev: 3,
-          returnWanted: null,
+          returnWanted: 'floor',
           rev: 11,
           waived: test.waived,
         });
