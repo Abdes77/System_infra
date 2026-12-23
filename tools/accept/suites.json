@@ -223,7 +223,7 @@
       "id": "findings:schema",
       "command": "node tools/checks/findings.mjs --schema",
       "step": "S087",
-      "timeout": 60
+      "timeout": 30
     },
     {
       "id": "findings:closed:S089",
@@ -389,7 +389,7 @@
       "id": "S098:test-packages/blocks/test/print",
       "command": "pnpm test packages/blocks/test/print",
       "step": "S098",
-      "timeout": 60,
+      "timeout": 45,
       "extras": true
     },
     {
@@ -588,6 +588,12 @@
       "id": "portal:domains",
       "command": "pnpm test packages/db/test/portal-domains.test.ts packages/server/test/portal/custom-host.test.ts packages/server/test/procedures/portal-domains.test.ts packages/server/test/domains/portal-rules.test.ts",
       "step": "T20ES03b",
+      "timeout": 40
+    },
+    {
+      "id": "portal:matrix",
+      "command": "pnpm test packages/permissions/test/matrix/portal.test.ts packages/config/test/portal-audience.test.ts packages/config/test/portal-resolve.test.ts packages/config/test/server/portal-access.test.ts packages/server/test/portal/access.test.ts packages/server/test/portal/records.test.ts packages/server/test/portal/writes.test.ts packages/server/test/portal/files.test.ts packages/server/test/procedures/portal-users-roles.test.ts",
+      "step": "T20BS07",
       "timeout": 40
     },
     {

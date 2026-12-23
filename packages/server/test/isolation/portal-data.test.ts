@@ -5,7 +5,8 @@
 // of the one they stand for and no other, whatever a request says. T20BS05c: they take no file but
 // those records show them, and a grant stored in their role past every check opens and writes nothing.
 // T20BS06a: who gives a portal role gives no more than they read themselves, and an id that is no
-// portal role of the tenant gives a portal user nothing.
+// portal role of the tenant gives a portal user nothing. T20BS09, the pass over all of it: cursors and
+// references into another company, files of another tenant, a portal user at a workflow button.
 //
 // The tenants are this file's own (`seedTenant`, which makes each with `createTestTenant` and adds its
 // members) and are purged at the end; the isolation world is never made here.
@@ -199,6 +200,7 @@ const naming = (roleId: string) => {
 };
 
 let a: DataTenant;
+let portalRole: string;
 let ticket: string;
 let note: string;
 const LABEL = 'Only for who reads tickets';
@@ -220,7 +222,7 @@ beforeAll(async () => {
     ['writer', 'attacker', 'control', 'plain'],
     ['views.core', 'workflows.core', 'datasources.core'],
   );
-  const portalRole = await publishPortalRole(a, 'x_customer', rules, naming);
+  portalRole = await publishPortalRole(a, 'x_customer', rules, naming);
   await setUserRoles(a.db, seedActor, idOf('writer'), [WRITER]);
   await setUserRoles(a.db, seedActor, idOf('plain'), [CLERK]);
   await setUserRoles(a.db, seedActor, idOf('attacker'), [CLERK]);
@@ -329,19 +331,20 @@ describe('T20B attack: a portal role in user_roles', () => {
 });
 
 describe('T20B attack: a portal role opens a workflow button', () => {
+  const runs = () =>
+    a.db.read((tx) =>
+      tx.query<{ workflow_id: string }>(
+        `select workflow_id::text as workflow_id from tenant.workflow_runs
+          where tenant_id = $1::uuid`,
+        [tx.tenantId],
+      ),
+    );
+
   it('T20B attack: a portal role opens a workflow button: refused for a member with its id', async () => {
     const start = (who: Who, workflowId: string) =>
       call(who, 'workflows.start', { workflowId, commandId: newId() });
     const refused = await start('attacker', PORTAL_BUTTON);
     expect([refused.status, (refused.data as { code?: string }).code]).toEqual([403, 'FORBIDDEN']);
-    const runs = () =>
-      a.db.read((tx) =>
-        tx.query<{ workflow_id: string }>(
-          `select workflow_id::text as workflow_id from tenant.workflow_runs
-            where tenant_id = $1::uuid`,
-          [tx.tenantId],
-        ),
-      );
     expect(await runs()).toEqual([]);
     // The control: a member role the trigger names opens its button.
     const started = await start('control', TWIN_BUTTON);
@@ -349,10 +352,33 @@ describe('T20B attack: a portal role opens a workflow button', () => {
     expect((await runs()).map((r) => r.workflow_id)).toEqual([TWIN_BUTTON]);
     expect((await start('attacker', TWIN_BUTTON)).status).toBe(403);
   });
+
+  it('T20B attack: a portal role opens a workflow button: not to a portal user who holds it either', async () => {
+    const host = portalHostFor(a.host.split('.')[0] as string);
+    const email = `${unique('pusher')}@example.test`;
+    await seedPortalUser({ tenantId: a.tenantId, email, roleIds: [portalRole] });
+    const { cookie } = await portalSignIn(email, host);
+    const portal = portalApp();
+    const input = { workflowId: PORTAL_BUTTON, commandId: newId(), recordId: ticket };
+    const before = await runs();
+    for (const procedure of ['workflows.start', 'portal.workflows.start']) {
+      const res = await callAs(portal, { host, cookie }, procedure, input);
+      expect(res.status, procedure).toBe(404);
+    }
+    expect((await callAs(app, { host: a.host, cookie }, 'workflows.start', input)).status).toBe(
+      401,
+    );
+    expect(await runs()).toEqual(before);
+    // The control: they are signed in, and the role does show them the page that has its name.
+    const config = await callAs(portal, { host, cookie }, 'portal.config');
+    expect(JSON.stringify(config.data)).toContain(PAGE);
+  });
 });
 
 describe('what a portal user reads', () => {
   const DESIGNER = newId();
+  /** A second reference of a note, which no rule follows. */
+  const OTHER = newId();
   const DRAFT_PAGE = newId();
   const linked = {
     v: 1,
@@ -436,7 +462,13 @@ describe('what a portal user reads', () => {
       grants: { 'config.edit.pages': true, 'config.publish': true },
       rules: {},
     });
-    t = await dataTenant([...base, designer], ['writer', 'designer'], ['builder', 'views.core']);
+    const other = field(OTHER, NOTE, 'x_other', {
+      type: 'reference',
+      targetTypeId: TICKET,
+      order: 3,
+    });
+    const objects = [...base, other, designer];
+    t = await dataTenant(objects, ['writer', 'designer'], ['builder', 'views.core']);
     host = portalHostFor(t.host.split('.')[0] as string);
     customer = await publishPortalRole(t, 'x_customer', linkedRules);
     await setUserRoles(t.db, seedActor, t.members.writer?.userId as string, [WRITER]);
@@ -481,6 +513,78 @@ describe('what a portal user reads', () => {
     expect(await listed(ann)).toEqual([ann.ticket]);
     expect(await listed(ann, {}, { sort: [{ field: TITLE, dir: 'desc' }] })).toEqual([ann.ticket]);
     expect(await listed(ben)).toEqual([ben.ticket]);
+  });
+
+  it("T20B attack: records of another linked record: not by B's cursor", async () => {
+    const more = async (who: Person) => {
+      const values = { [SUBJECT]: 'One more', [ABOUT]: who.ticket };
+      await byMember('writer', 'records.create', { typeId: NOTE, values });
+      return (await notesOf(who, {})).rows.map((row) => row.id);
+    };
+    interface Page {
+      rows: { id: string }[];
+      nextCursor: string | null;
+    }
+    const notesOf = async (who: Person, input: Body) =>
+      (await read(who, 'portal.records.list', { typeId: NOTE, ...input })) as Page;
+    // The notes of both in turn, so that a cursor of one stands between records of the other.
+    await more(ann);
+    await more(ben);
+    const [mine, theirs] = [await more(ann), await more(ben)];
+    expect([mine.length, theirs.length]).toEqual([3, 3]);
+    // Without a sort the records come in the order of their ids, which is that of their making.
+    const { rows, nextCursor } = await notesOf(ben, { limit: 1 });
+    expect(rows.map((row) => row.id)).toEqual(theirs.slice(0, 1));
+    const taken = await notesOf(ann, { cursor: nextCursor });
+    expect(taken.rows.map((row) => row.id)).toEqual(mine.slice(1));
+    expect(taken.nextCursor).toBeNull();
+    // The control: to its own user the cursor gives the rest.
+    const rest = await notesOf(ben, { cursor: nextCursor });
+    expect(rest.rows.map((row) => row.id)).toEqual(theirs.slice(1));
+  });
+
+  it('T20B attack: records of another linked record: not by a reference one of their own names', async () => {
+    const values = { [SUBJECT]: 'Of ann, naming ben', [ABOUT]: ann.ticket, [OTHER]: ben.ticket };
+    const { id } = await byMember<{ id: string }>('writer', 'records.create', {
+      typeId: NOTE,
+      values,
+    });
+    // Theirs to read, with the id the office wrote into it. No answer goes further than that id.
+    const own = (await read(ann, 'portal.records.get', { typeId: NOTE, id })) as { values: Body };
+    expect(own.values[OTHER]).toBe(ben.ticket);
+    const target = { typeId: TICKET, id: ben.ticket };
+    const never = { typeId: TICKET, id: newId() };
+    expect(await as(ann, 'portal.records.get', target)).toEqual(
+      await as(ann, 'portal.records.get', never),
+    );
+    const ids = [ben.ticket];
+    expect(await read(ann, 'portal.records.labels', { typeId: TICKET, ids })).toEqual({});
+    expect(await read(ann, 'portal.records.computed', { typeId: TICKET, ids })).toEqual({});
+    const byOther = {
+      v: 1,
+      root: { op: 'eq', left: { field: OTHER }, right: { value: ben.ticket } },
+    };
+    const list = await read(ann, 'portal.records.list', { typeId: NOTE, filter: byOther });
+    const totals = await read(ann, 'portal.records.totals', {
+      typeId: NOTE,
+      groupBy: { field: OTHER },
+      measures: [{ fn: 'count' }],
+    });
+    for (const answer of [own, list, totals]) {
+      for (const theirs of [ben.title, ben.note]) {
+        expect(JSON.stringify(answer)).not.toContain(theirs);
+      }
+    }
+    expect((list as { rows: { id: string }[] }).rows.map((row) => row.id)).toEqual([id]);
+    // Naming their ticket opens no way back: the note is none of Ben's, whose rule follows `ABOUT`.
+    expect(await as(ben, 'portal.records.get', { typeId: NOTE, id })).toEqual(
+      await as(ben, 'portal.records.get', { typeId: NOTE, id: newId() }),
+    );
+    // The control: Ben follows the same id to the record and its label.
+    expect(await read(ben, 'portal.records.get', target)).toMatchObject({ id: ben.ticket });
+    expect(await read(ben, 'portal.records.labels', { typeId: TICKET, ids })).toEqual({
+      [ben.ticket]: ben.title,
+    });
   });
 
   it('T20B attack: user.portalRecord cannot be set by a header or a query string', async () => {
@@ -616,28 +720,29 @@ describe('what a portal user must not take or write', () => {
   const portal = portalApp();
   const as = (who: Person, procedure: string, input?: unknown) =>
     callAs(portal, { host, cookie: who.cookie }, procedure, input);
-  const asWriter = async <T>(procedure: string, input?: unknown): Promise<T> => {
-    const cookie = t.members.writer?.cookie ?? null;
-    const res = await callAs(app, { host: t.host, cookie }, procedure, input);
+  const asWriter = async <T>(procedure: string, input?: unknown, where = t): Promise<T> => {
+    const cookie = where.members.writer?.cookie ?? null;
+    const res = await callAs(app, { host: where.host, cookie }, procedure, input);
     expect(res.status, `${procedure}: ${JSON.stringify(res.data)}`).toBe(200);
     return res.data as T;
   };
-  const inTenant = <T extends Body>(sql: string, more: unknown[]): Promise<T[]> =>
+  const inTenant = <T extends Body>(sql: string, more: unknown[], where = t): Promise<T[]> =>
     withConn('migrator', 'tenant', async (c) => {
       await c.query('begin');
-      await c.query(`select set_config('app.tenant_id', $1, true)`, [t.tenantId]);
-      const rows = await c.query<T>(sql, [t.tenantId, ...more]);
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [where.tenantId]);
+      const rows = await c.query<T>(sql, [where.tenantId, ...more]);
       await c.query('commit');
       return rows;
     });
   /** A clean file the writer uploaded. */
-  const fileOf = async (name: string): Promise<string> => {
+  const fileOf = async (name: string, where = t): Promise<string> => {
     const id = newId();
     await inTenant(
       `insert into tenant.file_objects
          (tenant_id, id, kind, name, content_type, size, status, uploaded_by)
        values ($1::uuid, $2::uuid, 'attachment', $3, 'text/plain', 12, 'clean', $4::uuid)`,
-      [id, name, t.members.writer?.userId],
+      [id, name, where.members.writer?.userId],
+      where,
     );
     return id;
   };
@@ -737,6 +842,45 @@ describe('what a portal user must not take or write', () => {
     expect((await ask(ann, ann.ticket, PAPERS, ann.paper)).status).toBe(200);
     const hidden = { typeId: TICKET, recordId: ann.ticket, fieldId: SECRET, fileId: ann.secret };
     await asWriter('files.download', hidden);
+  });
+
+  it('T20B attack: files of another tenant are no files, read or written into a record', async () => {
+    // Tenant B has the same types and fields, by the same ids.
+    const b = await dataTenant(
+      [...base, attachment(PAPERS, 'x_papers')],
+      ['writer'],
+      ['files.attachments'],
+    );
+    await setUserRoles(b.db, seedActor, b.members.writer?.userId as string, [WRITER]);
+    const fileId = await fileOf('of-b.txt', b);
+    const values = { [TITLE]: 'Ticket of B', [PAPERS]: [fileId] };
+    const input = { typeId: TICKET, values };
+    const { id } = await asWriter<{ id: string }>('records.create', input, b);
+    const never = await as(ann, 'portal.files.download', {
+      typeId: TICKET,
+      recordId: newId(),
+      fieldId: PAPERS,
+      fileId: newId(),
+    });
+    expect(never.status).toBe(404);
+    for (const recordId of [id, ann.ticket]) {
+      const ask = { typeId: TICKET, recordId, fieldId: PAPERS, fileId };
+      expect(await as(ann, 'portal.files.download', ask), recordId).toEqual(never);
+    }
+    const target = { typeId: TICKET, id: ann.ticket };
+    const { version } = (await as(ann, 'portal.records.get', target)).data as { version: number };
+    const write = (file: string) =>
+      as(ann, 'portal.records.update', {
+        ...target,
+        expectedVersion: version,
+        values: { [PAPERS]: [ann.paper, file] },
+      });
+    const refused = await write(fileId);
+    expect(refused.status).toBe(422);
+    expect(refused).toEqual(await write(newId()));
+    // The control: B's own member downloads it through B's record.
+    const own = { typeId: TICKET, recordId: id, fieldId: PAPERS, fileId };
+    await asWriter('files.download', own, b);
   });
 
   it("T20B attack: files are not taken by writing their ids into one's own record", async () => {

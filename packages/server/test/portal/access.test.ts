@@ -4,12 +4,13 @@
 // context of each call and answers as the real `portal.me`. The tenant database is wrapped with a
 // counter, as in request-path/access-attributes.test.ts, so the statements of a request are seen.
 // Tenants of this file only.
-import type { ConfigObject, DraftOp } from '@erp/config';
+import { type ConfigObject, type DraftOp, effectiveConfig, toSchemaView } from '@erp/config';
 import {
   applyDraftOps,
   commitVersion,
   discardDraft,
   getDraft,
+  loadConfigInput,
   publish,
   resetLoaderCaches,
 } from '@erp/config/server';
@@ -18,7 +19,9 @@ import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, type TestTenant, withConn } from '@erp/db/testing';
 import { GRANT_KEYS } from '@erp/permissions';
 import { setUserRoles } from '@erp/permissions/server';
+import { createRecordStore } from '@erp/records';
 import { effectivePolicy } from '@erp/records/model';
+import { systemPolicy } from '@erp/records/system';
 import { call, type Router } from '@orpc/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { PortalContext } from '../../src/portal/context.ts';
@@ -35,6 +38,7 @@ import {
   type TestSession,
   testApp,
 } from '../../src/testing.ts';
+import { callAs } from '../isolation/api.ts';
 
 /** What the tenant database was sent while `on`; `busyAt` refuses a statement with this text. */
 const probe = vi.hoisted(() => ({ on: false, log: [] as string[], busyAt: null as string | null }));
@@ -51,6 +55,12 @@ vi.mock('@erp/db', async (importOriginal) => {
         return tx.query(text, params as never);
       },
     }) as unknown as X;
+  const countedWrite = <T>(change: Change<T>): Change<T> => ({
+    ...change,
+    authorize: (tx) => change.authorize(counting(tx)),
+    validate: (tx) => change.validate(counting(tx)),
+    apply: (tx) => change.apply(counting(tx)),
+  });
   return {
     ...real,
     getTenantDb: (tenantId: string, role?: never) => {
@@ -63,7 +73,7 @@ vi.mock('@erp/db', async (importOriginal) => {
       return wrapped;
     },
     commitChange: <T>(db: TenantDb, change: Change<T>) =>
-      real.commitChange(realOf.get(db) ?? db, change),
+      real.commitChange(realOf.get(db) ?? db, countedWrite(change)),
   };
 });
 afterEach(() => {
@@ -480,6 +490,31 @@ describe('what a request sends to the tenant database', () => {
     for (const text of [...first.sent, ...warm.sent]) {
       expect(text).not.toMatch(/user_roles|user_org_units|groups/);
     }
+  });
+
+  it('for a record out of reach what it sends for one that never was, and the same answer', async () => {
+    const db = getTenantDb(t.tenantId);
+    const schema = toSchemaView(effectiveConfig(await loadConfigInput(t.tenantId, [])));
+    const system = createRecordStore({ db, schema, policy: systemPolicy(), actor });
+    const theirs = await system.create(ACCOUNT, { values: { [NAME]: 'Of another company' } });
+    const send = (procedure: string, id: string) => {
+      const target = { typeId: ACCOUNT, id, ids: [id], expectedVersion: 1 };
+      const values = { [NAME]: 'Mine' };
+      const input = procedure === 'update' ? { ...target, values } : target;
+      const at = { host, cookie: ann.cookie };
+      return counted(() => callAs(app, at, `portal.records.${procedure}`, input));
+    };
+    // The first call may load the configuration.
+    await send('get', newId());
+    for (const procedure of ['get', 'labels', 'computed', 'update', 'remove']) {
+      const hidden = await send(procedure, theirs.id);
+      const never = await send(procedure, newId());
+      expect(hidden, procedure).toEqual(never);
+      expect(hidden.sent.length, procedure).toBeGreaterThan(2);
+      expect(JSON.stringify(hidden.result), procedure).not.toContain(theirs.id);
+    }
+    // The control: the record is there.
+    expect((await system.get(ACCOUNT, theirs.id))?.version).toBe(1);
   });
 
   it('nobody, a disabled user and a refused stage never get to the loader', async () => {

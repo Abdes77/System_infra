@@ -21,8 +21,9 @@ import { readFakeInboxSince } from '../../src/adapters/email.ts';
 import { PREVIEW_HEADER } from '../../src/context.ts';
 import { delegationOf } from '../../src/delegation.ts';
 import { tenantAdmins } from '../../src/tenant-admins.ts';
-import { testApp } from '../../src/testing.ts';
+import { seedPortalUser, signInAs, testApp } from '../../src/testing.ts';
 import { callAs } from '../isolation/api.ts';
+import { overrideFeatures } from '../permissions/support.ts';
 import { unique } from '../request-path/support.ts';
 import {
   COMPANY,
@@ -342,5 +343,86 @@ describe('a portal role whose stored body grants manageMembers', () => {
     // And a member role is not for portal users.
     expect(uncovered([ADMIN], { before: [], after: [VIEWER] }, 'portal')).toEqual([issue(VIEWER)]);
     expect(uncovered([], { before: [VIEWER], after: [] }, 'portal')).toEqual([]);
+  });
+});
+
+describe('an invitation that names a portal role', () => {
+  it('is cancelled when it is accepted: nobody becomes a member with it', async () => {
+    const invited = async () => {
+      const email = `${unique('guest')}@example.test`;
+      const res = await call(ws.members.admin, 'members.invite', { email, roleIds: [VIEWER] });
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      return { id: (res.data as { id: string }).id, session: await signInAs(email, ws.host) };
+    };
+    const accept = ({ id, session }: Awaited<ReturnType<typeof invited>>) =>
+      app.fetch(
+        new Request(`https://${ws.host}/api/auth/organization/accept-invitation`, {
+          method: 'POST',
+          headers: {
+            origin: `https://${ws.host}`,
+            cookie: session.cookie as string,
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({ invitationId: id }),
+        }),
+      );
+    const [bad, good] = [await invited(), await invited()];
+    // `members.invite` refuses such a role: the open invitation is changed as the migrator.
+    const [row] = await withConn('migrator', 'platform', (c) =>
+      c.query('update auth.invitation set role = $2 where id = $1::uuid returning role', [
+        bad.id,
+        CUSTOMER,
+      ]),
+    );
+    expect(row).toEqual({ role: CUSTOMER });
+    expect((await accept(bad)).status).toBe(400);
+    expect(await getUserRoleIds(ws.db, bad.session.userId)).toEqual([]);
+    const list = async () =>
+      (await call(ws.members.admin, 'members.list')).data as {
+        members: { userId: string }[];
+        invitations: { id: string }[];
+      };
+    const after = await list();
+    expect(after.members.map((m) => m.userId)).not.toContain(bad.session.userId);
+    expect(after.invitations.map((i) => i.id)).not.toContain(bad.id);
+    // The control: the one left as it was makes a member with its role.
+    expect((await accept(good)).status).toBe(200);
+    expect(await getUserRoleIds(ws.db, good.session.userId)).toEqual([VIEWER]);
+  });
+});
+
+describe('access.explain', () => {
+  it('names no portal role of a member and knows no portal user', async () => {
+    await overrideFeatures(ws.tenantId, { 'access.explain': true });
+    // Made after the override: an app keeps a tenant's features for 30 s.
+    const fresh = testApp({ roles: createRoleCache({ ttlMs: 0 }) });
+    const explain = (userId: string, typeId = DEAL) =>
+      callAs(fresh, { host: ws.host, cookie: ws.members.admin.session.cookie }, 'access.explain', {
+        userId,
+        typeId,
+      });
+    interface Explained {
+      roles: { roleId: string }[];
+      total: { actions: { action: string; allow: boolean }[] };
+    }
+    const seen = async (userId: string) => {
+      const res = await explain(userId);
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      const { roles, total } = res.data as Explained;
+      const reads = total.actions.find((x) => x.action === 'read')?.allow;
+      return { roles: roles.map((r) => r.roleId), reads };
+    };
+    await setUserRoles(ws.db, seedActor, target.userId, []);
+    await rawRole(target.userId, CUSTOMER);
+    expect(await seen(target.userId)).toEqual({ roles: [], reads: false });
+    const { portalUserId } = await seedPortalUser({
+      tenantId: ws.tenantId,
+      email: `${unique('outside')}@example.test`,
+      roleIds: [CUSTOMER],
+    });
+    expect(await explain(portalUserId)).toEqual(await explain(newId()));
+    expect((await explain(portalUserId)).status).toBe(404);
+    // The control: a member role is named, with what it gives.
+    expect(await seen(ws.members.sales.userId)).toEqual({ roles: [SALES], reads: true });
   });
 });

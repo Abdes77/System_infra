@@ -85,15 +85,17 @@ export const portalContract = {
       /** As `records.computed`: an unreadable id is absent, a hidden field is never answered. */
       computed: portalProcedure(read).input(recordComputedInputSchema).output(recordComputedSchema),
       /**
-       * As `records.create`, `commandId` included. At the tenant's limit of records: `402
-       * QUOTA_EXCEEDED` without data, and only for who may create at all; a portal user learns no
-       * number. It carries no `meta.quota`: the handler asks, after the right.
+       * As `records.create`, `commandId` included. A reference must name a record the caller reads,
+       * else `FORBIDDEN`, one answer for a hidden record and for none. At the tenant's limit of
+       * records: `402 QUOTA_EXCEEDED` without data, and only for who may create at all; a portal user
+       * learns no number. It carries no `meta.quota`: the handler asks, after the right.
        */
       create: portalProcedure(write).input(recordCreateInputSchema).output(recordRowSchema),
       /**
        * As `records.update`. The role's `update` rule must hold on the record before and after the
-       * change, else `FORBIDDEN`. That rule alone decides: a role that may update more than it reads
-       * can move a record out of its own reach (permissions.md §4.3, §4.5).
+       * change, else `FORBIDDEN` (permissions.md §4.3), and a reference that is changed must name a
+       * record the caller reads, as in `create`. The `read` rule is not asked about the changed
+       * record: a role that updates more than it reads can still take one out of its own reach.
        */
       update: portalProcedure(write).input(recordUpdateInputSchema).output(recordRowSchema),
       /** As `records.remove`, a soft delete. */

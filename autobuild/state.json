@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T04:13:16Z",
   "runner": "016VpDmmotXuZ8AKyBJKFhkb",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T20BS09a",
+    "phase": "review",
+    "attempt": 1,
+    "base": "c2af453afd1c4b21426820d443052969b325da46",
+    "issued": false,
+    "issued_at": "2026-12-23T22:32:47Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T20BS01": {
       "status": "done",
@@ -131,7 +140,7 @@
     },
     "T20BS09a": {
       "status": "todo",
-      "attempts": 0,
+      "attempts": 1,
       "rescue_child": true,
       "corrected": 1
     }
@@ -162,6 +171,5 @@
     "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T20BS09.md) says:\nEverything but section C is built, tested and green. The suite `portal:matrix` cannot be added under the rules as they stand, and `tools/accept/suites.json` is unchanged.\n\n## What blocks\n\nThe brief was written when the core list of the acceptance had 445 s free. The merge of main b97228fce took that room: the core list is at 12,585 of 12,600 s, all at 16,195 of 16,200 s. Four rules now contradict each other:\n\n1. `t20b-checks.mjs suites` and the brief want a limit of at least 1.5 times the measured time. The suite takes 18.6 s, so at least 30 s (I tried 40 s).\n2. `tools/accept/test/accept.test.ts` (protected) caps the core list at 12,600 s, so a core suite may have 15 s at most.\n3. The two suites the brief lowers, S098 and S094, are `extras: true`. Lowering them frees nothing in the core list. They also stand at 60 s now, not at 120 s: main lowered them already.\n4. As `extras: true` the suite fails the same protected test, which allows extras for S093 to S099 only. I tried it: `suites` passed and `pnpm test tools/accept/test` failed (1 of 36).\n\nNeeded, by whoever owns the plan: allow one core limit to go down, in section C of the brief and in `LOWERED` of `autobuild/steps/t20b-check",
     "log": null,
     "at": "2026-12-23T22:01:50Z"
-  },
-  "reason": "T20BS09a: section C of the brief is corrected"
+  }
 }
