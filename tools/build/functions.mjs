@@ -15,7 +15,12 @@
 // The headers, rewrites, regions and `git.deploymentEnabled` stay in vercel.json alone: `vercel
 // build` merges the vercel.json routes and crons with this output itself (docs/DECISIONS.md,
 // TDEPS01), so writing them here too would apply them twice. Plain Node, no tsx.
+//
+// A function that uses `safePicture` (TWS18S03c) also gets `picture-worker.mjs`, the thread of
+// packages/server/src/images/safe.ts bundled beside `index.mjs`, and the `.wasm` files it reads:
+// the hosted function has no node_modules to find them in.
 import {
+  copyFileSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -24,7 +29,8 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { createRequire } from 'node:module';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 
@@ -45,6 +51,19 @@ export const CRON_MODES = Object.freeze(['', 'external']);
  * docs/DECISIONS.md, and the deploy-build check (TDEPS02) reads this list.
  */
 export const FUNCTION_EXTERNALS = Object.freeze([]);
+
+// The module whose presence in a bundle means the function works on pictures, and its thread.
+const PICTURE_MODULE = join(repoRoot, 'packages/server/src/images/safe.ts');
+const PICTURE_WORKER = join(dirname(PICTURE_MODULE), 'picture-worker.mjs');
+
+/** The compiled codecs the picture thread reads, as files of the `@jsquash` packages. */
+export const PICTURE_WASM = Object.freeze([
+  'png/codec/pkg/squoosh_png_bg.wasm',
+  'jpeg/codec/dec/mozjpeg_dec.wasm',
+  'webp/codec/dec/webp_dec.wasm',
+  'webp/codec/enc/webp_enc_simd.wasm',
+  'resize/lib/resize/pkg/squoosh_resize_bg.wasm',
+]);
 
 /**
  * `.vc-config.json` of the function: the shape `NodejsLambda` of @vercel/build-utils@15.11.0
@@ -127,6 +146,34 @@ const write = (file, text) => {
 };
 
 /**
+ * Writes the picture thread and its `.wasm` files into the function folder, under the names the
+ * thread looks for beside itself. The bundle leaves nothing external.
+ */
+async function writePictureThread(root, funcDir) {
+  const worker = join(funcDir, 'picture-worker.mjs');
+  const { warnings } = await build({
+    absWorkingDir: root,
+    entryPoints: [PICTURE_WORKER],
+    outfile: worker,
+    bundle: true,
+    platform: 'node',
+    target: 'node22',
+    format: 'esm',
+    ignoreAnnotations: true,
+    banner: { js: BANNER },
+    logLevel: 'silent',
+  });
+  // The packages are dependencies of @erp/server: resolved from where the thread is written.
+  const { resolve: find } = createRequire(PICTURE_WORKER);
+  const wasm = PICTURE_WASM.map((path) => {
+    const to = join(funcDir, basename(path));
+    copyFileSync(find(`@jsquash/${path}`), to);
+    return to;
+  });
+  return { worker, wasm, warnings };
+}
+
+/**
  * Builds the output of `apps/<app>`. With `functionsOnly` only the function is written (the
  * deploy-build check starts it); otherwise `static/` and `config.json` too, from the Vite `dist`
  * the app's `pnpm build` made (an API-only app: `config.json` alone). Returns the paths written, the esbuild metafile and its warnings.
@@ -179,6 +226,13 @@ export async function buildFunctions({
   write(vcConfig, `${JSON.stringify(VC_CONFIG, null, 2)}\n`);
 
   const files = { function: outfile, vcConfig };
+  // Inputs are named relative to `absWorkingDir`.
+  if (Object.keys(result.metafile.inputs).some((i) => resolve(root, i) === PICTURE_MODULE)) {
+    const thread = await writePictureThread(root, funcDir);
+    files.pictureWorker = thread.worker;
+    files.pictureWasm = thread.wasm;
+    result.warnings.push(...thread.warnings);
+  }
   if (!functionsOnly) {
     if (!apiOnly) {
       const staticDir = join(outDir, 'static');
