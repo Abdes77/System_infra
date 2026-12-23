@@ -567,6 +567,9 @@
         "variable": "⟦Ṽáŕíáƀļé⟧"
       }
     },
+    "screen": {
+      "part": "⟦Þáŕţ {{number}}⟧"
+    },
     "button": {
       "settings": {
         "label": "⟦Ļáƀéļ⟧",

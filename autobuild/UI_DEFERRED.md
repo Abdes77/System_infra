@@ -391,3 +391,13 @@ The procedures are built and tested; `loadAssistantFiles()` of `@erp/runtime` pr
 | Track | Step | What the screen must do | API procedures |
 | --- | --- | --- | --- |
 | TAS9 | TAS9S09 | Attach a file in the assistant: drop it, take a photo or choose it; show "checking" while it waits, then ready or why it cannot be read and what was left out (texts for these codes are still to be written); remove it | `files.*`, `assistantFiles.*` |
+
+### Track TAS10 (screens made of blocks), added at its closing merge
+
+`AnswerScreen` (`packages/runtime/src/render/AnswerScreen.tsx`) draws a screen; nothing in the app shows it yet.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TAS10 | TAS10S05 | The look of a made screen, its title and its actions (keep, share) | `screens.check` |
+| TAS10 | TAS10S06 | The place where the app shows a made screen: it asks `screens.check` first and draws the answer with `<AnswerScreen>` inside a `Suspense`; it also says when something was removed (`removed`) or nothing is left (`screen: null`) | `screens.check` |
+| TAS10 | TAS10S06 | The actions "Keep" and "Share" beside a screen; their procedures do not exist yet | none yet |

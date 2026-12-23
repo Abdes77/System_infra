@@ -63,6 +63,7 @@ Who makes the screen (TAS4), keeping (TAS11), sharing (TAS5); forms, buttons, ch
 
 - Eight blocks that only show. A new block joins by a line in `SCREEN_BLOCKS` and in `SCREEN_REFS`.
 - The browser checks again before drawing an old screen: rights may have changed.
+- `trimScreen` asks the viewer's store for the records a screen names with and without `dropText` (plan review, A1): a right to one record can be taken away too.
 
 ## Screens for later
 
@@ -72,20 +73,21 @@ Who makes the screen (TAS4), keeping (TAS11), sharing (TAS5); forms, buttons, ch
 
 ## Step outline
 
-Models by section 13: Sonnet at medium for a build step in one package with its tests named; Opus at high for steps across packages, on
+Corrected by the plan review of 23 December 2026 (`autobuild/PLAN_REVIEW.md`). Models by section 13: Sonnet at medium for a build step in one package with its tests named; Opus at high for steps across packages, on
 the database or on concurrency; every review by an agent that did not see the work. No step builds on Fable.
 
 | Step | Title | Kind | Produces, proven by | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
 | TAS10S01 | Shape and table of references | build | Q46.180, Q46.182. `pnpm test packages/api-contract packages/server/test/assistant/screens.test.ts` | opus, high | opus, high | Q46.180, Q46.182 |
-| TAS10S02 | Checking | build | `checkScreen` with a case per rule. The same suite | opus, high | opus, high | Q46.181 |
+| TAS10S02a | Test world, fixtures, server and blocks agree | test | Six roles with a hand-written list of what each sees; example blocks; the blocks' own schemas say the same as the files. The same suite, `pnpm test packages/blocks/test/screen-settings.test.ts` | opus, high | opus, high | Q46.181, Q46.182 |
+| TAS10S02b | Checking | build | `checkScreen` with a case per rule. The same suite | opus, high | opus, high | Q46.181 |
 | TAS10S03 | Trimming | build | `trimScreen`, generated screens. The same suite | opus, high | opus, high | Q46.184 |
-| TAS10S04 | Dry run and tools | build | `probeScreen`, `screenTools`. The same suite | sonnet, medium | opus, high | Q46.183, Q46.185 |
-| TAS10S05 | Procedure and key | build | `screens.check`, isolation input, feature. `pnpm kpi:k1 --gate` | sonnet, medium | opus, high | Q46.186 |
+| TAS10S04 | Dry run and tools | build | `probeScreen`, `screenTools`. The same suite | opus, high | opus, high | Q46.183, Q46.185 |
+| TAS10S05 | Procedure and key | build | `screens.check`, isolation input, feature. `pnpm kpi:k1 --gate` | opus, high | opus, high | Q46.186 |
 | TAS10S06 | Drawing | build | `AnswerScreen`; test with every block of the list; hostile text. `pnpm test packages/runtime` | opus, high | opus, high | Q46.187 |
 | TAS10S07 | Harden | harden | A read as someone who writes a hostile screen document. `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | opus, high | all |
 | TAS10S08 | Independent review | review | `checkScreen`, `trimScreen`, `SCREEN_REFS`, `probeScreen`: can a person see, count, order or read anything of what is hidden? Findings repaired, each with a case. `node tools/checks/findings.mjs --closed TAS10S08` | opus, high | **fable, high** | all |
-| TAS10S09 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,kpi:k1,kpi:k2 --strict` | sonnet, medium | none | all |
-| TAS10S10 | Documents | docs | Q46.188 | sonnet, medium | sonnet, medium | Q46.188 |
+| TAS10S09 | Acceptance | accept | `pnpm verify` (must exit 0), `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, and `pnpm accept:run --only <id> --strict` for `check:selftest`, `test:a11y`, `test:e2e`, each on its own | sonnet, medium | none | all |
+| TAS10S10 | Documents | docs | Q46.188 | sonnet, medium | opus, high | Q46.188 |
 
-Order: S01, S02; S03 and S04 after S02; S05 after S04; S06 after S01; S07 to S10.
+Order: S01, S02a, S02b, S03; S04 after S03; S05 after S04; S06 after S02a; S07 to S10.

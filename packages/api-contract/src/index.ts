@@ -91,6 +91,12 @@ export {
 export { QUOTA_KEYS, QUOTA_SITES, type QuotaKey } from './quota.ts';
 export * as schemas from './schemas/index.ts';
 export {
+  SCREEN_LIMITS,
+  type ScreenDoc,
+  type ScreenShapeCode,
+  screenSchema,
+} from './schemas/screen.ts';
+export {
   SIGNIN_FIRST_FACTORS,
   SIGNIN_SECOND_FACTORS,
   type SigninFirstFactor,

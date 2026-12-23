@@ -2584,6 +2584,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `builder` (feature `builder`; grants by procedure, design part 4, 4.5: `draftGet`, `versions` any of the five `config.*` keys, `draftApply` any of the four edit keys and then per operation, `draftDiscard`, `publish`, `rollback` `config.publish`) | `draftGet`, `draftApply`, `draftDiscard`, `publish`, `versions`, `rollback` |
 | `builder` (feature `builder.theme`, grant `config.edit.pages`; the handler also needs `builder`) | `themeUpload` (`purpose`, `contentType`, `data` in base64, at most 512 kB; `fileId`) |
 | `aiBuilder` (feature `ai.builder`; grants: any of `config.edit.pages`, `config.edit.data`, `config.edit.workflows`; effect spend) | `propose` |
+| `screens` (feature `assistant.screens`) | `check` (effect read; `screen` cut to what the caller may see now, `null` when nothing is left, and `removed`, the number of parts that went; the same answer for a hidden and an unknown id; stores and logs nothing) |
 | `people` | `list` (any member; `id` and `name` of the tenant's members only, never an email or a role; `query`, `ids` or the plain list, cached 30 s per tenant) |
 | `notifications` (feature `notifications.inbox`) | `list`, `markRead`, `archive`, `test`, `prefsGet`, `prefsSet` (the caller's own rows only; titles built for the reader under the reader's permissions; `list` newest first with an opaque cursor and `unread` up to 100; `prefsGet` gives the effective channels per kind, `locked`, the digest hour and time zone, `emailEnabled` and `push.enabled` with the VAPID public key; `prefsSet` refuses a locked kind with code `locked`) |
 | `notifications` (feature `notifications.inbox`, grant `customize`) | `defaultsGet`, `defaultsSet` (the workspace defaults per kind, the kind's own default where none is set; `locked` makes them apply to everyone) |
@@ -9414,3 +9415,39 @@ holds the cases of the review as an attacker.
 9. The footer always links the pages with the legal details and the privacy text, where the site shows them; the three codes
    about them (`legal_missing`, `legal_page_missing`, `privacy_missing`) stand apart from all others.
 
+## Screens made of blocks (track TAS10)
+
+A screen is what the assistant may answer with: a title and one tree of blocks that only show, as data. `ScreenDoc` (`packages/api-contract/src/schemas/screen.ts`, browser-safe subpath `@erp/api-contract/screen`) is `{ format: 1, title, root }`; a node has only `id`, `type`, `v`, `settings`, `children` and `slots`. `SCREEN_LIMITS`: 12 blocks, depth 4 (the root is 1), 32,768 bytes of JSON, a title of 120 characters. `screenSchema` (stored) and `screenDraftSchema` (as a model writes it: `format`, `id` and `v` may be missing) judge shape and limits only, and their issues carry no value and no member name of the document. The block types are `SCREEN_BLOCKS` (`docs/BLOCKS.md`, "What a screen may hold"). Nothing of a screen is stored by this track.
+
+**The functions** (`packages/server/src/assistant/screens.ts` and `screen-tools.ts`).
+
+| Function | Signature | Called by |
+| --- | --- | --- |
+| `checkScreen` | `(ctx, input): { screen } \| { issues }`, pure: it reads the person's resolved configuration, policy and features, never the database | `show_screen`; `trimScreen` uses `checkScreenWith` |
+| `trimScreen` | `(ctx, screen, { dropText? }): Promise<{ screen \| null, removed }>` | `screens.check`; TAS5 for sharing |
+| `probeScreen` | `(ctx, screen): Promise<{ issues }>` | `show_screen` |
+| `screenTools` | `get_blocks` and `show_screen`, each `{ description, inputSchema, execute(input, { ctx, run }) }` | nobody yet: TAS4 registers them |
+
+- `trimScreen` is a promise because it always asks the viewer's own record store (`getMany`) whether the records a screen names are readable.
+- `dropText: true` is for a live link that anyone who has it opens: the title, captions, labels and `text` blocks with words in them go, and so does a block (of a calendar the source) whose filter holds a typed value (a text, a number, an amount, the id of a user); dates, times, yes or no, options of a choice field the viewer sees and records the viewer reads stay in filters.
+- `probeScreen` tries the queries of an accepted screen, small, on the person's store: at most 12 calls, 4 at a time, 3 seconds in all. It answers `not_available`, `query_refused` or `too_slow`; other errors are thrown on.
+- `show_screen` runs `checkScreen`, then `probeScreen`, and hands the issues back. One answer of the model (one `newScreenRun()`) has two tries, clean or not; the last clean screen stays in `run.screen`.
+
+**What a person may not see.** `SCREEN_REFS` (`assistant/screen-refs.ts`) says of every setting of every block of a screen what it refers to (record type, field and its use, filter, record, text, made id, refused, plain). `checkScreen`, `trimScreen` and the removal of free text decide from it, and the test `screen references` (`packages/server/test/assistant/screens.test.ts`) compares it with the block catalogue (`ai/block-catalogue.json`) in both directions, so an unclassified setting fails. A record type, field, view or record that is hidden and one that never existed are both `not_available`, on the same path and in the same number. A field counts as visible only when the configuration shows it and the policy does not hide it.
+
+**What goes in a cut, and `removed`.**
+
+- A hidden column alone goes (a list column, a card field, a field of a detail section, a calendar entry's end, title or colour field) and counts one. A section left without fields goes and counts one in all.
+- Anything else that is hidden or unreadable (the type, a sort key, a group, a measure, a filter, a record) takes the block, which counts one. A calendar loses the one source at fault, not the block, until the last source goes.
+- A block the person is not offered, of another version than the catalogue's or otherwise refused by the check goes. A `figure` or `text` block that goes hands its children to an empty `text` container, so they are judged on their own. A tab whose blocks all went goes; a tabs block without tabs goes.
+- With nothing left the answer is `screen: null`. `removed` says how much went, never whether it was hidden, deleted or unknown.
+
+**Made ids.** The server makes them: `newId()` for each node, `tab1`, `tab2`, ... for tabs (their slots renamed) and the tabs variable from the node's id. What `checkScreen` or `trimScreen` gives back therefore has new ids every time.
+
+**The procedure and the feature.** `screens.check` (`procedures/screens.ts`; `effect: 'read'`, feature `assistant.screens`, off unless granted) takes `{ screen }` and answers what `trimScreen` answers for the caller, without `dropText`. It stores nothing.
+
+**Drawing.** `AnswerScreen` (`packages/runtime/src/render/AnswerScreen.tsx`, exported lazy from `@erp/runtime`, so it needs a `Suspense`) draws a `ScreenDoc` as a page does, with the viewer's rights. It only shows: the record types it sees allow no create, update or delete; the page's action runner does nothing; the block runtime keeps the reads it names one by one; only the block types of `SCREEN_BLOCKS` are registered; a node is drawn without events, conditions or roles; `ShowOnlyContext` makes links in texts plain words and keeps tabs out of the address. It judges nothing: the caller asks `screens.check` first and draws its answer. Because the lazy chunk shares code with the runtime, the client's build keeps the runtime's index and its static imports in one chunk (`codeSplitting` in `apps/client/vite.config.ts`, TAS10S09a); otherwise the runtime is cut in two files that compress worse.
+
+**Tests.** `packages/api-contract/test/screen.test.ts`; `packages/server/test/assistant/screens.test.ts` (with 5,000 generated screens from `screens-gen.ts`), `screens-procedure.test.ts`, `screens-hostile.test.ts`, `screens-review.test.ts`; `packages/blocks/test/screen-settings.test.ts`; `packages/runtime/test/render/answer-screen.test.tsx`. `screens.test.ts` prints two KPI lines, `TAS10 KPI hidden:` (screens, roles, leaks, differences, hidden sorts, free texts) and `TAS10 KPI time:` (check and probe p95); the time is judged with `SCREENS_KPI=1`.
+
+**For later tracks.** TAS4 registers `screenTools` with the AI SDK's `tool()` and passes the asking person's context and a `newScreenRun()`. TAS5 shares a screen through `trimScreen`, with `dropText` for a live link. TAS11 keeps screens; it asks `screens.check` when one is read, and has to refuse or remove a zero character before storing one (`jsonb` takes none). TAS7 places `AnswerScreen` in the app.

@@ -504,5 +504,16 @@
     "test": "packages/server/test/assistant-files/attacks.test.ts (F-38: a text, a table and a document whose lines hold both separators before a number and a colon: split at every line end there is, the block has the server's numbers only, each once and in order)",
     "step": "TAS9S07",
     "closedBy": "packages/server/test/assistant-files/attacks.test.ts"
+  },
+  {
+    "id": "F-TAS10-1",
+    "title": "A field only the policy hides was taken for visible in a screen of the assistant",
+    "severity": "low",
+    "boundary": "Screens of the assistant (track TAS10)",
+    "where": "packages/server/src/assistant/screens.ts (readableType)",
+    "fix": "The checks of a screen asked the policy whether a record type may be read, but took its fields from the resolved configuration alone. That configuration is resolved from the roles held, without the member's units and groups; the policy knows them and refuses a role whose condition gets more than 10,000 ids, and then hides the fields only that role showed. For such a member `checkScreen` accepted a column, sort, filter, grouping, sum or calendar start on a hidden field, and `trimScreen` left it in with `removed` 0, where an unknown field is refused and cut. No value was read: the record store follows the policy and refuses such a query. `readableType` now takes the fields the policy hides out of the type, so everything after it answers them as unknown. A saved view the configuration gives such a member may name a field hidden that way; no block of a screen has a view setting yet, but `referenceIssue` took such a view for one the member sees where an unknown view is refused. It now answers a view that names a field the member does not see as a view that does not exist.",
+    "test": "packages/server/test/assistant/screens-review.test.ts (F-TAS10-1: a member with two roles, one of them refused for 10,001 units: seven places with a field the policy hides are answered and cut as with a field that never existed; with one unit both roles count and all stay; a saved view with a condition on such a field is answered as a view that never existed)",
+    "step": "TAS10S08",
+    "closedBy": "packages/server/test/assistant/screens-review.test.ts"
   }
 ]

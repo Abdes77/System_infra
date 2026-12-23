@@ -274,5 +274,11 @@
     "step": "TAS9S07",
     "severity": "low",
     "fix": "Closed in the independent review TAS9S07: a line of a text or table file kept the line separators U+2028 and U+2029, so the sender of a file could write what looks like a further line numbered by the server (`3: ...`), inside the file's own `<file>` block, and a model that names the line a value came from would name a forged one. No block could be closed or opened and no access changed. `limitContent`, the one place every reader's lines pass, now makes each of the two a space, so only the server's numbers start a line; the other line ends were removed or split there before."
+  },
+  {
+    "id": "F-TAS10-1",
+    "step": "TAS10S08",
+    "severity": "low",
+    "fix": "The checks of a screen asked the policy whether a record type may be read, but took its fields from the resolved configuration alone. That configuration is resolved from the roles held, without the member's units and groups; the policy knows them and refuses a role whose condition gets more than 10,000 ids, and then hides the fields only that role showed. For such a member `checkScreen` accepted a column, sort, filter, grouping, sum or calendar start on a hidden field, and `trimScreen` left it in with `removed` 0, where an unknown field is refused and cut. No value was read: the record store follows the policy and refuses such a query. `readableType` now takes the fields the policy hides out of the type, so everything after it answers them as unknown. A saved view the configuration gives such a member may name a field hidden that way; no block of a screen has a view setting yet, but `referenceIssue` took such a view for one the member sees where an unknown view is refused. It now answers a view that names a field the member does not see as a view that does not exist."
   }
 ]

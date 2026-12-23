@@ -365,6 +365,11 @@ export const FEATURES = [
     description:
       'Files given to the assistant, which reads them for one day; works only with files.attachments; off unless granted',
   },
+  {
+    key: 'assistant.screens',
+    description:
+      "Screens made of blocks for the assistant: figures, charts and lists put together on request, shown with the viewer's own rights; off unless granted",
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];
