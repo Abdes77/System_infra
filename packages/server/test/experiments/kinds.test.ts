@@ -195,12 +195,25 @@ describe('@erp/server/experiments', () => {
     expect(index.testKinds()).toEqual([]);
     expect(Object.keys(index).sort()).toEqual([
       'ExperimentError',
+      'TEST_COLUMNS',
       'byOfActor',
+      'columnsOf',
+      'createMove',
       'defineTestKind',
+      'isOpen',
+      'isTestId',
+      'openTestOf',
+      'replaceMove',
+      'sharesMove',
+      'sharesQuestion',
       'stageGate',
       'startGate',
+      'startMove',
+      'startQuestion',
+      'stopMove',
       'testKind',
       'testKinds',
+      'testRowOf',
     ]);
     const source = readFileSync('packages/server/src/experiments/index.ts', 'utf8');
     expect(source).not.toMatch(/export\s*\*|ForTests/);

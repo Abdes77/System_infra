@@ -15,3 +15,24 @@ export {
   testKind,
   testKinds,
 } from './kinds.ts';
+export {
+  type Confirm,
+  createMove,
+  type Move,
+  type MoveEvent,
+  replaceMove,
+  sharesMove,
+  sharesQuestion,
+  startMove,
+  startQuestion,
+  stopMove,
+} from './moves.ts';
+export {
+  columnsOf,
+  isOpen,
+  isTestId,
+  openTestOf,
+  TEST_COLUMNS,
+  type TestRow,
+  testRowOf,
+} from './row.ts';
