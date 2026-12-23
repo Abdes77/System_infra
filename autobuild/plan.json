@@ -30,85 +30,85 @@
       "id": "K1",
       "name": "Isolation leaks",
       "target": "0; two more tenant tables, ten procedures and four jobs (the three of the spec and on.webhook.pause) covered; T09E cases 1 to 6",
-      "how": "pnpm kpi:k1 --gate in T09ES01, T09ES06 and T09ES07; suite kpi:k1 of pnpm accept:run in T09ES08",
-      "step": "T09ES08"
+      "how": "pnpm kpi:k1 --gate in T09ES01, T09ES06 and T09ES07; suite kpi:k1 of pnpm accept:run in T09ES08b",
+      "step": "T09ES08b"
     },
     {
       "id": "K2",
       "name": "Permission matrix",
       "target": "100 %, the payload matrix included",
-      "how": "pnpm kpi:k2 --gate in T09ES06 and T09ES07; pnpm accept:run --only kpi:k2 --strict in T09ES08",
-      "step": "T09ES08"
+      "how": "pnpm kpi:k2 --gate in T09ES06 and T09ES07; pnpm accept:run --only kpi:k2 --strict in T09ES08b",
+      "step": "T09ES08b"
     },
     {
       "id": "K3",
       "name": "List speed at 2,000,000 records",
       "target": "at target, not worse; 0 extra statements in a save",
       "how": "suite kpi:k3 of pnpm accept:run; the statement count of packages/server/test/webhooks/fanout.test.ts (suite webhooks)",
-      "step": "T09ES08"
+      "step": "T09ES08b"
     },
     {
       "id": "K4",
       "name": "Requests failed during an upgrade",
       "target": "0 of at least 5,000",
-      "how": "pnpm kpi:k4 --gate in T09ES01b; pnpm accept:run --only kpi:k4 --strict in T09ES08",
-      "step": "T09ES08"
+      "how": "pnpm kpi:k4 --gate in T09ES01b; pnpm accept:run --only kpi:k4 --strict in T09ES08b",
+      "step": "T09ES08b"
     },
     {
       "id": "K5",
       "name": "Signup to workspace",
       "target": "at target and not worse",
-      "how": "pnpm accept:run --only kpi:k5 --strict, beside main's reading in the T09ES08 report",
-      "step": "T09ES08"
+      "how": "pnpm accept:run --only kpi:k5 --strict, beside main's reading in the T09ES08b report",
+      "step": "T09ES08b"
     },
     {
       "id": "K6",
       "name": "Navigation and shell size",
       "target": "at target and not worse (no client code changes)",
       "how": "pnpm accept:run --only kpi:k6 --strict",
-      "step": "T09ES08"
+      "step": "T09ES08b"
     },
     {
       "id": "K7",
       "name": "Configuration fixtures",
       "target": "at target and not worse",
       "how": "pnpm accept:run --only kpi:k7 --strict",
-      "step": "T09ES08"
+      "step": "T09ES08b"
     },
     {
       "id": "KC2",
       "name": "Planted secret outside its two answers",
       "target": "0",
       "how": "pnpm test packages/server/test/webhooks/leak.test.ts (suite webhooks), one row in docs/KPI_LOG.md",
-      "step": "T09ES08"
+      "step": "T09ES08b"
     },
     {
       "id": "KC3",
       "name": "Hidden field in a payload",
       "target": "0 over the matrix fixture",
       "how": "pnpm test packages/server/test/webhooks/payload-matrix.test.ts (suite webhooks and K2), one row in docs/KPI_LOG.md",
-      "step": "T09ES08"
+      "step": "T09ES08b"
     },
     {
       "id": "KC4",
       "name": "Delivery rows per endpoint and event with crashes injected",
       "target": "exactly 1; at most one extra call per crash",
       "how": "pnpm test packages/server/test/webhooks/once.test.ts (suite webhooks), one row in docs/KPI_LOG.md",
-      "step": "T09ES08"
+      "step": "T09ES08b"
     },
     {
       "id": "KA",
       "name": "Browser suite",
       "target": "100 % pass, at least the floor; no new browser test",
       "how": "pnpm accept:run --only test:e2e --strict and node tools/accept/run.mjs --floor; again at closing",
-      "step": "T09ES08"
+      "step": "T09ES08b"
     },
     {
       "id": "KB",
       "name": "Accessibility",
       "target": "0 serious or critical",
       "how": "pnpm accept:run --only test:a11y --strict",
-      "step": "T09ES08"
+      "step": "T09ES08b"
     }
   ],
   "milestones": [
@@ -1140,7 +1140,116 @@
       "skip_verify": true
     },
     {
-      "id": "T09ES08",
+      "id": "T09ES08a",
+      "title": "K2 inside its limit: the two longest matrix files split by storage, every case kept",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The K2 run takes 110 s on a 4-CPU container against its 100 s limit because one file runs both storage settings after each other. The limit may not be raised and no case may go, so the files are split for the workers to share. These are the permission matrices, so opus at high builds and an opus review at high compares the case lists.",
+      "depends_on": [
+        "T09ES07"
+      ],
+      "covers": [
+        "Q9.39"
+      ],
+      "checks": [
+        "node autobuild/steps/t09e-checks.mjs report T09ES08a 'Cases:' 'Seconds:' 'Reused:' 'Durations:'",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T09ES08a.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
+        "node autobuild/steps/t09e-checks.mjs review-verify T09ES08a",
+        "c=$(git log --format=%H --grep='^T09ES08a:' | tail -1); b=${c:+$c~1}; git diff --quiet \"${b:-HEAD}\" -- tools/kpi tools/accept tools/contract-frozen.json packages/permissions/src packages/permissions/test/contract vitest.config.ts || { echo 'K2 tool, limits, frozen tests, product code or Vitest configuration changed'; exit 1; }",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only kpi:k2 --strict && node tools/kpi/validate.mjs --pass K2 && node -e \"const n=Number(require('./autobuild/kpi.json').K2?.detail?.match(/^(\\d+) of/)?.[1] ?? (JSON.stringify(require('./autobuild/kpi.json')).match(/(\\d+) of \\d+ matrix cases/)||[])[1]); if(!(n>=13153)){console.error('K2 ran '+n+' cases, at least 13153 expected');process.exit(1)}\"",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/steps",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "autobuild/UI_DEFERRED.md",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract-pending.json",
+        "tools/contract-baseline.json",
+        "tools/test",
+        "tools/checks/index.json",
+        "e2e",
+        "apps",
+        "templates",
+        "contracts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        ".dependency-cruiser.cjs",
+        ".env.test",
+        ".env.test.split",
+        ".env.e2e",
+        "packages/builder",
+        "packages/runtime",
+        "packages/blocks",
+        "packages/blocks-staff",
+        "packages/ui",
+        "packages/i18n",
+        "packages/jobs",
+        "packages/records",
+        "packages/egress",
+        "packages/workflow",
+        "packages/server/test/workflows",
+        "packages/server/test/connectors",
+        "packages/server/test/email/provider-resend.test.ts",
+        "packages/server/test/email/provider-fake.test.ts",
+        "packages/db/migrations/tenant/0930_webhooks.sql",
+        "packages/db/test/contract",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/permissions/src",
+        "tools/kpi",
+        "tools/accept",
+        "docs/BUILD_REPORT.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T09ES08b",
       "title": "Acceptance: register the suite; the gate runs every KPI and the browser suite",
       "milestone": "M3",
       "kind": "accept",
@@ -1148,7 +1257,7 @@
       "effort": "medium",
       "why": "Registers one suite, makes room for it by measured limits and writes three rows; everything that could be wrong is a command the gate runs itself with all code protected, so sonnet at medium without a review.",
       "depends_on": [
-        "T09ES07"
+        "T09ES08a"
       ],
       "covers": [
         "Q9.30",
@@ -1164,8 +1273,8 @@
         "Q9.42"
       ],
       "checks": [
-        "grep -q '\"id\": \"webhooks\"' tools/accept/suites.json && grep -q '^- T09ES08:' docs/DECISIONS.md || { echo 'suite or DECISIONS line missing'; exit 1; }; for l in 'Timed:' 'Limits:' 'KC2:' 'KC3:' 'KC4:' 'Before (main):' 'For the chain session:'; do grep -qF \"$l\" autobuild/reports/T09ES08.md || { echo \"report lacks $l\"; exit 1; }; done; for k in KC2 KC3 KC4; do node tools/checks/kpi-log.mjs $k && [ \"$(grep -c \"| T09ES08 | $k |\" docs/KPI_LOG.md)\" = 1 ] || { echo \"docs/KPI_LOG.md needs exactly one $k row of T09ES08\"; exit 1; }; done",
-        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T09ES08.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
+        "grep -q '\"id\": \"webhooks\"' tools/accept/suites.json && grep -q '^- T09ES08b:' docs/DECISIONS.md || { echo 'suite or DECISIONS line missing'; exit 1; }; for l in 'Timed:' 'Limits:' 'KC2:' 'KC3:' 'KC4:' 'Before (main):' 'For the chain session:'; do grep -qF \"$l\" autobuild/reports/T09ES08b.md || { echo \"report lacks $l\"; exit 1; }; done; for k in KC2 KC3 KC4; do node tools/checks/kpi-log.mjs $k && [ \"$(grep -c \"| T09ES08b | $k |\" docs/KPI_LOG.md)\" = 1 ] || { echo \"docs/KPI_LOG.md needs exactly one $k row of T09ES08b\"; exit 1; }; done",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T09ES08b.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
         "base=$(git merge-base HEAD origin/main); base=${base:-HEAD}; git diff --quiet \"$base\" -- e2e tools/accept/run.mjs && [ -z \"$(git status --porcelain -uall -- e2e)\" ] || { echo 'e2e/ or tools/accept/run.mjs changed by this track'; exit 1; }",
         {
           "cmd": "pnpm test tools/accept/test",

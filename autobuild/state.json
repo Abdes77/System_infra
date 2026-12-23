@@ -3,7 +3,7 @@
   "status": "running",
   "started_at": "2026-12-22T02:24:32Z",
   "runner": "016VpDmmfq6pRV3EiFMQnfkD",
-  "lean": false,
+  "lean": true,
   "current": null,
   "steps": {
     "T09ES01": {
@@ -73,11 +73,22 @@
     },
     "T09ES08": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2,
+      "rescued": true
     },
     "T09ES09": {
       "status": "todo",
       "attempts": 0
+    },
+    "T09ES08a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
+    },
+    "T09ES08b": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -89,10 +100,19 @@
     "T09ES05",
     "T09ES06",
     "T09ES07",
-    "T09ES08",
+    "T09ES08a",
+    "T09ES08b",
     "T09ES09"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01DatRcbpn7wYYc3sgqSi183",
   "runner_started_at": "2026-12-22T02:24:36Z",
-  "taken_over_at": "2026-12-23T09:55:16Z"
+  "taken_over_at": "2026-12-23T09:55:16Z",
+  "last_failure": {
+    "id": "T09ES08",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T09ES08.md) says:\nThe gate's `kpi:k2` is stopped by its suite limit of 100 s. It is an acceptance command, not about this step's files, so by the brief's retry rule this attempt changed nothing but this report. The step's own parts are done.\n\n## The failing command\n\n`pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only kpi:k2,kpi:k5,kpi:k7 --strict && node tools/kpi/validate.mjs --pass K2 --pass K5 --pass K7` (exit 1, twice; `autobuild/logs/T09ES08.build.1.log`):\n\n```\n> erp@ accept:run /home/user/System_infra\n> node tools/accept/run.mjs --only kpi:k2,kpi:k5,kpi:k7 --strict\n\nfail        100.1 s  kpi:k2\npass         45.6 s  kpi:k5\npass         26.8 s  kpi:k7\naccept: not passed: kpi:k2\n ELIFECYCLE  Command failed with exit code 1.\n```\n\nThe end of the `kpi:k2` record in `docs/acceptance/suites.json` (no case failed; the run was cut):\n\n```\nglobal setup: ok in 6.8 s (closed 25, deleted 0 stale test tenants)\n\nKC3 cases=154 hidden=0\n\n ELIFECYCLE  Command failed.\n ELIFECYCLE  Command failed.\n\ntimed out after 100 s\n```\n\nLikely cause: the K2 run no longer fits 100 s on this container. Timed without any limit (`KF9_FULL=1 pnpm test:contract <K2 files>`, output to the scratch folder, one run at a ",
+    "log": null,
+    "at": "2026-12-23T11:30:06Z"
+  }
 }

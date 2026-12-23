@@ -1,0 +1,209 @@
+diff --git a/autobuild/kpi.json b/autobuild/kpi.json
+index 2ebb17571..83e80d5f7 100644
+--- a/autobuild/kpi.json
++++ b/autobuild/kpi.json
+@@ -24,10 +24,10 @@
+     "detail": "0 failed of 5112 requests (60/s over 85 s; A 909, B 4203; latency p50 19 ms, p95 148 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 8 open request(s) in 72 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 270 rows, 0301_record_links 398 rows; migrations held to step 4 and applied under load: tenant/0930_webhooks.sql, tenant/0931_webhook_deliveries_due.sql (release before: main at 6befe96fab74)"
+   },
+   "K5": {
+-    "value": 6.11,
++    "value": 8.68,
+     "target": "signup <= 60 s, provisioning <= 5 s",
+     "pass": true,
+-    "detail": "signup 6.11 s end to end, provisioning 1.3 s (mock payment, e2e/signup.spec.ts)"
++    "detail": "signup 8.68 s end to end, provisioning 1.63 s (mock payment, e2e/signup.spec.ts)"
+   },
+   "K6": {
+     "value": {
+diff --git a/docs/KPI_LOG.md b/docs/KPI_LOG.md
+index 0a37ecb66..418ab44b0 100644
+--- a/docs/KPI_LOG.md
++++ b/docs/KPI_LOG.md
+@@ -1736,3 +1736,8 @@ fails unless this table has a row for that KPI.
+ | 2026-12-23 | S083 | K4 | 0 failed of 5118; old session worked; jobs 1537 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 3814 ms, p95 6413 ms; queue empty after 47 s | target met; pnpm rehearse:upgrade |
+ | 2026-12-23 | S083 | K4 | 0 failed of 5106; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 22 ms, p95 424 ms; queue empty after 34 s | target met; pnpm rehearse:upgrade |
+ | 2026-12-23 | S083 | K4 | 0 failed of 5112; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 19 ms, p95 148 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
++| 2026-12-23 | T09ES08 | KC2 | found=0 | target met (0); `pnpm test packages/server/test/webhooks packages/server/test/procedures/webhooks.test.ts` |
++| 2026-12-23 | T09ES08 | KC3 | cases=154 hidden=0 | target met (0 hidden fields in a payload); track T09E's KC3, not T14U's; same suite |
++| 2026-12-23 | T09ES08 | KC4 | rows=1 extraCalls=20 crashes=20 | target met (exactly 1 row, at most one extra call per crash); same suite |
++| 2026-12-23 | S066 | K5 | signup 8.86 s; provisioning 1.65 s | target met; mock payment; browser test e2e/signup.spec.ts |
++| 2026-12-23 | S066 | K5 | signup 8.68 s; provisioning 1.63 s | target met; mock payment; browser test e2e/signup.spec.ts |
+diff --git a/docs/acceptance/suites.json b/docs/acceptance/suites.json
+index 0ae234dda..44e0bbbec 100644
+--- a/docs/acceptance/suites.json
++++ b/docs/acceptance/suites.json
+@@ -64,8 +64,8 @@
+     "command": "pnpm check:selftest",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 49.1,
+-    "at": "2026-12-22T12:33:13.563Z",
++    "seconds": 50.8,
++    "at": "2026-12-23T11:10:41.813Z",
+     "tail": "selftest: record-tables/tools-src fails as expected\nselftest: log-tables/audit-v2 fails as expected\nselftest: log-tables/server-outbox fails as expected\nselftest: log-tables/sql fails as expected\nselftest: deploy-build/portal-imports-better-auth fails as expected\nselftest: deploy-build/portal-imports-member-path fails as expected\nselftest: deploy-build/startup-throw fails as expected\nselftest: deploy-build/ts-import fails as expected\nselftest: deploy-build/unresolved-erp fails as expected\nselftest: connector-call-sources/partial-union fails as expected\nselftest: ai-tasks/evidence-missing-file fails as expected\nselftest: ai-tasks/lower-effort-no-evidence fails as expected\nselftest: ai-tasks/no-evidence fails as expected\nselftest: ai-tasks/stand-in-report fails as expected\nselftest: ai-tasks/too-few-repeats fails as expected\nselftest: ai-tasks/worse-quality fails as expected\nselftest: ai-tasks/worse-safety fails as expected\nselftest: ai-catalogue/missing fails as expected\nselftest: ai-catalogue/stale fails as expected\nselftest ok: 203 fixtures of 37 checks"
+   },
+   {
+@@ -90,12 +90,13 @@
+   {
+     "id": "kpi:k2",
+     "command": "pnpm kpi:k2",
+-    "result": "pass",
+-    "exitCode": 0,
+-    "seconds": 68.7,
+-    "at": "2026-12-22T06:31:29.616Z",
++    "result": "fail",
++    "exitCode": null,
++    "seconds": 100.1,
++    "at": "2026-12-23T11:19:50.311Z",
+     "kpi": "K2",
+-    "tail": "> node tools/kpi/k2.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/permissions/test/contract/matrix.test.ts packages/permissions/test/preview-matrix.test.ts packages/permissions/test/workflow-principal-matrix.test.ts packages/config/test/views-resolve.test.ts packages/permissions/test/matrix/part-03.test.ts packages/permissions/test/matrix/part-06a.test.ts packages/permissions/test/matrix/part-07c.test.ts packages/permissions/test/matrix/part-07d.test.ts packages/permissions/test/matrix/part-10a.test.ts packages/permissions/test/matrix/part-10b.test.ts packages/permissions/test/matrix/part-14.test.ts packages/permissions/test/matrix/part-36.test.ts packages/permissions/test/matrix/part-37.test.ts packages/permissions/test/matrix/scopes.test.ts --reporter=json --outputFile=/tmp/kpi-suite-02jOzY/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 4.5 s (closed 40, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-02jOzY/report.json\nK2: 100% (13003 of 13003 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 5223))"
++    "timedOut": true,
++    "tail": "> ERP_CONTRACT=1 vitest run packages/permissions/test/contract/matrix.test.ts packages/permissions/test/preview-matrix.test.ts packages/permissions/test/workflow-principal-matrix.test.ts packages/config/test/views-resolve.test.ts packages/server/test/webhooks/payload-matrix.test.ts packages/permissions/test/matrix/part-03.test.ts packages/permissions/test/matrix/part-06a.test.ts packages/permissions/test/matrix/part-07c.test.ts packages/permissions/test/matrix/part-07d.test.ts packages/permissions/test/matrix/part-10a.test.ts packages/permissions/test/matrix/part-10b.test.ts packages/permissions/test/matrix/part-14.test.ts packages/permissions/test/matrix/part-36.test.ts packages/permissions/test/matrix/part-37.test.ts packages/permissions/test/matrix/scopes.test.ts --reporter=json --outputFile=/tmp/kpi-suite-IkH59j/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 6.8 s (closed 25, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nKC3 cases=154 hidden=0\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ELIFECYCLE  Command failed.\n ELIFECYCLE  Command failed.\n\ntimed out after 100 s"
+   },
+   {
+     "id": "kpi:k3",
+@@ -122,10 +123,10 @@
+     "command": "pnpm kpi:k5",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 29.8,
+-    "at": "2026-12-21T23:06:11.608Z",
++    "seconds": 45.6,
++    "at": "2026-12-23T11:17:25.679Z",
+     "kpi": "K5",
+-    "tail": "[WebServer] stripe-mock: checkout.session.completed evt_mock171401edb2d27f7774 -> 200\nK5_RESULT {\"signupMs\":6107,\"provisionMs\":1300}\n  ✓  1 [chromium] › e2e/signup.spec.ts:27:1 › a visitor signs up, pays and arrives in a working CRM (6.5s)\n  ✓  2 [chromium] › e2e/signup.spec.ts:88:1 › a failed payment returns to the signup with a message (2.7s)\n  ✓  3 [chromium] › e2e/signup.spec.ts:103:1 › a subdomain that is already taken is refused (1.3s)\n  ✓  4 [chromium] › e2e/signup.spec.ts:111:1 › the signup pages do not exist on a workspace address (1.1s)\n\n  4 passed (20.3s)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n[WebServer] <claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n[WebServer] <claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n[WebServer]   - import \"./tailwind\" without a file extension (vite.config.ts:5:26). Add the file extension\n[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n[WebServer]   - import \"./tailwind\" without a file extension (vite.config.ts:7:26). Add the file extension\n[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[WebServer] <claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n[WebServer] <claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nK5: signup 6.11 s end to end, provisioning 1.3 s (mock payment, e2e/signup.spec.ts); target met"
++    "tail": "[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a29e-9bee-7228-ab7e-7c31f49cc6d4\",\"key\":\"db.concurrent\"}\nK5_RESULT {\"signupMs\":8680,\"provisionMs\":1627}\n  ✓  1 [chromium] › e2e/signup.spec.ts:27:1 › a visitor signs up, pays and arrives in a working CRM (9.1s)\n  ✓  2 [chromium] › e2e/signup.spec.ts:88:1 › a failed payment returns to the signup with a message (3.7s)\n  ✓  3 [chromium] › e2e/signup.spec.ts:103:1 › a subdomain that is already taken is refused (2.1s)\n  ✓  4 [chromium] › e2e/signup.spec.ts:111:1 › the signup pages do not exist on a workspace address (1.4s)\n\n  4 passed (28.4s)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n[WebServer] <claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n[WebServer] <claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n[WebServer]   - import \"./tailwind\" without a file extension (vite.config.ts:5:26). Add the file extension\n[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:\n[WebServer]   - import \"./tailwind\" without a file extension (vite.config.ts:7:26). Add the file extension\n[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.\n[WebServer] <claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n[WebServer] <claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nK5: signup 8.68 s end to end, provisioning 1.63 s (mock payment, e2e/signup.spec.ts); target met"
+   },
+   {
+     "id": "kpi:k6",
+@@ -142,10 +143,10 @@
+     "command": "pnpm kpi:k7",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 26.3,
+-    "at": "2026-12-21T23:08:59.393Z",
++    "seconds": 26.8,
++    "at": "2026-12-23T11:17:52.532Z",
+     "kpi": "K7",
+-    "tail": "\n> erp@ kpi:k7 /home/user/System_infra\n> node tools/kpi/k7.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/config/test/contract/fixtures.test.ts packages/config/test/server/convert.test.ts --reporter=json --outputFile=/tmp/kpi-suite-gaxLUI/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 5.2 s (closed 135, deleted 19 stale test tenants)\nKF9b: 13 fixtures, 13 overrides converted, 0 differing objects\nJSON report written to /tmp/kpi-suite-gaxLUI/report.json\nK7: 100% (69 of 69 fixture cases open, 0 fail)"
++    "tail": "\n> erp@ kpi:k7 /home/user/System_infra\n> node tools/kpi/k7.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/config/test/contract/fixtures.test.ts packages/config/test/server/convert.test.ts --reporter=json --outputFile=/tmp/kpi-suite-PwvATS/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 5.7 s (closed 24, deleted 0 stale test tenants)\nKF9b: 13 fixtures, 13 overrides converted, 0 differing objects\nJSON report written to /tmp/kpi-suite-PwvATS/report.json\nK7: 100% (69 of 69 fixture cases open, 0 fail)"
+   },
+   {
+     "id": "kpi:k1:selftest",
+@@ -295,8 +296,9 @@
+     "command": "pnpm test packages/blocks/test/chat",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 2.7,
+-    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/blocks/test/chat\n\n\n RUN  v5.1.2 /home/user/System_infra\n\n\n Test Files  1 passed (1)\n      Tests  10 passed (10)\n   Start at  08:41:23\n   Duration  2.21s (tests 79%, environment 9%, import 8%, transform 4%)"
++    "seconds": 4.3,
++    "at": "2026-12-23T11:10:47.785Z",
++    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/blocks/test/chat\n\n\n RUN  v5.1.2 /home/user/System_infra\n\n\n Test Files  1 passed (1)\n      Tests  11 passed (11)\n   Start at  11:10:44\n   Duration  3.09s (tests 68%, transform 12%, import 12%, environment 9%)"
+   },
+   {
+     "id": "S096:check",
+@@ -347,8 +349,9 @@
+     "command": "pnpm test:contract packages/db/test/contract/client-role.test.ts",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 1.4,
+-    "tail": "\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/db/test/contract/client-role.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n\n Test Files  1 passed (1)\n      Tests  22 passed (22)\n   Start at  08:42:53\n   Duration  818ms (tests 78%, import 14%, transform 6%, worker 2%)"
++    "seconds": 7,
++    "at": "2026-12-23T11:10:55.080Z",
++    "tail": "\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/db/test/contract/client-role.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 5.3 s (closed 83, deleted 0 stale test tenants)\n\n Test Files  1 passed (1)\n      Tests  26 passed (26)\n   Start at  11:10:49\n   Duration  5.85s (tests 62%, import 27%, transform 10%, worker 1%)"
+   },
+   {
+     "id": "S097:check",
+@@ -363,8 +366,9 @@
+     "command": "pnpm test packages/blocks/test/print",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 1,
+-    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/blocks/test/print\n\n\n RUN  v5.1.2 /home/user/System_infra\n\n\n Test Files  1 passed (1)\n      Tests  4 passed (4)\n   Start at  08:44:08\n   Duration  505ms (environment 51%, import 24%, transform 20%, tests 5%, worker 1%)"
++    "seconds": 2.3,
++    "at": "2026-12-23T11:10:57.730Z",
++    "tail": "\n> erp@ test /home/user/System_infra\n> vitest run packages/blocks/test/print\n\n\n RUN  v5.1.2 /home/user/System_infra\n\n\n Test Files  1 passed (1)\n      Tests  4 passed (4)\n   Start at  11:10:56\n   Duration  1.07s (transform 41%, import 31%, environment 23%, tests 4%, worker 1%)"
+   },
+   {
+     "id": "S098:test:e2e-e2e/extras/pdf.spec.ts",
+@@ -443,8 +447,8 @@
+     "command": "node tools/checks/frozen.mjs --reviewed",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 1,
+-    "at": "2026-12-22T08:14:52.942Z",
++    "seconds": 1.1,
++    "at": "2026-12-23T11:10:42.889Z",
+     "tail": "frozen ok: 53 frozen files match the manifest and are reviewed"
+   },
+   {
+@@ -452,8 +456,8 @@
+     "command": "node tools/checks/e2e-gate.mjs --reviewed",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 0,
+-    "at": "2026-12-22T08:14:52.991Z",
++    "seconds": 0.1,
++    "at": "2026-12-23T11:10:42.945Z",
+     "tail": "e2e-gate ok: 0 recorded exceptions are reviewed"
+   },
+   {
+@@ -746,5 +750,14 @@
+     "seconds": 9.9,
+     "at": "2026-12-22T00:59:07.820Z",
+     "tail": "\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 3.5 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  4 passed (4)\n      Tests  50 passed (50)\n   Start at  00:58:58\n   Duration  9.00s (import 40%, tests 40%, transform 19%)"
++  },
++  {
++    "id": "webhooks",
++    "command": "pnpm test packages/server/test/webhooks packages/server/test/procedures/webhooks.test.ts",
++    "result": "pass",
++    "exitCode": 0,
++    "seconds": 66.3,
++    "at": "2026-12-23T11:12:04.423Z",
++    "tail": "<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nKC2 found=0\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nKC4 rows=1 extraCalls=20 crashes=20\nKC3 cases=154 hidden=0\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nwebhooks extraStatements=0\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  16 passed (16)\n      Tests  307 passed (307)\n   Start at  11:10:59\n   Duration  65.06s (tests 70%, import 26%, transform 3%)"
+   }
+ ]
+diff --git a/tools/accept/suites.json b/tools/accept/suites.json
+index f90d03826..d7368a504 100644
+--- a/tools/accept/suites.json
++++ b/tools/accept/suites.json
+@@ -313,7 +313,7 @@
+       "id": "S096:test-packages/blocks/test/chat",
+       "command": "pnpm test packages/blocks/test/chat",
+       "step": "S096",
+-      "timeout": 120,
++      "timeout": 90,
+       "extras": true
+     },
+     {
+@@ -357,7 +357,7 @@
+       "id": "S097:test:contract-packages/db/test/contract/client-role.test.ts",
+       "command": "pnpm test:contract packages/db/test/contract/client-role.test.ts",
+       "step": "S097",
+-      "timeout": 120,
++      "timeout": 60,
+       "extras": true
+     },
+     {
+@@ -371,7 +371,7 @@
+       "id": "S098:test-packages/blocks/test/print",
+       "command": "pnpm test packages/blocks/test/print",
+       "step": "S098",
+-      "timeout": 120,
++      "timeout": 60,
+       "extras": true
+     },
+     {
+@@ -577,6 +577,12 @@
+       "command": "pnpm kpi:ai --gate",
+       "step": "T13CS07",
+       "timeout": 120
++    },
++    {
++      "id": "webhooks",
++      "command": "pnpm test packages/server/test/webhooks packages/server/test/procedures/webhooks.test.ts",
++      "step": "T09ES06",
++      "timeout": 150
+     }
+   ]
+ }
