@@ -29,7 +29,7 @@ import { errorCode, issuesOf, meQuery } from '../api';
 import { EmptyState } from './shell';
 
 /** Every button, input and select in a part is at least 44 px high on a phone. */
-const TOUCH =
+export const TOUCH =
   'max-md:[&_button:not([role=switch]):not([role=checkbox])]:min-h-11 max-md:[&_a[data-slot=button]]:min-h-11 max-md:[&_input:not([type=checkbox]):not([type=radio])]:min-h-11 max-md:[&_select]:min-h-11';
 
 /** A button of a page: its text (already translated) and what it does. */
@@ -367,7 +367,9 @@ export const REASON_MAX = 500;
 
 /**
  * The question before a change. With `reason` (the label of the field) it asks for one of 1 to 500
- * characters and hands it over without the spaces around it; without, `onConfirm` gets ''.
+ * characters and hands it over without the spaces around it; without, `onConfirm` gets ''. `children`
+ * stand between the text and the reason; `confirmDisabled` holds the answer back for what they ask
+ * for; `destructive` draws the answer as the one that destroys something.
  */
 export function ConfirmDialog({
   open,
@@ -378,6 +380,9 @@ export function ConfirmDialog({
   reason,
   busy = false,
   problem,
+  children,
+  confirmDisabled,
+  destructive,
   onConfirm,
   onClose,
 }: {
@@ -389,6 +394,9 @@ export function ConfirmDialog({
   reason?: string;
   busy?: boolean;
   problem?: string | undefined;
+  children?: ReactNode;
+  confirmDisabled?: boolean | undefined;
+  destructive?: boolean | undefined;
   onConfirm: (reason: string) => void;
   onClose: () => void;
 }) {
@@ -401,6 +409,7 @@ export function ConfirmDialog({
           <DialogTitle className="font-bold">{title}</DialogTitle>
           <DialogDescription>{text}</DialogDescription>
         </DialogHeader>
+        {children}
         {/* Drawn anew at each opening, so an earlier reason never stands in it. */}
         <ConfirmBody
           confirm={confirm}
@@ -408,6 +417,8 @@ export function ConfirmDialog({
           reason={reason}
           busy={busy}
           problem={problem}
+          confirmDisabled={confirmDisabled}
+          destructive={destructive}
           onConfirm={onConfirm}
           onClose={onClose}
         />
@@ -422,6 +433,8 @@ function ConfirmBody({
   reason,
   busy,
   problem,
+  confirmDisabled = false,
+  destructive = false,
   onConfirm,
   onClose,
 }: {
@@ -430,6 +443,8 @@ function ConfirmBody({
   reason: string | undefined;
   busy: boolean;
   problem: string | undefined;
+  confirmDisabled: boolean | undefined;
+  destructive: boolean | undefined;
   onConfirm: (reason: string) => void;
   onClose: () => void;
 }) {
@@ -474,7 +489,8 @@ function ConfirmBody({
         </Button>
         <Button
           type="button"
-          disabled={!ready}
+          variant={destructive ? 'destructive' : 'default'}
+          disabled={!ready || confirmDisabled}
           aria-disabled={busy || undefined}
           aria-busy={busy}
           onClick={() => (busy ? undefined : onConfirm(reason === undefined ? '' : why))}

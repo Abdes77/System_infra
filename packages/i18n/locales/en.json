@@ -2358,6 +2358,14 @@
         "day": "Day",
         "none": "There are no numbers for these days."
       }
+    },
+    "care": {
+      "names": "Customers",
+      "more_one": "and {{count}} more",
+      "more_other": "and {{count}} more",
+      "reasonHelp": "{{min}} to {{max}} characters.",
+      "tooShort_one": "Type at least {{count}} character.",
+      "tooShort_other": "Type at least {{count}} characters."
     }
   },
   "emails": {

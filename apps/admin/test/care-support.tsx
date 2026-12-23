@@ -1,0 +1,139 @@
+// The faked staff API of the care pages, and a page of the console by its address, on top of
+// `staff-page.tsx`, whose helpers it passes on. A test file fakes the oRPC client with the line
+//
+//   vi.mock('@orpc/client', async () => (await import('./care-support')).orpcMock);
+//
+// then names its answers with `staffApi` and draws the page with `renderStaff`. A view alone needs
+// no API: `mount` draws it.
+import { QueryClientProvider } from '@tanstack/react-query';
+import { RouterProvider } from '@tanstack/react-router';
+import { act } from 'react';
+import { vi } from 'vitest';
+import { mount, settle } from './staff-page';
+
+export * from './staff-page';
+
+/** A value, an `Error` that the call fails with (`refusal`), or a function of the call's input. */
+export type Answers = Record<string, unknown>;
+
+type Fake = {
+  answers: Answers;
+  inputs: Map<string, unknown[]>;
+  /** The "session ended" event of the app that `renderStaff` loaded. */
+  ended: () => void;
+};
+
+// On `globalThis`: `renderStaff` loads the modules afresh, also this one.
+const HOLD = Symbol.for('erp.care.staff-api');
+const held = globalThis as { [HOLD]?: Fake; __APP_ENV__?: string };
+
+async function call(name: string, input: unknown): Promise<unknown> {
+  const fake = held[HOLD];
+  if (!fake) throw new Error(`${name} was called before staffApi()`);
+  fake.inputs.set(name, [...(fake.inputs.get(name) ?? []), input]);
+  // An answer comes from the network: never in the same task as the call.
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  if (!(name in fake.answers)) throw new Error(`staffApi has no answer for ${name}`);
+  const given = fake.answers[name];
+  try {
+    const answer = typeof given === 'function' ? await given(input) : await given;
+    if (answer instanceof Error) throw answer;
+    return answer;
+  } catch (error) {
+    // As the API link does it.
+    if ((error as { code?: unknown }).code === 'UNAUTHENTICATED') fake.ended();
+    throw error;
+  }
+}
+
+/** `client.<group>.<procedure>(input)`, whatever the names are. */
+function client(path: string[]): unknown {
+  return new Proxy(() => {}, {
+    get: (_, key) =>
+      typeof key !== 'string' || key === 'then' ? undefined : client([...path, key]),
+    apply: (_, __, [input]) => call(path.join('.'), input),
+  });
+}
+
+/** What stands for `@orpc/client` in a test file. */
+export const orpcMock = { createORPCClient: () => client([]) };
+
+/**
+ * A new fake: `answers` by `group.procedure`, and `staff.me` with these permissions. A call without
+ * an answer fails. `answers` may be changed while the page stands.
+ */
+export function staffApi(answers: Answers = {}, permissions: string[] = ['tenants.read']) {
+  const me = {
+    staffId: 'staff-1',
+    name: 'Ada Staff',
+    email: 'ada@staff.test',
+    roleKey: 'custom',
+    permissions,
+  };
+  const fake: Fake = {
+    answers: { 'staff.me': me, ...answers },
+    inputs: new Map(),
+    ended: () => {},
+  };
+  held[HOLD] = fake;
+  return {
+    answers: fake.answers,
+    /** The inputs of the calls of `name`, in their order. */
+    inputs: (name: string): unknown[] => fake.inputs.get(name) ?? [],
+    count: (name: string): number => fake.inputs.get(name)?.length ?? 0,
+  };
+}
+
+/** A gate: an answer of `after(gate, answer)` waits until `open()`. */
+export function gate() {
+  let release = () => {};
+  const opened = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return {
+    opened,
+    open: async () => {
+      await act(async () => release());
+      await settle();
+    },
+  };
+}
+
+/** `answer`, given once the gate is open. */
+export const after =
+  (held: { opened: Promise<void> }, answer: unknown) =>
+  async (input: unknown): Promise<unknown> => {
+    await held.opened;
+    return typeof answer === 'function' ? answer(input) : answer;
+  };
+
+/**
+ * The console at `address`: the real router with the app's own `queryClient`, each time loaded
+ * afresh, so the cache and the router start empty. Call `staffApi` first.
+ */
+export async function renderStaff(address: string) {
+  vi.resetModules();
+  held.__APP_ENV__ = 'production';
+  // The platform's design is read without the oRPC client; there is no server to ask.
+  vi.stubGlobal('fetch', async () => new Response(null, { status: 404 }));
+  window.history.pushState({}, '', address);
+  const { router } = await import('../src/router');
+  const { emitUnauthenticated, queryClient } = await import('../src/api');
+  if (held[HOLD]) held[HOLD].ended = emitUnauthenticated;
+  const page = await mount(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  await settle();
+  return {
+    ...page,
+    client: queryClient,
+    router,
+    unmount: async () => {
+      await page.unmount();
+      queryClient.clear();
+      vi.unstubAllGlobals();
+    },
+  };
+}
