@@ -101,6 +101,13 @@ rerun fails on the existing name. Recover: `drop index concurrently platform.ten
 (or `platform.tenants_name_idx`), then `pnpm db:migrate` again. Until both exist the staff tenant
 list still works, only slower.
 
+`3112_tenants_region_idx.sql` of track TS7B builds the index `tenants_region_status_idx` on
+`platform.tenants` the same way. After a cut connection or a lock timeout every later
+`pnpm db:migrate` fails on that name. Recover with the same two commands:
+`drop index concurrently platform.tenants_region_status_idx;`, then `pnpm db:migrate` again. Until
+it exists the sweep of a region's tenants (`platform_api.sweep_region_tenants`) still works, only
+slower.
+
 ### The configuration storage steps (0400 and 0401)
 
 `pnpm db:online` moves every tenant's configuration to rows (step `0400_config_object_rows`)

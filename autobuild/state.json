@@ -3,9 +3,99 @@
   "status": "running",
   "started_at": "2026-12-22T23:48:04Z",
   "runner": "016VpDmmBeCBQD5TaSc61Yuo",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "TS7BS01",
+    "phase": "review",
+    "attempt": 2,
+    "base": "82bd4157b569aca420d75ea03d57d7b992df8b0b",
+    "issued": false,
+    "issued_at": "2026-12-23T00:36:39Z",
+    "idle": 0,
+    "review_try": 1
+  },
+  "steps": {
+    "TS7BS01": {
+      "status": "todo",
+      "attempts": 2
+    },
+    "TS7BS02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS7BS03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS7BS03b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS7BS04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS7BS05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS7BS06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS7BS07": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS7BS08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS7BS09": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS7BS10": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS7BS11": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS7BS12": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS7BS13": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS7BS14": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS7BS15": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS7BS16": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS7BS17": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS7BS18": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TS7BS19": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "TS7BS01",
     "TS7BS02",
@@ -29,5 +119,13 @@
     "TS7BS19"
   ],
   "watchdog": "trig_01T88bUZ62KCQbLyocXMRxro",
-  "runner_started_at": "2026-12-22T23:48:11Z"
+  "runner_started_at": "2026-12-22T23:48:11Z",
+  "last_failure": {
+    "id": "TS7BS01",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"grep -q \"^Verify: exit 0\" autobuild/reports/TS7BS01.md\" exited with code 1 (twice in a row). Last output:\n",
+    "log": "autobuild/logs/TS7BS01.build.1.log",
+    "at": "2026-12-23T00:36:39Z"
+  }
 }

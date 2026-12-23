@@ -25,6 +25,8 @@ export const ACROSS_TENANTS: Record<string, string> = {
     'the stored billing state of every tenant brought in line with the computed one (migration 0644): takes no id, answers tenant ids and two state names',
   billing_notices_claim:
     'the due billing notices of every tenant claimed once (migration 0644): takes no id, answers tenant id, notice key and kind',
+  billing_notices_claim_region:
+    'the due billing notices of every tenant a region serves claimed once (migration 3110): takes a region and no tenant id, answers tenant id, notice key and kind',
 };
 
 export const functions: PlatformInputs = {
@@ -118,6 +120,15 @@ export const functions: PlatformInputs = {
       { type: 'uuid', value: () => newId() },
     ],
   },
+  // The region of a signup (migration 3110): B's own signup is provisioned and refused
+  // (`SIGNUP_PROVISIONED`), B's ids of another kind name no signup (`SIGNUP_NOT_FOUND`); nothing
+  // changes. The region id names no tenant.
+  signup_set_region: {
+    args: [
+      { type: 'uuid', value: (t) => t.signupId, id: 'signupId', swap: ['signupId', ...FOREIGN] },
+      { type: 'text', value: () => 'eu' },
+    ],
+  },
   // The trial without card (migration 0643): B's signup id marks nothing (B's signup is
   // provisioned, so the answer is false and nothing changes); B's ids of another kind name no
   // signup. The network address hash names no tenant.
@@ -156,6 +167,12 @@ export const functions: PlatformInputs = {
   // run in a transaction that is rolled back (they act on every tenant of the shared database).
   billing_advance: { args: [{ type: 'int', value: () => 0 }] },
   billing_notices_claim: { args: [{ type: 'int', value: () => 0 }] },
+  billing_notices_claim_region: {
+    args: [
+      { type: 'text', value: () => 'eu' },
+      { type: 'int', value: () => 0 },
+    ],
+  },
   // A notice marked sent (migration 0644): the tenant id is the one the mail job passes with the
   // key it claimed, as for `billing_set_past_due`; B's ids of another kind name no notice and
   // change nothing.
@@ -211,6 +228,15 @@ export const functions: PlatformInputs = {
       { type: 'int', value: () => 5 },
     ],
     // It lists active tenant ids after the given one, for scheduled jobs, whatever that id is.
+    trusted: FOREIGN,
+  },
+  sweep_region_tenants: {
+    args: [
+      { type: 'text', value: () => 'eu' },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'int', value: () => 5 },
+    ],
+    // As `sweep_tenants`: active tenant ids after the given one, whatever that id is.
     trusted: FOREIGN,
   },
   job_cursor_get: {
@@ -1173,4 +1199,6 @@ export const functions: PlatformInputs = {
   // answers one pack key, the same for every caller. Its case is the no-argument case of
   // isolation/platform-api.test.ts.
   design_default: { args: [] },
+  // The open region ids (migration 3110): no argument, no tenant, the same for every caller.
+  regions_open: { args: [] },
 };
