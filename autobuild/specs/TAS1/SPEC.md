@@ -126,3 +126,11 @@ the database or on concurrency; every review by an agent that did not see the wo
 | TAS1S15 | Documents | docs | Q46.41 | sonnet, medium | sonnet, medium | Q46.41 |
 
 Order: S01 to S04; S05, S06 after S04; S07 beside S05; S08 after S06 and S07; S09 after S08; S10 and S12 after S08; S11 after S04; S13 after all of them; S14, S15.
+
+## Added on 23 December 2026 from the design of part 47 (sections 15 and 19)
+
+- An audit row about a `personal.*` procedure (all but the admin's reset, `share`, `unshare`) names
+  it in `detail.procedure`, so that `hiddenFromTenant` leaves the whole row out of what an admin
+  reads; a total an admin can read (such as "saves without asking today") does not count it.
+  Test: an admin reads the audit log and the totals after a colleague changed an own field by asking
+  the assistant, and finds nothing about it.

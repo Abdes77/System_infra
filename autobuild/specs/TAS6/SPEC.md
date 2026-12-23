@@ -79,3 +79,13 @@ the database or on concurrency; every review by an agent that did not see the wo
 | TAS6S07 | Documents | docs | The lines of Q46.127 | sonnet, medium | sonnet, medium | Q46.127 |
 
 Order: as numbered.
+
+## Added on 23 December 2026 from the design of part 47 (sections 15 and 19)
+
+- An audit row about a `personal.*` procedure (all but the admin's reset, `share`, `unshare`) names
+  it in `detail.procedure`, so that `hiddenFromTenant` leaves the whole row out of what an admin
+  reads; a total an admin can read (such as "saves without asking today") does not count it.
+  Test: an admin reads the audit log and the totals after a colleague changed an own field by asking
+  the assistant, and finds nothing about it.
+- The assistant never offers to read own values (`personal.values.get` is class `never`); "put it
+  back" for the own layout is `personal.layout.undo`.
