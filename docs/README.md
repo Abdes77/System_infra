@@ -22,6 +22,7 @@ The launch checklist, `docs/HUMAN_TODO.md`, is work to do that follows from leve
 | `plan/ROADMAP.md` | The work after the MVP as planned on 7 December 2026, in groups, with sizes. Parts added later (37, 40, 41) are in `plan/BUILD_ORDER.md`; how much is left today is `node autobuild/coord.mjs progress`. |
 | `plan/BUILD_ORDER.md` | The order of that work, in parts that each leave a usable app, as the owner adopted it; what each part interrupts for people using the app; what the audit of 7 December 2026 found. |
 | `plan/OWNER_PLAN_2026-12-22.md` | The owner's plan of 22 December 2026: the seven new parts, what they cost, and what changed in the paused work. |
+| `plan/OWNER_PLAN_2026-12-23.md` | The owner's plan of 23 December 2026: industry packs and the ten parts for companies that sell or service units; `research/dealership/` holds his two documents and the feature-by-feature inventory. |
 | `../autobuild/OWNER_WORDS.md` | The owner's messages of 22 December 2026, word for word. |
 | `plan/COSTS.md` | Monthly running cost at 100, 1,000 and 5,000 tenants. |
 | `plan/RISKS.md` | The largest risks and their mitigations. |
