@@ -1,8 +1,10 @@
-/** The end of collection (track TADY, contract section 11). */
-import type { OutboxEvent, TenantWriteTx } from '@erp/db';
+/** The end of collection (track TADY, Q41.519, contract section 11). */
+import type { Actor, OutboxEvent, TenantDb, TenantWriteTx } from '@erp/db';
 import { lockFunding, saveFunding } from './book.ts';
 import { unpaidCharges } from './charges.ts';
+import { changeFunds, type FundsDeps } from './deps.ts';
 import { markVoid } from './invoice.ts';
+import { settleVoids } from './set-budget.ts';
 
 /** Days until what is left is paid back: at once as far as spending allows, or by itself. */
 export type RefundDays = 7 | 30;
@@ -33,4 +35,26 @@ export async function windDown(
   });
   for (const { id } of await unpaidCharges(tx)) await markVoid(tx, id, now);
   return [{ topic: 'advertising.funds.lowered', payload: { cause: 'ended' } }];
+}
+
+/**
+ * A person ends collection; also with the feature key off. What is left goes back by itself after
+ * 30 days, or after 7 with `refundNow`; a second stop can only bring that day forward. Collection
+ * has ended once this is committed: when Stripe is silent the void stays unsettled, as after
+ * `setBudget`, and the job settles it.
+ */
+export async function stopFunds(
+  db: TenantDb,
+  actor: Actor,
+  { refundNow }: { refundNow: boolean },
+  deps: FundsDeps = {},
+): Promise<void> {
+  await changeFunds(db, actor, {
+    action: 'advertising.funds.stopped',
+    apply: (tx) => windDown(tx, deps.now?.() ?? new Date(), refundNow ? 7 : 30),
+    audit: () => ({ refundNow }),
+    events: (events) => events,
+  });
+  await deps.at?.('void_marked');
+  await settleVoids(db, deps);
 }

@@ -7,11 +7,11 @@ import { type FundsPort, registerFundsPort } from '../funds-port.ts';
 import { chargeableFee } from './agreement.ts';
 import { inForce, monthOf, nextMonth, RENEWAL_DAYS_BEFORE } from './amounts.ts';
 import { ledgerOf, type Reader, readFunding } from './book.ts';
-import { changeFunds, type FundsDeps } from './deps.ts';
+import type { FundsDeps } from './deps.ts';
 import { feeOf, feeOfTenant } from './fee.ts';
-import { setBudget, settleVoids } from './set-budget.ts';
+import { setBudget } from './set-budget.ts';
 import { bookSpend } from './spend.ts';
-import { windDown } from './stop.ts';
+import { stopFunds } from './stop.ts';
 
 const timeOf = (deps: FundsDeps): Date => deps.now?.() ?? new Date();
 
@@ -104,17 +104,7 @@ export function createFundsPort(deps: FundsDeps = {}): FundsPort {
     // amounts pass the safe integers; the ceiling is TADS's check.
     setBudget: (db, actor, input) => setBudget(db, actor, input, deps),
     summary: (db) => fundsSummary(db, deps),
-    // Collection has ended once this is committed. When Stripe is silent the void stays unsettled,
-    // as after `setBudget`, and is settled later.
-    async stop(db, actor, { refundNow }) {
-      await changeFunds(db, actor, {
-        action: 'advertising.funds.stopped',
-        apply: (tx) => windDown(tx, timeOf(deps), refundNow ? 7 : 30),
-        audit: () => ({ refundNow }),
-        events: (events) => events,
-      });
-      await settleVoids(db, deps);
-    },
+    stop: (db, actor, input) => stopFunds(db, actor, input, deps),
     bookSpend,
   };
 }

@@ -1,6 +1,8 @@
 /**
- * The job `advertising.funds` (track TADY, Q41.518, contract section 10): every 15 minutes it brings
- * the advertising money of a tenant on, whatever died, was lost or came late before it.
+ * The jobs of advertising money (track TADY, Q41.518, contract section 10). `advertising.funds`:
+ * every 15 minutes it brings the money of a tenant on, whatever died, was lost or came late before
+ * it. `advertising.funds-closeout`: once a day the same for a tenant without the feature key, whose
+ * runs of the first job the runner leaves out; it finishes and pays back, and charges nothing.
  *
  * It decides nothing by what it remembers: every phase reads what is to be done, and every function
  * it calls decides again under the lock on `ads_funding`. So two workers at once, a kill at any point
@@ -10,13 +12,14 @@
  * what was synced a moment ago is not due again, so every phase is reached. An error in one item
  * does not stop the others; the run then fails with the class of the error, never its text.
  *
- * Audit volume: one row per sync, try and renewal; none for a tenant with nothing to do.
+ * Audit volume: one row per sync, try and renewal, and one per run while lead finding holds a refund
+ * that is due; none for a tenant with nothing to do.
  */
 import type { TenantDb } from '@erp/db';
 import { defineJob, defineSchedule, type JobContext, type JobResult, jobByName } from '@erp/jobs';
 import Stripe from 'stripe';
 import { attemptCharge } from './attempt.ts';
-import { lockFunding, readFunding, saveFunding } from './book.ts';
+import { type FundingRow, lockFunding, readFunding, saveFunding } from './book.ts';
 import {
   type ChargeRow,
   inForce,
@@ -28,13 +31,18 @@ import {
 import { changeFunds, type FundsDeps, fundsActor, fundsOn } from './deps.ts';
 import { markVoid } from './invoice.ts';
 import { startFundsPort } from './port.ts';
+import { beginRefunds } from './refund.ts';
+import type { RefundCause } from './refund-rows.ts';
 import { makeRenewal } from './renewal.ts';
 import { settleOne } from './set-budget.ts';
-import { windDown } from './stop.ts';
+import { isSpendOpen } from './spend.ts';
+import { inDays, windDown } from './stop.ts';
 import { syncInvoice } from './sync.ts';
 
 export const FUNDS_JOB = 'advertising.funds';
+export const CLOSEOUT_JOB = 'advertising.funds-closeout';
 const EVERY_SECONDS = 900;
+const CLOSEOUT_EVERY_SECONDS = 86_400;
 /** A run starts nothing new after this time. */
 const SLICE_MS = 4_000;
 const DAY_MS = 86_400_000;
@@ -70,7 +78,7 @@ function classOf(error: unknown): string {
   return error instanceof Error ? error.name : 'Error';
 }
 
-function beginRun({ db, signal }: JobContext, { ticks, ...deps }: JobDeps): Run {
+function beginRun({ job, db, signal }: JobContext, { ticks, ...deps }: JobDeps): Run {
   const clock = ticks ?? (() => performance.now());
   const started = clock();
   let isLeft = false;
@@ -101,7 +109,7 @@ function beginRun({ db, signal }: JobContext, { ticks, ...deps }: JobDeps): Run 
       }
     },
     end() {
-      if (failure !== null) throw new Error(`${FUNDS_JOB}: an item failed (${failure})`);
+      if (failure !== null) throw new Error(`${job}: an item failed (${failure})`);
       return isLeft ? { again: { afterSeconds: 0 } } : undefined;
     },
   };
@@ -209,8 +217,11 @@ const isAbandoned = ({ purpose, createdAt }: ChargeRow, now: Date): boolean =>
 const isDue = ({ nextAt, leaseUntil }: ChargeRow, now: Date): boolean =>
   nextAt !== null && nextAt <= now && (leaseUntil === null || leaseUntil <= now);
 
-/** Ends the unpaid charges of a tenant that is not renewed, and collection with an abandoned one. */
-async function endUnpaid(run: Run, unpaid: ChargeRow[]): Promise<void> {
+/**
+ * Ends the unpaid charges of a tenant that is not renewed or has no feature key (`isKeyOff`), and
+ * collection with an abandoned one.
+ */
+async function endUnpaid(run: Run, unpaid: ChargeRow[], isKeyOff = false): Promise<void> {
   const { db, deps } = run;
   // The last look: money that came and was never told of keeps everything going.
   for (const { stripeInvoiceId } of unpaid) {
@@ -222,7 +233,8 @@ async function endUnpaid(run: Run, unpaid: ChargeRow[]): Promise<void> {
     apply: async (tx) => {
       const { renew } = await lockFunding(tx);
       const left = await unpaidCharges(tx);
-      if (renew) return left.some((row) => isAbandoned(row, now)) ? windDown(tx, now, 30) : [];
+      if (renew && left.some((row) => isAbandoned(row, now))) return windDown(tx, now, 30);
+      if (renew && !isKeyOff) return [];
       for (const { id } of left) await markVoid(tx, id, now);
       return [];
     },
@@ -246,6 +258,12 @@ async function tryDue(run: Run): Promise<void> {
     unpaid.filter((row) => isDue(row, now)),
     ({ id }) => attemptCharge(db, id, deps),
   );
+}
+
+/** In the place of tries when the key is off: nothing may be charged, so nothing stays payable. */
+async function voidUnpaid(run: Run): Promise<void> {
+  const unpaid = await run.db.read((tx) => unpaidCharges(tx));
+  if (unpaid.length > 0) await run.attempt(() => endUnpaid(run, unpaid, true));
 }
 
 // ---- Phase 3: the next month ----
@@ -279,26 +297,90 @@ async function renew(run: Run): Promise<void> {
   }
 }
 
+// ---- Phase 4: paying back ----
+
+/** Whether the day has come on which what is left goes back. */
+const isDueBack = ({ renew, refundAfter }: FundingRow, now: Date): boolean =>
+  !renew && refundAfter !== null && refundAfter <= now;
+
+/** A day that a plain stop would not have set is one that was asked for. */
+const causeOf = ({ stoppedAt, refundAfter }: FundingRow): RefundCause =>
+  stoppedAt && refundAfter && refundAfter < inDays(stoppedAt, 30) ? 'asked' : 'stopped';
+
+/**
+ * Pays back what is left of a stopped tenant, once: `beginRefunds` clears `refund_after` with the
+ * rows it writes, and what becomes of those is for phase 1 and staff. While spending or lead finding
+ * is open the day stays, and the next run asks again. Lead finding closes its month when it is
+ * asked, so spending goes first.
+ */
+async function payBack({ db, deps, now: clock }: Run): Promise<void> {
+  const now = clock();
+  const due = await db.read(async (tx) => {
+    const funding = await readFunding(tx);
+    if (!funding || !isDueBack(funding, now)) return null;
+    return (await isSpendOpen(tx, now)) ? null : funding;
+  });
+  if (!due) return;
+  const { isShareOpen } = await beginRefunds(db, fundsActor(), causeOf(due), deps);
+  if (isShareOpen) return;
+
+  // Still due: nothing could go back. Money that comes later sets a new day.
+  const after = await db.read(readFunding);
+  if (!after || !isDueBack(after, now)) return;
+  await changeFunds(db, fundsActor(), {
+    action: 'advertising.funds.nothing_to_refund',
+    apply: async (tx) => {
+      if (isDueBack(await lockFunding(tx), now)) await saveFunding(tx, { refundAfter: null });
+    },
+  });
+}
+
 // ---- Phase 5: what is paid ----
 
 const syncPaid = (run: Run): Promise<void> => syncWatched(run, PAID);
+/**
+ * For the job that comes once a day. A run never comes a full day after the reading of the one
+ * before it, so with a day between two readings every second run would read nothing.
+ */
+const syncPaidDaily = (run: Run): Promise<void> =>
+  syncWatched(run, { ...PAID, everyMs: DAY_MS / 2 });
 
-// ---- The job ----
+// ---- The jobs ----
 
+type Phase = (run: Run) => Promise<void>;
 /** In this order. */
-const PHASES: readonly ((run: Run) => Promise<void>)[] = [syncUnfinished, tryDue, renew, syncPaid];
+const PHASES: readonly Phase[] = [syncUnfinished, tryDue, renew, payBack, syncPaid];
+const CLOSEOUT: readonly Phase[] = [syncUnfinished, voidUnpaid, payBack, syncPaidDaily];
+
+async function runPhases(
+  ctx: JobContext,
+  deps: JobDeps,
+  phases: readonly Phase[],
+): Promise<JobResult> {
+  const run = beginRun(ctx, deps);
+  await run.each(phases, (phase) => phase(run));
+  return run.end();
+}
 
 /** One run for the tenant. One that never used advertising costs one read. */
 export async function runFunds(ctx: JobContext, deps: JobDeps = {}): Promise<JobResult> {
   if (!(await ctx.db.read(readFunding))) return;
   // The runner asks too; nothing may be charged by a call that did not come from it.
   if (!(await fundsOn(ctx.tenantId, deps))) return;
-  const run = beginRun(ctx, deps);
-  await run.each(PHASES, (phase) => phase(run));
-  return run.end();
+  return runPhases(ctx, deps, PHASES);
 }
 
-/** Defines the job and its schedule, unless this process knows it already. */
+/**
+ * One run of the closing job: no try and no renewal. A tenant that never used advertising, or that
+ * has the key, costs one read.
+ */
+export async function runCloseout(ctx: JobContext, deps: JobDeps = {}): Promise<JobResult> {
+  if (!(await ctx.db.read(readFunding))) return;
+  if (await fundsOn(ctx.tenantId, deps)) return;
+  return runPhases(ctx, deps, CLOSEOUT);
+}
+
+/** Defines the jobs and their schedules, unless this process knows them already. */
 export function registerFundsJobs(): void {
   // The worker makes no app, and what the jobs of advertising call may ask for the port.
   startFundsPort();
@@ -310,4 +392,12 @@ export function registerFundsJobs(): void {
     handler: (ctx) => runFunds(ctx),
   });
   defineSchedule({ name: FUNDS_JOB, job, everySeconds: EVERY_SECONDS });
+  const closeout = defineJob({
+    name: CLOSEOUT_JOB,
+    queue: 'automation',
+    // The runner skips a tenant without the job's feature, and these are the tenants meant here.
+    feature: 'core',
+    handler: (ctx) => runCloseout(ctx),
+  });
+  defineSchedule({ name: CLOSEOUT_JOB, job: closeout, everySeconds: CLOSEOUT_EVERY_SECONDS });
 }

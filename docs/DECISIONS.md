@@ -5712,6 +5712,13 @@ Choices of the steps:
 - TADYS11a: the card gets back first what it paid, less what went back and what a failed refund still owes it; the credit balance gets the rest.
 - TADYS11a: `splitLoss` rounds the fee up too, after the media, so that what remains for the tax is never above its rest.
 - TADYS11a review: when two invoices paid one charge (the second made by hand at Stripe), its refunds always go by the invoice that was booked first, also when the row holds the other one. That never changes, so a refund whose answer was lost is looked for where it was made; before, it could be made a second time on the other invoice. A credit note over more than the lines of that invoice is refused at the preview (nothing is booked, one alarm), and staff pay the money back by hand.
+- TADYS11b: `stopFunds` is the port's `stop` moved to `stop.ts`, with the point `void_marked` between the commit and Stripe; a process that dies there leaves the void to the job.
+- TADYS11b: `isSpendOpen(db, now)` beside the pure `spendOpen` reads its three facts, so that the jobs, staff and the deletion ask the same question. "A booked day in the last 35 days" counts the day 35 days before today too, as `lastSettledDay` does; a day that never comes so holds a refund until 35 UTC days after the stop, no longer.
+- TADYS11b: `ads_funding` does not keep how a tenant stopped, so the cause of a refund by a job is read from its day: earlier than 30 days after the stop is `asked`, else `stopped`. After a late payment, whose day is always 30 days on, it is `stopped`.
+- TADYS11b: when nothing can go back (all spent, or only money of staff), phase 4 clears `refund_after` itself, under the lock and only while it is still due, with one audit row `advertising.funds.nothing_to_refund`; money that arrives later sets a new day.
+- TADYS11b: the closing job reads paid invoices that were read 12 hours ago, not 24: a daily run comes a few seconds less than a day after the reading of the last one, so with 24 hours only every second run would read them.
+- TADYS11b: the closing job voids unpaid charges also when `renew` is true; an abandoned `first` ends collection as in the main job. A tenant whose key is taken away without a stop keeps `renew` and its money: contract section 10 names no stop there, the key may come back, and nothing is charged meanwhile. Its money goes back once somebody calls `stop`, which works without the key.
+- TADYS11b: a correction that lowers the spending of a stopped tenant after its refund was planned sets no new day, since phase 4 plans once (contract section 11); that money waits for the refund by staff (S13a).
 
 ## Preview repair for main
 

@@ -192,16 +192,18 @@ async function invoiced(tenant: FundsTenant, kind: 'unpaid' | 'refund') {
 const rowOf = (db: TenantDb, id: string) => db.read((tx) => chargeOf(tx, id));
 
 describe('funds job: phases', () => {
-  it('is registered once, every 15 minutes, with the key of its feature', () => {
+  it('both jobs are registered once: one every 15 minutes with its key, one a day for all', () => {
     resetJobs();
     try {
       registerFundsJobs();
       registerFundsJobs();
       expect(registeredJobs()).toMatchObject([
         { name: 'advertising.funds', queue: 'automation', feature: 'advertising.funds' },
+        { name: 'advertising.funds-closeout', queue: 'automation', feature: 'core' },
       ]);
       expect(registeredSchedules()).toMatchObject([
         { name: 'advertising.funds', everySeconds: 900 },
+        { name: 'advertising.funds-closeout', everySeconds: 86_400 },
       ]);
     } finally {
       resetJobs();

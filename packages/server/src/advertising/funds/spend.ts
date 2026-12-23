@@ -1,9 +1,11 @@
 /**
- * Booking the settled spending of an advertising account's day (track TADY, Q41.505). The rows of
- * a day are found by account and day, so the same total twice writes nothing.
+ * Booking the settled spending of an advertising account's day (track TADY, Q41.505), and whether
+ * spending of a tenant may still come (contract section 13). The rows of a day are found by account
+ * and day, so the same total twice writes nothing.
  */
 import type { TenantWriteTx } from '@erp/db';
-import { bookEntry, lockFunding, readMinor } from './book.ts';
+import { addDays, dayOf, SETTLED_AFTER_DAYS } from './amounts.ts';
+import { bookEntry, lockFunding, type Reader, readFunding, readMinor } from './book.ts';
 import { planSpend } from './ledger.ts';
 import type { SpendInput, SpendState } from './types.ts';
 
@@ -33,4 +35,64 @@ export async function bookSpend(tx: TenantWriteTx, input: SpendInput): Promise<v
   await lockFunding(tx);
   const entry = planSpend(await readBooked(tx, input), input);
   if (entry) await bookEntry(tx, entry);
+}
+
+// ---- Whether some may still come ----
+
+const DAY_MS = 86_400_000;
+/** Spending of a day is known at the earliest so long after a stop. */
+const SETTLING_DAYS = 7;
+
+/** The last day booked for an account, also with 0. */
+export interface LastDay {
+  accountId: string;
+  /** `YYYY-MM-DD` */
+  day: string;
+}
+
+export interface SpendFacts {
+  stoppedAt: Date | null;
+  /** Whether the ledger has a `received` row. */
+  everReceived: boolean;
+  lastDays: readonly LastDay[];
+}
+
+/** The oldest day still looked at: an account that was silent for longer has no days to come. */
+const oldestDay = (now: Date): string => addDays(dayOf(now), -SETTLED_AFTER_DAYS);
+
+/**
+ * Whether spending may still be booked, so that nothing may be paid back yet: the tenant is not
+ * stopped, or not for 7 days, or a day up to the one of the stop is missing for one of its
+ * accounts. Over at the latest 35 days after the stop; never so when no money was received.
+ */
+export function spendOpen({ stoppedAt, everReceived, lastDays }: SpendFacts, now: Date): boolean {
+  if (!everReceived) return false;
+  if (!stoppedAt || now.getTime() - stoppedAt.getTime() < SETTLING_DAYS * DAY_MS) return true;
+  const stopDay = dayOf(stoppedAt);
+  return lastDays.some(({ day }) => day >= oldestDay(now) && day < stopDay);
+}
+
+/**
+ * The last booked day of each account that has one in the last 35 days. What lead finding used
+ * (`shared`) is no day of an account.
+ */
+export async function lastDays(db: Reader, now: Date): Promise<LastDay[]> {
+  return db.query<LastDay & Record<string, unknown>>(
+    `select account_id as "accountId", max(day)::text as "day" from tenant.ads_funds
+      where tenant_id = $1::uuid and kind in ('spent', 'corrected') and account_id is not null
+        and day >= $2::date
+      group by account_id order by account_id`,
+    [db.tenantId, oldestDay(now)],
+  );
+}
+
+/** `spendOpen` for the tenant as it stands. */
+export async function isSpendOpen(db: Reader, now: Date): Promise<boolean> {
+  const received = await db.query(
+    `select 1 from tenant.ads_funds where tenant_id = $1::uuid and kind = 'received' limit 1`,
+    [db.tenantId],
+  );
+  const stoppedAt = (await readFunding(db))?.stoppedAt ?? null;
+  const everReceived = received.length > 0;
+  return spendOpen({ stoppedAt, everReceived, lastDays: await lastDays(db, now) }, now);
 }
