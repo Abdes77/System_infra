@@ -6296,3 +6296,9 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - **A tenant can report a "no" it heard by telephone**, compared only with what it approached itself, always with the same answer. Rejected: a lookup that says found or not; it would tell what others did.
 - **While lead finding is off, advertising is kept from what is held or charged and not booked**, not only from what is charged (the review's wording): a letter going out at that moment is still to be paid.
 - Chain E (22 December 2026): `autobuild/CHAIN_E.md` tidied by order 13 of the board: its table of where the chain is, its own merge rule, the expired pause and the log of merges are removed (the board and the catalog hold them); what was still open is carried over into its section "Still open". The brief of the pause of 16:50 to 18:58 UTC is removed with it. The catalog of part 41 now has the step counts of the specs written since (TADS 58, TADM 33, TADP 16, TADA 18, TADI 20, TADV 10).
+
+## Final build, track TLFK
+
+- TLFKS01a: `packages/finder/test/purity.test.ts` reads tokens with `packages/ads-signals/test/source-tokens.ts` (imported, not copied): comments and texts are then no code, and no second reader is written.
+- TLFKS01a: besides the names of the brief, the purity test refuses `Date()` and `new Date` without brackets (both read the clock) and a `/// <reference` directive.
+- TLFKS01a: `test/gate.mjs` writes one report per process (`.tmp/finder/gate-<pid>.json`), so steps built side by side do not overwrite each other's report.
