@@ -116,6 +116,22 @@ export const UNITS: readonly Story[] = [
       expect(await noted(home, id, unit)).toEqual(draw);
       await rowIs(home, id, unit, draw);
     }
+
+    // One visitor meets many tests: each test has a row and an answer of its own.
+    const second = await running(home, { shares: { a: 5000, b: 5000 } });
+    const secondTest = await read(home, second);
+    const both = unitWhere(
+      'visitor',
+      (u) => drawArm(test, u).version !== drawArm(secondTest, u).version,
+    );
+    const inFirst = await noted(home, id, both);
+    expect(inFirst).toEqual(drawArm(test, both));
+    expect(await home.unitRow(second, both)).toBeNull();
+    const inSecond = await noted(home, second, both);
+    expect(inSecond).toEqual(drawArm(secondTest, both));
+    await rowIs(home, second, both, inSecond);
+    await rowIs(home, id, both, inFirst);
+    expect(await noted(home, id, both)).toEqual(inFirst);
   }),
 
   units('ST24', 'the stored row wins over another draw', async (home) => {

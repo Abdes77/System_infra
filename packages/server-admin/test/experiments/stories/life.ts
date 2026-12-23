@@ -209,6 +209,8 @@ export const LIFE: readonly Story[] = [
     const id = await running(home);
     const unchanged = await remember(home, id);
     await refused(home.replace(id, 2, otherInput(home.kind)), 'wrong_state');
+    // Nor starts it again, also not with the rev it has now.
+    await refused(home.start(id, 2, new Date()), 'wrong_state');
     await unchanged();
     for (const what of ['kind', 'subject', 'goals', 'ref', 'content'] as const) {
       expect(await home.tamper(id, what), what).toBe('refused');
@@ -251,6 +253,10 @@ export const LIFE: readonly Story[] = [
       await unchanged();
       if (what === 'a challenger above a') continue;
       await refused(home.create(testInput(home.kind, { shares })), 'invalid');
+      const draft = await home.create(testInput(home.kind));
+      const draftUnchanged = await remember(home, draft);
+      await refused(home.replace(draft, 1, testInput(home.kind, { shares })), 'invalid');
+      await draftUnchanged();
     }
     expect(await home.setShares(id, { a: 5000, b: 5000 }, new Date())).toBe(2);
 
@@ -333,11 +339,15 @@ export const LIFE: readonly Story[] = [
     const unchanged = await remember(home, id);
     await refused(home.stop(id, { ...STOPPED, code: 'again' }, new Date()), 'wrong_state');
     await refused(home.setShares(id, { a: 8000, b: 2000 }, new Date()), 'wrong_state');
+    // Ended is for good, also for a caller who saw the newest rev.
+    await refused(home.start(id, 3, new Date()), 'wrong_state');
+    await refused(home.replace(id, 3, testInput(home.kind)), 'wrong_state');
     await unchanged();
 
     const draft = await home.create(testInput(home.kind));
     const draftUnchanged = await remember(home, draft);
     await refused(home.stop(draft, STOPPED, new Date()), 'wrong_state');
+    await refused(home.setShares(draft, { a: 8000, b: 2000 }, new Date()), 'wrong_state');
     await draftUnchanged();
   }),
 
@@ -356,6 +366,7 @@ export const LIFE: readonly Story[] = [
     const id = await home.create(testInput(home.kindWithoutGate, { key }));
     isDraft(await read(home, id), 1);
     const unchanged = await remember(home, id);
+    await refused(home.replace(id, 1, testInput(`nobody_${newId()}`)), 'unknown_kind');
     await refused(home.start(id, 1, new Date()), 'no_guard');
     await unchanged();
   }),
