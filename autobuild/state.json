@@ -9,7 +9,7 @@
     "phase": "build",
     "attempt": 1,
     "base": "94c38022a479c53c7284d9de1e7c4e81ca6a291f",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-23T15:55:43Z"
   },
   "steps": {
@@ -197,7 +197,7 @@
     "TADCS17a",
     "TADCS17b"
   ],
-  "watchdog": "trig_01KTFpYqY5PLrVMUgn6zkpTo",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T01:17:41Z",
-  "taken_over_at": "2026-12-23T15:54:40Z"
+  "taken_over_at": "2026-12-23T15:56:10Z"
 }
