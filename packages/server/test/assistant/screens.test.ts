@@ -1,12 +1,37 @@
 // Screens of the assistant. `screen references`: the table of what every setting of a screen's
 // blocks refers to is complete, by comparison with the block catalogue. `filter literals`: every
-// literal of a filter is found, with the field it is compared with.
-import { SCREEN_BLOCKS, type ScreenBlockType } from '@erp/api-contract/screen';
+// literal of a filter is found, with the field it is compared with. `screen world`: the workspace
+// and the fixture files the other tests of a screen stand on are what they say they are.
+import {
+  SCREEN_BLOCKS,
+  type ScreenBlockType,
+  type ScreenDoc,
+  screenSchema,
+} from '@erp/api-contract/screen';
+import { conditionFields, type ResolvedRecordType, stackIssues } from '@erp/config';
+import { newId } from '@erp/db/id';
+import { GET_MANY_IDS_MAX, NotFoundError, ValidationError } from '@erp/records';
 import { type Expr, type ExprNode, type Operand, parseExpr } from '@erp/records/expr';
-import type { FieldTypeKey } from '@erp/records/model';
+import { FIELD_TYPE_KEYS, type FieldTypeKey, SYSTEM_FIELDS } from '@erp/records/model';
 import { describe, expect, it } from 'vitest';
 import catalogue from '../../src/ai/block-catalogue.json' with { type: 'json' };
+import { type CatalogueEntry, settingsSchema } from '../../src/ai/builder-help.ts';
 import { filterLiterals, SCREEN_REFS, type ScreenRef } from '../../src/assistant/screen-refs.ts';
+import everyBlock from './fixtures/screens/every-block.json' with { type: 'json' };
+import settingsRules from './fixtures/screens/settings-rules.json' with { type: 'json' };
+import {
+  contextOf,
+  JOB,
+  OWN_JOBS,
+  READABLE,
+  RECORD,
+  SEEN,
+  SEEN_VIEWS,
+  TYPE,
+  VIEW,
+  WORLD,
+  WORLD_ROLES,
+} from './screens-support.ts';
 
 interface Schema {
   type?: string | string[];
@@ -274,5 +299,187 @@ describe('filter literals', () => {
     expect(literals({ op: 'empty', arg: f('name') })).toEqual([]);
     expect(literals({ op: 'eq', left: f('client'), right: f('ownerId') })).toEqual([]);
     expect(literals({ op: 'and', args: [] })).toEqual([]);
+  });
+});
+
+describe('screen world', () => {
+  const sorted = (ids: Iterable<string>) => [...ids].sort();
+  const TYPE_IDS = Object.values<string>(TYPE);
+  const full = contextOf('full');
+
+  it('is a configuration without an issue, of at least 4 types with every field type', () => {
+    expect(stackIssues(WORLD)).toEqual([]);
+    expect(full.schema.types.length).toBeGreaterThanOrEqual(4);
+    const used = full.schema.types.flatMap((t) => t.fields.map((f) => f.type));
+    expect(sorted(new Set(used))).toEqual(sorted(FIELD_TYPE_KEYS));
+  });
+
+  it.each(WORLD_ROLES)('SEEN is what the configuration and the policy give %s', (role) => {
+    const { config, policy, schema } = contextOf(role);
+    expect(config.heldRoleIds).toHaveLength(1);
+    // The policy: the types it reads, and of each every field but the hidden ones.
+    const readable = schema.types.filter((t) => policy.types[t.id]?.read.allow === true);
+    expect(sorted(readable.map((t) => t.id))).toEqual(sorted(Object.keys(SEEN[role])));
+    for (const type of readable) {
+      const hidden = policy.types[type.id]?.hidden ?? [];
+      const seen = type.fields.map((f) => f.id).filter((id) => !hidden.includes(id));
+      expect(sorted(seen), type.key).toEqual(sorted(SEEN[role][type.id] ?? []));
+    }
+    // The configuration: the same types and fields, and nothing else but a type only created.
+    const given = config.recordTypes.filter((t) => t.access.read.allow);
+    expect(sorted(given.map((t) => t.id))).toEqual(sorted(Object.keys(SEEN[role])));
+    for (const type of given) {
+      const seen = type.fields.map((f) => f.id);
+      expect(sorted(seen), type.key).toEqual(sorted(SEEN[role][type.id] ?? []));
+    }
+    expect(config.recordTypes.length - given.length).toBe(role === 'createOnly' ? 1 : 0);
+    // Of a type only created the configuration gives the views too (configuration.md 5.11).
+    const views = (config.views ?? []).filter((v) => given.some((t) => t.id === v.typeId));
+    expect(sorted(views.map((v) => v.id))).toEqual(sorted(SEEN_VIEWS[role]));
+    expect((config.views ?? []).length - views.length).toBe(role === 'createOnly' ? 1 : 0);
+  });
+
+  it('has the type that is only created in the configuration and not in SEEN', () => {
+    const { config, policy } = contextOf('createOnly');
+    const part = config.recordTypes.find((t) => t.id === TYPE.part);
+    expect(part?.access).toMatchObject({ create: { allow: true }, read: { allow: false } });
+    expect(part?.fields.length).toBeGreaterThan(0);
+    expect(policy.types[TYPE.part]?.read.allow).toBe(false);
+    expect(SEEN.createOnly).not.toHaveProperty(TYPE.part);
+    expect(READABLE.createOnly).not.toHaveProperty(TYPE.part);
+    // The same for the view over it.
+    expect((config.views ?? []).map((v) => v.id)).toContain(VIEW.partsByColour);
+    expect(SEEN_VIEWS.createOnly).not.toContain(VIEW.partsByColour);
+  });
+
+  it('hides the computed field that reads a hidden one, though no rule names it', () => {
+    const { config, policy } = contextOf('hidden');
+    expect(sorted(policy.types[TYPE.job]?.hidden ?? [])).toEqual(
+      sorted([JOB.price, JOB.state, JOB.due, JOB.hours, JOB.effort]),
+    );
+    expect(JSON.stringify(config)).not.toContain(JOB.effort);
+    const seen = full.config.recordTypes.flatMap((t) => t.fields).find((f) => f.id === JOB.effort);
+    expect(seen?.computed).toEqual({ formula: 'hours * 2' });
+  });
+
+  it('reads jobs under a condition in one role, and there only some of them', () => {
+    for (const role of WORLD_ROLES) {
+      const conditions = Object.values(contextOf(role).policy.types).map((t) => t.read.when);
+      const expected = role === 'conditional' ? [OWN_JOBS] : [];
+      expect(conditions.filter((when) => when !== undefined)).toEqual(expected);
+      expect(sorted(Object.keys(READABLE[role]))).toEqual(sorted(Object.keys(SEEN[role])));
+    }
+    expect(READABLE.conditional[TYPE.job]).toEqual([RECORD.jobOwn]);
+    expect(READABLE.full[TYPE.job]).toHaveLength(3);
+  });
+
+  it('answers getMany like the store: only what the role reads, once, in the order asked', async () => {
+    const { store } = contextOf('conditional');
+    const ids = async (typeId: string, asked: string[]) =>
+      (await store.getMany(typeId, asked)).map((r) => r.id);
+    const { bikeBlue, bikeRed, jobOther, jobOwn, partBell } = RECORD;
+    expect(await ids(TYPE.bike, [bikeBlue, bikeRed, bikeBlue])).toEqual([bikeBlue, bikeRed]);
+    // Unreadable, unknown, of another type, and no id at all: the same silence.
+    expect(await ids(TYPE.job, [jobOther, newId(), bikeRed, 'x', jobOwn])).toEqual([jobOwn]);
+    expect(store.calls).toHaveLength(2);
+    expect(store.calls[0]).toEqual({ typeId: TYPE.bike, ids: [bikeBlue, bikeRed, bikeBlue] });
+
+    const creator = contextOf('createOnly').store;
+    expect(await creator.getMany(TYPE.part, [partBell])).toEqual([]);
+    expect(await contextOf('none').store.getMany(TYPE.job, [jobOwn])).toEqual([]);
+    expect(creator.calls).toHaveLength(1);
+
+    const many = Array.from({ length: GET_MANY_IDS_MAX + 1 }, () => newId());
+    await expect(store.getMany(TYPE.job, many)).rejects.toBeInstanceOf(ValidationError);
+    await expect(store.getMany(newId(), [])).rejects.toBeInstanceOf(NotFoundError);
+    await expect(store.get(TYPE.job, jobOwn)).rejects.toThrow('getMany only');
+  });
+
+  // ---------- the fixture files ----------
+
+  interface Setting {
+    path: string;
+    value: unknown;
+    /** The record type of the unit that holds it. */
+    typeId: string | undefined;
+  }
+  /** Every setting of a block by the paths of the table; what the table does not explain too. */
+  function settingsIn(type: string, value: unknown, path = '', typeId?: string): Setting[] {
+    if (Object.hasOwn(SCREEN_REFS[type as ScreenBlockType], path)) return [{ path, value, typeId }];
+    if (Array.isArray(value)) {
+      return value.flatMap((x) => settingsIn(type, x, `${path}[]`, typeId));
+    }
+    if (typeof value !== 'object' || value === null) return [{ path, value, typeId }];
+    const unit = 'typeId' in value ? String(value.typeId) : typeId;
+    return Object.entries(value).flatMap(([key, x]) =>
+      settingsIn(type, x, path === '' ? key : `${path}.${key}`, unit),
+    );
+  }
+  /** Fails when a setting names a type, field or record that is not in `types` and the world. */
+  function namesOnly(types: readonly ResolvedRecordType[], type: string, settings: unknown) {
+    for (const { path, value, typeId } of settingsIn(type, settings)) {
+      const at = `${type} ${path}`;
+      const ref = SCREEN_REFS[type as ScreenBlockType][path];
+      expect(ref, at).toBeDefined();
+      const unit = types.find((t) => t.id === typeId);
+      const typeOf = (id: string): FieldTypeKey | undefined =>
+        Object.hasOwn(SYSTEM_FIELDS, id)
+          ? SYSTEM_FIELDS[id as keyof typeof SYSTEM_FIELDS].type
+          : unit?.fields.find((f) => f.id === id)?.type;
+      if (ref?.is === 'type') expect(unit, at).toBeDefined();
+      if (ref?.is === 'record') expect(READABLE.full[typeId ?? ''], at).toContain(value);
+      if (ref?.is === 'filter') {
+        for (const id of conditionFields(parseExpr(value))) expect(typeOf(id), at).toBeDefined();
+      }
+      if (ref?.is === 'field') {
+        expect(typeOf(value as string), at).toBeDefined();
+        if (ref.types) expect(ref.types, at).toContain(typeOf(value as string));
+      }
+    }
+  }
+  const screens = everyBlock.screens as unknown as ScreenDoc[];
+  const listed = everyBlock.recordTypes as unknown as ResolvedRecordType[];
+  const entryOf = (type: string) => catalogue.find((e) => e.type === type) as CatalogueEntry;
+
+  it('every-block.json lists the types of the world as the role that sees everything', () => {
+    expect(listed).toEqual(full.config.recordTypes);
+    expect(sorted(listed.map((t) => t.id))).toEqual(sorted(TYPE_IDS));
+    expect(screens.map((s) => s.root.type)).toEqual([...SCREEN_BLOCKS]);
+  });
+
+  it.each(screens)('every-block.json: "$title" is a screen that sets every path', (screen) => {
+    expect(screenSchema.safeParse(screen).error?.issues ?? []).toEqual([]);
+    const { type, settings } = screen.root;
+    const allowed = Object.entries(SCREEN_REFS[type as ScreenBlockType])
+      .filter(([, ref]) => ref.is !== 'refused')
+      .map(([path]) => path);
+    const used = new Set(settingsIn(type, settings).map((s) => s.path));
+    expect(sorted(used)).toEqual(sorted(allowed));
+    namesOnly(listed, type, settings);
+    expect(settingsSchema(entryOf(type)).safeParse(settings).success).toBe(true);
+  });
+
+  it('settings-rules.json: the catalogue agrees with every case but the five cross-checks', () => {
+    expect(settingsRules.length).toBeGreaterThanOrEqual(14);
+    for (const { type, settings, ok, why } of settingsRules) {
+      expect(SCREEN_BLOCKS, why).toContain(type);
+      if (ok) namesOnly(listed, type, settings);
+    }
+    const differs = settingsRules.filter(
+      (c) => settingsSchema(entryOf(c.type)).safeParse(c.settings).success !== c.ok,
+    );
+    // What a JSON Schema cannot say, so the server has to: always too much let through.
+    expect(differs.map((c) => `${c.type}: ${c.why}`)).toEqual([
+      'figure: a sum without a field',
+      'figure: an average without a field',
+      'chart: a sum without a field',
+      'chart: an average without a field',
+      'list: a field in two columns',
+      'board: a field twice on the card',
+      'detail: a field in two sections',
+      'detail: a field twice in one section',
+      'tabs: a tab id used twice',
+    ]);
+    expect(differs.every((c) => !c.ok)).toBe(true);
   });
 });

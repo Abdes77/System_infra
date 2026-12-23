@@ -1,0 +1,741 @@
+{
+  "recordTypes": [
+    {
+      "name": {
+        "en": "bike"
+      },
+      "pluralName": {
+        "en": "bikes"
+      },
+      "storage": "json",
+      "labelFieldId": "01a2a0eb-d988-7474-9fa3-1fffff2e3d4a",
+      "id": "01a2a0eb-d988-7463-9e9b-79ad79dd7fba",
+      "key": "bike",
+      "fields": [
+        {
+          "typeId": "01a2a0eb-d988-7463-9e9b-79ad79dd7fba",
+          "type": "text",
+          "name": {
+            "en": "name"
+          },
+          "order": 10,
+          "id": "01a2a0eb-d988-7474-9fa3-1fffff2e3d4a",
+          "key": "name",
+          "readonly": false
+        },
+        {
+          "typeId": "01a2a0eb-d988-7463-9e9b-79ad79dd7fba",
+          "type": "url",
+          "name": {
+            "en": "manual"
+          },
+          "order": 20,
+          "id": "01a2a0eb-d988-7475-ba9a-1fec957bf99e",
+          "key": "manual",
+          "readonly": false
+        },
+        {
+          "typeId": "01a2a0eb-d988-7463-9e9b-79ad79dd7fba",
+          "type": "reference",
+          "name": {
+            "en": "rider"
+          },
+          "order": 30,
+          "targetTypeId": "01a2a0eb-d988-7464-8d4c-f8ef1416b0a1",
+          "id": "01a2a0eb-d988-7476-9671-cfa73797c719",
+          "key": "rider",
+          "readonly": false
+        },
+        {
+          "typeId": "01a2a0eb-d988-7463-9e9b-79ad79dd7fba",
+          "type": "multiReference",
+          "name": {
+            "en": "parts"
+          },
+          "order": 40,
+          "targetTypeId": "01a2a0eb-d988-7465-9d87-1d28610f7822",
+          "id": "01a2a0eb-d988-7477-8669-42b79e19b0cb",
+          "key": "parts",
+          "readonly": false
+        }
+      ],
+      "access": {
+        "read": {
+          "allow": true
+        },
+        "create": {
+          "allow": true
+        },
+        "update": {
+          "allow": true
+        },
+        "delete": {
+          "allow": true
+        }
+      }
+    },
+    {
+      "name": {
+        "en": "job"
+      },
+      "pluralName": {
+        "en": "jobs"
+      },
+      "storage": "json",
+      "labelFieldId": "01a2a0eb-d988-7466-bed8-f6bd305a4350",
+      "id": "01a2a0eb-d988-7462-a296-0a6f2349fdc3",
+      "key": "job",
+      "fields": [
+        {
+          "typeId": "01a2a0eb-d988-7462-a296-0a6f2349fdc3",
+          "type": "text",
+          "name": {
+            "en": "title"
+          },
+          "order": 10,
+          "id": "01a2a0eb-d988-7466-bed8-f6bd305a4350",
+          "key": "title",
+          "readonly": false
+        },
+        {
+          "typeId": "01a2a0eb-d988-7462-a296-0a6f2349fdc3",
+          "type": "longText",
+          "name": {
+            "en": "note"
+          },
+          "order": 20,
+          "id": "01a2a0eb-d988-7467-86b7-91b8eda51dc2",
+          "key": "note",
+          "readonly": false
+        },
+        {
+          "typeId": "01a2a0eb-d988-7462-a296-0a6f2349fdc3",
+          "type": "number",
+          "name": {
+            "en": "hours"
+          },
+          "order": 30,
+          "id": "01a2a0eb-d988-7468-89b5-2aa62b5ee08d",
+          "key": "hours",
+          "readonly": false
+        },
+        {
+          "typeId": "01a2a0eb-d988-7462-a296-0a6f2349fdc3",
+          "type": "number",
+          "name": {
+            "en": "effort"
+          },
+          "order": 40,
+          "computed": {
+            "formula": "hours * 2"
+          },
+          "id": "01a2a0eb-d988-7469-ba6b-e75b36188fac",
+          "key": "effort",
+          "readonly": true
+        },
+        {
+          "typeId": "01a2a0eb-d988-7462-a296-0a6f2349fdc3",
+          "type": "money",
+          "name": {
+            "en": "price"
+          },
+          "order": 50,
+          "id": "01a2a0eb-d988-746a-8a44-69cf9e4387a9",
+          "key": "price",
+          "readonly": false
+        },
+        {
+          "typeId": "01a2a0eb-d988-7462-a296-0a6f2349fdc3",
+          "type": "choice",
+          "name": {
+            "en": "state"
+          },
+          "order": 60,
+          "options": [
+            {
+              "id": "01a2a0eb-d988-747e-ae05-15890ec30bdc",
+              "label": {
+                "en": "open"
+              }
+            },
+            {
+              "id": "01a2a0eb-d988-747f-8942-73a6423c718b",
+              "label": {
+                "en": "done"
+              }
+            }
+          ],
+          "id": "01a2a0eb-d988-746b-859c-9c262d14fb06",
+          "key": "state",
+          "readonly": false
+        },
+        {
+          "typeId": "01a2a0eb-d988-7462-a296-0a6f2349fdc3",
+          "type": "date",
+          "name": {
+            "en": "due"
+          },
+          "order": 70,
+          "id": "01a2a0eb-d988-746c-b871-4f9efa434734",
+          "key": "due",
+          "readonly": false
+        },
+        {
+          "typeId": "01a2a0eb-d988-7462-a296-0a6f2349fdc3",
+          "type": "dateTime",
+          "name": {
+            "en": "starts_at"
+          },
+          "order": 80,
+          "id": "01a2a0eb-d988-746d-bb5f-c915e446295b",
+          "key": "starts_at",
+          "readonly": false
+        },
+        {
+          "typeId": "01a2a0eb-d988-7462-a296-0a6f2349fdc3",
+          "type": "boolean",
+          "name": {
+            "en": "urgent"
+          },
+          "order": 90,
+          "id": "01a2a0eb-d988-746e-9c90-8d1edb69fdf3",
+          "key": "urgent",
+          "readonly": false
+        },
+        {
+          "typeId": "01a2a0eb-d988-7462-a296-0a6f2349fdc3",
+          "type": "multiChoice",
+          "name": {
+            "en": "tags"
+          },
+          "order": 100,
+          "options": [
+            {
+              "id": "01a2a0eb-d988-7480-bb06-1e447e122be1",
+              "label": {
+                "en": "rush"
+              }
+            },
+            {
+              "id": "01a2a0eb-d988-7481-ad05-174fa9f88c19",
+              "label": {
+                "en": "warranty"
+              }
+            }
+          ],
+          "id": "01a2a0eb-d988-746f-bbe7-2c4ca36e3075",
+          "key": "tags",
+          "readonly": false
+        },
+        {
+          "typeId": "01a2a0eb-d988-7462-a296-0a6f2349fdc3",
+          "type": "reference",
+          "name": {
+            "en": "bike"
+          },
+          "order": 110,
+          "targetTypeId": "01a2a0eb-d988-7463-9e9b-79ad79dd7fba",
+          "id": "01a2a0eb-d988-7470-a58e-58539d4032a7",
+          "key": "bike",
+          "readonly": false
+        },
+        {
+          "typeId": "01a2a0eb-d988-7462-a296-0a6f2349fdc3",
+          "type": "user",
+          "name": {
+            "en": "mechanic"
+          },
+          "order": 120,
+          "id": "01a2a0eb-d988-7471-9b24-16b3d6d06f4b",
+          "key": "mechanic",
+          "readonly": false
+        },
+        {
+          "typeId": "01a2a0eb-d988-7462-a296-0a6f2349fdc3",
+          "type": "orgUnit",
+          "name": {
+            "en": "unit"
+          },
+          "order": 130,
+          "id": "01a2a0eb-d988-7472-805e-aefa309a448c",
+          "key": "unit",
+          "readonly": false
+        },
+        {
+          "typeId": "01a2a0eb-d988-7462-a296-0a6f2349fdc3",
+          "type": "attachment",
+          "name": {
+            "en": "papers"
+          },
+          "order": 140,
+          "id": "01a2a0eb-d988-7473-a8d4-902adfd9de59",
+          "key": "papers",
+          "readonly": false
+        }
+      ],
+      "access": {
+        "read": {
+          "allow": true
+        },
+        "create": {
+          "allow": true
+        },
+        "update": {
+          "allow": true
+        },
+        "delete": {
+          "allow": true
+        }
+      }
+    },
+    {
+      "name": {
+        "en": "part"
+      },
+      "pluralName": {
+        "en": "parts"
+      },
+      "storage": "json",
+      "labelFieldId": "01a2a0eb-d988-747b-8329-8ba5ee1d2271",
+      "id": "01a2a0eb-d988-7465-9d87-1d28610f7822",
+      "key": "part",
+      "fields": [
+        {
+          "typeId": "01a2a0eb-d988-7465-9d87-1d28610f7822",
+          "type": "text",
+          "name": {
+            "en": "name"
+          },
+          "order": 10,
+          "id": "01a2a0eb-d988-747b-8329-8ba5ee1d2271",
+          "key": "name",
+          "readonly": false
+        },
+        {
+          "typeId": "01a2a0eb-d988-7465-9d87-1d28610f7822",
+          "type": "number",
+          "name": {
+            "en": "stock"
+          },
+          "order": 20,
+          "id": "01a2a0eb-d988-747c-8a6b-4898b9396c0c",
+          "key": "stock",
+          "readonly": false
+        },
+        {
+          "typeId": "01a2a0eb-d988-7465-9d87-1d28610f7822",
+          "type": "choice",
+          "name": {
+            "en": "colour"
+          },
+          "order": 30,
+          "options": [
+            {
+              "id": "01a2a0eb-d988-7482-ac89-13ddeb4fdea5",
+              "label": {
+                "en": "red"
+              }
+            },
+            {
+              "id": "01a2a0eb-d988-7483-8ff3-a86e538ef115",
+              "label": {
+                "en": "blue"
+              }
+            }
+          ],
+          "id": "01a2a0eb-d988-747d-a4c0-d4826f7a20fe",
+          "key": "colour",
+          "readonly": false
+        }
+      ],
+      "access": {
+        "read": {
+          "allow": true
+        },
+        "create": {
+          "allow": true
+        },
+        "update": {
+          "allow": true
+        },
+        "delete": {
+          "allow": true
+        }
+      }
+    },
+    {
+      "name": {
+        "en": "rider"
+      },
+      "pluralName": {
+        "en": "riders"
+      },
+      "storage": "json",
+      "labelFieldId": "01a2a0eb-d988-7478-80a1-e922e7528b31",
+      "id": "01a2a0eb-d988-7464-8d4c-f8ef1416b0a1",
+      "key": "rider",
+      "fields": [
+        {
+          "typeId": "01a2a0eb-d988-7464-8d4c-f8ef1416b0a1",
+          "type": "text",
+          "name": {
+            "en": "name"
+          },
+          "order": 10,
+          "id": "01a2a0eb-d988-7478-80a1-e922e7528b31",
+          "key": "name",
+          "readonly": false
+        },
+        {
+          "typeId": "01a2a0eb-d988-7464-8d4c-f8ef1416b0a1",
+          "type": "email",
+          "name": {
+            "en": "email"
+          },
+          "order": 20,
+          "id": "01a2a0eb-d988-7479-84e3-b3b8ee33f732",
+          "key": "email",
+          "readonly": false
+        },
+        {
+          "typeId": "01a2a0eb-d988-7464-8d4c-f8ef1416b0a1",
+          "type": "phone",
+          "name": {
+            "en": "phone"
+          },
+          "order": 30,
+          "id": "01a2a0eb-d988-747a-9ed6-1ae93046c18e",
+          "key": "phone",
+          "readonly": false
+        }
+      ],
+      "access": {
+        "read": {
+          "allow": true
+        },
+        "create": {
+          "allow": true
+        },
+        "update": {
+          "allow": true
+        },
+        "delete": {
+          "allow": true
+        }
+      }
+    }
+  ],
+  "screens": [
+    {
+      "format": 1,
+      "title": "Price of the open jobs",
+      "root": {
+        "id": "01a2a0ec-4bfc-7344-9c93-ca24d683df51",
+        "type": "figure",
+        "v": 1,
+        "settings": {
+          "typeId": "01a2a0eb-d988-7462-a296-0a6f2349fdc3",
+          "filter": {
+            "v": 1,
+            "root": {
+              "op": "eq",
+              "left": {
+                "field": "01a2a0eb-d988-746b-859c-9c262d14fb06"
+              },
+              "right": {
+                "value": "01a2a0eb-d988-747e-ae05-15890ec30bdc"
+              }
+            }
+          },
+          "measure": {
+            "fn": "sum",
+            "field": "01a2a0eb-d988-746a-8a44-69cf9e4387a9"
+          },
+          "label": {
+            "en": "Open jobs",
+            "nl": "Open klussen"
+          },
+          "format": "compact"
+        }
+      }
+    },
+    {
+      "format": 1,
+      "title": "Hours by month",
+      "root": {
+        "id": "01a2a0ec-4bfc-7345-9f2b-c7084b776867",
+        "type": "chart",
+        "v": 1,
+        "settings": {
+          "typeId": "01a2a0eb-d988-7462-a296-0a6f2349fdc3",
+          "filter": {
+            "v": 1,
+            "root": {
+              "op": "not",
+              "arg": {
+                "op": "empty",
+                "arg": {
+                  "field": "01a2a0eb-d988-746d-bb5f-c915e446295b"
+                }
+              }
+            }
+          },
+          "groupBy": {
+            "field": "01a2a0eb-d988-746d-bb5f-c915e446295b",
+            "period": "month"
+          },
+          "measure": {
+            "fn": "avg",
+            "field": "01a2a0eb-d988-7468-89b5-2aa62b5ee08d"
+          },
+          "kind": "line",
+          "label": {
+            "en": "Average hours"
+          }
+        }
+      }
+    },
+    {
+      "format": 1,
+      "title": "My jobs",
+      "root": {
+        "id": "01a2a0ec-4bfc-7346-810f-43aee9aec14f",
+        "type": "list",
+        "v": 1,
+        "settings": {
+          "typeId": "01a2a0eb-d988-7462-a296-0a6f2349fdc3",
+          "columns": [
+            {
+              "field": "01a2a0eb-d988-7466-bed8-f6bd305a4350",
+              "total": "count"
+            },
+            {
+              "field": "01a2a0eb-d988-746a-8a44-69cf9e4387a9",
+              "total": "sum"
+            },
+            {
+              "field": "01a2a0eb-d988-7470-a58e-58539d4032a7"
+            },
+            {
+              "field": "createdAt"
+            }
+          ],
+          "filter": {
+            "v": 1,
+            "root": {
+              "op": "and",
+              "args": [
+                {
+                  "op": "eq",
+                  "left": {
+                    "field": "01a2a0eb-d988-7471-9b24-16b3d6d06f4b"
+                  },
+                  "right": {
+                    "var": "user.id"
+                  }
+                },
+                {
+                  "op": "in",
+                  "left": {
+                    "field": "01a2a0eb-d988-746b-859c-9c262d14fb06"
+                  },
+                  "right": [
+                    {
+                      "value": "01a2a0eb-d988-747e-ae05-15890ec30bdc"
+                    },
+                    {
+                      "value": "01a2a0eb-d988-747f-8942-73a6423c718b"
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          "sort": [
+            {
+              "field": "01a2a0eb-d988-746c-b871-4f9efa434734",
+              "dir": "desc"
+            },
+            {
+              "field": "createdAt",
+              "dir": "asc"
+            }
+          ],
+          "pageSize": 10,
+          "userFilter": false
+        }
+      }
+    },
+    {
+      "format": 1,
+      "title": "Jobs by state",
+      "root": {
+        "id": "01a2a0ec-4bfc-7347-a2e3-8ed8ad0551f6",
+        "type": "board",
+        "v": 1,
+        "settings": {
+          "typeId": "01a2a0eb-d988-7462-a296-0a6f2349fdc3",
+          "columnFieldId": "01a2a0eb-d988-746b-859c-9c262d14fb06",
+          "titleFieldId": "01a2a0eb-d988-7466-bed8-f6bd305a4350",
+          "cardFieldIds": [
+            "01a2a0eb-d988-7470-a58e-58539d4032a7",
+            "01a2a0eb-d988-746c-b871-4f9efa434734"
+          ],
+          "filter": {
+            "v": 1,
+            "root": {
+              "op": "eq",
+              "left": {
+                "field": "01a2a0eb-d988-746e-9c90-8d1edb69fdf3"
+              },
+              "right": {
+                "value": true
+              }
+            }
+          },
+          "sumFieldId": "01a2a0eb-d988-746a-8a44-69cf9e4387a9",
+          "pageSize": 50
+        }
+      }
+    },
+    {
+      "format": 1,
+      "title": "Workshop calendar",
+      "root": {
+        "id": "01a2a0ec-4bfc-7348-a154-4def9538dbd7",
+        "type": "calendar",
+        "v": 1,
+        "settings": {
+          "sources": [
+            {
+              "typeId": "01a2a0eb-d988-7462-a296-0a6f2349fdc3",
+              "startFieldId": "01a2a0eb-d988-746d-bb5f-c915e446295b",
+              "endFieldId": "01a2a0eb-d988-746c-b871-4f9efa434734",
+              "titleFieldId": "01a2a0eb-d988-7466-bed8-f6bd305a4350",
+              "colorFieldId": "01a2a0eb-d988-746b-859c-9c262d14fb06",
+              "filter": {
+                "v": 1,
+                "root": {
+                  "op": "gte",
+                  "left": {
+                    "field": "01a2a0eb-d988-746c-b871-4f9efa434734"
+                  },
+                  "right": {
+                    "var": "today"
+                  }
+                }
+              }
+            }
+          ],
+          "view": "week",
+          "weekStart": "monday",
+          "allowMove": false,
+          "label": {
+            "en": "Workshop"
+          }
+        }
+      }
+    },
+    {
+      "format": 1,
+      "title": "One job",
+      "root": {
+        "id": "01a2a0ec-4bfc-7349-904f-49a324567936",
+        "type": "detail",
+        "v": 1,
+        "settings": {
+          "typeId": "01a2a0eb-d988-7462-a296-0a6f2349fdc3",
+          "recordId": {
+            "value": "01a2a0eb-d988-7487-a30c-f8ad4a428266"
+          },
+          "sections": [
+            {
+              "title": {
+                "en": "Work"
+              },
+              "fields": [
+                "01a2a0eb-d988-7466-bed8-f6bd305a4350",
+                "01a2a0eb-d988-7467-86b7-91b8eda51dc2",
+                "01a2a0eb-d988-7469-ba6b-e75b36188fac"
+              ]
+            },
+            {
+              "title": {
+                "en": "Papers"
+              },
+              "fields": ["01a2a0eb-d988-7473-a8d4-902adfd9de59", "updatedAt"]
+            }
+          ],
+          "showPdf": false
+        }
+      }
+    },
+    {
+      "format": 1,
+      "title": "Note",
+      "root": {
+        "id": "01a2a0ec-4bfc-734a-a3f2-187d6714c2c9",
+        "type": "text",
+        "v": 1,
+        "settings": {
+          "text": {
+            "en": "# Today\n\nThe shop closes at **five**.",
+            "nl": "# Vandaag\n\nDe winkel sluit om **vijf** uur."
+          }
+        }
+      }
+    },
+    {
+      "format": 1,
+      "title": "Two parts",
+      "root": {
+        "id": "01a2a0ec-4bfc-734d-9d88-aa6db2051774",
+        "type": "tabs",
+        "v": 1,
+        "settings": {
+          "tabs": [
+            {
+              "id": "first",
+              "label": {
+                "en": "First"
+              }
+            },
+            {
+              "id": "second",
+              "label": {
+                "en": "Second"
+              }
+            }
+          ],
+          "variable": "tab"
+        },
+        "slots": {
+          "first": [
+            {
+              "id": "01a2a0ec-4bfc-734b-993f-6b245e2c69ad",
+              "type": "text",
+              "v": 1,
+              "settings": {
+                "text": {
+                  "en": "One"
+                }
+              }
+            }
+          ],
+          "second": [
+            {
+              "id": "01a2a0ec-4bfc-734c-8c52-0a907ecd5a5f",
+              "type": "text",
+              "v": 1,
+              "settings": {
+                "text": {
+                  "en": "Two"
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
