@@ -193,5 +193,17 @@
     "target": "100% of >= 12 builder cases",
     "pass": true,
     "detail": "12 of 12 builder cases pass; at least 12 required"
+  },
+  "KWS14": {
+    "value": 0,
+    "target": "0 facts a reader may not have, over >= 40 cases",
+    "pass": true,
+    "detail": "51 cases, 0 failed"
+  },
+  "KWS15": {
+    "value": 0,
+    "target": "0 characters of the knowledge base at off, 0 internal facts at public, over >= 21 cases",
+    "pass": true,
+    "detail": "24 cases, 0 failed"
   }
 }

@@ -1732,3 +1732,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | TADTS15 | KAD14 | 100 % (28 of 28) | target met |
 | 2026-12-22 | S081 | K6 | navigation p95 63 ms; shell 319.71 kB gzip | target met; visited p95 63 ms, hovered p95 28.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-22 | TADL | K6 | navigation p95 80.3 ms; shell 319.71 kB gzip | target met; visited p95 80.3 ms, hovered p95 46.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | TWS5S11 | KWS14 | 0 | target met; 51 cases, 0 failed |
+| 2026-12-23 | TWS5S11 | KWS15 | 0 | target met; 24 cases, 0 failed |
+| 2026-12-23 | TWS5S11 | KWS14 | 0 | target met; 51 cases, 0 failed |
+| 2026-12-23 | TWS5S11 | KWS15 | 0 | target met; 24 cases, 0 failed |
