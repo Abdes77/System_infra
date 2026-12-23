@@ -170,6 +170,9 @@ describe('leadOf refuses', () => {
     const stages = [{ shares: { a: 1, b: 1 }, totals: { a: almost, b: almost } }];
     expect(leadOf(stages, { ...AMOUNT, baseline: 1000 }, 'b', 0.025)).toMatchObject({
       lead: 0,
+      // Without rounding up to 0 the variance is negative here, and no bound a number.
+      low: 0,
+      high: 0,
       enough: true,
     });
   });
