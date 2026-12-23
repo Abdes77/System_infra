@@ -248,6 +248,7 @@ async function plantVersion(
   storage: 1 | 2,
   entries: { id: string; entry: unknown }[],
   from = 2,
+  pins: Pin[] = [pin],
 ): Promise<void> {
   await plant(db, async (tx) => {
     const doc =
@@ -260,7 +261,7 @@ async function plantVersion(
     await tx.query(
       `insert into tenant.config_versions (tenant_id, version, doc, pins, source)
        values ($1::uuid, $2, $3::jsonb, $4::jsonb, 'publish')`,
-      [tx.tenantId, from, JSON.stringify(doc), JSON.stringify([pin])],
+      [tx.tenantId, from, JSON.stringify(doc), JSON.stringify(pins)],
     );
     if (storage === 2) await plantRevs(tx, from, entries);
     await tx.query(
@@ -538,6 +539,177 @@ describe('the other kinds', () => {
     }
   });
 });
+
+// ---------- what track T09F brought: data sources and import schedules ----------
+
+const sourceBodyOf = (connectionKey: string, more: Record<string, unknown> = {}) => ({
+  name: { en: 'Orders' },
+  kind: 'connector',
+  connectionKey,
+  operation: 'request',
+  input: { method: 'GET', path: '/orders' },
+  params: [],
+  rows: { format: 'json', pointer: '/orders' },
+  columns: [{ key: 'number', name: { en: 'Number' }, type: 'text', from: '/number' }],
+  ...more,
+});
+const source = (body: unknown, id = newId()) =>
+  ({ id, kind: 'data_source', key: unique('x_ds_'), rev: 1, body }) as ConfigObject;
+const sources = (count: number) => [{ kind: 'data_source', count }];
+
+/** A connection of the workspace: its id and the key it is named by. */
+async function connection(db: TenantDb): Promise<{ id: string; key: string }> {
+  const id = await addCalendlyConnection(db, actor);
+  const row = await readConnection(db, id);
+  if (!row) throw new Error('the connection was not added');
+  return { id, key: row.key };
+}
+
+describe('data sources', () => {
+  it('U-22 counts one by the key of its connection, published and in the draft once', async () => {
+    const db = await workspace();
+    const conn = await connection(db);
+    const other = await connection(db);
+    const one = source(sourceBodyOf(conn.key));
+    const two = source(sourceBodyOf(conn.key));
+    await draft(db, [add(one), add(two), add(source(sourceBodyOf(other.key)))]);
+    expect(await usesOf(db, conn.id)).toEqual(sources(2));
+    const view = await getDraft(db);
+    await plantVersion(
+      db,
+      1,
+      (view?.doc.objects ?? []).map((o) => entryOf(o as ConfigObject)),
+    );
+    resetLoaderCaches();
+    expect(await usesOf(db, conn.id)).toEqual(sources(2));
+    expect(await usesOf(db, other.id)).toEqual(sources(1));
+  });
+
+  it('U-22 does not count the key in the input of a valid body', async () => {
+    const db = await workspace();
+    const conn = await connection(db);
+    const other = await connection(db);
+    const input = { method: 'GET', path: `/orders/${conn.key}`, connectionKey: conn.key };
+    await draft(db, [add(source(sourceBodyOf(other.key, { input })))]);
+    expect(await usesOf(db, conn.id)).toEqual([]);
+    expect(await usesOf(db, other.id)).toEqual(sources(1));
+  });
+
+  it('U-22 a connection without a key, or that is gone, is named by no data source', async () => {
+    const db = await workspace([source(sourceBodyOf('left_behind'))]);
+    expect(await usesOf(db, newId())).toEqual([]);
+  });
+
+  it('U-23 counts the stored patch that names the connection and applies no more', async () => {
+    const db = await workspace([], 2);
+    const conn = await connection(db);
+    const other = await connection(db);
+    const stale = (key: string) =>
+      ({
+        id: newId(),
+        kind: 'data_source',
+        key: 'gone_source',
+        rev: 2,
+        base: { layer: pin.templateId, rev: 1 },
+        patch: { set: { '/connectionKey': key } },
+      }) as unknown as ConfigObject;
+    await plantVersion(db, 2, [entryOf(stale(conn.key)), entryOf(stale(other.key))]);
+    resetLoaderCaches();
+    expect(await usesOf(db, conn.id)).toEqual(sources(1));
+  });
+
+  it.each([1, 2] as const)('U-24 counts what the loader refuses, storage %i', async (storage) => {
+    const db = await workspace([], storage);
+    const conn = await connection(db);
+    const other = await connection(db);
+    const { kind: _kind, ...unkinded } = source(sourceBodyOf(conn.key));
+    await plantVersion(db, storage, [
+      // No kind; a kind of later; a broken body; the same of another connection.
+      { id: unkinded.id, entry: unkinded },
+      ...[source(sourceBodyOf(conn.key))].map((o) => ({
+        id: o.id,
+        entry: { ...o, kind: 'x_later' },
+      })),
+      entryOf(source(sourceBodyOf(conn.key, { broken: true }))),
+      entryOf(source(sourceBodyOf(other.key, { broken: true }))),
+    ]);
+    resetLoaderCaches();
+    await expect(loadConfigInput(db.tenantId)).rejects.toBeInstanceOf(ConfigFormatError);
+    expect(await usesOf(db, conn.id)).toEqual(sources(3));
+    expect(await usesOf(db, other.id)).toEqual(sources(1));
+  });
+
+  it.each([1, 2] as const)('U-25 counts one of the template, storage %i', async (storage) => {
+    const db = await workspace([], storage);
+    const conn = await connection(db);
+    const fromTemplate = [1, 2, 3].map(() => source(sourceBodyOf(conn.key)));
+    const templatePin = await publishTemplate(fromTemplate);
+    await plantVersion(db, storage, [], 2, [templatePin]);
+    resetLoaderCaches();
+    expect(await usesOf(db, conn.id)).toEqual(sources(3));
+    // The loader refuses the next version for an entry that has nothing to do with it; the tenant
+    // removed the first object there and gave the second another connection.
+    const [first, second] = fromTemplate;
+    if (!first || !second) throw new Error('no objects');
+    await plantVersion(
+      db,
+      storage,
+      [
+        { id: first.id, entry: { ...first, body: undefined, removed: true } },
+        { id: second.id, entry: source(sourceBodyOf('another_key'), second.id) },
+        entryOf(broken(newId())),
+      ],
+      3,
+      [templatePin],
+    );
+    resetLoaderCaches();
+    await expect(loadConfigInput(db.tenantId)).rejects.toBeInstanceOf(ConfigFormatError);
+    expect(await usesOf(db, conn.id)).toEqual(sources(1));
+  });
+});
+
+/** Publishes a template of its own: the CRM objects and these. */
+async function publishTemplate(objects: ConfigObject[]): Promise<Pin> {
+  const templateId = newId();
+  await withConn('admin', 'platform', async (c) => {
+    const key = unique('uses');
+    await c.query('insert into platform.templates (id, key, name) values ($1::uuid, $2, $3)', [
+      templateId,
+      key,
+      key,
+    ]);
+    await c.query(
+      `insert into platform.template_versions (template_id, version, status, doc, published_at)
+       values ($1::uuid, 1, 'published', $2::jsonb, now())`,
+      [templateId, JSON.stringify({ ...crm.doc, objects: [...crm.doc.objects, ...objects] })],
+    );
+  });
+  return { templateId, version: 1 };
+}
+
+describe('import schedules', () => {
+  it('U-26 counts each of the connection, a paused one too', async () => {
+    const conn = newId();
+    const db = await workspace();
+    await addImportSchedule(db, conn);
+    await addImportSchedule(db, conn, 'paused');
+    await addImportSchedule(db, newId());
+    expect(await usesOf(db, conn)).toEqual([{ kind: 'import_schedule', count: 2 }]);
+  });
+});
+
+async function addImportSchedule(db: TenantDb, connectionId: string, status = 'active') {
+  await plant(db, (tx) =>
+    tx.query(
+      `insert into tenant.import_schedules
+         (tenant_id, id, name, connection_id, connection_pin, operation, rows, mapping, type_id,
+          schedule, owner_user_id, status)
+       values ($1::uuid, $2::uuid, 'Nightly orders', $3::uuid, 'pin', 'request', '{}'::jsonb,
+          '[{}]'::jsonb, $4::uuid, '{}'::jsonb, $5::uuid, $6)`,
+      [tx.tenantId, newId(), connectionId, DEAL, newId(), status],
+    ),
+  );
+}
 
 describe('the registry', () => {
   it('U-14 refuses a kind twice and keeps the first registration', async () => {

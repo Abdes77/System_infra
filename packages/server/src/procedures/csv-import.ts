@@ -466,7 +466,8 @@ const NONE: ReadonlySet<string> = new Set();
  *
  * A row with a `version` is updated at that version instead (the store merges it or refuses it,
  * records.md §6.9) and never creates: without a readable record it is a `NotFoundError`, in a dry
- * run too; a dry run does not judge the version itself.
+ * run too; a dry run does not judge the version itself. With a match as well it is refused
+ * (`invalid_row`): the record the field finds need not be the one the version belongs to.
  */
 export async function writeRow(
   store: RecordStore,
@@ -478,6 +479,9 @@ export async function writeRow(
   const { id, values } = row;
   const command = options.commandId !== undefined ? { commandId: options.commandId } : {};
   const match = mode === 'upsert' ? options.match : undefined;
+  if (match && row.version !== undefined) {
+    throw new ValidationError([{ path: '', code: 'invalid_row' }]);
+  }
   let existing: RecordRow | null = null;
   if (match) {
     existing = await findMatch(store, type, match, values);

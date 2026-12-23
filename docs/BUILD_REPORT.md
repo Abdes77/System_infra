@@ -4391,11 +4391,14 @@ and D17), with no migration, feature key, procedure, job, screen or new dependen
 - **The version on an import line.** A stored line of `records.import` may carry `version`, the
   version of its record the row was decided on. The job passes it to the store as
   `expectedVersion`: the write is merged, or refused with the row error `conflict`; a record that
-  is gone or not readable is `not_found`, and nothing is ever created with it. `importStart` writes
+  is gone or not readable is `not_found`, and nothing is ever created with it. In an import with a
+  match field (T09F) such a line is `invalid_row`: the record the field finds need not be the one
+  the row was decided on. `importStart` writes
   no version and its input knows none. A line without `version` takes the path it had.
 - **Who uses a connection.** `connectionUses` (`packages/server/src/connectors/uses.ts`) answers
   kinds and numbers for one workspace: `workflow` (published and draft, enabled or not, and open
-  runs), `schedule` (the scheduling link) and `inbox` (channels). A catalog test fails for a tenant
+  runs), `data_source` (by the key of its connection, a template's own too), `import_schedule`
+  (paused ones too), `schedule` (the scheduling link) and `inbox` (channels). A catalog test fails for a tenant
   table with a `connection_id` that nobody registered. Nothing calls it yet. How to register:
   `docs/HOWTO.md`, "Say that your module uses a connection".
 
@@ -4426,16 +4429,13 @@ One full `pnpm verify` exited 0 in 1,674 s: 1,472 test files and 55,660 tests pa
   workflow once.
 - **A doubtful entry counts as a use.** A patch that applies no more, and a stored entry of no
   known kind where the loader refuses the configuration, are counted when their text holds the
-  connection's id.
-- **Not counted:** the kind `data_source` of T09F and its import schedules, until their lines are
-  added to `uses.ts`; `platform.script_versions.connections`, which names connections by key and
+  connection's id, or for a data source hold its key as `connectionKey`.
+- **Not counted:** `platform.script_versions.connections`, which names connections by key and
   which no server code writes yet; and any use held only by key, inside JSON or in schema
   `platform` that no `count` of its own reads.
-- **T09F and the order of landing.** T09F was not in `main` at the acceptance step. It changes the
-  same two import files (a match field). Whoever lands second merges both, refuses a line with
-  `version` in an import with a match field (otherwise the version is compared with the record the
-  match found, not the one it was decided on), registers its two kinds in `uses.ts` and has the
-  merged writer reviewed (`autobuild/archive/TIMPDW/reports/TIMPDWS05.md`, "Ready").
+- **Landed after T09F.** Both tracks change the same two import files; the merge keeps T09F's lines
+  as they are. The merged writer and the two registrations had an independent review of their own
+  (`autobuild/archive/TIMPDW/reports/TIMPDW-merge-review.md`).
 
 **Steps and reviews.** TIMPDWS01 (tests first), TIMPDWS02a (the version; TIMPDWS02 was stopped by
 a test limit that `main` has since repaired), TIMPDWS03 (`uses.ts`), TIMPDWS04 (independent
@@ -4447,7 +4447,9 @@ Closing on main 6befe96f (22 December 2026): `pnpm verify` exit 0 in 1,466 s (57
 `pnpm test:e2e` 190 passed, K1 0 leaks in 2,517 cases, K2 13,003 of 13,003, K3 list p95 50.5 ms and
 grouped total 600 ms.
 
-Not verified: the merge with T09F and everything after it; GitHub's checks; no caller of `connectionUses` and no writer of a line with `version`
+CLOSING_TBD
+
+Not verified: GitHub's checks; no caller of `connectionUses` and no writer of a line with `version`
 exists yet, so both are proven by tests only.
 
 ## Final build, track T12G

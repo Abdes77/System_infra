@@ -4,17 +4,20 @@
 // fails for a tenant table with a `connection_id` that is neither registered with `tableUse` nor
 // an exception. This module imports no workflow code of the server, which imports the connectors.
 import {
+  CONFIG_SCHEMA_VERSION,
   ConfigConflictError,
   ConfigFormatError,
   type ConfigStack,
+  dataSourceObjectBodySchema,
   effectiveConfig,
   isPatchEntry,
   OBJECT_KINDS,
   type ObjectKind,
+  type Pin,
   parseConfigDoc,
   stackIssues,
 } from '@erp/config';
-import { getStoredDraft, loadConfigInput } from '@erp/config/server';
+import { getStoredDraft, layersOf, loadConfigInput } from '@erp/config/server';
 import type { TenantDb } from '@erp/db';
 import { workflowBodySchema, workflowRefs } from '@erp/workflow';
 
@@ -184,6 +187,12 @@ async function loadedObjects(db: TenantDb, side: Side, kind: ObjectKind): Promis
 /** Stored entries by object id; a broken document may hold one id twice, and both are judged. */
 type Entries = Map<string, unknown[]>;
 
+/** A stored version or draft: its entries, and the templates it lies on. */
+interface StoredConfig {
+  entries: Entries;
+  pins: Pin[];
+}
+
 /**
  * The entries of a stored document: its `objects`, or for the marker of storage 2
  * (`{ stored: 'rows' }`) what `rows` reads. Any other form is refused.
@@ -207,31 +216,33 @@ async function entriesOfStored(
 }
 
 /**
- * The tenant's own entries of a kind as stored, without the loader: of the published version, or
- * of the open draft (its base version with the draft's entries over it; none without a draft).
- * Each with its body, or its patch; an entry whose kind cannot be read may be of this kind, so it
- * is judged whole.
+ * The objects of a kind as stored, without the loader: of the published version, or of the open
+ * draft (its base version with the draft's entries over it; none without a draft). The tenant's
+ * own entries, each with its body, or its patch; an entry whose kind cannot be read may be of this
+ * kind, so it is judged whole. And the objects of the pinned template, which names a connection by
+ * its key, but for those an own entry removes or replaces with a body of its own.
  */
 async function storedObjects(db: TenantDb, side: Side, kind: ObjectKind): Promise<Judged[]> {
-  const entries = await db.read(async (tx) => {
+  const { entries, pins } = await db.read(async (tx): Promise<StoredConfig> => {
     const [state] = await tx.query<{
       published_version: number;
       draft: unknown;
+      draft_pins: Pin[] | null;
       draft_base_version: number | null;
     }>(
-      `select published_version, draft, draft_base_version from tenant.config_state
+      `select published_version, draft, draft_pins, draft_base_version from tenant.config_state
         where tenant_id = $1::uuid`,
       [tx.tenantId],
     );
-    const none: Entries = new Map();
+    const none = { entries: new Map(), pins: [] };
     if (!state) return none;
-    const versionEntries = async (version: number): Promise<Entries> => {
-      const [row] = await tx.query<{ doc: unknown }>(
-        `select doc from tenant.config_versions where tenant_id = $1::uuid and version = $2`,
+    const versionEntries = async (version: number): Promise<StoredConfig> => {
+      const [row] = await tx.query<{ doc: unknown; pins: Pin[] }>(
+        `select doc, pins from tenant.config_versions where tenant_id = $1::uuid and version = $2`,
         [tx.tenantId, version],
       );
       if (!row) throw new Error('a stored configuration version is missing');
-      return entriesOfStored(row.doc, () =>
+      const entries = await entriesOfStored(row.doc, () =>
         tx.query<{ id: string; entry: unknown }>(
           `select distinct on (object_id) object_id::text as id, entry
              from tenant.config_object_revs
@@ -240,9 +251,11 @@ async function storedObjects(db: TenantDb, side: Side, kind: ObjectKind): Promis
           [tx.tenantId, version],
         ),
       );
+      return { entries, pins: row.pins };
     };
     if (side === 'published') return versionEntries(state.published_version);
     if (state.draft === null || state.draft_base_version === null) return none;
+    const draftPins = state.draft_pins ?? [];
     const draft = await entriesOfStored(state.draft, () =>
       tx.query<{ id: string; entry: unknown }>(
         `select object_id::text as id, entry from tenant.config_draft_entries
@@ -251,20 +264,33 @@ async function storedObjects(db: TenantDb, side: Side, kind: ObjectKind): Promis
       ),
     );
     // A draft in the whole form holds every entry; one stored as rows only what differs.
-    if (isObject(state.draft) && Array.isArray(state.draft.objects)) return draft;
-    return new Map([...(await versionEntries(state.draft_base_version)), ...draft]);
+    if (isObject(state.draft) && Array.isArray(state.draft.objects)) {
+      return { entries: draft, pins: draftPins };
+    }
+    const base = await versionEntries(state.draft_base_version);
+    return { entries: new Map([...base.entries, ...draft]), pins: draftPins };
   });
   const found: Judged[] = [];
+  /** The ids whose object of the template is not in force: removed, or with a body of its own. */
+  const covered = new Set<string>();
   for (const [id, stored] of entries) {
     for (const entry of stored) {
       // A row without an entry: the version or the draft holds the object no more.
       if (entry === null) continue;
+      if (isObject(entry) && (entry.removed === true || isObject(entry.body))) covered.add(id);
       if (!isObject(entry) || !OBJECT_KINDS.includes(entry.kind as ObjectKind)) {
         found.push({ id, body: entry });
       } else if (entry.kind === kind && entry.removed !== true) {
         found.push({ id, body: entry.body ?? entry.patch ?? entry });
       }
     }
+  }
+  const template: ConfigStack = {
+    layers: await layersOf(pins),
+    doc: { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] },
+  };
+  for (const { id, kind: of, body } of effectiveConfig(template).objects) {
+    if (of === kind && !covered.has(id)) found.push({ id, body });
   }
   return found;
 }
@@ -334,8 +360,36 @@ async function openRunWorkflows(
   return definitions.filter((d) => workflowNames(d.body, connection)).map((d) => d.id);
 }
 
+// ---------- data sources ----------
+
+/** Whether a member `connectionKey`, of the value or anywhere inside it, holds this key. */
+function holdsConnectionKey(value: unknown, key: string): boolean {
+  if (Array.isArray(value)) return value.some((item) => holdsConnectionKey(item, key));
+  if (!isObject(value)) return false;
+  return Object.entries(value).some(
+    ([name, item]) =>
+      // A stored patch writes the member as a path: `{ set: { '/connectionKey': … } }`.
+      ((name === 'connectionKey' || name === '/connectionKey') && item === key) ||
+      holdsConnectionKey(item, key),
+  );
+}
+
+/**
+ * Whether a data source uses the connection, which it names by its key: a valid body by its member
+ * `connectionKey` alone (its `input` is the outside system's own), anything else, a patch or an
+ * entry of no known kind, by that member wherever it stands. A connection without a key is named
+ * by none.
+ */
+function dataSourceNames(body: unknown, { key }: UsedConnection): boolean {
+  if (key === null) return false;
+  const valid = dataSourceObjectBodySchema.safeParse(body);
+  return valid.success ? valid.data.connectionKey === key : holdsConnectionKey(body, key);
+}
+
 // ---------- the registered kinds ----------
 
 defineConnectionUse(configUse('workflow', workflowNames, openRunWorkflows));
+defineConnectionUse(configUse('data_source', dataSourceNames));
+defineConnectionUse(tableUse('import_schedule', 'import_schedules'));
 defineConnectionUse(tableUse('schedule', 'schedule_calendly'));
 defineConnectionUse(tableUse('inbox', 'inbox_channels'));

@@ -30,6 +30,7 @@ import {
   type ImportMode,
   lockedFields,
   policyOf,
+  rowErrors,
   type Values,
   writeCommandRow,
   writeRow,
@@ -104,13 +105,23 @@ const ownRole = {
   },
 } as ConfigObject;
 
+/** An indexed text field of the tenant's own on deals: a match field. */
+const CODE = '0190f300-0000-7000-8000-00000000c702';
+const codeField = {
+  id: CODE,
+  kind: 'field',
+  key: 'x_code',
+  rev: 1,
+  body: { typeId: DEAL, name: { en: 'Code' }, order: 90, type: 'text', indexed: true },
+} as ConfigObject;
+
 const actor = { userId: null, staffId: null, requestId: 'import-version-test' };
 let ws: Workspace;
 /** The record store of the person who edits between the decision and the write. */
 let person: RecordStore;
 
 beforeAll(async () => {
-  ws = await crmWorkspace('standard', [ownRole]);
+  ws = await crmWorkspace('standard', [ownRole, codeField]);
   // The test plan `standard` has `records.csv` only after the platform seed ran on this database.
   await grantTenantFeature(ws.tenantId, 'records.csv');
   await importerRole(ROLE_IDS.admin);
@@ -246,17 +257,25 @@ function line(cells: string[], version?: number | string): string {
   return version === undefined ? stored : `${stored.slice(0, -1)},"version":${version}}`;
 }
 
+interface ImportOptions {
+  mode?: ImportMode;
+  header?: string[];
+  /** The id of the match field (T09F), for an import that finds its records by it. */
+  match?: string | null;
+}
+
 /** Stores an import of the importer with these lines in one chunk; answers its id. */
 async function store(
   lines: string[],
-  { mode = 'upsert', header = HEADER }: { mode?: ImportMode; header?: string[] } = {},
+  { mode = 'upsert', header = HEADER, match = null }: ImportOptions = {},
 ): Promise<string> {
   const id = newId();
   await onTenant(async (q) => {
     await q(
-      `insert into tenant.imports (tenant_id, id, type_id, mode, header, rows, created_by)
-       values ($1::uuid, $2::uuid, $3::uuid, $4, $5::jsonb, $6, $7::uuid)`,
-      [ws.tenantId, id, DEAL, mode, JSON.stringify(header), lines.length, ws.mover.userId],
+      `insert into tenant.imports
+         (tenant_id, id, type_id, mode, header, rows, created_by, match_field_id)
+       values ($1::uuid, $2::uuid, $3::uuid, $4, $5::jsonb, $6, $7::uuid, $8::uuid)`,
+      [ws.tenantId, id, DEAL, mode, JSON.stringify(header), lines.length, ws.mover.userId, match],
     );
     await q(
       `insert into tenant.import_chunks (tenant_id, import_id, seq, first_row, lines)
@@ -305,7 +324,7 @@ async function stateOf(importId: string): Promise<State> {
 }
 
 /** Stores the lines as an import, runs the job once and answers the import as it ended. */
-async function imported(lines: string[], options?: { mode?: ImportMode; header?: string[] }) {
+async function imported(lines: string[], options?: ImportOptions) {
   const id = await store(lines, options);
   await run(id);
   return stateOf(id);
@@ -491,6 +510,77 @@ describe('a line with the version its row was decided on', () => {
     const blank = ['', ' ', ''];
     const state = await imported([line(blank, 1), line(blank, 'null'), line(blank)]);
     expect(state).toEqual(ended([refused(2, 'invalid_row'), refused(3, 'invalid_row')]));
+  });
+});
+
+describe('a version in an import with a match field', () => {
+  // The field finds another record than the one the row was decided on, or none: its version says
+  // nothing about that one. `CODE` is an indexed field, as a match field must be.
+  const matching = { header: ['id', 'name', 'x_code'], match: CODE };
+  const coded = (name: string, code: string) =>
+    person.create(DEAL, { values: { [NAME]: name, [STAGE]: 'lead', [CODE]: code } });
+
+  it('IV-14 invalid_row, nothing written, and a line without a version is still matched', async () => {
+    const found = await coded('Match 1', 'IV14-1');
+    const held = await coded('Match 2', 'IV14-2');
+    const plain = await coded('Match 3', 'IV14-3');
+    const state = await imported(
+      [
+        // The record of the match, at its present version; the same without an id.
+        line([found.id, 'Match 1 by the file', 'IV14-1'], 1),
+        line(['', 'Match 1 by the file', 'IV14-1'], 1),
+        // One that already holds the row's values, one that names another record, one unknown.
+        line([held.id, 'Match 2', 'IV14-2'], 1),
+        line([held.id, 'Match 1 by the file', 'IV14-1'], 1),
+        line(['', 'Match 4 by the file', 'IV14-4'], 1),
+        line(['', 'Match 3 by the file', 'IV14-3']),
+      ],
+      matching,
+    );
+    expect(state).toEqual(
+      ended(
+        [2, 3, 4, 5, 6].map((row) => refused(row, 'invalid_row')),
+        { updated: 1 },
+      ),
+    );
+    const now = await storedDeals([found.id, held.id, plain.id]);
+    expect(now.get(found.id)).toMatchObject({ version: 1, data: { [NAME]: 'Match 1' } });
+    expect(now.get(held.id)).toMatchObject({ version: 1, data: { [NAME]: 'Match 2' } });
+    expect(now.get(plain.id)).toMatchObject({
+      version: 2,
+      data: { [NAME]: 'Match 3 by the file' },
+    });
+    expect(await liveDeals('Match 4')).toBe(0);
+  });
+
+  it('IV-14 writeRow with a match and a version is refused before the lookup, dry too', async () => {
+    const held = await coded('Match 5', 'IV14-5');
+    const { store: records, type, dry } = await importerNow();
+    const field = type.fields.find((f) => f.id === CODE);
+    if (!field) throw new Error('the match field is missing');
+    // The record holds the values already: judged after the lookup it would be `unchanged`.
+    const values = { [NAME]: 'Match 5', [CODE]: 'IV14-5' };
+    const lookups = vi.spyOn(records, 'list');
+    for (const id of [held.id, undefined]) {
+      for (const options of [{ match: field }, { match: field, dry }]) {
+        const error = await writeRow(
+          records,
+          type,
+          'upsert',
+          { id, values, version: 1 },
+          options,
+        ).then(
+          () => null,
+          (e: unknown) => e,
+        );
+        expect(rowErrors(error, new Map())).toEqual([{ field: null, message: 'invalid_row' }]);
+      }
+    }
+    expect(lookups).not.toHaveBeenCalled();
+    expect(await writeRow(records, type, 'upsert', { id: held.id, values }, { match: field })).toBe(
+      'unchanged',
+    );
+    expect(await storedDeal(held.id)).toMatchObject({ version: 1 });
   });
 });
 

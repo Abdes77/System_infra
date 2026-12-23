@@ -499,7 +499,8 @@ registered at the end of that file.
    the open draft; `names` gets the body and the connection's id and key (null when it has none).
    For what the loader cannot apply or read, `names` gets the stored patch (`{ set: { '/member': … } }`)
    or the whole stored entry instead of a body: judge a form that is no valid body by its text, as
-   `workflowNames` does, or such a use is left out without an error.
+   `workflowNames` does, or by its members wherever they stand, as `dataSourceNames` does for a
+   connection named by its key, or such a use is left out without an error.
 3. A `count` counts only this workspace (`ctx.db`, with `tenant_id` in the query) and answers a
    number: no name, id or text of what uses the connection. The same kind twice stops the start.
 

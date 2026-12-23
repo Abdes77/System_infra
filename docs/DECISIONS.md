@@ -7827,3 +7827,9 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 
 - T14K second merge of main (b97228fce, at the head of the queue, 23 December 2026): both sides are kept everywhere; the feature keys hold main's entries first, then `money.packs`. The restore kinds are counted again (55 restore, 41 keep). `autobuild/kpi.json` and `docs/acceptance/suites.json` stay as this branch had them (main did not change them). Migration 1420 keeps its number.
 - CONTRACT 2026-12-23 | file: `docs/contracts/tenancy.md` | sha256: 3551e7cfea44ad49d3e517780fc85d1372e16a52e3e06d025b5e35f001ddc18d | merge of: 6bd793d0db6952612f2bfb210a70605b853ca385fa24c9bc292a22bf077f8b2a, 6ace32de5dc3d9df070e089f43e02eb107308bfabe2cd8a52d0f3c1f62f2819f
+
+## Track TIMPDW: merge with T09F (23 December 2026)
+
+- TIMPDW merge: a line with a `version` in an import with a match field is `invalid_row`, whatever the field finds, and `writeRow` given both refuses with the same code before the lookup. The record the field finds need not be the one the row was decided on, and T09F answers `unchanged` for one that already holds the values, ahead of any check of the version.
+- TIMPDW merge: `connectionUses` counts `data_source` by the connection's key and `import_schedule` by its id, paused ones too. A valid data source is judged by its own member `connectionKey` only, never by its `input`; a patch or an entry that cannot be read by that member wherever it stands.
+- TIMPDW merge: where the loader refuses a configuration, `connectionUses` also judges the objects of the pinned template, but for those the tenant removed or replaced: a template can name a connection by its key, which it never could by an id. `layersOf` is exported from `@erp/config/server` for it.

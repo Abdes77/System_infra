@@ -28,8 +28,9 @@
 // The version of a line (docs/design/part-40-changes.md, D10): a stored line may carry `version`,
 // the version of its record the row was decided on. The row is then written at that version, which
 // the store merges or refuses (`conflict`, records.md §6.9), and never creates a record: one that
-// is gone or not readable is `not_found`. A version on a line without an id, on a blank line or in
-// an import that is not `upsert`, or one that is no whole number of 1 or more, is `invalid_row`.
+// is gone or not readable is `not_found`. A version on a line without an id, on a blank line, in an
+// import that is not `upsert` or in one with a match field (the record found by the field need not
+// be the one the row was decided on), or one that is no whole number of 1 or more, is `invalid_row`.
 // `importStart` writes no version and its input knows none; only a later module of the server that
 // stores its own lines may, nothing outside the server.
 //
@@ -441,8 +442,9 @@ export async function runImport(
       fail(rowNumber, null, 'invalid_row');
       continue;
     }
-    // A version names the record a row changes: not for a blank line or an import that creates.
-    if (line.version !== undefined && (row.mode !== 'upsert' || isBlankRow(line.cells))) {
+    // A version belongs to the record the row names by its id: not for a blank line, an import that
+    // creates or one that finds the record by its match field.
+    if (line.version !== undefined && (row.mode !== 'upsert' || match || isBlankRow(line.cells))) {
       fail(rowNumber, null, 'invalid_row');
       continue;
     }

@@ -136,6 +136,57 @@ async function addRun(db: TenantDb, workflowId: string, connectionId: string, ha
   });
 }
 
+/** Adds a connection with this key; answers its id. */
+async function addConnection(db: TenantDb, key: string): Promise<string> {
+  const id = newId();
+  await plant(db, (tx) =>
+    tx.query(
+      `insert into tenant.integration_connections
+         (tenant_id, id, key, name, connector, host, settings, secret_box, secret_names, status)
+       values ($1::uuid, $2::uuid, $3, 'Orders', 'http', 'orders.test', '{}'::jsonb, null,
+         '{}'::text[], 'active')`,
+      [tx.tenantId, id, key],
+    ),
+  );
+  return id;
+}
+
+/** Adds a data source that names the connection by its key to the open draft. */
+async function draftSource(db: TenantDb, connectionKey: string): Promise<void> {
+  const body = {
+    name: { en: 'Orders' },
+    kind: 'connector',
+    connectionKey,
+    operation: 'request',
+    input: { method: 'GET', path: '/orders' },
+    params: [],
+    rows: { format: 'json', pointer: '/orders' },
+    columns: [{ key: 'number', name: { en: 'Number' }, type: 'text', from: '/number' }],
+  };
+  const view = await getDraft(db);
+  await applyDraftOps(db, actor, {
+    expectedRev: view?.rev ?? 0,
+    ops: [
+      {
+        op: 'add',
+        object: { id: newId(), kind: 'data_source', key: unique('x_ds_'), body },
+      } as DraftOp,
+    ],
+  });
+}
+
+const addImportSchedule = (db: TenantDb, connectionId: string) =>
+  plant(db, (tx) =>
+    tx.query(
+      `insert into tenant.import_schedules
+         (tenant_id, id, name, connection_id, connection_pin, operation, rows, mapping, type_id,
+          schedule, owner_user_id)
+       values ($1::uuid, $2::uuid, 'Nightly orders', $3::uuid, 'pin', 'request', '{}'::jsonb,
+          '[{}]'::jsonb, $4::uuid, '{}'::jsonb, $5::uuid)`,
+      [tx.tenantId, newId(), connectionId, DEAL, newId()],
+    ),
+  );
+
 let a: TenantDb;
 let b: TenantDb;
 
@@ -186,5 +237,25 @@ describe('the uses of a connection across workspaces', () => {
       { kind: 'schedule', count: 1 },
       { kind: 'workflow', count: 1 },
     ]);
+  });
+
+  it('UI-03 counts data sources by key and import schedules in their own workspace only', async () => {
+    const x = await tenant();
+    const y = await tenant();
+    // The same key in both, each its own connection.
+    const key = unique('shared_');
+    const inX = await addConnection(x, key);
+    const inY = await addConnection(y, key);
+    for (let n = 0; n < 2; n += 1) await draftSource(x, key);
+    await draftSource(y, key);
+    await addImportSchedule(x, inX);
+    expect(await connectionUses({ db: x }, inX)).toEqual([
+      { kind: 'data_source', count: 2 },
+      { kind: 'import_schedule', count: 1 },
+    ]);
+    expect(await connectionUses({ db: y }, inY)).toEqual([{ kind: 'data_source', count: 1 }]);
+    // The other workspace's connection has no key here, so nothing names it.
+    expect(await connectionUses({ db: x }, inY)).toEqual([]);
+    expect(await connectionUses({ db: y }, inX)).toEqual([]);
   });
 });
