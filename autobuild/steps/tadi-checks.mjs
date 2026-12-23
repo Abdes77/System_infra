@@ -40,12 +40,25 @@ const walk = (dir) => (existsSync(dir)
 const steps = () => JSON.parse(readFileSync('autobuild/plan.json', 'utf8')).steps;
 const place = (id) => steps().findIndex((s) => s.id === id);
 
+/**
+ * Work of another branch taken in on the order of the chain session before it is in main. A file it changed is not the
+ * track's own only while it is, byte for byte, the file of that commit; any other change to it counts as the track's.
+ */
+const TAKEN_IN = [
+  '43b7ef9c69dd107545e998d27e6c803ab162d694', // tools/kpi/test: repair of "runSuite" (claude/final-build-tvsp2-b-a)
+];
+const blobAt = (rev, file) => spawnSync('git', ['rev-parse', '--verify', '--quiet', `${rev}:${file}`], { encoding: 'utf8' }).stdout.trim();
+const takenIn = (file) => existsSync(file) && TAKEN_IN.some((commit) => {
+  const theirs = blobAt(commit, file);
+  return theirs !== '' && theirs !== blobAt(`${commit}^`, file) && theirs === git('hash-object', '--', file)[0];
+});
+
 /** Files that differ from the commit of main this branch stands on, the working tree included. */
 function changed() {
   const [base] = git('merge-base', 'origin/main', 'HEAD');
   const files = new Set(git('diff', '--name-only', '--no-renames', base, '--'));
   for (const f of git('ls-files', '--others', '--exclude-standard')) files.add(f);
-  return [...files].filter((f) => !f.startsWith('autobuild/')).sort();
+  return [...files].filter((f) => !f.startsWith('autobuild/') && !takenIn(f)).sort();
 }
 
 /** Files changed since the last commit: the work of the step that is open now. */

@@ -3,8 +3,15 @@
   "status": "running",
   "started_at": "2026-12-22T23:14:30Z",
   "runner": "01Mqro992Mfr7fzaaZ3ARCmh",
-  "lean": false,
-  "current": null,
+  "lean": true,
+  "current": {
+    "id": "TADIS00",
+    "phase": "build",
+    "attempt": 1,
+    "base": "f2b94184ff518169a9dca512477d5c879a0588b9",
+    "issued": true,
+    "issued_at": "2026-12-23T15:54:14Z"
+  },
   "steps": {
     "TADIS02a": {
       "status": "done",
@@ -96,7 +103,7 @@
     },
     "TADIS00": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TADIS01": {
       "status": "todo",
@@ -253,7 +260,7 @@
     "TADIS20",
     "TADIS19"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01NJSYwqU6UdoR4Z9VAFqTK9",
   "runner_started_at": "2026-12-22T23:14:35Z",
   "taken_over_at": "2026-12-23T15:54:03Z"
 }
