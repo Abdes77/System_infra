@@ -185,9 +185,16 @@
       "review": "applied"
     },
     "TINB2S13b": {
-      "status": "todo",
-      "attempts": 0,
-      "rescue_child": true
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "flaky_checks": [
+        "pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed,egress:attacks,connectors:leak,kpi:k1,kpi:k2 --strict"
+      ],
+      "done_at": "2026-12-23T02:10:10Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "none"
     }
   },
   "known": [

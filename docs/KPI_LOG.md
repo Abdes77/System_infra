@@ -1759,3 +1759,9 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | TINB2S13 | KINB13 | 300 of 300 people have one lead with three channels; 1200 of 1200 messages stored; ingest p95 117.8 ms | target met; INBOX_KPI=1 pnpm test packages/server/test/inbox/leads-channels.test.ts |
 | 2026-12-22 | TINB2S13 | verify | exit 0 in 1416.2 s (1524 files passed, 27 skipped; 58086 tests passed, 50 skipped) | every test passes; over 1,000 s on this 4-CPU machine, as main's own (note, not a failure; no limit raised) |
 | 2026-12-22 | TINB2S13 | test:e2e | 189 passed, 1 failed in 2024 s: e2e/admin/connectors.spec.ts (scrollable-region-focusable, serious) | not met; caused by this track's two connector rows on the admin page Connectors; fails again alone |
+| 2026-12-23 | TINB2S13b | verify | exit 0 in 1615.4 s (1524 files passed, 27 skipped; 58086 tests passed, 50 skipped) | every test passes; over 1,000 s on this 4-CPU machine and 199 s slower than the run of TINB2S13 (note, not a failure; no limit raised) |
+| 2026-12-23 | TINB2S13b | test:e2e | 190 passed, 0 failed, 0 flaky in 2083.2 s | target met (190); e2e/admin/connectors.spec.ts passes after TINB2S13a; pnpm accept:run --only test:e2e --strict |
+| 2026-12-23 | TINB2S13b | K4 | 0 failed of 5106; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 209 ms, p95 4548 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-23 | TINB2S13b | K3 | list p95 53 ms; total 782.9 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | TINB2S13b | K5 | signup 7.17 s; provisioning 1.61 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-23 | TINB2S13b | K6 | navigation p95 92.2 ms; shell 319.84 kB gzip | target met; visited p95 92.2 ms, hovered p95 56.6 ms; browser test e2e/perf/navigation.spec.ts |
