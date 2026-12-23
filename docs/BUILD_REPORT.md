@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 38 findings, 32 closed by a test, 5 accepted, 1 open (F-18).
+- Security: 40 findings, 34 closed by a test, 5 accepted, 1 open (F-18).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -360,6 +360,8 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-36 | medium | A failed AI turn turned a member's hold into the AI's own, so an AI message queued before the takeover was sent | closed by TINB3S10 (`packages/server/test/inbox/ai/takeover.test.ts`) |
 | F-37 | low | A card-less trial could send external mail and add sending domains: the offer's limits did not reach tenant mail | closed by T06BS11 (`packages/server/test/isolation/billing.test.ts`) |
 | F-3730 | low | TSCH2: a calendar that refused the sync for days blocked less each day: times after the end of its last read were offered and booked | closed by TSCH2S08a (`packages/server/test/isolation/schedule.test.ts`) |
+| F-3731 | low | TSCH2: the calendar connectors asked for wider OAuth scopes than their operations need (Google `calendar.readonly`, Microsoft `User.Read`) | closed by TSCH2S08b (`packages/server/test/connectors/registry.test.ts`) |
+| F-3732 | low | TSCH2: a chosen calendar whose first read kept failing in a way that may pass (a timeout, 503, 429) blocked no time for as long as that lasted | closed by TSCH2S08b (`packages/server/test/schedule/calendars.test.ts`) |
 
 ## Skipped live checks
 

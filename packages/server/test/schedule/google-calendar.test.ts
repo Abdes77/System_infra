@@ -142,7 +142,7 @@ describe('google_calendar: registration and sign-in', () => {
     expect(googleCalendar.oauth).toMatchObject({
       flow: 'code',
       scopes: [
-        'https://www.googleapis.com/auth/calendar.readonly',
+        'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
         'https://www.googleapis.com/auth/calendar.events',
       ],
       extraParams: { access_type: 'offline', prompt: 'consent' },

@@ -166,7 +166,9 @@ export const microsoftCalendar = defineConnector({
     authorizeUrl: 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize',
     tokenUrl: 'https://login.microsoftonline.com/common/oauth2/v2.0/token',
     // No `revokeUrl`: Microsoft has no RFC 7009 endpoint.
-    scopes: ['offline_access', 'Calendars.ReadWrite', 'User.Read'],
+    // The least the operations need (F-3731): the calendars and their events read and written,
+    // and a refresh token. Not `User.Read`: no operation reads the account's profile.
+    scopes: ['offline_access', 'Calendars.ReadWrite'],
     clientIdEnv: 'OAUTH_MICROSOFT_CLIENT_ID',
     clientSecretEnv: 'OAUTH_MICROSOFT_CLIENT_SECRET',
     clientAuth: 'body',

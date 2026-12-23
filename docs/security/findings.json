@@ -416,5 +416,27 @@
     "test": "packages/server/test/isolation/schedule.test.ts (TSCH2 attack 26 (F-3730): after a read that is days old and a refused sync, no time after `busy_until` is offered to a member or to the AI, `schedule.book` and `book_meeting` refuse one, and after a read that works it is booked)",
     "step": "TSCH2S08a",
     "closedBy": "packages/server/test/isolation/schedule.test.ts"
+  },
+  {
+    "id": "F-3731",
+    "title": "TSCH2: the calendar connectors asked for wider OAuth scopes than their operations need (Google `calendar.readonly`, Microsoft `User.Read`)",
+    "severity": "low",
+    "boundary": "AI booking tools and connected calendars (track TSCH2)",
+    "where": "packages/server/src/connectors/types/google-calendar.ts, packages/server/src/connectors/types/microsoft-calendar.ts",
+    "fix": "Closed by TSCH2S08b: the sign-in of `google_calendar` asked for `calendar.readonly` beside `calendar.events`, and that of `microsoft_calendar` for `User.Read` beside `offline_access` and `Calendars.ReadWrite`. `calendar.readonly` also lets the platform read the account's calendar settings, a sharing rule of a calendar and the free/busy of other people (`settings.*`, `acl.get`, `freebusy.query`, `calendars.get`), and `User.Read` the account's profile; no operation of either connector uses them (`list_calendars` is Google's `calendarList.list`, the other four are `events.*`; no operation reads the Microsoft account). A token the platform holds for a tenant could do more than the feature needs. Google now gets `calendar.calendarlist.readonly` and `calendar.events` (the scopes Google's own API description names for `calendarList.list` and for `events.list`, `insert`, `get` and `delete`; read in the published client `@googleapis/calendar` 20.2.0), Microsoft `offline_access` and `Calendars.ReadWrite`. The owner's two items for the vendors' app settings (`docs/HUMAN_TODO.md` 12.TSCH2-1 and 12.TSCH2-2) name the same scopes. No tenant had signed in: the feature is off and no OAuth app exists yet.",
+    "test": "packages/server/test/connectors/registry.test.ts (F-3731: the calendar connectors ask for the least scopes their operations need)",
+    "step": "TSCH2S08b",
+    "closedBy": "packages/server/test/connectors/registry.test.ts"
+  },
+  {
+    "id": "F-3732",
+    "title": "TSCH2: a chosen calendar whose first read kept failing in a way that may pass (a timeout, 503, 429) blocked no time for as long as that lasted",
+    "severity": "low",
+    "boundary": "AI booking tools and connected calendars (track TSCH2)",
+    "where": "packages/server/src/schedule/calendars/busy.ts",
+    "fix": "Closed by TSCH2S08b: `readCalendarBusy` (packages/server/src/schedule/calendars/busy.ts) answered no busy time for a chosen calendar that was neither read nor refused yet, because its first read is queued by `schedule.calendars.choose`. A failure that may pass (a timeout, `http_503`, `http_429`, a refresh that is busy) is thrown for the queue to try again and stores no code, so with a vendor that stays down, or a queue that stands still, the calendar stayed unread and every time was offered and booked as free for as long as that lasted, with nothing but `syncedAt: null` to say so. `readCalendarBusy` now answers one busy span from now on when a chosen calendar has still not been read `FIRST_READ_GRACE_SECONDS` (120) after its row last changed, on the database's clock: as for a first read that was refused (F-3730), nothing is known of the calendar, so no time is offered (`scheduleSlots`) or booked (`bookSlot`'s re-check) until a read works. Within those 120 seconds nothing is blocked, as before.",
+    "test": "packages/server/test/schedule/calendars.test.ts (F-3732: a chosen calendar whose first read still fails after the time it may take blocks every time until a read works; for Google and for Microsoft)",
+    "step": "TSCH2S08b",
+    "closedBy": "packages/server/test/schedule/calendars.test.ts"
   }
 ]

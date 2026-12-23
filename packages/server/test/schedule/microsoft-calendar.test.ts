@@ -141,7 +141,7 @@ const sent = (n = 0) => {
 };
 
 describe('microsoft_calendar: registration and sign-in', () => {
-  it('is registered with its fixed hosts, three scopes and no secret of its own', () => {
+  it('is registered with its fixed hosts, two scopes and no secret of its own', () => {
     expect(getConnector('microsoft_calendar')).toBe(microsoftCalendar);
     expect(microsoftCalendar.feature).toBe('schedule.calendars');
     expect(microsoftCalendar.hosts).toEqual({
@@ -150,7 +150,7 @@ describe('microsoft_calendar: registration and sign-in', () => {
     expect(microsoftCalendar.secrets).toEqual([]);
     expect(microsoftCalendar.oauth).toMatchObject({
       flow: 'code',
-      scopes: ['offline_access', 'Calendars.ReadWrite', 'User.Read'],
+      scopes: ['offline_access', 'Calendars.ReadWrite'],
       clientAuth: 'body',
       extraParams: { prompt: 'select_account' },
     });

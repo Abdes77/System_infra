@@ -1229,6 +1229,60 @@ describe('TSCH2S07b: bookings written while the swap of S runs', () => {
     RUN_CASE_MS,
   );
 
+  // Added by the review TSCH2S08b: the case above passes without the swap's lock too (the booking
+  // then waits for the settings row the swap has deleted). This one begins the booking after the
+  // swap has taken its lock and before it has replaced the holds, which only the lock decides.
+  it(
+    'TSCH2S08b: a booking begun after the swap took its lock and before the holds are replaced waits for it and leaves no hold beside the restored one',
+    async () => {
+      const runId = await toSwapping();
+      // Since the point the hold was cancelled, so its time is free for another booking.
+      await onTenant(s.tenantId, (qs) =>
+        qs(`update tenant.schedule_holds set state = 'cancelled' where tenant_id = $1::uuid`, [
+          s.tenantId,
+        ]),
+      );
+      // Another transaction holds the hold's row, so the swap stops where it deletes the holds:
+      // after its lock, before a hold is replaced.
+      let release = () => {};
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let blocker: Promise<void> | undefined;
+      const blocking = new Promise<number>((resolve, reject) => {
+        blocker = onTenant(s.tenantId, async (qs) => {
+          await qs('select 1 from tenant.schedule_holds where tenant_id = $1::uuid for update', [
+            s.tenantId,
+          ]);
+          resolve(await backendOf(qs));
+          await released;
+        });
+        blocker.catch(reject);
+      });
+      let swap: ReturnType<typeof step> | undefined;
+      let booking: Promise<PromiseSettledResult<HoldResult>[]> | undefined;
+      try {
+        const holder = await blocking;
+        swap = step(runId);
+        const swapping = await waiterOf(s.tenantId, holder);
+        booking = Promise.allSettled([book()]);
+        // The booking waits for the swap; without the lock it would be written at once.
+        await Promise.race([waiterOf(s.tenantId, swapping.pid), booking]);
+      } finally {
+        release();
+        await Promise.allSettled([blocker, swap, booking]);
+      }
+      expect((await swap)?.state).toBe('finishing');
+      // The settings row it waited for is gone: it fails closed, and nothing of it is left.
+      expect(await booking).toEqual([
+        { status: 'rejected', reason: expect.objectContaining({ code: 'schedule_not_bound' }) },
+      ]);
+      await expectScheduleRestored();
+      await finish(runId);
+    },
+    RUN_CASE_MS,
+  );
+
   it(
     'TSCH2S07b: a table marked `lockBeforeSwap` that does not exist live is skipped',
     async () => {

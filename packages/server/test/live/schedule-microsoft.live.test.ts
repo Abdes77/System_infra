@@ -39,8 +39,9 @@ describe.skipIf(!token)('live schedule-microsoft', () => {
       timeMin: new Date(now).toISOString(),
       timeMax: new Date(now + 7 * 86_400_000).toISOString(),
     });
-    for (const item of page.events as { event: object; own: boolean }[]) {
-      expect(Object.keys(item).sort()).toEqual(['event', 'own']);
+    for (const item of page.events as { event: object; id: string | null; own: boolean }[]) {
+      // `free_busy` answers the event's times, its id and the platform's mark; nothing else.
+      expect(Object.keys(item).sort()).toEqual(['event', 'id', 'own']);
       expect(['busy', 'tentative', 'free']).toContain((item.event as { status: string }).status);
     }
   });

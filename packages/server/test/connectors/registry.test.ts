@@ -86,6 +86,21 @@ describe('registry', () => {
     expect(FEATURE_KEYS).toContain('connectors.oauth');
   });
 
+  // Guards: `connectors/types/google-calendar.ts` and `microsoft-calendar.ts`, `oauth.scopes`.
+  it('F-3731: the calendar connectors ask for the least scopes their operations need', () => {
+    const scopes = (key: string) => getConnector(key)?.oauth?.scopes;
+    // Google: the account's calendar list read (`list_calendars`), events read and written (the
+    // other four operations). `calendar.readonly` and `calendar` would also read the account's
+    // settings, a calendar's sharing rule and the free/busy of other people.
+    expect(scopes('google_calendar')).toEqual([
+      'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
+      'https://www.googleapis.com/auth/calendar.events',
+    ]);
+    // Microsoft: calendars and events read and written, and a refresh token. No operation reads
+    // the account, so not `User.Read` (the profile).
+    expect(scopes('microsoft_calendar')).toEqual(['offline_access', 'Calendars.ReadWrite']);
+  });
+
   it('refuses a platform OAuth secret name and an oauth member on a host from a setting', () => {
     expect(() =>
       defineConnector(

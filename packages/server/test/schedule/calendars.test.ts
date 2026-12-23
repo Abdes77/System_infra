@@ -14,7 +14,7 @@ import { publishedSchema } from '../../src/binding/by-keys.ts';
 import { MICROSOFT_BOOKING_PROPERTY } from '../../src/connectors/index.ts';
 import { bindSchedule } from '../../src/schedule/binding.ts';
 import { type BookSlotInput, bookSlot, cancelBooking } from '../../src/schedule/book.ts';
-import { readCalendarBusy } from '../../src/schedule/calendars/busy.ts';
+import { FIRST_READ_GRACE_SECONDS, readCalendarBusy } from '../../src/schedule/calendars/busy.ts';
 import {
   draftOf,
   EVENT_BATCH,
@@ -656,6 +656,43 @@ describe.each([google, microsoft])('TSCH2-KS4 $provider', (v) => {
       synced_at: null,
       error_code: 'http_401',
     });
+    expect(await free()).toBe(0);
+    await expect(book({ slotId: '2031-03-04T17:00Z' })).rejects.toMatchObject({
+      issues: [{ path: 'slotId', code: 'schedule_slot_unavailable' }],
+    });
+    expect(await holds()).toEqual([]);
+
+    fake.fail = {};
+    await sync();
+    expect(await busy()).toEqual([{ start: Date.parse(TEN), end: Date.parse(ELEVEN) }]);
+    const left = await free();
+    expect(left).toBeGreaterThan(0);
+    expect(left).toBeLessThan(all);
+    await book({ slotId: '2031-03-04T17:00Z' });
+  });
+
+  // Guards: `calendars/busy.ts` `readCalendarBusy`: `if (row.refused || row.overdue)`, `overdue`
+  // being `updated_at < now() - make_interval(secs => FIRST_READ_GRACE_SECONDS)`.
+  it('F-3732: a chosen calendar whose first read still fails after the time it may take blocks every time until a read works', async () => {
+    const free = async () => (await offered(await busy())).length;
+    v.add({ start: TEN, end: ELEVEN });
+    const all = await free();
+    expect(all).toBeGreaterThan(0);
+
+    // The vendor is down: the run fails, to be tried again, and stores no code.
+    fake.fail = { free_busy: 503 };
+    await expect(sync()).rejects.toMatchObject({ code: 'http_503', transient: true });
+    expect(await cache()).toMatchObject({ busy_cache: [], synced_at: null, error_code: null });
+    // Within the time a first read may take nothing is blocked.
+    expect(await free()).toBe(all);
+
+    // After it nothing is known of the calendar: no time is offered and none is booked.
+    await rows(
+      `update tenant.schedule_calendars
+          set updated_at = now() - make_interval(secs => $1::int)`,
+      [FIRST_READ_GRACE_SECONDS + 1],
+    );
+    await expect(sync()).rejects.toMatchObject({ code: 'http_503', transient: true });
     expect(await free()).toBe(0);
     await expect(book({ slotId: '2031-03-04T17:00Z' })).rejects.toMatchObject({
       issues: [{ path: 'slotId', code: 'schedule_slot_unavailable' }],

@@ -116,8 +116,11 @@ export const googleCalendar = defineConnector({
     authorizeUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
     tokenUrl: 'https://oauth2.googleapis.com/token',
     revokeUrl: 'https://oauth2.googleapis.com/revoke',
-    // The calendars and their events read, events written; not the calendars' settings or sharing.
-    scopes: [`${SCOPE}calendar.readonly`, `${SCOPE}calendar.events`],
+    // The least the operations need (F-3731): the list of the account's calendars read
+    // (`calendarList.list`), events read and written (`events.list`, `insert`, `get`, `delete`).
+    // Not `calendar.readonly`, which also reads the account's settings, a calendar's sharing rule
+    // and the free/busy of other people.
+    scopes: [`${SCOPE}calendar.calendarlist.readonly`, `${SCOPE}calendar.events`],
     clientIdEnv: 'OAUTH_GOOGLE_CLIENT_ID',
     clientSecretEnv: 'OAUTH_GOOGLE_CLIENT_SECRET',
     // Google answers a refresh token only with both.
