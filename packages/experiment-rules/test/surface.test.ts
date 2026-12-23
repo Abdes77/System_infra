@@ -10,16 +10,22 @@ import * as experimentRules from '../src/index.ts';
 const pkgRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 const VALUES = [
+  'ENGINE_LIMITS',
+  'applyRefusal',
   'checkFacts',
   'chooseVersion',
   'forecast',
   'leadOf',
   'limitsComplete',
   'missingCodes',
+  'modeInForce',
   'nextMove',
   'splitIsBroken',
+  'touchEffect',
+  'valueFaults',
   'verdictOf',
   'verdictOfRates',
+  'withEngineValues',
 ];
 
 const TYPES = [
@@ -33,8 +39,10 @@ const TYPES = [
   'Lead',
   'LimitAnswer',
   'LimitSpec',
+  'Mode',
   'Move',
   'MoveInput',
+  'Origin',
   'StaffLimits',
   'StageTotals',
   'Total',

@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T07:50:19Z",
   "runner": "016VpDmmoYh1MG3Pqa9udGgg",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TAB3S03a",
+    "phase": "review",
+    "attempt": 1,
+    "base": "9984d5bb726c8ba14dd20b6b03c3673969e1d6bd",
+    "issued": false,
+    "issued_at": "2026-12-23T08:40:14Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TAB3S02a": {
       "status": "done",
@@ -16,7 +25,7 @@
     },
     "TAB3S03a": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TAB3S01": {
       "status": "todo",
@@ -129,5 +138,6 @@
     "TAB3S16"
   ],
   "watchdog": "trig_01V74FcvLWnHNbPN43wxprXj",
-  "runner_started_at": "2026-12-23T07:50:22Z"
+  "runner_started_at": "2026-12-23T07:50:22Z",
+  "reason": "sonnet step TAB3S03a: raised to opus if its gate fails"
 }

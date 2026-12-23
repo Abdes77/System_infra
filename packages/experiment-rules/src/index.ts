@@ -11,8 +11,10 @@ export type {
   Lead,
   LimitAnswer,
   LimitSpec,
+  Mode,
   Move,
   MoveInput,
+  Origin,
   StaffLimits,
   StageTotals,
   Total,
@@ -24,6 +26,14 @@ export { chooseVersion } from './guard.ts';
 export { leadOf } from './lead.ts';
 export { checkFacts, limitsComplete, missingCodes } from './limits.ts';
 export { nextMove } from './move.ts';
+export {
+  applyRefusal,
+  ENGINE_LIMITS,
+  modeInForce,
+  touchEffect,
+  valueFaults,
+  withEngineValues,
+} from './policy.ts';
 export { verdictOfRates } from './rates.ts';
 export { splitIsBroken } from './split.ts';
 export { verdictOf } from './verdict.ts';

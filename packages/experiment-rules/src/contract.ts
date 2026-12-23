@@ -182,3 +182,8 @@ export type Move =
       do: 'end';
       as: 'applied' | 'no_better' | 'no_difference' | 'undecided' | 'broken' | 'declined';
     };
+
+/** Whether a winner waits for staff or is put into use. */
+export type Mode = 'staff_first' | 'ai_applies';
+/** Who wants to put a version into use. */
+export type Origin = 'ai' | 'kind' | 'staff' | 'watch';

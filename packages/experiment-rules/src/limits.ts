@@ -16,7 +16,7 @@ const isCurrency = (value: unknown): value is string => isText(value) && value !
 const own = <T>(values: Readonly<Record<string, T>>, name: string): T | undefined =>
   Object.hasOwn(values, name) ? values[name] : undefined;
 
-const isOfType = (type: StaffSpec['value']['type'], value: unknown): boolean => {
+export const isOfType = (type: StaffSpec['value']['type'], value: unknown): boolean => {
   if (type === 'number') return Number.isSafeInteger(value);
   if (type === 'switch') return typeof value === 'boolean';
   return type === 'list' && isTexts(value);
