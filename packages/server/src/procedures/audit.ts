@@ -14,7 +14,9 @@
 // The rows of legal entities and manual rates repeat what `money.entities.list` and
 // `money.rates.list` answer only with the grant `customize` (tax numbers, addresses, notes):
 // without it a reader sees the members every member reads elsewhere (`MONEY_SHOWN`). The values of
-// module settings are read with that grant alone (`settings.module.*`), so they are cut as well.
+// module settings are read with that grant alone (`settings.module.*`), so they are cut as well, and
+// so is the content of an offline working set: its stored filter may name a field hidden from the
+// reader since, which `offline.policy` keeps from them.
 // The name of an uploaded file is shown by the file's own procedures only, after the check of its
 // record and field: no reader of the log gets it.
 import {
@@ -62,8 +64,11 @@ const COUNTS_OF_ALL: ReadonlyMap<string, readonly string[]> = new Map([
   ['tenant_storage', ['rows', 'removed', 'index_rows']],
   ['tenant_restore_run', ['tables', 'outbox', 'totals']],
 ]);
-/** The object kind of the rows of module settings (`settings-module/store.ts`). */
-const SETTING_KIND = 'module_setting';
+/**
+ * The object kinds whose `before` and `after` only a reader with the grant `customize` sees: module
+ * settings (`settings-module/store.ts`) and offline working sets (`offline/settings.ts`).
+ */
+const CUSTOMIZE_KINDS: ReadonlySet<string> = new Set(['module_setting', 'offline_working_set']);
 /** The object kind of the rows of uploads (`procedures/files.ts`, `jobs/file-jobs.ts`). */
 const FILE_KIND = 'file';
 
@@ -196,7 +201,7 @@ async function aboutOf(
  * the stored schedule binding names their fields. When the binding is gone or names another type
  * now, those values are not shown. Rows that count records are cut to what the member may read
  * (`aboutOf`). The name of a file is never shown. A reader without `customize` sees the rows of
- * money settings cut to `MONEY_SHOWN` and those of module settings without their values.
+ * money settings cut to `MONEY_SHOWN` and those of `CUSTOMIZE_KINDS` without their values.
  */
 export async function auditDetails(t: DetailReader, rows: readonly DetailRow[]): Promise<Json[]> {
   const about = await aboutOf(t, rows);
@@ -213,7 +218,7 @@ export async function auditDetails(t: DetailReader, rows: readonly DetailRow[]):
     const kind = rows[i]?.object_kind ?? '';
     if (kind === FILE_KIND) return without(detail, ['name']);
     if (t.grants.customize) return detail;
-    if (kind === SETTING_KIND) return without(detail, ['before', 'after']);
+    if (CUSTOMIZE_KINDS.has(kind)) return without(detail, ['before', 'after']);
     const shown = MONEY_SHOWN.get(kind);
     return shown ? shownChanges(detail, shown) : detail;
   });

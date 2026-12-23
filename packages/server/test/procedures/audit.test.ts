@@ -6,8 +6,9 @@
 // a field hidden from the reader is cut from a record row's `changes`, and a type the reader
 // cannot read gives `{}`. `uuid7Floor` (the id window of the shared reader) equals
 // `tenant_fn.uuid7_floor` of migration 1120. From T12GS06b on: no reader gets the name of an
-// uploaded file, a reader without `customize` no value of a module setting, and nobody a count of
-// records of a type they cannot read, or can read only in part.
+// uploaded file, a reader without `customize` no value of a module setting and no stored filter of
+// an offline working set, and nobody a count of records of a type they cannot read, or can read
+// only in part.
 import { createHash, randomBytes } from 'node:crypto';
 import type { ConfigObject } from '@erp/config';
 import { applyDraftOps, getDraft } from '@erp/config/server';
@@ -740,6 +741,46 @@ describe('audit.list: module settings only `customize` reads', () => {
       'module',
       'version',
     ]);
+  });
+});
+
+describe('audit.list: offline working sets only `customize` reads', () => {
+  it('cuts the stored filter, which may name a hidden field, in the list and both files', async () => {
+    const MARK = '987654321';
+    const workingSet = {
+      typeId: DEAL,
+      filter: { v: 1, root: { op: 'gt', left: { field: AMOUNT }, right: { value: MARK } } },
+      maxRows: 500,
+    };
+    const set = { typeId: DEAL, before: null, after: workingSet };
+    const change = { typeId: DEAL, before: workingSet, after: { ...workingSet, filter: null } };
+    const removed = { typeId: DEAL, before: workingSet };
+    const ids = await seedRows(
+      [set, change, removed].map((detail) => ({
+        table: 'tenant.audit_log_v2' as const,
+        action: detail === removed ? 'offline.working_set_remove' : 'offline.working_set_set',
+        kind: 'offline_working_set',
+        object: DEAL,
+        detail,
+      })),
+    );
+    const details = async (member: Member) => {
+      const rows = await walk({ objectKind: 'offline_working_set' }, 100, member);
+      return ids.map((id) => rows.find((i) => i.id === id)?.detail);
+    };
+    expect(await details(ws.members.admin)).toEqual([set, change, removed]);
+    // The auditor reads deals, without their amount, and holds no `customize`.
+    expect(await details(auditor)).toEqual([{ typeId: DEAL }, { typeId: DEAL }, { typeId: DEAL }]);
+    for (const format of ['csv', 'jsonl'] as const) {
+      expect(await exported(format, ws.members.admin), format).toContain(MARK);
+      const lines = (await exported(format, auditor))
+        .split('\n')
+        .filter((l) => l.includes('offline_working_set'));
+      expect(lines, format).toHaveLength(ids.length);
+      expect(lines.join('\n'), format).toContain(DEAL);
+      expect(lines.join('\n'), format).not.toContain(MARK);
+      expect(lines.join('\n'), format).not.toContain(AMOUNT);
+    }
   });
 });
 
