@@ -67,6 +67,24 @@ is not rewritten; `autobuild/CHAIN.md` rule 4, "Shared documents"):
 - The `THIRD_PARTY.md` row of `packages/knowledge/src/playbooks/document.ts` (the checks) still describes the rules as of
   TKNW2S03: add what the repairs F-3710, F-3711 and F-3712 changed.
 
+## Carried over from TKNW2S09 (its gates and its review)
+
+`docs/BUILD_REPORT.md` takes the readings from `docs/KPI_LOG.md` (rows of TKNW2S09), `autobuild/kpi.json` and
+`autobuild/reports/TKNW2S09.review.md`, not from the step's report, which was written before its gates ran. It says plainly:
+
+- **K3**: four readings of the grouped total, 829.7, 819, 1,033.9 and 781.2 ms (target 1,000 ms). The third, in the build gate,
+  **missed the target**; the last, in the review gate, met it. List p95 at most 70.1 ms (target 300 ms). Compared with the merge
+  base `6befe96f`: medians 855.7 and 821.4 ms, ratio 1.042 (limit 1.05), not worse than `main`. The cause of the one miss was
+  not found (TKNW2-09-3). Never only "met".
+- **K4**: the last run lost 0 of 5,113 requests. One request was lost in one run of the gates of TKNW2S02 (of 5,109) and one in a
+  run of TKNW2S09 (of 5,115); the run after each lost none. The cause is not established (TKNW2-02-1, TKNW2-09-5).
+- **K1**: 0 leaks of 2,548 cases, run directly. Under the accept runner the suite was once ended by its 240 s limit before it
+  printed a reading; the limit was not raised (TKNW2-09-5).
+- **Browser suite**: 190 passed, no new browser test; 2,103.6 s in the last run, over the 2,100 s planning cap of
+  `autobuild/CHAIN.md` and under the runner's 2,400 s (TKNW2-09-4).
+- The rest from the last readings: K2, K5, K6, K7, KK4, KK5.
+- The open notes TKNW2-06-1, TKNW2-07-1 and TKNW2-08-1 to TKNW2-08-4, one line each.
+
 ## Read
 
 - `autobuild/SPEC.md`; `autobuild/reports/TKNW2S*.md` (their `Deviations:` and `Skipped:`), `autobuild/reports/TKNW2S09.md` (readings)
