@@ -381,3 +381,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-23 22:12 UTC: T12E READY (22 of 22): pull request 177 in the lane; its merge at the head touches the sign-in and gets a Fable review with 036d4ed24. Its place goes to TAS3 (woken, 5 of 11). Orders read to 132. Batch 3 of repairs started (claude/final-build-repairs-3-a: 26 floating fc.assert of TAB7, page-data-settings, check:selftest).
 - 2026-12-23 22:10 UTC: 175 GREEN on every job at 797ea4c06 (browser parts 12.5 to 14 minutes, whole run 17); 158 at the head is red by its merge, chain C lets 175 pass (order 137); the coordinator is asked. T11F 20 of 20, merging main.
 - 2026-12-23 22:14 UTC: 175 LANDED before 158 (coordinator's yes): main 21abb65dc9. Browser suite on GitHub on three machines.
+- 2026-12-23 22:18 UTC: TS7C 8 of 20 (03, 04, 08, 09a, 09b, 09c); after 09d it waits for TS6B and is parked, its place goes on.
