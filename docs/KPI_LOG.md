@@ -2005,3 +2005,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | TWEMS07 | KW2 | 5638 bytes gzip | target met; limit 15360; pnpm build:widget |
 | 2026-12-23 | T20BS08 | KP7 | p95 231.9 ms (page 1 231.9 ms, late page 226 ms) | target 300 ms met; report only; 2000000 records, one of 50 customers |
 | 2026-12-23 | T20BS08 | KP7 | p95 243.6 ms (page 1 243.6 ms, late page 228.7 ms) | target 300 ms met; report only; 2000000 records, one of 50 customers |
+| 2026-12-23 | T20BS08 | KP7 | p95 256.1 ms (page 1 224.6 ms, late page 256.1 ms) | target 300 ms met; report only; 2000000 records, one of 50 customers |
