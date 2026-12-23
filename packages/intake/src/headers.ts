@@ -24,6 +24,20 @@ export function normalizeHeader(text: string): string {
     .trim();
 }
 
+/** The longest header that is compared with names it only resembles. */
+const MAX_HEADER = 200;
+export const MAX_NAME = 10_000;
+/**
+ * The normalized form of a header that can be a name; empty for one of over `MAX_NAME` characters
+ * (compatibility signs written out), which is a text in the wrong place. One sign can stand for 18
+ * letters (U+FDFA): the longest headers a file can hold, written out, would not fit in memory.
+ */
+export function normalizeName(header: string): string {
+  const name = header.trim();
+  const isLong = name.length > MAX_NAME || name.normalize('NFKD').length > MAX_NAME;
+  return isLong ? '' : normalizeHeader(name);
+}
+
 /** What two equal headers share: `firstName`, `First name` and `first_name` are one. */
 const withoutSpaces = (normalized: string) => normalized.replaceAll(' ', '');
 
@@ -124,7 +138,7 @@ function indexDictionary(dictionary: Dictionary): DictionaryIndex {
 /** The concepts the dictionary gives a header; none for a placeholder or an unknown header. */
 export function conceptsOf(header: string, dictionary: Dictionary): Set<string> {
   if (isPlaceholder(header)) return new Set();
-  const key = withoutSpaces(normalizeHeader(header));
+  const key = withoutSpaces(normalizeName(header));
   return new Set(indexDictionary(dictionary).concepts.get(key));
 }
 
@@ -135,7 +149,8 @@ interface Column {
   text: string; // the normalized header, empty for a column without one
   key: string; // the same without spaces
   words: string[];
-  letters: Uint16Array; // by `countLetters`
+  known: boolean[]; // by word: whether the dictionary has it, by itself or as a compound
+  letters: Letters;
   concepts: ReadonlySet<string>;
 }
 
@@ -143,7 +158,7 @@ interface Column {
 interface Name {
   text: string;
   words: string[];
-  letters: Uint16Array; // by `countLetters`
+  letters: Letters;
   fields: Set<number>;
 }
 
@@ -158,21 +173,47 @@ interface TargetIndex {
 const NO_CONCEPTS: ReadonlySet<string> = new Set();
 
 const LETTERS = 32;
-/** How often each letter occurs, letters sharing 32 places: enough to rule out most pairs. */
-function countLetters(text: string): Uint16Array {
-  const counts = new Uint16Array(LETTERS);
+/** Which letters occur, a bit each, and how often; letters share the 32 places. */
+interface Letters {
+  present: number;
+  counts: Uint16Array;
+}
+function countLetters(text: string): Letters {
+  const letters: Letters = { present: 0, counts: new Uint16Array(LETTERS) };
   for (let i = 0; i < text.length; i++) {
     const place = text.charCodeAt(i) % LETTERS;
-    counts[place] = (counts[place] ?? 0) + 1;
+    letters.present |= 1 << place;
+    letters.counts[place] = (letters.counts[place] ?? 0) + 1;
   }
-  return counts;
+  return letters;
+}
+
+const MIN_PART = 4;
+/**
+ * Whether a word is two known words written as one, also with the `s` Swedish puts between them:
+ * `Kontaktnummer` is spelt right and so no misspelling of `Kontraktsnummer`.
+ */
+function isCompound(word: string, known: ReadonlySet<string>): boolean {
+  for (let at = MIN_PART; at <= word.length - MIN_PART; at++) {
+    if (!known.has(word.slice(at))) continue;
+    const first = word.slice(0, at);
+    if (known.has(first)) return true;
+    if (at > MIN_PART && first.endsWith('s') && known.has(first.slice(0, -1))) return true;
+  }
+  return false;
 }
 
 function readColumn(profile: ColumnProfile, dictionary: DictionaryIndex): Column {
-  const text = isPlaceholder(profile.name) ? '' : normalizeHeader(profile.name);
+  const text = isPlaceholder(profile.name) ? '' : normalizeName(profile.name);
   const key = withoutSpaces(text);
   const concepts = dictionary.concepts.get(key) ?? NO_CONCEPTS;
-  return { profile, text, key, words: text.split(' '), letters: countLetters(text), concepts };
+  const words = text.split(' ');
+  const known = words.map(
+    (word) =>
+      dictionary.words.has(word) ||
+      (word.length <= MAX_HEADER && isCompound(word, dictionary.words)),
+  );
+  return { profile, text, key, words, known, letters: countLetters(text), concepts };
 }
 
 /** What a misspelling keeps: the number of words, and the digits in their order. */
@@ -215,21 +256,37 @@ function indexTarget(target: TargetType): TargetIndex {
   return index;
 }
 
+/** The indexes of the types one call works with: every table of a file is held against the same. */
+export type TargetIndexes = Map<TargetType, TargetIndex>;
+
 // ---- likeness
 
-const MAX_HEADER = 200;
 /** The largest distance that still is a likeness of 0.85, in whole numbers. */
 const maxDistance = (longer: number) => Math.floor((longer * 3) / 20);
 
+/** Whether more than `limit` bits are set. */
+function hasMoreBits(bits: number, limit: number): boolean {
+  let left = bits;
+  // Each round takes the lowest bit away.
+  for (let n = 0; left !== 0; n++) {
+    if (n === limit) return true;
+    left &= left - 1;
+  }
+  return false;
+}
+
 /**
  * Whether the letters alone put two names further apart than `limit`: one edit removes at most one
- * letter that the other name lacks, and adds at most one that it has more often.
+ * letter that the other name lacks, and adds at most one that it has more often. Most pairs are
+ * settled by the letters that occur in one name only, without a look at how often.
  */
-function lettersDiffer(a: Uint16Array, b: Uint16Array, limit: number): boolean {
+function lettersDiffer(a: Letters, b: Letters, limit: number): boolean {
+  if (hasMoreBits(a.present & ~b.present, limit)) return true;
+  if (hasMoreBits(b.present & ~a.present, limit)) return true;
   let more = 0;
   let fewer = 0;
   for (let i = 0; i < LETTERS; i++) {
-    const difference = (a[i] as number) - (b[i] as number);
+    const difference = (a.counts[i] as number) - (b.counts[i] as number);
     if (difference > 0) more += difference;
     else fewer -= difference;
   }
@@ -248,7 +305,6 @@ const isMisspelling = (word: string, other: string) =>
 function mostSimilar(
   column: Column,
   target: TargetIndex,
-  dictionary: DictionaryIndex,
 ): { likeness: number; fields: Set<number> } {
   const best = { likeness: 0, fields: new Set<number>() };
   const { text, words } = column;
@@ -258,7 +314,8 @@ function mostSimilar(
   const lengths = target.names.get(shapeOf(text, words));
   if (!lengths) return best;
   // A known word is no misspelling: a name must have the same word in its place.
-  const known = words.map((word) => dictionary.words.has(word) || target.words.has(word));
+  const known = words.map((word, w) => column.known[w] === true || target.words.has(word));
+  if (!known.includes(false)) return best; // the name would be equal, and that is asked before
   for (const [length, names] of lengths) {
     const longer = Math.max(length, text.length);
     const limit = maxDistance(longer);
@@ -312,7 +369,7 @@ const NOTHING: Choice = {
   tied: false,
 };
 
-function chooseByHeader(column: Column, target: TargetIndex, dictionary: DictionaryIndex): Choice {
+function chooseByHeader(column: Column, target: TargetIndex): Choice {
   const isCandidate = (f: number) => {
     const field = target.target.fields[f];
     return field?.writable === true && kindFits(column.profile, field.type);
@@ -338,7 +395,7 @@ function chooseByHeader(column: Column, target: TargetIndex, dictionary: Diction
     return { ...choice, field: first, score: 0.9, reason: 'concept' };
   }
 
-  const { likeness, fields } = mostSimilar(column, target, dictionary);
+  const { likeness, fields } = mostSimilar(column, target);
   const [first] = fields;
   if (first === undefined) return NOTHING;
   const choice = { ...open, means: fields, tied: fields.size > 1 };
@@ -386,13 +443,9 @@ function tellsByKind({ kind, filled, distinct, examples }: ColumnProfile): boole
   return kind !== 'phone' || examples.filter(looksDialled).length * 2 > examples.length;
 }
 
-function resolve(
-  columns: readonly Column[],
-  target: TargetIndex,
-  dictionary: DictionaryIndex,
-): ColumnResolution[] {
+function resolve(columns: readonly Column[], target: TargetIndex): ColumnResolution[] {
   const { fields } = target.target;
-  const choices = columns.map((column) => chooseByHeader(column, target, dictionary));
+  const choices = columns.map((column) => chooseByHeader(column, target));
   const { winners, chosen } = settle(choices);
   const kinds = new Map<ColumnKind, number>();
   for (const { profile } of columns) kinds.set(profile.kind, (kinds.get(profile.kind) ?? 0) + 1);
@@ -434,10 +487,14 @@ export function resolveHeaders(
   profiles: readonly ColumnProfile[],
   target: TargetType,
   dictionary: Dictionary,
+  known: TargetIndexes = new Map(),
 ): ColumnResolution[] {
   const index = indexDictionary(dictionary);
   const columns = profiles.map((profile) => readColumn(profile, index));
-  return resolve(columns, indexTarget(target), index);
+  return resolve(
+    columns,
+    entryOf(known, target, () => indexTarget(target)),
+  );
 }
 
 /**
@@ -457,19 +514,35 @@ export function matchHeaders(
   return resolveHeaders(profiles, target, dictionary).map(({ match }) => match);
 }
 
+interface TypeScore {
+  typeKey: string;
+  score: number;
+}
+
 /** The types by the mean score of the columns with data, best first, ties in the order given. */
 export function rankTypes(
   profiles: readonly ColumnProfile[],
   targets: readonly TargetType[],
   dictionary: Dictionary,
-): { typeKey: string; score: number }[] {
+): TypeScore[] {
+  return rankWith(profiles, targets, dictionary, new Map());
+}
+
+/** `rankTypes` with the indexes of the types, made on first use and kept in `known`. */
+export function rankWith(
+  profiles: readonly ColumnProfile[],
+  targets: readonly TargetType[],
+  dictionary: Dictionary,
+  known: TargetIndexes,
+): TypeScore[] {
   const index = indexDictionary(dictionary);
   const columns = profiles.map((profile) => readColumn(profile, index));
   const withData = profiles.filter(({ kind }) => kind !== 'empty').length;
   return targets
     .map((target) => {
       let sum = 0;
-      for (const { match } of resolve(columns, indexTarget(target), index)) sum += match.score;
+      const names = entryOf(known, target, () => indexTarget(target));
+      for (const { match } of resolve(columns, names)) sum += match.score;
       // Rounded, so that the order in which equal scores were added never decides a tie.
       const score = withData === 0 ? 0 : Math.round((sum / withData) * 1e12) / 1e12;
       return { typeKey: target.key, score };

@@ -10,8 +10,10 @@ import {
   isContested,
   isPlaceholder,
   normalizeHeader,
-  rankTypes,
+  normalizeName,
+  rankWith,
   resolveHeaders,
+  type TargetIndexes,
 } from './headers.ts';
 import { jsonBytes, LIMITS, THOUSANDS } from './plan.ts';
 import { currenciesOf } from './shapes.ts';
@@ -111,7 +113,9 @@ interface Proposed {
 /** The texts of a column in the order of the rows, trimmed, blank ones left out. */
 function* textsOf({ rows }: SourceTable, position: number): Iterable<string> {
   for (const row of rows) {
-    const text = (row[position] ?? '').trim();
+    const cell = row?.[position];
+    // What is no text is empty, as for `detectColumns`: a table nobody checked throws nowhere.
+    const text = typeof cell === 'string' ? cell.trim() : '';
     if (text !== '') yield text;
   }
 }
@@ -147,8 +151,9 @@ function clearType(
   profiles: readonly ColumnProfile[],
   targets: readonly TargetType[],
   dictionary: Dictionary,
+  known: TargetIndexes,
 ): string | null {
-  const [first, second] = rankTypes(profiles, targets, dictionary);
+  const [first, second] = rankWith(profiles, targets, dictionary, known);
   if (first === undefined || !isAtLeast(first.score, MIN_SCORE)) return null;
   return isAtLeast(first.score - (second?.score ?? 0), MIN_MARGIN) ? first.typeKey : null;
 }
@@ -160,19 +165,20 @@ function clearType(
 const BARE_NAMES: ReadonlySet<string> = new Set(['name', 'namn']);
 
 const isBareName = ({ name }: ColumnProfile, dictionary: Dictionary) =>
-  BARE_NAMES.has(normalizeHeader(name)) && conceptsOf(name, dictionary).has('record.name');
+  BARE_NAMES.has(normalizeName(name)) && conceptsOf(name, dictionary).has('record.name');
 
 /** The type of a table; it must hold without the columns that only say `Name`. */
 function typeOf(
   profiles: readonly ColumnProfile[],
   targets: readonly TargetType[],
   dictionary: Dictionary,
+  known: TargetIndexes,
 ): string | null {
-  const type = clearType(profiles, targets, dictionary);
+  const type = clearType(profiles, targets, dictionary, known);
   if (type === null) return null;
   const others = profiles.filter((profile) => !isBareName(profile, dictionary));
   if (others.length === profiles.length) return type;
-  return clearType(others, targets, dictionary) === type ? type : null;
+  return clearType(others, targets, dictionary, known) === type ? type : null;
 }
 
 // ---- a type given by the caller
@@ -197,7 +203,7 @@ function givenType(
   table: string,
   targets: ReadonlyMap<string, TargetType>,
 ): { target: TargetType } | { given: string } | null {
-  if (given === undefined || !Object.hasOwn(given, table)) return null;
+  if (!given || !Object.hasOwn(given, table)) return null;
   const value: unknown = given[table];
   if (typeof value !== 'string') return { given: cut(textOf(value), MAX_GIVEN) };
   const target = targets.get(value);
@@ -214,11 +220,11 @@ function optionFinder(options: Options): (text: string) => OptionRef | null {
   const ambiguous = new Set<string>();
   for (const { id, labels } of options) {
     for (const label of labels) {
-      const first = map[label];
-      if (first !== undefined && first.optionId !== id) ambiguous.add(label);
+      if (ambiguous.has(label)) continue;
       // A second option with this label gets a key of the same form: the form then means neither.
       let key = label;
       while (map[key] !== undefined && map[key]?.optionId !== id) key += ' ';
+      if (key !== label) ambiguous.add(label);
       map[key] = { optionId: id };
     }
   }
@@ -236,7 +242,7 @@ function choiceMap(
     const form = text.toLowerCase();
     if (entries.has(form)) continue;
     if (text.length > LIMITS.label || entries.size === LIMITS.map) return null;
-    entries.set(form, [text, find(text) ?? { newOption: text }]);
+    entries.set(form, [text, { ...(find(text) ?? { newOption: text }) }]); // each its own
   }
   // `planSchema` drops a key `__proto__`; `other: 'new'` gives that text the same option.
   return Object.fromEntries([...entries.values()].filter(([text]) => text !== '__proto__'));
@@ -428,12 +434,13 @@ function readColumns(
   profiles: readonly ColumnProfile[],
   target: TargetType,
   dictionary: Dictionary,
+  known: TargetIndexes,
 ): Column[] {
   const positions = new Map<string, number>();
   table.columns.forEach((name, at) => {
     if (name !== '' && !positions.has(name)) positions.set(name, at);
   });
-  const resolutions = resolveHeaders(profiles, target, dictionary);
+  const resolutions = resolveHeaders(profiles, target, dictionary, known);
   return profiles.flatMap((profile, p) => {
     const { name, kind, index } = profile;
     const resolution = resolutions[p];
@@ -458,9 +465,10 @@ function proposeTable(
   target: TargetType,
   dictionary: Dictionary,
   hints: Hints,
+  known: TargetIndexes,
 ): Proposed {
   const cells = cellReader(table);
-  const columns = readColumns(table, profiles, target, dictionary);
+  const columns = readColumns(table, profiles, target, dictionary, known);
   const context: Context = { table, cells, hints, currency: tableCurrency(columns, cells) };
   const fields = new Map(target.fields.map((field) => [field.key, field]));
   const sourceId = findSourceId(columns, cells);
@@ -553,8 +561,8 @@ function cut(text: string, max: number): string {
 }
 
 /** `Shoe size` is `shoe_size`; a header without a Latin letter is named after its column. */
-function keyFromHeader(header: string, position: number): string {
-  const key = normalizeHeader(header)
+function keyFromLabel(label: string, position: number): string {
+  const key = normalizeHeader(label)
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^[^a-z]+/, '')
     .slice(0, MAX_KEY)
@@ -616,7 +624,7 @@ function placeFields(all: readonly Proposed[]): void {
           to = { system: 'ownerId' };
         } else {
           const label = cut(column.name.trim(), LIMITS.label);
-          const base = keyFromHeader(column.name, column.position);
+          const base = keyFromLabel(label, column.position);
           const key = newKey(base, { type: draft.type, label }, target, added, inObject);
           to = { newField: { key, type: draft.type, label } };
         }
@@ -732,15 +740,16 @@ export function proposePlan(input: {
   const byKey = new Map(targets.map((target) => [target.key, target]));
   const names = new Set(['']); // a plan names no table without a name, and each name once
   const all: Proposed[] = [];
+  const known: TargetIndexes = new Map();
   const results = tables.map(({ table, profiles }) => {
     const isNew = !names.has(table.name);
     names.add(table.name);
     const said = givenType(input.types, table.name, byKey);
     if (said !== null && 'given' in said) return { table, profiles, given: said.given };
     if (!isNew || all.length === LIMITS.objects) return { table, profiles };
-    const target = said?.target ?? byKey.get(typeOf(profiles, targets, dictionary) ?? '');
+    const target = said?.target ?? byKey.get(typeOf(profiles, targets, dictionary, known) ?? '');
     if (target === undefined) return { table, profiles };
-    const proposed = proposeTable(table, profiles, target, dictionary, hints);
+    const proposed = proposeTable(table, profiles, target, dictionary, hints, known);
     all.push(proposed);
     return { table, profiles, proposed };
   });

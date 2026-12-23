@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-21T22:48:25Z",
   "runner": "01Mqro95kbJptQ4J21buPhWv",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPKS10",
+    "phase": "review",
+    "attempt": 1,
+    "base": "1d5d00b4752616bdfad99c0b3e43c287c8c58fdc",
+    "issued": false,
+    "issued_at": "2026-12-23T07:49:14Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TIMPKS01": {
       "status": "done",
@@ -93,7 +102,7 @@
     },
     "TIMPKS10": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TIMPKS11": {
       "status": "todo",
@@ -152,6 +161,5 @@
     "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TIMPKS09.md) says:\n# TIMPKS09 · The proposal by rules, with KIMP2b asserted\n\n`proposePlan` is built and tested (O1 to O10), but KIMP2b is missed on one of its three figures after the third round: the share of\ntables with the right type. As the brief says for that case, the full verify was not run.\n\nKIMP2b: all tables right 73.1 % (270 of 369), wrong 0 %, type 78.6 % (48 of 61, limit 80 %: MISSED by 1 table); held-out right 61.3 % (84 of 137), wrong 0 %, type 66.6 % (14 of 21, limit 80 %: MISSED by 3 tables)\nFixture findings: none\nDictionary additions: 518 headers in en.json and 584 in sv.json, listed with their reasons at the end\nRounds: 3 of 3 used, see \"The rounds\"\nTime: `proposePlan` for 500 columns (381 with data) and 1,000 rows against 50 targets of 200 fields with 5 labels: 3.8 s with a bare `Name` column (the types are ranked twice), 1.8 s without (aim under 10 s)\n\n## What blocks the step\n\nO1's two limits (score 0.5, margin 0.1) keep the type open where it is right. They are fixed in the brief, so they were not changed.\nMeasured on this tree with only the two constants of `src/propose.ts` altered, then put back:\n\n| Score / margin | all: right, wrong, type | held-out: right, wrong, type | KIMP2",
     "log": null,
     "at": "2026-12-22T13:03:07Z"
-  },
-  "reason": "merge of main"
+  }
 }
