@@ -61,6 +61,8 @@ describe('how much is asked back', () => {
     ['as much as the lower of month and free is below 0', ask(lower(-20, -70)), -70],
     ['the same with the two changed round', ask(lower(-70, 10)), -70],
     ['nothing when neither is below 0', ask(lower(0, 5)), 0],
+    ['nothing, and never money in, when both are above 0', ask(lower(3, 5)), 0],
+    ['nothing, and never money in, for an amount below 0', ask({ how: 'amount', minor: -5 }), 0],
     ['the amount staff name', ask({ how: 'amount', minor: 30 }), -30],
     ['all when staff ask for all', ask({ how: 'all' }, 7), -7],
     ['at most the balance by name', ask({ how: 'amount', minor: 300 }), -100],
@@ -108,6 +110,8 @@ describe('a loss is ours', () => {
     const closed = account([row(100), loss(-40)], 60, 100);
     expect(lossRoom(closed, 0)).toBe(40);
     expect(lossToReverse(closed, 0)).toBe(0);
+    // Nor does what is seen above our own rows make room.
+    expect(lossRoom(account([row(100)], 60, 130), 0)).toBe(40);
     // A reading that succeeds afterwards reverses the loss.
     expect(lossToReverse(closed, 40)).toBe(40);
   });
@@ -166,13 +170,19 @@ describe('what may still lie there', () => {
   it('is 0 after a balance of 0 read after the last deposit and the last pause', () => {
     expect(leftMinor(open, facts)).toBe(0);
     expect(leftMinor(open, { ...facts, balance: { ...read, minor: -3 } })).toBe(0);
-    expect(leftMinor(open, { ...facts, lastDepositEndedAt: null, lastPauseAt: null })).toBe(0);
+    expect(leftMinor(open, { ...facts, lastPauseAt: null })).toBe(0);
+    // Money by hand, of which no row is there yet: no deposit ended.
+    const byHand = account([], 0, 50);
+    const none = { balance: read, lastDepositEndedAt: null, lastPauseAt: null };
+    expect(leftMinor(byHand, none)).toBe(0);
+    expect(leftMinor(byHand, { ...none, balance: { ...read, readAt: '' } })).toBe(50);
   });
 
   it.each([
     ['no balance was ever read', { balance: null }],
     ['the balance is above 0', { balance: { ...read, minor: 1 } }],
     ['a deposit ended after the reading', { lastDepositEndedAt: late }],
+    ['a deposit is done and nobody says when', { lastDepositEndedAt: null }],
     ['a pause came after the reading', { lastPauseAt: late }],
     ['the pause is of the same instant', { lastPauseAt: read.readAt }],
     ['the reading has no readable instant', { balance: { ...read, readAt: '' } }],
@@ -262,6 +272,8 @@ describe('properties', () => {
           balance !== null &&
           balance.minor <= 0 &&
           [f.lastDepositEndedAt, f.lastPauseAt].every((at) => at === null || balance.readAt > at) &&
+          (f.lastDepositEndedAt !== null ||
+            !a.rows.some((r) => r.cause !== 'loss' && r.state === 'done')) &&
           !a.rows.some(
             (r) =>
               r.cause !== 'loss' &&

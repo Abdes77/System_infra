@@ -65,8 +65,12 @@ export function leftMinor(
   const put = big(putIn(a, { losses: 'added_back' }));
   const left = num(atLeast0(put - big(a.spentMinor)));
   const { balance } = facts;
+  // A deposit is done and nobody says when: that the reading came after it is not known.
+  const unknownEnd =
+    facts.lastDepositEndedAt === null &&
+    a.rows.some((row) => row.cause !== 'loss' && row.state === 'done');
   // A balance below 0 counts as 0. An instant that cannot be read compares as false, so it proves nothing.
-  if (balance === null || big(balance.minor) > 0n) return left;
+  if (balance === null || big(balance.minor) > 0n || unknownEnd) return left;
   const readAt = Date.parse(balance.readAt);
   const readAfter = (at: string | null) =>
     at === null ? !Number.isNaN(readAt) : readAt > Date.parse(at);
