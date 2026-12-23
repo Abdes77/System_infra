@@ -28,7 +28,7 @@ export interface PartDef<C> {
 Data that is read at every showing comes from a loader (`packages/server/src/sites/loaders.ts`, TWS1):
 `registerSiteLoader(key: string, loader: { live: boolean; load(site: LiveSite, section: SiteSection, language: string): Promise<unknown> })`. A page with a `live` loader is not kept.
 
-A part works without script, passes axe, uses logical directions and the site's colour variables only. Every variant is added to
+A part works without script, passes axe, uses logical directions and the site's colour variables only, and writes **no `style` attribute**: `style-src 'self'` drops it silently, so a look goes into a class of `siteCss`. Every variant is added to
 the example sites, which KWS1 and KWS2 measure.
 
 ## Rules that hold for every step
@@ -41,6 +41,8 @@ the example sites, which KWS1 and KWS2 measure.
   `client-role.extras.json`, and the restore kind of design section 4. The app's role gets every right on a new table by default: what it
   must not do is refused by a trigger (pattern: `tenant_fn.records_legacy_guard`, `0250`), because `docs/contracts/tenancy.md` 1.5 forbids the
   app's role any call into `tenant_fn` and any grant on single columns. `apps/site` runs with the role `client`, like `apps/portal`. Migrations are additive and use this track's numbers only.
+- **What a stranger causes leaves only ids and codes in the audit row and in the event**: never an answer, a name, an e-mail address, a phone number, a landing or
+  referring address, a visitor's id or a token. Audit rows cannot be deleted (`docs/contracts/tenancy.md` 5.3) and are kept seven years, so what stands there cannot be erased.
 - Jobs: `defineJob`, `enqueueJob(tx, job, payload)` inside the change that causes them, `ctx.idempotencyKey`. A job may be
   killed at any point and may run twice.
 - Built-in text comes from the catalog; a missing environment variable switches the feature off and says so, it never stops an app.
@@ -53,9 +55,10 @@ the example sites, which KWS1 and KWS2 measure.
 
 - **Q45.1501 The part `plans`** (feature `sites.plans`), with `entitlement: 'staff'`, which `checkSite` and the loader `plans.current` both ask for. Name, price, period, what is in it, trial and offer come from part 42's data at every showing; the document holds only headings and order.
 - **Q45.1502 The version.** With consent `armFor` for each plan, price and offer shown, `unit: 'visitor:<id>'`; without consent the version in use. The page is `no-store`.
-- **Q45.1503 The link to signup** carries `visitorToken(id)`, only with consent; an offer's code for a campaign wins over a test (part 43, D15).
+- **Q45.1503 The link to signup** carries `visitorToken(id)`, only with consent; an offer's code for a campaign wins over a test (part 43, D15). **The key.** TAB5 signs the token with a key derived from the sign-in's secret, which the project `site` must never hold. So the token gets a key of its own, `VISITOR_TOKEN_KEY`, in the projects `client` and `site`; it signs nothing else, and who had it could
+  choose between prices that are on show and no more. TAB5 is asked to read it (design section 20); if TAB5 is merged without, this track changes that one line. Missing: no token, and the version in use is shown and charged.
 - **Q45.1504 The same price.** What the page shows and what `signup.quote` answers with that link are equal, tax wording included; if the platform's figures cannot be read, the page shows no price and links to signup.
-- **Q45.1505 The seller's site** of the owner's company as a first document in `templates/sites/owner.json`, in English and Swedish, to be approved like any other.
+- **Q45.1505 The seller's site** of the owner's company as a first document in `templates/sites/owner.json`, in English and Swedish, to be approved like any other. Its address is the main domain and `www.`, given by staff (TWS12, Q45.1209; open point C45-7); until then it has a subdomain like any site.
 
 ## KPIs of this track
 

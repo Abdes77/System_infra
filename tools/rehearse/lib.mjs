@@ -6,6 +6,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { request } from 'node:http';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+import { newestSignInCode } from '../e2e/sign-in-code.mjs';
 
 /**
  * One request to `127.0.0.1:<port>` as `host`. Resolves to `{ status, headers, text }`; rejects on
@@ -51,11 +52,10 @@ export function inboxFor(dir, email) {
     .filter((m) => m.to?.toLowerCase() === email.toLowerCase());
 }
 
-/** The six-digit code of the newest message after the first `before` ones, waiting up to 10 s. */
+/** The newest sign-in code mailed after the first `before` messages, waiting up to 10 s. */
 export async function codeFor(dir, email, before) {
   for (let i = 0; i < 100; i++) {
-    const message = inboxFor(dir, email).slice(before).at(-1);
-    const code = `${message?.subject ?? ''} ${message?.text ?? ''}`.match(/\b(\d{6})\b/)?.[1];
+    const code = newestSignInCode(inboxFor(dir, email).slice(before));
     if (code) return code;
     await new Promise((r) => setTimeout(r, 100));
   }
