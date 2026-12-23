@@ -193,5 +193,23 @@
     "target": "100% of >= 12 builder cases",
     "pass": true,
     "detail": "12 of 12 builder cases pass; at least 12 required"
+  },
+  "KSB1": {
+    "value": 0,
+    "target": "lag under write load: p95 <= 5 s, never above 60 s",
+    "pass": true,
+    "detail": "lag p95 0 s, max 0 s over 15 sample(s) every 2 s under write load"
+  },
+  "KSB2": {
+    "value": 1.7,
+    "target": "disaster switch: scripted stages <= 300 s; sign-in and a known record after; 0 acknowledged writes older than dataUpTo lost",
+    "pass": true,
+    "detail": "disaster switch: scripted stages 1.7 s; sign-in ok; known record ok; 0 of 121 acknowledged writes older than dataUpTo lost (0 newer lost; data up to 2026-12-23T16:14:00.517Z)"
+  },
+  "KSB3": {
+    "value": 0.3,
+    "target": "planned switch back: 0 acknowledged writes lost; pause <= 120 s",
+    "pass": true,
+    "detail": "planned switch back: pause 0.3 s (fence to hosting); 0 of 68 acknowledged writes lost"
   }
 }

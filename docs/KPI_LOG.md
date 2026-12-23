@@ -2005,3 +2005,6 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | TINB2S13b | K6 | navigation p95 92.2 ms; shell 319.84 kB gzip | target met; visited p95 92.2 ms, hovered p95 56.6 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-23 | TWEMS07 | KW1 | 459 of 459 cases | target met; node autobuild/archive/TWEM/steps/twem-checks.mjs code TWEMS06: 459 tests in 11 files (fake and real routes; the count includes the bundle test) |
 | 2026-12-23 | TWEMS07 | KW2 | 5638 bytes gzip | target met; limit 15360; pnpm build:widget |
+| 2026-12-23 | TS7C merge of main | KSB1 | lag p95 0 s, max 0 s over 15 sample(s) every 2 s under write load | target met; pnpm rehearse:standby --gate |
+| 2026-12-23 | TS7C merge of main | KSB2 | disaster switch: scripted stages 1.7 s; sign-in ok; known record ok; 0 of 121 acknowledged writes older than dataUpTo lost (0 newer lost; data up to 2026-12-23T16:14:00.517Z) | target met; pnpm rehearse:standby --gate |
+| 2026-12-23 | TS7C merge of main | KSB3 | planned switch back: pause 0.3 s (fence to hosting); 0 of 68 acknowledged writes lost | target met; pnpm rehearse:standby --gate |

@@ -746,5 +746,41 @@
     "seconds": 9.9,
     "at": "2026-12-22T00:59:07.820Z",
     "tail": "\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 3.5 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  4 passed (4)\n      Tests  50 passed (50)\n   Start at  00:58:58\n   Duration  9.00s (import 40%, tests 40%, transform 19%)"
+  },
+  {
+    "id": "standby",
+    "command": "ERP_SLOW_TESTS=1 pnpm test tools/standby/test",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 99.9,
+    "at": "2026-12-23T16:13:08.994Z",
+    "tail": "migrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target multi\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 5.1 s (closed 0, deleted 0 stale test tenants)\n\n Test Files  28 passed (28)\n      Tests  460 passed (460)\n   Start at  16:11:30\n   Duration  98.65s (tests 98%, import 2%)"
+  },
+  {
+    "id": "rehearse:standby",
+    "command": "pnpm rehearse:standby --gate",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 76.1,
+    "at": "2026-12-23T16:14:25.083Z",
+    "tail": "{\"msg\":\"limit.over\",\"tenantId\":\"01a2a3ad-a38c-744c-909e-ea0322530c05\",\"key\":\"rate.user\"}\n{\"msg\":\"limit.over\",\"tenantId\":\"01a2a3ad-a38c-744c-909e-ea0322530c05\",\"key\":\"rate.user\"}\n{\"msg\":\"limit.over\",\"tenantId\":\"01a2a3ad-a38c-744c-909e-ea0322530c05\",\"key\":\"rate.user\"}\n{\"msg\":\"limit.over\",\"tenantId\":\"01a2a3ad-a38c-744c-909e-ea0322530c05\",\"key\":\"rate.user\"}\n{\"msg\":\"limit.over\",\"tenantId\":\"01a2a3ad-a38c-744c-909e-ea0322530c05\",\"key\":\"rate.user\"}\n{\"msg\":\"limit.over\",\"tenantId\":\"01a2a3ad-a38c-744c-909e-ea0322530c05\",\"key\":\"rate.user\"}\n{\"msg\":\"limit.over\",\"tenantId\":\"01a2a3ad-a38c-744c-909e-ea0322530c05\",\"key\":\"rate.user\"}\n{\"msg\":\"limit.over\",\"tenantId\":\"01a2a3ad-a38c-744c-909e-ea0322530c05\",\"key\":\"rate.user\"}\nrehearse:standby ok   the write load on B ran through the switch back (697 requests, 13 failed (the pause), 68 records created and acknowledged, 40 before the pause and 28 after it)\nrehearse:standby ok   pnpm feed:reset raised every feed epoch again on A (feed epoch 3 of 3 tenant(s))\nrehearse:standby ok   the watcher ran during the switch back (15 line(s))\nrehearse:standby ok   the planned switch back finished (exit 0, 2.4 s)\nrehearse:standby ok   the driver local pointed the API at A again\n{\"msg\":\"limit.over\",\"tenantId\":\"01a2a3ad-a38c-744c-909e-ea0322530c05\",\"key\":\"rate.user\"}\nrehearse:standby ok   the API reads the known record on A after the switch back\nrehearse:standby KSB1 0: target met; lag p95 0 s, max 0 s over 15 sample(s) every 2 s under write load\nrehearse:standby KSB2 1.7: target met; disaster switch: scripted stages 1.7 s; sign-in ok; known record ok; 0 of 121 acknowledged writes older than dataUpTo lost (0 newer lost; data up to 2026-12-23T16:14:00.517Z)\nrehearse:standby KSB3 0.3: target met; planned switch back: pause 0.3 s (fence to hosting); 0 of 68 acknowledged writes lost\nrehearse:standby total 75.2 s\nrehearse:standby done"
+  },
+  {
+    "id": "registry",
+    "command": "pnpm test packages/db/test/registry tools/db/databases.test.ts packages/db/test/migrate/identity.test.ts",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 14.2,
+    "at": "2026-12-23T16:14:53.544Z",
+    "tail": "migrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target multi\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 5.2 s (closed 100, deleted 0 stale test tenants)\n\n Test Files  12 passed (12)\n      Tests  138 passed (138)\n   Start at  16:14:40\n   Duration  13.04s (tests 88%, import 10%, transform 2%)"
+  },
+  {
+    "id": "hosting",
+    "command": "pnpm test packages/db/test/hosting packages/server/test/isolation/hosting.test.ts",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 20.9,
+    "at": "2026-12-23T16:15:14.485Z",
+    "tail": "migrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target multi\n\nmigrate: ok, 0 file(s) applied\nmigrate: generated ok, 0 applied, 0 failed\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target moved --no-generated\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 4.7 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  7 passed (7)\n      Tests  82 passed (82)\n   Start at  16:14:54\n   Duration  19.93s (tests 76%, import 15%, transform 9%)"
   }
 ]
