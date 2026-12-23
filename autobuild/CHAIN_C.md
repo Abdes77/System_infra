@@ -977,5 +977,14 @@ check-in it created itself).
   archived. **Pull request 90 (T15P) is at the head**; its session was woken at 22:56 and merges
   main. Then 165 (TSI0). Pull request 178 (shutdown repair): verify and e2e green on 50225a2f,
   place 15. T15U stays parked (twelve tracks work; the head takes the thirteenth place).
+- 23 December 2026, 23:05 UTC: T15P could not start in the place T14F left (three asks):
+  **T15K parked for it** (head 8d5fe318; 8 steps done, T15KS09b open; its session's record
+  says "unpushed work" only for a stash that is byte for byte in the pushed
+  autobuild/failed/T15KS03.patch and for ignored run logs; archived). **Wake T15K with
+  "T15K, go on" when pull request 178 is in main** (it merges main, runs T15KS09b again with K4
+  on the repaired build, then T15KS10a and the closing). T15P started at 23:03. Chain C runs
+  11 tracks plus the head and wakes nothing parked (T15U first, then T15K's turn comes with
+  178) until a head of the lane starts without a track being parked. Chain D confirmed the
+  legalEntity line in its intake set-up (order 149).
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
