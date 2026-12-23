@@ -22,6 +22,8 @@
 // member procedures `inbox.conversations.takeOver`, `.release`, `inbox.messages.approveDraft`,
 // `.discardDraft` of `../inbox/ai/drafts.ts`, which decide read and update with the caller's own
 // store and policy before anything is written.
+//
+// TUI17S01 (QU17.1): `inbox.conversations.replyOptions` of `../inbox/reply-options.ts`, a read.
 import { commitChange, ValidationError, type ValidationIssue } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
@@ -77,6 +79,7 @@ import {
 } from '../inbox/leads.ts';
 import { queueOutbound } from '../inbox/outbound.ts';
 import { InboxBindingError } from '../inbox/records.ts';
+import { replyOptions } from '../inbox/reply-options.ts';
 import { assertReplyWindow } from '../inbox/send/window.ts';
 import { stageInbound } from '../inbox/stage.ts';
 import { rotateWidgetKey } from '../inbox/widget/connection.ts';
@@ -436,6 +439,13 @@ export const inbox = {
         return item as NonNullable<typeof item>;
       });
     }),
+
+    replyOptions: impl.inbox.conversations.replyOptions.handler(
+      async ({ context, input, errors }) => {
+        const t = tenantContext(context);
+        return asMember(errors, async () => replyOptions(t, await boundInbox(t.db), input.id));
+      },
+    ),
 
     setStatus: impl.inbox.conversations.setStatus.handler(async ({ context, input, errors }) => {
       const t = tenantContext(context);

@@ -116,7 +116,7 @@ export async function updatableConversation(
  * else `on` when the tenant's AI is on and the conversation's channel is in `draft` or `auto`,
  * else `off`.
  */
-async function aiStateIn(
+export async function aiStateIn(
   tx: TenantReadTx | TenantWriteTx,
   conversationId: string,
   enabled: boolean,

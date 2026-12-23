@@ -24,6 +24,9 @@
 // procedures `inbox.conversations.takeOver`, `.release`, `inbox.messages.approveDraft` and
 // `.discardDraft` (no grant: the caller must read the conversation through their store, else
 // `NOT_FOUND`, and hold the update right on it as `setStatus` decides it, else `FORBIDDEN`).
+//
+// TUI17S01 (QU17.1) adds the member read `inbox.conversations.replyOptions`, feature `inbox.core`:
+// what the caller can answer with in one conversation.
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
 import { jsonObjectSchema, jsonSchema } from '../schemas/config.ts';
@@ -149,6 +152,44 @@ export const inboxConversationItemSchema = z.object({
   channelKind: inboxChannelKindSchema.nullable(),
   /** The thread's state: `open` takes the customer's next message, `closed` does not. */
   state: z.enum(['open', 'closed']).nullable(),
+});
+
+/** An approved WhatsApp template a member can send, as `replyOptions` answers it. */
+export const inboxReplyTemplateSchema = z.object({
+  name: z.string(),
+  language: z.string(),
+  /** The body with its placeholders; null for a template without a body text. */
+  body: z.string().nullable(),
+  /** Whether `messages.send` takes `params` as a list (`{{1}}`), else as an object by name. */
+  positional: z.boolean(),
+  /** The body's placeholders: positions `1` to n in order, or names as they first appear. */
+  params: z.array(z.object({ key: z.string() })),
+});
+
+/** What the caller can answer with in one conversation (TUI17S01). */
+export const inboxReplyOptionsSchema = z.object({
+  /** The caller's create right on messages; a condition on it is decided by `messages.send`. */
+  maySend: z.boolean(),
+  window: z.object({
+    /** For a member's free text now; `none` where the channel has no messaging window. */
+    state: z.enum(['none', 'open', 'closed']),
+    /** The end of the open window (ISO, UTC); null for a caller who may not read messages. */
+    closesAt: z.string().nullable(),
+  }),
+  /** Null without the feature `inbox.ai.reply`, or without a thread. */
+  ai: z
+    .object({
+      state: inboxAiStateSchema,
+      /** When `paused`: the end of the hold (ISO, UTC), null until a member gives it back. */
+      pausedUntil: z.string().nullable(),
+    })
+    .nullable(),
+  /** At most 200. */
+  templates: z.array(inboxReplyTemplateSchema),
+  /** The channel has more approved templates than were read. */
+  templatesCut: z.boolean(),
+  /** The inbox's binding lacks the message's template fields: no template can be sent. */
+  templatesUnbound: z.boolean(),
 });
 
 /** Where an outbound message is on its way, or how an inbound one was stored. */
@@ -357,6 +398,17 @@ export const inbox = {
     get: procedure({ ...member, effect: 'read' })
       .input(z.object({ id: z.string() }))
       .output(inboxConversationItemSchema),
+    /**
+     * What the caller can answer with in the conversation (TUI17S01, QU17.1): whether they may
+     * send, the messaging window for a member's text, the AI's state and, for a WhatsApp
+     * conversation of a workspace with `inbox.whatsapp`, the approved templates of its channel by
+     * name and language (only when they may send). `NOT_FOUND` when the conversation is not
+     * readable. A conversation without a thread, or whose channel is gone, cannot be answered:
+     * `maySend` false, window `none`, `ai` null, no templates.
+     */
+    replyOptions: procedure({ ...member, effect: 'read' })
+      .input(z.object({ id: z.string() }))
+      .output(inboxReplyOptionsSchema),
     /**
      * Sets the conversation's status through the caller's store at `expectedVersion`:
      * `NOT_FOUND` (not readable), `FORBIDDEN` (no update right), `CONFLICT` (stale version).

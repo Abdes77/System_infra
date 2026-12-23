@@ -73,6 +73,11 @@ export function templateVariables(body: string): string[] {
   return seen;
 }
 
+/** Whether a body's variables (`templateVariables`) are positions (`{{1}}`), not names. */
+export function positionalVariables(variables: readonly string[]): boolean {
+  return variables.length > 0 && variables.every((v) => POSITION.test(v));
+}
+
 /** Fills `{{name}}` (or `{{1}}`) placeholders; unknown ones stay as they are. */
 export function renderTemplateBody(body: string, values: Readonly<Record<string, string>>): string {
   return body.replace(VARIABLE, (whole, name: string) =>
@@ -163,7 +168,7 @@ export function checkTemplateParams(
   params: TemplateParams | undefined,
 ): TemplateParamCheck {
   const variables = templateVariables(body);
-  const positional = variables.length > 0 && variables.every((v) => POSITION.test(v));
+  const positional = positionalVariables(variables);
   const given =
     params === undefined ? 0 : Array.isArray(params) ? params.length : Object.keys(params).length;
   const refused = { ok: false as const, expected: variables.length, given };
