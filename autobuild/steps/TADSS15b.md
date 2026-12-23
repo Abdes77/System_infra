@@ -51,11 +51,14 @@ uses.
 - `pauseCampaign(tx, { objectId, cause, reason, now })` beside `stopIn`: one safety change for one campaign of this tenant, the same
   rows and queue, `cause` of the same form; one that is open already is not written twice. Used by TADSS15d, 16, 16b, 17b and by
   Microsoft's binding.
+- **`pauseCampaign` cancels nothing, whatever its cause** (TADF2): no other change of the campaign is touched, unlike `stopIn`. A
+  start of that campaign that was written before the pause is refused by the claim (TADSS15c), so it cannot undo it.
 
 ## Done when
 
 - basis `runner`: a pause of our ad passes; of a person's ad, a start, a budget and an end day are refused; `pauseCampaign`: twice,
-  of another tenant, beside a start in flight
+  of another tenant, beside a start in flight; with a waiting budget change, a proposal and a ready end day beside it: all three
+  stay as they are
 - the basis `test` with a bare id, `:1` and `:9999`; `:0`, `:01`, `:10000`, two colons and 200 characters are refused
 - one key written by twenty callers at once is one row
 - another tenant's account, object, plan and a key made for another account are refused (attack cases of group `foreign-ids`)

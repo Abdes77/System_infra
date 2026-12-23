@@ -46,6 +46,8 @@ Failures that pile up stop raising everywhere, staff are alarmed, and a lost job
   4): `not_confirmed` before a start, the verdicts `plan_limit` and `person`, and our own refusals (`AdsRefusal`). They would else
   stop every tenant at that platform.
 - The sweep never cancels a cap that is under way, however old (`isCapUnderWay`, TADSS15a).
+- `advertising.sweep` stays with `advertising.core`: with `core` it would be one job for every workspace every 30 minutes, because
+  it has no `due`. What it repairs for a workspace without the feature, a safety change without a job, the watch repairs (TADSS23).
 
 ## Done when
 

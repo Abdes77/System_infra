@@ -58,9 +58,15 @@ spent" shrinking. How the pages are fetched comes later (TADSS22b).
 - **`accountSpent(db | tx, accountId): Promise<number | null>`** here: everything ever spent by an account, `spent_archived_minor`
   plus the figures of level `account`, **never a sum of campaigns** (TADF2: Meta compares its cap with the account's own figure); 0
   when no campaign ever ran, null when a day since the first one has no row of level `account`. A row of 0 is a row.
+- A plan has no column for its end: `updated_at` is never earlier than the end, so cleaning by it deletes late, never early. A
+  deleted change frees its key: only old, ended ones go.
+- **A deleted change frees its key** (review of TADSS03b), and the keys do not hold the plan version. So the cleaning never deletes a
+  change in flight, nor an applied create whose object is not `removed` in the mirror, nor any change of a plan that is not ended.
+  An ended plan is cleaned 25 months after its `updated_at`, which can only be later than its end.
 
 ## Done when
 
+- the cleaning leaves a change in flight, an old applied create of a living object, and the changes of a running plan
 - `figures-store.test.ts`: a reading in one go, stopped and resumed, taken over after the lease, two workers; a day that lost a row;
   a correction; each broken figure; a half reading leaves both columns; `daily` from 10:00 finishing after a `watch` from 10:05
   changes none of its rows; five dead days, then a short reading: `figures_read_at` stays, then a reading over the gap moves it;

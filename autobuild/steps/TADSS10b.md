@@ -53,10 +53,12 @@ to a platform.
 - A build that throws because the body is over 262,144 bytes is `failed`, class `invalid`, code `too_large`, nothing sent, never
   `unknown`.
 - `account.load` reads `accounts/rows.ts` with the tenant's `db`; `objects` is passed with **every** request whose `objectIds` is
-  not empty, also when it names the account (else the door answers `objects_missing`), and at Microsoft an empty list too. It is
-  `makeOwned` of the `names` of `sourcesOf` (TADSS10a), with the binding's `namedAs` and the ids this change recorded; an id without
-  a source: `wrong_account`, nothing sent. For the kinds of Q41.1519, 8 only ids that reads of **this run** gave count; for a create
-  and a cap those of an earlier run too. An id no table can know is not in `objectIds`, and the request must name the account.
+  not empty, also when it names the account (else the door answers `objects_missing`), and **for every request of a managed account
+  at every platform, and at Microsoft for all, an empty list too** when it names nothing (TADHS16: without it nothing leaves for a
+  managed account, and an alarm is raised). It is `makeOwned` of the `names` of `sourcesOf` (TADSS10a), with the binding's `namedAs`
+  and the ids this change recorded; an id without a source: `wrong_account`, nothing sent. For the kinds of Q41.1519, 8 only ids
+  that reads of **this run** gave count; for a create and a cap those of an earlier run too. An id no table can know is not in
+  `objectIds`, and the request must name the account.
 - `door-imports.test.ts` reads every source file: who imports `sendWire`, `sendWireAsPage`, `sendDiscovery` (only
   `accounts/discover.ts`), `applyChange` (only `changes/apply-job.ts` and `pause-job.ts`), and that every `effect: 'change'`
   operation throws in `readWire` and, but for the names of its table, in `callWire`.
@@ -70,6 +72,9 @@ to a platform.
 - A need that a read or `callWire` got is written to the account (`needs`, `needs_who`, `needs_from` = the operation) when it has
   none, or one from the same operation, and ends when that operation works again.
 - An `AdsRefusal` is no mistake: no alarm `our_mistake`, not counted by the breaker, class `invalid` with its own code.
+- **`feature_off` and what lowers**: the door lets a pause and a removal out without the feature, nothing else (TADHS16e; contract
+  section 8). A lowering request that is no pause (budget, end day, cap) and gets `feature_off` is not asked again: the answer is
+  `pauseInstead`.
 
 ## Done when
 
@@ -79,7 +84,8 @@ to a platform.
   sent; with the read it is; `tieConversion` with a foreign conversion: nothing
 - `outcome.test.ts`: every line of the table; the two Meta codes leave `ads_holds` empty and a pause of the same account goes out at
   once
-- `send.test.ts`, `door-imports.test.ts`; the attack cases of group `door` and the leak of a platform message are run
+- `send.test.ts`, on every simulated platform with a managed row: `runStep`, `readWire` and `callWire`, with ids and with none, pass
+  the door; `door-imports.test.ts`; the attack cases of group `door` and the leak of a platform message are run
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/send.test.ts
   packages/server/test/advertising/outcome.test.ts packages/server/test/advertising/door-imports.test.ts` passes, and so do the
   other commands of the plan for this step

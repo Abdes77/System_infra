@@ -33,6 +33,7 @@ A safety pause ends by itself when its cause has ended, one campaign after anoth
   table never ends by itself.
 - Only what `paused_by` `safety` paused is started, never `policy` (the loser of a test, an ad whose claim is gone), `staff`, `plan`
   or `platform`.
+- The table is data, one cause a line, and takes more: TADF2 adds the cause that an account's share is used up.
 
 ## Done when
 

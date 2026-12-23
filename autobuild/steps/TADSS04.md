@@ -18,6 +18,7 @@ What exists at a platform, what we found or uploaded there, what it cost per day
 
 ## Owns
 
+- packages/db/test/tenant/base-tables.test.ts: two names in `ADMIN_NO_DELETE`
 - packages/db/migrations/tenant/4113_ads_objects.sql, 4114_ads_figures.sql
 - packages/db/test/ads-objects-tables.test.ts
 - added lines in the shared lists, as TADSS03a
@@ -38,8 +39,8 @@ What exists at a platform, what we found or uploaded there, what it cost per day
   of other kinds spend without appearing in the list of objects (NOTES, TADT).
 - Checks: `kind` (`campaign`, `ad_group`, `ad`, `keyword`, `lead_form`, `conversion`), `status`, `review`, `paused_by`, asset `kind`
   and `state`; `ads_reads.kind`: the four of the spec and `terms` (TADP, from the start); money, views and clicks >= 0;
-  `budget_since` and `budget_previous_max` set together; `edits` an array; marker `^[a-z2-7]{12}$`; external ids at most 500
-  characters (Google's are three ids in one).
+  `budget_since` and `budget_previous_max` set together; `edits` an array; marker `^[a-z2-7]{12}$`; external ids 1 to 200
+  characters, as `ads_accounts` and `ads_changes` have them (4110, 4112): what can be recorded can be mirrored.
 - `platform_leads numeric(14,4)`; `platform_value_minor` may be null.
 - Indexes: `(tenant_id, account_id, parent_id)`, `(tenant_id, account_id, marker)`, `ads_figures (tenant_id, day)`.
 - **For later steps, from the start** (a DECISIONS line): `ads_reads.report_id text` (at most 500 characters: the report under way,
@@ -52,6 +53,10 @@ What exists at a platform, what we found or uploaded there, what it cost per day
   daily cleaning (`core/keep.ts`, TADSS22a, Q41.1119: 25 months, 90 days), revoked from `erp_admin`. On `ads_objects`,
   `ads_budget_days` and `ads_assets` DELETE is **revoked from both**: an object that is gone is `removed`, a budget day is what the
   guard counts, and a forgotten asset becomes `state` `none` (TADSS09b). `tenant_fn.purge_tenant` needs no grant.
+- **After TADSS03a and 03b**: name every constraint, as 4110 to 4112 do, and compare the **name** in the test, with one case that
+  reads the checks from the catalog and fails for one without a case. `packages/db/test/tenant/base-tables.test.ts` compares the
+  rights of both roles exactly: put `ads_figures` and `ads_reads` into its list `ADMIN_NO_DELETE`. Counters are `integer`, not
+  `smallint`. The five new tables raise the counts in `tenant-tables.test.ts`.
 
 ## Done when
 

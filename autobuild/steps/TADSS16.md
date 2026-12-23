@@ -55,6 +55,9 @@ state the spec names.
 - **`conflict`** on a change that creates nothing ends `failed`: nothing is in doubt. On a create it is read back by its marker.
 - `pauseInstead` of TADSS10c: `pauseCampaign` in the same transaction.
 - The record writes the mirror rows of all objects the steps kept (`applyEffect`, TADSS15d), and the ids of `idsOf`.
+- **Registered with the feature `core`** (contract section 8): `runJob` skips a job whose feature is not in the plan. The job itself
+  raises nothing without `advertising.core`: the claim asks (TADSS15c). So a change that was in flight when the feature went is
+  still recorded and cleared up.
 
 ## Done when
 

@@ -42,9 +42,11 @@ Once a day the exact exposure is written, old rows go and lost routes are given 
   them.
 - LinkedIn refuses a lower budget with `FIELD_VALUE_TOO_LOW` or `CONDITIONAL_VALUE_TOO_LOW`: the campaign is paused, one line in the
   table (`autobuild/steps/TADS-part-a.md`, C, Q41.1590, 4).
+- A lowering that is answered or held back for `feature_off`, or for the stage, becomes a pause, at once (contract section 8).
 
 ## Done when
 
+- a lower budget without the feature: a pause leaves instead
 - the two codes of LinkedIn
 - each row of the table on a simulated platform, and that the worst case after it is lower than before
 - a refusal that repeats for 30 days makes at most one change a day

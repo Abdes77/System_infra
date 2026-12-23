@@ -82,6 +82,7 @@ at their first use; the ceiling and the money received are read in one place.
   after the last statement, so that TADA can add one there; then `ads_due_put` for `watch` at `now`. No budget in force, or the same
   total: no limit written, the wake all the same. **It imports no planner.** TADSS23 adds the watchdog's run after the commit.
 - `share-port.ts`, `shareMonths`, `budgetTotal` and `ceilingOf` can be imported anywhere below `advertising/`.
+- That a stored rate never changes is a rule of `monthRates` alone; both app roles could update the column.
 
 ## Done when
 

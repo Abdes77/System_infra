@@ -36,9 +36,12 @@ a month what it brought.
 - `advertising.month` on the 2nd, only with complete figures of the month for every account, else the next day, at most until the
   9th.
 - No amount in an event; amounts in the text of a notification only from the report.
+- **`advertising.stopped` names the feature `core`**: `notify` creates nothing for a kind whose feature the tenant lacks, and this
+  one must tell of a lost feature. Its text has the reasons `unpaid` and `feature_off`; its `dedupeKey` is the instant of the stop.
 
 ## Done when
 
+- `advertising.stopped` for a lost feature reaches the admins once
 - each published event carries ids and codes only
 - each kind: once, not again, to admins only, text without a platform's words
 - the report's month equals the notification

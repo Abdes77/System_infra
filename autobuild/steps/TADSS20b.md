@@ -55,6 +55,8 @@ follows its share.
   the old amount.
 - While a `set_account_cap` of the account is in flight or half done (`isCapUnderWay`, TADSS15a), no second one is proposed: it is
   brought to its end first.
+- **Registered with the feature `core`** (contract section 8): `runJob` skips a job whose feature is not in the plan. The cleaning,
+  the tidying of routes and the exact exposure run at every stage; end days and the cap only with `advertising.core`.
 
 ## Done when
 

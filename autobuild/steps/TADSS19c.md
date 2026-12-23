@@ -46,11 +46,17 @@ and a pause that fails is tried until it works.
   confirmed; read as active it is tried again. No other class and no other status is treated so (`autobuild/steps/TADS-part-a.md`,
   C, Q41.1589).
 - A stop cancels no cap that is under way (`isCapUnderWay`, TADSS15a): it is read back and ended, and sends nothing new.
+- **Registered with the feature `core`** (contract section 8): `runJob` skips a job whose feature is not in the plan. The first act
+  is not a check of a feature. **A stop only pauses or removes, never lowers.**
+- Without the feature a pause cannot be read back (the door refuses the read, `feature_off`). Then the platform's good answer
+  counts, `noted.unread` true, and the alarm `pause_failed` tells staff to look once; an answer that was lost is sent again as
+  always. Where the good answer proves nothing (TikTok), it is sent once more after an hour and then counted so.
 
 ## Done when
 
 - a stop while a cap is `unknown`, and between two of its steps: not cancelled, read back, ended
-- the pause of a draft at LinkedIn
+- the pause of a draft at LinkedIn; without the feature a pause leaves, its read-back does not, the change is `applied` with
+  `noted.unread` and one alarm
 - `advertisingStopped`: never started, on, stopped by the tenant and by staff, `off` after a stop, started again, `all` stopped,
   `all` sealed, one platform only (null), the platform database down
 - a stop at each point of a running raise: before the claim, between read and commit, after it, while the answer is out: at the end

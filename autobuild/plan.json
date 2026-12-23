@@ -4104,7 +4104,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/watch/lifecycle.test.ts packages/server-admin/test/advertising/lifecycle.test.ts",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/watch/lifecycle.test.ts packages/server/test/advertising/watch/stages.test.ts packages/server-admin/test/advertising/lifecycle.test.ts",
      "timeout_s": 1200
     },
     {

@@ -12,6 +12,7 @@ A change is judged on what is true at that moment and marked as being sent, in o
 ## Read
 
 - autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
+- packages/server/src/middleware/{allowance,stage}.ts
 - autobuild/steps/TADS-part-a.md, A: `ErrorVerdict`, points 2 and 3; E (Q41.1576, 4)
 - docs/design/part-41.md lines 228 to 255, 321 to 332
 - packages/server/src/advertising/limits/*.ts, changes/{journal,write}.ts, accounts/rows.ts; docs/ARCHITECTURE.md, the lock order
@@ -56,11 +57,18 @@ A change is judged on what is true at that moment and marked as being sent, in o
 - Basis `runner` passes the modes: a pause with it goes through in `automatic`, `approve` and `suggest`.
 - A cap that is under way (`isCapUnderWay`) is not refused by a stop: it waits (`account`), and TADSS17's read-back of it goes on,
   because reading is never stopped. No new `cap` request leaves while the stop stands.
+- A `set_status` `active` written before the last safety pause of its campaign is `refused` (`overtaken`); a newer one is judged.
+- **The feature and the stage are asked here, for every change** (contract section 8), before the locks: `tenantAllowance`
+  (packages/server/src/middleware/allowance.ts) of the runtime row, so that the plan, an override and a policy's `readonly_features`
+  all count. Without `advertising.core` or a key the door asks for that account, or in stage `restricted` or `shut`: only a pause or
+  a removal is claimed; everything else, a lower budget too, waits (`account`).
 
 ## Done when
 
-- one account with a held change: a raise waits, a pause and a lower budget go out, another account is free; a pause of basis
-  `runner` in `approve` and `suggest`
+- the plan without the keys, an override that takes one away, `restricted` with and without `readonly_features`, `shut`: a pause is
+  claimed, a raise and a lower budget are not
+- a start older than the last safety pause; one account with a held change: a raise waits, a pause and a lower budget go out,
+  another account is free; a pause of basis `runner` in `approve` and `suggest`
 - a second account is connected while a raise is ready: it waits and goes on after the first read; the same with a budget nobody can
   read
 - a share that rises between the preview and the claim: the claim counts the new one
@@ -88,5 +96,5 @@ for a cycle; then for a read before its lock. A reviewer does not run the full `
 **Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
 
 ```
-| TADS | TADSS15c | second look at the claim and exposure (money path, lock order), the share of lead finding in its locks and its total, what waits instead of being refused, and what a held account lets through (independent review done on Opus at high) | `git log --oneline --grep '^TADSS15c'` |
+| TADS | TADSS15c | second look at the claim and exposure (money path, lock order), the share of lead finding in its locks and its total, what waits instead of being refused, and what a held account lets through, the feature and the stage at the claim (independent review done on Opus at high) | `git log --oneline --grep '^TADSS15c'` |
 ```

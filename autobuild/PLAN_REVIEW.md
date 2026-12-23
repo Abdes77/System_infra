@@ -199,3 +199,19 @@ shows up late (14b) is never removed.
 - 5, a cap that is under way is never cancelled: TADSS15a (`isCapUnderWay`), 15c, 18b, 19c, 20b, 24a.
 - 6, the landing address of an ad with a lead form is not compared: TADSS14b.
 - TADSS03a revoked DELETE from both app roles on its four tables: right, no step deletes there. TADSS22a does delete elsewhere (Q41.1119), so `erp_client` keeps DELETE on `ads_plans`, `ads_plan_versions`, `ads_changes` (03b), `ads_figures` and `ads_reads` (04); `erp_admin` has it nowhere; `ads_objects`, `ads_budget_days`, `ads_assets` have it for nobody. The plan's older "versions: insert only, delete revoked" would have broken the cleaning; a forgotten asset is now marked, not deleted (09b).
+
+## Fourth batch, 23 December 2026: a stop at every stage
+
+- `shareLeft` from the daily job and the record: TADSS13b (20b, 16 call it). `pauseCampaign` cancels nothing, with a test: 15b; a start older than the pause is refused at the claim: 15c. One more line in the table of causes: 23b.
+- `objects` on every request of a managed row, an empty list too, tested on each simulated platform: TADSS10b.
+- Stopping never depends on stage or plan: contract section 8 (for TADY, TADA, TADO too). Jobs: 16, 19c, 20b, 23 with `core`, 24a not; the claim asks: 15c. Procedures: 25c. Lost feature, the table of stages and plans, funds untouched, told once: 24b, 27. A lowering becomes a pause: 10b, 20a. Documents: 33.
+- After the reports of TADSS03a and 03b: 04 (names of constraints, `ADMIN_NO_DELETE`, external ids 200), 15a (what the database leaves to code), 18a, 18b (lock the plan, not a version), 22a (no column for a plan's end), 11a (`active` needs an external id), 12a (rates).
+
+Where the code shows the list was not right:
+
+- `runJob` never looks at the billing stage or `readonly_features`, only at plan and override. So a job is lost with the plan, not with an unpaid bill; `core` is still right.
+- `advertising.core` on a `lockExempt` procedure would also have kept that key in every read-only workspace (`LOCK_EXEMPT_FEATURES`).
+- The sweep has no `due`: with `core` it would be a job for every workspace every 30 minutes. It keeps `advertising.core`; the watch covers what it cannot.
+- "Closing" is no stage. But a trial that ends unpaid is closed by `billing_advance` in the database, past `tenants.close`, and `trial_readonly_days` may be 0: the watch stops 48 hours before `close_at` (24b).
+- The door lets no read out without the feature either. So a pause cannot be read back (19c) and the last days cannot be booked (24b). Asked of the chain session: that TADHS16e lets reads out too.
+

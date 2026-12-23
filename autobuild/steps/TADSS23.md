@@ -12,6 +12,7 @@ Accounts are looked at as often as their spending asks for, and paused before a 
 ## Read
 
 - autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
+- packages/jobs/src/{run,schedules}.ts (what is skipped)
 - docs/design/part-41.md lines 265 to 286
 - packages/ads/src/watch.ts (contract)
 - packages/server/src/advertising/sync/{figures,structure}.ts, limits/guard-input.ts, changes/stop.ts, jobs.ts
@@ -52,6 +53,10 @@ Accounts are looked at as often as their spending asks for, and paused before a 
 - `due` of all four schedules is the one call of `ads_due_tenants`, which gives up after 5 s and throws (TADSS05a), and nothing
   else: no second query, no loop. Thrown means: nobody this minute, the next minute asks again; no alarm for a single one.
 - 1,000 runs a minute need the worker; the cron drain alone does not carry them: say so in the job's comment (RUNBOOK: TADSS33).
+- **Registered with the feature `core`** (contract section 8): `runJob` skips a job whose feature is not in the plan. Its schedule
+  has `due`, so only tenants with a row of `watch` are asked, never every workspace. Before figures or structure are read it asks
+  for `advertising.core`; without it the run is: the stop of TADSS24b, pauses that are open and have no job, done. **Whatever it
+  must do at every stage it does by a pause.**
 
 ## Done when
 
@@ -64,8 +69,9 @@ Accounts are looked at as often as their spending asks for, and paused before a 
   two watch jobs of one tenant at once; a raise recorded while the input is built
 - over a simulated day a calm tenant is watched 8 times, not 144; a wake-up during a run is not lost, also when the send of its
   claim is dropped because the run still goes on
-- 40 tenants due at once (its own database): 40 jobs, no walk over all tenants; `ads_due_tenants` that hangs: the pass goes on with
-  the other schedules within 5 s, nobody is watched this minute, the next minute names them
+- 40 tenants due at once (its own database): 40 jobs, no walk over all tenants, a workspace without a row of `watch` gets none;
+  `ads_due_tenants` that hangs: the pass goes on with the other schedules within 5 s, nobody is watched this minute, the next minute
+  names them
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/watch/job.test.ts
   packages/server/test/advertising/watch/act.test.ts packages/server/test/advertising/watch/under-stop.test.ts` passes, and so do
   the other commands of the plan for this step: `pnpm kpi:k1 --gate`

@@ -43,6 +43,8 @@ A plan is launched, launched again as a new version, and ended, without a second
   dropped ad, is `cancelled`, reason `plan_moved_on`. `sending`, `unknown` and `partial` are finished; what they make is paused by
   TADSS16b.
 - A `set_account_cap` that is under way is no change of a plan's version and is never cancelled here (`isCapUnderWay`, TADSS15a).
+- From TADSS03b: a plan that is `running` has a `running_version`, a `draft` has none, and it is never above `current_version`:
+  status and version are written in one statement. Lock `ads_plans`, never a version.
 
 ## Done when
 

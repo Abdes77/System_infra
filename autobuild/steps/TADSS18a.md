@@ -41,6 +41,8 @@ anything.
   table), shows worst cases and the verdict per change, and **names each refused change by the key of its campaign**. For Google it
   also shows `largestMovableDaily` for the plan's limit when a budget is above it: the end day could not be moved then.
 - The same plan again makes no version.
+- From TADSS03b: `ads_plan_versions` cannot be read `for update` (no app role has UPDATE): lock the row of `ads_plans`. A draft has
+  no `running_version`; `problems` and `facts` have no default.
 
 ## Done when
 

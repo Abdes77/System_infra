@@ -38,6 +38,8 @@ the figures of the guard.
   finding. **Null** for a connected account, without a funds row, or when anything is unknown. TADSS16 puts it into
   `facts.account.shareLeftMinor`; TADSS20b's cap uses this same function.
 - What an account has spent is `accountSpent` (TADSS22a), the figures of level `account`; null there is null here.
+- `shareLeft` takes the caller's transaction and locks what `budgetTotal` locks; it can be called from the daily job (TADSS20b) and
+  from the record (TADSS16), both of which hold `ads_settings`. A test calls it from both.
 
 ## Done when
 

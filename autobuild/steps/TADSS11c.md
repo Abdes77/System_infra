@@ -34,6 +34,7 @@ An account speaks in the name of a Page, organisation or TikTok identity that it
 - `listIdentities` pages by `readPages`. Names are only shown: `identityNames` with at most 50 ids; an answer that fails or leaves
   one out shows the number.
 - The identity stored in the account's row is a source for `sourcesOf`, one that was only listed is not.
+- For a managed account TADM asks TikTok's `listIdentities` without `managerId` (TADHS16); nothing here does it.
 
 ## Done when
 

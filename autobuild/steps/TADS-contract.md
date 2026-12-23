@@ -156,3 +156,32 @@ steps build it, and each brief names its interfaces under "Read":
 | the cap from `shareLeft`; what the breaker never counts | TADSS20b; 24a |
 
 A binding that uses none of it behaves as before; a test of TADSS10c proves it for the five simulated wires.
+
+## 8. Changed against the spec: stopping never depends on the billing stage or the plan
+
+Decision of the chain session, 23 December 2026. It replaces the point "A feature key switched off while campaigns run" of Q41.1143.
+Written for TADY, TADA and TADO too.
+
+**What the code does** (read on `packages/jobs/src/run.ts`, `packages/server/src/middleware/{allowance,stage}.ts`, migration 0641):
+
+| Layer | Asks | Taken away by |
+| --- | --- | --- |
+| our jobs (`runJob`, and the schedules before it) | the job's feature in `tenant_runtime`: plan and override, **not** the billing stage, a trial's offer or `readonly_features` | a plan or override without the key; a closed tenant runs no job at all |
+| our procedures | stage first (`lockExempt` passes), then the feature, reduced by a trial's offer and in stage `restricted` by `readonly_features`, but never by a key that a `lockExempt` procedure names | all of these; a tenant that is closed, or whose trial has run out, answers `NOT_FOUND` |
+| the door (TADH, TADHS16e) | the keys of platform, account kind and connector | the same; only **pauses and removals** leave without them, no lower budget, cap or end day, and **no read** |
+
+There is no stage "closing": the stages are `ok`, `past_due`, `restricted`, `shut`.
+
+**What follows**
+- Jobs that stop, clear up or record have the feature `core`: `advertising.apply`, `.pause`, `.watch`, `.end-days`. The claim asks for
+  `advertising.core`, the account's keys and the stage (`tenantAllowance`) and lets only a pause or a removal through without them.
+  Jobs that only read, and the sweep, keep `advertising.core`.
+- `advertising.stop` and `accounts.disconnect` have the feature `core` and `lockExempt`.
+- What must work at every stage **pauses or removes, never lowers**. A lowering that cannot leave becomes a pause.
+- A feature lost while campaigns run: the watch stops the tenant (cause `stopped`, reason `feature_off`), at most 3 hours later, tells
+  the tenant once (`advertising.stopped`) and staff once (`feature_off_running`). **The money received stays in the tenant's funds
+  under the usual refund rules**; TADS books, moves and refunds nothing because of it. Having the key back starts nothing.
+- **For TADY:** without the key the door lets no figures in, so the last days are not booked and `advertisingSettled` is false until staff
+  give the key back for that time. A refund that waits for settled figures waits too.
+- **For TADA:** a stop with `feature_off` is a stop like any other: state `stopping`, then `off`; plan nothing.
+- **For TADO:** show the reason; an override that gives the key back is the way to settle.

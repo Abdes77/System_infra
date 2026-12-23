@@ -51,9 +51,15 @@ right it needs, and nothing by an API key.
 - The needs of TADSS14b (`budget_unknown`), TADSS16b (`changeNeeds`) and of the account rows whose `needs_who` is `tenant` are
   registered here; those for staff are never shown to the tenant. `noteConversion`, `pauseCampaign` and `refuse` are exported too,
   for TADC and the bindings.
+- **`advertising.stop` and `accounts.disconnect` name the feature `core`**, not `advertising.core` (contract section 8), and are
+  `lockExempt`. Naming `advertising.core` would be wrong twice: a workspace without it would get `NOT_FOUND`, and
+  `LOCK_EXEMPT_FEATURES` would keep `advertising.core` in every read-only workspace. For a tenant without advertising both answer
+  zero campaigns and write nothing. `refundNow` works as before. All other procedures name `advertising.core`.
 
 ## Done when
 
+- `stop` and `disconnect` at each stage, with `readonly_features`, and in a plan without the keys; a tenant that never advertised:
+  no row, no event; `LOCK_EXEMPT_FEATURES` holds no key of advertising
 - two needs without a platform stand last; `start` with newer terms as admin, as a holder who is no admin, with a version that is
   not the current one
 - `procedures.test.ts`: each procedure, each error of the table
@@ -79,5 +85,5 @@ does not run the full `pnpm verify` (contract section 1).
 **Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
 
 ```
-| TADS | TADSS25c | second look at the tenant procedures (permissions), accepting newer terms among them (independent review done on Opus at high) | `git log --oneline --grep '^TADSS25c'` |
+| TADS | TADSS25c | second look at the tenant procedures (permissions), accepting newer terms among them, `stop` and `disconnect` without the feature (independent review done on Opus at high) | `git log --oneline --grep '^TADSS25c'` |
 ```

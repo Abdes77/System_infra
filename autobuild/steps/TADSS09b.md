@@ -48,6 +48,8 @@ widening it.
   ever ran, null when a day is missing; `shareLeftMinor` null here, TADSS16 fills it), `advertiser` (null members until TADM has
   them, never a guess), `joined`, `language`, `phones`, and `conversions`: the rows of `ads_assets` of this account, kind `dataset`,
   whose key begins with `results:`. `carried` is the run's, not a row's. Only for the kinds of change that need them.
+- LinkedIn: a managed account has no search for audiences (TADHS16): such a target is left out and noted, like a word without an
+  answer.
 
 ## Done when
 

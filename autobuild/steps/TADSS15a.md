@@ -62,9 +62,18 @@ change gets into the journal and what is in it comes later (TADSS15b).
 - **`isCapUnderWay(row)`**: a `set_account_cap` whose `steps` or `open_step` holds the key `cap`. Such a row is never cancelled: not
   by `cancelOpen`, a newer cap, a stop, a newer plan version or its age; `moveChange` refuses `cancelled` for it. The platform may
   already hold the new cap, so it is read back and ended first (TADF2).
+- **What 4112 holds and what it leaves to you** (report of TADSS03b). A row that keeps a column of its old state is refused: a move
+  also clears what the new state may not have (`wait_reason`, `cancel_reason`, `external_id`, `partial`, `open_step`, a need).
+  `raising` and `state` have no default. Not checked by the database, so checked here: `next_at` in `waiting`, `error` in `failed`,
+  `attempt` at least 1 once sent, and the transition itself. A second row of one key: `on conflict (tenant_id, change_key) do
+  nothing`.
+- **What a move may never set** (review of TADSS03b: both app roles may update the whole row): `moveChange` refuses `change_key`,
+  `account_id`, `action`, `basis` and `raising` in `set`. The table also accepts `sending` with `attempt` 0, `waiting` without
+  `next_at`, `failed` without `error` and `proposed` with a `sent_at`: the code refuses each.
 
 ## Done when
 
+- a move that sets `change_key`, `account_id`, `action`, `basis` or `raising` is refused, and so is each of the four states above
 - `journal.test.ts`: every pair of the ten "from" and nine "to" states, allowed or refused as the table says; every missing or
   forbidden column
 - twenty workers move one row at once: one gets it; A claims, the row is claimed again by B, A's late record answers null
