@@ -18,7 +18,7 @@ rest of the setup itself. Values are never written in this repository (it is pub
 
 | Service | Stored as | State on 9 December 2026 |
 | --- | --- | --- |
-| Neon (database) | `NEON_API_KEY` | Project `vanyre-erp` (`restless-cell-39913324`), org Vanyre Group, Frankfurt (`aws-eu-central-1`), PostgreSQL 16, free plan. Holds the free test deployment since 11 December 2026 (`docs/HUMAN_TODO.md` 11.TDEP-1); a merge into `main` migrates it |
+| Neon (database) | `NEON_API_KEY` | Project `vanyre-erp` (`restless-cell-39913324`), org Vanyre Group, Frankfurt (`aws-eu-central-1`), PostgreSQL 16, free plan. Holds the free test deployment since 11 December 2026 (`docs/HUMAN_TODO.md` 11.TDEP-1). A merge into `main` does **not** migrate it (see the rules below) |
 | Resend (email) | `RESEND_API_KEY` | Full access; no sending domain yet (waits for the domains) |
 | Stripe (payments) | `STRIPE_SECRET_KEY` | Test-mode key stored. Account `Vanyre Group LLC`, registered in the **US** (not Sweden: tax settings follow the account's country); already verified by Stripe (charges and payouts enabled), so no identity step is left |
 | Render (job workers, PDF renderer) | `RENDER_API_KEY` | Workspace "Vanyre Group's workspace"; nothing created yet (paid services need the owner's yes) |
@@ -39,6 +39,8 @@ rest of the setup itself. Values are never written in this repository (it is pub
 
 - Knowing these accounts exist does not mean using them: build steps keep using mocks and fakes,
   and nothing touches the hosted services (no deploys, migrations or data on Neon, no real emails,
-  no Stripe calls) unless the owner asked for that step. The one exception is GitHub's own job after
-  a merge into `main`, which migrates and deploys the test deployment (`.github/workflows/ci.yml`).
+  no Stripe calls) unless the owner asked for that step. GitHub's jobs `migrate` and
+  `deploy` after a merge into `main` end green but skip themselves: the repository has no
+  `MIGRATOR_PLATFORM_DATABASE_URL` and no Vercel secrets (read in their logs on 23 December 2026).
+  The hosted test is updated by hand when the owner asks (`docs/DECISIONS.md`, "Release of main").
 - Never print, log or commit a key's value.
