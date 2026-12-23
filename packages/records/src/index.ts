@@ -32,6 +32,17 @@ export {
   type HeldFile,
 } from './store/attachments.ts';
 export {
+  addToReport,
+  type CompareCursor,
+  type ComparePage,
+  type CopyReport,
+  compareRecords,
+  REPORT_IDS_PER_LIST,
+  REPORT_IDS_TOTAL,
+  type RecordDifference,
+  type TenantReader,
+} from './store/compare.ts';
+export {
   type ComputedChange,
   computeJobValues,
   FieldNotReadyError,
