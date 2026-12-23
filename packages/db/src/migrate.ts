@@ -7,6 +7,13 @@
 // owner (`maintainDatedPartsOn`, part 11). `--extra tenant=<file>` (repeatable) adds one more file
 // of that kind after the folder's files: the rehearsal migration of `pnpm rehearse:upgrade`,
 // which never belongs in packages/db/migrations.
+//
+// `--all` (docs/design/part-30.md 2.9; TS6BS07) migrates every database of `migrationTargets`
+// (migrate-targets.ts), also those only the registry knows: the platform database first (when it
+// fails the run stops), then the tenant databases, `--parallel <n>` at a time (default 4); one that
+// fails does not stop the others. `--database <id>` migrates that tenant database only. Both record
+// what each registered database has in `platform.database_versions`, name databases by their id,
+// and end with exit code 1 when one failed. Without these flags nothing of this happens.
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -15,6 +22,14 @@ import postgres from 'postgres';
 import { DatabaseIdentityError } from './contract.ts';
 import { formatDatedPartAction, maintainDatedPartsOn } from './dated-parts.ts';
 import { commandEnv, type Env, loadDbEnv, targetFromArgs } from './env.ts';
+import {
+  codeSuffix,
+  type MigrationTarget,
+  migrationTarget,
+  migrationTargets,
+  registryEnv,
+} from './migrate-targets.ts';
+import { DatabasesError } from './registry-write.ts';
 
 export type MigrationKind = 'platform' | 'tenant';
 
@@ -35,6 +50,12 @@ export interface MigrateOptions {
   retries?: number;
   /** First pause before a retry; it grows with every retry. */
   retryPauseMs?: number;
+  /** Every database of `migrationTargets`, and their versions recorded. Not with `databaseId`. */
+  all?: boolean;
+  /** Only the tenant database of this id, of the environment or the registry. */
+  databaseId?: string;
+  /** With `all`: how many tenant databases at a time, 1 to 16; default 4. */
+  parallel?: number;
   log?: (line: string) => void;
 }
 
@@ -42,6 +63,12 @@ export interface MigrateResult {
   applied: { database: string; kind: MigrationKind; name: string }[];
   /** Number of retries over all files. */
   retries: number;
+  /**
+   * With `all` or `databaseId`: the tenant databases that could not be migrated, in the order of
+   * the run. The promise then resolves all the same, so the caller looks here. A run without
+   * these options rejects at its first failure and leaves this empty.
+   */
+  failed: { databaseId: string; message: string }[];
 }
 
 export class PoolerUrlError extends Error {
@@ -182,6 +209,56 @@ export function extraFilesFromArgs(argv: string[]): { kind: MigrationKind; path:
   return out;
 }
 
+const DEFAULT_PARALLEL = 4;
+const MAX_PARALLEL = 16;
+
+/** Refuses options that do not go together; no message repeats a value (it could be a URL). */
+function checkRunOptions(options: Pick<MigrateOptions, 'all' | 'databaseId' | 'parallel'>): void {
+  const { all, databaseId, parallel } = options;
+  if (all && databaseId !== undefined) {
+    throw new DatabasesError('--all and --database do not go together');
+  }
+  if (databaseId !== undefined && !/^[A-Za-z0-9_-]{1,63}$/.test(databaseId)) {
+    throw new DatabasesError('--database needs the id of a tenant database');
+  }
+  if (parallel === undefined) return;
+  if (!all) throw new DatabasesError('--parallel goes only with --all');
+  if (!Number.isInteger(parallel) || parallel < 1 || parallel > MAX_PARALLEL) {
+    throw new DatabasesError(`--parallel needs a whole number from 1 to ${MAX_PARALLEL}`);
+  }
+}
+
+/**
+ * Reads `--all`, `--database <id>` and `--parallel <n>` (or `--flag=value`) and refuses what does
+ * not go together; a flag that is not given gives no key.
+ */
+export function migrateFlagsFromArgs(argv: string[]): {
+  all?: true;
+  databaseId?: string;
+  parallel?: number;
+} {
+  const flags: { all?: true; databaseId?: string; parallel?: number } = {};
+  for (let i = 0; i < argv.length; i++) {
+    const [, name, inline] = /^(--all|--database|--parallel)(?:=(.*))?$/s.exec(argv[i] ?? '') ?? [];
+    if (name === undefined) continue;
+    if (name === '--all') {
+      if (inline !== undefined) throw new DatabasesError('--all takes no value');
+      flags.all = true;
+      continue;
+    }
+    const value = inline ?? argv[++i] ?? '';
+    if (name === '--database') {
+      if (flags.databaseId !== undefined) throw new DatabasesError('--database is given twice');
+      flags.databaseId = value.startsWith('--') ? '' : value;
+    } else {
+      if (flags.parallel !== undefined) throw new DatabasesError('--parallel is given twice');
+      flags.parallel = /^\d{1,3}$/.test(value) ? Number(value) : Number.NaN;
+    }
+  }
+  checkRunOptions(flags);
+  return flags;
+}
+
 export async function ensureMetaTables(sql: postgres.Sql, schema: string): Promise<void> {
   const s = quoteIdent(schema);
   await sql.unsafe(`create schema if not exists ${s}`);
@@ -315,6 +392,12 @@ interface PlannedDatabase {
   groups: { kind: MigrationKind; files: MigrationFile[] }[];
   /** The tenant database id the run gives this URL; undefined for a platform database alone. */
   databaseId?: string;
+  /** With `--all` and `--database`: what the lines call the database instead of its name. */
+  label?: string;
+  /** The same runs: what the run is doing there, as the sentence of a failure. */
+  doing?: string;
+  /** The same runs: called last on the database's own connection, under its lock. */
+  finish?: (sql: postgres.Sql) => Promise<void>;
 }
 
 /**
@@ -343,11 +426,13 @@ async function maintainParts(sql: postgres.Sql, database: string, s: Settings): 
 
 async function migrateDatabase(
   url: string,
-  { groups, databaseId }: PlannedDatabase,
+  planned: PlannedDatabase,
   s: Settings,
   result: MigrateResult,
 ): Promise<void> {
+  const { groups, databaseId, label } = planned;
   const database = databaseName(url);
+  const shown = label ?? database;
   const sql = connect(url);
   try {
     // The lock comes first: a second runner waits here, then finds every file recorded.
@@ -365,6 +450,7 @@ async function migrateDatabase(
             if (before !== file.checksum) throw new MigrationChangedError(file.kind, file.name);
             continue;
           }
+          planned.doing = `migration ${key} failed`;
           for (let attempt = 0; ; attempt++) {
             try {
               await applyFile(sql, file, s);
@@ -373,19 +459,27 @@ async function migrateDatabase(
               if (attempt >= s.retries || !isTransient(e)) throw e;
               result.retries++;
               const pause = s.retryPauseMs * (attempt + 1);
-              s.log(`migrate: ${key} failed (${(e as Error).message}); retrying in ${pause} ms`);
+              const what =
+                label === undefined
+                  ? `${key} failed (${(e as Error).message})`
+                  : `${key} failed on ${label}${codeSuffix(e)}`;
+              s.log(`migrate: ${what}; retrying in ${pause} ms`);
               await sleep(pause);
             }
           }
           result.applied.push({ database, kind: file.kind, name: file.name });
-          s.log(`migrate: applied ${key} to ${database}`);
+          s.log(`migrate: applied ${key} to ${shown}`);
         }
       }
       // After the tenant files, still under the lock: the database's own id.
+      planned.doing = 'its own id could not be written';
       if (databaseId !== undefined) await writeDatabaseIdentity(sql, url, databaseId);
+      planned.doing = 'the parts of its dated tables could not be maintained';
       if (groups.some((g) => g.kind === 'tenant' && g.files.length > 0)) {
-        await maintainParts(sql, database, s);
+        await maintainParts(sql, shown, s);
       }
+      planned.doing = 'its versions could not be recorded';
+      await planned.finish?.(sql);
     });
   } finally {
     await sql.end({ timeout: 5 });
@@ -415,8 +509,147 @@ export function assertOneIdPerUrl(tenantUrls: Record<string, string>): void {
   }
 }
 
+/** SHA-256 (hex) over the sorted `<name>:<checksum>` lines of applied files. */
+export function filesDigest(rows: readonly { name: string; checksum: string }[]): string {
+  const lines = rows.map((r) => `${r.name}:${r.checksum}`).sort();
+  return createHash('sha256').update(lines.join('\n')).digest('hex');
+}
+
+/** Writes what the tenant database behind `sql` has into its row of `platform.database_versions`. */
+async function recordVersion(
+  sql: postgres.Sql,
+  platformUrl: string,
+  databaseId: string,
+  s: Settings,
+): Promise<void> {
+  const rows = (
+    await sql.unsafe(
+      `select name, checksum from ${quoteIdent(s.schema)}.schema_migrations where kind = 'tenant'`,
+    )
+  ).map((r) => ({ name: String(r.name), checksum: String(r.checksum) }));
+  const latest = rows.map((r) => r.name).sort()[rows.length - 1] ?? '';
+  const platform = connect(platformUrl);
+  try {
+    await platform.unsafe(
+      `insert into platform.database_versions (database_id, applied, latest, files_sha256)
+       values ($1, $2, $3, $4)
+       on conflict (database_id)
+       do update set applied = excluded.applied, latest = excluded.latest,
+                     files_sha256 = excluded.files_sha256, migrated_at = now()`,
+      [databaseId, rows.length, latest, filesDigest(rows)],
+    );
+  } finally {
+    await platform.end({ timeout: 5 });
+  }
+}
+
+/** The reason of a failed database: a fixed sentence with a file name and an error code at most. */
+function failureOf(error: unknown, doing = 'it could not be opened as the migrator'): string {
+  if (error instanceof MigrationChangedError) return error.message;
+  if (error instanceof DatabaseIdentityError) {
+    return 'the database its URL reaches holds the id of another database';
+  }
+  // `maintainParts` wraps the driver's error.
+  return `${doing}${codeSuffix(error) || codeSuffix((error as Error | null)?.cause)}`;
+}
+
+const PROBLEMS = {
+  no_credential: 'it has no migrator credential in the registry',
+  credential_not_opened: 'its migrator credential does not open with DATABASE_SECRET_KEYS',
+} as const;
+
+/** The tenant databases of a run with `all` or `databaseId`, checked before any is migrated. */
+async function tenantTargets(options: MigrateOptions, env: Env): Promise<MigrationTarget[]> {
+  let targets: MigrationTarget[];
+  if (options.databaseId === undefined) {
+    targets = (await migrationTargets(env)).filter((t) => t.kind !== 'platform');
+  } else {
+    const target = await migrationTarget(options.databaseId, env);
+    if (target === null) {
+      throw new DatabasesError(
+        `no database ${options.databaseId} in the environment or the registry, or it is retired`,
+      );
+    }
+    targets = [target];
+  }
+  const urls: Record<string, string> = {};
+  for (const { id, url } of targets) {
+    if (url === null) continue;
+    try {
+      assertDirectUrl(url);
+    } catch (e) {
+      throw new DatabasesError(
+        e instanceof PoolerUrlError
+          ? `the migrator URL of ${id} names a pooler; migrations need the direct database URL`
+          : `the migrator URL of ${id} is not a valid URL`,
+      );
+    }
+    urls[id] = url;
+  }
+  assertOneIdPerUrl(urls);
+  return targets;
+}
+
+/**
+ * The run of `all` and `databaseId`. A database that serves as platform and tenant database is
+ * done as the one, then as the other; two targets never share a URL (`assertOneIdPerUrl`), so no
+ * database is migrated twice at once.
+ */
+async function migrateTargets(
+  options: MigrateOptions,
+  env: Env,
+  files: { platform: MigrationFile[]; tenant: MigrationFile[] },
+  s: Settings,
+  result: MigrateResult,
+): Promise<void> {
+  const { platformUrl } = loadDbEnv('migrator', env);
+  if (options.all) {
+    const planned: PlannedDatabase = {
+      groups: [{ kind: 'platform', files: files.platform }],
+      label: 'platform',
+    };
+    try {
+      await migrateDatabase(platformUrl, planned, s, result);
+    } catch (e) {
+      throw new DatabasesError(
+        `the platform database failed, so no tenant database was migrated: ${failureOf(e, planned.doing)}`,
+      );
+    }
+  }
+  const targets = await tenantTargets(options, env);
+  const failed = new Map<string, string>();
+  const one = async ({ id, url, registered, problem }: MigrationTarget): Promise<void> => {
+    if (url === null) {
+      failed.set(id, PROBLEMS[problem ?? 'no_credential']);
+      return;
+    }
+    const planned: PlannedDatabase = {
+      groups: [{ kind: 'tenant', files: files.tenant }],
+      databaseId: id,
+      label: id,
+    };
+    if (registered) planned.finish = (sql) => recordVersion(sql, platformUrl, id, s);
+    try {
+      await migrateDatabase(url, planned, s, result);
+    } catch (e) {
+      failed.set(id, failureOf(e, planned.doing));
+    }
+  };
+  const queue = [...targets];
+  const lane = async (): Promise<void> => {
+    for (let next = queue.shift(); next; next = queue.shift()) await one(next);
+  };
+  await Promise.all(Array.from({ length: options.parallel ?? DEFAULT_PARALLEL }, lane));
+  for (const { id } of targets) {
+    const message = failed.get(id);
+    if (message !== undefined) result.failed.push({ databaseId: id, message });
+  }
+}
+
 export async function migrate(options: MigrateOptions = {}): Promise<MigrateResult> {
-  const env = commandEnv(options.target, options.env);
+  checkRunOptions(options);
+  const wide = options.all === true || options.databaseId !== undefined;
+  const env = (wide ? registryEnv : commandEnv)(options.target, options.env);
   const { platformUrl, tenantUrls } = loadDbEnv('migrator', env);
   const dir = options.migrationsDir ?? defaultMigrationsDir;
   const s: Settings = {
@@ -440,6 +673,17 @@ export async function migrate(options: MigrateOptions = {}): Promise<MigrateResu
     }
     list.push(file);
   }
+  const result: MigrateResult = { applied: [], retries: 0, failed: [] };
+  if (wide) {
+    await migrateTargets(options, env, { platform, tenant }, s, result);
+    const { applied, failed } = result;
+    s.log(
+      failed.length === 0
+        ? `migrate: ok, ${applied.length} file(s) applied`
+        : `migrate: ${applied.length} file(s) applied, ${failed.length} database(s) failed`,
+    );
+    return result;
+  }
   // One database may serve several targets (the default); it is then migrated once, platform first.
   const plan = new Map<string, PlannedDatabase>();
   plan.set(platformUrl, { groups: [{ kind: 'platform', files: platform }] });
@@ -449,7 +693,6 @@ export async function migrate(options: MigrateOptions = {}): Promise<MigrateResu
     planned.databaseId = databaseId;
     plan.set(url, planned);
   }
-  const result: MigrateResult = { applied: [], retries: 0 };
   for (const [url, planned] of plan) await migrateDatabase(url, planned, s, result);
   s.log(`migrate: ok, ${result.applied.length} file(s) applied`);
   return result;
@@ -458,7 +701,15 @@ export async function migrate(options: MigrateOptions = {}): Promise<MigrateResu
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     const argv = process.argv.slice(2);
-    await migrate({ target: targetFromArgs(argv), extraFiles: extraFilesFromArgs(argv) });
+    const { failed } = await migrate({
+      target: targetFromArgs(argv),
+      extraFiles: extraFilesFromArgs(argv),
+      ...migrateFlagsFromArgs(argv),
+    });
+    for (const { databaseId, message } of failed) {
+      console.error(`migrate: database ${databaseId} failed: ${message}`);
+    }
+    if (failed.length > 0) process.exit(1);
   } catch (e) {
     console.error(`migrate: ${(e as Error).message}`);
     process.exit(1);

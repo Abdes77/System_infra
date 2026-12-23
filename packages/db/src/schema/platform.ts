@@ -84,6 +84,18 @@ export const databaseCredentials = platformSchema.table(
   ],
 );
 
+// What each registered database has (migration 3010): written by `pnpm db:migrate --all` and
+// `--database <id>` as the migrator; erp_admin only reads it.
+export const databaseVersions = platformSchema.table('database_versions', {
+  databaseId: text('database_id')
+    .primaryKey()
+    .references(() => databases.id),
+  applied: integer('applied').notNull(),
+  latest: text('latest').notNull(),
+  filesSha256: text('files_sha256').notNull(),
+  migratedAt: at('migrated_at').notNull().defaultNow(),
+});
+
 export const features = platformSchema.table('features', {
   key: text('key').primaryKey(),
   description: text('description'),

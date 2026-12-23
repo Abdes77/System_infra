@@ -1,0 +1,168 @@
+// Which databases are migrated, and in what order (docs/design/part-30.md 2.9; TS6BS07): the
+// platform database, then the tenant databases of the environment, then those only the registry
+// knows. `migrationTargets` is the one place that decides it; `pnpm db:migrate --all` and the
+// owner commands of this track walk its list, and part 31's standby adds its databases here.
+//
+// Owner code on the migrator's connections: nothing here is exported from the package entry. A
+// target's `url` is a secret and leaves this file in that field only; every error is a fixed
+// sentence (`DatabasesError`) with ids, role names and an error code at most, without a cause.
+import type { DatabaseKind, DatabaseState } from './contract.ts';
+import { commandEnv, type Env, loadDbEnv } from './env.ts';
+import { connect } from './migrate.ts';
+import { DatabasesError, openCredential } from './registry-write.ts';
+import { loadSecretKeys, type RingKey } from './seal.ts';
+
+/** Why a target has no URL: no `migrator` credential is stored, or it does not open (no key). */
+export type TargetProblem = 'no_credential' | 'credential_not_opened';
+
+export interface MigrationTarget {
+  /** `platform`, or the id of a tenant database. */
+  id: string;
+  /** `shared` for a database of the environment that is not registered. */
+  kind: 'platform' | DatabaseKind;
+  /** The state of its registry row; null without one. */
+  state: DatabaseState | null;
+  /** The migrator's URL, a secret; null with a `problem`. */
+  url: string | null;
+  /** Whether `platform.databases` holds a row of this id. */
+  registered: boolean;
+  problem?: TargetProblem;
+}
+
+/** The caller's variables that a target of `commandEnv` would drop; the last two are the seam for the Neon host. */
+const CARRIED = ['DATABASE_SECRET_KEYS', 'NEON_API_KEY', 'NEON_API_URL'] as const;
+
+/**
+ * `commandEnv(target, env)` with the caller's own `DATABASE_SECRET_KEYS`, `NEON_API_KEY` and
+ * `NEON_API_URL`, where they are set: a local target answers URLs only, and without the keys no
+ * sealed credential of its registry would open.
+ */
+export function registryEnv(target: string | undefined, env: Env = process.env): Env {
+  const out: Env = { ...commandEnv(target, env) };
+  for (const name of CARRIED) if (env[name]) out[name] = env[name];
+  return out;
+}
+
+/** ` (<code>)` of a driver or network error (an SQLSTATE, `ECONNREFUSED`), else ''. */
+export function codeSuffix(error: unknown): string {
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === 'string' && /^[A-Z0-9_]{1,40}$/.test(code) ? ` (${code})` : '';
+}
+
+interface RegistryRow {
+  id: string;
+  kind: DatabaseKind;
+  state: DatabaseState;
+}
+
+/** The keys of `env`; none when they are missing or malformed, so that no credential opens. */
+function keysOf(env: Env): RingKey[] {
+  try {
+    return loadSecretKeys(env);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The tenant databases of the environment in its order, and the registry rows it does not name
+ * for which `wanted` holds, by id, each with the migrator's URL. Everything is read on one migrator
+ * connection to the platform database, past the caches of registry.ts. Without the columns of
+ * migration 3000 there are no registry rows.
+ */
+async function readTargets(
+  env: Env,
+  wanted: (row: RegistryRow) => boolean,
+): Promise<{ platformUrl: string; named: MigrationTarget[]; others: MigrationTarget[] }> {
+  const { platformUrl, tenantUrls } = loadDbEnv('migrator', env);
+  const keys = keysOf(env);
+  const rows = new Map<string, RegistryRow>();
+  const others: MigrationTarget[] = [];
+  const sql = connect(platformUrl);
+  try {
+    const [columns] = await sql.unsafe(
+      `select count(*)::int as n from pg_catalog.pg_attribute
+        where attrelid = to_regclass('platform.databases') and attname in ('kind', 'state')`,
+    );
+    if (Number(columns?.n) === 2) {
+      for (const r of await sql.unsafe('select id, kind, state from platform.databases')) {
+        const id = String(r.id);
+        rows.set(id, { id, kind: r.kind as DatabaseKind, state: r.state as DatabaseState });
+      }
+    }
+    // Sorted here, not in SQL: the order does not depend on the collation of the server.
+    for (const id of [...rows.keys()].sort()) {
+      const row = rows.get(id) as RegistryRow;
+      if (Object.hasOwn(tenantUrls, id) || !wanted(row)) continue;
+      const target: MigrationTarget = { ...row, url: null, registered: true };
+      try {
+        target.url = await openCredential(sql, { id, role: 'migrator' }, keys);
+        if (target.url === null) target.problem = 'no_credential';
+      } catch (e) {
+        if (!(e instanceof DatabasesError)) throw e;
+        target.problem = 'credential_not_opened';
+      }
+      others.push(target);
+    }
+  } catch (e) {
+    throw new DatabasesError(
+      `the registry of the platform database cannot be read as the migrator${codeSuffix(e)}`,
+    );
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+  const named = Object.entries(tenantUrls).map(([id, url]): MigrationTarget => {
+    const row = rows.get(id);
+    return {
+      id,
+      kind: row?.kind ?? 'shared',
+      state: row?.state ?? null,
+      url,
+      registered: row !== undefined,
+    };
+  });
+  return { platformUrl, named, others };
+}
+
+/** The states whose databases are migrated: one that is `disabled` or `retired` holds nothing back. */
+const MIGRATED_STATES: readonly DatabaseState[] = ['preparing', 'active', 'draining'];
+const MIGRATED_KINDS: readonly DatabaseKind[] = ['shared', 'dedicated', 'restore'];
+
+/**
+ * Every database a release migrates, in order: the platform database (id `platform`), the tenant
+ * databases of the environment, then the registry's own by id. A `preparing` row without a
+ * migrator credential is not a database yet: it is left out, with one log line
+ * `db.migrate_skipped`. Any other row without a URL stays, with its `problem`. `env` is what
+ * `registryEnv` answers, as by default.
+ */
+export async function migrationTargets(
+  env: Env = registryEnv(undefined),
+): Promise<MigrationTarget[]> {
+  const { platformUrl, named, others } = await readTargets(
+    env,
+    (row) => MIGRATED_STATES.includes(row.state) && MIGRATED_KINDS.includes(row.kind),
+  );
+  const unmade = (t: MigrationTarget): boolean =>
+    t.state === 'preparing' && t.problem === 'no_credential';
+  const skipped = others.filter(unmade).map((t) => t.id);
+  if (skipped.length > 0) {
+    console.warn(`db.migrate_skipped ${JSON.stringify({ ids: skipped })}`);
+  }
+  return [
+    { id: 'platform', kind: 'platform', state: null, url: platformUrl, registered: false },
+    ...named,
+    ...others.filter((t) => !unmade(t)),
+  ];
+}
+
+/**
+ * The one tenant database `id` (`pnpm db:migrate --database <id>`): the environment's, else the
+ * registry's in any state but `retired`; null when neither knows it.
+ */
+export async function migrationTarget(id: string, env: Env): Promise<MigrationTarget | null> {
+  const { named, others } = await readTargets(
+    env,
+    (row) => row.id === id && row.state !== 'retired',
+  );
+  return [...named, ...others].find((t) => t.id === id) ?? null;
+}
