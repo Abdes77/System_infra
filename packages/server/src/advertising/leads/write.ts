@@ -119,6 +119,8 @@ interface Lead {
   values: Partial<Record<Member, string>>;
   /** Every answer with the member it fills; null: it fills none. */
   answers: (LeadField & { member: Member | null })[];
+  /** Something of the answers was cut away when they were stored. */
+  cut: boolean;
 }
 
 const valuesOf = (mapped: MappedLead): [Exclude<Member, 'name'>, string | null][] => [
@@ -131,7 +133,7 @@ const valuesOf = (mapped: MappedLead): [Exclude<Member, 'name'>, string | null][
 
 function readLead(tenantId: string, receipt: LeadReceipt, ctx: LeadContext): Lead {
   if (!receipt.fieldsBox) throw new SecretsUnavailableError('the receipt has no box');
-  const { fields } = openLead(tenantId, receipt.id, receipt.fieldsBox);
+  const { fields, cut } = openLead(tenantId, receipt.id, receipt.fieldsBox);
   const mapped = mapLead(receipt.platform, fields, ctx);
   const left = [...mapped.left];
   const answers = fields
@@ -147,7 +149,7 @@ function readLead(tenantId: string, receipt: LeadReceipt, ctx: LeadContext): Lea
   const values: Lead['values'] = {};
   if (answers.some((answer) => answer.member === 'name')) values.name = mapped.name;
   for (const [member, value] of valuesOf(mapped)) if (value !== null) values[member] = value;
-  return { values, answers };
+  return { values, answers, cut };
 }
 
 /** What the record is found by: the address, and the number only of a lead without one. */
@@ -677,7 +679,9 @@ async function finish(
     if (written === 'there') left = notIn(record, lead, access);
   }
   const answers = left.map(({ name, value }) => ({ name, value }));
-  const box = answers.length > 0 ? sealLead(run.db.tenantId, receiptId, answers) : null;
+  // A lead that was cut keeps a box for the note alone: the record cannot say that text is missing.
+  const box =
+    answers.length > 0 || lead.cut ? sealLead(run.db.tenantId, receiptId, answers, lead.cut) : null;
   const said = { typeId, recordId };
   return change<WriteOutcome | 'look'>(
     run.db,

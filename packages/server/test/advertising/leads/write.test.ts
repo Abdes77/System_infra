@@ -235,6 +235,22 @@ describe('a new record', () => {
     expect(left).toEqual([field('Colour?', 'red\ufffd')]);
   });
 
+  it('says still that an answer was cut, also when the record holds all that is left', async () => {
+    const boxOf = (id: string, box: unknown) =>
+      openLead(db.tenantId, id, box as Parameters<typeof openLead>[2]);
+    const long = field('message', 'm'.repeat(2_001));
+    const alone = await written([field('email', address()), long]);
+    expect(alone.record.values[LEAD_MESSAGE]).toBe('m'.repeat(2_000));
+    expect(boxOf(alone.id, alone.row?.left_box)).toEqual({ fields: [], cut: true });
+    const colour = field('Colour?', 'red');
+    const beside = await written([field('email', address()), long, colour]);
+    expect(boxOf(beside.id, beside.row?.left_box)).toEqual({ fields: [colour], cut: true });
+    // A lead that was not cut has no box, or one that says so.
+    expect((await written([field('email', address())])).row?.left_box).toBeNull();
+    const whole = await written([field('email', address()), colour]);
+    expect(boxOf(whole.id, whole.row?.left_box)).toEqual({ fields: [colour], cut: false });
+  });
+
   it('counts on the UTC day when the zone cannot be read', async () => {
     const at = { platform_at: '2026-01-15T23:30:00.000Z' };
     await written([field('email', address())], { timeZone: 'Mars/North' }, at);

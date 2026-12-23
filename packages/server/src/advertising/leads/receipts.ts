@@ -48,14 +48,16 @@ function clean(text: string, max: number): { text: string; cut: boolean } {
 
 /**
  * Seals the answers of a lead for one tenant and one receipt, within the limits of Q41.1623.
+ * `wasCut`: they come out of a box that said `cut`, so the new one says it too.
  * Throws `SecretsUnavailableError` without a sealing key.
  */
 export function sealLead(
   tenantId: string,
   receiptId: string,
   fields: readonly LeadField[],
+  wasCut = false,
 ): SecretBox {
-  let cut = fields.length > MAX_FIELDS;
+  let cut = wasCut || fields.length > MAX_FIELDS;
   const kept = fields.slice(0, MAX_FIELDS).map((field) => {
     const name = clean(field.name, MAX_NAME);
     const value = clean(field.value, MAX_VALUE);

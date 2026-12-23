@@ -1,6 +1,6 @@
 // What differs between the platforms that have lead forms (autobuild/SPEC.md Q41.1601). This is
-// the one place of the folder that names a platform in a condition: every other file asks this
-// table. `rules.test.ts` reads the folder and fails for a comparison or `case` anywhere else.
+// the one place of the folder whose code names a platform: every other file asks this table.
+// `rules.test.ts` reads the folder and fails for such a name anywhere else but in a comment.
 // `pollMinutes` of a platform's binding wins over the table's when it is higher.
 import { instant } from './time.ts';
 

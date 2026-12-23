@@ -7838,8 +7838,9 @@ good by the repeat:
    under which nothing was written are given up after a pause, when the receipt is parked, or when the binding has another type.
 4. *Write.* A new record is made with the fixed id and command, or the **empty** fields of the found one are filled. A record that
    was made and then deleted by somebody stays deleted; a found one that went away is looked for again.
-5. *Finish.* The origin, its count, what is not in the record (`left_box`, sealed) and the state `done`, in one transaction, with
-   the event `advertising.lead.received`. That event comes after the origin; `record.created` comes before it.
+5. *Finish.* The origin, its count, what is not in the record (`left_box`, sealed; also the bare note that an answer was cut when it
+   was stored) and the state `done`, in one transaction, with the event `advertising.lead.received`. That event comes after
+   the origin; `record.created` comes before it.
 
 It writes as the lead role and not as a person, limited to the bound record type. `binding.ts` finds type, fields and role by rule;
 both are judged against the published configuration in every run. When they do not fit, `parkReceipt` lets the receipt wait
@@ -7861,7 +7862,8 @@ row of a record as the first, and counts a lead when the row is the record's fir
 caller's own record store before it reads anything and never answers a click id, a lead id or an account number.
 `originsForResults` answers whole rows for server code only. Sources are data (`sources.json`). The job `origins.clean` (on
 `record.deleted`) deletes the origins of a record and takes its person out of the receipts. The job `origins.keep` (daily) empties
-click ids, landing and referrer after 120 days, ends a receipt without a record after 60 days, and deletes after 25 months. Both
+click ids, landing and referrer after 120 days, ends a receipt without a record after 60 days, and deletes after 25 months; a
+receipt with a `left_box` is not deleted by age, it stays as long as its record. Both
 have the feature `core`, because a person's traces go away also for a tenant without advertising. Counts stay when a record is
 deleted: the advertisement did bring the person.
 
