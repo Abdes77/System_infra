@@ -9,7 +9,7 @@ A fact about a person that nobody needs for the business is not kept (Q45.1110).
    export type PersonalReason = 'personal_number' | 'team_elsewhere' | 'private_details' | 'sensitive';
    export function personalFact(fact: { category: string; title: string; content: string; quote: string }, from: 'website' | 'public' | 'file'): PersonalReason | null;
    ```
-   - `personal_number`: a personal number whose check digit is right (`stdnum`: Sweden, Denmark, Norway, Finland; the United States only with its label). A company's number is none: Swedish numbers go through `personnummer.validate`, not `orgnr`.
+   - `personal_number`: a personal number whose check digit is right (`personalNumber` of `./personal-number.ts`: Sweden, Denmark, Norway, Finland; the United States by form, only with its label). A company's number is none.
    - `team_elsewhere`: category `team` and `from` is `public`: people come from the own website only.
    - `private_details`: category `team` with a mail address outside a role, a phone number, or a street with a postal code. A name with a role stays.
    - `sensitive`: one sentence names a person (category `team`, or a title of address such as `Dr`, `Mr`, `Mrs`, `Ms`, `Herr`, `Fru`) and holds a word of the closed Swedish and English list for health, faith, politics, union, sexual life or crime, whole words only. What a clinic, a church or a lawyer offers names no person and stays.

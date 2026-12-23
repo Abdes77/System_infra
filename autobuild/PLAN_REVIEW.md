@@ -96,3 +96,7 @@ File ownership (all under `packages/knowledge/`):
 ## The warning of `validate`
 
 "Milestone M3 has 6 steps but no integrate step": every step from S05a on runs the full verify itself, on a tree that holds all steps before it, and an `integrate` step would stop the run once more without need. S10b and S11a exercise the steps of M3 together.
+
+## Added after the review of TWS11S01a
+
+`stdnum` credits python-stdnum (LGPL) with "many of the checksum algorithm sources". The orchestrator replaced it before anything imported it: step TWS11S01c (`jsvat`, MIT, and `personal-number.ts`), on which S01, S01b, S02, S03, S04 and S04z now depend. The worktrees start from its commit.

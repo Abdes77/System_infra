@@ -166,6 +166,78 @@
       "skip_verify": true
     },
     {
+      "id": "TWS11S01c",
+      "title": "jsvat in place of stdnum, and the check of personal numbers",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Replaces a package whose origin the licence rule does not allow, and writes the one check that keeps personal numbers out: opus at high, because a miss publishes a person's number; opus reviews.",
+      "depends_on": [
+        "TWS11S01a"
+      ],
+      "covers": [
+        "Q45.1101"
+      ],
+      "checks": [
+        "! grep -rnE \"stdnum\" packages/*/src packages/*/test packages/knowledge/package.json pnpm-workspace.yaml pnpm-lock.yaml tools/checks/pins.mjs",
+        "grep -qE 'export function personalNumber\\b' packages/knowledge/src/profile/personal-number.ts",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm install --frozen-lockfile --offline",
+          "timeout_s": 600
+        },
+        "(cd packages/knowledge && node --input-type=module -e 'const [j,p,c,f]=await Promise.all([import(\"jsvat\"),import(\"libphonenumber-js/max\"),import(\"@csstools/css-tokenizer\"),import(\"fast-check\")]);if(!(j.checkVAT||j.default?.checkVAT)||!p.parsePhoneNumberFromString||!c.tokenize||!(f.assert||f.default))process.exit(1)')",
+        {
+          "cmd": "pnpm test packages/knowledge",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "tools/accept",
+        "packages/knowledge/src/index.ts",
+        "packages/knowledge/src/html.ts",
+        "packages/knowledge/src/frontier.ts",
+        "packages/knowledge/src/robots.ts",
+        "packages/server",
+        "tools/checks/licences.mjs",
+        "packages/knowledge/src/profile/found.ts",
+        "packages/knowledge/src/text.ts"
+      ],
+      "skip_verify": true
+    },
+    {
       "id": "TWS11S01",
       "title": "Contact details, numbers, social",
       "milestone": "M1",
@@ -174,7 +246,7 @@
       "effort": "medium",
       "why": "Pure functions in one package after a written brief with at least 60 named cases: sonnet at medium; opus reviews because a wrong value is worse than a missing one.",
       "depends_on": [
-        "TWS11S01a"
+        "TWS11S01c"
       ],
       "covers": [
         "Q45.1101",
@@ -233,7 +305,8 @@
         "pnpm-workspace.yaml",
         "docs/DECISIONS.md",
         "packages/server",
-        "tools"
+        "tools",
+        "packages/knowledge/src/profile/personal-number.ts"
       ],
       "skip_verify": true
     },
@@ -246,7 +319,7 @@
       "effort": "medium",
       "why": "One pure function with a written grammar and at least 40 cases, split from TWS11S01 because it shares no file with it: sonnet at medium, reviewed by opus.",
       "depends_on": [
-        "TWS11S01a"
+        "TWS11S01c"
       ],
       "covers": [
         "Q45.1101"
@@ -317,7 +390,7 @@
       "effort": "high",
       "why": "The outline of the spec gives this step to opus at high: the weights are written, but untidy sheets of real frameworks need judgement about what is the colour of a business and what a widget brings.",
       "depends_on": [
-        "TWS11S01a"
+        "TWS11S01c"
       ],
       "covers": [
         "Q45.1102"
@@ -388,7 +461,7 @@
       "effort": "medium",
       "why": "One pure module with every limit written down: sonnet at medium, reviewed by opus for bombs and foreign addresses.",
       "depends_on": [
-        "TWS11S01a"
+        "TWS11S01c"
       ],
       "covers": [
         "Q45.1103"
@@ -459,7 +532,7 @@
       "effort": "medium",
       "why": "One pure function with eight written rules and properties to test: sonnet at medium; opus reviews the rule that a person's value stays.",
       "depends_on": [
-        "TWS11S01a"
+        "TWS11S01c"
       ],
       "covers": [
         "Q45.1104"
@@ -530,7 +603,7 @@
       "effort": "medium",
       "why": "One full verify, collected lines and a small test that the six steps fit: sonnet at medium; opus looks at the joints. It depends on TWS11S01a alone so that a blocked reader does not skip the rest of the track; the order of the list puts it behind all of them.",
       "depends_on": [
-        "TWS11S01a"
+        "TWS11S01c"
       ],
       "covers": [
         "Q45.1101",
