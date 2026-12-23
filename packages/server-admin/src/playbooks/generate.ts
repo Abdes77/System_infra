@@ -60,6 +60,30 @@ export interface GeneratePlaybookOptions {
   /** The longest the whole generation may take, in milliseconds. */
   readonly timeoutMs: number;
   readonly signal?: AbortSignal;
+  /** Told why a call failed (`playbook_model_failed`), for the log only: the outcome has the code. */
+  readonly onFailure?: (cause: PlaybookFailureCause) => void;
+}
+
+/**
+ * What tells a request the provider refuses (`AI_APICallError`, status 400) and a malformed
+ * `AI_TASK_OVERRIDES` (`Error`, no status) from an outage (`ModelUnavailableError`) or a call that
+ * ran out of time (`TimeoutError`). Never the error's message: it can hold the request.
+ */
+export interface PlaybookFailureCause {
+  /** The class of the error. */
+  readonly error: string;
+  /** The status the provider answered with, when it answered. */
+  readonly status?: number;
+}
+
+/** The class and the status of a caught value, and nothing else of it. */
+function causeOf(error: unknown): PlaybookFailureCause {
+  const { name, statusCode, status } = (error ?? {}) as Record<string, unknown>;
+  const answered = [statusCode, status].find(Number.isInteger) as number | undefined;
+  return {
+    error: typeof name === 'string' && /^\w{1,60}$/.test(name) ? name : 'unknown',
+    ...(answered === undefined ? {} : { status: answered }),
+  };
 }
 
 export type PlaybookFailureCode =
@@ -364,10 +388,10 @@ export async function generatePlaybook(
       run.submissions >= MAX_SUBMISSIONS ? 'playbook_invalid_document' : 'playbook_no_document',
     );
   } catch (error) {
-    return failed(
-      error instanceof ModelUnavailableError && error.reason === 'route'
-        ? 'playbook_search_unavailable'
-        : 'playbook_model_failed',
-    );
+    if (error instanceof ModelUnavailableError && error.reason === 'route') {
+      return failed('playbook_search_unavailable');
+    }
+    options.onFailure?.(causeOf(error));
+    return failed('playbook_model_failed');
   }
 }

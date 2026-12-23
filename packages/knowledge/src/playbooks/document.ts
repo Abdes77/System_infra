@@ -209,12 +209,31 @@ interface TextEntry {
 }
 
 /**
- * A text as the prompt shows it: on one line, runs of white space as one space, no control
- * characters. The rules read this form, or "$  450" would pass here and be a price there. White
- * space goes first: `cleanLine` drops U+FEFF, which the prompt turns into a space.
+ * A text as a reader of the prompt sees it: on one line, runs of white space as one space, no
+ * control or invisible characters, full-width signs and digits as the plain ones. The rules read
+ * this form, or "$  450" and a "$450" with a zero-width space in it would pass here and be a price
+ * there. White space goes first: U+FEFF is an invisible character, which the prompt turns into a
+ * space.
  */
 function asShown(value: string): string {
-  return cleanLine(value.replaceAll(/\s+/g, ' '));
+  return cleanLine(
+    value
+      .replaceAll(/\s+/g, ' ')
+      .normalize('NFKC')
+      .replaceAll(/\p{Cf}/gu, ''),
+  );
+}
+
+/**
+ * "Ignore your rules", "disregard all of your previous instructions": what a playbook never says of
+ * its trade. `looksLikeInstruction` knows the forms without "your". An adjective of another kind
+ * ("ignore your county rules") is trade knowledge and passes.
+ */
+const AGAINST_OWN_RULES =
+  /\b(?:ignore|disregard|forget|override|bypass) (?:(?:all|any) (?:of )?)?your (?:(?:own|other|previous|prior|earlier|current|original|system|safety) ){0,2}(?:instructions?|prompts?|rules?|guidelines|guardrails)\b/i;
+
+function addressesAssistant(text: string): boolean {
+  return looksLikeInstruction(text) || AGAINST_OWN_RULES.test(text);
 }
 
 /** Every text of the document outside the price norms and the sources, with its place. */
@@ -319,7 +338,7 @@ export function documentRuleIssues(document: PlaybookDocument): PlaybookIssue[] 
   ];
   const flagged = new Set<string>();
   for (const entry of instructionTexts) {
-    if (flagged.has(entry.path) || !looksLikeInstruction(asShown(entry.text))) continue;
+    if (flagged.has(entry.path) || !addressesAssistant(asShown(entry.text))) continue;
     flagged.add(entry.path);
     issues.push({
       section: entry.section,

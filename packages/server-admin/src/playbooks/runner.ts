@@ -5,10 +5,16 @@
 // claims one row and makes one model call for it, under a lease longer than the call may take; a
 // process that dies in the call leaves the lease to run out, and the generation starts again.
 //
-// It works for no tenant and touches no tenant table. A log line holds codes and counts only.
+// It works for no tenant and touches no tenant table. A log line holds codes and counts only,
+// and of a failed call the error's class and status.
 import { stepsModelReady } from '@erp/server/adapters';
 import { startFleetTicks, type TickLoop } from '../fleet/tick.ts';
-import { generatePlaybook, type PlaybookFailureCode } from './generate.ts';
+import {
+  type GeneratePlaybookOptions,
+  generatePlaybook,
+  type PlaybookFailureCause,
+  type PlaybookFailureCode,
+} from './generate.ts';
 import {
   claimGeneration,
   failGeneration,
@@ -61,12 +67,9 @@ function timesOf({ callTimeoutMs, leaseMs }: PlaybookTickOptions) {
 /** Researches and writes the playbook of a claimed row, and ends the row or gives it back. */
 async function generateHeld(
   held: HeldGeneration,
-  options: { callTimeoutMs: number; signal?: AbortSignal },
+  options: GeneratePlaybookOptions,
 ): Promise<PlaybookTickResult> {
-  const result = await generatePlaybook(held.brief, {
-    timeoutMs: options.callTimeoutMs,
-    ...(options.signal ? { signal: options.signal } : {}),
-  });
+  const result = await generatePlaybook(held.brief, options);
   const { tokens } = result;
   const lost: PlaybookTickResult = { kind: 'lost', tokens };
   const fail = async (code: PlaybookFailureCode): Promise<PlaybookTickResult> =>
@@ -89,6 +92,12 @@ async function generateHeld(
     : lost;
 }
 
+/** Why the model's call failed, as the end of the pass's log line. */
+const causeText = (cause: PlaybookFailureCause | undefined): string => {
+  if (cause === undefined) return '';
+  return ` error=${cause.error}${cause.status === undefined ? '' : ` status=${cause.status}`}`;
+};
+
 /**
  * One pass: fails the rows whose last attempt was lost, then claims one row and generates its
  * playbook. Without a model, `generatePlaybook` asks nobody and the row ends
@@ -105,10 +114,19 @@ export async function runPlaybookTick(
   if (ended > 0) console.log(`playbook research: failed playbook_model_failed rows=${ended}`);
   const held = await claimGeneration({ now, leaseMs });
   if (!held) return { kind: 'idle' };
-  const result = await generateHeld(held, { callTimeoutMs, ...(signal ? { signal } : {}) });
+  let cause: PlaybookFailureCause | undefined;
+  const result = await generateHeld(held, {
+    timeoutMs: callTimeoutMs,
+    ...(signal ? { signal } : {}),
+    onFailure: (why) => {
+      cause = why;
+    },
+  });
   const code = 'code' in result ? ` ${result.code}` : '';
   const tokens = 'tokens' in result ? result.tokens : 0;
-  console.log(`playbook research: ${result.kind}${code} attempt=${held.attempts} tokens=${tokens}`);
+  console.log(
+    `playbook research: ${result.kind}${code} attempt=${held.attempts} tokens=${tokens}${causeText(cause)}`,
+  );
   return result;
 }
 
