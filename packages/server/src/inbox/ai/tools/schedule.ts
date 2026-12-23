@@ -5,6 +5,8 @@
 //
 // - The lead, the conversation and the tenant are the turn's. The one id an input has is a
 //   `slot_id`, which the module books only when it was offered in this conversation.
+// - They are given, and each runs, only while the lead's person is known to write (`leadIsTheirs` of
+//   `../../lead-scope.ts`).
 // - A draft turn gets `offer_times` only: nobody has approved the reply yet, so it changes nothing.
 // - A booking made by a turn whose reply the guard then refuses is cancelled again.
 // - No answer has a booking's or a lead's id, and none names a time the module did not give.
@@ -138,6 +140,10 @@ function toolsOf(turn: ProvidedTurn, lead: TurnLeadRecord): ToolSet {
       // A call that waited in a turn given up meanwhile does nothing.
       signal?.throwIfAborted();
       try {
+        // Asked now, not only when the turn began.
+        if (!(await lead.stillTheirs())) {
+          return refusalText({ status: 'refused', code: 'schedule_unavailable' }, mode);
+        }
         return await call();
       } catch (error) {
         turn.failures.push(error);

@@ -43,7 +43,7 @@
 // TSCH2S06b: a handover, of whatever cause, names the lead's live booking as it is read then
 // (`meeting.ts`): in the text it sends the customer, or, when it sends none (a draft, a failure, the
 // reply limit), in the members' notification.
-import { platformApi, type TenantRuntime } from '@erp/db';
+import { commitChange, platformApi, type TenantRuntime } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
   defineJob,
@@ -64,6 +64,7 @@ import { readAiSettings } from '../settings.ts';
 import {
   claimTurn,
   debounceSeconds,
+  markedOnly,
   REPLY_LEASE_SECONDS,
   type ReplyClaim,
   readGate,
@@ -79,7 +80,12 @@ import {
   TurnLost,
 } from './commit.ts';
 import { decideTurn, plainDecision, readContext, type TurnDecision } from './generate.ts';
-import { aiLimitDedupeKey, type HandoffNotice, handoffRecipients } from './handoff.ts';
+import {
+  aiLimitDedupeKey,
+  type HandoffNotice,
+  handoffRecipients,
+  notifyHandoff,
+} from './handoff.ts';
 import { liveMeeting, meetingForCustomer } from './meeting.ts';
 import { presenceTarget, showPresence } from './presence.ts';
 
@@ -136,7 +142,10 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
   const route = routeOf(runtime.features);
   if (!stepsModelReady(route)) return;
   const gate = await readGate(ctx.db, conversationId);
-  if (!gate) return;
+  if (!gate) {
+    await toldOfMarked(ctx, conversationId);
+    return;
+  }
   // 2. The debounce.
   const wait = debounceSeconds(gate, settings, replyHooks.now());
   if (wait !== null) return { again: { afterSeconds: wait } };
@@ -218,6 +227,41 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
     await giveUp(ctx, records, claim, runtime.features);
     throw error;
   }
+}
+
+/** The event of members told that the AI leaves a conversation to them. */
+export const INBOX_REPLY_LEFT = 'inbox.reply.left';
+
+/**
+ * A conversation the AI leaves alone only because a waiting message is marked `automated` (the
+ * receiving server calls its sender forged): it stays unanswered and unread, and the members who hear
+ * of a handover are told, once a UTC day and conversation. The AI is not paused, so nobody's forgery
+ * silences it for the person: it goes on once a member answered, and in their other conversations.
+ */
+async function toldOfMarked(ctx: JobContext, conversationId: string): Promise<void> {
+  if (!(await markedOnly(ctx.db, conversationId))) return;
+  const day = replyHooks.now().toISOString().slice(0, 10);
+  const dedupeKey = `${INBOX_HANDOFF.key}:marked:${conversationId}:${day}`;
+  const [told] = await ctx.db.read((tx) =>
+    tx.query(
+      `select 1 from tenant.notifications
+        where tenant_id = $1::uuid and kind = $2 and dedupe_key = $3 limit 1`,
+      [tx.tenantId, INBOX_HANDOFF.key, dedupeKey],
+    ),
+  );
+  if (told) return;
+  const records = await inboxRecords(ctx.tenantId, { requestId: ctx.idempotencyKey });
+  const notice = await handoffRecipients(ctx.db, records, conversationId, ctx.actor.requestId);
+  await commitChange(ctx.db, {
+    actor: ctx.actor,
+    action: INBOX_REPLY_LEFT,
+    object: { kind: 'inbox_conversation', id: conversationId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: (tx) => notifyHandoff(tx, notice, conversationId, dedupeKey),
+    audit: () => ({ conversationId, reason: 'automated' }),
+    events: () => [{ topic: INBOX_REPLY_LEFT, payload: { conversationId } }],
+  });
 }
 
 /** The tenant's runtime row when it is `active` (read now, not from a cache); else null. */

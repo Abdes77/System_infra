@@ -50,6 +50,11 @@
 // `handled_through_seq` with it when nothing else waits, so the AI makes no turn for it; it is
 // stored, shown and notified like any other, and a later message of ours is answered with it in
 // view. Decided here because the message's `metadata` is not kept after step 5.
+// A message its adapter marked `automated` (an email whose From the receiving server calls forged;
+// `inbox_messages.automated`) is stored, shown and notified like any other and makes no automatic
+// turn: the gate of every turn reads the mark (`ai/reply/claim.ts`), and a person is told
+// (`ai/reply/job.ts`). It opts nobody out or in. `inbox_messages.sender_proven` and `seq` are what
+// `lead-scope.ts` judges the tools of a turn by.
 // A blocked identity's message ends `skipped`; a closed conversation is never reopened (the
 // message starts a new one); a stale binding fails the run with `inbox_binding_stale` and leaves
 // the row `staged` for a later run. A record the steps rely on that a member deleted (a lead, a
@@ -141,6 +146,8 @@ interface StagedRow {
   commandId: string;
   receivedAt: string;
   payload: unknown;
+  /** The adapter's mark: no automatic turn answers it (`stage.ts`). */
+  automated: string | null;
 }
 
 /** What step 2 assigned to the message. */
@@ -272,9 +279,10 @@ async function ingestOnce(
     (options.now ?? (() => new Date()))(),
   );
 
-  // The opt-out word the message consists of, if any (read before step 5).
+  // The opt-out word the message consists of, if any (read before step 5). A message its adapter
+  // marked (`automated`: a forged sender) says nothing for the person whose address it bears.
   const word =
-    message.kind === 'text'
+    message.kind === 'text' && row.automated === null
       ? optOutWordOf(message.text, (await readAiSettings(ctx.db)).settings.optOut)
       : null;
 
@@ -296,6 +304,7 @@ async function ingestOnce(
     word,
     media,
     guarded,
+    message.sender.externalId,
   );
 }
 
@@ -363,8 +372,9 @@ async function readStaged(db: TenantDb, messageId: string): Promise<StagedRow | 
       command_id: string;
       received_at: string;
       payload: unknown;
+      automated: string | null;
     }>(
-      `select message_id, channel_id, state, command_id,
+      `select message_id, channel_id, state, command_id, automated,
               to_json(coalesce(received_at, created_at)) #>> '{}' as received_at, payload
          from tenant.inbox_messages
         where tenant_id = $1::uuid and message_id = $2::uuid and direction = 'in'`,
@@ -379,6 +389,7 @@ async function readStaged(db: TenantDb, messageId: string): Promise<StagedRow | 
     commandId: row.command_id,
     receivedAt: row.received_at,
     payload: row.payload,
+    automated: row.automated,
   };
 }
 
@@ -723,6 +734,7 @@ async function finish(
   word: 'stop' | 'start' | null,
   media: OutboxEvent | null,
   guarded: boolean,
+  senderId: string,
 ): Promise<void> {
   try {
     await ctx.commit({
@@ -750,6 +762,21 @@ async function finish(
                   updated_at = now()
             where tenant_id = $1::uuid and conversation_id = $2::uuid`,
           [tx.tenantId, conversationId, at, guarded],
+        );
+        // The message's place in the thread. A proven sender proves nothing for the person of the
+        // thread when somebody else wrote into it (an email names the thread by a Message-ID).
+        await tx.query(
+          `update tenant.inbox_messages m
+              set seq = t.message_seq,
+                  sender_proven = case when m.sender_proven
+                                       then coalesce(i.external_id = $4, false)
+                                       else m.sender_proven end
+             from tenant.inbox_threads t
+             left join tenant.inbox_identities i
+               on i.tenant_id = t.tenant_id and i.id = t.identity_id
+            where m.tenant_id = $1::uuid and m.message_id = $2::uuid
+              and t.tenant_id = $1::uuid and t.conversation_id = $3::uuid`,
+          [tx.tenantId, messageId, conversationId, senderId],
         );
         await tx.query(
           `insert into tenant.inbox_lead_state

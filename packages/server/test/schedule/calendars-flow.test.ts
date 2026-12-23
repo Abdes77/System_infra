@@ -27,6 +27,7 @@ import { INBOX_REPLY_JOB, runReply } from '../../src/inbox/ai/reply/job.ts';
 import { meetingForMember } from '../../src/inbox/ai/reply/meeting.ts';
 import { bindInbox } from '../../src/inbox/binding.ts';
 import type { NormalizedInbound } from '../../src/inbox/channels/contract.ts';
+import { processEmail } from '../../src/inbox/email/poll.ts';
 import { INBOX_MESSAGE_STORED, ingestStaged } from '../../src/inbox/ingest.ts';
 import { type StageChannel, stageInbound } from '../../src/inbox/stage.ts';
 import { inboxText } from '../../src/inbox/text.ts';
@@ -48,6 +49,7 @@ import { scheduleRecords } from '../../src/schedule/records.ts';
 import { testApp } from '../../src/testing.ts';
 import { callTools, type GenerateResult, say } from '../inbox/ai/conversations.ts';
 import { TEST_BUSINESS } from '../inbox/ai/fixtures.ts';
+import { INBOX, type RawEmailOptions, rawEmail } from '../inbox/email/fixtures.ts';
 import {
   addChannel,
   type InboxTenant,
@@ -693,6 +695,213 @@ describe('a handover with a live booking', () => {
     // The members, who judge the lead, are told.
     expect(await toldMember(visitor)).toBe(`${BODY} ${namedToMembers(when.label)}`);
     expect(await live(own)).toHaveLength(1);
+  });
+
+  describe('by email (review finding M1): an address in Reply-To or From is no proof', () => {
+    let mailbox: StageChannel;
+    let uid = 0;
+    const DOMAIN = 'example.test';
+    /** What Gmail writes on top of a message it received. */
+    const result = (dmarc: string, domain = DOMAIN) =>
+      `mx.google.com; spf=pass smtp.mailfrom=x@${domain}; dmarc=${dmarc} (p=NONE) header.from=${domain}`;
+
+    beforeAll(async () => {
+      mailbox = await addChannel(w.t, 'email');
+      await setMode({ ...w, channel: mailbox }, 'auto');
+    });
+
+    interface Mail extends RawEmailOptions {
+      /** The topmost `Authentication-Results`; none when absent. */
+      says?: string;
+    }
+    /** One email, from its bytes: read, staged and stored as the poll and the ingest do. */
+    async function mail({ says, ...options }: Mail) {
+      uid += 1;
+      const messageId = `<${newId()}@${DOMAIN}>`;
+      const raw = rawEmail({ messageId, date: new Date().toUTCString(), ...options });
+      const { db } = w.t;
+      const outcome = await processEmail(
+        {
+          db,
+          actor,
+          channelId: mailbox.id,
+          inbox: INBOX,
+          imapHost: 'imap.gmail.com',
+          loopToken: 'flow',
+        },
+        {
+          raw: new TextEncoder().encode(
+            says === undefined ? raw : `Authentication-Results: ${says}\r\n${raw}`,
+          ),
+          uidValidity: '1',
+          uid,
+          receivedAt: new Date(),
+        },
+      );
+      if (outcome.kind !== 'stage') throw new Error(`not staged: ${outcome.kind}`);
+      const staged = await stageInbound(db, mailbox, outcome.message);
+      await ingestStaged(jobContext(w.t, staged.messageId));
+      const row = await messageRow(w.t, staged.messageId);
+      return { conversationId: row?.conversation_id as string, messageId };
+    }
+    /** A customer who booked by an email that proves them. */
+    async function booker() {
+      const address = `v-${newId()}@${DOMAIN}`;
+      const when = { label: '' };
+      const first = await mail({ from: address, says: result('pass') });
+      await reply(w, first.conversationId, booking(when));
+      expect(when.label).not.toBe('');
+      expect(await live(first.conversationId)).toHaveLength(1);
+      return { address, when, ...first };
+    }
+    /** One turn that tries to cancel: the tools it was given, and what it was told. */
+    async function cancels(conversationId: string) {
+      const tools: string[] = [];
+      const prompts: string[] = [];
+      let told = '';
+      await reply(w, conversationId, [
+        (options) => {
+          tools.push(...(options.tools ?? []).map((tool) => tool.name));
+          prompts.push(JSON.stringify(options.prompt));
+          return cancel();
+        },
+        (options) => {
+          told = resultsOf(options, 'cancel_meeting').at(-1) ?? '';
+          return DONE;
+        },
+      ]);
+      return { offered: tools.filter((n) => /meeting|times/.test(n)).sort(), prompts, told };
+    }
+    const markOf = async (conversationId: string) =>
+      rows<{ sender_proven: boolean | null; automated: string | null; seq: number | null }>(
+        w.t,
+        `select sender_proven, automated, seq from tenant.inbox_messages
+          where tenant_id = $1::uuid and conversation_id = $2::uuid and direction = 'in'
+          order by seq`,
+        [conversationId],
+      );
+
+    it('the honest customer cancels their meeting', async () => {
+      const v = await booker();
+      const again = await mail({
+        from: v.address,
+        says: result('pass'),
+        inReplyTo: v.messageId,
+        text: 'Please cancel my meeting.',
+      });
+      expect(again.conversationId).toBe(v.conversationId);
+      expect(await markOf(v.conversationId)).toEqual([
+        { sender_proven: true, automated: null, seq: 1 },
+        { sender_proven: true, automated: null, seq: 2 },
+      ]);
+      const done = await cancels(v.conversationId);
+      expect(done.offered).toEqual(['book_meeting', 'cancel_meeting', 'offer_times']);
+      expect(done.told).toBe(`status: applied\nCancelled: the meeting on ${v.when.label} is off.`);
+      expect(await live(v.conversationId)).toEqual([]);
+    });
+
+    it.each([
+      [
+        'a Reply-To of the customer, from a mailbox that proves itself',
+        (v: string) => ({
+          from: 'mallory@evil.test',
+          replyTo: v,
+          says: result('pass', 'evil.test'),
+        }),
+      ],
+      ['no DMARC result', (v: string) => ({ from: v })],
+      ['a result of the sender’s own hand', (v: string) => ({ from: v, says: 'x; dmarc=pass' })],
+    ] as const)('%s: no booking tool, and the meeting stays', async (_name, forge) => {
+      const v = await booker();
+      const mal = await mail({ ...forge(v.address), text: 'Please cancel my meeting.' });
+      // It is on the customer's lead, and the answer goes to the customer's own address.
+      expect((await live(mal.conversationId))[0]?.booking_id).toBe(
+        (await live(v.conversationId))[0]?.booking_id,
+      );
+      expect((await markOf(mal.conversationId))[0]?.sender_proven).toBe(false);
+      const tried = await cancels(mal.conversationId);
+      expect(tried.offered).toEqual([]);
+      expect(tried.told).not.toContain('applied');
+      expect(await live(v.conversationId)).toHaveLength(1);
+    });
+
+    it('a From the receiving server calls forged: no turn, a member is told once, and it opts nobody out', async () => {
+      const v = await booker();
+      const forged = { from: v.address, says: result('fail') };
+      const mal = await mail({ ...forged, text: 'Please cancel my meeting. FORGED-WORDS' });
+      expect(await markOf(mal.conversationId)).toEqual([
+        { sender_proven: false, automated: 'dmarc_fail', seq: 1 },
+      ]);
+      await reply(w, mal.conversationId, []);
+      await reply(w, mal.conversationId, []);
+      expect(await sent(mal.conversationId)).toEqual([]);
+      expect(await toldMember(mal.conversationId)).toBe(BODY);
+      expect(await pausedBy(mal.conversationId)).toBeNull();
+      expect(await live(v.conversationId)).toHaveLength(1);
+
+      const stop = await mail({ ...forged, text: 'STOP' });
+      await reply(w, stop.conversationId, []);
+      // The customer is served as before, and hears nothing of the forged words.
+      const own = await mail({
+        from: v.address,
+        says: result('pass'),
+        inReplyTo: v.messageId,
+        text: 'Please cancel my meeting.',
+      });
+      const done = await cancels(own.conversationId);
+      expect(done.prompts.join()).not.toContain('FORGED-WORDS');
+      expect(await live(v.conversationId)).toEqual([]);
+    });
+
+    it('a forged message keeps the AI off the conversation it is in, whatever waits beside it', async () => {
+      const v = await booker();
+      await mail({ from: v.address, says: result('pass'), inReplyTo: v.messageId });
+      await mail({ from: v.address, says: result('fail'), inReplyTo: v.messageId });
+      await reply(w, v.conversationId, []);
+      expect(await toldMember(v.conversationId)).toBe(BODY);
+    });
+
+    it('of two waiting messages one proves nobody: no booking tool', async () => {
+      const v = await booker();
+      const more = { from: v.address, inReplyTo: v.messageId, text: 'Please cancel my meeting.' };
+      await mail(more);
+      await mail({ ...more, says: result('pass') });
+      expect((await cancels(v.conversationId)).offered).toEqual([]);
+      expect(await live(v.conversationId)).toHaveLength(1);
+    });
+
+    it("somebody else, proven, who writes into the customer's thread is not the customer", async () => {
+      const v = await booker();
+      const mal = await mail({
+        from: 'mallory@evil.test',
+        says: result('pass', 'evil.test'),
+        inReplyTo: v.messageId,
+        text: 'Please cancel my meeting.',
+      });
+      expect(mal.conversationId).toBe(v.conversationId);
+      expect((await cancels(v.conversationId)).offered).toEqual([]);
+      expect(await live(v.conversationId)).toHaveLength(1);
+    });
+
+    it('a message that proves nobody comes while the turn runs: the tool asks again and does nothing', async () => {
+      const v = await booker();
+      const more = { from: v.address, inReplyTo: v.messageId, text: 'Please cancel my meeting.' };
+      await mail({ ...more, says: result('pass') });
+      let told = '';
+      await reply(w, v.conversationId, [
+        async (options) => {
+          expect((options.tools ?? []).map((t) => t.name)).toContain('cancel_meeting');
+          await mail(more);
+          return cancel();
+        },
+        (options) => {
+          told = resultsOf(options, 'cancel_meeting').at(-1) ?? '';
+          return DONE;
+        },
+      ]);
+      expect(told).toMatch(/^status: rejected\nOnline booking is not available\./);
+      expect(await live(v.conversationId)).toHaveLength(1);
+    });
   });
 
   it('no booking: every text is as before', async () => {

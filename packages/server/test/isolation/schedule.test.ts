@@ -1285,6 +1285,7 @@ describe('the inbox AI and the calendars across tenants (design part 37, 5; Q37.
       name: 'Ada Lovelace',
       email: 'ada@example.test',
       phone: '+15555550123',
+      stillTheirs: async () => true,
       ...lead,
     },
   });

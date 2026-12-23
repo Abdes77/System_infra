@@ -125,6 +125,7 @@ function customer(side: Side, lead: Partial<Customer['lead']> = {}): Customer {
     name: 'Ada Lovelace',
     email: 'ada@example.test',
     phone: '+15555550123',
+    stillTheirs: async () => true,
     ...lead,
   };
   const conversationId = newId();
@@ -562,6 +563,48 @@ describe('TSCH2-KS3 calls at the same moment', () => {
       results: resultsIn(calls.get(String(i))),
     }));
   }
+});
+
+describe('a lead that is not known to be the writer’s any more', () => {
+  it('no tool does anything: each asks again when it runs', async () => {
+    const who = customer(a);
+    await booked(who);
+    let asked = 0;
+    const stranger = customer(a, {
+      ...who.lead,
+      stillTheirs: async () => {
+        asked += 1;
+        return false;
+      },
+    });
+    const done = await turn(stranger, [offer(), book('2031-03-04T14:00Z'), cancel(), DONE]);
+    expect(texts(done)).toHaveLength(3);
+    for (const text of texts(done)) {
+      expect(text).toMatch(/^status: rejected\nOnline booking is not available\./);
+    }
+    expect(asked).toBe(3);
+    expect(await liveFor(who)).toHaveLength(1);
+  });
+
+  it('a turn without the lead has no booking tool', async () => {
+    const { db, tenantId } = a.t;
+    const names: string[] = [];
+    modelHooks.languageModel = new MockLanguageModelV4({
+      doGenerate: async (call) => {
+        names.push(...(call.tools ?? []).map((t) => t.name));
+        return DONE;
+      },
+    });
+    const input = testInput({
+      now: NOW.toISOString(),
+      settings: { hours: { afterHoursMode: 'normal' } },
+      unanswered: ['Please cancel my meeting.'],
+    });
+    const context = { conversationId: newId(), lead: null, leadKeys: [], input };
+    const signal = new AbortController().signal;
+    await decideTurn(tenantId, context, 'auto', signal, 'default', { db, features: FEATURES });
+    expect(names.sort()).toEqual(KEPT);
+  });
 });
 
 describe('TSCH2-KS3 drafts and refused replies', () => {

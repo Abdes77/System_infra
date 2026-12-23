@@ -138,6 +138,19 @@ describe('scrubSecrets: patterns taken from the owner’s code', () => {
     }
   });
 
+  it('removes a whole whsec_ signing secret also when a letter, a digit or an escape touches it', () => {
+    const secrets = Array.from({ length: 200 }, () => newWebhookSecret());
+    for (const secret of ['whsec_ab+cd/efGH+ij/klMN+op/qrST+uv/wxYZ0123456=', ...secrets]) {
+      expect(scrubSecrets(`x${secret}`)).toBe('x[secret]');
+      expect(scrubSecrets(`id_${secret}`)).toBe('id_[secret]');
+      expect(scrubSecrets(`7${secret}`)).toBe('7[secret]');
+      expect(scrubSecrets(`%20${secret}`)).toBe('%20[secret]');
+      expect(scrubSecrets(JSON.stringify({ message: `bad\n${secret}` }))).toBe(
+        '{"message":"bad\\n[secret]"}',
+      );
+    }
+  });
+
   it('leaves the output of the older patterns as it was', () => {
     const token = 'a1b2c3d4'.repeat(8);
     expect(

@@ -18,6 +18,11 @@ export interface TurnLeadRecord {
   readonly name: string | null;
   readonly email: string | null;
   readonly phone: string | null;
+  /**
+   * Asked again by a tool each time it runs (`leadIsTheirs`): a message may have come, or somebody
+   * may have joined the lead, since the turn began. False: the tool does nothing.
+   */
+  readonly stillTheirs: () => Promise<boolean>;
 }
 
 /** One turn as a provider sees it. */
@@ -28,9 +33,10 @@ export interface ProvidedTurn {
   readonly features: readonly string[];
   readonly conversationId: string;
   /**
-   * Null when the lead is not known to be this person's alone: somebody who only typed another
-   * person's address is on that person's lead (`../../lead-scope.ts`). A tool that reads or changes
-   * something of the lead is not given then.
+   * Null when it is not known that this lead's person writes: somebody who only typed another
+   * person's address, or put it into an email's Reply-To or From, is on that person's lead
+   * (`leadIsTheirs` of `../../lead-scope.ts`). A tool that reads or changes something of the lead is
+   * not given then.
    */
   readonly lead: TurnLeadRecord | null;
   /** The mode of the claim: a draft waits for a member, so its turn may change nothing. */

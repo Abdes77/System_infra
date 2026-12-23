@@ -96,7 +96,13 @@ describe('a turn and the booking part', () => {
       t.tenantId,
       {
         conversationId: newId(),
-        lead: { id: newId(), name: 'Ada Lovelace', email: null, phone: null },
+        lead: {
+          id: newId(),
+          name: 'Ada Lovelace',
+          email: null,
+          phone: null,
+          stillTheirs: async () => true,
+        },
         leadKeys: [],
         input,
       },

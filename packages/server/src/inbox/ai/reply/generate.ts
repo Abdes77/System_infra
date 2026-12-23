@@ -33,7 +33,7 @@ import {
 } from '../../../knowledge/index.ts';
 import type { InboxBindings } from '../../binding.ts';
 import { CHANNEL_CAPABILITIES, CHANNEL_KINDS, type ChannelKind } from '../../channels/contract.ts';
-import { leadScope } from '../../lead-scope.ts';
+import { leadIsTheirs, leadScope } from '../../lead-scope.ts';
 import { leadTimeline, TIMELINE_LIMIT_MAX } from '../../leads.ts';
 import type { LeadKey } from '../../leads-resolve.ts';
 import type { InboxRecords } from '../../records.ts';
@@ -69,8 +69,9 @@ export interface ReplyContext {
   input: TurnInput;
   conversationId: string;
   /**
-   * The lead's record, for the tools that act for it; null when the lead holds more people than the
-   * conversation's scope (`leadScope`): it is then not known to be this person's.
+   * The lead's record, for the tools that act for it; null when it is not known to be this person who
+   * writes (`leadIsTheirs`): the lead holds more people than the conversation's scope, or a message
+   * waiting for the answer proves no sender.
    */
   lead: TurnLeadRecord | null;
   /** The keys of the conversation's scope (email, phone), for the guard's private-data rule. */
@@ -114,6 +115,19 @@ function historyItem(
   };
 }
 
+/** Which of the messages `ids` their adapter marked `automated` (a forged sender). */
+async function markedMessages(db: TenantDb, ids: readonly string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await db.read((tx) =>
+    tx.query<{ message_id: string }>(
+      `select message_id from tenant.inbox_messages
+        where tenant_id = $1::uuid and message_id = any($2::uuid[]) and automated is not null`,
+      [tx.tenantId, [...ids]],
+    ),
+  );
+  return new Set(rows.map((r) => r.message_id));
+}
+
 /**
  * Step 4: the turn's context, with no transaction open. The conversation record and its lead,
  * the lead's messages across the conversations of this one's scope (`leadScope`: those a proven
@@ -154,7 +168,13 @@ export async function readContext(
   const conversationField = b.inbox_message.fields.conversation;
   /** Newest first, as the timeline gives them. */
   const kept: { item: TurnHistoryItem; conversationId: string }[] = [];
+  // What bears a forged sender is no word of this person, also once a member dealt with it.
+  const forged = await markedMessages(
+    db,
+    page.items.map((entry) => entry.row.id),
+  );
   for (const entry of page.items) {
+    if (forged.has(entry.row.id)) continue;
     const item = historyItem(b, entry.row, entry.channel, input.channelKind);
     if (!item) continue;
     if (item.direction === 'out' && !KEPT_OUT_STATES.has(entry.deliveryState?.state ?? '')) {
@@ -206,9 +226,14 @@ export async function readContext(
   const playbook = input.playbooks
     ? await playbookFor(db.tenantId, tradeSegment(input.settings.playbook.trade))
     : null;
+  const name = str(lead.values[lf.name]);
+  const theirs = () => leadIsTheirs(db, conversation.id, lead.id);
   return {
     conversationId: conversation.id,
-    lead: scope.whole ? { id: lead.id, name: str(lead.values[lf.name]), email, phone } : null,
+    lead:
+      scope.whole && (await theirs())
+        ? { id: lead.id, name, email, phone, stillTheirs: theirs }
+        : null,
     input: {
       trigger: 'inbound_message',
       now: replyHooks.now().toISOString(),
@@ -217,7 +242,7 @@ export async function readContext(
         capabilities: CHANNEL_CAPABILITIES[input.channelKind],
       },
       lead: {
-        name: scope.whole ? str(lead.values[lf.name]) : scope.name,
+        name: scope.whole ? name : scope.name,
         channels: Array.isArray(channels) ? channels.filter(isChannelKind) : [],
       },
       history,

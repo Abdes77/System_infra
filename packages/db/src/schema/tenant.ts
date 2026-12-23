@@ -1543,6 +1543,11 @@ export const inboxMessages = tenantSchema.table(
     failedAt: at('failed_at'),
     createdAt: at('created_at').notNull().defaultNow(),
     updatedAt: at('updated_at').notNull().defaultNow(),
+    // Inbound only (3618): the proof of an email's sender, the mark that keeps the AI off, and the
+    // thread's `message_seq` the message got.
+    senderProven: boolean('sender_proven'),
+    automated: text('automated'),
+    seq: integer('seq'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.messageId] }),
