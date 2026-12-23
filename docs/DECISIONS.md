@@ -6159,6 +6159,7 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADHS16d: at the tenant's door every `PUT` at `clientcenter.` needs `objects`, not only the one of the insertion order: that host changes what an `Id` names, whatever the spelling of the path, and no wire sends another `PUT` there.
 - TADHS16d: at the tenant's door a `DELETE` for LinkedIn passes only in the form of a draft's address (`LINKEDIN_DRAFT`, which `reach.ts` uses as well); every other form is refused. The rule of TADHS16c looked for the address of an account and missed `/rest/adAccounts/<own>/%20`, `/rest/adAccounts/<own>/-` and `/rest/%20adAccounts/<own>`. No wire sends another `DELETE`.
 - TADHS16d: `door.test.ts` has the table for the bindings: per sample the answers of both looks for a connected and a managed row, with and without `objects`, because the second pair is what a binding gets wrong first.
+- TADH, order 82 (part 58 asks for a pattern in place of the platform lists of `4100_ads_pace.sql`): the lists stay closed. `packages/db/test/ads-pace.test.ts` ("knows the six platforms and refuses another one") and `ads-managers.test.ts` demand that an unknown platform is refused, and a pattern would mean loosening them. Part 58's migration 5801 widens the checks on `ads_pace`, `ads_pace_tenants`, `ads_holds`, `ads_alarms` and, if it needs managers, `ads_managers` (4101).
 
 ## Final build, track TADL
 
