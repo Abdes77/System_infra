@@ -9,7 +9,7 @@
     "phase": "review",
     "attempt": 1,
     "base": "334ba94ba8bed18d23c2dcd50c16ae5a337f92f5",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-23T18:33:02Z",
     "idle": 0,
     "review_try": 1,
@@ -164,7 +164,7 @@
     "TSCH2S09",
     "TSCH2S10"
   ],
-  "watchdog": "trig_01QToSrHSZi6FBr9f5aNJdMd",
+  "watchdog": null,
   "runner_started_at": "2026-12-18T19:24:00Z",
-  "taken_over_at": "2026-12-23T16:04:44Z"
+  "taken_over_at": "2026-12-23T18:33:11Z"
 }
