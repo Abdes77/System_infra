@@ -555,6 +555,30 @@ describe('opening a queue', () => {
     expect(lines('db.credential_refetch')).toHaveLength(2);
   });
 
+  it('dispatch-rotated-scoped: the queue opened by the second try carries the tenant scope', async () => {
+    const W = id('ws');
+    await register(W, { url: urlOf('dispatch', 'olds', secret()) });
+    expect((await rejection(openQueue({ databaseId: W, env }))).code).toBe('28P01');
+    await seal(W, urlOf('dispatch', 'news'));
+    const refetched = lines('db.credential_refetch').length;
+    const [mine, other] = [newId(), newId()];
+    // The cached credential is refused: this queue is the one of the second try.
+    const scoped = await open({ databaseId: W, tenantIds: [mine] });
+    expect(lines('db.credential_refetch')).toHaveLength(refetched + 1);
+    expect(await sessions('news')).not.toEqual([]);
+    await scoped.ensureQueues();
+    const foreign = await scoped.send('automation', jobOf(other));
+    // Its own claim, with no tenant named by the call: the other tenant's job is not taken.
+    expect(await scoped.fetch('automation', { batchSize: 10 })).toEqual([]);
+    const own = await scoped.send('automation', jobOf(mine));
+    expect((await scoped.fetch('automation', { batchSize: 10 })).map((j) => j.id)).toEqual([own]);
+    expect(await scoped.complete('automation', String(own))).toBe(true);
+    // The job was there to take: a queue without a scope takes it.
+    const all = await open({ databaseId: W });
+    expect((await all.fetch('automation', { batchSize: 10 })).map((j) => j.id)).toEqual([foreign]);
+    expect(await all.complete('automation', String(foreign))).toBe(true);
+  });
+
   it('dispatch-one-tenant: at most 2 connections, and 2, 1, 1 and 1 loops for the four client queues', async () => {
     const D = id('one');
     await register(D, { kind: 'dedicated' });

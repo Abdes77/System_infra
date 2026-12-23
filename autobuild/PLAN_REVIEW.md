@@ -112,6 +112,7 @@ orchestrator's rulings. Each was compared with the code first.
 | Section 20.8 and the table of narrow functions, the HOWTO sentence "Until TS6C", the pool sentence, `feed-expire`, 70 minutes | TS6CS15 |
 | TS6CS12: nothing in the report; the setup of `multi` and `parts-tick.ts` as exemplar still hold with the lines above | checked |
 | TS6CS08 also closes the gap TS6CS07 found (a retired database, restored copies among them, that a variable still names was served after a restart) and makes the 60 s look real | TS6CS08 items 4 and 5, tag `registry-unlisted:` |
+| Briefs of TS6CS14 and TS6CS15 brought up to the merge of main 4258035c0: room from core suites, K4's known cause in main, what else wakes a database, TS7B's request | autobuild/reports/TS6CmergeMain.md |
 
 ## Warnings of `node autobuild/ab.mjs validate`
 

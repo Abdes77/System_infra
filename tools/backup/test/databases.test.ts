@@ -87,6 +87,62 @@ describe('the sources of the copy tools', () => {
     }
   });
 
+  it('sources-entry-named: the first entry by name, a later one by number, under any label; never a piece of a password', () => {
+    const said = (list: string, label?: string): string => {
+      try {
+        parseDatabases(list, label);
+      } catch (e) {
+        return (e as Error).message;
+      }
+      return '';
+    };
+    // Unencoded `,`, `/`, `?`, `@` and `=` in a password: a comma cuts the entry in two.
+    const passwords = [
+      'Zq81-left,zq82right',
+      'Zq81-left,zq82right=zq83',
+      'Zq81-left,zq82right=zq83://x',
+      'Zq81-left,,zq82right=zq83',
+      'Zq81/zq82right',
+      'Zq81?zq82right',
+      'Zq81@zq82right',
+      'Zq81=zq82right',
+    ];
+    for (const label of [undefined, 'STANDBY_URLS']) {
+      const variable = label ?? 'BACKUP_DATABASES';
+      for (const password of passwords) {
+        const broken = `postgres://u:${password}@h.example/a`;
+        const other = `mysql://u:${password}@h.example/a`;
+        const lists = [
+          broken,
+          `main=${broken}`,
+          `main=${broken},b=${URL_A}`,
+          `a=${URL_A},b=${broken}`,
+          `a=${URL_A},b=${broken},c=${URL_A}`,
+          `main=${other}`,
+          `a=${URL_A},b=${other}`,
+        ];
+        for (const list of lists) {
+          const message = said(list, label);
+          for (const part of ['Zq81', 'zq82', 'zq83', 'S3cret', '9917', 'h.example']) {
+            expect(message, list).not.toContain(part);
+          }
+          if (message !== '') expect(message.startsWith(`${variable} `), list).toBe(true);
+        }
+        // The piece after the comma stands where a name would: it is counted, not named.
+        if (password.includes(',')) {
+          expect(said(`main=${broken}`, label), password).toMatch(/ entry 2 /);
+          expect(said(`a=${URL_A},b=${broken}`, label), password).toMatch(/ entry 3 /);
+        }
+      }
+      expect(said('main=mysql://u:p@h/erp', label)).toBe(
+        `${variable} entry "main" has no postgres:// URL`,
+      );
+      expect(said(`main=${URL_A},b=mysql://u:p@h/erp`, label)).toBe(
+        `${variable} entry 2 has no postgres:// URL`,
+      );
+    }
+  });
+
   it('sources-unset: run and verify refuse, restore --name goes on', async () => {
     await expect(backupSources({})).rejects.toThrow('names no database');
     expect(await backupSources({}, { optional: true })).toEqual({ databases: [], secrets: [] });
