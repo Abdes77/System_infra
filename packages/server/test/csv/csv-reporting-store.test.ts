@@ -22,9 +22,10 @@ import {
   type Workspace,
 } from '../procedures/support.ts';
 
-/** What the seam saw and does: every store's deps, and which stores refuse their lists. */
+/** What the seam saw and does: every store's deps, the action of every list, and which stores refuse their lists. */
 const seam = vi.hoisted(() => ({
   deps: [] as RecordStoreDeps[],
+  lists: [] as { copy: string | undefined; action: string | undefined }[],
   refuse: null as null | 'copy' | 'both',
   how: 'field' as 'field' | 'index' | 'slow',
 }));
@@ -36,6 +37,7 @@ vi.mock('@erp/records', async (importOriginal) => {
       seam.deps.push(deps);
       const store = real.createRecordStore(deps);
       const list: typeof store.list = (q) => {
+        seam.lists.push({ copy: deps.db.copy, action: q.action });
         const refused = seam.refuse === 'both' || (seam.refuse === 'copy' && deps.db.copy);
         if (!refused) return store.list(q);
         if (seam.how === 'field') return Promise.reject(new real.FieldNotReadyError(NAME));
@@ -106,6 +108,7 @@ beforeEach(() => {
     vi.stubEnv(name, value);
   }
   seam.deps = [];
+  seam.lists = [];
   seam.refuse = null;
   seam.how = 'field';
 });
@@ -148,6 +151,18 @@ describe('the store of an export on the reporting copy', () => {
       expect(memory.size).toBe(kept);
     },
   );
+
+  it('lists with the action export, on the copy and on the database itself after it', async () => {
+    expect((await exportAs(ws.members.admin)).status).toBe(200);
+    expect(seam.lists).toEqual([{ copy: 'reporting', action: 'export' }]);
+    seam.lists = [];
+    seam.refuse = 'copy';
+    expect((await exportAs(ws.members.admin)).status).toBe(200);
+    expect(seam.lists).toEqual([
+      { copy: 'reporting', action: 'export' },
+      { copy: undefined, action: 'export' },
+    ]);
+  });
 
   it('is recorded once per export with the request handle, on the copy and in a preview', async () => {
     const before = await recorded();
