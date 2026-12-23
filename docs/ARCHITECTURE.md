@@ -34,6 +34,7 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/script-sdk`, `packages/script-sandbox` | the types a staff script is written against and the runtime files that run it (`script-sdk`); the script compiler, the run limits and the sandboxes, local and Cloudflare (`script-sandbox`) (track T19A, "Staff scripts" below) | types: both; `script-sdk/runtime` and `script-sandbox`: server only |
 | `tools/`, `e2e/`, `templates/`, `contracts/` | check, KPI, database, performance and rehearsal scripts; Playwright tests; template data; stored API exports | development only |
 | `packages/ads-wire-linkedin` | LinkedIn's Marketing API as the shared ad wire contract: builds requests and reads answers, sends nothing (track TADL, section "LinkedIn ads wire") | pure (browser and server) |
+| `packages/intake` | understanding tables: column kinds, header matching, the import plan, its transforms and the proposal by rules (track TIMPK, section 6j) | pure (browser and server; no app or package imports it yet) |
 
 ## 2. Dependency rules
 
@@ -53,6 +54,7 @@ ads-wire-meta -> (none)
 ads-wire-tiktok -> (none)
 ledger        -> (none)
 purchasing    -> (none)
+intake        -> money             (track TIMPK, section 6j)
 einvoice      -> (none)
 workflow      -> (none)
 records       -> db
@@ -130,6 +132,10 @@ Further rules, each enforced by a check in `pnpm verify`:
 - `packages/einvoice` imports nothing and has no dependency; only `server` may import it; it is server-only,
   so, like `egress`, `apps/client` and `apps/admin` may not (`serverOnly` in `.dependency-cruiser.cjs`,
   track T15X); no package imports it yet (track T15S is the first).
+- `packages/intake` imports only `@erp/money` of the workspace (not even `@erp/script-sdk`) and, outside it,
+  `zod`, `date-fns`, `@date-fns/utc`, `@date-fns/tz`, `libphonenumber-js`, `leven` and `@noble/hashes`; no
+  package may import it yet, only `apps/client` and `apps/admin` through the loops of `.dependency-cruiser.cjs`
+  (track TIMPK); TIMPS adds `server`.
 - `packages/stock` imports nothing and has no dependency; no package may import it yet
   (`.dependency-cruiser.cjs`, track T16V; `apps/client` and `apps/admin` may, as every browser-safe
   package); track T16C lets `server` and `blocks` import it.
@@ -1712,6 +1718,72 @@ The tests (`pnpm test packages/ads-signals`):
   compared under happy-dom, under node and in two child processes with another time zone and locale.
 - `imports.test.ts`, `source.test.ts` and `surface.test.ts` guard the imports, the allowed operations and
   the exported names.
+
+## 6j. Understanding tables (track TIMPK)
+
+The design is `docs/design/part-40.md` (14.1 and 14.3). `packages/intake` (`@erp/intake`) takes the tables a
+file or a source holds and says what is in them and how they could become records. It is pure and browser-safe
+(no Node module, no clock, no randomness, no I/O), has `"sideEffects": false`, one entry (`src/index.ts`, 13
+values, `test/surface.test.ts`) and imports only `@erp/money` of the workspace; its packages are `zod`,
+`date-fns`, `@date-fns/utc`, `@date-fns/tz`, `libphonenumber-js`, `leven` and `@noble/hashes`. No app or
+package imports it yet, so nothing changes for people using the app. The data goes one way: columns (a
+`SourceTable`) -> profiles -> matches -> plan -> rows. The types are all in `src/types.ts`; a `Cell` is a text
+or `null`.
+
+- `assertTable(table)`: throws a `TypeError` naming the first broken rule of the table shape (column names not
+  empty and not repeated, every row as long as the columns, every cell a text or `null`); the message holds no
+  cell.
+- `detectColumns(table, { sampleRows })`: one `ColumnProfile` per column (kind, confidence, format, at most five
+  examples), judged on the cells alone, at most 1,000 filled cells spread evenly over the table unless
+  `sampleRows` says otherwise. The narrow kinds are tried first. Yes/no, addresses, telephone numbers, dates,
+  numbers and amounts need 95 % of the sample; one cell over 255 characters or with a line break makes a text
+  column `longText`. A decimal or group sign the cells leave open is left out. Day or month first is not left
+  out: `format.date` is then day first and `format.dateAlternatives` lists every order that fits, so a caller
+  that reads `date` alone reads a guess.
+- `loadDictionary(languages)`: the headers of the named languages by concept (`dictionaries/en.json`,
+  `sv.json`), frozen; a language without a file adds nothing.
+- `normalizeHeader(text)`: lower case, accents folded, every run of anything but letters and digits one space,
+  trimmed.
+- `matchHeaders(profiles, target, dictionary)`: which field each column fills and why: the key or a label
+  (score 1), a concept of the dictionary (0.9), a misspelling of a key or label (at least 0.85 alike, scored
+  0.8 x the likeness), and for a column without a header alone the one free `email`, `phone` or `url` field of
+  its kind (0.6). A field goes to one column; a tie, a field that is not writable and a header that nobody
+  knows leave it open.
+- `rankTypes(profiles, targets, dictionary)`: the types by the mean score of the columns with data, best first,
+  ties in the order given.
+- `planSchema`: the zod shape of an `IntakePlan` (version 1), strict at every depth, with its limits (50
+  objects, 200 fields, 2,000 map entries, 524,288 bytes of JSON). The `path` of its errors holds the keys of
+  option maps, which are texts of cells, so nobody logs it.
+- `planIssues(plan, { tables, targets })`: what is wrong with a plan against the tables and the workspace, each
+  `{ path, code, level }` in the order of the plan; two codes are warnings (`required_not_mapped`,
+  `column_not_used`). Its paths hold no cell.
+- `loadOrder(plan)`: the sources in levels so that every reference points to an earlier level; a reference of
+  an object to itself is filled later. Objects in a cycle, and those that point to them, are one last level
+  without that promise; `planIssues` reports the cycle as an error.
+- `applyPlan(object, columns, row, { defaultCountry, defaultCurrency })`: one row under one object of a plan:
+  the values, the issues and whether the row is skipped. It runs the fourteen transforms of
+  `src/transforms.ts` and never throws for a plan that passed `planSchema` and any row. What it prepares is
+  cached by the `object` and `columns` passed, so both are read as fixed; a changed plan is passed as a copy.
+- `proposePlan({ tables, targets, dictionary, hints, types })`: a valid plan and the `open` questions, without
+  the AI. A table gets a type when its best score is at least 0.45 (`MIN_SCORE`) and at least 0.05 above the
+  second (`MIN_MARGIN`, both in `src/propose.ts`), also with every key, label and concept counted alike and
+  without a bare `Name` column. `types` (table name to the `typeKey` of a target) gives a table its type, so
+  that a caller that knows it does not write the rules again; an unknown one is reported open as
+  `type_unknown` with `given`. A date whose order cannot be told is mapped day first and listed open as
+  `date_order`: the caller asks before it imports. References, choices, currencies, dates, new fields (only with
+  `allowNewFields`) and the size of the plan follow from there.
+- `tableSignature(table)`: the normalized column names, sorted, one a line.
+- `signatureHash(signature)`: its SHA-256 in hexadecimal, so that a file seen before is known again.
+
+What stays open on purpose: a column that could be two things, full names in one column (rules do not split
+them), a type that no score settles, and references without one target. A question costs a person less than a
+wrong value. The package holds no word of a template (M15): targets, their labels and their concepts come from
+the caller, and the dictionaries hold general words.
+
+Tests (`pnpm test packages/intake`): fixed cases per part, 61 fixture tables (a third of each group held out)
+and 21 fresh tables made without sight of the code, generated rows and tables that must never throw, and hostile
+inputs (`test/edge.test.ts`). KPIs: KIMP2a (column kinds), KIMP2b (mapping by rules) and KIMP9 (never throws),
+computed by `pnpm exec tsx tools/kpi/intake.ts`.
 
 ## 7. Permissions
 

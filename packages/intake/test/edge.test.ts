@@ -689,6 +689,8 @@ describe('10: what is a question, not a guess', () => {
     ];
     const cells: Record<string, Cells> = {
       'Revisorns mejl': times(3, (r) => `a${r}@byra${r}.test`),
+      'Kontaktens mejl': times(3, (r) => `k${r}@firma${r}.test`),
+      Direktnummer: times(3, (r) => `+46 70 174 06 0${r}`),
       'Hyresv\u00e4rd telefon': times(3, (r) => `+46 8 465 004 0${r}`),
       'Contract PDF': times(3, (r) => `https://files.test/${r}.pdf`),
     };

@@ -6496,3 +6496,10 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TIMPS1S10b: `restore/engine.ts` imports the hook `intake.stop` (`restore/intake.ts`), not `jobs/tenant-restore.ts` as the text of design part 40, section 3, says. The command `pnpm tenant:restore`, the rehearsal and most tests reach a restore through the engine without the job's file, and with the entry in `REPLAY_REQUIRED` each would be refused `replay_missing:intake.stop`. The requirement is that no restore runs without the hook, and every way in passes the engine.
 - TIMPS1S10b: the hook also clears `asked_at` of the runs it ends, as every other end of a run does (`moveRun`), so that no ended run looks as if the sweep still waited for it.
 - TIMPS1S10b: the hook has its own four statements instead of `markStagingStale` of `packages/server/src/intake/store.ts`: `@erp/server` does not export that function, its sources are closed to this step, and the hook clears `plan_to_ask` in the same statement as `preview_run_id`.
+- TIMPKS11: (spec, default) English and Swedish dictionaries first (the first markets); a language is added as one data file.
+- TIMPKS11: (spec, default) a column that could be two things is left open, not guessed (KIMP2b's limit on wrong fields).
+- TIMPKS11: (spec, default) dates whose order cannot be told default to day first and are listed in `open`.
+- TIMPKS11: (spec, default) the fixture targets are made up, so that no CRM word enters the package (M15).
+- TIMPKS11: the acceptance run takes `pnpm accept:run --only check:selftest --strict` and, last, a full `pnpm verify` run by the builder in place of `--only verify`, which stops at 1,000 s, less than verify needs on this machine; no limit is raised.
+- TIMPKS11: the library section of docs/ARCHITECTURE.md is `6j`, because `6i` is taken by the advertising signals (TADN).
+- TIMPKS11: one row for the suite `kpi:ai` is added to the Suites table of docs/BUILD_REPORT.md (as T15VS10 did for other suites): `node tools/checks/report.mjs` failed on main without it, and the step has to pass it; the brief's rule on rows that start with another track's id is kept for this track's own section.

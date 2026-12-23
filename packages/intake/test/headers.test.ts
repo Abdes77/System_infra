@@ -443,6 +443,8 @@ describe('by kind', () => {
     for (const [name, kind] of [
       ['Reach', 'email'],
       ['Revisorns mejl', 'email'],
+      ['Kontaktens mejl', 'email'],
+      ['Direktnummer', 'phone'],
       ['Alarmcentral', 'phone'],
       ['Logo', 'url'],
     ] as const) {

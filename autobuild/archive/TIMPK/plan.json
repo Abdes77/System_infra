@@ -1,0 +1,2383 @@
+{
+  "version": 1,
+  "project": "erp-final-TIMPS1",
+  "branch": "claude/final-build-timps1",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro97y8AxoRG6GdPWfC89",
+  "requirements": {
+    "Q40.100": "Tables",
+    "Q40.101": "The table types and the two packages wired in",
+    "Q40.102": "Feature key and limits",
+    "Q40.103": "Projects and runs",
+    "Q40.104": "Uploads",
+    "Q40.105": "Collect, in slices that yield",
+    "Q40.106": "The same table again",
+    "Q40.107": "Targets and checkPlan",
+    "Q40.108": "The proposal, with goOn and stillToAsk",
+    "Q40.109": "What the AI may see",
+    "Q40.110": "The import mark",
+    "Q40.111": "Clean-up and restore",
+    "Q40.112": "Isolation and permissions",
+    "Q40.113": "No personal data beside staging",
+    "Q40.114": "Documents",
+    "Q40.115": "Room for connected sources",
+    "Q40.116": "One end for every run"
+  },
+  "kpis": [
+    {
+      "id": "K1",
+      "name": "Tenant isolation",
+      "target": "0 leaks",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "TIMPS1S11"
+    },
+    {
+      "id": "K2",
+      "name": "Permissions matrix",
+      "target": "100 %, with the targets of part 40",
+      "how": "pnpm kpi:k2 --gate",
+      "step": "TIMPS1S11"
+    },
+    {
+      "id": "KIMP17",
+      "name": "Silence of imported records",
+      "target": "0 runs of 1,000; 1,000 with sets_off; 1,000 by hand",
+      "how": "ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/mark.slow.test.ts",
+      "step": "TIMPS1S09a"
+    },
+    {
+      "id": "KSTAGE",
+      "name": "Staging 250,000 rows of 10 columns",
+      "target": "600 s of job time; the same rows after 20 stops",
+      "how": "ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/collect.slow.test.ts",
+      "step": "TIMPS1S06d"
+    },
+    {
+      "id": "K3",
+      "name": "Speed at volume",
+      "target": "not worse than at the start",
+      "how": "pnpm kpi:k3 --gate",
+      "step": "TIMPS1S12"
+    },
+    {
+      "id": "K4",
+      "name": "Upgrade under load",
+      "target": "0 failed of 5,000 requests, 0 jobs lost or run twice",
+      "how": "pnpm kpi:k4 --gate",
+      "step": "TIMPS1S12"
+    },
+    {
+      "id": "K5",
+      "name": "Signup to a usable workspace",
+      "target": "signup <= 60 s, provisioning <= 5 s",
+      "how": "pnpm kpi:k5 --gate",
+      "step": "TIMPS1S12"
+    },
+    {
+      "id": "K6",
+      "name": "Client size and navigation",
+      "target": "not worse than at the start",
+      "how": "pnpm kpi:k6 --gate",
+      "step": "TIMPS1S12"
+    },
+    {
+      "id": "K7",
+      "name": "Configuration fixtures",
+      "target": "100 %",
+      "how": "pnpm kpi:k7 --gate",
+      "step": "TIMPS1S12"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Key, limits, tables and attack cases (no packages)"
+    },
+    {
+      "id": "M2",
+      "title": "Projects, uploads and the job (no packages)"
+    },
+    {
+      "id": "M3",
+      "title": "Mark and settling (no packages)"
+    },
+    {
+      "id": "M4",
+      "title": "Clean-up and restore (no packages)"
+    },
+    {
+      "id": "M5",
+      "title": "The packages wired in, staging and files"
+    },
+    {
+      "id": "M6",
+      "title": "The plan, the proposal and the whole path"
+    },
+    {
+      "id": "M7",
+      "title": "Independent review and acceptance"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TIMPS1S01",
+      "title": "What exists, the feature key, the limits and the AI setting",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Needs neither package. Naming what is reused, one key, four numbers and one setting: fixed by the design, so sonnet is enough.",
+      "depends_on": [],
+      "covers": [
+        "Q40.102",
+        "Q40.109"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs verify TIMPS1S01",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs report TIMPS1S01 \"Added to verify:\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs fences",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm test packages/config packages/api-contract packages/i18n packages/server/test/settings-module packages/server/test/intake",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs report TIMPS1S01 Reused: \"No further npm package:\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node -e \"const s=require('fs').readFileSync('packages/config/src/features.ts','utf8');process.exit(s.includes(\\\"key: 'intake.core'\\\")?0:1)\"",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "autobuild/CORRECTIONS.md",
+        "autobuild/steps/timps1-gate.mjs",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/suites.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/online",
+        "packages/db/migrations/platform",
+        "apps",
+        "e2e",
+        "templates",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/src/procedures/files.ts",
+        "packages/server/src/procedures/csv.ts",
+        "packages/server/src/procedures/csv-import.ts",
+        "packages/server/src/jobs/file-jobs.ts",
+        "packages/server/src/jobs/records-import.ts",
+        "packages/server/src/files/detect.ts",
+        "packages/server/src/adapters/object-store.ts",
+        "packages/server/src/adapters/scan.ts",
+        "packages/records/src/store/history.ts",
+        "packages/db/src/queue.ts",
+        "packages/jobs",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "packages/server/package.json",
+        "packages/api-contract/package.json"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TIMPS1S02",
+      "title": "The nine tables: migrations 4000 to 4003",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Needs neither package. Tenant isolation, and seven later tracks write these tables; the review stands in for Fable (FABLE_OWED).",
+      "depends_on": [],
+      "covers": [
+        "Q40.100"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs verify TIMPS1S02",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs report TIMPS1S02 \"Added to verify:\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs fences",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm db:migrate",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm test packages/db/test/tenant-tables.test.ts packages/db/test/intake-tables.test.ts packages/db/test/contract/client-role.test.ts packages/server/test/isolation/client-role.test.ts packages/server/test/isolation/tables.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs report TIMPS1S02 \"Corrections applied:\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "autobuild/CORRECTIONS.md",
+        "autobuild/steps/timps1-gate.mjs",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/suites.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/online",
+        "packages/db/migrations/platform",
+        "apps",
+        "e2e",
+        "templates",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/src/procedures/files.ts",
+        "packages/server/src/procedures/csv.ts",
+        "packages/server/src/procedures/csv-import.ts",
+        "packages/server/src/jobs/file-jobs.ts",
+        "packages/server/src/jobs/records-import.ts",
+        "packages/server/src/files/detect.ts",
+        "packages/server/src/adapters/object-store.ts",
+        "packages/server/src/adapters/scan.ts",
+        "packages/records/src/store/history.ts",
+        "packages/db/src/queue.ts",
+        "packages/jobs",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "packages/server/package.json",
+        "packages/api-contract/package.json"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TIMPS1S03",
+      "title": "The attack cases first, for the part without packages",
+      "milestone": "M1",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Needs neither package. The cases are the specification of S04 to S10, written by somebody who has not built them.",
+      "depends_on": [
+        "TIMPS1S01",
+        "TIMPS1S02"
+      ],
+      "covers": [
+        "Q40.112"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs verify TIMPS1S03",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs report TIMPS1S03 \"Added to verify:\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs fences",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm test packages/server/test/isolation/intake.test.ts packages/server/test/isolation/tables.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs red",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "autobuild/CORRECTIONS.md",
+        "autobuild/steps/timps1-gate.mjs",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/suites.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/online",
+        "packages/db/migrations/platform",
+        "apps",
+        "e2e",
+        "templates",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/src/procedures/files.ts",
+        "packages/server/src/procedures/csv.ts",
+        "packages/server/src/procedures/csv-import.ts",
+        "packages/server/src/jobs/file-jobs.ts",
+        "packages/server/src/jobs/records-import.ts",
+        "packages/server/src/files/detect.ts",
+        "packages/server/src/adapters/object-store.ts",
+        "packages/server/src/adapters/scan.ts",
+        "packages/records/src/store/history.ts",
+        "packages/db/src/queue.ts",
+        "packages/jobs",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "packages/server/package.json",
+        "packages/api-contract/package.json"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TIMPS1S04",
+      "title": "Projects and runs",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Needs neither package. Every later procedure asks this step whose a project is: permissions, reviewed in place of Fable.",
+      "depends_on": [
+        "TIMPS1S01",
+        "TIMPS1S02",
+        "TIMPS1S03"
+      ],
+      "covers": [
+        "Q40.103"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs verify TIMPS1S04",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs report TIMPS1S04 \"Added to verify:\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs fences",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm test packages/server/test/intake/projects.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs cases 1 16",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test packages/api-contract packages/server/test/billing-stage packages/server/test/isolation/procedures.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "autobuild/CORRECTIONS.md",
+        "autobuild/steps/timps1-gate.mjs",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/suites.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/online",
+        "packages/db/migrations/platform",
+        "apps",
+        "e2e",
+        "templates",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/src/procedures/files.ts",
+        "packages/server/src/procedures/csv.ts",
+        "packages/server/src/procedures/csv-import.ts",
+        "packages/server/src/jobs/file-jobs.ts",
+        "packages/server/src/jobs/records-import.ts",
+        "packages/server/src/files/detect.ts",
+        "packages/server/src/adapters/object-store.ts",
+        "packages/server/src/adapters/scan.ts",
+        "packages/records/src/store/history.ts",
+        "packages/db/src/queue.ts",
+        "packages/jobs",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "packages/server/package.json",
+        "packages/api-contract/package.json",
+        "packages/server/test/isolation/intake-cases/support.ts",
+        "packages/server/test/isolation/intake-cases/every-procedure.ts",
+        "packages/server/test/isolation/intake-cases/projects.ts",
+        "packages/server/test/isolation/intake-cases/uploads.ts",
+        "packages/server/test/isolation/intake-cases/collect.ts",
+        "packages/server/test/isolation/intake-cases/mark.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TIMPS1S05",
+      "title": "Uploads of source files",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Needs neither package. Files of a new kind that nobody may get back out.",
+      "depends_on": [
+        "TIMPS1S04"
+      ],
+      "covers": [
+        "Q40.104"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs verify TIMPS1S05",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs report TIMPS1S05 \"Added to verify:\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs fences",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm test packages/server/test/intake/uploads.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs cases 1 10 16",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test packages/server/test/files packages/api-contract packages/server/test/isolation/procedures.test.ts packages/server/test/billing-stage",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/checks/quota-sites.mjs",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "autobuild/CORRECTIONS.md",
+        "autobuild/steps/timps1-gate.mjs",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/suites.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/online",
+        "packages/db/migrations/platform",
+        "apps",
+        "e2e",
+        "templates",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/src/procedures/files.ts",
+        "packages/server/src/procedures/csv.ts",
+        "packages/server/src/procedures/csv-import.ts",
+        "packages/server/src/jobs/file-jobs.ts",
+        "packages/server/src/jobs/records-import.ts",
+        "packages/server/src/files/detect.ts",
+        "packages/server/src/adapters/object-store.ts",
+        "packages/server/src/adapters/scan.ts",
+        "packages/records/src/store/history.ts",
+        "packages/db/src/queue.ts",
+        "packages/jobs",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "packages/server/package.json",
+        "packages/api-contract/package.json",
+        "packages/server/test/isolation/intake-cases/support.ts",
+        "packages/server/test/isolation/intake-cases/every-procedure.ts",
+        "packages/server/test/isolation/intake-cases/projects.ts",
+        "packages/server/test/isolation/intake-cases/uploads.ts",
+        "packages/server/test/isolation/intake-cases/collect.ts",
+        "packages/server/test/isolation/intake-cases/mark.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TIMPS1S06a",
+      "title": "The collect job: collectors, scanning, slices, pausing and going on",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Needs neither package. First part of the spec's S06: the frame of the job, with a made-up collector.",
+      "depends_on": [
+        "TIMPS1S04",
+        "TIMPS1S05"
+      ],
+      "covers": [
+        "Q40.105",
+        "Q40.115"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs verify TIMPS1S06a",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs report TIMPS1S06a \"Added to verify:\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs fences",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm test packages/server/test/intake/collect-job.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs cases 1 16",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test packages/server/test/isolation/jobs.test.ts packages/server/test/isolation/procedures.test.ts packages/server/test/jobs packages/api-contract packages/server/test/billing-stage",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs report TIMPS1S06a Yield:",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "autobuild/CORRECTIONS.md",
+        "autobuild/steps/timps1-gate.mjs",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/suites.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/online",
+        "packages/db/migrations/platform",
+        "apps",
+        "e2e",
+        "templates",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/src/procedures/files.ts",
+        "packages/server/src/procedures/csv.ts",
+        "packages/server/src/procedures/csv-import.ts",
+        "packages/server/src/jobs/file-jobs.ts",
+        "packages/server/src/jobs/records-import.ts",
+        "packages/server/src/files/detect.ts",
+        "packages/server/src/adapters/object-store.ts",
+        "packages/server/src/adapters/scan.ts",
+        "packages/records/src/store/history.ts",
+        "packages/db/src/queue.ts",
+        "packages/jobs",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "packages/server/package.json",
+        "packages/api-contract/package.json",
+        "packages/server/test/isolation/intake-cases/support.ts",
+        "packages/server/test/isolation/intake-cases/every-procedure.ts",
+        "packages/server/test/isolation/intake-cases/projects.ts",
+        "packages/server/test/isolation/intake-cases/uploads.ts",
+        "packages/server/test/isolation/intake-cases/collect.ts",
+        "packages/server/test/isolation/intake-cases/mark.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TIMPS1S09a",
+      "title": "The import mark",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Needs neither package. First part of the spec's S09. A mark that can be forged would hide a person's own writes.",
+      "depends_on": [
+        "TIMPS1S02",
+        "TIMPS1S03",
+        "TIMPS1S04"
+      ],
+      "covers": [
+        "Q40.110"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs verify TIMPS1S09a",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs report TIMPS1S09a \"Added to verify:\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs fences",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm test packages/server/test/intake/mark.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/mark.slow.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "grep -qE '^- TIMPS1S09a:.*mark\\.slow\\.test\\.ts' docs/DECISIONS.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs cases 8 9",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test packages/server/test/workflows",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "autobuild/CORRECTIONS.md",
+        "autobuild/steps/timps1-gate.mjs",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/suites.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/online",
+        "packages/db/migrations/platform",
+        "apps",
+        "e2e",
+        "templates",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/src/procedures/files.ts",
+        "packages/server/src/procedures/csv.ts",
+        "packages/server/src/procedures/csv-import.ts",
+        "packages/server/src/jobs/file-jobs.ts",
+        "packages/server/src/jobs/records-import.ts",
+        "packages/server/src/files/detect.ts",
+        "packages/server/src/adapters/object-store.ts",
+        "packages/server/src/adapters/scan.ts",
+        "packages/records/src/store/history.ts",
+        "packages/db/src/queue.ts",
+        "packages/jobs",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "packages/server/package.json",
+        "packages/api-contract/package.json",
+        "packages/server/test/isolation/intake-cases/support.ts",
+        "packages/server/test/isolation/intake-cases/every-procedure.ts",
+        "packages/server/test/isolation/intake-cases/projects.ts",
+        "packages/server/test/isolation/intake-cases/uploads.ts",
+        "packages/server/test/isolation/intake-cases/collect.ts",
+        "packages/server/test/isolation/intake-cases/mark.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TIMPS1S09b",
+      "title": "What a write became, and one end for every run",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Needs neither package. Second part of the spec's S09: a mistake here makes a second import create every record twice.",
+      "depends_on": [
+        "TIMPS1S02",
+        "TIMPS1S03",
+        "TIMPS1S04"
+      ],
+      "covers": [
+        "Q40.116"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs verify TIMPS1S09b",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs report TIMPS1S09b \"Added to verify:\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs fences",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm test packages/records/test/written.test.ts packages/server/test/intake/settle.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs cases 8",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test packages/records/test/history packages/records/test/commands",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "autobuild/CORRECTIONS.md",
+        "autobuild/steps/timps1-gate.mjs",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/suites.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/online",
+        "packages/db/migrations/platform",
+        "apps",
+        "e2e",
+        "templates",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/src/procedures/files.ts",
+        "packages/server/src/procedures/csv.ts",
+        "packages/server/src/procedures/csv-import.ts",
+        "packages/server/src/jobs/file-jobs.ts",
+        "packages/server/src/jobs/records-import.ts",
+        "packages/server/src/files/detect.ts",
+        "packages/server/src/adapters/object-store.ts",
+        "packages/server/src/adapters/scan.ts",
+        "packages/records/src/store/history.ts",
+        "packages/db/src/queue.ts",
+        "packages/jobs",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "packages/server/package.json",
+        "packages/api-contract/package.json",
+        "packages/server/test/isolation/intake-cases/support.ts",
+        "packages/server/test/isolation/intake-cases/every-procedure.ts",
+        "packages/server/test/isolation/intake-cases/projects.ts",
+        "packages/server/test/isolation/intake-cases/uploads.ts",
+        "packages/server/test/isolation/intake-cases/collect.ts",
+        "packages/server/test/isolation/intake-cases/mark.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TIMPS1S10a",
+      "title": "The daily clean-up",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Needs neither package. First part of the spec's S10: it deletes, so the order of deletions matters.",
+      "depends_on": [
+        "TIMPS1S05",
+        "TIMPS1S06a",
+        "TIMPS1S09b"
+      ],
+      "covers": [
+        "Q40.111"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs verify TIMPS1S10a",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs report TIMPS1S10a \"Added to verify:\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs fences",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm test packages/server/test/intake/sweep.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test packages/server/test/isolation/jobs.test.ts packages/server/test/jobs packages/server/test/files",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs cases 1",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "autobuild/CORRECTIONS.md",
+        "autobuild/steps/timps1-gate.mjs",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/suites.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/online",
+        "packages/db/migrations/platform",
+        "apps",
+        "e2e",
+        "templates",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/src/procedures/files.ts",
+        "packages/server/src/procedures/csv.ts",
+        "packages/server/src/procedures/csv-import.ts",
+        "packages/server/src/jobs/file-jobs.ts",
+        "packages/server/src/jobs/records-import.ts",
+        "packages/server/src/files/detect.ts",
+        "packages/server/src/adapters/object-store.ts",
+        "packages/server/src/adapters/scan.ts",
+        "packages/records/src/store/history.ts",
+        "packages/db/src/queue.ts",
+        "packages/jobs",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "packages/server/package.json",
+        "packages/api-contract/package.json",
+        "packages/server/test/isolation/intake-cases/support.ts",
+        "packages/server/test/isolation/intake-cases/every-procedure.ts",
+        "packages/server/test/isolation/intake-cases/projects.ts",
+        "packages/server/test/isolation/intake-cases/uploads.ts",
+        "packages/server/test/isolation/intake-cases/collect.ts",
+        "packages/server/test/isolation/intake-cases/mark.ts",
+        "packages/server/test/isolation/intake-cases/settle.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TIMPS1S10b",
+      "title": "What a restore does with imports",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Needs neither package. Second part of the spec's S10, in the staff packages; a restore from any entry point must pass the hook.",
+      "depends_on": [
+        "TIMPS1S02",
+        "TIMPS1S09b"
+      ],
+      "covers": [
+        "Q40.111"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs verify TIMPS1S10b",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs report TIMPS1S10b \"Added to verify:\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs fences",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm test packages/server-admin/test/restore tools/tenant-restore/test",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test packages/server/test/isolation/tenant-restore.test.ts packages/db/test/tenant-tables.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "autobuild/CORRECTIONS.md",
+        "autobuild/steps/timps1-gate.mjs",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/suites.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/online",
+        "packages/db/migrations/platform",
+        "apps",
+        "e2e",
+        "templates",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/src/procedures/files.ts",
+        "packages/server/src/procedures/csv.ts",
+        "packages/server/src/procedures/csv-import.ts",
+        "packages/server/src/jobs/file-jobs.ts",
+        "packages/server/src/jobs/records-import.ts",
+        "packages/server/src/files/detect.ts",
+        "packages/server/src/adapters/object-store.ts",
+        "packages/server/src/adapters/scan.ts",
+        "packages/records/src/store/history.ts",
+        "packages/db/src/queue.ts",
+        "packages/jobs",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "packages/server/package.json",
+        "packages/api-contract/package.json",
+        "packages/server/test/isolation/intake-cases/support.ts",
+        "packages/server/test/isolation/intake-cases/every-procedure.ts",
+        "packages/server/test/isolation/intake-cases/projects.ts",
+        "packages/server/test/isolation/intake-cases/uploads.ts",
+        "packages/server/test/isolation/intake-cases/collect.ts",
+        "packages/server/test/isolation/intake-cases/mark.ts",
+        "packages/server/test/isolation/intake-cases/settle.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TIMPS1S06b",
+      "title": "Wire the two packages in",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "NEEDS THE PACKAGES. The first step that does: the orchestrating session has merged both heads before it. Dependency lines and one type test.",
+      "depends_on": [
+        "TIMPS1S01"
+      ],
+      "covers": [
+        "Q40.101"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs verify TIMPS1S06b",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs report TIMPS1S06b \"Added to verify:\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs fences",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs packages",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm install --frozen-lockfile",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm test packages/intake packages/intake-files packages/server/test/intake/table-types.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/checks/imports.mjs",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs report TIMPS1S06b \"Contract differences:\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "autobuild/CORRECTIONS.md",
+        "autobuild/steps/timps1-gate.mjs",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/suites.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/online",
+        "packages/db/migrations/platform",
+        "apps",
+        "e2e",
+        "templates",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/src/procedures/files.ts",
+        "packages/server/src/procedures/csv.ts",
+        "packages/server/src/procedures/csv-import.ts",
+        "packages/server/src/jobs/file-jobs.ts",
+        "packages/server/src/jobs/records-import.ts",
+        "packages/server/src/files/detect.ts",
+        "packages/server/src/adapters/object-store.ts",
+        "packages/server/src/adapters/scan.ts",
+        "packages/records/src/store/history.ts",
+        "packages/db/src/queue.ts",
+        "packages/jobs",
+        "packages/server/test/isolation/intake-cases/support.ts",
+        "packages/server/test/isolation/intake-cases/every-procedure.ts",
+        "packages/server/test/isolation/intake-cases/projects.ts",
+        "packages/server/test/isolation/intake-cases/uploads.ts",
+        "packages/server/test/isolation/intake-cases/collect.ts",
+        "packages/server/test/isolation/intake-cases/mark.ts",
+        "packages/server/test/isolation/intake-cases/settle.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TIMPS1S06c",
+      "title": "Writing staging",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "NEEDS THE PACKAGES. Second part of the spec's S06: the three functions every kind of source writes through.",
+      "depends_on": [
+        "TIMPS1S06a",
+        "TIMPS1S06b"
+      ],
+      "covers": [
+        "Q40.106",
+        "Q40.115"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs verify TIMPS1S06c",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs report TIMPS1S06c \"Added to verify:\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs fences",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm test packages/server/test/intake/stage.test.ts packages/server/test/intake/collect-job.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs cases 1",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "autobuild/CORRECTIONS.md",
+        "autobuild/steps/timps1-gate.mjs",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/suites.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/online",
+        "packages/db/migrations/platform",
+        "apps",
+        "e2e",
+        "templates",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/src/procedures/files.ts",
+        "packages/server/src/procedures/csv.ts",
+        "packages/server/src/procedures/csv-import.ts",
+        "packages/server/src/jobs/file-jobs.ts",
+        "packages/server/src/jobs/records-import.ts",
+        "packages/server/src/files/detect.ts",
+        "packages/server/src/adapters/object-store.ts",
+        "packages/server/src/adapters/scan.ts",
+        "packages/records/src/store/history.ts",
+        "packages/db/src/queue.ts",
+        "packages/jobs",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "packages/server/package.json",
+        "packages/api-contract/package.json",
+        "packages/server/test/isolation/intake-cases/support.ts",
+        "packages/server/test/isolation/intake-cases/every-procedure.ts",
+        "packages/server/test/isolation/intake-cases/projects.ts",
+        "packages/server/test/isolation/intake-cases/uploads.ts",
+        "packages/server/test/isolation/intake-cases/collect.ts",
+        "packages/server/test/isolation/intake-cases/mark.ts",
+        "packages/server/test/isolation/intake-cases/settle.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TIMPS1S06d",
+      "title": "Collecting files, and looking at a table",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "NEEDS THE PACKAGES. Third part of the spec's S06: customer files are read here, never before the scanner called them clean.",
+      "depends_on": [
+        "TIMPS1S05",
+        "TIMPS1S06c"
+      ],
+      "covers": [
+        "Q40.105"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs verify TIMPS1S06d",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs report TIMPS1S06d \"Added to verify:\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs fences",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm test packages/server/test/intake/collect.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/collect.slow.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs cases 1 11",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/jobs.test.ts packages/api-contract packages/server/test/billing-stage",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs report TIMPS1S06d Staging: Memory:",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "autobuild/CORRECTIONS.md",
+        "autobuild/steps/timps1-gate.mjs",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/suites.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/online",
+        "packages/db/migrations/platform",
+        "apps",
+        "e2e",
+        "templates",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/src/procedures/files.ts",
+        "packages/server/src/procedures/csv.ts",
+        "packages/server/src/procedures/csv-import.ts",
+        "packages/server/src/jobs/file-jobs.ts",
+        "packages/server/src/jobs/records-import.ts",
+        "packages/server/src/files/detect.ts",
+        "packages/server/src/adapters/object-store.ts",
+        "packages/server/src/adapters/scan.ts",
+        "packages/records/src/store/history.ts",
+        "packages/db/src/queue.ts",
+        "packages/jobs",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "packages/server/package.json",
+        "packages/api-contract/package.json",
+        "packages/server/test/isolation/intake-cases/support.ts",
+        "packages/server/test/isolation/intake-cases/every-procedure.ts",
+        "packages/server/test/isolation/intake-cases/projects.ts",
+        "packages/server/test/isolation/intake-cases/uploads.ts",
+        "packages/server/test/isolation/intake-cases/collect.ts",
+        "packages/server/test/isolation/intake-cases/mark.ts",
+        "packages/server/test/isolation/intake-cases/settle.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TIMPS1S07",
+      "title": "Targets, and checking and saving a plan",
+      "milestone": "M6",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "NEEDS THE PACKAGES. Permissions: hidden fields and types may not be learnt from targets or issues.",
+      "depends_on": [
+        "TIMPS1S04",
+        "TIMPS1S06b"
+      ],
+      "covers": [
+        "Q40.107"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs verify TIMPS1S07",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs report TIMPS1S07 \"Added to verify:\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs fences",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm test packages/server/test/intake/plan.test.ts packages/permissions/test/matrix/part-40.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs cases 1 3 16",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/isolation/procedures.test.ts packages/api-contract packages/server/test/billing-stage",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "autobuild/CORRECTIONS.md",
+        "autobuild/steps/timps1-gate.mjs",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/suites.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/online",
+        "packages/db/migrations/platform",
+        "apps",
+        "e2e",
+        "templates",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/src/procedures/files.ts",
+        "packages/server/src/procedures/csv.ts",
+        "packages/server/src/procedures/csv-import.ts",
+        "packages/server/src/jobs/file-jobs.ts",
+        "packages/server/src/jobs/records-import.ts",
+        "packages/server/src/files/detect.ts",
+        "packages/server/src/adapters/object-store.ts",
+        "packages/server/src/adapters/scan.ts",
+        "packages/records/src/store/history.ts",
+        "packages/db/src/queue.ts",
+        "packages/jobs",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "packages/server/package.json",
+        "packages/api-contract/package.json",
+        "packages/server/test/isolation/intake-cases/support.ts",
+        "packages/server/test/isolation/intake-cases/every-procedure.ts",
+        "packages/server/test/isolation/intake-cases/projects.ts",
+        "packages/server/test/isolation/intake-cases/uploads.ts",
+        "packages/server/test/isolation/intake-cases/collect.ts",
+        "packages/server/test/isolation/intake-cases/mark.ts",
+        "packages/server/test/isolation/intake-cases/settle.ts",
+        "packages/server/test/isolation/intake-cases/staging.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TIMPS1S08",
+      "title": "The proposal",
+      "milestone": "M6",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "NEEDS THE PACKAGES. What leaves for the AI provider is decided here.",
+      "depends_on": [
+        "TIMPS1S01",
+        "TIMPS1S06a",
+        "TIMPS1S07"
+      ],
+      "covers": [
+        "Q40.108",
+        "Q40.109"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs verify TIMPS1S08",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs report TIMPS1S08 \"Added to verify:\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs fences",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm test packages/server/test/intake/propose.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs cases 1 3 16",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test packages/server/test/isolation/procedures.test.ts packages/api-contract",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs report TIMPS1S08 TIMPP: TIMPA: \"For the chain session:\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "autobuild/CORRECTIONS.md",
+        "autobuild/steps/timps1-gate.mjs",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/suites.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/online",
+        "packages/db/migrations/platform",
+        "apps",
+        "e2e",
+        "templates",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/src/procedures/files.ts",
+        "packages/server/src/procedures/csv.ts",
+        "packages/server/src/procedures/csv-import.ts",
+        "packages/server/src/jobs/file-jobs.ts",
+        "packages/server/src/jobs/records-import.ts",
+        "packages/server/src/files/detect.ts",
+        "packages/server/src/adapters/object-store.ts",
+        "packages/server/src/adapters/scan.ts",
+        "packages/records/src/store/history.ts",
+        "packages/db/src/queue.ts",
+        "packages/jobs",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "packages/server/package.json",
+        "packages/api-contract/package.json",
+        "packages/server/test/isolation/intake-cases/support.ts",
+        "packages/server/test/isolation/intake-cases/every-procedure.ts",
+        "packages/server/test/isolation/intake-cases/projects.ts",
+        "packages/server/test/isolation/intake-cases/uploads.ts",
+        "packages/server/test/isolation/intake-cases/collect.ts",
+        "packages/server/test/isolation/intake-cases/mark.ts",
+        "packages/server/test/isolation/intake-cases/settle.ts",
+        "packages/server/test/isolation/intake-cases/staging.ts",
+        "packages/server/test/isolation/intake-cases/plan.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TIMPS1S10c",
+      "title": "The whole path, and no value beside staging",
+      "milestone": "M6",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "NEEDS THE PACKAGES. Third part of the spec's S10: joins the pieces, searches for leaked values, completes the attack cases.",
+      "depends_on": [
+        "TIMPS1S06d",
+        "TIMPS1S08",
+        "TIMPS1S09a",
+        "TIMPS1S10a",
+        "TIMPS1S10b"
+      ],
+      "covers": [
+        "Q40.111",
+        "Q40.112",
+        "Q40.113"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs verify TIMPS1S10c",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs report TIMPS1S10c \"Added to verify:\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs fences",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm test packages/server/test/intake packages/server-admin/test/restore/intake.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs cases 1 3 8 9 10 11 15 16",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs mounted",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs added TIMPS1S10c all",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs report TIMPS1S10c Procedures: Exceptions: Repaired: \"Added to verify, whole track:\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "autobuild/CORRECTIONS.md",
+        "autobuild/steps/timps1-gate.mjs",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/suites.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/online",
+        "packages/db/migrations/platform",
+        "apps",
+        "e2e",
+        "templates",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/src/procedures/files.ts",
+        "packages/server/src/procedures/csv.ts",
+        "packages/server/src/procedures/csv-import.ts",
+        "packages/server/src/jobs/file-jobs.ts",
+        "packages/server/src/jobs/records-import.ts",
+        "packages/server/src/files/detect.ts",
+        "packages/server/src/adapters/object-store.ts",
+        "packages/server/src/adapters/scan.ts",
+        "packages/records/src/store/history.ts",
+        "packages/db/src/queue.ts",
+        "packages/jobs",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "packages/server/package.json",
+        "packages/api-contract/package.json",
+        "packages/server/test/isolation/intake-cases/support.ts",
+        "packages/server/test/isolation/intake-cases/every-procedure.ts",
+        "packages/server/test/isolation/intake-cases/projects.ts",
+        "packages/server/test/isolation/intake-cases/uploads.ts",
+        "packages/server/test/isolation/intake-cases/collect.ts",
+        "packages/server/test/isolation/intake-cases/mark.ts",
+        "packages/server/test/isolation/intake-cases/settle.ts",
+        "packages/server/test/isolation/intake-cases/staging.ts",
+        "packages/server/test/isolation/intake-cases/plan.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TIMPS1S11",
+      "title": "The independent review",
+      "milestone": "M7",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "NEEDS THE PACKAGES. NOT OPTIONAL (REQUIREMENTS section 12): by an agent that did not see the work, after every build step, in place of Fable; it writes the lines of FABLE_OWED.md.",
+      "depends_on": [
+        "TIMPS1S01",
+        "TIMPS1S02",
+        "TIMPS1S03",
+        "TIMPS1S04",
+        "TIMPS1S05",
+        "TIMPS1S06a",
+        "TIMPS1S06b",
+        "TIMPS1S06c",
+        "TIMPS1S06d",
+        "TIMPS1S07",
+        "TIMPS1S08",
+        "TIMPS1S09a",
+        "TIMPS1S09b",
+        "TIMPS1S10a",
+        "TIMPS1S10b",
+        "TIMPS1S10c"
+      ],
+      "covers": [
+        "Q40.100",
+        "Q40.101",
+        "Q40.102",
+        "Q40.103",
+        "Q40.104",
+        "Q40.105",
+        "Q40.106",
+        "Q40.107",
+        "Q40.108",
+        "Q40.109",
+        "Q40.110",
+        "Q40.111",
+        "Q40.112",
+        "Q40.113",
+        "Q40.115",
+        "Q40.116"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs verify TIMPS1S11",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs report TIMPS1S11 \"Added to verify:\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs fences",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm test packages/server/test/intake packages/server/test/isolation/intake.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs cases 1 3 8 9 10 11 15 16",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs owed",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "git diff --quiet origin/main...HEAD -- docs/contracts ':(glob)packages/*/test/contract/**'",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs report TIMPS1S11 Examined: Findings: K1: K2: Verdict:",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "autobuild/CORRECTIONS.md",
+        "autobuild/steps/timps1-gate.mjs",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/suites.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/online",
+        "packages/db/migrations/platform",
+        "apps",
+        "e2e",
+        "templates",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/src/procedures/files.ts",
+        "packages/server/src/procedures/csv.ts",
+        "packages/server/src/procedures/csv-import.ts",
+        "packages/server/src/jobs/file-jobs.ts",
+        "packages/server/src/jobs/records-import.ts",
+        "packages/server/src/files/detect.ts",
+        "packages/server/src/adapters/object-store.ts",
+        "packages/server/src/adapters/scan.ts",
+        "packages/records/src/store/history.ts",
+        "packages/db/src/queue.ts",
+        "packages/jobs",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "packages/server/package.json",
+        "packages/api-contract/package.json"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TIMPS1S12",
+      "title": "Acceptance and documents",
+      "milestone": "M7",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "NEEDS THE PACKAGES. Reads the evidence of the builder's whole pnpm verify (CHAIN_C differences 5 and 8); measuring and writing down, so sonnet is enough.",
+      "depends_on": [
+        "TIMPS1S11"
+      ],
+      "covers": [
+        "Q40.100",
+        "Q40.101",
+        "Q40.102",
+        "Q40.103",
+        "Q40.104",
+        "Q40.105",
+        "Q40.106",
+        "Q40.107",
+        "Q40.108",
+        "Q40.109",
+        "Q40.110",
+        "Q40.111",
+        "Q40.112",
+        "Q40.113",
+        "Q40.114",
+        "Q40.115",
+        "Q40.116"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs verify TIMPS1S12",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs fences",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "test \"$(git rev-parse --is-shallow-repository)\" = false",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k3 --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm kpi:k4 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k5 --gate",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm kpi:k6 --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm kpi:k7 --gate",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/mark.slow.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs deleted",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "grep -qE '^## Intake core \\(track TIMPS1\\)' docs/ARCHITECTURE.md && grep -qE '^## Ask whether an import made a record' docs/HOWTO.md && grep -qE '^## Add a source of an import' docs/HOWTO.md && grep -qE '^## Imports \\(track TIMPS1\\)' docs/HUMAN_TODO.md && grep -qE '^## Final build, track TIMPS1' docs/BUILD_REPORT.md && grep -qE '^- TIMPS1S12:.* [0-9.,]+ s.*difference 5.*difference 8' docs/DECISIONS.md && grep -qE 'TIMPS1.*KIMP17' docs/KPI_LOG.md && grep -qE '^\\| TIMPS1 \\|' autobuild/UI_DEFERRED.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node autobuild/steps/timps1-gate.mjs report TIMPS1S12 KPIs: Before: Deploy: \"Deleted files:\" \"For the chain session:\" \"Not verified:\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "autobuild/CORRECTIONS.md",
+        "autobuild/steps/timps1-gate.mjs",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/suites.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/online",
+        "packages/db/migrations/platform",
+        "apps",
+        "e2e",
+        "templates",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/src/procedures/files.ts",
+        "packages/server/src/procedures/csv.ts",
+        "packages/server/src/procedures/csv-import.ts",
+        "packages/server/src/jobs/file-jobs.ts",
+        "packages/server/src/jobs/records-import.ts",
+        "packages/server/src/files/detect.ts",
+        "packages/server/src/adapters/object-store.ts",
+        "packages/server/src/adapters/scan.ts",
+        "packages/records/src/store/history.ts",
+        "packages/db/src/queue.ts",
+        "packages/jobs",
+        ".dependency-cruiser.cjs",
+        "pnpm-lock.yaml",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "packages/server/package.json",
+        "packages/api-contract/package.json"
+      ],
+      "skip_verify": true
+    }
+  ]
+}
