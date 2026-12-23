@@ -208,6 +208,45 @@ describe('foldText', () => {
     expect(foldText('\u00a0Le\u202fMans\u3000\t')).toBe('le mans');
   });
 
+  it.each([
+    ['Œuilly', 'oeuilly'],
+    ['Sacré-Cœur', 'sacre coeur'],
+    ['Đà Nẵng', 'da nang'],
+    ['đakovo', 'dakovo'],
+    ['Seyðisfjörður', 'seydisfjordur'],
+    ['ÐÓRSHÖFN', 'dorshofn'],
+    ['Łódź', 'lodz'],
+    ['Wałbrzych', 'walbrzych'],
+  ])('writes the letters that have no mark of their own as others do: %s is %s', (name, fold) => {
+    expect(foldText(name)).toBe(fold);
+  });
+
+  it('is one for the okina and every apostrophe that stands for it', () => {
+    // The okina, the letters beside it, quotation marks, the prime, the full-width one, two accents.
+    for (const sign of [
+      ...['\u02bb', '\u02bc', '\u02bd', '\u02be', '\u02bf'],
+      ...["'", '\u2018', '\u2019', '\u201b', '\u2032', '\uff07', '`', '\u00b4'],
+    ]) {
+      expect(foldText(`Kapa${sign}a`), sign).toBe('kapa a');
+      expect(foldText(`${sign}Ewa Beach`), sign).toBe('ewa beach');
+    }
+  });
+
+  it('leaves out what is not seen', () => {
+    // Soft hyphen, zero-width space and joiners, marks of direction, word joiner, byte order mark.
+    for (const sign of [
+      ...['\u00ad', '\u200b', '\u200c', '\u200d', '\u200e', '\u200f', '\u061c'],
+      ...['\u202a', '\u202e', '\u2060', '\u2066', '\u2069', '\ufeff'],
+    ]) {
+      const point = sign.codePointAt(0)?.toString(16);
+      expect(foldText(`${sign}Upp${sign}sala${sign}`), point).toBe('uppsala');
+      expect(foldText(`Malmo${sign}\u0308 Syd`), point).toBe('malmo syd');
+      expect(foldText(`San ${sign} Jose`), point).toBe('san jose');
+      expect(foldText(sign), point).toBe('');
+    }
+    expect(foldPostal('111\u200b22')).toBe('11122');
+  });
+
   it('does not depend on the locale', () => {
     // With the rules of Turkish the first would begin with a dotless i.
     expect(foldText('ISTANBUL')).toBe('istanbul');

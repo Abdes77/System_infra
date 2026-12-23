@@ -215,21 +215,34 @@ export const cityPartKey = (release: string, country: string, part: number): str
 
 /** Combining marks, as fixed ranges: a class such as \p{M} grows with the Unicode version of Node. */
 const MARKS = /[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe00-\ufe0f\ufe20-\ufe2f]/g;
-/** Space and punctuation; `$+<=>^|~` and the backtick are punctuation in ASCII but not in \p{P}. */
-const BREAKS = /[\s\p{P}$+<=>^`|~]+/gu;
+/**
+ * Characters that are not seen: the soft hyphen, the zero-width space and joiners, marks of direction.
+ * Fixed for the same reason; \p{Cf} also has signs of some scripts that are seen.
+ */
+const UNSEEN = /[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g;
+/**
+ * Space and punctuation; `$+<=>^|~` and the backtick are punctuation in ASCII but not in \p{P}, and
+ * U+02BB to U+02BF (the okina and the apostrophes beside it) count as letters, but `'` is typed for them.
+ */
+const BREAKS = /[\s\p{P}\u02bb-\u02bf$+<=>^`|~]+/gu;
 
 /**
- * A name as it is compared: lower case, without the marks of letters (`ø æ å ä ö` are `o ae a a o`),
- * every run of space and punctuation one space. The same in every locale.
+ * A name as it is compared: lower case, without the marks of letters (`ø æ å ä ö` are `o ae a a o`,
+ * `œ đ ð ł` are `oe d d l`) and without characters that are not seen, every run of space and
+ * punctuation one space. The same in every locale.
  */
 export function foldText(text: string): string {
   return text
+    .replace(UNSEEN, '')
     .normalize('NFKC')
     .toLowerCase()
     .normalize('NFKD')
     .replace(MARKS, '')
     .replaceAll('ø', 'o')
     .replaceAll('æ', 'ae')
+    .replaceAll('œ', 'oe')
+    .replace(/[đð]/g, 'd')
+    .replaceAll('ł', 'l')
     .normalize('NFC')
     .replace(BREAKS, ' ')
     .trim();
