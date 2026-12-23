@@ -131,3 +131,5 @@ documents (or a reuse line that is not true) is a MUST finding: correct it.
   migration again (`if not exists` skips it, and the file is then recorded as applied).
 - `docs/RUNBOOK.md`: after a tenant restore, a calendar event whose booking no longer exists blocks its time until it is deleted in
   the calendar by hand (the decision in the brief of TSCH2S04). This replaces any line that says such events are left out.
+- `docs/HUMAN_TODO.md` 12.TSCH2-2 (the owner's Microsoft check) also covers: what a second create with the same `transactionId`
+  answers, and one delete in a calendar shared by someone else (`/me/events/{id}` may answer 404 there and leave the event).

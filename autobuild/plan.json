@@ -421,9 +421,7 @@
         "packages/server/test/billing-stage/read-only-display.test.ts",
         "packages/server/test/billing-stage/unclassified.test.ts",
         "packages/db/test/schedule-calendars.test.ts",
-        "packages/server/test/schedule/google-calendar.test.ts",
         "packages/scheduling/test/calendars-google.test.ts",
-        "packages/server/test/schedule/microsoft-calendar.test.ts",
         "packages/scheduling/test/calendars-microsoft.test.ts"
       ]
     },

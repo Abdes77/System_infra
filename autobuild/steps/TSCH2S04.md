@@ -62,7 +62,7 @@ What to build:
      refusal of the connection itself (401, 403, `connector_off`, a refused token refresh) stores `error_code` on the row
      and ends the run.
    - **Busy cache** (scheduled runs and `schedule.calendars.changed` runs): `busyEvents` from now for 14 days in the chosen
-     calendar (the provider leaves out the platform's own events), `busyIntervals` with the values `scheduleRulesOf` sets
+     calendar (which events are left out: "Own events" below), `busyIntervals` with the values `scheduleRulesOf` sets
      and the settings' zone, merged, at most 2,000 spans, stored with `busy_from`, `busy_until`, `synced_at`, `error_code`
      null. A refusal keeps the old cache.
    - Each write is a `commitChange` with an audit action (`schedule.calendars.synced`, `schedule.calendars.event`) holding
@@ -72,7 +72,7 @@ What to build:
 
 Tests `packages/server/test/schedule/calendars.test.ts`, cases titled `TSCH2-KS4`, once per vendor (`describe.each` over the
 fake of TSCH2S02/S03): a busy event 10:00–11:00 and a free one at 14:00 → no offered slot meets 10:00–11:00, 14:00 offered,
-`bookSlot` of 10:00 `schedule_slot_unavailable`; an own event of the platform is not busy; `busy_cache` holds only `start`
+`bookSlot` of 10:00 `schedule_slot_unavailable`; the "Own events" cases below; `busy_cache` holds only `start`
 and `end`; a confirmed manual booking **and a `source: 'ai'` booking made through `bookSlot`** each get exactly one event
 with its id on the hold, a second run makes no call; a cancel gives exactly one delete and clears the id; a Calendly hold
 gets none; a value in `notes`, `location` or another field never reaches the fake; 21 holds whose first 20 fail for good
@@ -127,28 +127,27 @@ existing code (a third `plainLine`, a second slot search or job registry, an out
 MUST finding: replace it with the existing code. Do not read `autobuild/reports/TSCH2S04.md` before you have formed your
 own findings. Write only your review report.
 
-## From the review of TSCH2S01
+## Own events (decided by the orchestrator after the reviews of TSCH2S02 and TSCH2S03)
 
-- `schedule_calendars.busy_cache` accepts only `start` and `end` in UTC with `Z` and at most six decimals of a second. Microsoft
-  Graph writes seven decimals and no `Z`: store every span from `toISOString()`.
-- The database does not refuse an impossible date or an `end` at or before its `start`. The code that writes the spans does, with a
-  test for both.
+An event is left out of the busy time only when its id is the `calendar_event_id` of a hold of **this tenant** (any state) and its
+time lies inside that hold's `starts_at`–`ends_at`. Every other event blocks its time, whatever mark it carries: a guest's copy,
+another tenant's booking in a calendar two tenants connected, a copy or a series made from a booked event, an event someone
+moved, one left by a tenant restore. It blocks more, never less. Today the providers decide by the id's form (Google) or the
+extended property (Microsoft) alone: change `busyEvents` / `readBusyEvents` so that the job's holds decide (at most one query per
+run). Event ids are never stored in `busy_cache`.
+- Tests, both vendors: this tenant's booked event is not busy; the same event read for a tenant without that hold is busy; a copy
+  with the same mark and another id is busy; the booked event moved to another hour is busy there; an unmarked event is busy.
+- You may change `google-calendar.test.ts` and `microsoft-calendar.test.ts` **only** where they expect a marked event to be left out
+  without a hold (and the added input); no other expectation, no case removed.
+- A `TSCH2S04:` line in `docs/DECISIONS.md` with this rule and its consequence: after a restore, an event whose booking is gone blocks
+  its time until someone deletes it in the calendar.
 
-## From the review of TSCH2S02 (decided by the orchestrator, 22 December 2026)
+## Values and errors (from the same reviews)
 
-- **An event is the platform's own only when it matches a booking of this tenant.** The id (Google) or the extended property
-  (Microsoft) alone is not enough: a guest's copy, or a calendar that two tenants both connected, would carry another tenant's
-  mark and its time would not block. This replaces "the provider leaves out the platform's own events" above. The busy sync leaves
-  an event out only if its booking has a row in this tenant's `schedule_holds` (any state); every other event blocks its time,
-  marked or not. Change `readBusyEvents` / `busyEvents` of both providers so the job can decide this (for example the event's
-  own booking id or event id is returned and the job filters; it is never stored in `busy_cache`). It may cost at most one query
-  per run. Tests, for both vendors: an own event with this tenant's booking is not busy; the same event read by a tenant without
-  that booking is busy; an unmarked event is busy.
-- Consequence, for `docs/DECISIONS.md` (`TSCH2S04:` line) and for TSCH2S10's RUNBOOK lines: after a tenant restore, an event whose
-  booking no longer exists blocks its time until someone deletes it in the calendar. It blocks more, never less.
-- An empty title, a title over 1,024 characters and a description over 8,192 are `invalid_input` and not transient: cut the texts
-  to the connector's limits before `create_event`, with a test.
-- `invalid_answer` and `schedule_calendar_too_many_events` concern the calendar, not one booking: they never set a hold's
-  `calendar_error_code`.
-- Google can answer an exhausted quota with 403. `callConnector` shows the status only, so such a run ends as a refused calendar;
-  the next scheduled run must try again by itself.
+- `busy_cache` accepts only `start` and `end` in UTC with `Z` and at most six decimals: store every span from `toISOString()`. The
+  database does not refuse an impossible date or an `end` at or before its `start`; your code does, with a test for both.
+- An empty title, a title over 1,024 characters and a description over 8,192 are `invalid_input`, not transient: cut the texts to
+  the connector's limits before `create_event`, with a test.
+- `invalid_answer` and `schedule_calendar_too_many_events` concern the calendar: they never set a hold's `calendar_error_code`.
+- Google can answer an exhausted quota with 403, and `callConnector` shows the status only. The run ends as a refused calendar; the
+  next scheduled run tries again by itself.
