@@ -67,6 +67,12 @@ const cycle = () => {
   return list;
 };
 
+/** A list that says a length of its own. */
+const listOfLength = (length: number) =>
+  new Proxy([1, 2], {
+    get: (of, name) => (name === 'length' ? length : (Reflect.get(of, name) as unknown)),
+  });
+
 const nested = (depth: number) => {
   let value: unknown = 1;
   for (let i = 0; i < depth; i += 1) value = [value];
@@ -163,6 +169,12 @@ const RULES: [string, Over[], [Over, string, string][]][] = [
       ],
       [withContent(cycle()), 'versions[0].content', 'cycle'],
       [withContent(thrower('a')), 'versions[0].content', 'unreadable'],
+      [withContent(listOfLength(-1)), 'versions[0].content', 'unreadable'],
+      [
+        withContent([sized(16_000), sized(16_000), listOfLength(Number.NaN)]),
+        'versions[0].content',
+        'unreadable',
+      ],
     ],
   ],
   [
@@ -478,6 +490,12 @@ export function registerCheckTests(windowType: 'object' | 'undefined'): void {
       expect(checkTest(thrower('kind', { ...valid(), kind: undefined }))).toEqual(
         one('kind', 'unreadable'),
       );
+    });
+
+    it('answers texts too long to be split into characters', () => {
+      const huge = 'x'.repeat(2 ** 28);
+      expect(check({ goals: [goal({ key: huge })] })).toEqual([]);
+      expect(check({ name: huge })).toEqual(one('name', 'length'));
     });
 
     it('answers 1,000 broken inputs without a throw', () => {

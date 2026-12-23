@@ -66,8 +66,10 @@ function text(value: unknown, path: string, min: number, max: number, report: Re
     report(path, typeCode(value));
     return null;
   }
-  // A character takes at most two UTF-16 units, so a much longer string needs no counting.
-  const length = value.length > 2 * max ? value.length : [...value].length;
+  // A character takes one or two UTF-16 units: only a string between `max` and twice as many needs
+  // counting. Never count a longer one, it may be too large for a list of its characters.
+  const units = value.length;
+  const length = units > max && units <= 2 * max ? [...value].length : units;
   if (length < min || length > max) {
     report(path, 'length');
     return null;
@@ -160,6 +162,8 @@ function contentFault(content: unknown): string | null {
       let count: number;
       if (isArray) {
         count = value.length;
+        // A proxy may say anything; NaN would switch the limit off.
+        if (!Number.isInteger(count) || count < 0) return 'unreadable';
         // Every entry takes at least one byte and a comma.
         if (count > CONTENT_BYTES / 2) return 'size';
         for (let i = 0; i < count; i += 1) {
