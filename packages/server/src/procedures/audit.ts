@@ -62,12 +62,14 @@ const AUTHOR_ACTIONS: ReadonlySet<string> = new Set(['inbox.message.queue', 'inb
 const RELEASE_ACTION = 'inbox.conversation.release';
 /**
  * By object kind, the members that count records of every type: the stages of the records' split
- * storage (`records-split.ts` of @erp/db) and a restore of the workspace (`restore/` of the staff
- * app), whose totals are per table and per event topic.
+ * storage (`records-split.ts` of @erp/db), a restore of the workspace (`restore/` of the staff
+ * app), whose totals are per table and per event topic, and an exchange with the assistant
+ * (`ai/conversations.ts`), whose tools found records of any type for the member who asked.
  */
 const COUNTS_OF_ALL: ReadonlyMap<string, readonly string[]> = new Map([
   ['tenant_storage', ['rows', 'removed', 'index_rows']],
   ['tenant_restore_run', ['tables', 'outbox', 'totals']],
+  ['ai_conversation', ['groundsCount']],
 ]);
 /**
  * The object kinds whose `before` and `after` only a reader with the grant `customize` sees: module

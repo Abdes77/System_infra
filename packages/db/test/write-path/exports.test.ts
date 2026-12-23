@@ -186,11 +186,11 @@ const ENTRY_FUNCTIONS = [
   'tenantWorkSettingsOf',
   // T11AS03: one fixed update of one outbox row of the given transaction's tenant, v2 then old.
   'updateOutboxRow',
+  // T12GS03b: the UUID version 7 floor of a time, as `tenant_fn.uuid7_floor`; reaches no database.
+  'uuid7Floor',
   // T12D repair: one more audit row (one fixed insert) in the given transaction of a commitChange,
   // for a change recorded with that one or not at all; opens nothing.
   'writeAuditEntry',
-  // T12GS03b: the UUID version 7 floor of a time, as `tenant_fn.uuid7_floor`; reaches no database.
-  'uuid7Floor',
   'writeEvent',
   'writePointer',
 ];

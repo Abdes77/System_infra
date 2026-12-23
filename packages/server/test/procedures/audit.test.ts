@@ -1076,6 +1076,93 @@ describe('audit.list: counts of records', () => {
     expect(await detailOf('audit.test.split', auditor)).toEqual({ stage: 'copy' });
     expect(await detailOf('audit.test.restored', auditor)).toEqual({ runId: 'r' });
   });
+
+  it('the records the assistant found for another member, for who reads all of every type', async () => {
+    const conversationId = newId();
+    // As `auditOf` of `ai/conversations.ts` writes it, for both actions.
+    const exchange = {
+      conversationId,
+      questionMessageId: newId(),
+      answerMessageId: newId(),
+      questionSeq: 1,
+      seq: 2,
+      messageCount: 2,
+      tokens: 120,
+    };
+    const actions = ['ai.conversation_create', 'ai.message_add'];
+    await seedRows(
+      actions.map((action) => ({
+        table: 'tenant.audit_log_v2' as const,
+        action,
+        kind: 'ai_conversation',
+        object: conversationId,
+        detail: { ...exchange, groundsCount: 9 },
+      })),
+    );
+    const lines = (await exported('jsonl', auditor)).split('\n');
+    for (const action of actions) {
+      const detailOf = async (member: Member) => (await walk({ action }, 10, member))[0]?.detail;
+      expect(await detailOf(ws.members.admin), action).toEqual({ ...exchange, groundsCount: 9 });
+      expect(await detailOf(auditor), action).toEqual(exchange);
+      const line = lines.find((l) => l.includes(`"${action}"`) && l.includes(conversationId));
+      expect(JSON.parse(line as string).detail, action).toEqual(exchange);
+      await asRole(NARROW, async (narrow) => {
+        expect(await narrow(action, conversationId), action).toEqual(exchange);
+      });
+    }
+  });
+
+  it('a scheduled import: {} for an unreadable type, no count under a read rule', async () => {
+    const at = '2026-03-03T03:00:00.000Z';
+    // As `import-schedules/fire.ts` and `import-schedules/store.ts` write them.
+    const rows = [DEAL, COMPANY].map((typeId) => {
+      const id = newId();
+      const by = { ownerUserId: newId(), connectionId: newId() };
+      const outcome = { importId: newId(), code: null, rows: 7, status: 'active', manual: false };
+      return {
+        typeId,
+        id,
+        fire: { scheduleId: id, typeId, at, ...by, ...outcome },
+        create: { version: 1, ...by, typeId },
+      };
+    });
+    await seedRows(
+      rows.flatMap((r) =>
+        (['fire', 'create'] as const).map((verb) => ({
+          table: 'tenant.audit_log_v2' as const,
+          action: `import_schedule.${verb}`,
+          kind: 'import_schedule',
+          object: r.id,
+          detail: r[verb],
+        })),
+      ),
+    );
+    const rowsOf = async (member: Member) => {
+      const all = await walk({ objectKind: 'import_schedule' }, 100, member);
+      return (verb: string, id: string) =>
+        all.find((i) => i.action === `import_schedule.${verb}` && i.objectId === id)?.detail;
+    };
+    const asAdmin = await rowsOf(ws.members.admin);
+    const asAuditor = await rowsOf(auditor);
+    for (const r of rows) {
+      for (const verb of ['fire', 'create'] as const) {
+        expect(asAdmin(verb, r.id), verb).toEqual(r[verb]);
+        // The auditor reads every deal and no company.
+        expect(asAuditor(verb, r.id), verb).toEqual(r.typeId === DEAL ? r[verb] : {});
+      }
+    }
+    const [deal, company] = rows as [(typeof rows)[number], (typeof rows)[number]];
+    await asRole(NARROW, async (narrow) => {
+      const { rows: _rows, ...fire } = deal.fire;
+      expect(await narrow('import_schedule.fire', deal.id)).toEqual(fire);
+      // Every number at the top goes, so the version of the schedule too.
+      const { version: _version, ...create } = deal.create;
+      expect(await narrow('import_schedule.create', deal.id)).toEqual(create);
+      for (const verb of ['fire', 'create']) {
+        expect(await narrow(`import_schedule.${verb}`, company.id), verb).toEqual({});
+      }
+    });
+  });
 });
 
 describe('uuid7Floor', () => {
