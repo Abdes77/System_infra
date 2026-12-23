@@ -180,7 +180,8 @@ export function neonEndpointHost(host: unknown, local = false): string | null {
  * Every item of a paged list. `read` takes the items and the cursor of the next page from one
  * answer (`pagination.next` for branches, `pagination.cursor` for projects) and throws for an
  * answer without a list. It ends at a page without items or cursor, at a cursor that repeats the
- * one just used, and after 100 pages with what it has.
+ * one just used, and after 100 pages with what it has; `onCut` is called when that leaves more to
+ * read. An empty page that repeats the cursor is Neon's own end of a list.
  */
 export async function neonPages<T>(
   client: NeonClient,
@@ -188,16 +189,21 @@ export async function neonPages<T>(
   query: Record<string, string>,
   what: string,
   read: (json: unknown) => { items: T[]; next?: string },
+  onCut?: () => void,
 ): Promise<T[]> {
   const out: T[] = [];
   let cursor: string | undefined;
-  for (let page = 0; page < MAX_PAGES; page++) {
+  for (let page = 1; ; page++) {
     const q = new URLSearchParams(query);
     if (cursor) q.set('cursor', cursor);
     const { json } = await client.call('GET', `${path}?${q}`, what);
     const { items, next } = read(json);
     out.push(...items);
-    if (!next || items.length === 0 || next === cursor) break;
+    if (!next || (items.length === 0 && next === cursor)) break;
+    if (items.length === 0 || next === cursor || page === MAX_PAGES) {
+      onCut?.();
+      break;
+    }
     cursor = next;
   }
   return out;

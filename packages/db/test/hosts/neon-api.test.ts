@@ -346,6 +346,42 @@ describe('neonPages', () => {
   });
 });
 
+describe('a paged list that is cut short', () => {
+  /** Reads a list whose answers are `pages` in turn, the last one again and again. */
+  async function cuts(pages: { items: string[]; cursor?: string }[] | (() => unknown)) {
+    let asked = 0;
+    const f = fakeFetch(() => {
+      const page = typeof pages === 'function' ? pages() : pages[Math.min(asked, pages.length - 1)];
+      asked++;
+      return Response.json(page);
+    });
+    const onCut = vi.fn();
+    const read = (json: unknown) => {
+      const { items, cursor } = json as { items: string[]; cursor?: string };
+      return { items, next: cursor };
+    };
+    const items = await neonPages(client(f.fetch), 'projects', {}, 'list projects', read, onCut);
+    return [items.length, asked, onCut.mock.calls.length];
+  }
+
+  it('tells the caller when every answer names another cursor', async () => {
+    let page = 0;
+    expect(await cuts(() => ({ items: ['a'], cursor: `c${++page}` }))).toEqual([100, 100, 1]);
+  });
+
+  it('tells it at an empty page with a new cursor and at a page that repeats its cursor', async () => {
+    expect(await cuts([{ items: [], cursor: 'x' }])).toEqual([0, 1, 1]);
+    expect(await cuts([{ items: ['a'], cursor: 'x' }])).toEqual([2, 2, 1]);
+  });
+
+  it('says nothing at the end of a list, also when the empty last page repeats the cursor', async () => {
+    expect(await cuts([{ items: ['a'] }])).toEqual([1, 1, 0]);
+    expect(await cuts([{ items: [], cursor: '' }])).toEqual([0, 1, 0]);
+    const last = { items: [], cursor: 'x' };
+    expect(await cuts([{ items: ['a'], cursor: 'x' }, last])).toEqual([1, 2, 0]);
+  });
+});
+
 describe('neonUntil', () => {
   /** A clock that only `sleep` moves. */
   function waiting(timeoutMs: number) {

@@ -9,6 +9,7 @@ import postgres, { type Sql } from 'postgres';
 import type { DatabaseHost, DatabaseKind } from '../contract.ts';
 import type { Env } from '../env.ts';
 import { localHost } from './local.ts';
+import { neonHost } from './neon.ts';
 import { postgresHost } from './postgres.ts';
 
 /** A host's name, as the registry stores it. */
@@ -83,6 +84,14 @@ export interface HostOptions {
   env?: Env;
   /** Host `postgres`: the owner URL of the database made by hand. */
   ownerUrl?: string;
+  /** Host `neon`, for tests: `globalThis.fetch` by default. */
+  fetch?: typeof fetch;
+  /** Host `neon`, for tests: the pause between two tries. */
+  sleep?: (ms: number) => Promise<void>;
+  /** Host `neon`: how long it waits for a project, a list or a delete (default 120 s). */
+  readyTimeoutMs?: number;
+  /** Host `neon`: the restore history of a new project (default 30 days). */
+  historySeconds?: number;
 }
 
 /** The id of a tenant database: the one rule, also of `pnpm db:databases`. */
@@ -127,10 +136,6 @@ export async function onConnection<T>(sql: Sql, fn: (sql: Sql) => Promise<T>): P
   }
 }
 
-/** Why the host `neon` is refused. */
-export const HOST_NOT_BUILT =
-  'the host "neon" is not part of this build yet; make the database at Neon by hand and use the host "postgres"';
-
 /** The adapter of one kind of host. Reads and checks its options at the first call, not here. */
 export function hostFor(host: HostKind, options: HostOptions = {}): HostAdapter {
   switch (host) {
@@ -139,6 +144,6 @@ export function hostFor(host: HostKind, options: HostOptions = {}): HostAdapter 
     case 'postgres':
       return postgresHost(options);
     case 'neon':
-      throw new HostError('config', HOST_NOT_BUILT);
+      return neonHost(options);
   }
 }

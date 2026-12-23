@@ -1,12 +1,11 @@
-// `hostFor` (TS6BS06, docs/design/part-30.md 2.10 stage 2): which hosts have an adapter in this
-// build, and how the one without is refused. What each adapter does is in its own files.
-import { inspect } from 'node:util';
-import { describe, expect, it } from 'vitest';
-import { HOST_NOT_BUILT, HostError, hostFor } from '../../src/hosts/index.ts';
+// `hostFor` (TS6BS05 and TS6BS06, docs/design/part-30.md 2.10 stage 2): every host has its adapter,
+// and making one reads no option yet. What each adapter does is in its own files.
+import { describe, expect, it, vi } from 'vitest';
+import { hostFor } from '../../src/hosts/index.ts';
 
 describe('hostFor', () => {
-  it('answers the adapter of "local" and of "postgres"', () => {
-    for (const kind of ['local', 'postgres'] as const) {
+  it('answers the adapter of "local", of "postgres" and of "neon"', () => {
+    for (const kind of ['local', 'postgres', 'neon'] as const) {
       const adapter = hostFor(kind);
       expect(adapter.host).toBe(kind);
       expect(typeof adapter.create).toBe('function');
@@ -14,25 +13,16 @@ describe('hostFor', () => {
     }
   });
 
-  it('refuses "neon" with the fixed sentence, without a word of the options', () => {
-    const password = 'never-print-this';
-    let error: unknown;
-    try {
-      hostFor('neon', {
-        env: { NEON_API_KEY: password },
-        ownerUrl: `postgres://owner:${password}@db.example.com/x`,
-      });
-    } catch (e) {
-      error = e;
-    }
-    expect(error).toBeInstanceOf(HostError);
-    const refused = error as HostError;
-    expect(refused.code).toBe('config');
-    expect(HOST_NOT_BUILT).toBe(
-      'the host "neon" is not part of this build yet; make the database at Neon by hand and use the host "postgres"',
-    );
-    expect(refused.message).toBe(HOST_NOT_BUILT);
-    expect(refused.cause).toBeUndefined();
-    expect(inspect(refused)).not.toContain(password);
+  it('refuses a missing key of "neon" when it is used, not when it is made', async () => {
+    const fetchFn = vi.fn<typeof fetch>();
+    const adapter = hostFor('neon', { env: {}, fetch: fetchFn });
+    expect(() => adapter.checkRegion('eu')).not.toThrow();
+    const saveRef = vi.fn(async () => {});
+    const input = { id: 'a', kind: 'shared', region: 'eu', providerRef: {}, saveRef } as const;
+    const refusal = { name: 'HostError', code: 'config', message: 'NEON_API_KEY is not set' };
+    await expect(adapter.create(input)).rejects.toMatchObject(refusal);
+    await expect(adapter.remove({ id: 'a', providerRef: {} })).rejects.toMatchObject(refusal);
+    expect(fetchFn).not.toHaveBeenCalled();
+    expect(saveRef).not.toHaveBeenCalled();
   });
 });
