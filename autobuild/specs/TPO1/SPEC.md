@@ -1,0 +1,92 @@
+# Spec of track TPO1: connecting channels
+
+Part 58, posting on a company's channels (`docs/REQUIREMENTS.md` section 25). Design: `docs/design/part-58.md`; **read sections 2 (D3, D4), 3, 4, 7.2, 7.3, 8, 9 of it.** A company signs in once per network and ticks the pages, accounts and places it posts on. This track also holds the only way a request with a token leaves.
+
+Step ids are `TPO1S01` and so on; requirement ids `Q58.101` to `Q58.111`. Migrations: 5800 to 5809. Feature keys: `posts.core` and one key per network, all off. Branch `claude/final-build-tpo1`.
+Needs: TPO9, TADH.
+
+## Where the track starts
+
+- `main`: `connectors/oauth/*`, `connectors/store.ts`, `connectors/secret-box.ts`, `connectors/registry.ts` (`defineConnector`, fixed hosts, `OAUTH_…` environment names), kind of notice `connections.oauth.failed`. The finish of a sign-in needs the grant `config.edit.workflows`, which `customize` implies.
+- With TADH: `connectors/oauth/dialects.ts` (a closed table), `connectors/types/{meta,linkedin,google,tiktok}-ads.ts`, `advertising/transport/*`. In it `closedFor` asks advertising's features; `exchange`, `cleaned`, `sendThrough`, `connectionSource` (`connected.ts`), `sendAsPage` (`page.ts`) and `pacing.ts` know nothing of advertising but the type of the platform.
+- `platform.ads_pace`, `ads_pace_tenants`, `ads_holds` (4100) each have a check with the closed list of platforms.
+- If other tracks of part 41 are open on the transport, the move is this track's first step and is merged alone.
+
+## Rules that hold for every step
+
+- The tenant comes from the handle, the job or the host, never from an input. Tenant rows only through `getTenantDb(tenantId)`; writes only through `commitChange`; records only through the record store; ids from `newId()`; times in UTC; money in minor units with a currency; conditions are JSON.
+- A new tenant table: key starting with `tenant_id`, `select tenant_fn.protect('tenant.<name>')`, an entry in `TENANT_TABLES` with the kind of design section 4, a Drizzle definition, a row factory, its line in `client-role.extras.json`. A platform table that names a tenant goes into `RESTORE_OUTSIDE` and the deletion of a tenant. Migrations are additive and use this track's numbers only.
+- A job may be killed at any point and may run twice; it ends within 20 seconds and goes on in slices; it has its isolation case. No transaction is open while a network is called.
+- What strangers and networks send never appears in an event, audit row, notice, error or log: only our own ids and codes.
+- No industry word and no CRM word in code or keys (`no-crm-code`); built-in text from the catalog; new feature keys start off; every procedure names its key and gets its row in the permission matrix (K2) and in the assistant's list when part 46 is merged.
+- No screen is built (`docs/REQUIREMENTS.md` section 23): lines for `autobuild/UI_DEFERRED.md` from design section 14.
+- Nothing is sent to a real network. Every proof runs on the pretended networks of `@erp/posts`; the live tool is written, not run (`docs/HUMAN_TODO.md` 12.TPO-8).
+- Before writing a piece that is not of this product, look for a maintained package under an allowed licence. Fix the code, never weaken a test.
+- Gates: `autobuild/COORDINATION.md` section 7. Each step passes its own command and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; one full `pnpm verify` ends the track; `pg_ctlcluster 16 main start` before a database command.
+
+## Requirements
+
+- **Q58.101 One sender.** The neutral half moves to `packages/server/src/connectors/send/`: `Call.platform` becomes a vendor key, the caller passes the features it needs. Advertising imports it from there; its tests are not changed. No behaviour changes.
+- **Q58.102 Pacing.** 5801 makes the three checks again with `google_business`, `x`, `youtube`. Posting to Meta, LinkedIn and TikTok shares the buckets of the same app with advertising; `safety` calls of advertising keep going first.
+- **Q58.103 Connectors.** `meta_social` (Login for Business, `config_id` from `POSTS_META_CONFIG_ID`), `linkedin_social`, `google_business`, each with its dialect, hosts, permissions of design 3.1 and environment names. Without the variables a network says `not_configured`; no app stops.
+- **Q58.104 Channels.** 5802 and `posts/channels/store.ts`. `connect`, `found`, `add`, `pause`, `remove`, `test`, `list` as design 8. `found` asks the network through the wire and keeps the answer on the server for 10 minutes; `add` takes only ids of that answer.
+- **Q58.105 Reuse.** `usableConnections(tenant, network)` offers an advertising connection whose `granted` permissions cover those needed. Removing such a connection sets the channel to `sign_in_again` in the same change.
+- **Q58.106 Sending for a channel.** `posts/transport.ts`: `sendForChannel(db, channelId, wire, request)`: features, `post_switches`, channel active, `accountOf` equals the channel's account, hosts; then the sender. Answers `answered`, `not_sent` with a reason, or `lost`. A foreign account raises the alarm `wrong_account`.
+- **Q58.107 Health.** Daily job `posts.channels.check`; 5803 keeps the end of a refresh token; warnings 30 and 7 days before; `sign_in_again` with the notices of design 7.3.
+- **Q58.108 Taking away.** Secrets deleted when no channel uses the connection; revoked at the vendor only when this tenant has no other connection there; else the answer names the page to do it by hand.
+- **Q58.109 Switches.** 5800, `platform_api.post_switch`, staff procedures `posts.switch`, `posts.overview` (counts and codes), permissions `posts.read`, `posts.manage`; read at most 10 seconds old; not readable means nothing is sent.
+- **Q58.110 Ceiling of costs.** 5804, `post_cost_begin` (null: over the ceiling or none set), `post_cost_end`; staff procedure `posts.costs.set`. Two at once never pass it together.
+- **Q58.111 Pretended networks in the app.** With `POSTS_FAKE=1`, refused in production, sign-in and sending run on TPO9's networks.
+
+## KPIs of this track
+
+| KPI | Measures | Target | Command |
+| --- | --- | --- | --- |
+| KPO11 | A dead sign-in: everybody named is told; planned targets sent meanwhile | within 24 h; 0 | `node tools/kpi/posts.mjs --only KPO11 --gate` |
+| K1, K2 | cases 1 to 4 of design 9 | pass | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
+
+## What changes for people using the app
+
+Nothing at release: the feature keys are off.
+
+## Independent review
+
+**Fable, high** (`autobuild/COORDINATION.md` section 13; `docs/REQUIREMENTS.md` section 12), before the merge: Can a token, an address with a token, or a network's text appear in an answer, log, error or row? Can one tenant send as another through any id, wire or callback? Is the moved sender byte for byte the same for advertising? Can two calls pass the ceiling together?
+
+## Frozen clauses changed
+
+`docs/contracts/tenancy.md` and `packages/db/test/contract/platform-api.test.ts` get the new functions of `platform_api` in their lists; clause and reason go to `docs/DECISIONS.md`.
+
+## Owns
+
+`packages/server/src/connectors/send/**`, `packages/server/src/posts/{channels/**,transport.ts,switches.ts,costs.ts}`, `connectors/types/{meta-social,linkedin-social,google-business}.ts`, 5800 to 5804, `posts.channels.*`. In lists several tracks share it adds one line, in order of the key.
+
+## Out of scope
+
+Posts themselves (TPO2), the consent to the automatic mode (TPO5), webhooks (TPO6), connectors of TikTok, X and YouTube (their tracks).
+
+## Decisions taken by default
+
+- One page may be connected in two workspaces.
+- A channel belongs to the whole workspace; who may post on it follows from the record type.
+- A sign-in is not proof of ownership beyond what the network says of the person.
+
+## Step outline
+
+Model and effort follow `autobuild/COORDINATION.md` section 13. A review is done by an agent that did not see the work.
+
+| Step | Title | Kind | Produces | Build | Review | Covers |
+| --- | --- | --- | --- | --- | --- | --- |
+| TPO1S01 | The move | build | `connectors/send/`, advertising's suites unchanged | Opus, high | Fable, high | Q58.101 |
+| TPO1S02 | Pacing for more vendors | build | 5801 | Sonnet, medium | Opus, high | Q58.102 |
+| TPO1S03 | Tables | build | 5800, 5802 to 5804, functions, manifests | Opus, high | Opus, high | Q58.104, Q58.107, Q58.109, Q58.110 |
+| TPO1S04 | Connectors and dialects | build | three connectors, stand-in sign-in | Opus, high | Opus, high | Q58.103 |
+| TPO1S05 | Channel store | build | `found`, `add`, `pause`, `list` | Opus, high | Opus, high | Q58.104 |
+| TPO1S06 | Sending for a channel | build | `transport.ts`, the pretended networks | Opus, high | Opus, high | Q58.106, Q58.111 |
+| TPO1S07 | Reuse and taking away | build | `usableConnections`, revoking | Opus, high | Opus, high | Q58.105, Q58.108 |
+| TPO1S08 | Health and notices | build | the daily job, KPO11 | Opus, high | Opus, high | Q58.107 |
+| TPO1S09 | Switches and ceiling | build | staff procedures, races | Opus, high | Opus, high | Q58.109, Q58.110 |
+| TPO1S10 | Procedures | build | `posts.channels.*`, texts, features | Sonnet, medium | Opus, high | Q58.104 |
+| TPO1S11 | Attack cases | test | cases 1 to 4, leak test | Opus, high | Opus, high | all |
+| TPO1S12 | Independent review | review | the questions above | Opus, high | Fable, high | all |
+| TPO1S13 | Acceptance | accept | suites, K1, K2, documents | Sonnet, medium | Opus, high | all |
