@@ -4,7 +4,15 @@
   "started_at": "2026-12-18T19:23:51Z",
   "runner": "016VpDmn71B6eCykWV8NqTL5",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TSCH2S07b",
+    "phase": "build",
+    "attempt": 2,
+    "base": "1b0a7d3c33b126f978ee2d897e342b1ee9865d93",
+    "issued": false,
+    "issued_at": "2026-12-23T13:20:54Z",
+    "top": true
+  },
   "steps": {
     "TSCH2S01": {
       "status": "done",
@@ -90,7 +98,9 @@
     },
     "TSCH2S07b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2,
+      "rescued": true,
+      "retried": true
     },
     "TSCH2S08a": {
       "status": "todo",
@@ -140,7 +150,15 @@
     "TSCH2S09",
     "TSCH2S10"
   ],
-  "watchdog": "trig_01QToSrHSZi6FBr9f5aNJdMd",
+  "watchdog": null,
   "runner_started_at": "2026-12-18T19:24:00Z",
-  "taken_over_at": "2026-12-23T09:07:15Z"
+  "taken_over_at": "2026-12-23T13:21:00Z",
+  "last_failure": {
+    "id": "TSCH2S07b",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TSCH2S07b.md) says:\nThe repair, its tests and the documents are complete. One frozen test contradicts the brief, so the full `pnpm verify` cannot end with exit 0.\n\n## What blocks\n\n`packages/db/test/schedule-tables.test.ts` (listed under `protect` for this step, and a test of TSCH under \"Do not change\"), case\n\"the unique keys of the schedule tables > give the restore kinds of the plan review\", lines 369-379, compares the whole manifest entry:\n\n```\nschedule_settings: { restore: 'restore' },\n```\n\nThe brief requires `lockBeforeSwap: true` on exactly that entry of `TENANT_TABLES`. `toEqual` refuses the added member, so no code can satisfy both as they are written.\n\n**Correction needed:** take that file out of this step's \"Do not change\" and `protect` for one line, line 375:\n\n```\nschedule_settings: { restore: 'restore', lockBeforeSwap: true },\n```\n\nThe restore kinds the case is about stay as they are, and the comparison stays exact. Then one full `pnpm verify` to its end is needed, and its line in this report. TSCH2S07c protects the same file and needs no change.\n\nWays round it that I did not take: a hidden (non-enumerable) member would special-case the test, and a list outside the manifest entry goes again",
+    "log": null,
+    "at": "2026-12-23T13:20:54Z"
+  }
 }

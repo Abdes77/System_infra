@@ -1079,7 +1079,8 @@
         "grep -q 'TSCH2S07b' packages/server-admin/test/restore/swap.test.ts",
         "pnpm check:db-access",
         "grep -q 'TSCH2S07b.*reuse existing' docs/DECISIONS.md",
-        "node -e \"const t=require('fs').readFileSync('autobuild/reports/TSCH2S07b.md','utf8');const m=t.match(/Swap file time: before ([0-9.]+) s, after ([0-9.]+) s/);if(!m||Number(m[2])-Number(m[1])>20){console.error('swap file time missing or grew by more than 20 s');process.exit(1)}\""
+        "node -e \"const t=require('fs').readFileSync('autobuild/reports/TSCH2S07b.md','utf8');const m=t.match(/Swap file time: before ([0-9.]+) s, after ([0-9.]+) s/);if(!m||Number(m[2])-Number(m[1])>20){console.error('swap file time missing or grew by more than 20 s');process.exit(1)}\"",
+        "test \"$(git diff 1b0a7d3c33b126f978ee2d897e342b1ee9865d93 --numstat -- packages/db/test/schedule-tables.test.ts | cut -f1,2 | tr '\\t' ' ')\" = \"1 1\""
       ],
       "review": {
         "model": "opus",
@@ -1117,7 +1118,6 @@
         "packages/server/test/schedule/calendly-connector.test.ts",
         "packages/server/test/schedule/calendly-connect.test.ts",
         "packages/server/test/schedule/calendly-sync.test.ts",
-        "packages/db/test/schedule-tables.test.ts",
         "packages/db/test/schedule-routes.test.ts",
         "packages/server/test/schedule/slots.test.ts",
         "packages/server/test/schedule/book.test.ts",

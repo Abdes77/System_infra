@@ -9,6 +9,11 @@
 // lock, so two writers of one tenant run their check-and-write one after the other, and the
 // second sees the first's hold (READ COMMITTED reads the committed row after the lock wait).
 //
+// A tenant restore's swap takes the same lock before it replaces any row (`lockBeforeSwap` in
+// `@erp/db`'s restore manifest). A `writeHold` that waited for the swap finds the settings row it
+// waited for deleted (the restored one is another row) and fails closed with
+// `schedule_not_bound`; a retry then works on the restored rows.
+//
 // The overlap rule is the booking rule of the source (https://github.com/Abdes77/customer-support,
 // branch claude/autobuild, commit 5e75fe36b576617e6b0c1c77781239d5c18196c1,
 // packages/scheduling/src/server/bookings.ts, `ownBusy` and the clash check of `book`): the

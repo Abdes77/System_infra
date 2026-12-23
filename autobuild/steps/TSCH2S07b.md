@@ -105,3 +105,12 @@ order cannot deadlock with `writeHold`, the sweep, the Calendly events, `chooseC
 with the lock step removed (try it); that the cases share one tenant and one dry run and use the real `writeHold`. A duplicate of existing
 code (a second lock, or a schedule-specific branch inside the generic swap) is a MUST finding: replace it with the existing
 code. Do not read `autobuild/reports/TSCH2S07b.md` before you have formed your own findings. Write only your review report.
+
+## Second attempt (23 December 2026)
+
+The first attempt finished everything and stopped at `packages/db/test/schedule-tables.test.ts`, which this brief wrongly protected: it
+compares the manifest entry with an exact object. Its work is in the tree: keep it (its report is copied to
+`autobuild/logs/TSCH2S07b.attempt1.md`). Change exactly one line of that file, `schedule_settings: { restore: 'restore' }` to
+`schedule_settings: { restore: 'restore', lockBeforeSwap: true }`; the gate checks that one line was replaced and no other. A
+`TSCH2S07b:` line in `docs/DECISIONS.md` says so. Then run one full `pnpm verify` to its end. The two points under "For the chain
+session" also go into `autobuild/FINDINGS.md` (ids `TSCH2-07b-<n>`).

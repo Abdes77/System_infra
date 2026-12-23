@@ -943,6 +943,9 @@ it (design part 38, 2.4). Do all of this in the same change:
    - `counter`: a sequence of issued numbers. Add `columns: ['next_value']` (the columns merged to
      the larger value), so a number is never issued twice.
    - `transient`: the restore's own working rows. Only `restore_stage` has it.
+   When the writers of a tenant serialize on the rows of a table (as every writer of a schedule
+   hold locks the row of `schedule_settings` first), also add `lockBeforeSwap: true` to that
+   table's entry: the restore swap then locks the tenant's rows of it before it replaces any row.
    A table that holds personal data an erasure removes must be `keep` or have a replay hook
    (`registerRestoreReplay`, `REPLAY_REQUIRED` in `packages/server-admin/src/restore/replay.ts`),
    so a restore never brings an erased person back.
