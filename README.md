@@ -101,7 +101,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TADF2: chain e, since 2026-12-23T00:48Z
 - TADG: chain e, since 2026-12-22T14:06Z
 - TADH: chain e, since 2026-12-22T14:06Z
-- TADI: chain e, since 2026-12-22T22:39Z
+- TADI: chain c, since 2026-12-23T15:51Z
 - TADK: chain e, since 2026-12-22T14:07Z
 - TADL2: chain e, since 2026-12-23T00:48Z
 - TADM: chain e, since 2026-12-22T22:33Z
