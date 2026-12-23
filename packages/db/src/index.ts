@@ -41,6 +41,8 @@ export {
   type IsolationReport,
   probeIsolation,
 } from './isolation-probe.ts';
+// TS6CS06: the platform's `waitUntil` for work that goes on after the answer.
+export { keepAlive } from './keep-alive.ts';
 // The switch of the audit log (`switchLogs` of `./logs-switch.ts`, T11AS07) is not exported either:
 // it runs as the migrator from the online step `1150_logs_switch` and `pnpm db:logs` only.
 // T11AS03 (part 11, 4.1): the one seam that knows the four log tables; the test seams of the
@@ -135,6 +137,9 @@ export {
   tenantWorkInUse,
   tenantWorkSettingsOf,
 } from './tenant-work.ts';
+// The touch of a dedicated database (TS6CS06, part 30 2.15), what a worker needs of it; the note
+// after a write and the test seams stay internal.
+export { type TouchDatabaseOptions, touchDatabase, withoutTouch } from './touch.ts';
 export { URL_CREDENTIALS } from './url-scrub.ts';
 export {
   commitChange,

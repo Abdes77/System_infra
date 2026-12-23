@@ -110,6 +110,7 @@ A subdomain is valid when it matches `^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$`; reserv
 | `portal_domain_due(tenant_id uuid)` | setof row `hostname text, status text, requested_at timestamptz, checked_at timestamptz, failing_since timestamptz` | The tenant's `pending` rows and `active` rows checked 60 minutes ago or more (or never) or failing for 48 hours or more; by `requested_at`, then `hostname`. |
 | `databases_list()` | `setof` row `id text, kind text, host text, region text, state text, accepts_new boolean, touched_at timestamptz` | Every row of `platform.databases` whose `state` is not `retired`, ordered by `id`. |
 | `database_endpoint(database_id text)` | `text` | The `sealed` of the `platform.database_credentials` row `(database_id, <role>)`, where `<role>` is the name of `session_user` without its `erp_` prefix (`erp_client` reads `client`, `erp_admin` reads `admin`, `erp_<name>` reads `<name>`); any other login name, or no row: null. |
+| `database_touch(database_id text)` | `void` | Sets `touched_at = now()` on the `platform.databases` row with that id when its `kind` is `dedicated`, and no other column; a `shared` or `restore` one, or an unknown id: nothing changes, no error. |
 
 `domain_request` (a workspace custom domain) also refuses with `HOSTNAME_TAKEN` a hostname that `portal_domains` holds, and `portal_domain_request` one that `tenant_domains` holds, so a hostname is a workspace or a portal, never both; both take the same transaction lock on the hostname first, so this holds for two requests at the same time.
 

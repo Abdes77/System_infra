@@ -111,3 +111,83 @@ describe('s6c-1: database_tenants names the active tenants of one database', () 
     ).rejects.toThrow();
   });
 });
+
+describe('s6c-2: database_touch notes the use of a dedicated database, and nothing else', () => {
+  it('s6c-2: as erp_client and erp_admin no row changes on a shared, a restore and an unknown id; on a dedicated one `touched_at` and nothing else; erp_dispatch cannot call it', async () => {
+    // Rolled back: no other file sees these rows.
+    await superuserOnPlatform(async (c: SqlRunner) => {
+      const ids = { shared: `s${run}`, restore: `r${run}`, dedicated: `d${run}`, other: `o${run}` };
+      for (const [name, id] of Object.entries(ids)) {
+        await c.query(
+          `insert into platform.databases (id, region, note, kind, touched_at, updated_at)
+           values ($1, 'eu', 'test', $2, $3::timestamptz, '2026-01-01T00:00:00Z')`,
+          // The dedicated ones start apart: one never touched, one with an old time.
+          [
+            id,
+            name === 'other' ? 'dedicated' : name,
+            name === 'dedicated' ? null : '2026-01-02T00:00:00Z',
+          ],
+        );
+      }
+      const table = async (): Promise<Map<string, Record<string, unknown>>> => {
+        const rows = await c.query<{ id: string; row: Record<string, unknown> }>(
+          'select id, to_jsonb(d) as row from platform.databases d',
+        );
+        return new Map(rows.map((r) => [r.id, r.row]));
+      };
+      const text = 'select platform_api.database_touch($1)';
+      const touchAs = async (role: string, id: string | null): Promise<void> => {
+        await c.query(`set local role ${role}`);
+        const rows = await c.query(text, [id]);
+        await c.query('reset role');
+        // `void`: the answer tells nothing of the row.
+        expect(rows.map((r) => String(r.database_touch ?? ''))).toEqual(['']);
+      };
+      const [stamp] = await c.query<{ now: string }>('select to_jsonb(now()) as now');
+      for (const role of ['erp_client', 'erp_admin']) {
+        await c.query('savepoint role');
+        const before = await table();
+        for (const id of [ids.shared, ids.restore, `none${run}`, '', '%', 'main', null]) {
+          await touchAs(role, id);
+        }
+        expect(await table(), role).toEqual(before);
+
+        await touchAs(role, ids.dedicated);
+        const after = await table();
+        const row = before.get(ids.dedicated);
+        expect(after.get(ids.dedicated), role).toEqual({ ...row, touched_at: stamp?.now });
+        after.delete(ids.dedicated);
+        before.delete(ids.dedicated);
+        expect(after, role).toEqual(before);
+        await c.query('rollback to savepoint role');
+      }
+
+      // erp_dispatch lacks the schema and the function: with the schema given, still refused.
+      const refused = async (): Promise<string> => {
+        await c.query('savepoint dispatch');
+        await c.query('set local role erp_dispatch');
+        const code = await c.query(text, [ids.dedicated]).then(
+          () => 'ok',
+          (e: { code?: string }) => String(e.code),
+        );
+        await c.query('rollback to savepoint dispatch');
+        return code;
+      };
+      expect(await refused()).toBe('42501');
+      await c.query('grant usage on schema platform_api to erp_dispatch');
+      expect(await refused()).toBe('42501');
+    });
+    await expect((async () => platformApi('dispatch').database_touch('main'))()).rejects.toThrow();
+  });
+
+  it('s6c-2: through platformApi both app roles may call it; `main` keeps its row', async () => {
+    const read = async () =>
+      (await platformApi('client').databases_list()).find((d) => d.id === 'main');
+    const before = await read();
+    for (const role of ['client', 'admin'] as const) {
+      expect(await platformApi(role).database_touch('main')).toBeUndefined();
+      expect(await platformApi(role).database_touch(`none${run}`)).toBeUndefined();
+    }
+    expect(await read()).toEqual(before);
+  });
+});

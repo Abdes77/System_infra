@@ -124,20 +124,37 @@ async function changingHosts<T>(call: () => Promise<T>): Promise<T> {
 /** How long `pingDb` waits for an answer, in milliseconds. */
 export const PING_LIMIT_MS = 5000;
 
+/** How long `database_touch` waits for an answer, in milliseconds. */
+export const TOUCH_LIMIT_MS = 5000;
+
 /**
  * `select 1` on a pooled platform connection of `role`; it reads no table. It rejects when the
  * database does not answer within `limitMs` (5 s), and the query is then cancelled, so a slow
- * database cannot fill the pool with waiting pings.
- *
- * The ping holds its connection as its own (`reserve`). After a timeout the connection goes back
- * to the pool only when the server has served the cancel request and the cancelled query has
- * settled: the cancel travels on a connection of its own and may reach the server after the
- * answer it was meant to stop, and it must not then stop the next query sent on that backend.
+ * database cannot fill the pool with waiting pings (`answerWithin`).
  */
 export async function pingDb(
   role: DbRole = 'client',
   env?: Env,
   limitMs: number = PING_LIMIT_MS,
+): Promise<void> {
+  await answerWithin(role, env, limitMs, 'select 1');
+}
+
+/**
+ * One statement on a pooled platform connection of `role` that is given up and cancelled when it
+ * has no answer within `limitMs`, the wait for its connection included.
+ *
+ * It holds its connection as its own (`reserve`). After a timeout the connection goes back
+ * to the pool only when the server has served the cancel request and the cancelled query has
+ * settled: the cancel travels on a connection of its own and may reach the server after the
+ * answer it was meant to stop, and it must not then stop the next query sent on that backend.
+ */
+async function answerWithin(
+  role: DbRole,
+  env: Env | undefined,
+  limitMs: number,
+  text: string,
+  params: readonly unknown[] = [],
 ): Promise<void> {
   const lease = poolOf(role, env).reserve();
   let timedOut = false;
@@ -145,13 +162,13 @@ export async function pingDb(
   let query: postgres.PendingQuery<postgres.Row[]> | undefined;
   const answer = (async (): Promise<unknown> => {
     const reserved = await lease;
-    // The limit passed while the ping waited for its connection: nothing was sent on it.
+    // The limit passed while it waited for its connection: nothing was sent on it.
     if (timedOut) return reserved.release();
     conn = reserved;
-    query = reserved.unsafe('select 1');
+    query = reserved.unsafe(text, params as never[]);
     return await query;
   })();
-  // Whatever happens to the ping after the race is settled is not an unhandled rejection.
+  // Whatever happens to the statement after the race is settled is not an unhandled rejection.
   answer.catch(() => {});
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
@@ -888,6 +905,15 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         databaseId,
       ]);
       return (r?.sealed as string | null | undefined) ?? null;
+    },
+    async database_touch(databaseId) {
+      await answerWithin(
+        role ?? currentDbRole(),
+        env,
+        TOUCH_LIMIT_MS,
+        'select platform_api.database_touch($1::text)',
+        [databaseId],
+      );
     },
     async email_send_find(providerId) {
       const r = await first('select * from platform_api.email_send_find($1::text)', [providerId]);

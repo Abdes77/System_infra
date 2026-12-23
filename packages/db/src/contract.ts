@@ -617,6 +617,11 @@ export interface PlatformApi {
    * erp_client, `admin` for erp_admin); null when that role has none there.
    */
   database_endpoint(databaseId: string): Promise<string | null>;
+  /**
+   * Notes that the dedicated database was written to (`touched_at`, part 30, 3.4); any other kind or
+   * an unknown id changes nothing. Rejects, its statement cancelled, without an answer in 5 seconds.
+   */
+  database_touch(databaseId: string): Promise<void>;
 }
 
 /** A connection a script version may use, by key, with its host as of activation. */

@@ -60,6 +60,9 @@ const SURFACE: Record<string, Surface> = {
   // CF-TS6C-1: the active tenant ids of one database (track TS6C, migration 3022; pg_temp last), a
   // part of what `sweep_tenants` answers.
   database_tenants: at('CF-TS6C-1'),
+  // CF-TS6C-2: the note that a dedicated database was written to (track TS6C, migration 3020;
+  // pg_temp last): sets one time, reads nothing.
+  database_touch: at('CF-TS6C-2'),
   // CF-3: the sign-in data of any tenant, read by keys the chain gives (F-01 residual).
   auth_member_list: at('CF-3', 'recommended'),
   auth_member_by_user: at('CF-3', 'recommended'),

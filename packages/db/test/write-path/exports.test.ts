@@ -72,6 +72,8 @@ const ENTRY_FUNCTIONS = [
   'hostChanges',
   // T01AS06: a pure check of a name against the reserved list; it reaches no database.
   'isReservedSubdomain',
+  // TS6CS06: hands a promise to the platform's `waitUntil`; it reaches no database.
+  'keepAlive',
   // TS6AS04a (part 30, 4.1): the registry list through `platform_api.databases_list`, read only;
   // it opens no tenant connection and no transaction.
   'listDatabases',
@@ -141,8 +143,13 @@ const ENTRY_FUNCTIONS = [
   'tenantTableIssues',
   'tenantWorkInUse',
   'tenantWorkSettingsOf',
+  // TS6CS06 (part 30, 2.15): one fixed platform call (`platform_api.database_touch`) for one database
+  // id; it opens no tenant connection and no transaction.
+  'touchDatabase',
   // T11AS03: one fixed update of one outbox row of the given transaction's tenant, v2 then old.
   'updateOutboxRow',
+  // TS6CS06: runs a function in a scope that only stops the touch of one database id.
+  'withoutTouch',
   'writeEvent',
   'writePointer',
 ];

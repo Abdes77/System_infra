@@ -43,6 +43,7 @@ import {
   listDatabases,
 } from './registry.ts';
 import { takeTenantWorkPlace } from './tenant-work.ts';
+import { noteWrite, touchesEnded } from './touch.ts';
 import { scrubUrlError } from './url-scrub.ts';
 
 export type Sql = ReturnType<typeof postgres>;
@@ -362,11 +363,15 @@ export async function tenantStatement(
   return again.unsafe(text, params as never[]);
 }
 
-/** Ends every pool of this process (a tool before it exits; tests). */
+/**
+ * Ends every pool of this process (a tool before it exits; tests), and waits for the touches its
+ * last writes started, 5 seconds at most (touch.ts).
+ */
 export async function endTenantPools(): Promise<void> {
   const open = [...pools.values()];
   pools.clear();
   await Promise.all(open.map(({ sql }) => sql.end({ timeout: 5 }).catch(() => {})));
+  await touchesEnded();
 }
 
 const databaseIds = new Map<string, { databaseId: string; at: number }>();
@@ -851,6 +856,8 @@ async function transactionOn<T>(
   }
   scope.ended = true;
   log('tx.slow');
+  // Committed, on this database: a dedicated one is noted as in use, beside the caller's way.
+  if (mode === 'read write') noteWrite(databaseId, role, env);
   return result;
 }
 
