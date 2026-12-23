@@ -46,7 +46,10 @@ export const knowledgeSourceSchema = z.object({
   host: z.string(),
   status: knowledgeSourceStatusSchema,
   lastCrawlAt: z.string().nullable(),
-  /** The code of the last crawl's failure, null when it did not fail. */
+  /**
+   * The code of the last crawl's failure; `ai_off` beside the status `ready` when the website was
+   * read but the setting `ai.sends` lets nothing go to the AI; else null.
+   */
   lastErrorCode: z.string().nullable(),
   pagesFound: z.number().int(),
   version: z.number().int(),
