@@ -6158,3 +6158,6 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADCS06: "the order of the published configuration" for roles is the one the configuration lists them in: by `order` (absent counts as 0), then by id.
 - TADCS06: any grant of a role that is not `false` makes it too wide, also a key this version does not know.
 - TADCS06: `roleFits` and `roleFor` judge the role's policy as the record store applies it (`effectivePolicy` over the published record types, permissions.md §3.10), not the role's own list of hidden fields: a role that does not see an input of a computed bound field does not see that field, answers `role_cannot_read`, and the next role is taken.
+- TADCS09b: a gap also sets `checked_at` to now, so it is found once; a cursor without `checked_at` counts as expired.
+- TADCS09b: `counted` is also set beside a result when the other kind was withheld, the reason of `won` first.
+- TADCS09b: a sale whose newest win is before `started_at` gets no result, also when it is opened again as good (counted `before_start`; Q41.1705, an old customer stays unknown); won anew after `started_at` it gets what its history gives any sale (Q41.1709, default 7).
