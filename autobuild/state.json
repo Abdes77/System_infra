@@ -9,7 +9,7 @@
     "phase": "build",
     "attempt": 1,
     "base": "e0f399b8925008926bf84323b3efa89a95652606",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-23T17:43:15Z"
   },
   "steps": {
@@ -128,7 +128,7 @@
     "TVSP2S08",
     "TVSP2S09"
   ],
-  "watchdog": "trig_01CXZZqDapvmx32a23znQqxS",
+  "watchdog": null,
   "runner_started_at": "2026-12-18T10:20:00Z",
-  "taken_over_at": "2026-12-23T11:21:34Z"
+  "taken_over_at": "2026-12-23T17:43:31Z"
 }
