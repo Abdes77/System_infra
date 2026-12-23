@@ -266,6 +266,16 @@ describe('a piece that fails again', () => {
     ]);
   });
 
+  it('fails: pieces that stay unread are not joined over one that was read', async () => {
+    world((request) =>
+      turnOf(request.own?.from === 6 ? rightAnswer(request) : undefined, {}, 100, 50),
+    );
+    const result = await read(dishes(15), openedState(), { limits: { pieceLines: 5 } });
+    expect(result.ended).toBe('done');
+    expect(result.state.done).toEqual(['l6-10']);
+    expect(result.state.unread).toEqual([piece(1, 5), piece(11, 15)]);
+  });
+
   it('fails: an opening that failed once is asked on half of its lines and the reading goes on', async () => {
     const { asked } = world((request, index) =>
       index === 0 ? turnOf({ tables: [], layout: 'poster', turn: 0 }) : rightModel(request, index),
@@ -307,6 +317,33 @@ describe('a piece that fails again', () => {
       { piece: piece(21, 30), tries: 0 },
       { piece: piece(31, 40), tries: 0 },
     ]);
+  });
+
+  it('fails: after an outage the pieces are asked in the order of the document, halves too', async () => {
+    let away = true;
+    const { asked } = world((request) => {
+      if (away && request.own?.from === 1) throw new ModelUnavailableError('provider');
+      if (request.own?.from === 21 && request.own.to === 40) return turnOf(undefined);
+      return turnOf(rightAnswer(request));
+    });
+    const first = await read(dishes(60), openedState());
+    expect(first.ended).toBe('away');
+    away = false;
+    asked.length = 0;
+    const second = await read(dishes(60), first.state);
+    expect(askedPieces(asked)).toEqual(['l1-20', 'l21-30', 'l31-40']);
+    expect(names(second.rows)).toEqual(dishNames(1, 40));
+  });
+
+  it('fails: a turn that is given up is ended at the provider too, by our time limit and by the signal', async () => {
+    const { asked } = world(() => new Promise(() => {}));
+    await read(dishes(5), openedState(), { limits: { turnMs: 5 } });
+    expect(asked).toHaveLength(2);
+    const run = new AbortController();
+    setTimeout(() => run.abort(), 5);
+    await read(dishes(5), openedState(), { signal: run.signal });
+    expect(asked).toHaveLength(3);
+    for (const { input } of asked) expect(input.abortSignal?.aborted).toBe(true);
   });
 
   it('fails: an error nobody expected is away, whatever it is', async () => {
@@ -360,6 +397,13 @@ describe('what a turn without an answer costs', () => {
     const result = await read(dishes(80), openedState(), { signal: run.signal });
     expect(result).toMatchObject({ ended: 'more', usage: { turns: 1 }, state: { turnsUsed: 1 } });
     expect(asked).toHaveLength(1);
+  });
+
+  it('money: the time limit of the adapter, when it comes before ours, counts the same', async () => {
+    for (const name of ['TimeoutError', 'AbortError']) {
+      const result = await failing(new DOMException('the time is up', name));
+      expect(result).toMatchObject({ ended: 'done', state: { tokens: worst + 300 } });
+    }
   });
 
   it('money: NoOutputGeneratedError counts input and 4,000 output', async () => {

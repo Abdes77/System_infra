@@ -6659,3 +6659,4 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TIMPU2S04: two entries of `unread` on one page are neighbours when no line with text stands between them; a blank line or a found table between them does not keep them apart.
 - TIMPU2S04: what is past a limit goes into `unread` in the first run that gets past the checks before the first turn; it is known again by its lines, so no field of the state was added.
 - TIMPU2S04: the turn gets a signal of its own, ended by our timer or by the run's signal, instead of the caller's: the adapter and the SDK then leave no listener on a signal that lives as long as the job.
+- TIMPU2S04: review: settings of the model that cannot be read (a malformed `AI_TASK_OVERRIDES`) end the run `unavailable`, with one scrubbed log line, instead of a rejection: asking again does not help.

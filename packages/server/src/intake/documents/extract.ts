@@ -439,7 +439,7 @@ class Reading {
     if (!tenant.features.includes(FEATURE)) return 'feature_off';
     if (stageRefusal({ effect: 'spend' }, tenant.billing.stage) !== null) return 'paused';
     if (routeOf(tenant.features) !== route) return 'route_changed';
-    if (!(intakeExtractHooks.ready ?? textModelReady)(route, TASK)) return 'unavailable';
+    if (!modelReady(route)) return 'unavailable';
     const quota = await reached('the month', () =>
       quotaRefusal({ tenantId, limits: tenant.limits, usage: this.counters }, 'ai.tokens_month'),
     );
@@ -715,6 +715,17 @@ class Reading {
     this.state.open = this.state.open.filter(({ piece }) => !ids.has(piece.id));
     this.fresh = this.fresh.filter(({ id }) => !ids.has(id));
     this.setAside(entries.map(({ piece }) => piece));
+  }
+}
+
+/** Whether a real model can be asked. Settings that cannot be read (`AI_TASK_OVERRIDES`) throw there:
+ * no model is ready with them, and asking again does not help. */
+function modelReady(route: AiRoute): boolean {
+  try {
+    return (intakeExtractHooks.ready ?? textModelReady)(route, TASK);
+  } catch (error) {
+    console.error('intake.extract: the settings of the model could not be read', scrubError(error));
+    return false;
   }
 }
 

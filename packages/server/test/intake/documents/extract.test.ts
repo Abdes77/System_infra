@@ -464,6 +464,33 @@ describe('how a run ends', () => {
     await endsUnsent('unavailable', made);
   });
 
+  it('ends: unavailable when the settings of the model cannot be read, with no request', async () => {
+    const made = world();
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubEnv('ANTHROPIC_API_KEY', 'sk-test');
+    vi.stubEnv('AI_TASK_OVERRIDES', '{"intake.extract":');
+    intakeExtractHooks.ready = null;
+    await endsUnsent('unavailable', made);
+    expect(error).toHaveBeenCalledOnce();
+  });
+
+  it('ends: more when the daily counter took the time a turn needs; the page is not counted again', async () => {
+    const made = world();
+    const count = intakeExtractHooks.countDaily as NonNullable<
+      typeof intakeExtractHooks.countDaily
+    >;
+    intakeExtractHooks.countDaily = (...args) => {
+      made.clock.now += 5_000;
+      return count(...args);
+    };
+    const first = await read(dishes(20), openedState(), { deadline: START + 14_000 });
+    expect(first).toMatchObject({ ended: 'more', usage: { turns: 0, requests: 1 } });
+    expect(first.state).toEqual(openedState({ pagesCounted: [1] }));
+    expect(made.asked).toEqual([]);
+    expect((await read(dishes(20), first.state)).ended).toBe('done');
+    expect(made.daily).toHaveLength(1);
+  });
+
   it('ends: tokens when the next turn could pass the budget', async () => {
     const { asked, daily } = world();
     const result = await read(dishes(60), openedState({ budget: 5_000 }));
