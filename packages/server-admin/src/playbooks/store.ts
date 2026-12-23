@@ -36,7 +36,11 @@ export type PlaybookStoreCode =
   /** The version an edit is based on does not exist or has no document. */
   | 'playbook_unknown_version'
   /** The database cannot hold it: too large, or a character JSON columns refuse. */
-  | 'playbook_not_storable';
+  | 'playbook_not_storable'
+  /** The version to publish does not exist. */
+  | 'playbook_not_found'
+  /** Only a draft is published. */
+  | 'playbook_not_draft';
 
 /** A refusal of the store; `code` is for the caller, the message holds no document text. */
 export class PlaybookStoreError extends Error {
@@ -184,7 +188,60 @@ async function citedSources(
   const version = await getPlaybookVersion(base.segment, base.version);
   if (!version?.document) throw new PlaybookStoreError('playbook_unknown_version');
   const cited = new Set(document.sources.map((source) => normalizeUrl(source.url)));
-  return version.sources.filter((source) => cited.has(normalizeUrl(source.url)));
+  return playbookSources(version.sources).filter((source) => cited.has(normalizeUrl(source.url)));
+}
+
+// ---------- publishing ----------
+
+/**
+ * Publishes a draft, in one transaction: the version published before becomes `retired`. The
+ * document is checked again first, because the rules may have changed since it was stored. Refused
+ * `playbook_not_found`, `playbook_not_draft`, `playbook_invalid_document` with the issues, or
+ * `CONFLICT` when another writer published a version of the segment meanwhile.
+ */
+export async function publishDraft(
+  input: PlaybookVersionRef & { readonly staffId: string | null },
+  { record }: WriteOptions = {},
+): Promise<PlaybookVersionRef> {
+  const row: PlaybookVersionRef = { segment: input.segment, version: input.version };
+  const key = [row.segment, row.version];
+  try {
+    await db().transaction(async (tx) => {
+      // One publication of a segment at a time: the second then sees, and retires, the first.
+      await tx.query(
+        `select pg_advisory_xact_lock(hashtext('platform.knowledge_playbooks:publish:' || $1))`,
+        [row.segment],
+      );
+      const [found] = await tx.query<{ status: PlaybookStatus; document: unknown }>(
+        `select status, document from platform.knowledge_playbooks
+          where segment = $1 and version = $2 for update`,
+        key,
+      );
+      if (!found) throw new PlaybookStoreError('playbook_not_found');
+      if (found.status !== 'draft') throw new PlaybookStoreError('playbook_not_draft');
+      const parsed = parsePlaybookDocument(found.document);
+      if (!parsed.ok) throw new PlaybookStoreError('playbook_invalid_document', parsed.issues);
+      await tx.query(
+        `update platform.knowledge_playbooks set status = 'retired', updated_at = now()
+          where segment = $1 and status = 'published'`,
+        [row.segment],
+      );
+      await tx.query(
+        `update platform.knowledge_playbooks
+            set status = 'published', published_at = now(), published_by = $3::uuid,
+                updated_at = now()
+          where segment = $1 and version = $2`,
+        [...key, input.staffId],
+      );
+      await record?.(tx, row);
+    });
+  } catch (error) {
+    if (breaksUnique(error, 'knowledge_playbooks_published_idx')) {
+      throw new PlaybookStoreError('CONFLICT');
+    }
+    throw error;
+  }
+  return row;
 }
 
 // ---------- the lease of a generation ----------
@@ -377,4 +434,42 @@ export async function getPlaybookVersion(
     [segment, version],
   );
   return row ?? null;
+}
+
+/** The published version of a segment; null when it has none. */
+export async function getPublishedVersion(segment: string): Promise<PlaybookVersion | null> {
+  const [row] = await db().query<VersionRow>(
+    `select ${VERSION_COLUMNS} from platform.knowledge_playbooks
+      where segment = $1 and status = 'published'`,
+    [segment],
+  );
+  return row ?? null;
+}
+
+/** As many pages as a document can cite, and the lengths of a title and a URL there. */
+const MAX_SOURCES = 40;
+const MAX_SOURCE_TEXT = 200;
+const MAX_SOURCE_URL = 2_000;
+/** Cut by whole characters: half a surrogate pair could not be stored again. */
+const cut = (text: string): string => [...text].slice(0, MAX_SOURCE_TEXT).join('');
+
+/**
+ * The research pages of a row, which the database checks for neither shape nor size: web pages
+ * with a URL and a title only, long texts cut, at most `MAX_SOURCES`.
+ */
+export function playbookSources(stored: unknown): SearchSource[] {
+  if (!Array.isArray(stored)) return [];
+  const pages: SearchSource[] = [];
+  for (const item of stored as (Partial<Record<keyof SearchSource, unknown>> | null)[]) {
+    if (pages.length === MAX_SOURCES) break;
+    const { url, title, pageAge } = item ?? {};
+    if (typeof url !== 'string' || typeof title !== 'string') continue;
+    if (url.length > MAX_SOURCE_URL || normalizeUrl(url) === null) continue;
+    pages.push({
+      url,
+      title: cut(title),
+      pageAge: typeof pageAge === 'string' ? cut(pageAge) : null,
+    });
+  }
+  return pages;
 }
