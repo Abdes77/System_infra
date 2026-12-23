@@ -81,6 +81,8 @@ export function registerInternalTests(windowType: 'object' | 'undefined'): void 
       expect(foldText('L’été ‘a’ d´b `c ‹d›')).toBe("l'été 'a' d'b 'c 'd'");
       expect(foldText('“A” „B” «C» ″')).toBe('"a" "b" "c" "');
       expect(foldText('A\u030a')).toBe('å');
+      // Quotes that only NFKC brings out.
+      expect(foldText('d｀b ŉ ‴ ＇ ＂')).toBe("d'b 'n ''' ' \"");
       const once = foldText('İ ǅ Å');
       expect(foldText(once)).toBe(once);
     });
@@ -178,6 +180,12 @@ export function registerInternalTests(windowType: 'object' | 'undefined'): void 
       ['https://www.facebook.com/a', 'https://facebook.com/b'],
       ['m.facebook.com/a', 'm.facebook.com/b'],
       ['sites.google.com/view/a', 'sites.google.com/view/b'],
+      ['docs.google.com/a', 'docs.google.com/b'],
+      ['maps.app.goo.gl/a', 'maps.app.goo.gl/b'],
+      ['se.linkedin.com/company/a', 'se.linkedin.com/company/b'],
+      ['sv-se.facebook.com/a', 'https://sv-se.facebook.com/b'],
+      ['a.mystrikingly.com', 'b.mystrikingly.com'],
+      ['amazon.fr/a', 'amazon.fr/b'],
       ['gmail.com', 'gmail.com'],
     ])('%s and %s do not', (a, b) => {
       expect(sameOwnDomain(a, b)).toBe(false);

@@ -6,13 +6,13 @@ const APOSTROPHES = /[\u2018\u2019\u201A\u201B\u2032\u2039\u203A\u02BC\u00B4\u00
 const QUOTES = /[\u201C\u201D\u201E\u201F\u2033\u00AB\u00BB]/g;
 const WORD = /[\p{L}\p{M}\p{N}]+(?:'[\p{L}\p{M}\p{N}]+)*/gu;
 
+const plainQuotes = (text: string) => text.replace(APOSTROPHES, "'").replace(QUOTES, '"');
+
 export function foldText(text: string): string {
   return (
-    text
-      // Before NFKC, which would take `´` and `″` apart.
-      .replace(APOSTROPHES, "'")
-      .replace(QUOTES, '"')
-      .normalize('NFKC')
+    // Before NFKC, which would take `´` and `″` apart, and after it, since it makes new ones: a
+    // full-width backtick becomes a plain one, `ŉ` becomes U+02BC and `n`.
+    plainQuotes(plainQuotes(text).normalize('NFKC'))
       .toLowerCase()
       // Lower case can undo the composed form.
       .normalize('NFKC')
