@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-23T00:30:29.560Z",
+   "beat": "2026-12-23T00:31:46.820Z",
    "slots": 20,
    "read": 21
   },
@@ -421,6 +421,12 @@
    "chain": "a",
    "at": "2026-12-22T23:11:09.558Z",
    "session": "session_016VpDmkVzyDBEM6K7ZZEBwp"
+  },
+  "TADO": {
+   "chain": "e",
+   "at": "2026-12-23T00:31:46.820Z",
+   "session": "pending",
+   "branch": "claude/final-build-tado"
   }
  },
  "holds": {
