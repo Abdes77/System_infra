@@ -1,6 +1,8 @@
 // What safePicture makes of a picture that is in order (Q45.1804): new WebP files of the asked
 // widths, turned the right way, with clean edges and with nothing of the old file in them.
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { createPictureMaker, type SafePicture, safePicture } from '../../src/images/safe.ts';
 import {
@@ -259,6 +261,23 @@ describe('the options', () => {
 });
 
 // Each of these was repaired because a file of hostile.test.ts found it (TWS18S03b).
+describe('the codecs', () => {
+  it('importing safe.ts reads, resolves and compiles nothing; the first call does, and once', () => {
+    const script = fileURLToPath(new URL('./watch.ts', import.meta.url));
+    const run = spawnSync(process.execPath, ['--disable-warning=ExperimentalWarning', script], {
+      env: {},
+      encoding: 'utf8',
+    });
+    expect(run.status, run.stderr).toBe(0);
+    const [atImport, first, later] = JSON.parse(run.stdout) as string[][];
+    expect(atImport).toEqual([]);
+    const count = (what: string) => first?.filter((one) => one.startsWith(what)).length;
+    // Beside the module, where they lie in a hosted function, and then in the packages.
+    expect([count('readFile '), count('resolve'), count('compile')]).toEqual([10, 5, 5]);
+    expect(later).toEqual(['existsSync picture-worker.mjs']);
+  });
+});
+
 describe('found by hostile pictures', () => {
   it('a JPEG that ends before its first pixel is broken, and is not made grey', async () => {
     const file = await jpegOf(quarters(64, 48), { baseline: true, progressive: false });

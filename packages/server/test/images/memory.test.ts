@@ -8,6 +8,7 @@ import {
   jpegOf,
   pngOf,
   run,
+  runAll,
   webpOf,
   withSegments,
 } from './files.ts';
@@ -94,5 +95,13 @@ describe('the largest pictures add at most 512 MB and take under 10 s', () => {
         expect(got.ms).toBeLessThan(10_000);
       },
     );
+  });
+});
+
+describe('the compiled codecs', () => {
+  it('add at most 16 MB to the process, once and before any picture', async () => {
+    const { code, codecs, ordinary } = await runAll('codecs', [], [16]);
+    expect({ code, ordinary }).toEqual({ code: 0, ordinary: true });
+    expect(codecs).toBeLessThanOrEqual(16);
   });
 });

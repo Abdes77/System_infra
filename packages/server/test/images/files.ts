@@ -272,6 +272,8 @@ export interface ChildRun {
   code: number | null;
   /** In the order they came; one that is missing died with the process. */
   answers: ChildAnswer[];
+  /** What the compiled codecs added to the process, once, before any picture, in MB. */
+  codecs?: number;
   /** What all of them together added to the memory of the process at its peak, in MB. */
   added?: number;
   /** The peak of the whole process, in MB. */

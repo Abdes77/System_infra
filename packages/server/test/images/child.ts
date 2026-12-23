@@ -4,6 +4,7 @@
 // the last one is an ordinary picture, to be made when all the others are done.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createPictureMaker } from '../../src/images/safe.ts';
+import { codecs } from '../../src/images/wasm.ts';
 
 const status = (name: string): number =>
   Number(new RegExp(`${name}:\\s+(\\d+)`).exec(readFileSync('/proc/self/status', 'utf8'))?.[1]) /
@@ -24,6 +25,9 @@ for (const size of all.toString('latin1', 0, line).split(',').map(Number)) {
 const ordinary = pictures.pop() as Uint8Array;
 const make = createPictureMaker({ atOnce });
 
+// The codecs belong to the process and not to a picture: they are there before the measuring starts.
+const without = status('VmRSS');
+if (!(await codecs())) throw new Error('no codecs');
 writeFileSync('/proc/self/clear_refs', '5'); // The peak starts again from here.
 const before = status('VmRSS');
 let next = 0;
@@ -52,6 +56,7 @@ await Promise.all(Array.from({ length: atOnce }, lane));
 const peak = status('VmHWM');
 const after = await make(ordinary, { widths: [16] });
 say({
+  codecs: Math.round((before - without) * 10) / 10,
   added: Math.round(peak - before),
   absolute: Math.round(peak),
   ordinary: 'files' in after && after.files.length === 1,

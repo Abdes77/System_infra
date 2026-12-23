@@ -4,6 +4,7 @@
 import * as threads from 'node:worker_threads';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createPictureMaker, safePicture } from '../../src/images/safe.ts';
+import { codecs } from '../../src/images/wasm.ts';
 import {
   BASELINE,
   exif,
@@ -174,6 +175,7 @@ async function thread(
   const workerData = {
     task: 'decode',
     kind,
+    codecs: await codecs(),
     file,
     width: 2400,
     height: 2000,
@@ -416,7 +418,7 @@ describe('time and number', () => {
     expect(await errorOf(small, [40])).toBe('made');
   });
 
-  it('a thread gets bytes and numbers, no environment and no flags', async () => {
+  it('a thread gets bytes, numbers and its codecs, no environment and no flags', async () => {
     const file = withSegments(await jpegOf(raster(20, 20, () => [9, 9, 9, 255])), exif(6));
     expect(await errorOf(file, [16])).toBe('made');
     expect(seen.started).toHaveLength(2);
@@ -429,5 +431,10 @@ describe('time and number', () => {
     const [decode, make] = seen.started.map((s) => Object.keys(s.options.workerData as object));
     expect(decode).toContain('file');
     expect(make).not.toContain('file');
+    // Each gets the codecs of its own work, compiled.
+    const given = seen.started.map((s) => (s.options.workerData as { codecs: object }).codecs);
+    expect(given.map((c) => Object.keys(c))).toEqual([['jpeg'], ['encode', 'resize']]);
+    for (const module of given.flatMap((c) => Object.values(c)))
+      expect(module).toBeInstanceOf(WebAssembly.Module);
   });
 });
