@@ -330,6 +330,8 @@ code).
 - TADT TADTS06: independent review of campaign creation: stopped explicitly, a budget that cannot raise itself, one creation per request id, end days across clock changes (spending) (was fable high, ran on opus high) — commits: 4e2acffd, review commit of TADTS06
 - TADT TADTS07: independent review of ad group creation: end day, bid, targeting that TikTok would silently ignore, restricted categories (spending) (was fable high, ran on opus high) — commits: 628ef282, review commit of TADTS07
 - TADT TADTS09: independent review of the changes: a stop TikTok did not make must never read as success (was fable high, ran on opus high) — commits: 6b2faa22, review commit of TADTS09
+- TIMPD1 TIMPD1S05: independent review of the matching and field decisions of part 40 (design D5 line by line; a person's value lost; two people as one), run on opus high instead of fable (`autobuild/CHAIN.md`, "Fable reviews wait for the owner") — commits: 40c107625, 4ceb2acc5
+- TIMPD1 plan review: completeness and architecture critic of the plan (was fable high, ran on opus high; autobuild/CHAIN_C.md difference 4) — commits: (none: plan only)
 - T13F plan review: completeness and architecture critic of the plan (was fable high, ran on opus high) — no commits (plan); `autobuild/archive/T13F/FABLE_OWED.md`
 - T13F T13FS02b: second look at the AI step's runner (rendering as the principal, model input, injection frame; independent review done on opus high) — commits: 59ac122cd, 47dad7dc1, 5614e5096, 30515c96d
 | T14E | T14ES01 | independent review of the three tenant tables and the revoked DELETE (tenant isolation, frozen clause; done on Opus at high) | `git log --oneline --grep '^T14ES01'`: 22a1163ce, 84069bec5 |
