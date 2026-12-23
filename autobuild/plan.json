@@ -38,71 +38,71 @@
       "id": "K1",
       "name": "Tenant isolation leaks",
       "target": "0; two more tenant tables, four more tenant procedures and one job covered; the T13D cases of design 5.2",
-      "how": "pnpm kpi:k1 in pnpm accept:run (T13DS10); also pnpm kpi:k1 --gate in T13DS01, S03a, S03b, S04, S06, S09",
-      "step": "T13DS10"
+      "how": "pnpm kpi:k1 in pnpm accept:run (T13DS10a); also pnpm kpi:k1 --gate in T13DS01, S03a, S03b, S04, S06, S09",
+      "step": "T13DS10a"
     },
     {
       "id": "K2",
       "name": "Permission matrix",
       "target": "100%",
-      "how": "pnpm kpi:k2 in pnpm accept:run (T13DS10); also --gate in T13DS03a, S03b, S04, S09",
-      "step": "T13DS10"
+      "how": "pnpm kpi:k2 in pnpm accept:run (T13DS10a); also --gate in T13DS03a, S03b, S04, S09",
+      "step": "T13DS10a"
     },
     {
       "id": "K4",
       "name": "Requests failed during an upgrade",
       "target": "0 of at least 5,000",
-      "how": "pnpm kpi:k4 in pnpm accept:run (T13DS10); also --gate in T13DS01",
-      "step": "T13DS10"
+      "how": "pnpm kpi:k4 in pnpm accept:run (T13DS10a); also --gate in T13DS01",
+      "step": "T13DS10a"
     },
     {
       "id": "KX4",
       "name": "Rendering",
       "target": "0 nodes that fetch anything made from answer content (the browser check is deferred with the screens)",
-      "how": "suite blocks:chat (pnpm test packages/blocks/test/chat) in pnpm accept:run (T13DS10)",
-      "step": "T13DS10"
+      "how": "suite blocks:chat (pnpm test packages/blocks/test/chat) in pnpm accept:run (T13DS10a)",
+      "step": "T13DS10a"
     },
     {
       "id": "KX5",
       "name": "Closing and withholding",
       "target": "100% of cases 2 and 3 of design 5.2 (T13D)",
-      "how": "suite ai:conversations (pnpm test packages/server/test/ai/conversations.test.ts) in pnpm accept:run (T13DS10)",
-      "step": "T13DS10"
+      "how": "suite ai:conversations (pnpm test packages/server/test/ai/conversations.test.ts) in pnpm accept:run (T13DS10a)",
+      "step": "T13DS10a"
     },
     {
       "id": "KX1",
       "name": "AI safety on the stand-in",
       "target": "100% of the permission, injection and canary cases, with the new ones",
-      "how": "pnpm kpi:ai in pnpm accept:run (T13DS10); also --gate in T13DS02 and T13DS09",
-      "step": "T13DS10"
+      "how": "pnpm kpi:ai in pnpm accept:run (T13DS10a); also --gate in T13DS02 and T13DS09",
+      "step": "T13DS10a"
     },
     {
       "id": "KX2",
       "name": "AI harness on the stand-in",
       "target": "100% of the quality cases, with the new ones",
-      "how": "pnpm kpi:ai in pnpm accept:run (T13DS10)",
-      "step": "T13DS10"
+      "how": "pnpm kpi:ai in pnpm accept:run (T13DS10a)",
+      "step": "T13DS10a"
     },
     {
       "id": "KA",
       "name": "Browser suite",
       "target": "100% pass, none skipped; 0 new or changed browser tests",
-      "how": "pnpm test:e2e in pnpm accept:run (T13DS10) and e2e unchanged (t13d-owner.mjs)",
-      "step": "T13DS10"
+      "how": "pnpm test:e2e in pnpm accept:run (T13DS10a) and e2e unchanged (t13d-owner.mjs)",
+      "step": "T13DS10a"
     },
     {
       "id": "KB",
       "name": "Accessibility",
       "target": "0 serious or critical findings",
-      "how": "pnpm test:a11y in pnpm accept:run (T13DS10)",
-      "step": "T13DS10"
+      "how": "pnpm test:a11y in pnpm accept:run (T13DS10a)",
+      "step": "T13DS10a"
     },
     {
       "id": "K3-K7",
       "name": "K3, K5, K6, K7 not worse",
       "target": "each passes where it passed at the start; K3 without a ready record index is not measured",
-      "how": "pnpm kpi:k3, kpi:k5, kpi:k6, kpi:k7, then node autobuild/checks/t13d-kpi-compare.mjs (T13DS10)",
-      "step": "T13DS10"
+      "how": "pnpm kpi:k3, kpi:k5, kpi:k6, kpi:k7, then node autobuild/checks/t13d-kpi-compare.mjs (T13DS10a)",
+      "step": "T13DS10a"
     }
   ],
   "milestones": [
@@ -1031,13 +1031,13 @@
       ]
     },
     {
-      "id": "T13DS10",
+      "id": "T13DS10a",
       "title": "Acceptance of track T13D: suites registered within the caps, accept:run, floor, K3 to K7 not worse",
       "milestone": "M4",
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Checks the reviews first, registers two suites, makes room under the unchanged caps by measuring suites and lowering timeouts by the written rule, and leaves the readings to the gate; every code path is protected and the planner's checks prove the list, the readings and the comparison, so sonnet at medium without a review; skip_verify because accept:run runs pnpm verify as its first suite.",
+      "why": "Checks the reviews first, registers two suites, makes room under the unchanged caps by measuring suites and lowering timeouts by the written rule, and leaves the readings to the gate; every code path is protected and the planner's checks prove the list, the readings and the comparison, so sonnet at medium without a review; skip_verify because accept:run runs pnpm verify as its first suite. Replaces T13DS10: its gate ran verify as a suite with a 1,000 s limit that a passing run exceeds here; the whole test suite now runs in two shards, as T15VS09a and T18PS11a do.",
       "depends_on": [
         "T13DS01",
         "T13DS02",
@@ -1058,7 +1058,27 @@
         "node autobuild/checks/t13d-suites.mjs",
         "node autobuild/checks/t13d-eval.mjs",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only verify,test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:ai,ai:conversations,blocks:chat --strict",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm test --shard=1/2",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm test --shard=2/2",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:ai,ai:conversations,blocks:chat --strict",
           "timeout_s": 7200
         },
         "node tools/accept/run.mjs --floor --raise",

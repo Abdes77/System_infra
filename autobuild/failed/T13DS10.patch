@@ -1,0 +1,32 @@
+diff --git a/tools/accept/suites.json b/tools/accept/suites.json
+index a2afef696..d637ecf3e 100644
+--- a/tools/accept/suites.json
++++ b/tools/accept/suites.json
+@@ -364,7 +364,7 @@
+       "id": "S098:test-packages/blocks/test/print",
+       "command": "pnpm test packages/blocks/test/print",
+       "step": "S098",
+-      "timeout": 120,
++      "timeout": 60,
+       "extras": true
+     },
+     {
+@@ -564,6 +564,18 @@
+       "command": "pnpm kpi:ai --gate",
+       "step": "T13CS07",
+       "timeout": 120
++    },
++    {
++      "id": "ai:conversations",
++      "command": "pnpm test packages/server/test/ai/conversations.test.ts",
++      "step": "T13DS04",
++      "timeout": 30
++    },
++    {
++      "id": "blocks:chat",
++      "command": "pnpm test packages/blocks/test/chat",
++      "step": "T13DS07",
++      "timeout": 30
+     }
+   ]
+ }
