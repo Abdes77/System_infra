@@ -4,11 +4,22 @@
 // library's own 500, a wrong-password 401 or a redirect to the sign-in page with an error, and the
 // same request works once the database is back. A call that has written something keeps the
 // library's answer. The connection is ended by the relay of ./fencing-relay.ts.
-import { platformApi } from '@erp/db';
+import { createHash, randomBytes } from 'node:crypto';
+import {
+  isDbUnavailable,
+  platformApi,
+  TenantMovedError,
+  TenantMovingError,
+  TenantNotHostedError,
+} from '@erp/db';
+import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { startIdpMock } from '../../../../tools/idp-mock/server.mjs';
 import { AUTH_ALLOWED, authRouter, type ClientAuth, createAuth } from '../../src/auth/index.ts';
+import { afterSpent } from '../../src/auth/unavailable.ts';
 import { platformAppHost } from '../../src/domain.ts';
+import { hostingRefusal } from '../../src/middleware/hosting.ts';
 import { type SeededTenant, seedTenant, testApp } from '../../src/testing.ts';
 import { features, passkeySetup, sessionsOf } from '../auth/passkey-support.ts';
 import { Jar, secondFactorSetup, totpCodes } from '../auth/second-factor-support.ts';
@@ -307,6 +318,88 @@ describe('the hand-off to a workspace (tenancy §6.3; review of the merge of mai
       expect((await testApp({ auth }).fetch(redeem(next.token))).status).toBe(404);
     }
   });
+
+  // Independent review of the merge of TS6A and TS7A: a support hand-off writes a row in the
+  // tenant's database after the token is spent. While a move refuses writes, that answered
+  // `TENANT_MOVING` with `Retry-After`, though the same address never works again.
+  it('is a 500, no "try again", when the tenant database refuses it after the token is spent', async () => {
+    const userId = Object.values(tenant.users)[0] as string;
+    const setState = (state: string | null) =>
+      withConn('migrator', 'tenant', (c) =>
+        c.query('select hosting.set_state($1::uuid, $2::text, null)', [tenant.tenantId, state]),
+      );
+    const ticket = async (): Promise<string> => {
+      const token = randomBytes(32).toString('hex');
+      await withConn('admin', 'platform', (c) =>
+        c.query(
+          `insert into platform.handoffs
+             (id, token_hash, kind, user_id, tenant_id, staff_id, staff_name, expires_at)
+           values ($1, $2, 'support', $3, $4, $5, 'Dana Support', now() + interval '60 seconds')`,
+          [
+            newId(),
+            createHash('sha256').update(token).digest('hex'),
+            userId,
+            tenant.tenantId,
+            newId(),
+          ],
+        ),
+      );
+      return token;
+    };
+    const reported: Error[] = [];
+    const app = testApp({ reportError: (error) => void reported.push(error as Error) });
+    const redeem = (token: string) =>
+      app.fetch(new Request(`https://${tenant.host}/api/handoff/redeem?token=${token}`));
+    try {
+      for (const state of ['read_only', 'restored']) {
+        const token = await ticket();
+        reported.length = 0;
+        await setState(state);
+        const spent = await redeem(token);
+        const body = await spent.text();
+        expect([spent.status, spent.headers.get('retry-after')], state).toEqual([500, null]);
+        expect(body).not.toContain('TENANT_MOVING');
+        expect(spent.headers.getSetCookie()).toEqual([]);
+        expect(reported.length, state).toBe(1);
+        expect(reported[0]?.message).not.toContain(tenant.tenantId);
+        // The tenant is served again: the token is spent all the same.
+        await setState(null);
+        expect((await redeem(token)).status).toBe(404);
+      }
+    } finally {
+      await setState(null);
+    }
+    expect((await redeem(await ticket())).status).toBe(302);
+  });
+});
+
+// `afterSpent` stands behind both one-time secrets of our own routes: the hand-off token and the code
+// of a signup (review of the merge of TS6A and TS7A).
+describe('what follows a spent one-time secret', () => {
+  const refusals = [
+    new TenantMovingError('t', 'main'),
+    new TenantMovedError('t', 'main', 'b'),
+    new TenantNotHostedError('t', 'main'),
+  ];
+  it.each(['handoff', 'signup.verify'])(
+    '%s: no refusal asks for the same call again',
+    async (what) => {
+      for (const refusal of [
+        ...refusals,
+        new Error('wrapped', { cause: refusals[0] }),
+        Object.assign(new Error('gone'), { code: '57P01', severity: 'FATAL' }),
+      ]) {
+        const e = await afterSpent(what, () => Promise.reject(refusal)).catch((x: unknown) => x);
+        expect(e).toBeInstanceOf(Error);
+        // Neither answer of "try again" finds it, also not through its causes.
+        expect([hostingRefusal(e), isDbUnavailable(e)]).toEqual([null, false]);
+        expect((e as Error).message).toContain(`${what}: `);
+      }
+      const other = new Error('other');
+      await expect(afterSpent(what, () => Promise.reject(other))).rejects.toBe(other);
+      expect(await afterSpent(what, async () => 'done')).toBe('done');
+    },
+  );
 });
 
 it('every allowed sign-in route has its case', () => {

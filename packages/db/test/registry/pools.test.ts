@@ -11,6 +11,7 @@
 import { randomBytes } from 'node:crypto';
 import postgres from 'postgres';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { isDbUnavailable, raisedInTransaction } from '../../src/connection-failure.ts';
 import { UnknownDatabaseError } from '../../src/contract.ts';
 import type { Env } from '../../src/env.ts';
 import { newId } from '../../src/id.ts';
@@ -431,6 +432,37 @@ describe('a rotated password of a warm sealed pool (review)', () => {
       }
     });
     expect(await openTenantPool(ROT, 'client', env)).not.toBe(warm);
+  });
+
+  // Independent review of the merge of TS6A and TS7A: the attempt on the refetched credential marks
+  // its failures like the first one (`markInTransaction`, docs/design/part-31.md 2.10).
+  it('marks a connection lost inside the transaction on the refetched credential', async () => {
+    // The scratch database is a copy whose own id is `main`; without the id it serves ROT too.
+    await migrator?.unsafe(`delete from hosting.settings where key = 'database_id'`);
+    try {
+      const tenantId = await rotTenant();
+      await rotatedWarmPool();
+      let calls = 0;
+      const { outcome, lines } = await refetches(() =>
+        tenantDbFor(tenantId, 'client', env).read(async (tx) => {
+          calls += 1;
+          await tx.query('select pg_terminate_backend(pg_backend_pid())');
+        }),
+      );
+      expect(lines).toHaveLength(1);
+      expect(calls).toBe(1);
+      expect(outcome.status).toBe('rejected');
+      const lost = (outcome as PromiseRejectedResult).reason as Error & { code?: string };
+      expect(lost.code).not.toBe('28P01');
+      expect(raisedInTransaction(lost)).toBe(true);
+      expect(isDbUnavailable(lost)).toBe(false);
+      expectClean(lost);
+    } finally {
+      await migrator?.unsafe(
+        `insert into hosting.settings (key, value) values ('database_id', 'main')
+         on conflict (key) do nothing`,
+      );
+    }
   });
 
   it('drops the pool and refetches for a single statement on it (tenantStatement)', async () => {

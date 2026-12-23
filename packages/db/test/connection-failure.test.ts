@@ -3,6 +3,7 @@
 // (`postgres`: Node's socket errors, `PostgresError` with `code` and `severity`); the request-path
 // tests of both servers produce the real ones.
 import { createServer } from 'node:net';
+import postgres from 'postgres';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { markInTransaction, raisedInTransaction } from '../src/connection-failure.ts';
 import { authDb, isDbUnavailable } from '../src/index.ts';
@@ -87,6 +88,37 @@ describe('authDb().transaction and the started-transaction mark', () => {
     expect(failure).toBeInstanceOf(Error);
     expect(raisedInTransaction(failure)).toBe(true);
     expect(isDbUnavailable(failure)).toBe(false);
+  });
+
+  // Second review of the merge of TS6A and TS7A (F2). The driver answers later callers of a pool that
+  // cannot connect with copies of the error it kept, properties included.
+  it("one caller's mark does not reach the later failures of the same pool", async () => {
+    const server = createServer();
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as { port: number };
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    const sql = postgres(`postgres://erp_client:x@127.0.0.1:${port}/x`, {
+      max: 1,
+      // The second attempt follows at once; after it the kept error answers for a minute.
+      backoff: (tries: number) => (tries < 2 ? 0 : 60),
+    });
+    const failure = () =>
+      sql.unsafe('select 1').then(
+        () => null,
+        (error: unknown) => error,
+      );
+    try {
+      // Every failure is marked, as a platform call inside a started tenant transaction marks it, so
+      // the one the driver kept is among them; the next one still reads "try again".
+      for (let i = 0; i < 4; i += 1) {
+        const error = await failure();
+        expect([i, isDbUnavailable(error)]).toEqual([i, true]);
+        markInTransaction(error);
+        expect([i, isDbUnavailable(error)]).toEqual([i, false]);
+      }
+    } finally {
+      await sql.end({ timeout: 0 });
+    }
   });
 
   it('leaves a refused connection unmarked: the callback never ran', async () => {

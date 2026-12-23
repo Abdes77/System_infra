@@ -14,6 +14,7 @@
 // `afterSpent`.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { type AuthDb, isDbUnavailable, type SqlRunner } from '@erp/db';
+import { hostingRefusal } from '../middleware/hosting.ts';
 
 interface CallScope {
   /** The first connection failure of the call. */
@@ -84,12 +85,21 @@ export function notingAuthDb(db: AuthDb, use: 'adapter' | 'counters' = 'adapter'
  * token, the code of a signup): a connection failure of the database in it is thrown as an error
  * `isDbUnavailable` does not know, with the driver's error as its `cause`. The answer is then the
  * 500 of every other failure, reported once, never "try again in a minute": the same request
- * cannot succeed again. Every other error passes as it is.
+ * cannot succeed again. So is a refusal of the tenant's database (a move or restore, design part
+ * 30, 2.4), whose own answer `TENANT_MOVING` asks for the same request again too; it is named by its
+ * code only, not as the `cause`, where `hostingRefusal` would find it. Every other error passes as
+ * it is.
  */
 export async function afterSpent<T>(what: string, work: () => Promise<T>): Promise<T> {
   try {
     return await work();
   } catch (error) {
+    if (hostingRefusal(error)) {
+      const code = String((error as { code?: unknown }).code ?? 'TENANT_MOVING');
+      throw new Error(
+        `${what}: the tenant's database refused the request (${code}) after its one-time secret was used`,
+      );
+    }
     if (!isDbUnavailable(error)) throw error;
     throw new Error(
       `${what}: the database connection was lost after its one-time secret was used`,
