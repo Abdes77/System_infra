@@ -156,8 +156,8 @@ The five bindings and TADO may build at the same time. **Own folders:**
 | `packages/api-contract-admin/src/advertising/index.ts`, `packages/server-admin/src/procedures/advertising/index.ts` | one line each | all |
 
 Never edited: `packages/ads*`, `advertising/{transport,changes,leads,planner,policies}/`,
-`packages/server/src/origins/`, `packages/records/**`, `templates/crm/objects/**`,
-`tools/checks/no-crm-code.mjs`.
+`packages/server/src/origins/` (but for the one line of Q41.1707), `packages/records/**`,
+`templates/crm/objects/**`, `tools/checks/no-crm-code.mjs`.
 
 ## Rules for the session
 
@@ -203,6 +203,8 @@ key, `tenant_fn.protect`, `TENANT_TABLES` with `keep`, a row factory, length and
 - `tenant.ads_result_looks` (`tenant_id, type_id, record_id, kind`): a sale that counts and has no
   lead yet: `won_at`, `why` (`no_address`, `no_lead`, `ambiguous`, `no_origin`, `no_time`),
   `next_at`, `until`.
+- `tenant.ads_result_denied` (`tenant_id, key_hash`): `origin_id`, `said_at`. "The person with this
+  address or number said no" (Q41.1707); the same hash as above and nothing else.
 - `tenant.ads_result_settings` (`tenant_id`): `binding jsonb`, `set_by`, `role_id uuid`,
   `started_at`, `feed_cursor text`, `feed_epoch int`, `people_cursor jsonb`, `people_done boolean`,
   `unmatched jsonb` (counts by reason and month), `checked_at`, `version int`, `updated_by`.
@@ -307,8 +309,10 @@ stays. Then, by the bound way:
 - **For the origin** (Q41.1708) count: the lead named; the leads with the same e-mail address, at
   most 5; without any of these one single lead with the same phone number. More than 5 (a shared
   address), or several by phone alone: `ambiguous`.
-- **For a "no"** (Q41.1710) count **all** hits, by e-mail or by phone, however many. A shared phone
-  can stop a result wrongly; that is the right side to be wrong on.
+- **For a "no"** (Q41.1710) every address and number found is also looked up in `ads_result_denied`,
+  where the "no" of a deleted lead still stands; and there count **all** hits, by e-mail or by
+  phone, however many. A shared phone can stop a result wrongly; that is the right side to be wrong
+  on.
 - **The rule of Q41.1710 is asked here already**, and again in the claim: a "no" seen once is kept
   in the row, whatever happens to the lead that said it.
 - The person record and all leads that count are written to `ads_result_links`.
@@ -323,8 +327,24 @@ source and goes on by `created_at` and id with an overlap of one hour, in slices
 reads those leads and writes their hashes. A changed lead in the feed that has any origin is written
 anew, also when it had no row before (an address added later); a deleted one loses them. Once a day
 at most 1,000 leads are compared again, oldest `seen_at` first. Rows go with the origin: after 25
-months, on deletion, on erasure. **The table is used for matching only**: no procedure, log line,
-alarm or job payload holds a hash.
+months, on deletion, on erasure. **A "no" is kept by this track itself.** TADI's `origins.clean` and
+`eraseOrigins` delete the origins of a deleted record, consent included (Q41.1609), and may run
+before anything of ours. So the bare fact goes into `ads_result_denied`, one row for each e-mail
+address and phone number of the lead:
+- when a lead is taken into the people table or written anew, and one of its origins says `denied`;
+- **at once when consent changes:** `recordOrigin` with `denied` and every `setOriginConsent` send
+  the event `origin.consent.changed { typeId, recordId }` in their own transaction, and the job
+  `advertising.results-consent` (queue `automation`, feature `advertising.results`) reads the lead
+  and writes the rows. **Asked of TADI:** the event; when the merged code has none, TADCS09 adds the
+  one line in `origins/record.ts`.
+- **Never on `record.deleted`**, and no deletion or erasure takes a row away: it is what keeps the
+  person's word. It goes only when the origin that said it says `granted`, or with the tenant.
+- Two gaps are said: a lead deleted in the seconds before that job has read it, and a lead that said
+  no and was deleted before this feature was first switched on. Lead forms always give `unknown`; a
+  `denied` comes from other sources only.
+
+**Both tables are used for matching only**: no procedure, log line, alarm or job payload holds a
+hash.
 
 **Q41.1708 One advertisement gets it.** `originsForResults` gives the origins of the leads found.
 The result belongs to the **newest origin with a platform whose `at` is before `won_at`**, and to no
@@ -358,7 +378,7 @@ so the rule stands here, before every wire.) `consent.ts`, pure, `mayLeave(input
 
 | Consent of the origin | Protected person | Not protected |
 | --- | --- | --- |
-| any origin of any lead that counts for a "no" (Q41.1706) says `denied`, whatever its source | nothing leaves: `skipped`, `denied` | the same |
+| any origin of any lead that counts for a "no" (Q41.1706) says `denied`, whatever its source, or an address or number of the person stands in `ads_result_denied` | nothing leaves: `skipped`, `denied` | the same |
 | `granted` | own ids and hashes, `consent: 'granted'` | the same |
 | `unknown` | nothing leaves: `skipped`, `consent_missing` | **own ids only, no e-mail, no phone**, `consent: 'unknown'` |
 
@@ -420,12 +440,12 @@ are never read while a row is locked. In this order:
 2. **Claim**, one transaction: lock the rows (`for update skip locked`), then check from rows read
    now: the state is still `ready`, or `doubt` with `ready_at` reached; the feature;
    `ads_results_off`; the billing stage; **consent, from `record_origins` of all leads linked for a
-   "no"**; the campaign, ad group and ad of the origin, copied anew; the age; the account and the
-   hold (Q41.1714); the target (Q41.1715); the order (Q41.1709); **and, while `maybe_taken` is set,
-   that the table of Q41.1717 allows a second send at this instant**, whatever state the row came
-   from. All right: `sending`, `attempt + 1`, `sending_at`, `maybe_taken` where it was null, the
-   value, the target, `sent_external_id` and `sent_with`. `first_sent_at` is set at the first claim
-   and never again.
+   "no" and from `ads_result_denied`**; the campaign, ad group and ad of the origin, copied anew;
+   the age; the account and the hold (Q41.1714); the target (Q41.1715); the order (Q41.1709); **and,
+   while `maybe_taken` is set, that the table of Q41.1717 allows a second send at this instant**,
+   whatever state the row came from. All right: `sending`, `attempt + 1`, `sending_at`,
+   `maybe_taken` where it was null, the value, the target, `sent_external_id` and `sent_with`.
+   `first_sent_at` is set at the first claim and never again.
 3. **Look again**, after the commit and right before the request is built: a record (sale, person,
    lead) that is gone or has another `version` than in 1 is taken out of the batch. Then only
    `maybe_taken` as it was **before this claim** decides. Null: nothing is in question; back to
@@ -512,8 +532,8 @@ is the id.
     than the click by nature. Not held: it is put again when free, else `waiting`, `target`.
   - Two accounts of one tenant may share a dataset. The route is given back when **no** open account
     of the tenant uses the target any more, or staff chose another (the daily slice looks).
-  - **Asked of TADI:** `matchRoutes` leaves the kind `target` alone. TADCS01 checks it; else TADCS10
-    adds the one condition there.
+  - TADI's `matchRoutes` works on a closed list of kinds and leaves `target` alone (plan, its step
+    09c, with a test). TADCS01 checks it.
 - **LinkedIn counts only what existed when the rule was made**, and no operation adds to it. Its
   campaign is **our ad group** (our campaign is its campaign group). A result whose ad group is
   newer (`first_seen_at`) than every rule of its kind gets a new rule with the next number: at most
@@ -541,8 +561,10 @@ The two numbers are staff settings with these defaults (Q41.1702), changed by `r
 without a deployment and read at each daily run. `won` alone never makes the row. When either number
 is not met on 14 days in a row, the row becomes `removed`. The row's `data` says `{ source:
 'results', kind }`. TADA and TADP change nothing; a test runs both conditions with a target and no
-result, 29, 30, and 30 of 60. **Asked of TADS:** one function that writes this row, because the
-mirror is its table.
+result, 29, 30, and 30 of 60. The row is written with TADS's `noteConversion(tx, { accountId,
+externalId, label, state: 'ready' | 'removed', data, now })` (plan, not code: step TADSS10a,
+exported beside `noteAsset`). It may be called again, refuses a closed account and another tenant's;
+`removed` keeps the row, and a structure read neither removes nor overwrites it.
 
 **Q41.1716 Sending and what came back.** `send.ts`, job `advertising.send-results`, queue
 `automation`, feature `advertising.results`; a schedule every 300 seconds with `due` for the kind
@@ -635,10 +657,11 @@ is not confirmed on its page: `docs/HUMAN_TODO.md` 41-TADC-2; one line of `rules
 - **Which rows:** those whose sale it is, and those that `ads_result_links` names for this record,
   as the person or as any matched lead; and the row of `ads_result_looks`. Both kinds of a sale.
 - **In our row:** `record_id`, `person_ref`, `origin_id` and the names in `sent_with` become null,
-  `erased_at` is set; its rows in `ads_result_links` and `ads_result_people` go, and the row in
-  `ads_result_looks`. Kept are platform, account, campaign, ad, day, amount and state: no person can
-  be found from them, and the count of customers stays right. The unique key does not come back to
-  life: a deleted record is not brought back.
+  `erased_at` is set; its rows in `ads_result_links` and `ads_result_people` go (a "no" in
+  `ads_result_denied` stays: Q41.1707), and the row in `ads_result_looks`. Kept are platform,
+  account, campaign, ad, day, amount and state: no person can be found from them, and the count of
+  customers stays right. The unique key does not come back to life: a deleted record is not brought
+  back.
 - `eraseResults(tx, { typeId, recordId })` does the same as a function for the erasure of a person
   (T12I, not built) and **returns where the person's data went**: `{ platform, accountId, sentAt,
   hashes: boolean }[]`, because the tenant has to be able to tell the person and the recipients. The
@@ -741,11 +764,13 @@ as TADS's are. At least:
    the role widened, narrowed or deleted between two pages; an option `won` renamed or removed.
 6. **A "no" of the same person:** on a website form without a platform; on a lead that shares only
    the phone with another lead and nothing with the person record; on a lead that is deleted
-   afterwards; on a lead whose address was added later; on a lead made between the match and the
-   claim; on a sixth lead of a shared address. **Kinds:** won without qualified; qualified by one
-   platform's advertisement and won after another's; the first account or target gone by then;
-   qualified, lost, won; both rows while the first is in doubt; a binding without the rule.
-   **Targets:** a dataset of an agency in the accounts of two tenants, chosen by staff for both.
+   afterwards: TADI's clean runs first, then a sale of the same person is won, and nothing leaves;
+   the same with `eraseOrigins`, and with consent taken back a moment before the deletion; on a lead
+   whose address was added later; on a lead made between the match and the claim; on a sixth lead of
+   a shared address. **Kinds:** won without qualified; qualified by one platform's advertisement and
+   won after another's; the first account or target gone by then; qualified, lost, won; both rows
+   while the first is in doubt; a binding without the rule. **Targets:** a dataset of an agency in
+   the accounts of two tenants, chosen by staff for both.
 7. **Erasure:** in each state; the person record; a second matched lead; at the moment of the claim;
    the lead but not the sale; with results switched off.
 8. **A platform that lies:** fewer answers than entries, foreign keys, another order, `200` with an
@@ -784,8 +809,8 @@ package in `main`**, and the bytes of address, headers and body are searched for
 the phone number in five spellings, the name and the record ids: 0 hits. Planted:
 `ask_consent_at_scan`, `hashes_when_unknown`, `country_unknown_is_free`,
 `other_account_same_platform`, `hold_not_checked`, `phone_as_click_id`, `no_of_other_lead`,
-`no_without_platform`, `firm_country_frees`, `shared_target`, `erase_by_sale_only`,
-`won_by_last_ad`.
+`no_without_platform`, `no_dies_with_lead`, `firm_country_frees`, `shared_target`,
+`erase_by_sale_only`, `won_by_last_ad`.
 
 **Q41.1731 KAD37: 5,000 tenants.** `--only KAD37`: 5,000 tenants with the feature on, 20 sales a
 month each, 500 with none, 10 with 60,000 records of the type and 100,000 changes a day; answers in
@@ -812,11 +837,11 @@ doubt"), `docs/HOWTO.md` ("Change what a platform is told", "A platform repeats 
 line"), `docs/RUNBOOK.md` (results wait; a target must be chosen; all results off; a person asks
 where the data went), `docs/THREAT_MODEL.md`, `docs/DECISIONS.md`, `docs/BUILD_REPORT.md`,
 `docs/HUMAN_TODO.md`: `41-TADC-1` (the lawyer: the consent table, own ids with `unknown` outside the
-protected countries, the platforms as recipients in the tenant's privacy notice, and our role
-towards the tenant), `41-TADC-2` (one live check per platform, by the binding's command: the same
-key twice from a server at Meta and LinkedIn; what the platform counted of what it took),
-`41-TADC-3` (Google's terms for customer data and Meta's dataset have to be accepted by a person in
-each account; points to the lines of TADG and TADF).
+protected countries, the platforms as recipients in the tenant's privacy notice, our role towards
+the tenant, and that a hashed "no" outlives the person's erasure), `41-TADC-2` (one live check per
+platform, by the binding's command: the same key twice from a server at Meta and LinkedIn; what the
+platform counted of what it took), `41-TADC-3` (Google's terms for customer data and Meta's dataset
+have to be accepted by a person in each account; points to the lines of TADG and TADF).
 
 ## KPIs of this track
 
@@ -952,10 +977,10 @@ can be built before anything is merged.
 | TADCS06 | Which type, which role | build | `binding.ts`, `role.ts`, `templates/crm/ads/results.json` and its test, the restricted store. Proven by `T` | free (the lead type is an input) | `opus` high | **Fable**: can this read a record or field the tenant's own configuration gives to no role without grants, or a type it was not bound to? Files: `binding.ts`, `role.ts` | Q41.1703, 1704 |
 | TADCS07 | Platform side | build | `4161`, typed method, lists, isolation input, the switch in the tool. Proven by `pnpm db:migrate`, `pnpm test packages/db`, `pnpm kpi:k1 --gate` | TADI | `opus` high | Opus | Q41.1702, 1723, 1724 |
 | TADCS08 | Results at the simulated platform | build | `sim/results.ts`, one test per trait. Proven by `T` | TADI | `opus` high | Opus | Q41.1727 |
-| TADCS09 | From a sale to a row | build | `scan.ts`, `people.ts`, `match.ts`; kills between page and cursor. Proven by `T` | TADI | `opus` high | Opus | Q41.1705 to 1709 |
+| TADCS09 | From a sale to a row | build | `scan.ts`, `people.ts`, `match.ts`, the consent job; kills between page and cursor. Proven by `T` | TADI | `opus` high | Opus | Q41.1705 to 1709 |
 | TADCS10 | Targets | build | `targets.ts`: list, make, lost answer, both kinds, staff's choice, the route, several rules at LinkedIn. Proven by `T`, `pnpm kpi:k1 --gate` | TADI | `opus` high | Opus | Q41.1715 (targets) |
 | TADCS11 | Two kinds in order, and what TADA reads | build | the order of `qualified` and `won` in `scan.ts`, `bidding.ts`; TADA's and TADP's conditions with no result, 29, 30, and 30 of 60. Proven by `T`, `pnpm test packages/server/test/advertising/planner` | TADI | `opus` high | Opus | Q41.1709 (order), 1715 (bidding) |
-| TADCS12 | Claim, account, sending, doubt | build | `claim.ts`, `account.ts`, `send.ts`; the kill points as fixed cases. Proven by `T`, `pnpm kpi:k1 --gate` | TADI | `opus` high | **Fable**: can a result reach an account that is not the click's, or another tenant's, by a moved, reconnected or lost account, a job payload, two workers, or a late answer; can it reach a target another tenant uses? **First the requirements nobody re-read after their last change:** Q41.1705, 1706, 1709 (`won` follows its `qualified`), 1710, 1713, 1715 (with the two settings for bidding), 1716, 1729. Files: `claim.ts`, `account.ts`, `send.ts`, `payload.ts`, `match.ts`, `scan.ts`, `targets.ts`, `bidding.ts`, `4160`, `4161` | Q41.1713, 1714, 1716, 1717 |
+| TADCS12 | Claim, account, sending, doubt | build | `claim.ts`, `account.ts`, `send.ts`; the kill points as fixed cases. Proven by `T`, `pnpm kpi:k1 --gate` | TADI | `opus` high | **Fable**: can a result reach an account that is not the click's, or another tenant's, by a moved, reconnected or lost account, a job payload, two workers, or a late answer; can it reach a target another tenant uses? **First the requirements nobody re-read after their last change:** Q41.1705, 1706, 1707 (the kept "no"), 1709 (`won` follows its `qualified`), 1710, 1713, 1715 (with the two settings for bidding), 1716, 1729. Files: `claim.ts`, `account.ts`, `send.ts`, `payload.ts`, `match.ts`, `scan.ts`, `targets.ts`, `bidding.ts`, `4160`, `4161` | Q41.1713, 1714, 1716, 1717 |
 | TADCS13 | Corrections and erasure | build | `correct.ts`, `erase.ts`, `keep.ts`; erasure in each state and at each point of the claim. Proven by `T` | TADI | `opus` high | Opus | Q41.1718 to 1720 |
 | TADCS14 | Figures and staff | build | `figures.ts` (several providers), the five staff procedures, exports, alarms. Proven by `T`, `pnpm test packages/server-admin`, `pnpm kpi:k2 --gate` | TADI | `opus` high | **Fable**: can staff with `read` only, or with the id of another tenant's type, role, account or target, change where a tenant's results go or what is bid on? Files: the contract and handlers of `results.*`, `setResultBinding`, `chooseResultTarget` | Q41.1721, 1722, 1725, 1726 |
 | TADCS15 | Isolation and hardening | harden | Isolation files, more attack cases, by an agent that did not see the work; defects repaired at the cause. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `T` | TADI | `opus` high | Opus | Q41.1733, 1728 |
