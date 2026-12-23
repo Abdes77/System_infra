@@ -39,6 +39,16 @@ interface Trace {
 
 const PAYMENT_EVENT = /^(checkout\.session|charge\.dispute)\./;
 
+/**
+ * An id and a type as the provider writes them. The type goes into a log line, and both into the
+ * table of events (the id into the audit row too): a signed event with anything else in their
+ * place was made with a leaked secret, and nothing of it is kept.
+ */
+const EVENT_ID = /^[\w-]{1,255}$/;
+const EVENT_TYPE = /^[a-z0-9_.]{1,100}$/;
+const plain = (text: unknown, shape: RegExp): boolean =>
+  typeof text === 'string' && shape.test(text);
+
 /** The payment an event may be about. */
 interface FoundPayment {
   id: string;
@@ -133,13 +143,15 @@ async function workOff(
 
 /**
  * Works off a verified event. Never throws: a failure is logged with the type of the event and our
- * ids, and one that is neither the provider's nor a busy database goes to the operators.
+ * ids, and one that is neither the provider's nor a busy database goes to the operators. An event
+ * whose id or type is not the provider's kind of text is ignored before anything is read.
  */
 export async function receivePaymentEvent(
   event: ProviderEvent,
   provider: PaymentProvider,
   options: PaymentEventOptions,
 ): Promise<PaymentEventResult> {
+  if (!plain(event.id, EVENT_ID) || !plain(event.type, EVENT_TYPE)) return 'ignored';
   const trace: Trace = {};
   try {
     return await workOff(event, provider, options, trace);

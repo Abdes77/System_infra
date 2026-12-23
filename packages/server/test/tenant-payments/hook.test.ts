@@ -298,6 +298,26 @@ describe('an event that is not about a payment of ours: 200, and Stripe is not a
     await untouched(p);
   });
 
+  it('signed, with a type or an id that Stripe never writes: nothing is stored or logged', async () => {
+    const p = await rig.opened(shop);
+    const event = await paidEvent(p);
+    // What a leaked secret alone could put into our log, the table of events and the audit row.
+    for (const change of [
+      { type: 'checkout.session.completed\npayments hook: a forged line' },
+      { type: `checkout.session.${'x'.repeat(300)}` },
+      { type: 'checkout.session.completed <script>' },
+      { id: `evt_${'x'.repeat(300)}` },
+      { id: 'evt_1\na forged line' },
+      { id: '' },
+    ]) {
+      expect(await sent(rig.forged(event, change)), JSON.stringify(change)).toEqual(IGNORED);
+    }
+    await untouched(p);
+    expect(logged).toEqual([]);
+    expect((await sent(event)).status).toBe(200);
+    expect(await effectsOf(p)).toEqual(PAID_ONCE);
+  });
+
   it('of another tenant’s account, whichever way round, opened or not', async () => {
     const mine = await rig.opened(shop);
     const theirs = await rig.opened(other);
