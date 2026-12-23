@@ -73,6 +73,11 @@ the campaign of a result is tied to it first; where the platform will not make o
 - **From the review of TADCS03.** `choices` is cut by size as well as by number: 50 entries with the longest ids and four-byte names pass the 64 KiB
   limit of the column and would be refused; a test.
 
+- **From the review of TADCS10a.** `nextTargetStep` reads `TargetRow.nextAt`: this step fills it after a refusal or a timed hold and clears it when a
+  request goes out. The name looked for in the list and sent is the row's (`row.name`), never one made anew from today's account. The list
+  handed over was read after the last request, lost or refused, never before it. When staff choose "make ours" after a taken name while
+  the list holds other targets, the next number is taken. Tests for each.
+
 ## Done when
 
 - `targets.test.ts` at all five simulated platforms: made once; the answer lost, killed after the request arrived, two workers:
