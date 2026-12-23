@@ -151,8 +151,12 @@
       "review": "applied"
     },
     "TADWS13": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-23T02:50:50Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
     },
     "TADWS14": {
       "status": "todo",
