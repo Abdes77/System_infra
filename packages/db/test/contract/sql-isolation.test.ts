@@ -37,6 +37,27 @@ const reach = (s: Seeded): Record<string, string> => ({
   delete: counted(`delete from ${tbl(s.table)} t where ${s.row}`),
 });
 
+// Tables checked at the same time. Each has connections of its own, one open at a time, so this is
+// also the number of connections a case holds (the server has 100).
+const AT_ONCE = 6;
+/**
+ * The findings of `check` on every table, in the order of `all`. A table nobody checked is a
+ * finding, and an error of one check fails the case once the other checks have ended.
+ */
+async function onEveryTable(
+  all: Seeded[],
+  check: (s: Seeded) => Promise<string[]>,
+): Promise<string[]> {
+  const found = all.map((s) => [`${s.db}: tenant.${s.table}: not checked`]);
+  const waiting = all.entries();
+  const lane = async () => {
+    for (const [i, s] of waiting) found[i] = await check(s);
+  };
+  const lanes = await Promise.allSettled(Array.from({ length: AT_ONCE }, lane));
+  for (const ended of lanes) if (ended.status === 'rejected') throw ended.reason;
+  return found.flat();
+}
+
 describe('plain SQL on schema tenant', () => {
   let a = '';
   let b = '';
@@ -98,37 +119,42 @@ describe('plain SQL on schema tenant', () => {
     'with %s, only rows of that tenant are reached (§2.4, R29)',
     async (_c, id, served) => {
       const tenant = id();
-      const found: string[] = [];
       // The owner may do everything, so it gets exact answers; erp_client may also be refused.
       const roles: DbRole[] = ['client', 'migrator'];
-      for (const s of seeded.flatMap((s) => roles.map((role) => ({ ...s, role })))) {
-        const is = (n: unknown, want: number) =>
-          n === want || (s.role === 'client' && n === DENIED);
-        const say = (what: string) =>
-          found.push(`${s.db}: tenant.${s.table} as ${s.role}: ${what}`);
-        await withConn(s.role, s.target, async (c) => {
-          if (served) await serve(c, b);
-          await c.query('begin');
-          if (tenant) await c.query(SET, [tenant]);
-          // After serving a tenant the setting is an empty string, not null: no rows and no error.
-          const [setting] = await c.query(SETTING);
-          if (setting?.value !== (tenant ?? (served ? '' : null))) say(`setting ${setting?.value}`);
-          const total = await countOrCode(c, `select count(*)::int as n from ${tbl(s.table)}`);
-          if (tenant !== a && !is(total, 0)) say(`a read of the whole table gave ${total}`);
-          const own = await countOrCode(c, reach(s).read ?? '', [s.mine]);
-          if (!is(own, tenant === a ? 1 : 0)) say(`a read of the row of tenant A gave ${own}`);
-          for (const [verb, text] of Object.entries(reach(s))) {
-            const n = await countOrCode(c, text, [s.theirs]);
-            if (!is(n, 0)) say(`${verb} of the row of tenant B gave ${n}`);
-          }
-          const [, inserted] = await insert(c, s.table, b);
-          if (inserted !== DENIED) say(`an insert for tenant B answered ${inserted}`);
-          const move = `update ${tbl(s.table)} t set tenant_id = $2::uuid where ${s.row}`;
-          const moved = tenant === a ? await countOrCode(c, move, [s.mine, b]) : DENIED;
-          if (moved !== DENIED) say(`moving a row to tenant B answered ${moved}`);
-          await c.query('rollback');
-        });
-      }
+      const found = await onEveryTable(seeded, async (table) => {
+        const said: string[] = [];
+        // One role after the other: both work on the same two rows.
+        for (const s of roles.map((role) => ({ ...table, role }))) {
+          const is = (n: unknown, want: number) =>
+            n === want || (s.role === 'client' && n === DENIED);
+          const say = (what: string) =>
+            said.push(`${s.db}: tenant.${s.table} as ${s.role}: ${what}`);
+          await withConn(s.role, s.target, async (c) => {
+            if (served) await serve(c, b);
+            await c.query('begin');
+            if (tenant) await c.query(SET, [tenant]);
+            // After serving a tenant the setting is an empty string, not null: no rows and no error.
+            const [setting] = await c.query(SETTING);
+            if (setting?.value !== (tenant ?? (served ? '' : null)))
+              say(`setting ${setting?.value}`);
+            const total = await countOrCode(c, `select count(*)::int as n from ${tbl(s.table)}`);
+            if (tenant !== a && !is(total, 0)) say(`a read of the whole table gave ${total}`);
+            const own = await countOrCode(c, reach(s).read ?? '', [s.mine]);
+            if (!is(own, tenant === a ? 1 : 0)) say(`a read of the row of tenant A gave ${own}`);
+            for (const [verb, text] of Object.entries(reach(s))) {
+              const n = await countOrCode(c, text, [s.theirs]);
+              if (!is(n, 0)) say(`${verb} of the row of tenant B gave ${n}`);
+            }
+            const [, inserted] = await insert(c, s.table, b);
+            if (inserted !== DENIED) say(`an insert for tenant B answered ${inserted}`);
+            const move = `update ${tbl(s.table)} t set tenant_id = $2::uuid where ${s.row}`;
+            const moved = tenant === a ? await countOrCode(c, move, [s.mine, b]) : DENIED;
+            if (moved !== DENIED) say(`moving a row to tenant B answered ${moved}`);
+            await c.query('rollback');
+          });
+        }
+        return said;
+      });
       expect(found).toEqual([]);
     },
   );
