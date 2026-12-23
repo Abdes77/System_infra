@@ -137,11 +137,17 @@ export interface Member {
 /**
  * A member's own store on the booking type: update allowed, read only with `read` and create only
  * with `create` (both default true), delete never. Not the system store. `userId` names the
- * same person in another tenant.
+ * same person in another tenant; `hidden` and `readonly` are field ids.
  */
 export function memberOf(
   t: ScheduleTenant,
-  { create = true, read = true, userId = newId() } = {},
+  {
+    create = true,
+    read = true,
+    userId = newId(),
+    hidden = [] as string[],
+    readonly = [] as string[],
+  } = {},
 ): Member {
   const member = { userId, staffId: null, requestId: 'schedule-member' };
   const rule = (allow: boolean) => ({ allow });
@@ -155,8 +161,8 @@ export function memberOf(
           create: rule(create),
           update: rule(true),
           delete: rule(false),
-          hidden: [],
-          readonly: [],
+          hidden,
+          readonly,
         },
       },
     },

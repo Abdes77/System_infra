@@ -739,6 +739,21 @@ describe('TSCH2-KS5 attacks', () => {
     });
   });
 
+  it('a user who may not write or see the status cancels nothing: the booking and hold stay', async () => {
+    const owner = lead(a);
+    const { bookingId } = (await booked(owner)).booking;
+    const { status } = a.sys.bindings.schedule_booking.fields;
+    for (const member of [user(a, { readonly: [status] }), user(a, { hidden: [status] })]) {
+      const { log } = await stateOf(a);
+      await expect(cancel(member, bookingId)).rejects.toMatchObject(FORBIDDEN);
+      expect(await statusOf(a, bookingId)).toBe('confirmed');
+      expect(await holdOf(a, bookingId)).toMatchObject({ state: 'confirmed' });
+      // The store's own update, with the status dropped; no `schedule.cancel`.
+      expect((await stateOf(a)).log.audit - log.audit).toBeLessThanOrEqual(1);
+    }
+    expect(await cancel(owner)).toMatchObject({ status: 'cancelled' });
+  });
+
   it("the commandId of another caller's booking never answers that booking", async () => {
     for (const owner of KINDS) {
       const theirs = (await booked(callerOf(a, owner))).booking.bookingId;

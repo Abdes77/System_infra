@@ -307,7 +307,8 @@ export interface CancelBookingInput {
 /**
  * Cancels a booking: the record, read through `store` (unreadable is `NotFoundError`), gets the
  * status `cancelled` with its version, then its hold is `cancelled` in one change (audit
- * `schedule.cancel`), which gives the time back. A booking cancelled before changes nothing.
+ * `schedule.cancel`), which gives the time back. A booking cancelled before changes nothing. A
+ * store that may not write the status, or hides it, is a `ForbiddenError`: the hold stays.
  */
 export async function cancelBooking(input: CancelBookingInput): Promise<RecordRow> {
   const b = input.bindings.schedule_booking;
@@ -320,6 +321,8 @@ export async function cancelBooking(input: CancelBookingInput): Promise<RecordRo
       values: { [b.fields.status]: 'cancelled' },
       ...(input.commandId !== undefined ? { commandId: input.commandId } : {}),
     });
+    // The store drops, and does not refuse, a field its caller may not write (permissions.md §4.1).
+    if (saved.values[b.fields.status] !== 'cancelled') throw new ForbiddenError();
   }
   const live = await input.db.read((tx) =>
     tx.query(
