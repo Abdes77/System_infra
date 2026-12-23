@@ -221,7 +221,7 @@ const errorBody = (error) => ({
   },
 });
 
-/** Every value of nested parameters: `[pattern, name]`, e.g. `['a[].b', 'a[0][b]']`. */
+/** Every value of nested parameters: `[pattern, name, value]`, e.g. `['a[].b', 'a[0][b]', '1']`. */
 function leaves(value, v2, pattern = '', name = '') {
   if (value !== null && typeof value === 'object') {
     const entries = Object.entries(value);
@@ -233,7 +233,7 @@ function leaves(value, v2, pattern = '', name = '') {
       });
     }
   }
-  return pattern === '' ? [] : [[pattern, name]];
+  return pattern === '' ? [] : [[pattern, name, value]];
 }
 
 function checkParams(allowed, params, v2) {
@@ -243,15 +243,20 @@ function checkParams(allowed, params, v2) {
         ? pattern.startsWith(a.slice(0, -1)) && !/[.[]/.test(pattern.slice(a.length - 1))
         : a === pattern,
     );
-  for (const [pattern, name] of leaves(params, v2)) {
+  for (const [pattern, name, value] of leaves(params, v2)) {
     if (!known(pattern)) {
       throw badParam(`Received unknown parameter: ${name}`, name, 'parameter_unknown');
+    }
+    // The SDK sends null in a form as an empty value; only in metadata does that mean "no value".
+    if (!v2 && value === '' && !/(^|\.)metadata\./.test(pattern)) {
+      throw badParam(`You passed an empty string for '${name}'.`, name, 'parameter_invalid_empty');
     }
   }
 }
 
+/** The metadata to store: a key with an empty value is one that is not set. */
 function metadataOf(value, param = 'metadata') {
-  const entries = Object.entries(value ?? {});
+  const entries = Object.entries(value ?? {}).filter(([, text]) => text !== '');
   if (entries.length > 50) throw badParam('Metadata can hold at most 50 keys.', param);
   for (const [key, text] of entries) {
     if (typeof text !== 'string' || key.length > 40 || text.length > 500) {
@@ -275,6 +280,9 @@ function flagOf(text, param) {
   if (text !== 'true' && text !== 'false') throw badParam(`Invalid boolean: ${text}`, param);
   return text === 'true';
 }
+
+/** An address of a person: Stripe refuses one whose domain has no dot. */
+const isEmail = (text) => /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(text);
 
 function webAddress(text, param) {
   if (!text) throw required(param);
@@ -595,7 +603,7 @@ export function createConnect(options, kit) {
     'accounts.create'({ params }) {
       const { responsibilities } = params.defaults ?? {};
       if (!params.contact_email) throw required('contact_email');
-      if (!/^[^\s@]+@[^\s@]+$/.test(params.contact_email)) {
+      if (!isEmail(params.contact_email)) {
         throw badParam('Invalid email address', 'contact_email', 'email_invalid');
       }
       if (!params.identity?.country) throw required('identity.country');
@@ -705,7 +713,7 @@ export function createConnect(options, kit) {
       if (params.mode !== 'payment') throw badParam('mode must be payment', 'mode');
       webAddress(params.success_url, 'success_url');
       if (params.cancel_url !== undefined) webAddress(params.cancel_url, 'cancel_url');
-      if (params.customer_email !== undefined && !/^[^\s@]+@[^\s@]+$/.test(params.customer_email)) {
+      if (params.customer_email !== undefined && !isEmail(params.customer_email)) {
         throw badParam(
           `Invalid email address: ${params.customer_email}`,
           'customer_email',

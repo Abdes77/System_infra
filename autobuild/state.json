@@ -4,20 +4,15 @@
   "started_at": "2026-12-23T04:38:33Z",
   "runner": "016VpDmmBrqnrxWmiYARHWgR",
   "lean": true,
-  "current": {
-    "id": "TWS9S01",
-    "phase": "review",
-    "attempt": 2,
-    "base": "b4c4f80394f29f78fa669ce9ebcbfc2a9c454a34",
-    "issued": false,
-    "issued_at": "2026-12-23T05:11:35Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS9S01": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-23T05:20:39Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TWS9S01b": {
       "status": "todo",
@@ -89,13 +84,5 @@
     "TWS9S10b"
   ],
   "watchdog": "trig_014XBdgebZYRDrkdcGoPenNi",
-  "runner_started_at": "2026-12-23T04:38:35Z",
-  "last_failure": {
-    "id": "TWS9S01",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"for w in 'Rule 14:' 'Not confirmed:'; do grep -q \"^$w\" autobuild/reports/TWS9S01.md || { echo \"the report lacks the line $w\"; exit 1; }; done\" exited with code 1 (twice in a row). Last output:\nthe report lacks the line Not confirmed:",
-    "log": "autobuild/logs/TWS9S01.build.1.log",
-    "at": "2026-12-23T05:11:34Z"
-  }
+  "runner_started_at": "2026-12-23T04:38:35Z"
 }

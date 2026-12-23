@@ -230,6 +230,7 @@ describe('accounts', () => {
     const cases: [object, string][] = [
       [{ contact_email: undefined }, 'contact_email'],
       [{ contact_email: 'nobody' }, 'contact_email'],
+      [{ contact_email: 'owner@localhost' }, 'contact_email'],
       [{ identity: undefined }, 'identity.country'],
       [{ identity: { country: 'Sweden' } }, 'identity.country'],
       [{ dashboard: 'half' }, 'dashboard'],
@@ -514,6 +515,10 @@ describe('Checkout sessions', () => {
       [{ success_url: 'javascript:alert(1)' }, 'success_url', 'url_invalid'],
       [{ cancel_url: 'basket' }, 'cancel_url', 'url_invalid'],
       [{ customer_email: 'nobody' }, 'customer_email', 'email_invalid'],
+      [{ customer_email: 'payer@localhost' }, 'customer_email', 'email_invalid'],
+      // The SDK sends null as an empty value.
+      [{ customer_email: null }, 'customer_email', 'parameter_invalid_empty'],
+      [{ client_reference_id: '' }, 'client_reference_id', 'parameter_invalid_empty'],
       [{ client_reference_id: 'x'.repeat(201) }, 'client_reference_id'],
       [{ expires_at: seconds + 29 * 60 }, 'expires_at'],
       [{ expires_at: seconds + 24 * 3600 + 60 }, 'expires_at'],
@@ -549,6 +554,19 @@ describe('Checkout sessions', () => {
       const made = await stripe.checkout.sessions.create(params, { stripeAccount: id });
       expect(made.expires_at).toBe(expires);
     }
+  });
+
+  it('stores no metadata key whose value is empty', async () => {
+    const id = await readyAccount();
+    const as = { stripeAccount: id };
+    const metadata = { erp_payment: 'pay-1', note: '' };
+    const params = sessionParams({ metadata, payment_intent_data: { metadata } });
+    const session = await stripe.checkout.sessions.create(params, as);
+    expect(session.metadata).toEqual({ erp_payment: 'pay-1' });
+    const paid = await mock.connect.paySession(session.id);
+    const intentId = paid.payment_intent as unknown as string;
+    const intent = await stripe.paymentIntents.retrieve(intentId, undefined, as);
+    expect(intent.metadata).toEqual({ erp_payment: 'pay-1' });
   });
 
   it('opens no page for an account that may not take cards, or is closed', async () => {

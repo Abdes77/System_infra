@@ -36,6 +36,9 @@
     "payment_method_configuration_details": null,
     "payment_method_options": {
       "card": {
+        "installments": null,
+        "mandate_options": null,
+        "network": null,
         "request_three_d_secure": "automatic"
       }
     },
