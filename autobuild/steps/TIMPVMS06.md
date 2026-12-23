@@ -1,4 +1,4 @@
-# TIMPVMS06 · Harden: the connector and the source read as an attacker would
+# TIMPVMS06 · The source `microsoft_contacts`: what changed, and looking people up
 
 ## Gate note
 
@@ -7,65 +7,83 @@ under "Done when", none failed, skipped or todo, a type check of the step's test
 `(node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint; b=$?; wait $a && test $b = 0)`, then
 `node tools/verify.mjs --only check`. The repository's typecheck does not cover test files, so run the gate's `tsc` line for yours too.
 
-When all of that passes, run the full `pnpm verify` **once, last, in the background, to its end**, with nothing beside it: 20 to
-40 minutes here, so never stop it for its time. Then `cp .tmp/verify/vitest.json .tmp/ms-verify-TIMPVMS06.json` and
-write `Verify: exit 0 in <s> s` at the start of a line of your report, only if that was its exit code. The gate reads the copy: the
-whole suite, none failed, this step's tests in it. If only tests outside the track fail, by time or load, run
-`pnpm exec tsx tools/db/prune-test-tenants.mjs --all`, then `taskset -c 0-2 pnpm verify` (one CPU stays free), and name both runs. Raise no
+When all of that passes, run the full verify **once, last, in the background, to its end**, with nothing beside it: 20 to
+40 minutes here, so never stop it for its time. One CPU stays free, and old test tenants go first:
+
+```
+mkdir -p .tmp && git hash-object packages/server/src/connectors/types/index.ts packages/server/src/connectors/types/microsoft.ts packages/config/src/features.ts packages/i18n/locales/en.json packages/i18n/locales/ar-XB.json packages/api-contract/test/contract.test.ts packages/server/test/connectors/registry.test.ts > .tmp/ms-verify-TIMPVMS06.sha
+pnpm exec tsx tools/db/prune-test-tenants.mjs --all
+taskset -c 0-2 pnpm verify
+```
+
+Then `cp .tmp/verify/vitest.json .tmp/ms-verify-TIMPVMS06.json` and write `Verify: exit 0 in <s> s` at the start of a line of your report, only if that was its exit code. The gate reads the copy: the
+whole suite (at least 63,000 tests), none failed, this step's tests in it (with it the tests of TIMPVMS04 and TIMPVMS05), begun after the first line above and after the last commit of the step before, and the shared files unchanged since: if one of them changes, all of this is run again.
+If only tests outside the track fail, by time or load, repeat the last two commands **once**, and name every outside test that failed, and both runs, in the report. A second failure is reported, not repeated. Raise no
 limit and change no other test for it. Stop what you started.
 
 **Reviewer.** Rerun only what your own change touches. No change: no run. A change only under `intake/sources` (src or test):
 the step's tests and the three phases. A change to `connectors/types`, features.ts, the catalogs, contract.test.ts or
-registry.test.ts: also a new full run, with a new copy and a new line in the step's report.
+connectors/registry.test.ts: also a new full run, with a new copy and a new line in the step's report.
 
 ## Outcome
 
-Someone with a Microsoft account and with folder names, contact texts, ids and answers of their own choosing gets nothing but wrong text into a table. What was
-found is repaired, each with a test. The step's review is made by an agent that saw neither this step nor the build.
+After a whole read only what changed is read, and nobody who moved to another folder is reported as deleted. The kit proves the finished source (KIMP20 to KIMP22), against our own fake only.
 
 ## Read
 
-- docs/design/part-40-sources-review.md section 1 (V1 to V11); docs/design/part-40-sources.md sections 4, 5, 10; docs/THREAT_MODEL.md
-  section "Data from a connected platform (track TIMPV1)" and its lines on connectors, their secrets and OAuth
-- packages/server/src/connectors/types/microsoft.ts; packages/server/src/intake/sources/microsoft-contacts-parts.ts, microsoft_contacts.ts, run.ts; the Outlook tests and the fake
-- autobuild/steps/TIMPVMS03.md to TIMPVMS05.md; autobuild/reports/TIMPVMS01.md "Not confirmed"
-- packages/server/test/intake/sources/harden.test.ts, the describes `A1` to `A13`: how the same was done for the first vendor
+- autobuild/SPEC.md Q40.259 to Q40.261; docs/design/part-40-sources-review.md section 1 (V1, V7, V8)
+- packages/server/src/intake/sources/microsoft_contacts.ts, microsoft-contacts-parts.ts, define.ts, and run.ts lines 600 to 655 and 860 to 960; packages/server/src/connectors/types/microsoft.ts
+- packages/server/test/intake/sources/microsoft-contacts.test.ts and fakes/microsoft.ts; kit.ts lines 78 to 185, 1474 to 1534 (`mark`, `expired-mark`, `deleted`) and 2183 to the end
 
 ## Owns
 
-- packages/server/test/intake/sources/microsoft-harden.test.ts (new); repairs with a test each in the three Outlook files of src, the fake and their tests
-- `- TIMPVMS06:` lines in docs/DECISIONS.md
+- packages/server/src/intake/sources/microsoft_contacts.ts; packages/server/test/intake/sources/microsoft-contacts.test.ts; `- TIMPVMS06:` lines in docs/DECISIONS.md
+- repairs in microsoft-contacts-parts.ts (`Part changes:`), connectors/types/microsoft.ts (`Connector changes:`) and the fake (`Fake changes:`), each with a test and a line in the report
 
 ## Do not change
 
-Files of track TIMPV1; tools/checks. A fault in the runner or the kit is written in the report for the orchestrator, with file and line.
+Files of track TIMPV1 (kit, cases, runner, cells, both registry tests), intake/sources/index.ts. A fault there goes into the report, with file and line.
 
 ## Interfaces
 
-Look at each row, try it, and give the report a table `| H1 | what was tried | the test |`. Each row has a describe that starts with its name and a space (`H1 links`) and at least one passing test:
+**Why a lookup.** Microsoft says of one that was moved the same as of one that was deleted, and the folders' tokens are taken at different moments: a person moved from the default folder, already read, to `Kunder`, not yet read, comes as a row from `Kunder`; the next read of changes gets `@removed` from the default folder and nothing from `Kunder`,
+whose token is younger than the move. So no `@removed` is believed before the person was asked for.
 
-- H1 links: every shape of `@odata.nextLink` and `@odata.deltaLink`: another host, a host that ends in `graph.microsoft.com`, a port, a user name, `..`, encoded slashes, other scripts' letters, two tokens, an encoded parameter name, `%zz`, 100,000 characters, no text; no request ever goes to an address out of an answer
-- H2 ids: folder and group ids with `/`, `..`, `%2F`, `'`, `{{secret:oauthAccessToken}}`, 501 characters, an empty one, one that differs from another only in case; `parentFolderId` that changes from row to row
-- H3 cursors and marks changed by hand: another source's, other stages, `n` outside the list, `__proto__`, a mark in the cursor, 65,536 characters, a token that belongs to another folder
-- H4 answers of the wrong kind at every member either object reads: missing, null, number for text, list for object, object for list, 1e308, deep, empty; `value` that is no list; `@removed` with an id that is no text
-- H5 trees and reads without end: folders that name each other, a new child for every folder, two tokens that take turns, a folder list that grows between pages, 5,000 folders: the read ends and says so
-- H6 sizes: 200 folders with tokens of 2,000 characters, folder names of 255 quotes, a token of 8,192 characters; cursor and mark never over 65,536; `changes_not_kept` is said once, and the next read of changes makes no request; a page near 4 MB, one person with 5,000 addresses
-- H7 slow patterns: every regular expression on 100,000 characters under 50 ms; no quadratic work over 1,000 rows or 200 folders
-- H8 nothing lost without a word: moves in every direction while the read runs and between two reads, a folder that is moved into another, renamed or removed at every stage, the default folder empty at first and filled later, a contact in two answers
-- H9 rows that are not whole: a changed row without some of its members, with `null` for them, a deleted row that carries members
-- H10 sign-in: `invalid_grant`, `interaction_required`, a token that ends in the middle of a read, a new refresh token with every use, a refresh token over the limit, 401 and 403 at each stage (no licence, `insufficient_claims`), 404 at the first call (no mailbox in the cloud): each a code a screen can explain
-- H11 secrets: tokens of the sign-in in no error, notice, log line, mark or cursor; the scopes asked for are the three, all reading
-- H12 no operation builds anything but a GET to `graph.microsoft.com`, whatever the input; every request has both preferences where they belong; never two at once in one read
-- H13 tenant and feature: with the feature off nothing is called; nothing of one connection is kept in a module for the next; groups that are refused never stop the people
+**`settle`**, in every read. Into the place's `q` go the ids of a page that came with `@removed`, those that are row and removed on one page, and those whose rows are not whole (Microsoft sends "at least the updated properties", so members may lack). The other rows are handed on. An id that is no id for `import_person` is `bad_answer`; a queue over its limit is `too_large`.
+While `q` is not empty, the next page is a lookup and nothing else; the read is over only when `q` is empty, and only then comes the mark. One lookup page, at most two calls:
 
-Known and not this step's: a token that a vendor sends back in `\u` escapes, base64 or pieces reaches a page (docs/THREAT_MODEL.md, "Known limits"); the place to close it is `call.ts`, closed to this track.
+1. `import_person` for the first id. 404: the id goes into `deleted`. 200: the answer must have that id and be whole, else `bad_answer`. `parentFolderId` is `home`: a row, `folder` `null`. It is a folder of the list: a row with the name from `import_folder`. Any other folder: `deleted`, for an item in Deleted Items may still answer (an inference, not confirmed).
+   While `home` is `null` and the folder is not in the list: a row, `folder` `null`, since it may be the default one
+2. If only one call was used, the second id, if it needs no name; one that does stays first in `q`
+
+- `deleted` may name an id that an earlier page gave as a row: the interface allows it (run.ts checks `deleted` page by page), and it is right, for the lookup came later. **The caller must let the later word win**; "the row wins" (TIMPVW, Q40.340) would keep a person deleted during a read. Say so in the head of the file and in the report under `For TIMPVW:`
+- Before the walk of a whole read is done, a person moved to a folder not yet found is `deleted` first and a row later, when that folder is read: right by the same rule
+
+**Changes** (`q.since.mark`). The mark is read again on every page out of `q.since`, never copied into the cursor. It must be one of ours, else `cursor_expired` without a request; so is `none`: everything has to be read anew.
+The order is `next(place, true, stop)`: the walk first, made every time, since a new folder has no other sign; then the default folder, then the others. If the mark's `home` is `null`, the first page asks `import_home` before the top list. A token with `me` goes back to `/me/contacts/delta`, also when `home` is known by now.
+
+- When the walk ends, a folder of the mark that is neither in the list nor `home` is gone: `cursor_expired`, for nobody says which people were in it. Nothing was handed on by then
+- A folder of the mark starts with its token, a new one from the start. **A folder of the mark that answers 404 at any stage**, its children, its people or its name, is `cursor_expired` too; `folder_gone` is only for folders the mark does not have
+- A page asks for at most 25 rows (`Math.min(q.size, 25)`), so that `q` fits into the cursor
+- An empty 204 or 304 to a request with `delta_token` means that nothing changed: no rows, and the token that was sent is kept in the place and the mark, so that nothing is lost if it was a mistake. With `skip_token` it stays `bad_answer`
+- A delta link with the token just sent ends the folder like any other
+- `default_folder_unknown` and `too_many_folders` are said here too
+
+### Own tests
+
+Each a describe of that name, with `microsoftWorld(...)`; those of TIMPVMS05 stay:
+
+- `changes`: every kind in `change`, a new folder, a renamed one, an empty round, `sameDeltaLink()`, `emptyChanges()` (the next read still brings the change), rows that are not whole (they come whole), a default folder that was empty at first and filled later, with `defaultListed` true and false
+- `moved`: from the default folder into another and back, between two others, into a new folder; each before the read, between two pages of it at every stage, and between two reads: after the next read of changes the caller's table, kept by "the later word wins", equals the mailbox, stopped after each page in between; `binPerson` ends in `deleted`
+- `lookups`: 404, whole, not whole, another id, row and removed on one page, `repeatRow`, 60 removed at once, the queue over its limit (`too_large`, then smaller pages), 429 in the middle
+- `lost state`: 410 and 400 `syncStateNotFound`, a folder of the mark that is removed before the walk and at every stage after it, a mark of another version, `none`
 
 ## Done when
 
-- the report has `## Looked at` with a row H1 to H13, `## Findings` (severity, repair, test), `Known limits:` and the line `Open at high: 0`
-- microsoft-harden.test.ts and all tests under packages/server/test/intake/sources and packages/server/test/connectors pass; the figures of the source stay at 0
-- describes `H1` to `H13`; the three phases pass; last, the full run of the gate note
+- `sourceCases(microsoftContacts, microsoftFake)` takes the place of `kit cases` and passes with every case id of cases.ts and cases-extra.ts; `.tmp/intake-sources/microsoft_contacts.json` has `missing`, `repeated`, `badRequests`, `badBuilds`, `found` 0, and the report quotes KIMP20 to KIMP22
+- every describe of "Own tests" is there and passes, and so do those of TIMPVMS05
+- the three phases pass; last, the full run of the gate note
 
 ## Out of scope
 
-New columns or features; the live service; the runner.
+New objects or columns. Known limits, one decisions line each: people who did not change keep the old name of a renamed folder in `folder` until the next whole read; a person moved during the read into a folder made after the walk is `deleted` until the next read of changes; while the default folder is unknown, a person moved to Deleted Items stays.

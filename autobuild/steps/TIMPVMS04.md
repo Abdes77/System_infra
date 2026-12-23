@@ -6,10 +6,8 @@
 under "Done when", none failed, skipped or todo, a type check of the step's test file, and the three phases. Run them as the gate does, two at once:
 `(node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint; b=$?; wait $a && test $b = 0)`, then
 `node tools/verify.mjs --only check`. The repository's typecheck does not cover test files, so run the gate's `tsc` line for yours too.
-No full `pnpm verify` in this step: the run at the end of TIMPVMS05 covers it (docs/DECISIONS.md, the track's section).
+No full `pnpm verify` in this step: the run at the end of TIMPVMS06 covers it (docs/DECISIONS.md, the track's section).
 **Reviewer.** Rerun only what your own change touches: no change, no run; otherwise the step's test, the type check and the phases.
-
-This step may be built at the same time as TIMPVMS02 and TIMPVMS03: it needs neither and touches none of their files. Leave theirs alone, also when they are half done.
 
 ## Outcome
 
@@ -34,7 +32,7 @@ Everything else. The file is not imported by index.ts: it registers nothing.
 ## Interfaces
 
 Pure: no call, no clock, no module state; nothing throws whatever it is given, for every value comes from outside. Types are imported from define.ts and table.ts. Export
-`PEOPLE_FIELDS`, `GROUP_FIELDS` (`readonly SourceField[]`), `PEOPLE_MEMBERS`, `personCells(row, folderName)`, `groupCells(row)`, `hasInternalAddress(row)`, `isWhole(row)`, and the places below.
+`PEOPLE_FIELDS`, `GROUP_FIELDS` (`readonly SourceField[]`), `PEOPLE_MEMBERS`, `personCells(row, folderName)`, `folderName(value)`, `groupCells(row)`, `hasInternalAddress(row)`, `isWhole(row)`, and the places below.
 `pnpm check` refuses the bare words deal, contact, company, companies in code and strings of src, in any case; `contacts` and `companyName` pass. Never build such a word from parts.
 
 ### Columns
@@ -44,7 +42,7 @@ Fixed, key = column = label, `custom` false, in this order. "list" is JSON text 
 | Column | From, type |
 | --- | --- |
 | `id`, `parentFolderId` | text |
-| `folder` | the name of the folder it was read from, text; `null` in the default folder |
+| `folder` | `folderName(value)` of the folder it was read from, text; `null` in the default folder |
 | `displayName`, `fileAs`, `givenName`, `middleName`, `surname`, `nickName`, `initials`, `title`, `generation`, `yomiGivenName`, `yomiSurname`, `yomiCompanyName` | text |
 | `email` | the main address, email: `primaryEmailAddress.address`, else the first `address` of `emailAddresses`; one that is empty or starts with `/o=` (any case: a path inside Exchange, not an address) is passed over |
 | `emailAddresses` | list of `{ name, address }`, each only if it is a text that is not empty |
@@ -69,36 +67,48 @@ the one Outlook uses): `birthday` `null`, `birthdayText` `--MM-DD`. Any other: `
 `yomiCompanyName`, `primaryEmailAddress`, `emailAddresses`, `mobilePhone`, `businessPhones`, `homePhones`, `businessAddress`, `homeAddress`, `otherAddress`, `companyName`, `department`, `jobTitle`, `officeLocation`, `profession`, `businessHomePage`, `manager`, `assistantName`, `spouseName`, `children`, `imAddresses`, `categories`,
 `birthday`, `personalNotes`, `createdDateTime`, `lastModifiedDateTime`. `isWhole(row)`: every one is an own member of the row, `null` counts.
 
+`folderName(value)`: a text through `cleanText`, cut at 255 characters, never inside a surrogate pair; anything else or an empty one is `null`.
+
 ### Groups
 
 `id`, `displayName` (text), `notes` (longText), `categories` (as above), `members` (list of `{ type, displayName, memberId, id }`, each only if a text that is not empty), `createdDateTime`, `lastModifiedDateTime` (dateTime). `idField` is `id`.
 
 ### The walk of folders
 
-`Folder` is `[id, name, token]`: the token of its changes, `null` until it was read, `false` when Microsoft no longer knows the folder: it stays in the list, `next` and `markOf` pass over it. `addFolders(place, rows)` puts new folders at the end of the list and says `{ place, cut }`:
+**A cursor and a mark hold ids, numbers, codes and Microsoft's tokens only, never a text a person wrote.** So no folder name stands here: the source asks for the name of the folder it reads when it has rows to hand on.
 
-- an id that is the default folder's or is in the list already is passed over: so a tree that names its own ancestor ends, and the default folder is read once
+`Folder` is `[id, token]`: the token of its changes, `null` until it was read, `false` when Microsoft no longer knows the folder: it stays in the list, `next` and `markOf` pass over it. `addFolders(place, rows)` puts new folders at the end of the list and says `{ place, cut }`:
+
+- an id that is `home` or is in the list already is passed over: so a tree that names its own ancestor ends, and the default folder is read once
 - an id that is not `^[A-Za-z0-9_=-]{1,500}$` makes the answer `null` (the source says `bad_answer`)
-- the name goes through `cleanText` and is cut at 255 characters, never inside a surrogate pair; an empty one stays `''`
-- at most 200 folders, and ids and names of the list together at most 50,000 characters as JSON text; what is over is left out, and `cut` is how many
+- at most 200 folders, and the list with `null` for every token at most 40,000 characters as JSON text (ids of Microsoft's have about 120 to 160, so 200 fit); what is over is left out, and `cut` is how many
+- while `home` is `null`, a usable `parentFolderId` of a row that is neither in the list nor in `up` yet goes into `up`, at most 5: folders above, which may have the default one among their children
+
+`learnHome(place, rows)`: while `home` is `null`, the first usable `parentFolderId` of rows of the default folder becomes it; one that is missing or no id leaves it `null`, which means "unknown" and is no fault. A folder of the list whose id is `home` is passed over by `next` and `markOf` from then on.
 
 ### Cursor and mark
 
 Both are JSON text of a strict zod object with `v: 1`: the version of the constant `$select` and of this form. `readPlace(text)`, `readGroupPlace(text)` and `readMark(text)` give the value or `null` for everything else (not JSON, another version, unknown members, an index outside its list, wrong kinds); the source makes that `cursor_expired` without a request.
 
-- **Place of `contacts`**: `{ v, s, n?, p?, last?, home, token, folders, lost? }`. `s`: `first` (the default folder), `top` (the first list of folders), `sub` (the children of folder `n`: 0 is the default one, `n` the `n`-th of the list) or `rest` (the people of folder `n`, from 1). `p`: where the list goes on, a token or a number, `last` with a number
-  (the id before it). `home`: the id of the default folder, `null` until known. `token`: its token of changes
-- **Mark**: `{ v, home, token, folders: [[id, token]] }`, or `{ v, none: true }` when no start for changes could be kept
-- **Place of `contact_groups`**: `{ v, p?, last?, ids?, n? }`: the ids of one page of the list and which comes next, and where the list goes on
-- `next(place, stop)`: the step after a finished one; `stop` true ends the walk and goes to `rest` 1 or the end. `first` → `top` → `sub` 0 (only if `home` is known), 1, 2, ... to the end of the list, also of folders found meanwhile → `rest` 1, 2, ... → `null` at the end
-- `writePlace(place)`: at most 60,000 characters. If the text is longer, all tokens go out and `lost: true` stays in for the rest of the read; the answer says `{ text, lost }`. Without them ids and names (50,000) and one page token (8,192) always fit under the 65,536 the runner allows
+- **Place of `contacts`**: `{ v, s, n?, p?, last?, home, me?, token, folders, up?, q?, lost? }`. `s`: `first` (the people of the default folder), `top` (the first list of folders), `sub` (the children of folder `n`: 0 is the default one, `n` the `n`-th of the list, -1, -2, ... the entries of `up`), `rest` (the people of folder `n`, from 1) or `end`
+  (nothing left but `q`). `p`: where the list goes on, a token or a number, `last` with a number (the id before it). `home`: the id of the default folder, `null` while unknown. `token`: its token of changes; `me: true`: that token came from `/me/contacts/delta` and goes back there only. `q`: ids of people still to be looked up
+- **Mark**: `{ v, home, me?, token, folders: [[id, token]] }`, `home` may be `null` (then `me` is true); or `{ v, none: true }` when no start for changes could be kept
+- **Place of `contact_groups`**: `{ v, p?, last?, ids?, n? }`: the ids of one page of the list and which comes next, and where the list goes on. Over 60,000 characters: `null`, and the source says `bad_answer`
+- `next(place, changes, stop)`: the step after a finished one; `stop` true ends the walk.
+  Everything read (`changes` false): `first` → walk → `rest` 1, 2, ... → `end`. Changes (`changes` true): walk → `first` → `rest` 1, 2, ... → `end`: there every folder is known before the first deletion is judged.
+  The walk: `top` → `sub` 0 (only if `home` is known), 1, 2, ... to the end of the list, also of folders found meanwhile; then, while `home` is still `null`, `sub` -1, ... through `up`, and the folders these brought. After it `up` goes
+- `queue(place, ids)`: puts ids into `q`, each once; `null` when `q` would be over 10,000 characters as JSON text (the source says `too_large`, so that the runner asks for fewer rows)
+- `writePlace(place)`: at most 60,000 characters. If the text is longer, all tokens of changes go out and `lost: true` stays in for the rest of the read; the answer says `{ text, lost }`
 - `markOf(place)`: `{ v, none: true }` when `lost`, or when the default folder or one of the list has the token `null`; else the tokens
+
+The largest place without tokens of changes, which must always fit under the 65,536 characters the runner allows: list 40,000 and 200 for `false` in place of `null`, page token 8,194, `home` 502, `q` 10,000 (or `up` 2,515, never both), names and signs 200: 59,096. `limits` builds exactly this one.
 
 ## Done when
 
 - `person cells` shows every column from a whole row, an empty one, and one with a wrong kind at every member; `main address`, `birthdays`, `whole rows` and `group cells` each a table of input and cell
-- `folder walk`: a tree of three levels; one that loops; 201 folders; names of 255 characters with emoji at the cut and with quotes (longer as JSON); hostile ids
-- `cursor and mark`: each stage written and read again; every damaged form gives `null`; `__proto__`; `next` over a whole tree that grows on the way; `limits`: 200 folders with tokens of 300 and of 2,000 characters, never over 60,000, `lost` stays
+- `folder walk`: a tree of three levels; one that loops; 201 folders; 100 folders with ids of 500 characters; hostile ids; `home` known, unknown, learned late, learned while it stands in the list; `up` with a root that names the default folder, and more than 5 of them
+- `cursor and mark`: each stage written and read again; every damaged form gives `null`; `__proto__`; `next` over a whole tree that grows on the way, for a whole read and for one of changes; `queue`; `limits`: 200 folders with tokens of 300 and of 2,000 characters, the largest place named above, never over 60,000, `lost` stays
+- one test puts names, addresses and folder names into every row given to these functions and finds none of them in a place or a mark
 - describes `columns`, `person cells`, `main address`, `birthdays`, `whole rows`, `group cells`, `folder walk`, `cursor and mark`, `limits`; the test, the type check and the three phases pass
 
 ## Out of scope

@@ -1,56 +1,85 @@
-# TIMPVMS08 · Documents
+# TIMPVMS08 · Acceptance: the live test file, the readings and the acceptance commands
 
 ## Gate note
 
-Only documents change, so no full `pnpm verify`; `node tools/verify.mjs --only check` must pass. Sections are added at the end of a file (or
-after the last line of the list named); no line of another track is changed or removed: the gate compares with the last commit of TIMPVMS07, so a sentence
-written in this step may still be corrected. This step may add lines to `autobuild/UI_DEFERRED.md`; that is the one exception to rule 11 of autobuild/RULES.md.
-**Reviewer.** Read each sentence against the code and correct it. Rerun only the check, and only if you changed something.
+`pg_ctlcluster 16 main start` first, then `node tools/db/ensure.mjs`. The gate runs the commands of "Commands"
+below but K6 and the full verify, a type check of the live test, and the three phases. Run those as the gate does, two at once:
+`(node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint; b=$?; wait $a && test $b = 0)`, then
+`node tools/verify.mjs --only check`.
+
+When all of that passes, run the full verify **once, last, in the background, to its end**, with nothing beside it: 20 to
+40 minutes here, so never stop it for its time. One CPU stays free, and old test tenants go first:
+
+```
+mkdir -p .tmp && git hash-object packages/server/src/connectors/types/index.ts packages/server/src/connectors/types/microsoft.ts packages/config/src/features.ts packages/i18n/locales/en.json packages/i18n/locales/ar-XB.json packages/api-contract/test/contract.test.ts packages/server/test/connectors/registry.test.ts > .tmp/ms-verify-TIMPVMS08.sha
+pnpm exec tsx tools/db/prune-test-tenants.mjs --all
+taskset -c 0-2 pnpm verify
+```
+
+Then `cp .tmp/verify/vitest.json .tmp/ms-verify-TIMPVMS08.json` and write `Verify: exit 0 in <s> s` at the start of a line of your report, only if that was its exit code. The gate reads the copy: the
+whole suite (at least 63,000 tests), none failed, `microsoft-harden.test.ts` in it, begun after the first line above and after the last commit of the step before, and the shared files unchanged since: if one of them changes, all of this is run again.
+If only tests outside the track fail, by time or load, repeat the last two commands **once**, and name every outside test that failed, and both runs, in the report. A second failure is reported, not repeated. Raise no
+limit and change no other test for it. Stop what you started.
+
+**Reviewer.** Read the live test (no token, name, address or folder name printed; no request without its variable), the line of `.env.example` and the rows of the log. Rerun no
+suite, no K6 and no full verify: the gate repeats the short commands (not K6). Only a change to the live test asks for `pnpm test:live intake-microsoft` and the phases.
+
+The full verify is not in the gate, and the suite `verify` of `pnpm accept:run` is not used: it stops at 1,000 s and a full run needs more here, no limit is raised (docs/DECISIONS.md), and the full
+run is repeated when the track closes. Never start `pnpm accept:run` without `--only`: it then runs every suite for hours, whatever other flag is given (`--help` too).
 
 ## Outcome
 
-Someone who did not build this can run it, switch it on, and knows what was never tried against Microsoft.
+The finished track is measured once more, every acceptance command passes, and the live test exists and is skipped.
 
 ## Read
 
-- autobuild/SPEC.md; autobuild/reports/TIMPVMS01.md to TIMPVMS07.md; docs/DECISIONS.md section "Final build, track TIMPVM"
-- packages/server/src/connectors/types/microsoft.ts, packages/server/src/intake/sources/microsoft-contacts-parts.ts and microsoft_contacts.ts: the code wins over a report
-- docs/HUMAN_TODO.md sections "Part 40: switching in (imports)" and "Connected platforms: Pipedrive (track TIMPV1)"; docs/ARCHITECTURE.md section "Reading from a connected platform (track TIMPV1)"; the last section of docs/BUILD_REPORT.md
-- docs/design/part-40-vendors/outlook-contacts.md sections 3.3 and 6; autobuild/UI_DEFERRED.md from "Track TIMPV1" on
+- autobuild/SPEC.md Q40.262 and the table of KPIs; docs/KPI_LOG.md (head and last rows); tools/test/live.mjs
+- packages/server/test/live/schedule-calendly.live.test.ts (the pattern of a live test that calls operations only); packages/server/src/connectors/types/microsoft.ts
+- autobuild/reports/TIMPVMS01.md "Not confirmed"
 
 ## Owns
 
-docs/ARCHITECTURE.md, docs/BUILD_REPORT.md, docs/HOWTO.md (one row), docs/HUMAN_TODO.md, autobuild/UI_DEFERRED.md (added lines); `- TIMPVMS08:` lines in docs/DECISIONS.md
+- packages/server/test/live/intake-microsoft.live.test.ts (new); one line with a comment in .env.example, after `INTAKE_PIPEDRIVE_TOKEN`
+- rows in docs/KPI_LOG.md; docs/acceptance/suites.json and autobuild/kpi.json as the commands write them
+- `- TIMPVMS08:` lines in docs/DECISIONS.md
 
 ## Do not change
 
-Everything else.
+Any file under a `src` folder, any other test. A failing command is reported, not worked around.
 
 ## Interfaces
 
-- **ARCHITECTURE** `## Reading from Outlook contacts (track TIMPVM)`; point to "Reading from a connected platform (track TIMPV1)" and do not repeat it. The connector (sign-in, three scopes, operations, both preferences), how a link is cut to its token, the order of a read (default folder, walk, folders), one cursor and one
-  mark with the token of every folder and their bounds, what `none` in a mark means, what a moved, removed or renamed folder and a moved person do, groups, what a cell looks like, every notice and what each code means to a person, the known limits
-- **HOWTO**, table "Commands": one row `pnpm test:live intake-microsoft` after the one of `intake-pipedrive`
-- **HUMAN_TODO**, in the part 40 section after its last line, ids `12.TIMPVM-1` and up, in its form with a `Confirm:` line each. 12.TIMP-1 to 12.TIMP-9 stand there already: refer to 12.TIMP-3 and 12.TIMP-5, do not repeat them
-  1. (owner) one app in Microsoft Entra, made with a **work account** (an app made with a personal one can never be verified): account type "any Entra ID tenant and personal Microsoft accounts", platform "Web", the redirect address
-     `https://app.<APP_DOMAIN>/api/connections/oauth/callback`, delegated permissions `Contacts.Read`, `User.Read`, `offline_access` and no more; a client secret with its end date noted; `OAUTH_MICROSOFT_CLIENT_ID` and `_SECRET` set
-  2. (owner, before the first customer with a work account) publisher verification: a verified domain and a verified account of Microsoft's partner programme; free; without it other companies' users cannot allow the app (AADSTS90094)
-  3. (owner) nobody has read Microsoft's terms for Graph for this use (our notes name no clause against it): have them read before a customer connects
-  4. a work account and a personal account with the test data of section 6 of the note, a token of each, then `pnpm test:live intake-microsoft` with `INTAKE_MICROSOFT_ACCESS_TOKEN`; what it must settle is the list "Not confirmed", copied here in short
-  5. a short text a customer sends to its administrator when only that person may allow the app, with the address for it (from memory, to be tried)
-  6. grant `connectors.core`, `connectors.oauth`, `intake.microsoft_contacts` to one test workspace: connect, read, move a contact, read the changes; only after 1 to 4 to customers
-- **UI_DEFERRED**, a heading for the track in the form of TIMPV1's, and rows `| TIMPVM | TIMPVMS08 | ... | ... |`: the platform in the picker with its sign-in, and the words when an administrator must allow it, when Conditional Access stops it, and when the mailbox is not in the cloud (use a file); its two objects, folders as a choice of what to
-  import, and private matters (birthday, spouse, children) left out until the person asks for them; the words for `cursor_expired` ("read again from the start") and for each notice code
-- **BUILD_REPORT** `## Final build, track TIMPVM`: the steps TIMPVMS01 to TIMPVMS08 with their results, KIMP20, KIMP21, KIMP22 and K6 with their readings, the commands that
-  prove it, `Not verified` (nothing was checked against Microsoft; the open facts), `Deploy: nothing to migrate, two optional variables`,
-  `Frozen clauses changed: none`
+**Live test** `live intake-microsoft`, skipped with one line on stderr when its variable is missing: `INTAKE_MICROSOFT_ACCESS_TOKEN`, empty in .env.example, an access token with `Contacts.Read` and `User.Read`, made by hand, about an hour long.
+**Nobody runs it with a token in this track**: no app is registered and no key exists. It builds the operations' requests, sends them through `egressFromEnv()` with the token as the secret `oauthAccessToken`, and settles what "Not confirmed" lists, as far as reading can. At least:
+
+- the account; whether the top list names the default folder (the `parentFolderId` of a row), and whether that id has the same form there; whether it lists subfolders of the default one too
+- `/me/contacts/delta` and the default folder's own delta address with the constant `$select`: status, rows, which link, how many characters its token has and whether our pattern takes it; the page sizes 100, 200 and 1,000 against the rows that came; the header `preference-applied`
+- the second page by our own address with the token alone: status, and whether its rows bring every member asked for; a delta token at once: no rows, a new link
+- delta of a folder and of a folder in a folder; whether a list of folders goes on by `$skip` or `$skiptoken` (only if there are more than 100)
+- how many birthdays have the years 1, 1604 and from 4500 on; how many addresses start with `/o=`
+- one person by id: status, every member there, `parentFolderId` in the same form; the children of the folder above the top list: status, and whether the default one is among them
+- by hand, before a second run: a contact deleted and one moved, then a delta token: the reasons in `@removed`, and what one person answers for each (404, or 200 with another folder)
+- distribution lists: status, and one with its members: which member names came; a damaged token: its status
+
+It prints counts, statuses and lengths, never a name, an address, an id or the token.
+
+**Readings** (the date of the day, step TIMPVMS08): KIMP20, KIMP21, KIMP22, one row each, with the figures out of
+`.tmp/intake-sources/microsoft_contacts.json` and the words "fake only: Microsoft was not called"; K6 from its command,
+which writes the row itself when `K6_STEP` names the step.
+
+K6 is run **once**. The start of the branch is the reading in autobuild/kpi.json before this step: navigation p95 80.3 ms, shell 319.71 kB. "Not worse" is judged on the shell's kB (the p95 of one run moves by tens of milliseconds and is held to its limit of 150 ms only): state the difference in kB in the report, with what it comes from (the track adds catalog texts and a
+feature key). The gate does not run K6 again: it checks that the last K6 row of this step says what autobuild/kpi.json says, at target.
+
+**Commands**, each quoted in the report with its exit code and time: `env -u INTAKE_MICROSOFT_ACCESS_TOKEN pnpm test:live intake-microsoft`;
+`pnpm test packages/server/test/intake/sources`; then, if `git rev-parse --is-shallow-repository` says `true` (a replaced machine), `git fetch --unshallow origin`: our own repository, which `frozen:reviewed` reads the history of; `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict`;
+`K6_STEP=TIMPVMS08 pnpm kpi:k6 --gate`; the three phases; last `pnpm verify`, as the gate note says.
 
 ## Done when
 
-- the documents have their sections; every sentence agrees with the code; no fact is given as checked against Microsoft
-- no line of another track is removed; the track's commits touch no file outside its own (the gate lists them)
-- `node tools/verify.mjs --only check` exits 0
+- the live test runs without its variable, makes no request and exits 0
+- docs/KPI_LOG.md has the four rows, and only rows were added
+- all commands above exit 0, and the report has the line `Verify: exit 0 in <s> s`
 
 ## Out of scope
 
-Code, tests, docs/THREAT_MODEL.md (a finding of TIMPVMS06 that belongs there is named in the report for the orchestrator).
+A live call; the documents (TIMPVMS09).

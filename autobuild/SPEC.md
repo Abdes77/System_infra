@@ -4,7 +4,7 @@ Reading the Outlook address book through Microsoft Graph. Excel workbooks are no
 decisions below.
 
 The design is `docs/design/part-40-sources.md` (called "the design" here), part of `docs/design/part-40.md`. Step ids are
-`TIMPVMS01` to `TIMPVMS08`. No migration, no online step. Branch
+`TIMPVMS01` to `TIMPVMS09`. No migration, no online step. Branch
 `claude/final-build-timpvm`. **Needs in `main`:** TIMPV1. The chain rules are
 `autobuild/CHAIN.md` with the differences of `autobuild/CHAIN_D.md`.
 
@@ -56,6 +56,8 @@ None.
 
 - A name, path or limit that cannot be confirmed is built as the design says and marked (Q40.255).
 - No wider scope is asked for (category colours, shared folders): in a new customer tenant a person may not allow those, and the whole sign-in would stop.
+- **Someone reported as removed is looked up before it is believed**, so a person who moved to another folder comes as a row, not as a deletion. Of a row and a deletion of one id in one run the later one is right; Q40.259 and Q40.340 say that the row wins, which would keep a person deleted during a read. The line for TIMPVW stands in docs/DECISIONS.md.
+- **A cursor and a mark hold ids, numbers, codes and Microsoft's tokens only**, never a folder name or another text of the customer.
 - **Excel through Graph is not built** (design section 7): Microsoft's permission tables ask for a write scope to read cells, and a download leads to a host per customer. The customer drops the workbook as a file. No Excel entry, key or scope is prepared.
 
 ## Screens for later
@@ -74,10 +76,11 @@ house rule asks for Fable, the line goes to `autobuild/FABLE_OWED.md`. The gates
 | TIMPVMS02 | The made-up Outlook contacts | test | The fake, its fixtures and what a read must give, by hand | sonnet, medium | opus, high | Q40.261 |
 | TIMPVMS03 | The connector, its feature key and labels | build | The connector file with its sign-in, the lines in the shared lists; one case per operation, refusals, no secret in an answer | opus, high | opus, high | Q40.256, Q40.260 |
 | TIMPVMS04 | The source, pure part | build | Columns, cells, the walk of folders, cursor and mark with their bounds | sonnet, medium | opus, high | Q40.257 to Q40.259 |
-| TIMPVMS05 | The source | build | Objects, reading, what changed; KIMP20 to KIMP22 pass | sonnet, medium | opus, high | Q40.257 to Q40.261 |
-| TIMPVMS06 | Harden | harden | Connector and source read as an attacker with a vendor account would (links, ids, cursors, endless reads, sign-in, secrets); repairs with a test each | opus, high | opus, high, independent | Q40.255 to Q40.261 |
-| TIMPVMS07 | Acceptance | accept | The live test file (skipped), the KPIs, the acceptance commands | sonnet, medium | opus, high | Q40.262 |
-| TIMPVMS08 | Documents | accept | Q40.262: architecture, owner work, screens for later, build report | sonnet, medium | opus, high | Q40.262 |
+| TIMPVMS05 | The source: the first, whole read | build | Objects, account, the read of all folders and of the groups; every case of the kit but the three on changes | sonnet, medium | opus, high | Q40.257, Q40.258, Q40.260, Q40.261 |
+| TIMPVMS06 | The source: what changed, lookups | build | Reading from a mark, everyone reported as removed looked up first; KIMP20 to KIMP22 pass | sonnet, medium | opus, high | Q40.259 to Q40.261 |
+| TIMPVMS07 | Harden | harden | Connector and source read as an attacker with a vendor account would (links, ids, cursors, endless reads, sign-in, secrets); repairs with a test each | opus, high | opus, high, independent | Q40.255 to Q40.261 |
+| TIMPVMS08 | Acceptance | accept | The live test file (skipped), the KPIs, the acceptance commands | sonnet, medium | opus, high | Q40.262 |
+| TIMPVMS09 | Documents | accept | Q40.262: architecture, owner work, screens for later, build report | sonnet, medium | opus, high | Q40.262 |
 
-Order: as numbered; TIMPVMS04 needs only TIMPVMS01 and may be built beside TIMPVMS02 and TIMPVMS03. The full
-`pnpm verify` runs in TIMPVMS03, 05, 06 and 07; the suite `verify` of `pnpm accept:run` is not used (docs/DECISIONS.md).
+Order: as numbered, one after the other. The full `pnpm verify` runs in TIMPVMS03, 06, 07 and 08; the suite `verify`
+of `pnpm accept:run` is not used (docs/DECISIONS.md).
