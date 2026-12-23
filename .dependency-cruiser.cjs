@@ -11,6 +11,7 @@ const folders = [
   'packages/ads-wire-linkedin',
   'packages/ads-wire-meta',
   'packages/ads-wire-tiktok',
+  'packages/ads-wire-google',
   'packages/ai-evals',
   'packages/api-contract',
   'packages/api-contract-admin',
@@ -71,6 +72,8 @@ const allowed = {
   'packages/ads-wire-meta': [],
   // The website chat in a visitor's browser (TWEM): no dependency at all.
   'packages/inbox-widget-client': [],
+  // Pure Google wire (TADGS02): imports no workspace package.
+  'packages/ads-wire-google': [],
   // Pure evaluation package (TEVLS01): only the pure HTML escaping of the print package.
   'packages/ai-evals': [T('print', { subs: ['html'] })],
   'packages/ads-wire-tiktok': [],

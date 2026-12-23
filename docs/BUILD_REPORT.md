@@ -5176,3 +5176,102 @@ Deviations: the requirement's "stops on `401`" is met as D1 says, since a browse
 Known limits: `docs/HOWTO.md`, "Use the widget client". In short: repeats behind a stuck message (D6); after a conversation was closed a reload shows only the new one; a message the server put aside stays `sent` and is never listed; no images to or from the visitor (D11; a member's image is refused by the server); a typed e-mail address or phone number is unproven, never a sign-in and never shown as verified; a session revoked before its first good call leaves the page `reconnecting` (F-TWEM-1); the assistant can stop answering for the day, without an error, when the website chats have used their half of the workspace's daily AI requests.
 
 Not verified: no real browser ran the client or the built script; no real website and no second origin. The browser suite passes but opens no website chat.
+
+## Final build, track TADG
+
+Track TADG added `packages/ads-wire-google` (`@erp/ads-wire-google`): functions that write the requests to
+Google Ads (`v26`) and Data Manager (`v1`) and read their answers and lead notifications: 25 operations of an
+account, 3 of our manager account, 4 that only Google has, and the notification
+(`docs/ARCHITECTURE.md`, "Google Ads wire"). It opens no connection. Nothing changes for people using the app:
+no app or package imports it, and there is no table, procedure, job, feature key or screen.
+
+Deploy: nothing
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TADGS01a | Google's pages: accounts, structure, creating, changing, errors | done |
+| TADGS01b | Google's pages: figures, leads, results, the manager account | done |
+| TADGS02 | Package and contract file | done |
+| TADGS03a | Fixture tools | done |
+| TADGS03b | Fixtures of errors and reading | done |
+| TADGS03c | Fixtures of creating and changing | done |
+| TADGS04a | Ids, amounts, days, query text, cursors | done |
+| TADGS04b | Request frame, reading answers, errors, accountOf | done |
+| TADGS05 | Accounts and targets | done |
+| TADGS06 | Structure, and finding by marker | done |
+| TADGS07 | Creating a campaign | done |
+| TADGS08 | Ad groups, ads, images | done |
+| TADGS09 | Performance Max: asset group and links | done |
+| TADGS10 | Changes and keywords | done |
+| TADGS11 | Fixtures of figures, leads, results and the manager account | done |
+| TADGS12a | Figures and search terms | done |
+| TADGS12b | Lead forms, leads, notifications | done |
+| TADGS13 | Conversions and results, hashing | done |
+| TADGS14 | Our manager account and the account cap | done |
+| TADGS15a | The whole package and its conformance test | done |
+| TADGS15b | Harden: attacks by someone who did not build it | done |
+| TADGS15c | The time a huge error answer takes (TADG-F1) | done |
+| TADGS16a | Acceptance: licences, KPI readings, the full verify | done |
+| TADGS16b | Documents describe the wire package as built | done |
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` (TADGS16a) | second run exit 0 in 1773.3 s: 1,532 test files passed and 26 skipped, 60,587 tests passed and 48 skipped. The first run failed on one time limit of this package (222.7 ms against 200 ms under load), repaired in TADGS15c |
+| `pnpm verify` (TADGS15c) | exit 0 in 1720 s: 1,532 test files passed and 26 skipped, 60,593 tests passed and 48 skipped |
+| `pnpm verify` (closing, on main 6befe96f) | exit 0 in 1,695 s: 1,532 test files passed and 26 skipped, 60,593 tests passed and 48 skipped |
+| `pnpm test:e2e` (closing, on main 6befe96f) | exit 0: 190 of 190 passed; 2,155 s by the clock with the build and start of the servers |
+| `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` (TADGS16a) | all pass on the second run; the first failed on `frozen:reviewed` only, because the clone was shallow |
+| `pnpm check:licences` (TADGS16a) | `licences ok: 809 packages` |
+| `pnpm kpi:k6` (TADGS16a; the target's command is `pnpm kpi:k6 --gate`, the same measurement, which also exits 1 on a missed target) | navigation p95 85.5 ms, shell 319.71 kB gzip, target met |
+| `pnpm test packages/ads-wire-google` (TADGS16b) | exit 0, 35 test files and 3,020 tests passed |
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KAD14, part of this track | 100 % of the operations with a build, an answer and an error fixture, each naming page and day | 33 of 33 (100 %) | met; it says the code fits the fixtures, not that Google accepts the requests |
+| Plain e-mail or phone in a built request | 0 | 0 (test `personal data: no plain e-mail or phone in a built request`) | met |
+| K6 navigation and shell size | navigation p95 <= 150 ms, shell <= 350 kB gzip, not worse than at the start | before 98.9 ms and 319.71 kB; after 85.5 ms and 319.71 kB | met |
+| K1 tenant isolation | 0 leaks | not run | not run: there is no tenant table, procedure, job or migration, and nothing imports the package |
+| K2 permission matrix | 100 % | not run | not run, for the same reason |
+
+`maxResults` (results in one `sendResults`) is 450, not Google's 2,000: 450 of the largest entries give a body
+of 246,369 of the gate's 262,144 bytes, and 500 would give 273,719.
+
+Licences: the runtime dependencies are `@noble/hashes` and `libphonenumber-js` (MIT), both used in the
+repository before. Nothing was copied; `test/fixtures/v26-fields.json` holds names only, taken by our script
+from Google's definition documents.
+
+Open low points (`autobuild/archive/TADG/reports/TADGS15b.md` and its review, TADGS15c):
+
+- Some very large answers take longer than 200 ms (about 0.8 to 0.9 s for 8 MiB of empty objects or 51,000
+  leads, measured in TADGS15b before the speed-up of TADGS15c and not measured again). A refused answer of
+  `sendResults` is parsed twice when no single event is at fault.
+- A cursor has no check sum: a changed list of accounts can lose accounts without an error.
+- A negative conversion value makes a whole page of `readFigures` unreadable, and so does a lead whose form
+  belongs to another account on a page of `listLeads`. Whether Google gives either is not known.
+- An amount near 2^53 - 1 gives more millionths than a 64-bit number holds; it is sent as it is and left to
+  Google to refuse.
+- A lead form key of a few characters breaks an error text when it is cut out, so only the HTTP status is left.
+- `sendResults` takes any JSON object with status 200 and no `error` member as accepted.
+
+Not verified: **nothing was sent to Google.** There is no account, project or token. `WIRE_NOTES` has
+`confirmed: false` for all 33 operations, above all because no page of Google shows a whole error as REST sends
+it; the unconfirmed shapes are section 7 of `docs/research/advertising-wire-google.md` and
+`docs/HUMAN_TODO.md`, TADG-1. `pnpm test:e2e` and the full
+`pnpm verify` ran at the track's closing (table above). The second looks listed for TADG in `autobuild/FABLE_OWED.md`
+are still owed.
+
+What other tracks must know (the details are in `WIRE_NOTES`):
+
+- **TADS:** ids are opaque; after outcome `unknown` read back (by the marker for a create). Ad group and ad of
+  Performance Max are made together. A campaign's id can change: keep the one `getObject` gives. Look at
+  `sharedBudgetId` before `setBudget`. A page can be empty and still have a `nextCursor`.
+- **TADG2:** wires `createAssetGroup`, `linkCampaignAssets` and `accountCapFor`. An account cap is only
+  proposed, needs monthly invoicing, and Google reviews it; read the budget again after the approval.
+- **TADH:** both OAuth scopes (`adwords` and `datamanager`); compare `accountOf` with the tenant's account;
+  never log the body of `createLeadForm`. Hand a request's `maxResponseBytes` to the gate, and give the gate
+  `maxRequestBytes`: today it refuses a body over 262,144 bytes, so a large image would not pass.
+- **TADI:** make leads only from `listLeads`; name a lead form `<business name> [<marker>]`, use no `message`
+  field, expect no lead older than 60 days.
+- **TADC:** reads `maxResults` (450); 200 means accepted, not counted.
+- **TADM:** accounts are closed by a staff task in Google's web interface; `createAccount` sent twice makes two.
+- **TADK and TADA:** respect the refusals of campaign creation; TADA plans `localServices: false`.
