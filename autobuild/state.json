@@ -9,7 +9,7 @@
     "phase": "build",
     "attempt": 1,
     "base": "59e854d0675dbe36ca4e184e186d54d6efe89fce",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-23T08:28:43Z"
   },
   "steps": {
@@ -63,6 +63,7 @@
     "TIMPL1S06",
     "TIMPL1S07"
   ],
-  "watchdog": "trig_01UxtDYdZMwonEoi8v414jDE",
-  "runner_started_at": "2026-12-22T22:02:49Z"
+  "watchdog": null,
+  "runner_started_at": "2026-12-22T22:02:49Z",
+  "taken_over_at": "2026-12-23T16:18:34Z"
 }
