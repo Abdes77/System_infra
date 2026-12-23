@@ -4620,6 +4620,18 @@ K1 to K5 and K7: not run: no tenant table, procedure, migration, online step or 
 shell size as at the start, since no app imports the package. `pnpm test:e2e` was not run in this step (no
 screen, no importer); the track runs it at closing.
 
+Speed, measured once each in TIMPKS10 with scratch scripts on a cloud container with 4 processors (no test asserts a time): one
+call of `proposePlan` against 50 types of 200 fields with 5 labels took 2.5 s for 200 tables of 20 columns, 0.6 s for one table of
+500 columns, and 62 s for 200 tables of 500 headers nobody knows (0.3 s a table; it grows with the number of tables only).
+`detectColumns` took 0.2 to 2.0 s for 500 columns of 1,000 rows. One call for all tables is not the same as one call for each:
+references between tables, the keys of new fields, repeated table names and the limits of the plan are settled over all tables of
+the call. A job with short slices finds the type of each table first and passes them as `types` to one last call for all; that way
+was read from the code, and neither its time nor its equal answer was tested.
+
+Closing, 23 December 2026, on 52a95779 with main 869ea4c4: `pnpm verify` exit 0 in 980 s (64,309 tests passed, 48 skipped, none of
+the skips from this track); `pnpm test:e2e` exit 0, 190 passed in 32.7 minutes; `frozen.mjs --reviewed` and `e2e-gate.mjs --reviewed`
+exit 0. After it only this report was changed.
+
 Not verified: no real customer file or connected source was read (the readers are TIMPR's), no server applies
 a plan yet, no person has judged the dictionaries' words beyond the fixtures and reviews, and the GitHub
 checks of the track's pull request and the closing run belong to the track session. A list headed only
