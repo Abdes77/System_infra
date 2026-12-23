@@ -427,9 +427,10 @@ describe('the workflow engine together', () => {
     expect(offenders(/from '[^']*\/testing\.ts'/, [])).toEqual([]);
     // The seams are written there only: the runtime readers, the test runners, the clock.
     expect(
-      offenders(/\b(stepJobHooks|triggerJobHooks|hookReceiveHooks)\.runtime\s*=[^=]/, [
-        'workflows/testing.ts',
-      ]),
+      offenders(
+        /\b(stepJobHooks|triggerJobHooks|eventTriggerJobHooks|hookReceiveHooks)\.runtime\s*=[^=]/,
+        ['workflows/testing.ts'],
+      ),
     ).toEqual([]);
     expect(offenders(/\btestRunners\.(set|clear|delete)\(/, ['workflows/testing.ts'])).toEqual([]);
     expect(offenders(/\bsetClock\(/, ['workflows/clock.ts'])).toEqual([]);

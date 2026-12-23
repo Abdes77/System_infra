@@ -5,10 +5,11 @@
 //   1. One read transaction: the run, the step run, the definition the run names (by hash). A
 //      step run that is not `queued`, `running` or `waiting`, or a run that is over: nothing.
 //      A `waiting` wait whose job this is (its `outbox_id`) is woken: it finishes as `done`.
-//   2. The tenant's state: `workflows.core` or the step type's key off → `feature_off`; a step
-//      type that writes while the billing stage is `restricted` or `shut` → the run is `paused`
-//      (a change of its own: `ctx.commit` would record the event done) and the job comes back in
-//      an hour (`again`); it goes on as `running` once the tenant can write.
+//   2. The tenant's state: `workflows.core`, the step type's key or (a run an event started) the
+//      key of the event's topic off → `feature_off`; a step type that writes while the billing
+//      stage is `restricted` or `shut` → the run is `paused` (a change of its own: `ctx.commit`
+//      would record the event done) and the job comes back in an hour (`again`); it goes on as
+//      `running` once the tenant can write.
 //   3. `steps_done` at 200 → `step_limit`; the principal (`principalFor`; `principal_gone`,
 //      `role_gone`).
 //   4. The runner of the step's type, with no transaction open, watching `ctx.signal`.
@@ -31,6 +32,7 @@ import {
 } from '../workflows/advance.ts';
 import { isRunErrorCode, type RunErrorCode } from '../workflows/codes.ts';
 import { RunFailure } from '../workflows/errors.ts';
+import { eventDefOf } from '../workflows/event-input.ts';
 import { bindEvaluator, stepEvaluator } from '../workflows/plans.ts';
 import { principalFor } from '../workflows/principal.ts';
 import {
@@ -247,7 +249,14 @@ async function runStep(ctx: JobContext): Promise<JobResult> {
     const state = await (stepJobHooks.runtime ?? sharedRuntime).get(ctx.tenantId);
     if (!state) return;
     const feature = featureOf(step.type);
-    const needed = ['workflows.core', ...(feature ? [feature] : [])];
+    // A run an event started also needs the key of its topic (part 41, Q41.2009).
+    const topicFeature =
+      body.trigger.kind === 'event' ? eventDefOf(body.trigger.topic)?.feature : undefined;
+    const needed = [
+      'workflows.core',
+      ...(feature ? [feature] : []),
+      ...(topicFeature ? [topicFeature] : []),
+    ];
     if (!needed.every((key) => state.features.includes(key))) return fail('feature_off');
     const stage = state.billing.stage;
     if (WRITING_STEP_TYPES.has(step.type) && (stage === 'restricted' || stage === 'shut')) {

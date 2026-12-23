@@ -1,10 +1,13 @@
 // Which published workflows a record event starts (docs/design/part-08.md 2.33 to 2.35, 4.5). The
 // save does nothing for it: the job `workflows.trigger` (../jobs/workflows-trigger.ts) takes the
-// event later and asks `matchRecordEvent`.
+// event later and asks `matchRecordEvent`. The workflows an event of the closed list may start
+// (part 41, Q41.2005) come from the same index: the job `workflows.event-trigger`
+// (../jobs/workflows-event-trigger.ts) asks `eventTriggersOf`.
 //
-// - The index: per tenant, the published configuration version it was built from and, by record
-//   type id, the **enabled** published workflows with a record trigger and a first step. Built
-//   once per version from the published configuration (`publishedConfig`: `loadConfigInput` and
+// - The index: per tenant, the published configuration version it was built from and the
+//   **enabled** published workflows with a first step: those with a record trigger by record type
+//   id, those with an event trigger by topic. Both maps are built in one pass, once per version,
+//   from the published configuration (`publishedConfig`: `loadConfigInput` and
 //   `effectiveConfig`); a new version replaces the tenant's entry. At most `TRIGGER_INDEX_MAX`
 //   tenants are kept (the least recently used goes first).
 // - Matching, per workflow: the event must be in `on`. For `created` and `updated`, the `fields`
@@ -42,30 +45,47 @@ export interface RecordTriggerEntry {
   defHash: string;
 }
 
+/** An event trigger of a workflow body. */
+export type EventTrigger = Extract<Trigger, { kind: 'event' }>;
+
+/** A published, enabled workflow with an event trigger, as the index keeps it. */
+export interface EventTriggerEntry {
+  workflowId: string;
+  trigger: EventTrigger;
+}
+
 /** The most tenants the index keeps in this process. */
 export const TRIGGER_INDEX_MAX = 1000;
 
 interface TenantTriggers {
   version: number;
   byType: Map<string, RecordTriggerEntry[]>;
+  byTopic: Map<string, EventTriggerEntry[]>;
 }
 
 /** Tenant id -> its entry; a `Map` keeps insertion order, so the first is the least recently used. */
 const index = new Map<string, TenantTriggers>();
 
-/** The record triggers of a published configuration, by type id. */
-function buildTriggers(effective: EffectiveConfig): Map<string, RecordTriggerEntry[]> {
+/** The triggers of a published configuration: records by type id, events by topic; one pass. */
+function buildTriggers(effective: EffectiveConfig): Omit<TenantTriggers, 'version'> {
   const byType = new Map<string, RecordTriggerEntry[]>();
+  const byTopic = new Map<string, EventTriggerEntry[]>();
   for (const object of effective.objects) {
     if (object.kind !== 'workflow') continue;
     const body = object.body as WorkflowBody;
-    if (!isStartable(body, 'record')) continue;
-    const trigger = body.trigger;
-    const list = byType.get(trigger.typeId) ?? [];
-    list.push({ workflowId: object.id, body, trigger, defHash: definitionHash(body) });
-    byType.set(trigger.typeId, list);
+    if (isStartable(body, 'record')) {
+      const trigger = body.trigger;
+      const list = byType.get(trigger.typeId) ?? [];
+      list.push({ workflowId: object.id, body, trigger, defHash: definitionHash(body) });
+      byType.set(trigger.typeId, list);
+    } else if (isStartable(body, 'event')) {
+      const trigger = body.trigger;
+      const list = byTopic.get(trigger.topic) ?? [];
+      list.push({ workflowId: object.id, trigger });
+      byTopic.set(trigger.topic, list);
+    }
   }
-  return byType;
+  return { byType, byTopic };
 }
 
 /** The tenant's entry of the index for its published configuration now; null without one. */
@@ -77,7 +97,7 @@ async function tenantTriggers(tenantId: string): Promise<TenantTriggers | null> 
   }
   let entry = index.get(tenantId);
   if (!entry || entry.version !== published.version) {
-    entry = { version: published.version, byType: buildTriggers(published.effective) };
+    entry = { version: published.version, ...buildTriggers(published.effective) };
   }
   index.delete(tenantId);
   index.set(tenantId, entry);
@@ -94,6 +114,17 @@ export async function recordTriggersOf(
   typeId: string,
 ): Promise<RecordTriggerEntry[]> {
   return (await tenantTriggers(tenantId))?.byType.get(typeId) ?? [];
+}
+
+/**
+ * The published, enabled workflows of the tenant that wait for the event `topic`, in the order of
+ * the published configuration; their `where` is not applied here.
+ */
+export async function eventTriggersOf(
+  tenantId: string,
+  topic: string,
+): Promise<EventTriggerEntry[]> {
+  return (await tenantTriggers(tenantId))?.byTopic.get(topic) ?? [];
 }
 
 /** The version of the index the tenant's entry was built from (tests); null without an entry. */

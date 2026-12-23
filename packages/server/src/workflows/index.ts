@@ -4,6 +4,7 @@
 import { registerWorkflowsArmJob } from '../jobs/workflows-arm.ts';
 import { registerWorkflowsCleanupJob } from '../jobs/workflows-cleanup.ts';
 import { registerWorkflowsEscalateJob } from '../jobs/workflows-escalate.ts';
+import { registerWorkflowsEventTriggerJob } from '../jobs/workflows-event-trigger.ts';
 import { registerWorkflowsFireJob } from '../jobs/workflows-fire.ts';
 import { registerWorkflowsStepJob } from '../jobs/workflows-step.ts';
 import { registerWorkflowsTriggerJob } from '../jobs/workflows-trigger.ts';
@@ -13,6 +14,7 @@ import './steps/index.ts';
 export function registerWorkflowJobs(): void {
   registerWorkflowsStepJob();
   registerWorkflowsTriggerJob();
+  registerWorkflowsEventTriggerJob();
   registerWorkflowsEscalateJob();
   registerWorkflowsArmJob();
   registerWorkflowsFireJob();

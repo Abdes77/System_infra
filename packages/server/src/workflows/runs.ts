@@ -1,16 +1,18 @@
 // Starting a workflow run (docs/design/part-08.md 2.32, 2.34, 2.40, 2.41, 4.5). Every way a run
-// starts (a record trigger, a schedule, a button, an incoming call, a chained run) goes through
-// `startRun`, so its refusals are the engine's front door. In order: the tenant can write (its
-// billing stage is neither `restricted` nor `shut`) else `read_only`; the published workflow
-// exists, is enabled and has the trigger asked for, else `disabled`; the tenant has every feature
-// the body needs, else `feature_off`; a run as the trigger's person has one, else `no_user`; the
-// chain is at most 5 deep, else `chain` (and `skipped_chain` rises); the month's runs are under
-// `workflows.runsPerMonth`, else `limit` (and `skipped_limit` rises). Then one transaction writes
-// the run (a trigger starts a run once: a second insert of its `trigger_key` writes nothing and
-// answers `duplicate`), the definition row of its body by hash, `runs` + 1 of today's usage, the
-// first step run and its job. With `tx` everything is written into that transaction (a job's
-// `ctx.commit`); with `tx: null` `startRun` commits its own change (`workflow.run.start`).
-// `cancelRun` and `retryRun` (T08ES03) end a run and start its failed step again.
+// starts (a record trigger, a schedule, a button, an incoming call, an event, a chained run)
+// goes through `startRun`, so its refusals are the engine's front door. In order: the tenant
+// can write (its billing stage is neither `restricted` nor `shut`) else `read_only`; the
+// published workflow exists, is enabled and has the trigger asked for (for an event also its
+// topic, and a `where` that holds for the run's input), else `disabled`; the tenant has every
+// feature the body needs, else `feature_off`; a run as the trigger's person has one, else
+// `no_user`; the chain is at most 5 deep, else `chain` (and `skipped_chain` rises); the month's
+// runs are under `workflows.runsPerMonth`, else `limit` (and `skipped_limit` rises). Then one
+// transaction writes the run (a trigger starts a run once: a second insert of its `trigger_key`
+// writes nothing and answers `duplicate`), the definition row of its body by hash, `runs` + 1
+// of today's usage, the first step run and its job. With `tx` everything is written into that
+// transaction (a job's `ctx.commit`); with `tx: null` `startRun` commits its own change
+// (`workflow.run.start`). `cancelRun` and `retryRun` (T08ES03) end a run and start its failed
+// step again.
 import { createHash } from 'node:crypto';
 import {
   type Actor,
@@ -27,6 +29,7 @@ import { canonicalJson, type WorkflowBody, workflowFeatureUnits } from '@erp/wor
 import { type RuntimeReader, runtimeReader } from '../middleware/tenant-state.ts';
 import { archiveNotifications } from '../notifications/notify.ts';
 import { queueStepRun } from './advance.ts';
+import { whereHolds } from './event-input.ts';
 import { workflowLimitsOf } from './limits.ts';
 import { publishedConfig } from './principal.ts';
 import { addUsage, lockUsage, monthUsage, type UsageCounts } from './usage.ts';
@@ -53,7 +56,9 @@ export type StartTrigger =
     }
   | { kind: 'schedule'; at: Date }
   | { kind: 'button'; recordId?: string; commandId: string }
-  | { kind: 'webhook'; receiptDigest: string; input: Record<string, Json> };
+  | { kind: 'webhook'; receiptDigest: string; input: Record<string, Json> }
+  // `input`: the inputs of the topic by name (`eventInput`), never the payload.
+  | { kind: 'event'; topic: string; outboxId: string; input: Record<string, Json> };
 
 export interface StartRunInput {
   workflowId: string;
@@ -211,6 +216,8 @@ export function triggerKeyOf(trigger: StartTrigger): string {
       return `btn:${trigger.commandId}`;
     case 'webhook':
       return `hook:${trigger.receiptDigest}`;
+    case 'event':
+      return `evt:${trigger.outboxId}`;
   }
 }
 
@@ -225,8 +232,8 @@ const noCheck = async (): Promise<void> => {};
 
 /**
  * Whether `body` is a workflow a trigger of kind `kind` may start: enabled, with that trigger
- * kind and a first step. The one test `startRun`, the record-trigger index, the schedules,
- * incoming calls and the button share, so none of them starts what another would refuse.
+ * kind and a first step. The one test `startRun`, the index of record and event triggers, the
+ * schedules, incoming calls and the button share, so none of them starts what another would refuse.
  */
 export function isStartable<K extends WorkflowBody['trigger']['kind']>(
   body: WorkflowBody | null | undefined,
@@ -238,11 +245,15 @@ export function isStartable<K extends WorkflowBody['trigger']['kind']>(
   return body?.enabled === true && body.trigger?.kind === kind && typeof body.start === 'string';
 }
 
-/** The published, enabled workflow with the trigger kind asked for and a first step; else null. */
+/**
+ * The published, enabled workflow with the trigger kind asked for and a first step; else null. An
+ * event was matched against a version read earlier: a workflow published since with another topic
+ * or a `where` that does not hold for the input is null too.
+ */
 async function publishedWorkflow(
   tenantId: string,
   workflowId: string,
-  kind: StartTrigger['kind'],
+  start: StartTrigger,
 ): Promise<{ body: WorkflowBody; version: number } | null> {
   const published = await publishedConfig(tenantId);
   if (!published) return null;
@@ -251,7 +262,13 @@ async function publishedWorkflow(
   );
   if (found?.kind !== 'workflow') return null;
   const body = found.body;
+  const kind = start.kind;
   if (!isStartable(body, kind)) return null;
+  if (start.kind === 'event') {
+    const waits = body.trigger;
+    if (waits.kind !== 'event' || waits.topic !== start.topic) return null;
+    if (!whereHolds(waits.where, start.input)) return null;
+  }
   return { body, version: published.version };
 }
 
@@ -313,6 +330,7 @@ function triggerColumns(
       return [typeId, recordId, null, null, null];
     }
     case 'webhook':
+    case 'event':
       return [null, null, null, null, JSON.stringify(trigger.input)];
     case 'schedule':
       return [null, null, null, null, null];
@@ -400,7 +418,7 @@ export async function startRun(
   ) {
     return { skipped: 'read_only' };
   }
-  const workflow = await publishedWorkflow(db.tenantId, s.workflowId, s.trigger.kind);
+  const workflow = await publishedWorkflow(db.tenantId, s.workflowId, s.trigger);
   if (!workflow) return { skipped: 'disabled' };
   const { body, version } = workflow;
   if (!workflowFeatureUnits(body).every((key) => state.features.includes(key))) {

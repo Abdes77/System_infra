@@ -100,13 +100,14 @@ describe('T08ES15 paths: record effects', () => {
 });
 
 describe('T08ES15 paths: how a run starts and resumes', () => {
-  it('startRun has the four callers of design 4.5, each behind isStartable, and alone inserts a run', () => {
+  it('startRun has the four callers of design 4.5 and the event job of part 41, each behind isStartable, and alone inserts a run', () => {
     const callers = allFiles()
       .filter(({ text }) => /\bstartRun\(/.test(text))
       .map(({ path }) => path)
       .filter((path) => path !== 'workflows/runs.ts')
       .sort();
     expect(callers).toEqual([
+      'jobs/workflows-event-trigger.ts',
       'jobs/workflows-trigger.ts',
       'procedures/workflows.ts',
       'workflows/hooks.ts',
@@ -124,6 +125,9 @@ describe('T08ES15 paths: how a run starts and resumes', () => {
         /isStartable\(body, '(record|button|webhook|schedule)'\)|isStartable\(body, kind\)/,
       );
     }
+    // The event job starts what `eventTriggersOf` (triggers.ts) found, and that is startable too.
+    expect(read('jobs/workflows-event-trigger.ts')).toContain('await eventTriggersOf(');
+    expect(read('workflows/triggers.ts')).toContain("isStartable(body, 'event')");
     const inserts = allFiles().flatMap(({ path, text }) =>
       statements(text, /insert\s+into/, 'workflow_runs').map(() => path),
     );
