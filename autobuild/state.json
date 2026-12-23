@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T23:20:37Z",
   "runner": "01Mqro98WbH94BCXNfuhB56L",
   "lean": true,
-  "current": {
-    "id": "TADMS01a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "3f22442b4bee200df1d0663d227f32f55d9b7e0e",
-    "issued": false,
-    "issued_at": "2026-12-23T22:07:12Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADMS02b": {
       "status": "done",
@@ -84,8 +75,12 @@
       "attempts": 0
     },
     "TADMS01a": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T22:45:05Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TADMS11a": {
       "status": "todo",
@@ -353,5 +348,6 @@
   ],
   "watchdog": "trig_01TWzTSz6DDPJzBRSRF96pWk",
   "runner_started_at": "2026-12-22T23:20:40Z",
-  "taken_over_at": "2026-12-23T18:37:18Z"
+  "taken_over_at": "2026-12-23T18:37:18Z",
+  "reason": "carry 01a review notes"
 }

@@ -36,7 +36,7 @@ moved between a Business Center and an account.** `transfer` is the member of `T
 | `CANCELLATION` | "Cancellation." | **not said** | false | yes |
 | `REFUND` | "Refund." | **not said** | false | yes |
 | `RETURN_OF_REMAINING_BUDGET` | "Return of remaining budget." | **not said** | false | yes |
-| `BILL_PAYMENT` | "Bill payment." | **not a transfer** | false | no, left out by name (a bill) |
+| `BILL_PAYMENT` | "Bill payment." | **not a transfer** | false | no, left out by name (the brief of TADMS07; the page does not say whether it moves the balance) |
 | `PROMOTION_ISSUED` | "Issued promotion, which indicates the issuance of ad credit." | **not a transfer** | false | yes |
 | `PROMOTION_EXPIRED` | "Expired promotion, which indicates the expiration of ad credit." | **not a transfer** | false | yes |
 | `CARD_VERIFICATION` | "Card verification." | **not a transfer** | false | yes, unless `amount_type` is `OTHER` |
@@ -49,7 +49,12 @@ moved between a Business Center and an account.** `transfer` is the member of `T
   What speaks for it: the page of `/bc/transfer/` says a transfer at account level makes "two transaction records, one at the ad
   account level and one at the Business Center level", both found in this list; the BC example of this list shows a
   `DECREASE_BALANCE` without invoice and tax beside an `ADD_BALANCE` with both; the Payment Portfolio example shows an
-  `INCREASE_BALANCE` without invoice.
+  `INCREASE_BALANCE` without invoice. What speaks against it: that `INCREASE_BALANCE` carries tax, and no example shows either
+  type at the level of an account.
+- **The two mistakes are not alike.** A transfer of ours under another name goes to a person: the strict side. But if TikTok lists
+  something else as `DECREASE_BALANCE` (advertising cost, tax), it would count as money that came back and free it to be sent
+  again: the danger of contract section 6, point 14. So a real transfer each way, and an account that has spent, are looked at in
+  this list before `deposits.on`.
 - **`ADD_BALANCE` is not to be taken for a transfer.** The page's account-level example shows it with `invoice_id`,
   `serial_number` and tax, which looks like money bought from TikTok, not money moved from our Business Center. Should TikTok list
   our own transfer under this name, it is not matched and a person looks: the strict side.
@@ -69,14 +74,18 @@ Confirmed: yes for the three amounts; no for how the sign is read
   amount excluding taxes". `tax_amount`: "The amount of tax included". All numbers, in `currency`. So `deltaMinor` is from
   `subtotal` and `outOfCenterMinor` from `amount` (Q41.1212).
 - **The numbers carry no sign in the examples**: a `DECREASE_BALANCE` with `amount_type` `NEGATIVE` has `"amount": 280000`. The
-  sign is `amount_type`: `POSITIVE` ("such as a balance addition"), `NEGATIVE` ("such as an order creation payment"), `OTHER`
+  sign is in `amount_type`: `POSITIVE` ("such as a balance addition"), `NEGATIVE` ("such as an order creation payment"), `OTHER`
   ("neither a positive amount nor a negative amount is associated with the transaction, such as a card verification refund").
-- Our reading, for both amounts: take the value without its sign, then plus for `POSITIVE`, minus for `NEGATIVE`. `OTHER` moved
-  no balance and is left out. A transfer type with `OTHER`, `INCREASE_BALANCE` with `NEGATIVE`, `DECREASE_BALANCE` with
-  `POSITIVE`, or a missing or unknown `amount_type` is `answer_incomplete`: nothing is guessed.
+- Our reading, for both amounts: plus for `POSITIVE`, minus for `NEGATIVE`. A number that comes below 0 under `NEGATIVE` says the
+  same thing twice and stays minus; below 0 under `POSITIVE` it contradicts itself.
+- `answer_incomplete`, because nothing is guessed: a number below 0 under `POSITIVE`; `INCREASE_BALANCE` with `NEGATIVE`;
+  `DECREASE_BALANCE` with `POSITIVE`; a missing or unknown `amount_type`; and `OTHER` on every type but the two of card
+  verification, which are left out with it (and `BILL_PAYMENT`, which is always left out). An entry of an unclear or unknown type
+  with `OTHER` is so never dropped in silence.
 - The page does not say at whose side the sign stands. At level `ADVERTISER` (the default; we send no other) we read it as the
   account's: `POSITIVE` is money into the account.
-- A transfer can carry tax (the portfolio example: `amount` 10.35, `subtotal` 9.41, `tax_amount` 0.94).
+- An `INCREASE_BALANCE` can carry tax (the portfolio example: `amount` 10.35, `subtotal` 9.41, `tax_amount` 0.94). That this entry
+  is a transfer, or that a transfer to an account carries tax, the page does not say.
 
 ### Times
 
@@ -84,10 +93,14 @@ Confirmed: no (the two fields: yes; how they join, and the zone of the query: no
 
 - `create_time`: "The time when the transaction record was generated", `YYYY-MM-DD HH:MM:SS`, without a zone. `timezone`: "The
   time zone where the transaction occurred, in the format of `UTC±HH:MM`". We read `create_time` as local to `timezone`:
-  `at` = `create_time` minus the offset, as ISO 8601 in UTC.
+  `at` = `create_time` minus the offset, as ISO 8601 in UTC. Either of the two missing or in another form: `answer_incomplete`,
+  never UTC by default.
 - `filtering.start_time` and `end_time`, both ends included, are in "ad account time zone or Business Center time zone"; which of
-  the two, the page does not say. So ask one day wider at each end and keep what falls in `from`–`to` after converting.
-- Both must be sent: without them only 90 days come back. The largest range is 365 days.
+  the two, the page does not say. So write both in UTC, one day wider at each end (no zone is further than 14 hours from UTC), and
+  keep what falls in `from`–`to` after converting. The request below is for `2026-12-01T00:00:00Z` to `2026-12-22T23:59:59Z`.
+- We always send both: without them only 90 days come back. The largest range is 365 days, the two added days included, so
+  `from`–`to` is at most 363 days; a longer one is refused by us, and whoever wants it asks in parts. Whether an `end_time` in the
+  future is taken, the page does not say.
 
 ### Money that comes back by itself (closing, suspension)
 
@@ -96,14 +109,19 @@ Confirmed: no
 The page of closing says the balance "will be transferred to the Business Center". **No page read says whether this return appears
 in the list, or under which type.** `RETURN_OF_REMAINING_BUDGET` and `REFUND` exist, but neither is tied to a closing or a
 suspension. Under one of them, or under an unknown one, it gets `transfer: false` and a person looks. Under `DECREASE_BALANCE` it
-is a transfer that no deposit of ours announced, so it becomes an `outside` row. No page read says anything about a suspension;
-`autobuild/SPEC.md` ("The vendors' rules") has that TikTok may keep up to 10 %.
+is a transfer that no deposit of ours announced, so it becomes an `outside` row. No page read says what happens to the money at a
+suspension (closing is refused then, with `SUSPENDED`); `autobuild/SPEC.md` ("The vendors' rules") has that TikTok may keep up to
+10 %.
 
 ### Request and answers
 
 Sends: `bc_id` (required), `filtering` with `account_ids` (at most 100; we send one), `start_time`, `end_time`; `page`,
 `page_size` (1 to 50). Never `transaction_types` or `billing_types`: a filter would hide entries. `page_info`: `page`,
 `page_size`, `total_number`, `total_page`.
+
+**An empty list does not always mean that nothing was moved.** `filtering.owner_of_account` has "Default value:
+`OWNED_BY_CURRENT_BUSINESS_CENTER`": without it only accounts our Business Center owns are listed. The accounts we make are; for
+one that is only shared with us the page names `SHARED_BY_OTHER_BUSINESS_CENTER`, which we do not send.
 
 ```json
 {
@@ -170,17 +188,20 @@ its two balance types: `transfer: true` twice; `deltaMinor` 941 and -500, `outOf
 Page: https://business-api.tiktok.com/portal/docs?id=1739939106470913
 Page: https://ads.tiktok.com/resources/help/article/how-to-manually-adjust-the-balance-for-your-ad-accounts
 Read: 2026-12-23
-Confirmed: no (the two fields: yes; that one request returns both: not said outright)
+Confirmed: no (the fields and how they are asked for: yes; the form of the smallest amount and what `transferable_amount` counts: no)
 
 `GET /advertiser/balance/get/`
 
 - `min_transferable_amount`: "Returned only when `page_size` is set to 1 in the request. Details of the minimal amount that you can
   transfer to the ad account." It is not returned unless asked for in `fields`. Its `cash_amount` is **text**; the page shows no
-  value of it. We read a decimal number in text. It is `minInMinor`.
+  value of it. We read a decimal number in text, rounded up to the minor unit. It is `minInMinor`.
 - `transferable_amount`: "Amount that you can transfer from the advertiser account […] kept to two decimal places. […] This field
   will only be returned when `total_number` is 1." It "excludes the frozen balance (`frozen_balance`) and the deposit for ad
-  delivery". It is `maxBackMinor`. It is not a value of `fields`; `fields` are "additional fields", so it should come along,
-  but the page words the combination unclearly. Missing means null: "the platform does not say".
+  delivery". It is `maxBackMinor`, rounded down. It is not a value of `fields`. Missing means null: "the platform does not say".
+- **`fields` is sent with all six values.** The page: "If you want to retrieve the additional fields […] together with other
+  fields, set `fields` to" the list of all six "and `page_size` to 1". What comes back for a shorter list it does not say. With
+  `min_transferable_amount` alone `transferable_amount` might be missing, and null makes the balance alone the limit (TADMS18b),
+  which is more than TikTok gives back.
 - `filtering.keyword` searches "ad account name or ad account ID". So a row counts only when `total_number` is 1 and its
   `advertiser_id` is the account asked for; else both are null.
 - With a Payment Portfolio the balances, `transferable_amount` among them, are the portfolio's. A row with any
@@ -198,7 +219,10 @@ Confirmed: no (the two fields: yes; that one request returns both: not said outr
   "query": {
     "bc_id": "7000000000000000001",
     "filtering": { "keyword": "7100000000000000001" },
-    "fields": ["min_transferable_amount"],
+    "fields": [
+      "budget_remaining", "budget_frequency_restriction", "budget_amount_restriction", "min_transferable_amount",
+      "max_transferable_amount", "balance_info"
+    ],
     "page": 1,
     "page_size": 1
   }
@@ -206,7 +230,7 @@ Confirmed: no (the two fields: yes; that one request returns both: not said outr
 ```
 
 Answer 1: the row of the page's example, cut to the fields that matter here, with `total_number` 1 and the two fields of the
-table, which the example lacks. `minInMinor` 1000, `maxBackMinor` 2550.
+table, which the example lacks; the other additional fields are not read and are left out. `minInMinor` 1000, `maxBackMinor` 2550.
 
 ```json
 {
@@ -248,7 +272,8 @@ Confirmed: yes (the request, the fields and the conditions; the page shows no ex
   listed: see "Money that comes back by itself".
 - Answers `disabled_advertiser_ids` (text) and `failed_infos`, a map from the id to its reasons: `DELIVERING`, `UNPAID_BILL`,
   `SUSPENDED`, `UNFINISHED_TRANSFER`, `AUTOPAY_UNBILLED`. A refusal stands there while `code` is 0. We read success only when the
-  account's id is in `disabled_advertiser_ids` and not in `failed_infos`.
+  account's id is in `disabled_advertiser_ids` and not in `failed_infos`; a refusal when it is only in `failed_infos`, also with a
+  reason that is not in this list; `answer_incomplete` when it is in both or in neither, because closing is final.
 
 ```json
 {
@@ -314,12 +339,12 @@ The page's example, cut to two rows of each kind: two trades come out (`10221014
 To settle with a live account or by asking TikTok. Each gets `confirmed: false` in `WIRE_NOTES`.
 
 - That `INCREASE_BALANCE` and `DECREASE_BALANCE` are what a transfer between the Business Center and an account is listed as, and
-  that no other type is.
+  that no other type is; above all that `DECREASE_BALANCE` never stands for cost or tax.
 - Under which type money comes back at a closing or a suspension, and whether it is listed at all.
 - That amounts never carry a sign of their own, and that the sign of `amount_type` is the account's side at level `ADVERTISER`.
 - Whether the account's balance rises by `subtotal` when a transfer carries tax.
 - That `create_time` is local to `timezone`; which zone `start_time` and `end_time` are read in.
-- Which of these types move an account's balance (only `OTHER` and a bill are left out).
-- That `transferable_amount` comes with `fields: ["min_transferable_amount"]`; the form of `min_transferable_amount.cash_amount`;
-  whether `transferable_amount` counts vouchers.
+- Which of these types move an account's balance (only a bill, and card verification with `OTHER`, are left out).
+- Whether an `end_time` in the future is taken.
+- The form of `min_transferable_amount.cash_amount`; whether `transferable_amount` counts vouchers.
 - The form of the answer of closing (no example), and whether `failed_infos` is absent or empty on success.
