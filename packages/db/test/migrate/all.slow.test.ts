@@ -75,6 +75,10 @@ function database(id: string): string {
 }
 
 /** Runs `migrate` in this process; every line and the result hold no secret. */
+/** What the generated-migrations phase (part 33) answers and logs where no type moves. */
+const NO_MOVES = { applied: [], failed: [] };
+const PHASE_OK = 'migrate: generated ok, 0 applied, 0 failed';
+
 async function run(options: MigrateOptions): Promise<{ result: MigrateResult; lines: string[] }> {
   const lines: string[] = [];
   const result = await migrate({
@@ -246,6 +250,11 @@ describe('the flags', () => {
       '--all and --database do not go together',
     );
     expect(await refusal(() => migrate({ parallel: 2 }))).toBe('--parallel goes only with --all');
+    for (const wide of [{ all: true }, { databaseId: 'b' }]) {
+      expect(await refusal(() => migrate({ ...wide, generated: 'only' }))).toBe(
+        '--generated goes with neither --all nor --database',
+      );
+    }
     expect(await refusal(() => migrate({ all: true, parallel: 0 }))).toBe(
       '--parallel needs a whole number from 1 to 16',
     );
@@ -275,8 +284,8 @@ describe('KDB3: pnpm db:migrate --all over 12 databases of the registry', () => 
     'a plain run leaves the registry’s databases alone and records no versions',
     async () => {
       const { result, lines } = await run({});
-      expect(result).toEqual({ applied: [], retries: 0, failed: [] });
-      expect(lines).toEqual(['migrate: ok, 0 file(s) applied']);
+      expect(result).toEqual({ applied: [], retries: 0, failed: [], generated: NO_MOVES });
+      expect(lines).toEqual(['migrate: ok, 0 file(s) applied', PHASE_OK]);
       expect(await versions()).toEqual({});
       const identity = await on(nameOf('kdb01'), readDatabaseIdentity);
       expect(identity.pendingTenantMigrations).toHaveLength(FILES.length);
@@ -302,7 +311,10 @@ describe('KDB3: pnpm db:migrate --all over 12 databases of the registry', () => 
       // The lines name the id, not the database.
       expect(value.lines).toContain(`migrate: applied tenant/${COMPLETE.latest} to kdb01`);
       expect(value.lines.join('\n')).not.toContain('erp_ts6b_');
-      expect(value.lines.at(-1)).toBe(`migrate: ok, ${12 * FILES.length} file(s) applied`);
+      expect(value.lines.slice(-2)).toEqual([
+        `migrate: ok, ${12 * FILES.length} file(s) applied`,
+        PHASE_OK,
+      ]);
     },
     RUN_MS,
   );
@@ -348,8 +360,8 @@ describe('KDB3: pnpm db:migrate --all over 12 databases of the registry', () => 
     async () => {
       const before = await versions();
       const { result, lines } = await run({ all: true });
-      expect(result).toEqual({ applied: [], retries: 0, failed: [] });
-      expect(lines.at(-1)).toBe('migrate: ok, 0 file(s) applied');
+      expect(result).toEqual({ applied: [], retries: 0, failed: [], generated: NO_MOVES });
+      expect(lines.slice(-2)).toEqual(['migrate: ok, 0 file(s) applied', PHASE_OK]);
       expect(await versions()).toEqual(before);
     },
     RUN_MS,
@@ -443,6 +455,8 @@ describe('KDB3: pnpm db:migrate --all over 12 databases of the registry', () => 
           },
         ]);
         expect(lines.join('\n')).not.toContain('secret row');
+        // The generated-migrations phase waits until every database is migrated.
+        expect(result).not.toHaveProperty('generated');
       } finally {
         await setId('kdb03');
       }
@@ -558,7 +572,10 @@ describe('pnpm db:migrate --database <id>', () => {
           message: 'its migrator credential does not open with DATABASE_SECRET_KEYS',
         },
       ]);
-      expect((await run({ databaseId: 'main', env: vars })).result.failed).toEqual([]);
+      const one = (await run({ databaseId: 'main', env: vars })).result;
+      expect(one.failed).toEqual([]);
+      // One database's files, without the phase of part 33.
+      expect(one).not.toHaveProperty('generated');
       await register(sql(), 'gone', { state: 'retired' });
       for (const id of ['gone', 'nobody']) {
         const sentence = `no database ${id} in the environment or the registry, or it is retired`;

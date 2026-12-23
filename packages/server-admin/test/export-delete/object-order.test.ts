@@ -51,6 +51,7 @@ vi.mock('@erp/db', async (original) => {
   return {
     ...real,
     getTenantDb: (tenantId: string, role: string) => ({
+      tenantId,
       async read<T>(fn: (t: typeof tx) => Promise<T>): Promise<T> {
         fakes.events.push(`read:start:${tenantId}:${role}`);
         const out = await fn(tx);

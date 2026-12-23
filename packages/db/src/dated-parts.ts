@@ -11,7 +11,8 @@
 // each missing part is made beside its table in a savepoint (`create table … (like …)`, a check
 // with its bounds, the overflow of the default part moved into it with the default part's forced
 // security off inside this transaction only, `tenant_fn.protect`, `revoke all … from public`,
-// attach, the check dropped). Then parts whose upper bound is over `keep_days` old are dropped,
+// attach, the check dropped; while the table is published to a standby (docs/design/part-31.md) the
+// moved rows are written once more through the attached part, see `sendMoved`). Then parts whose upper bound is over `keep_days` old are dropped,
 // the oldest first, at most two per run: retention `outbox` only when no row is still to deliver
 // (else `kept`), `drop` always, `archive` never. Every lock is asked for with `lock_timeout`
 // 500 ms; a part whose lock is refused is left as it was (its savepoint rolls back) and reported
@@ -214,6 +215,27 @@ async function readRegistry(tx: postgres.TransactionSql): Promise<Registered[] |
   });
 }
 
+/**
+ * Writes the rows moved into `part` once more when the table `oid` is in a publication. They were put
+ * in while the part stood alone, and a publication of the table sends only what happens to its
+ * attached parts: a standby would get the deletes from the default part and never the rows. The owner
+ * sees the rows only with the part's forced security off; it is forced again before the savepoint of
+ * the part ends. Without a publication nothing is done.
+ */
+async function sendMoved(sp: postgres.TransactionSql, oid: number, part: string): Promise<void> {
+  const [row] = await sp.unsafe(
+    `select exists (select 1 from pg_catalog.pg_publication_rel r
+                     where r.prrelid = $1::pg_catalog.oid) as published`,
+    [oid],
+  );
+  if (!row?.published) return;
+  await sp.unsafe(`alter table ${part} no force row level security`);
+  await sp.unsafe(
+    `with moved as (delete from ${part} returning *) insert into ${part} select * from moved`,
+  );
+  await sp.unsafe(`alter table ${part} force row level security`);
+}
+
 /** Creates the missing parts of one table from `first` to `last`, with their overflow. */
 async function createParts(
   tx: postgres.TransactionSql,
@@ -276,6 +298,7 @@ async function createParts(
           `alter table ${t.qualified} attach partition ${part} for values from (${lo}) to (${hi})`,
         );
         await sp.unsafe(`alter table ${part} drop constraint dated_part_bounds`);
+        if (count > 0) await sendMoved(sp, t.oid, part);
         return count;
       });
       out.push({

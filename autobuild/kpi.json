@@ -3,7 +3,7 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "2526 cases, 0 failed; tenant tables covered 96 of 96; tenant procedures covered 225 of 225; tenant jobs covered 49 of 49"
+    "detail": "2510 cases, 0 failed; tenant tables covered 96 of 96; tenant procedures covered 225 of 225; tenant jobs covered 49 of 49"
   },
   "K2": {
     "value": 100,
@@ -12,10 +12,10 @@
     "detail": "13003 of 13003 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 5223)"
   },
   "K3": {
-    "value": 58.5,
+    "value": 59.9,
     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
     "pass": true,
-    "detail": "list p95 58.5 ms, grouped total 781.3 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 58.5 ms; page 21 p95 55 ms; count and money sum by status 781.3 ms; count by month 546 ms; pages found by walk1 231)"
+    "detail": "list p95 47.7 ms, grouped total 553.3 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 44.5 ms; page 21 p95 47.7 ms; count and money sum by status 553.3 ms; count by month 432.2 ms; pages found by walk1 231)"
   },
   "K4": {
     "value": 0,
@@ -24,19 +24,19 @@
     "detail": "0 failed of 5115 requests (60/s over 85 s; A 1374, B 3741; latency p50 3127 ms, p95 7073 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1379 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 270 rows, 0301_record_links 398 rows; migrations held to step 4 and applied under load: platform/3000_database_registry.sql, platform/3002_database_placement.sql, platform/3010_database_versions.sql, tenant/3001_hosting.sql (release before: main at 6befe96fab74)"
   },
   "K5": {
-    "value": 7.75,
+    "value": 6.11,
     "target": "signup <= 60 s, provisioning <= 5 s",
     "pass": true,
-    "detail": "signup 7.75 s end to end, provisioning 1.57 s (mock payment, e2e/signup.spec.ts)"
+    "detail": "signup 6.11 s end to end, provisioning 1.3 s (mock payment, e2e/signup.spec.ts)"
   },
   "K6": {
     "value": {
-      "navP95Ms": 89.7,
-      "shellKb": 319.73
+      "navP95Ms": 80.3,
+      "shellKb": 319.71
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 89.7 ms (visited 89.7 ms over 60, hovered 54.7 ms over 20, 7 pages); shell 319.73 kB gzip (production build)"
+    "detail": "navigation p95 80.3 ms (visited 80.3 ms over 60, hovered 46.9 ms over 20, 7 pages); shell 319.71 kB gzip (production build)"
   },
   "K7": {
     "value": 100,

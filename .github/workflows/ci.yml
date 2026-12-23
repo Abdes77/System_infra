@@ -121,6 +121,13 @@ jobs:
       MIGRATOR_PLATFORM_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
       MIGRATOR_TENANT_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
       DATABASE_SECRET_KEYS: ${{ secrets.DATABASE_SECRET_KEYS }}
+      # The standbys (docs/design/part-31.md 2.4): unset secrets are empty, and standby:migrate is
+      # then exactly db:migrate, here with --all; once set, the standbys are migrated before their
+      # primaries, and the rows a migration inserts there are deleted again (STANDBY_SOURCE_URLS
+      # tells which). A registry database without a standby then stops the run before it begins.
+      STANDBY_URLS: ${{ secrets.STANDBY_URLS }}
+      STANDBY_REPLICATOR_URLS: ${{ secrets.STANDBY_REPLICATOR_URLS }}
+      STANDBY_SOURCE_URLS: ${{ secrets.STANDBY_SOURCE_URLS }}
     steps:
       - name: Check the secret
         id: gate
@@ -145,7 +152,7 @@ jobs:
 
       - name: Migrate the hosted database
         if: steps.gate.outputs.run == 'true'
-        run: pnpm db:migrate --all
+        run: pnpm standby:migrate --all
 
       - name: Every database has this build's migrations
         if: steps.gate.outputs.run == 'true'

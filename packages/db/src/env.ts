@@ -24,6 +24,7 @@ export const dbTargets = [
   'perf',
   'rehearsal',
   'jobs',
+  'moved',
   'feed',
   'multi',
 ] as const;
@@ -153,6 +154,28 @@ function urlsNamed(env: Env, names: readonly string[], re: RegExp): [string, str
 }
 
 /**
+ * The URLs of the reporting copies of the tenant databases (design part-32 2.13), by database id
+ * (lower case): `main` from `REPORTING_TENANT_DATABASE_URL`, others from
+ * `REPORTING_TENANT_DATABASE_URL_<ID>`; an empty value counts as unset. Each is the URL of
+ * `erp_client` on a read-only copy of that database; only that role's reads use it.
+ */
+export function loadReportingUrls(env: Env = process.env): Record<string, string> {
+  const urls: Record<string, string> = {};
+  const main = nonEmpty(env.REPORTING_TENANT_DATABASE_URL);
+  if (main) urls.main = main;
+  const re = /^REPORTING_TENANT_DATABASE_URL_([A-Z0-9_]+)$/;
+  for (const [id, value] of urlsNamed(env, Object.keys(env), re)) urls[id] = value;
+  return urls;
+}
+
+/** A positive whole number from a setting's text (`TENANT_STATEMENT_TIMEOUT_MS` and the like), else `fallback`. */
+export function positiveIntegerOr(text: string | undefined, fallback: number): number {
+  const trimmed = (text ?? '').trim();
+  const n = /^\d+$/.test(trimmed) ? Number(trimmed) : 0;
+  return Number.isSafeInteger(n) && n > 0 ? n : fallback;
+}
+
+/**
  * The URLs of `erp_dispatch` (tenancy.md §1.8): only `DISPATCH_TENANT_DATABASE_URL` and
  * `DISPATCH_TENANT_DATABASE_URL_<ID>`. On a host the plain names hold the URL of another role, so
  * they are never read; the role reaches no platform database, so `platformUrl` is empty.
@@ -188,6 +211,9 @@ export function localDbEnv(target: MigrateTarget): Env {
     rehearsal: { platform: 'erp_rehearsal', main: 'erp_rehearsal' },
     // `pnpm kpi:jobs` (tools/kpi/jobs.mjs) drops and rebuilds it on every run.
     jobs: { platform: 'erp_jobs_kpi', main: 'erp_jobs_kpi' },
+    // Every test that makes a generated table (`tenant.rt_m_<40 hex>`, design part 33, 2.3) runs
+    // here, never on `test`: the frozen catalog tests read every table of schema `tenant` there.
+    moved: { platform: 'erp_moved_platform', main: 'erp_moved_tenant' },
     // `pnpm kpi:feed` (tools/kpi/feed.mjs) drops and rebuilds it on every run, and drops it after.
     feed: { platform: 'erp_feed_kpi', main: 'erp_feed_kpi' },
     // Two tenant databases in plain `pnpm test` (design part 30, 2.8), apart from `test` and

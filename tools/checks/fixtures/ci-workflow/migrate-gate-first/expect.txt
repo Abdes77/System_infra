@@ -1,1 +1,1 @@
-job migrate runs "pnpm db:versions --gate" before "pnpm db:migrate --all"
+job migrate runs "pnpm db:versions --gate" before "pnpm standby:migrate --all"

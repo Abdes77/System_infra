@@ -6,14 +6,18 @@
 // database already holds another one, and then tops up the parts of the dated tables as their
 // owner (`maintainDatedPartsOn`, part 11). `--extra tenant=<file>` (repeatable) adds one more file
 // of that kind after the folder's files: the rehearsal migration of `pnpm rehearse:upgrade`,
-// which never belongs in packages/db/migrations.
+// which never belongs in packages/db/migrations. Then the generated-migrations phase (design part
+// 33, 2.2): `--generated` runs that phase alone, `--no-generated` leaves it out.
 //
 // `--all` (docs/design/part-30.md 2.9; TS6BS07) migrates every database of `migrationTargets`
 // (migrate-targets.ts), also those only the registry knows: the platform database first (when it
 // fails the run stops), then the tenant databases, `--parallel <n>` at a time (default 4); one that
 // fails does not stop the others. `--database <id>` migrates that tenant database only. Both record
 // what each registered database has in `platform.database_versions`, name databases by their id,
-// and end with exit code 1 when one failed. Without these flags nothing of this happens.
+// and end with exit code 1 when one failed. Without these flags nothing of this happens. The
+// generated phase follows `--all` once every database is migrated, on the databases of the
+// environment (a type move in another one is named as skipped and stays pending); `--database`
+// leaves it out, and `--generated` goes with neither.
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -22,6 +26,7 @@ import postgres from 'postgres';
 import { DatabaseIdentityError } from './contract.ts';
 import { formatDatedPartAction, maintainDatedPartsOn } from './dated-parts.ts';
 import { commandEnv, type Env, loadDbEnv, targetFromArgs } from './env.ts';
+import { type ApplyGeneratedResult, applyGeneratedMigrations } from './generated/apply.ts';
 import {
   codeSuffix,
   type MigrationTarget,
@@ -57,7 +62,19 @@ export interface MigrateOptions {
   /** With `all`: how many tenant databases at a time, 1 to 16; default 4. */
   parallel?: number;
   log?: (line: string) => void;
+  /**
+   * The generated-migrations phase (design part 33, 2.2): `also` after the files (default),
+   * `only` the phase (`--generated`; not with `all` or `databaseId`), `skip` the files alone
+   * (`--no-generated`). With `databaseId` the files alone, whatever this says.
+   */
+  generated?: GeneratedMode;
+  /** The phase acts on the platform rows of these tenants only (tests); default: every tenant. */
+  generatedTenantIds?: string[];
+  /** Stops the phase before its next item. */
+  signal?: AbortSignal;
 }
+
+export type GeneratedMode = 'also' | 'only' | 'skip';
 
 export interface MigrateResult {
   applied: { database: string; kind: MigrationKind; name: string }[];
@@ -69,6 +86,8 @@ export interface MigrateResult {
    * these options rejects at its first failure and leaves this empty.
    */
   failed: { databaseId: string; message: string }[];
+  /** What the generated-migrations phase did; absent when it was skipped. */
+  generated?: ApplyGeneratedResult;
 }
 
 export class PoolerUrlError extends Error {
@@ -85,6 +104,14 @@ export class MigrationChangedError extends Error {
   constructor(kind: string, name: string) {
     super(`migration ${kind}/${name} was applied before and its file has changed since`);
     this.name = 'MigrationChangedError';
+  }
+}
+
+/** The statement of a file ended well, but the index it names is there and not valid. */
+export class IndexNotValidError extends Error {
+  constructor(index: string) {
+    super(`the index ${index} of another session is not valid`);
+    this.name = 'IndexNotValidError';
   }
 }
 
@@ -125,13 +152,22 @@ export function connect(url: string): postgres.Sql {
   return postgres(url, { max: 1, max_lifetime: null, onnotice: () => {} });
 }
 
-/** Holds a session advisory lock named `name` on `sql` while `fn` runs. */
+/** How often a runner asks again for the lock another one holds. */
+const LOCK_POLL_MS = 200;
+
+/**
+ * Holds a session advisory lock named `name` on `sql` while `fn` runs. A second runner asks again
+ * and again instead of waiting inside one statement: such a statement keeps a snapshot, which
+ * `create index concurrently` of the first runner waits for, so the two would block each other
+ * until PostgreSQL ends one of them.
+ */
 export async function withAdvisoryLock<T>(
   sql: postgres.Sql,
   name: string,
   fn: () => Promise<T>,
 ): Promise<T> {
-  await sql.unsafe('select pg_advisory_lock(hashtextextended($1, 0))', [name]);
+  const take = 'select pg_try_advisory_lock(hashtextextended($1, 0)) as taken';
+  while ((await sql.unsafe(take, [name]))[0]?.taken !== true) await sleep(LOCK_POLL_MS);
   try {
     return await fn();
   } finally {
@@ -139,14 +175,89 @@ export async function withAdvisoryLock<T>(
   }
 }
 
+/** The connection that held a session advisory lock is gone, and the lock with it. */
+export class LockLostError extends Error {
+  /** One of the driver's connection codes: such an error ends a run and is never retried. */
+  readonly code = 'CONNECTION_LOCK_LOST';
+  constructor() {
+    super('the connection that held the migration lock was lost');
+    this.name = 'LockLostError';
+  }
+}
+
+/**
+ * Holds a session advisory lock named `name` on `sql` while `fn` runs, taking it with
+ * `pg_try_advisory_lock` in a short loop: a session waiting in a lock statement holds a snapshot,
+ * which a `create index concurrently` of the lock's holder waits for (a deadlock). Without `wait`
+ * it tries until it has the lock, with it it throws `wait.busy()` after `wait.ms`. `onWait` is
+ * called once, when the first try found the lock taken. `fn` gets the backend that holds the lock:
+ * the driver opens a new connection without an error when one ends between two statements, so work
+ * that needs the lock compares it (`assertLockHolder`).
+ */
+export async function withTryLock<T>(
+  sql: postgres.Sql,
+  name: string,
+  fn: (backend: number) => Promise<T>,
+  wait?: { ms: number; busy: () => Error },
+  onWait?: () => void,
+): Promise<T> {
+  const started = Date.now();
+  let backend: number;
+  let waiting = false;
+  for (;;) {
+    const [row] = await sql.unsafe(
+      'select pg_try_advisory_lock(hashtextextended($1, 0)) as ok, pg_backend_pid() as backend',
+      [name],
+    );
+    if (row?.ok === true) {
+      backend = Number(row.backend);
+      break;
+    }
+    if (wait && Date.now() - started >= wait.ms) throw wait.busy();
+    if (!waiting) onWait?.();
+    waiting = true;
+    await sleep(100);
+  }
+  try {
+    return await fn(backend);
+  } finally {
+    await sql.unsafe('select pg_advisory_unlock(hashtextextended($1, 0))', [name]);
+  }
+}
+
+/** Throws `LockLostError` unless `backend`, read on the connection now, is the lock's holder. */
+export function assertLockHolder(holder: number, backend: unknown): void {
+  if (Number(backend) !== holder) throw new LockLostError();
+}
+
 // lock_not_available, serialization_failure, deadlock_detected, query_canceled, and the
 // connection classes: a later attempt can succeed. A syntax error or a missing table cannot.
 const transientCodes = new Set(['55P03', '40001', '40P01', '57014']);
 export function isTransient(error: unknown): boolean {
+  if (error instanceof IndexNotValidError) return true;
   const code = (error as { code?: unknown } | null)?.code;
   return (
     typeof code === 'string' &&
-    (transientCodes.has(code) || code.startsWith('08') || code === 'CONNECTION_CLOSED')
+    (transientCodes.has(code) ||
+      code.startsWith('08') ||
+      code === 'CONNECTION_CLOSED' ||
+      (code === 'XX000' && isCatalogRace(error)))
+  );
+}
+
+/**
+ * Another session committed a change to the catalog row this statement was about to change. The
+ * known case: `create index concurrently` gives its table lock back just before it commits
+ * `indisvalid`, so a drop that waited for that lock meets the uncommitted row. No lock or look
+ * beforehand closes that gap. PostgreSQL has only its internal error for it, so the routine that
+ * raised it decides too, and the message, which PostgreSQL never translates for internal errors:
+ * the same routine also says `tuple already updated by self`, a fault that repeating cannot mend.
+ */
+function isCatalogRace(error: unknown): boolean {
+  const { routine, message } = error as { routine?: unknown; message?: unknown };
+  return (
+    (routine === 'simple_heap_update' || routine === 'simple_heap_delete') &&
+    (message === 'tuple concurrently updated' || message === 'tuple concurrently deleted')
   );
 }
 
@@ -161,6 +272,12 @@ interface MigrationFile {
 
 const fileName = /^\d{4}_[a-z0-9_]+\.sql$/;
 const noTransactionMarker = /^\s*-- erp:no-transaction\s*$/m;
+
+const withoutComments = (sql: string): string =>
+  sql
+    .replace(/--[^\n]*/g, '')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .trim();
 
 export function readMigrationFiles(dir: string, kind: MigrationKind): MigrationFile[] {
   let names: string[];
@@ -183,10 +300,7 @@ export function readMigrationFile(path: string, kind: MigrationKind): MigrationF
   const sql = readFileSync(path, 'utf8');
   const noTransaction = noTransactionMarker.test(sql.split('\n').slice(0, 5).join('\n'));
   if (noTransaction) {
-    const code = sql
-      .replace(/--[^\n]*/g, '')
-      .replace(/\/\*[\s\S]*?\*\//g, '')
-      .trim();
+    const code = withoutComments(sql);
     if (code.replace(/;\s*$/, '').includes(';')) {
       throw new Error(`migration ${kind}/${name}: a no-transaction file holds one statement`);
     }
@@ -284,6 +398,24 @@ export async function ensureMetaTables(sql: postgres.Sql, schema: string): Promi
       grant select on ${s}.schema_migrations, ${s}.online_steps to erp_admin;
     end if;
   end $grant$`);
+  await ensureGeneratedLedger(sql, schema);
+}
+
+/**
+ * The ledger of generated migrations (design part 33, 2.6), beside `schema_migrations` on
+ * purpose: generated migrations differ per database, and `pnpm db:versions` compares
+ * `schema_migrations` with the build's files. No app role is granted anything on it.
+ */
+export async function ensureGeneratedLedger(sql: postgres.Sql, schema: string): Promise<void> {
+  await sql.unsafe(`create table if not exists ${quoteIdent(schema)}.generated_migrations (
+    name text primary key,
+    tenant_id uuid,
+    type_id uuid,
+    kind text not null,
+    sql text not null,
+    checksum text not null,
+    applied_at timestamptz not null default now()
+  )`);
 }
 
 interface Settings {
@@ -294,6 +426,52 @@ interface Settings {
   log: (line: string) => void;
 }
 
+/** A name as SQL writes it, its quotes included. */
+const sqlName = '(?:"(?:[^"]|"")+"|[^\\s".(]+)';
+/** The index and the table of the statement, each as the file writes it. */
+const concurrentIndex = new RegExp(
+  '^\\s*create\\s+(?:unique\\s+)?index\\s+concurrently\\s+if\\s+not\\s+exists\\s+' +
+    `(${sqlName})\\s+on\\s+(?:only\\s+)?(${sqlName}(?:\\s*\\.\\s*${sqlName})?)`,
+  'i',
+);
+
+/**
+ * The index a file builds with `create index concurrently if not exists`, when it is there and not
+ * valid: the name as SQL writes it, else null. PostgreSQL itself reads the names the file writes
+ * (`parse_ident`, `to_regclass`): capitals fold unless they are quoted, and a name is cut to the
+ * length PostgreSQL keeps (`::name`; `parse_ident` alone does not cut).
+ */
+async function invalidIndex(sql: postgres.Sql, file: MigrationFile): Promise<string | null> {
+  const [, index, table] = concurrentIndex.exec(withoutComments(file.sql)) ?? [];
+  if (!index || !table) return null;
+  const [invalid] = await sql.unsafe(
+    `select pg_catalog.format('%I.%I', n.nspname, x.relname) as name
+       from pg_catalog.pg_index i
+       join pg_catalog.pg_class x on x.oid = i.indexrelid
+       join pg_catalog.pg_namespace n on n.oid = x.relnamespace
+      where i.indrelid = pg_catalog.to_regclass($1) and not i.indisvalid
+        and x.relname = (pg_catalog.parse_ident($2))[1]::name`,
+    [table, index],
+  );
+  return invalid ? String(invalid.name) : null;
+}
+
+/**
+ * Runs the one statement of a no-transaction file. A concurrent index build that was stopped (a
+ * lock timeout, a lost connection) leaves an invalid index behind, and `if not exists` would then
+ * skip it: the file would be recorded without an index any query uses. So the invalid one is
+ * dropped first, and looked for once more afterwards: another session may have begun a build of
+ * that name in between and failed. Every attempt looks again, so an index that has become valid
+ * meanwhile is kept.
+ */
+async function runStatement(sql: postgres.Sql, file: MigrationFile): Promise<void> {
+  const stale = await invalidIndex(sql, file);
+  if (stale) await sql.unsafe(`drop index concurrently if exists ${stale}`).simple();
+  await sql.unsafe(file.sql).simple();
+  const left = await invalidIndex(sql, file);
+  if (left) throw new IndexNotValidError(left);
+}
+
 async function applyFile(sql: postgres.Sql, file: MigrationFile, s: Settings): Promise<void> {
   const record = `insert into ${quoteIdent(s.schema)}.schema_migrations (kind, name, checksum)
     values ($1, $2, $3)`;
@@ -301,7 +479,7 @@ async function applyFile(sql: postgres.Sql, file: MigrationFile, s: Settings): P
   if (file.noTransaction) {
     await sql.unsafe(`set lock_timeout = ${Math.trunc(s.lockTimeoutMs)}`).simple();
     try {
-      await sql.unsafe(file.sql).simple();
+      await runStatement(sql, file);
     } finally {
       await sql.unsafe('reset lock_timeout').simple();
     }
@@ -435,8 +613,9 @@ async function migrateDatabase(
   const shown = label ?? database;
   const sql = connect(url);
   try {
-    // The lock comes first: a second runner waits here, then finds every file recorded.
-    await withAdvisoryLock(sql, `erp:migrate:${s.schema}`, async () => {
+    // The lock comes first: a second runner waits here, then finds every file recorded. It waits
+    // without a snapshot, as the generated phase that may hold the lock builds indexes concurrently.
+    const work = async (): Promise<void> => {
       await ensureMetaTables(sql, s.schema);
       const rows = await sql.unsafe(
         `select kind, name, checksum from ${quoteIdent(s.schema)}.schema_migrations`,
@@ -480,7 +659,10 @@ async function migrateDatabase(
       }
       planned.doing = 'its versions could not be recorded';
       await planned.finish?.(sql);
-    });
+    };
+    await withTryLock(sql, `erp:migrate:${s.schema}`, work, undefined, () =>
+      s.log(`migrate: ${shown}: another run holds the migration lock; waiting for it`),
+    );
   } finally {
     await sql.end({ timeout: 5 });
   }
@@ -662,6 +844,9 @@ async function migrateTargets(
 export async function migrate(options: MigrateOptions = {}): Promise<MigrateResult> {
   checkRunOptions(options);
   const wide = options.all === true || options.databaseId !== undefined;
+  if (wide && options.generated === 'only') {
+    throw new DatabasesError('--generated goes with neither --all nor --database');
+  }
   const env = (wide ? registryEnv : commandEnv)(options.target, options.env);
   const { platformUrl, tenantUrls } = loadDbEnv('migrator', env);
   const dir = options.migrationsDir ?? defaultMigrationsDir;
@@ -687,6 +872,7 @@ export async function migrate(options: MigrateOptions = {}): Promise<MigrateResu
     list.push(file);
   }
   const result: MigrateResult = { applied: [], retries: 0, failed: [] };
+  const mode = options.generated ?? 'also';
   if (wide) {
     await migrateTargets(options, env, { platform, tenant }, s, result);
     const { applied, failed } = result;
@@ -695,6 +881,10 @@ export async function migrate(options: MigrateOptions = {}): Promise<MigrateResu
         ? `migrate: ok, ${applied.length} file(s) applied`
         : `migrate: ${applied.length} file(s) applied, ${failed.length} database(s) failed`,
     );
+    // As without the flags, the phase needs every file applied; `--database` is one database's files.
+    if (options.all && mode !== 'skip' && failed.length === 0) {
+      result.generated = await migrateGenerated(env, options, s);
+    }
     return result;
   }
   // One database may serve several targets (the default); it is then migrated once, platform first.
@@ -706,23 +896,87 @@ export async function migrate(options: MigrateOptions = {}): Promise<MigrateResu
     planned.databaseId = databaseId;
     plan.set(url, planned);
   }
-  for (const [url, planned] of plan) await migrateDatabase(url, planned, s, result);
-  s.log(`migrate: ok, ${result.applied.length} file(s) applied`);
+  if (mode !== 'only') {
+    for (const [url, planned] of plan) await migrateDatabase(url, planned, s, result);
+    s.log(`migrate: ok, ${result.applied.length} file(s) applied`);
+  }
+  if (mode !== 'skip') result.generated = await migrateGenerated(env, options, s);
   return result;
 }
 
+/** What `pnpm db:migrate` says when it refuses (docs/design/part-31.md 2.4). */
+export const STANDBY_REFUSAL =
+  'a standby is configured: run pnpm standby:migrate, which migrates it first';
+
+/**
+ * The refusal of `pnpm db:migrate` while a standby is configured (`STANDBY_URLS` non-empty; an
+ * empty CI secret counts as unset), else undefined: logical replication does not copy changes of
+ * structure, so the standby must be migrated before its primary, which `pnpm standby:migrate` does.
+ */
+export function standbyRefusal(env: Env): string | undefined {
+  const urls = env.STANDBY_URLS;
+  return typeof urls === 'string' && urls.trim() !== '' ? STANDBY_REFUSAL : undefined;
+}
+
+/** The generated-migrations phase with the runner's settings. */
+function migrateGenerated(
+  env: Env,
+  options: MigrateOptions,
+  s: Settings,
+): Promise<ApplyGeneratedResult> {
+  return applyGeneratedMigrations({
+    env,
+    schema: s.schema,
+    lockTimeoutMs: s.lockTimeoutMs,
+    retries: s.retries,
+    retryPauseMs: s.retryPauseMs,
+    log: s.log,
+    ...(options.generatedTenantIds ? { tenantIds: options.generatedTenantIds } : {}),
+    ...(options.signal ? { signal: options.signal } : {}),
+  });
+}
+
+/** `--generated`: the phase alone; `--no-generated`: the files alone; neither: both. */
+export function generatedFromArgs(argv: string[]): GeneratedMode {
+  const only = argv.includes('--generated');
+  const skip = argv.includes('--no-generated');
+  if (only && skip) throw new Error('--generated and --no-generated exclude each other');
+  return only ? 'only' : skip ? 'skip' : 'also';
+}
+
+/**
+ * The exit code of `pnpm db:migrate` (docs/DECISIONS.md, TS10AS06): 0 when every file applied,
+ * whatever one tenant's generated item did (it is logged and retried at the next run, so it never
+ * blocks a release); with `--generated` (the hourly workflow) 1 when an item failed.
+ */
+export function migrateExitCode(mode: GeneratedMode, result: MigrateResult): 0 | 1 {
+  return mode === 'only' && (result.generated?.failed.length ?? 0) > 0 ? 1 : 0;
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  // Before any argument is read or connection made; the message names no value.
+  const refusal = standbyRefusal(process.env);
+  if (refusal) {
+    console.error(`migrate: ${refusal}`);
+    process.exit(1);
+  }
   try {
     const argv = process.argv.slice(2);
-    const { failed } = await migrate({
+    const generated = generatedFromArgs(argv);
+    const result = await migrate({
       target: targetFromArgs(argv),
       extraFiles: extraFilesFromArgs(argv),
+      generated,
       ...migrateFlagsFromArgs(argv),
     });
-    for (const { databaseId, message } of failed) {
+    for (const { databaseId, message } of result.failed) {
       console.error(`migrate: database ${databaseId} failed: ${message}`);
     }
-    if (failed.length > 0) process.exit(1);
+    if (result.failed.length > 0) process.exit(1);
+    if (migrateExitCode(generated, result) !== 0) {
+      console.error(`migrate: ${result.generated?.failed.length} generated item(s) failed`);
+      process.exit(1);
+    }
   } catch (e) {
     console.error(`migrate: ${(e as Error).message}`);
     process.exit(1);

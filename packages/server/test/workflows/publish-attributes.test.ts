@@ -3,8 +3,12 @@
 // attribute cache when a live role of the published configuration names a role variable, so a
 // condition of the holder's own role with `user.primaryOrgUnit` counts as theirs. A member of unit
 // A may publish a workflow that runs as a role reading the deals of unit A; a member of unit B,
-// holding the same role, may not (`run_as_exceeds`), and nothing is written.
+// holding the same role, may not (`run_as_exceeds`), and nothing is written. The service role is
+// published by the workspace's setup: a role whose condition differs as written from the
+// publisher's own is never covered by it (T12DS06, design part 12, 2.13), so publishing it through
+// the API would be refused `exceeds_own_rights` for both members, whatever their attributes.
 import type { ConfigObject } from '@erp/config';
+import { applyDraftOps, getDraft, publish } from '@erp/config/server';
 import { newId } from '@erp/db/id';
 import { saveOrgUnit, setMembership, setUserRoles } from '@erp/permissions/server';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -66,12 +70,11 @@ beforeAll(async () => {
     await setUserRoles(ws.db, seedActor, m.userId, [PUBLISHER]);
     await setMembership(ws.db, seedActor, m.userId, [{ orgUnitId: unitId, isPrimary: true }]);
   }
-}, 120_000);
-
-describe('builder.publish judges the publisher with their own attributes', () => {
-  it('a workflow running as the role of unit A: refused for the member of B, published by the member of A', async () => {
-    const step = newId();
-    const ops = [
+  // The service role, reading the deals of unit A, published by the setup.
+  const draft = await getDraft(ws.db);
+  const view = await applyDraftOps(ws.db, seedActor, {
+    expectedRev: draft?.rev ?? 0,
+    ops: [
       {
         op: 'add',
         object: {
@@ -85,6 +88,15 @@ describe('builder.publish judges the publisher with their own attributes', () =>
           },
         },
       },
+    ] as never,
+  });
+  await publish(ws.db, seedActor, { baseVersion: view.baseVersion, expectedRev: view.rev });
+}, 120_000);
+
+describe('builder.publish judges the publisher with their own attributes', () => {
+  it('a workflow running as the role of unit A: refused for the member of B, published by the member of A', async () => {
+    const step = newId();
+    const ops = [
       {
         op: 'add',
         object: {

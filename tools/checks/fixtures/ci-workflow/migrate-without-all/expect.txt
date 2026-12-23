@@ -1,1 +1,1 @@
-job migrate does not run "pnpm db:migrate --all"
+job migrate does not run "pnpm standby:migrate --all"

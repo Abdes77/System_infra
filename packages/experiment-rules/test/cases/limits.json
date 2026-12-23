@@ -1,0 +1,3218 @@
+[
+  {
+    "name": "is, text: equal, it holds",
+    "why": "section 7, table, `is`",
+    "input": {
+      "specs": [
+        {
+          "code": "own_shop",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "shop",
+          "op": "is",
+          "value": {
+            "fixed": "main"
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "shop": "main"
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": true
+    }
+  },
+  {
+    "name": "is, text: another text is refused",
+    "why": "section 7, table, `is`",
+    "input": {
+      "specs": [
+        {
+          "code": "own_shop",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "shop",
+          "op": "is",
+          "value": {
+            "fixed": "main"
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "shop": "outlet"
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": false,
+      "code": "own_shop",
+      "kind": "never"
+    }
+  },
+  {
+    "name": "is, true or false: equal, it holds",
+    "why": "section 7, table, `is`",
+    "input": {
+      "specs": [
+        {
+          "code": "no_subscription",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "subscription",
+          "op": "is",
+          "value": {
+            "fixed": false
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "subscription": false
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": true
+    }
+  },
+  {
+    "name": "is, true or false: the other one is refused",
+    "why": "section 7, table, `is`",
+    "input": {
+      "specs": [
+        {
+          "code": "no_subscription",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "subscription",
+          "op": "is",
+          "value": {
+            "fixed": false
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "subscription": true
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": false,
+      "code": "no_subscription",
+      "kind": "never"
+    }
+  },
+  {
+    "name": "is, number: equal, it holds",
+    "why": "section 7, table, `is`",
+    "input": {
+      "specs": [
+        {
+          "code": "one_piece",
+          "kind": "most",
+          "act": "price.set",
+          "fact": "pieces",
+          "op": "is",
+          "value": {
+            "fixed": 1
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "pieces": 1
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": true
+    }
+  },
+  {
+    "name": "is: the text \"1\" is not the number 1, a type the op can take, so the limit is broken",
+    "why": "section 7, table, `is`: same type and equal",
+    "input": {
+      "specs": [
+        {
+          "code": "one_piece",
+          "kind": "most",
+          "act": "price.set",
+          "fact": "pieces",
+          "op": "is",
+          "value": {
+            "fixed": 1
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "pieces": "1"
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": false,
+      "code": "one_piece",
+      "kind": "most"
+    }
+  },
+  {
+    "name": "in, text: in the list",
+    "why": "section 7, table, `in`",
+    "input": {
+      "specs": [
+        {
+          "code": "channels",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "channel",
+          "op": "in",
+          "value": {
+            "fixed": ["email", "sms"]
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "channel": "sms"
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": true
+    }
+  },
+  {
+    "name": "in, text: not in the list",
+    "why": "section 7, table, `in`",
+    "input": {
+      "specs": [
+        {
+          "code": "channels",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "channel",
+          "op": "in",
+          "value": {
+            "fixed": ["email", "sms"]
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "channel": "phone"
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": false,
+      "code": "channels",
+      "kind": "never"
+    }
+  },
+  {
+    "name": "in, list: every member is in the list, in another order and one twice",
+    "why": "section 7, table, `in`; lists are sets",
+    "input": {
+      "specs": [
+        {
+          "code": "countries",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "countries",
+          "op": "in",
+          "value": {
+            "fixed": ["DE", "NL", "BE"]
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "countries": ["BE", "DE", "BE"]
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": true
+    }
+  },
+  {
+    "name": "in, list: one member is not in the list",
+    "why": "section 7, table, `in`",
+    "input": {
+      "specs": [
+        {
+          "code": "countries",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "countries",
+          "op": "in",
+          "value": {
+            "fixed": ["DE", "NL", "BE"]
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "countries": ["BE", "FR"]
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": false,
+      "code": "countries",
+      "kind": "never"
+    }
+  },
+  {
+    "name": "none_of, text: not in the list",
+    "why": "section 7, table, `none_of`",
+    "input": {
+      "specs": [
+        {
+          "code": "no_claims",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "claim",
+          "op": "none_of",
+          "value": {
+            "fixed": ["cure", "free"]
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "claim": "fast"
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": true
+    }
+  },
+  {
+    "name": "none_of, list: one member is in the list",
+    "why": "section 7, table, `none_of`",
+    "input": {
+      "specs": [
+        {
+          "code": "no_claims",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "claims",
+          "op": "none_of",
+          "value": {
+            "fixed": ["cure", "free"]
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "claims": ["fast", "free"]
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": false,
+      "code": "no_claims",
+      "kind": "never"
+    }
+  },
+  {
+    "name": "none_of, list: an empty list has no member that could be in it",
+    "why": "section 7, table, `none_of`",
+    "input": {
+      "specs": [
+        {
+          "code": "no_claims",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "claims",
+          "op": "none_of",
+          "value": {
+            "fixed": ["cure", "free"]
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "claims": []
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": true
+    }
+  },
+  {
+    "name": "all_of: every asked member is there, in another order and with one more",
+    "why": "section 7, table, `all_of`; lists are sets",
+    "input": {
+      "specs": [
+        {
+          "code": "duties",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "parts",
+          "op": "all_of",
+          "value": {
+            "fixed": ["imprint", "unsubscribe"]
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "parts": ["unsubscribe", "offer", "imprint"]
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": true
+    }
+  },
+  {
+    "name": "all_of: one asked member is not there",
+    "why": "section 7, table, `all_of`",
+    "input": {
+      "specs": [
+        {
+          "code": "duties",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "parts",
+          "op": "all_of",
+          "value": {
+            "fixed": ["imprint", "unsubscribe"]
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "parts": ["unsubscribe", "offer"]
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": false,
+      "code": "duties",
+      "kind": "never"
+    }
+  },
+  {
+    "name": "below: one under the value",
+    "why": "section 7, table, `below`",
+    "input": {
+      "specs": [
+        {
+          "code": "cap",
+          "kind": "most",
+          "act": "price.set",
+          "fact": "percent",
+          "op": "below",
+          "value": {
+            "fixed": 50
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "percent": 49
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": true
+    }
+  },
+  {
+    "name": "below: exactly the value is refused",
+    "why": "section 7, table, `below`",
+    "input": {
+      "specs": [
+        {
+          "code": "cap",
+          "kind": "most",
+          "act": "price.set",
+          "fact": "percent",
+          "op": "below",
+          "value": {
+            "fixed": 50
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "percent": 50
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": false,
+      "code": "cap",
+      "kind": "most"
+    }
+  },
+  {
+    "name": "at_least: exactly the value",
+    "why": "section 7, table, `at_least`",
+    "input": {
+      "specs": [
+        {
+          "code": "floor",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "amount",
+          "op": "at_least",
+          "value": {
+            "fixed": 500
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "amount": 500
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": true
+    }
+  },
+  {
+    "name": "at_least: one under the value is refused",
+    "why": "section 7, table, `at_least`",
+    "input": {
+      "specs": [
+        {
+          "code": "floor",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "amount",
+          "op": "at_least",
+          "value": {
+            "fixed": 500
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "amount": 499
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": false,
+      "code": "floor",
+      "kind": "never"
+    }
+  },
+  {
+    "name": "at_most: exactly the value",
+    "why": "section 7, table, `at_most`",
+    "input": {
+      "specs": [
+        {
+          "code": "messages",
+          "kind": "most",
+          "act": "price.set",
+          "fact": "sent",
+          "op": "at_most",
+          "value": {
+            "fixed": 3
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "sent": 3
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": true
+    }
+  },
+  {
+    "name": "at_most: one over the value is refused",
+    "why": "section 7, table, `at_most`",
+    "input": {
+      "specs": [
+        {
+          "code": "messages",
+          "kind": "most",
+          "act": "price.set",
+          "fact": "sent",
+          "op": "at_most",
+          "value": {
+            "fixed": 3
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "sent": 4
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": false,
+      "code": "messages",
+      "kind": "most"
+    }
+  },
+  {
+    "name": "lists are exact strings: another case is another text",
+    "why": "section 7, lists: no case folding",
+    "input": {
+      "specs": [
+        {
+          "code": "channels",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "channel",
+          "op": "in",
+          "value": {
+            "fixed": ["email"]
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "channel": "Email"
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": false,
+      "code": "channels",
+      "kind": "never"
+    }
+  },
+  {
+    "name": "lists are exact strings: a space more is another text",
+    "why": "section 7, lists: no trimming",
+    "input": {
+      "specs": [
+        {
+          "code": "no_claims",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "claim",
+          "op": "none_of",
+          "value": {
+            "fixed": ["free"]
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "claim": "free "
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": true
+    }
+  },
+  {
+    "name": "no limit names the act",
+    "why": "section 7, `checkFacts`: no spec names the act [S15]",
+    "input": {
+      "specs": [
+        {
+          "code": "floor",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "amount",
+          "op": "at_least",
+          "value": {
+            "fixed": 500
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.delete",
+      "facts": {
+        "amount": 900
+      },
+      "missing": "skip"
+    },
+    "expect": {
+      "ok": false,
+      "code": "unknown_act",
+      "kind": "fact_missing"
+    }
+  },
+  {
+    "name": "no limit at all",
+    "why": "section 7, `checkFacts`: no spec names the act [S15]",
+    "input": {
+      "specs": [],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {},
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": false,
+      "code": "unknown_act",
+      "kind": "fact_missing"
+    }
+  },
+  {
+    "name": "the limits of another act are not looked at",
+    "why": "section 7, `checkFacts` looks at every spec with this act",
+    "input": {
+      "specs": [
+        {
+          "code": "messages",
+          "kind": "most",
+          "act": "message.send",
+          "fact": "sent",
+          "op": "at_most",
+          "value": {
+            "fixed": 3
+          }
+        },
+        {
+          "code": "floor",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "amount",
+          "op": "at_least",
+          "value": {
+            "fixed": 500
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "amount": 900
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": true
+    }
+  },
+  {
+    "name": "a fact that is not there refuses the version in use too",
+    "why": "section 7, a fact is missing: not an own member",
+    "input": {
+      "specs": [
+        {
+          "code": "floor",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "amount",
+          "op": "at_least",
+          "value": {
+            "fixed": 500
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {},
+      "missing": "skip"
+    },
+    "expect": {
+      "ok": false,
+      "code": "floor",
+      "kind": "fact_missing"
+    }
+  },
+  {
+    "name": "a fact named like a member of Object is not there",
+    "why": "section 7, a fact is missing: not an own member",
+    "input": {
+      "specs": [
+        {
+          "code": "maker",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "constructor",
+          "op": "none_of",
+          "value": {
+            "fixed": ["x"]
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "amount": 900
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": false,
+      "code": "maker",
+      "kind": "fact_missing"
+    }
+  },
+  {
+    "name": "a text where a number is asked for",
+    "why": "section 7, a fact is missing: a type the op cannot take",
+    "input": {
+      "specs": [
+        {
+          "code": "floor",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "amount",
+          "op": "at_least",
+          "value": {
+            "fixed": 500
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "amount": "900"
+      },
+      "missing": "skip"
+    },
+    "expect": {
+      "ok": false,
+      "code": "floor",
+      "kind": "fact_missing"
+    }
+  },
+  {
+    "name": "a text where a list is asked for",
+    "why": "section 7, a fact is missing: a type the op cannot take",
+    "input": {
+      "specs": [
+        {
+          "code": "duties",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "parts",
+          "op": "all_of",
+          "value": {
+            "fixed": ["imprint"]
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "parts": "imprint"
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": false,
+      "code": "duties",
+      "kind": "fact_missing"
+    }
+  },
+  {
+    "name": "a list where `is` asks for one value",
+    "why": "section 7, a fact is missing: a type the op cannot take",
+    "input": {
+      "specs": [
+        {
+          "code": "own_shop",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "shop",
+          "op": "is",
+          "value": {
+            "fixed": "main"
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "shop": ["main"]
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": false,
+      "code": "own_shop",
+      "kind": "fact_missing"
+    }
+  },
+  {
+    "name": "a number where a text or a list is asked for",
+    "why": "section 7, a fact is missing: a type the op cannot take",
+    "input": {
+      "specs": [
+        {
+          "code": "no_claims",
+          "kind": "most",
+          "act": "price.set",
+          "fact": "claim",
+          "op": "none_of",
+          "value": {
+            "fixed": ["7"]
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "claim": 7
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": false,
+      "code": "no_claims",
+      "kind": "fact_missing"
+    }
+  },
+  {
+    "name": "a list with a member that is no text",
+    "why": "section 7, a fact is missing: a type the op cannot take; lists are sets of strings",
+    "input": {
+      "specs": [
+        {
+          "code": "no_claims",
+          "kind": "most",
+          "act": "price.set",
+          "fact": "claims",
+          "op": "none_of",
+          "value": {
+            "fixed": ["free"]
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "claims": ["fast", 7]
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": false,
+      "code": "no_claims",
+      "kind": "fact_missing"
+    }
+  },
+  {
+    "name": "an amount that is not whole",
+    "why": "section 7, a fact is missing: not a safe integer",
+    "input": {
+      "specs": [
+        {
+          "code": "floor",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "amount",
+          "op": "at_least",
+          "value": {
+            "fixed": 500
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "amount": 900.5
+      },
+      "missing": "skip"
+    },
+    "expect": {
+      "ok": false,
+      "code": "floor",
+      "kind": "fact_missing"
+    }
+  },
+  {
+    "name": "an amount that is no number",
+    "why": "section 7, a fact is missing: not a safe integer",
+    "input": {
+      "specs": [
+        {
+          "code": "floor",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "amount",
+          "op": "at_least",
+          "value": {
+            "fixed": 500
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "amount": "NaN"
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": false,
+      "code": "floor",
+      "kind": "fact_missing"
+    }
+  },
+  {
+    "name": "a number above the safe ones",
+    "why": "section 7, a fact is missing: not a safe integer",
+    "input": {
+      "specs": [
+        {
+          "code": "floor",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "amount",
+          "op": "at_least",
+          "value": {
+            "fixed": 500
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "amount": 9007199254740992
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": false,
+      "code": "floor",
+      "kind": "fact_missing"
+    }
+  },
+  {
+    "name": "a number that is not whole under `is`",
+    "why": "section 7, a fact is missing: not a safe integer",
+    "input": {
+      "specs": [
+        {
+          "code": "one_piece",
+          "kind": "most",
+          "act": "price.set",
+          "fact": "pieces",
+          "op": "is",
+          "value": {
+            "fixed": 1
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "pieces": 1.5
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": false,
+      "code": "one_piece",
+      "kind": "fact_missing"
+    }
+  },
+  {
+    "name": "0 is a fact like any other",
+    "why": "section 7, a fact is missing: only when not an own member",
+    "input": {
+      "specs": [
+        {
+          "code": "cap",
+          "kind": "most",
+          "act": "price.set",
+          "fact": "percent",
+          "op": "below",
+          "value": {
+            "fixed": 50
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "percent": 0
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": true
+    }
+  },
+  {
+    "name": "a staff number: exactly the value",
+    "why": "section 7, a limit of the staff takes its value from `limits.values`",
+    "input": {
+      "specs": [
+        {
+          "code": "discount",
+          "kind": "most",
+          "act": "price.set",
+          "fact": "percent",
+          "op": "at_most",
+          "value": {
+            "staff": true,
+            "type": "number",
+            "min": 0,
+            "max": 90,
+            "suggested": 20
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {
+          "discount": 30
+        },
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "percent": 30
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": true
+    }
+  },
+  {
+    "name": "a staff number: one over the value, for the version in use too",
+    "why": "section 7, a limit of the staff takes its value from `limits.values`",
+    "input": {
+      "specs": [
+        {
+          "code": "discount",
+          "kind": "most",
+          "act": "price.set",
+          "fact": "percent",
+          "op": "at_most",
+          "value": {
+            "staff": true,
+            "type": "number",
+            "min": 0,
+            "max": 90,
+            "suggested": 20
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {
+          "discount": 30
+        },
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "percent": 31
+      },
+      "missing": "skip"
+    },
+    "expect": {
+      "ok": false,
+      "code": "discount",
+      "kind": "most"
+    }
+  },
+  {
+    "name": "a staff number of 0 is a value",
+    "why": "section 7, a limit of the staff takes its value from `limits.values`",
+    "input": {
+      "specs": [
+        {
+          "code": "discount",
+          "kind": "most",
+          "act": "price.set",
+          "fact": "percent",
+          "op": "at_most",
+          "value": {
+            "staff": true,
+            "type": "number",
+            "min": 0,
+            "max": 90,
+            "suggested": 20
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {
+          "discount": 0
+        },
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "percent": 1
+      },
+      "missing": "skip"
+    },
+    "expect": {
+      "ok": false,
+      "code": "discount",
+      "kind": "most"
+    }
+  },
+  {
+    "name": "a staff switch that is false is a value",
+    "why": "section 7, a limit of the staff takes its value from `limits.values`",
+    "input": {
+      "specs": [
+        {
+          "code": "timer",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "timer",
+          "op": "is",
+          "value": {
+            "staff": true,
+            "type": "switch"
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {
+          "timer": false
+        },
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "timer": true
+      },
+      "missing": "skip"
+    },
+    "expect": {
+      "ok": false,
+      "code": "timer",
+      "kind": "never"
+    }
+  },
+  {
+    "name": "an empty staff list is a value: nothing is in it",
+    "why": "section 7, a limit of the staff takes its value from `limits.values`",
+    "input": {
+      "specs": [
+        {
+          "code": "channels",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "channel",
+          "op": "in",
+          "value": {
+            "staff": true,
+            "type": "list"
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {
+          "channels": []
+        },
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "channel": "email"
+      },
+      "missing": "skip"
+    },
+    "expect": {
+      "ok": false,
+      "code": "channels",
+      "kind": "never"
+    }
+  },
+  {
+    "name": "a waived limit that has a value still binds",
+    "why": "section 7, no value: only then `waived` is asked",
+    "input": {
+      "specs": [
+        {
+          "code": "discount",
+          "kind": "most",
+          "act": "price.set",
+          "fact": "percent",
+          "op": "at_most",
+          "value": {
+            "staff": true,
+            "type": "number",
+            "min": 0,
+            "max": 90,
+            "suggested": 20
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {
+          "discount": 30
+        },
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "percent": 31
+      },
+      "missing": {
+        "waived": ["discount"]
+      }
+    },
+    "expect": {
+      "ok": false,
+      "code": "discount",
+      "kind": "most"
+    }
+  },
+  {
+    "name": "skip: an empty list of the staff leaves the limit out",
+    "why": "section 7, no value: `skip`",
+    "input": {
+      "specs": [
+        {
+          "code": "discount",
+          "kind": "most",
+          "act": "price.set",
+          "fact": "percent",
+          "op": "at_most",
+          "value": {
+            "staff": true,
+            "type": "number",
+            "min": 0,
+            "max": 90,
+            "suggested": 20
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "percent": 80
+      },
+      "missing": "skip"
+    },
+    "expect": {
+      "ok": true
+    }
+  },
+  {
+    "name": "skip: a limit of the code is checked although the list of the staff is empty",
+    "why": "section 7, a limit of the code is always checked",
+    "input": {
+      "specs": [
+        {
+          "code": "discount",
+          "kind": "most",
+          "act": "price.set",
+          "fact": "percent",
+          "op": "at_most",
+          "value": {
+            "staff": true,
+            "type": "number",
+            "min": 0,
+            "max": 90,
+            "suggested": 20
+          }
+        },
+        {
+          "code": "floor",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "amount",
+          "op": "at_least",
+          "value": {
+            "fixed": 500
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "percent": 80,
+        "amount": 499
+      },
+      "missing": "skip"
+    },
+    "expect": {
+      "ok": false,
+      "code": "floor",
+      "kind": "never"
+    }
+  },
+  {
+    "name": "not waived: a challenger is refused, a suggested value does not stand in",
+    "why": "section 7, no value: `limit_missing` unless waived",
+    "input": {
+      "specs": [
+        {
+          "code": "discount",
+          "kind": "most",
+          "act": "price.set",
+          "fact": "percent",
+          "op": "at_most",
+          "value": {
+            "staff": true,
+            "type": "number",
+            "min": 0,
+            "max": 90,
+            "suggested": 20
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "percent": 10
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": false,
+      "code": "discount",
+      "kind": "limit_missing"
+    }
+  },
+  {
+    "name": "waived: the challenger may act",
+    "why": "section 7, no value: `limit_missing` unless waived",
+    "input": {
+      "specs": [
+        {
+          "code": "discount",
+          "kind": "most",
+          "act": "price.set",
+          "fact": "percent",
+          "op": "at_most",
+          "value": {
+            "staff": true,
+            "type": "number",
+            "min": 0,
+            "max": 90,
+            "suggested": 20
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "percent": 80
+      },
+      "missing": {
+        "waived": ["discount"]
+      }
+    },
+    "expect": {
+      "ok": true
+    }
+  },
+  {
+    "name": "another limit waived: the challenger is refused",
+    "why": "section 7, no value: `limit_missing` unless waived",
+    "input": {
+      "specs": [
+        {
+          "code": "discount",
+          "kind": "most",
+          "act": "price.set",
+          "fact": "percent",
+          "op": "at_most",
+          "value": {
+            "staff": true,
+            "type": "number",
+            "min": 0,
+            "max": 90,
+            "suggested": 20
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "percent": 10
+      },
+      "missing": {
+        "waived": ["floor"]
+      }
+    },
+    "expect": {
+      "ok": false,
+      "code": "discount",
+      "kind": "limit_missing"
+    }
+  },
+  {
+    "name": "a limit of the code cannot be waived",
+    "why": "section 7, a limit of the code is always checked",
+    "input": {
+      "specs": [
+        {
+          "code": "floor",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "amount",
+          "op": "at_least",
+          "value": {
+            "fixed": 500
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "amount": 499
+      },
+      "missing": {
+        "waived": ["floor"]
+      }
+    },
+    "expect": {
+      "ok": false,
+      "code": "floor",
+      "kind": "never"
+    }
+  },
+  {
+    "name": "a value named like a member of Object is not there",
+    "why": "section 7, `limits.values`: own members only",
+    "input": {
+      "specs": [
+        {
+          "code": "constructor",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "maker",
+          "op": "none_of",
+          "value": {
+            "staff": true,
+            "type": "list"
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "maker": "x"
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": false,
+      "code": "constructor",
+      "kind": "limit_missing"
+    }
+  },
+  {
+    "name": "waived, and a member of Object is no value of the wrong type",
+    "why": "section 7, `limits.values`: own members only",
+    "input": {
+      "specs": [
+        {
+          "code": "constructor",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "maker",
+          "op": "none_of",
+          "value": {
+            "staff": true,
+            "type": "list"
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "maker": "x"
+      },
+      "missing": {
+        "waived": ["constructor"]
+      }
+    },
+    "expect": {
+      "ok": true
+    }
+  },
+  {
+    "name": "skip: a limit without a value whose fact is missing",
+    "why": "section 7, the fact is looked at first, also under `skip` [S25]",
+    "input": {
+      "specs": [
+        {
+          "code": "discount",
+          "kind": "most",
+          "act": "price.set",
+          "fact": "percent",
+          "op": "at_most",
+          "value": {
+            "staff": true,
+            "type": "number",
+            "min": 0,
+            "max": 90,
+            "suggested": 20
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {},
+      "missing": "skip"
+    },
+    "expect": {
+      "ok": false,
+      "code": "discount",
+      "kind": "fact_missing"
+    }
+  },
+  {
+    "name": "waived: a limit without a value whose fact is missing",
+    "why": "section 7, the fact is looked at first [S25]",
+    "input": {
+      "specs": [
+        {
+          "code": "discount",
+          "kind": "most",
+          "act": "price.set",
+          "fact": "percent",
+          "op": "at_most",
+          "value": {
+            "staff": true,
+            "type": "number",
+            "min": 0,
+            "max": 90,
+            "suggested": 20
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {},
+      "missing": {
+        "waived": ["discount"]
+      }
+    },
+    "expect": {
+      "ok": false,
+      "code": "discount",
+      "kind": "fact_missing"
+    }
+  },
+  {
+    "name": "a value of the wrong type: refused for a challenger, also when waived",
+    "why": "section 7, a value of the wrong type is `limit_missing` also when waived [S28]",
+    "input": {
+      "specs": [
+        {
+          "code": "discount",
+          "kind": "most",
+          "act": "price.set",
+          "fact": "percent",
+          "op": "at_most",
+          "value": {
+            "staff": true,
+            "type": "number",
+            "min": 0,
+            "max": 90,
+            "suggested": 20
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {
+          "discount": "30"
+        },
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "percent": 10
+      },
+      "missing": {
+        "waived": ["discount"]
+      }
+    },
+    "expect": {
+      "ok": false,
+      "code": "discount",
+      "kind": "limit_missing"
+    }
+  },
+  {
+    "name": "a value of the wrong type: left out under skip",
+    "why": "section 7, a value of another type counts as no value",
+    "input": {
+      "specs": [
+        {
+          "code": "discount",
+          "kind": "most",
+          "act": "price.set",
+          "fact": "percent",
+          "op": "at_most",
+          "value": {
+            "staff": true,
+            "type": "number",
+            "min": 0,
+            "max": 90,
+            "suggested": 20
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {
+          "discount": "30"
+        },
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "percent": 80
+      },
+      "missing": "skip"
+    },
+    "expect": {
+      "ok": true
+    }
+  },
+  {
+    "name": "a value that is not whole is of the wrong type",
+    "why": "section 7, a value of another type: `number` is a safe integer [S28]",
+    "input": {
+      "specs": [
+        {
+          "code": "discount",
+          "kind": "most",
+          "act": "price.set",
+          "fact": "percent",
+          "op": "at_most",
+          "value": {
+            "staff": true,
+            "type": "number",
+            "min": 0,
+            "max": 90,
+            "suggested": 20
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {
+          "discount": 30.5
+        },
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "percent": 10
+      },
+      "missing": {
+        "waived": ["discount"]
+      }
+    },
+    "expect": {
+      "ok": false,
+      "code": "discount",
+      "kind": "limit_missing"
+    }
+  },
+  {
+    "name": "a list with a number in it is of the wrong type",
+    "why": "section 7, a value of another type: `list` is a list of texts [S28]",
+    "input": {
+      "specs": [
+        {
+          "code": "channels",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "channel",
+          "op": "in",
+          "value": {
+            "staff": true,
+            "type": "list"
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {
+          "channels": ["email", 7]
+        },
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "channel": "email"
+      },
+      "missing": {
+        "waived": ["channels"]
+      }
+    },
+    "expect": {
+      "ok": false,
+      "code": "channels",
+      "kind": "limit_missing"
+    }
+  },
+  {
+    "name": "per currency: at the floor of this currency",
+    "why": "section 7, `per`: the key is code:currency",
+    "input": {
+      "specs": [
+        {
+          "code": "price_floor",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "amount",
+          "op": "at_least",
+          "value": {
+            "staff": true,
+            "type": "number",
+            "per": "currency"
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {
+          "price_floor:EUR": 500,
+          "price_floor:SEK": 5000
+        },
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "amount": 500,
+        "currency": "EUR"
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": true
+    }
+  },
+  {
+    "name": "per currency: under the floor of this currency, the answer names the key",
+    "why": "section 7, the code in the answer is that key [S16]",
+    "input": {
+      "specs": [
+        {
+          "code": "price_floor",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "amount",
+          "op": "at_least",
+          "value": {
+            "staff": true,
+            "type": "number",
+            "per": "currency"
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {
+          "price_floor:EUR": 500,
+          "price_floor:SEK": 5000
+        },
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "amount": 4999,
+        "currency": "SEK"
+      },
+      "missing": "skip"
+    },
+    "expect": {
+      "ok": false,
+      "code": "price_floor:SEK",
+      "kind": "never"
+    }
+  },
+  {
+    "name": "a new currency: a challenger is refused",
+    "why": "section 7, no value: `limit_missing`, with the key [S16]",
+    "input": {
+      "specs": [
+        {
+          "code": "price_floor",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "amount",
+          "op": "at_least",
+          "value": {
+            "staff": true,
+            "type": "number",
+            "per": "currency"
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {
+          "price_floor:EUR": 500
+        },
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "amount": 900,
+        "currency": "USD"
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": false,
+      "code": "price_floor:USD",
+      "kind": "limit_missing"
+    }
+  },
+  {
+    "name": "a new currency: the version in use goes on",
+    "why": "section 7, no value: `skip`",
+    "input": {
+      "specs": [
+        {
+          "code": "price_floor",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "amount",
+          "op": "at_least",
+          "value": {
+            "staff": true,
+            "type": "number",
+            "per": "currency"
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {
+          "price_floor:EUR": 500
+        },
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "amount": 1,
+        "currency": "USD"
+      },
+      "missing": "skip"
+    },
+    "expect": {
+      "ok": true
+    }
+  },
+  {
+    "name": "a new currency, waived under its key",
+    "why": "section 7, no value: unless the key is in `waived` [S16]",
+    "input": {
+      "specs": [
+        {
+          "code": "price_floor",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "amount",
+          "op": "at_least",
+          "value": {
+            "staff": true,
+            "type": "number",
+            "per": "currency"
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {
+          "price_floor:EUR": 500
+        },
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "amount": 1,
+        "currency": "USD"
+      },
+      "missing": {
+        "waived": ["price_floor:USD"]
+      }
+    },
+    "expect": {
+      "ok": true
+    }
+  },
+  {
+    "name": "a new currency, waived under the bare code only",
+    "why": "section 7, no value: unless the key is in `waived` [S16]",
+    "input": {
+      "specs": [
+        {
+          "code": "price_floor",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "amount",
+          "op": "at_least",
+          "value": {
+            "staff": true,
+            "type": "number",
+            "per": "currency"
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {
+          "price_floor:EUR": 500
+        },
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "amount": 900,
+        "currency": "USD"
+      },
+      "missing": {
+        "waived": ["price_floor", "price_floor:EUR"]
+      }
+    },
+    "expect": {
+      "ok": false,
+      "code": "price_floor:USD",
+      "kind": "limit_missing"
+    }
+  },
+  {
+    "name": "a value under the bare code is no value for a currency",
+    "why": "section 7, `per`: the key is code:currency",
+    "input": {
+      "specs": [
+        {
+          "code": "price_floor",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "amount",
+          "op": "at_least",
+          "value": {
+            "staff": true,
+            "type": "number",
+            "per": "currency"
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {
+          "price_floor": 500
+        },
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "amount": 900,
+        "currency": "EUR"
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": false,
+      "code": "price_floor:EUR",
+      "kind": "limit_missing"
+    }
+  },
+  {
+    "name": "skip: no currency and no value",
+    "why": "section 7, the currency is looked at first, also under `skip` [S25]",
+    "input": {
+      "specs": [
+        {
+          "code": "price_floor",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "amount",
+          "op": "at_least",
+          "value": {
+            "staff": true,
+            "type": "number",
+            "per": "currency"
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "amount": 900
+      },
+      "missing": "skip"
+    },
+    "expect": {
+      "ok": false,
+      "code": "price_floor",
+      "kind": "fact_missing"
+    }
+  },
+  {
+    "name": "a currency that is no text",
+    "why": "section 7, `per`: no text there",
+    "input": {
+      "specs": [
+        {
+          "code": "price_floor",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "amount",
+          "op": "at_least",
+          "value": {
+            "staff": true,
+            "type": "number",
+            "per": "currency"
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {
+          "price_floor:EUR": 500
+        },
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "amount": 900,
+        "currency": 978
+      },
+      "missing": "skip"
+    },
+    "expect": {
+      "ok": false,
+      "code": "price_floor",
+      "kind": "fact_missing"
+    }
+  },
+  {
+    "name": "per currency, the amount missing: the code of the spec, since no key is asked for yet",
+    "why": "section 7, a fact is missing: code = the code of the spec",
+    "input": {
+      "specs": [
+        {
+          "code": "price_floor",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "amount",
+          "op": "at_least",
+          "value": {
+            "staff": true,
+            "type": "number",
+            "per": "currency"
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {
+          "price_floor:EUR": 500
+        },
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "currency": "EUR"
+      },
+      "missing": "skip"
+    },
+    "expect": {
+      "ok": false,
+      "code": "price_floor",
+      "kind": "fact_missing"
+    }
+  },
+  {
+    "name": "never before most, although most stands first",
+    "why": "section 7, several refusals [S17]",
+    "input": {
+      "specs": [
+        {
+          "code": "cap",
+          "kind": "most",
+          "act": "price.set",
+          "fact": "percent",
+          "op": "below",
+          "value": {
+            "fixed": 50
+          }
+        },
+        {
+          "code": "floor",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "amount",
+          "op": "at_least",
+          "value": {
+            "fixed": 500
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "percent": 60,
+        "amount": 499
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": false,
+      "code": "floor",
+      "kind": "never"
+    }
+  },
+  {
+    "name": "two broken never: the first of the specs",
+    "why": "section 7, several refusals: within one sort the order of the specs [S17]",
+    "input": {
+      "specs": [
+        {
+          "code": "own_shop",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "shop",
+          "op": "is",
+          "value": {
+            "fixed": "main"
+          }
+        },
+        {
+          "code": "floor",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "amount",
+          "op": "at_least",
+          "value": {
+            "fixed": 500
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "shop": "outlet",
+        "amount": 499
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": false,
+      "code": "own_shop",
+      "kind": "never"
+    }
+  },
+  {
+    "name": "a broken most before a fact that is missing",
+    "why": "section 7, several refusals [S17]",
+    "input": {
+      "specs": [
+        {
+          "code": "floor",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "amount",
+          "op": "at_least",
+          "value": {
+            "fixed": 500
+          }
+        },
+        {
+          "code": "cap",
+          "kind": "most",
+          "act": "price.set",
+          "fact": "percent",
+          "op": "below",
+          "value": {
+            "fixed": 50
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "percent": 60
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": false,
+      "code": "cap",
+      "kind": "most"
+    }
+  },
+  {
+    "name": "a fact that is missing before a limit without a value",
+    "why": "section 7, several refusals [S17]",
+    "input": {
+      "specs": [
+        {
+          "code": "discount",
+          "kind": "most",
+          "act": "price.set",
+          "fact": "percent",
+          "op": "at_most",
+          "value": {
+            "staff": true,
+            "type": "number",
+            "min": 0,
+            "max": 90,
+            "suggested": 20
+          }
+        },
+        {
+          "code": "floor",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "amount",
+          "op": "at_least",
+          "value": {
+            "fixed": 500
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "percent": 10
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": false,
+      "code": "floor",
+      "kind": "fact_missing"
+    }
+  },
+  {
+    "name": "all four sorts at once, listed the other way round: never",
+    "why": "section 7, several refusals [S17]",
+    "input": {
+      "specs": [
+        {
+          "code": "discount",
+          "kind": "most",
+          "act": "price.set",
+          "fact": "percent",
+          "op": "at_most",
+          "value": {
+            "staff": true,
+            "type": "number",
+            "min": 0,
+            "max": 90,
+            "suggested": 20
+          }
+        },
+        {
+          "code": "own_shop",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "shop",
+          "op": "is",
+          "value": {
+            "fixed": "main"
+          }
+        },
+        {
+          "code": "messages",
+          "kind": "most",
+          "act": "price.set",
+          "fact": "sent",
+          "op": "at_most",
+          "value": {
+            "fixed": 3
+          }
+        },
+        {
+          "code": "floor",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "amount",
+          "op": "at_least",
+          "value": {
+            "fixed": 500
+          }
+        }
+      ],
+      "limits": {
+        "rev": 3,
+        "values": {},
+        "complete": true
+      },
+      "act": "price.set",
+      "facts": {
+        "percent": 10,
+        "sent": 4,
+        "amount": 499
+      },
+      "missing": {
+        "waived": []
+      }
+    },
+    "expect": {
+      "ok": false,
+      "code": "floor",
+      "kind": "never"
+    }
+  },
+  {
+    "name": "codes: every staff limit without a value, in the order of the specs, none of the code",
+    "why": "section 7, `missingCodes`",
+    "input": {
+      "specs": [
+        {
+          "code": "timer",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "timer",
+          "op": "is",
+          "value": {
+            "staff": true,
+            "type": "switch"
+          }
+        },
+        {
+          "code": "floor",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "amount",
+          "op": "at_least",
+          "value": {
+            "fixed": 500
+          }
+        },
+        {
+          "code": "discount",
+          "kind": "most",
+          "act": "price.set",
+          "fact": "percent",
+          "op": "at_most",
+          "value": {
+            "staff": true,
+            "type": "number",
+            "min": 0,
+            "max": 90,
+            "suggested": 20
+          }
+        },
+        {
+          "code": "channels",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "channel",
+          "op": "in",
+          "value": {
+            "staff": true,
+            "type": "list"
+          }
+        }
+      ],
+      "values": {
+        "discount": 30
+      },
+      "currencies": ["EUR"]
+    },
+    "expect": ["timer", "channels"]
+  },
+  {
+    "name": "codes: 0, false and an empty list are values",
+    "why": "section 7, `missingCodes`",
+    "input": {
+      "specs": [
+        {
+          "code": "timer",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "timer",
+          "op": "is",
+          "value": {
+            "staff": true,
+            "type": "switch"
+          }
+        },
+        {
+          "code": "discount",
+          "kind": "most",
+          "act": "price.set",
+          "fact": "percent",
+          "op": "at_most",
+          "value": {
+            "staff": true,
+            "type": "number",
+            "min": 0,
+            "max": 90,
+            "suggested": 20
+          }
+        },
+        {
+          "code": "channels",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "channel",
+          "op": "in",
+          "value": {
+            "staff": true,
+            "type": "list"
+          }
+        }
+      ],
+      "values": {
+        "discount": 0,
+        "timer": false,
+        "channels": []
+      },
+      "currencies": ["EUR"]
+    },
+    "expect": []
+  },
+  {
+    "name": "codes: values of the wrong type are missing",
+    "why": "section 7, `missingCodes`: or with one of the wrong type",
+    "input": {
+      "specs": [
+        {
+          "code": "timer",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "timer",
+          "op": "is",
+          "value": {
+            "staff": true,
+            "type": "switch"
+          }
+        },
+        {
+          "code": "discount",
+          "kind": "most",
+          "act": "price.set",
+          "fact": "percent",
+          "op": "at_most",
+          "value": {
+            "staff": true,
+            "type": "number",
+            "min": 0,
+            "max": 90,
+            "suggested": 20
+          }
+        },
+        {
+          "code": "channels",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "channel",
+          "op": "in",
+          "value": {
+            "staff": true,
+            "type": "list"
+          }
+        }
+      ],
+      "values": {
+        "discount": 30.5,
+        "timer": "yes",
+        "channels": "email"
+      },
+      "currencies": []
+    },
+    "expect": ["timer", "discount", "channels"]
+  },
+  {
+    "name": "codes: once for each currency, in place of the spec",
+    "why": "section 7, `missingCodes`: `per` once for each of `currencies`",
+    "input": {
+      "specs": [
+        {
+          "code": "timer",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "timer",
+          "op": "is",
+          "value": {
+            "staff": true,
+            "type": "switch"
+          }
+        },
+        {
+          "code": "price_floor",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "amount",
+          "op": "at_least",
+          "value": {
+            "staff": true,
+            "type": "number",
+            "per": "currency"
+          }
+        },
+        {
+          "code": "discount",
+          "kind": "most",
+          "act": "price.set",
+          "fact": "percent",
+          "op": "at_most",
+          "value": {
+            "staff": true,
+            "type": "number",
+            "min": 0,
+            "max": 90,
+            "suggested": 20
+          }
+        }
+      ],
+      "values": {
+        "price_floor:EUR": 500
+      },
+      "currencies": ["SEK", "EUR", "USD"]
+    },
+    "expect": ["timer", "price_floor:SEK", "price_floor:USD", "discount"]
+  },
+  {
+    "name": "codes: no key twice, for a currency named twice and a code of two acts",
+    "why": "section 7, `missingCodes`: no key twice",
+    "input": {
+      "specs": [
+        {
+          "code": "price_floor",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "amount",
+          "op": "at_least",
+          "value": {
+            "staff": true,
+            "type": "number",
+            "per": "currency"
+          }
+        },
+        {
+          "code": "discount",
+          "kind": "most",
+          "act": "price.set",
+          "fact": "percent",
+          "op": "at_most",
+          "value": {
+            "staff": true,
+            "type": "number",
+            "min": 0,
+            "max": 90,
+            "suggested": 20
+          }
+        },
+        {
+          "code": "price_floor",
+          "kind": "never",
+          "act": "offer.send",
+          "fact": "amount",
+          "op": "at_least",
+          "value": {
+            "staff": true,
+            "type": "number",
+            "per": "currency"
+          }
+        },
+        {
+          "code": "discount",
+          "kind": "most",
+          "act": "offer.send",
+          "fact": "percent",
+          "op": "at_most",
+          "value": {
+            "staff": true,
+            "type": "number",
+            "min": 0,
+            "max": 90,
+            "suggested": 20
+          }
+        }
+      ],
+      "values": {},
+      "currencies": ["EUR", "EUR"]
+    },
+    "expect": ["price_floor:EUR", "discount"]
+  },
+  {
+    "name": "codes: without a currency in use a price limit is missing under its bare code",
+    "why": "section 7, `missingCodes`: empty `currencies` [S26]",
+    "input": {
+      "specs": [
+        {
+          "code": "price_floor",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "amount",
+          "op": "at_least",
+          "value": {
+            "staff": true,
+            "type": "number",
+            "per": "currency"
+          }
+        }
+      ],
+      "values": {
+        "price_floor:EUR": 500,
+        "price_floor": 500
+      },
+      "currencies": []
+    },
+    "expect": ["price_floor"]
+  },
+  {
+    "name": "codes: a value named like a member of Object is missing",
+    "why": "section 7, `limits.values`: own members only",
+    "input": {
+      "specs": [
+        {
+          "code": "constructor",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "maker",
+          "op": "none_of",
+          "value": {
+            "staff": true,
+            "type": "list"
+          }
+        }
+      ],
+      "values": {},
+      "currencies": ["EUR"]
+    },
+    "expect": ["constructor"]
+  },
+  {
+    "name": "complete: confirmed and nothing missing",
+    "why": "section 7, `limitsComplete`",
+    "input": {
+      "specs": [
+        {
+          "code": "timer",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "timer",
+          "op": "is",
+          "value": {
+            "staff": true,
+            "type": "switch"
+          }
+        },
+        {
+          "code": "price_floor",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "amount",
+          "op": "at_least",
+          "value": {
+            "staff": true,
+            "type": "number",
+            "per": "currency"
+          }
+        },
+        {
+          "code": "floor",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "amount",
+          "op": "at_least",
+          "value": {
+            "fixed": 500
+          }
+        }
+      ],
+      "values": {
+        "timer": true,
+        "price_floor:EUR": 500
+      },
+      "currencies": ["EUR"],
+      "confirmed": true
+    },
+    "expect": true
+  },
+  {
+    "name": "complete: nothing missing but not confirmed",
+    "why": "section 7, `limitsComplete`",
+    "input": {
+      "specs": [
+        {
+          "code": "timer",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "timer",
+          "op": "is",
+          "value": {
+            "staff": true,
+            "type": "switch"
+          }
+        },
+        {
+          "code": "price_floor",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "amount",
+          "op": "at_least",
+          "value": {
+            "staff": true,
+            "type": "number",
+            "per": "currency"
+          }
+        },
+        {
+          "code": "floor",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "amount",
+          "op": "at_least",
+          "value": {
+            "fixed": 500
+          }
+        }
+      ],
+      "values": {
+        "timer": true,
+        "price_floor:EUR": 500
+      },
+      "currencies": ["EUR"],
+      "confirmed": false
+    },
+    "expect": false
+  },
+  {
+    "name": "complete: confirmed, but a new currency has no floor",
+    "why": "section 7, `limitsComplete`",
+    "input": {
+      "specs": [
+        {
+          "code": "timer",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "timer",
+          "op": "is",
+          "value": {
+            "staff": true,
+            "type": "switch"
+          }
+        },
+        {
+          "code": "price_floor",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "amount",
+          "op": "at_least",
+          "value": {
+            "staff": true,
+            "type": "number",
+            "per": "currency"
+          }
+        }
+      ],
+      "values": {
+        "timer": true,
+        "price_floor:EUR": 500
+      },
+      "currencies": ["EUR", "USD"],
+      "confirmed": true
+    },
+    "expect": false
+  },
+  {
+    "name": "complete: a price limit and no currency in use",
+    "why": "section 7, `limitsComplete` with empty `currencies` [S26]",
+    "input": {
+      "specs": [
+        {
+          "code": "price_floor",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "amount",
+          "op": "at_least",
+          "value": {
+            "staff": true,
+            "type": "number",
+            "per": "currency"
+          }
+        }
+      ],
+      "values": {
+        "price_floor:EUR": 500
+      },
+      "currencies": [],
+      "confirmed": true
+    },
+    "expect": false
+  },
+  {
+    "name": "complete: a kind without staff limits, confirmed",
+    "why": "section 7, `limitsComplete`: also a kind without staff codes",
+    "input": {
+      "specs": [
+        {
+          "code": "floor",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "amount",
+          "op": "at_least",
+          "value": {
+            "fixed": 500
+          }
+        }
+      ],
+      "values": {},
+      "currencies": [],
+      "confirmed": true
+    },
+    "expect": true
+  },
+  {
+    "name": "complete: a kind without staff limits, not confirmed",
+    "why": "section 7, `limitsComplete`: also a kind without staff codes needs the one confirmation",
+    "input": {
+      "specs": [
+        {
+          "code": "floor",
+          "kind": "never",
+          "act": "price.set",
+          "fact": "amount",
+          "op": "at_least",
+          "value": {
+            "fixed": 500
+          }
+        }
+      ],
+      "values": {},
+      "currencies": [],
+      "confirmed": false
+    },
+    "expect": false
+  }
+]

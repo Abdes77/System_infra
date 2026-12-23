@@ -149,6 +149,7 @@ const SURFACE: Record<string, Surface> = {
   template_version: at('CF-8'),
   latest_template: at('CF-8'),
   handoff_staff: at('CF-8'),
+  handoff_staff_allowed: at('CF-8'),
   fx_rates_put: at('CF-8'),
   fx_rates_on: at('CF-8'),
   // CF-8 too: the tenant mail of track T09C (migrations 0910 to 0915; pg_temp last since 0914),
@@ -169,8 +170,14 @@ const SURFACE: Record<string, Surface> = {
   // and listed by the tenant id the server passes; found by the provider's account id alone.
   inbox_route_claim: at('CF-8'),
   inbox_route_release: at('CF-8'),
+  // TINB2S15a (migration 3610): the release that holds only while the route names the channel.
+  inbox_route_release_channel: at('CF-8'),
   inbox_route_find: at('CF-8'),
   inbox_routes_of: at('CF-8'),
+  // CF-8 too: the type moves of track TS10A (migration 3300; pg_temp last), reported and read by
+  // the tenant id the server passes; the report never writes a staff request or confirmation.
+  record_type_move_report: at('CF-8'),
+  record_type_moves_for: at('CF-8'),
   // CF-10: the sign-in methods (T05S02, migration 0501), keyed like CF-3 and CF-4: with a user id
   // the chain gave, its devices are read (never a token) and its sessions ended; with a tenant id,
   // that tenant's sessions ended or shortened by a policy; a passkey, an authenticator or a
