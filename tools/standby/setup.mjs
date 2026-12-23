@@ -12,7 +12,8 @@
 //   5. on the standby, in one transaction that re-reads its role: role `standby` with the pair name,
 //      the fence of fence.mjs (`revoke connect … from public` and every other holder, `grant connect` to
 //      erp_migrator, erp_replicator and erp_backup; no application role may connect after it), and
-//      every published table truncated (migrations seed some rows, which would collide with the copy);
+//      every published table truncated (migrations seed some rows, which would collide with the copy),
+//      and the change feed, which is not copied (what an old primary wrote into it would stay for good);
 //      then the application connections still open there are ended, and with any ended the
 //      transaction runs again (what such a connection wrote after the first truncate goes too); in it
 //      erp_replicator also loses `EXECUTE` on standby.beat() there (`stopBeats`);
@@ -43,7 +44,7 @@ import {
   syncParts,
   syncSequences,
 } from './sync.mjs';
-import { standbyTables } from './tables.mjs';
+import { STANDBY_EMPTIED, standbyTables } from './tables.mjs';
 
 /** How long `init` waits for the first copy; a copy still running then goes on, and init waits again. */
 export const DEFAULT_INIT_TIMEOUT_MS = 6 * 60 * 60 * 1000;
@@ -245,7 +246,8 @@ async function dropSubscription(pair, replicator, log, clean) {
 
 /**
  * On the standby, in one transaction that re-reads its role first: role `standby` with the pair
- * name, the fence, and every published table emptied.
+ * name, the fence, and every published table emptied, with the change feed of its own earlier time
+ * as a primary (`STANDBY_EMPTIED` of tables.mjs).
  */
 async function fenceAndEmpty(pair, standby, tables, expectedRole) {
   await standby.begin(async (tx) => {
@@ -273,7 +275,14 @@ async function fenceAndEmpty(pair, standby, tables, expectedRole) {
         `the standby of "${pair.name}" lacks tables of its primary; migrate it first (pnpm standby:migrate)`,
       );
     }
-    await tx.unsafe(`truncate table ${idents.map((r) => r.ident).join(', ')}`);
+    // The change feed this database wrote while it was a primary goes too (`STANDBY_EMPTIED`).
+    const feed = await tx`
+      select pg_catalog.quote_ident(n.nspname) || '.' || pg_catalog.quote_ident(c.relname) as ident
+        from pg_catalog.pg_class c
+        join pg_catalog.pg_namespace n on n.oid = c.relnamespace
+       where c.relkind in ('r', 'p')
+         and (n.nspname || '.' || c.relname) = any(array(select pg_catalog.json_array_elements_text(${JSON.stringify(STANDBY_EMPTIED)}::pg_catalog.text::pg_catalog.json)))`;
+    await tx.unsafe(`truncate table ${[...idents, ...feed].map((r) => r.ident).join(', ')}`);
   });
 }
 

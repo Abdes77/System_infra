@@ -19,6 +19,7 @@ import { psql } from '../../db/lib.mjs';
 import {
   checkPublishable,
   DIGEST_BUCKETS,
+  STANDBY_EMPTIED,
   STANDBY_SKIP,
   skipEntryOf,
   standbyTables,
@@ -143,6 +144,9 @@ describe('the skip list', () => {
     expect(skipEntryOf('jobs.queue')).toBeUndefined();
     // The epoch that makes every browser read again after a switch is copied.
     expect(skipEntryOf('tenant.change_feed_epoch')).toBeUndefined();
+    // Only what is not copied is emptied on a new standby beside the copied tables.
+    expect([...STANDBY_EMPTIED]).toEqual(['feed.ticks', 'tenant.change_log']);
+    for (const name of STANDBY_EMPTIED) expect(skipEntryOf(name)?.name).toBe(name);
   });
 });
 

@@ -44,6 +44,15 @@ export const STANDBY_SKIP = Object.freeze([
   },
 ]);
 
+/**
+ * The skipped tables a database empties when it is made a standby (`standby:init`, also `--rebuild`
+ * of an old primary): the change feed. What they hold was written while this server was a primary;
+ * nothing reads it on a standby, a tenant deleted on the primary would keep its rows here for good
+ * (no delete of a table that is not copied arrives), and after the next switch `feed:reset` makes
+ * every browser read again anyway. A name that does not exist is ignored.
+ */
+export const STANDBY_EMPTIED = Object.freeze(['feed.ticks', 'tenant.change_log']);
+
 /** The skip entry that matches `table` (`schema.table`), or undefined. */
 export function skipEntryOf(table, skip = STANDBY_SKIP) {
   const schema = table.slice(0, table.indexOf('.'));

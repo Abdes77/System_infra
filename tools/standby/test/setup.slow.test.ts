@@ -443,6 +443,23 @@ describe('standby:init', () => {
       const { a, b } = pair();
       const [old] = await b.query('erp', 'select oid::text as oid from pg_subscription');
       expect((await b.query('erp', 'select 1 from tenant.user_roles')).length).toBe(3);
+      // What an old primary wrote into its change feed: not copied, so no delete of the primary
+      // (a tenant that was deleted) would ever reach it. The rebuild empties it.
+      await b.query(
+        'erp',
+        `insert into tenant.change_log (tenant_id, id, subject, kind)
+           values ('${tenantId}', gen_random_uuid(), 'feed.all', 'subject');
+         insert into feed.ticks (tenant_id) values ('${tenantId}')`,
+      );
+      const feedRows = async () =>
+        (
+          await b.query(
+            'erp',
+            `select (select count(*)::int from tenant.change_log) as log,
+                    (select count(*)::int from feed.ticks) as ticks`,
+          )
+        )[0];
+      expect(await feedRows()).toEqual({ log: 1, ticks: 1 });
       const lines: string[] = [];
       expect(
         await runInit({
@@ -459,6 +476,7 @@ describe('standby:init', () => {
       const [onA, onB] = [await digests('a', tables), await digests('b', tables)];
       expect(onB).toEqual(onA);
       expect(onB['tenant.user_roles']?.rows).toBe(2);
+      expect(await feedRows()).toEqual({ log: 0, ticks: 0 });
       // One slot on the primary: the old one went with its subscription.
       expect(await a.query('erp', 'select slot_name from pg_replication_slots')).toEqual([
         { slot_name: 'erp_standby_main' },

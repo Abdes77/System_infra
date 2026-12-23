@@ -4,6 +4,7 @@
 // library's own 500, a wrong-password 401 or a redirect to the sign-in page with an error, and the
 // same request works once the database is back. A call that has written something keeps the
 // library's answer. The connection is ended by the relay of ./fencing-relay.ts.
+import { platformApi } from '@erp/db';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { startIdpMock } from '../../../../tools/idp-mock/server.mjs';
 import { AUTH_ALLOWED, authRouter, type ClientAuth, createAuth } from '../../src/auth/index.ts';
@@ -266,6 +267,46 @@ describe('Google and Microsoft', () => {
       expect(await s.sessionOf(jar)).not.toBeNull();
     },
   );
+});
+
+describe('the hand-off to a workspace (tenancy §6.3; review of the merge of main)', () => {
+  it('is a 503 while its token is unspent, and a 500 once it is spent', async () => {
+    const auth = createAuth({ sendCode: async () => {}, sendNotice: async () => {} });
+    const userId = Object.values(tenant.users)[0] as string;
+    const ticket = () =>
+      platformApi('client').signin_handoff_create(userId, tenant.tenantId, {
+        methods: ['email-code'],
+        authenticatedAt: new Date(),
+        remember: false,
+      });
+    const redeem = (token: string) =>
+      new Request(`https://${tenant.host}/api/handoff/redeem?token=${token}`);
+
+    // The connection is lost as the token is asked for: nothing was used up.
+    const first = await ticket();
+    await expectUnavailable(
+      await whileFenced(auth, redeem(first.token), (text) => text.includes('handoff_redeem')),
+    );
+    const signedIn = await testApp({ auth }).fetch(redeem(first.token));
+    expect(signedIn.status, await signedIn.clone().text()).toBe(302);
+    expect(signedIn.headers.getSetCookie().length).toBe(1);
+
+    // The token is spent and then the connection is lost: the same address never works again, so
+    // this is no "try again in a minute".
+    for (const later of ['signin_handoff_proof', 'auth_member_', 'auth_session_insert']) {
+      const next = await ticket();
+      const spent = await whileFenced(auth, redeem(next.token), (text) => text.includes(later));
+      const body = await spent.response.text();
+      expect([spent.response.status, spent.response.headers.get('retry-after')], later).toEqual([
+        500,
+        null,
+      ]);
+      expect(body).not.toContain('SERVICE_UNAVAILABLE');
+      expect(spent.response.headers.getSetCookie()).toEqual([]);
+      expect(spent.reported.length, later).toBe(1);
+      expect((await testApp({ auth }).fetch(redeem(next.token))).status).toBe(404);
+    }
+  });
 });
 
 it('every allowed sign-in route has its case', () => {

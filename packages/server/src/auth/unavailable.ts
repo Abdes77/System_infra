@@ -9,7 +9,9 @@
 //
 // Never when the call may have changed something: once a write of the call succeeded, or a
 // transaction started, the library's own answer stays. A sign-in code that was used up is not
-// "try again in a minute", and a session that was deleted is a sign-out.
+// "try again in a minute", and a session that was deleted is a sign-out. Our own routes that use up
+// a one-time secret outside the library (the hand-off, the code of a signup) keep that rule with
+// `afterSpent`.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { type AuthDb, isDbUnavailable, type SqlRunner } from '@erp/db';
 
@@ -75,6 +77,27 @@ export function notingAuthDb(db: AuthDb, use: 'adapter' | 'counters' = 'adapter'
       );
     },
   };
+}
+
+/**
+ * Runs `work`, which follows a one-time secret of ours that this request has used up (a hand-off
+ * token, the code of a signup): a connection failure of the database in it is thrown as an error
+ * `isDbUnavailable` does not know, with the driver's error as its `cause`. The answer is then the
+ * 500 of every other failure, reported once, never "try again in a minute": the same request
+ * cannot succeed again. Every other error passes as it is.
+ */
+export async function afterSpent<T>(what: string, work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (error) {
+    if (!isDbUnavailable(error)) throw error;
+    throw new Error(
+      `${what}: the database connection was lost after its one-time secret was used`,
+      {
+        cause: error,
+      },
+    );
+  }
 }
 
 /** Whether the library's answer to `path` hides a noted failure. */
