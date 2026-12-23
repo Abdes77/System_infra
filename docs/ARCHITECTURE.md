@@ -7849,3 +7849,54 @@ page, day and open points of each member. Nothing imports the package yet.
 added to `AdsWire`), the two calls that make a call-to-action portfolio (`/creative/cta/recommend/`,
 `/creative/portfolio/create/`) with a way to hand its id to `createAd`, and the live tool
 `tools/ads/live-tiktok.mjs`.
+
+## Files given to the assistant (track TAS9)
+
+A user can hand a photo, a text or a table to the assistant, which may use it for one day. This track builds the
+way from the upload to what a model gets (`FileForModel`). Nothing asks a model here, and nothing outside the track
+calls the two functions yet.
+
+**The way of a file.**
+
+1. `files.uploadStart` and `files.uploadComplete` take the bytes, as for any attachment. The job `files.scan` scans
+   them.
+2. `assistantFiles.add` names the upload to the assistant and writes its row in `tenant.assistant_files`, state
+   `waiting`. At most 20 files of a user at a time.
+3. Once the scan has answered, `add` or `assistantFiles.get` reads the file, outside any transaction, and stores the
+   result: `ready` with numbered lines and notices, or `unreadable` with a code. An infected or failed file is
+   `unreadable` with `file_blocked`, and none of its bytes are read. The first reading stored stays.
+4. `fileForModel(ctx, fileId)` gives the caller's own file to a model: a cut copy of a picture, or lines in a closed
+   `<file>` block, at most 8,000 characters a call. It answers `file_not_ready` while the scan is not done.
+
+**Who reaches a file.** Only its uploader, only while no record holds it, and only for 24 hours from the upload.
+This condition is part of every statement, also of those that write. Everything else is `NOT_FOUND` with no reason.
+The same answer goes to a support session, a preview, and a workspace that lacks `assistant.files` or
+`files.attachments`. Without an object store the procedures answer `files_not_configured`.
+
+**The table** (migration 4630) holds one row per file: kind, state, code, notices, the hash of the original, and the
+lines as `[page, text]` (never the bytes of a picture). It is protected per tenant. A row lasts a day because an
+upload that no record holds lasts only that long (`files.sweep`), and because the hash shows within that day that the
+same paper came again (track TAS2 will use this).
+
+**Procedures, job, key.** `assistantFiles.add`, `.get` and `.remove` all have effect `change`, since `get` may store a
+reading. A read-only workspace gets none of them. `remove` deletes the row; the upload goes with `files.sweep`. The job
+`assistant.files.sweep` runs daily per tenant. It deletes expired rows, and it empties the lines of a younger row whose
+file a record holds or whose bytes are gone. Its feature is `core`, so it also runs after the key is switched off.
+The feature key is `assistant.files`, off unless granted. It works only with `files.attachments`.
+
+**A file a record holds.** `attachmentForModel(ctx, {typeId, recordId, fieldId, fileId})` uses the same gate as
+`files.download` (`fileForDownload`), with the caller's own rights. No byte is read before that check gives the file.
+It writes no row and keeps no copy.
+
+**Reading.** One registry of readers by content type, with a limit of 8 seconds. Every reader's lines pass one place:
+marks that hide or turn text are removed, a line over 2,000 characters is divided, and a file is cut at 200,000
+characters or 50,000 lines, each with a notice. Of a text or CSV file only the first megabyte is read. CSV rows become
+one line each. A failure is a code, never an error that carries text of the file.
+
+**Pictures** are never decoded on the server. One walk over the parts of a JPEG or PNG copies only what is needed to
+show it: place, device and thumbnail are left out. A picture over 2,576 pixels a side or over 3,750,000 bytes, or one
+that must be turned, is refused. GIF and WebP are refused. The cut copy is made anew at each call.
+
+**The browser side** is `loadAssistantFiles()` of `@erp/runtime`, loaded only when used. `prepareFile` draws a picture
+again, upright, at most 2,048 long, as JPEG, and writes a text that is not UTF-8 again as UTF-8. `sendFile` then
+uploads it and calls `assistantFiles.add`. There is no screen yet.

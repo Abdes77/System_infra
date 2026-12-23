@@ -4544,3 +4544,43 @@ docs/KPI_LOG.md). The gate's reading is the last K6 row there; the tool names it
 
 Not verified: KAD14 proves the shapes against TikTok's pages, not against TikTok. Nothing was sent to TikTok; the
 live check is TADT-5 in `docs/HUMAN_TODO.md`, and its tool is built by TADT2. `pnpm test:e2e` runs at closing.
+
+## Final build, track TAS9
+
+Files given to the assistant were built: the table (migration 4630), the feature key `assistant.files`, the readers for
+pictures, text and CSV, `assistantFiles.add`, `.get` and `.remove`, the job `assistant.files.sweep`, the two functions
+that give a file to a model, and the browser side that makes a file ready and sends it (`docs/ARCHITECTURE.md`, "Files
+given to the assistant").
+
+What people notice: nothing. The key is off, there is no screen (`autobuild/UI_DEFERRED.md`), and nothing asks a model.
+
+Deploy: tenant migration 4630; no variable, no start-up check.
+
+| Step | What | State | Full `pnpm verify` of the step |
+| --- | --- | --- | --- |
+| TAS9S01 | Table 4630 and feature key | done | exit 0, 1824 s |
+| TAS9S02 | Pictures: header, limits, cutting | done | exit 0, 1940 s |
+| TAS9S03 | Readers, text and CSV | done | exit 0, 1938 s |
+| TAS9S04 | Procedures and clean-up | done | exit 0, 1882 s (first attempt) |
+| TAS9S05 | What the model gets | done | exit 0, 1558 s |
+| TAS9S06 | The browser side | done | exit 0, 1660 s |
+| TAS9S07 | Independent review: who reaches which file | done | exit 0, 1710 s |
+| TAS9S08 | Acceptance | done | exit 0, 1650 s (second run) |
+| TAS9S09 | Documents | this section | not run, documents only |
+
+Readings of TAS9S08 (commit `fd5ba7cde`):
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KTAS9A: hostile files that end as a code or a valid copy | 100 %, 2 s, 128 MB | 100 % of 578; slowest 1104 ms; memory 59 MB pictures, 85.5 MB texts | target met |
+| KTAS9B: photos that keep place, device or thumbnail | 0 | 0 of 40 | target met |
+| KTAS9C: p95 for a 1.5 MB photo and a 1 MB text, without the scan | 300 ms | 35.9 ms and 40.3 ms | target met |
+| K1 | 0 leaks | 0 leaks, 2527 cases, 230.9 s of 240 | target met |
+| K2 | 100 % | 13003 of 13003 | target met |
+| K4 | 0 failed | 0 failed of 5109 | target met |
+| Browser tests | no failure | 191 passed, 0 failed | met |
+
+Red runs: the first full verify failed in one suite outside this track (a hook of `tools/kpi` timed out), and the first
+K1 run was stopped at its 240 s limit. Each passed on a second run. K1 has only 9 s of margin and can run over again.
+
+Not verified: no model has read a file. Phone photos already attached to a record are mostly refused.

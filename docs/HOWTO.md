@@ -1631,3 +1631,23 @@ TikTok names no end (doc 1740578661644289, read 22 December 2026). Look there fi
 5. A point no page settles stays `confirmed: false` and gets a `TADT-5` line in `docs/HUMAN_TODO.md`.
 6. Run `pnpm test packages/ads-wire-tiktok` (add `--reporter=default --silent=false` for the KAD14 table), then
    `pnpm verify`.
+
+## Let the assistant read a new kind of file
+
+The readers are in `packages/server/src/assistant/files` (`docs/ARCHITECTURE.md`, "Files given to the assistant").
+
+1. Write a `FileReader`: `kinds` (content types) and `read(bytes, name, signal, info)`, which gives a `FileContent`.
+   Page numbers are whole numbers from 0. Do not apply limits yourself: `limitContent` does it for every reader.
+2. Codes and notices are short codes, never text of the file. A new code joins `FileCode` in `readers.ts` (at most 64
+   characters). All notices of a file stay under 1,000 bytes as JSON, else the file is `damaged`. Do not log.
+3. A reader has 8 seconds. Stop when `signal` is aborted, and give the event loop a turn in long work: a reader that
+   never yields cannot be interrupted. Its answer is only thrown away as `too_slow`.
+4. Register it with `registerFileReader`. A second reader for a content type throws. The built-in ones register at the
+   end of `readers.ts`; a module of your own must be imported there or at server start, or it never registers. A new
+   content type that is a table or a document also joins the list `kindOf` uses.
+5. A reader gets the whole file. Only text and CSV get the first megabyte (`stored.ts`).
+6. Add hostile files to `packages/server/test/assistant-files/hostile.ts` and keep it erasable TypeScript. Each must
+   end as a code or as content within the limits, in under 2 seconds.
+7. If the kind cannot be uploaded yet, allow it in `packages/server/src/files/detect.ts`, with a check of its first
+   bytes.
+8. Run `pnpm test packages/server/test/assistant-files`, then `pnpm verify`.

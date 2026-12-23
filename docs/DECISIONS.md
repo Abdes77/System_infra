@@ -6314,3 +6314,25 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TAS9S07: a line of a file loses U+2028 and U+2029 (each becomes a space, without a notice, since no text is left out), decided here as the review of TAS9S05 asked: they cannot close the `<file>` block, but they let a sender imitate a further numbered line (F-38, low).
 - TAS9S07: content of a file reader whose page numbers are no whole numbers from 0, or whose notices are over 1,000 bytes as JSON, is `damaged`: the table would refuse the row, and the error of the database quotes it, lines included. No reader of today gives such content; a reader TAS12 adds is held to it.
 - TAS9S07 (review): when the database refuses the statement that stores a reading, `keep` (`assistant/files/store.ts`) throws `ReadingNotStoredError` with the SQLSTATE and the constraint's name only, not the database's error: that one carries the statement's parameters (every line of the file) and may quote the refused row, and it went to `reportError` and to the caller. Low and no `F-` entry, as for the builder's sibling repair: the default reporter sends name, message and stack only, so nothing was written anywhere.
+- TAS9: `assistant_files` has the column `notices` and keeps lines as `[page, text]`: `get` answers notices, and short lines would be megabytes as objects.
+- TAS9: the job is `assistant.files.sweep`: job names are lower case.
+- TAS9: `get` has effect `change`: it may store the reading; a read-only workspace gets neither `add` nor `get`.
+- TAS9: JPEG keeps `APP0` without thumbnail, `APP2` only for colour profiles and `APP14` Adobe: thumbnails would stay and colours go wrong otherwise.
+- TAS9: a long text is cut at 200,000 characters with a notice, not refused; lines over 2,000 characters are divided.
+- TAS9: the upload check takes only UTF-8 text; the browser side writes other encodings again as UTF-8, and the check stays.
+- TAS9: the code list gained the picture codes, `too_slow`, `file_not_ready` and `file_blocked`.
+- TAS9: CSV is read with `csv-parse` because `@erp/intake-files` is not in `main`; TAS12 or TIMPR joins them.
+- TAS9: the full verify ran outside `accept:run` (its limit unchanged, TVSP2 open).
+- TAS9: phone photos already attached to a record are mostly refused (`picture_too_large`, `picture_turned`), because only the browser side shrinks and turns; the user opens and sends the photo again.
+- TAS9: the clean-up keeps the row and hash of a held file until it is a day old, without its lines: TAS2 recognises the same paper by it.
+- TAS9: (deviation, TAS9S02) the 1.5 MB test photo is made in the test, not committed; the memory test runs under Node's type stripping, so the hostile file generators stay erasable TypeScript.
+- TAS9: (deviation, TAS9S03) in CSV, a quote never closed is measured as the unfinished row, not from the quote itself.
+- TAS9: (deviation, TAS9S03) CSV line ends are made `\n` on the bytes, and each row becomes its line at once: same result, less memory.
+- TAS9: (deviation, TAS9S04) the readers gained `canRead`, so that no byte is read for a kind without a reader.
+- TAS9: (deviation, TAS9S05) the pattern of invisible tag characters is shared, so a name loses them as a line does.
+- TAS9: (deviation, TAS9S05) tests move an attached file and set hostile names by SQL, and register a reader of several pages: the product cannot do the first, PostgreSQL keeps no lone surrogate, and no reader gives pages yet.
+- TAS9: (deviation, TAS9S06) the list of expected text namespaces in the i18n test gained `assistantFiles`.
+- TAS9: (deviation, TAS9S07) the review tests move the reader's clock instead of waiting 8 seconds, upload by SQL, and add two reader cases.
+- TAS9: (deviation, TAS9S08) K1 ran alone on a fresh database, apart from the other suites.
+- TAS9: (deviation, TAS9S08) the slowest hostile file (1104 ms) was timed with a scratch script that is not in the tree, because the suite prints none.
+- TAS9: (deviation, TAS9S08) the `verify` entry of the acceptance record still shows the old failure of 21 December, since verify ran outside `accept:run`.
