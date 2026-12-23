@@ -52,21 +52,36 @@ const nameOf = (node: unknown): string | null =>
     ? ((node as Node).name as string)
     : textOf(node);
 
+/**
+ * The `Date` of this node that does not read the clock: `new Date(x)`, `Date.parse`, `Date.UTC`,
+ * `x instanceof Date` and a type. Every other one may (`new Date()`, `Date()`, `Date.now`), also
+ * when it is handed on or taken from `globalThis`.
+ */
+function timelessDate(n: Node): unknown {
+  if (n.type === 'NewExpression') {
+    const [first] = n.arguments as Node[];
+    return first && first.type !== 'SpreadElement' ? n.callee : null;
+  }
+  if (n.type === 'MemberExpression') {
+    return ['parse', 'UTC'].includes(nameOf(n.property) ?? '') ? n.object : null;
+  }
+  if (n.type === 'BinaryExpression') return n.operator === 'instanceof' ? n.right : null;
+  if (n.type === 'TSTypeReference') return n.typeName;
+  return n.type === 'TSTypeQuery' ? n.exprName : null;
+}
+
 /** Why this node reads the clock, or null. */
-function clock(n: Node): string | null {
-  const callee = nameOf(n.callee);
-  const args = (n.arguments ?? []) as unknown[];
-  if (n.type === 'NewExpression' && callee === 'Date' && args.length === 0) return 'new Date()';
-  if (n.type === 'CallExpression' && callee === 'Date') return 'Date()';
+function clock(n: Node, timeless: ReadonlySet<unknown>): string | null {
+  if (n.type === 'Identifier' && n.name === 'Date' && !timeless.has(n)) return 'Date';
   if (n.type === 'MemberExpression') {
     const object = nameOf(n.object);
     const property = nameOf(n.property);
-    if (object === 'Date' && property === 'now') return 'Date.now';
+    if (property === 'Date') return 'Date';
     if (object === 'performance' || object === 'Temporal') return object;
     if (object === 'process' && property === 'hrtime') return 'process.hrtime';
   }
-  if (n.type === 'VariableDeclarator' && ['Date', 'performance'].includes(nameOf(n.init) ?? '')) {
-    return `a part of ${nameOf(n.init)}`;
+  if (n.type === 'VariableDeclarator' && nameOf(n.init) === 'performance') {
+    return 'a part of performance';
   }
   const sql =
     n.type === 'TemplateElement'
@@ -87,8 +102,9 @@ function breaches(file: string, source: string): string[] {
   const fromKnowledge = new Set<string>();
   const exported: string[] = [];
   const tree = nodes(parseAst(source, { lang: 'ts' }));
+  const timeless = new Set(tree.map(timelessDate));
   for (const n of tree) {
-    const read = clock(n);
+    const read = clock(n, timeless);
     if (read) found.add(`reads the clock: ${read}`);
     const name = n.type === 'Identifier' || n.type === 'Literal' ? nameOf(n) : null;
     if (name !== null && MONEY_NAMES.has(name)) found.add(`names ${name}`);
@@ -159,6 +175,7 @@ describe('imports of the planner', () => {
       ['a.ts', "import type { Funds } from '../funds/index.ts';"],
       ['a.ts', 'const at = (now: string) => new Date(now).getTime() + Date.parse(now);'],
       ['a.ts', 'const at: Date | null = x instanceof Date ? x : null;'],
+      ['a.ts', 'const f = (a: Date, b: typeof Date) => [a, b, Date.UTC(2026, 0)];'],
       ['a.ts', "const sql = 'update t set updated_at = now() where id = $1';"],
       ['a.ts', '// sendWire, Date.now() and ../../knowledge/items.ts\nexport const a = 1;'],
     ];
@@ -194,6 +211,10 @@ describe('imports of the planner', () => {
     ['now taken out of Date', 'const { now } = Date;'],
     ['new Date()', 'const t = new Date();'],
     ['Date()', 'const t = Date();'],
+    ['new Date with a spread', 'const t = new Date(...[]);'],
+    ['Date of globalThis', 'const t = globalThis.Date.now();'],
+    ["globalThis['Date']", "const t = new globalThis['Date']();"],
+    ['Date handed on', 'const at = (clock = Date) => clock.now();'],
     ['performance', 'const t = performance.now();'],
     ['the database clock', "const sql = 'select now()';"],
     ['the database clock in a template', 'const q = `at < current_timestamp - $' + '{x}`;'],
