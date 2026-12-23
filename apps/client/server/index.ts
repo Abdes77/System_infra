@@ -12,6 +12,7 @@ import {
 import { assertEgressConfig } from '@erp/server/adapters';
 import { afterAnswerDone, assertSigninConfig } from '@erp/server/auth';
 import { SHUTDOWN_GRACE_MS, shutdown } from '@erp/server/shutdown';
+import { warnSsoSecretsConfig } from '@erp/server/sso/secrets';
 import { serve } from '@hono/node-server';
 
 /**
@@ -83,6 +84,7 @@ export async function start(port: number): Promise<void> {
     );
     process.exit(1);
   }
+  warnSsoSecretsConfig();
   const server = serve({ fetch: app.fetch, port }) as Server;
   console.log(`client API listening on ${port}`);
   for (const signal of ['SIGTERM', 'SIGINT'] as const) {

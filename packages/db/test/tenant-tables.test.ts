@@ -98,6 +98,9 @@ describe('the kinds of design part 38, 2.4', () => {
   // "T06C merge of main (TINB3)", at "T06C merge of main (T09D, T06A)", at "T06C merge of main
   // (T19A)", at "T06C merge of main (T20A)", at "T06C merge of main (T13C, T11A)" and at "T06C
   // merge of main (T05)").
+  // T12ES03 adds the ten tables of sign-in by company and the directory feed (sso_domains,
+  // sso_connections, sso_identities, sso_link_codes, sso_replay, scim_tokens, directory_users,
+  // directory_groups, directory_group_members, directory_group_map) as `keep`.
   // T12FS01 adds the network allow-list `network_policy` as `keep` (same reason as `signin_policy`).
   // T13D's two conversation tables are keep too (T13DS01).
   // T09FS05 adds the scheduled imports, `import_schedules`, as `restore`.
@@ -111,19 +114,33 @@ describe('the kinds of design part 38, 2.4', () => {
   // TS10A's move tables at its merge of main (docs/DECISIONS.md, "Final build, track TS10A"): two
   // guard, one transient.
   const FEED_KEEP = ['change_log', 'change_feed_epoch'];
-  it('keeps the change log and the feed epoch, 47 keep in all (T06A, T11A, T19A, T20A, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2)', () => {
+  it('keeps the change log and the feed epoch, 57 keep in all (T06A, T11A, T19A, T20A, T05, T12F, T13D, TINB2, TAS9, T09A, TSCH2, T12E)', () => {
     expect(FEED_KEEP.map((t) => TENANT_TABLES[t]?.restore)).toEqual(['keep', 'keep']);
-    expect(of('keep')).toHaveLength(47);
+    expect(of('keep')).toHaveLength(57);
   });
 
-  it('has 56 restore, 45 keep, two counters, three transient and three guard', () => {
+  it('has 56 restore, 55 keep, two counters, three transient and three guard', () => {
     expect(of('restore')).toHaveLength(56);
     // T06A's two tables are counted by the case before this one.
-    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(45);
+    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(55);
     expect(TENANT_TABLES.signin_policy?.restore).toBe('keep');
     expect(TENANT_TABLES.network_policy?.restore).toBe('keep');
     expect(TENANT_TABLES.ai_conversations?.restore).toBe('keep');
     expect(TENANT_TABLES.ai_messages?.restore).toBe('keep');
+    for (const t of [
+      'sso_domains',
+      'sso_connections',
+      'sso_identities',
+      'sso_link_codes',
+      'sso_replay',
+      'scim_tokens',
+      'directory_users',
+      'directory_groups',
+      'directory_group_members',
+      'directory_group_map',
+    ]) {
+      expect(TENANT_TABLES[t]?.restore, t).toBe('keep');
+    }
     expect(TENANT_TABLES.integration_oauth?.restore).toBe('keep');
     expect(TENANT_TABLES.api_keys?.restore).toBe('keep');
     expect(TENANT_TABLES.script_invocations?.restore).toBe('keep');

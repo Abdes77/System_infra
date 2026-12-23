@@ -2572,3 +2572,181 @@ export const assistantFiles = tenantSchema.table(
     index('assistant_files_user_idx').on(t.tenantId, t.userId, t.expiresAt),
   ],
 );
+
+// Sign-in by company (track T12E, docs/design/part-12.md 3.2; migration 1210). `signin_policy`
+// itself is not described here; its two new columns (`sso_required`, `break_glass_user_id`) are
+// read and written by SQL in T12ES05 onward.
+
+/** A domain the company claims, proven by a token in its DNS. */
+export const ssoDomains = tenantSchema.table(
+  'sso_domains',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    domain: text('domain').notNull(),
+    token: text('token').notNull(),
+    verifiedAt: at('verified_at'),
+    lastCheckedAt: at('last_checked_at'),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.domain] })],
+);
+
+/** One identity provider connection; `oidcClientSecret` is a sealed box of the secret box. */
+export const ssoConnections = tenantSchema.table(
+  'sso_connections',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    protocol: text('protocol').notNull(),
+    name: text('name').notNull(),
+    status: text('status').notNull().default('draft'),
+    oidcIssuer: text('oidc_issuer'),
+    oidcClientId: text('oidc_client_id'),
+    oidcClientSecret: jsonb('oidc_client_secret'),
+    samlEntityId: text('saml_entity_id'),
+    samlSsoUrl: text('saml_sso_url'),
+    samlCertificates: text('saml_certificates').array(),
+    claimMap: jsonb('claim_map').notNull().default({}),
+    jit: boolean('jit').notNull().default(true),
+    defaultRoleIds: uuid('default_role_ids').array().notNull().default(sql`'{}'::uuid[]`),
+    version: integer('version').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('sso_connections_protocol_check', sql`${t.protocol} in ('oidc', 'saml')`),
+    check('sso_connections_status_check', sql`${t.status} in ('draft', 'active', 'disabled')`),
+  ],
+);
+
+/** The link between a person of the tenant and a subject of a connection. */
+export const ssoIdentities = tenantSchema.table(
+  'sso_identities',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    connectionId: uuid('connection_id').notNull(),
+    subject: text('subject').notNull(),
+    userId: uuid('user_id').notNull(),
+    email: text('email').notNull(),
+    linkedAt: at('linked_at').notNull().defaultNow(),
+    lastSignInAt: at('last_sign_in_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.connectionId, t.subject] }),
+    index('sso_identities_user_idx').on(t.tenantId, t.userId),
+  ],
+);
+
+/** A one-time code that proves the owner of an existing account before a subject is linked. */
+export const ssoLinkCodes = tenantSchema.table(
+  'sso_link_codes',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    connectionId: uuid('connection_id').notNull(),
+    subject: text('subject').notNull(),
+    userId: uuid('user_id').notNull(),
+    codeHash: text('code_hash').notNull(),
+    attempts: integer('attempts').notNull().default(0),
+    expiresAt: at('expires_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.id] })],
+);
+
+/** Assertion ids already seen, kept until they expire (replay protection). */
+export const ssoReplay = tenantSchema.table(
+  'sso_replay',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    assertionId: text('assertion_id').notNull(),
+    expiresAt: at('expires_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.assertionId] })],
+);
+
+/** A bearer token of the directory feed; only its hash is stored. */
+export const scimTokens = tenantSchema.table(
+  'scim_tokens',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    name: text('name').notNull(),
+    tokenHash: text('token_hash').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+    createdBy: uuid('created_by'),
+    lastUsedAt: at('last_used_at'),
+    revokedAt: at('revoked_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    uniqueIndex('scim_tokens_hash_key').on(t.tenantId, t.tokenHash),
+  ],
+);
+
+/** The tenant's copy of a person the directory feeds; `deletedAt` marks a tombstone. */
+export const directoryUsers = tenantSchema.table(
+  'directory_users',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    userId: uuid('user_id').notNull(),
+    externalId: text('external_id'),
+    userName: text('user_name').notNull(),
+    active: boolean('active').notNull().default(true),
+    givenName: text('given_name'),
+    familyName: text('family_name'),
+    displayName: text('display_name'),
+    version: integer('version').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    deletedAt: at('deleted_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    uniqueIndex('directory_users_user_key').on(t.tenantId, t.userId),
+    index('directory_users_user_name_idx').on(t.tenantId, t.userName),
+  ],
+);
+
+export const directoryGroups = tenantSchema.table(
+  'directory_groups',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    externalId: text('external_id'),
+    displayName: text('display_name').notNull(),
+    version: integer('version').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.id] })],
+);
+
+export const directoryGroupMembers = tenantSchema.table(
+  'directory_group_members',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    groupId: uuid('group_id').notNull(),
+    directoryUserId: uuid('directory_user_id').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.groupId, t.directoryUserId] })],
+);
+
+/** What a directory group gives its members: a role, an org unit or a user group. */
+export const directoryGroupMap = tenantSchema.table(
+  'directory_group_map',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    groupId: uuid('group_id').notNull(),
+    targetKind: text('target_kind').notNull(),
+    targetId: uuid('target_id').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.groupId, t.targetKind, t.targetId] }),
+    check(
+      'directory_group_map_target_kind_check',
+      sql`${t.targetKind} in ('role', 'org_unit', 'user_group')`,
+    ),
+  ],
+);

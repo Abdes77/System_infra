@@ -209,6 +209,8 @@ const SURFACE: Record<string, Surface> = {
   signin_sessions_end_weak: at('CF-10'),
   signin_sessions_end_in_tenant: at('CF-10'),
   signin_sessions_apply_policy: at('CF-10'),
+  signin_sessions_end_method: at('CF-10'),
+  signin_sessions_sso_required: at('CF-10'),
   signin_handoff_create: at('CF-10'),
   signin_handoff_proof: at('CF-10'),
   signin_invitation_open: at('CF-10'),

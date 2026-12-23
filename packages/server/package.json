@@ -17,7 +17,8 @@
     "./print": "./src/print/index.ts",
     "./domain": "./src/domain.ts",
     "./portal": "./src/portal/index.ts",
-    "./shutdown": "./src/shutdown.ts"
+    "./shutdown": "./src/shutdown.ts",
+    "./sso/secrets": "./src/sso/secrets.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
@@ -61,7 +62,9 @@
     "nodemailer": "catalog:",
     "postal-mime": "catalog:",
     "libphonenumber-js": "catalog:",
-    "@erp/settings-registry": "workspace:*"
+    "@erp/settings-registry": "workspace:*",
+    "openid-client": "catalog:",
+    "@node-saml/node-saml": "catalog:"
   },
   "devDependencies": {
     "@better-auth/utils": "catalog:",

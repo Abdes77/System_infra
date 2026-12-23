@@ -193,19 +193,19 @@
       "id": "pending:none",
       "command": "node tools/checks/pending.mjs --none",
       "step": "S002",
-      "timeout": 30
+      "timeout": 10
     },
     {
       "id": "frozen:reviewed",
       "command": "node tools/checks/frozen.mjs --reviewed",
       "step": "P00S02",
-      "timeout": 30
+      "timeout": 15
     },
     {
       "id": "e2e-gate:reviewed",
       "command": "node tools/checks/e2e-gate.mjs --reviewed",
       "step": "P00S07",
-      "timeout": 30
+      "timeout": 10
     },
     {
       "id": "data-sources:safety",
@@ -229,19 +229,19 @@
       "id": "findings:schema",
       "command": "node tools/checks/findings.mjs --schema",
       "step": "S087",
-      "timeout": 20
+      "timeout": 10
     },
     {
       "id": "findings:closed:S089",
       "command": "node tools/checks/findings.mjs --closed S089",
       "step": "S089",
-      "timeout": 20
+      "timeout": 10
     },
     {
       "id": "findings:closed:S090",
       "command": "node tools/checks/findings.mjs --closed S090",
       "step": "S090",
-      "timeout": 20
+      "timeout": 10
     },
     {
       "id": "live:email",
@@ -467,19 +467,19 @@
       "id": "findings:closed:T01AS01",
       "command": "node tools/checks/findings.mjs --closed T01AS01",
       "step": "T01AS01",
-      "timeout": 30
+      "timeout": 10
     },
     {
       "id": "findings:closed:T01AS04",
       "command": "node tools/checks/findings.mjs --closed T01AS04",
       "step": "T01AS04",
-      "timeout": 30
+      "timeout": 10
     },
     {
       "id": "billing-stage:matrix",
       "command": "pnpm test packages/server/test/billing-stage/matrix.test.ts",
       "step": "T01AS05",
-      "timeout": 60
+      "timeout": 30
     },
     {
       "id": "workflow-format",
@@ -655,6 +655,24 @@
       "command": "ERP_KC9=1 pnpm test packages/server/test/api-keys/latency.test.ts",
       "step": "T09AS15a",
       "timeout": 60
+    },
+    {
+      "id": "sso:takeover",
+      "command": "pnpm test packages/server/test/sso/sso-takeover.test.ts packages/server/test/sso/mix-up.test.ts",
+      "step": "T12ES10",
+      "timeout": 45
+    },
+    {
+      "id": "sso:library-facts",
+      "command": "pnpm test packages/server/test/sso/sso-library-facts.test.ts",
+      "step": "T12ES01",
+      "timeout": 30
+    },
+    {
+      "id": "scim:server",
+      "command": "pnpm test packages/server/test/scim",
+      "step": "T12ES13",
+      "timeout": 80
     }
   ]
 }

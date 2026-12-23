@@ -548,5 +548,16 @@
     "test": "packages/server/test/schedule/calendars.test.ts (F-3732: a chosen calendar whose first read still fails after the time it may take blocks every time until a read works; for Google and for Microsoft)",
     "step": "TSCH2S08b",
     "closedBy": "packages/server/test/schedule/calendars.test.ts"
+  },
+  {
+    "id": "F-T12E-1",
+    "title": "A directory token outlives its maker's roles and membership",
+    "severity": "medium",
+    "boundary": "A company directory's bearer token to a workspace's members and roles (part 12, SCIM)",
+    "where": "packages/server/src/scim/tokens.ts",
+    "fix": "Whether the maker covers every role is asked only when the token is made. Somebody demoted or removed afterwards still knows the token, and it works from any network: they can remove members with it and, with a mailbox in a verified domain, create a user in a mapped group and sign in as that user. Repair: when a member loses a role or is removed, revoke the tokens they made that they no longer cover, as main does for invitations. Until then: revoke the tokens of an admin who leaves (signin.scimTokens names who made each).",
+    "test": "a case under packages/server/test/scim: a member who made a token is removed, and another is demoted below a role somebody holds; the token of each answers 401 at its next request",
+    "step": "open",
+    "reason": "medium: it needs somebody who was an admin with the right to make the token and kept it, and a tenant that holds signin.scim, which no plan does; signin.scim enters no plan before the repair (docs/HUMAN_TODO.md item 11.6)"
   }
 ]

@@ -678,6 +678,32 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       );
       return Number((r as Row).deleted);
     },
+    async signin_sessions_end_method(tenantId, method) {
+      const r = await first(
+        'select platform_api.signin_sessions_end_method($1::uuid, $2::text) as ended',
+        [tenantId, method],
+      );
+      return Number((r as Row).ended);
+    },
+    async signin_sessions_sso_required(input) {
+      const r = await first(
+        `select platform_api.signin_sessions_sso_required($1::uuid, ${textArray(2)}, $3::uuid,
+           ${textArray(4)}, $5::boolean, $6::int, $7::int, $8::int, $9::text, $10::boolean) as ended`,
+        [
+          input.tenantId,
+          jsonText(input.domains),
+          input.exemptUserId,
+          jsonText(input.methods),
+          input.secondFactor,
+          input.idleSeconds,
+          input.rememberIdleSeconds,
+          input.absoluteSeconds,
+          input.keepToken,
+          input.dryRun,
+        ],
+      );
+      return Number((r as Row).ended);
+    },
     async signin_handoff_create(userId, tenantId, proof) {
       const r = (await first(
         `select * from platform_api.signin_handoff_create($1::uuid, $2::uuid, ${textArray(3)},

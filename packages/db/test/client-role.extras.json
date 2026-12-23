@@ -166,5 +166,15 @@
   "SELECT, INSERT, UPDATE, DELETE on tenant.currencies",
   "SELECT, INSERT, UPDATE, DELETE on tenant.exchange_rates",
   "SELECT, INSERT, UPDATE on tenant.country_pack_entities",
-  "SELECT, INSERT, UPDATE, DELETE on tenant.assistant_files"
+  "SELECT, INSERT, UPDATE, DELETE on tenant.assistant_files",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.sso_domains",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.sso_connections",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.sso_identities",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.sso_link_codes",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.sso_replay",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.scim_tokens",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.directory_users",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.directory_groups",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.directory_group_members",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.directory_group_map"
 ]

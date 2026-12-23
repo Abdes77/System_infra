@@ -157,6 +157,12 @@ const allowedMajor = {
   'simple-statistics': '8',
   // Property tests of @erp/experiment-rules (TAB7S01; MIT, development only).
   'fast-check': '5',
+  // The OIDC relying party of company sign-on (T12ES01, design part 12 2.16; MIT).
+  'openid-client': '6',
+  // The SAML service provider of company sign-on (T12ES01, design part 12 2.16; MIT).
+  '@node-saml/node-saml': '5',
+  // Signs the SAML responses of the stand-in tools/idp-mock/saml.mjs (T12ES01; MIT, development only).
+  'xml-crypto': '6',
 };
 
 const errors = [];

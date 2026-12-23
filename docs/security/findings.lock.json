@@ -298,5 +298,11 @@
     "step": "TSCH2S08b",
     "severity": "low",
     "fix": "Closed by TSCH2S08b: `readCalendarBusy` (packages/server/src/schedule/calendars/busy.ts) answered no busy time for a chosen calendar that was neither read nor refused yet, because its first read is queued by `schedule.calendars.choose`. A failure that may pass (a timeout, `http_503`, `http_429`, a refresh that is busy) is thrown for the queue to try again and stores no code, so with a vendor that stays down, or a queue that stands still, the calendar stayed unread and every time was offered and booked as free for as long as that lasted, with nothing but `syncedAt: null` to say so. `readCalendarBusy` now answers one busy span from now on when a chosen calendar has still not been read `FIRST_READ_GRACE_SECONDS` (120) after its row last changed, on the database's clock: as for a first read that was refused (F-3730), nothing is known of the calendar, so no time is offered (`scheduleSlots`) or booked (`bookSlot`'s re-check) until a read works. Within those 120 seconds nothing is blocked, as before."
+  },
+  {
+    "id": "F-T12E-1",
+    "step": "open",
+    "severity": "medium",
+    "fix": "Whether the maker covers every role is asked only when the token is made. Somebody demoted or removed afterwards still knows the token, and it works from any network: they can remove members with it and, with a mailbox in a verified domain, create a user in a mapped group and sign in as that user. Repair: when a member loses a role or is removed, revoke the tokens they made that they no longer cover, as main does for invitations. Until then: revoke the tokens of an admin who leaves (signin.scimTokens names who made each)."
   }
 ]

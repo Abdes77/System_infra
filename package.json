@@ -139,6 +139,7 @@
     "@better-auth/passkey": "catalog:",
     "@better-auth/stripe": "catalog:",
     "@biomejs/biome": "catalog:",
+    "@node-saml/node-saml": "catalog:",
     "@orpc/openapi": "catalog:",
     "@orpc/zod": "catalog:",
     "@playwright/test": "catalog:",
@@ -152,6 +153,7 @@
     "htmlparser2": "catalog:",
     "license-checker-rseidelsohn": "catalog:",
     "lighthouse": "catalog:",
+    "openid-client": "catalog:",
     "pdfjs-dist": "catalog:",
     "postgres": "catalog:",
     "squawk-cli": "catalog:",
@@ -159,6 +161,7 @@
     "tsx": "catalog:",
     "turbo": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "xml-crypto": "catalog:"
   }
 }

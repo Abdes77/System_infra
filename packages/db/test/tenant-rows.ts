@@ -505,6 +505,57 @@ export const tenantRows: Record<string, TenantRowFactory> = {
     };
   },
   design_settings: (tenantId) => ({ row: { tenant_id: tenantId, pack: 'compact-dark-topbar' } }),
+  // Sign-in by company (T12E, tenant migration 1210): the connection, link and replay rows and
+  // the directory feed. No foreign keys, so no parents.
+  sso_domains: (tenantId) => ({
+    row: { tenant_id: tenantId, domain: `d${newId()}.example.test`, token: 'k1' },
+  }),
+  sso_connections: (tenantId) => ({
+    row: { tenant_id: tenantId, id: newId(), protocol: 'oidc', name: 'Company' },
+  }),
+  sso_identities: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      connection_id: newId(),
+      subject: `s-${newId()}`,
+      user_id: newId(),
+      email: 'person@example.test',
+    },
+  }),
+  sso_link_codes: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      connection_id: newId(),
+      subject: 's',
+      user_id: newId(),
+      code_hash: 'h',
+      expires_at: '2030-01-01T00:00:00Z',
+    },
+  }),
+  sso_replay: (tenantId) => ({
+    row: { tenant_id: tenantId, assertion_id: `a-${newId()}`, expires_at: '2030-01-01T00:00:00Z' },
+  }),
+  scim_tokens: (tenantId) => ({
+    row: { tenant_id: tenantId, id: newId(), name: 'Feed', token_hash: `h-${newId()}` },
+  }),
+  directory_users: (tenantId) => ({
+    row: { tenant_id: tenantId, id: newId(), user_id: newId(), user_name: 'person@example.test' },
+  }),
+  directory_groups: (tenantId) => ({
+    row: { tenant_id: tenantId, id: newId(), display_name: 'Everyone' },
+  }),
+  directory_group_members: (tenantId) => ({
+    row: { tenant_id: tenantId, group_id: newId(), directory_user_id: newId() },
+  }),
+  directory_group_map: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      group_id: newId(),
+      target_kind: 'role',
+      target_id: newId(),
+    },
+  }),
   computed_fields: (tenantId) => ({
     row: {
       tenant_id: tenantId,

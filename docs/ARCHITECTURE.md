@@ -2573,7 +2573,11 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `money` (feature `money.currencies`, grant `customize`) | `currencies.set`, `rates.list`, `rates.set`, `rates.remove` (`rates.list` reads, the others change; design part 14, 4.3) |
 | `money` (feature `money.packs`) | `packs.list`, `packs.status`, `packs.defaults` (any member, read; design part 14, P10) |
 | `money` (feature `money.packs`, grant `customize`) | `packs.apply` (change: applies the shipped version of the country's pack to a legal entity; design part 14, P10) |
-| `signin` (feature `signin.policy`, grant `manageMembers`) | `policyGet`, `policySet` (the tenant's sign-in policy, `tenant.signin_policy`, docs/design/part-05.md 4.6: `policyGet` gives the stored row or the default, `isDefault`, `version` 0 without a row and `available`; `policySet` needs a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`, the stored `version`, else `CONFLICT`, and a policy nobody is locked out by, else `VALIDATION` `no_method`, `method_unavailable`, `needs_second_factor`, `second_factor_unavailable`, `limits` or `own_session`; `dryRun` counts the sessions it would end; otherwise one `commitChange`, event `signin.policy_changed`, then `applyPolicy` ends the tenant's sessions that fail it and shortens the others, the caller's kept, and the outbox handler applies it again) |
+| `signin` (feature `signin.policy`, grant `manageMembers`) | `policyGet`, `policySet` (the tenant's sign-in policy, `tenant.signin_policy`, docs/design/part-05.md 4.6: `policyGet` gives the stored row or the default, `isDefault`, `version` 0 without a row and `available`; `policySet` needs a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`, the stored `version`, else `CONFLICT`, and a policy nobody is locked out by, else `VALIDATION` `no_method`, `method_unavailable`, `needs_second_factor`, `second_factor_unavailable`, `limits` or `own_session`; `dryRun` counts the sessions it would end; otherwise one `commitChange`, event `signin.policy_changed`, then `applyPolicy` ends the tenant's sessions that fail it and shortens the others, the caller's kept, and the outbox handler applies it again. T12ES09: `policyGet` and `policySet` also carry `ssoRequired` and `breakGlassUserId` (docs/design/part-12.md 2.20, docs/contracts/tenancy.md §6.5; absent in `policySet`: false and null), `policyGet` `available.ssoRequired`, and `policySet` refuses with `VALIDATION` `sso_unavailable` (no `signin.sso`, active connection or verified domain), `unknown_member`, or `no_method` on `policy.breakGlassUserId` (a break-glass member while `sso` is the only method). While it holds, `mustUseSso` (`packages/server/src/auth/signin-policy.ts`) says of whom: the people of the verified domains, the break-glass member excepted. The session hook refuses them any session without `sso` (`sso_required`), a hand-off is refused with `policy`, and `signin_sessions_sso_required` ends their other sessions, after `policySet` and on the events `sso.domain.verify` and `sso.connection.activated` (`applySsoRequired`)) |
+| `signin` (grant `manageMembers`; T12ES05) | `domainAdd`, `domainCheck`, `domainRemove` (the verified email domains of company sign-on and SCIM, `tenant.sso_domains`, docs/design/part-12.md 2.17: `meta.feature` is `core` and the handler answers `NOT_FOUND` unless the tenant holds `signin.sso` or `signin.scim`; a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`; `domainAdd` gives the TXT record `_vanyre-verify.<domain>` to create, else `VALIDATION` `invalid_domain`, `platform_domain`, `tenant_domain`, `too_many_domains` or `duplicate`; `domainCheck` looks the record up and sets `verifiedAt`; the job `sso.domains.recheck` looks again daily and unverifies a domain whose record was not found for 7 days, with an email to the tenant's admins) |
+| `signin` (feature `signin.sso`, grant `manageMembers`; T12ES06a) | `ssoList`, `ssoSave`, `ssoRemove` (the OIDC and SAML connections of the workspace, `tenant.sso_connections`, docs/design/part-12.md 2.16 and 4.3; store `packages/server/src/sso/connections.ts`: `ssoList` gives the connections, never a client secret, the verified domains, the active hosts and the callback, metadata and SCIM addresses on each; the writes need a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`, and the stored `version`, else `CONFLICT`; a support session saves none (`FORBIDDEN`) and may remove one; the default roles go through the role check of `members.setRoles` and, like the roles of the map and of a token's map below, the delegation rule (`exceeds_own_rights`, `coverageOf` of `packages/server/src/delegation.ts`); a connection saved `active` has its issuer's discovery read through the gate for outgoing calls (`packages/server/src/sso/fetch.ts`); every way out of `active` and every change of the identity provider write the event `sso.connection.disabled`, whose handler ends the tenant's sessions made through single sign-on, and the latter also deletes the connection's identities and link codes; a way into `active` writes `sso.connection.activated`) |
+| `signin` (feature `signin.scim`, grant `manageMembers`; T12ES11) | `scimTokens`, `scimTokenCreate`, `scimTokenRevoke` (the bearer tokens a company directory uses for SCIM, `tenant.scim_tokens`, docs/design/part-12.md 2.21 and 4.3; store `packages/server/src/scim/tokens.ts`: `scimTokens` gives id, name, creation, last use and revocation, never a token or its hash; `scimTokenCreate` answers the token once (48 random bytes, base64url; only its SHA-256 is stored), else `VALIDATION` `name`, `too_many_tokens` (two not revoked) or `exceeds_own_rights` (the map gives a role the caller does not cover, or somebody of the workspace holds one: the token's holder can take it by deactivating them), and `FORBIDDEN` for a support session; `scimTokenRevoke` is for good, `NOT_FOUND` for an unknown id; the writes need a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`; the SCIM server asks `findScimToken` (by hash, inside the request's tenant) and notes the use with `touchScimToken`, at most once a minute) |
+| `signin` (feature `signin.scim`, grant `manageMembers`; T12ES13) | `directoryGroups`, `directoryMapGet`, `directoryMapSet` (what the groups of the company's directory give their members, `tenant.directory_group_map`, docs/design/part-12.md 2.22 and 4.3; store `packages/server/src/scim/mapping.ts`: `directoryMapSet` replaces the whole map of directory group to role, org unit or user group, at most 500 entries, else `VALIDATION` `too_many`, `unknown_group` or `unknown_target`; the roles go through the role check of `members.setRoles` and each role given or taken through the delegation rule, where the first role of a map takes every role anybody of the workspace holds, since from then on the directory decides the roles of whoever it names, now or later; it needs a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`). For each kind the map names, `recomputeMembers` gives every member with an active row in `tenant.directory_users` exactly the targets of their directory groups: after `directoryMapSet`, after each change of a user or group by the SCIM server (`/api/scim/v2/Users`, `/api/scim/v2/Groups`), when such a person accepts an invitation or joins by single sign-on; `members.setRoles`, `org.membershipSet` and `org.groupMembersSet` refuse a change of that kind for them (`directory_managed`), and `members.list` shows `directoryManaged` |
 | `signin` (grant `manageMembers`, lock-exempt) | `sessionsEnd` (`userId`; `NOT_FOUND` for a person who is no member of this tenant; an audit row `signin.sessions_ended`, then `signin_sessions_end_in_tenant` ends that member's sessions of this tenant only) |
 | `signin` (grant `manageMembers`) | `networkGet`, `networkSet` (the tenant's network allow-list, `tenant.network_policy`, docs/design/part-12.md, Q12.68 to Q12.70; both check `signin.network` in the handler: without the key and without a kept list `NOT_FOUND`, a kept list is read and saved also while the key is off; `networkGet` gives `cidrs`, `version` (0 without a list), `active` and the `address` the server sees; `networkSet` takes `cidrs` and the `version` read, refuses a support session with `FORBIDDEN`, a sign-in older than 15 minutes with `SIGNIN_REQUIRED` `reason: 'fresh'`, a stale version with `CONFLICT`, and with `VALIDATION` `too_many_ranges` (more than 50), `invalid_cidr` or `would_lock_out`; one `commitChange`, audit `signin.network_set`, event `signin.network_changed`; an empty list deletes the row) |
 | `signin` (scope `app`) | `account`, `devices`, `deviceEnd`, `devicesEndOthers` (the caller's own credentials and devices on the platform address, docs/design/part-05.md 4.6, always by the session's own user id: `account` gives the address, the deployed methods, `password`, `authenticator`, the linked `providers`, the `passkeys` (id, name, created, device type, backed up) and `fresh`, read only through `packages/server/src/auth/account.ts` and the keyed functions of the library's adapter; `devices` lists `signin_sessions_of_user` by id with `current`; `deviceEnd` answers `ended: false` for a session that is not the caller's; `devicesEndOthers` keeps this session and support sessions; no answer holds a token, key or secret) |
@@ -2867,6 +2871,10 @@ also not by a link made just before or by a call already running.
   `version` and a list that is empty or holds the caller's own address; audit `signin.network_set`).
   With the key off a stored list is kept and both procedures still work, so it can be repaired; with
   the key off and no list they answer `NOT_FOUND`.
+
+Company sign-on (OpenID Connect and SAML) and the directory feed (SCIM) are in "Company sign-on and
+directory provisioning (track T12E)" below. Every OpenID Connect connection has a redirect address
+of its own, `/api/sso/oidc/callback/<connection id>`; SAML has one address per host.
 
 ## 12. Billing, plans, usage, funnel
 
@@ -9569,3 +9577,146 @@ A screen is what the assistant may answer with: a title and one tree of blocks t
 **Tests.** `packages/api-contract/test/screen.test.ts`; `packages/server/test/assistant/screens.test.ts` (with 5,000 generated screens from `screens-gen.ts`), `screens-procedure.test.ts`, `screens-hostile.test.ts`, `screens-review.test.ts`; `packages/blocks/test/screen-settings.test.ts`; `packages/runtime/test/render/answer-screen.test.tsx`. `screens.test.ts` prints two KPI lines, `TAS10 KPI hidden:` (screens, roles, leaks, differences, hidden sorts, free texts) and `TAS10 KPI time:` (check and probe p95); the time is judged with `SCREENS_KPI=1`.
 
 **For later tracks.** TAS4 registers `screenTools` with the AI SDK's `tool()` and passes the asking person's context and a `newScreenRun()`. TAS5 shares a screen through `trimScreen`, with `dropText` for a live link. TAS11 keeps screens; it asks `screens.check` when one is read, and has to refuse or remove a zero character before storing one (`jsonb` takes none). TAS7 places `AnswerScreen` in the app.
+
+## Company sign-on and directory provisioning (track T12E)
+
+Design: `docs/design/part-12.md` 2.16 to 2.22; library facts: `docs/research/company-sign-on.md`;
+threat model: `docs/THREAT_MODEL.md`, "Company sign-on and directory provisioning (track T12E)".
+Everything below is the code as built. No screen exists (`autobuild/UI_DEFERRED.md`, rows T12E).
+
+**Data.**
+
+- Tenant migration `1210_signin_company.sql`: `tenant.sso_domains`, `sso_connections`,
+  `sso_identities`, `sso_link_codes`, `sso_replay`, `scim_tokens`, `directory_users`,
+  `directory_groups`, `directory_group_members` and `directory_group_map`, and on
+  `tenant.signin_policy` the columns `sso_required` and `break_glass_user_id`. Every table starts
+  its key with `tenant_id` and is protected.
+- Platform migration `1206_signin_company.sql` (design 3.1 still says 1204, which T12G holds): the
+  definer functions `signin_sessions_end_method` and `signin_sessions_sso_required`, and
+  `signin_sessions_apply_policy` and `signin_sessions_end_weak` replaced so that `sso` counts as a
+  second factor (the `sso` rule of `apply_policy` and `end_weak`). `tenancy.md` §1.3 names them.
+- The OpenID Connect client secret is stored as a box of the connectors' secret box
+  (`connectors/secret-box.ts`, named by `sso/secrets.ts`), sealed with `TENANT_SECRETS_KEYS` for the
+  tenant and the connection. No second sealing code. SAML certificates are public; no private key is
+  stored.
+
+**Protocols and routes.**
+
+- `SsoProtocol` (`sso/protocol.ts`): `start(connection, ctx)` gives the provider's address and what
+  the browser must keep, `finish(connection, input, state, ctx)` gives verified claims. `sso/oidc.ts`
+  is the code flow with PKCE, `state` and `nonce` on `openid-client`; `sso/saml.ts` is on
+  `@node-saml/node-saml`, with our own `Recipient` check (library fact S7). Who the person is, their
+  membership and their session are the same for both.
+- Every outgoing call of OpenID Connect goes through `ssoFetch` (`sso/fetch.ts`), bound to the
+  egress gate: https, port 443, public addresses, no redirect, 10 seconds, the issuer's host and the
+  hosts its discovery document names. SAML makes no outgoing call.
+- Routes on a workspace's own host while the tenant holds `signin.sso`, else 404
+  (`routes/sso.ts`): `GET /api/sso/start`, `GET /api/sso/oidc/callback/<connection id>`,
+  `POST /api/sso/saml/acs`, `GET /api/sso/saml/metadata/<id>` and `POST /api/sso/confirm`.
+  `/api/sso/*` is limited to 60 requests a minute per address and hostname.
+- The directory feed is `/api/scim/v2/*` (`routes/scim.ts`, `signin.scim`), not the design's
+  `/scim/v2`: every stage of the app (request context, host, body limit) is under `/api`. It serves
+  `Users`, `Groups`, `ServiceProviderConfig`, `ResourceTypes` and `Schemas`.
+- `POST /api/sso/saml/acs` is exempt from the own-host origin stage (that exact method and path,
+  `ORIGIN_EXEMPT_ROUTES`): the identity provider's page posts from its own origin. In its place stand
+  the signed state cookie, the relay state and an assertion that names our request.
+- State cookies, signed, ten minutes, host-only: `erp.sso_state` (OpenID Connect, `SameSite=Lax`, as
+  the provider's redirect is a top-level `GET`) and `erp.sso_saml`, which is `SameSite=None` because
+  the provider's page posts to us and a `Lax` cookie would stay behind (a plain-http local stack
+  names no `SameSite`, as `None` needs `Secure`).
+
+**The redirect address per connection.** With one shared address, a member who manages members could
+add a connection of their own, send a person through it on to the honest provider and receive that
+provider's code at their own token endpoint: the mix-up attack, RFC 9700 section 4.4. So the address
+names the connection. An answer that comes to another connection's address than the browser's cookie
+names is refused (`sso_state_invalid`) before the connection is read or any provider is asked; the
+address without an id answers 404. The provider's `iss` is not relied on. SAML keeps one address: its
+answer goes to the workspace only, never to a provider. Design 2.18 still names the one address.
+
+**Identity rules and the link code** (`sso/identity.ts`).
+
+- The address must be of a verified domain of the tenant. A known identity is found by connection and
+  subject, never by address.
+- A new subject whose address belongs to an existing person is linked only after a six-digit code
+  mailed to that address (`resolveIdentity` answers `confirm`, `confirmLink` takes it): ten minutes,
+  five tries, five codes an hour per address, stored as a hash. Whom the tenant's directory names by
+  the address goes before whose account has it, removed people included (`directoryPerson`), and the
+  code goes to the address of that person's own account, so a person renamed in the directory before
+  their first sign-on lands in their own account. The exception: an inactive or deleted directory row
+  does not go before a member of the workspace whose own account has the address.
+- An address neither has makes a person (`findOrCreatePerson`). Nothing changes an existing person:
+  not their name, address or credentials.
+
+**Membership and roles.**
+
+- `ensureMembership` (`sso/membership.ts`): a member goes on. Anyone else is added on their first
+  sign-on (JIT) only while the connection has `jit`, a seat is free and no directory token is active
+  (`scimTokensActive`), with the connection's default roles; somebody the directory took out is
+  refused unless an administrator invited them since.
+- The SCIM server (`scim/`): a bearer token of the tenant (at most two not revoked, stored as
+  SHA-256), 600 requests a minute per tenant counted after the token, 60 refusals a minute per
+  address and host, 1 MB a body, pages of at most 100. Deprovisioning bound: when a deactivation or
+  deletion is answered, the membership, sessions, open invitations, roles, units and groups in that
+  tenant are gone. The account and other tenants are not touched. A deleted row stays as a tombstone.
+- The group map (`scim/mapping.ts`) gives a directory group a role, an org unit or a user group. For
+  the kinds it names, the directory decides them for the members it manages and a change by hand is
+  refused (`directory_managed` in `members.setRoles`, `org.membershipSet` and
+  `org.groupMembersSet`). A kind the map no longer names leaves people what they have.
+- `packages/server/src/auth/left-roles.ts` (roles of people who are no member): a role is written only
+  to a member, decided under the lock of role assignments. A first single sign-on (and a join by the
+  directory's map) writes the roles just before the membership, so that a failure in between leaves no
+  member without them.
+
+**Sessions and policy.**
+
+- `createSsoSession` (`auth/handoff.ts`) makes a session with `methods = ['sso']` for the tenant and
+  host of the request, and looks at the connection again once the row exists. Such a session is never
+  handed over and cannot change the authenticator.
+- `sso` is in `SIGNIN_FIRST_FACTORS`, not in `SIGNIN_METHODS`: the deployment does not switch it. A
+  tenant accepts it while it holds `signin.sso` and has an active connection, and it counts as the
+  second factor too.
+- The policy may require it (`sso_required`, counted only with `signin.policy` and an active
+  connection): `mustUseSso` names the members of a verified domain other than the break-glass member
+  (`breakGlassUserId`), and `satisfies(policy, methods, user?)` refuses their sessions without `sso`.
+  The policy reads the tenant's features with `tenantFeaturesOf`.
+
+**The network allow-list.** `networkRefuses` is asked by the OpenID Connect callback, the SAML ACS and
+the confirmation right after the tenant and feature check, before anything of the request is read:
+`403 NETWORK_NOT_ALLOWED`, no audit row, nothing used up and the state cookie stays, so the same
+request works from inside. It is not asked, each with its reason (`docs/DECISIONS.md`, "T12E second
+merge of main (network allow-list)"), by:
+
+- `GET /api/sso/start`: makes no session, as a request for a mailed code is not asked;
+- the SAML metadata: no session and nothing of the workspace's data;
+- `GET /api/signin/options`: main's own decision;
+- all SCIM routes: no member's session, only the directory's bearer token, called from the vendor's
+  cloud, which no office list holds.
+
+**The 503 answers.** A lost database connection (`SERVICE_UNAVAILABLE`) and a tenant on the move
+(`TENANT_MOVING`) are thrown on to the app and are never `/login?error=`; so are `TENANT_BUSY` (429)
+and a wrong route (500). The SCIM server leaves the first two to the app too: 503 with `Retry-After`,
+in the API's error shape, not SCIM's. The one exception is the confirmation after the mailed code is
+used up: it answers 500 (`afterSpent`), because the same request cannot work again.
+
+**The delegation rule** (`exceeds_own_rights` at `roleIds.<role id>`, `delegation.ts`): nobody hands
+out this way what they do not cover.
+
+- `signin.ssoSave`: the default roles of a connection saved with roles or active.
+- `signin.directoryMapSet`: the roles the map gives or takes. The first role of a map takes every
+  role anybody of the workspace holds.
+- `signin.scimTokenCreate`: refused while the map gives, or anybody of the workspace holds, a role the
+  caller does not cover, because the token's holder can give the first and take the second.
+
+Not judged: the org units and user groups of the map (finding T12E-F4, with T12D-F4), and what the
+directory itself changes. A token is judged when it is made and not again (finding T12E-F3).
+
+**Jobs and tools.**
+
+- Feature keys `signin.sso` and `signin.scim`, both off.
+- Outbox handlers (`cron.ts`): `on.sso.connection.disabled` ends the tenant's `sso` sessions;
+  `on.sso.domain.verify` and `on.sso.connection.activated` apply `sso_required` to the sessions that
+  exist.
+- The schedule `sso.domains.recheck` (daily, per tenant) unverifies a domain whose TXT record has not
+  been found for 7 days and mails the tenant's admins.
+- `tools/idp-mock`: OpenID Connect issuers per connection, a SAML identity provider (`/saml/sso`) and
+  `directory.mjs`, a SCIM client that replays a directory file.

@@ -44,6 +44,7 @@ import { schedule } from './schedule.ts';
 import { screens } from './screens.ts';
 import { settings } from './settings.ts';
 import { signin } from './signin.ts';
+import { signinCompany } from './signin-sso.ts';
 import { signup } from './signup.ts';
 import { staffAccess } from './staff-access.ts';
 import { tenants } from './tenants.ts';
@@ -54,7 +55,7 @@ export const contract = {
   me,
   tenants,
   signup,
-  signin,
+  signin: { ...signin, ...signinCompany },
   branding,
   config,
   records,

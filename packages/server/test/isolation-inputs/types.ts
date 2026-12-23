@@ -248,6 +248,12 @@ export interface TenantIds {
   aiSpareConversationId: string;
   /** An active API key of this tenant alone (`tenant.api_keys`) that acts as `roleId`; its name carries the sentinel. */
   apiKeyId: string;
+  /** A single sign-on connection of this tenant alone (`signin.sso*`): OIDC, `draft`, its secret sealed. */
+  ssoConnectionId: string;
+  /** A directory token of this tenant alone (`signin.scimToken*`), not revoked when the world is built. */
+  scimTokenId: string;
+  /** A directory group of this tenant alone (`signin.directory*`), without members or an entry in the map. */
+  directoryGroupId: string;
 }
 export type IdKind = keyof TenantIds;
 

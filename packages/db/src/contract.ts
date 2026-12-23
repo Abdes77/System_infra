@@ -293,6 +293,13 @@ export interface SigninPolicyApply {
   /** Count only; change nothing. */
   dryRun: boolean;
 }
+/** The arguments of `signin_sessions_sso_required`: the policy of `apply_policy` plus who it ends. */
+export interface SigninSsoRequired extends SigninPolicyApply {
+  /** The email domains of the verified company domains, lower case. */
+  domains: string[];
+  /** The break-glass person: never ended. */
+  exemptUserId: string | null;
+}
 export interface UsageItem {
   tenantId: string;
   /** `YYYY-MM-DD` (UTC). */
@@ -426,6 +433,18 @@ export interface PlatformApi {
    * would be with `dryRun`. `SIGNIN_POLICY_INVALID`.
    */
   signin_sessions_apply_policy(input: SigninPolicyApply): Promise<number>;
+  /**
+   * Ends the sessions of that tenant that hold `method` (a null `methods` read as `email-code`),
+   * support sessions excepted; the number ended. A null tenant or an empty method: 0.
+   */
+  signin_sessions_end_method(tenantId: string, method: string): Promise<number>;
+  /**
+   * The sessions of that tenant that `signin_sessions_apply_policy` with the same policy keeps,
+   * that hold no `sso`, and whose user's email domain (after the last `@`, lower case) is one of
+   * `domains`, except `keepToken` and `exemptUserId`: counted with `dryRun`, else ended. Disjoint
+   * from what `apply_policy` ends. `SIGNIN_POLICY_INVALID`.
+   */
+  signin_sessions_sso_required(input: SigninSsoRequired): Promise<number>;
   /** As `handoff_create`, plus the sign-in the hand-off carries. `TENANT_NOT_FOUND`. */
   signin_handoff_create(
     userId: string,

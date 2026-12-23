@@ -84,6 +84,11 @@ import { portalHostFor } from '../../src/portal/domain.ts';
 import { createOutput } from '../../src/print/outputs.ts';
 import { bindSchedule } from '../../src/schedule/binding.ts';
 import { readScheduleSettings, setScheduleSettings } from '../../src/schedule/settings.ts';
+import { createGroup } from '../../src/scim/groups.ts';
+import { GROUP_SCHEMA } from '../../src/scim/patch.ts';
+import { provisioningHooks } from '../../src/scim/provision.ts';
+import { createScimToken } from '../../src/scim/tokens.ts';
+import { saveSsoConnection } from '../../src/sso/connections.ts';
 import {
   portalSignIn,
   seedTenant,
@@ -1421,6 +1426,29 @@ async function buildTenant(
     );
   }
   const aiSpareConversationId = (askedSpare.data as { conversationId: string }).conversationId;
+  // A single sign-on connection (part 12), a draft: no discovery, no event that ends a session.
+  const ssoConnection = await saveSsoConnection(
+    db,
+    actor,
+    {
+      protocol: 'oidc',
+      name: `${sentinel} sign-on`,
+      status: 'draft',
+      oidc: {
+        issuer: `https://idp.${sentinel}.example.com`,
+        clientId: `${sentinel}-client`,
+        clientSecret: `${sentinel}-client-secret`,
+      },
+    },
+    (roleIds) => [...roleIds],
+  );
+  // A directory token (part 12): the second of the two a tenant may have is left to the calls.
+  const scimToken = await createScimToken(db, actor, `${sentinel} directory`);
+  // A group of that directory. It has no members, so no map a call saves changes anybody's access.
+  const directoryGroup = await createGroup(
+    { db, tokenId: scimToken.id, auth: undefined, hooks: provisioningHooks() },
+    { schemas: [GROUP_SCHEMA], displayName: `${sentinel} directory group` },
+  );
   const ids: TenantIds = {
     tenantId: seeded.tenantId,
     host: seeded.host,
@@ -1513,6 +1541,9 @@ async function buildTenant(
     aiSpareConversationId,
     scheduleCalendarConnectionId: schedule.calendarConnectionId,
     scheduleCalendarId: `calendar@${sentinel}.example.test`,
+    ssoConnectionId: ssoConnection.id,
+    scimTokenId: scimToken.id,
+    directoryGroupId: directoryGroup.id,
     portalSettingsVersion: 1,
     portalUserId,
     portalUserVersion: 1,
@@ -1598,6 +1629,9 @@ async function buildTenant(
       ids.aiMessageId,
       ids.aiSpareConversationId,
       ids.scheduleCalendarConnectionId,
+      ids.ssoConnectionId,
+      ids.scimTokenId,
+      ids.directoryGroupId,
       ids.portalUserId,
       ids.portalActiveUserId,
       ids.apiKeyId,

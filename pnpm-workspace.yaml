@@ -111,6 +111,11 @@ catalog:
   esbuild: 0.28.2
   # Vercel's own route merging, used by tools/build/test to emulate `vercel build` (TDEPS01; Apache-2.0).
   "@vercel/routing-utils": 6.6.1
+  # Company sign-on (T12ES01, design part 12 2.16; MIT): the OIDC relying party, the SAML
+  # service provider, and the XML signer of the SAML stand-in tools/idp-mock/saml.mjs (development only).
+  "openid-client": 6.9.1
+  "@node-saml/node-saml": 5.2.0
+  "xml-crypto": 6.4.0
 
 onlyBuiltDependencies:
   - esbuild
@@ -130,6 +135,12 @@ patchedDependencies:
   "@chevrotain/utils@13.2.0": patches/@chevrotain__utils@13.2.0.patch
   better-auth@1.7.29: patches/better-auth@1.7.29.patch
   react-email@6.11.19: patches/react-email@6.11.19.patch
+
+# xml2js (a dependency of @node-saml/node-saml, T12ES01) takes any sax >= 0.6.0; sax 1.4.3 and later
+# are BlueOak-1.0.0, a licence outside SPEC section 4 for production code. 1.4.1 is the last ISC
+# release and has every feature xml2js uses.
+overrides:
+  "xml2js>sax": 1.4.1
 
 # vite-plugin-pwa lists workbox-build as a peer. The service worker of apps/client (src/pwa/sw.ts)
 # is written without Workbox and its manifest is injected by vite.config.ts, so the peer is not
