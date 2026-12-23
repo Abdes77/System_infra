@@ -43,11 +43,23 @@ import {
 } from '../procedures/support.ts';
 import { grant } from './support.ts';
 
-// Every model turn goes through this spy; `probe` runs before a turn is answered.
+// Every model turn goes through this spy; `probe` runs before a turn is answered, and `beforeRead`
+// before the handler looks the question up (a read it makes before the model).
 const spy = vi.hoisted(() => ({
   inputs: [] as unknown[],
   probe: null as null | (() => Promise<void>),
+  beforeRead: null as null | (() => void),
 }));
+vi.mock('../../src/ai/conversations.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/ai/conversations.ts')>();
+  return {
+    ...real,
+    findAsked: (...args: Parameters<typeof real.findAsked>) => {
+      spy.beforeRead?.();
+      return real.findAsked(...args);
+    },
+  };
+});
 vi.mock('../../src/adapters/model.ts', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../src/adapters/model.ts')>();
   return {
@@ -318,6 +330,7 @@ beforeEach(() => {
   turns.mockClear();
   spy.inputs.length = 0;
   spy.probe = null;
+  spy.beforeRead = null;
   usage.length = 0;
 });
 afterAll(() => setMockFixtures([]));
@@ -595,6 +608,31 @@ describe('ai.converse stores a conversation', () => {
       turns.mockClear();
       expect(await ok(ws.members.admin, input)).toEqual(first);
       expect(turns).not.toHaveBeenCalled();
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('counts the reads before the model in the time of the question', async () => {
+    const real = performance.now.bind(performance);
+    let jump = 0;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => real() + jump);
+    const askAfter = async (readMs: number) => {
+      spy.beforeRead = () => {
+        jump += readMs;
+      };
+      return ok(ws.members.admin, { conversationId: null, text: 'After slow reads' });
+    };
+    try {
+      expect((await askAfter(10_000)).message.stopped).toBe('done');
+      expect(inputs()[0]?.timeoutMs).toBeLessThanOrEqual(CONVERSE_TIME_MS - 10_000);
+
+      // Reads that used all of it: no model turn, and still an answer that is stored.
+      turns.mockClear();
+      const late = await askAfter(CONVERSE_TIME_MS);
+      expect(late.message).toMatchObject({ stopped: 'step_limit', parts: [] });
+      expect(turns).not.toHaveBeenCalled();
+      expect(await messagesOf(late.conversationId)).toHaveLength(2);
     } finally {
       clock.mockRestore();
     }

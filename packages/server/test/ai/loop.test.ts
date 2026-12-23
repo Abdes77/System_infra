@@ -539,5 +539,28 @@ describe('the end time of the loop (T13DS09a)', () => {
     const outcome = await bounded(ctx, (input) => askModel({ ...input, timeoutMs: 1 }), 10_000);
     expect(outcome).toMatchObject({ stopped: 'step_limit', steps: 0 });
     expect(fetch).toHaveBeenCalledTimes(1);
+
+    // An overloaded provider: the end comes while the SDK waits before its retry (`AbortError`).
+    const overloaded = { type: 'error', error: { type: 'overloaded_error', message: 'busy' } };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        clock.now += 10_000;
+        return Response.json(overloaded, { status: 529 });
+      }),
+    );
+    let thrown: unknown;
+    const waiting = await bounded(
+      ctx,
+      (input) =>
+        askModel({ ...input, timeoutMs: 1 }).catch((error: unknown) => {
+          thrown = error;
+          throw error;
+        }),
+      10_000,
+    );
+    expect(waiting).toMatchObject({ stopped: 'step_limit', steps: 0 });
+    expect(thrown).toMatchObject({ name: 'AbortError' });
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });
