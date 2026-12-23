@@ -4520,6 +4520,53 @@ of every stored file as `file_objects/<id>` and the count as `objects` in `manif
 row whose object is missing gets no entry. Tenant deletion removes every object of the tenant from
 the store before the purge; `deleteTenant` run again succeeds.
 
+**Files kept for a job.** A job that brings in a file for a person keeps it in `tenant.file_objects`
+under the kind `intake_file`, a kind of its own: no procedure lists, serves or attaches it, so
+nobody can use it before it is judged (design: `docs/design/part-40-settings.md` 4.2; code:
+`packages/server/src/kept-files/`). Nothing calls these functions yet. Each names the workspace, the
+person and the kind in its changes, and what each promises is:
+
+- `keepBytes(db, actor, { fileId, name, bytes })` stores the bytes under the id the caller gives.
+  The type comes from the bytes and must be the one the name's extension stands for, the name is
+  cleaned, size and SHA-256 are stored, and it works on a copy of the bytes. It answers `ok` or
+  `file_type`, `file_size`, `empty`, `taken`; the same call twice leaves one file, and bytes that
+  were judged, or of another file, are never replaced.
+- `scanKept(db, actor, fileId)` answers `clean`, `infected`, `failed` or `pending`. It compares size
+  and hash of the stored object first and asks the scanner outside a transaction. `infected`, and
+  `failed` (stored bytes that differ, or no verdict 24 hours after the row was made), remove the
+  bytes and set `deleted_at`; such a file is never usable again.
+- `releaseForAttach(tx, fileIds, userId)` runs inside the caller's change and turns that person's
+  clean, unattached kept files into kind `attachment` with `created_at = now()`; it answers how
+  many. The ordinary save of a record then claims them.
+- `takeBack(db, actor, fileIds)` turns released files that no record claimed back into kept files.
+- `dropKept(db, actor, fileIds)` marks the rows deleted and then removes the bytes; repeating it is
+  harmless, and it never touches a released file.
+- `storageLeft(ctx, db, add)` asks `quotaRefusal` for `storage.bytes` with the real sum of
+  `file_objects`, unscanned kept files included, not the daily figure. It reserves nothing.
+- `fetchLink({ url, hosts, maxBytes, timeoutMs })` fetches from a fixed host through the gate for
+  outgoing calls: `https`, port 443, exact host, an optional path prefix compared after parsing, no
+  redirect, no user name, no IP number, no private address, limits on bytes and time, status 200
+  only. It takes and sends no header of the caller, and the address is in no answer, error, log
+  line or audit entry. It answers the bytes or `not_allowed`, `refused`, `too_large`, `timeout`,
+  `unreachable`.
+
+The order is row, then bytes, then status. The row comes first, so there are never bytes without a
+row that `dropKept` can remove them by; its size and hash are written by the insert only, so every
+later write of that id puts the same bytes there. The status moves to `scanning` only after the
+bytes are stored, so the scanner is asked about stored bytes, and a status only moves on.
+
+A released file and a person's own upload are both a clean `attachment`. `takeBack` tells them apart
+by their times: the release writes `created_at` after the scan (`created_at > scanned_at`), a hand
+upload is created before its scan, and the file of a print output has no `scanned_at`. The release
+asks `scanned_at < now()`, which keeps that sign true.
+
+`files.sweep` asks for `kind = 'attachment'` and does not clean this kind: the caller removes its
+own files with `dropKept`. A released file that no record claims is swept like any unattached
+attachment, 24 hours after its release. Tests: `packages/server/test/kept-files/` (one file per
+part and `cuts.test.ts`, which stops the five functions that write at every step) and the attack
+cases in `packages/server/test/isolation/kept-files.test.ts`, which also pins that no file imports
+`fetchLink`, `keepBytes` or `releaseForAttach`.
+
 ### 24.10 The jobs
 
 All are defined in `packages/server/src/jobs/` (`registerRecordJobs()`, `registerFileJobs()`, both

@@ -772,6 +772,75 @@ logos (`logo`) are the two that exist.
    `packages/server/test/isolation-jobs/files.ts` for a job) with an input that names B's ids as
    A, and run `pnpm kpi:k1 --gate`, `pnpm test packages/server/test/files` and `pnpm verify`.
 
+## Attach a file from a job
+
+For a job that has bytes (from a file a person gave it, or from a connected platform) and must put
+them on a record as that person. The functions are in `packages/server/src/kept-files/`; what each
+promises is in `docs/ARCHITECTURE.md`, "Files kept for a job". `actor` is the person
+(`actor.userId` is required). Only `releaseForAttach` takes a transaction. Call every other function
+with **no transaction open**: they make their own changes and call the scanner, the store and other
+hosts.
+
+```ts
+// 1. Room. It reserves nothing: two jobs can see the same room. When the limit must hold exactly,
+//    keep first and ask with `add` 0 afterwards, or let one job at a time store files.
+if (await storageLeft({ tenantId: db.tenantId, limits }, db, size)) return leaveOut('storage_full');
+
+// 2. Bytes from a platform's answer (bytes from elsewhere skip this).
+const got = await fetchLink({ url, hosts: PLATFORM_HOSTS, maxBytes, timeoutMs });
+if (!got.ok) return leaveOut(got.reason);
+
+// 3. Keep. `fileId` comes from newId(), stored by the job so a repeat uses the same one.
+const kept = await keepBytes(db, actor, { fileId, name, bytes: got.bytes });
+if (!kept.ok) return leaveOut(kept.reason);
+
+// 4. Judge.
+const verdict = await scanKept(db, actor, fileId);
+if (verdict === 'pending') return askAgainLater();
+if (verdict !== 'clean') return leaveOut(verdict); // the bytes are already removed
+
+// 5. Release, in a change of your own, then save the record the ordinary way.
+await commitChange(db, {
+  ...yourAuditAndEvent,
+  apply: (tx) => releaseForAttach(tx, fileIds, actor.userId),
+});
+//    `store` acts as the same person. The value is the whole list of the field: a file left out of
+//    it is detached and later deleted. So `row` is read just before, and its files stay in.
+const held = (row.values[field] ?? []) as string[];
+try {
+  await store.update(type, row.id, {
+    expectedVersion: row.version,
+    values: { [field]: [...new Set([...held, ...fileIds])] },
+  });
+} catch (error) {
+  await takeBack(db, actor, fileIds); // undoes step 5 for files no record claimed
+  throw error; // to try again: release and save once more
+}
+```
+
+What to do on each outcome:
+
+- `leaveOut`: show the reason for that file and go on. `file_type`, `file_size`, `empty`: the bytes
+  are refused. `taken`: the id belongs to another file or a judged one; do not reuse it.
+- `fetchLink`: `not_allowed` and `too_large` stay so for that link. `timeout` and `unreachable` may
+  pass, and `refused` is every status but 200, an expired link among them: ask the platform for a
+  new link and try a limited number of times. `timeoutMs` is at most 15,000; more is an error of the
+  program.
+- `scanKept` throws when the store or the scanner cannot be asked (within 24 hours): let the job
+  retry. After 24 hours without a verdict it answers `failed`.
+- `releaseForAttach` answers how many it changed. A file whose verdict came after the transaction
+  began is not counted: release again in a new one.
+- A failed save: `takeBack`, then either release and save again or `dropKept` to give the file up.
+  A released file that nothing claims or takes back is removed by `files.sweep` after 24 hours.
+- Giving up on a file (the job is cancelled or fails for good): `dropKept`. No sweep cleans a kept
+  file. When a `keepBytes` ended in an error or was cut after its file was dropped, call `dropKept`
+  for the id again: bytes may be left under the deleted row.
+
+A new caller of `keepBytes`, `releaseForAttach` or `fetchLink` must be added to the pinned list in
+the test `importers:` of `packages/server/test/isolation/kept-files.test.ts`, with an independent
+review. `fetchLink` takes only a link that a platform's answer gave, on a host that is a constant of
+the caller's code. An address found in a record, a cell or a file is never passed to it (P20).
+
 ## Send email
 
 Every call of `sendEmail` (`@erp/server/adapters`) chooses whose mail it is. A call that chooses neither or both does not compile and is refused at run time.

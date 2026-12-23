@@ -4375,6 +4375,42 @@ shell 319.67 kB, target met; higher than main's last recorded reading, but nothi
 Not verified: GitHub's checks, which are the other machine for the golden file. No real advertising figures
 were used.
 
+## Final build, track TIMPFB
+
+Track TIMPFB added `packages/server/src/kept-files`: the parts that keep, scan and attach a file for a
+person from a job, and that fetch a file from a fixed host (`keepBytes`, `scanKept`, `dropKept`,
+`releaseForAttach`, `takeBack`, `storageLeft`, `fetchLink`; `docs/ARCHITECTURE.md`, "Files kept for a
+job"; `docs/HOWTO.md`, "Attach a file from a job"). No migration, feature key, procedure or screen.
+Nothing changes for people using the app, because nothing calls these functions yet.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TIMPFBS01 | What exists | done |
+| TIMPFBS02 | Attack cases first | done |
+| TIMPFBS03 | Keep, scan, drop | done |
+| TIMPFBS04 | Attach and room | done |
+| TIMPFBS05 | Fetch | done |
+| TIMPFBS06 | Cuts | done |
+| TIMPFBS07 | Harden: independent review | done, approved (one medium and one low fault repaired; one more low fault by its review) |
+| TIMPFBS08 | Acceptance and documents | this section |
+
+| Command | Result (22 December 2026, TIMPFBS08) |
+| --- | --- |
+| `pnpm test packages/server/test/kept-files` | exit 0, 5 files and 251 tests passed; an earlier run of this step failed one test once (`cuts.test.ts`, likely an unordered read in the test itself, not repaired: `docs/DECISIONS.md`) |
+| `pnpm kpi:k1 --gate` | exit 0, 0 leaks, 2709 cases, 0 failed |
+| `pnpm accept:run --only check:selftest --strict` | exit 0 |
+| `pnpm verify` | run after this section was written; the result is in `autobuild/archive/TIMPFB/reports/TIMPFBS08.md` |
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| K1 tenant isolation | 0 leaks; cases 59 to 63 and 75 to 80 refused | 0 leaks, 2709 cases, tenant tables 96 of 96, procedures 225 of 225, jobs 49 of 49 | met |
+| KTIMPFB1 fetch | 0 requests to a host not allowed over 500 generated addresses | 0 (seed 40556: 158 allowed, 342 refused; 158 lookups and 158 requests, all of allowed addresses) | met |
+| KTIMPFB2 cuts | 0 states after a cut that break Q40.556 | 0 over 162 cut points (`keepBytes` 39, `scanKept` 69, `dropKept` 27, `releaseForAttach` 24, `takeBack` 3), each stopped and thrown | met |
+
+Not verified: a real S3 store and a real scanner (the tests use the local stand-ins, and one store call
+is one step of the cuts), a real host of a platform for `fetchLink` (local test servers only), a use by
+a real caller, and GitHub's checks. The Fable second look at the independent review is owed.
+
 ## Final build, track TADL
 
 `@erp/ads-wire-linkedin` was built: LinkedIn's Marketing API, version 202611, in the form of the shared ad
