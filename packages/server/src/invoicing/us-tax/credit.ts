@@ -1,6 +1,7 @@
 // The tax of a credit of part of a line, row by row (T15US02). Pure. However a line is split
 // into credits, the last one takes what is left, so the net, the tax and every row end at 0 and
-// nothing goes below 0. Amounts are integers in minor units, 0 or more.
+// nothing goes below 0. Amounts are integers in minor units, 0 or more; a line below 0 (only a
+// line without tax can be, `planUsTax`) is credited with amounts of 0 or less, by the same rules.
 import { reversedLineTax } from '../../adapters/tax-provider.ts';
 
 export interface CreditRow {
@@ -16,7 +17,7 @@ export interface CreditInput {
   rows: readonly CreditRow[];
   /** all posted credits of the line together */
   credited: { net: number; tax: number; rows: readonly CreditRow[] };
-  /** the net credited now */
+  /** the net credited now, with the sign of the line's net */
   amount: number;
 }
 
@@ -24,7 +25,28 @@ export type CreditResult =
   | { ok: true; tax: number; rows: CreditRow[] }
   | { ok: false; code: 'credit_exceeds_line' };
 
+/** The same row on the other side of 0 (`0 - x`, so that 0 stays 0 and never becomes -0). */
+const mirrored = (row: CreditRow): CreditRow => ({
+  key: row.key,
+  taxable: 0 - row.taxable,
+  tax: 0 - row.tax,
+});
+
 export function creditLine({ net, tax, rows, credited, amount }: CreditInput): CreditResult {
+  if (net < 0) {
+    const result = creditLine({
+      net: 0 - net,
+      tax: 0 - tax,
+      rows: rows.map(mirrored),
+      credited: {
+        net: 0 - credited.net,
+        tax: 0 - credited.tax,
+        rows: credited.rows.map(mirrored),
+      },
+      amount: 0 - amount,
+    });
+    return result.ok ? { ok: true, tax: 0 - result.tax, rows: result.rows.map(mirrored) } : result;
+  }
   if (!Number.isSafeInteger(amount) || amount < 0) {
     throw new RangeError('creditLine: the amount must be a whole number of minor units, 0 or more');
   }
@@ -86,7 +108,8 @@ export function creditLine({ net, tax, rows, credited, amount }: CreditInput): C
  * What to reverse at the provider. `invoice` holds the lines of the recorded transaction (the
  * provider lines), `credited` what earlier posted credit notes took of each; `parts` is what
  * this credit note takes, by the original line id (other lines are not in the transaction).
- * Null for a full reversal: nothing credited before and every line credited whole now.
+ * Null for a full reversal: nothing credited before and every line credited whole now. Without
+ * lines there is nothing to reverse: an empty list, never a full reversal.
  */
 export function reversalOf(
   parts: readonly { lineId: string; amount: number }[],
@@ -94,9 +117,10 @@ export function reversalOf(
 ): { reference: string; amount: number }[] | null {
   const now = new Map<string, number>();
   for (const part of parts) now.set(part.lineId, (now.get(part.lineId) ?? 0) + part.amount);
-  if (invoice.every((line) => line.credited === 0 && (now.get(line.lineId) ?? 0) === line.net)) {
-    return null;
-  }
+  const whole = invoice.every(
+    (line) => line.credited === 0 && (now.get(line.lineId) ?? 0) === line.net,
+  );
+  if (whole && invoice.length > 0) return null;
   return invoice.flatMap((line) => {
     const amount = now.get(line.lineId) ?? 0;
     return amount === 0 ? [] : [{ reference: line.lineId, amount }];

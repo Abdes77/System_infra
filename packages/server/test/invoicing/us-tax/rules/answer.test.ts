@@ -205,6 +205,19 @@ describe('rules', () => {
   });
 });
 
+describe('lines that are not those of the plan', () => {
+  const planned = [line(), line({ id: 'line-2' })];
+  const answer = answerOf(answerLine([entry()]), answerLine([entry()], 'line-2'));
+
+  it.each([
+    ['one is left out', [line()]],
+    ['one is given twice', [...planned, line()]],
+    ['one is unknown', [...planned, line({ id: 'other' })]],
+  ])('throws when %s, never a total its lines do not add up to', (_case, lines) => {
+    expect(() => applyAnswer(okPlan({ lines: planned }), lines, answer)).toThrow(TypeError);
+  });
+});
+
 describe('jurisdictionTotals', () => {
   it('sums per jurisdiction, code and rate in an order that does not depend on the rows', async () => {
     const lines = [line({ id: 'a' }), line({ id: 'b', net: 20_000 })];

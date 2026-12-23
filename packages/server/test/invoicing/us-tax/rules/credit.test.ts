@@ -102,6 +102,22 @@ describe('creditLine', () => {
     expect(creditLine({ net: 0, tax: 0, rows: [], credited: none, amount: 1 })).toEqual(refused);
   });
 
+  it('credits a line below 0, which carries no tax, by the same rules with its own sign', () => {
+    const line = { net: -50, tax: 0, rows: [{ key: 'l', taxable: -50, tax: 0 }] };
+    const none = { net: 0, tax: 0, rows: [] };
+    const took = (taxable: number) => ({ ok: true, tax: 0, rows: [{ key: 'l', taxable, tax: 0 }] });
+    expect(creditLine({ ...line, credited: none, amount: 0 })).toEqual(took(0));
+    expect(creditLine({ ...line, credited: none, amount: -50 })).toEqual(took(-50));
+    expect(creditLine({ ...line, credited: none, amount: -20 })).toEqual(took(-20));
+    const credited = { net: -20, tax: 0, rows: [{ key: 'l', taxable: -20, tax: 0 }] };
+    expect(creditLine({ ...line, credited, amount: -30 })).toEqual(took(-30));
+    expect(creditLine({ ...line, credited, amount: -31 })).toEqual({
+      ok: false,
+      code: 'credit_exceeds_line',
+    });
+    expect(() => creditLine({ ...line, credited, amount: 1 })).toThrow(RangeError);
+  });
+
   it('throws on an amount no credit can have', () => {
     const credited = { net: 0, tax: 0, rows: [] };
     for (const amount of [-1, 0.5]) {
@@ -124,6 +140,10 @@ describe('reversalOf', () => {
       { lineId: 'not-in-the-transaction', amount: 9 },
     ];
     expect(reversalOf(parts, invoice)).toBeNull();
+  });
+
+  it('has nothing to reverse when no line went to the provider', () => {
+    expect(reversalOf([{ lineId: 'a', amount: 100 }], [])).toEqual([]);
   });
 
   it('names the original lines and leaves out amounts of 0', () => {

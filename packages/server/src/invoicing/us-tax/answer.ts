@@ -166,5 +166,9 @@ export function applyAnswer(
     addRow(line.id, at, { ...head, taxable: line.net, tax: 0, reason });
   }
 
+  // A planned line the caller left out (or gave twice): the lines would not add up to the total.
+  if (results.length !== plan.provider.length + plan.none.length) {
+    throw new TypeError('applyAnswer: the lines are not those of the plan');
+  }
   return { ok: true, lines: results, rows, taxTotal: answer.totalTax };
 }
