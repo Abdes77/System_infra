@@ -1,0 +1,17 @@
+{
+  "id": "workflow.step.summary-short",
+  "task": "workflow.step",
+  "kind": "quality",
+  "instruction": "Summarise the customer's message below in one sentence for the support team.\nMessage: \"Our order 4471 arrived with two broken monitors; please send replacements before the trade fair on 12 March.\"",
+  "output": {
+    "kind": "text",
+    "maxChars": 160
+  },
+  "standIn": {
+    "text": "Order 4471 arrived with two broken monitors; replacements are needed before 12 March."
+  },
+  "expect": {
+    "answerIncludes": ["monitor"]
+  },
+  "note": "maxChars 160; the key fact is the broken monitors."
+}

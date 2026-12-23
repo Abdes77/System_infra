@@ -1,0 +1,24 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page's Python example sets status; its cURL and PHP examples still say campaign_status, the old name. We send status, as for a campaign.",
+  "input": {
+    "kind": "ad_group",
+    "id": "5001",
+    "parentId": "4001",
+    "status": "paused"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://graph.facebook.com/v27.0/5001?appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}",
+      "content-type": "application/json"
+    },
+    "body": {
+      "status": "PAUSED"
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}

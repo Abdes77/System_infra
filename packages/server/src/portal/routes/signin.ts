@@ -193,7 +193,7 @@ export const portalSignOutRoute: PortalRouteModule = {
       const tenant = c.get('host').tenant;
       if (!tenant) return errorResponse('NOT_FOUND', undefined, requestId);
       const db = getTenantDb(tenant.id);
-      const user = await readPortalSession(db, portalCookieOf(c));
+      const user = await readPortalSession(db, portalCookieOf(c), sessionHostOf(c.req.url));
       if (user !== null)
         await endSession(db, { id: user.sessionId, portalUserId: user.id }, requestId);
       expirePortalCookie(c);

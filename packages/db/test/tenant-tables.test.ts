@@ -84,10 +84,16 @@ describe('the kinds of design part 38, 2.4', () => {
   // merge of main (restore manifest)"). TSCH's three schedule tables by TSCHS03a (docs/DECISIONS.md,
   // "TSCHS03a (restore manifest)"); TKNWS03 adds the three knowledge tables as `restore`; TINB3's
   // `inbox_ai_turns` (model calls already made) is `keep`; T19A adds script_invocations (keep);
-  // T20A's four portal tables are keep (T20AS01).
+  // T20A's four portal tables are keep (T20AS01). T14E's three money tables (`legal_entities`,
+  // `currencies`, `exchange_rates`) are `restore`, classified at its merge of main (chain C).
   // T11A's two dated twins of the audit log and the outbox are `keep` like the old tables (T11AS01).
   // T05S02 adds the sign-in policy `signin_policy` as `keep` (a security setting a restore must
   // never weaken).
+  // T06C adds the two `restore` tables of CSV import jobs, `imports` and `import_chunks` (merged at
+  // "T06C merge of main", again at "T06C second merge of main", at "T06C merge of main (TKNW)", at
+  // "T06C merge of main (TINB3)", at "T06C merge of main (T09D, T06A)", at "T06C merge of main
+  // (T19A)", at "T06C merge of main (T20A)", at "T06C merge of main (T13C, T11A)" and at "T06C
+  // merge of main (T05)").
   // T13D's two conversation tables are keep too (T13DS01).
   // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
   const FEED_KEEP = ['change_log', 'change_feed_epoch'];
@@ -96,8 +102,8 @@ describe('the kinds of design part 38, 2.4', () => {
     expect(of('keep')).toHaveLength(40);
   });
 
-  it('has 48 restore, 38 keep, two counters, two transient and one guard', () => {
-    expect(of('restore')).toHaveLength(48);
+  it('has 53 restore, 38 keep, two counters, two transient and one guard', () => {
+    expect(of('restore')).toHaveLength(53);
     // T06A's two tables are counted by the case before this one.
     expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(38);
     expect(TENANT_TABLES.signin_policy?.restore).toBe('keep');
@@ -107,6 +113,8 @@ describe('the kinds of design part 38, 2.4', () => {
     expect(TENANT_TABLES.script_invocations?.restore).toBe('keep');
     expect(TENANT_TABLES.design_settings?.restore).toBe('keep');
     expect(TENANT_TABLES.inbox_ai_turns?.restore).toBe('keep');
+    expect(TENANT_TABLES.imports?.restore).toBe('restore');
+    expect(TENANT_TABLES.import_chunks?.restore).toBe('restore');
     expect(of('counter')).toEqual(['record_counters', 'record_counter_scopes']);
     expect(TENANT_TABLES.record_counters?.columns).toEqual(['next_value']);
     expect(TENANT_TABLES.record_counter_scopes?.columns).toEqual(['next_value']);

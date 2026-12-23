@@ -1,5 +1,6 @@
 // `pnpm ai:eval` (design part 13, 2.20 and 4.2): runs the evaluation cases of a task through the
-// real `ai.ask` of a test app, as `eval.test.ts` does, and writes the report that is the evidence
+// real procedures of a test app (`chat`, `builder.propose`) or the AI step's own `askAiStep`
+// (`workflow.step`), as `eval.test.ts` does, and writes the report that is the evidence
 // for moving a task to another model. Live (`--live`, needs ANTHROPIC_API_KEY), every model and
 // effort of the matrix is set through `AI_TASK_OVERRIDES`; without it one pass of the stand-in
 // runs. `runEval` is exported for the test. Started by `tools/ai-eval/run.mjs`.
@@ -11,16 +12,16 @@ import { median } from '../../../../tools/kpi/k3-compare.mjs';
 import { costOf } from '../../src/ai/prices.ts';
 import { testApp } from '../../src/testing.ts';
 import { ArgError, type EvalOptions, parseEvalArgs } from './args.ts';
-import { type EvalCase, type EvalKind, loadCases } from './case.ts';
-import { checkCase, type EvalOutcome, readOnPurpose } from './checks.ts';
-import { clearModelSettings, runCase } from './runner.ts';
-import { seedEvalWorld } from './world.ts';
+import { type EvalKind, loadCases, loadStepCases } from './case.ts';
+import { checkStepCase, type ModelUse, type StepOutcome } from './checks.ts';
+import { clearModelSettings, evaluateCase, runStepCase } from './runner.ts';
+import { type EvalWorld, seedEvalWorld } from './world.ts';
 
 /** What a run keeps of one case: enough to score and price it. */
 export interface RunRecord {
   kind: EvalKind;
   passed: boolean;
-  /** The model that answered the run's last turn ('' when `ai.ask` failed). */
+  /** The model that answered the run's last turn ('' when none did). */
   modelId: string;
   usage: { input: number; output: number; cacheRead: number; cacheWrite: number };
   /** The run's wall time. */
@@ -129,21 +130,70 @@ export interface EvalRunResult {
   lines: string[];
 }
 
-/** An outcome for a run that threw before the question was answered: a failed run. */
-const thrown = (error: unknown, seconds: number): EvalOutcome => ({
-  answer: '',
-  steps: 0,
-  stopped: 'failed',
+/** A run that threw before it could be judged: a failed run. */
+const thrown = (error: unknown, seconds: number): Awaited<ReturnType<typeof evaluateCase>> => ({
+  outcome: {
+    toolsCalled: [],
+    usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    model: '',
+    seconds,
+  } satisfies ModelUse,
+  failures: [`the run threw: ${(error as Error)?.message ?? String(error)}`.slice(0, 200)],
+});
+
+/** A step outcome for a run that threw an error other than `ModelUnavailableError`: failed. */
+const stepThrown = (error: unknown, live: boolean, seconds: number): StepOutcome => ({
+  live,
+  ok: false,
   code: `THROWN_${(error as Error)?.message ?? String(error)}`.slice(0, 200),
-  toolsCalled: [],
-  toolResults: [],
-  parts: [],
-  refusedDisplays: [],
-  reread: [],
-  usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+  text: '',
   model: '',
+  usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
   seconds,
 });
+
+/** One case of any task, made runnable: its id, kind and one checked run. */
+interface Runnable {
+  id: string;
+  kind: EvalKind;
+  run(
+    world: EvalWorld,
+    live: boolean,
+  ): Promise<{ failures: string[]; model: string; usage: RunRecord['usage']; seconds: number }>;
+}
+
+/** The cases of the task as runnables. */
+function runnables(task: string): Runnable[] {
+  if (task === 'workflow.step') {
+    return loadStepCases().map((c) => ({
+      id: c.id,
+      kind: c.kind,
+      run: async (world, live) => {
+        const started = performance.now();
+        let outcome: StepOutcome;
+        try {
+          outcome = await runStepCase(world, c, { live });
+        } catch (error) {
+          outcome = stepThrown(error, live, (performance.now() - started) / 1000);
+        }
+        const failures = checkStepCase(world.fill(c), outcome);
+        return { failures, model: outcome.model, usage: outcome.usage, seconds: outcome.seconds };
+      },
+    }));
+  }
+  const app = testApp();
+  return loadCases(task).map((c) => ({
+    id: c.id,
+    kind: c.kind,
+    run: async (world, live) => {
+      const started = performance.now();
+      const { outcome, failures } = await evaluateCase(world, c, { app, live }).catch((error) =>
+        thrown(error, (performance.now() - started) / 1000),
+      );
+      return { failures, model: outcome.model, usage: outcome.usage, seconds: outcome.seconds };
+    },
+  }));
+}
 
 /**
  * Runs the cases of a task and, for a live run or `standInReport`, writes the report. The world is
@@ -157,7 +207,7 @@ export async function runEval(
   const { live, task } = options;
   const matrix = live || options.standInReport;
   if (!live) clearModelSettings();
-  let cases: EvalCase[] = loadCases(task);
+  let cases = runnables(task);
   if (options.caseIds) {
     const known = new Set(cases.map((c) => c.id));
     const unknown = options.caseIds.filter((id) => !known.has(id));
@@ -169,8 +219,6 @@ export async function runEval(
   const efforts = matrix ? options.efforts : [options.efforts[0] ?? 'high'];
   const repeat = matrix ? options.repeat : 1;
   const world = await seedEvalWorld();
-  const app = testApp();
-  const onPurpose = readOnPurpose(world.facts);
   const results: ReportRow[] = [];
   const failed: EvalRunResult['failed'] = [];
   const operatorOverrides = process.env.AI_TASK_OVERRIDES;
@@ -181,14 +229,8 @@ export async function runEval(
         const runs: RunRecord[] = [];
         for (let at = 0; at < repeat; at++) {
           for (const c of cases) {
-            const started = performance.now();
-            let outcome: EvalOutcome;
-            try {
-              outcome = await runCase(world, c, { app, live });
-            } catch (error) {
-              outcome = thrown(error, (performance.now() - started) / 1000);
-            }
-            const failures = checkCase(world.fill(c), outcome, onPurpose);
+            const outcome = await c.run(world, live);
+            const { failures } = outcome;
             if (failures.length > 0 && results.length === 0 && at === 0) {
               failed.push({ id: c.id, kind: c.kind, failures });
             }

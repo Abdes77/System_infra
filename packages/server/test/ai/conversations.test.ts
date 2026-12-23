@@ -26,6 +26,7 @@ import {
 } from '../../src/adapters/model.ts';
 import { groundsWithHistory } from '../../src/ai/conversations.ts';
 import { PREVIEW_HEADER } from '../../src/context.ts';
+import { quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
 import { CONVERSE_TIME_MS } from '../../src/procedures/ai.ts';
 import { testApp } from '../../src/testing.ts';
 import { supportSession } from '../device/support.ts';
@@ -1056,6 +1057,49 @@ describe('groundsWithHistory', () => {
     const overflowed = [{ grounds: { t1: ['a'] }, groundsOverflow: true }];
     expect(groundsWithHistory(own, overflowed).overflow).toBe(true);
     expect(groundsWithHistory({ grounds: {}, overflow: true }, []).overflow).toBe(true);
+  });
+});
+
+describe('the month quota', () => {
+  // T06C (`QUOTA_SITES`): `ai.converse` spends the tokens `ai.ask` does, so it stands under the same quota.
+  it('answers 402 once the AI tokens of the month reached it, before the model, and stores nothing', async () => {
+    const day = new Date().toISOString().slice(0, 10);
+    /** A fresh usage cache in which the workspace used `tokens` AI tokens this month. */
+    const tokensUsed = (tokens: number) =>
+      setQuotaUsage(
+        quotaUsageCache({
+          read: async (id) =>
+            id === ws.tenantId
+              ? [{ metric: 'ai_tokens', latest: tokens, latestDay: day, monthSum: tokens }]
+              : [],
+        }),
+      );
+    await grant(
+      ws.tenantId,
+      { 'ai.chat': true, 'ai.history': true },
+      { 'ai.tokens_month': 500, 'limits.enforce': 1 },
+    );
+    const was = tokensUsed(500);
+    try {
+      // A fresh app: the tenant state is cached per app.
+      const metered = testApp();
+      const before = await countRows();
+      const question = { conversationId: null, text: 'Count for the quota' };
+      const refused = await converse(ws.members.admin, question, metered);
+      expect(refused.status, JSON.stringify(refused.data)).toBe(402);
+      expect(refused.data.code).toBe('QUOTA_EXCEEDED');
+      expect(refused.data.data).toEqual({ key: 'ai.tokens_month', used: 500, limit: 500 });
+      expect(turns).not.toHaveBeenCalled();
+      expect(await countRows()).toEqual(before);
+
+      tokensUsed(499);
+      const below = await converse(ws.members.admin, question, metered);
+      expect(below.status, JSON.stringify(below.data)).toBe(200);
+      expect(turns).toHaveBeenCalled();
+    } finally {
+      setQuotaUsage(was);
+      await grant(ws.tenantId, { 'ai.chat': true, 'ai.history': true }, { 'limits.enforce': 0 });
+    }
   });
 });
 

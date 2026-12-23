@@ -1,0 +1,38 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/lead-sync/leadsync?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page names the status and the message; the form of the body is that of the error page. It is a missing right, not a bad token.",
+  "ctx": {},
+  "input": {
+    "name": "Quote [gh78]",
+    "marker": "gh78",
+    "headline": "Get a free quote",
+    "description": "We call you back within a day.",
+    "privacyUrl": "https://example.com/privacy",
+    "thankYouUrl": "https://example.com/thanks",
+    "fields": ["full_name", "email", "phone", "postal_code", "city", "message"],
+    "notify": null
+  },
+  "response": {
+    "status": 401,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "message": "Member is not authorized to create LeadGenForm",
+      "status": 401
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "permission",
+      "code": "401",
+      "message": "Member is not authorized to create LeadGenForm",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

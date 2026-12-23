@@ -1,0 +1,158 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-17T11:17:34Z",
+  "runner": "01LiNewzQBWYZr8iQJPdef4J",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "T06CS01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T14:48:37Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T06CS02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T15:54:22Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T06CS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T17:10:47Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T06CS04": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-17T18:31:27Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T06CS05a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T18:55:41Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "T06CS05b": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-17T20:47:13Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T06CS06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T22:09:24Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T06CS07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-17T23:36:47Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T06CS08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T00:27:45Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T06CS09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T02:16:13Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T06CS10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T04:30:27Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T06CS11": {
+      "status": "todo",
+      "attempts": 1,
+      "rescued": true
+    },
+    "T06CS12": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on T06CS11b, which was not built"
+    },
+    "T06CS11a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-18T08:56:33Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T06CS11b": {
+      "status": "blocked",
+      "attempts": 1,
+      "rescue_child": true,
+      "partial_work": "autobuild/failed/T06CS11b.patch",
+      "reason": "its builder reported BLOCKED again after a rescue. Two readings are worse than the start by the tolerance, though every target is met: K3 compare (command 3) and K5 (command 4). All else passed. Nothing was repaired (protected). Start = 363f031ce3807478308a9b669b12726fc52d312c (parent of the \"T06C: plan\" commit).",
+      "blocked_at": "2026-12-18T10:13:24Z"
+    }
+  },
+  "known": [
+    "T06CS01",
+    "T06CS02",
+    "T06CS03",
+    "T06CS04",
+    "T06CS05a",
+    "T06CS05b",
+    "T06CS06",
+    "T06CS07",
+    "T06CS08",
+    "T06CS09",
+    "T06CS10",
+    "T06CS11a",
+    "T06CS11b",
+    "T06CS12"
+  ],
+  "watchdog": "trig_012ACe9nVWTC1MNCoGMpdr6M",
+  "runner_started_at": "2026-12-17T13:33:24Z",
+  "last_failure": {
+    "id": "T06CS11b",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T06CS11b.md) says:\nTwo readings are worse than the start by the tolerance, though every target is met: K3 compare (command 3) and K5 (command 4). All else passed. Nothing was repaired (protected). Start = 363f031ce3807478308a9b669b12726fc52d312c (parent of the \"T06C: plan\" commit).\n\nSuites: verify pass (799.7 s, 909 files passed, 32662 tests); test:e2e pass (1992 s); check:selftest pass; frozen:reviewed pass; kpi:k1 pass; kpi:k2 pass; kpi:k4 missed in the first run (1 failed of 5109 requests), pass on a second run (0 failed of 5103) recorded in docs/acceptance/suites.json with `pnpm accept:run --only kpi:k4 --strict`. All `at` are later than the newest code commit (2026-12-18T08:56:33Z). Flaky: kpi:k4 once.\nK1: pass (98.1 s run; `node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4` prints ok).\nK2: pass.\nK4: 0 failed of 5103 requests (60/s over 85 s; latency p50 25 ms, p95 468 ms); first run 1 failed of 5109 (p95 979 ms), flaky.\nKL1: 1.24 (B list p95 30.96 ms alone, 38.41 ms beside A), pass.\nKL2: 600 of 1200 accepted, 600 refused with 429, pass.\nKL3: 0.116 ms (me.get p95 15.311 vs 15.208 ms), pass.\nKL4: 5000 distinct rows, 5 SIGKILLs, pass.\nKL5: 0 refusals, pass. `pnpm kpi:limits --gate` exit 0.",
+    "log": null,
+    "at": "2026-12-18T10:13:24Z"
+  },
+  "finished_at": "2026-12-18T10:13:44Z"
+}

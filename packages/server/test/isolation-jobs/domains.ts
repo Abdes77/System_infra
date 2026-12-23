@@ -1,25 +1,45 @@
 // The jobs `on.domains.expired`, `on.domains.failing` and `on.domains.deactivated` (track T01A,
-// docs/design/part-01.md 2.7): each handler mails the admins of the event's tenant about the
-// hostname the event carries (the domain job writes it from the tenant's own custom domain). A's
-// event names a hostname of A; the same event carrying B's and C's tenant, user and invitation ids
-// beside it reads nothing of B or C: the admins are those of A, and only A's owner gets mail.
+// docs/design/part-01.md 2.7; the portal scope of T20ES03b, docs/design/part-20.md 2.23): each
+// handler mails the admins of the event's tenant about the hostname the event carries (the domain
+// job writes it from the tenant's own custom domain or portal address, the latter with
+// `scope: 'portal'`). A's event names a hostname of A; the same event carrying B's and C's tenant,
+// user and invitation ids beside it reads nothing of B or C: the admins are those of A, and only
+// A's owner gets mail. Each job gets the workspace events and the portal-scoped ones.
 import { adminMail, markStart } from './staff-access.ts';
-import type { JobCaseIds, JobInputs } from './types.ts';
+import type { JobCaseEvent, JobCaseIds, JobInputs } from './types.ts';
 
-const events =
-  (topic: string) =>
-  ({ a, b, c }: JobCaseIds) => {
-    const hostname = `crm.${a.subdomain}.example`;
-    const deactivatesAt = '2026-01-03T00:00:00.000Z';
-    return markStart([
-      { topic, payload: { hostname, deactivatesAt } },
-      { topic, payload: { hostname, deactivatesAt, tenantId: b.tenantId, userId: b.ownerId } },
-      {
-        topic,
-        payload: { hostname, deactivatesAt, tenantId: c.tenantId, invitationId: c.invitationId },
+/** A's event about `hostname`, and the same event carrying B's and C's ids beside it. */
+const eventsAbout = (
+  topic: string,
+  { b, c }: JobCaseIds,
+  hostname: string,
+  scope: { scope?: 'portal' },
+): JobCaseEvent[] => {
+  const deactivatesAt = '2026-01-03T00:00:00.000Z';
+  return [
+    { topic, payload: { hostname, deactivatesAt, ...scope } },
+    {
+      topic,
+      payload: { hostname, deactivatesAt, ...scope, tenantId: b.tenantId, userId: b.ownerId },
+    },
+    {
+      topic,
+      payload: {
+        hostname,
+        deactivatesAt,
+        ...scope,
+        tenantId: c.tenantId,
+        invitationId: c.invitationId,
       },
-    ]);
-  };
+    },
+  ];
+};
+
+const events = (topic: string) => (ids: JobCaseIds) =>
+  markStart([
+    ...eventsAbout(topic, ids, `crm.${ids.a.subdomain}.example`, {}),
+    ...eventsAbout(topic, ids, `help.${ids.a.subdomain}.example`, { scope: 'portal' }),
+  ]);
 
 export const jobs: JobInputs = {
   'on.domains.expired': { events: events('domains.expired'), produced: adminMail },

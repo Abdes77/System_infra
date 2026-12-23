@@ -25,9 +25,10 @@ export const ai = {
    * Answers the last (user) message from records the caller may read. `stopped` is `step_limit`
    * when the model used all six steps without a final text (then `answer` is empty). A tenant
    * past its daily limit (`limits.aiRequests`, default 200) gets `VALIDATION` with the issue
-   * `{ path: 'aiRequests', code: 'daily_limit' }`.
+   * `{ path: 'aiRequests', code: 'daily_limit' }`. A tenant whose AI tokens of the month reached
+   * its quota `ai.tokens_month` gets `QUOTA_EXCEEDED` (when limits are enforced).
    */
-  ask: procedure({ ...chat, effect: 'spend' })
+  ask: procedure({ ...chat, effect: 'spend', quota: 'ai.tokens_month' })
     .input(z.object({ messages: z.array(askMessageSchema).min(1).max(ASK_MAX_MESSAGES) }))
     .output(
       z.object({
@@ -44,12 +45,12 @@ export const ai = {
    * already asked answers the stored answer again without asking the model. Refusals: `NOT_FOUND`
    * (no conversation, or message, of this user with that id); `VALIDATION` with the codes
    * `feature_off` (no `ai.chat`), `support_session`, `preview`, `conversation_closed`,
-   * `conversation_full`, `daily_limit`; `AI_UNAVAILABLE`. A declined question is stored and
+   * `conversation_full`, `daily_limit`; `AI_UNAVAILABLE`; `QUOTA_EXCEEDED` as for `ask`. A declined question is stored and
    * answered with `stopped: 'declined'` and no parts. A question without a final text after six
    * model turns, or when the time of the call is used, is stored and answered with
    * `stopped: 'step_limit'` and no parts.
    */
-  converse: procedure({ ...history, effect: 'spend' })
+  converse: procedure({ ...history, effect: 'spend', quota: 'ai.tokens_month' })
     .input(
       z.object({
         conversationId: z.uuid().nullable(),

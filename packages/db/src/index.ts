@@ -74,9 +74,16 @@ export {
   updateOutboxRow,
 } from './logs.ts';
 export { processOutbox } from './outbox.ts';
-export { type AuthDb, authDb, pingDb, platformApi } from './platform-api.ts';
+export {
+  type AuthDb,
+  authDb,
+  hostChanges,
+  noteHostChange,
+  pingDb,
+  platformApi,
+} from './platform-api.ts';
 export { isReservedSubdomain, RESERVED_SUBDOMAINS } from './reserved-subdomains.ts';
-export { normaliseHost, resolveTenant } from './resolve-tenant.ts';
+export { normaliseHost, resolvableHost, resolveTenant } from './resolve-tenant.ts';
 export { RESTORE_SWAP_SQL, restoreStageClear, restoreStagePut } from './restore.ts';
 export { assertSafeDbRole } from './role-safety.ts';
 export {
@@ -101,6 +108,16 @@ export {
   TRANSIENT_TABLES,
   tenantTableIssues,
 } from './tenant-tables.ts';
+export {
+  setTenantWorkLimit,
+  TENANT_WORK_DEFAULT,
+  TENANT_WORK_WAIT_MS,
+  TenantBusyError,
+  type TenantWorkSettings,
+  takeTenantWorkOver,
+  tenantWorkInUse,
+  tenantWorkSettingsOf,
+} from './tenant-work.ts';
 export {
   commitChange,
   type EventDoneOptions,

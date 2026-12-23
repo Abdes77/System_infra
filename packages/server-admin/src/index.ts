@@ -1,4 +1,10 @@
-export { type AdminDeps, createAdminApp, fleetCronBudgetMs, HEALTH_TTL_MS } from './app.ts';
+export {
+  type AdminDeps,
+  createAdminApp,
+  fleetCronBudgetMs,
+  HEALTH_TTL_MS,
+  rolloutCronBudgetMs,
+} from './app.ts';
 export {
   changesSomething,
   READ_ONLY_PROCEDURES,
@@ -96,6 +102,7 @@ export {
   startFleetTicks,
   sweepPart,
   type TenantHealth,
+  type TickLoop,
   takeLease,
   withFleetTicks,
 } from './fleet/index.ts';
@@ -111,6 +118,44 @@ export {
   runIsolationCheck,
   setIsolationCheckForTests,
 } from './fleet/isolation.ts';
+export {
+  type CreateRolloutInput,
+  cancelRollout,
+  createRollout,
+  type GateReason,
+  OPEN_ROLLOUT_STATES,
+  type PlanRolloutPageOptions,
+  type PlanRolloutPageResult,
+  pauseRollout,
+  planRolloutPage,
+  ROLLOUT_CONCURRENCY,
+  ROLLOUT_PLAN_PAGE,
+  type Rollout,
+  type RolloutControlOptions,
+  type RolloutCursor,
+  RolloutNotFoundError,
+  type RolloutSelector,
+  type RolloutState,
+  resumeRollout,
+  startRollout,
+  type TargetState,
+} from './fleet/rollouts/index.ts';
+export {
+  type LeasedRollout,
+  leaseRollout,
+  ROLLOUT_CRON_BUDGET_MS,
+  ROLLOUT_LEASE_EXTRA_MS,
+  ROLLOUT_MIN_LEFT_MS,
+  ROLLOUT_WORKER_BUDGET_MS,
+  ROLLOUT_WORKER_EVERY_MS,
+  type RolloutTickContext,
+  type RolloutTickDeps,
+  type RolloutTickOptions,
+  type RolloutTickReport,
+  type RolloutTickSummary,
+  releaseRollout,
+  runRolloutTick,
+} from './fleet/rollouts/tick.ts';
 export { alertEmailText, alertText, reasonText } from './fleet/text.ts';
 export {
   type AdminEnv,

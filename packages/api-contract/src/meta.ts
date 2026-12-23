@@ -4,6 +4,7 @@ import type { FeatureKey } from '@erp/config';
 import type { GrantKey } from '@erp/permissions';
 import { oc } from '@orpc/contract';
 import { ERRORS } from './errors.ts';
+import type { QuotaKey } from './quota.ts';
 
 /**
  * What a procedure does (docs/design/part-01.md 2.5): `read` only reads, `change` changes data of
@@ -38,6 +39,12 @@ export interface ProcedureMeta {
    * means "any of them"; an empty list refuses everyone.
    */
   grant?: GrantKey | readonly GrantKey[];
+  /**
+   * The quota the procedure grows (`QUOTA_SITES` of `quota.ts`, design part 6, 2.12). After the
+   * feature check and the grant, a call is refused with `402 QUOTA_EXCEEDED` while the tenant's
+   * measured amount is at or above its limit (in `enforce` mode; `observe` only counts it).
+   */
+  quota?: QuotaKey;
   /**
    * `lazy`: the handler builds the member's access itself, only when it needs it (configuration,
    * policy and record store are not loaded before it runs; the session, the tenant's state, its

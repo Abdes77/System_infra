@@ -38,6 +38,14 @@
 // bounds as `askModel` (the output cap, signals, a timeout, the SDK's retries), and the same
 // `route`: on `eu` its model is the eu route's Bedrock model (`bedrockModel`, the same settings
 // and checks as an `askModel` turn), never the default route's (third closing merge).
+//
+// `runModelSteps` may name a task (T13ES02a, builder help): then it runs with what `askModel` gives
+// a task — the task's model, effort and output limit, the system text marked for caching, a run
+// whose last step was declined run once more from the start on the route's fallback model (fresh
+// tools from the factory, usage of both counted), provider failures as `ModelUnavailableError` —
+// gives each step as a `ModelTurn` with the prompt it was sent to `onStep` and to the test step
+// listener, and its stand-in is the same replay as `askModel`'s (`scriptedStep`, `mockTurn`), tool
+// calls included, read from the SDK's prompt. Without a task it is unchanged.
 import { createAnthropic } from '@ai-sdk/anthropic';
 import {
   APICallError,
@@ -148,6 +156,8 @@ export interface AskTextInput {
   /** Instead of the task's output limit. */
   maxOutputTokens?: number;
   route?: AiRoute;
+  /** Cancels the turn (the caller's job ending), as `askModel`'s `abortSignal`. */
+  abortSignal?: AbortSignal;
 }
 /** One text answer without tools. */
 export interface TextAnswer {
@@ -204,6 +214,11 @@ interface TurnRequest extends AskModelInput {
    * is left of the turn's time rather than in a time of its own.
    */
   deadline?: AbortSignal;
+  /**
+   * A step of a `runModelSteps` run with a task (T13ES02a): without a matching fixture the stand-in
+   * answers `STAND_IN_TEXT`, never the chat's default conversation (whose tools the run lacks).
+   */
+  steps?: boolean;
 }
 
 /**
@@ -315,7 +330,9 @@ function scriptedStep(input: TurnRequest): { step: number; scripted: MockStep } 
   const step = stepIndex(input.messages);
   const scripted = fixture
     ? (fixture.steps[step] ?? { text: '' })
-    : defaultStep(input.messages, step);
+    : input.steps
+      ? { text: STAND_IN_TEXT }
+      : defaultStep(input.messages, step);
   return { step, scripted };
 }
 
@@ -783,6 +800,7 @@ export async function askText(input: AskTextInput): Promise<TextAnswer> {
     tools: {},
     ...(input.route ? { route: input.route } : {}),
     ...(input.maxOutputTokens !== undefined ? { maxOutputTokens: input.maxOutputTokens } : {}),
+    ...(input.abortSignal ? { abortSignal: input.abortSignal } : {}),
     textOnly: true,
   });
   return {
@@ -811,19 +829,45 @@ const STAND_IN_TEXT = 'Thank you for your message.';
 
 export type { SdkMessage as StepsMessage };
 
+/** What the model was shown in one step: its system text and the SDK messages, tool results included. */
+export interface StepPrompt {
+  system: string;
+  messages: SdkMessage[];
+}
+
 export interface ModelStepsInput {
+  /**
+   * The task whose settings the run takes (T13ES02a): its model, effort and output limit, the system
+   * text marked for caching, the refusal fallback, provider failures as `ModelUnavailableError`, and
+   * on the stand-in the scripted fixtures with their tool calls. Without one the run is as before:
+   * `UNTASKED_SETTINGS`' output limit, no effort or cache mark, a text-only stand-in, no fallback.
+   */
+  task?: AiTask;
   system: string;
   /** The conversation in the AI SDK's form. */
   messages: SdkMessage[];
-  /** AI SDK tools, each with its `execute`; the SDK runs them between the steps. */
-  tools: ToolSet;
+  /**
+   * AI SDK tools, each with its `execute`; the SDK runs them between the steps. A factory is called
+   * once per run, so a fallback run after a refusal starts with fresh tool state.
+   */
+  tools: ToolSet | (() => ToolSet);
   /** The most model steps; the last one may not call a tool (`toolChoice: 'none'`). */
   maxSteps: number;
-  /** As `askModel`: the most tokens a step may write, `MAX_OUTPUT_TOKENS` when absent, capped. */
+  /** Checked after each step that called tools, besides `maxSteps`: true ends the run. */
+  stopWhen?: () => boolean;
+  /** Replaces `LAST_STEP_NOTE` in the instructions of the last step. */
+  lastStepNote?: string;
+  /** Called after each step with the step as a turn (its own usage) and the prompt it was sent. */
+  onStep?: (turn: ModelTurn, prompt: StepPrompt) => void;
+  /**
+   * As `askModel`: the most tokens a step may write, the task's (1,024 without a task) when absent,
+   * capped at `MAX_OUTPUT_TOKENS_CAP`.
+   */
   maxOutputTokens?: number;
   /** As `askModel`: cancels the turn; combined with `signal` and `timeoutMs` when several are given. */
   abortSignal?: AbortSignal;
   signal?: AbortSignal;
+  /** Bounds the whole turn, a fallback run included. */
   timeoutMs?: number;
   /** As `askModel`: retries of the AI SDK on a failed call; the SDK's default when absent. */
   maxRetries?: number;
@@ -840,38 +884,160 @@ export interface ModelStepsInput {
 export interface ModelStepsResult {
   /** The text of the last step. */
   text: string;
-  /** How many model steps ran. */
+  /** How many model steps ran (of the run that answered). */
   steps: number;
-  /** Every tool call of every step, in order. */
+  /** Every tool call of every step of the run that answered, in order. */
   toolCalls: ModelToolCall[];
   tokens: number;
+  /**
+   * Without a task the language model's id; with a task the model that answered the last step
+   * (`mock`, `mock-eu`, `-fallback` on the stand-in).
+   */
   modelId: string;
+  /** The tokens of every step, a declined run before a fallback run included. */
+  usage: ModelUsage;
+  /** Why the last step ended. */
+  stop: ModelStop;
+}
+
+/** Observes every step of `runModelSteps`: the step as a turn, its prompt and the task (tests only). */
+export type ModelStepListener = (
+  turn: ModelTurn,
+  prompt: StepPrompt,
+  task: AiTask | undefined,
+) => void;
+let stepListener: ModelStepListener | null = null;
+
+/**
+ * Installs (or with null removes) the listener called after every step of `runModelSteps`, live or
+ * stand-in, beside the `askModel` turn listener. It observes only; production never sets one.
+ */
+export function setModelStepListenerForTests(listener: ModelStepListener | null): void {
+  stepListener = listener;
 }
 
 type StandInResult = Awaited<ReturnType<MockLanguageModelV4['doGenerate']>>;
 type StandInPrompt = Parameters<MockLanguageModelV4['doGenerate']>[0]['prompt'];
+type StandInContent = StandInResult['content'][number];
+
+/** The text parts of a prompt message, joined. */
+function promptText(content: readonly { type: string; text?: string }[], gap: string): string {
+  return content.map((part) => (part.type === 'text' ? (part.text ?? '') : '')).join(gap);
+}
 
 /** The text of the last user message of a prompt in the SDK's provider form. */
 function lastPromptUserText(prompt: StandInPrompt): string {
   for (let at = prompt.length - 1; at >= 0; at--) {
     const message = prompt[at];
     if (message?.role !== 'user') continue;
-    return message.content.map((part) => (part.type === 'text' ? part.text : '')).join(' ');
+    return promptText(message.content, ' ');
   }
   return '';
 }
 
-/** The answer of the stand-in: the last text of the matching fixture, never a tool call. */
-function standInAnswer(question: string): string {
-  const lower = question.toLowerCase();
-  const fixture = fixtures.find((f) => lower.includes(f.match.toLowerCase()));
-  if (!fixture) return STAND_IN_TEXT;
-  const texts = fixture.steps.map((step) => step.text).filter((t): t is string => !!t);
-  return (texts[texts.length - 1] ?? STAND_IN_TEXT).replaceAll('{{last}}', '');
+/**
+ * A prompt in the SDK's provider form as the conversation the replay reads (`scriptedStep`,
+ * `mockTurn`): the system text, the user texts, the assistant's tool calls and the tool results (an
+ * invalid input or a failed `execute` as an error result).
+ */
+function promptConversation(prompt: StandInPrompt): { system: string; messages: ModelMessage[] } {
+  const system: string[] = [];
+  const messages: ModelMessage[] = [];
+  for (const message of prompt) {
+    if (message.role === 'system') system.push(message.content);
+    else if (message.role === 'user') {
+      messages.push({ role: 'user', content: promptText(message.content, ' ') });
+    } else if (message.role === 'assistant') {
+      const toolCalls = message.content.flatMap((part) =>
+        part.type === 'tool-call'
+          ? [{ id: part.toolCallId, name: part.toolName, input: part.input }]
+          : [],
+      );
+      messages.push({ role: 'assistant', content: promptText(message.content, ''), toolCalls });
+    } else {
+      const results = message.content.flatMap((part): ModelToolResult[] => {
+        if (part.type !== 'tool-result') return [];
+        const output = part.output;
+        return [
+          {
+            id: part.toolCallId,
+            name: part.toolName,
+            output: 'value' in output ? output.value : output.type,
+            isError: output.type !== 'json' && output.type !== 'text' && output.type !== 'content',
+          },
+        ];
+      });
+      messages.push({ role: 'tool', results });
+    }
+  }
+  return { system: system.join('\n'), messages };
 }
 
-/** The no-key model: the SDK's mock language model answering from the fixtures, no network. */
-function standInModel(): LanguageModel {
+/** A replayed turn as the provider's answer: text and tool-call parts, finish, usage and model. */
+function standInResult(turn: ModelTurn): StandInResult {
+  const content: StandInContent[] = [
+    ...(turn.text ? [{ type: 'text' as const, text: turn.text }] : []),
+    ...turn.toolCalls.map((c) => ({
+      type: 'tool-call' as const,
+      toolCallId: c.id,
+      toolName: c.name,
+      input: JSON.stringify(c.input ?? {}),
+    })),
+  ];
+  const finishReason: StandInResult['finishReason'] =
+    turn.stop === 'refusal'
+      ? { unified: 'content-filter', raw: 'refusal' }
+      : turn.stop === 'tool_use'
+        ? { unified: 'tool-calls', raw: 'tool_use' }
+        : { unified: 'stop', raw: 'end_turn' };
+  const { input, output } = turn.usage;
+  return {
+    content,
+    finishReason,
+    usage: {
+      inputTokens: { total: input, noCache: input, cacheRead: 0, cacheWrite: 0 },
+      outputTokens: { total: output, text: output, reasoning: 0 },
+    },
+    response: { modelId: turn.model },
+    warnings: [],
+  };
+}
+
+/** A replayed turn on a step that may not call a tool: its text only, its output re-estimated. */
+function withoutToolCalls(turn: ModelTurn): ModelTurn {
+  if (turn.toolCalls.length === 0) return turn;
+  const usage: ModelUsage = { ...turn.usage, output: estimateTokens(turn.text) };
+  return {
+    ...turn,
+    toolCalls: [],
+    usage,
+    tokens: usage.input + usage.output,
+    stop: 'end',
+  };
+}
+
+/**
+ * The no-key model: the SDK's mock language model, no network. Without `scripted` (a run without a
+ * task) it answers the last text of the matching fixture and never calls a tool. With it (a run of
+ * a task) it is the same replay as `askModel`'s stand-in: the n-th step of the matching fixture
+ * answers the n-th step, tool calls as tool-call parts the SDK validates and executes, a refusal
+ * (`true`, or `'primary'` on the first run only) as a declined finish, with `mockTurn`'s estimate.
+ */
+function standInModel(scripted?: { route: AiRoute; attempt: Attempt }): LanguageModel {
+  if (scripted) {
+    return new MockLanguageModelV4({
+      provider: 'stand-in',
+      modelId: `${scripted.route === 'eu' ? 'mock-eu' : 'mock'}${scripted.attempt === 'fallback' ? '-fallback' : ''}`,
+      doGenerate: async (options): Promise<StandInResult> => {
+        const { system, messages } = promptConversation(options.prompt);
+        const request: TurnRequest = { system, messages, tools: {}, textOnly: false, steps: true };
+        const turn = mockTurn(request, scripted.route, scripted.attempt);
+        // The last step may not call a tool (`toolChoice: 'none'`): as a live model, the stand-in
+        // then answers the step's text only, never a tool call the SDK would reject.
+        return standInResult(options.toolChoice?.type === 'none' ? withoutToolCalls(turn) : turn);
+      },
+    });
+  }
   return new MockLanguageModelV4({
     provider: 'stand-in',
     modelId: 'stand-in',
@@ -890,6 +1056,15 @@ function standInModel(): LanguageModel {
       };
     },
   });
+}
+
+/** The answer of the stand-in: the last text of the matching fixture, never a tool call. */
+function standInAnswer(question: string): string {
+  const lower = question.toLowerCase();
+  const fixture = fixtures.find((f) => lower.includes(f.match.toLowerCase()));
+  if (!fixture) return STAND_IN_TEXT;
+  const texts = fixture.steps.map((step) => step.text).filter((t): t is string => !!t);
+  return (texts[texts.length - 1] ?? STAND_IN_TEXT).replaceAll('{{last}}', '');
 }
 
 /** Whether the eu route's settings are all set and all in the EU (no request is made). */
@@ -915,16 +1090,39 @@ export function stepsModelReady(route: AiRoute = 'default'): boolean {
   return Boolean(process.env.ANTHROPIC_API_KEY && process.env.AI_MODEL);
 }
 
+/** The run of a task: its settings and which run it is (the route's model or its fallback). */
+interface StepsTask {
+  settings: AiTaskSettings;
+  attempt: Attempt;
+}
+
 /**
- * The model of a `runModelSteps` turn: the test's, else the route's. As `askModel`, the stand-in
- * answers only when no AI setting is set at all; in live mode an eu turn takes the eu route's
- * Bedrock model or throws `route` (it never uses `ANTHROPIC_API_KEY`), and a default turn without
- * `ANTHROPIC_API_KEY` throws `route` rather than answer with the stand-in (inbox route review).
+ * Whether `askText` has a real model to ask on `route` for `task` (no request is made): false on
+ * the stand-in (no AI setting at all), whose echo must never become an answer that is kept (a
+ * workflow's AI step: T13FS02a); on `eu` the eu route's settings; on the default route
+ * `ANTHROPIC_API_KEY` and a model id, `AI_MODEL` or the task's own model when its row (with
+ * `AI_TASK_OVERRIDES`) names one. A malformed `AI_TASK_OVERRIDES` throws, as the turn would.
  */
-async function stepsModel(route: AiRoute): Promise<LanguageModel> {
+export function textModelReady(route: AiRoute = 'default', task?: AiTask): boolean {
+  if (!liveMode()) return false;
+  if (route === 'eu') return euConfigured();
+  if (!process.env.ANTHROPIC_API_KEY) return false;
+  const settings = turnSettings(task);
+  return Boolean(settings.model === 'default' ? process.env.AI_MODEL : settings.model);
+}
+
+/**
+ * The model of a `runModelSteps` run: the test's, else the route's. As `askModel`, the stand-in
+ * answers only when no AI setting is set at all; in live mode an eu run takes the eu route's
+ * Bedrock model (its fallback on a fallback run) or throws `route` (it never uses
+ * `ANTHROPIC_API_KEY`), and a default run without `ANTHROPIC_API_KEY` throws `route` rather than
+ * answer with the stand-in (inbox route review). A run of a task takes the task's model, or
+ * `AI_FALLBACK_MODEL` on a fallback run, as `anthropicTurn`.
+ */
+async function stepsModel(route: AiRoute, task?: StepsTask): Promise<LanguageModel> {
   if (modelHooks.languageModel) return modelHooks.languageModel;
-  if (!liveMode()) return standInModel();
-  if (route === 'eu') return bedrockModel('primary');
+  if (!liveMode()) return task ? standInModel({ route, attempt: task.attempt }) : standInModel();
+  if (route === 'eu') return bedrockModel(task?.attempt ?? 'primary');
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) {
     throw new ModelUnavailableError(
@@ -932,45 +1130,138 @@ async function stepsModel(route: AiRoute): Promise<LanguageModel> {
       'model: ANTHROPIC_API_KEY is not set for the default route',
     );
   }
-  return anthropicModel(key);
+  if (!task) return anthropicModel(key);
+  const modelId =
+    task.attempt === 'fallback'
+      ? fallbackModel(route)
+      : task.settings.model === 'default'
+        ? process.env.AI_MODEL
+        : task.settings.model;
+  return anthropicModel(key, modelId);
 }
 
 const modelIdOf = (model: LanguageModel): string =>
   typeof model === 'string' ? model : model.modelId;
 
-/** One model turn of several steps: the SDK's loop, tool calls and retries, at most `maxSteps`. */
-export async function runModelSteps(input: ModelStepsInput): Promise<ModelStepsResult> {
-  const model = await stepsModel(input.route ?? 'default');
-  const spent = input.spent ?? { tokens: 0 };
-  const before = spent.tokens;
-  const result = await generateText({
-    model,
-    instructions: input.system,
-    messages: input.messages,
-    tools: input.tools,
-    stopWhen: stepCountIs(input.maxSteps),
-    maxOutputTokens: outputCap(input.maxOutputTokens, UNTASKED_SETTINGS.maxOutputTokens),
-    ...callSignal({
-      ...(input.abortSignal ? { abortSignal: input.abortSignal } : {}),
-      ...(input.signal ? { signal: input.signal } : {}),
-      ...(input.timeoutMs === undefined ? {} : { deadline: AbortSignal.timeout(input.timeoutMs) }),
-    }),
-    ...(input.maxRetries === undefined ? {} : { maxRetries: input.maxRetries }),
-    prepareStep: ({ stepNumber }) =>
-      stepNumber >= input.maxSteps - 1
-        ? { toolChoice: 'none', instructions: `${input.system}\n\n${LAST_STEP_NOTE}` }
-        : undefined,
-    onStepEnd: (step) => {
-      spent.tokens += step.usage.totalTokens ?? 0;
-    },
-  });
+type StepsStep = Parameters<NonNullable<Parameters<typeof generateText>[0]['onStepEnd']>>[0];
+
+/** One step of a run as a turn: its text, tool calls, own usage, the model that answered and why it ended. */
+function stepTurn(step: StepsStep): ModelTurn {
+  const usage = usageOf(step.usage);
   return {
-    text: result.text,
-    steps: result.steps.length,
-    toolCalls: result.steps.flatMap((step) =>
-      step.toolCalls.map((c) => ({ id: c.toolCallId, name: c.toolName, input: c.input })),
-    ),
-    tokens: spent.tokens - before,
-    modelId: modelIdOf(model),
+    text: step.text,
+    toolCalls: step.toolCalls.map((c) => ({ id: c.toolCallId, name: c.toolName, input: c.input })),
+    tokens: usage.input + usage.output,
+    usage,
+    model: step.response.modelId,
+    stop: stopOf(step.finishReason, step.rawFinishReason),
   };
+}
+
+/**
+ * One `generateText` run of `runModelSteps`: the SDK's loop, tool calls and retries, at most
+ * `maxSteps` steps. With a task, a failure of the provider is `ModelUnavailableError('provider')`
+ * carrying the usage of `before` (a declined first run) and of the steps this run spent.
+ */
+async function stepsRun(
+  input: ModelStepsInput,
+  route: AiRoute,
+  attempt: Attempt,
+  deadline: AbortSignal | undefined,
+  before: ModelUsage,
+): Promise<ModelStepsResult> {
+  const tasked = input.task !== undefined;
+  const settings = turnSettings(input.task);
+  const spent = input.spent ?? { tokens: 0 };
+  const spentBefore = spent.tokens;
+  const turns: ModelTurn[] = [];
+  const prompts: StepPrompt[] = [];
+  const lastSystem = `${input.system}\n\n${input.lastStepNote ?? LAST_STEP_NOTE}`;
+  // A task's system text carries the cache mark, as `sdkTurn`'s; a run without one sends it plain.
+  const instructions = (content: string): string | SystemModelMessage =>
+    tasked ? { role: 'system', content, providerOptions: CACHED } : content;
+  try {
+    const model = await stepsModel(route, tasked ? { settings, attempt } : undefined);
+    const tools = typeof input.tools === 'function' ? input.tools() : input.tools;
+    const stopWhen = input.stopWhen;
+    const result = await generateText({
+      model,
+      instructions: instructions(input.system),
+      messages: input.messages,
+      tools,
+      stopWhen: stopWhen
+        ? [stepCountIs(input.maxSteps), () => stopWhen()]
+        : stepCountIs(input.maxSteps),
+      maxOutputTokens: outputCap(input.maxOutputTokens, settings.maxOutputTokens),
+      // The provider sends it as `output_config.effort`, as for an `askModel` turn of a task.
+      ...(tasked ? { providerOptions: { anthropic: { effort: settings.effort } } } : {}),
+      ...callSignal({
+        ...(input.abortSignal ? { abortSignal: input.abortSignal } : {}),
+        ...(input.signal ? { signal: input.signal } : {}),
+        ...(deadline ? { deadline } : {}),
+      }),
+      ...(input.maxRetries === undefined ? {} : { maxRetries: input.maxRetries }),
+      prepareStep: ({ stepNumber, messages }) => {
+        const last = stepNumber >= input.maxSteps - 1;
+        prompts[stepNumber] = { system: last ? lastSystem : input.system, messages: [...messages] };
+        return last ? { toolChoice: 'none', instructions: instructions(lastSystem) } : undefined;
+      },
+      onStepEnd: (step) => {
+        const turn = stepTurn(step);
+        turns.push(turn);
+        spent.tokens += tasked ? turn.tokens : (step.usage.totalTokens ?? 0);
+        const prompt = prompts[step.stepNumber] ?? {
+          system: input.system,
+          messages: [...input.messages],
+        };
+        input.onStep?.(turn, prompt);
+        stepListener?.(turn, prompt, input.task);
+      },
+    });
+    const usage = turns.reduce((sum, turn) => addUsage(sum, turn.usage), NO_USAGE);
+    const lastTurn = turns[turns.length - 1];
+    return {
+      text: result.text,
+      steps: result.steps.length,
+      toolCalls: result.steps.flatMap((step) =>
+        step.toolCalls.map((c) => ({ id: c.toolCallId, name: c.toolName, input: c.input })),
+      ),
+      tokens: spent.tokens - spentBefore,
+      modelId: tasked && lastTurn ? lastTurn.model : modelIdOf(model),
+      usage,
+      stop: lastTurn?.stop ?? 'end',
+    };
+  } catch (error) {
+    if (!tasked) throw error;
+    const failure = providerFailure(error);
+    if (failure instanceof ModelUnavailableError) {
+      const spentHere = turns.reduce((sum, turn) => addUsage(sum, turn.usage), NO_USAGE);
+      throw new ModelUnavailableError(
+        failure.reason,
+        failure.message,
+        addUsage(addUsage(before, failure.usage), spentHere),
+      );
+    }
+    throw failure;
+  }
+}
+
+/**
+ * One model turn of several steps: the SDK's loop, tool calls and retries, at most `maxSteps`. With
+ * a task, a run whose last step the model declined runs once more from the start on the route's
+ * fallback model when it has one (`fallbackModel`, as `runTurn`), with a fresh tools object from
+ * the factory; the usage of both runs is counted, the rest is the fallback run's.
+ */
+export async function runModelSteps(input: ModelStepsInput): Promise<ModelStepsResult> {
+  const route = input.route ?? 'default';
+  // `timeoutMs` bounds the whole turn, a fallback run included.
+  const deadline = input.timeoutMs === undefined ? undefined : AbortSignal.timeout(input.timeoutMs);
+  if (input.task === undefined) return stepsRun(input, route, 'primary', deadline, NO_USAGE);
+  // Read before any request, so a malformed AI_TASK_OVERRIDES fails the stand-in as it fails live.
+  turnSettings(input.task);
+  const first = await stepsRun(input, route, 'primary', deadline, NO_USAGE);
+  if (first.stop !== 'refusal' || !fallbackModel(route)) return first;
+  const second = await stepsRun(input, route, 'fallback', deadline, first.usage);
+  const usage = addUsage(first.usage, second.usage);
+  return { ...second, usage, tokens: usage.input + usage.output };
 }

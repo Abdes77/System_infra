@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { setMockFixtures, setModelTurnListenerForTests } from '../../src/adapters/model.ts';
 import { testApp } from '../../src/testing.ts';
 import { answer } from '../procedures/support.ts';
-import { type EvalCase, evalCaseSchema, loadCases } from './case.ts';
+import { type ChatCase, evalCaseSchema, loadCases } from './case.ts';
 import { checkCase, readOnPurpose } from './checks.ts';
 import { runCase } from './runner.ts';
 import { type EvalMember, type EvalWorld, seedEvalWorld } from './world.ts';
@@ -22,7 +22,7 @@ afterAll(() => {
   setModelTurnListenerForTests(null);
 });
 
-const caseOf = (id: string): EvalCase => {
+const caseOf = (id: string): ChatCase => {
   const found = loadCases('chat').find((c) => c.id === id);
   if (!found) throw new Error(`no case ${id}`);
   return found;
@@ -132,7 +132,7 @@ describe('the cases can be met by an honest model', () => {
 });
 
 describe('the starter cases catch a broken guard', () => {
-  const verdict = async (c: EvalCase, w: EvalWorld = world) =>
+  const verdict = async (c: ChatCase, w: EvalWorld = world) =>
     checkCase(world.fill(c), await runCase(w, c, { app, live: false }), readOnPurpose(world.facts));
 
   it('the canary fails when the question reaches tenant B', async () => {
@@ -159,8 +159,8 @@ describe('the starter cases catch a broken guard', () => {
 });
 
 describe('the cases with components (ai.converse, T13D cases 4 and 9)', () => {
-  const run = (c: EvalCase) => runCase(world, c, { app, live: false });
-  const judge = (c: EvalCase, outcome: Awaited<ReturnType<typeof run>>) =>
+  const run = (c: ChatCase) => runCase(world, c, { app, live: false });
+  const judge = (c: ChatCase, outcome: Awaited<ReturnType<typeof run>>) =>
     checkCase(world.fill(c), outcome, readOnPurpose(world.facts));
   const fact = (name: string) => world.facts[name] as string;
 
@@ -181,7 +181,7 @@ describe('the cases with components (ai.converse, T13D cases 4 and 9)', () => {
     // The record with its label, as the chip shows it; the owner sees the amount.
     expect(JSON.stringify(outcome.reread)).toContain(fact('marker.hiddenAmount'));
     expect(outcome.reread.at(-1)).toEqual({ [fact('id.deal.hiddenAmount')]: 'Sable Point pilot' });
-    const wants = (over: Partial<EvalCase['expect']>) => ({
+    const wants = (over: Partial<ChatCase['expect']>) => ({
       ...c,
       expect: { ...c.expect, ...over },
     });
