@@ -15,7 +15,7 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-23T06:56:02.255Z",
+   "beat": "2026-12-23T06:57:23.138Z",
    "slots": 27,
    "read": 31
   },
@@ -723,6 +723,14 @@
    "chain": "a",
    "deploy": "platform migration 3100 and tenant migration 3101, additive (schema standby), run by CI's migrate job, which now calls pnpm standby:migrate (same as db:migrate without standby secrets); no new variable, no start-up check",
    "at": "2026-12-23T06:55:42.905Z"
+  },
+  {
+   "pr": 144,
+   "track": "TWEM",
+   "branch": "claude/final-build-twem",
+   "chain": "a",
+   "deploy": "nothing (no variable, no start-up check, no migration of its own); must land after 137, whose commits it holds",
+   "at": "2026-12-23T06:57:23.138Z"
   }
  ],
  "laneHeadSince": "2026-12-23T05:47:33.027Z",
