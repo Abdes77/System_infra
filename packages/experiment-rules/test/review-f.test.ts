@@ -1,7 +1,7 @@
 // @vitest-environment node
 // The histories of the independent reviewer of step TAB7S07 ("Review F"): written from the rules file and `src`
 // alone, before the generator, the judge or `review.test.ts` were opened. Each is a list of calls with the answer
-// the rules file gives (autobuild/steps/TAB7-rules.md, the section named at each).
+// the rules file gives (autobuild/archive/TAB7/steps/TAB7-rules.md, the section named at each).
 import { describe, expect, it } from 'vitest';
 import type {
   GoalRules,

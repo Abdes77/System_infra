@@ -1,5 +1,5 @@
 // `node tools/kpi/experiment-rules.mjs [--only KTB5,KTB6] [--gate] [--quick] [--fault half-bound] [--plant <name>|all]`:
-// the proof of @erp/experiment-rules (docs/design/part-43.md; autobuild/SPEC.md, "KPIs"). Plain Node, no database.
+// the proof of @erp/experiment-rules (docs/design/part-43.md; autobuild/archive/TAB7/SPEC.md, "KPIs"). Plain Node, no database.
 //
 // KTB5: with real chance (seed 4307), how often `verdictOf` names a wrong winner, drops an equal version, finds one that
 // is half again as good, calls a sound split broken, and how true the lead it shows is. The rows, their numbers of runs

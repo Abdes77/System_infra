@@ -1,5 +1,5 @@
 // The rows of KTB5: what is drawn, how often, how it is judged, and the limit of every figure. Fixed before the first
-// reading (autobuild/steps/TAB7S06a.md): no row, number of runs, limit or seed is changed to get a pass.
+// reading (autobuild/archive/TAB7/steps/TAB7S06a.md): no row, number of runs, limit or seed is changed to get a pass.
 import { cutMeans } from './random.mjs';
 
 export const SEED = 4307;
