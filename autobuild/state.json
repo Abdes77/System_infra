@@ -4,7 +4,16 @@
   "started_at": "2026-12-23T02:33:47Z",
   "runner": "016VpDmnMckpUXSnEiLugwuw",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TAS8S06r",
+    "phase": "review",
+    "attempt": 1,
+    "base": "d6de95a8cf7ede767ce224e906bf5c0fa709513b",
+    "issued": false,
+    "issued_at": "2026-12-23T14:58:54Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TAS8S01": {
       "status": "done",
@@ -124,7 +133,7 @@
     },
     "TAS8S06r": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TAS8S07ar": {
       "status": "todo",

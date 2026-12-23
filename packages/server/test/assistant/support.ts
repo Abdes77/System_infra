@@ -1,0 +1,62 @@
+// Helpers of the assistant's tests: a real `TenantContext` of a signed-in member, taken from a
+// request, and the answer of the request path in the form of `runAction`.
+import { ORPCError, type Router } from '@orpc/server';
+import type { ActionResult } from '../../src/assistant/index.ts';
+import {
+  type RequestContext,
+  type TenantContext,
+  tenantContext,
+} from '../../src/middleware/context.ts';
+import { impl, procedures } from '../../src/procedures/index.ts';
+import { type TestApp, type TestSession, testApp } from '../../src/testing.ts';
+
+export type AnyRouter = Router<never, RequestContext>;
+
+/** The context the request path builds for `session` on `host`, with `headers` on the request. */
+export async function contextOf(
+  session: Pick<TestSession, 'cookie'>,
+  host: string,
+  headers: Record<string, string> = {},
+): Promise<TenantContext> {
+  let seen: TenantContext | undefined;
+  const get = impl.me.get.handler(({ context }) => {
+    seen = tenantContext(context);
+    throw new ORPCError('NOT_FOUND');
+  });
+  const router = { ...procedures, me: { ...procedures.me, get } } as unknown as AnyRouter;
+  const res = await testApp({ router }).fetch(
+    new Request(`https://${host}/api/rpc/me/get`, {
+      method: 'POST',
+      headers: {
+        origin: `https://${host}`,
+        cookie: session.cookie,
+        'content-type': 'application/json',
+        ...headers,
+      },
+      body: '{}',
+    }),
+  );
+  if (!seen) throw new Error(`contextOf: the request answered ${res.status}`);
+  return seen;
+}
+
+/** The same call over HTTP, as `runAction` would say it (without the grounds). */
+export async function overHttp(
+  app: TestApp,
+  session: Pick<TestSession, 'cookie'>,
+  host: string,
+  path: string,
+  input?: unknown,
+): Promise<{ ok: true; output: unknown } | { ok: false; code: string; issues?: unknown }> {
+  const { status, data } = await app.as(session, host).call(path, input);
+  if (status === 200) return { ok: true, output: data };
+  const error = data as { code: string; data?: { issues?: unknown } };
+  const issues = error.code === 'VALIDATION' ? error.data?.issues : error.data;
+  return { ok: false, code: error.code, ...(issues == null ? {} : { issues }) };
+}
+
+/** A result as it would travel over HTTP, without the grounds. */
+export function asSent(result: ActionResult): unknown {
+  const { grounds: _, ...rest } = result as ActionResult & { grounds?: unknown };
+  return JSON.parse(JSON.stringify(rest));
+}

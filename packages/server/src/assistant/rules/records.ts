@@ -53,7 +53,7 @@ defineRules('records', {
     class: 'write',
     about:
       'Changes field values of one record, from the version last read. Use it to correct or fill in a record.',
-    words: ['change', 'edit', 'set', 'correct', 'assign'],
+    words: ['change', 'edit', 'set', 'correct', 'assign', 'move'],
     repeat: 'command',
   },
   remove: {
