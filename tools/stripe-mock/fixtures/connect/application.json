@@ -1,0 +1,9 @@
+{
+  "source": "stripe 23.2.0, esm/resources/Applications.d.ts, interface Application: the object of the event account.application.deauthorized (Events.d.ts, AccountApplicationDeauthorizedEvent)",
+  "confirmed": false,
+  "object": {
+    "id": "ca_mockPlatform",
+    "object": "application",
+    "name": "Local Stripe stand-in"
+  }
+}

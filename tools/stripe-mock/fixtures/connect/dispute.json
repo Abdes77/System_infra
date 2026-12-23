@@ -1,0 +1,41 @@
+{
+  "source": "stripe 23.2.0, esm/resources/Disputes.d.ts, interface Dispute (of the evidence only what a new dispute may hold; its empty members are left out)",
+  "confirmed": false,
+  "object": {
+    "id": "du_mockDispute",
+    "object": "dispute",
+    "amount": 4500,
+    "balance_transactions": [],
+    "charge": "ch_mockCharge",
+    "created": 1796115900,
+    "currency": "eur",
+    "enhanced_eligibility_types": [],
+    "evidence": {
+      "enhanced_evidence": {}
+    },
+    "evidence_details": {
+      "due_by": 1796720700,
+      "enhanced_eligibility": {},
+      "has_evidence": false,
+      "past_due": false,
+      "submission_count": 0,
+      "submission_method": "not_submitted"
+    },
+    "intended_submission_method": "not_submitted",
+    "is_charge_refundable": false,
+    "livemode": false,
+    "metadata": {},
+    "network_reason_code": "10.4",
+    "payment_intent": "pi_mockPaymentIntent",
+    "payment_method_details": {
+      "card": {
+        "brand": "visa",
+        "case_type": "chargeback",
+        "network_reason_code": "10.4"
+      },
+      "type": "card"
+    },
+    "reason": "fraudulent",
+    "status": "needs_response"
+  }
+}

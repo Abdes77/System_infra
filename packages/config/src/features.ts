@@ -307,6 +307,11 @@ export const FEATURES = [
     description:
       'Describe a page, fields or a workflow and get proposed changes to the draft; off unless granted',
   },
+  {
+    key: 'payments.tenant',
+    description:
+      'The workspace takes payments from its own customers through its own Stripe account; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

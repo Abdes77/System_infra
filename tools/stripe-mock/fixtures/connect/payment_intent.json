@@ -1,0 +1,56 @@
+{
+  "source": "stripe 23.2.0, esm/resources/PaymentIntents.d.ts, interface PaymentIntent, of a paid Checkout session",
+  "confirmed": false,
+  "object": {
+    "id": "pi_mockPaymentIntent",
+    "object": "payment_intent",
+    "allowed_payment_method_types": null,
+    "amount": 4500,
+    "amount_capturable": 0,
+    "amount_details": {
+      "tip": {}
+    },
+    "amount_received": 4500,
+    "application": "ca_mockPlatform",
+    "application_fee_amount": null,
+    "automatic_payment_methods": null,
+    "canceled_at": null,
+    "cancellation_reason": null,
+    "capture_method": "automatic_async",
+    "client_secret": null,
+    "confirmation_method": "automatic",
+    "created": 1796115700,
+    "currency": "eur",
+    "customer": null,
+    "customer_account": null,
+    "description": null,
+    "excluded_payment_method_types": null,
+    "last_payment_error": null,
+    "latest_charge": "ch_mockCharge",
+    "livemode": false,
+    "managed_payments": null,
+    "metadata": {},
+    "next_action": null,
+    "on_behalf_of": null,
+    "payment_method": "pm_mockCard",
+    "payment_method_configuration_details": null,
+    "payment_method_options": {
+      "card": {
+        "request_three_d_secure": "automatic"
+      }
+    },
+    "payment_method_types": ["card"],
+    "payment_record": null,
+    "processing": null,
+    "receipt_email": null,
+    "review": null,
+    "setup_future_usage": null,
+    "shipping": null,
+    "source": null,
+    "statement_descriptor": null,
+    "statement_descriptor_suffix": null,
+    "status": "succeeded",
+    "transfer_data": null,
+    "transfer_group": null
+  }
+}

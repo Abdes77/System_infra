@@ -1,0 +1,95 @@
+{
+  "source": "stripe 23.2.0, esm/resources/Checkout/Sessions.d.ts, interface Session, in mode \"payment\", as just created",
+  "confirmed": false,
+  "object": {
+    "id": "cs_test_a1mockPaymentSession",
+    "object": "checkout.session",
+    "adaptive_pricing": {
+      "enabled": false
+    },
+    "after_expiration": null,
+    "allow_promotion_codes": null,
+    "allowed_payment_method_types": null,
+    "amount_subtotal": 4500,
+    "amount_total": 4500,
+    "automatic_tax": {
+      "enabled": false,
+      "liability": null,
+      "provider": null,
+      "status": null
+    },
+    "billing_address_collection": null,
+    "cancel_url": "https://app.example.test/basket",
+    "client_reference_id": "0190f300-0000-7000-8000-00000000b001",
+    "client_secret": null,
+    "collected_information": null,
+    "consent": null,
+    "consent_collection": null,
+    "created": 1796115600,
+    "currency": "eur",
+    "currency_conversion": null,
+    "custom_fields": [],
+    "custom_text": {
+      "after_submit": null,
+      "shipping_address": null,
+      "submit": null,
+      "terms_of_service_acceptance": null
+    },
+    "customer": null,
+    "customer_account": null,
+    "customer_creation": "if_required",
+    "customer_details": null,
+    "customer_email": null,
+    "discounts": [],
+    "expires_at": 1796202000,
+    "integration_identifier": null,
+    "invoice": null,
+    "invoice_creation": {
+      "enabled": false,
+      "invoice_data": {
+        "account_tax_ids": null,
+        "custom_fields": null,
+        "description": null,
+        "footer": null,
+        "issuer": null,
+        "metadata": {},
+        "rendering_options": null
+      }
+    },
+    "livemode": false,
+    "locale": null,
+    "managed_payments": null,
+    "metadata": {},
+    "mode": "payment",
+    "origin_context": null,
+    "payment_intent": null,
+    "payment_link": null,
+    "payment_method_collection": "if_required",
+    "payment_method_configuration_details": null,
+    "payment_method_options": {},
+    "payment_method_types": ["card"],
+    "payment_status": "unpaid",
+    "permissions": null,
+    "phone_number_collection": {
+      "enabled": false
+    },
+    "recovered_from": null,
+    "saved_payment_method_options": null,
+    "setup_intent": null,
+    "shipping_address_collection": null,
+    "shipping_cost": null,
+    "shipping_options": [],
+    "status": "open",
+    "submit_type": null,
+    "subscription": null,
+    "success_url": "https://app.example.test/thanks",
+    "total_details": {
+      "amount_discount": 0,
+      "amount_shipping": 0,
+      "amount_tax": 0
+    },
+    "ui_mode": "hosted_page",
+    "url": "http://localhost:12111/connect/checkout/cs_test_a1mockPaymentSession",
+    "wallet_options": null
+  }
+}

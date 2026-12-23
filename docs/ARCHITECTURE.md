@@ -7848,3 +7848,42 @@ page, day and open points of each member. Nothing imports the package yet.
 added to `AdsWire`), the two calls that make a call-to-action portfolio (`/creative/cta/recommend/`,
 `/creative/portfolio/create/`) with a way to hand its id to `createAd`, and the live tool
 `tools/ads/live-tiktok.mjs`.
+
+## Tenant payments (track TWS9)
+
+A tenant takes money from its own customers through **its own Stripe account**, connected to the platform's (part 45, section 8): direct charges on Stripe's own Checkout page. The tenant is the seller, Stripe carries the losses, no card number reaches us, and the owner's company takes no fee: `application_fee_amount`, `application_fee_percent`, `transfer_data` and `on_behalf_of` are never sent. Feature key `payments.tenant`, off. Keys: `STRIPE_CONNECT_SECRET_KEY` and `STRIPE_CONNECT_WEBHOOK_SECRET`; without them a local environment uses the stand-in and a hosted one has the feature switched off.
+
+**What exists already and is used.** Nothing in this table is written a second time.
+
+| Need | Existing code |
+| --- | --- |
+| Client and signature check | `stripe` 23.2.0 (MIT) and `verifiedEvent` of `packages/server/src/billing/webhook.ts`. Not `onBillingEvent`: it notes an event as seen before working it off, so a failure loses it |
+| Outgoing calls | `egress()` of `packages/server/src/adapters/egress.ts` |
+| Stand-in for Stripe | `tools/stripe-mock`; connected accounts in `connect.mjs` |
+| Open route for the provider's events | the pattern of `packages/server/src/routes/inbox-hooks.ts` |
+| Route with a one-time token in its address | the pattern of `packages/server/src/routes/handoff.ts` |
+| From the account to the tenant | the pattern of `platform_api.schedule_route_claim`, `_release` and `_find` |
+| The tenant's own address | `tenantOrigin` of `packages/server/src/domain.ts` |
+| Fresh sign-in | `assertFreshSignIn` of `packages/server/src/auth/signin-session.ts` |
+| Jobs | `defineJob`, `defineSchedule`, `enqueueJob` of `@erp/jobs` |
+| Digits of a currency | `currencyDigits` of `@erp/money` |
+| Alarm | `reportError` of `packages/server/src/middleware/report.ts` |
+| Errors in logs | `scrubError` of `packages/server/src/adapters/scrub.ts` |
+| Measuring | the pattern of `tools/kpi/billing.mjs` |
+
+**Names** (`packages/server/src/tenant-payments/types.ts`, types only, without the provider's SDK).
+
+| Name | What it is |
+| --- | --- |
+| `PaymentPurpose`, `DefinePaymentPurpose` | what a module does when its payment is paid, expired or refunded, in the transaction that stores the event |
+| `PreparePayment`, `PreparePaymentInput` | starting a payment inside the caller's own change; calls nobody |
+| `RefundPayment`, `RefundPaymentInput` | giving money back, never more than was paid |
+| `PaymentRow`, `PaymentState` | a payment as callers see it: `started`, `paid`, `expired`, `refunded`, `partly_refunded`, `disputed` |
+| `AccountState` | the tenant's account as we store it: `open`, `ready`, `limited`, `closed` |
+| `ProviderAccount` | the account as the provider answers it; `revoked`: the platform may no longer act on it |
+| `PaymentSnapshot`, `ProviderRefund`, `ProviderDispute` | all the provider knows of one payment at one moment |
+| `ProviderEvent` | a verified event: ids and type, never its payload |
+
+Our payment id travels as `client_reference_id` and as `metadata.erp_payment` of the session and its intent (`paymentRef`); our refund id as `metadata.erp_refund` (`refundRef`, null for a refund made by hand at Stripe).
+
+**The stand-in** (`startStripeMock({ connect: { secret, deliver | webhookUrl, webhookHost, enforceRefundLimit } })`, command line `--connect-webhook-url`). Its operations, pages and controls are described at the head of `tools/stripe-mock/connect.mjs`. It refuses every parameter the adapter has no reason to send, the fee fields among them, finds an object only under its own account, and keeps idempotency keys as Stripe does. Its objects come from `fixtures/connect/*.json`; each names its source, and `"confirmed": false` means that no real answer was compared with it yet.

@@ -2,7 +2,8 @@
 // (packages/server/src/billing), used whenever STRIPE_SECRET_KEY is unset.
 //
 //   node tools/stripe-mock/server.mjs [--port 12111] [--webhook-url <url>] [--webhook-host <host>]
-//                                     [--public-url <url>]
+//                                     [--public-url <url>] [--connect-webhook-url <url>]
+// Connected accounts (`/v2/...`, `Stripe-Account`, `/connect/...`, `/mock/connect/...`): connect.mjs.
 //
 // Stripe API (form-encoded requests, JSON answers, Stripe's object shapes):
 //   GET  /v1/prices?lookup_keys[]=&active=&limit=   GET /v1/prices/:id
@@ -73,6 +74,7 @@ import { createServer, request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createConnect, DEFAULT_CONNECT_SECRET } from './connect.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -183,7 +185,8 @@ function page(title, body) {
  * `publicUrl` (the address in page links; default http://localhost:<port>), `webhookSecret`,
  * and where webhooks go: `deliver(payload, headers)` (a function answering `{ status }`), or
  * `webhookUrl` with an optional `webhookHost` (the Host header sent). Without either, events
- * are only recorded.
+ * are only recorded. `connect` holds the options of connected accounts (connect.mjs): `secret`,
+ * `deliver` or `webhookUrl` with `webhookHost`, and `enforceRefundLimit` (true).
  */
 export async function startStripeMock(options = {}) {
   const secret = options.webhookSecret ?? DEFAULT_WEBHOOK_SECRET;
@@ -208,10 +211,10 @@ export async function startStripeMock(options = {}) {
   const standard = clone(fixture('customer.subscription.created').data.object.items.data[0].price);
   state.prices.set(standard.id, standard);
 
-  async function post(payload, headers) {
-    if (options.deliver) return options.deliver(payload, headers);
-    if (!options.webhookUrl) return { status: null };
-    const url = new URL(options.webhookUrl);
+  async function post(payload, headers, to = options) {
+    if (to.deliver) return to.deliver(payload, headers);
+    if (!to.webhookUrl) return { status: null };
+    const url = new URL(to.webhookUrl);
     const send = url.protocol === 'https:' ? httpsRequest : httpRequest;
     return new Promise((done) => {
       const req = send(
@@ -221,7 +224,7 @@ export async function startStripeMock(options = {}) {
           headers: {
             ...headers,
             'content-length': Buffer.byteLength(payload),
-            ...(options.webhookHost ? { host: options.webhookHost } : {}),
+            ...(to.webhookHost ? { host: to.webhookHost } : {}),
           },
         },
         (res) => {
@@ -1353,10 +1356,25 @@ export async function startStripeMock(options = {}) {
   const successUrl = (session) =>
     session.success_url.replaceAll('{CHECKOUT_SESSION_ID}', encodeURIComponent(session.id));
 
+  const kit = {
+    parseForm,
+    signature,
+    post,
+    log,
+    page,
+    esc,
+    json,
+    html,
+    redirect,
+    base: () => base,
+  };
+  const { handle: handleConnect, connect } = createConnect(options.connect ?? {}, kit);
+
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://stripe-mock.local');
     try {
       const body = await readBody(req);
+      if (await handleConnect(req, res, url, body)) return;
       if (url.pathname.startsWith('/v1/')) await api(req, res, url, body);
       else await pages(req, res, url, body);
     } catch (error) {
@@ -1397,6 +1415,8 @@ export async function startStripeMock(options = {}) {
     cancel,
     endTrial,
     addPrice,
+    /** Connected accounts: their secret, state and controls (connect.mjs). */
+    connect,
     close: () =>
       new Promise((done) => {
         server.closeAllConnections?.();
@@ -1418,6 +1438,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     webhookUrl: argOf(argv, '--webhook-url'),
     webhookHost: argOf(argv, '--webhook-host'),
     webhookSecret: process.env.STRIPE_WEBHOOK_SECRET || DEFAULT_WEBHOOK_SECRET,
+    connect: {
+      webhookUrl: argOf(argv, '--connect-webhook-url'),
+      webhookHost: argOf(argv, '--webhook-host'),
+      secret: process.env.STRIPE_CONNECT_WEBHOOK_SECRET || DEFAULT_CONNECT_SECRET,
+    },
     log: (line) => console.log(line),
   });
   console.log(`stripe-mock: listening on ${mock.url} (pages at ${mock.publicUrl})`);

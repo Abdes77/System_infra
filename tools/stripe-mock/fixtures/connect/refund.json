@@ -1,0 +1,24 @@
+{
+  "source": "stripe 23.2.0, esm/resources/Refunds.d.ts, interface Refund",
+  "confirmed": false,
+  "object": {
+    "id": "re_mockRefund",
+    "object": "refund",
+    "amount": 4500,
+    "application": null,
+    "balance_transaction": "txn_mockRefund",
+    "charge": "ch_mockCharge",
+    "created": 1796115800,
+    "currency": "eur",
+    "customer": null,
+    "customer_account": null,
+    "metadata": {},
+    "payment_intent": "pi_mockPaymentIntent",
+    "payment_method": "pm_mockCard",
+    "reason": null,
+    "receipt_number": null,
+    "source_transfer_reversal": null,
+    "status": "succeeded",
+    "transfer_reversal": null
+  }
+}

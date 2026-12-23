@@ -1,0 +1,47 @@
+{
+  "source": "stripe 23.2.0, esm/resources/Accounts.d.ts, interface Account: the object of the event account.updated (Events.d.ts, AccountUpdatedEvent)",
+  "confirmed": false,
+  "object": {
+    "id": "acct_1QmockConnected",
+    "object": "account",
+    "business_profile": null,
+    "business_type": null,
+    "capabilities": {
+      "card_payments": "inactive"
+    },
+    "charges_enabled": false,
+    "controller": {
+      "fees": {
+        "payer": "account"
+      },
+      "is_controller": true,
+      "losses": {
+        "payments": "stripe"
+      },
+      "requirement_collection": "stripe",
+      "stripe_dashboard": {
+        "type": "full"
+      },
+      "type": "application"
+    },
+    "country": "SE",
+    "created": 1796115600,
+    "default_currency": "sek",
+    "details_submitted": false,
+    "email": "owner@example.test",
+    "metadata": {},
+    "payouts_enabled": false,
+    "requirements": {
+      "alternatives": [],
+      "current_deadline": null,
+      "currently_due": [],
+      "disabled_reason": null,
+      "errors": [],
+      "eventually_due": [],
+      "past_due": [],
+      "pending_verification": []
+    },
+    "settings": null,
+    "type": "none"
+  }
+}
