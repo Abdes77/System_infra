@@ -27,5 +27,7 @@ Rules every test in `e2e/` follows. Run them with `pnpm test:e2e [files]`. `e2e/
 
 acme and globex have the features `builder.role_preview` ("View as" in the builder's preview), `builder.role_apps` (a home page, an order and blocks per role in the builder) and `builder.theme` (a theme the workspace edits: name, colours, logo and app icon) by override; no plan has them.
 
+acme has the inbox, its test channel, the website chat, the AI's replies and the knowledge base (`inbox.core`, `inbox.test`, `inbox.widget`, `inbox.ai.reply`, `knowledge.core`) by override, not `knowledge.crawl`; the inbox is not bound until a test binds it, and a page of another site is made as `website-chat.spec.ts` does it, its route removed before the page calls the API (while a route is active, Playwright answers every CORS preflight itself).
+
 Ten records per record type in acme and globex. The gallery has one page per file in
 `e2e/fixtures/gallery/`; see the README there.
