@@ -85,6 +85,8 @@ async function tracksOf(bytes: Uint8Array) {
   try {
     const { format } = await parseBlob(new TurnBlob(bytes, stop), {
       duration: true,
+      // A tag can be packed: by the parser's own limit 65 KB may unpack to 64 MB of memory.
+      maxMemoryAllocation: MAX_SOUND_BYTES,
       signal: stop.signal,
     });
     return format;

@@ -3,7 +3,8 @@
 import { readFileSync } from 'node:fs';
 import { setImmediate as nextTurn } from 'node:timers/promises';
 import { inspect } from 'node:util';
-import { describe, expect, it } from 'vitest';
+import { deflateSync } from 'node:zlib';
+import { describe, expect, it, vi } from 'vitest';
 import {
   MAX_SOUND_BYTES,
   MAX_SOUND_BYTES_PER_SECOND,
@@ -323,6 +324,50 @@ describe('sounds that take long to read', () => {
       expect(turns, name).toBeGreaterThan(10);
     }
   }, 60_000);
+
+  it('a small file whose tag unpacks to 60 MB is read without unpacking it', async () => {
+    const size = 60_000_000;
+    const packed = deflateSync(new Uint8Array(size).fill(0x61), { level: 9 });
+    // An ID3v2.3 frame marked as compressed: its unpacked size, then the packed text.
+    const frame = cat(
+      text('TXXX'),
+      uint32(packed.length + 4),
+      [0, 0x80],
+      uint32(size),
+      new Uint8Array(packed),
+    );
+    const n = frame.length;
+    const tag = cat(
+      text('ID3'),
+      [3, 0, 0, (n >> 21) & 127, (n >> 14) & 127, (n >> 7) & 127, n & 127],
+      frame,
+    );
+    const bytes = cat(tag, fixture('beep.mp3'));
+    expect(bytes.length).toBeLessThan(100_000);
+
+    let unpacked = 0;
+    class Counting extends DecompressionStream {
+      override get readable() {
+        return super.readable.pipeThrough(
+          new TransformStream({
+            transform(chunk: Uint8Array<ArrayBuffer>, out) {
+              unpacked += chunk.length;
+              out.enqueue(chunk);
+            },
+          }),
+        );
+      }
+    }
+    vi.stubGlobal('DecompressionStream', Counting);
+    try {
+      // The tag is passed over; the sound behind it is a sound.
+      expect(await readSound(bytes)).toEqual({ contentType: 'audio/mpeg', seconds: 2 });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(unpacked).toBeGreaterThan(0);
+    expect(unpacked).toBeLessThan(2 * MAX_SOUND_BYTES);
+  });
 
   it('many real recordings at once are all taken', async () => {
     const recording = webm({ seconds: 120, blockBytes: 80 });

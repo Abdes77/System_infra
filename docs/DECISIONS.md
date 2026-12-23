@@ -6321,3 +6321,4 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TAS3S03a: `audio/x-m4a` (an MP4 with the brand `M4A`) counts as `audio/mp4`: the same container.
 - TAS3S03a: `countDailyKey` with amount 1 keeps the plain count of calls, which takes no lock and also counts a refused call. A caller whose sum must be exact adds a single second with `fillDailyKey`, which always uses the locked statement.
 - TAS3S03a: the census of the sign-in keys (`packages/server/test/auth/census.json`) names the new call `countAmount` on `verification` by `identifier`.
+- TAS3S03a: (review) `readSound` gives `music-metadata` a memory limit of 1,500,000 bytes instead of its default of 64 MB. An MP3 of 65 KB with a compressed ID3 tag took 280 MB of memory and stopped the process for 0.4 s, and was then taken as a sound; now the tag is passed over and the sound is read as before.
