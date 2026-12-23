@@ -1,0 +1,29 @@
+{
+ "step": "TADPS05a",
+ "at": "2026-12-23T02:59:12.430Z",
+ "exit": 0,
+ "seconds": 1531,
+ "files": 1556,
+ "tests": 59679,
+ "code": {
+  "packages/server/src/advertising/pace.ts": "30716c6142d54b3c4b0bffb88353445f555f303b4e0221e28ac063bcf0513d20",
+  "packages/server/src/advertising/policies/pace-state.ts": "a3d4e1ce241d337cca46a734265fce9b26cb81616bec41b74a797aac56a70c25",
+  "packages/server/src/advertising/policies/pace-sums.ts": "eb2a7c37d605f5ae75e1622465edad9e52fb023370ca69a93c80d9ef264fb581",
+  "packages/server/src/advertising/policies/pace-verdict.ts": "2ef9208a5ae49eb462062610673a0d4db2f312888cdf6148ba72c7de96f3a17e",
+  "packages/server/src/advertising/policies/types.ts": "72fc64d4031bff635e074431d5f00a3b2febd7a5e65292033d293bab549865d6",
+  "packages/server/test/advertising/pace.test.ts": "3fde084d70d9e5944f1290a41732fbae33d41b330e72b1d04be558a05d9a1c35",
+  "packages/server/test/advertising/policies/attack-cases.test.ts": "013ac6a161fabd7cd2bc189c00939447d49b1c4dc4610f5473b4abc72469587e",
+  "packages/server/test/advertising/policies/cases.test.ts": "ef70b8890ef25948b21b3147e269592a5b6d9fccf958b1eb26afaefdf5cdd483",
+  "packages/server/test/advertising/policies/cases/attacks.json": "106e239c3c1deba0c20b9717089ce5b0b7e733b903e04a1102ed7d5f4d7edba4",
+  "packages/server/test/advertising/policies/cases/cases.ts": "5a553d07423a17f243c46229a1a51af6521313847d055e15a22e4650dce292ad",
+  "packages/server/test/advertising/policies/cases/pace-launch.json": "533ef71866fb95a8f4d67b0ed5250dea0153ebcb9410d0b9ee1f58102f02af93",
+  "packages/server/test/advertising/policies/cases/pace-state.json": "1fa0cdea176ede185554f905b1caa10ab762ab3ff3893699e6870be134467d9c",
+  "packages/server/test/advertising/policies/cases/pace-sums.json": "a8f5bbe3066644a2fd05393aef294d030b3fc5f4d9327b4dcaaf0116df7e486b",
+  "packages/server/test/advertising/policies/cases/pace-verdict.json": "73a627afa22e762e4b0d94817b68ef13c4709c27f2dc57af2b10b21fa9595b32",
+  "packages/server/test/advertising/policies/cases/pace.json": "7e8ab83cdb235dd37e3e1b712eebe187f250a77c3b0f866157c3a95194e40f60",
+  "packages/server/test/advertising/policies/cases/rule-sets.json": "457039e2f78b9d081393dd9d0ae96800a78e4bb7ff789ccbfa4c42a69e1bcd7e",
+  "packages/server/test/advertising/policies/pace-state.test.ts": "9794205544b8e3c02df8c21e04c393e091c9f886fa1672edda410d567efe64d5",
+  "packages/server/test/advertising/policies/pace-sums.test.ts": "432ee19104922ff4fed74deaa1b7f5493bae3cd137a14155f3075108c90aea7a",
+  "packages/server/test/advertising/policies/pace-verdict.test.ts": "1782cfa122178ab5b9805e16865cca21533920fd94ea583966fa08e50d0289cb"
+ }
+}
