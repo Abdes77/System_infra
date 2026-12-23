@@ -70,7 +70,7 @@ export function counts(fact: LeadFact, minimum = MIN_CONFIDENCE): boolean {
 }
 
 /** The currency a budget must be stated in to count. */
-function budgetCurrency(settings: InboxLeadSettings): string {
+export function budgetCurrency(settings: InboxLeadSettings): string {
   return settings.budgetFloor?.currency ?? settings.currency;
 }
 

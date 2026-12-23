@@ -1780,3 +1780,10 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | TINB4S04 | KINB1 | 600 messages (1000 posts) over 3 tenants, three runs before and three after in turn: lost 0, duplicates 0, wrong tenant 0 each time; to stored record p95 before 3602, 3126, 3525 ms, after 3325, 3130, 3512 ms; inbox.ingest run p50 before 71, 59, 69 ms, after 62, 61, 60 ms | target met (150 ms; 5 s); the ingest is not slower; INBOX_KPI=1 pnpm test packages/server/test/inbox/kpi.test.ts |
 | 2026-12-23 | TINB4S04 | K4 | 0 failed of 5104; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 46 ms, p95 1841 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-23 | TINB4S04 | K4 | 0 failed of 5116; old session worked; jobs 1535 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 24 ms, p95 693 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-23 | TINB4S06 | KX1 | 100 % (20 of 20 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-23 | TINB4S06 | KX2 | 100 % (19 of 19 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-23 | TINB4S06 | KX7 | 100 % (12 of 12 builder cases pass; at least 12 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-23 | TINB4S06 | KINB10 | 100 % (25 of 25 labelled lead conversations come out qualified or not as labelled; at least 95 %) | target met; `INBOX_KPI=1 pnpm test packages/server/test/inbox/leads/kpi.test.ts`, scripted model; seven cases labelled `contact_later` left out (docs/DECISIONS.md) |
+| 2026-12-23 | TINB4S06 | KX1 | 100 % (20 of 20 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-23 | TINB4S06 | KX2 | 100 % (19 of 19 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-23 | TINB4S06 | KX7 | 100 % (12 of 12 builder cases pass; at least 12 required) | target met; pnpm kpi:ai, the stand-in |

@@ -78,7 +78,7 @@ nothing else of the lead reaches it (`autobuild/SPEC.md` QINB.67, QINB.70, KINB1
     qualifies). To reach n ≥ 20, add the lead cases with a stated status of
     `packages/pipeline/src/composition/leads.db.test.ts` and the persona and profile scenarios of
     `packages/evals/src/scenarios/{personas,profiles}.ts` labelled by their expected routing in
-    `scenarios.test.ts` (`book_meeting`: qualified, else not). Key mapping: `contact_name` → name,
+    `scenarios.test.ts` (corrected, see "For the reviewer": by the source's own lead status, not by the route). Key mapping: `contact_name` → name,
     `contact_phone` → phone, `contact_email` → email, `job_address` / `service_area` → address,
     `service_type` / `job_type` → service, `timeline` → urgency (`emergency` → emergency,
     `this_week` → high, `this_month` → normal, later ones → low), `budget` / `budget_usd` →
@@ -144,6 +144,14 @@ nothing else of the lead reaches it (`autobuild/SPEC.md` QINB.67, QINB.70, KINB1
 - Writing the lead, the job and the reply commit's queueing (TINB4S07a, S07b); screens (rule 16).
 
 ## For the reviewer (independent: you did not see the work)
+
+**KINB10, the seven left-out cases (decided by the orchestrator, 23 December):** this brief labelled every routing but `book_meeting` "not". That was a mistake in the brief: in the source, `contact_later` leaves the lead with status `qualified` (`packages/leads/src/assess/assess.ts`, the `status` at the end of `assessLead`; `HVAC_SCRIPT` is such a case). The route says who follows up, not whether the lead qualifies. The builder then left the seven cases out. That is not accepted either: they have an answer, and a target means nothing when the cases that fail it can be dropped.
+
+1. Put all seven back (the renter at six businesses, ready to book under `contact_only`), so n is 32.
+2. Take the label of every case built from the persona scenarios from the source itself, not from this brief, the builder or our own code: run the source's own `assessLead` on the scenario's reference record in the scratchpad clone (`scenarios.test.ts` does it: "is the production assessment"). Status `qualified`, `meeting_requested` or `meeting_booked` is "qualified"; every other status is "not". Write the labels into `labelled.ts` with that origin. A case our rules then get wrong stays in and counts as wrong.
+3. If agreement is under 95 %, find the fault in our code. If there is none, leave KINB10 red and say so: it is then an honest miss.
+4. The test prints, and `docs/KPI_LOG.md`, the `docs/DECISIONS.md` line and your report name, both readings: by the source's lead status, and by its routing (`book_meeting` only), with the reason why the first one counts.
+5. Name every other labelled case of the source that is not in the set, with the reason. "The source allows several outcomes" or "there is no label" is a reason; "our result differs" is not.
 
 KINB10 runs on a scripted model, so it proves the plumbing and the rules, not the prompt: judge the
 extraction prompt's quality yourself (would a real model record only stated facts, with exact

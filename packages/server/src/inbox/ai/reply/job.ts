@@ -36,7 +36,7 @@
 // features): a tenant with `ai.route_eu` and no eu route configured gets no turn, never one on the
 // default route. The turn runs on the route of that same row (passed to `decideTurn`), never on one
 // read again from the runtime reader's cache (inbox route review).
-import { platformApi, type TenantRuntime } from '@erp/db';
+import { platformApi, type TenantDb, type TenantRuntime } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
   defineJob,
@@ -52,6 +52,7 @@ import { INBOX_HANDOFF } from '../../../notifications/kinds.ts';
 import type { ChannelKind } from '../../channels/contract.ts';
 import { answerOptOut, optOutRequestOf } from '../../handoff/opt-out.ts';
 import { INBOX_MESSAGE_STORED } from '../../ingest.ts';
+import { readLeadBinding } from '../../leads/binding.ts';
 import { type InboxRecords, inboxRecords } from '../../records.ts';
 import { readAiSettings } from '../settings.ts';
 import {
@@ -162,7 +163,8 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
       // 5-6. The decision; the model, if asked, within its budget and the run's signal.
       const budget = replyHooks.modelBudgetMs ?? REPLY_MODEL_BUDGET_MS;
       const signal = AbortSignal.any([ctx.signal, AbortSignal.timeout(budget)]);
-      decision = await decideTurn(ctx.tenantId, context, claim.aiMode, signal, route);
+      const leadFacts = await assessesLeads(ctx.db, runtime);
+      decision = await decideTurn(ctx.tenantId, context, claim.aiMode, signal, route, leadFacts);
       if (target && decision.outcome !== 'replied') {
         await showPresence(ctx, target, settings, 'off');
       }
@@ -198,6 +200,15 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
 async function activeRuntime(tenantId: string): Promise<TenantRuntime | null> {
   const runtime = await platformApi().tenant_runtime(tenantId);
   return runtime !== null && runtime.status === 'active' ? runtime : null;
+}
+
+/**
+ * Whether the tenant's leads are assessed (TINB4S06): the feature on in the runtime row this run
+ * read, and a stored lead binding that still fits. Only then has the turn `update_lead_fields`.
+ */
+async function assessesLeads(db: TenantDb, runtime: TenantRuntime): Promise<boolean> {
+  if (!runtime.features.includes('inbox.ai.leads')) return false;
+  return (await readLeadBinding(db)).binding !== null;
 }
 
 /** A failed run: the lease back, and on the last attempt the turn `failed` and handed over. */

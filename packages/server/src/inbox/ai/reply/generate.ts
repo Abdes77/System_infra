@@ -13,38 +13,23 @@
 // turn's writes are `commit.ts`'s, after it. No id reaches the model, and nothing the model
 // returns names a conversation: the turn's conversation is the claim's.
 import type { TenantDb } from '@erp/db';
-import type { RecordRow } from '@erp/records';
 import type { AiRoute } from '../../../adapters/model.ts';
-import type { InboxBindings } from '../../binding.ts';
 import { CHANNEL_CAPABILITIES, CHANNEL_KINDS, type ChannelKind } from '../../channels/contract.ts';
 import { leadScope } from '../../lead-scope.ts';
+import { updateLeadFieldsTool } from '../../leads/fields.ts';
 import { leadTimeline, TIMELINE_LIMIT_MAX } from '../../leads.ts';
 import type { LeadKey } from '../../leads-resolve.ts';
 import type { InboxRecords } from '../../records.ts';
 import { inboxText } from '../../text.ts';
-import {
-  TURN_AUTHORS,
-  type TurnAction,
-  type TurnAuthor,
-  type TurnHistoryItem,
-  type TurnInput,
-} from '../contract.ts';
+import type { TurnAction, TurnHistoryItem, TurnInput } from '../contract.ts';
 import { GUARD_CODES, type GuardCode, guardReply } from '../guard/guard.ts';
+import { historyItem } from '../history.ts';
 import { InboxAiLimitError, inboxModelTurn } from '../model.ts';
 import { buildTurnPrompt } from '../prompt/build.ts';
 import { describeSituation } from '../prompt/situation.ts';
 import type { InboxAiSettings } from '../settings.ts';
 import { turnTools } from '../tools/definitions.ts';
 import { replyHooks } from './claim.ts';
-
-/** The delivery states of an outbound message the context keeps (no draft, skipped or failed). */
-const KEPT_OUT_STATES: ReadonlySet<string> = new Set([
-  'queued',
-  'sending',
-  'sent',
-  'delivered',
-  'read',
-]);
 
 /** What a turn is built from, read through the system store before the model is asked. */
 export interface ReplyContext {
@@ -57,32 +42,6 @@ const str = (value: unknown): string | null => (typeof value === 'string' ? valu
 
 function isChannelKind(value: unknown): value is ChannelKind {
   return typeof value === 'string' && (CHANNEL_KINDS as readonly string[]).includes(value);
-}
-
-/** One message record of the timeline as the turn sees it; null when it cannot be shown. */
-function historyItem(
-  b: InboxBindings,
-  row: RecordRow,
-  channel: ChannelKind | null,
-  fallback: ChannelKind,
-): TurnHistoryItem | null {
-  const f = b.inbox_message.fields;
-  const direction = row.values[f.direction];
-  if (direction !== 'in' && direction !== 'out') return null;
-  const authorValue = row.values[f.author];
-  const author: TurnAuthor = (TURN_AUTHORS as readonly unknown[]).includes(authorValue)
-    ? (authorValue as TurnAuthor)
-    : direction === 'in'
-      ? 'customer'
-      : 'system';
-  const at = str(row.values[f.sent_at]) ?? row.createdAt;
-  return {
-    direction,
-    author,
-    channel: channel ?? fallback,
-    at: new Date(at).toISOString(),
-    text: str(row.values[f.body]) ?? '',
-  };
 }
 
 /**
@@ -122,11 +81,8 @@ export async function readContext(
   /** Newest first, as the timeline gives them. */
   const kept: { item: TurnHistoryItem; conversationId: string }[] = [];
   for (const entry of page.items) {
-    const item = historyItem(b, entry.row, entry.channel, input.channelKind);
+    const item = historyItem(b, entry, input.channelKind);
     if (!item) continue;
-    if (item.direction === 'out' && !KEPT_OUT_STATES.has(entry.deliveryState?.state ?? '')) {
-      continue;
-    }
     kept.push({ item, conversationId: String(entry.row.values[conversationField] ?? '') });
   }
   // The newest customer messages of this conversation are the ones this turn answers.
@@ -210,6 +166,8 @@ export interface TurnDecision {
   advance: boolean;
   /** Whether the AI hands the conversation over (`handOver`). */
   handOver: boolean;
+  /** Whether the model noted that the customer gave facts of the lead (`update_lead_fields`). */
+  leadFactsNoted: boolean;
 }
 
 /** A decision without a model call. */
@@ -227,6 +185,7 @@ export function plainDecision(
     promptVersion: null,
     advance: true,
     handOver: false,
+    leadFactsNoted: false,
     ...rest,
   };
 }
@@ -257,7 +216,8 @@ function replyText(messages: readonly string[], quickReplies: readonly string[])
  * after-hours message as written, `after_hours`). Otherwise one model turn with the kept tools,
  * then the guard: `no_reply` is `silent`; `after_hours_message` the after-hours message; a failed
  * guard hands over with its codes (in `auto` mode with the catalog's notice to the customer); past
- * the daily limit `limit`. Any other failure of the model call is thrown.
+ * the daily limit `limit`. Any other failure of the model call is thrown. `leadFacts`: the tenant's
+ * leads are assessed, so the turn also has the tool `update_lead_fields` (`leadFactsNoted`).
  */
 export async function decideTurn(
   tenantId: string,
@@ -265,6 +225,7 @@ export async function decideTurn(
   mode: 'draft' | 'auto',
   signal: AbortSignal,
   route: AiRoute,
+  leadFacts = false,
 ): Promise<TurnDecision> {
   const { input } = context;
   const situation = describeSituation(input);
@@ -279,6 +240,7 @@ export async function decideTurn(
   const prompt = buildTurnPrompt(input, { situation });
   const promptVersion = PROMPT_VERSION_ID.test(prompt.promptVersion) ? prompt.promptVersion : null;
   const actions: TurnAction[] = [];
+  const noted = { value: false };
   let result: Awaited<ReturnType<typeof inboxModelTurn>>;
   try {
     result = await inboxModelTurn({
@@ -287,7 +249,10 @@ export async function decideTurn(
       channelKind: input.channel.kind,
       system: prompt.system,
       messages: prompt.messages,
-      tools: turnTools(actions),
+      tools: turnTools(
+        actions,
+        leadFacts ? { update_lead_fields: updateLeadFieldsTool(noted) } : {},
+      ),
       signal,
       route,
     });
@@ -299,6 +264,7 @@ export async function decideTurn(
     tokens: Math.max(0, Math.round(result.tokens)),
     model: MODEL_ID.test(result.modelId) ? result.modelId : null,
     promptVersion,
+    leadFactsNoted: noted.value,
   };
 
   const guard = guardReply(result.text, {

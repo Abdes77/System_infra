@@ -141,3 +141,5 @@ hooks queue inside their own changes; no text in `inbox_ai_turns`. Do not read
 After this review, add to the track's `autobuild/FABLE_OWED.TINB4.md`: `| TINB4S07b | independent review of
 the job inbox.leads.assess and its hooks (model input, system store writes) done on Opus at high;
 Fable second look owed | git log --oneline --grep '^TINB4S07b' |`.
+
+**From the build of TINB4S06:** `extractLeadFacts` throws `LeadFactsMissingError` when the model gives no usable `record_lead_facts` call. That is a failed run (the job's normal retry, then `error_code`), never an assessment without facts. One test case.
