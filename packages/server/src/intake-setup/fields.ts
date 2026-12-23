@@ -68,7 +68,9 @@ export function wantedField(
   });
   switch (wish.type) {
     case 'other':
+    // The value of another system names no unit and no company of this workspace.
     case 'orgUnit':
+    case 'legalEntity':
       return as('text', { notes: ['became_text'] });
     case 'reference':
     case 'multiReference':
