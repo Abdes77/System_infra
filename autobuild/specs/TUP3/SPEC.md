@@ -21,11 +21,12 @@ colleague sees, and can only show less or arrange differently what the user's ro
 - TAS11 (part 46) calls `personal.pages.create({ title, root, commandId }) → { pageId }` from the browser when a user presses "keep as page", and needs rename, remove and list. TAS11 has no own table.
 - Section 20: "It disapears but he should have the option to add as a page too"; only the user sees it unless they share it (TUP4).
 - Pages of the app open at `/p/$pageId` (`apps/client/src/router.tsx`, loader in `page-data.ts`), settings pages are separate files loaded when opened.
-- From TUP5: `personalCaller`, `asPersonalUser`, `markPersonal`, `PERSONAL_PARTS`, limits.
+- From TUP5: `personalCaller`, `PersonalUser`, `ownRows`, `markPersonal`, `PERSONAL_PARTS`, limits.
 
 ## Rules that hold for every step
 
-- **Whose rows**: the user is the session's (`personalCaller(ctx, 'read' | 'change')` of TUP5, first line of every handler). No input
+- **Whose rows**: the user is the session's (`personalCaller(ctx, 'read' | 'change', part)` of TUP5, first line of every handler). It returns a `PersonalUser`, a branded id; every
+  function that reads or writes a personal table takes only that type, and every statement gets its `where` from `ownRows(who)` (`tenant_id` and the user column). No input
   names a user unless this spec says so. A thing of somebody else answers exactly like a thing that does not exist.
 - Tenant rows only through `getTenantDb(tenantId)`; writes only through `commitChange(db, { actor, action, object, authorize, validate,
   apply, audit, events })`; ids from `newId()`; records only through the record store; times in UTC; money in minor units with a currency.
@@ -35,13 +36,12 @@ colleague sees, and can only show less or arrange differently what the user's ro
 - A new tenant table: primary key starting with `tenant_id`, `select tenant_fn.protect('tenant.<name>')`, an entry in `TENANT_TABLES`
   (`packages/db/src/tenant-tables.ts`, restore kind `restore`, for `personal_page_shares` `keep`), a Drizzle definition, a row factory (`packages/db/test/tenant-rows.ts`),
   its line in `client-role.extras.json`; once TS6D is in `main` also its entry in `MOVE_POLICIES` (`packages/db/src/copy/policies.ts`): `personal_values` as
-  `append` by `updated_at` (it can pass the 50,000 rows a `whole` table may have), the others `whole`. A table with a user's content also gets, word for word:
-  `create policy personal_owner on tenant.<name> as restrictive for all to erp_client using (user_id = nullif(current_setting('app.personal_user', true), '')::pg_catalog.uuid) with check (user_id = nullif(current_setting('app.personal_user', true), '')::pg_catalog.uuid);`
-  and a line in `packages/db/src/personal-policy.ts` (TUP5), and is read and written only after `asPersonalUser(tx, userId)`. Migrations are additive and use this track's numbers only.
+  `append` by `updated_at` (it can pass the 50,000 rows a `whole` table may have), the others `whole`. It has the one policy of `protect` and no other. Migrations are additive and use this track's numbers only.
+- **Closed is not silent**: a delete or an export counts what it did against what it read just before, in the same transaction, and throws on a difference.
 - `config` of `config.resolved`, `permissionsVersion`, `configVersion` and `accessDigest` never change by a personal change. No code that
   decides access imports personal code.
-- No procedure of this part is `publicApi`. Each names its feature key. Every procedure gets its rows in the matrix
-  (`packages/server/test/personal/matrix.test.ts`) and, when TAS8 is in `main`, its row in `packages/server/src/assistant/rules/personal.ts`.
+- No procedure of this part is `publicApi`. Each names its feature key. Every procedure gets its rows in the matrix, in this track's own file
+  `packages/server/test/personal/rows/<track id>.ts` (`matrix.test.ts` and `canary.test.ts` load the folder and are not edited), and, when TAS8 is in `main`, its row in `packages/server/src/assistant/rules/personal.ts`.
 - Jobs: `defineJob`, `defineSchedule`; a job may be killed at any point and may run twice.
 - Built-in text comes from the catalog. A list several tracks add to gets one line, in the order of the key.
 - No code is copied from the projects `CLAUDE.md` forbids; no package is added.
@@ -51,14 +51,14 @@ colleague sees, and can only show less or arrange differently what the user's ro
 ## Requirements
 
 - **Q47.301 Table** `tenant.personal_pages` (4730): `(tenant_id, id)`, `user_id`, `title` ≤ 120, `screen` jsonb ≤ 32 kB, `position`, `version`, `command_id`, `created_at`, `updated_at`; unique `(tenant_id, user_id, command_id)`; index
-  `(tenant_id, user_id, position)`; the user policy. At most 30 a user.
+  `(tenant_id, user_id, position)`. At most 30 a user.
 - **Q47.302 Making and changing**, feature `personal.pages`, `packages/api-contract/src/contract/personal/pages.ts`: `personal.pages.create({ title, root, commandId }) → { pageId }`; `.update({ id, title?, root?, position?, expectedVersion })` →
   `{ version }` or `CONFLICT`; `.remove({ id })`; `.list()`. `root` goes through `checkScreen` with the caller's present rights; its issues are answered as `VALIDATION`. Pressed twice: one page.
 - **Q47.303 Opening.** `personal.pages.get({ id })` → `{ title, screen, removed, version }`: `trimScreen` at each call; `screen` null when nothing of it is left. The stored page is not changed, so parts come back with the right.
   A title is the user's own text and stays.
 - **Q47.304 No wider.** The page holds references and the user's texts, never record data; what its blocks show comes through the ordinary hooks with the user's own rights. A role's page cannot link to an own page.
 - **Q47.305 The part `pages`** of `PERSONAL_PARTS`: `load` answers `{ id, title, position }` of each, never the screen (the start of the app stays small); `forget`. No `sweep`.
-- **Q47.306 In the menu.** Own pages stand behind the role's menu in their order. With TUP1 in `main` they are passed as `own.pages` to `applyPersonalNav`, and a user can place or hide them with `personal.layout.change`; without it a small function of S01 appends them.
+- **Q47.306 In the menu.** Own pages stand behind the role's menu in their order. TUP5's loader hands them to TUP1 as `own.pages` (Q47.16). With TUP1 in `main` `applyPersonalNav` draws them, and a user can place or hide them with `personal.layout.change`; without it a small function of S01 appends them.
 - **Q47.307 The address** `/my/$pageId` in `apps/client`: a file loaded when opened, `personal.pages.get`, then `AnswerScreen`; the existing "not found" view for an unknown id or `screen` null. No other new view.
 
 ## KPIs of this track
@@ -111,4 +111,4 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 | TUP3S04 | Opening | build | `get` with `trimScreen`, generated rights | opus, high | opus, high | Q47.303, Q47.304 |
 | TUP3S05 | Address and menu | build | `/my/$pageId`, the menu | sonnet, medium | opus, high | Q47.306, Q47.307 |
 | TUP3S06 | Whole path | test | e2e, KUP10 | sonnet, medium | opus, high | KPIs |
-| TUP3S07 | Independent review, hardening, acceptance | accept | findings repaired with a case each; documents | opus, high | opus, high | all |
+| TUP3S07 | Independent review, hardening, acceptance | accept | findings repaired with a case each; documents | opus, high | fable, high (arranged by the chain session) | all |

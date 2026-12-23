@@ -21,7 +21,8 @@ colleague sees, and can only show less or arrange differently what the user's ro
 
 ## Rules that hold for every step
 
-- **Whose rows**: the user is the session's (`personalCaller(ctx, 'read' | 'change')` of TUP5, first line of every handler). No input
+- **Whose rows**: the user is the session's (`personalCaller(ctx, 'read' | 'change', part)` of TUP5, first line of every handler). It returns a `PersonalUser`, a branded id; every
+  function that reads or writes a personal table takes only that type, and every statement gets its `where` from `ownRows(who)` (`tenant_id` and the user column). No input
   names a user unless this spec says so. A thing of somebody else answers exactly like a thing that does not exist.
 - Tenant rows only through `getTenantDb(tenantId)`; writes only through `commitChange(db, { actor, action, object, authorize, validate,
   apply, audit, events })`; ids from `newId()`; records only through the record store; times in UTC; money in minor units with a currency.
@@ -31,13 +32,12 @@ colleague sees, and can only show less or arrange differently what the user's ro
 - A new tenant table: primary key starting with `tenant_id`, `select tenant_fn.protect('tenant.<name>')`, an entry in `TENANT_TABLES`
   (`packages/db/src/tenant-tables.ts`, restore kind `restore`, for `personal_page_shares` `keep`), a Drizzle definition, a row factory (`packages/db/test/tenant-rows.ts`),
   its line in `client-role.extras.json`; once TS6D is in `main` also its entry in `MOVE_POLICIES` (`packages/db/src/copy/policies.ts`): `personal_values` as
-  `append` by `updated_at` (it can pass the 50,000 rows a `whole` table may have), the others `whole`. A table with a user's content also gets, word for word:
-  `create policy personal_owner on tenant.<name> as restrictive for all to erp_client using (user_id = nullif(current_setting('app.personal_user', true), '')::pg_catalog.uuid) with check (user_id = nullif(current_setting('app.personal_user', true), '')::pg_catalog.uuid);`
-  and a line in `packages/db/src/personal-policy.ts` (TUP5), and is read and written only after `asPersonalUser(tx, userId)`. Migrations are additive and use this track's numbers only.
+  `append` by `updated_at` (it can pass the 50,000 rows a `whole` table may have), the others `whole`. It has the one policy of `protect` and no other. Migrations are additive and use this track's numbers only.
+- **Closed is not silent**: a delete or an export counts what it did against what it read just before, in the same transaction, and throws on a difference.
 - `config` of `config.resolved`, `permissionsVersion`, `configVersion` and `accessDigest` never change by a personal change. No code that
   decides access imports personal code.
-- No procedure of this part is `publicApi`. Each names its feature key. Every procedure gets its rows in the matrix
-  (`packages/server/test/personal/matrix.test.ts`) and, when TAS8 is in `main`, its row in `packages/server/src/assistant/rules/personal.ts`.
+- No procedure of this part is `publicApi`. Each names its feature key. Every procedure gets its rows in the matrix, in this track's own file
+  `packages/server/test/personal/rows/<track id>.ts` (`matrix.test.ts` and `canary.test.ts` load the folder and are not edited), and, when TAS8 is in `main`, its row in `packages/server/src/assistant/rules/personal.ts`.
 - Jobs: `defineJob`, `defineSchedule`; a job may be killed at any point and may run twice.
 - Built-in text comes from the catalog. A list several tracks add to gets one line, in the order of the key.
 - No code is copied from the projects `CLAUDE.md` forbids; no package is added.
@@ -51,7 +51,7 @@ colleague sees, and can only show less or arrange differently what the user's ro
 - **Q47.602 Drawing.** `list` draws an own column and `detail` an own field with the same cell for its type as any other, read-only, with the catalog's mark "only you" as text for screen readers and sighted users alike. Own columns offer no sorting, no filter and no total, and
   are not in the CSV, the print or the query of the list.
 - **Q47.603 Where they stand without a place.** As TUP1 lays them: at the end of the last section of a `detail`, in the order of `position`, unless hidden; in a `list` not until placed. So a new own field is seen at once on the record and does not fill lists.
-- **Q47.604 Placing.** `personal.layout.change` accepts the caller's own field ids for `columns` and `fields` of a block of the same record type; another user's id or another type answers `unknown_id`. The server passes `own.fields` from TUP2.
+- **Q47.604 Placing.** `personal.layout.change` accepts the caller's own field ids for `columns` and `fields` of a block of the same record type; another user's id or another type answers `unknown_id`. TUP5's loader gives `own.fields` from TUP2's part (Q47.16); this track proves it over the whole path and changes no server file.
 - **Q47.605 No trace in the ordinary query.** A test holds the input of `records.list`, `records.totals`, `csv` and `print` for a page with own columns equal to that of the same page without.
 
 ## KPIs of this track
@@ -77,7 +77,7 @@ None expected.
 
 ## Owns
 
-`packages/blocks/src/personal/`, `packages/runtime/src/personal/fields.tsx`; additive lines in the blocks `list` and `detail` and in TUP1's `packages/server/src/personal/layout.ts` (it passes `own.fields`).
+`packages/blocks/src/personal/`, `packages/runtime/src/personal/fields.tsx`; additive lines in the blocks `list` and `detail`.
 
 ## Out of scope
 
@@ -98,7 +98,7 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| TUP6S01 | Hook and server's own ids | build | `usePersonalFields`, Q47.604 | opus, high | opus, high | Q47.601, Q47.604 |
+| TUP6S01 | Hook; placing over the whole path | build | `usePersonalFields`, Q47.604 | opus, high | opus, high | Q47.601, Q47.604 |
 | TUP6S02 | Drawing | build | `list`, `detail` | sonnet, medium | opus, high | Q47.602, Q47.603 |
 | TUP6S03 | Proofs | test | KUP12, equal queries, axe, e2e with a colleague beside | sonnet, medium | opus, high | Q47.605, KPIs |
-| TUP6S04 | Independent review, hardening, acceptance | accept | findings repaired with a case each; documents | opus, high | opus, high | all |
+| TUP6S04 | Independent review, hardening, acceptance | accept | findings repaired with a case each; documents | opus, high | fable, high (arranged by the chain session) | all |

@@ -24,11 +24,13 @@ colleague sees, and can only show less or arrange differently what the user's ro
 - Ways out of record data today, all through the ordinary store or the record tables, none of which names another table: `procedures/records.ts`, `csv.ts`, `search.ts`, `device.ts`, `print.ts`; `jobs/reports-export.ts`,
   `reports/`, `print/`, `feed/filter.ts`, `workflows/`, `ai/`, `comments/`, `imports/`, `records/src/store/history.ts`, `audit-detail.ts`; outbox events carry `{ typeId, id, version }` only.
 - Records are deleted by a mark; `getMany` no longer answers them. There is no undelete of one record.
-- From TUP5: `personalCaller`, `asPersonalUser`, `markPersonal`, `PERSONAL_PARTS`, limits, the sweep, the check that only `packages/records/src/personal/` and `packages/server/src/personal/` name the tables.
+- T12I (`docs/design/part-12.md` 2.33) erases a person who is a **record** by redacting the record's fields (`privacy.eraseRecord`; the record can stay) and exports a person (`privacy.exportPerson`); both are run by an admin of the tenant.
+- From TUP5: `personalCaller`, `PersonalUser`, `ownRows`, `makers.ts`, `markPersonal`, `PERSONAL_PARTS`, limits, the sweep, the check that only `packages/records/src/personal/` and `packages/server/src/personal/` name the tables.
 
 ## Rules that hold for every step
 
-- **Whose rows**: the user is the session's (`personalCaller(ctx, 'read' | 'change')` of TUP5, first line of every handler). No input
+- **Whose rows**: the user is the session's (`personalCaller(ctx, 'read' | 'change', part)` of TUP5, first line of every handler). It returns a `PersonalUser`, a branded id; every
+  function that reads or writes a personal table takes only that type, and every statement gets its `where` from `ownRows(who)` (`tenant_id` and the user column). No input
   names a user unless this spec says so. A thing of somebody else answers exactly like a thing that does not exist.
 - Tenant rows only through `getTenantDb(tenantId)`; writes only through `commitChange(db, { actor, action, object, authorize, validate,
   apply, audit, events })`; ids from `newId()`; records only through the record store; times in UTC; money in minor units with a currency.
@@ -38,13 +40,12 @@ colleague sees, and can only show less or arrange differently what the user's ro
 - A new tenant table: primary key starting with `tenant_id`, `select tenant_fn.protect('tenant.<name>')`, an entry in `TENANT_TABLES`
   (`packages/db/src/tenant-tables.ts`, restore kind `restore`, for `personal_page_shares` `keep`), a Drizzle definition, a row factory (`packages/db/test/tenant-rows.ts`),
   its line in `client-role.extras.json`; once TS6D is in `main` also its entry in `MOVE_POLICIES` (`packages/db/src/copy/policies.ts`): `personal_values` as
-  `append` by `updated_at` (it can pass the 50,000 rows a `whole` table may have), the others `whole`. A table with a user's content also gets, word for word:
-  `create policy personal_owner on tenant.<name> as restrictive for all to erp_client using (user_id = nullif(current_setting('app.personal_user', true), '')::pg_catalog.uuid) with check (user_id = nullif(current_setting('app.personal_user', true), '')::pg_catalog.uuid);`
-  and a line in `packages/db/src/personal-policy.ts` (TUP5), and is read and written only after `asPersonalUser(tx, userId)`. Migrations are additive and use this track's numbers only.
+  `append` by `updated_at` (it can pass the 50,000 rows a `whole` table may have), the others `whole`. It has the one policy of `protect` and no other. Migrations are additive and use this track's numbers only.
+- **Closed is not silent**: a delete or an export counts what it did against what it read just before, in the same transaction, and throws on a difference.
 - `config` of `config.resolved`, `permissionsVersion`, `configVersion` and `accessDigest` never change by a personal change. No code that
   decides access imports personal code.
-- No procedure of this part is `publicApi`. Each names its feature key. Every procedure gets its rows in the matrix
-  (`packages/server/test/personal/matrix.test.ts`) and, when TAS8 is in `main`, its row in `packages/server/src/assistant/rules/personal.ts`.
+- No procedure of this part is `publicApi`. Each names its feature key. Every procedure gets its rows in the matrix, in this track's own file
+  `packages/server/test/personal/rows/<track id>.ts` (`matrix.test.ts` and `canary.test.ts` load the folder and are not edited), and, when TAS8 is in `main`, its row in `packages/server/src/assistant/rules/personal.ts`.
 - Jobs: `defineJob`, `defineSchedule`; a job may be killed at any point and may run twice.
 - Built-in text comes from the catalog. A list several tracks add to gets one line, in the order of the key.
 - No code is copied from the projects `CLAUDE.md` forbids; no package is added.
@@ -57,20 +58,22 @@ colleague sees, and can only show less or arrange differently what the user's ro
   `url`. `toFieldDef(field)` makes the `FieldDef` that `normalizeValue` takes: never required, indexed, unique, computed or with a column. Label 1 to 80 characters, one language (the user's own words); at most
   50 options with ids of ours. The type of a field never changes. At most 30 a record type, 100 a user.
 - **Q47.202 Tables.** `tenant.personal_fields` (4720): `(tenant_id, id)`, `user_id`, `type_id`, `label`, `field_type`, `options`, `position`, `removed_at` null, `command_id`, `created_at`; unique `(tenant_id, user_id, command_id)`; index
-  `(tenant_id, user_id, type_id)`. `tenant.personal_values` (4721): `(tenant_id, type_id, record_id, user_id)`, `data` jsonb (field id → value), `lost_since` null, `updated_at`; index `(tenant_id, user_id, type_id, record_id)`. Both with
-  the user policy.
+  `(tenant_id, user_id, type_id)`. `tenant.personal_values` (4721): `(tenant_id, type_id, record_id, user_id)`, `data` jsonb (field id → value), `lost_since` null, `updated_at`; index `(tenant_id, user_id, type_id, record_id)`.
 - **Q47.203 The store of own values.** `createPersonalValues({ db, store, userId, actor })` in `packages/records/src/personal/values.ts`, the only code that reads or writes the table. `get(typeId, recordIds)`: `store.getMany` first,
   then the rows of what it answered, then only fields that exist and are not removed. A type that is not in the schema (`getMany` throws `NotFoundError`) is answered like one the caller cannot read. `set(typeId, recordId, values)`: `store.getMany` first, in the same request; not answered: `NOT_FOUND`, the same as for an id that does not
   exist; then each value through `normalizeValue`; `null` removes one; one upsert with the row locked; a row without values is deleted. At most 16 kB a record and 20,000 records a user.
 - **Q47.204 Procedures**, feature `personal.fields`, `packages/api-contract/src/contract/personal/fields.ts`: `personal.fields.list({ typeId?, removed? })`, `.create({ typeId, label, type, options?, commandId })` (the type must be readable; else
   as unknown), `.update({ id, label?, options?, position? })`, `.remove({ id })`, `.restore({ id })` (30 days); `personal.values.get({ typeId, recordIds })`, `personal.values.set({ typeId, recordId, values })`. A `commandId` again answers
-  the first field. An option that is taken away leaves its values unshown.
+  the first field. An option that is taken away leaves its values unshown. `list` also answers fields whose type the user cannot read now or that was removed, with `typeId` and `usable: false` and no name of the type, so that their owner can remove them; they count against the limit until then and are not in `config.resolved`.
 - **Q47.205 The part `fields`** of `PERSONAL_PARTS`: `load` answers `personal.fields` for types the user can read now; `forget`; `sweep`: values in batches of 200 against the member's present store, read before anything is written, `lost_since` set or cleared, deleted when 30
-  days old and still out of reach on a second look. A type missing from a published configuration that was read without error counts as out of reach; an error never does; fields removed 30 days ago deleted with their values.
+  days old and still out of reach on a second look. A type missing from a published configuration that was read without error counts as out of reach; an error never does; fields removed 30 days ago deleted with their values. Batches, audit rows and counts as TUP5's Q47.9 says.
 - **Q47.206 `isPersonalField(ctx, fieldId)`** in `packages/server/src/personal/fields.ts`: true only for the caller's own.
+- **Q47.210 Own values about a person who is a record.** Beside `forget`, exported for T12I from `packages/records/src/personal/person.ts`: `erasePersonalOnRecord(tenantId, typeId, recordId)` deletes **every** user's own values on that record now, without a re-check of anybody's access, counts them
+  against what it read and throws on a difference; `personalOnRecord(tenantId, typeId, recordId)` lists them (user, label, value) for the export of a person, **on the staff side only**, with a row that names who asked (staff log and the tenant's staff-access log). An admin of the tenant is not told whether there were any: the result of
+  `privacy.eraseRecord` does not count them, and the admin's own person export carries one fixed sentence, the same in every case, that members' own notes are given by the provider on request. The audit row of the erasure is a `personal.changed` row (`did: 'forget'`).
 - **Q47.207 The canary.** `packages/server/test/personal/canary.test.ts`: a user with own fields of every type and values that hold marks found nowhere else, on records colleagues also read. Then every way out is run and its whole answer
   searched, by a colleague of the same role, an admin with every grant, another tenant and an API key where it exists: list, get, labels, totals, history, search, CSV, report export, print and PDF, change feed,
-  outbox rows, audit list, comments and notices, device copy, record export for import, workflow (as the owner too), script, reporting copy, AI chat's context and tools, `config.resolved`, error reports and logs. Also no row of `personal.changed` in the audit list or its export, whatever filter is asked. At least 20 ways; the list is held against the router, so that a new
+  outbox rows, audit list, comments and notices, device copy, record export for import, workflow (as the owner too), script, reporting copy, AI chat's context and tools, `config.resolved`, error reports and logs. Also no row hidden by Q47.14 in the audit list or its export, whatever filter is asked, after changes by the user, by the sweep and by an erasure. The case "changed by the assistant" (the admin's list after TAS6 set a value) is added by whichever of TAS6 and TUP2 lands second. At least 20 ways; the list is held against the router, so that a new
   procedure that answers records without a line in the test fails. The owner's own exports hold nothing either.
 - **Q47.208 In the full export.** `exportTenant` contains both tables, `purge_tenant` empties them, a restore brings them back: one case each, so that the owner's default is a tested fact. A restore of a company rewinds its members' own values too and can bring back what `forgetPersonal` erased: T12I's list of erasures is run again after a
   restore (its hook in `packages/server-admin/src/restore/replay.ts`).
@@ -96,15 +99,15 @@ Reads: every line that names the two tables; the order "re-check, then read"; th
 
 ## Frozen clauses changed
 
-`docs/contracts/records.md`: own values are kept beside the record tables, answered after `getMany`, unknown to the ordinary store. Reason in `docs/DECISIONS.md`.
+`docs/contracts/records.md`: a new clause 6.17 at the end of section 6 (6.16 is the last today): own values are kept beside the record tables, answered after `getMany`, unknown to every method of 6.1 to 6.16. No existing clause changes. Reason in `docs/DECISIONS.md`.
 
 ## Owns
 
-`packages/records/src/personal/`, `packages/server/src/personal/fields.ts`, `packages/server/src/procedures/personal/fields.ts`, `packages/api-contract/src/contract/personal/fields.ts`, `packages/runtime/src/personal/values.ts`.
+`packages/records/src/personal/`, `packages/server/src/personal/fields.ts`, `packages/server/test/personal/canary.test.ts`, `packages/server/src/procedures/personal/fields.ts`, `packages/api-contract/src/contract/personal/fields.ts`, `packages/runtime/src/personal/values.ts`.
 
 ## Out of scope
 
-Showing own fields in lists and records (TUP6). Sharing an own field (never, D8). Sorting, filtering, totals, search or export by own fields (D9). Fields that point to records, people or files. Giving own values to a model (D12).
+Showing own fields in lists and records (TUP6). Sharing an own field (never, D8). Sorting, filtering, totals, search or export by own fields (D9). Fields that point to records, people or files. The assistant reading own values (D12).
 
 ## Decisions taken by default
 
@@ -128,7 +131,7 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 | TUP2S04 | Tables | build | 4720, 4721 | opus, high | opus, high | Q47.202 |
 | TUP2S05 | The store of own values | build | `createPersonalValues` | opus, high | opus, high | Q47.203 |
 | TUP2S06 | Procedures and part | build | fields, values, `load`, `forget`; matrix rows | opus, high | opus, high | Q47.204 to Q47.206 |
-| TUP2S07 | The sweep | build | lost, returned, removed; KUP7 | opus, high | opus, high | Q47.205 |
+| TUP2S07 | The sweep; a person who is a record | build | lost, returned, removed; `person.ts`; KUP7 | opus, high | opus, high | Q47.205, Q47.210 |
 | TUP2S08 | The canary; full export | test | KUP2, Q47.208 | opus, high | opus, high | Q47.207, Q47.208 |
 | TUP2S09 | Client hook; scale | build | `usePersonalValues`, KUP6 | sonnet, medium | opus, high | Q47.209, KPIs |
-| TUP2S10 | Independent review, hardening, acceptance | accept | findings repaired with a case each; documents | opus, high | opus, high | all |
+| TUP2S10 | Independent review, hardening, acceptance | accept | findings repaired with a case each; documents | opus, high | fable, high (arranged by the chain session) | all |

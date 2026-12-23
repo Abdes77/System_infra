@@ -21,7 +21,7 @@ colleague sees, and can only show less or arrange differently what the user's ro
 - Drawing: `toNavItems` (`packages/runtime/src/nav/toNav.ts`) in `RuntimeShell.tsx`; `PageView` (`packages/runtime/src/render/PageView.tsx`) draws `page.root` by `BlockTree`.
   `DrawerHost.tsx` and `ModalHost.tsx` draw `page.root` themselves.
   `openablePages(config)` (`render/reach.ts`) decides which pages open, from navigation, home page and actions.
-- From TUP5: `personalCaller`, `asPersonalUser`, `markPersonal`, `PERSONAL_PARTS`, the answer's `personal.layouts` and `keep`, the settings, limits.
+- From TUP5: `personalCaller`, `PersonalUser`, `ownRows`, `markPersonal`, `PERSONAL_PARTS`, `loadOwn` and the `own` handed to `load`, the answer's `personal.layouts` and `keep`, the settings, limits.
 - `moveBlock` and `moveOps` of `packages/builder` change the draft of everybody's app and are not used. The device copy keeps the answer of `config.resolved` whole, so the
   layer is there at a warm start.
 
@@ -31,7 +31,7 @@ The types (design section 5), word for word:
 export interface PersonalOrder { order: string[]; hidden: string[] }
 /** Key: `root` or a nav item id for the menu; `<nodeId>/<slot>` (`children` or a slot's name) or `<nodeId>#<list>` for a page. */
 export type PersonalLayout = Record<string, PersonalOrder>;
-export interface PersonalOwn { fields: { id: string; typeId: string }[]; pages: { id: string }[] }
+// PersonalOwn: { fields: { id; typeId }[]; pages: { id }[] }, from ./own.ts (TUP5; until it is there, written by S01 word for word)
 export type PersonalBase = { nav: readonly ResolvedNavItem[] } | { page: ResolvedPage };
 export type PersonalOp =
   | { op: 'hide'; container: string; id: string }
@@ -41,7 +41,8 @@ export type PersonalOp =
 
 ## Rules that hold for every step
 
-- **Whose rows**: the user is the session's (`personalCaller(ctx, 'read' | 'change')` of TUP5, first line of every handler). No input
+- **Whose rows**: the user is the session's (`personalCaller(ctx, 'read' | 'change', part)` of TUP5, first line of every handler). It returns a `PersonalUser`, a branded id; every
+  function that reads or writes a personal table takes only that type, and every statement gets its `where` from `ownRows(who)` (`tenant_id` and the user column). No input
   names a user unless this spec says so. A thing of somebody else answers exactly like a thing that does not exist.
 - Tenant rows only through `getTenantDb(tenantId)`; writes only through `commitChange(db, { actor, action, object, authorize, validate,
   apply, audit, events })`; ids from `newId()`; records only through the record store; times in UTC; money in minor units with a currency.
@@ -51,13 +52,12 @@ export type PersonalOp =
 - A new tenant table: primary key starting with `tenant_id`, `select tenant_fn.protect('tenant.<name>')`, an entry in `TENANT_TABLES`
   (`packages/db/src/tenant-tables.ts`, restore kind `restore`, for `personal_page_shares` `keep`), a Drizzle definition, a row factory (`packages/db/test/tenant-rows.ts`),
   its line in `client-role.extras.json`; once TS6D is in `main` also its entry in `MOVE_POLICIES` (`packages/db/src/copy/policies.ts`): `personal_values` as
-  `append` by `updated_at` (it can pass the 50,000 rows a `whole` table may have), the others `whole`. A table with a user's content also gets, word for word:
-  `create policy personal_owner on tenant.<name> as restrictive for all to erp_client using (user_id = nullif(current_setting('app.personal_user', true), '')::pg_catalog.uuid) with check (user_id = nullif(current_setting('app.personal_user', true), '')::pg_catalog.uuid);`
-  and a line in `packages/db/src/personal-policy.ts` (TUP5), and is read and written only after `asPersonalUser(tx, userId)`. Migrations are additive and use this track's numbers only.
+  `append` by `updated_at` (it can pass the 50,000 rows a `whole` table may have), the others `whole`. It has the one policy of `protect` and no other. Migrations are additive and use this track's numbers only.
+- **Closed is not silent**: a delete or an export counts what it did against what it read just before, in the same transaction, and throws on a difference.
 - `config` of `config.resolved`, `permissionsVersion`, `configVersion` and `accessDigest` never change by a personal change. No code that
   decides access imports personal code.
-- No procedure of this part is `publicApi`. Each names its feature key. Every procedure gets its rows in the matrix
-  (`packages/server/test/personal/matrix.test.ts`) and, when TAS8 is in `main`, its row in `packages/server/src/assistant/rules/personal.ts`.
+- No procedure of this part is `publicApi`. Each names its feature key. Every procedure gets its rows in the matrix, in this track's own file
+  `packages/server/test/personal/rows/<track id>.ts` (`matrix.test.ts` and `canary.test.ts` load the folder and are not edited), and, when TAS8 is in `main`, its row in `packages/server/src/assistant/rules/personal.ts`.
 - Jobs: `defineJob`, `defineSchedule`; a job may be killed at any point and may run twice.
 - Built-in text comes from the catalog. A list several tracks add to gets one line, in the order of the key.
 - No code is copied from the projects `CLAUDE.md` forbids; no package is added.
@@ -72,18 +72,18 @@ export type PersonalOp =
   (2) every other id behind its nearest placed predecessor of the role's order, else first; (3) without those in `hidden`. A menu group left with nothing is left out. An empty
   layout returns the input object itself. Never throws; at most one pass over the tree, no recursion.
 - **Q47.111 Fields in sections.** Sections have no id, and an admin's new section or a role that hides one shifts their numbers. So nothing names a section: the block has one order and one `hidden` for all its fields, and each section sorts the fields
-  it holds by it. `place` puts a field behind another of the same section, else `not_here`. A section left without a visible field is left out, never the last one.
+  it holds by it. `place` puts a field of the app behind another of its own section, else `not_here`; with `after: null` first in its own section. An own field belongs to no section: behind a field it stands in that field's section, with
+  `after: null` first in the last section. A section left without a visible field is left out, never the last one.
 - **Q47.103 What it can add.** Only `own.pages` to the menu (each once; without a place at the end, in their order) and `own.fields` of the block's own record type to the lists `columns`,
   `fields` of `detail`: placed ones where the layout says (in the section of the field they stand behind); unplaced ones at the end of the last section of `detail`, in the order of `own.fields`, and nowhere in a `list`. `hide` and `place` accept them in both. Never past the
-  block's largest number: what does not fit is left out when drawn, and `place` answers `too_large`. Nothing else in the result was not in the input. TUP3 and TUP6 fill `own`; here it is empty.
+  block's largest number: what does not fit is left out when drawn, and `place` answers `too_large`. Nothing else in the result was not in the input. `own` comes from TUP5's loader (Q47.16); this track's tests give it by hand.
 - **Q47.104 Cutting.** `reconcileLayout(base, layout, own, keep)`: drops containers and ids not in the user's present app and not their own, and hidden marks of what must stay. Applied on the server
   before the answer.
 - **Q47.105 Changing.** `applyPersonalOps(base, layout, ops, own, keep)` → the new layout or `{ issue }`: `unknown_id` (not in the user's app now, whether it exists for others or not), `not_here`
   (not a member of that container), `must_stay`, `too_large`. The first `place` in a container writes its whole order. Ids gone from the app are kept until the layout passes half of
   its limit, then cut. The same operations twice give the same layout.
 - **Q47.106 What must stay.** Ids of the tenant's `keepVisible` with everything that holds them; in a `form`, a field that is required and has no default; the last visible tab, list column and field of a block (its settings would no longer pass its own schema, and it would not be drawn).
-- **Q47.107 Table** `tenant.personal_layouts` (4710): `(tenant_id, user_id, target)`, `target` text (`navigation` or a page id), `layout` jsonb, `previous` jsonb null, `version`, `updated_at`; the user
-  policy. At most 200 targets and 64 kB a user.
+- **Q47.107 Table** `tenant.personal_layouts` (4710): `(tenant_id, user_id, target)`, `target` text (`navigation` or a page id), `layout` jsonb, `previous` jsonb null, `version`, `updated_at`. At most 200 targets and 64 kB a user.
 - **Q47.108 Procedures**, feature `personal.layout`, `packages/api-contract/src/contract/personal/layout.ts`: `personal.layout.change({ target, ops })` (1 to 50 operations, the row locked, judged
   against `ctx.config` of this request), `.undo({ target })` (swaps `layout` and `previous`), `.reset({ target | null })`. All answer `{ layout }` reconciled.
 - **Q47.109 The admin's reset.** `personal.admin.reset({ userId })`, grant `manageMembers`: removes the user's arrangement, never fields or pages; answers `{ ok: true }` whether or not there was
@@ -146,4 +146,4 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 | TUP1S06 | Procedures | build | change, undo, reset, admin's reset; matrix rows | opus, high | opus, high | Q47.108, Q47.109 |
 | TUP1S07 | Drawing it | build | runtime, feed subject, a second browser | opus, high | opus, high | Q47.110 |
 | TUP1S08 | Whole path and cost | test | e2e with two users of one role, a drawer; KUP4, KUP5 | sonnet, medium | opus, high | KPIs |
-| TUP1S09 | Independent review, hardening, acceptance | accept | findings repaired with a case each; documents | opus, high | opus, high | all |
+| TUP1S09 | Independent review, hardening, acceptance | accept | findings repaired with a case each; documents | opus, high | fable, high (arranged by the chain session) | all |

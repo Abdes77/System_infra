@@ -4,7 +4,7 @@ What was reviewed: `docs/design/part-47.md`, the specs `autobuild/specs/TUP1` to
 
 **Verdict of the reviewer.** "Not ready to build as it stands; ready after M1 to M3 are repaired in the design and TUP5. The architecture is sound [...] I found no path by which the layer widens what a user may read or do. The S items can be fixed in the specs without changing the tracks."
 
-**State.** Every finding was accepted and is repaired in the documents by the session that wrote the design; it looked up the code behind M1 to M3 before that. The repairs have not been reviewed a second time. The Fable review of `autobuild/COORDINATION.md` section 13, point 4, is still owed (`autobuild/FABLE_OWED.md`) and should read them first.
+**State.** Every finding was accepted and is repaired in the documents by the session that wrote the design; it looked up the code behind M1 to M3 before that. The review on Fable that `autobuild/COORDINATION.md` section 13, point 4, asks for followed the same day and is the section "Third review" below; where it changed a repair of this page (M1, by dropping D5), the later one holds.
 
 ## Must
 
@@ -36,3 +36,25 @@ All six taken: the reason for the exception of `personal_page_shares`; KUP3 on `
 ## Checked by the reviewer and found right
 
 `set_config(…, true)` works in `getTenantDb` and `commitChange` and ends with the transaction; which database roles the policy limits; the rights of the app's role; the full export; the change feed for one user; the functions named in section 1; TAS10's `trimScreen` and `AnswerScreen`; the device copy; stored AI conversations; the migration numbers; what part 46 asked for.
+
+## Third review (Fable, 23 December 2026)
+
+The review of a new part's design that `autobuild/COORDINATION.md` section 13, point 4, asks for, at `92dcc254`, arranged by chain D's session, which passed on its findings and decided where they left a choice. It is called the third because the repairs of the first page were read with it.
+
+**Verdict of the reviewer.** Ready after the must findings. It found no way for the personal layer itself to widen what a role may read or do.
+
+**Decision on D5, by the chain session: dropped.** The second policy by user is sound but not necessary, costs changes to frozen isolation tests and the isolation probe, would put tenant isolation at risk through a later mistake (a permissive policy joins by OR), and its release order cannot be enforced. In its place: the branded `PersonalUser` with its makers in one file, one builder of the `where`, the check by SQL and Drizzle names, an attack by a second user of the same tenant with a control, and counts that fail loudly. This undoes the repair of M1 of the first review; no frozen test, isolation test or probe changes any more.
+
+| # | Finding | Repair |
+| --- | --- | --- |
+| M1 | The assistant's own audit rows told an admin what the first review's M2 had closed | One predicate `hiddenFromTenant` in `packages/db/src/logs.ts` for all such rows, whoever writes them (Q47.14, D11); a line for TAS1, TAS6 and TAS8 in design section 19; a case in the canary |
+| M2 | The release order "deploy before 4710" cannot be enforced | Gone with D5, everywhere |
+| M3 | Erasing or exporting a person who is a record left every colleague's hidden notes about them | `erasePersonalOnRecord` and `personalOnRecord` (Q47.210); design sections 7 and 19; 12.TUP2-1 in `docs/HUMAN_TODO.md`. Added by us: T12I's erasure and export are run by an admin of the tenant, so the admin is not told whether there were notes, and the list is given on the staff side only |
+| S2 | Section 3 claimed that the database answers nothing by itself; closed must not mean silent | Reworded: between users of one tenant the wall is code; counts that throw |
+| S3 | The sweep's writes had no audit action or object | Named per kind of batch (Q47.9), covered by the predicate, with a case |
+| S4 | Shares were never cleaned up, and the list was not bound to the test of opening | One test `openShares` for both; the part `share` with `forget` and `sweep` (Q47.403, Q47.408); KUP7 counts them |
+| S5 | Showing pages to named colleagues and teams is not the owner's word | C47-6; built, and off in every tenant until he answers |
+| S6 | C47-2 and C47-4 did not say plainly what goes where | Reworded; D12 names labels and dictated values |
+| S7 | Nobody owned `own` | TUP5's loader builds it (Q47.16) |
+| S8 | The step tables named Opus for the last review | "fable, high (arranged by the chain session)" |
+| S9 | Small gaps | `personalCaller` has three arguments everywhere; every preview is refused, by `previewOptions`; `keep` holds only ids of the user's app; `after: null` for an own field; one `PersonalBase`; one rows file a track; the staff list keeps its rows; the shared files are named under "Owns"; clause 6.17 of `records.md`; the topics are never offered to webhooks; a field of a removed type stays listed; figures for an open browser (KUP8) and for 5,000 daily jobs (KUP13) |
