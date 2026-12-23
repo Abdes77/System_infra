@@ -7869,9 +7869,9 @@ added to `AdsWire`), the two calls that make a call-to-action portfolio (`/creat
 ## Sites: format, check and renderer (track TWS7)
 
 `@erp/site` (`packages/site`) is a website of a tenant as data, the check that says whether it may go online, and the code that
-turns it into HTML pages. It is pure: no database, network, clock, randomness, `process` or `node:` module (held by
-`test/imports.test.ts`), and no app, procedure, table or feature key uses it yet. `src/index.ts` exports by name; the three
-example sites are at `@erp/site/examples` (`EXAMPLE_SITES`, `showcaseSite`).
+turns it into HTML pages. Outside its browser places it is pure: no database, network, clock, randomness, `process` or `node:`
+module (held by `test/imports.test.ts`). No app, procedure, table or feature key uses it yet. `src/index.ts` exports by name;
+the three example sites are at `@erp/site/examples` (`EXAMPLE_SITES`, `showcaseSite`).
 
 **The document** (`src/doc.ts`): `SiteDoc` is `format: 1`, `name`, `languages` (the first is the default), `design` (`SiteDesign`:
 `colors` in the eleven `SITE_COLOR_ROLES` as `#rrggbb`, `radius`, `font`, `density`, `header`), `legal` (`SiteLegal`), `nav`,
@@ -7901,12 +7901,13 @@ see it, but it may not go online); with any other code nobody is shown the docum
 alone: `https:`, `mailto:`, `tel:` or a page key. A path matches `^/[a-z0-9/-]{0,120}$`, without `//` and without a `/` at the
 end. Reserved: what begins with `/_s`, and a first segment that is `api` or a language of the site.
 
-**The renderer** does not trust the check: what of a document cannot be shown is left out (`src/render/clean.ts`), a bad or
-unreadable set of colours becomes the default colours (`designFrom`), and nothing in a document makes it throw. Only a page or a
-language the site does not name is a `RangeError`, the caller's mistake. `renderPage({ doc, pageKey, language, data, base })`
-gives a whole HTML document by `renderToStaticMarkup`, without React in the browser; the same input gives the same bytes. The
-frame has skip link, header, menu that works without script, language links, one `h1` and a footer that always links the legal
-details and the privacy text and then holds `base.footerSlot`. A preview has `noindex` and no canonical or `hreflang` address.
+**The renderer** does not trust the check: what of a document cannot be shown is left out (`src/render/clean.ts`), a bad colour
+becomes the default of its role, a set that cannot be read becomes the default colours, and nothing in a document makes it
+throw. Only a page or a language the site does not name is a `RangeError`, the caller's mistake. `renderPage({ doc, pageKey,
+language, data, base })` gives a whole HTML document by `renderToStaticMarkup`, without React in the browser; the same input
+gives the same bytes. The frame has skip link, header, menu that works without script, language links, one `h1` and a footer
+that always links the legal details and the privacy text and then holds `base.footerSlot`. A preview has `noindex` and no
+canonical or `hreflang` address.
 
 `SiteBase`, made by the server and never taken from the document:
 
@@ -7926,28 +7927,34 @@ details and the privacy text and then holds `base.footerSlot`. A preview has `no
 with a schema. The one loader key so far is `profile.current` (`hours`, `contact`): newer hours, phone, e-mail and address of the
 tenant, which take the place of values the document shows.
 
-**Style, structured data.** `siteCss(design)` is the style sheet of a site (base, then the `css` of every part), with variables for
-colours, radius, distances and font; `SITE_FONTS` names the font files it asks for under `fonts/`. A part uses colours only in the
-pairs of `SITE_COLOR_PAIRS`; `contrast` and `weakPairs` judge them. Each public page has one `application/ld+json` block
-(`src/structured.ts`: the business, `BreadcrumbList`, `FAQPage`, hours; never a rating), none in a preview or on a `noindex` page,
-written by `jsonForScript`, which escapes `<`, `>`, `&`, U+2028 and U+2029.
+**Style, structured data.** `siteCss(design)` is the style sheet of a site (base, then the `css` of every part), with variables
+for colours, radius, distances and font; `SITE_FONTS` names the font files it asks for under `fonts/`. A part uses colours only
+in the pairs of `SITE_COLOR_PAIRS`; `contrast` and `weakPairs` judge them. `designFrom({ main, accent, dark })` makes the full
+set of eleven from one or two colours of a business, or from none (`null`), and every set it gives passes the check. Each public
+page has one `application/ld+json` block (`src/structured.ts`: the business, `BreadcrumbList`, `FAQPage`, hours; never a
+rating), none in a preview or on a `noindex` page, written by `jsonForScript`, which escapes `<`, `>`, `&`, U+2028 and U+2029.
 
 **Changes.** `diffSites(a, b)` gives a list of `SiteChange`, `applySiteChanges(doc, changes)` applies one (`replaceText`,
 `replaceContent`, `setVariant`, `addSection`, `removeSection`, `moveSection`, `addPage`, `removePage`, `setDesign`, `setPage`,
-`setSite`), `siteChangeSchema` judges a list from outside and `SiteChangeError` names the change that failed. What a list does not
-name stays the same. The result is not judged: run `checkSite` on it. `canonicalSite(doc)` is the one text of a document, from
-which the server takes the hash of a tenant's yes: **its form must never change**.
+`setSite`). `siteChangeSchema` is the schema of one change, for types only (a list from outside is `z.array(siteChangeSchema)`);
+`applySiteChanges` holds each change against it and throws a `SiteChangeError` with the `index` and `code` of the one that
+failed. `replaceText` adds no language. What a list does not name stays the same. The result is not judged: run `checkSite` on
+it. Give `diffSites` only documents that `checkSite` accepted: on others it can take very long (39 s for 120,000 entries that
+are no sections) and leaves out what cannot be applied. `canonicalSite(doc)` is the one text of a document, from which the
+server takes the hash of a tenant's yes: **its form must never change**.
 
 **The script.** `src/client/index.ts` starts the modules the page names in `data-module`, from `MODULES` (today `menu`); every
 page works without it. `pnpm build:site-script` builds `packages/site/dist/site.js` (461 bytes gzip, limit 15,000) and, once
 `src/parts/chat/browser.ts` exists, `chat.js` (limit 25,000), with sizes and hashes in `dist/scripts.json`. The check
-`site-script` holds the limits, the imports (relative, or as `client-packages.json` names them) and that no source turns text into
-markup or code; pages are served under `script-src 'self'; style-src 'self'`, and no page has a `style` attribute.
+`site-script` holds the limits, the imports (files of the browser places, or what `client-packages.json` names; a value the
+server needs too is written on both sides and compared by a test) and that no source turns text into markup or code; pages are
+served under `script-src 'self'; style-src 'self'`, and no page has a `style` attribute.
 
 **Instruments of the tests** (`packages/site/test`): `hostileSite` and `brokenSite` (`support/hostile.ts`) make documents as an
-attacker would; `intrusions` and `remembering` (`support/read-page.ts`) read a page for anything of them that became more than
-text; `parts/conformance.test.ts` holds every part of `PARTS`, with `SAMPLES` and `DATA_SAMPLES` of `src/examples/samples.ts`;
-`show` (`support/part-page.ts`) renders one part; `attack.test.ts` holds the cases of the review as an attacker.
+attacker would; `intrusions` (`support/read-page.ts`) reads a page for anything of them that became more than text, with a
+`base` that `remembering` made to keep the addresses it gave out; `parts/conformance.test.ts` holds every part of `PARTS`, with
+`SAMPLES` and `DATA_SAMPLES` of `src/examples/samples.ts`; `show` (`support/part-page.ts`) renders one part; `attack.test.ts`
+holds the cases of the review as an attacker.
 
 ### What the tracks beside and after this one must know
 
@@ -7956,8 +7963,9 @@ text; `parts/conformance.test.ts` holds every part of `PARTS`, with `SAMPLES` an
    `setPage` and `setSite`. These are additions: nothing in the contracts of the spec was taken away.
 2. `<body>` carries `data-page` and `data-version`: tickets (TWS18) and visits (TWS3) read them there. `data-page` is left out for a
    page whose key is none, `data-version` when `base.version` is null.
-3. TWS1 passes `pictureWidths(real width)` (of the widths 480, 960, 1,440 and 1,920) to `safePicture` of TWS18 (not on this
-   branch), and answers any width from 1 to 1,920 with the nearest file there is.
+3. TWS1 passes `pictureWidths(real width)` to `safePicture` of TWS18 (not on this branch): those of 480, 960, 1,440 and 1,920
+   below the real width, then the real width itself, at most 1,920 (700 gives 480 and 700). It answers any width from 1 to 1,920
+   with the nearest file there is.
 4. Addresses: the default language has no prefix, the others `/<language>/…` (the language in lower case). Paths whose first
    segment is `api` or a language of the site are refused (`path_reserved`), and so is every path that begins with `/_s`.
 5. The files of `SITE_FONTS` are served beside the style sheet, under `fonts/`.

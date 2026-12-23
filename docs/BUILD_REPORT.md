@@ -4562,13 +4562,13 @@ Deploy: nothing (no variable, no start-up check, no migration).
 | TWS7S03 | The check | done | exit 0, 1273 s |
 | TWS7S04 | Rendering | done | exit 0, 1287 s |
 | TWS7S12a | Hostile documents, the reader of pages, the conformance test | done | exit 0, 1028 s (second run; the first failed once on a time limit outside the step) |
-| TWS7S12b | The KPI command, the local server, the showcase, accessibility | done | exit 0, 1035 s |
-| TWS7S05a | Parts: `hero`, `text`, `services`, `contact` | done | exit 0, 1049 s |
+| TWS7S12b | The KPI command, the local server, the showcase, accessibility | done | exit 0, 1035 s (after its review 1160 s) |
+| TWS7S05a | Parts: `hero`, `text`, `services`, `contact` | done | exit 0, 1049 s (after its review 1034 s) |
 | TWS7S05b | Parts: `hours`, `legal`, newer values, the examples | done | exit 0, 991 s |
 | TWS7S06 | The other six parts | done | exit 0, 1018 s |
 | TWS7S07 | Structured data | done | exit 0, 1035 s |
-| TWS7S08 | Changes to a document | done | exit 0, 1056 s |
-| TWS7S09 | The browser script | done | exit 0, 1059 s |
+| TWS7S08 | Changes to a document | done | exit 0, 1056 s (after its review 1007 s) |
+| TWS7S09 | The browser script | done | exit 0, 1059 s (after its review 1105 s) |
 | TWS7S10 | Measuring speed, weight and hostile data | done | exit 0, 1192 s |
 | TWS7S11 | Independent review as an attacker, hardening | done | exit 0, 1306 s |
 | TWS7S13a | Acceptance: the suites, once | done | exit 0, 1338 s |
@@ -4601,12 +4601,15 @@ markup, a script, a style or an address that is not allowed. All findings are re
 | Medium | U+FFFC counted as visible, so a company name and address could be invisible |
 | Medium | `siteCss` let white on white through, which only the check refused |
 | Low | The check `site-script` let some sinks through |
-| Low | Tests did not fail for three planted faults of the renderer |
-| (its review) | Marks counted across Markdown pieces; sections and legal details clipped to their own height |
+| Low | Tests did not fail for three planted faults: an address in its raw spelling, inherited members, a lost footer slot |
+| Low | The check `egress-only` let `import { type A }` of a browser file through in server code, which still loads the file |
+| Medium (its review) | The limit of eight marks was passed by Markdown that cut a pile into pieces |
+| Low (its review) | Eight marks still reached over the legal details beside them |
 
 Left open, all low: the privacy text does not say how long the server keeps its log (with the texts of 12.TWS3-1 and TWS1); a
 link may say one address and lead to another; the title of the legal page, and so of its footer link, is the tenant's own; eight
-marks on a company name touch the line below it in the privacy text.
+marks on a company name touch the line below it in the privacy text; `diffSites` can be slow on a document the check would refuse
+(39 s for 120,000 entries that are no sections), so callers give it only documents that `checkSite` accepted.
 
 Other findings of the steps: the public page shifts while its web fonts arrive (TWS7S09: 0.135 on the craftsman front page at
 390 px); in TWS7S10 the privacy page `/craftsman/integritet` got 90 points, below the 95 of KWS1, from that shift (0.207). KWS1
@@ -4623,8 +4626,9 @@ For the chain session:
    `setPage` and `setSite`. These are additions: nothing in the contracts of the spec was taken away.
 2. `<body>` carries `data-page` and `data-version`: tickets (TWS18) and visits (TWS3) read them there. `data-page` is left out for a
    page whose key is none, `data-version` when `base.version` is null.
-3. TWS1 passes `pictureWidths(real width)` (of the widths 480, 960, 1,440 and 1,920) to `safePicture` of TWS18 (not on this
-   branch), and answers any width from 1 to 1,920 with the nearest file there is.
+3. TWS1 passes `pictureWidths(real width)` to `safePicture` of TWS18 (not on this branch): those of 480, 960, 1,440 and 1,920
+   below the real width, then the real width itself, at most 1,920 (700 gives 480 and 700). It answers any width from 1 to 1,920
+   with the nearest file there is.
 4. Addresses: the default language has no prefix, the others `/<language>/…` (the language in lower case). Paths whose first
    segment is `api` or a language of the site are refused (`path_reserved`), and so is every path that begins with `/_s`.
 5. The files of `SITE_FONTS` are served beside the style sheet, under `fonts/`.
@@ -4637,4 +4641,3 @@ For the chain session:
    `src/client/modules.ts` gets one line a module.
 9. The footer always links the pages with the legal details and the privacy text, where the site shows them; the three codes
    about them (`legal_missing`, `legal_page_missing`, `privacy_missing`) stand apart from all others.
-
