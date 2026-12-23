@@ -4,18 +4,33 @@
 // TS7BS11): one update of `platform.regions.open` as the migrator, on the environment's platform
 // database (or `--target <t>`, as `pnpm db:databases`). It needs the platform URL only, no key. A
 // region that could not take a tenant is not opened: `platform.tenants_place` (3002) would refuse
-// every signup there with NO_DATABASE.
+// every signup there with NO_DATABASE. While `OPENING_WAITS_FOR` names anything, no region but `eu`
+// is opened on a platform database that is not on this machine.
 // No output holds a URL or a password: every refusal is fixed text with ids of the table, and any
 // other error is scrubbed before it is shown. Exits 0 on success, 1 with one line otherwise.
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import postgres from 'postgres';
 import { commandEnv, DbEnvError } from '../../packages/db/src/env.ts';
 import { connect } from '../../packages/db/src/migrate.ts';
-import { CONTROL_PLANE_REGION } from '../../packages/db/src/regions.ts';
+import { CONTROL_PLANE_REGION, REGIONS } from '../../packages/db/src/regions.ts';
 import { passwordsOf, scrubUrlText } from '../../packages/db/src/url-scrub.ts';
 
 const USAGE =
   'usage: pnpm regions:set --id <id> --open true|false [--target <t>] | --list [--target <t>]';
+
+/**
+ * What must land before a region beside `eu` may be opened on a hosted platform database
+ * (autobuild/specs/TS7B-JOIN.md, section 8): the releases migrate every registered database (track
+ * TS6B); the jobs, the staff jobs and the nightly copy reach it (track TS6C); and two findings of
+ * autobuild/FINDINGS.md are repaired: Meta's webhook knows one address per app (TS7B-F2), and the
+ * hourly generated-migrations run reaches only the databases its environment names (TS7B-F3). Each
+ * track takes its own name out when it lands, a finding goes out with its repair. When nothing is
+ * left, this list, `refuseHostedOpening` and its cases go.
+ */
+export const OPENING_WAITS_FOR = ['TS6B', 'TS6C', 'TS7B-F2', 'TS7B-F3'];
+
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
 
 /** A refusal with a fixed sentence; never holds a value the operator typed. */
 export class RegionsError extends Error {
@@ -74,6 +89,34 @@ function platformUrlFrom(vars) {
   const url = vars.MIGRATOR_PLATFORM_DATABASE_URL || vars.PLATFORM_DATABASE_URL;
   if (url) return url;
   throw new DbEnvError('MIGRATOR_PLATFORM_DATABASE_URL or PLATFORM_DATABASE_URL is not set');
+}
+
+/**
+ * Whether the URL names this machine and no other. No host and several hosts are not this machine,
+ * and the hosts the driver itself read must agree: a `host` of the query, for one, wins over the
+ * URL's own. A URL that cannot be read is nobody's: `connect` refuses it.
+ */
+function isThisMachine(url) {
+  let own;
+  try {
+    own = new URL(url).hostname;
+  } catch {
+    return true;
+  }
+  const local = (host) => LOCAL_HOSTS.has(host.toLowerCase().replace(/^\[(.*)\]$/, '$1'));
+  // Making the client connects to nothing: the driver connects at the first statement.
+  const { host: hosts } = postgres(url).options;
+  return local(own) && hosts.length === 1 && hosts.every(local);
+}
+
+/** Refuses to open a region beside `eu` on a hosted platform database (`OPENING_WAITS_FOR`). */
+function refuseHostedOpening({ id, open }, url) {
+  if (OPENING_WAITS_FOR.length === 0 || !open || id === CONTROL_PLANE_REGION) return;
+  if (isThisMachine(url)) return;
+  const region = Object.hasOwn(REGIONS, id) ? `region ${id}` : 'a region';
+  throw new RegionsError(
+    `${region} is not opened on a hosted platform database before these have landed: ${OPENING_WAITS_FOR.join(', ')}; see docs/RUNBOOK.md, "Open the North American region"`,
+  );
 }
 
 /** Every region, `eu` first, with the ids of the databases a new tenant of it can be placed on. */
@@ -183,6 +226,7 @@ export async function main(argv, io = {}, env = process.env) {
     const args = parseRegionsArgs(argv);
     const url = platformUrlFrom(commandEnv(args.target, env));
     secrets = passwordsOf(url);
+    if (!args.list) refuseHostedOpening(args, url);
     sql = connect(url);
     const lines = args.list
       ? formatRegionList(await listRegions(sql))

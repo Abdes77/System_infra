@@ -284,10 +284,34 @@ describe('the scheduled call of each region', () => {
       expect(na.done).toBe(true);
       expect(expired()).toEqual([]);
       expect(touched(db, 'eu')).toEqual(NOTHING);
-      expect(lineOf('regions.list_failed')).toHaveLength(1);
+      expect(lineOf('regions.')).toEqual([
+        'regions.credential_unopened {"id":"na1","role":"client"}',
+      ]);
       expect(lines.join('\n')).not.toContain(String(kept?.sealed));
     } finally {
       await store(String(kept?.sealed));
     }
+  });
+});
+
+describe('a region with two databases', () => {
+  it('a credential of ca1 that does not open costs ca1 alone: the feed of na1 is expired', async () => {
+    // The last case: from here on `na` serves two databases, and one of them stays broken.
+    await tenant('ca');
+    await forgetCursors();
+    await db.sql(
+      'platform',
+      `update platform.database_credentials c set sealed = a.sealed
+         from platform.database_credentials a
+        where c.database_id = 'ca1' and c.role = 'client'
+          and a.database_id = 'ca1' and a.role = 'admin'`,
+    );
+    const na = await cron('na');
+    expect(na.done).toBe(true);
+    expect(expired()).toEqual([db.naDatabase]);
+    expect(touched(db, 'eu')).toEqual(NOTHING);
+    expect(lineOf('regions.')).toEqual([
+      'regions.credential_unopened {"id":"ca1","role":"client"}',
+    ]);
   });
 });

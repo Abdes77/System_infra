@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { setDbRole } from '../../src/db-role.ts';
 import { localDatabaseIds } from '../../src/index.ts';
 import { localDispatchIds } from '../../src/queue.ts';
-import { resetRegistryCaches } from '../../src/registry.ts';
+import { resetRegistryCaches, tenantDatabaseIds } from '../../src/registry.ts';
 import { SCRATCH_TIMEOUT_MS, type TwoRegions, twoRegions } from './two-regions.ts';
 
 const URL_OF_NONE = 'postgres://erp_client:marker-word@127.0.0.1:1/x';
@@ -85,6 +85,80 @@ describe('localDatabaseIds', () => {
     expect(await localDatabaseIds({ env })).toEqual([]);
     expect(lines).toEqual([expect.stringMatching(/^regions\.unfit APP_REGION is no region/)]);
     expect(lines[0]).not.toContain('secret');
+  });
+});
+
+describe('a sealed credential that does not open', () => {
+  const lineOf = (id: string) => `regions.credential_unopened {"id":"${id}","role":"client"}`;
+
+  /** While `work` runs, the client's sealed value of each of `ids` is the admin's. */
+  async function broken(ids: string[], work: () => Promise<void>): Promise<void> {
+    const sealed = `select c.database_id as id, c.sealed from platform.database_credentials c
+                     where c.role = 'client'`;
+    const kept = await regions.sql<{ id: string; sealed: string }>('platform', sealed);
+    const store = (id: string, text: string) =>
+      regions.sql(
+        'platform',
+        `update platform.database_credentials set sealed = $2
+          where database_id = $1 and role = 'client'`,
+        [id, text],
+      );
+    for (const id of ids) {
+      const [admin] = await regions.sql<{ sealed: string }>(
+        'platform',
+        `select sealed from platform.database_credentials where database_id = $1 and role = 'admin'`,
+        [id],
+      );
+      await store(id, String(admin?.sealed));
+    }
+    try {
+      await work();
+      for (const { sealed: text } of kept) expect(lines.join('\n')).not.toContain(text);
+    } finally {
+      for (const { id, sealed: text } of kept) await store(id, text);
+    }
+  }
+
+  it('leaves out its database alone, with one line; all of them, each with its line', async () => {
+    const env = regions.env('na');
+    await broken(['ca1'], async () => {
+      expect(await localDatabaseIds({ env })).toEqual(['na1']);
+      expect(lines).toEqual([lineOf('ca1')]);
+      // A URL of the environment needs no credential.
+      lines.length = 0;
+      const own = { ...env, CLIENT_TENANT_DATABASE_URL_CA1: URL_OF_NONE };
+      expect(await localDatabaseIds({ env: own })).toEqual(['ca1', 'na1']);
+      expect(lines).toEqual([]);
+    });
+    resetRegistryCaches();
+    await broken(['ca1', 'na1'], async () => {
+      expect(await localDatabaseIds({ env })).toEqual([]);
+      expect(lines).toEqual([lineOf('ca1'), lineOf('na1')]);
+    });
+    resetRegistryCaches();
+    lines.length = 0;
+    expect(await localDatabaseIds({ env })).toEqual(['ca1', 'na1']);
+    expect(lines).toEqual([]);
+  });
+
+  it('is still an error of tenantDatabaseIds, which staff code asks', async () => {
+    await broken(['ca1'], async () => {
+      const asked = tenantDatabaseIds({ role: 'client', env: regions.env('na'), region: 'ca' });
+      await expect(asked).rejects.toMatchObject({ name: 'SealError' });
+      expect(lines).toEqual([]);
+    });
+  });
+
+  it('a malformed or missing key ring is the whole list, not one database', async () => {
+    const marker = 'marker-ring';
+    for (const DATABASE_SECRET_KEYS of [`k1:${marker}`, '']) {
+      lines.length = 0;
+      const own = { ...named('na', 'CLIENT'), CLIENT_TENANT_DATABASE_URL_NA1: undefined };
+      const env = { ...own, DATABASE_SECRET_KEYS };
+      expect(await localDatabaseIds({ env })).toEqual(['main', 'own']);
+      expect(lines).toEqual([expect.stringMatching(/^regions\.list_failed \{"role":"client",/)]);
+      expect(lines[0]).not.toContain(marker);
+    }
   });
 });
 

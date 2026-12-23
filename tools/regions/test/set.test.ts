@@ -319,6 +319,81 @@ describe('the connection', () => {
   });
 });
 
+describe('a hosted platform database, while other tracks must land first', () => {
+  const HOST = 'db.example.test';
+  const at = (url: string): Env => ({ MIGRATOR_PLATFORM_DATABASE_URL: url });
+  const hosted = at(`postgres://erp_migrator:${password}@${HOST}/erp`);
+  const LEFT = 'before these have landed: TS6B, TS6C, TS7B-F2, TS7B-F3;';
+  const refusal = (region: string) =>
+    `regions:set: ${region} is not opened on a hosted platform database ${LEFT} see docs/RUNBOOK.md, "Open the North American region"`;
+  const openIt = (id: string) => ['--id', id, '--open', 'true'];
+  /** Port 1 of an address that is not one of the names of this machine: it fails at once. */
+  const away = at(`postgres://erp_migrator:${password}@0.0.0.0:1/erp`);
+
+  it('opens no region but eu, in one line without the host, the URL or the password', async () => {
+    for (const id of ['na', 'ca']) {
+      const line = await refused(openIt(id), hosted);
+      expect(line).toBe(refusal(`region ${id}`));
+      for (const secret of [HOST, password, 'erp_migrator', '://']) {
+        expect(line).not.toContain(secret);
+      }
+    }
+    // By the plain name of the variable too.
+    const plain = { PLATFORM_DATABASE_URL: hosted.MIGRATOR_PLATFORM_DATABASE_URL };
+    expect(await refused(OPEN_NA, plain)).toBe(refusal('region na'));
+  });
+
+  it('repeats no id that is not one of the regions', async () => {
+    for (const id of ['mars', 'NA', 'toString', password]) {
+      expect(await refused(openIt(id), hosted)).toBe(refusal('a region'));
+    }
+  });
+
+  it('counts no host, several hosts, a pooler and a host of the query as not this machine', async () => {
+    for (const url of [
+      'postgres:///erp',
+      `postgres:///erp?password=${password}`,
+      `postgres://u:${password}@${HOST},localhost/erp`,
+      `postgres://u:${password}@localhost,${HOST}/erp`,
+      `postgres://u:${password}@localhost,127.0.0.1:5432/erp`,
+      `postgres://u:${password}@x-pooler.${HOST}/erp`,
+      `postgres://u:${password}@localhost/erp?host=${HOST}`,
+      `postgres://u:${password}@localhost/erp?host=localhost,${HOST}`,
+      `postgres://u:${password}@localhost.${HOST}/erp`,
+      // The driver reads the last @ as the end of the login, the URL standard the first #.
+      `postgres://localhost:1#${password}@${HOST}/erp`,
+    ]) {
+      expect(await refused(OPEN_NA, at(url)), url.replace(password, '')).toBe(refusal('region na'));
+    }
+  });
+
+  it('keeps the error of a URL that cannot be read', async () => {
+    for (const url of [`not a url ${password}`, `postgres://u:${password}@/erp`]) {
+      expect(await refused(OPEN_NA, at(url))).toBe(await refused(['--list'], at(url)));
+    }
+  });
+
+  it('lets closing, the list and eu get as far as the connection', async () => {
+    for (const argv of [['--id', 'na', '--open', 'false'], ['--list'], openIt('eu')]) {
+      expect(await refused(argv, away)).toContain('ECONNREFUSED');
+    }
+    expect(await refused(OPEN_NA, away)).toBe(refusal('region na'));
+  });
+
+  it('counts the three names of this machine as this machine', async () => {
+    for (const host of ['localhost', '127.0.0.1', '[::1]']) {
+      const line = await refused(OPEN_NA, at(`postgres://u:${password}@${host}:1/erp`));
+      expect(line, host).not.toContain('hosted');
+    }
+  });
+
+  it('opens na on this machine as before, with a database', async () => {
+    await database();
+    expect((await set('na', true)).code).toBe(0);
+    expect(await openInTable()).toEqual(OPENED);
+  });
+});
+
 it('prints no URL and no password in any of these runs', () => {
   const text = printed.join('');
   expect(printed.length).toBeGreaterThan(30);

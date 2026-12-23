@@ -700,6 +700,36 @@ feature). The run has no event; `ctx.idempotencyKey` is `<job>:<tenant id>:<sche
    does: `syncSchedules` and `runSchedules` on a scratch queue. Prove it: `pnpm test
    packages/jobs/test/schedules.test.ts`, `pnpm kpi:k1 --gate`, `pnpm verify`.
 
+## Loop over tenants or databases in client code
+
+A deployment works only on what its region serves (`APP_REGION`, empty is `eu`). Work for every
+tenant is best a schedule ("Add a schedule"), which is regional already. A loop of your own takes its
+list from one of these, never from the platform function or the environment:
+
+| You loop over | Use | From |
+| --- | --- | --- |
+| active tenants | `sweepLocalTenants(after, limit)`, page by page until it is empty | `@erp/db` |
+| tenant databases | `localDatabaseIds({ role, env })` | `@erp/db` |
+| job queues | `localDispatchIds(env, role)` | `@erp/db/queue` |
+| due billing notices | `billing_notices_claim_region(appRegion(), limit)` of `platformApi()` | `@erp/db` |
+
+1. A position you store (`job_cursor_get`, `job_cursor_set`) is kept under `regionCursor(name)`: two
+   regions with one cursor would skip each other's tenants. In `eu` the name stays as it is.
+2. One database that fails must not stop the others: catch per id and log the id, never a URL. The
+   lists do the same: a sealed credential that does not open leaves out that database alone, with the
+   line `regions.credential_unopened`; a list that cannot be read is `regions.list_failed` and the ids
+   the environment names.
+3. `node tools/checks/region-sweeps.mjs` (part of `pnpm check`) refuses the names `sweep_tenants`,
+   `billing_notices_claim`, `tenantDatabaseIds`, `configuredDatabaseIds` and `dispatchDatabaseIds`,
+   in code and in strings, under `apps/client`, `apps/worker`, `packages/server` and `packages/jobs`;
+   tests are free.
+4. Staff and owner code (role `admin`, the migrator, `packages/server-admin`, `tools`) walks every
+   region: `sweepLocalTenants` and `localDatabaseIds` visit all of them as `admin`.
+5. Test it with two regions: `twoRegions()` (`packages/db/test/regions/two-regions.ts`) gives `main`
+   and `na1` behind one platform database; stub the variables of `stub('eu')`, then of `stub('na')`,
+   and show that each run does its own work and touches nothing of the other.
+   `packages/server/test/regions/database-loops.test.ts` is the example.
+
 ## How to add a definer function
 
 1. Prefer no definer function: it runs with the owner's rights for whoever may call it. When
@@ -987,6 +1017,40 @@ browser call) needs a limit in front of it. The listed prefixes are covered alre
    next call answers `429` with `retry-after`.
 3. Take the address from `clientIp` (`packages/server/src/middleware/client-ip.ts`), never from a
    parser of your own.
+
+## Add an open webhook route
+
+A provider's webhook arrives without a session and on one address for every customer, so it can
+reach the deployment of a region that does not serve the tenant it is for.
+
+1. Put the route limiter in front of it ("Put the route limiter in front of a new open route").
+2. Find the tenant through what the provider sent (an account id, a message id, a key in the path),
+   never through the hostname, and change nothing before the signature is checked. Open its data
+   with `getTenantDb` as everywhere: the first read of a tenant another region serves rejects with
+   `WrongRegionError`, before a connection is made. Let that error pass to `onError` of
+   `packages/server/src/app.ts`, which answers `404 NOT_FOUND` and writes `region.misrouted`. A
+   handler that catches errors asks `wrongRegionRefusal(error)`
+   (`packages/server/src/middleware/hosting.ts`) first and throws again.
+3. **An open route that is not a GET fails `packages/server/test/isolation/regions.test.ts` until its
+   valid, signed delivery stands in `DELIVERIES` there.** The key is the method and the path,
+   `POST ${YOUR_PATH}`; the entry has:
+   - `deliver(side, app)`: sends one delivery the provider could have sent. `side` is a tenant of one
+     region with all it was seeded with (`tenantId`, `channel`, `whatsapp`, `widget`, `calendly`, ...;
+     add your account and secret to `Side` and to `seedSide`), `app` the API of one region's
+     deployment: `app.fetch(requestTo('POST ' + path, APP_HOST, signedHeaders, body))`.
+   - `served`: the route's own success where the tenant is served. `204` for most; write the status
+     your route answers when it is another (`200` for the website chat).
+   - `stages`: how many inbox messages one delivery stages there; `0` for a route that stages none.
+   - `elsewhere`: only for a route whose one body holds parts of many tenants (Meta's). It drops the
+     foreign part and answers its success, because a `404` would bring the whole body again. Say so
+     in `docs/DECISIONS.md`; every other route leaves this out.
+4. The test then sends it to the other region and expects `404` with nothing asked of that tenant's
+   database and no row changed, and to the tenant's own region and expects `served`.
+5. A route that names no tenant (as the cron does) has no delivery: add its endpoint to the list
+   beside `POST /api/internal/cron` in the same test, and give it a case of its own that shows it
+   touches its own region only (`touched(regions, 'na')` equals `NOTHING`).
+
+Prove it: `pnpm test packages/server/test/isolation/regions.test.ts`, `node tools/checks/region-sweeps.mjs`.
 
 ## Add a tenant table
 

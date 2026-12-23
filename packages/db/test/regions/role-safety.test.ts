@@ -168,6 +168,46 @@ describe('a regional deployment', () => {
     }
   });
 
+  it('a credential that does not open costs its database alone: an unsafe role beside it is refused', async () => {
+    deploy('na');
+    await regions.sql(
+      'platform',
+      `insert into platform.databases (id, region, host) values ('ca1', 'ca', 'local')`,
+    );
+    try {
+      await seal('ca1', localUrl('client', regions.naDatabase));
+      // The value of `na1`: it opens under no other id.
+      await regions.sql(
+        'platform',
+        `update platform.database_credentials c set sealed = n.sealed
+           from platform.database_credentials n
+          where c.database_id = 'ca1' and c.role = 'client'
+            and n.database_id = 'na1' and n.role = 'client'`,
+      );
+      const line = 'regions.credential_unopened {"id":"ca1","role":"client"}';
+      expect(await outcome()).toBe('safe');
+      expect(lines).toEqual([line]);
+      expect(clientsOf(regions.naDatabase)).toHaveLength(1);
+
+      for (const [url, reason] of [
+        [bypass(regions.naDatabase), 'bypassrls'],
+        [owner(regions.naDatabase), 'owns-tenant-table'],
+      ] as const) {
+        lines.length = 0;
+        resetRegistryCaches();
+        await seal('na1', url);
+        expect(await outcome()).toBe(reason);
+        expect(lines).toEqual([line]);
+      }
+    } finally {
+      await regions.sql(
+        'platform',
+        `delete from platform.database_credentials where database_id = 'ca1'`,
+      );
+      await regions.sql('platform', `delete from platform.databases where id = 'ca1'`);
+    }
+  });
+
   it('a missing key and an unreadable list are one log line, and the platform role is still checked', async () => {
     deploy('na', { DATABASE_SECRET_KEYS: undefined });
     expect(await outcome()).toBe('safe');

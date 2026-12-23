@@ -90,6 +90,14 @@ function listFailed(role: DbRole, error: unknown): void {
   console.error(`regions.list_failed ${JSON.stringify({ role, ...errorFields(error) })}`);
 }
 
+/**
+ * The one line of a database whose sealed credential does not open: it alone is left out, and
+ * nothing of the sealed value is said.
+ */
+function credentialUnopened(role: DbRole, id: string): void {
+  console.error(`regions.credential_unopened ${JSON.stringify({ id, role })}`);
+}
+
 /** Whether this deployment serves `databaseId`, which its environment names. */
 async function isServed(databaseId: string, role: DbRole, env?: Env): Promise<boolean> {
   try {
@@ -146,9 +154,11 @@ export interface LocalDatabaseIdsOptions {
  * another region is opened) and those of the environment, without the ones whose listed region is
  * served elsewhere. As `admin`: `tenantDatabaseIds`, every region.
  *
- * When the list or a credential of a served region cannot be read: one line `regions.list_failed`
- * and the ids the environment names. With an unfit `APP_REGION`: one line and no id. It rejects only
- * when the environment lacks a URL the role needs.
+ * A database of a served region whose sealed credential does not open is left out alone, with one
+ * line `regions.credential_unopened`. When the list or a credential cannot be read at all, or
+ * DATABASE_SECRET_KEYS is missing or malformed: one line `regions.list_failed` and the ids the
+ * environment names. With an unfit `APP_REGION`: one line and no id. It rejects only when the
+ * environment lacks a URL the role needs.
  */
 export async function localDatabaseIds(opts: LocalDatabaseIdsOptions = {}): Promise<string[]> {
   const role = opts.role ?? currentDbRole();
@@ -156,10 +166,11 @@ export async function localDatabaseIds(opts: LocalDatabaseIdsOptions = {}): Prom
   if (role === 'admin') return tenantDatabaseIds({ role, env });
   if (servesNone(env)) return [];
   const own = configuredDatabaseIds(env, role);
+  const onUnopened = (id: string): void => credentialUnopened(role, id);
   try {
     const ids = new Set<string>();
     for (const region of servedDatabaseRegions(appRegion(env))) {
-      for (const id of await tenantDatabaseIds({ role, env, region })) ids.add(id);
+      for (const id of await tenantDatabaseIds({ role, env, region, onUnopened })) ids.add(id);
     }
     // `tenantDatabaseIds` names the environment's ids whatever the region.
     for (const id of own) ids.delete(id);

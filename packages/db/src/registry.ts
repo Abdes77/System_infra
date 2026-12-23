@@ -17,7 +17,7 @@
 // scrubbed, the one log line names ids and the role only.
 import { createHash } from 'node:crypto';
 import type { DatabaseEntry, DatabaseKind, DatabaseState, DbRole } from './contract.ts';
-import { UnknownDatabaseError } from './contract.ts';
+import { SealError, UnknownDatabaseError } from './contract.ts';
 import { currentDbRole } from './db-role.ts';
 import { commandEnv, type Env, loadDbEnv, platformUrlOf, tenantUrlOf } from './env.ts';
 import { platformApi } from './platform-api.ts';
@@ -43,6 +43,13 @@ export interface TenantDatabaseIdsOptions extends ListDatabasesOptions {
   states?: readonly DatabaseState[];
   /** Only databases of this region; default every region. */
   region?: string;
+  /**
+   * Told the id of a database whose sealed credential does not open (`SealError`), which is then
+   * left out; without it the call rejects. For `localDatabaseIds` alone. Without any key in
+   * DATABASE_SECRET_KEYS it is not asked and the call rejects: nothing can open then, which is the
+   * environment's fault and not one database's.
+   */
+  onUnopened?: (databaseId: string) => void;
 }
 
 interface Entry<T> {
@@ -322,7 +329,8 @@ export async function databaseUrl(databaseId: string, role: DbRole, env?: Env): 
  * registry database of `kinds` (default shared, dedicated), `states` (default active, draining)
  * and `region` (default any) that has a credential of the role, whose credential is then cached
  * (so later lookups of these ids need no platform call). The registry ids without one are left
- * out with one log line `db.registry_skipped` that names the ids and the role only.
+ * out with one log line `db.registry_skipped` that names the ids and the role only. A credential
+ * that does not open rejects the call, but for a caller with `onUnopened`.
  */
 export async function tenantDatabaseIds(opts: TenantDatabaseIdsOptions = {}): Promise<string[]> {
   const role = opts.role ?? currentDbRole();
@@ -346,8 +354,15 @@ export async function tenantDatabaseIds(opts: TenantDatabaseIdsOptions = {}): Pr
     // "TS6A merge of main").
     const skipped: string[] = [];
     for (const id of wanted) {
-      if ((await credentialOf(id, role, opts.env)) === null) skipped.push(id);
-      else ids.add(id);
+      try {
+        if ((await credentialOf(id, role, opts.env)) === null) skipped.push(id);
+        else ids.add(id);
+      } catch (error) {
+        const { onUnopened } = opts;
+        if (!onUnopened || !(error instanceof SealError)) throw error;
+        if (loadSecretKeys(opts.env ?? process.env).length === 0) throw error;
+        onUnopened(id);
+      }
     }
     if (skipped.length > 0) {
       console.warn(`db.registry_skipped ${JSON.stringify({ ids: skipped, role })}`);
