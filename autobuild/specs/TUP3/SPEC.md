@@ -33,10 +33,11 @@ colleague sees, and can only show less or arrange differently what the user's ro
   topic `personal.changed` with payload `{ userId }` and `feed: { subject: 'personal', userId }`. No record, type, field, page, label or
   value in the audit row, the event, a log line or an error.
 - A new tenant table: primary key starting with `tenant_id`, `select tenant_fn.protect('tenant.<name>')`, an entry in `TENANT_TABLES`
-  (`packages/db/src/tenant-tables.ts`, restore kind `restore`), a Drizzle definition, a row factory (`packages/db/test/tenant-rows.ts`),
-  its line in `client-role.extras.json`. A table with a user's content also gets, word for word:
+  (`packages/db/src/tenant-tables.ts`, restore kind `restore`, for `personal_page_shares` `keep`), a Drizzle definition, a row factory (`packages/db/test/tenant-rows.ts`),
+  its line in `client-role.extras.json`; once TS6D is in `main` also its entry in `MOVE_POLICIES` (`packages/db/src/copy/policies.ts`): `personal_values` as
+  `append` by `updated_at` (it can pass the 50,000 rows a `whole` table may have), the others `whole`. A table with a user's content also gets, word for word:
   `create policy personal_owner on tenant.<name> as restrictive for all to erp_client using (user_id = nullif(current_setting('app.personal_user', true), '')::pg_catalog.uuid) with check (user_id = nullif(current_setting('app.personal_user', true), '')::pg_catalog.uuid);`
-  and is read and written only after `asPersonalUser(tx, userId)`. Migrations are additive and use this track's numbers only.
+  and a line in `packages/db/src/personal-policy.ts` (TUP5), and is read and written only after `asPersonalUser(tx, userId)`. Migrations are additive and use this track's numbers only.
 - `config` of `config.resolved`, `permissionsVersion`, `configVersion` and `accessDigest` never change by a personal change. No code that
   decides access imports personal code.
 - No procedure of this part is `publicApi`. Each names its feature key. Every procedure gets its rows in the matrix
@@ -104,7 +105,7 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| TUP3S01 | Placing and limits | build | the pure part: order, menu without TUP1 | sonnet, medium | opus, high | Q47.306 |
+| TUP3S01 | Placing | build | the pure part: order, menu without TUP1 | sonnet, medium | opus, high | Q47.306 |
 | TUP3S02 | Table and part | build | 4730, `load`, `forget` | opus, high | opus, high | Q47.301, Q47.305 |
 | TUP3S03 | Making, changing, removing | build | procedures with `checkScreen`; matrix rows | opus, high | opus, high | Q47.302 |
 | TUP3S04 | Opening | build | `get` with `trimScreen`, generated rights | opus, high | opus, high | Q47.303, Q47.304 |

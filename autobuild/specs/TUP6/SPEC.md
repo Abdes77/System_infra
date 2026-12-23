@@ -14,7 +14,7 @@ colleague sees, and can only show less or arrange differently what the user's ro
 
 ## Where the track starts
 
-- `applyPersonalPage(page, layout, own)` (TUP1) puts own field ids into the lists `columns` of `list` and `sections.<n>` of `detail` where the layout places them (Q47.103). Nothing draws them yet: the blocks look a field up in
+- `applyPersonalPage(page, layout, own)` (TUP1) puts own field ids into the lists `columns` of `list` and `fields` of `detail`, the unplaced ones at the end of the last section of `detail` (Q47.103). Nothing draws them yet: the blocks look a field up in
   `usePageScope().recordTypes` and leave out what they do not find.
 - `usePersonalValues(typeId, recordIds)` (TUP2) asks only when the user has fields of the type.
 - The blocks get data only through the hooks of `@erp/blocks` (`CLAUDE.md`); the runtime provides them (`BlockRuntimeContext`, `packages/blocks/src/hooks.ts`).
@@ -29,10 +29,11 @@ colleague sees, and can only show less or arrange differently what the user's ro
   topic `personal.changed` with payload `{ userId }` and `feed: { subject: 'personal', userId }`. No record, type, field, page, label or
   value in the audit row, the event, a log line or an error.
 - A new tenant table: primary key starting with `tenant_id`, `select tenant_fn.protect('tenant.<name>')`, an entry in `TENANT_TABLES`
-  (`packages/db/src/tenant-tables.ts`, restore kind `restore`), a Drizzle definition, a row factory (`packages/db/test/tenant-rows.ts`),
-  its line in `client-role.extras.json`. A table with a user's content also gets, word for word:
+  (`packages/db/src/tenant-tables.ts`, restore kind `restore`, for `personal_page_shares` `keep`), a Drizzle definition, a row factory (`packages/db/test/tenant-rows.ts`),
+  its line in `client-role.extras.json`; once TS6D is in `main` also its entry in `MOVE_POLICIES` (`packages/db/src/copy/policies.ts`): `personal_values` as
+  `append` by `updated_at` (it can pass the 50,000 rows a `whole` table may have), the others `whole`. A table with a user's content also gets, word for word:
   `create policy personal_owner on tenant.<name> as restrictive for all to erp_client using (user_id = nullif(current_setting('app.personal_user', true), '')::pg_catalog.uuid) with check (user_id = nullif(current_setting('app.personal_user', true), '')::pg_catalog.uuid);`
-  and is read and written only after `asPersonalUser(tx, userId)`. Migrations are additive and use this track's numbers only.
+  and a line in `packages/db/src/personal-policy.ts` (TUP5), and is read and written only after `asPersonalUser(tx, userId)`. Migrations are additive and use this track's numbers only.
 - `config` of `config.resolved`, `permissionsVersion`, `configVersion` and `accessDigest` never change by a personal change. No code that
   decides access imports personal code.
 - No procedure of this part is `publicApi`. Each names its feature key. Every procedure gets its rows in the matrix
@@ -49,8 +50,8 @@ colleague sees, and can only show less or arrange differently what the user's ro
   empty.
 - **Q47.602 Drawing.** `list` draws an own column and `detail` an own field with the same cell for its type as any other, read-only, with the catalog's mark "only you" as text for screen readers and sighted users alike. Own columns offer no sorting, no filter and no total, and
   are not in the CSV, the print or the query of the list.
-- **Q47.603 Where they stand without a place.** `detail`: after the last section, in the order of `position`, unless hidden; `list`: not shown until placed. So a new own field is seen at once on the record and does not fill lists.
-- **Q47.604 Placing.** `personal.layout.change` accepts the caller's own field ids for `columns` and `sections.<n>` of a block of the same record type; another user's id or another type answers `unknown_id`. The server passes `own.fields` from TUP2.
+- **Q47.603 Where they stand without a place.** As TUP1 lays them: at the end of the last section of a `detail`, in the order of `position`, unless hidden; in a `list` not until placed. So a new own field is seen at once on the record and does not fill lists.
+- **Q47.604 Placing.** `personal.layout.change` accepts the caller's own field ids for `columns` and `fields` of a block of the same record type; another user's id or another type answers `unknown_id`. The server passes `own.fields` from TUP2.
 - **Q47.605 No trace in the ordinary query.** A test holds the input of `records.list`, `records.totals`, `csv` and `print` for a page with own columns equal to that of the same page without.
 
 ## KPIs of this track
@@ -76,7 +77,7 @@ None expected.
 
 ## Owns
 
-`packages/blocks/src/personal/`, `packages/runtime/src/personal/fields.tsx`; additive lines in the blocks `list` and `detail`.
+`packages/blocks/src/personal/`, `packages/runtime/src/personal/fields.tsx`; additive lines in the blocks `list` and `detail` and in TUP1's `packages/server/src/personal/layout.ts` (it passes `own.fields`).
 
 ## Out of scope
 

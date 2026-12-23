@@ -1,5 +1,5 @@
 {
- "about": "The tracks of part 47, each user's own app (docs/REQUIREMENTS.md section 21; design docs/design/part-47.md of 23 December 2026, reviewed in docs/design/part-47-review.md). Home: chain D (the owner's order 27; the first cut named chain B). Same fields as autobuild/tracks.json. The ids TUP1 to TUP3 of the first cut keep their meaning; TUP4 to TUP6 were cut out of them or were missing. TUP1 (steps S01 to S04), TUP2 (S01 to S03) and TUP3 (S01) may start before their needs are merged (claim --early). Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "about": "The tracks of part 47, each user's own app (docs/REQUIREMENTS.md section 21; design docs/design/part-47.md of 23 December 2026, reviewed in docs/design/part-47-review.md). Home: chain D (the owner's order 27; the first cut named chain B). Same fields as autobuild/tracks.json. The ids TUP1 to TUP3 of the first cut keep their meaning; TUP4 to TUP6 were cut out of them or were missing. TUP1 (steps S01 to S04), TUP2 (S01 and S02) and TUP3 (S01) may start before their needs are merged (claim --early). Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
  "tracks": [
   {
    "id": "TUP1",
@@ -51,7 +51,7 @@
    "part": 47,
    "name": "The ground of the personal layer: whose rows, the answer beside the app, switches for tenant and staff, the daily sweep",
    "needs": [],
-   "steps_estimate": 8,
+   "steps_estimate": 9,
    "branch": "claude/final-build-tup5",
    "priority": 3
   },

@@ -31,10 +31,11 @@ colleague sees, and can only show less or arrange differently what the user's ro
   topic `personal.changed` with payload `{ userId }` and `feed: { subject: 'personal', userId }`. No record, type, field, page, label or
   value in the audit row, the event, a log line or an error.
 - A new tenant table: primary key starting with `tenant_id`, `select tenant_fn.protect('tenant.<name>')`, an entry in `TENANT_TABLES`
-  (`packages/db/src/tenant-tables.ts`, restore kind `restore`), a Drizzle definition, a row factory (`packages/db/test/tenant-rows.ts`),
-  its line in `client-role.extras.json`. A table with a user's content also gets, word for word:
+  (`packages/db/src/tenant-tables.ts`, restore kind `restore`, for `personal_page_shares` `keep`), a Drizzle definition, a row factory (`packages/db/test/tenant-rows.ts`),
+  its line in `client-role.extras.json`; once TS6D is in `main` also its entry in `MOVE_POLICIES` (`packages/db/src/copy/policies.ts`): `personal_values` as
+  `append` by `updated_at` (it can pass the 50,000 rows a `whole` table may have), the others `whole`. A table with a user's content also gets, word for word:
   `create policy personal_owner on tenant.<name> as restrictive for all to erp_client using (user_id = nullif(current_setting('app.personal_user', true), '')::pg_catalog.uuid) with check (user_id = nullif(current_setting('app.personal_user', true), '')::pg_catalog.uuid);`
-  and is read and written only after `asPersonalUser(tx, userId)`. Migrations are additive and use this track's numbers only.
+  and a line in `packages/db/src/personal-policy.ts` (TUP5), and is read and written only after `asPersonalUser(tx, userId)`. Migrations are additive and use this track's numbers only.
 - `config` of `config.resolved`, `permissionsVersion`, `configVersion` and `accessDigest` never change by a personal change. No code that
   decides access imports personal code.
 - No procedure of this part is `publicApi`. Each names its feature key. Every procedure gets its rows in the matrix
@@ -47,8 +48,8 @@ colleague sees, and can only show less or arrange differently what the user's ro
 
 ## Requirements
 
-- **Q47.401 Table** `tenant.personal_page_shares` (4740): `(tenant_id, page_id, grantee_kind, grantee_id)`, `owner_id`, `title` ≤ 120, `created_at`; `grantee_kind` `user`, `group`, `unit`; index `(tenant_id, grantee_kind, grantee_id)`. It holds no
-  content, so it has no user policy; it is on TUP5's short list. At most 50 grantees a page.
+- **Q47.401 Table** `tenant.personal_page_shares` (4740): `(tenant_id, page_id, grantee_kind, grantee_id)`, `owner_id`, `title` ≤ 120, `created_at`; `grantee_kind` `user`, `group`, `unit`; index `(tenant_id, grantee_kind, grantee_id)`. Its grantees
+  must find it, so it has no user policy and is on TUP5's short list; besides ids it holds only the title typed for them. Restore kind `keep`, as for `portal_users`: a restore must not open again what was taken back; a share whose page is gone answers `NOT_FOUND`. At most 50 grantees a page.
 - **Q47.402 Showing**, feature `personal.share` (and `personal.pages`), `packages/api-contract/src/contract/personal/share.ts`: `personal.pages.share({ id, title, to: { kind, id }[] })`, only by the owner; each grantee must be a member, group or unit of this
   tenant, else `VALIDATION` with one code for "unknown" and "of another tenant"; `group` and `unit` need `org.units` and the setting `users_and_teams`. `title` is what the owner types for the readers; the page's own title is not taken over.
   `personal.pages.shares({ id })` lists them for the owner. Sharing again with the same person changes only the title.

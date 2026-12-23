@@ -14,7 +14,7 @@ Design of 23 December 2026 (chain D, the owner's order 27). What the owner wants
 
 Terms: the **role's app** is what `config.resolved` answers today for the roles a user holds; the **layer** is one user's order and hiding over it; an **own field** or **own page** is one the user made.
 
-Six tracks, about 44 steps. TUP5 (the ground) can start at once, and the first steps of TUP1, TUP2 and TUP3 beside it.
+Six tracks, about 45 steps. TUP5 (the ground) can start at once, and the first steps of TUP1, TUP2 and TUP3 beside it.
 
 ## 1. What exists already, so that nothing is built twice
 
@@ -61,7 +61,7 @@ Six tracks, about 44 steps. TUP5 (the ground) can start at once, and the first s
 | D8 | **Own fields cannot be shared.** Own pages can | The owner: "only them will see them"; section 21: "visible to that user alone"; section 20: "Neither form shows personal fields". A field others should see is a field of the app and the admin's. Open point C47-1 |
 | D9 | No sorting, filtering, adding up or searching by own fields | It would put them into the query of the ordinary store, its index plan and its shared totals, which D6 keeps them out of. Open point C47-3 |
 | D10 | Lost access hides at once and **deletes after 30 days**; so do leaving the company and removing an own field | An admin's slip with a role, undone the next day, must not destroy a user's notes. One daily job, one clock. Erasure on request is immediate (`forgetPersonal`) |
-| D11 | The audit log says *that* a user changed their own app, with no record, type, field, page title or value | Section 21: not in "the audit log as the tenant's admins see it". The write path demands a row, so there is one |
+| D11 | A personal change writes an audit row without record, type, field, title or value, and **the audit log a tenant's admin reads and exports leaves these rows out** | Section 21: not in "the audit log as the tenant's admins see it". The write path demands a row; seen by an admin, even an empty one would tell when and how often a colleague wrote. Staff and the full export have it |
 | D12 | The AI is never given an own value. The assistant may write one the user dictates, and may name the user's own fields to them | Reading them would send them to the provider without need. Open point C47-2 |
 | D13 | A support session reads the personal layer and own values as its member does and changes nothing; a builder's preview has none | Section 21 lets recorded staff access reach them; the entry is already recorded and announced |
 | D14 | An admin can switch off and put back an arrangement, and is never shown contents or counts | What a colleague keeps for themselves is not the admin's |
@@ -80,7 +80,7 @@ Six tracks, about 44 steps. TUP5 (the ground) can start at once, and the first s
 
 ## 4. Data
 
-All tables are tenant tables: key starting with `tenant_id`, `tenant_fn.protect`, `TENANT_TABLES`, Drizzle definition, row factory, line in `client-role.extras.json`. Restore kind `restore` for all: they go back with the records they belong to; the sweep then removes rows of people who left.
+All tables are tenant tables: key starting with `tenant_id`, `tenant_fn.protect`, `TENANT_TABLES`, Drizzle definition, row factory, line in `client-role.extras.json`. Restore kind `restore`: they go back with the records they belong to; the sweep then removes rows of people who left, and T12I's erasures are run again. Only `personal_page_shares` is `keep`: a restore must not open again what was taken back. When TS6D (moving a tenant) is in `main`, each has its entry in `MOVE_POLICIES`, `personal_values` as `append`.
 
 | Number | Table | Holds | Track |
 | --- | --- | --- | --- |
@@ -102,7 +102,9 @@ create policy personal_owner on <table> as restrictive for all to erp_client
   with check (user_id = nullif(current_setting('app.personal_user', true), '')::pg_catalog.uuid);
 ```
 
-`asPersonalUser(tx, userId)` sets it with `set_config('app.personal_user', $1, true)`, so it ends with the transaction. `personal_users` and `personal_page_shares` have no such policy: they hold no content, and the sweep and the grantee must find them. The staff role, the tenant's full export and `purge_tenant` do not run as `erp_client` and are not limited.
+`asPersonalUser(tx, userId)` sets it with `set_config('app.personal_user', $1, true)`, so it ends with the transaction. `personal_users` (no content) and `personal_page_shares` (its grantees must find it; it holds the title typed for them) have no such policy. The staff role, the tenant's full export, `purge_tenant` and the copy engines do not run as `erp_client` and are not limited.
+
+**One policy a table is what two frozen tests, the isolation suite and the hourly isolation alarm demand today.** TUP5 teaches them, in its first step and before any table has it, exactly this second policy on exactly the listed tables, and makes the suites name the user of the row they attack, so that the tenant policy is still proven alone.
 
 **Limits**, as data in `packages/server/src/personal/limits.ts`: 200 targets a user and 64 kB of layout in all; 30 own fields a record type and 100 in all; 16 kB of own values a record and 20,000 records a user; 30 own pages of 32 kB; 50 grantees a page.
 
@@ -127,13 +129,13 @@ export function applyPersonalNav(items: readonly ResolvedNavItem[], layout: Pers
 export function applyPersonalPage(page: ResolvedPage, layout: PersonalLayout, own: PersonalOwn): ResolvedPage;
 ```
 
-`PersonalBase` is `ResolvedNavItem[]` or a `ResolvedPage`. `PERSONAL_LISTS` is a closed table: `list` `columns`, `detail` and `form` the `fields` of each section (`sections.<n>`), `board` `cardFieldIds`, `tabs` `tabs`. A test holds every block of the standard registry to an entry or to a line that says why it has none.
+`PersonalBase` is `ResolvedNavItem[]` or a `ResolvedPage`. `PERSONAL_LISTS` is a closed table: `list` `columns`, `detail` and `form` `fields` (all sections together: sections have no id, and their numbers shift; each section sorts what it holds by the one order), `board` `cardFieldIds`, `tabs` `tabs`. A test holds every block of the standard registry to an entry or to a line that says why it has none.
 
 **How the two are laid together**, for one container with the role's order `R` and the user's `order` and `hidden`:
 
 1. Take from `order` the ids that are in `R` (or are the user's own), in the user's order.
 2. Each id of `R` that is not in `order` is new to the user: it goes behind its nearest predecessor in `R` that is placed, or first.
-3. Leave out what is in `hidden`, unless it must stay (D16).
+3. Leave out what is in `hidden`, unless it must stay (D16); the last column, field or tab of a block always stays, because its settings demand one.
 
 What follows from it:
 
@@ -149,7 +151,7 @@ What follows from it:
 
 An `order` is written in full for the container at the first `place`, so that later changes of the admin do not shuffle what the user arranged. Ids that no longer exist are cut at the next change when the layout passes half of its limit. **Undo**: each change keeps the state before it in `previous`; `undo` swaps the two, for that target. **Reset** removes the target's row, or all.
 
-`print`, `reports.export` and PDF of a page follow the role's app, not the layer: a document is the company's.
+Pages opened as a drawer or modal are laid out the same way. `print`, `reports.export` and PDF of a page follow the role's app, not the layer: a document is the company's.
 
 ## 6. Server, API, client
 
@@ -185,7 +187,7 @@ One loader, `loadPersonal(ctx)` in `packages/server/src/personal/load.ts`: with 
 | `personal.shared.list`, `.get`, `.keep` | read, read, change | pages shown to me; `keep` makes a page of my own of what I may see | TUP4 |
 | `personalSwitch.get`, `.set` (admin API) | staff | the stop for all, with a reason | TUP5 |
 
-None is marked `publicApi`, so none exists for an API key. Each writes with `commitChange`: action `personal.changed` (`personal.reset` for the admin, `personal.shared` and `personal.unshared` with grantee and page id), object `{ kind: 'personal', id: <user id> }`, detail `{}`; event topic `personal.changed`, payload `{ userId }`, `feed: { subject: 'personal', userId }`. The user's other browsers get the subject and read `config` anew; nobody else's do. `permissionsVersion`, `configVersion` and `accessDigest` do not change.
+None is marked `publicApi`, so none exists for an API key. Each writes with `commitChange`: action `personal.changed`, left out of what an admin reads (`personal.reset` for the admin's reset, `personal.shared` and `personal.unshared` with grantee and page id are shown), object `{ kind: 'personal', id: <user id> }`, detail `{}`; event topic `personal.changed`, payload `{ userId }`, `feed: { subject: 'personal', userId }`. The user's other browsers get the subject and read `config` anew; nobody else's do. `permissionsVersion`, `configVersion` and `accessDigest` do not change.
 
 **Own fields** (`packages/records/src/personal/`, TUP2): `createPersonalValues({ db, store, userId, actor })` with `get`, `set`; it calls `store.getMany` first (D7) and `normalizeValue` for each value. Types: `text`, `longText`, `number`, `money`, `date`, `dateTime`, `boolean`, `choice`, `multiChoice`, `email`, `phone`, `url`. Not `reference`, `multiReference`, `user`, `orgUnit`, `attachment` (each writes into tables others read), nothing computed, nothing required.
 
@@ -199,7 +201,7 @@ None is marked `publicApi`, so none exists for an API key. Each writes with `com
 | Automations, scripts, templates | nothing, also when they run as the owner |
 | Search, history of a record | nothing |
 | AI chat and assistant | no value; the assistant can create a field and write a dictated value (TAS6) |
-| Audit log | "changed their own app", without what |
+| Audit log | the admin's list and export: nothing, not even a row; for staff "changed their own app", without what |
 | The tenant's full export, deletion, restore | contained (section 21, default) |
 | Support session (recorded, announced) | what the owner sees; no change |
 
@@ -216,18 +218,18 @@ None is marked `publicApi`, so none exists for an API key. Each writes with `com
 | Role changed | layer reconciled at the next answer; own values of records out of reach not answered | values gone after 30 days out of reach, kept if access returns |
 | Removed from the company, or left | no session, so no access; shared pages closed | the sweep sets `gone_since`; after 30 days `forgetPersonal`. Invited again before that: all is there |
 | Record deleted | not answered | values gone after 30 days |
-| Record type removed | not answered | the same; the field itself goes with its owner's removal or by hand |
+| Record type removed | not answered | values gone after 30 days; the field itself goes with its owner's removal or by hand |
 | Own field removed | gone from every answer; can be put back 30 days | field and values deleted |
 | Erasure of a person (T12I) | `forgetPersonal(tenantId, userId)`: everything, now | |
 | Company closed | `purge_tenant` | |
 
-**The sweep** (`personal.sweep`, daily per tenant with `defineSchedule`, TUP5): walks `personal_users` by oldest `swept_at`, at most 200 users and 60 seconds a run; compares with the members; calls each part's `sweep`, which for values asks `recipientAccess(...)`'s store in batches of 200 and sets or clears `lost_since`, then deletes what is 30 days old. Each user is one transaction that ends with `swept_at`, so a killed run goes on where it stopped and a second run finds nothing to do. When a person's access cannot be read, nothing is marked: an error is never "lost". A tenant that is not `active` is left out. Reach is judged again right before anything is deleted, so an old mark alone deletes nothing.
+**The sweep** (`personal.sweep`, daily per tenant with `defineSchedule`, TUP5): walks `personal_users` by oldest `swept_at`, at most 200 users and 60 seconds a run; compares with the members; calls each part's `sweep`, which for values asks `recipientAccess(...)`'s store in batches of 200 and sets or clears `lost_since`, then deletes what is 30 days old. It reads first, then marks and deletes in short batches, then stamps `swept_at` for the users done, in one change that names none of them; a killed run is repeated without harm. Its feature is `core`, so that notes of people who left go also when the tenant loses the feature. When membership or access cannot be read, nothing is marked: an error is never "lost"; a record type gone from a configuration that was read is. A tenant that is not `active` is left out. Reach is judged again right before anything is deleted, so an old mark alone deletes nothing.
 
 ## 8. What an admin and staff can switch
 
 Module `personal` of the settings registry (tenant, grant `customize`): `layout`, `fields`, `pages` (default on), `share` (`off`, `users`, `users_and_teams`; default `users_and_teams`), `keepVisible` (at most 200 ids of menu items or blocks), `offFor` (at most 500 members, for all four). Switched off means: not answered, not changeable, **kept**; switched on again, everything is there.
 
-Staff: the features by plan or tenant (30 s), the stop for all (`platform.personal_switch`, read every 5 s by each process; 10 s). With the stop every user simply sees the role's app.
+Staff: the features by plan or tenant (30 s), the stop for all (`platform.personal_switch`, read every 5 s by each process; 10 s). These are the times within which **the server** refuses and answers no more. A browser that is open goes back to the role's app within a minute for a feature or a setting of the tenant; for the stop at its next reading of `config` or its next refused call.
 
 ## 9. Isolation, sign-in and permissions
 
@@ -255,7 +257,7 @@ What remains: a colleague at the user's unlocked screen; the company's full expo
 
 ## 10. Frozen contract clauses changed
 
-`docs/contracts/configuration.md` section 5: `config.resolved` may carry `personal`; `config` itself is unchanged (TUP5). `docs/contracts/permissions.md`, a new clause at the end of section 5: "The personal layer orders, hides and adds for one user. No access decision reads it. Own fields and their values are answered to their owner only, after `getMany`" (TUP5; TUP4 adds the sentence on shared pages). `docs/contracts/tenancy.md` section 2: a second, restrictive policy may stand beside `tenant_isolation` (TUP5). `docs/contracts/records.md`: own values are kept beside the record tables (TUP2). Each with its reason in `docs/DECISIONS.md` and reviewed.
+`docs/contracts/configuration.md` section 5: `config.resolved` may carry `personal`; `config` itself is unchanged (TUP5). `docs/contracts/permissions.md`, a new clause at the end of section 5: "The personal layer orders, hides and adds for one user. No access decision reads it. Own fields and their values are answered to their owner only, after `getMany`" (TUP5; TUP4 adds the sentence on shared pages). `docs/contracts/tenancy.md` 2.2 and 2.4: the listed tables have the second, restrictive policy `personal_owner`; with it the frozen tests `rls-catalog.test.ts` and `sql-isolation.test.ts` and the probe (TUP5). `docs/contracts/records.md`: own values are kept beside the record tables (TUP2). Each with its reason in `docs/DECISIONS.md` and reviewed.
 
 ## 11. Scale and reliability (`autobuild/COORDINATION.md`, section 15)
 
@@ -270,14 +272,14 @@ What remains: a colleague at the user's unlocked screen; the company's full expo
 
 | KPI | What | Target | Track | Command |
 | --- | --- | --- | --- | --- |
-| KUP1 | 10,000 generated apps × roles × layers: things in the result that were not in the role's app or the user's own | 0; 0 exceptions | TUP1 | `pnpm test packages/config/test/personal-never-widens.test.ts` |
+| KUP1 | 10,000 generated apps × roles × layers: things in the result that were not in the role's app or the user's own; blocks whose settings no longer pass | 0; 0; 0 exceptions | TUP1 | `pnpm test packages/config/test/personal-never-widens.test.ts` |
 | KUP2 | Marked own values and labels, looked for in every way out (table of section 6, at least 20) as colleague, admin, workflow, other tenant | 0 found | TUP2 | `pnpm test packages/server/test/personal/canary.test.ts` |
-| KUP3 | Every `personal.*` procedure × other tenant, colleague, support session, preview, part switched off, member in `offFor` | 100 % refused as designed; a procedure without a case fails | TUP5, each adds | `pnpm test packages/server/test/personal/matrix.test.ts` |
+| KUP3 | Every `personal.*` procedure × other tenant, colleague, support session, preview, part switched off, member in `offFor` | 100 % refused as designed; a procedure without a case fails | TUP5 on `personalCaller`; from TUP1 on each procedure | `pnpm test packages/server/test/personal/matrix.test.ts` |
 | KUP4 | Cost at the start: statements and requests with features off; p95 added to `config.resolved` for a user without a layer, and with the largest | 0 and 0; ≤ 3 ms; ≤ 15 ms. `me.get` unchanged; shell ≤ 2 kB gzip more; K3, K5, K6 at their gates | TUP5, TUP1 | `node tools/kpi/personal.mjs --only KUP4 --gate` |
 | KUP5 | Drawing the largest page (2,000 blocks) and menu with a layer | ≤ 10 ms p95 | TUP1 | `… --only KUP5 --gate` |
 | KUP6 | 5,000 tenants, 5,000,000 rows of own values: `values.get` of 200 records, the part's own statement | p95 ≤ 15 ms, index scans only | TUP2 | `… --only KUP6 --gate` |
-| KUP7 | Sweep killed at each point and run twice, access lost and returned | 0 values deleted that any sweep of the last 30 days found in reach, 0 left over; ≤ 1 s for a tenant of 200 users with 2,000 rows | TUP5, TUP2 | `… --only KUP7 --gate` |
-| KUP8 | Time until off | ≤ 30 s one tenant, ≤ 10 s all | TUP5 | `… --only KUP8 --gate` |
+| KUP7 | Sweep killed at each point and run twice, access lost and returned | 0 values deleted that any sweep of the last 30 days found in reach, 0 left over; a run ends within 60 s and goes on in the next, one user with 20,000 records included; time a user measured, at most 100 ms | TUP5, TUP2 | `… --only KUP7 --gate` |
+| KUP8 | Time until the server refuses; until an open browser shows the role's app | ≤ 30 s one tenant, ≤ 10 s all; ≤ 60 s for feature and setting | TUP5 | `… --only KUP8 --gate` |
 | KUP9 | 5,000 generated pairs of an app before and after an admin's change: new things visible, the user's relative order kept | 100 % | TUP1 | `pnpm test packages/config/test/personal-follows.test.ts` |
 | KUP10 | Opening an own page after a right was taken away; server's share of the time | 0 parts outside present rights; ≤ 150 ms p95 | TUP3 | `… --only KUP10 --gate` |
 | KUP11 | Shared pages: 2,000 generated pairs of owner and reader; after taking back | 0 parts the reader may not see; 0 openings | TUP4 | `pnpm test packages/server/test/personal/share.test.ts` |
@@ -303,16 +305,16 @@ No editor, form or new page layout is built (`docs/REQUIREMENTS.md` section 23).
 
 | Track | Name | Needs | Steps | Starts |
 | --- | --- | --- | ---: | --- |
-| TUP5 | The ground: whose rows, the answer, switches, the sweep | none | 8 | at once |
+| TUP5 | The ground: whose rows, the answer, switches, the sweep | none | 9 | at once |
 | TUP1 | Order and hiding | TUP5 | 9 | S01 to S04 at once (`--early`) |
-| TUP2 | Own fields and their values | TUP5 | 10 | S01 to S03 at once (`--early`) |
+| TUP2 | Own fields and their values | TUP5 | 10 | S01 and S02 at once (`--early`) |
 | TUP3 | Own pages | TUP5, TAS10 | 7 | S01 at once (`--early`) |
 | TUP6 | Own fields in one's lists and records | TUP1, TUP2 | 4 | |
 | TUP4 | Showing an own page to colleagues and teams | TUP3 | 6 | |
 
-44 steps; the first cut had 28 in three tracks. TUP1 to TUP3 keep their meaning.
+45 steps; the first cut had 28 in three tracks. TUP1 to TUP3 keep their meaning.
 
-**Why the early steps are safe.** TUP1 S01 to S04 are pure functions of `@erp/config`. TUP2 S01 to S03 are pure (types, labels, limits, the shape of values). TUP3 S01 is the pure part of placing and limits. None needs a table of another track.
+**Why the early steps are safe.** TUP1 S01 to S04 are pure functions of `@erp/config`. TUP2 S01 and S02 are pure (types, labels, options, values by type). TUP3 S01 is the pure part of placing and limits. None needs a table, a feature key or a tool of another track. TUP5S01 is best merged by itself, early: it changes two frozen tests and an alarm.
 
 **Files two tracks touch** get one line per entry: `packages/server/src/personal/parts.ts`, `packages/server/src/procedures/index.ts`, `packages/api-contract/src/contract/index.ts`, `tenant-tables.ts`, `packages/server/src/assistant/rules/personal.ts` (when TAS8 is in `main`; else the track that finds it there adds the rows of all). `packages/api-contract/src/contract/personal/` has one file per track. Everything else has one owner, named in the specs.
 
@@ -321,7 +323,7 @@ No editor, form or new page layout is built (`docs/REQUIREMENTS.md` section 23).
 | It asked for | It gets |
 | --- | --- |
 | read and change the layer, undo or reset, no grant | `personal` of `config.resolved`; `personal.layout.change`, `.undo`, `.reset`; class `write`, `repeat: 'safe'` (`undo`: `once`) |
-| own fields | `personal.fields.*`, `personal.values.set` (class `write`); `personal.values.get` is class `never` (D12); `isPersonalField(fieldId)` in `packages/server/src/personal/fields.ts`; own fields stand in `personal.fields`, beside `config.recordTypes` |
+| own fields | `personal.fields.*`, `personal.values.set` (class `write`; `personal.fields.remove` `always`, as TAS6 Q46.123 says); `personal.values.get` is class `never` (D12); `isPersonalField(fieldId)` in `packages/server/src/personal/fields.ts`; own fields stand in `personal.fields`, beside `config.recordTypes` |
 | own pages | `personal.pages.create({ title, root, commandId }) → { pageId }`, `.update` (renames too), `.remove`, `.list` |
 | no change of `accessDigest` or `permissionsVersion` | holds |
 | sharing | `personal.pages.share`, `.unshare`: class `always`; `personal.admin.reset`: `always` |
@@ -332,7 +334,7 @@ In `docs/HUMAN_TODO.md`, "Part 47": 12.TUP2-1, the privacy notice and the data-p
 
 ## 17. Open points only the owner can settle
 
-In `docs/OPEN_QUESTIONS.md` as C47-1 to C47-4, each with the default that is built: sharing an own field (no); the assistant reading own values (no); filtering, sorting and exporting by own fields (no); own fields in the company's full export (yes).
+In `docs/OPEN_QUESTIONS.md` as C47-1 to C47-5, each with the default that is built: sharing an own field (no); the assistant reading own values (no); filtering, sorting and exporting by own fields (no); own fields in the company's full export (yes); the 30 days between losing a record and losing one's notes on it (yes).
 
 ## 18. Decided by default (lines for `docs/DECISIONS.md`, written by the tracks)
 
@@ -340,7 +342,7 @@ D1 to D16, and: 30 days before anything lost is deleted; the limits of section 4
 
 ## 19. Corrections to other plans
 
-- The plan of 22 December 2026 says 28 steps in three tracks and home chain B; it is 44 in six, home chain D (order 27).
+- The plan of 22 December 2026 says 28 steps in three tracks and home chain B; it is 45 in six, home chain D (order 27).
 - Part 46: TAS11 also gets a page through TUP3's `checkScreen`, the same function, so its test Q46.201 holds by construction. TAS6 must not offer to read own values (D12), and "put it back" is `personal.layout.undo`.
 - T12I (erasure of a person) calls `forgetPersonal` when it is built.
 - Any later part that copies tenant tables out (TINT, a reporting tool over the copy of TS9A) leaves the `personal_*` tables out; the check of section 3 fails otherwise.
