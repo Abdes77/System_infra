@@ -4490,3 +4490,74 @@ Gaps in the contract (`src/wire.ts`): it has no text for the open question of a 
 constant `Message`; no instant for when an `fbclid` was first seen, so a bare click id gets the time of the
 result; and `WireAccount` says what was spent only beside a cap, so `getAccount` cannot give the `spentMinor` that the
 first `setAccountCap` of an account needs.
+
+## Final build, track TS6A
+
+Track TS6A added the registry of tenant databases, sealed database credentials, a check in every
+tenant database of which tenants it serves, placement of new tenants and the operator command
+`pnpm db:databases`. Nothing changes for people using the app: there is one database (`main`) and
+no screen.
+
+Deploy: apply migrations platform `3000` and `3002` and tenant `3001` before the new code serves
+(`pnpm db:migrate` first); no new variable is needed (`docs/RUNBOOK.md`, "Releasing track TS6A").
+
+| Requirement | Result | Files | Proof | Step |
+| --- | --- | --- | --- | --- |
+| Q30.1 | registry columns, `databases_state_guard`; `main` reads shared, postgres, active, accepting | `packages/db/migrations/platform/3000_database_registry.sql`, `packages/db/migrations/platform/3002_database_placement.sql`, `packages/db/src/schema/platform.ts` | `packages/db/test/registry/functions.test.ts`, `packages/db/test/registry/placement.test.ts` | TS6AS01, TS6AS02 |
+| Q30.2 | `platform.database_credentials`, `databases_list`, `database_endpoint` by `session_user` | `packages/db/migrations/platform/3000_database_registry.sql`, `packages/db/test/client-role.extras.json` | `packages/db/test/registry/functions.test.ts`, `packages/db/test/registry/grants.test.ts` | TS6AS01 |
+| Q30.3 | AES-256-GCM sealing, `SealError`, `DATABASE_SECRET_KEYS` | `packages/db/src/seal.ts` | `packages/db/test/registry/seal.test.ts` | TS6AS03 |
+| Q30.4 | registry lookups, pools with `TENANT_POOL_MAX`, refetch on `28P01`, a database reached only through sealed credentials | `packages/db/src/registry.ts`, `packages/db/src/tenant-db.ts`, `packages/db/src/url-scrub.ts` | `packages/db/test/registry/registry.test.ts`, `pools.test.ts`, `sealed-path.test.ts`, `hardening.test.ts` | TS6AS04a, TS6AS04b, TS6AS09, TS6AS11 |
+| Q30.5 | placement trigger and route guard | `packages/db/migrations/platform/3002_database_placement.sql` | `packages/db/test/registry/placement.test.ts` | TS6AS02 |
+| Q30.6 | schema `hosting`; app roles hold `EXECUTE` on `enter` only | `packages/db/migrations/tenant/3001_hosting.sql` | `packages/db/test/hosting/catalog.test.ts` | TS6AS05 |
+| Q30.7 | `hosting.enter` as the table of design 2.4, every state and both roles | `packages/db/migrations/tenant/3001_hosting.sql` | `packages/db/test/hosting/enter.test.ts` | TS6AS05 |
+| Q30.8 | the tenant transaction calls it, one retry, four errors, no extra statement (a write calls it in its second statement, not the first) | `packages/db/src/tenant-db.ts`, `packages/db/src/contract.ts` | `packages/db/test/hosting/round-trips.test.ts`, `retry.test.ts`, `transaction.test.ts`, `attempts.test.ts` | TS6AS06 |
+| Q30.9 | `TENANT_MOVING` (503, `Retry-After: 30`) in the client, staff and portal APIs, catalog text, `db.mismatch` | `packages/api-contract/src/errors.ts`, `packages/server/src/middleware/hosting.ts` | `packages/server/test/request-path/tenant-moving.test.ts`, `packages/server/test/portal/tenant-moving.test.ts` | TS6AS07, TS6AS07a, merge review |
+| Q30.10 | each database holds its own id, `DatabaseIdentityError`, local target `multi` | `packages/db/src/migrate.ts`, `packages/db/src/env.ts`, `tools/db/lib.mjs` | `packages/db/test/migrate/identity.test.ts`, `multi.test.ts` | TS6AS05a |
+| Q30.11 | `pnpm db:databases` (`list`, `add`, `set`, `set-credential`, `reseal`), no URL or password in any output | `tools/db/databases.mjs` | `tools/db/databases.test.ts`, `packages/db/test/registry/no-leak.test.ts` | TS6AS08 |
+| Q30.12 | the ten attack cases of design 5.1 | `packages/server/test/isolation/hosting.test.ts` | `node autobuild/archive/TS6A/steps/ts6a-checks.mjs cases`, `pnpm kpi:k1` | TS6AS10, TS6AS11 |
+| Q30.13 | added lines in the shared documents | `docs/ARCHITECTURE.md`, `docs/HOWTO.md`, `docs/RUNBOOK.md`, `docs/HUMAN_TODO.md`, `docs/BUILD_REPORT.md`, `.env.example` (`docs/THREAT_MODEL.md` had its rows from TS6AS01 and TS6AS11) | `node autobuild/archive/TS6A/steps/ts6a-checks.mjs docs` | TS6AS13a |
+
+`ts6a-checks.mjs` belongs to the build run and reads its files in `autobuild/`: it ran before the run
+was archived (last at commit 30f1bb0e) and does not run from the archive.
+
+| Reading (TS6AS12, merged code; `autobuild/kpi.json`, `docs/KPI_LOG.md`) | Result |
+| --- | --- |
+| K1 | 0 leaks (2526 cases, 0 failed; tenant tables covered 96 of 96; tenant procedures covered 225 of 225; tenant jobs covered 49 of 49) |
+| K2 | 100 % (13003 of 13003 matrix cases pass, 0 fail) |
+| K3 | list p95 58.5 ms, grouped total 781.3 ms; within 300 and 1000 ms; higher than main's recorded 47.7 and 553.3 ms (see below) |
+| K4 | 0 failed of 5102 requests; 0 jobs lost or run twice; p50 27 ms, p95 1558 ms |
+| K5 | signup 7.75 s, provisioning 1.57 s; within 60 and 5 s; higher than main's recorded 6.11 and 1.3 s, main not measured on the same machine |
+| K6 | navigation p95 89.7 ms, shell 319.73 kB; within 150 ms and 350 kB; main's recorded 80.3 ms and 319.71 kB |
+| K7 | 100 % (69 of 69 fixture cases open, 0 fail) |
+| KDB1 | read 2 and write 3 statements per tenant transaction besides begin and commit: 0 more than at the start |
+| KDB2 | 24 of 24 (6 states, 2 roles, read and write) = 100 % |
+| KDB10 | 0 credentials found in output |
+
+K3 against main (`node tools/kpi/k3-compare.mjs`, base 6befe96f, total of grouped queries), all
+three runs:
+
+| Run | Branch | Main | Ratio | Verdict |
+| --- | --- | --- | --- | --- |
+| 3 rounds | 753.8 ms | 706.6 ms | 1.067 | worse |
+| 10 rounds | 741 ms | 682 ms | 1.087 | worse |
+| 10 rounds, final | 626 ms | 632 ms | 0.991 | not worse |
+
+A further comparison of 64 rounds with both trees measured in pairs
+(`autobuild/archive/TS6A/reports/TS6Ak3.md`) found the branch 4.5 ms above main, 95 % interval -11.4 to +20.0
+ms: no slowdown found. It does not prove the cost is zero; up to about 3 % would fit. The same
+tool called one and the same commit "worse" in some draws, so the first two runs are read as
+machine noise.
+
+| Suite or command | Result |
+| --- | --- |
+| registry | pass |
+| hosting | pass |
+| kpi:ai | pass |
+| `pnpm verify` | exit 0, 1,687 s: 57,804 passed, 48 skipped, 0 failed |
+| `pnpm test:e2e` | pass, 190 passed, on the second run; the first had 188 passed, 2 failed (a known race, `autobuild/FINDINGS.md`) |
+| `pnpm test:split` | exit 1, as on main: 57,964 passed, 9 failed, 41 skipped; the nine fail on main 6befe96f without this track |
+
+Not verified: no hosted second database exists, so no sealed credential, host role or connection
+pooler was tried outside this machine; no live key rotation. Open for later tracks (merge review,
+`autobuild/archive/TS6A/reports/TS6AmergeMain.review.md`): the role check for sealed-only databases (TS6B); the
+worker and sign-in hooks during a move (TS6C, TS6D).

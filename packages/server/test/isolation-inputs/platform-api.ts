@@ -1153,6 +1153,16 @@ export const functions: PlatformInputs = {
     ],
     trusted: ['tenantId'],
   },
+  // The registry of tenant databases (track TS6A, migration 3000). `databases_list` takes no
+  // argument and answers database rows only (ids, kinds, hosts, regions, states), nothing of any
+  // tenant. `database_endpoint` answers the caller's own sealed credential of a database id; A's
+  // tenant id rides in that argument, which names no database, so each swap answers null.
+  databases_list: { args: [] },
+  database_endpoint: {
+    args: [
+      { type: 'text', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
   // The reference rates take no tenant id and store public data only. A's tenant id rides in the
   // provider argument, which both refuse for anything but `ecb` (fx_rates_put: INVALID_BATCH,
   // fx_rates_on: UNKNOWN_PROVIDER), so each swap proves a call carrying B's id changes and

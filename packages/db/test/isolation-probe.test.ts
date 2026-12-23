@@ -9,10 +9,11 @@
 // the roles this run owns (the app roles of `pnpm db:setup` and the scratch roles of PREFIX), not
 // every `erp_*` role, since other files make and drop roles of their own (tools/backup/test).
 import postgres from 'postgres';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { DbRole } from '../src/contract.ts';
 import { newId } from '../src/id.ts';
 import { type IsolationProbeOptions, type IsolationReport, probeIsolation } from '../src/index.ts';
+import { endTenantPools } from '../src/tenant-db.ts';
 import { poolProbe, tenantDatabases, unsafeDbEnv, withConn } from '../src/testing.ts';
 import { SCRATCH_TIMEOUT_MS, scratchDatabases } from './dated/scratch.ts';
 
@@ -187,6 +188,13 @@ afterAll(async () => {
     if (locked) await lockHolder?.unsafe(`select pg_advisory_unlock(${FILE_LOCK})`);
     await lockHolder?.end({ timeout: 5 });
   }
+});
+
+// `probe` fills the product pool of a role in every tenant database (10 connections each). A
+// shared worker would keep up to 60 of them idle for 20 s, which under `pnpm test:split` brought
+// the server to its 100 connections (TS6A merge of main): each case ends the pools it checked.
+afterEach(async () => {
+  await endTenantPools();
 });
 
 describe('probeIsolation on the clean test databases (runs before anything is planted)', () => {

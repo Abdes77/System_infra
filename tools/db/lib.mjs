@@ -24,6 +24,10 @@ export const databases = [
   'erp_test_platform',
   'erp_test_tenant',
   'erp_test_tenant_b',
+  // Target `multi` (packages/db/src/env.ts): two tenant databases for every test run.
+  'erp_multi_platform',
+  'erp_multi_a',
+  'erp_multi_b',
 ];
 
 export function hasCommand(name) {
