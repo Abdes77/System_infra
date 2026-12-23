@@ -152,6 +152,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   experiments: { restore: 'keep' },
   experiment_units: { restore: 'keep' },
   experiment_events: { restore: 'keep' },
+  // TAB2: the figures of such a test are sums of what happened outside, never rewound.
+  experiment_totals: { restore: 'keep' },
   imports: { restore: 'restore' },
   import_chunks: { restore: 'restore' },
   // counter: sequences of issued numbers.
