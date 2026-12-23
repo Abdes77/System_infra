@@ -40,6 +40,26 @@ export const LOCAL_ADMIN_AUTH_SECRET = 'local-only-admin-auth-secret-for-dev-012
  */
 export const LOCAL_TENANT_SECRETS_KEYS = 'k1:bG9jYWwtb25seS1ub3QtYS1zZWNyZXQtMDEyMzQ1Njc=';
 
+/**
+ * The options of `tools/dev/stack.mjs`: `{ regions, seed }` with `--regions`, which stands alone or
+ * beside `--no-seed` (anything else throws), else `{ regions, seed, target, preview }`.
+ */
+export function parseStackArgs(argv) {
+  const seed = !argv.includes('--no-seed');
+  if (argv.includes('--regions')) {
+    const other = argv.filter((arg) => arg !== '--regions' && arg !== '--no-seed');
+    if (other.length > 0) throw new Error('usage: node tools/dev/stack.mjs --regions [--no-seed]');
+    return { regions: true, seed };
+  }
+  const at = argv.indexOf('--target');
+  return {
+    regions: false,
+    seed,
+    target: at >= 0 ? argv[at + 1] : 'dev',
+    preview: argv.includes('--client') && argv[argv.indexOf('--client') + 1] === 'preview',
+  };
+}
+
 /** The variables of `.env.e2e` (the e2e target) or none (dev uses the local database defaults). */
 export function envFile(target) {
   const file = join(root, `.env.${target}`);

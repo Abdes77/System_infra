@@ -14,7 +14,10 @@
 // Open http://acme.ws.localhost:3000 (users admin@acme.test, sales@acme.test, ...; the sign-in code
 // arrives in the fake inbox, .tmp/inbox). Stops every process on Ctrl-C: SIGTERM, then SIGKILL
 // after 30 seconds, so a worker can finish its running jobs.
-import { spawn, spawnSync } from 'node:child_process';
+//
+// pnpm dev:stack --regions [--no-seed]: the EU and the North American client API behind the local
+// router by region instead, without apps, admin API, workers or portal (tools/dev/regions-stack.mjs).
+import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import {
   dbEnv,
@@ -22,17 +25,29 @@ import {
   LOCAL_ADMIN_AUTH_SECRET,
   LOCAL_TENANT_SECRETS_KEYS,
   PORTS,
+  parseStackArgs,
   root,
-  sleep,
 } from './lib.mjs';
+import { processGroup } from './processes.mjs';
 
-const argv = process.argv.slice(2);
-const at = argv.indexOf('--target');
-const target = at >= 0 ? argv[at + 1] : 'dev';
-const seed = !argv.includes('--no-seed');
-// `--client preview`: serve a production build of the client app (service worker included)
-// instead of the development server; `pnpm test:pwa` runs on it.
-const preview = argv.includes('--client') && argv[argv.indexOf('--client') + 1] === 'preview';
+let options;
+try {
+  options = parseStackArgs(process.argv.slice(2));
+} catch (error) {
+  console.error(error.message);
+  process.exit(1);
+}
+if (options.regions) {
+  // It imports TypeScript files of packages/db; everything below is plain JavaScript.
+  const { register } = await import('tsx/esm/api');
+  register();
+  const { runRegionsStack } = await import('./regions-stack.mjs');
+  process.exit(await runRegionsStack(options));
+}
+
+// `preview` (`--client preview`): serve a production build of the client app (service worker
+// included) instead of the development server; `pnpm test:pwa` runs on it.
+const { target, seed, preview } = options;
 
 const env = {
   ...process.env,
@@ -88,53 +103,13 @@ if (seed) {
   step(['seed', '--target', target]);
 }
 
-const children = [];
-function start(name, command, args, extra = {}) {
-  const child = spawn(command, args, {
-    cwd: root,
-    env: { ...env, ...extra },
-    stdio: ['ignore', 'inherit', 'inherit'],
-  });
-  children.push(child);
-  child.on('exit', (code, signal) => {
-    if (!stopping) {
-      console.error(`dev:stack: ${name} stopped (${signal ?? code})`);
-      stop(1);
-    }
-  });
-  return child;
-}
-
-/** How long a stopping child may take after SIGTERM (a worker lets its jobs end for 25 s). */
-const STOP_GRACE_MS = 30_000;
-
-let stopping = false;
-function stop(code = 0) {
-  if (stopping) return;
-  stopping = true;
-  for (const c of children) if (c.exitCode === null) c.kill('SIGTERM');
-  setTimeout(() => {
-    for (const c of children) if (c.exitCode === null) c.kill('SIGKILL');
-    process.exit(code);
-  }, STOP_GRACE_MS).unref();
-  Promise.all(
-    children.map((c) => new Promise((r) => (c.exitCode === null ? c.once('exit', r) : r()))),
-  ).then(() => process.exit(code));
-}
+const group = processGroup({ ended: () => stop(1) });
+const start = (name, command, args, extra = {}) =>
+  group.start(name, command, args, { ...env, ...extra });
+const { ready } = group;
+/** Stops everything and ends with the code of the first call. */
+const stop = (code = 0) => group.stop().then(() => process.exit(code));
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => stop(0));
-
-async function ready(port, path) {
-  for (let i = 0; i < 240 && !stopping; i++) {
-    try {
-      const res = await fetch(`http://127.0.0.1:${port}${path}`);
-      if (res.status < 500) return;
-    } catch {
-      // not listening yet
-    }
-    await sleep(500);
-  }
-  throw new Error(`nothing answered on port ${port}`);
-}
 
 const tsx = join(root, 'node_modules', '.bin', 'tsx');
 try {
