@@ -193,11 +193,22 @@
         },
         {
           "typeId": "01a2a0eb-d988-7462-a296-0a6f2349fdc3",
+          "type": "dateTime",
+          "name": {
+            "en": "ends_at"
+          },
+          "order": 90,
+          "id": "01a2a10d-be20-753c-b3f9-34491f04e899",
+          "key": "ends_at",
+          "readonly": false
+        },
+        {
+          "typeId": "01a2a0eb-d988-7462-a296-0a6f2349fdc3",
           "type": "boolean",
           "name": {
             "en": "urgent"
           },
-          "order": 90,
+          "order": 100,
           "id": "01a2a0eb-d988-746e-9c90-8d1edb69fdf3",
           "key": "urgent",
           "readonly": false
@@ -208,7 +219,7 @@
           "name": {
             "en": "tags"
           },
-          "order": 100,
+          "order": 110,
           "options": [
             {
               "id": "01a2a0eb-d988-7480-bb06-1e447e122be1",
@@ -233,7 +244,7 @@
           "name": {
             "en": "bike"
           },
-          "order": 110,
+          "order": 120,
           "targetTypeId": "01a2a0eb-d988-7463-9e9b-79ad79dd7fba",
           "id": "01a2a0eb-d988-7470-a58e-58539d4032a7",
           "key": "bike",
@@ -245,7 +256,7 @@
           "name": {
             "en": "mechanic"
           },
-          "order": 120,
+          "order": 130,
           "id": "01a2a0eb-d988-7471-9b24-16b3d6d06f4b",
           "key": "mechanic",
           "readonly": false
@@ -256,7 +267,7 @@
           "name": {
             "en": "unit"
           },
-          "order": 130,
+          "order": 140,
           "id": "01a2a0eb-d988-7472-805e-aefa309a448c",
           "key": "unit",
           "readonly": false
@@ -267,7 +278,7 @@
           "name": {
             "en": "papers"
           },
-          "order": 140,
+          "order": 150,
           "id": "01a2a0eb-d988-7473-a8d4-902adfd9de59",
           "key": "papers",
           "readonly": false
@@ -610,7 +621,7 @@
             {
               "typeId": "01a2a0eb-d988-7462-a296-0a6f2349fdc3",
               "startFieldId": "01a2a0eb-d988-746d-bb5f-c915e446295b",
-              "endFieldId": "01a2a0eb-d988-746c-b871-4f9efa434734",
+              "endFieldId": "01a2a10d-be20-753c-b3f9-34491f04e899",
               "titleFieldId": "01a2a0eb-d988-7466-bed8-f6bd305a4350",
               "colorFieldId": "01a2a0eb-d988-746b-859c-9c262d14fb06",
               "filter": {

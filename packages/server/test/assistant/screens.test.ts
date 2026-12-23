@@ -459,6 +459,19 @@ describe('screen world', () => {
     expect(settingsSchema(entryOf(type)).safeParse(settings).success).toBe(true);
   });
 
+  it('every-block.json: an entry of the calendar ends in a field of the type it starts in', () => {
+    // The calendar block passes over an end of the other type without a word (`visibleSources`).
+    const calendar = screens.find((s) => s.root.type === 'calendar');
+    const sources = calendar?.root.settings.sources as Record<string, string>[];
+    expect(sources.length).toBeGreaterThan(0);
+    for (const { typeId, startFieldId, endFieldId } of sources) {
+      const fields = listed.find((t) => t.id === typeId)?.fields ?? [];
+      const typeOf = (id?: string) => fields.find((f) => f.id === id)?.type;
+      expect(typeOf(startFieldId)).toBeDefined();
+      expect(typeOf(endFieldId)).toBe(typeOf(startFieldId));
+    }
+  });
+
   it('settings-rules.json: the catalogue agrees with every case but the five cross-checks', () => {
     expect(settingsRules.length).toBeGreaterThanOrEqual(14);
     for (const { type, settings, ok, why } of settingsRules) {
