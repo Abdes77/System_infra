@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T00:09:29Z",
   "runner": "016VpDmkVzyDBEM6K7ZZEBwp",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS10BS07a",
+    "phase": "review",
+    "attempt": 2,
+    "base": "e171e5635fcf70454a392de123fa053b5ae636c3",
+    "issued": false,
+    "issued_at": "2026-12-23T11:08:18Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TS10BS01": {
       "status": "done",
@@ -183,7 +192,7 @@
     },
     "TS10BS07a": {
       "status": "todo",
-      "attempts": 0,
+      "attempts": 2,
       "rescue_child": true
     },
     "TS10BS09a": {
@@ -252,12 +261,11 @@
   "watchdog": "trig_01XGAMALkeciT2pgLJJo4RUY",
   "runner_started_at": "2026-12-23T00:09:32Z",
   "last_failure": {
-    "id": "TS10BS07",
+    "id": "TS10BS07a",
     "phase": "build",
-    "attempt": 2,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TS10BS07.md) says:\nThe code of the step is complete. One existing test, in a folder protected for this step, contradicts the brief, so\nthe first check of the gate cannot pass. It needs a decision of the orchestrator, not another build attempt.\n\n## What is wrong with the protected file\n\n`packages/server-admin/test/restore/swap.test.ts`, case \"KR2: replaces A's restore tables by the snapshot's in one\nswap, the kept rows stay\", lines 582 to 593, expects for every table of `[...RESTORE_TABLES, ...GUARD_TABLES]`\n`{ deleted: <live rows>, inserted: <snapshot rows> }`. `storage_state` is a guard table with one row, so the case asks\nfor `{ deleted: 1, inserted: 1 }`. The brief (\"Interfaces\") says `restore_swap` answers a compared table with\n`{ \"deleted\": 0, \"inserted\": 0 }`. Both cannot hold:\n\n    AssertionError: expected [ 'storage_state', ... ] to deeply equal [ 'storage_state', ... ]\n    -     \"deleted\": 1,  \"inserted\": 1,\n    +     \"deleted\": 0,  \"inserted\": 0,\n     packages/server-admin/test/restore/swap.test.ts:589\n\nThe brief says of TRST1's tests \"No other expectation changes\" and does not name this one; it was missed.\n\nThe only way to pass it unchanged is to let `swap.ts` put the counts of the check p",
-    "log": null,
-    "at": "2026-12-23T09:58:23Z"
-  },
-  "reason": "the plan of TS10BS07 is corrected"
+    "attempt": 1,
+    "summary": "\"pg_ctlcluster 16 main start >/dev/null 2>&1; echo 'b9dad6111485c91d6d37ed816ba768d01e265d05a3a880937f632722c64a23d1  autobuild/steps/ts10b-tests.mjs' | sha256sum -c --quiet - && ERP_CONTRACT=1 node autobuild/steps/ts10b-tests.mjs TS10BS07a --min=200 packages/db/test/restore packages/server-admin/test/restore packages/server/test/isolation/tenant-restore.test.ts packages/server/test/isolation/client-functions.test.ts packages/server/test/isolation/definer-temp-types.test.ts packages/server/test/isolation/record-storage.test.ts packages/db/test/tenant-tables.test.ts packages/db/test/contract -- 'the restore functions cannot change the record layout of a tenant' 'a table erp_admin may not write is refused unless a restore needs it' 'every table of the manifest has the treatment its kind asks for' 'a table that is left alone keeps its rows' 'equal rows of the layout let the swap go on' 'no app role may run the rule' 'the rule is asked behind the tenant of the call' 'KR2: replaces A' 'U: another settled layout after the check refuses the swap'\" exited with code 1 (twice in a row). Last output:\nfailed: packages/server/test/isolation/definer-temp-types.test.ts: F-17: definer functions and the caller temporary types definer functions ignore the caller's temporary types",
+    "log": "autobuild/logs/TS10BS07a.build.1.log",
+    "at": "2026-12-23T11:08:18Z"
+  }
 }

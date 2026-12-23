@@ -492,11 +492,27 @@ async function runControls(c: TempConn, form: Form): Promise<Control[]> {
   return out;
 }
 
+/**
+ * A lock wait past the function's own `lock_timeout` says what another session of the run held at
+ * that moment, nothing about the caller's types: `feed.expire` (1 s) truncates a part of the feed,
+ * and a `pg_dump` of the restore tests beside this file holds every table for its whole run. Such a
+ * call is made again, the same in the baseline and in both forms, until it gets the lock; the
+ * shadows are counted over all its tries. One that is still locked after the time keeps that
+ * outcome and is compared as any other.
+ */
+const LOCKED = '55P03';
+const LOCK_RETRY_MS = 20_000;
+
 async function runCalls(c: TempConn, calls: Call[], logged: boolean): Promise<CallResult[]> {
   const out: CallResult[] = [];
   let before = logged ? await counters(c) : { caller: 0, other: 0 };
   for (const call of calls) {
-    const r = await c.attempt(call.sql, call.params);
+    let r = await c.attempt(call.sql, call.params);
+    for (const until = Date.now() + LOCK_RETRY_MS; !r.ok && r.code === LOCKED; ) {
+      if (Date.now() > until) break;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      r = await c.attempt(call.sql, call.params);
+    }
     const outcome: Outcome = r.ok ? { ok: true } : { ok: false, code: r.code, message: r.message };
     let other = 0;
     if (logged) {

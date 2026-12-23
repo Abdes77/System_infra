@@ -18,8 +18,9 @@ function assertUuid(fn: string, name: string, value: unknown): asserts value is 
  * `rowsJson` is the JSON text of an array of rows (`to_jsonb` of each), `columns` the snapshot's
  * columns of the table in order. A page put again (same run, table and `seq`) replaces itself.
  * Answers the number of rows of the page. Refusals are errors with SQLSTATE `P0001` and the
- * code as the whole message: `invalid_table`, `invalid_column`, `wrong_tenant`,
- * `invalid_argument`.
+ * code as the whole message: `invalid_table` (also a table the rule `tenant_fn.rule_of_restore`
+ * refuses: one erp_admin may not write itself and no restore needs), `invalid_column`,
+ * `wrong_tenant`, `invalid_argument`.
  */
 export async function restoreStagePut(
   tenantId: string,
@@ -66,9 +67,11 @@ export async function restoreStageClear(tenantId: string, runId: string): Promis
  * The swap, run inside the swap's `commitChange` (TRST1S06) on the tenant's transaction:
  * `$1` the tenant id, `$2` the run id, `$3` the tables to replace (`text[]`), `$4` the merged
  * tables as JSON text (`{ "<table>": ["<column>", ...] }`). Its one row's `result` is
- * `{ "<table>": { "deleted": n, "inserted": n } }`. Refusals as `restoreStagePut`, and
- * `stage_missing` (a table without a staged page of the run, checked before anything is
- * deleted) and `foreign_key_blocked`.
+ * `{ "<table>": { "deleted": n, "inserted": n } }`. A table the rule only compares
+ * (`storage_state`) or leaves alone is never written and answers zero for both. Refusals as
+ * `restoreStagePut`, and `stage_missing` (a table without a staged page of the run) and
+ * `changed_since:<table>` (the staged rows of a compared table are not the live ones), both before
+ * anything is deleted, and `foreign_key_blocked`.
  */
 export const RESTORE_SWAP_SQL =
   'select tenant_fn.restore_swap($1::uuid, $2::uuid, $3::text[], $4::text::jsonb) as result';

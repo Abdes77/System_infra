@@ -101,6 +101,8 @@ interface Place {
   a: string;
   b: string;
   tables: Table[];
+  /** What `tenant_fn.rule_of_restore` (migration 3811) says of each table. */
+  rules: Record<string, string>;
 }
 
 const ident = (name: string): string => {
@@ -179,12 +181,15 @@ const pageOf = (p: Place, table: string, from: string, as: string) =>
     return String(row?.rows ?? '[]');
   });
 
-/** The tables `restore_swap` accepts, split as the engine splits them: replaced and merged. */
+/** Whether the owner functions refuse the table: never rewound, or by the rule of 3811. */
+const refused = (p: Place, name: string) => neverRewound(name) || p.rules[name] === 'refuse';
+
+/** The tables `restore_swap` writes, split as the engine splits them: replaced and merged. */
 function swapSets(p: Place): { replace: string[]; merge: Record<string, string[]> } {
   const replace: string[] = [];
   const merge: Record<string, string[]> = {};
   for (const t of p.tables) {
-    if (neverRewound(t.name)) continue;
+    if (refused(p, t.name) || p.rules[t.name] !== 'replace') continue;
     const info = TENANT_TABLES[t.name];
     if (info?.restore === 'counter') merge[t.name] = [...(info.columns ?? [])];
     else replace.push(t.name);
@@ -330,9 +335,16 @@ beforeAll(async () => {
       key: String(r.key).split(','),
       columns: (r.columns as string[]).map(String),
     }));
+    const ruled = await withConn('migrator', target, (c) =>
+      c.query(
+        `select t.name, tenant_fn.rule_of_restore(t.name) as rule from unnest($1::text[]) t(name)`,
+        [tables.map((t) => t.name)],
+      ),
+    );
+    const rules = Object.fromEntries(ruled.map((r) => [String(r.name), String(r.rule)]));
     const a = (await createTestTenant({ database: id })).tenantId;
     const b = (await createTestTenant({ database: id })).tenantId;
-    const p: Place = { id, target, a, b, tables };
+    const p: Place = { id, target, a, b, tables, rules };
     // A's and B's rows of a table side by side (each in a transaction of its own).
     for (const t of tables) await Promise.all([seedRow(p, t.name, a), seedRow(p, t.name, b)]);
     // B's own pages of the run ids A uses: never used or removed by A's calls.
@@ -610,7 +622,7 @@ describe('the tenant restore, attacked from tenant A', () => {
         const beforeB = await rowsOf(p, p.b);
         const beforeA = await rowsOf(p, p.a);
         for (const t of p.tables) {
-          if (neverRewound(t.name)) continue;
+          if (refused(p, t.name)) continue;
           // B's own rows, unchanged, offered as A's page.
           const theirs = await pageOf(p, t.name, p.b, p.b);
           const put = await outcome('admin', p.target, PUT, [
@@ -689,7 +701,7 @@ describe('the tenant restore, attacked from tenant A', () => {
         const beforeB = await rowsOf(p, p.b);
         const names = [
           ...NEVER,
-          ...p.tables.map((t) => t.name).filter(neverRewound),
+          ...p.tables.map((t) => t.name).filter((name) => refused(p, name)),
           ...OUTSIDE,
           ...TRICKS,
         ];

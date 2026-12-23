@@ -54,6 +54,12 @@ const KNOWN_CODES: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * The one code of the swap function that names a table (@erp/db, migration 3811): the rows of a
+ * table it compares and never writes are not the snapshot's any more.
+ */
+const CHANGED_SINCE = /^changed_since:[a-z_][a-z0-9_]{0,62}$/;
+
+/**
  * The code a failure ends a run with: a refusal's own code, a known code of a source, a snapshot
  * read or an owner function, else `internal`. Never the error's message.
  */
@@ -70,8 +76,8 @@ export function failureCode(error: unknown): string {
   }
   // An owner function refuses with SQLSTATE P0001 and the code as the whole message.
   const e = error as { code?: unknown; message?: unknown } | null;
-  if (e?.code === 'P0001' && typeof e.message === 'string' && KNOWN_CODES.has(e.message)) {
-    return e.message;
+  if (e?.code === 'P0001' && typeof e.message === 'string') {
+    if (KNOWN_CODES.has(e.message) || CHANGED_SINCE.test(e.message)) return e.message;
   }
   return 'internal';
 }

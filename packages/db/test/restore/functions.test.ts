@@ -79,6 +79,25 @@ const COLUMNS = `
 
 const ident = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 
+/**
+ * What the rule of migration 3811 says of every table of schema tenant, read as its owner
+ * (`rule.test.ts` holds it against the manifest and the privileges).
+ */
+const rulesOf = async (target: DbTarget): Promise<Record<string, string>> => {
+  const rows = await withConn('migrator', target, (c) =>
+    c.query<{ name: string; rule: string }>(
+      `select t.name, tenant_fn.rule_of_restore(t.name) as rule from (${TABLES}) t`,
+    ),
+  );
+  return Object.fromEntries(rows.map((r) => [r.name, r.rule]));
+};
+/** `BAD_TABLES` and every table the rule refuses. */
+const refusedNames = async (target: DbTarget): Promise<string[]> => {
+  const rules = await rulesOf(target);
+  const refused = Object.keys(rules).filter((t) => rules[t] === 'refuse');
+  return [...new Set([...BAD_TABLES, ...refused])];
+};
+
 /** The code a statement failed with (the message for P0001, else the SQLSTATE), or 'accepted'. */
 const codeOf = (p: Promise<unknown>): Promise<string> =>
   p.then(
@@ -260,9 +279,10 @@ describe('tenant_fn.restore_stage_put and restore_stage_clear', () => {
     for (const db of DBS) {
       const run = newId();
       const rows = JSON.stringify([rowOf(a)]);
+      const badTables = await refusedNames(db.target);
       const codes = await withConn('admin', db.target, async (c) => {
         const out: Record<string, string> = {};
-        for (const name of [...BAD_TABLES, null]) {
+        for (const name of [...badTables, null]) {
           out[String(name)] = await codeOf(c.query(PUT, [a, run, name, 0, RECORD_COLUMNS, rows]));
         }
         return out;
@@ -463,9 +483,10 @@ describe('tenant_fn.restore_swap', () => {
   it('refuses every name that is no table of schema tenant, or one never rewound (invalid_table)', async () => {
     for (const db of DBS) {
       const run = newId();
+      const badTables = await refusedNames(db.target);
       const codes = await withConn('admin', db.target, async (c) => {
         const out: string[] = [];
-        for (const name of BAD_TABLES) {
+        for (const name of badTables) {
           const replace = await codeOf(c.query(SWAP, [a, run, [name], '{}']));
           const merge = await codeOf(
             c.query(SWAP, [a, run, [], JSON.stringify({ [name]: ['next_value'] })]),
@@ -477,7 +498,7 @@ describe('tenant_fn.restore_swap', () => {
         return out;
       });
       expect(codes, db.id).toEqual([
-        ...BAD_TABLES.map((n) => `${JSON.stringify(n)} invalid_table invalid_table invalid_table`),
+        ...badTables.map((n) => `${JSON.stringify(n)} invalid_table invalid_table invalid_table`),
         'null invalid_table',
       ]);
     }
@@ -634,8 +655,9 @@ describe('tenant_fn.restore_swap', () => {
       const run = newId();
       const mineBefore = await fingerprint(db.target, a);
       const theirsBefore = await fingerprint(db.target, b);
+      const rules = await rulesOf(db.target);
       const restorable = Object.keys(mineBefore).filter(
-        (t) => !NEVER.includes(t) && t !== 'record_counters',
+        (t) => rules[t] === 'replace' && t !== 'record_counters',
       );
       expect(restorable, db.id).toEqual(expect.arrayContaining(['records', 'files', 'user_roles']));
       const pages = await inTenant('migrator', db.target, a, async (c) => {

@@ -6,13 +6,16 @@
 //    run goes on from that entry (a swap never runs twice);
 // 2. reads the greatest live configuration version (and the draft's revision);
 // 3. calls the owner function `tenant_fn.restore_swap` (`RESTORE_SWAP_SQL`): the tenant's rows of
-//    every `restore` and `guard` table that exists live are replaced by the staged rows, the
-//    staged `counter` rows are merged to the greater value of each named column, the stage is
-//    deleted. The record layout (design part-02 2.15) is checked around it, under the shared
-//    tenant lock every write holds, so the copy engine cannot begin or flip meanwhile: refused
-//    `records_copying` when the tenant's records are being moved, and `changed_since:
-//    storage_state` when the layout after the rows were replaced is not the one before (the
-//    check phase's guard could not see a change made after it);
+//    every `restore` table that exists live are replaced by the staged rows, the staged `counter`
+//    rows are merged to the greater value of each named column, the stage is deleted. The function
+//    takes only the tables its rule lets through (`tenant_fn.rule_of_restore`, migration 3811) and
+//    never writes the `guard` table `storage_state`: it compares the staged rows with the live ones
+//    and raises `changed_since:storage_state` before it deletes anything when they differ (the
+//    check phase's guard could not see a change made after it). The record layout (design part-02
+//    2.15) is also checked around it, under the shared tenant lock every write holds, so the copy
+//    engine cannot begin or flip meanwhile: refused `records_copying` when the tenant's records are
+//    being moved, and `changed_since:storage_state` when the layout after the rows were replaced is
+//    not the one before;
 // 4. the built-in replay step `config.republish`: the restored published configuration becomes a
 //    new version above the greatest live one, so a version number a cache keys on never comes
 //    back with another document (the loader caches by version);
@@ -330,8 +333,9 @@ function swapChange(ctx: PhaseContext): Change<SwapOutcome> {
         JSON.stringify(merge),
       ]);
       const counts = asObject(swapped?.result);
-      // The layout the replaced rows give the tenant is the one it had: the tenant's state row,
-      // else the default of its database, as every transaction reads it (tenancy §4.1).
+      // The layout after the swap is the one the tenant had: its state row, else the default of its
+      // database, as every transaction reads it (tenancy §4.1). The function left the row alone, so
+      // this holds unless the database is one from before migration 3811.
       const [layout] = await q(
         `select coalesce(
            (select s.value from tenant.storage_state s
