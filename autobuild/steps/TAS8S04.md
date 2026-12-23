@@ -45,7 +45,7 @@ When in doubt the stricter class. `never` is above `always`. The table is settle
 - `grounds` (read): which record ids the output holds, by record type id. Look at the output schema in
   `packages/api-contract/src/contract/<group>.ts` and at the handler. `'none'` when it can hold no record id and no record's
   value; `'overflow'` when it holds records' values without naming every record they come from (totals, a rendered page).
-  Use the helpers of `rules/grounds.ts`. TAS8S07a runs every row against data and fails for an id the row did not name.
+  Use the helpers of `rules/grounds.ts`. TAS8S07ar runs every row against data and fails for an id the row did not name.
 - `never` has `why` (one line, the reason below) and `page` where a page exists. Pages are route paths of
   `apps/client/src/router.tsx`: `/builder`, `/billing`, `/settings/members`, `/settings/staff-access`, `/settings/navigation`,
   `/settings/design`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/device`, `/settings/email`,

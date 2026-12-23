@@ -49,19 +49,19 @@ Three critics read the first plan (12 steps) on 23 December 2026 and did not see
 
 - "Milestone M2 (M3) has no integrate step": S10a compares both doors over everything built in M1 to M3 and may repair seams, and S11 reads the whole track. A further step would read the same code a third time.
 
-## Hand-over to Fable for the review of TAS8S11
+## Hand-over to Fable for the review of TAS8S11r
 
-Tried on 23 December 2026 with `ab.mjs` in a scratch repository, three steps, both directions; the outputs were as written here. `replan` refuses while a step is in progress, and `gate` issues the next step at once unless the run is paused, so the pause comes **while the review agent of TAS8S10b** (or of the last step before TAS8S11, if that one was replaced) **still runs, or at the latest before its gate**.
+Tried on 23 December 2026 with `ab.mjs` in a scratch repository, three steps, both directions; the outputs were as written here. `replan` refuses while a step is in progress, and `gate` issues the next step at once unless the run is paused, so the pause comes **while the review agent of TAS8S10br** (or of the last step before TAS8S11r, if that one was replaced) **still runs, or at the latest before its gate**.
 
-1. `node autobuild/ab.mjs pause hand-over to the Fable review of TAS8S11`
+1. `node autobuild/ab.mjs pause hand-over to the Fable review of TAS8S11r`
 2. When the agent has finished: `node autobuild/ab.mjs gate --wait 540`. It answers `pass`, then `paused`. If it answers `fail`: `node autobuild/ab.mjs resume`, `node autobuild/ab.mjs next`, start that review again, and begin at 1.
 3. Read the week's Fable usage of this account: `list_events` with kinds `["rate_limit_event"]` on this session; `usageScopes.*.utilization` is the meter for Fable, `unifiedWindows.seven_day.utilization` the week of all models (`autobuild/COORDINATOR_RUNBOOK.md`, "Reading the usage"). If the Fable meter is not there, take the larger number.
-4. Under 0.70, in `autobuild/plan.json`: `models` = `["haiku","sonnet","opus","fable"]`, `max_attempts` = 2, `review` of TAS8S11 = `{ "model": "fable", "effort": "high" }`. Two attempts keep the builder on Opus.
+4. Under 0.70, in `autobuild/plan.json`: `models` = `["haiku","sonnet","opus","fable"]`, `max_attempts` = 2, `review` of TAS8S11r = `{ "model": "fable", "effort": "high" }`. Two attempts keep the builder on Opus.
    At 0.70 or more, or when it cannot be read: leave `plan.json` and add to `autobuild/FABLE_OWED.md`:
-   `| TAS8 | TAS8S11 | independent review of what the assistant may do for a user (permissions), done on Opus at high | autobuild/archive/TAS8/reports/TAS8S11.review.md |`
+   `| TAS8 | TAS8S11r | independent review of what the assistant may do for a user (permissions), done on Opus at high | autobuild/archive/TAS8/reports/TAS8S11r.review.md |`
 5. `node autobuild/ab.mjs validate`, `node autobuild/ab.mjs replan` (it commits and answers `paused`), `node autobuild/ab.mjs resume`, `node autobuild/ab.mjs next`.
 
-**The way back**, only after the Fable branch, while the review agent of TAS8S11 runs or before its gate: steps 1 and 2 again (`pause back from the Fable review`, `gate --wait 540`), then `models` = `["haiku","sonnet","opus"]`, `max_attempts` = 4 **and** the review of TAS8S11 back to `opus` (`validate` refuses a review model that is not in `models`; that the review ran on Fable stands in its
+**The way back**, only after the Fable branch, while the review agent of TAS8S11r runs or before its gate: steps 1 and 2 again (`pause back from the Fable review`, `gate --wait 540`), then `models` = `["haiku","sonnet","opus"]`, `max_attempts` = 4 **and** the review of TAS8S11r back to `opus` (`validate` refuses a review model that is not in `models`; that the review ran on Fable stands in its
 report and in one line here), then step 5.
 
-While Fable is in `models`: never `ab.mjs retry` (it builds on the strongest model). A TAS8S11 that fails twice goes to rescue; the way out is `replan` with an opus/high step, written by an opus/high agent. A third review try would also run on Fable; that is within the rule.
+While Fable is in `models`: never `ab.mjs retry` (it builds on the strongest model). A TAS8S11r that fails twice goes to rescue; the way out is `replan` with an opus/high step, written by an opus/high agent. A third review try would also run on Fable; that is within the rule.

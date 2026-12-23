@@ -1,4 +1,4 @@
-# TAS8S07b · The card the user confirms
+# TAS8S07br · The card the user confirms
 
 ## Outcome
 
@@ -57,14 +57,14 @@ export function statementOf(card: ActionCard, lang: string): string | null;
 - the report has the list `IDS_SHOWN` with its reasons
 - `node tools/verify.mjs --only typecheck`, `--only lint` and `--only check` exit 0 (`check` includes the self-test of the checks)
 - then, once, when everything above passes: one full `pnpm verify` to its end, exit 0. It takes about 20 to 27 minutes: start it
-  in the background with its output in `.tmp/verify-TAS8S07b.log`, wait with single commands of at most 9 minutes, print only its
+  in the background with its output in `.tmp/verify-TAS8S07br.log`, wait with single commands of at most 9 minutes, print only its
   last lines. The report holds, at the start of a line, `Verify: exit 0 in <seconds> s`; the gate reads that line and runs
   the three phases, not the full command
 
 ## For the reviewer
 
 The reviewer is an agent that did not see the work: form your own findings before you read
-`autobuild/reports/TAS8S07b.md`. Repair what you find here, each with a test that fails without the repair. Run this step's
+`autobuild/reports/TAS8S07br.md`. Repair what you find here, each with a test that fails without the repair. Run this step's
 commands and the three `--only` phases; **no full `pnpm verify`, unless you changed product code (then once)**. This replaces the
 sentence of your prompt about keeping `pnpm verify` passing, and reviewer rule 4 where it asks for the verify command.
 Look for a card that leaves something out or shows a value the caller cannot read (a name read with more rights than the caller's), for text from data that could pass as the card's own words, for a card kept between two calls, and for an id in `IDS_SHOWN` that a person would need to know.

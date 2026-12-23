@@ -1,4 +1,4 @@
-# TAS8S08b · `decide`, `permitCovers`, and KAS2
+# TAS8S08br · `decide`, `permitCovers`, and KAS2
 
 ## Outcome
 
@@ -13,7 +13,7 @@ export interface DecideInput {
   autosave: boolean;                                    // the tenant has the feature `assistant.autosave`
   askBeforeSaving: boolean;                             // the user's own switch, default true
   covered: boolean;                                     // `covers` of the row answered an entry of the permit
-  reacts: boolean;                                      // `reactsTo` for the type and event of the save (TAS8S08d)
+  reacts: boolean;                                      // `reactsTo` for the type and event of the save (TAS8S08dr)
   savesInTurn: number;                                  // unasked saves this turn already made
   dayAllowed: boolean;                                  // `countDailyKey(savesKey(tenantId, userId), SAVES_PER_DAY)`
 }
@@ -60,21 +60,21 @@ Comparable are text, a finite number, true or false, null, `{ amount, currency }
 ## Done when
 
 - `pnpm test packages/server/test/assistant tools/kpi/test/assistant.test.ts` passes
-- `KAS_STEP=TAS8S08b pnpm kpi:assistant --gate` exits 0 and `autobuild/kpi.json` has a passing `KAS2`
+- `KAS_STEP=TAS8S08br pnpm kpi:assistant --gate` exits 0 and `autobuild/kpi.json` has a passing `KAS2`
 - `node tools/verify.mjs --only typecheck`, `--only lint` and `--only check` exit 0 (`check` includes the self-test of the checks)
 - then, once, when everything above passes: one full `pnpm verify` to its end, exit 0. It takes about 20 to 27 minutes: start it
-  in the background with its output in `.tmp/verify-TAS8S08b.log`, wait with single commands of at most 9 minutes, print only its
+  in the background with its output in `.tmp/verify-TAS8S08br.log`, wait with single commands of at most 9 minutes, print only its
   last lines. The report holds, at the start of a line, `Verify: exit 0 in <seconds> s`; the gate reads that line and runs
   the three phases, not the full command
 
 ## For the reviewer
 
 The reviewer is an agent that did not see the work: form your own findings before you read
-`autobuild/reports/TAS8S08b.md`. Repair what you find here, each with a test that fails without the repair. Run this step's
+`autobuild/reports/TAS8S08br.md`. Repair what you find here, each with a test that fails without the repair. Run this step's
 commands and the three `--only` phases; **no full `pnpm verify`, unless you changed product code (then once)**. This replaces the
 sentence of your prompt about keeping `pnpm verify` passing, and reviewer rule 4 where it asks for the verify command.
 Read `decide` against the rules, not against the table. Then attack: an input outside the types (undefined mode, negative or fractional `savesInTurn`, an unknown class) must never give `run`; two equal entries; a value equal by `==` only.
 
 ## Out of scope
 
-- Making a permit from a message (TAS8S08c); what reacts (S08d); storing and counting (TAS1).
+- Making a permit from a message (TAS8S08cr); what reacts (S08d); storing and counting (TAS1).

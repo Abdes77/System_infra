@@ -2,7 +2,7 @@
 
 ## Outcome
 
-KAS2 measures 10,000 generated decisions against a table that was written from the design and not from the code. So this step writes the cases and the table **before `decide.ts` exists**; TAS8S08b then writes `decide` and `permitCovers` and may not touch these files. Two files in `packages/server/test/assistant/`, both importing **nothing** from `src`:
+KAS2 measures 10,000 generated decisions against a table that was written from the design and not from the code. So this step writes the cases and the table **before `decide.ts` exists**; TAS8S08br then writes `decide` and `permitCovers` and may not touch these files. Two files in `packages/server/test/assistant/`, both importing **nothing** from `src`:
 
 **1. `decide-cases.ts`**
 
@@ -77,4 +77,4 @@ Read the table against the design sentence by sentence, before anything else; `d
 
 ## Out of scope
 
-- `decide`, `permitCovers`, the KAS2 test itself (TAS8S08b).
+- `decide`, `permitCovers`, the KAS2 test itself (TAS8S08br).

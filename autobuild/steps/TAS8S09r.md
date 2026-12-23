@@ -1,6 +1,6 @@
-# TAS8S09 · The user's switch and the stop for all
+# TAS8S09r · The user's switch and the stop for all
 
-(Built after TAS8S05 and before TAS8S06, because `runAction` asks the mode.)
+(Built after TAS8S05 and before TAS8S06r, because `runAction` asks the mode.)
 
 ## Outcome
 
@@ -10,13 +10,13 @@
    Only the caller's own row (`t.user.id`; no user id in any input), through `commitChange` (action and event topic `assistant.settings`, object kind `assistant_settings`, detail: the booleans it changed; nothing when nothing changes). Two sets at once keep both members (`insert … on conflict do update` of only the given columns). A support session
    (`t.actor.staffId`) and a preview are refused `FORBIDDEN` on `settingsSet`: nobody switches another person's asking off.
 2. **Both are class `never`** in `packages/server/src/assistant/rules/assistant.ts` (why: "The assistant cannot change its own switch").
-3. **The stop for all.** `assistantMode(now?: number): Promise<'on' | 'ask_always' | 'read_only' | 'off'>` in `packages/server/src/assistant/mode.ts`: `platformApi().assistant_mode()` (TAS8S02), cached 5 s per process, one read at a time. When the read fails: the last known value for at most 5 minutes since it was read, then `off`; never read before: `off`; an unknown word: `off`.
+3. **The stop for all.** `assistantMode(now?: number): Promise<'on' | 'ask_always' | 'read_only' | 'off'>` in `packages/server/src/assistant/mode.ts`: `platformApi().assistant_mode()` (TAS8S02r), cached 5 s per process, one read at a time. When the read fails: the last known value for at most 5 minutes since it was read, then `off`; never read before: `off`; an unknown word: `off`.
    It never throws and does nothing at start-up, so no app is kept from starting. A change by staff therefore reaches every process within 10 s. Clock and reader are injectable for tests. The file imports nothing else of `assistant/`.
 4. **Staff procedures** in the staff packages only: `assistantSwitch.get` gives `{ mode, reason, setBy, setAt }`; `assistantSwitch.set({ mode, reason })` (reason 3 to 500 characters, trimmed) updates the one row of `platform.assistant_switch`, inserting it when it is missing, in one transaction with its `platform.staff_audit` row, which holds mode and reason.
    Both need the existing staff permission `jobs.manage`. Model: `packages/server-admin/src/procedures/design.ts`. `assistantSwitch.get` joins `READ_ONLY_PROCEDURES` of `packages/server-admin/src/audit.ts`.
 
 Around them: the contract's index and the handlers' index; case inputs in `packages/server/test/isolation-inputs/assistant.ts`; `assistant.settingsGet` in the list of reads of `packages/server/test/billing-stage/matrix.test.ts`; a row `assistant` (feature `assistant.core`) with both names in the procedure table of `docs/ARCHITECTURE.md` section 10, which
-`packages/api-contract/test/contract.test.ts` compares with the contract; one line for the staff screen in `autobuild/UI_DEFERRED.md`: `| TAS8 | TAS8S09 | Staff: show and change the mode with a reason | assistantSwitch.get, assistantSwitch.set |`. No screen and no browser test is built.
+`packages/api-contract/test/contract.test.ts` compares with the contract; one line for the staff screen in `autobuild/UI_DEFERRED.md`: `| TAS8 | TAS8S09r | Staff: show and change the mode with a reason | assistantSwitch.get, assistantSwitch.set |`. No screen and no browser test is built.
 
 ## Read
 
@@ -50,22 +50,23 @@ Around them: the contract's index and the handlers' index; case inputs in `packa
 
 - `pnpm test packages/server/test/procedures/assistant.test.ts packages/server/test/assistant packages/server-admin/test/assistant-switch.test.ts` passes
 - `pnpm test packages/server-admin/test/staff-roles packages/server-admin/test/coverage.test.ts packages/server/test/billing-stage/matrix.test.ts packages/api-contract/test` passes
-- `pnpm kpi:k1 --gate` passes; its seconds stand in the report as a line `K1: <seconds> s`: at most 235 (its limit is 240; it took 217
-  to 230 before the track). Above that make this step's own cases cheaper (one world per file, no second one) Its detail counts the two new procedures
+- `pnpm kpi:k1 --gate` passes; its seconds stand in the report as a line `K1: <seconds> s`, and beside it the seconds of the cases this step added
+  (from the JSON report of the suite): at most 10 s together. There is no ceiling on the whole run in this step: the unchanged code takes 250 to 364 s
+  on this machine (reports/TAS8S02.md), so the whole time says nothing about the step. The 240 s of the `kpi:k1` suite in `tools/accept` is not touched. Its detail counts the two new procedures
 - `node tools/verify.mjs --only typecheck`, `--only lint` and `--only check` exit 0 (`check` includes the self-test of the checks)
 - then, once, when everything above passes: one full `pnpm verify` to its end, exit 0. It takes about 20 to 27 minutes: start it
-  in the background with its output in `.tmp/verify-TAS8S09.log`, wait with single commands of at most 9 minutes, print only its
+  in the background with its output in `.tmp/verify-TAS8S09r.log`, wait with single commands of at most 9 minutes, print only its
   last lines. The report holds, at the start of a line, `Verify: exit 0 in <seconds> s`; the gate reads that line and runs
   the three phases, not the full command
 
 ## For the reviewer
 
 The reviewer is an agent that did not see the work: form your own findings before you read
-`autobuild/reports/TAS8S09.md`. Repair what you find here, each with a test that fails without the repair. Run this step's
+`autobuild/reports/TAS8S09r.md`. Repair what you find here, each with a test that fails without the repair. Run this step's
 commands and the three `--only` phases; **no full `pnpm verify`, unless you changed product code (then once)**. This replaces the
 sentence of your prompt about keeping `pnpm verify` passing, and reviewer rule 4 where it asks for the verify command.
 This changes permissions. Look for any way to write another user's row (input, support session, preview, a race on the first insert), for a way a tenant's code reaches the staff's switch, for a failure that leaves the mode at `on` for longer than 5 minutes, and for a start-up that now depends on the database or a variable.
 
 ## Out of scope
 
-- Asking the mode before an action (TAS8S06) or before a step of a turn (TAS1); the screens; the runbook (TAS8S12).
+- Asking the mode before an action (TAS8S06r) or before a step of a turn (TAS1); the screens; the runbook (TAS8S12r).

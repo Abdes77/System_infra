@@ -33,49 +33,49 @@
       "name": "Same answer through both doors",
       "target": "100 % of all procedures, those of the sign-in address counted, for 4 roles, feature on and off, stages ok and restricted (16 cells)",
       "how": "pnpm kpi:assistant runs packages/server/test/assistant/parity.test.ts with all 16 cells (the normal suite runs four) and writes autobuild/kpi.json",
-      "step": "TAS8S10a"
+      "step": "TAS8S10ar"
     },
     {
       "id": "KAS2",
       "name": "Generated decisions against a table written apart from the code",
       "target": "0 of at least 10,000 differ; always and never never give run",
-      "how": "TAS8S08a writes cases and table from design D4 and D6 before decide.ts exists; TAS8S08b runs them in decide.test.ts with both files protected; pnpm kpi:assistant records it",
-      "step": "TAS8S08b"
+      "how": "TAS8S08a writes cases and table from design D4 and D6 before decide.ts exists; TAS8S08br runs them in decide.test.ts with both files protected; pnpm kpi:assistant records it",
+      "step": "TAS8S08br"
     },
     {
       "id": "KTAS8F",
       "name": "Time of findActions",
       "target": "at most 5 ms at p95 over all procedures",
       "how": "printed by packages/server/test/assistant/find.test.ts, judged by pnpm kpi:assistant --gate",
-      "step": "TAS8S06"
+      "step": "TAS8S06r"
     },
     {
       "id": "K6",
       "name": "Request path and shell",
       "target": "not slower than at the start by more than its noise: start 80.3 ms and 319.71 kB (autobuild/kpi.json, 23 December 2026), readings with the same shell on 22 December ran from 63 to 98.9 ms, so at most 98.9 ms and 320.2 kB",
-      "how": "K6_STEP=TAS8S12 pnpm accept:run --only kpi:k6 in TAS8S12, compared in its report",
-      "step": "TAS8S12"
+      "how": "K6_STEP=TAS8S12r pnpm accept:run --only kpi:k6 in TAS8S12r, compared in its report",
+      "step": "TAS8S12r"
     },
     {
       "id": "K1",
       "name": "Isolation",
       "target": "0 leaks; the new table, both procedures and every job covered",
-      "how": "pnpm kpi:k1 --gate in TAS8S02, TAS8S09, TAS8S10a; final reading in TAS8S12",
-      "step": "TAS8S12"
+      "how": "pnpm kpi:k1 --gate in TAS8S02r, TAS8S09r, TAS8S10ar; final reading in TAS8S12r",
+      "step": "TAS8S12r"
     },
     {
       "id": "K2",
       "name": "Permission matrix",
       "target": "100 %",
-      "how": "pnpm kpi:k2 --gate in TAS8S10a; final reading in TAS8S12",
-      "step": "TAS8S12"
+      "how": "pnpm kpi:k2 --gate in TAS8S10ar; final reading in TAS8S12r",
+      "step": "TAS8S12r"
     },
     {
       "id": "K4",
       "name": "Upgrade under load",
       "target": "0 failed requests of at least 5,000",
-      "how": "K4_STEP=<step> pnpm kpi:k4 --gate in TAS8S02; final reading in TAS8S12",
-      "step": "TAS8S12"
+      "how": "K4_STEP=<step> pnpm kpi:k4 --gate in TAS8S02r; final reading in TAS8S12r",
+      "step": "TAS8S12r"
     }
   ],
   "milestones": [
@@ -101,8 +101,8 @@
     }
   ],
   "notes": [
-    "The order of steps is the order of this list; ids follow the spec's subjects, so TAS8S09 stands before TAS8S06.",
-    "Hand-over to Fable for the review of TAS8S11 (exact commands: autobuild/PLAN_REVIEW.md, 'Hand-over'): start it while the REVIEW agent of TAS8S10b runs. Under 70 % of the week's Fable usage: models gets fable, max_attempts 2, review of TAS8S11 fable/high; at 70 % or more: opus stays and autobuild/FABLE_OWED.md gets a line. After TAS8S11 the way back.",
+    "The order of steps is the order of this list; ids follow the spec's subjects, so TAS8S09r stands before TAS8S06r.",
+    "Hand-over to Fable for the review of TAS8S11r (exact commands: autobuild/PLAN_REVIEW.md, 'Hand-over'): start it while the REVIEW agent of TAS8S10br runs. Under 70 % of the week's Fable usage: models gets fable, max_attempts 2, review of TAS8S11r fable/high; at 70 % or more: opus stays and autobuild/FABLE_OWED.md gets a line. After TAS8S11r the way back.",
     "Rescue and replan texts are written by opus at high. While fable is in models never run 'ab.mjs retry' (it would build on Fable): use replan with an opus/high step."
   ],
   "steps": [
@@ -172,7 +172,7 @@
       "skip_verify": true
     },
     {
-      "id": "TAS8S02",
+      "id": "TAS8S02r",
       "title": "Tables 4600 and 4601, the function assistant_mode, two feature keys",
       "milestone": "M1",
       "kind": "build",
@@ -210,14 +210,14 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -qE '^Verify: exit 0' autobuild/reports/TAS8S02.md",
-        "grep -qE '^K1: [0-9.]+ s' autobuild/reports/TAS8S02.md",
+        "grep -qE '^Verify: exit 0' autobuild/reports/TAS8S02r.md",
+        "grep -qE '^K1: [0-9.]+ s' autobuild/reports/TAS8S02r.md",
         {
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 900
         },
         {
-          "cmd": "K4_STEP=TAS8S02 pnpm kpi:k4 --gate",
+          "cmd": "K4_STEP=TAS8S02r pnpm kpi:k4 --gate",
           "timeout_s": 1800
         }
       ],
@@ -453,15 +453,15 @@
       "skip_verify": true
     },
     {
-      "id": "TAS8S09",
-      "title": "The user's switch and the stop for all (before TAS8S06, which asks the mode)",
+      "id": "TAS8S09r",
+      "title": "The user's switch and the stop for all (before TAS8S06r, which asks the mode)",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
       "why": "Procedures in the client and the staff API, a write of a user's own row and a cached emergency stop with a failure path cross four packages, so opus at high; K1, the staff matrix and an independent opus review at high.",
       "depends_on": [
-        "TAS8S02",
+        "TAS8S02r",
         "TAS8S05"
       ],
       "covers": [
@@ -487,8 +487,8 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -qE '^Verify: exit 0' autobuild/reports/TAS8S09.md",
-        "grep -qE '^K1: [0-9.]+ s' autobuild/reports/TAS8S09.md",
+        "grep -qE '^Verify: exit 0' autobuild/reports/TAS8S09r.md",
+        "grep -qE '^K1: [0-9.]+ s' autobuild/reports/TAS8S09r.md",
         {
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 900
@@ -526,18 +526,18 @@
       "skip_verify": true
     },
     {
-      "id": "TAS8S06",
+      "id": "TAS8S06r",
       "title": "Running and finding: runAction, findActions, forModel; the KPI command",
       "milestone": "M3",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "This is the second door to every procedure (approval, stop, order of refusals, errors, reporting, contexts), so opus at high; tests per point and an independent opus review at high, and TAS8S10a compares both doors for every procedure.",
+      "why": "This is the second door to every procedure (approval, stop, order of refusals, errors, reporting, contexts), so opus at high; tests per point and an independent opus review at high, and TAS8S10ar compares both doors for every procedure.",
       "depends_on": [
         "TAS8S01",
         "TAS8S03",
         "TAS8S05",
-        "TAS8S09"
+        "TAS8S09r"
       ],
       "covers": [
         "Q46.4",
@@ -549,7 +549,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "KAS_STEP=TAS8S06 pnpm kpi:assistant --gate",
+          "cmd": "KAS_STEP=TAS8S06r pnpm kpi:assistant --gate",
           "timeout_s": 600
         },
         {
@@ -564,7 +564,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -qE '^Verify: exit 0' autobuild/reports/TAS8S06.md"
+        "grep -qE '^Verify: exit 0' autobuild/reports/TAS8S06r.md"
       ],
       "review": {
         "model": "opus",
@@ -598,7 +598,7 @@
       "skip_verify": true
     },
     {
-      "id": "TAS8S07a",
+      "id": "TAS8S07ar",
       "title": "Grounds proven on data for every read row",
       "milestone": "M3",
       "kind": "test",
@@ -606,7 +606,7 @@
       "effort": "high",
       "why": "A record missing from the grounds leaks later, and which outputs hold a record's value without its id is judgment over 45 groups, so opus at high with a test over all read rows and an independent opus review at high.",
       "depends_on": [
-        "TAS8S06"
+        "TAS8S06r"
       ],
       "covers": [
         "Q46.6"
@@ -628,7 +628,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -qE '^Verify: exit 0' autobuild/reports/TAS8S07a.md"
+        "grep -qE '^Verify: exit 0' autobuild/reports/TAS8S07ar.md"
       ],
       "review": {
         "model": "opus",
@@ -662,7 +662,7 @@
       "skip_verify": true
     },
     {
-      "id": "TAS8S07b",
+      "id": "TAS8S07br",
       "title": "The card the user confirms, and its sentence",
       "milestone": "M3",
       "kind": "build",
@@ -670,7 +670,7 @@
       "effort": "high",
       "why": "What a card shows is what a user confirms, drawn with the rights of the moment across every group and the record store, so opus at high and an independent opus review at high.",
       "depends_on": [
-        "TAS8S07a"
+        "TAS8S07ar"
       ],
       "covers": [
         "Q46.7"
@@ -692,7 +692,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -qE '^Verify: exit 0' autobuild/reports/TAS8S07b.md"
+        "grep -qE '^Verify: exit 0' autobuild/reports/TAS8S07br.md"
       ],
       "review": {
         "model": "opus",
@@ -788,7 +788,7 @@
       "skip_verify": true
     },
     {
-      "id": "TAS8S08b",
+      "id": "TAS8S08br",
       "title": "decide, permitCovers, covers, and KAS2 against the frozen table",
       "milestone": "M3",
       "kind": "build",
@@ -796,8 +796,8 @@
       "effort": "high",
       "why": "The rule that lets a save happen without a question is security logic, so opus at high; the cases and the table of TAS8S08a are protected, and an independent opus review at high reads the code against the design.",
       "depends_on": [
-        "TAS8S06",
-        "TAS8S07b",
+        "TAS8S06r",
+        "TAS8S07br",
         "TAS8S08a"
       ],
       "covers": [
@@ -809,7 +809,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "KAS_STEP=TAS8S08b pnpm kpi:assistant --gate",
+          "cmd": "KAS_STEP=TAS8S08br pnpm kpi:assistant --gate",
           "timeout_s": 600
         },
         {
@@ -824,7 +824,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -qE '^Verify: exit 0' autobuild/reports/TAS8S08b.md"
+        "grep -qE '^Verify: exit 0' autobuild/reports/TAS8S08br.md"
       ],
       "review": {
         "model": "opus",
@@ -859,7 +859,7 @@
       "skip_verify": true
     },
     {
-      "id": "TAS8S08c",
+      "id": "TAS8S08cr",
       "title": "The permit: readPermit, namesIn, resolveName, resolvePerson",
       "milestone": "M3",
       "kind": "build",
@@ -867,8 +867,8 @@
       "effort": "high",
       "why": "Every rule here is a wall against a permit wider than the user's words, and the bad cases are found by thinking like an attacker, so opus at high with a case per sentence and an independent opus review at high.",
       "depends_on": [
-        "TAS8S06",
-        "TAS8S08b"
+        "TAS8S06r",
+        "TAS8S08br"
       ],
       "covers": [
         "Q46.8"
@@ -890,7 +890,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -qE '^Verify: exit 0' autobuild/reports/TAS8S08c.md"
+        "grep -qE '^Verify: exit 0' autobuild/reports/TAS8S08cr.md"
       ],
       "review": {
         "model": "opus",
@@ -926,7 +926,7 @@
       "skip_verify": true
     },
     {
-      "id": "TAS8S08d",
+      "id": "TAS8S08dr",
       "title": "Who reacts to a saved record: registry, registrations, the closed check",
       "milestone": "M3",
       "kind": "build",
@@ -935,9 +935,9 @@
       "why": "The registry must be full in every process and the check must fail closed on what it cannot read, across jobs, schedule, inbox and tools, so opus at high and an independent opus review at high.",
       "depends_on": [
         "TAS8S05",
-        "TAS8S06",
-        "TAS8S08b",
-        "TAS8S08c"
+        "TAS8S06r",
+        "TAS8S08br",
+        "TAS8S08cr"
       ],
       "covers": [
         "Q46.3",
@@ -949,7 +949,7 @@
           "timeout_s": 900
         },
         "grep -q '^## Tell the assistant that something reacts to a save' docs/HOWTO.md && test -s tools/checks/fixtures/assistant-actions/reactions/expect.txt",
-        "awk '/^Selftest: /{s=$2+0} END{exit !(s>0 && s<=55)}' autobuild/reports/TAS8S08d.md",
+        "awk '/^Selftest: /{s=$2+0} END{exit !(s>0 && s<=55)}' autobuild/reports/TAS8S08dr.md",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -962,7 +962,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -qE '^Verify: exit 0' autobuild/reports/TAS8S08d.md"
+        "grep -qE '^Verify: exit 0' autobuild/reports/TAS8S08dr.md"
       ],
       "review": {
         "model": "opus",
@@ -997,7 +997,7 @@
       "skip_verify": true
     },
     {
-      "id": "TAS8S10a",
+      "id": "TAS8S10ar",
       "title": "Both doors compared (KAS1), and the attack cases",
       "milestone": "M4",
       "kind": "test",
@@ -1005,10 +1005,10 @@
       "effort": "high",
       "why": "A comparison that does not compare one door with itself, and attack cases that fail without their guard, are judgment work, so opus at high with an independent opus review at high.",
       "depends_on": [
-        "TAS8S07b",
-        "TAS8S08c",
-        "TAS8S08d",
-        "TAS8S09"
+        "TAS8S07br",
+        "TAS8S08cr",
+        "TAS8S08dr",
+        "TAS8S09r"
       ],
       "covers": [
         "Q46.12"
@@ -1020,7 +1020,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "KAS_STEP=TAS8S10a pnpm kpi:assistant --gate",
+          "cmd": "KAS_STEP=TAS8S10ar pnpm kpi:assistant --gate",
           "timeout_s": 900
         },
         {
@@ -1035,8 +1035,8 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -qE '^Verify: exit 0' autobuild/reports/TAS8S10a.md",
-        "grep -qE '^K1: [0-9.]+ s' autobuild/reports/TAS8S10a.md",
+        "grep -qE '^Verify: exit 0' autobuild/reports/TAS8S10ar.md",
+        "grep -qE '^K1: [0-9.]+ s' autobuild/reports/TAS8S10ar.md",
         {
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 900
@@ -1080,7 +1080,7 @@
       "skip_verify": true
     },
     {
-      "id": "TAS8S10b",
+      "id": "TAS8S10br",
       "title": "Contract clause 5.6 of permissions.md",
       "milestone": "M4",
       "kind": "docs",
@@ -1088,7 +1088,7 @@
       "effort": "medium",
       "why": "The text is given word for word and two commands write the record, so sonnet at medium; a frozen contract change needs an independent review, which runs on opus at high and only reports.",
       "depends_on": [
-        "TAS8S10a"
+        "TAS8S10ar"
       ],
       "covers": [
         "Q46.12",
@@ -1096,12 +1096,12 @@
       ],
       "checks": [
         "test \"$(git rev-parse --is-shallow-repository)\" = false && git rev-parse -q --verify origin/main >/dev/null",
-        "grep -qF -- '**5.6** The assistant. The assistant runs a procedure only through the gate of the request path and with the context of the signed-in user.' docs/contracts/permissions.md && grep -qF -- 'never results or cards.' docs/contracts/permissions.md && grep -q '^- CONTRACT.*permissions.md §5.6.*TAS8S10b.review.md' docs/DECISIONS.md",
+        "grep -qF -- '**5.6** The assistant. The assistant runs a procedure only through the gate of the request path and with the context of the signed-in user.' docs/contracts/permissions.md && grep -qF -- 'never results or cards.' docs/contracts/permissions.md && grep -q '^- CONTRACT.*permissions.md §5.6.*TAS8S10br.review.md' docs/DECISIONS.md",
         {
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "if [ -f autobuild/reports/TAS8S10b.review.md ]; then node tools/checks/frozen.mjs --reviewed; fi"
+        "if [ -f autobuild/reports/TAS8S10br.review.md ]; then node tools/checks/frozen.mjs --reviewed; fi"
       ],
       "review": {
         "model": "opus",
@@ -1137,7 +1137,7 @@
       "skip_verify": true
     },
     {
-      "id": "TAS8S11",
+      "id": "TAS8S11r",
       "title": "Independent review of the whole track",
       "milestone": "M5",
       "kind": "harden",
@@ -1145,7 +1145,7 @@
       "effort": "high",
       "why": "An opus agent at high makes a first attacking pass and repairs; the review is the independent review of a change to permissions that COORDINATION.md section 13, point 1, requires on Fable at high: it is set to fable at the hand-over (notes) when the week's Fable usage is under 70 %, else it runs on opus at high and is owed.",
       "depends_on": [
-        "TAS8S10b"
+        "TAS8S10br"
       ],
       "covers": [
         "Q46.1",
@@ -1163,14 +1163,14 @@
         "Q46.14"
       ],
       "checks": [
-        "node tools/checks/findings.mjs --closed TAS8S11",
+        "node tools/checks/findings.mjs --closed TAS8S11r",
         "node tools/checks/findings.mjs --schema",
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/assistant packages/server/test/isolation/assistant.test.ts packages/server/test/request-path packages/server-admin/test/assistant-switch.test.ts",
           "timeout_s": 900
         },
         {
-          "cmd": "KAS_STEP=TAS8S11 pnpm kpi:assistant --gate",
+          "cmd": "KAS_STEP=TAS8S11r pnpm kpi:assistant --gate",
           "timeout_s": 900
         },
         {
@@ -1185,7 +1185,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -qE '^Verify: exit 0' autobuild/reports/TAS8S11.md"
+        "grep -qE '^Verify: exit 0' autobuild/reports/TAS8S11r.md"
       ],
       "review": {
         "model": "opus",
@@ -1219,7 +1219,7 @@
       "skip_verify": true
     },
     {
-      "id": "TAS8S12",
+      "id": "TAS8S12r",
       "title": "Acceptance and documents",
       "milestone": "M5",
       "kind": "accept",
@@ -1227,7 +1227,7 @@
       "effort": "medium",
       "why": "The measurements are commands and the documents describe finished code from named sources, so sonnet at medium; the checks read the recorded results, code and tests are protected, and an opus review at high compares every number and statement with its source.",
       "depends_on": [
-        "TAS8S11"
+        "TAS8S11r"
       ],
       "covers": [
         "Q46.13"
@@ -1235,7 +1235,7 @@
       "checks": [
         "test \"$(git rev-parse --is-shallow-repository)\" = false && git rev-parse -q --verify origin/main >/dev/null",
         "node -e \"const r=require('./docs/acceptance/suites.json'),k=require('./autobuild/kpi.json');const now=Date.now();let bad=0;const want={'test:e2e':['pass'],'check:selftest':['pass'],'frozen:reviewed':['pass'],'kpi:k1':['pass'],'kpi:k2':['pass'],'kpi:k4':['pass'],'kpi:k6':['pass','missed']};for(const [id,ok] of Object.entries(want)){const e=r.find(x=>x.id===id);if(!e||!ok.includes(e.result)||now-Date.parse(e.at)>36*3600e3){console.error('suite',id,e?e.result+' at '+e.at:'missing');bad=1}}for(const id of ['K1','K2','K4','KAS1','KAS2','KTAS8F'])if(!k[id]||k[id].pass!==true){console.error('kpi',id,'has no passing reading');bad=1}process.exit(bad)\"",
-        "for k in K4 K6 KAS1 KAS2 KTAS8F; do grep -qE \"\\| TAS8S12 \\| $k \\|\" docs/KPI_LOG.md || { echo \"no KPI_LOG row for $k\"; exit 1; }; done",
+        "for k in K4 K6 KAS1 KAS2 KTAS8F; do grep -qE \"\\| TAS8S12r \\| $k \\|\" docs/KPI_LOG.md || { echo \"no KPI_LOG row for $k\"; exit 1; }; done",
         "grep -q 'track TAS8' docs/ARCHITECTURE.md && grep -q 'track TAS8' docs/THREAT_MODEL.md && grep -q 'track TAS8' docs/RUNBOOK.md && grep -q 'Rejected on 22 December 2026' docs/plan/decisions/023-ai-layer.md && grep -q 'part 46, D6' docs/plan/decisions/023-ai-layer.md",
         "node tools/checks/findings.mjs --schema",
         "git diff --quiet \"$(git merge-base origin/main HEAD)\" -- e2e tools/accept/suites.json",
@@ -1251,7 +1251,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -qE '^Verify: exit 0' autobuild/reports/TAS8S12.md"
+        "grep -qE '^Verify: exit 0' autobuild/reports/TAS8S12r.md"
       ],
       "review": {
         "model": "opus",

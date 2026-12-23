@@ -1,14 +1,14 @@
-# TAS8S12 · Acceptance and documents
+# TAS8S12r · Acceptance and documents
 
 ## Outcome
 
 The track's numbers are measured once on the finished code and its documents are written. No code of the track changes here.
 
 **1. Acceptance.** Run in the background with output in `.tmp/`, and wait (one at a time; single waiting commands of at most 9 minutes):
-- one full `pnpm verify` to its end (20 to 27 minutes; output in `.tmp/verify-TAS8S12.log`, print only its last lines); the report holds, at the start of a line, `Verify: exit 0 in <seconds> s`
-- `K4_STEP=TAS8S12 pnpm accept:run --only test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`
-- `K6_STEP=TAS8S12 pnpm accept:run --only kpi:k6`
-- `KAS_STEP=TAS8S12 pnpm kpi:assistant --gate`
+- one full `pnpm verify` to its end (20 to 27 minutes; output in `.tmp/verify-TAS8S12r.log`, print only its last lines); the report holds, at the start of a line, `Verify: exit 0 in <seconds> s`
+- `K4_STEP=TAS8S12r pnpm accept:run --only test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`
+- `K6_STEP=TAS8S12r pnpm accept:run --only kpi:k6`
+- `KAS_STEP=TAS8S12r pnpm kpi:assistant --gate`
 
 The last three write `docs/acceptance/suites.json`, `autobuild/kpi.json` and `docs/KPI_LOG.md`. **K6 is compared with the reading at the start of the track** (`autobuild/kpi.json`, 23 December 2026): navigation p95 **80.3 ms** (visited 80.3, hovered 46.9), shell **319.71 kB** gzip. Its noise: with the same shell the readings of 22 December 2026 ran from 63 to 98.9 ms.
 So K6 is "not slower" when p95 is at most 98.9 ms and the shell at most 320.2 kB. Above that measure twice more on the idle machine and take the middle one; if it is still above, say so plainly in the report and in the `docs/KPI_LOG.md` row, and look with `pnpm bundle:report` for what grew. Never change a target or a limit.
@@ -25,7 +25,7 @@ The gate then fails on the recorded reading; the repair comes as a step of its o
 - `docs/plan/decisions/023-ai-layer.md`, table "Harness" (this brief is the permission to edit this one file under `docs/plan`): the row "Own harness on the official Anthropic SDK" becomes "Rejected on 22 December 2026"; the row "Open-source harness" becomes "**Chosen**: the AI SDK's loop through `runModelSteps`; ours are only rights, asking, limits, audit; DeepSeek Harness compared in
   `docs/design/part-46.md`, D1"; in the paragraph that starts "The assistant never writes directly", "on confirmation the app, not the AI, sends the command" gains "except changes a user allowed without asking (part 46, D6)".
 - `docs/DECISIONS.md`: at its end, one line for each default this track took that is not there yet (the lines "Part 46: …" are; do not repeat them): one row per procedure in the server, not in `ProcedureMeta`; in doubt the stricter class; `off` after 5 minutes without the platform row; the type may be left out of an update only when the name is unique over all readable types; and the "Deviations" of the reports `autobuild/reports/TAS8S*.md` that change how something works.
-- `docs/BUILD_REPORT.md`: a short section "Track TAS8" with the KPI table (target, reading, verdict); `autobuild/UI_DEFERRED.md`: check the line of TAS8S09.
+- `docs/BUILD_REPORT.md`: a short section "Track TAS8" with the KPI table (target, reading, verdict); `autobuild/UI_DEFERRED.md`: check the line of TAS8S09r.
 
 ## Read
 
@@ -51,7 +51,7 @@ The gate then fails on the recorded reading; the repair comes as a step of its o
 - first: `git rev-parse --is-shallow-repository` prints `false` and `git rev-parse origin/main` works (the comparison with `main` and
   the frozen check need the history). Repair: `git fetch --unshallow origin`, then `git fetch origin main:refs/remotes/origin/main`
 - `docs/acceptance/suites.json` has `pass` for `test:e2e`, `check:selftest`, `frozen:reviewed`, `kpi:k1`, `kpi:k2`, `kpi:k4` and a reading of `kpi:k6`, all from this step's run
-- `autobuild/kpi.json` has passing `KAS1`, `KAS2`, `KTAS8F`, `K1`, `K2`, `K4`; `docs/KPI_LOG.md` has rows of `TAS8S12` for K4, K6, KAS1, KAS2 and KTAS8F
+- `autobuild/kpi.json` has passing `KAS1`, `KAS2`, `KTAS8F`, `K1`, `K2`, `K4`; `docs/KPI_LOG.md` has rows of `TAS8S12r` for K4, K6, KAS1, KAS2 and KTAS8F
 - the documents above are written; after them `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node tools/checks/findings.mjs --schema` exit 0
 - `git diff --stat $(git merge-base origin/main HEAD) -- e2e` is empty (no browser test was added)
 - the report has, per requirement Q46.1 to Q46.14, the test or file that proves it, the K6 comparison in one sentence, and a line `Deploy:` (what a merge does to the hosted app: migrations tenant 4600 and platform 4601; no new variable; nothing checked at start)

@@ -1,8 +1,12 @@
-# TAS8S02 · Tables, switch for all, feature keys
+# TAS8S02r · Tables, switch for all, feature keys
+
+## The work exists already
+
+This step was built before as TAS8S02 and every check of the builder passed; it was closed only because the orchestrator edited a brief while the step was open. The work is in `autobuild/failed/TAS8S02.patch`: run `git apply --3way autobuild/failed/TAS8S02.patch`, unstage nothing else, read all of it against this brief as if it were someone else's, repair what is wrong, and run every item of "Done when" again (the local databases were made new since, without 4600 and 4601). `autobuild/reports/TAS8S02.md` tells how it was built. In `docs/HUMAN_TODO.md` delete the line "Autobuild could not build step TAS8S02 …": it no longer holds.
 
 ## Outcome
 
-The storage TAS8S09 builds on, and the two feature keys, all off:
+The storage TAS8S09r builds on, and the two feature keys, all off:
 
 1. **`packages/db/migrations/tenant/4600_assistant_settings.sql`**: `tenant.assistant_settings`, primary key
    `(tenant_id, user_id)`, both `uuid not null`; `ask_before_saving boolean not null default true`, `speak_answers boolean
@@ -58,7 +62,7 @@ Around them, as every table and function has:
 ## Do not change
 
 - Frozen files: `packages/db/test/contract/**` (`client-role.allow.json` too: grants go into `client-role.extras.json`),
-  `docs/contracts/**`. Applied migrations. No code that reads or writes the tables (TAS8S09).
+  `docs/contracts/**`. Applied migrations. No code that reads or writes the tables (TAS8S09r).
 
 ## Tests to write (`assistant-tables.test.ts`)
 
@@ -73,19 +77,20 @@ Around them, as every table and function has:
 - `pnpm db:migrate && pnpm db:migrate` and the same with `--target test` succeed (the migration check is part of `--only check`)
 - `pnpm test packages/db/test/assistant-tables.test.ts packages/db/test/tenant-tables.test.ts packages/db/test/security packages/api-contract/test/contract.test.ts` passes
 - `pnpm test:contract packages/db/test/contract/client-role.test.ts packages/db/test/contract/platform-api.test.ts` passes, both files unchanged
-- `pnpm kpi:k1 --gate` passes; its seconds stand in the report as a line `K1: <seconds> s`: at most 235 (its limit is 240; it took 217
-  to 230 before the track). Above that make this step's own cases cheaper (one world per file, no second one) It includes `client-functions.test.ts`
-- the gate runs K1 again and `K4_STEP=TAS8S02 pnpm kpi:k4 --gate`; leave K4 to it
+- `pnpm kpi:k1 --gate` passes; its seconds stand in the report as a line `K1: <seconds> s`, and beside it the seconds of the cases this step added
+  (from the JSON report of the suite): at most 10 s together. There is no ceiling on the whole run in this step: the unchanged code takes 250 to 364 s
+  on this machine (reports/TAS8S02.md), so the whole time says nothing about the step. The 240 s of the `kpi:k1` suite in `tools/accept` is not touched. It includes `client-functions.test.ts`
+- the gate runs K1 again and `K4_STEP=TAS8S02r pnpm kpi:k4 --gate`; leave K4 to it
 - `node tools/verify.mjs --only typecheck`, `--only lint` and `--only check` exit 0 (`check` includes the self-test of the checks)
 - then, once, when everything above passes: one full `pnpm verify` to its end, exit 0. It takes about 20 to 27 minutes: start it
-  in the background with its output in `.tmp/verify-TAS8S02.log`, wait with single commands of at most 9 minutes, print only its
+  in the background with its output in `.tmp/verify-TAS8S02r.log`, wait with single commands of at most 9 minutes, print only its
   last lines. The report holds, at the start of a line, `Verify: exit 0 in <seconds> s`; the gate reads that line and runs
   the three phases, not the full command
 
 ## For the reviewer
 
 The reviewer is an agent that did not see the work: form your own findings before you read
-`autobuild/reports/TAS8S02.md`. Repair what you find here, each with a test that fails without the repair. Run this step's
+`autobuild/reports/TAS8S02r.md`. Repair what you find here, each with a test that fails without the repair. Run this step's
 commands and the three `--only` phases; **no full `pnpm verify`, unless you changed product code (then once)**. This replaces the
 sentence of your prompt about keeping `pnpm verify` passing, and reviewer rule 4 where it asks for the verify command.
 This changes tenant isolation (a tenant table, a platform table, a definer function). Check: key starts with `tenant_id`,
@@ -94,4 +99,4 @@ missing row means `off`; the restore kind; no plan of `tools/seed` or of a migra
 
 ## Out of scope
 
-- Procedures, `assistantMode()` and its cache, staff procedures (TAS8S09).
+- Procedures, `assistantMode()` and its cache, staff procedures (TAS8S09r).

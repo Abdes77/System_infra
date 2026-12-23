@@ -1,4 +1,4 @@
-# TAS8S10a · Both doors compared, and the attack cases
+# TAS8S10ar · Both doors compared, and the attack cases
 
 ## Outcome
 
@@ -39,26 +39,26 @@
 
 ## Do not change
 
-- Every frozen file, `docs/contracts/**` (TAS8S10b); `decide-cases.ts`, `decide-expected.ts`; `test/isolation-inputs/**`, `test/isolation/{world,registry}.ts`.
+- Every frozen file, `docs/contracts/**` (TAS8S10br); `decide-cases.ts`, `decide-expected.ts`; `test/isolation-inputs/**`, `test/isolation/{world,registry}.ts`.
 
 ## Done when
 
-- `KAS_STEP=TAS8S10a pnpm kpi:assistant --gate` exits 0; `autobuild/kpi.json` has passing `KAS1` (16 cells), `KAS2`, `KTAS8F`
+- `KAS_STEP=TAS8S10ar pnpm kpi:assistant --gate` exits 0; `autobuild/kpi.json` has passing `KAS1` (16 cells), `KAS2`, `KTAS8F`
 - `pnpm test packages/server/test/assistant` passes; the seconds of `parity.test.ts` in the normal suite stand in the report
 - the five attack cases exist and each fails without the guard it proves (say in the report which line you removed to see it, and that it is back)
 - `pnpm kpi:k1 --gate` passes; its seconds stand in the report as a line `K1: <seconds> s`, and beside it the seconds of the cases this step added
   (from the JSON report of the suite): at most 10 s together. There is no ceiling on the whole run in this step: the unchanged code takes 250 to 364 s
-  on this machine (reports/TAS8S02.md), so the whole time says nothing about the step. The 240 s of the `kpi:k1` suite in `tools/accept` is not touched.
+  on this machine (reports/TAS8S02r.md), so the whole time says nothing about the step. The 240 s of the `kpi:k1` suite in `tools/accept` is not touched.
 - `node tools/verify.mjs --only typecheck`, `--only lint` and `--only check` exit 0 (`check` includes the self-test of the checks)
 - then, once, when everything above passes: one full `pnpm verify` to its end, exit 0. It takes about 20 to 27 minutes: start it
-  in the background with its output in `.tmp/verify-TAS8S10a.log`, wait with single commands of at most 9 minutes, print only its
+  in the background with its output in `.tmp/verify-TAS8S10ar.log`, wait with single commands of at most 9 minutes, print only its
   last lines. The report holds, at the start of a line, `Verify: exit 0 in <seconds> s`; the gate reads that line and runs
   the three phases, not the full command
 
 ## For the reviewer
 
 The reviewer is an agent that did not see the work: form your own findings before you read
-`autobuild/reports/TAS8S10a.md`. Repair what you find here, each with a test that fails without the repair. Run this step's
+`autobuild/reports/TAS8S10ar.md`. Repair what you find here, each with a test that fails without the repair. Run this step's
 commands and the three `--only` phases; **no full `pnpm verify`, unless you changed product code (then once)**. This replaces the
 sentence of your prompt about keeping `pnpm verify` passing, and reviewer rule 4 where it asks for the verify command.
 Does the parity test compare two doors, or one with itself; can the stub hide a check that the real handler path has; is a cell or procedure skipped silently; are the minimum numbers real; does an attack case assert what its title says.

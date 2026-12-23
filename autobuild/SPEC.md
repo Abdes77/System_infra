@@ -78,7 +78,7 @@ Step S11, on Fable at high effort when the account's Fable usage of the week is 
 
 ## Frozen clauses changed
 
-`docs/contracts/permissions.md`, new clause 5.6, wording in design section 6 (5.5 is T13D's; if T13D is not merged the number stays 5.6). With a `- CONTRACT` line and the review of its step, TAS8S10b (refined at planning).
+`docs/contracts/permissions.md`, new clause 5.6, wording in design section 6 (5.5 is T13D's; if T13D is not merged the number stays 5.6). With a `- CONTRACT` line and the review of its step, TAS8S10br (refined at planning).
 
 ## Out of scope
 
@@ -104,19 +104,21 @@ the database or on concurrency; every review by an agent that did not see the wo
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
 | TAS8S01 | The gate | build | `middleware/gate.ts`; the existing suites unchanged | opus, high | opus, high | Q46.1 |
-| TAS8S02 | Tables, keys | build | `4600`, `4601`, Drizzle, factories, grants, definer function | opus, high | opus, high | Q46.9, Q46.10, Q46.11 |
+| TAS8S02r | Tables, keys | build | `4600`, `4601`, Drizzle, factories, grants, definer function | opus, high | opus, high | Q46.9, Q46.10, Q46.11 |
 | TAS8S03 | Rule types, the check | build | Types, registry, the check with fixtures, rows of `records`, `comments`, `workflows`, `approvals` | opus, high | opus, high | Q46.2, Q46.3 |
 | TAS8S04 | Rows, first half | build | Groups `ai` to `knowledge` | sonnet, medium | opus, high | Q46.2 |
 | TAS8S05 | Rows, second half | build | Groups `limits` to `workflowHooks`; the check goes live | sonnet, medium | opus, high | Q46.2, Q46.3 |
-| TAS8S09 | Settings and the stop | build | Procedures for users and staff, the cached mode (before S06, which asks it) | opus, high | opus, high | Q46.9, Q46.10, Q46.12 |
-| TAS8S06 | Running and finding | build | `runAction`, `findActions`, `forModel`, `pnpm kpi:assistant` | opus, high | opus, high | Q46.4, Q46.5 |
-| TAS8S07a | Grounds | test | Every `read` row on seeded data | opus, high | opus, high | Q46.6 |
-| TAS8S07b | Cards | build | `cardOf`, `statementOf` | opus, high | opus, high | Q46.7 |
+| TAS8S09r | Settings and the stop | build | Procedures for users and staff, the cached mode (before S06, which asks it) | opus, high | opus, high | Q46.9, Q46.10, Q46.12 |
+| TAS8S06r | Running and finding | build | `runAction`, `findActions`, `forModel`, `pnpm kpi:assistant` | opus, high | opus, high | Q46.4, Q46.5 |
+| TAS8S07ar | Grounds | test | Every `read` row on seeded data | opus, high | opus, high | Q46.6 |
+| TAS8S07br | Cards | build | `cardOf`, `statementOf` | opus, high | opus, high | Q46.7 |
 | TAS8S08a | KAS2's table | test | `decide-cases.ts`, `decide-expected.ts`, before `decide.ts` exists | opus, high | opus, high | Q46.8 |
-| TAS8S08b | Deciding | build | `decide`, `permitCovers`, `covers`; KAS2 | opus, high | opus, high | Q46.8 |
-| TAS8S08c | The permit | build | `readPermit`, `namesIn`, `resolveName`, `resolvePerson` | opus, high | opus, high | Q46.8 |
-| TAS8S08d | Reactions | build | The registry, its entries, its part of the check | opus, high | opus, high | Q46.3, Q46.14 |
-| TAS8S10a | Both doors compared | test | KAS1, attack cases | opus, high | opus, high | Q46.12 |
-| TAS8S10b | Clause 5.6 | docs | The clause and its record line; its reviewer only reports | sonnet, medium | opus, high | Q46.12, Q46.13 |
-| TAS8S11 | Independent review | review | What design 5.4 lists for TAS8; findings repaired, each with a case | opus, high | **fable, high** (hand-over) | all |
-| TAS8S12 | Acceptance and documents | accept | One full `pnpm verify`; `pnpm accept:run --only test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; K6 compared; Q46.13 | sonnet, medium | opus, high | Q46.13 |
+| TAS8S08br | Deciding | build | `decide`, `permitCovers`, `covers`; KAS2 | opus, high | opus, high | Q46.8 |
+| TAS8S08cr | The permit | build | `readPermit`, `namesIn`, `resolveName`, `resolvePerson` | opus, high | opus, high | Q46.8 |
+| TAS8S08dr | Reactions | build | The registry, its entries, its part of the check | opus, high | opus, high | Q46.3, Q46.14 |
+| TAS8S10ar | Both doors compared | test | KAS1, attack cases | opus, high | opus, high | Q46.12 |
+| TAS8S10br | Clause 5.6 | docs | The clause and its record line; its reviewer only reports | sonnet, medium | opus, high | Q46.12, Q46.13 |
+| TAS8S11r | Independent review | review | What design 5.4 lists for TAS8; findings repaired, each with a case | opus, high | **fable, high** (hand-over) | all |
+| TAS8S12r | Acceptance and documents | accept | One full `pnpm verify`; `pnpm accept:run --only test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; K6 compared; Q46.13 | sonnet, medium | opus, high | Q46.13 |
+
+Step ids that end in `r` (TAS8S02r and on) are the steps of the same number, planned again after TAS8S02 was closed by an orchestration error (`docs/DECISIONS.md`).
