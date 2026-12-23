@@ -7834,6 +7834,6 @@ Reason: `autobuild/COORDINATION.md`, section 7 (in force since 22 December 2026)
   2. "the message of the key refusal holds no value of the environment": was a throw for a blank key; now "a blank key is no key": the exact line, which holds no value, and the provider off.
   3. "a stripe provider without a key answers unavailable and never calls out": was one method and `unavailable`; now every method, `key_missing`, and the gate not called.
   4. "does not change the start-up check" (test seam): was a throw without a key; now, with the seam in place, the line without a key and the refusal of a malformed key.
-  5. "the entries refuse to start without the key": the client API, the portal API and the worker now start without it (`listening`, `worker.started`) and write the line once. The worker of the test has a closed port as its queue, so it takes no job of the shared test database.
-  6. "importing the client / portal hosted function fails naming the variable": both now load with `APP_ENV` and `VERCEL_ENV` `production` and no key, export their listener and write the line once.
+  5. "the entries refuse to start without the key": the client API, the portal API and the worker now start without it (`listening`, `worker.started`) and write the line once. The worker of the test has a closed port as its queue (`closedQueueEnv` of `@erp/db/testing`), so it takes no job of the shared test database.
+  6. "importing the client / portal hosted function fails naming the variable": both now load with `APP_ENV` and `VERCEL_ENV` `production` and no key (exit code 0, no error) and write the line once.
   7. New, so that the refusal of the five entries stays covered: each still refuses to start with a malformed key and prints neither the key nor the off line.

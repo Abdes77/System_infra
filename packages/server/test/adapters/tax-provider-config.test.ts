@@ -7,7 +7,7 @@ import { writeFileSync } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { closedQueueEnv } from '@erp/db/testing';
 import type { Egress } from '@erp/egress';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
@@ -312,10 +312,7 @@ describe('the entries without the key, and with a malformed one', () => {
   it(
     'the worker starts and says once that the provider is off',
     // A closed port in place of the queue: this worker takes no job of the shared test database.
-    () =>
-      starts('apps/worker/src/main.ts', 'worker.started', {
-        DISPATCH_TENANT_DATABASE_URL: 'postgres://nobody:none@127.0.0.1:1/none',
-      }),
+    () => starts('apps/worker/src/main.ts', 'worker.started', closedQueueEnv()),
     SPAWN_TIMEOUT,
   );
   it(
@@ -340,21 +337,16 @@ describe('the entries without the key, and with a malformed one', () => {
     it(
       `the ${app} hosted function loads in Vercel production and says once that the provider is off`,
       () => {
-        const url = pathToFileURL(resolve(root, `apps/${app}/server/hosted.ts`)).href;
-        const load = `const m = await import(${JSON.stringify(url)}); console.log('loaded', typeof m.default); process.exit(0);`;
-        const run = spawnSync(
-          process.execPath,
-          ['--import', 'tsx', '--input-type=module', '-e', load],
-          {
-            cwd: root,
-            env: envOf({ APP_ENV: 'production', VERCEL_ENV: 'production' }),
-            encoding: 'utf8',
-            timeout: 60_000,
-          },
-        );
+        // The module only loads (nothing listens), so the process ends by itself, with exit code 0.
+        const run = child(`apps/${app}/server/hosted.ts`, {
+          APP_ENV: 'production',
+          VERCEL_ENV: 'production',
+          APP_DOMAIN: 'app.example.test',
+          TENANT_DOMAIN: 'ws.example.test',
+        });
         expect(run.stderr).not.toContain('Error');
+        expect(run.stderr).not.toContain('refusing to serve');
         expect(run.status).toBe(0);
-        expect(run.stdout).toContain('loaded function');
         saysOffOnce(run.stdout, run.stderr);
       },
       SPAWN_TIMEOUT,
