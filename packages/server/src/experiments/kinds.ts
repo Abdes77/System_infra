@@ -1,0 +1,203 @@
+// The kinds of test (design part 43, 7.3): a sort of thing that can be tested, registered in code
+// when its module loads. A faulty kind throws in a software test; anywhere else it is left out and
+// reported, because nothing here may stop a hosted app from starting.
+import type { PlatformApi, TenantDb } from '@erp/db';
+import { checkTest, type DueUnit, type Goal, type Json, type Scope } from '@erp/experiments';
+import { reportableError, throttledReport } from '@erp/jobs';
+import type { ZodType } from 'zod';
+import { reportError } from '../middleware/report.ts';
+import { ExperimentError } from './errors.ts';
+
+export type Family = 'plan' | 'price' | 'offer' | 'text' | 'site' | 'automation';
+
+// `FactValue`, `Facts` and `LimitSpec` belong to the package of track TAB7, which is not in `main`
+// yet: they stand here word for word until track TAB3 imports them.
+export type FactValue = string | number | boolean | readonly string[];
+export type Facts = Readonly<Record<string, FactValue>>;
+export interface LimitSpec {
+  code: string;
+  kind: 'never' | 'most';
+  act: string;
+  fact: string;
+  op: 'is' | 'in' | 'none_of' | 'all_of' | 'below' | 'at_least' | 'at_most';
+  value:
+    | { fixed: FactValue }
+    | {
+        staff: true;
+        type: 'number' | 'switch' | 'list';
+        min?: number;
+        max?: number;
+        per?: 'currency';
+        suggested?: FactValue;
+      };
+}
+
+export type Reader =
+  | { scope: 'platform'; platform: PlatformApi }
+  | { scope: 'tenant'; tenantId: string; db: TenantDb };
+
+export interface Proposer {
+  about: string;
+  subjects(): Promise<string[]>;
+  facts(subject: string): Promise<Json>;
+  shape: ZodType;
+  prepare(content: Json): Promise<{ ref: string; content: Json }>;
+}
+
+export interface TestKind {
+  /** `price`, `ads.text`, `automation:inbox.reply`; at most 80 characters. */
+  key: string;
+  family: Family;
+  scope: Scope;
+  delivery: 'drawn' | 'outside';
+  /** `kind`: the kind moves its tests itself; the engine only stores, sums and answers. */
+  watchedBy: 'engine' | 'kind';
+  /** Uses the mode of another kind. */
+  follows?: string;
+  /** With limits missing a staff member confirms the amounts at the start. */
+  confirmsMissing: boolean;
+  acts: readonly string[];
+  limits: readonly LimitSpec[];
+  /** The KPIs, set beforehand. */
+  goals(subject: string): readonly Goal[];
+  /** A subject `goals` is asked for when the kind is defined; default `example`. */
+  exampleSubject?: string;
+  minDays: number;
+  maxDays: number;
+  /** What is in use now. */
+  current(read: Reader, subject: string): Promise<{ ref: string; content: Json } | null>;
+  facts(
+    read: Reader,
+    version: { ref: string; content: Json },
+    act: string,
+    input: Json,
+  ): Promise<Facts>;
+  /** A null result: not known yet. */
+  measure?(
+    read: Reader,
+    goal: Goal,
+    units: readonly DueUnit[],
+  ): Promise<ReadonlyMap<string, number | null>>;
+  propose?: Proposer;
+}
+
+type Fault = { path: string; code: string };
+
+const KIND_KEY = /^[a-z][a-z0-9_.:]{0,79}$/;
+
+const kinds = new Map<string, TestKind>();
+
+/** Whether this process runs a software test. Read at each call. */
+export function inSoftwareTest(): boolean {
+  return Boolean(process.env.VITEST) || process.env.NODE_ENV === 'test';
+}
+
+/** Every entry of `list` that says what an earlier one said. */
+function twice(list: readonly unknown[], path: (i: number) => string): Fault[] {
+  const seen = new Set<unknown>();
+  const found: Fault[] = [];
+  list.forEach((value, i) => {
+    if (seen.has(value)) found.push({ path: path(i), code: 'duplicate' });
+    seen.add(value);
+  });
+  return found;
+}
+
+function faultsOf(kind: TestKind): Fault[] {
+  const { key } = kind;
+  if (typeof key !== 'string' || !KIND_KEY.test(key)) return [{ path: 'key', code: 'format' }];
+  if (kinds.has(key)) return [{ path: 'key', code: 'duplicate' }];
+  const subject = kind.exampleSubject ?? 'example';
+  let goals: readonly Goal[];
+  try {
+    goals = kind.goals(subject);
+  } catch {
+    return [{ path: 'goals', code: 'throws' }];
+  }
+  // The rules for goals and days are those of a test: ask with a test of two plain versions.
+  const found = checkTest({
+    kind: key,
+    subject,
+    name: key,
+    versions: [
+      { ref: 'a', content: null },
+      { ref: 'b', content: null },
+    ],
+    shares: { a: 5000, b: 5000 },
+    goals,
+    minDays: kind.minDays,
+    maxDays: kind.maxDays,
+    delivery: kind.delivery,
+    watchedBy: kind.watchedBy,
+  });
+  return [
+    ...found,
+    ...twice(kind.acts, (i) => `acts[${i}]`),
+    ...twice(
+      kind.limits.map((limit) => limit.code),
+      (i) => `limits[${i}].code`,
+    ),
+  ];
+}
+
+/** One report of a kind that was left out. It never throws. */
+function reportLeftOut(kind: TestKind, faults: readonly Fault[]): void {
+  try {
+    let key = '(unreadable)';
+    try {
+      key = String(kind.key).slice(0, 80);
+    } catch {
+      // A key that cannot be read keeps the placeholder.
+    }
+    const why = faults.map((f) => `${f.path || 'kind'}: ${f.code}`).join(', ');
+    const message = `experiments: the kind "${key}" is left out, invalid (${why})`;
+    throttledReport(
+      reportError,
+      `experiments.kind:${key}:${why}`,
+      reportableError(new Error(), message),
+      { requestId: 'experiments.kinds' },
+    );
+  } catch {
+    // Reporting must not stop the start either.
+  }
+}
+
+/**
+ * Registers a kind. A faulty one throws an `ExperimentError` (`invalid`) in a software test;
+ * anywhere else it is not registered, reported once, and handed back.
+ */
+export function defineTestKind(kind: TestKind): TestKind {
+  let faults: Fault[];
+  try {
+    faults = faultsOf(kind);
+    if (faults.length === 0) {
+      kinds.set(kind.key, Object.freeze(kind));
+      return kind;
+    }
+  } catch {
+    faults = [{ path: '', code: 'unreadable' }];
+  }
+  if (inSoftwareTest()) {
+    throw new ExperimentError('invalid', {
+      message: `defineTestKind: ${faults.map((f) => `${f.path}: ${f.code}`).join(', ')}`,
+      issues: faults,
+    });
+  }
+  reportLeftOut(kind, faults);
+  return kind;
+}
+
+/** The kind of `key`, or undefined. */
+export function testKind(key: string): TestKind | undefined {
+  return kinds.get(key);
+}
+
+/** Every registered kind, in the order of definition. */
+export function testKinds(): readonly TestKind[] {
+  return [...kinds.values()];
+}
+
+/** Test seam: removes a kind; true when it was there. index.ts does not export it. */
+export function removeTestKindForTests(key: string): boolean {
+  return kinds.delete(key);
+}
