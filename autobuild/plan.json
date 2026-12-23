@@ -1,0 +1,905 @@
+{
+  "version": 1,
+  "project": "erp-final-T18A",
+  "branch": "claude/final-build-t18a",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro98HbBuRYWnrgBjP1qV",
+  "requirements": {
+    "Q18.40": "Tenant migrations 1810 (ledger_tax_accounts by pack and code) and 1811 (ledger_postings), protected, with Drizzle, factories, extras, restore kinds and tenancy.md 1.4",
+    "Q18.41": "Feature key ledger.autopost in no plan; contract file ledger-autopost.ts joined to the ledger group, with its schemas",
+    "Q18.42": "Source registry: defineLedgerSource, ledgerSources, loadAccountMap by the entity's pack",
+    "Q18.43": "Invoice source: invoices and credit notes, product revenue accounts, closing lines",
+    "Q18.44": "Payment and void sources: rate of the day, gain or loss, refunds, closing lines, no_rate, nothing_posted",
+    "Q18.45": "Job ledger.autopost: one row per source, refusals as failed rows, before_start; exactly once when repeated or killed half-way; switched off per tenant and for all",
+    "Q18.46": "Schedule ledger.autopost.sweep: every 3,600 s, 7 days, at most 500 a run, again; bounded for 5,000 tenants",
+    "Q18.47": "Procedures postings.list, retry, skip, reconcile, postNow, taxAccounts.list, set, fromPack with their rights",
+    "Q18.48": "permissions.md 6.1, 6.2 and system-importers.allow.json with the track's files",
+    "Q18.49": "product.revenue_account in the template; hook functions under the ledger member; screens stay in UI_DEFERRED.md",
+    "Q18.50": "complete.test.ts: KA1 and KA2 on 500 random documents",
+    "Q18.51": "K1 cases 6 to 8 and K2 case 5; reviewer item 4 by an agent that did not see the work",
+    "Q18.52": "ARCHITECTURE, HOWTO \"Add a ledger source\", RUNBOOK, BUILD_REPORT"
+  },
+  "kpis": [
+    {
+      "id": "KA1",
+      "name": "Complete automatic posting",
+      "target": "500 random documents in three currencies, every event twice: one entry each, 0 missing, 0 duplicates",
+      "how": "pnpm test packages/server/test/ledger/autopost/complete.test.ts",
+      "step": "T18AS16"
+    },
+    {
+      "id": "KA2",
+      "name": "Closed receivables",
+      "target": "every fully paid or credited invoice leaves 0 on receivables in base currency",
+      "how": "same test",
+      "step": "T18AS16"
+    },
+    {
+      "id": "KL1",
+      "name": "Balances equal line sums",
+      "target": "0 differences after the completeness test",
+      "how": "node tools/ledger/verify-balances.mjs in the test",
+      "step": "T18AS16"
+    },
+    {
+      "id": "KR1",
+      "name": "Killed half-way, run twice, switched off",
+      "target": "0 entries lost, 0 twice; no write while off (one tenant, all)",
+      "how": "pnpm test packages/server/test/ledger/autopost/job.test.ts",
+      "step": "T18AS06b"
+    },
+    {
+      "id": "KR2",
+      "name": "Sweep at 5,000 tenants",
+      "target": "an idle tenant costs at most 2 statements; all of them under 5 minutes of one worker an hour; lists of one run at most 500 ms at 100,000 documents",
+      "how": "pnpm test packages/server/test/ledger/autopost/sweep.test.ts and the report of T18AS07",
+      "step": "T18AS07"
+    },
+    {
+      "id": "K1",
+      "name": "Isolation leaks",
+      "target": "0; two tables, every procedure, the job and the sweep covered",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "T18AS16"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %",
+      "how": "pnpm kpi:k2 --gate",
+      "step": "T18AS16"
+    },
+    {
+      "id": "K4",
+      "name": "Upgrade without failed requests",
+      "target": "0 failed of at least 5,000 with 1810 and 1811 applied under load",
+      "how": "K4_STEP=T18AS16 pnpm accept:run --only kpi:k4 --strict",
+      "step": "T18AS16"
+    },
+    {
+      "id": "K6",
+      "name": "Navigation and shell size",
+      "target": "at target and not worse than the start reading of T18AS03b (at most 1.0 kB and 30 ms more)",
+      "how": "pnpm kpi:k6 --gate",
+      "step": "T18AS16"
+    },
+    {
+      "id": "KA",
+      "name": "Browser suite",
+      "target": "100 % pass (existing files; no new screen)",
+      "how": "pnpm test:e2e through accept:run --strict, then --floor",
+      "step": "T18AS16"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Ground: tables, forms, arithmetic, posting rows (buildable now), then registry and template field"
+    },
+    {
+      "id": "M2",
+      "title": "Sources and the job"
+    },
+    {
+      "id": "M3",
+      "title": "Sweep, procedures, tax accounts"
+    },
+    {
+      "id": "M4",
+      "title": "Completeness, hook, isolation, integration"
+    },
+    {
+      "id": "M5",
+      "title": "Hardening, acceptance, documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "T18AS02",
+      "title": "Feature key ledger.autopost and the zod forms of every procedure (the procedures come with their handlers) [needs nothing open]",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One written table of shapes in one package with named tests.",
+      "waits_for": [],
+      "depends_on": [],
+      "covers": [
+        "Q18.41"
+      ],
+      "checks": [
+        "grep -qE '^Verify: exit 0' autobuild/reports/T18AS02.md || { echo \"autobuild/reports/T18AS02.md has no line Verify: exit 0\"; exit 1; }",
+        "grep -q '^- T18AS02:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T18AS02:'; exit 1; }",
+        "for f in packages/api-contract/src/schemas/ledger-autopost.ts packages/api-contract/test/ledger-autopost-schemas.test.ts; do [ -f \"$f\" ] || { echo \"$f is missing\"; exit 1; }; done",
+        "! git diff --name-only HEAD -- packages/api-contract/src/contract | grep . && ! git ls-files --others --exclude-standard packages/api-contract/src/contract | grep .",
+        "grep -q \"key: 'ledger.autopost'\" packages/config/src/features.ts",
+        "node tools/checks/feature-keys.mjs",
+        {
+          "cmd": "( node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check ) & p=$!; pnpm test packages/api-contract packages/config/test packages/server/test/billing; t=$?; wait $p; s=$?; echo \"tests $t, typecheck lint check $s\"; [ $t -eq 0 ] && [ $s -eq 0 ]",
+          "timeout_s": 1800
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T18AS03a",
+      "title": "Pure posting arithmetic: account map with the OSS row, payment amounts, the corrected closing rule, generated proof [needs nothing open]",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Pure functions in one file, written out in the brief, with named and generated tests; opus reviews the money rule.",
+      "waits_for": [],
+      "depends_on": [],
+      "covers": [
+        "Q18.42",
+        "Q18.43",
+        "Q18.44"
+      ],
+      "checks": [
+        "grep -qE '^Verify: exit 0' autobuild/reports/T18AS03a.md || { echo \"autobuild/reports/T18AS03a.md has no line Verify: exit 0\"; exit 1; }",
+        "grep -q '^- T18AS03a:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T18AS03a:'; exit 1; }",
+        "for f in packages/server/src/ledger/sources/amounts.ts packages/server/test/ledger/autopost/amounts.test.ts packages/server/test/ledger/autopost/amounts-generated.test.ts; do [ -f \"$f\" ] || { echo \"$f is missing\"; exit 1; }; done",
+        "! grep -nE \"from '@erp/(db|records|config|jobs)\" packages/server/src/ledger/sources/amounts.ts",
+        "pnpm check:imports",
+        {
+          "cmd": "( node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check ) & p=$!; pnpm test packages/server/test/ledger/autopost/amounts.test.ts packages/server/test/ledger/autopost/amounts-generated.test.ts; t=$?; wait $p; s=$?; echo \"tests $t, typecheck lint check $s\"; [ $t -eq 0 ] && [ $s -eq 0 ]",
+          "timeout_s": 1800
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T18AS01",
+      "title": "Tables tenant.ledger_tax_accounts (1810) and tenant.ledger_postings (1811), their lists, tenancy.md 1.4 [needs nothing open]",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Two tenant tables, a revoked grant and a frozen clause are tenant isolation, on the database.",
+      "waits_for": [],
+      "depends_on": [],
+      "covers": [
+        "Q18.40",
+        "Q18.51"
+      ],
+      "checks": [
+        "grep -qE '^Verify: exit 0' autobuild/reports/T18AS01.md || { echo \"autobuild/reports/T18AS01.md has no line Verify: exit 0\"; exit 1; }",
+        "grep -q '^- T18AS01:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T18AS01:'; exit 1; }",
+        "for f in packages/db/test/tenant/ledger-autopost-tables.test.ts packages/server/test/isolation/part-18-autopost.test.ts; do [ -f \"$f\" ] || { echo \"$f is missing\"; exit 1; }; done",
+        "! grep -niE 'references|foreign key|\\bdrop\\b|\\brename\\b' packages/db/migrations/tenant/1810_ledger_tax_accounts.sql packages/db/migrations/tenant/1811_ledger_postings.sql",
+        "grep -qF 'tenant.ledger_postings' docs/contracts/tenancy.md && grep -q '^- CONTRACT .*T18AS01' docs/DECISIONS.md",
+        "grep -qF 'part 18 case 6:' packages/server/test/isolation/part-18-autopost.test.ts",
+        "node tools/checks/frozen.mjs",
+        {
+          "cmd": "pnpm db:migrate && pnpm db:migrate && pnpm db:migrate --target test && pnpm check:migrations",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "( node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check ) & p=$!; pnpm test packages/db packages/server-admin/test/export-delete packages/server-admin/test/restore; t=$?; wait $p; s=$?; echo \"tests $t, typecheck lint check $s\"; [ $t -eq 0 ] && [ $s -eq 0 ]",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 1500
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T18AS06a",
+      "title": "Posting rows: one row per source under repeats, races and a killed worker; paged lists [needs nothing open]",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Locks, races and a kill test on the database.",
+      "waits_for": [],
+      "depends_on": [
+        "T18AS01"
+      ],
+      "covers": [
+        "Q18.45"
+      ],
+      "checks": [
+        "grep -qE '^Verify: exit 0' autobuild/reports/T18AS06a.md || { echo \"autobuild/reports/T18AS06a.md has no line Verify: exit 0\"; exit 1; }",
+        "grep -q '^- T18AS06a:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T18AS06a:'; exit 1; }",
+        "for f in packages/server/src/ledger/posting-rows.ts packages/server/test/ledger/autopost/posting-rows.test.ts; do [ -f \"$f\" ] || { echo \"$f is missing\"; exit 1; }; done",
+        "grep -qF 'killed half-way' packages/server/test/ledger/autopost/posting-rows.test.ts && grep -qF 'runs twice' packages/server/test/ledger/autopost/posting-rows.test.ts",
+        {
+          "cmd": "( node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check ) & p=$!; pnpm test packages/server/test/ledger/autopost/posting-rows.test.ts packages/db/test/tenant/ledger-autopost-tables.test.ts; t=$?; wait $p; s=$?; echo \"tests $t, typecheck lint check $s\"; [ $t -eq 0 ] && [ $s -eq 0 ]",
+          "timeout_s": 1800
+        },
+        "pnpm test packages/server/test/ledger/autopost/posting-rows.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T18AS03b",
+      "title": "The source registry and loadAccountMap [waits for T18L and T15I]",
+      "milestone": "M1",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Fixes the interface every source, the job, the sweep and later parts are written to, over the merged code.",
+      "waits_for": [
+        "T18L",
+        "T15I"
+      ],
+      "depends_on": [
+        "T18AS02",
+        "T18AS03a",
+        "T18AS01",
+        "T18AS06a"
+      ],
+      "covers": [
+        "Q18.42"
+      ],
+      "checks": [
+        "for t in T18L T15I; do [ -d autobuild/archive/$t ] || { echo \"$t is not merged into this branch\"; exit 1; }; done; ls packages/db/migrations/tenant/1802_*.sql packages/db/migrations/tenant/1520_*.sql packages/db/migrations/tenant/1521_*.sql >/dev/null",
+        "grep -qE '^Verify: exit 0' autobuild/reports/T18AS03b.md || { echo \"autobuild/reports/T18AS03b.md has no line Verify: exit 0\"; exit 1; }",
+        "grep -q '^- T18AS03b:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T18AS03b:'; exit 1; }",
+        "for f in packages/server/src/ledger/sources/index.ts packages/server/src/ledger/sources/types.ts packages/server/test/ledger/autopost/registry.test.ts; do [ -f \"$f\" ] || { echo \"$f is missing\"; exit 1; }; done",
+        "! grep -n '@erp/records/system' packages/server/src/ledger/sources/index.ts packages/server/src/ledger/sources/types.ts",
+        {
+          "cmd": "( node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check ) & p=$!; pnpm test packages/server/test/ledger; t=$?; wait $p; s=$?; echo \"tests $t, typecheck lint check $s\"; [ $t -eq 0 ] && [ $s -eq 0 ]",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "K6_STEP=T18AS03b pnpm kpi:k6",
+          "timeout_s": 1800
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T18AS10",
+      "title": "Template: revenue_account on product [waits for T18L and T15I]",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One field in one template file with named tests.",
+      "waits_for": [
+        "T18L",
+        "T15I"
+      ],
+      "depends_on": [
+        "T18AS03b"
+      ],
+      "covers": [
+        "Q18.49"
+      ],
+      "checks": [
+        "for t in T18L T15I; do [ -d autobuild/archive/$t ] || { echo \"$t is not merged into this branch\"; exit 1; }; done; ls packages/db/migrations/tenant/1802_*.sql packages/db/migrations/tenant/1520_*.sql packages/db/migrations/tenant/1521_*.sql >/dev/null",
+        "grep -qE '^Verify: exit 0' autobuild/reports/T18AS10.md || { echo \"autobuild/reports/T18AS10.md has no line Verify: exit 0\"; exit 1; }",
+        "grep -qF '\"revenue_account\"' templates/crm/objects/product.json",
+        {
+          "cmd": "( node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check ) & p=$!; pnpm test packages/server/test/crm-template.test.ts packages/server/test/invoicing/upgrade.test.ts; t=$?; wait $p; s=$?; echo \"tests $t, typecheck lint check $s\"; [ $t -eq 0 ] && [ $s -eq 0 ]",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm seed:templates && pnpm seed:templates",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T18AS04",
+      "title": "Invoice source (invoices, credit notes, closing lines) and the system importers of permissions.md 6.1, 6.2 [waits for T18L and T15I]",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Reads another part's documents as the system and changes a frozen permission clause.",
+      "waits_for": [
+        "T18L",
+        "T15I"
+      ],
+      "depends_on": [
+        "T18AS03b",
+        "T18AS10"
+      ],
+      "covers": [
+        "Q18.43",
+        "Q18.48"
+      ],
+      "checks": [
+        "for t in T18L T15I; do [ -d autobuild/archive/$t ] || { echo \"$t is not merged into this branch\"; exit 1; }; done; ls packages/db/migrations/tenant/1802_*.sql packages/db/migrations/tenant/1520_*.sql packages/db/migrations/tenant/1521_*.sql >/dev/null",
+        "grep -qE '^Verify: exit 0' autobuild/reports/T18AS04.md || { echo \"autobuild/reports/T18AS04.md has no line Verify: exit 0\"; exit 1; }",
+        "grep -q '^- T18AS04:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T18AS04:'; exit 1; }",
+        "for f in packages/server/src/ledger/sources/invoice.ts packages/server/src/ledger/sources/document.ts packages/server/test/ledger/autopost/invoice.test.ts; do [ -f \"$f\" ] || { echo \"$f is missing\"; exit 1; }; done",
+        "grep -qF 'packages/server/src/ledger/autopost.ts' packages/permissions/test/contract/system-importers.allow.json && grep -qF 'packages/server/src/ledger/sources/invoice.ts' docs/contracts/permissions.md",
+        "grep -q '^- CONTRACT .*T18AS04' docs/DECISIONS.md",
+        "node tools/checks/frozen.mjs",
+        {
+          "cmd": "( node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check ) & p=$!; pnpm test packages/server/test/ledger/autopost/invoice.test.ts packages/server/test/ledger/autopost/registry.test.ts packages/permissions/test/contract; t=$?; wait $p; s=$?; echo \"tests $t, typecheck lint check $s\"; [ $t -eq 0 ] && [ $s -eq 0 ]",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm test:contract",
+          "timeout_s": 1800
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T18AS05",
+      "title": "Payment and void sources: rate of the day, gain or loss, refunds, voids before and after posting [waits for T18L and T15I]",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Concurrency between a payment, its void and the closing of the invoice, with money.",
+      "waits_for": [
+        "T18L",
+        "T15I"
+      ],
+      "depends_on": [
+        "T18AS04"
+      ],
+      "covers": [
+        "Q18.44"
+      ],
+      "checks": [
+        "for t in T18L T15I; do [ -d autobuild/archive/$t ] || { echo \"$t is not merged into this branch\"; exit 1; }; done; ls packages/db/migrations/tenant/1802_*.sql packages/db/migrations/tenant/1520_*.sql packages/db/migrations/tenant/1521_*.sql >/dev/null",
+        "grep -qE '^Verify: exit 0' autobuild/reports/T18AS05.md || { echo \"autobuild/reports/T18AS05.md has no line Verify: exit 0\"; exit 1; }",
+        "grep -q '^- T18AS05:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T18AS05:'; exit 1; }",
+        "for f in packages/server/src/ledger/sources/payment.ts packages/server/src/ledger/sources/payment-void.ts packages/server/test/ledger/autopost/payment.test.ts; do [ -f \"$f\" ] || { echo \"$f is missing\"; exit 1; }; done",
+        {
+          "cmd": "( node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check ) & p=$!; pnpm test packages/server/test/ledger/autopost packages/server/test/ledger/reverse.test.ts packages/permissions/test/contract; t=$?; wait $p; s=$?; echo \"tests $t, typecheck lint check $s\"; [ $t -eq 0 ] && [ $s -eq 0 ]",
+          "timeout_s": 1800
+        },
+        "pnpm test packages/server/test/ledger/autopost/payment.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T18AS06b",
+      "title": "The job ledger.autopost: exactly once, killed half-way, failed rows, the switch; its isolation case [waits for T18L and T15I]",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Job, transaction and concurrency on the database across jobs, ledger and invoicing.",
+      "waits_for": [
+        "T18L",
+        "T15I"
+      ],
+      "depends_on": [
+        "T18AS04",
+        "T18AS05",
+        "T18AS06a"
+      ],
+      "covers": [
+        "Q18.45",
+        "Q18.51"
+      ],
+      "checks": [
+        "for t in T18L T15I; do [ -d autobuild/archive/$t ] || { echo \"$t is not merged into this branch\"; exit 1; }; done; ls packages/db/migrations/tenant/1802_*.sql packages/db/migrations/tenant/1520_*.sql packages/db/migrations/tenant/1521_*.sql >/dev/null",
+        "grep -qE '^Verify: exit 0' autobuild/reports/T18AS06b.md || { echo \"autobuild/reports/T18AS06b.md has no line Verify: exit 0\"; exit 1; }",
+        "grep -q '^- T18AS06b:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T18AS06b:'; exit 1; }",
+        "for f in packages/server/src/ledger/autopost.ts packages/server/src/ledger/jobs.ts packages/server/test/ledger/autopost/job.test.ts; do [ -f \"$f\" ] || { echo \"$f is missing\"; exit 1; }; done",
+        "for n in 'killed half-way' 'runs twice' 'switched off for one tenant' 'switched off for all'; do grep -qF \"$n\" packages/server/test/ledger/autopost/job.test.ts || { echo \"job.test.ts has no test $n\"; exit 1; }; done",
+        {
+          "cmd": "( node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check ) & p=$!; pnpm test packages/server/test/ledger/autopost packages/server/test/isolation/jobs.test.ts; t=$?; wait $p; s=$?; echo \"tests $t, typecheck lint check $s\"; [ $t -eq 0 ] && [ $s -eq 0 ]",
+          "timeout_s": 1800
+        },
+        "pnpm test packages/server/test/ledger/autopost/job.test.ts",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 1500
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T18AS07",
+      "title": "The sweep: lost events found, bounded, measured for 5,000 tenants [waits for T18L and T15I]",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Scale and concurrency on the database, perhaps an index.",
+      "waits_for": [
+        "T18L",
+        "T15I"
+      ],
+      "depends_on": [
+        "T18AS06b"
+      ],
+      "covers": [
+        "Q18.46",
+        "Q18.51"
+      ],
+      "checks": [
+        "for t in T18L T15I; do [ -d autobuild/archive/$t ] || { echo \"$t is not merged into this branch\"; exit 1; }; done; ls packages/db/migrations/tenant/1802_*.sql packages/db/migrations/tenant/1520_*.sql packages/db/migrations/tenant/1521_*.sql >/dev/null",
+        "grep -qE '^Verify: exit 0' autobuild/reports/T18AS07.md || { echo \"autobuild/reports/T18AS07.md has no line Verify: exit 0\"; exit 1; }",
+        "grep -q '^- T18AS07:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T18AS07:'; exit 1; }",
+        "for f in packages/server/src/ledger/sweep.ts packages/server/test/ledger/autopost/sweep.test.ts; do [ -f \"$f\" ] || { echo \"$f is missing\"; exit 1; }; done",
+        "! grep -n '@erp/records/system' packages/server/src/ledger/sweep.ts",
+        "for n in '5,000 tenants' 'runs twice' 'killed half-way' 'switched off'; do grep -qF \"$n\" packages/server/test/ledger/autopost/sweep.test.ts || { echo \"sweep.test.ts has no test $n\"; exit 1; }; done",
+        "for l in 'Sweep plan:' 'Sweep at 5,000 tenants:'; do grep -qF \"$l\" autobuild/reports/T18AS07.md || { echo \"autobuild/reports/T18AS07.md lacks the line $l\"; exit 1; }; done",
+        {
+          "cmd": "( node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check ) & p=$!; pnpm test packages/server/test/ledger/autopost packages/server/test/isolation/jobs.test.ts; t=$?; wait $p; s=$?; echo \"tests $t, typecheck lint check $s\"; [ $t -eq 0 ] && [ $s -eq 0 ]",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 1500
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T18AS08a",
+      "title": "Procedures ledger.postings.*, ledger.reconcile, ledger.postNow with contract, handlers, isolation inputs and matrix [waits for T18L and T15I]",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Decides who may retry and what an answer may name, across contract, server and permissions.",
+      "waits_for": [
+        "T18L",
+        "T15I"
+      ],
+      "depends_on": [
+        "T18AS02",
+        "T18AS06b",
+        "T18AS07"
+      ],
+      "covers": [
+        "Q18.41",
+        "Q18.47",
+        "Q18.51"
+      ],
+      "checks": [
+        "for t in T18L T15I; do [ -d autobuild/archive/$t ] || { echo \"$t is not merged into this branch\"; exit 1; }; done; ls packages/db/migrations/tenant/1802_*.sql packages/db/migrations/tenant/1520_*.sql packages/db/migrations/tenant/1521_*.sql >/dev/null",
+        "grep -qE '^Verify: exit 0' autobuild/reports/T18AS08a.md || { echo \"autobuild/reports/T18AS08a.md has no line Verify: exit 0\"; exit 1; }",
+        "grep -q '^- T18AS08a:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T18AS08a:'; exit 1; }",
+        "for f in packages/server/src/ledger/postings.ts packages/server/test/ledger/autopost/procedures.test.ts packages/permissions/test/matrix/part-18-autopost.test.ts; do [ -f \"$f\" ] || { echo \"$f is missing\"; exit 1; }; done",
+        "! grep -n '@erp/records/system' packages/server/src/ledger/postings.ts",
+        "for p in postings.list postings.retry postings.skip reconcile postNow; do grep -qF \"$p\" docs/ARCHITECTURE.md || { echo \"section 10 does not name $p\"; exit 1; }; done",
+        "grep -qE 'AWAITING_SECTION_10[^=]*= *\\[\\]' packages/api-contract/test/contract.test.ts",
+        {
+          "cmd": "( node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check ) & p=$!; pnpm test packages/server/test/ledger/autopost packages/api-contract packages/server/test/billing-stage packages/permissions/test/matrix/part-18-autopost.test.ts; t=$?; wait $p; s=$?; echo \"tests $t, typecheck lint check $s\"; [ $t -eq 0 ] && [ $s -eq 0 ]",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T18AS08b",
+      "title": "Tax accounts: list, set, fromPack, filled by the chart applier, with the OSS row [waits for T18L and T15I]",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A write shared with another track's applier, inside its transaction, plus permissions.",
+      "waits_for": [
+        "T18L",
+        "T15I"
+      ],
+      "depends_on": [
+        "T18AS03b",
+        "T18AS08a"
+      ],
+      "covers": [
+        "Q18.41",
+        "Q18.47",
+        "Q18.51"
+      ],
+      "checks": [
+        "for t in T18L T15I; do [ -d autobuild/archive/$t ] || { echo \"$t is not merged into this branch\"; exit 1; }; done; ls packages/db/migrations/tenant/1802_*.sql packages/db/migrations/tenant/1520_*.sql packages/db/migrations/tenant/1521_*.sql >/dev/null",
+        "grep -qE '^Verify: exit 0' autobuild/reports/T18AS08b.md || { echo \"autobuild/reports/T18AS08b.md has no line Verify: exit 0\"; exit 1; }",
+        "grep -q '^- T18AS08b:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T18AS08b:'; exit 1; }",
+        "for f in packages/server/src/ledger/tax-accounts.ts packages/server/test/ledger/autopost/tax-accounts.test.ts; do [ -f \"$f\" ] || { echo \"$f is missing\"; exit 1; }; done",
+        "! grep -rnE 'installStarter' packages/api-contract/src packages/server/src",
+        "for l in 'Owner question:'; do grep -qF \"$l\" autobuild/reports/T18AS08b.md || { echo \"autobuild/reports/T18AS08b.md lacks the line $l\"; exit 1; }; done",
+        {
+          "cmd": "( node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check ) & p=$!; pnpm test packages/server/test/ledger packages/server/test/packs packages/country-packs packages/api-contract packages/server/test/billing-stage packages/permissions/test/matrix/part-18-autopost.test.ts; t=$?; wait $p; s=$?; echo \"tests $t, typecheck lint check $s\"; [ $t -eq 0 ] && [ $s -eq 0 ]",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T18AS09",
+      "title": "Completeness: 500 random documents, every event twice, 0 missing, 0 duplicates, receivables at 0 [waits for T18L and T15I]",
+      "milestone": "M4",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "A generated proof across invoicing, jobs and ledger that must not prove itself.",
+      "waits_for": [
+        "T18L",
+        "T15I"
+      ],
+      "depends_on": [
+        "T18AS07",
+        "T18AS08a",
+        "T18AS08b",
+        "T18AS10"
+      ],
+      "covers": [
+        "Q18.50"
+      ],
+      "checks": [
+        "for t in T18L T15I; do [ -d autobuild/archive/$t ] || { echo \"$t is not merged into this branch\"; exit 1; }; done; ls packages/db/migrations/tenant/1802_*.sql packages/db/migrations/tenant/1520_*.sql packages/db/migrations/tenant/1521_*.sql >/dev/null",
+        "grep -qE '^Verify: exit 0' autobuild/reports/T18AS09.md || { echo \"autobuild/reports/T18AS09.md has no line Verify: exit 0\"; exit 1; }",
+        "for f in packages/server/test/ledger/autopost/complete.test.ts; do [ -f \"$f\" ] || { echo \"$f is missing\"; exit 1; }; done",
+        "for l in 'KA1:' 'KA2:' 'KL1:' 'Complete test seconds:'; do grep -qF \"$l\" autobuild/reports/T18AS09.md || { echo \"autobuild/reports/T18AS09.md lacks the line $l\"; exit 1; }; done",
+        {
+          "cmd": "( node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check ) & p=$!; pnpm test packages/server/test/ledger/autopost/complete.test.ts; t=$?; wait $p; s=$?; echo \"tests $t, typecheck lint check $s\"; [ $t -eq 0 ] && [ $s -eq 0 ]",
+          "timeout_s": 1800
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T18AS11",
+      "title": "Hook functions for postings, reconcile and tax accounts under the ledger member [waits for T18L and T15I]",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Crosses the contract, the blocks package and the runtime provider.",
+      "waits_for": [
+        "T18L",
+        "T15I"
+      ],
+      "depends_on": [
+        "T18AS08a",
+        "T18AS08b"
+      ],
+      "covers": [
+        "Q18.49"
+      ],
+      "checks": [
+        "for t in T18L T15I; do [ -d autobuild/archive/$t ] || { echo \"$t is not merged into this branch\"; exit 1; }; done; ls packages/db/migrations/tenant/1802_*.sql packages/db/migrations/tenant/1520_*.sql packages/db/migrations/tenant/1521_*.sql >/dev/null",
+        "grep -qE '^Verify: exit 0' autobuild/reports/T18AS11.md || { echo \"autobuild/reports/T18AS11.md has no line Verify: exit 0\"; exit 1; }",
+        "for f in packages/blocks/test/ledger/autopost-hooks.test.tsx; do [ -f \"$f\" ] || { echo \"$f is missing\"; exit 1; }; done",
+        {
+          "cmd": "( node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check ) & p=$!; pnpm test packages/blocks/test/ledger packages/runtime; t=$?; wait $p; s=$?; echo \"tests $t, typecheck lint check $s\"; [ $t -eq 0 ] && [ $s -eq 0 ]",
+          "timeout_s": 1800
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T18AS12",
+      "title": "Isolation cases 6 to 8 and permission case 5 of part 18, independent review of reviewer item 4 [waits for T18L and T15I]",
+      "milestone": "M4",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Tenant isolation and permissions of system reads.",
+      "waits_for": [
+        "T18L",
+        "T15I"
+      ],
+      "depends_on": [
+        "T18AS07",
+        "T18AS08a",
+        "T18AS08b",
+        "T18AS09"
+      ],
+      "covers": [
+        "Q18.51"
+      ],
+      "checks": [
+        "for t in T18L T15I; do [ -d autobuild/archive/$t ] || { echo \"$t is not merged into this branch\"; exit 1; }; done; ls packages/db/migrations/tenant/1802_*.sql packages/db/migrations/tenant/1520_*.sql packages/db/migrations/tenant/1521_*.sql >/dev/null",
+        "grep -qE '^Verify: exit 0' autobuild/reports/T18AS12.md || { echo \"autobuild/reports/T18AS12.md has no line Verify: exit 0\"; exit 1; }",
+        "for n in 6 7 8; do grep -qF \"part 18 case $n:\" packages/server/test/isolation/part-18-autopost.test.ts || { echo \"no title part 18 case $n:\"; exit 1; }; done; grep -qF 'part 18 K2 case 5:' packages/permissions/test/matrix/part-18-autopost.test.ts",
+        "for l in 'K1 seconds:' 'Fable owed:'; do grep -qF \"$l\" autobuild/reports/T18AS12.md || { echo \"autobuild/reports/T18AS12.md lacks the line $l\"; exit 1; }; done",
+        {
+          "cmd": "( node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check ) & p=$!; pnpm test packages/server/test/isolation/part-18-autopost.test.ts packages/permissions/test/matrix/part-18-autopost.test.ts; t=$?; wait $p; s=$?; echo \"tests $t, typecheck lint check $s\"; [ $t -eq 0 ] && [ $s -eq 0 ]",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T18AS13",
+      "title": "Integration: from an empty workspace to the trial balance figures through the API [waits for T18L and T15I]",
+      "milestone": "M4",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "All packages together, repairs where they disagree.",
+      "waits_for": [
+        "T18L",
+        "T15I"
+      ],
+      "depends_on": [
+        "T18AS09",
+        "T18AS10",
+        "T18AS11",
+        "T18AS12"
+      ],
+      "covers": [
+        "Q18.43",
+        "Q18.44",
+        "Q18.45",
+        "Q18.46",
+        "Q18.47",
+        "Q18.49"
+      ],
+      "checks": [
+        "for t in T18L T15I; do [ -d autobuild/archive/$t ] || { echo \"$t is not merged into this branch\"; exit 1; }; done; ls packages/db/migrations/tenant/1802_*.sql packages/db/migrations/tenant/1520_*.sql packages/db/migrations/tenant/1521_*.sql >/dev/null",
+        "grep -qE '^Verify: exit 0' autobuild/reports/T18AS13.md || { echo \"autobuild/reports/T18AS13.md has no line Verify: exit 0\"; exit 1; }",
+        "for f in packages/server/test/ledger/autopost/integration.test.ts; do [ -f \"$f\" ] || { echo \"$f is missing\"; exit 1; }; done",
+        "for l in 'For later tracks:' 'For other tracks:'; do grep -qF \"$l\" autobuild/reports/T18AS13.md || { echo \"autobuild/reports/T18AS13.md lacks the line $l\"; exit 1; }; done",
+        {
+          "cmd": "( node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check ) & p=$!; pnpm test packages/server/test/ledger packages/server/test/invoicing packages/server/test/packs; t=$?; wait $p; s=$?; echo \"tests $t, typecheck lint check $s\"; [ $t -eq 0 ] && [ $s -eq 0 ]",
+          "timeout_s": 1800
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T18AS14",
+      "title": "Harden: open review points, load, connections, the switch in the middle, threat model [waits for T18L and T15I]",
+      "milestone": "M5",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Attacks and repairs on concurrency, isolation and money.",
+      "waits_for": [
+        "T18L",
+        "T15I"
+      ],
+      "depends_on": [
+        "T18AS13"
+      ],
+      "covers": [
+        "Q18.40",
+        "Q18.41",
+        "Q18.42",
+        "Q18.43",
+        "Q18.44",
+        "Q18.45",
+        "Q18.46",
+        "Q18.47",
+        "Q18.48",
+        "Q18.49",
+        "Q18.50",
+        "Q18.51"
+      ],
+      "checks": [
+        "for t in T18L T15I; do [ -d autobuild/archive/$t ] || { echo \"$t is not merged into this branch\"; exit 1; }; done; ls packages/db/migrations/tenant/1802_*.sql packages/db/migrations/tenant/1520_*.sql packages/db/migrations/tenant/1521_*.sql >/dev/null",
+        "grep -qE '^Verify: exit 0' autobuild/reports/T18AS14.md || { echo \"autobuild/reports/T18AS14.md has no line Verify: exit 0\"; exit 1; }",
+        "for f in packages/server/test/ledger/autopost/hardening.test.ts; do [ -f \"$f\" ] || { echo \"$f is missing\"; exit 1; }; done",
+        "for l in 'Open review points:' 'Reliability:' 'Cost for pages:'; do grep -qF \"$l\" autobuild/reports/T18AS14.md || { echo \"autobuild/reports/T18AS14.md lacks the line $l\"; exit 1; }; done",
+        "grep -q '^## Final build, track T18A' docs/THREAT_MODEL.md && node tools/checks/findings.mjs --schema",
+        "node tools/checks/frozen.mjs",
+        {
+          "cmd": "( node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check ) & p=$!; pnpm test packages/server/test/ledger; t=$?; wait $p; s=$?; echo \"tests $t, typecheck lint check $s\"; [ $t -eq 0 ] && [ $s -eq 0 ]",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T18AS16",
+      "title": "Acceptance: full verify, the suites of accept:run, KA1, KA2, KL1, the floor [waits for T18L and T15I]",
+      "milestone": "M5",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs existing commands; the gate decides.",
+      "waits_for": [
+        "T18L",
+        "T15I"
+      ],
+      "depends_on": [
+        "T18AS14"
+      ],
+      "covers": [
+        "Q18.40",
+        "Q18.50",
+        "Q18.51"
+      ],
+      "checks": [
+        "for t in T18L T15I; do [ -d autobuild/archive/$t ] || { echo \"$t is not merged into this branch\"; exit 1; }; done; ls packages/db/migrations/tenant/1802_*.sql packages/db/migrations/tenant/1520_*.sql packages/db/migrations/tenant/1521_*.sql >/dev/null",
+        "grep -qE '^Verify: exit 0' autobuild/reports/T18AS16.md || { echo \"autobuild/reports/T18AS16.md has no line Verify: exit 0\"; exit 1; }",
+        "grep -q '^- T18AS16:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T18AS16:'; exit 1; }",
+        "for l in 'KA1:' 'KA2:' 'KL1:' 'Start readings:' 'Migrations under load:' 'Deleted files:' 'Not verified:' 'Deploy:' 'Servers left running: none'; do grep -qF \"$l\" autobuild/reports/T18AS16.md || { echo \"autobuild/reports/T18AS16.md lacks the line $l\"; exit 1; }; done",
+        "d=$(git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive'); [ -z \"$d\" ] || { echo \"$d\"; exit 1; }",
+        "for f in packages/server/test/ledger/autopost/complete.test.ts packages/server/test/ledger/autopost/job.test.ts packages/server/test/ledger/autopost/sweep.test.ts packages/server/test/ledger/autopost/integration.test.ts packages/server/test/ledger/autopost/hardening.test.ts; do [ -f \"$f\" ] || { echo \"$f is missing\"; exit 1; }; done",
+        {
+          "cmd": "( node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check ) & p=$!; pnpm test packages/server/test/ledger/autopost; t=$?; wait $p; s=$?; echo \"tests $t, typecheck lint check $s\"; [ $t -eq 0 ] && [ $s -eq 0 ]",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k2 --strict",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm accept:run --only kpi:k1 --strict || { node -e 'const e=require(\"./docs/acceptance/suites.json\").find(s=>s.id===\"kpi:k1\");process.exit(e&&e.timedOut===true?0:1)' && pnpm kpi:k1 --gate; }",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "K4_STEP=T18AS16 pnpm accept:run --only kpi:k4 --strict",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "K6_STEP=T18AS16 pnpm accept:run --only kpi:k6 --strict",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm accept:run --only test:a11y --strict",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm accept:run --only test:e2e --strict && node tools/accept/run.mjs --floor",
+          "timeout_s": 5400
+        }
+      ],
+      "review": null,
+      "skip_verify": true
+    },
+    {
+      "id": "T18AS17",
+      "title": "Documents: architecture, Add a ledger source, runbook, build report [waits for T18L and T15I]",
+      "milestone": "M5",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Writes down what exists; opus checks each sentence against the code.",
+      "waits_for": [
+        "T18L",
+        "T15I"
+      ],
+      "depends_on": [
+        "T18AS16"
+      ],
+      "covers": [
+        "Q18.52"
+      ],
+      "checks": [
+        "for t in T18L T15I; do [ -d autobuild/archive/$t ] || { echo \"$t is not merged into this branch\"; exit 1; }; done; ls packages/db/migrations/tenant/1802_*.sql packages/db/migrations/tenant/1520_*.sql packages/db/migrations/tenant/1521_*.sql >/dev/null",
+        "grep -qE '^Verify: exit 0' autobuild/reports/T18AS17.md || { echo \"autobuild/reports/T18AS17.md has no line Verify: exit 0\"; exit 1; }",
+        "grep -q '^- T18AS17:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line - T18AS17:'; exit 1; }",
+        "grep -q 'Add a ledger source' docs/HOWTO.md && grep -qi 'automatic posting' docs/RUNBOOK.md && grep -q '^## Final build, track T18A' docs/BUILD_REPORT.md",
+        "node tools/checks/report.mjs && node tools/checks/report.mjs --extras && node tools/checks/findings.mjs --report",
+        {
+          "cmd": "( node tools/verify.mjs --only typecheck && node tools/verify.mjs --only lint && node tools/verify.mjs --only check ) & p=$!; pnpm test packages/api-contract/test/contract.test.ts tools/checks/test/findings tools/checks/test/frozen; t=$?; wait $p; s=$?; echo \"tests $t, typecheck lint check $s\"; [ $t -eq 0 ] && [ $s -eq 0 ]",
+          "timeout_s": 1800
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    }
+  ]
+}
