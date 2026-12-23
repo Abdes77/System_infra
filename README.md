@@ -144,6 +144,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TWEM: chain a, since 2026-12-22T21:17Z
 - TWS18: chain a, since 2026-12-23T03:34Z
 - TWS5: chain a, since 2026-12-23T03:34Z
+- TWS7: chain a, since 2026-12-23T04:10Z
 - TWS9: chain a, since 2026-12-23T04:10Z
 
 ## Chains
