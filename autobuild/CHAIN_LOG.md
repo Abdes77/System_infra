@@ -405,3 +405,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-23 23:38 UTC: T11F: both Fable reviews done, no open must; the question about the missing store found a real fault (a deletion day mailed and Stripe cancelled although nothing could be deleted), repaired fd9b8a0c5; last small repairs, then ready.
 - 2026-12-23 23:41 UTC: bundle 4: points A to F closed (64dcb4102), 2,060 tests of the touched areas green on the database; whole verify running; TINB4 told.
 - 2026-12-23 23:42 UTC: third look at bundle 4: A to F closed, OK to merge.
+- 2026-12-23 23:49 UTC: 165 landed (main 9ea694e61); 181 at the head, main merged, checks running.
