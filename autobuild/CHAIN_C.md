@@ -786,5 +786,16 @@ check-in it created itself).
   waiting for pull requests 124 and 132 in main). Findings of T15U and T15N on the board as
   order 55: K1 runs 251 s and more against its 240 s limit with 0 leaks; `schedule.test.ts`
   TSCH attack 10 fails across :00 and :30.
+- 23 December 2026, 16:30 UTC (check-in): orders 56 to 60 read. Order 57 (the owner): the 27
+  places of the account are shared by chains C and D, not split; chain C counts both with
+  `list_sessions`, starts further tracks one at a time and writes the number on the board; a
+  refused start is archived at once. Count at 16:26: chain C 12 working, chain D 13 (its
+  order 58). The 26th, **TADY on a copy, was refused** ("start refused for a limit"); its
+  session was archived and TADY released. So today's ceiling is 25 working track sessions and
+  the two chain sessions; no 26th is tried before a track of chain C closes or parks (order
+  60). TADK's take-over is clean: all 8 remaining steps can be built. T14K's and T17O's
+  sessions are archived. T14F merged main b97228fc (head 4d0c750e, quick checks pass) and has
+  its independent review running. T15DS04 is being built; nobody is woken yet. Lane: 156
+  (repair of main) at the head, then 122, 154, 155, **158 (T14F) fifth**.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
