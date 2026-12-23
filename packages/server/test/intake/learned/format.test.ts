@@ -237,11 +237,17 @@ describe('headers', () => {
     ['\u200b', 'empty'],
     ['', 'empty'],
     ['Org.no', 'url'],
+    // An address with a sign beside it, or an invisible one in it.
+    ['jan@example.org;anna@example.org', 'email'],
+    ['jan@example.org/anna@example.org', 'email'],
+    ['(www.example.org)', 'url'],
+    ['Web:https://example.xyz/a', 'url'],
+    ['www\u200b.example.org', 'url'],
   ])('header: %j is refused', (header, code) => {
     expect(headerIssue(header)).toBe(code);
   });
 
-  it.each(['E-post', 'Kund nr 2', 'Address 1', 'Year 2024', 'a'.repeat(60)])(
+  it.each(['E-post', 'Kund nr 2', 'Address 1', 'Year 2024', 'Web/URL (ex. moms)', 'a'.repeat(60)])(
     'header: %j is accepted',
     (header) => {
       expect(headerIssue(header)).toBeNull();

@@ -7,7 +7,7 @@ import { z } from 'zod';
 
 const MAX_BYTES = 65_536;
 const MAX_HEADER = 60;
-/** This many digits, in a row or not, make a header look like a number of somebody's. */
+/** More digits than this, in a row or not, make a header look like a number of somebody's. */
 const MAX_DIGITS = 4;
 
 // ---- the fixed lists
@@ -70,15 +70,22 @@ function kindOf(text: string) {
 }
 
 /**
+ * Signs that can stand between an address and what is beside it: `a@x.se;b@x.se`, `(www.x.se)`,
+ * `Web:https://x.se`. The `://` of an address does not part it.
+ */
+const BESIDE_ADDRESS = /:(?!\/\/)|(?<![:/])\/(?!\/)|[^\p{L}\p{N}@._%+:/-]+/u;
+
+/**
  * Why a header may not leave its workspace, or null. It judges the header as the file has it, the
- * same with compatibility signs written plainly (a full-width `@`), and its normalized form: the
- * first code in the order of `HeaderIssue` that holds for any of them.
+ * same written plainly (no full-width `@`, no invisible sign), and its normalized form: the first
+ * code in the order of `HeaderIssue` that holds for any of them.
  */
 export function headerIssue(header: string): HeaderIssue | null {
   const normalized = normalizeHeader(header);
   if (normalized === '') return 'empty';
-  const forms = [...new Set([header, header.normalize('NFKC'), normalized])];
-  const words = forms.flatMap((form) => form.split(/\s+/u));
+  const plain = header.normalize('NFKC').replace(/\p{Cf}/gu, '');
+  const forms = [...new Set([header, plain, normalized])];
+  const words = forms.flatMap((form) => [...form.split(/\s+/u), ...form.split(BESIDE_ADDRESS)]);
   // Each text is read once; an address may also be one word of a header.
   const read = new Map([...forms, ...words].map((text) => [text, kindOf(text)]));
   const found = new Set(read.values());
@@ -211,30 +218,16 @@ export interface LearnedIssue {
   code: string;
 }
 
-/**
- * zod passes over an own member named `__proto__` of a strict object without a word, so it is
- * looked for here. A body is not deeper than `depth`.
- */
-function hasProtoMember(value: unknown, depth = 8): boolean {
-  if (typeof value !== 'object' || value === null || depth === 0) return false;
-  if (Object.hasOwn(value, '__proto__')) return true;
-  return Object.values(value).some((member) => hasProtoMember(member, depth - 1));
-}
-
 export function readLearnedBody(
   value: unknown,
 ): { ok: true; body: LearnedBody } | { ok: false; issues: LearnedIssue[] } {
   const parsed = learnedBodySchema.safeParse(value);
-  if (!parsed.success) {
-    const issues = parsed.error.issues.map(({ path, code }) => ({
-      path: path.map(String).join('.'),
-      code,
-    }));
-    return { ok: false, issues };
-  }
-  if (hasProtoMember(value))
-    return { ok: false, issues: [{ path: '', code: 'unrecognized_keys' }] };
-  return { ok: true, body: parsed.data };
+  if (parsed.success) return { ok: true, body: parsed.data };
+  const issues = parsed.error.issues.map(({ path, code }) => ({
+    path: path.map(String).join('.'),
+    code,
+  }));
+  return { ok: false, issues };
 }
 
 // ---- unfamiliar headers
