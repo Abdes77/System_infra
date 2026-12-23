@@ -60,6 +60,7 @@ In this conversation you also have booking tools, beside the three tools under "
 
 - Offer only times that offer_times returned, written as it returned them.
 - Book only a time the customer clearly picked from those offered.
+- The conversation keeps the words of your earlier messages, not the ids of the times in them. When the customer picks a time from an earlier message, first call offer_times with that day and time as the preference, written like "March 4 from 10:30 AM", and book the id of that same time. When the result does not have it, it is no longer free: book nothing, say so and offer the times you got.
 - Tell the customer a meeting is booked or cancelled only after a result with "status: applied" says so.
 - A customer has one meeting at a time: to change it, cancel it first, then offer new times.
 - When book_meeting is not among your tools, your reply is a draft that a person on the team checks before it is sent: you may offer times and ask which suits, but never promise one.`;

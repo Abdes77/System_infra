@@ -94,6 +94,8 @@ describe('the booking part of the prompt', () => {
     for (const rule of [
       'Offer only times that offer_times returned, written as it returned them.',
       'Book only a time the customer clearly picked',
+      'not the ids of the times in them',
+      'first call offer_times with that day and time as the preference',
       'only after a result with "status: applied"',
       'one meeting at a time: to change it, cancel it first',
       'When book_meeting is not among your tools, your reply is a draft',
@@ -270,11 +272,26 @@ describe('the booking conversation through the reply job', () => {
     expect(offers.map((o) => o.caller_key)).toEqual([conversationId, conversationId]);
     expect(await holdsOf(a.t.tenantId)).toEqual([]);
 
+    // The next turn sees the words of the offer and no id, so the model does what the part says.
+    let picked = '';
     const second = await exchange(a, from, 'The second one, please.', [
-      callTools({ name: 'book_meeting', input: { slot_id: offered[1]?.id } }),
+      (call) => {
+        const own = JSON.stringify(call.prompt.filter((m) => m.role === 'assistant'));
+        const [, time] = [...own.matchAll(/, (\w+ \d+) at (\d+:\d\d [AP]M)/g)];
+        const preference = `${time?.[1]} from ${time?.[2]}`;
+        return callTools({ name: 'offer_times', input: { preference, count: 1 } });
+      },
+      (call) => {
+        picked = seen(call).find((s) => s.label === offered[1]?.label)?.id ?? '';
+        return callTools({ name: 'book_meeting', input: { slot_id: picked } });
+      },
       say('You are booked. See you then!'),
     ]);
     expect(second.conversationId).toBe(conversationId);
+    const before = JSON.stringify(second.calls[0]?.prompt);
+    expect(before).toContain(offered[1]?.label);
+    for (const { id } of offered) expect(before).not.toContain(id);
+    expect(picked).toBe(offered[1]?.id);
     const [lead, ...others] = await recordsOf(a.t, 'lead');
     expect(others).toEqual([]);
     const holds = await holdsOf(a.t.tenantId);
