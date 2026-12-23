@@ -1,0 +1,27 @@
+{
+ "step": "TADCS05a",
+ "joined": [
+  "TADCS02a",
+  "TADCS02b",
+  "TADCS03",
+  "TADCS04",
+  "TADCS05a",
+  "TADCS06",
+  "TADCS09b",
+  "TADCS10a"
+ ],
+ "at": "2026-12-23T02:06:18.588Z",
+ "head": "136b8ce742d818c2e7ca81874afec2344b5f5bf9",
+ "exit": 0,
+ "seconds": 1229,
+ "files": 1617,
+ "tests": 62972,
+ "failedTests": 0,
+ "failedFiles": [],
+ "hash": "2558e3d0f430504fe6f2bb5b16796c030cd792d058e64cf7f00dd02eb5aeccf9",
+ "code": {
+  "packages/server/src/advertising/results/answers.ts": "1a90d5d6087371e8df4f7e88be40fffe4b50bdacb50913e3474af1cf0c2b6dc2",
+  "packages/server/test/advertising/results/answers-expected.json": "084b64ca89ce8912712f9d4c051355a29e64a38479e0b54f0522c010a8eec673",
+  "packages/server/test/advertising/results/answers.test.ts": "4f48b890aa50cecc4291ac27012542ba69c38f137506f39123406871e0a0ada2"
+ }
+}

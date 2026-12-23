@@ -6140,3 +6140,12 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADCS04: an id that holds a character outside printable ASCII (a blank and a control character included) is left out, and the `@` and digit tests are made on the id as it is and after each time percent encoding is taken off.
 - TADCS04: two capital letters that are no country's code (`UK`, `EU`, `XX`) count like no country; among a campaign's places they mean the places are not known.
 - TADCS04: a phone stored without `+` is also read as if it began with a calling code when ids are searched for it.
+- TADCS05a: a class `unknown` with `not_applied` (no line of the table) is read as `transient`: it waits without counting and ends by `too_old`, so that no row is refused for a cause nobody knows.
+- TADCS05a: `not_sent` `paced` (and `rate`, `quota`) gives `noteRateMs` null: it is our own pacing, there is nothing new to note; an unknown `not_sent` reason is `ready` after 1 hour.
+- TADCS05a: "half of the number sent" is rounded down and counts only the rows really sent, not those the wire refused itself.
+- TADCS05a: entries all `not_processed`/`batch_rejected` with no other one named are read as class `invalid` of the request (the kept error keeps the wire's class), so a send of them always ends.
+- TADCS05a: `auth` and `permission` answers of a platform count an attempt (they are not in the list of those that do not) and raise `looks` for the account's waits.
+- TADCS05a: the wire's own refusals are not counted; per wire they are the codes of `REFUSED_BY_THE_WIRE` in `answers.ts`, and only with class `invalid` and `not_applied` (TADCS05b checks Google's and Microsoft's).
+- TADCS05a: an `unsure` row keeps the table's reason; where only the doubt ends it, the reason is `lost_answer`, `unknown_answer` or `attempts`, the oracle's causes.
+- TADCS05a: a halving because every open entry is `not_processed`/`batch_rejected` and none is named counts an attempt (default 20, attack case twice-65); every other halving does not.
+- TADCS05a: a wait named by a platform or by our pacing counts from one minute to one day, for the row and for `noteRateMs`, so that a header cannot park a result for years.

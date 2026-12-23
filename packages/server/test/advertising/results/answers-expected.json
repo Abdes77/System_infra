@@ -1,0 +1,110 @@
+{
+  "meta/answer-refused-bad.json": {
+    "askTarget": false,
+    "rows": [
+      "result:b1 refused bad_currency",
+      "result:b2 refused bad_value",
+      "result:b3 refused bad_time",
+      "result:b4 refused bad_lead_id",
+      "result:b5 sent"
+    ]
+  },
+  "meta/answer-refused.json": {
+    "askTarget": false,
+    "rows": [
+      "result:a1 sent",
+      "result:a2 refused not_supported",
+      "result:a3 skipped too_old",
+      "result:a4 skipped in_future",
+      "result:a5 skipped no_id",
+      "result:a6 sent"
+    ]
+  },
+  "meta/answer.json": {
+    "askTarget": false,
+    "rows": ["result:q4 sent", "result:w7 sent"]
+  },
+  "meta/error-count.json": {
+    "askTarget": false,
+    "rows": ["result:c1 doubt", "result:c2 refused not_supported", "result:c3 doubt"]
+  },
+  "meta/error-whole.json": {
+    "askTarget": false,
+    "rows": ["result:c1 doubt", "result:c2 refused not_supported", "result:c3 doubt"]
+  },
+  "linkedin/answer-batch-refused.json": {
+    "askTarget": false,
+    "rows": [
+      "res_lost refused not_supported",
+      "res_04 ready",
+      "res_05 refused INVALID_CONVERSION_TIME_FIELD_VALUE",
+      "res_06 ready"
+    ]
+  },
+  "linkedin/answer-nothing-sent.json": {
+    "askTarget": false,
+    "rows": [
+      "res_old skipped too_old",
+      "res_future skipped in_future",
+      "res_nobody skipped no_id",
+      "res_lost refused not_supported",
+      "res_click refused bad_identifier"
+    ]
+  },
+  "linkedin/answer.json": {
+    "askTarget": false,
+    "rows": ["res_01 sent", "res_lost refused not_supported"]
+  },
+  "linkedin/error-disabled-rule.json": {
+    "askTarget": true,
+    "rows": ["res_01 ready"]
+  },
+  "linkedin/error.json": {
+    "askTarget": true,
+    "rows": ["res_01 ready"]
+  },
+  "tiktok/answer-crm.json": {
+    "askTarget": false,
+    "rows": ["evt10000000000000000000000000000 sent", "evt20000000000000000000000000000 sent"]
+  },
+  "tiktok/answer-left-out.json": {
+    "askTarget": false,
+    "rows": [
+      "evt10000000000000000000000000000 sent",
+      "evt20000000000000000000000000000 skipped too_old",
+      "evt30000000000000000000000000000 skipped in_future",
+      "evt40000000000000000000000000000 skipped no_id",
+      "evt50000000000000000000000000000 sent"
+    ]
+  },
+  "tiktok/answer-offline-left-out.json": {
+    "askTarget": false,
+    "rows": [
+      "evt10000000000000000000000000000 refused kind_not_supported",
+      "evt20000000000000000000000000000 sent",
+      "evt30000000000000000000000000000 skipped no_id"
+    ]
+  },
+  "tiktok/answer-partly.json": {
+    "askTarget": false,
+    "rows": [
+      "evt10000000000000000000000000000 doubt",
+      "evt20000000000000000000000000000 skipped too_old",
+      "evt30000000000000000000000000000 doubt"
+    ]
+  },
+  "tiktok/error-rejected.json": {
+    "askTarget": false,
+    "rows": [
+      "evt10000000000000000000000000000 ready",
+      "evt20000000000000000000000000000 ready",
+      "evt30000000000000000000000000000 ready",
+      "evt40000000000000000000000000000 ready",
+      "evt50000000000000000000000000000 ready"
+    ]
+  },
+  "tiktok/error-too-many-requests.json": {
+    "askTarget": false,
+    "rows": ["evt10000000000000000000000000000 ready"]
+  }
+}
