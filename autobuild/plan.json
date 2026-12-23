@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "erp-final-T11F",
-  "branch": "claude/final-build-t11f",
+  "branch": "claude/final-build-t11f-a",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 4,
@@ -11,7 +11,7 @@
     "opus",
     "fable"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex2ikmPCHiggKKTfgQa",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmkS2roezK5pVYEEkd5",
   "requirements": {
     "Q11.70": "Platform migration 1130_lifecycle_ops.sql: tenant_operations (open index), tenant_retention, retained_archives, deletion_certificates, archive_runs (state also copied, copied_at) as design 3.6",
     "Q11.71": "Tenant migration 1135_purge_batch.sql: tenant_fn.purge_order() and purge_tenant_batch(uuid, text, int) (catalog tables of schema tenant only, invalid_table, quoted, tenant set and restored, at most p_limit rows, FK order); @erp/db purgeOrder, purgeTenantBatch; purge_tenant unchanged",

@@ -2,8 +2,8 @@
   "version": 1,
   "status": "running",
   "started_at": "2026-12-19T02:22:56Z",
-  "runner": "01LiNex2ikmPCHiggKKTfgQa",
-  "lean": true,
+  "runner": "016VpDmkS2roezK5pVYEEkd5",
+  "lean": false,
   "current": null,
   "steps": {
     "T11FS01": {
@@ -194,7 +194,7 @@
     "T11FS16",
     "T11FS17"
   ],
-  "watchdog": "trig_01C3K8z5caNTwsKi43WA9EbP",
+  "watchdog": null,
   "runner_started_at": "2026-12-19T02:23:00Z",
   "last_failure": {
     "id": "T11FS15a",
@@ -203,5 +203,6 @@
     "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T11FS15a.md) says:\n`pnpm kpi:lifecycle` and the second perf tenant are built and measure all three KPIs. KL3 is met. **KL4 and KL5\nmissed their targets in both gate runs** (the first and the confirming one), so `--gate` exits 1. Targets and\nproduct code are unchanged.\n\n## Readings\n\n| KPI | Target | Run 1 (22 Dec) | Run 2, confirming | Verdict |\n| --- | --- | --- | --- | --- |\n| KL3 | K3 list p95 at most 300 ms during the deletion | 70.9 ms | 70.5 ms | met |\n| KL3 | no deletion transaction over 2 s | longest 72.4 ms of 926 | longest 50 ms of 926 | met |\n| KL4 | no slice over 15 s | 13.2 s (11 slices) | 13.2 s (11 slices) | met |\n| KL4 | manifest counts equal the database's | 100 tables, 0 differ | 100 tables, 0 differ | met |\n| KL4 | peak memory of a slice at most 256 MB | **448.9 MB** | **461.9 MB** | **missed** |\n| KL5 | 0 failed of at least 5,000 requests | **1 of 5,111** | 0 of 5,109 | missed once |\n| KL5 | longest save during the drop at most 500 ms | **1,950 ms** | **565 ms** | **missed** |\n\nRecorded without a target:\n- KL3: 100,000 records and 300,000 index entries deleted in 4.2 and 3.8 s, 20.9 and 19.2 s scaled linearly to 500,000.\n  The harness alone on a real 500,000-record tenant took 26.6",
     "log": null,
     "at": "2026-12-23T00:47:28Z"
-  }
+  },
+  "taken_over_at": "2026-12-23T09:39:51Z"
 }
