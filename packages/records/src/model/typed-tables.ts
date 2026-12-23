@@ -13,6 +13,7 @@ import {
   type SchemaView,
 } from '../contract.ts';
 import { INVOICING_TABLES } from './typed-tables/invoicing.ts';
+import { LEDGER_TABLES } from './typed-tables/ledger.ts';
 import { SAMPLE_TABLES } from './typed-tables/sample.ts';
 
 export interface TypedColumnDef {
@@ -55,6 +56,7 @@ function freeze<T extends object>(value: T): Readonly<T> {
 export const TYPED_TABLES: readonly TypedTableDef[] = freeze([
   ...SAMPLE_TABLES,
   ...INVOICING_TABLES,
+  ...LEDGER_TABLES,
 ]);
 
 const BY_NAME: ReadonlyMap<string, TypedTableDef> = new Map(TYPED_TABLES.map((t) => [t.table, t]));

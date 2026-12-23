@@ -29,6 +29,7 @@ import {
   typedTable,
 } from '../../src/model/index.ts';
 import { sampleSchema } from '../../src/testing.ts';
+import { ledgerSchema } from '../ledger/support.ts';
 import { fieldOf, INVOICE_IDS, invoiceSchema, typeByKey } from './support.ts';
 
 const issuesOf = (schema: SchemaView) => schemaIssues(schema).map((i) => `${i.path} ${i.code}`);
@@ -51,10 +52,11 @@ const twin = (type: RecordTypeDef, id: string, key: string): RecordTypeDef => ({
 });
 
 describe('schemaIssues of a type on a typed table', () => {
-  it('registry rule: the invoice schema and the sample schema are sound', () => {
+  it('registry rule: the invoice, the ledger and the sample schema are sound', () => {
     expect(issuesOf(invoiceSchema())).toEqual([]);
     const ids = { company: newId(), invoice: newId(), line: newId(), tax: newId() };
     expect(issuesOf(invoiceSchema(ids))).toEqual([]);
+    expect(issuesOf(ledgerSchema())).toEqual([]);
     expect(issuesOf(sampleSchema())).toEqual([]);
   });
 
@@ -271,6 +273,9 @@ describe('the helpers of the registry', () => {
       'rt_invoice',
       'rt_invoice_line',
       'rt_invoice_tax',
+      'rt_ledger_account',
+      'rt_ledger_entry',
+      'rt_ledger_line',
       'rt_sample',
     ]);
     for (const name of names) {
@@ -294,6 +299,9 @@ describe('the helpers of the registry', () => {
       rows: 'system',
       parent: { table: 'rt_invoice', column: 'invoice_id' },
     });
+    for (const name of ['rt_ledger_account', 'rt_ledger_entry', 'rt_ledger_line']) {
+      expect(typedTable(name)?.mapAll, name).toBe(true);
+    }
   });
 
   it('registry helpers: columnKindOf is the kind of records.md §2.1', () => {

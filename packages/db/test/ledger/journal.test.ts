@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { exportTenant } from '../../../server-admin/src/procedures/export.ts';
 import type { DbRole, JsonObject, SqlRunner } from '../../src/contract.ts';
 import { newId } from '../../src/id.ts';
+import { getTenantDb } from '../../src/index.ts';
 import { RESTORE_SWAP_SQL, restoreStagePut } from '../../src/restore.ts';
 import {
   createTestTenant,
@@ -781,7 +782,7 @@ for (const db of tenantDatabases()) {
       const chunks: Buffer[] = [];
       sink.on('data', (chunk: Buffer) => chunks.push(chunk));
       const ended = new Promise((resolve) => sink.on('end', resolve));
-      await exportTenant(tenant, sink);
+      await exportTenant(tenant, sink, getTenantDb(tenant, 'admin'));
       await ended;
       const archive = entriesOf(gunzipSync(Buffer.concat(chunks)));
       for (const table of TABLES) {

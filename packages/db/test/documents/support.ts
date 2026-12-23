@@ -102,15 +102,19 @@ export function columnsOf(c: SqlRunner, table: string): Promise<Column[]> {
   );
 }
 
-/** The arguments of the one guard trigger of a table. */
+/**
+ * The arguments of the one document guard of a table, `document_guard` or `document_line_guard`; a
+ * table may have other triggers beside it.
+ */
 export async function guardArgs(c: SqlRunner, table: string): Promise<string[]> {
   const rows = await c.query<{ args: string[] }>(
     `select string_to_array(encode(t.tgargs, 'escape'), '\\000') as args
-       from pg_trigger t
-      where t.tgrelid = to_regclass('tenant.' || $1::text) and not t.tgisinternal`,
+       from pg_trigger t join pg_proc p on p.oid = t.tgfoid
+      where t.tgrelid = to_regclass('tenant.' || $1::text) and not t.tgisinternal
+        and p.proname in ('document_guard', 'document_line_guard')`,
     [table],
   );
-  if (rows.length !== 1) throw new Error(`tenant.${table} has ${rows.length} triggers, not one`);
+  if (rows.length !== 1) throw new Error(`tenant.${table} has ${rows.length} guards, not one`);
   // Every argument ends with the separator, so the last element is empty.
   return (rows[0]?.args ?? []).slice(0, -1);
 }

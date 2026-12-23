@@ -7,7 +7,33 @@ import { describe, expect, it } from 'vitest';
 import { guardArgs } from '../../../db/test/documents/support.ts';
 import type { ColumnKind } from '../../src/contract.ts';
 import { TYPED_TABLES, type TypedTableDef } from '../../src/model/index.ts';
+import { ledgerSchema } from '../ledger/support.ts';
 import { invoiceSchema } from './support.ts';
+
+/** Every type on a table that the tests know. */
+const TABLE_TYPES = [...invoiceSchema().types, ...ledgerSchema().types];
+/** Columns the database wants a value for: a user column's field is `required`. */
+const DEMANDED = {
+  user: ['kind', 'name', 'number', 'report_line'].map((n) => `rt_ledger_account.${n}`),
+  // Written by the system when it makes the account (docs/design/part-18.md, L3).
+  system: ['rt_ledger_account.pack_id'],
+};
+/** The system columns of tables without a document guard: no trigger names them. */
+const UNGUARDED: Record<string, string[]> = { rt_ledger_account: ['pack_id'] };
+/** The triggers beside the document guards (migrations 1802 and 1804): table, name, function. */
+const OTHER_TRIGGERS = [
+  'rt_ledger_account rt_ledger_account_guard ledger_account_guard',
+  'rt_ledger_account rt_ledger_account_tenant ledger_tenant_fixed',
+  'rt_ledger_entry rt_ledger_entry_balances ledger_entry_balances',
+  'rt_ledger_entry rt_ledger_entry_check ledger_entry_check',
+  'rt_ledger_entry rt_ledger_entry_state ledger_entry_state',
+  'rt_ledger_line rt_ledger_line_tenant ledger_tenant_fixed',
+];
+/** The document guard of a table: of an entry the first of its triggers, by its name (1802). */
+const guardOf = ({ table, document }: TypedTableDef) =>
+  `${table} ${table}${table === 'rt_ledger_entry' ? '_a' : ''}_guard ${
+    document ? 'document_guard' : 'document_line_guard'
+  }`;
 
 /** The ten columns every record table starts with, and the values of fields without a column. */
 const COMMON = [
@@ -82,51 +108,73 @@ for (const db of tenantDatabases()) {
     it('registry triggers: a column may be left out, and a default is a value of its field', () =>
       run(async (c) => {
         const defaults: Record<string, string> = {};
+        const demanded: Record<'user' | 'system', string[]> = { user: [], system: [] };
         for (const table of TYPED_TABLES) {
           for (const column of await columnsOf(c, table.table)) {
             if (COMMON.includes(column.name)) continue;
             const at = `${table.table}.${column.name}`;
-            // The store never writes a system column, so none may ask for a value.
-            expect(column.required && column.value === null, at).toBe(false);
-            if (column.value === null) continue;
+            const field = TABLE_TYPES.find((t) => t.table === table.table)?.fields.find(
+              (f) => f.column === column.name,
+            );
+            if (column.value === null) {
+              if (!column.required) continue;
+              // The store refuses a user's save without it; the system must give its own.
+              const system = table.columns[column.name]?.system === true;
+              demanded[system ? 'system' : 'user'].push(at);
+              if (!system) expect(field?.required, at).toBe(true);
+              continue;
+            }
             const value = /^'([^']*)'::text$/.exec(column.value)?.[1] ?? column.value;
             defaults[at] = value;
-            const field = invoiceSchema()
-              .types.find((t) => t.table === table.table)
-              ?.fields.find((f) => f.column === column.name);
-            expect(
-              field?.options?.map((o) => o.id),
-              at,
-            ).toContain(value);
+            if (table.columns[column.name]?.kind === 'boolean') {
+              expect(field?.type, at).toBe('boolean');
+              expect(['true', 'false'], at).toContain(value);
+            } else if (value === '') {
+              // An empty text: no value at all.
+              expect(field?.type, at).toBe('text');
+            } else {
+              expect(
+                field?.options?.map((o) => o.id),
+                at,
+              ).toContain(value);
+            }
           }
         }
         expect(defaults).toEqual({
           'rt_invoice.kind': 'invoice',
           'rt_invoice.status': 'draft',
           'rt_invoice_line.supply': 'services',
+          'rt_ledger_account.sru_code': '',
+          'rt_ledger_account.active': 'true',
+          'rt_ledger_entry.kind': 'manual',
+          'rt_ledger_entry.status': 'draft',
+          'rt_ledger_line.posted': 'false',
         });
+        expect({ user: demanded.user.sort(), system: demanded.system }).toEqual(DEMANDED);
       }));
 
     it('registry triggers: the guards are given what the registry declares', () =>
       run(async (c) => {
-        const guards = await c.query<{ table: string; guard: string }>(
-          `select c.relname::text as table, p.proname::text as guard
+        const guards = await c.query<{ table: string; name: string; guard: string }>(
+          `select c.relname::text as table, t.tgname::text as name, p.proname::text as guard
              from pg_trigger t join pg_class c on c.oid = t.tgrelid
              join pg_proc p on p.oid = t.tgfoid
             where c.relnamespace = 'tenant'::regnamespace and c.relname like 'rt\\_%'
               and not t.tgisinternal`,
         );
-        expect(guards.map((g) => `${g.table} ${g.guard}`).sort()).toEqual(
-          TYPED_TABLES.filter((t) => t.document || t.parent)
-            .map((t) => `${t.table} ${t.document ? 'document_guard' : 'document_line_guard'}`)
-            .sort(),
+        expect(guards.map((g) => `${g.table} ${g.name} ${g.guard}`).sort()).toEqual(
+          [
+            ...TYPED_TABLES.filter((t) => t.document || t.parent).map(guardOf),
+            ...OTHER_TRIGGERS,
+          ].sort(),
         );
         for (const table of TYPED_TABLES) {
           const { document, parent } = table;
           expect(document && parent, table.table).toBeUndefined();
           if (!document && !parent) {
-            const flagged = [...namesWhere(table, 'system'), ...namesWhere(table, 'operational')];
-            expect(flagged, table.table).toEqual([]);
+            expect(namesWhere(table, 'system'), table.table).toEqual(UNGUARDED[table.table] ?? []);
+            expect(namesWhere(table, 'operational'), table.table).toEqual([]);
+            expect(table.rows ?? 'user', table.table).toBe('user');
             continue;
           }
           const args = await guardArgs(c, table.table);

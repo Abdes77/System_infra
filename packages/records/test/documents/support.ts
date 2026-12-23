@@ -18,9 +18,12 @@ export const INVOICE_IDS: InvoiceTypeIds = {
   tax: '0190a5e0-0000-7000-8000-0000000f0400',
 };
 
-type Spec = [key: string, type: FieldDef['type'], column: string, more?: Partial<FieldDef>];
-const choice = (...ids: string[]): Partial<FieldDef> => ({ options: ids.map((id) => ({ id })) });
-const plain = (type: FieldDef['type'], ...columns: string[]): Spec[] =>
+/** A field of a type on a table: its key, type and column, and what else it has. */
+export type Spec = [key: string, type: FieldDef['type'], column: string, more?: Partial<FieldDef>];
+export const choice = (...ids: string[]): Partial<FieldDef> => ({
+  options: ids.map((id) => ({ id })),
+});
+export const plain = (type: FieldDef['type'], ...columns: string[]): Spec[] =>
   columns.map((c) => [c, type, c]);
 const required = { required: true };
 const indexed = { indexed: true };
@@ -95,7 +98,8 @@ const taxFields = (ids: InvoiceTypeIds): Spec[] => [
 const fieldId = (typeId: string, n: number): string =>
   `${typeId.slice(0, 14)}8${n.toString(16).padStart(3, '0')}${typeId.slice(18)}`;
 
-function tableType(id: string, key: string, table: string, specs: Spec[]): RecordTypeDef {
+/** A type on a table, its fields with ids of their own that stay the same. */
+export function tableType(id: string, key: string, table: string, specs: Spec[]): RecordTypeDef {
   const fields = specs.map(
     ([fieldKey, type, column, more], i): FieldDef => ({
       id: fieldId(id, i + 1),
@@ -108,19 +112,25 @@ function tableType(id: string, key: string, table: string, specs: Spec[]): Recor
   return { id, key, storage: 'table', table, fields };
 }
 
+/** A `json` type with a name alone, for references to point at. */
+export function jsonType(id: string, key: string): RecordTypeDef {
+  const name = fieldId(id, 1);
+  return {
+    id,
+    key,
+    storage: 'json',
+    labelFieldId: name,
+    fields: [{ id: name, key: 'name', type: 'text' }],
+  };
+}
+
 /** A sound schema with the three invoice types and `company`. */
 export function invoiceSchema(over: Partial<InvoiceTypeIds> = {}): SchemaView {
   const ids = { ...INVOICE_IDS, ...over };
   const invoice = tableType(ids.invoice, 'invoice', 'rt_invoice', invoiceFields(ids));
   return {
     types: [
-      {
-        id: ids.company,
-        key: 'company',
-        storage: 'json',
-        labelFieldId: fieldId(ids.company, 1),
-        fields: [{ id: fieldId(ids.company, 1), key: 'name', type: 'text' }],
-      },
+      jsonType(ids.company, 'company'),
       { ...invoice, labelFieldId: fieldOf(invoice, 'number').id },
       tableType(ids.line, 'invoice_line', 'rt_invoice_line', lineFields(ids)),
       tableType(ids.tax, 'invoice_tax', 'rt_invoice_tax', taxFields(ids)),
