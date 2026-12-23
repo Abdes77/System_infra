@@ -181,13 +181,11 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 ## Held by the owner
 
 - T20C: order 48
-- T21C: order 64
 - TADB: order 48
 - TADG: order 48
 - TADW: order 48
 - TINT: order 5
 - TINT2: order 5
-- TKNW2: order 64
 - TLFR: order 48
 - part:42: order 14
 - part:47: order 14
