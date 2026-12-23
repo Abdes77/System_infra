@@ -1,11 +1,17 @@
 # TIMPVGS03 · The made-up Google Contacts
 
+**This step was built once and cut off by a usage limit before its full verify.** Finished drafts of its two files and its
+DECISIONS lines are in the working tree. Check them against this brief (the parts on `fixedFields`, `row-without-id` and
+`too-many-rows` are newer than the drafts), complete them, and go on to the proof.
+
 ## Gate note
 
 `pg_ctlcluster 16 main start` first, then `node tools/db/ensure.mjs`. The gate wants a passing test in every describe named
 under "Done when", none failed, skipped or todo, a type check, and the three phases. Run them as the gate does, two at once:
 `(node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint; b=$?; wait $a && test $b = 0)`, then
 `node tools/verify.mjs --only check`.
+The repository's typecheck leaves test files out, so check yours with a command of its own, as the gate does (add every other test file you change):
+`mkdir -p .tmp && printf '%s' '{"extends":"../tsconfig.base.json","compilerOptions":{"types":["node"]},"files":["../packages/server/test/intake/sources/google-contacts-fake.test.ts"]}' > .tmp/google-ts-TIMPVGS03.json && pnpm exec tsc --noEmit -p .tmp/google-ts-TIMPVGS03.json`
 
 When all of that passes, run the full `pnpm verify` **once, last, in the background, to its end**, with nothing beside it: 20 to
 40 minutes here, so never stop it for its time. Then `cp .tmp/verify/vitest.json .tmp/google-verify-TIMPVGS03.json` and
@@ -28,8 +34,8 @@ a read of changes must give written out by hand. Later steps are held to it.
 
 - autobuild/reports/TIMPVGS01.md "Google Contacts facts"
 - autobuild/steps/TIMPVGS05.md section "Interfaces" (the requests) and TIMPVGS08.md sections "Objects", "Columns" and "Reading"
-- packages/server/test/intake/sources/kit.ts lines 78 to 193 (`SourceFake`), 295 to 520 (faults), and the cases `mark`,
-  `expired-mark`, `deleted`, `bad-text`, `never-ending`, `foreign-next`; fakes/sample.ts and fakes/google.ts (step TIMPVGS02)
+- packages/server/test/intake/sources/kit.ts lines 79 to 183 (`FakeObject`, `SourceFake`), 354 to 523 (faults), and the cases `same-columns`,
+  `mark`, `expired-mark`, `deleted`, `bad-text`, `never-ending`, `foreign-next`, `too-many-rows`, `row-without-id`; fakes/sample.ts and fakes/google.ts
 
 ## Owns
 
@@ -74,20 +80,22 @@ One more person has a `PROFILE` source only: not a row, notice `row_without_id` 
 **`world()`**: `change('contacts')`: person 3 has a new phone; person 4 a new `resourceName` with `previousResourceNames` and the same source id; one new
 person; person 20 deleted with its source in the answer; person 21 deleted with only `resourceName` and `metadata: { deleted: true }`. `mark`
 of the object names the three rows and the two ids. A sync answer holds just these. `expireMarks` and `expireCursors` end every token
-given before. `addField` does nothing: Google's list of fields is fixed (say so in the file's head).
+given before. `addField` does nothing: Google's list of fields is fixed (say so in the file's head), so both objects
+set `fixedFields: "Google's list of fields is fixed"`: `same-columns` then demands an unchanged list, and fails for a blank reason.
 For TIMPVGS08's own tests the world has two more members, `addGroup()` (a new group that everyone from place 201 on joins) and `addCustomKey()` (the
 same people get a `userDefined` entry with a new key); export a function `googleContactsWorld()` whose type shows them. `deleteRow` removes a person.
 **`asked`**: `pageSize` of a request for people or groups, except the count and the test (`personFields=metadata`), else `null`.
 **`edit`**: `next` is written into `nextPageToken`; `noRows` empties `connections` or `contactGroups`; `row` shows a person as `{ id, displayName }`, the
-source's id and the first name's `displayName`, and writes both back; a group as itself. `raw`: `{ id: 'id', text: 'displayName', textColumn:
+source's id and the first name's `displayName`, and writes both back, an `id` that is gone as gone and null as null (`row-without-id` expects `bad_answer`); a group as itself. `raw`: `{ id: 'id', text: 'displayName', textColumn:
 'displayName' }` and `{ id: 'resourceName', text: 'name', textColumn: 'name' }`. The kit gives an answer of one request back to another
-only for the same object here, so nothing more is needed.
+only for the same object here, so nothing more is needed. `too-many-rows` repeats the first list of objects of an answer: that is the rows here.
 `freeText`: the names of all text Google sends (`displayName`, `givenName`, `familyName`, `value`, `name`, `title`, `formattedValue`, ...), never
 `type`. `ids`: `id`, `resourceName`, `contactGroupResourceName`. `inputs`: for every operation of TIMPVGS05, together using every query name.
 
 ## Done when
 
-- google-contacts-fake.test.ts shows each rule under "Answers", each person above, `change`, both `expire...`, the three `edit`s, `asked`
+- google-contacts-fake.test.ts shows each rule under "Answers", each person above, `change`, both `expire...`, the three `edit`s (`row` also without an `id`), `asked`,
+  `fixedFields` on both objects
 - every column of TIMPVGS08 is written in at least one row; expected cells are typed by hand
 - describes `answers`, `people`, `groups`, `world`, `edit`, `asked`; the type check and the three phases pass; last, the full run of the gate note
 

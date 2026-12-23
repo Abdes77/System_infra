@@ -6,6 +6,8 @@
 under "Done when", none failed, skipped or todo, a type check, and the three phases. Run them as the gate does, two at once:
 `(node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint; b=$?; wait $a && test $b = 0)`, then
 `node tools/verify.mjs --only check`.
+The repository's typecheck leaves test files out, so check yours with a command of its own, as the gate does (add every other test file you change):
+`mkdir -p .tmp && printf '%s' '{"extends":"../tsconfig.base.json","compilerOptions":{"types":["node"]},"files":["../packages/server/test/intake/sources/google-sheets-connector.test.ts"]}' > .tmp/google-ts-TIMPVGS04.json && pnpm exec tsc --noEmit -p .tmp/google-ts-TIMPVGS04.json`
 
 When all of that passes, run the full `pnpm verify` **once, last, in the background, to its end**, with nothing beside it: 20 to
 40 minutes here, so never stop it for its time. Then `cp .tmp/verify/vitest.json .tmp/google-verify-TIMPVGS04.json` and
@@ -29,7 +31,7 @@ track exist and are off; the labels of both connectors stand in the catalog.
 - autobuild/reports/TIMPVGS01.md "Google Sheets facts" and "Not confirmed"
 - packages/server/src/connectors/types/pipedrive.ts (the pattern: `only`, `whole`, `POLICY`, `readAnswer`, the head), registry.ts;
   packages/server/test/intake/sources/pipedrive-connector.test.ts lines 1 to 140 (the pattern of the test)
-- docs/HOWTO.md "Add a connector", "Add a feature key"; fakes/google-sheets.ts (step TIMPVGS02)
+- docs/HOWTO.md "Add a connector", "Add a feature key", "Add a source to read from" (points 2 and 5); fakes/google-sheets.ts (step TIMPVGS02)
 
 ## Owns
 
@@ -56,10 +58,10 @@ TIMPV1's files; fakes/google.ts. The Sheets fake may get a repair named in the r
 `OAUTH_GOOGLE_CLIENT_ID`, `OAUTH_GOOGLE_CLIENT_SECRET` (both as empty lines in .env.example, with a comment: optional, one Google app
 for Sheets and Contacts). Put what both entries share into constants, so that TIMPVGS05 only adds its entry.
 
-**Operations.** All GET, `authorization: Bearer {{secret:oauthAccessToken}}`, policy `{ timeoutMs: 6_000, maxResponseBytes: 4_194_304 }`, `output:
+**Operations.** Every request is a GET built from constants and checked inputs only. `authorization: Bearer {{secret:oauthAccessToken}}`, policy `{ timeoutMs: 6_000, maxResponseBytes: 4_194_304 }`, `output:
 []`, `read` through `readAnswer`. The address is `https://sheets.googleapis.com/v4/spreadsheets/<id>?<query>`; the query always has
 `prettyPrint=false` and one of four constant masks. An unknown input is refused (`unknown_input`). If `ConnectorOperation` has a
-member `sources` by now (track TIMPVH), every `import_*` sets `sources: ['import']`; today it has none.
+member `sources` by now (track TIMPVH), every `import_*` sets `sources: ['import']`; today it has none. Its members `rows`, `raw` and `readError` stay unset: the runner hands no error detail on.
 
 | Key | Inputs | Mask (`fields`) | Output |
 | --- | --- | --- | --- |
@@ -78,7 +80,7 @@ member `sources` by now (track TIMPVH), every `import_*` sets `sources: ['import
   means that sign-in, scope and API work. Say in the file that this is not confirmed.
 - `read`: a missing `properties` is `{}`; a missing `sheetId`, `startRow` or `startColumn` is 0. `from` is `startRow + 1`. Not a whole number of at least 0, a
   `startColumn` other than 0, not exactly one tab in `import_page`, or a list that is no list: throw, so that `readAnswer` gives
-  `bad_answer`. A tab without `gridProperties` has `rows` and `columns` 0. An empty 204 or 304 is `{ empty: true }`.
+  `bad_answer`. A tab without `gridProperties` has `rows` and `columns` 0. An empty 204 or 304 is `{ empty: true }`, never an empty list: in the middle of a read the source makes it `bad_answer`.
 - A cell of `blocks` is small: `{ v, f, t, p }`: `v` the text, number or boolean of `effectiveValue`, `f` its `formattedValue`, `t` and `p` the type and the
   pattern of its number format, each only if present; `{ e: '<type>' }` for an `errorValue`, the type if it is one of `ERROR`, `NULL_VALUE`, `DIVIDE_BY_ZERO`, `VALUE`, `REF`, `NAME`, `NUM`, `N_A`, `LOADING`, else `ERROR`; `null` for a cell without a value. A formula's text is never asked for.
   `filled` is true when any cell of the tab's block has text. Export the type `SheetCell` and `columnLetters(n)`: TIMPVGS06 and 07 use them.

@@ -883,7 +883,25 @@
         "packages/server/test/intake/sources/fakes/pipedrive.ts",
         "packages/server/src",
         "packages/server/test/intake/sources/fakes/google-sheets.ts",
-        "packages/server/test/intake/sources/google-sheets-fake.test.ts"
+        "packages/server/test/intake/sources/google-sheets-fake.test.ts",
+        "packages/server/test/intake/sources/pipedrive.test.ts",
+        "packages/server/test/intake/sources/harden.test.ts",
+        "packages/server/test/intake/sources/cases-extra.ts",
+        "packages/server/test/intake/sources/long.ts",
+        "packages/server/test/intake/sources/long.test.ts",
+        "packages/server/test/intake/sources/long.slow.test.ts",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/experiment-rules",
+        "packages/inbox-widget-client",
+        "packages/server/test/connectors/body-option.test.ts",
+        "packages/server/test/connectors/meta-messaging.test.ts",
+        "packages/server/test/connectors/whatsapp-cloud.test.ts",
+        "packages/server/test/datasources",
+        "packages/server/test/import-schedules",
+        "packages/server/test/network"
       ]
     },
     {
@@ -1169,7 +1187,37 @@
         "packages/server/test/intake/sources/fakes/pipedrive.ts",
         "packages/api-contract/src",
         "packages/api-contract/openapi",
-        "packages/server/test/intake/sources/fakes/google.ts"
+        "packages/server/test/intake/sources/fakes/google.ts",
+        "packages/server/src/intake/sources/pipedrive.ts",
+        "packages/server/test/intake/sources/pipedrive.test.ts",
+        "packages/server/test/intake/sources/harden.test.ts",
+        "packages/server/test/intake/sources/cases-extra.ts",
+        "packages/server/test/intake/sources/long.ts",
+        "packages/server/test/intake/sources/long.test.ts",
+        "packages/server/test/intake/sources/long.slow.test.ts",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/experiment-rules",
+        "packages/inbox-widget-client",
+        "packages/server/src/access-explain.ts",
+        "packages/server/src/config-edit-rules.ts",
+        "packages/server/src/datasources",
+        "packages/server/src/delegation.ts",
+        "packages/server/src/import-schedules",
+        "packages/server/src/imports",
+        "packages/server/src/network-policy.ts",
+        "packages/server/src/network.ts",
+        "packages/server/src/connectors/types/meta-messaging.ts",
+        "packages/server/src/connectors/types/whatsapp-cloud.ts",
+        "packages/server/test/connectors/body-option.test.ts",
+        "packages/server/test/connectors/meta-messaging.test.ts",
+        "packages/server/test/connectors/whatsapp-cloud.test.ts",
+        "packages/server/test/datasources",
+        "packages/server/test/import-schedules",
+        "packages/server/test/network",
+        "packages/server/src/intake/sources/index.ts"
       ]
     },
     {
@@ -1456,7 +1504,37 @@
         "packages/server/test/intake/sources/run.test.ts",
         "packages/server/test/intake/sources/pipedrive-connector.test.ts",
         "packages/server/test/intake/sources/fakes/sample.ts",
-        "packages/server/test/intake/sources/fakes/pipedrive.ts"
+        "packages/server/test/intake/sources/fakes/pipedrive.ts",
+        "packages/server/src/intake/sources/pipedrive.ts",
+        "packages/server/test/intake/sources/pipedrive.test.ts",
+        "packages/server/test/intake/sources/harden.test.ts",
+        "packages/server/test/intake/sources/cases-extra.ts",
+        "packages/server/test/intake/sources/long.ts",
+        "packages/server/test/intake/sources/long.test.ts",
+        "packages/server/test/intake/sources/long.slow.test.ts",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/experiment-rules",
+        "packages/inbox-widget-client",
+        "packages/server/src/access-explain.ts",
+        "packages/server/src/config-edit-rules.ts",
+        "packages/server/src/datasources",
+        "packages/server/src/delegation.ts",
+        "packages/server/src/import-schedules",
+        "packages/server/src/imports",
+        "packages/server/src/network-policy.ts",
+        "packages/server/src/network.ts",
+        "packages/server/src/connectors/types/meta-messaging.ts",
+        "packages/server/src/connectors/types/whatsapp-cloud.ts",
+        "packages/server/test/connectors/body-option.test.ts",
+        "packages/server/test/connectors/meta-messaging.test.ts",
+        "packages/server/test/connectors/whatsapp-cloud.test.ts",
+        "packages/server/test/datasources",
+        "packages/server/test/import-schedules",
+        "packages/server/test/network",
+        "packages/server/src/intake/sources/index.ts"
       ]
     },
     {
@@ -1743,7 +1821,37 @@
         "packages/server/test/intake/sources/run.test.ts",
         "packages/server/test/intake/sources/pipedrive-connector.test.ts",
         "packages/server/test/intake/sources/fakes/sample.ts",
-        "packages/server/test/intake/sources/fakes/pipedrive.ts"
+        "packages/server/test/intake/sources/fakes/pipedrive.ts",
+        "packages/server/src/intake/sources/pipedrive.ts",
+        "packages/server/test/intake/sources/pipedrive.test.ts",
+        "packages/server/test/intake/sources/harden.test.ts",
+        "packages/server/test/intake/sources/cases-extra.ts",
+        "packages/server/test/intake/sources/long.ts",
+        "packages/server/test/intake/sources/long.test.ts",
+        "packages/server/test/intake/sources/long.slow.test.ts",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/experiment-rules",
+        "packages/inbox-widget-client",
+        "packages/server/src/access-explain.ts",
+        "packages/server/src/config-edit-rules.ts",
+        "packages/server/src/datasources",
+        "packages/server/src/delegation.ts",
+        "packages/server/src/import-schedules",
+        "packages/server/src/imports",
+        "packages/server/src/network-policy.ts",
+        "packages/server/src/network.ts",
+        "packages/server/src/connectors/types/meta-messaging.ts",
+        "packages/server/src/connectors/types/whatsapp-cloud.ts",
+        "packages/server/test/connectors/body-option.test.ts",
+        "packages/server/test/connectors/meta-messaging.test.ts",
+        "packages/server/test/connectors/whatsapp-cloud.test.ts",
+        "packages/server/test/datasources",
+        "packages/server/test/import-schedules",
+        "packages/server/test/network",
+        "packages/server/src/intake/sources/index.ts"
       ]
     },
     {
@@ -1763,7 +1871,7 @@
         "Q40.250",
         "Q40.251"
       ],
-      "why": "One package; ranges, cursor, hashes and codes are decided in the brief, and 38 cases of the kit judge the result; an opus review reads for silent loss.",
+      "why": "One package; ranges, cursor, hashes and codes are decided in the brief, and the 40 cases of the kit judge the result; an opus review reads for silent loss.",
       "review": {
         "model": "opus",
         "effort": "high"
@@ -1775,8 +1883,12 @@
           "timeout_s": 300
         },
         {
-          "cmd": "mkdir -p .tmp && rm -f .tmp/google-TIMPVGS07.json && pnpm exec vitest run packages/server/test/intake/sources/google-sheets.test.ts packages/server/test/intake/sources/google-sheets-cells.test.ts packages/server/test/intake/sources/google-sheets-connector.test.ts packages/server/test/intake/sources/google-sheets-fake.test.ts --reporter=json --outputFile=.tmp/google-TIMPVGS07.json >/dev/null; node -e \"(async()=>{const j=JSON.parse(require('fs').readFileSync('.tmp/google-TIMPVGS07.json','utf8'));const bad=[];const t=j.testResults.flatMap((f)=>f.assertionResults);if(j.success!==true||j.numFailedTests!==0||j.numPendingTests!==0||j.numTodoTests!==0)bad.push('failed '+j.numFailedTests+', skipped '+j.numPendingTests+', todo '+j.numTodoTests);for(const f of ['google-sheets.test.ts','google-sheets-cells.test.ts','google-sheets-connector.test.ts','google-sheets-fake.test.ts'])if(j.testResults.some((r)=>String(r.name).endsWith('/'+f))===false)bad.push('no results for '+f);const has=(...w)=>t.some((a)=>a.status==='passed'&&w.every((x)=>a.fullName.includes(x)));for(const d of ['objects','header search','changed meanwhile','too large','end of a tab','wide','hostile cursor'])if(has(d)===false)bad.push('no passing test in '+d);const m=await import('./packages/server/test/intake/sources/cases.ts');for(const k of m.SOURCE_CASES)if(has('source cases: google_sheets','['+k.id+']')===false)bad.push('no passing case '+k.id);if(bad.length){console.error(bad.join('; '));process.exit(1)}})().catch((e)=>{console.error(e);process.exit(1)})\"",
+          "cmd": "mkdir -p .tmp && rm -f .tmp/google-TIMPVGS07.json && pnpm exec vitest run packages/server/test/intake/sources/google-sheets.test.ts packages/server/test/intake/sources/google-sheets-cells.test.ts packages/server/test/intake/sources/google-sheets-connector.test.ts packages/server/test/intake/sources/google-sheets-fake.test.ts packages/server/test/intake/sources/registry.test.ts --reporter=json --outputFile=.tmp/google-TIMPVGS07.json >/dev/null; node -e \"(async()=>{const j=JSON.parse(require('fs').readFileSync('.tmp/google-TIMPVGS07.json','utf8'));const bad=[];const t=j.testResults.flatMap((f)=>f.assertionResults);if(j.success!==true||j.numFailedTests!==0||j.numPendingTests!==0||j.numTodoTests!==0)bad.push('failed '+j.numFailedTests+', skipped '+j.numPendingTests+', todo '+j.numTodoTests);for(const f of ['google-sheets.test.ts','google-sheets-cells.test.ts','google-sheets-connector.test.ts','google-sheets-fake.test.ts','registry.test.ts'])if(j.testResults.some((r)=>String(r.name).endsWith('/'+f))===false)bad.push('no results for '+f);const has=(...w)=>t.some((a)=>a.status==='passed'&&w.every((x)=>a.fullName.includes(x)));for(const d of ['objects','header search','changed meanwhile','too large','end of a tab','wide','hostile cursor','empty answers'])if(has(d)===false)bad.push('no passing test in '+d);const m=await import('./packages/server/test/intake/sources/cases.ts');const x=await import('./packages/server/test/intake/sources/cases-extra.ts');for(const k of [...m.SOURCE_CASES,...x.EXTRA_CASES])if(has('source cases: google_sheets','['+k.id+']')===false)bad.push('no passing case '+k.id);if(bad.length){console.error(bad.join('; '));process.exit(1)}})().catch((e)=>{console.error(e);process.exit(1)})\"",
           "timeout_s": 600
+        },
+        {
+          "cmd": "grep -qxF \"import './google_sheets.ts';\" packages/server/src/intake/sources/index.ts",
+          "timeout_s": 60
         },
         {
           "cmd": "node -e \"const k=JSON.parse(require('fs').readFileSync('.tmp/intake-sources/google_sheets.json','utf8'));const bad=['rows','pages','requests','planted'].filter((x)=>(k[x]>0)===false).concat(['missing','repeated','badRequests','badBuilds','found'].filter((x)=>k[x]!==0));if((k.stops>=k.pages)===false)bad.push('stops');if(bad.length){console.error('google_sheets: '+bad.join(', '));process.exit(1)}\"",
@@ -2037,7 +2149,36 @@
         "packages/server/test/intake/sources/run.test.ts",
         "packages/server/test/intake/sources/pipedrive-connector.test.ts",
         "packages/server/test/intake/sources/fakes/sample.ts",
-        "packages/server/test/intake/sources/fakes/pipedrive.ts"
+        "packages/server/test/intake/sources/fakes/pipedrive.ts",
+        "packages/server/src/intake/sources/pipedrive.ts",
+        "packages/server/test/intake/sources/pipedrive.test.ts",
+        "packages/server/test/intake/sources/harden.test.ts",
+        "packages/server/test/intake/sources/cases-extra.ts",
+        "packages/server/test/intake/sources/long.ts",
+        "packages/server/test/intake/sources/long.test.ts",
+        "packages/server/test/intake/sources/long.slow.test.ts",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/experiment-rules",
+        "packages/inbox-widget-client",
+        "packages/server/src/access-explain.ts",
+        "packages/server/src/config-edit-rules.ts",
+        "packages/server/src/datasources",
+        "packages/server/src/delegation.ts",
+        "packages/server/src/import-schedules",
+        "packages/server/src/imports",
+        "packages/server/src/network-policy.ts",
+        "packages/server/src/network.ts",
+        "packages/server/src/connectors/types/meta-messaging.ts",
+        "packages/server/src/connectors/types/whatsapp-cloud.ts",
+        "packages/server/test/connectors/body-option.test.ts",
+        "packages/server/test/connectors/meta-messaging.test.ts",
+        "packages/server/test/connectors/whatsapp-cloud.test.ts",
+        "packages/server/test/datasources",
+        "packages/server/test/import-schedules",
+        "packages/server/test/network"
       ]
     },
     {
@@ -2057,7 +2198,7 @@
         "Q40.250",
         "Q40.251"
       ],
-      "why": "One package; columns, mark, ids and refusals are decided in the brief, and the kit judges the result; an opus review at high. Last build step, because it needs fixedFields of TIMPV1's kit.",
+      "why": "One package; columns, mark, ids and refusals are decided in the brief, and the kit judges the result; an opus review at high.",
       "review": {
         "model": "opus",
         "effort": "high"
@@ -2069,11 +2210,11 @@
           "timeout_s": 300
         },
         {
-          "cmd": "mkdir -p .tmp && rm -f .tmp/google-TIMPVGS08.json && pnpm exec vitest run packages/server/test/intake/sources/google-contacts.test.ts packages/server/test/intake/sources/google-contacts-connector.test.ts packages/server/test/intake/sources/google-contacts-fake.test.ts --reporter=json --outputFile=.tmp/google-TIMPVGS08.json >/dev/null; node -e \"(async()=>{const j=JSON.parse(require('fs').readFileSync('.tmp/google-TIMPVGS08.json','utf8'));const bad=[];const t=j.testResults.flatMap((f)=>f.assertionResults);if(j.success!==true||j.numFailedTests!==0||j.numPendingTests!==0||j.numTodoTests!==0)bad.push('failed '+j.numFailedTests+', skipped '+j.numPendingTests+', todo '+j.numTodoTests);for(const f of ['google-contacts.test.ts','google-contacts-connector.test.ts','google-contacts-fake.test.ts'])if(j.testResults.some((r)=>String(r.name).endsWith('/'+f))===false)bad.push('no results for '+f);const has=(...w)=>t.some((a)=>a.status==='passed'&&w.every((x)=>a.fullName.includes(x)));for(const d of ['columns','main entry','birthdays','groups','changes','sizes','columns stay','hostile answers'])if(has(d)===false)bad.push('no passing test in '+d);const m=await import('./packages/server/test/intake/sources/cases.ts');for(const k of m.SOURCE_CASES)if(has('source cases: google_contacts','['+k.id+']')===false)bad.push('no passing case '+k.id);if(bad.length){console.error(bad.join('; '));process.exit(1)}})().catch((e)=>{console.error(e);process.exit(1)})\"",
+          "cmd": "mkdir -p .tmp && rm -f .tmp/google-TIMPVGS08.json && pnpm exec vitest run packages/server/test/intake/sources/google-contacts.test.ts packages/server/test/intake/sources/google-contacts-connector.test.ts packages/server/test/intake/sources/google-contacts-fake.test.ts packages/server/test/intake/sources/registry.test.ts --reporter=json --outputFile=.tmp/google-TIMPVGS08.json >/dev/null; node -e \"(async()=>{const j=JSON.parse(require('fs').readFileSync('.tmp/google-TIMPVGS08.json','utf8'));const bad=[];const t=j.testResults.flatMap((f)=>f.assertionResults);if(j.success!==true||j.numFailedTests!==0||j.numPendingTests!==0||j.numTodoTests!==0)bad.push('failed '+j.numFailedTests+', skipped '+j.numPendingTests+', todo '+j.numTodoTests);for(const f of ['google-contacts.test.ts','google-contacts-connector.test.ts','google-contacts-fake.test.ts','registry.test.ts'])if(j.testResults.some((r)=>String(r.name).endsWith('/'+f))===false)bad.push('no results for '+f);const has=(...w)=>t.some((a)=>a.status==='passed'&&w.every((x)=>a.fullName.includes(x)));for(const d of ['columns','main entry','birthdays','groups','changes','sizes','columns stay','hostile answers'])if(has(d)===false)bad.push('no passing test in '+d);const m=await import('./packages/server/test/intake/sources/cases.ts');const x=await import('./packages/server/test/intake/sources/cases-extra.ts');for(const k of [...m.SOURCE_CASES,...x.EXTRA_CASES])if(has('source cases: google_contacts','['+k.id+']')===false)bad.push('no passing case '+k.id);if(bad.length){console.error(bad.join('; '));process.exit(1)}})().catch((e)=>{console.error(e);process.exit(1)})\"",
           "timeout_s": 600
         },
         {
-          "cmd": "! grep -q fixedFields packages/server/test/intake/sources/kit.ts || { grep -qF 'sourceCases(googleContacts, googleContactsFake)' packages/server/test/intake/sources/google-contacts.test.ts && test \"$(grep -c fixedFields packages/server/test/intake/sources/fakes/google-contacts.ts)\" -ge 2; } || { echo 'the kit has fixedFields: set it on both objects and call plain sourceCases'; exit 1; }",
+          "cmd": "grep -qxF \"import './google_contacts.ts';\" packages/server/src/intake/sources/index.ts && grep -qF 'sourceCases(googleContacts, googleContactsFake)' packages/server/test/intake/sources/google-contacts.test.ts && test \"$(grep -c fixedFields packages/server/test/intake/sources/fakes/google-contacts.ts)\" -ge 2 || { echo 'register the source, set fixedFields on both objects and call plain sourceCases'; exit 1; }",
           "timeout_s": 60
         },
         {
@@ -2335,7 +2476,36 @@
         "packages/server/test/intake/sources/run.test.ts",
         "packages/server/test/intake/sources/pipedrive-connector.test.ts",
         "packages/server/test/intake/sources/fakes/sample.ts",
-        "packages/server/test/intake/sources/fakes/pipedrive.ts"
+        "packages/server/test/intake/sources/fakes/pipedrive.ts",
+        "packages/server/src/intake/sources/pipedrive.ts",
+        "packages/server/test/intake/sources/pipedrive.test.ts",
+        "packages/server/test/intake/sources/harden.test.ts",
+        "packages/server/test/intake/sources/cases-extra.ts",
+        "packages/server/test/intake/sources/long.ts",
+        "packages/server/test/intake/sources/long.test.ts",
+        "packages/server/test/intake/sources/long.slow.test.ts",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/experiment-rules",
+        "packages/inbox-widget-client",
+        "packages/server/src/access-explain.ts",
+        "packages/server/src/config-edit-rules.ts",
+        "packages/server/src/datasources",
+        "packages/server/src/delegation.ts",
+        "packages/server/src/import-schedules",
+        "packages/server/src/imports",
+        "packages/server/src/network-policy.ts",
+        "packages/server/src/network.ts",
+        "packages/server/src/connectors/types/meta-messaging.ts",
+        "packages/server/src/connectors/types/whatsapp-cloud.ts",
+        "packages/server/test/connectors/body-option.test.ts",
+        "packages/server/test/connectors/meta-messaging.test.ts",
+        "packages/server/test/connectors/whatsapp-cloud.test.ts",
+        "packages/server/test/datasources",
+        "packages/server/test/import-schedules",
+        "packages/server/test/network"
       ]
     },
     {
@@ -2644,7 +2814,37 @@
         "packages/server/test/intake/sources/run.test.ts",
         "packages/server/test/intake/sources/pipedrive-connector.test.ts",
         "packages/server/test/intake/sources/fakes/sample.ts",
-        "packages/server/test/intake/sources/fakes/pipedrive.ts"
+        "packages/server/test/intake/sources/fakes/pipedrive.ts",
+        "packages/server/src/intake/sources/pipedrive.ts",
+        "packages/server/test/intake/sources/pipedrive.test.ts",
+        "packages/server/test/intake/sources/harden.test.ts",
+        "packages/server/test/intake/sources/cases-extra.ts",
+        "packages/server/test/intake/sources/long.ts",
+        "packages/server/test/intake/sources/long.test.ts",
+        "packages/server/test/intake/sources/long.slow.test.ts",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/experiment-rules",
+        "packages/inbox-widget-client",
+        "packages/server/src/access-explain.ts",
+        "packages/server/src/config-edit-rules.ts",
+        "packages/server/src/datasources",
+        "packages/server/src/delegation.ts",
+        "packages/server/src/import-schedules",
+        "packages/server/src/imports",
+        "packages/server/src/network-policy.ts",
+        "packages/server/src/network.ts",
+        "packages/server/src/connectors/types/meta-messaging.ts",
+        "packages/server/src/connectors/types/whatsapp-cloud.ts",
+        "packages/server/test/connectors/body-option.test.ts",
+        "packages/server/test/connectors/meta-messaging.test.ts",
+        "packages/server/test/connectors/whatsapp-cloud.test.ts",
+        "packages/server/test/datasources",
+        "packages/server/test/import-schedules",
+        "packages/server/test/network",
+        "packages/server/src/intake/sources/index.ts"
       ]
     },
     {
@@ -2674,6 +2874,10 @@
         {
           "cmd": "env -u INTAKE_GOOGLE_ACCESS_TOKEN -u INTAKE_GOOGLE_SPREADSHEET pnpm test:live intake-google",
           "timeout_s": 180
+        },
+        {
+          "cmd": "mkdir -p .tmp && printf '%s' '{\"extends\":\"../tsconfig.base.json\",\"compilerOptions\":{\"types\":[\"node\"]},\"files\":[\"../packages/server/test/live/intake-google.live.test.ts\"]}' > .tmp/google-ts-TIMPVGS10.json && pnpm exec tsc --noEmit -p .tmp/google-ts-TIMPVGS10.json",
+          "timeout_s": 300
         },
         {
           "cmd": "pnpm test packages/server/test/intake/sources",
@@ -2948,7 +3152,20 @@
         "packages/server/test/intake/sources/fakes/sample.ts",
         "packages/server/test/intake/sources/fakes/pipedrive.ts",
         "packages/server/src",
-        "packages/server/test/intake/sources"
+        "packages/server/test/intake/sources",
+        "packages/server/test/live/intake-pipedrive.live.test.ts",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/experiment-rules",
+        "packages/inbox-widget-client",
+        "packages/server/test/connectors/body-option.test.ts",
+        "packages/server/test/connectors/meta-messaging.test.ts",
+        "packages/server/test/connectors/whatsapp-cloud.test.ts",
+        "packages/server/test/datasources",
+        "packages/server/test/import-schedules",
+        "packages/server/test/network"
       ]
     },
     {
@@ -2980,7 +3197,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "grep -qF -- '12.TIMPVG-1' docs/HUMAN_TODO.md && grep -qF -- '12.TIMPVG-2' docs/HUMAN_TODO.md && grep -qF -- '12.TIMPVG-3' docs/HUMAN_TODO.md && grep -qF -- '12.TIMPVG-4' docs/HUMAN_TODO.md && grep -qF -- '12.TIMPVG-5' docs/HUMAN_TODO.md && grep -qF -- '12.TIMPVG-6' docs/HUMAN_TODO.md && grep -qF -- 'pnpm test:live intake-google' docs/HUMAN_TODO.md",
+          "cmd": "grep -qF -- '12.TIMPVG-1' docs/HUMAN_TODO.md && grep -qF -- '12.TIMPVG-2' docs/HUMAN_TODO.md && grep -qF -- '12.TIMPVG-3' docs/HUMAN_TODO.md && grep -qF -- '12.TIMPVG-4' docs/HUMAN_TODO.md && grep -qF -- '12.TIMPVG-5' docs/HUMAN_TODO.md && grep -qF -- '12.TIMPVG-6' docs/HUMAN_TODO.md && grep -qF -- 'pnpm test:live intake-google' docs/HUMAN_TODO.md && grep -qF -- '| `pnpm test:live intake-google` |' docs/HOWTO.md",
           "timeout_s": 60
         },
         {
@@ -2988,11 +3205,11 @@
           "timeout_s": 60
         },
         {
-          "cmd": "base=$(git log -1 --format=%H --grep='^TIMPVGS10: ') && test -n \"$base\" && git diff --numstat $base -- docs/ARCHITECTURE.md docs/BUILD_REPORT.md docs/DECISIONS.md docs/HUMAN_TODO.md autobuild/UI_DEFERRED.md | awk '$2 > 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
+          "cmd": "base=$(git log -1 --format=%H --grep='^TIMPVGS10: ') && test -n \"$base\" && git diff --numstat $base -- docs/ARCHITECTURE.md docs/BUILD_REPORT.md docs/DECISIONS.md docs/HOWTO.md docs/HUMAN_TODO.md autobuild/UI_DEFERRED.md | awk '$2 > 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
           "timeout_s": 60
         },
         {
-          "cmd": "base=$(git merge-base origin/main HEAD); { git diff --name-only $base; git ls-files --others --exclude-standard; } | grep -vE '^(autobuild/|docs/(ARCHITECTURE|BUILD_REPORT|DECISIONS|HOWTO|HUMAN_TODO|KPI_LOG|THREAT_MODEL)[.]md$|docs/acceptance/suites[.]json$|docs/design/part-40|docs/plan/BUILD_ORDER[.]md$|packages/server/(src|test)/intake/sources/|packages/server/src/connectors/(call|types/index|types/pipedrive|types/google)[.]ts$|packages/server/test/connectors/(registry[.]test|oauth-fake)[.]ts$|packages/server/test/live/intake-(pipedrive|google)[.]live[.]test[.]ts$|packages/config/src/features[.]ts$|packages/api-contract/test/contract[.]test[.]ts$|packages/i18n/locales/(en|ar-XB)[.]json$|[.]env[.]example$|packages/server/src/testing[.]ts$|packages/server/test/billing/support[.]ts$|THIRD_PARTY[.]md$)' > .tmp/google-outside.txt; if [ -s .tmp/google-outside.txt ]; then echo 'files outside the track:'; cat .tmp/google-outside.txt; exit 1; fi",
+          "cmd": "base=$(git merge-base origin/main HEAD); { git diff --name-only $base; git ls-files --others --exclude-standard; } | grep -vE '^(autobuild/|apps/admin/src/routes/connectors([.]test)?[.]tsx$|docs/(ARCHITECTURE|BUILD_REPORT|DECISIONS|HOWTO|HUMAN_TODO|KPI_LOG|THREAT_MODEL)[.]md$|docs/acceptance/suites[.]json$|docs/design/part-40|docs/plan/BUILD_ORDER[.]md$|packages/server/(src|test)/intake/sources/|packages/server/src/connectors/(call|types/index|types/pipedrive|types/google)[.]ts$|packages/server/test/connectors/(registry[.]test|oauth-fake)[.]ts$|packages/server/test/live/intake-(pipedrive|google)[.]live[.]test[.]ts$|packages/config/src/features[.]ts$|packages/api-contract/test/contract[.]test[.]ts$|packages/i18n/locales/(en|ar-XB)[.]json$|[.]env[.]example$|packages/server/src/testing[.]ts$|packages/server/test/billing/support[.]ts$|THIRD_PARTY[.]md$)' > .tmp/google-outside.txt; if [ -s .tmp/google-outside.txt ]; then echo 'files outside the track:'; cat .tmp/google-outside.txt; exit 1; fi",
           "timeout_s": 60
         },
         {
@@ -3040,7 +3257,6 @@
         "docs/research",
         "docs/security",
         "docs/THREAT_MODEL.md",
-        "docs/HOWTO.md",
         "docs/RUNBOOK.md"
       ]
     }

@@ -6,6 +6,8 @@
 under "Done when", none failed, skipped or todo, a type check, and the three phases. Run them as the gate does, two at once:
 `(node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint; b=$?; wait $a && test $b = 0)`, then
 `node tools/verify.mjs --only check`.
+The repository's typecheck leaves test files out, so check yours with a command of its own, as the gate does (add every other test file you change):
+`mkdir -p .tmp && printf '%s' '{"extends":"../tsconfig.base.json","compilerOptions":{"types":["node"]},"files":["../packages/server/test/intake/sources/google-sheets-cells.test.ts"]}' > .tmp/google-ts-TIMPVGS06.json && pnpm exec tsc --noEmit -p .tmp/google-ts-TIMPVGS06.json`
 
 When all of that passes, run the full `pnpm verify` **once, last, in the background, to its end**, with nothing beside it: 20 to
 40 minutes here, so never stop it for its time. Then `cp .tmp/verify/vitest.json .tmp/google-verify-TIMPVGS06.json` and
@@ -27,7 +29,7 @@ columns, and turns a cell of Google's answer into our text. What is lost is coun
 
 - docs/design/part-40-sources.md section 4 (cells, fields); docs/design/part-40-vendors/google-sheets.md section 3.6 and the tables after it
   up to 3.8 (numbers, dates, errors, formats); autobuild/reports/TIMPVGS01.md "Google Sheets facts"
-- packages/server/src/intake/sources/define.ts lines 130 to 180 (`SourceField`, `SourceNotice`), cells.ts (`cleanText`, `cellOf`, `isoTime`, `joinFields`)
+- packages/server/src/intake/sources/define.ts lines 100 to 158 (`SourceNotice`, `SourceField`), cells.ts (`cleanText`, `cellOf`, `isoTime`, `joinFields`)
 - packages/server/src/connectors/types/google.ts: `SheetCell`, `columnLetters` (step TIMPVGS04)
 - packages/scheduling/src/time.ts: `zonedInstant`, `isValidTimeZone`; fakes/google-sheets.ts: its cells written by hand
 

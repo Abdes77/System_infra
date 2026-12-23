@@ -6,6 +6,8 @@
 under "Done when", none failed, skipped or todo, a type check, and the three phases. Run them as the gate does, two at once:
 `(node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint; b=$?; wait $a && test $b = 0)`, then
 `node tools/verify.mjs --only check`.
+The repository's typecheck leaves test files out, so check yours with a command of its own, as the gate does (add every other test file you change):
+`mkdir -p .tmp && printf '%s' '{"extends":"../tsconfig.base.json","compilerOptions":{"types":["node"]},"files":["../packages/server/test/intake/sources/google-harden.test.ts"]}' > .tmp/google-ts-TIMPVGS09.json && pnpm exec tsc --noEmit -p .tmp/google-ts-TIMPVGS09.json`
 
 When all of that passes, run the full `pnpm verify` **once, last, in the background, to its end**, with nothing beside it: 20 to
 40 minutes here, so never stop it for its time. Then `cp .tmp/verify/vitest.json .tmp/google-verify-TIMPVGS09.json` and
@@ -24,16 +26,11 @@ Someone with a Google account and with links, tab names, cells and contact texts
 wrong text into a table. What was found is repaired, each with a test. The step's review is made by an agent that saw
 neither this step nor the build.
 
-## Needs of TIMPV1
-
-Nothing more. Its Pipedrive source (TIMPV1S06), long runs (TIMPV1S07) and hardening (TIMPV1S08) may have been
-merged by the orchestrator since; TIMPV1S08 may change the interface. If so, the first thing is to run both sources' tests again and to
-fit our two sources to what changed, never the other way round. Say in the report which of the three are in the branch.
-
 ## Read
 
 - docs/design/part-40-sources-review.md section 1 (V1 to V11); docs/design/part-40-sources.md sections 4, 5, 10; docs/THREAT_MODEL.md
-  lines 114, 115 and 182 to 185 (connectors, their secrets, OAuth)
+  lines 114, 115 and 182 to 185 (connectors, their secrets, OAuth) and "Data from a connected platform (track TIMPV1)"; harden.test.ts beside the kit (the pattern;
+  what it shows of the runner is not shown again)
 - packages/server/src/connectors/types/google.ts; intake/sources/google-sheets-cells.ts, google_sheets.ts, google_contacts.ts, run.ts; the Google tests and fakes
 - autobuild/steps/TIMPVGS04.md to TIMPVGS08.md; autobuild/reports/TIMPVGS01.md "Not confirmed"
 
@@ -52,14 +49,16 @@ Look at each row, try it, and give the report a table `| H1 | what was tried | t
 
 - H1 links: every shape of host, user name, port, `..`, encoded slash, other script's letters, 100,000 characters, 21 links, lists that are no list
 - H2 tab names: quotes, `!`, `:`, line breaks, `{{secret:oauthAccessToken}}`, 1,000 characters, a name like a range, two tabs alike but for case
-- H3 cursors and marks changed by hand: other tab, other spreadsheet, other columns, `n` below `l`, sizes, `__proto__`, valid JSON of another source
-- H4 answers of the wrong kind at every member either source reads: missing, null, number for text, list for object, 1e308, -0, deep, empty
-- H5 a sheet that changes at every page; one of 10,000,000 rows without content; `rowCount` that grows for ever: the read ends and says so
+- H3 cursors and marks: none holds a title, a header, a cell or another text of the customer's; changed by hand: other tab, other spreadsheet, other columns, `n` below `l`, sizes, `__proto__`, valid JSON of another source
+- H4 answers of the wrong kind at every member either source reads: missing, null, number for text, list for object, 1e308, -0, deep, empty; an empty 204
+  and 304 in the middle of every list read by cursor is `bad_answer`, never its end; a million empty rows or cells in 4 MiB
+- H5 a sheet that changes at every page; one of 10,000,000 rows without content; `rowCount` that grows for ever: the read ends and says so; 429 in the
+  middle of `objects` and `fields`, which have no pace (a known limit): the same cursor works later
 - H6 slow patterns: every regular expression on text of 100,000 characters under 50 ms; no quadratic work over 1,000 rows of 500 columns
 - H7 row numbers and ids: no id twice in one read; a deleted id is never a row of the same page; the hexadecimal fallback on huge numbers and `c0`
 - H8 dates: day 60 and 1900, the hour skipped and repeated in Stockholm, zones by offset, an unknown zone, 23:59:59.7, years outside 1 to 9999
 - H9 secrets: tokens in no error, notice, log line, mark or cursor; the scope asked for is read-only and one per entry
-- H10 no operation builds anything but a GET to its one host, whatever the input; no code path uses an address out of an answer
+- H10 no operation builds anything but a GET to its one host from constants and checked inputs, whatever the input; no code path uses an address out of an answer
 - H11 sizes: a cell of 100,000 characters, a page near 4 MiB, a contact with 500 entries; size lowered to 1 still moves on;
   the smallest first page and `fields` of a sheet whose header row alone is too large
 - H12 scopes granted in part (403 everywhere, or only on `people/me`), API switched off, blocked by an administrator: a code a screen can explain

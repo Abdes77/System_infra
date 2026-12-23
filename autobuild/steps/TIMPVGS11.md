@@ -13,7 +13,8 @@ Someone who did not build this can run it, switch it on, and knows what was neve
 
 ## Needs of TIMPV1
 
-Nothing. If TIMPV1S10 has written "Reading from a connected platform" in docs/ARCHITECTURE.md, point to it and do not repeat it.
+Nothing. Its sections "Reading from a connected platform (track TIMPV1)" in docs/ARCHITECTURE.md and "Data from a connected platform (track TIMPV1)" in
+docs/THREAT_MODEL.md are there: point to them and do not repeat them.
 
 ## Read
 
@@ -25,7 +26,7 @@ Nothing. If TIMPV1S10 has written "Reading from a connected platform" in docs/AR
 
 ## Owns
 
-docs/ARCHITECTURE.md, docs/BUILD_REPORT.md, docs/HUMAN_TODO.md, autobuild/UI_DEFERRED.md (added lines), `- TIMPVGS11:` lines in docs/DECISIONS.md
+docs/ARCHITECTURE.md, docs/BUILD_REPORT.md, docs/HUMAN_TODO.md, autobuild/UI_DEFERRED.md (added lines), one row in docs/HOWTO.md "Commands", `- TIMPVGS11:` lines in docs/DECISIONS.md
 
 ## Do not change
 
@@ -34,10 +35,10 @@ Everything else.
 ## Interfaces
 
 - **ARCHITECTURE** `## Reading from Google (track TIMPVG)`: the two connectors and sources, one Google app with one scope per connection, how a sheet is
-  read (one call for cells and formats, header and last-row hash, never past the grid), how contacts are read (page token, mark and its version, 7
+  read (the tab found by its id, one call for cells and formats, header and last-row hash, no text of the customer's in a cursor, never past the grid), how contacts are read (page token, mark and its version, 7
   days), what a cell looks like, what is left out, what each code means to a person, the known limits
   (a sheet that changes by itself, a row too large alone, links and chips behind a text, a size lowered in the middle of a read of contacts, one revoke for
-  several connections).
+  several connections, no pace between the pages of `objects` and `fields`).
 - **HUMAN_TODO**, in the part 40 section, ids `12.TIMPVG-1` and up, in its form with a `Confirm:` line each:
   1. (owner) one Google Cloud project with the Sheets and People APIs on, one web client with the redirect address of `.env.example`, both scopes, the review for
      sensitive scopes, and published: while it is in testing a sign-in ends after 7 days; `OAUTH_GOOGLE_CLIENT_ID` and `_SECRET` set. No restricted scope in the same project.
@@ -50,16 +51,17 @@ Everything else.
   6. grant `connectors.core`, `connectors.oauth`, `intake.google_sheets`, `intake.google_contacts` to one test workspace, and only after 1 to 4 to customers
 - **UI_DEFERRED**, rows `| TIMPVG | TIMPVGS11 | ... | ... |`: the field for 1 to 20 links to sheets, with help for sharing a sheet and for an Excel file in Drive; both
   platforms in the picker; the words for `cursor_expired` ("the sheet was changed while it was read") and for each notice code
+- **HOWTO**, table "Commands", under the row of `pnpm test:live intake-pipedrive`: `pnpm test:live intake-google` with its two variables, as point 6 of "Add a source to read from" asks
 - **BUILD_REPORT** `## Final build, track TIMPVG`: the steps TIMPVGS01 to TIMPVGS11 with their results, KIMP20, KIMP21, KIMP22 and K6 with their readings, the commands that
   prove it, `Not verified` (nothing was checked against Google; the open facts), `Deploy: nothing to migrate, two optional variables`,
   `Frozen clauses changed: none`
 
 ## Done when
 
-- the four documents have their sections; every sentence agrees with the code; no fact is given as checked against Google
+- the four documents have their sections and HOWTO its row; every sentence agrees with the code; no fact is given as checked against Google
 - no line of another track is removed; no file outside this track's and TIMPV1's differs from main
 - `node tools/verify.mjs --only check` exits 0
 
 ## Out of scope
 
-Code, tests, THREAT_MODEL and HOWTO (TIMPV1S10 writes the general parts).
+Code, tests, THREAT_MODEL and the rest of HOWTO (TIMPV1S10a wrote the general parts).

@@ -6,6 +6,8 @@
 below but the full verify, and the three phases. Run those as the gate does, two at once:
 `(node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint; b=$?; wait $a && test $b = 0)`, then
 `node tools/verify.mjs --only check`.
+The repository's typecheck leaves test files out, so check yours with a command of its own, as the gate does (add every other test file you change):
+`mkdir -p .tmp && printf '%s' '{"extends":"../tsconfig.base.json","compilerOptions":{"types":["node"]},"files":["../packages/server/test/live/intake-google.live.test.ts"]}' > .tmp/google-ts-TIMPVGS10.json && pnpm exec tsc --noEmit -p .tmp/google-ts-TIMPVGS10.json`
 
 When all of that passes, run the full `pnpm verify` **once, last, in the background, to its end**, with nothing beside it: 20 to
 40 minutes here, so never stop it for its time. Then `cp .tmp/verify/vitest.json .tmp/google-verify-TIMPVGS10.json` and
@@ -26,12 +28,12 @@ The finished track is measured once more, every acceptance command passes, and t
 
 ## Needs of TIMPV1
 
-Nothing. If its later steps are merged by now, `pnpm test packages/server/test/intake/sources` runs their tests too, and they pass.
+Nothing. `pnpm test packages/server/test/intake/sources` runs its tests too, and they pass (`long.slow.test.ts` is not in it and is not run).
 
 ## Read
 
 - autobuild/SPEC.md Q40.252 and the table of KPIs; docs/KPI_LOG.md (head and last rows); tools/test/live.mjs
-- packages/server/test/live/schedule-calendly.live.test.ts (the pattern); connectors/types/google.ts
+- packages/server/test/live/schedule-calendly.live.test.ts (the pattern) and intake-pipedrive.live.test.ts (what is printed); connectors/types/google.ts
 
 ## Owns
 
@@ -58,7 +60,7 @@ counts and statuses, never a cell, a name or the token.
 which writes the row itself when `K6_STEP` names the step.
 
 **Commands**, each quoted in the report with its exit code and time: `env -u INTAKE_GOOGLE_ACCESS_TOKEN -u INTAKE_GOOGLE_SPREADSHEET pnpm test:live intake-google`;
-`pnpm test packages/server/test/intake/sources`; `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict`;
+`pnpm test packages/server/test/intake/sources`; the type check of the gate note; `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict`;
 `K6_STEP=TIMPVGS10 pnpm kpi:k6 --gate`; the three phases; last `pnpm verify`, as the gate note says.
 
 ## Done when
