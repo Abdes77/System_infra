@@ -33,7 +33,9 @@ import {
   type ConfigStack,
   type EffectiveConfig,
   effectiveConfig,
+  isMemberRole,
   type LiveObject,
+  rolesOf,
   toSchemaView,
   workflowFormulaIssues,
 } from '@erp/config';
@@ -163,7 +165,9 @@ export interface WorkflowCheckInput {
  *   of a valid shape, `run_as_required` at `runAs` (a schedule or webhook trigger that does not
  *   run as a role), `trigger_needs_type` at `trigger.typeId` (a record trigger on a type that is
  *   not in the visible schema), and `missing_ref` at each path of `workflowRefs` whose record
- *   type, field or role is not in the visible draft (users and connections are tenant data).
+ *   type, field or role is not in the visible draft (users and connections are tenant data). A
+ *   portal role is answered as a role that does not exist (design part 20, 2.10): no member holds
+ *   one and no run acts as one.
  *   Sorted by path, code, then `from`.
  * - `features`: the keys of `workflowFeatureUnits(body)` that are not in `features`, sorted.
  */
@@ -186,7 +190,9 @@ export function workflowCheck(input: WorkflowCheckInput): {
   if (parsed.success) {
     const { trigger, runAs } = parsed.data;
     const types = new Map(schema.types.map((t) => [t.id, new Set(t.fields.map((f) => f.id))]));
-    const roles = new Set(effective.objects.filter((o) => o.kind === 'role').map((o) => o.id));
+    const roles = new Set(
+      effective.objects.flatMap((o) => (o.kind === 'role' && isMemberRole(o.body) ? [o.id] : [])),
+    );
     if ((trigger.kind === 'schedule' || trigger.kind === 'webhook') && runAs.kind !== 'role') {
       issues.push({ path: 'runAs', code: 'run_as_required' });
     }
@@ -502,17 +508,24 @@ async function stepItems(
   });
 }
 
-/** The published button workflow `workflowId` with every feature it needs on; else null. */
-async function startableButton(t: TenantContext, workflowId: string): Promise<WorkflowBody | null> {
+/**
+ * The published button workflow `workflowId` with every feature it needs on, and the published
+ * configuration it is of; else null.
+ */
+async function startableButton(
+  t: TenantContext,
+  workflowId: string,
+): Promise<{ body: WorkflowBody; effective: EffectiveConfig } | null> {
   const published = await publishedConfig(t.tenant.id);
   const found = published?.effective.objects.find(
     (o) => o.kind === 'workflow' && o.id === workflowId,
   );
-  if (found?.kind !== 'workflow') return null;
+  if (!published || found?.kind !== 'workflow') return null;
   const body = found.body;
   if (!isStartable(body, 'button')) return null;
   const on = new Set(t.features);
-  return workflowFeatureUnits(body).every((key) => on.has(key)) ? body : null;
+  if (!workflowFeatureUnits(body).every((key) => on.has(key))) return null;
+  return { body, effective: published.effective };
 }
 
 /**
@@ -733,16 +746,18 @@ export const workflows = {
   start: impl.workflows.start.handler(async ({ input, context, errors }) => {
     const raise = errors as unknown as Raise;
     const t = tenantContext(context);
-    const body = await startableButton(t, input.workflowId);
-    if (!body || body.trigger.kind !== 'button') throw raise.NOT_FOUND?.();
+    const found = await startableButton(t, input.workflowId);
+    if (!found || found.body.trigger.kind !== 'button') throw raise.NOT_FOUND?.();
     // A read-only preview changes nothing, a run included (T08ES15). A preview as roles is
     // read-only whatever `x-config-preview` says (configuration.md §8.3), `live` included.
     if (readOnlyPreview(t)) throw raise.FORBIDDEN?.();
-    const trigger = body.trigger;
-    // The clicker's own roles in the published configuration (never a preview's).
+    const { trigger } = found.body;
+    // The clicker's own roles in the published configuration (never a preview's), as a member
+    // holds them: a portal role's id among the assigned ones opens nothing (`rolesOf`).
     if (trigger.roles !== undefined && trigger.roles.length > 0) {
-      const held = new Set(await getUserRoleIds(t.db, t.user.id));
-      if (!trigger.roles.some((roleId) => held.has(roleId))) throw raise.FORBIDDEN?.();
+      const held = rolesOf(found.effective, await getUserRoleIds(t.db, t.user.id));
+      const named = new Set(trigger.roles);
+      if (!held.some((role) => named.has(role.id))) throw raise.FORBIDDEN?.();
     }
     if (input.recordId !== undefined) {
       // The clicker must read the record (also for a run as a service role), of the trigger's

@@ -46,5 +46,50 @@
     "code": "8852a1ad13156bb9ef7e277234c1b0fbaab84797e24fe4710138497ea62589e9",
     "log": "b7899d588c937777f2873aea122a4579912a6d96415e1a7e787600b9ad9cef4d",
     "json": "09be0c631530cde765c0cc13f6eed41f63c712f59b5848104be07c2668e4fba5"
+  },
+  {
+    "run": 4,
+    "step": "T20BS03",
+    "by": "agent",
+    "at": "2026-12-23T07:50:07.969Z",
+    "pid": 27528,
+    "seconds": 1418,
+    "exit": 1,
+    "testFiles": 1563,
+    "passed": 64927,
+    "failed": [
+      "tools/db/prune-test-tenants.test.ts"
+    ],
+    "changedWhileRunning": false,
+    "code": "9a42feb6c0539f3576efb07965751edf936e83c5f2671c3c89729bf2ff44cf2f",
+    "log": "799d818c95fa34f724bd2259de3fc5912e11ac12d81d76557dc32c8dd5a329db",
+    "json": "8901901c93e21706784e83b34e2379b8faf88e87c39e80d282f8c9ceeb5b14b5",
+    "alone": {
+      "at": "2026-12-23T08:14:15.610Z",
+      "files": {
+        "tools/db/prune-test-tenants.test.ts": {
+          "changedByTrack": false,
+          "passesAlone": true
+        }
+      },
+      "qualifies": true,
+      "why": ""
+    }
+  },
+  {
+    "run": 5,
+    "step": "T20BS03",
+    "by": "agent",
+    "at": "2026-12-23T08:20:24.619Z",
+    "pid": 27776,
+    "seconds": 1270,
+    "exit": 0,
+    "testFiles": 1563,
+    "passed": 64928,
+    "failed": [],
+    "changedWhileRunning": false,
+    "code": "9a42feb6c0539f3576efb07965751edf936e83c5f2671c3c89729bf2ff44cf2f",
+    "log": "31ff61f48d7979901b2744a99b10b8a8007d3cf5446bbc205880bcbdb2202b3b",
+    "json": "451cf80fc47dcc733e60de16868088ef8f758a54239c51890dcbfd10c3b8675f"
   }
 ]

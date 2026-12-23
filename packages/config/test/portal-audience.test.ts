@@ -376,6 +376,31 @@ describe('the delegation rule judges a portal role as any other', () => {
     expect(refused([], [narrow], null)).toEqual(at);
   });
 
+  // T20BS03: `covers` with `linked` (permissions.md §2.14), for a new and for a changed portal role.
+  it('a link rule of a portal role is held only by an unconditional rule, of a member role by an equal one', () => {
+    const when = { v: 1, root: { op: 'eq', left: { field: NAME }, right: { value: 'a' } } };
+    const linkRule = { [INVOICE]: { read: { allow: true, when, via: [{ field: NAME }] } } };
+    const LINKER = id(31);
+    const linker = role(LINKER, 'x_linker', { rules: linkRule });
+    const asMember = role(PLAIN, 'x_q', { rules: linkRule });
+    const renamed = (r: ReturnType<typeof role>) => ({
+      ...r,
+      body: { ...r.body, rules: { [INVOICE]: {} } } as unknown as RoleBody,
+    });
+    // The publisher holds the very same rule and nothing wider.
+    expect(refused([linker], [linker, asMember], [LINKER])).toEqual([]);
+    expect(refused([linker], [linker, portal(linkRule)], [LINKER])).toEqual(at);
+    expect(refused([linker, portal({})], [linker, portal(linkRule)], [LINKER])).toEqual(at);
+    // Taking it away is judged the same way.
+    expect(refused([linker, portal(linkRule)], [linker], [LINKER])).toEqual(at);
+    expect(refused([linker, asMember], [linker, renamed(asMember)], [LINKER])).toEqual([]);
+    expect(
+      refused([linker, portal(linkRule)], [linker, renamed(portal(linkRule))], [LINKER]),
+    ).toEqual(at);
+    // The unconditional rule holds it.
+    expect(refused([linker], [linker, portal(linkRule)], [PUBLISHER])).toEqual([]);
+  });
+
   it('a change of a portal role is a change (`roleDefChanged`)', () => {
     expect(roleDefChanged(own(...base, narrow), own(...base, wide), PORTAL)).toBe(true);
     expect(roleDefChanged(own(...base), own(...base, narrow), PORTAL)).toBe(true);

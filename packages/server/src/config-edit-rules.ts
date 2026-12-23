@@ -1,7 +1,8 @@
 // The rules of a configuration edit (design part 4, 4.5; part 8, 2.29; part 9, 4.5; part 7, 4.6;
 // part 12, 4.1): the grant each object kind needs (`grantOfKind`), the kinds a list of draft
 // operations touches, read from the draft and the layers below and never from what the request
-// states (`opKinds`, `forbiddenOp`), and the features an operation needs (`featureIssue`). Moved
+// states (`opKinds`, `forbiddenOp`), the features an operation needs (`featureIssue`), and the
+// audience of a role, which an operation keeps whole (`portalRoleIssue`, part 20, 4.4). Moved
 // unchanged from `procedures/builder.ts` (T13ES02), which imports and re-exports them, so
 // `builder.draftApply` and the builder help (`ai/builder-help.ts`) judge an operation the same way.
 import { isDeepStrictEqual } from 'node:util';
@@ -10,7 +11,9 @@ import {
   applyPatch,
   CONFIG_SCHEMA_VERSION,
   type DraftOp,
+  type EffectiveConfig,
   isPatchEntry,
+  isPortalRole,
   type ObjectKind,
   parseConfigDoc,
   roleAppUnits,
@@ -124,6 +127,8 @@ export const FORMULAS_FEATURE = 'records.formulas';
  * part 12, 4.1).
  */
 export const ACCESS_RULES_FEATURE = 'access.rules';
+/** The feature of the tenant's portal: its roles may use role variables and links (part 20, 2.11). */
+export const PORTAL_FEATURE = 'portal';
 
 type Before = { kind: string; body: unknown };
 
@@ -132,6 +137,9 @@ const isRecord = (x: unknown): x is Record<string, unknown> =>
 /** The own member `name` of `x`, or undefined. */
 const memberOf = (x: unknown, name: string): unknown =>
   isRecord(x) && Object.hasOwn(x, name) ? x[name] : undefined;
+/** Whether a role body as a request or a stored document gives it is a portal role's. */
+const isPortalBody = (body: unknown): boolean =>
+  isPortalRole({ audience: memberOf(body, 'audience') });
 const FIELD_FORMULA_MEMBERS = ['computed', 'defaultValue', 'showWhen'] as const;
 const NUMBER_PATTERN_MEMBERS = ['pattern', 'dateFieldId', 'perFieldId'] as const;
 
@@ -260,7 +268,9 @@ function patchedBody(
  * exactly as the units of `builder.role_apps` are: with the state before the call (an `add`, and an
  * `update` of an id an earlier `add` of the call added, with nothing), so an unchanged link rule
  * next to an edited name passes and no change can be split over two operations; `remove` and
- * `restore` pass.
+ * `restore` pass. With `portal` on, a role whose new body has the audience `portal` may use them
+ * without this key (design part 20, 2.11). An operation that turns a portal role into a member role
+ * is compared with nothing: what the portal role was allowed does not carry over.
  */
 export function featureIssue(
   target: DraftOpsTarget,
@@ -269,6 +279,7 @@ export function featureIssue(
 ): number | null {
   const roleApps = features.includes(ROLE_APPS_FEATURE);
   const accessRules = features.includes(ACCESS_RULES_FEATURE);
+  const portal = features.includes(PORTAL_FEATURE);
   const themes = features.includes(THEME_FEATURE);
   const on = (key: string): boolean => features.includes(key);
   // The objects before the call: a later layer wins, a tombstone removes; the draft's entry
@@ -319,10 +330,18 @@ export function featureIssue(
     }
     return true;
   };
+  /** Whether writing `to` over `from` needs the key `access.rules`, which is off. */
+  const accessRulesOff = (kind: string, from: unknown, to: unknown): boolean => {
+    if (accessRules) return false;
+    const toPortal = kind === 'role' && isPortalBody(to);
+    if (toPortal && portal) return false;
+    const was = kind === 'role' && isPortalBody(from) && !toPortal ? undefined : from;
+    return !isDeepStrictEqual(accessRuleUnits(kind, was), accessRuleUnits(kind, to));
+  };
   /** Whether the units the features off govern differ between two bodies of a kind. */
   const changes = (kind: string, from: unknown, to: unknown): boolean =>
     (!roleApps && !isDeepStrictEqual(roleAppUnits(kind, from), roleAppUnits(kind, to))) ||
-    (!accessRules && !isDeepStrictEqual(accessRuleUnits(kind, from), accessRuleUnits(kind, to)));
+    accessRulesOff(kind, from, to);
   const formulas = on(FORMULAS_FEATURE);
   // The formula rule reads the objects as the store lays them, patch entries applied.
   const liveBefore = formulas
@@ -355,6 +374,55 @@ export function featureIssue(
       const fresh = added.get(op.id);
       const was = fresh === undefined ? before.get(op.id) : { kind: fresh, body: undefined };
       if (was !== undefined && changes(was.kind, was.body, op.body)) return index;
+    }
+  }
+  return null;
+}
+
+/** Why `builder.draftApply` refuses an operation on a role, at `objects.<role id>`. */
+export interface PortalRoleIssue {
+  path: string;
+  code: 'portal_role_grant' | 'audience_changed';
+}
+
+/**
+ * The first operation that would break the audience of a role, or null (design part 20, 2.10, 4.4;
+ * configuration.md §4.5). Judged is each `add` or `update` of a role, the kind read by `opKinds`:
+ *
+ * - `portal_role_grant`: its body is a portal role's and has a grant that is `true`;
+ * - `audience_changed`: its audience differs from that of the role of this id live in `published`
+ *   or, when none is, live in the layers below; absent is `members`. A role that only the draft
+ *   has may change its audience.
+ *
+ * `published` is the effective published configuration (null: none), never the request's word nor
+ * the draft. Publishing judges both again, for `remove` and `restore` too.
+ */
+export function portalRoleIssue(
+  target: DraftOpsTarget,
+  published: EffectiveConfig | null,
+  ops: readonly DraftOp[],
+): PortalRoleIssue | null {
+  const kinds = opKinds(target, ops);
+  const publishedRoles = new Map(
+    (published?.objects ?? []).flatMap((o) => (o.kind === 'role' ? [[o.id, o.body]] : [])),
+  );
+  const below = liveObjects(target.layers.map((l) => l.doc));
+  /** The body whose audience the role keeps, or undefined when only the draft has it. */
+  const keptBody = (id: string): unknown => {
+    const live = below.get(id);
+    return publishedRoles.get(id) ?? (live?.kind === 'role' ? live.body : undefined);
+  };
+  for (const [index, op] of ops.entries()) {
+    if ((op.op !== 'add' && op.op !== 'update') || !kinds[index]?.includes('role')) continue;
+    const { id, body } = op.op === 'add' ? op.object : op;
+    const path = `objects.${id}`;
+    const grants = memberOf(body, 'grants');
+    if (isPortalBody(body) && isRecord(grants) && Object.values(grants).includes(true)) {
+      return { path, code: 'portal_role_grant' };
+    }
+    const kept = keptBody(id);
+    if (kept !== undefined && isPortalBody(kept) !== isPortalBody(body)) {
+      return { path, code: 'audience_changed' };
     }
   }
   return null;

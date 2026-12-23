@@ -1,4 +1,8 @@
 // `members`: the people of a workspace, their invitations and roles. Needs `manageMembers`.
+// Role ids given to a member (`invite`, `setRoles`) are refused with `VALIDATION`, each at
+// `roleIds`: `unknown_role` for an id the configuration does not define, `portal_role` for a role
+// of the customer portal (one issue per id; no member holds one), `out_of_range` for too many; and
+// then, at `roleIds.<id>`, `exceeds_own_rights` for a role the caller does not cover.
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
 
@@ -29,7 +33,7 @@ export const members = {
       seats: seatsSchema,
     }),
   ),
-  /** `SEAT_LIMIT` when no seat is left. */
+  /** `SEAT_LIMIT` when no seat is left; `VALIDATION` `portal_role` for a portal role. */
   invite: procedure({ ...manage, effect: 'change' })
     .input(z.object({ email: z.string(), roleIds: z.array(z.string()) }))
     .output(invitationSchema),
@@ -39,6 +43,7 @@ export const members = {
   remove: procedure({ ...manage, effect: 'change' })
     .input(z.object({ userId: z.string() }))
     .output(z.object({ userId: z.string() })),
+  /** `VALIDATION` `portal_role` for a portal role; one a member already has is taken as any role. */
   setRoles: procedure({ ...manage, effect: 'change' })
     .input(z.object({ userId: z.string(), roleIds: z.array(z.string()) }))
     .output(z.object({ userId: z.string(), roleIds: z.array(z.string()) })),
