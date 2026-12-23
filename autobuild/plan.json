@@ -1521,9 +1521,9 @@
       "title": "Zip bundles",
       "milestone": "M3",
       "kind": "build",
-      "model": "opus",
+      "model": "sonnet",
       "effort": "medium",
-      "why": "Opus medium: a loop over finished readers with a shared budget; the review runs at high because nested archives are the attack.",
+      "why": "Sonnet medium by the rule of 22 December 2026 (one package, tests frozen and named); the Opus high review and the frozen zip and hostile cases catch a mistake.",
       "depends_on": [
         "TIMPRS05"
       ],
@@ -1730,7 +1730,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Opus high: proving memory and time bounds needs a sound harness, and a weak one would hide faults.",
+      "why": "Opus high: measures every reader in child processes under a hard cap and repairs what is over; costs several readers left open meet here, and no command names the cause.",
       "depends_on": [
         "TIMPRS06"
       ],

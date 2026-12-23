@@ -78,6 +78,11 @@ In a Claude session vitest's default choice of reporter drops the lines of passi
 `limits.test.ts` calls `describeCases('limits')`. Besides that, for each member and each format that can pass it, prove the order: the memory held when the read stops is bounded by the limit, not by the file (measure in a
 child process: a 400 MB bomb with `maxUnpackedBytes` 10 MB must not raise the peak by more than a few tens of MB; the same for the bomb inside a workbook inside a zip, for `<row r="3000000">`, and for the padding bomb).
 
+**Costs the earlier reviews left open** (`autobuild/reports/TIMPRS04.review.md`, `TIMPRS05.review.md`, `TIMPRS04.md` "For the next steps"): build G8 and G9 of `TIMPR-DETAILS.md`, each with a test at the number and one above it (made in the test, not
+committed as a file) and a reading of the file that showed the cost, before and after. Copy both rules to `docs/DECISIONS.md`. G10 is measured only.
+
+This track's own lines for `vcf` and `@types/vcf` (`pnpm-workspace.yaml`, `tools/checks/pins.mjs`) are unused since TIMPRS05: if nothing imports them, take exactly those lines out and run `pnpm install`. No other line of a shared list is removed.
+
 **Near-limit valid files** are measured, not gated: a workbook of 250,000 by 20 cells (the plan measured 627 MB and 7 s with the bare package; the 512 MB and 5 s of KIMP10 are for damaged and hostile files, not for this one), a CSV of 50 MB, a JSON of 50 MB. The design's defaults do not change. Write a
 `Near-limit reads:` list (format, size, seconds, peak MB) for TIMPRS09 and the chain session.
 

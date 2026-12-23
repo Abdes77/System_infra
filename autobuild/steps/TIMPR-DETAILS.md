@@ -115,6 +115,11 @@ TIMPRS02b copy the lines a user of the package can notice, and the last section,
   counts as one) over `maxCells` are `too_many_cells`. (17 million `{}` in 52 MB cost `JSON.parse` 16 s and 1.6 GB.)
 - G7. A workbook's cells may repeat one long shared text: the characters of its cells as given out, each repeat counted, over
   `maxUnpackedBytes` are `unpacked_too_large`; for a zip the workbooks in it are added up. (1 MB of workbook gave 40 billion characters.)
+- G8. A workbook's elements that hold no value cost time too (49 million styled empty cells in 3 MB took 17 s, 80 million `<row/>` in 700 kB took 13 s). Counted over the whole read, whatever they hold:
+  more than 5,000,000 `<c>` elements are `too_many_cells`, more than 5,000,000 `<row>` elements are `too_many_rows`. Fixed numbers, not lowered by the caller's `limits`.
+- G9. JSON, in the same scan before `JSON.parse`: more than 200,000 **different** keys in the whole file are `too_many_cells` (4.5 million different keys cost `JSON.parse` 620 MB; repeated keys are shared
+  and cost little, so only different ones are counted). The scan keeps bounded numbers for the keys seen, never the keys themselves; a hash clash may only count too few. Fixed, not lowered by `limits`.
+- G10. A workbook that gives out nearly `maxUnpackedBytes` characters of different texts holds as many bytes: a valid file at a limit, measured in the near-limit list and not refused.
 
 ## Accepted deviations from design 14.2
 
@@ -124,3 +129,4 @@ Kept on purpose, no reason for BLOCKED; TIMPRS09 reports them to the chain sessi
 2. JSON deeper than 1,000 levels is `corrupt` though it is valid (E5), and G6 refuses a file by its nested values and top-level keys, which are no cells and tables in the strict sense.
 3. A CSV data row over `maxColumns` fields refuses the file (C3) where the design cuts longer rows; shorter excess is cut with the notice.
 4. `maxUnpackedBytes` also bounds the characters a workbook gives out (G7).
+5. A workbook with over 5,000,000 cell or row elements, empty ones included (G8), and a JSON file with over 200,000 different keys (G9) are refused.
