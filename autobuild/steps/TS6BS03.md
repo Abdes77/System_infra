@@ -1,13 +1,7 @@
 # TS6BS03 · One client for Neon's API, shared by the restore source and the coming host
 
-**Needs track T11F in main and main merged into this branch.** If `node autobuild/steps/ts6b-checks.mjs ready-t11f` fails, stop: write
-`STATUS: BLOCKED` with that one reason and change nothing. T11F brought `tools/neon-mock/server.mjs` and changed `packages/server-admin/src/restore/neon.ts`
-and `source.ts`; the names below were read on its branch before it was merged. Where the merged code differs, the code wins and the difference goes under "Deviations".
-
-**Track TS6A may still be missing** (`node autobuild/steps/ts6b-checks.mjs ready` tells). While it is, import nothing of it (no `registry.ts`, `seal.ts`, `url-scrub.ts`) and
-change none of its files: `packages/db/src/{index,contract,env,migrate,tenant-db,snapshot,storage,testing,platform-api}.ts`, the root `package.json`, `.env.example`,
-`tools/db/**`, `tools/accept/**`, `packages/i18n/locales/**` and the rest of the list in `autobuild/steps/ts6b-checks.mjs` (`early` fails otherwise). `docs/DECISIONS.md` gets new lines at its end only. In
-`packages/db/test/write-path/exports.test.ts` add this step's own lines, each with a comment, and change no other line.
+**Needs track T11F merged into this branch** (stop A). If `node autobuild/steps/ts6b-checks.mjs ready-t11f` fails, stop: write `STATUS: BLOCKED` with that one reason and change nothing. T11F brought `tools/neon-mock/server.mjs` and changed `packages/server-admin/src/restore/neon.ts` and `source.ts`; its names below were read on its branch
+(b230194b2, 23 December 2026) before it was merged. Track TS6A is merged too. Where the merged code differs, the code wins and the difference goes under "Deviations". `docs/DECISIONS.md` gets new lines at its end only; in `packages/db/test/write-path/exports.test.ts` add this step's own lines, each with a comment.
 
 ## Outcome
 
@@ -26,7 +20,7 @@ it from there with exactly today's behaviour. TS6BS05 builds the Neon host on th
 ## Owns
 
 - packages/db/src/hosts/neon-api.ts, packages/db/test/hosts/neon-api.test.ts (new)
-- packages/db/package.json: one line in `exports`, `"./neon-api": "./src/hosts/neon-api.ts"`; packages/db/test/write-path/exports.test.ts: the added
+- packages/db/package.json: one line in `exports` (today `.`, `./testing`, `./queue`, `./id`, `./storage`, `./snapshot-fake`), `"./neon-api": "./src/hosts/neon-api.ts"`; packages/db/test/write-path/exports.test.ts: the added
   line `'./neon-api'` in its list of entry points (it opens no database connection)
 - packages/server-admin/src/restore/neon.ts; tools/checks/egress-allow.json (the entry moves to the new file, its reason extended by
   "and database projects (track TS6B)"; the old entry goes if the old file no longer needs it); docs/DECISIONS.md (new lines at the end)
@@ -66,10 +60,9 @@ reaches an error. The restore source turns `NeonApiError` into `RestoreSourceErr
 stricter rule for a stand-in's host (`configuredAdminHost`, which needs the snapshot rule of `@erp/db`): it asks `neonEndpointHost(host)` without `local`, then that rule.
 
 - Nothing is created at a real host and no live key is used: unset `NEON_API_KEY` in every command you run.
-- A new test file that creates or migrates a database is named `*.slow.test.ts` (docs/HOWTO.md, "Add a dated table", as track T11A did), so
-  `pnpm verify` stays under its limit; run it with `ERP_SLOW_TESTS=1 pnpm test <file>`. The gate runs every one of them and fails when a named file did not run.
-- No message, log line, thrown error or stack carries a URL, a password or a key; an error of this code is a
-  fixed sentence with ids, role names and an SQLSTATE or HTTP status at most, without `cause`.
+- A new test file that creates or migrates a database is named `*.slow.test.ts` (docs/HOWTO.md, "Add a dated table"), so `pnpm verify` stays under its limit; run it with `ERP_SLOW_TESTS=1 pnpm test <file>`. The gate runs every one of them and fails when a named file did not run.
+- No message, log line, thrown error or stack carries a URL, a password or a key; an error of this code is a fixed sentence with ids, role names and an SQLSTATE or HTTP status at most, without `cause`.
+- The key and the base URL are scrubbed with `scrubUrlText` of packages/db/src/url-scrub.ts where a text of the outside is unavoidable; no second scrubbing rule.
 
 ## Tests
 
@@ -79,10 +72,9 @@ base, `local`, `neonEndpointHost` for a Neon host, `neon.tech` itself, another h
 
 ## Done when
 
-- `pnpm verify` exits 0: one full run to its end (about 27 minutes here: start it in the background with
-  its output in `.tmp/`, wait for it), and the report has the line `Verify: exit 0 in <seconds> s`. A reviewer who changed
+- `pnpm verify` exits 0: one full run to its end (about 27 minutes here: start it in the background with its output in `.tmp/`, wait for it), and the report has the line `Verify: exit 0 in <seconds> s`. A reviewer who changed
   anything does the same and writes that line into the review report; one who changed nothing starts it with `No changes needed.`
-- `node autobuild/steps/ts6b-checks.mjs ready-t11f` and `… early` print ok
+- `node autobuild/steps/ts6b-checks.mjs ready-t11f` prints ok
 - `node autobuild/steps/ts6b-checks.mjs tests packages/db/test/hosts/neon-api.test.ts:14 packages/server-admin/test/restore/neon.test.ts packages/server-admin/test/restore/source.test.ts packages/server-admin/test/restore/imports.test.ts packages/server-admin/test/lifecycle/branch.test.ts packages/server/test/isolation/lifecycle.test.ts` prints ok, all but the first file unchanged
 - `git grep -n "Bearer" packages/server-admin/src/restore packages/db/src` names the new file only
 - docs/DECISIONS.md has the line `- TS6BS03: reuse existing Neon API client of the restore source (moved to @erp/db/neon-api) instead of a second one`

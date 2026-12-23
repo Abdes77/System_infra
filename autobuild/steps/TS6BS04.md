@@ -1,18 +1,12 @@
 # TS6BS04 · The Neon stand-in also creates projects with a database
 
-**Needs track T11F in main and main merged into this branch.** If `node autobuild/steps/ts6b-checks.mjs ready-t11f` fails, stop: write
-`STATUS: BLOCKED` with that one reason and change nothing. T11F brought `tools/neon-mock/server.mjs` and changed `packages/server-admin/src/restore/neon.ts`
-and `source.ts`; the names below were read on its branch before it was merged. Where the merged code differs, the code wins and the difference goes under "Deviations".
-
-**Track TS6A may still be missing** (`node autobuild/steps/ts6b-checks.mjs ready` tells). While it is, import nothing of it (no `registry.ts`, `seal.ts`, `url-scrub.ts`) and
-change none of its files: `packages/db/src/{index,contract,env,migrate,tenant-db,snapshot,storage,testing,platform-api}.ts`, the root `package.json`, `.env.example`,
-`tools/db/**`, `tools/accept/**`, `packages/i18n/locales/**` and the rest of the list in `autobuild/steps/ts6b-checks.mjs` (`early` fails otherwise). `docs/DECISIONS.md` gets new lines at its end only. In
-`packages/db/test/write-path/exports.test.ts` add this step's own lines, each with a comment, and change no other line.
+**Needs track T11F merged into this branch** (stop A). If `node autobuild/steps/ts6b-checks.mjs ready-t11f` fails, stop: write `STATUS: BLOCKED` with that one reason and change nothing. T11F brought `tools/neon-mock/server.mjs` and changed `packages/server-admin/src/restore/neon.ts` and `source.ts`; its names below were read on its branch
+(b230194b2, 23 December 2026) before it was merged. Track TS6A is merged too. Where the merged code differs, the code wins and the difference goes under "Deviations". `docs/DECISIONS.md` gets new lines at its end only; in `packages/db/test/write-path/exports.test.ts` add this step's own lines, each with a comment.
 
 ## Outcome
 
 Track T11F brought `tools/neon-mock/server.mjs`: Neon's calls for the **branches** of a project, all in memory. This step extends that one file with the calls that **create and delete a project** and keeps a local database behind each project made that way, so `packages/db/src/hosts/neon.ts`
-(TS6BS05) and `pnpm db:create --host neon` (TS6BS11) are proven without an account. There is one stand-in for both: everything T11F's callers use works as before, and track TS6E, which restores from a branch of a created project, finds both sets of calls in one server.
+(TS6BS05) and `pnpm db:create --host neon` (TS6BS05a) are proven without an account. There is one stand-in for both: everything T11F's callers use works as before, and track TS6E, which restores from a branch of a created project, finds both sets of calls in one server.
 
 ## Read
 
@@ -63,16 +57,15 @@ created project; an id nobody created still behaves as T11F left it and starts n
 
 ## Done when
 
-- `node autobuild/steps/ts6b-checks.mjs ready-t11f` and `… early` print ok
-- `pnpm verify` exits 0: one full run to its end (about 27 minutes here: start it in the background with
-  its output in `.tmp/`, wait for it), and the report has the line `Verify: exit 0 in <seconds> s`
+- `node autobuild/steps/ts6b-checks.mjs ready-t11f` prints ok
+- `pnpm verify` exits 0: one full run to its end (about 27 minutes here: start it in the background with its output in `.tmp/`, wait for it), and the report has the line `Verify: exit 0 in <seconds> s`
 - `node autobuild/steps/ts6b-checks.mjs tests tools/neon-mock/test/server.slow.test.ts:16 packages/server-admin/test/lifecycle/branch.test.ts packages/server/test/isolation/lifecycle.test.ts` prints ok, the last two unchanged
 - after the tests `psql` lists no database `erp_neon_…` of this run, and no server is left running
 - docs/DECISIONS.md has the line `- TS6BS04: one Neon stand-in for branches (T11F) and projects (TS6B), T11F's file extended; it answers three calls beyond design 2.10 (list projects, endpoints, connection URI) because a stopped creation must find its project and its owner URL again`
 
 ## Review
 
-This step has no reviewer of its own: the reviewer of TS6BS06 reads it.
+This step has no reviewer of its own: the reviewer of TS6BS05a reads it.
 
 ## Out of scope
 

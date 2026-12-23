@@ -82,9 +82,6 @@
   "known": [
     "TS6BS01",
     "TS6BS02",
-    "TS6BS03",
-    "TS6BS04",
-    "TS6BS05",
     "TS6BS06",
     "TS6BS07",
     "TS6BS08",
@@ -93,6 +90,11 @@
     "TS6BS11",
     "TS6BS12",
     "TS6BS13",
+    "TS6BS03",
+    "TS6BS04",
+    "TS6BS05",
+    "TS6BS09a",
+    "TS6BS05a",
     "TS6BS14",
     "TS6BS15",
     "TS6BS16"

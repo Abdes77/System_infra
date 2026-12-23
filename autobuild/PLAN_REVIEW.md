@@ -92,3 +92,46 @@ TS6BS01 and TS6BS02 were built by then and were not changed. The architecture cr
 Rejected: nothing. One part of D2 was not taken as proposed ("no migrator credential: `remove` may run", without a further condition), for the two reasons above.
 
 Uncertain: T11F, TS6A and TS7A can still change before they merge. TS7A's own rehearsal and tests were read, not run. A branch of a created project has no database of its own in the stand-in; track TS6E decides that.
+
+## Replan of 23 December 2026
+
+By a planning agent (opus, high) after TS6A's head 9b907688 was merged into this branch (b02dd3164). TS6BS01 and TS6BS02 are done and unchanged. No requirement was dropped; where one is split, both steps cover it.
+
+**The order.** T11F may take long, so everything that can be built and proven without it comes first: TS6BS06 to TS6BS13, then stop A, then TS6BS03, 04, 05, 09a, 05a, then stop B, then TS6BS14 to TS6BS16. Steps keep their ids, so the numbers no longer rise. New milestones M4 (Neon and T11F) and M5.
+
+| What moved | From | To |
+| --- | --- | --- |
+| Every Neon case of creation, removal, the command, "like main" and the search for credentials; KDB4 for the stand-in; the review of TS6BS04; region `ca` refused by the command | TS6BS06, 10, 11, 12 | TS6BS05a (new, kind integrate) |
+| Archive runs (`finishArchiveRuns`), `partsDatabasesOf`, the archive tick: T11F's files | TS6BS09 | TS6BS09a (new) |
+| Correcting the later briefs against TS6A's final code | TS6BS06 | done here; TS6BS06 is now of kind build |
+
+**The seams for Neon until then.** `HostKind` includes `neon` and `hostFor('neon')` refuses with one fixed sentence (TS6BS06, opened by TS6BS05); `CREATABLE_HOSTS` in `create.ts` refuses it before anything is written, also when the adapter exists (TS6BS10, opened by TS6BS05a); `registryEnv` already carries the two variables (TS6BS07); the pooler host and the reference are opaque, `hostFor` is injectable (TS6BS10).
+
+**What TS6A's final code changed in the briefs.**
+- `setDatabase(sql, args, ctx)` takes `{ vars, keys, secrets }`, `requireMigrated(sql, id, vars, keys, secrets)`; the keys are read apart from the URLs; `readStdin`, `checkCredentialUrl` and the formatting stay in the tool (TS6BS06, 11).
+- `databaseUrl` and `listDatabases` cache (5 minutes, 60 seconds) and ask through `platform_api`: owner code reads the rows itself with `openCredential` (TS6BS07, 10).
+- `datedPartsDatabaseIds` is asynchronous and includes the registry: the hourly parts look is already half repaired (TS6BS09), and T11F's rule breaks without a word from git when both are merged (stop A, TS6BS09a).
+- `createScratch` takes only prefixes `erp_ts6a_<letters>_` and makes one database that is platform and `main` in one (all slow tests).
+- Line ranges, the scratch platform of the staff tests, the sections TS6A wrote in HOWTO, RUNBOOK, THREAT_MODEL and HUMAN_TODO: three sentences there become untrue with this track and get an added line each (TS6BS16).
+- `tools/checks/ci-workflow.mjs` says nothing yet about the commands of job `migrate`; the old brief leaned on TS7A's rules. TS6BS08 now describes the form without TS7A in full and keeps the one with it.
+
+**Findings of TS6A.** F1: TS6BS06, a role check of the stored `client` and `admin` credentials in the gate that opens a database, and stage 6 of `db:create`; the start-up check keeps reading the environment. F2: TS6BS08, `--all` and the gate in CI; a registered database in use that the job cannot reach makes it red. F6: no command over the whole registry runs on the shared test database; whole-list rules are tested on a
+scratch platform, `databases.list` only by the file's own rows. F5: see the split check below.
+
+**Decided while replanning.** One `servedDatabaseIds()` for all fleet lists instead of three queries (TS6BS09). Test files that use `erp_multi_platform` take a lock and delete their rows, because the gate runs `--target multi --all` over it.
+
+**ts6b-checks.mjs.** Every command was looked at for "compared with main".
+- `docs` compared with the merge base of main: TS6A's changed lines would count as this track's. Now it reads every head merged into this branch and main's own (`foreignHeads`), and a line one of them dropped is not this track's loss. Tried in a scratch clone: now, with TS6A landed in main, with T11F merged, with both landed and main merged; a changed line of TS6A is found each time.
+- `report` took "files of this step" from a diff that could hold a merge; now from the step's own commits. `frozen --reviewed` compares nothing with main (record lines, their reports, merges in the history of HEAD): it was right and passes. `suites` and `fullrun` compare with the last commit. TS6BS15 compared K3 and K5 to K7 with main's `kpi.json`; it now takes the file it starts from, which holds TS6A's newer readings.
+- `early` is out of every remaining step; the command answers ok for the two finished steps that name it, and its file list is gone.
+- New `gate`: the report line first, then the named tests beside typecheck, lint and check. These are the two lanes of `pnpm verify` on this machine (`lanesFor`), so one vitest run at a time uses the shared test database. Six test files with the three phases took 92 s. K1, K2 and K4 stay alone. It does not empty `.tmp/verify`, so a second try of the acceptance gate still finds the record.
+- New `split`: `pnpm test:split` over the test folders and files this track writes or changes, with their normal limits; every failure counts. `packages/db/test` as a whole could not pass, because `packages/db/test/contract/sql-isolation.test.ts` fails by time in split mode on main too (TS6A-F5). A first version ran that file again with 60 s a case; the coordinator had it removed, because no limit is raised to get a pass. The
+  file is now not run in split mode, and the report of TS6BS15 and the pull request say "not verified in split mode"; `pnpm verify` runs it with its normal limits.
+- The parts of `gate` and `static` keep the limits they had as checks of their own (tests 1,500 s, typecheck and lint 600 s, check 900 s); `suites` no longer takes a failed K3, K5, K6 or K7 command for a reading. No other raised limit, retry or exception was found in the script, the plan or the briefs.
+- Found by the split check: five tests of TS6A fail in a container whose `multi` databases are new, in plain `pnpm test` too, because the global setup leaves the flag `logs` of target `multi` at `v2`. With the flag set to `legacy` for one run, every path of the list that exists today passed (129 files); the flag was put back. TS6BS06 repairs the setup before anything else. Three paths of the list do not exist yet.
+
+**Models.** Opus high for the database, concurrency and work across packages (TS6BS06 to 10, 12, 13, 03, 05, 09a, 05a, 14); sonnet medium for TS6BS11, 04, 15, 16. Every review is opus high. No Fable in `plan.models`; the one security review is started by hand (stop B).
+
+**The validator's two warnings** are those answered above; for M3 the later TS6BS05a, of kind integrate, runs the whole path once more.
+
+**Uncertain.** T11F was read at b230194b2, with four of its steps to go; its names and the conflicts listed in the notes can change. Whether TS7A comes with T11F's head. How long the slow files take together: the timeouts of the gates are estimates. Nothing of Neon or RDS was tried.

@@ -1,9 +1,7 @@
 # TS6BS13 · Staff procedures `databases.list` and `databases.update`
 
-**Needs TS6A in main and main merged into this branch.** If `packages/db/src/registry.ts` is absent, stop:
-write `STATUS: BLOCKED` with that one reason and change nothing (`node autobuild/steps/ts6b-checks.mjs ready`
-says it). Names below were read on TS6A's branch before it was merged; where the merged code differs, the
-code wins and the difference goes under "Deviations".
+**Where this step stands.** Track TS6A is merged into this branch (`node autobuild/steps/ts6b-checks.mjs ready` prints ok); its files, names and signatures below were read in this checkout on 23 December 2026.
+Tracks T11F (Neon's stand-in, archive runs) and TS7A (the standby) are not merged: read nothing of them and build nothing that needs them. Where the code differs from this brief all the same, the code wins and the difference goes under "Deviations".
 
 ## Outcome
 
@@ -11,10 +9,10 @@ Staff can see the registry and change its non-secret settings through the staff 
 
 ## Read
 
-- packages/server-admin/src/procedures/plans.ts lines 1 to 170 (the pattern: one transaction with the row locked, `conflict`, the audit row in it), base.ts, index.ts; packages/server-admin/src/audit.ts lines 1 to 80
-- packages/api-contract-admin/src/roles.ts; packages/api-contract-admin/src/contract.ts lines 1355 to 1412 and its last 60 lines; packages/api-contract-admin/test/contract.test.ts lines 280 to 330
-- packages/server-admin/test/fleet/permissions.test.ts, packages/server-admin/test/coverage.test.ts lines 60 to 145; docs/HOWTO.md "Add a staff permission"
-- packages/db/migrations/platform/3000_database_registry.sql, 3002_database_placement.sql (`databases_state_guard`), 3010_database_versions.sql
+- packages/server-admin/src/procedures/plans.ts lines 1 to 170 (the pattern: one transaction with the row locked, `conflict`, the audit row in it), base.ts, index.ts lines 100 to 190; packages/server-admin/src/audit.ts lines 1 to 80 and 200 to 260 (`context.audit.record(conn, { target, detail })`)
+- packages/api-contract-admin/src/roles.ts; packages/api-contract-admin/src/contract.ts lines 1355 to 1412 (`fleet`, `alerts`, `isolation`) and its last 40 lines (`adminContract`); packages/api-contract-admin/test/contract.test.ts lines 285 to 330
+- packages/server-admin/test/fleet/permissions.test.ts, packages/server-admin/test/coverage.test.ts lines 55 to 150 (its list of the write side gets `databases.manage` and `databases.read`); docs/HOWTO.md "Add a staff permission"
+- packages/db/migrations/platform/3000_database_registry.sql, 3002_database_placement.sql (`databases_state_guard` raises `DATABASE_IN_USE`), 3010_database_versions.sql
 
 ## Owns
 
@@ -36,26 +34,23 @@ Staff can see the registry and change its non-secret settings through the staff 
 - Never select from `platform.database_credentials` (`erp_admin` holds nothing there).
 
 - Nothing is created at a real host and no live key is used: unset `NEON_API_KEY` in every command you run.
-- A new test file that creates or migrates a database is named `*.slow.test.ts` (docs/HOWTO.md, "Add a dated table", as track T11A did), so
-  `pnpm verify` stays under its limit; run it with `ERP_SLOW_TESTS=1 pnpm test <file>`. The gate runs every one of them and fails when a named file did not run.
-- No message, log line, thrown error or stack carries a URL, a password or a key; an error of this code is a
-  fixed sentence with ids, role names and an SQLSTATE or HTTP status at most, without `cause`.
+- A new test file that creates or migrates a database is named `*.slow.test.ts` (docs/HOWTO.md, "Add a dated table"), so `pnpm verify` stays under its limit; run it with `ERP_SLOW_TESTS=1 pnpm test <file>`. The gate runs every one of them and fails when a named file did not run.
+- No message, log line, thrown error or stack carries a URL, a password or a key; an error of this code is a fixed sentence with ids, role names and an SQLSTATE or HTTP status at most, without `cause`.
+- The shared test database holds rows of other tests in `platform.databases` (`dbflt…`, `rgflt…`: up to 129, `active`, without a credential; autobuild/FINDINGS.md, TS6A-F6). Never assert on a whole list or a count there, and never run a command over every registry database there.
 
 ## Tests (`databases.test.ts`)
 
-On the shared test platform database: rows with ids and a region of the file's own and `accepts_new` false, so that no other test's tenant is placed there; removed in `afterAll`. Other tests see these rows: since TS6BS09 no reading command stops on a row without a usable URL. If one does, repair that command's list, never this test. Both outputs; the three schema statuses and null; each field; each conflict, with nothing changed and no audit row; `preparing` to `disabled`; the guard with a real tenant row; one audit row per update with before and after; the staff matrix: 401 without a session, the owner passes, `support` and a role
+On the shared test platform database: rows with ids and a region of the file's own and `accepts_new` false, so that no other test's tenant is placed there; removed in `afterAll` (versions and credentials first). `databases.list` answers the rows of other tests too: look only at the file's own rows, and never at the number of rows or at who stands first. Other tests see these rows: since TS6BS09 no reading command stops on a row without a usable URL. If one does, repair that command's list, never this test. Both outputs; the three schema statuses and null (only this file writes `platform.database_versions` rows there, so its own row with the highest `applied` is the reference); each field; each conflict, with nothing changed and no audit row; `preparing` to `disabled`; the guard with a real tenant row; one audit row per update with before and after; the staff matrix: 401 without a session, the owner passes, `support` and a role
 with `databases.read` alone are refused `update` with 403, a role without either is refused both; every answer of the file (errors too), as text, holds neither `postgres://` nor `postgresql://` nor `v1.`, with a sealed credential stored for one of the rows.
 
 ## Done when
 
-- `node autobuild/steps/ts6b-checks.mjs ready` prints ok
-- `pnpm verify` exits 0: one full run to its end (about 27 minutes here: start it in the background with
-  its output in `.tmp/`, wait for it), and the report has the line `Verify: exit 0 in <seconds> s`. A reviewer who changed
+- `pnpm verify` exits 0: one full run to its end (about 27 minutes here: start it in the background with its output in `.tmp/`, wait for it), and the report has the line `Verify: exit 0 in <seconds> s`. A reviewer who changed
   anything does the same and writes that line into the review report; one who changed nothing starts it with `No changes needed.`
 - `node autobuild/steps/ts6b-checks.mjs tests packages/server-admin/test/databases.test.ts:16 packages/server-admin/test/coverage.test.ts packages/server-admin/test/staff-roles/matrix.test.ts packages/server-admin/test/staff-roles/roles.test.ts packages/server-admin/test/staff-roles/main-permissions.test.ts packages/db/test/platform/staff-roles.test.ts packages/api-contract-admin/test/contract.test.ts` prints ok
 - `pnpm kpi:k2 --gate` exits 0
 - docs/DECISIONS.md has lines `- TS6BS13: …` for the status compared between rows, `preparing` to `disabled`, `DATABASE_NOT_READY` and `DATABASE_BEHIND` (all beyond design 4.2)
-- the report has the line for the deferred page, and `git diff --name-only` names nothing under `apps/`
+- the report has the line for the deferred page, and `git status --short` names nothing under `apps/`
 
 ## Out of scope
 
