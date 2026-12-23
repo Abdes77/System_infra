@@ -122,3 +122,33 @@ Repair: the trigger allows one change of these columns: to empty, when the payee
 - Swedish and US tax law, bookkeeping law and personal-data law against their sources. The design sends these to steps TBUY3S04 and TBUY4S02 and to the accountant; that is right, and M7 and M8 add to their list.
 - The e-invoice rules for a document of category O; the performance targets other than the one in S5; the model tier of every step.
 - Order 75, point 5 (designs of parts 49 to 57 wait for the design of part 48 in the lane): a matter for the chain, not for this review.
+
+## Repairs (by the designer, 23 December 2026)
+
+| Finding | Repair | Where |
+| --- | --- | --- |
+| M1 | Both payments carry the settlement line as origin (`4943`); voiding one half, or a credit that brings a document under its linked payments, answers `linked_payment` | D17, 3.3, 4.4, attack case 12; Q49.50, Q49.54 |
+| M2 | Floor, limits and percentages come from the settings only; reasons `price_typed`, `no_assumptions`, `loan_over_value`; `valueRequired`; empty limits count as 0; the gate checks the limit against the price and the loan | D6, D7, D9; Q49.7, Q49.8, Q49.10 |
+| M3 | Frozen columns and open states listed, identifier and loan in the subject hash, `terms_hash` defined and compared at intake and `prepare` | D9, D10, 3.1, 3.3; Q49.2, Q49.12, Q49.46 |
+| M4 | Payee must be of the settlement's party or the lender; the lender's bill has lines of its own; both sums checked | D18, D20, 4.4, 13.3; Q49.41, Q49.47 |
+| M5 | Valuations are a module table, not a record; price of the sale no longer stored; `readValuation` re-checks for the reader; 1 to 9 hidden sales: nothing, 10 or more: rounded value only | D13, D14, 3.2, attack case 8; Q49.24, Q49.28, Q49.32 |
+| M6 | One row per purchase (`buying_purchases`); newest that is not withdrawn counts; part 53 is asked for `marginSold` per purchase | D24, 3.1, 10; Q49.20 |
+| M7 | Second code `NOSUPPLY` beside `PNOTAX`; settings name the items, `item_missing` and `item_accounts`; test on the tax report; `owner_name` off in every pack at first | D18, D19, D21; Q49.46, Q49.48, Q49.53, Q49.69 |
+| M8 | Commission and costs include tax; one pack rule per way of selling; no activation without the rule or at a loss; facts written in the change that posts the sale; example per way: 11,600.00 kept; TBUY4 needs TFIN5 | D21, D22, 13.5; Q49.62, Q49.64, Q49.66 |
+| M9 | Kind `consignment` passes the gate without calculation; intake without purchase and cost; order of two subjects in one signature | D9, D10; Q49.10, Q49.12, Q49.64 |
+| M10 | One writer of the purchase cost with one lock per purchase; two jobs with two names and owners; the bill of a settlement cannot be split | D23, D24, 4.3; Q49.20, Q49.55, Q49.82, Q49.83 |
+| M11 | The trigger allows emptying a replaced or blocked payee; tag `personal`; salted fingerprint stays | D20, 3.3; Q49.51 |
+| S1 | Search by identifier inside `takeIn`; checks for a given unit; second case with one identifier refused | D10; Q49.4, Q49.12 |
+| S2 | State for `prepare`, late figure of the lender, reversed lines, receipt number `-2`, `order_required`, no own receipt in the United States | D18, D19, 4.4; Q49.46 to Q49.50 |
+| S3 | Part 49 alone writes the payment; states `sending` and `unknown`; `payoutResult` | 4.4, 10; Q49.49 |
+| S4 | A credit note can have its own plan; the move of −0.01 is accepted and tested | D16, 13.6; Q49.84 |
+| S5 | At most 400 sales per value; reproduction defined for unchanged sales and equal rights | D12, 9, 12; Q49.22, Q49.24 |
+| S6 | `field_hidden`; notice and counts only for readable cases; refusals are report blocks on the store, the procedure is dropped; content of a market query stated | D11, D13, D15, 4.2; Q49.13, Q49.14, Q49.25, Q49.30 |
+| S7 | The stop is TBUY6; `margin.ts` is created by TBUY1S01; one file per track for typed tables and settings; the pack section by TBUY3S04 | 3, 4.1, 4.6 |
+| S8 | Without renewal the earlier day counts; leaving within the term is meant; the lowest price is checked before the sale and at posting | D21, D22, 13.5; Q49.61, Q49.66 |
+| S9 | The responsible person cannot be the only approver; the module's workflow has no step after the approval, a company's own failing step still gives `failed` (kept, it is the safe side); own code for a skipped start; role `purchase_approver`; states for deleting | D3, D8, D21; Q49.4, Q49.9 |
+| S10 | Tax code of the case or the entity's default; `marginTax` passed in | D4; Q49.1, Q49.7 |
+| S11 | One hourly sweep instead of four schedules; partial indexes added; KBUY12 measures the sweep | 3, 4.3, 9; Q49.15 |
+| S12 | A48-49-1 says what happens without it; lists of steps without part 48 corrected | 10; `part-49.json` |
+| S13 | Salted fingerprint, tagged `bank`; cash off until an amount is set; lawyer's line | D20; Q49.47, shared lines |
+| S14 | Mapping of the tax status; `createUnits` writes purchase and facts | 3.1; Q49.12, Q49.85 |
