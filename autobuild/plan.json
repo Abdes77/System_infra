@@ -666,7 +666,7 @@
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Runs the acceptance commands and records readings, repairs nothing (a failure is BLOCKED for the rescue), and the checks rerun every command, so sonnet at medium with no review; skip_verify because the strict acceptance run includes verify.",
+      "why": "Runs the acceptance commands and records readings, repairs nothing (a failure is BLOCKED for the rescue), and the checks rerun every command, so sonnet at medium with no review; skip_verify because the strict acceptance run includes verify. Changed after the merge of main (23 December 2026): compared with main 4a3dfb7e; the full verify and K1 run to their end outside the suite limits, which are not raised.",
       "depends_on": [
         "TS9AS01",
         "TS9AS02",
@@ -689,11 +689,19 @@
       ],
       "skip_verify": true,
       "checks": [
-        "bash -c 'for s in TS9AS01 TS9AS02 TS9AS03 TS9AS04 TS9AS05 TS9AS06 TS9AS07; do test -s autobuild/reports/$s.review.md || { echo \"missing review report $s\"; exit 1; }; done'",
+        "bash -c 'for s in TS9AS01 TS9AS02 TS9AS03a TS9AS04 TS9AS05 TS9AS06 TS9AS07 TS9AMERGE; do test -s autobuild/reports/$s.review.md || { echo \"missing review report $s\"; exit 1; }; done'",
         {
-          "cmd": "bash -c 'pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:setup >/dev/null; pnpm perf:seed >/dev/null; pnpm exec tsx tools/db/prune-test-tenants.mjs --all || echo \"prune left some tenants\"; only=verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2; if grep -qF \"TS9AS04: the local standby could not run in this sandbox\" docs/DECISIONS.md; then pnpm accept:run --only test:replica || echo \"test:replica recorded as not run\"; else only=\"$only,test:replica\"; fi; echo \"suites: $only\"; pnpm accept:run --only \"$only\" --strict'",
+          "cmd": "bash -c 'pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:setup >/dev/null; pnpm perf:seed >/dev/null; pnpm exec tsx tools/db/prune-test-tenants.mjs --all || echo \"prune left some tenants\"; only=test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k2; if grep -qF \"TS9AS04: the local standby could not run in this sandbox\" docs/DECISIONS.md; then pnpm accept:run --only test:replica || echo \"test:replica recorded as not run\"; else only=\"$only,test:replica\"; fi; echo \"suites: $only\"; pnpm accept:run --only \"$only\" --strict'",
           "timeout_s": 9000
         },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 1200
+        },
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "node -e \"const cp=require('node:child_process');const j=JSON.parse(require('node:fs').readFileSync('.tmp/verify/vitest.json','utf8'));const head=Number(cp.execSync('git log -1 --format=%ct -- packages apps tools templates e2e package.json vitest.config.ts',{encoding:'utf8'}))*1000;if(!j.success||j.numFailedTests>0){console.error('the last full test run failed: '+j.numFailedTests);process.exit(1)}if(j.numPassedTests<59000){console.error('not a full run: '+j.numPassedTests+' tests');process.exit(1)}if(j.startTime<head){console.error('the last full run is older than the code');process.exit(1)}console.log('full run after the last code change: '+j.numPassedTests+' passed, 0 failed')\"",
         "node tools/accept/run.mjs --floor",
         "node tools/kpi/validate.mjs --pass K1 --pass K2",
         "bash -c 'for s in TS9AS01 TS9AS02 TS9AS03 TS9AS04 TS9AS05 TS9AS06 TS9AS07 TS9AS08; do node tools/checks/findings.mjs --closed $s || exit 1; done'",
@@ -706,12 +714,12 @@
           "cmd": "pnpm perf:csv",
           "timeout_s": 1800
         },
-        "node -e \"const fs=require('node:fs');const was=JSON.parse(fs.readFileSync('autobuild/reports/TS9AS08.kpi-start.json','utf8'));if(was.commit!=='336fbc5749fb1cd5e2820ca74e9c2c6b23a2199d'){console.error('kpi-start.json is not from the start commit 336fbc57');process.exit(1)}const now=JSON.parse(fs.readFileSync('autobuild/kpi.json','utf8'));const bad=[];for(const k of ['K3','K4','K5','K6','K7']){if(!now[k]||!now[k].pass)bad.push(k+' misses its target or has no reading')}for(const k of ['K3','K5','K6','K7']){if(!was[k])bad.push(k+' has no start reading')}const total=(e)=>{const m=/grouped total ([0-9.]+) ms/.exec((e&&e.detail)||'');return m?Number(m[1]):null};if(was.K3&&now.K3){if(now.K3.value>was.K3.value*1.25+5)bad.push('K3 list p95 '+now.K3.value+' ms, at start '+was.K3.value);const a=total(was.K3),b=total(now.K3);if(a===null||b===null)bad.push('K3 grouped total not found');else if(b>a*1.25+50)bad.push('K3 grouped total '+b+' ms, at start '+a)}if(was.K5&&now.K5&&now.K5.value>was.K5.value*1.25+0.5)bad.push('K5 '+now.K5.value+' s, at start '+was.K5.value);if(was.K6&&now.K6){if(now.K6.value.navP95Ms>was.K6.value.navP95Ms*1.25+5)bad.push('K6 navigation p95 '+now.K6.value.navP95Ms+' ms, at start '+was.K6.value.navP95Ms);if(now.K6.value.shellKb>was.K6.value.shellKb+0.5)bad.push('K6 shell '+now.K6.value.shellKb+' kB, at start '+was.K6.value.shellKb)}if(was.K7&&now.K7&&now.K7.value<was.K7.value)bad.push('K7 '+now.K7.value+', at start '+was.K7.value);if(bad.length){console.error('K3 to K7: '+bad.join('; '));process.exit(1)}console.log('K3 to K7 at target and not worse than at the track start')\"",
-        "node -e \"const cp=require('node:child_process');const was=JSON.parse(cp.execSync('git show '+'336fbc5749fb1cd5e2820ca74e9c2c6b23a2199d'+':autobuild/kpi.json',{encoding:'utf8'}));const got=JSON.parse(require('node:fs').readFileSync('autobuild/reports/TS9AS08.kpi-start.json','utf8'));const same=['K3','K5','K6'].filter((k)=>was[k]&&got[k]&&JSON.stringify(was[k].value)===JSON.stringify(got[k].value)&&was[k].detail===got[k].detail);if(same.length){console.error('start readings copied from the commit, not measured: '+same.join(', '));process.exit(1)}console.log('start readings are fresh')\"",
+        "node -e \"const fs=require('node:fs');const was=JSON.parse(fs.readFileSync('autobuild/reports/TS9AS08.kpi-start.json','utf8'));if(was.commit!=='4a3dfb7efe96a48ff64eeee22e377e744e3d1ea5'){console.error('kpi-start.json is not from the start commit 4a3dfb7e');process.exit(1)}const now=JSON.parse(fs.readFileSync('autobuild/kpi.json','utf8'));const bad=[];for(const k of ['K3','K4','K5','K6','K7']){if(!now[k]||!now[k].pass)bad.push(k+' misses its target or has no reading')}for(const k of ['K3','K5','K6','K7']){if(!was[k])bad.push(k+' has no start reading')}const total=(e)=>{const m=/grouped total ([0-9.]+) ms/.exec((e&&e.detail)||'');return m?Number(m[1]):null};if(was.K3&&now.K3){if(now.K3.value>was.K3.value*1.25+5)bad.push('K3 list p95 '+now.K3.value+' ms, at start '+was.K3.value);const a=total(was.K3),b=total(now.K3);if(a===null||b===null)bad.push('K3 grouped total not found');else if(b>a*1.25+50)bad.push('K3 grouped total '+b+' ms, at start '+a)}if(was.K5&&now.K5&&now.K5.value>was.K5.value*1.25+0.5)bad.push('K5 '+now.K5.value+' s, at start '+was.K5.value);if(was.K6&&now.K6){if(now.K6.value.navP95Ms>was.K6.value.navP95Ms*1.25+5)bad.push('K6 navigation p95 '+now.K6.value.navP95Ms+' ms, at start '+was.K6.value.navP95Ms);if(now.K6.value.shellKb>was.K6.value.shellKb+0.5)bad.push('K6 shell '+now.K6.value.shellKb+' kB, at start '+was.K6.value.shellKb)}if(was.K7&&now.K7&&now.K7.value<was.K7.value)bad.push('K7 '+now.K7.value+', at start '+was.K7.value);if(bad.length){console.error('K3 to K7: '+bad.join('; '));process.exit(1)}console.log('K3 to K7 at target and not worse than at the track start')\"",
+        "node -e \"const cp=require('node:child_process');const was=JSON.parse(cp.execSync('git show '+'4a3dfb7efe96a48ff64eeee22e377e744e3d1ea5'+':autobuild/kpi.json',{encoding:'utf8'}));const got=JSON.parse(require('node:fs').readFileSync('autobuild/reports/TS9AS08.kpi-start.json','utf8'));const same=['K3','K5','K6'].filter((k)=>was[k]&&got[k]&&JSON.stringify(was[k].value)===JSON.stringify(got[k].value)&&was[k].detail===got[k].detail);if(same.length){console.error('start readings copied from the commit, not measured: '+same.join(', '));process.exit(1)}console.log('start readings are fresh')\"",
         "bash -c 'if git worktree list | grep -q ts9a-start; then echo \"the start-commit worktree is still registered: remove it\"; exit 1; fi'",
         "bash -c 'for p in 3000 3001 3101; do if (exec 3<>/dev/tcp/127.0.0.1/$p) 2>/dev/null; then echo \"port $p still answers: stop the servers you started\"; exit 1; fi; done; if pg_isready -q -h 127.0.0.1 -p 5434; then echo \"the standby still answers on 5434\"; exit 1; fi; echo \"no server left running\"'",
         "bash -c 'for k in K1 K2 K3 K4 K5 K6 K7 KR1 KR2 \"Browser suite\"; do grep -qE \"^\\| *[0-9-]+ *\\| *TS9AS08 *\\| *$k *\\|\" docs/KPI_LOG.md || { echo \"docs/KPI_LOG.md has no TS9AS08 row for $k\"; exit 1; }; done'",
-        "bash -c 'for l in \"Suites:\" \"K1:\" \"K2:\" \"KR1:\" \"KR2:\" \"K3:\" \"K4:\" \"K5:\" \"K6:\" \"K7:\" \"Browser suite:\" \"Frozen:\" \"Reviews:\" \"For the chain session:\"; do grep -q \"$l\" autobuild/reports/TS9AS08.md || { echo \"report misses $l\"; exit 1; }; done'",
+        "bash -c 'for l in \"Suites:\" \"K1:\" \"K2:\" \"KR1:\" \"KR2:\" \"K3:\" \"K4:\" \"K5:\" \"K6:\" \"K7:\" \"Browser suite:\" \"Frozen:\" \"Reviews:\" \"Verify: exit 0\" \"Time limits:\" \"For the chain session:\"; do grep -q \"$l\" autobuild/reports/TS9AS08.md || { echo \"report misses $l\"; exit 1; }; done'",
         "bash -c 'git diff --quiet HEAD -- packages apps tools templates e2e package.json pnpm-lock.yaml pnpm-workspace.yaml .dependency-cruiser.cjs vitest.config.ts playwright.config.ts || { echo \"code, a test or a tool changed\"; git diff --stat HEAD -- packages apps tools templates e2e; exit 1; }; new=$(git ls-files --others --exclude-standard -- packages apps tools templates e2e); [ -z \"$new\" ] || { echo \"new files outside this step:\"; echo \"$new\"; exit 1; }'"
       ],
       "protect": [
@@ -768,7 +776,7 @@
       "kind": "docs",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Added sections whose headings and names the brief lists and whose facts come from the code and the reports, plus the commits of the owed Fable rows; the checks prove added lines only, the headings, the names and the report checks; the opus-high review (owner rule) checks the sections against the code.",
+      "why": "Added sections whose headings and names the brief lists and whose facts come from the code and the reports, plus the commits of the owed Fable rows; the checks prove added lines only, the headings, the names and the report checks; the opus-high review (owner rule) checks the sections against the code. Gate per autobuild/CHAIN_C.md difference 8 (22 December 2026): the full verify runs to its end in the step, main alone being over 1,000 s.",
       "depends_on": [
         "TS9AS08"
       ],
@@ -784,7 +792,12 @@
         "node tools/checks/findings.mjs --report",
         "bash -c 'if grep -E \"^\\| TS9A \\|\" autobuild/FABLE_OWED.md | grep -q \"filled at review\"; then echo \"a TS9A row of autobuild/FABLE_OWED.md still says filled at review\"; exit 1; fi'",
         "bash -c 'out=$(node tools/checks/report.mjs 2>&1); if echo \"$out\" | grep -E \"test:replica|KR1|KR2|TS9A\"; then echo \"report.mjs names this track\"; exit 1; fi; exit 0'",
-        "bash -c 'git diff --quiet HEAD -- packages apps tools templates e2e package.json pnpm-lock.yaml pnpm-workspace.yaml .dependency-cruiser.cjs vitest.config.ts playwright.config.ts || { echo \"code, a test or a tool changed\"; git diff --stat HEAD -- packages apps tools templates e2e; exit 1; }; new=$(git ls-files --others --exclude-standard -- packages apps tools templates e2e); [ -z \"$new\" ] || { echo \"new files outside this step:\"; echo \"$new\"; exit 1; }'"
+        "bash -c 'git diff --quiet HEAD -- packages apps tools templates e2e package.json pnpm-lock.yaml pnpm-workspace.yaml .dependency-cruiser.cjs vitest.config.ts playwright.config.ts || { echo \"code, a test or a tool changed\"; git diff --stat HEAD -- packages apps tools templates e2e; exit 1; }; new=$(git ls-files --others --exclude-standard -- packages apps tools templates e2e); [ -z \"$new\" ] || { echo \"new files outside this step:\"; echo \"$new\"; exit 1; }'",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "bash -c 'grep -q \"Verify: exit 0\" autobuild/reports/TS9AS09.md || { echo \"the report misses the line Verify: exit 0 of a full pnpm verify run to its end\"; exit 1; }'",
+        "node -e \"const cp=require('node:child_process');const j=JSON.parse(require('node:fs').readFileSync('.tmp/verify/vitest.json','utf8'));const head=Number(cp.execSync('git log -1 --format=%ct -- packages apps tools templates e2e package.json vitest.config.ts',{encoding:'utf8'}))*1000;if(!j.success||j.numFailedTests>0){console.error('the last full test run failed: '+j.numFailedTests);process.exit(1)}if(j.numPassedTests<59000){console.error('not a full run: '+j.numPassedTests+' tests');process.exit(1)}if(j.startTime<head){console.error('the last full run is older than the code');process.exit(1)}console.log('full run after the last code change: '+j.numPassedTests+' passed, 0 failed')\"",
+        "bash -c 'sec=$(sed -n \"/^## Reporting copy (track TS9A)/,/^## /p\" docs/ARCHITECTURE.md); for w in TenantDb.copy \"still being prepared\" pg_postmaster_start_time promoted; do echo \"$sec\" | grep -qF \"$w\" || { echo \"the ARCHITECTURE section misses $w\"; exit 1; }; done; grep -qF \"preview-rights.test.ts\" docs/BUILD_REPORT.md || { echo \"BUILD_REPORT misses the second frozen file\"; exit 1; }'"
       ],
       "protect": [
         ".github",
@@ -830,7 +843,8 @@
       "review": {
         "model": "opus",
         "effort": "high"
-      }
+      },
+      "skip_verify": true
     }
   ]
 }

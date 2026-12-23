@@ -1,5 +1,36 @@
 # TS9AS09 · Documents of track TS9A (added lines only)
 
+## Changed after the merge of main (23 December 2026); this section wins over the text below
+
+Main 4a3dfb7e is merged and reviewed. Read `autobuild/reports/TS9A-MERGE.md` and
+`autobuild/reports/TS9AMERGE.review.md`; describe the code as it is after them. Also say:
+
+- ARCHITECTURE (and HOWTO where a builder needs it): what proves that a URL is a copy (role-safety
+  check, same user and database name, same cluster identifier or none readable on both sides, and a
+  server that is not in recovery counts only when it is the database itself: same
+  `pg_postmaster_start_time()`; so a promoted standby, a branch or a clone is refused); the place in
+  the tenant's cap on database work, held over the one rerun; that `fn` of a reporting read can run
+  twice and must only read; `TenantDb.copy` and that a wrapper keeps it (`{ ...db }`); that a store on a
+  reporting handle uses neither the kept readiness of computed fields nor the totals memory; that an
+  export the copy refuses as "still being prepared" is read again from the database itself; that the
+  audit is written with the request's own handle.
+- ARCHITECTURE and RUNBOOK: `pnpm dev:stack` (`dev`, `e2e`) sets `REPORTING_TENANT_DATABASE_URL` to the
+  client role's own tenant URL with `application_name=erp_reporting`; `pnpm db:reporting status` in a
+  plain shell still prints `no reporting copy is configured`.
+- RUNBOOK and HUMAN_TODO: on the first hosted run, check that `erp_client` can run
+  `pg_control_system()` on both sides; when neither can, the proof is the weaker one. New HUMAN_TODO
+  ids carry `TS9A`. After a standby was promoted, the variable must be changed.
+- BUILD_REPORT: both frozen files (`docs/contracts/tenancy.md` §4.1 and §9;
+  `packages/server/test/contract/preview-rights.test.ts`, the helper only), the merge, its review on
+  Fable and what it corrected; Q32.6 with the proof "`e2e/extras/csv.spec.ts` through the stand-in
+  (TS9AS07, median 88.0 s without, 89.3 s with)"; the time limits as `TS9AS08.md` has them.
+- Item 6 (`autobuild/FABLE_OWED.md`): fill the commits of the `| TS9A |` rows, and in the same cell say
+  for TS9AS01, S02, S03, S05 and S07 "done on Fable at high after the merge, 23 December 2026:
+  autobuild/archive/TS9A/reports/TS9AMERGE.review.md", and for the plan review "final on Opus (order
+  14)". TS9AS03 is built as TS9AS03a: its commits are those of both.
+- `pnpm verify`: run it to its end; its time is known to be over 1,000 s. The report has the line
+  `Verify: exit 0` with seconds and counts. "Within 1000 s" below no longer applies to this step.
+
 ## Outcome
 
 Someone who never saw the track can run, check and extend the reporting copy from the documents,
@@ -22,7 +53,7 @@ every shared document (CHAIN.md rule 4); nothing other tracks wrote is rewritten
    `reporting.fallback` log line.
 3. `docs/HOWTO.md`: a section `## Make a heavy read use the reporting copy`: when (a large export
    or report, never an interactive read or a read before a write); how (the option, a second store
-   with the request's deps, `asOf` from the first transaction, as `records.exportCsv` does); how to
+   with the request's deps, the earliest `asOf` of its transactions, as `records.exportCsv` does, which keeps the earliest over all its transactions); how to
    test it (`reportingStandInEnv`, the probe, the K1 cases in `packages/server/test/isolation`).
 4. `docs/HUMAN_TODO.md`: the TS9A lines of design section 8, word for word with the commands as
    they are now: section 2 (accounts) "A read replica for reports", section 5 (variables), section 9

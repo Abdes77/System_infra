@@ -1,5 +1,24 @@
 # TS9AS08 · Acceptance run of track TS9A
 
+## Changed after the merge of main (23 December 2026); this section wins over the text below
+
+- Main 4a3dfb7e is merged (`autobuild/reports/TS9A-MERGE.md`) and the result was independently
+  reviewed (`autobuild/reports/TS9AMERGE.review.md`, expected in command 5 too). "The start" is now
+  main 4a3dfb7e, so that main's own growth (its shell is 20 kB larger) is not counted as this track's.
+- `pnpm verify` takes longer than its 1,000 s here (1,190 to 1,783 s measured; main alone is over it,
+  `autobuild/COORDINATION.md` "Why"). Do not run it inside `accept:run`, whose limit stops it. Run
+  `pnpm verify` once to its end on the final tree. The report has the line `Verify: exit 0` with the
+  seconds, passed and skipped counts, and says that this is over the limit. The limit is not raised.
+- `kpi:k1` took 186 to 254 s against its suite limit of 240 s. Run `pnpm kpi:k1 --gate` itself, to its
+  end, instead of its suite. So command 2's list is `test:e2e,test:replica,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k2`.
+- The report has one more line `Time limits:` that names each suite measured over its limit, with the
+  number, or that it was not run as a suite and why. Never write such a suite as passed within its limit.
+  In `docs/KPI_LOG.md` the K1 row says how it was run.
+- If the browser suite is over its limit or a test outside this track fails, run that test alone and
+  on main in the start worktree before you call it main's; give both results.
+- `docs/acceptance/suites.json` keeps main's entries of the suites you did not run as suites.
+- Before the long commands: `pnpm exec tsx tools/db/prune-test-tenants.mjs --all`. One at a time.
+
 ## Outcome
 
 The track's acceptance commands (`autobuild/SPEC.md`, "KPIs of this track"; design part 32,
@@ -8,7 +27,7 @@ K1 0 leaks with the `TS9A case` cases included, K2 100 %, KR1 (`pnpm test:replic
 recorded as not run, never as passed, when TS9AS04 recorded the sandbox's refusal), KR2 recorded and
 the copy at most 20 % slower, the browser suite 100 % with none skipped and at least its floor, and
 K3 to K7 at target and not worse than their readings at the track's start commit
-`336fbc5749fb1cd5e2820ca74e9c2c6b23a2199d` (main as the track started; no product code of the
+`4a3dfb7efe96a48ff64eeee22e377e744e3d1ea5` (main as the track started; no product code of the
 track). This step builds and repairs nothing: a failure is reported as `STATUS: BLOCKED` with its
 diagnosis, so the run's rescue decides.
 
@@ -36,13 +55,13 @@ Run every long command in the background and wait for it; never two servers at o
    row), then `node tools/accept/run.mjs --floor` and `node tools/kpi/validate.mjs --pass K1 --pass K2`.
    `node tools/checks/findings.mjs --closed <id>` for TS9AS01 to TS9AS08; no finding whose step starts
    with `TS9A` may be `high` (or `critical`) without `closedBy`.
-3. Start readings. `git worktree add --detach .tmp/ts9a-start 336fbc5749fb1cd5e2820ca74e9c2c6b23a2199d`;
+3. Start readings. `git worktree add --detach .tmp/ts9a-start 4a3dfb7efe96a48ff64eeee22e377e744e3d1ea5`;
    in it `pnpm install --frozen-lockfile --offline` (else without `--offline`), then `pnpm kpi:k3`,
    `pnpm kpi:k5`, `pnpm kpi:k6`, `pnpm kpi:k7`, one after the other. Write
-   `autobuild/reports/TS9AS08.kpi-start.json` as `{ "commit": "336fbc5749fb1cd5e2820ca74e9c2c6b23a2199d",
+   `autobuild/reports/TS9AS08.kpi-start.json` as `{ "commit": "4a3dfb7efe96a48ff64eeee22e377e744e3d1ea5",
    "K3": ..., "K5": ..., "K6": ..., "K7": ... }` with the entries exactly as the worktree's
    `autobuild/kpi.json` holds them; they must be fresh readings, not the entries that commit already
-   carried (the plan's check compares them with `git show 336fbc57:autobuild/kpi.json`). Then `git worktree remove --force .tmp/ts9a-start` and
+   carried (the plan's check compares them with `git show 4a3dfb7e:autobuild/kpi.json`). Then `git worktree remove --force .tmp/ts9a-start` and
    `git worktree prune`. A reading that says "not measured" is recorded as such, never as a reading.
 4. Final readings in the repository root: `pnpm kpi:k3 --gate`, `pnpm kpi:k4 --gate`,
    `pnpm kpi:k5 --gate`, `pnpm kpi:k6 --gate`, `pnpm kpi:k7 --gate`, `pnpm perf:csv`. Compare with
@@ -81,7 +100,7 @@ other than `docs/KPI_LOG.md` (TS9AS09 writes them). Never raise a limit, skip or
 ## Done when
 
 - The checks of this step exit 0 (they run the commands of step 2 again, `verify` included).
-- `autobuild/reports/TS9AS08.kpi-start.json` holds the start readings of commit 336fbc57.
+- `autobuild/reports/TS9AS08.kpi-start.json` holds the start readings of commit 4a3dfb7e.
 - K3 to K7 are at target and inside the margins of step 4; KR2 at most 20 % slower.
 - `docs/KPI_LOG.md` has the rows of step `TS9AS08`; the report has every label listed above.
 - No worktree `.tmp/ts9a-start` is registered; no server is left running; no file outside "Owns" changed.
