@@ -1,0 +1,604 @@
+// Checks of the gates of track T17O; plain node, no dependency. Every command exits 1 with a
+// message when its fact does not hold. <id> is a step id (T17OS01 ...); `review` names the
+// reviewer's own run, which has its own log. The mechanism is that of track T15K.
+//   ready <id>              what the step needs of other tracks is in this branch (NEEDS and WAITS below), its
+//                           brief was refreshed against the merged code, and its protected paths exist
+//   verify <id> [review]    starts a full `pnpm verify` detached; the log is .tmp/<id>[-review]-verify.log
+//   wait <id> [review]      waits up to 8.5 minutes for that run and prints its last line
+//   verified <id>           a full verify of the code as it is now exited 0 and is in the report
+//   beside <test path>...   typecheck, lint and check in one lane beside `pnpm test <paths>`
+//   start <name> [step]     starts a long run detached (RUNS below: k1, k2, k3, k4, k6, a11y, e2e; k4 and k3 name the
+//                           step in their reading, T17OS20 without one); one long run at a time
+//   wait <name>             waits up to 8.5 minutes for it and prints its last line
+//   k1                      the last K1 reading covers every table, procedure and job, this track's among them
+//   k1own                   runs the isolation suite once: its seconds, those of this track's cases, the slowest files
+//   base                    prints the merged commit of main (for pnpm kpi:k3:compare --base)
+//   k6                      the last K6 reading against the start reading T17OMAIN (merged main without this track)
+//   k4                      the last K4 run applied 1700, 1701 and 1702 under load
+//   e2e                     the browser suite; run again only when it ended on time with no failed test
+//   docs                    what T17OS21 must have written
+import { spawn, spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const [cmd, ...args] = process.argv.slice(2);
+const stop = (message) => {
+  console.error(`t17o ${cmd ?? ''}: ${message}`);
+  process.exit(1);
+};
+const ok = (message) => console.log(`t17o ${cmd}: ${message}`);
+const read = (file, from = root) => (existsSync(join(from, file)) ? readFileSync(join(from, file), 'utf8') : null);
+const text = (file) => read(file) ?? stop(`${file} is missing`);
+
+// ---------- the full verify ----------
+
+/** The tree id of everything git would keep, outside `autobuild` and `docs`, as it is on disk now. */
+function codeTree() {
+  mkdirSync(join(root, '.tmp'), { recursive: true });
+  const index = join(root, `.tmp/t17o-index-${process.pid}`);
+  const env = { ...process.env, GIT_INDEX_FILE: index };
+  const git = (...a) => {
+    const r = spawnSync('git', a, { cwd: root, env, encoding: 'utf8' });
+    if (r.status !== 0) stop(`git ${a[0]} failed: ${r.stderr}`);
+    return r.stdout.trim();
+  };
+  try {
+    const own = spawnSync('git', ['rev-parse', '--git-path', 'index'], { cwd: root, encoding: 'utf8' }).stdout.trim();
+    // In a second worktree git answers an absolute path.
+    copyFileSync(resolve(root, own), index);
+    git('rm', '-r', '-q', '-f', '--cached', '--ignore-unmatch', '--', 'autobuild', 'docs');
+    git('add', '-A', '--', '.', ':(exclude)autobuild', ':(exclude)docs');
+    return git('write-tree');
+  } finally {
+    rmSync(index, { force: true });
+  }
+}
+
+const STEP_ID = /^T17OS\d\d[a-z]?$/;
+
+function stepArgs() {
+  const [id, who] = args;
+  if (!STEP_ID.test(id ?? '') || (who !== undefined && who !== 'review')) {
+    stop(`usage: ${cmd} <step id>${cmd === 'verified' ? '' : ' [review]'}`);
+  }
+  return { id, log: `.tmp/${id}${who ? '-review' : ''}-verify.log` };
+}
+const lastLine = (body) => body.trimEnd().split('\n').pop();
+
+/** One long run at a time in this folder: the file holds the process id of the one that goes on. */
+const RUNNING = '.tmp/t17o-running';
+
+/** Runs `command` detached; the log starts with `head` and ends with `exit <code> in <n> s`. */
+function detach(command, log, head) {
+  const [pid, name] = (read(RUNNING) ?? '').split(' ');
+  if (/^\d+$/.test(pid) && (read(`/proc/${pid}/cmdline`, '/') ?? '').includes(name)) {
+    stop(`another long run goes on (process ${pid}, log ${name}); wait for it`);
+  }
+  mkdirSync(join(root, '.tmp'), { recursive: true });
+  writeFileSync(join(root, log), `${head}\n`);
+  const script = `s=$(date +%s); ( ${command} ) >> ${log} 2>&1; c=$?; echo "exit $c in $(( $(date +%s) - s )) s" >> ${log}`;
+  const child = spawn('bash', ['-c', script], { cwd: root, detached: true, stdio: 'ignore' });
+  writeFileSync(join(root, RUNNING), `${child.pid} ${log}`);
+  child.unref();
+  ok(`started; log ${log}`);
+}
+
+function verify() {
+  const { log } = stepArgs();
+  detach('pnpm verify', log, `tree ${codeTree()}`);
+}
+
+/** The long runs besides `verify`. Their seconds are the last line of their log. */
+const SELF = 'node autobuild/steps/t17o-checks.mjs';
+const RUNS = {
+  k1: () => `pnpm kpi:k1 --gate && ${SELF} k1`,
+  k2: () => 'pnpm kpi:k2 --gate',
+  k3: (step) => `K3_STEP=${step} pnpm kpi:k3 --gate && pnpm kpi:k3:compare --base "$(${SELF} base)"`,
+  k4: (step) => `K4_STEP=${step} pnpm accept:run --only kpi:k4 --strict && ${SELF} k4`,
+  k6: (step) => `K6_STEP=${step} pnpm accept:run --only kpi:k6 --strict && ${SELF} k6`,
+  a11y: () => 'pnpm accept:run --only test:a11y --strict',
+  e2e: () => `${SELF} e2e`,
+};
+
+function start() {
+  const [name, step = 'T17OS20'] = args;
+  if (!Object.hasOwn(RUNS, name ?? '') || !STEP_ID.test(step)) stop(`usage: start ${Object.keys(RUNS).join(' | ')} [step id]`);
+  detach(RUNS[name](step), `.tmp/t17o-run-${name}.log`, `${name} for ${step}`);
+}
+
+async function wait() {
+  const log = Object.hasOwn(RUNS, args[0] ?? '') ? `.tmp/t17o-run-${args[0]}.log` : stepArgs().log;
+  const until = Date.now() + 510_000;
+  while (!/^exit \d+ in \d+ s$/.test(lastLine(text(log))) && Date.now() < until) {
+    await new Promise((done) => setTimeout(done, 5000));
+  }
+  console.log(lastLine(text(log)));
+}
+
+/** The report's line; a list mark, bold, backticks and a full stop around it do not matter. */
+const VERIFY_LINE = /^\s*(?:[-*]\s+)?[*_`]*Verify:[*_`]*\s*[*_`]*exit 0 in (\d+) s[*_`]*\.?[*_`]*\s*$/m;
+
+function verified() {
+  const { id } = stepArgs();
+  const now = codeTree();
+  const why = [];
+  for (const [log, report] of [
+    [`.tmp/${id}-verify.log`, `autobuild/reports/${id}.md`],
+    [`.tmp/${id}-review-verify.log`, `autobuild/reports/${id}.review.md`],
+  ]) {
+    const body = read(log);
+    if (body === null) {
+      why.push(`${log} is missing (in a new container: run verify and wait again)`);
+      continue;
+    }
+    const end = /^exit 0 in (\d+) s$/.exec(lastLine(body));
+    const said = VERIFY_LINE.exec(read(report) ?? '');
+    if (!end) why.push(`the last line of ${log} is "${lastLine(body)}", want "exit 0 in <n> s"`);
+    else if (body.split('\n', 1)[0] !== `tree ${now}`) why.push(`${log} is stale: files outside autobuild/ and docs/ changed since that run began`);
+    else if (!said) why.push(`${report} lacks the line "Verify: exit 0 in ${end[1]} s"`);
+    else if (said[1] !== end[1]) why.push(`${report} says ${said[1]} s, ${log} ${end[1]} s`);
+    else return ok(`full pnpm verify of this code exited 0 in ${end[1]} s (${log})`);
+  }
+  stop(why.join('; '));
+}
+
+// ---------- the static checks beside tests ----------
+
+function run(command, argv, quiet) {
+  return new Promise((resolve) => {
+    let out = '';
+    const child = spawn(command, argv, { cwd: root, stdio: ['ignore', quiet ? 'pipe' : 'inherit', quiet ? 'pipe' : 'inherit'] });
+    child.stdout?.on('data', (d) => (out += d));
+    child.stderr?.on('data', (d) => (out += d));
+    child.on('error', (e) => resolve({ code: 127, out: `${out}${e}` }));
+    child.on('close', (code) => resolve({ code: code ?? 1, out }));
+  });
+}
+
+/** As `pnpm verify` does it: ensure alone, then the static lane beside the tests. All must exit 0. */
+async function beside() {
+  if (args.length === 0) stop('usage: beside <test path>...');
+  for (const path of args) if (!path.startsWith('-') && !existsSync(join(root, path))) stop(`${path} does not exist`);
+  if ((await run('node', ['tools/db/ensure.mjs'])).code !== 0) stop('node tools/db/ensure.mjs failed');
+  const lane = async () => {
+    const bad = [];
+    for (const name of ['typecheck', 'lint', 'check']) {
+      const { code, out } = await run('node', ['tools/verify.mjs', '--only', name], true);
+      if (code !== 0) bad.push({ name: `node tools/verify.mjs --only ${name}`, code, out });
+    }
+    return bad;
+  };
+  const [bad, tests] = await Promise.all([lane(), run('pnpm', ['test', ...args])]);
+  for (const b of bad) console.error(`\n--- ${b.name} exited ${b.code}\n${b.out.slice(-6000)}`);
+  const failed = bad.map((b) => b.name);
+  if (tests.code !== 0) failed.push(`pnpm test ${args.join(' ')}`);
+  if (failed.length) stop(`failed: ${failed.join('; ')}`);
+  ok('typecheck, lint, check and the tests passed');
+}
+
+// ---------- readings ----------
+
+const kpi = (id) => {
+  const reading = JSON.parse(text('autobuild/kpi.json'))[id];
+  if (!reading) stop(`autobuild/kpi.json has no reading ${id}`);
+  if (reading.pass !== true) stop(`${id} does not pass: ${reading.detail}`);
+  return reading;
+};
+
+/** The names this track adds; `k1` finds them where the K1 suite takes its lists from. */
+const TABLES = ['rt_purchase_order', 'rt_purchase_order_line', 'rt_purchase_receipt', 'rt_purchase_receipt_line'];
+const PROCEDURES = [
+  'purchasing.orders.calculate', 'purchasing.orders.place', 'purchasing.orders.close', 'purchasing.orders.cancel',
+  'purchasing.receipts.fromOrder', 'purchasing.receipts.post', 'purchasing.receipts.reverse',
+];
+
+function k1() {
+  const { detail } = kpi('K1');
+  for (const name of ['tenant tables', 'tenant procedures', 'tenant jobs']) {
+    const m = new RegExp(`${name} covered (\\d+) of (\\d+)`).exec(detail);
+    if (!m) stop(`the K1 reading does not say "${name} covered": ${detail}`);
+    if (m[1] !== m[2] || m[1] === '0') stop(`${name}: ${m[1]} of ${m[2]} covered`);
+  }
+  const lists = [
+    ['packages/db/src/tenant-tables.ts', TABLES, (t) => `${t}:`],
+    ['packages/server/test/isolation-inputs/purchasing.ts', PROCEDURES, (p) => `'${p}'`],
+  ];
+  for (const [file, names, form] of lists) {
+    const missing = names.filter((n) => !text(file).includes(form(n)));
+    if (missing.length) stop(`${file} does not name ${missing.join(', ')}`);
+  }
+  ok(detail);
+}
+
+function k4() {
+  const { detail } = kpi('K4');
+  const missing = ['1700_purchasing_line_guard', '1701_purchasing_orders', '1702_purchasing_receipts'].filter((m) => !detail.includes(m));
+  if (missing.length) stop(`the run did not apply ${missing.join(', ')} under load: ${detail}`);
+  ok(detail);
+}
+
+/** The titles the K1 suite gives this track's cases: hand-written, generated per procedure and per table. */
+const OWN_CASE = /^(part 17 case |tenant procedure purchasing\.|tenant job purchasing\.|tenant table rt_purchase_)/;
+
+/** A measurement for the report of T17OS14, no gate: exits 0 whatever the seconds are, 1 when the suite is red. */
+async function k1own() {
+  mkdirSync(join(root, '.tmp'), { recursive: true });
+  const file = '.tmp/t17o-k1own.json';
+  rmSync(join(root, file), { force: true });
+  const from = Date.now();
+  const { code, out } = await run('pnpm', ['test:contract', 'packages/server/test/isolation', '--reporter=json', `--outputFile=${file}`], true);
+  const seconds = Math.round((Date.now() - from) / 1000);
+  const { testResults: files = [] } = JSON.parse(read(file) ?? stop(`the suite left no report (exit ${code}): ${out.slice(-2000)}`));
+  const sum = (cases) => Math.round(cases.reduce((ms, c) => ms + (c.duration ?? 0), 0) / 100) / 10;
+  const own = files.flatMap((f) => f.assertionResults ?? []).filter((c) => OWN_CASE.test(c.title));
+  if (own.length === 0) stop('the suite ran no case of this track');
+  console.log(`isolation suite: ${seconds} s (acceptance limit of kpi:k1: 240 s)`);
+  console.log(`Own K1 cases: ${sum(own)} s (${own.length} cases, summed over parallel workers)`);
+  const slow = files.map((f) => ({ name: f.name.split('/').pop(), s: sum(f.assertionResults ?? []) })).sort((a, b) => b.s - a.s);
+  for (const f of slow.slice(0, 5)) console.log(`  ${f.s} s ${f.name}`);
+  if (code !== 0) stop(`the isolation suite exited ${code}`);
+}
+
+const k6Rows = (step) =>
+  [...text('docs/KPI_LOG.md').matchAll(new RegExp(`^\\| \\S+ \\| ${step} \\| K6 \\| navigation p95 ([\\d.]+) ms; shell ([\\d.]+) kB`, 'gm'))];
+
+/** A line of T17OS20 (or of a repeated acceptance, T17OS20a) in docs/DECISIONS.md that names the exact value explains a worse reading. */
+const explained = (id, value, unit) =>
+  text('docs/DECISIONS.md')
+    .split('\n')
+    .filter((l) => new RegExp(`^- T17OS20[a-z]?: ${id} `).test(l))
+    .some((l) => new RegExp(`(^|[^\\d.])${String(value).replace('.', '\\.')} ${unit}(?![A-Za-z])`).test(l));
+
+/** At most 1.0 kB and 30 ms above the start; more only with a line of T17OS20 naming the exact value. */
+function k6() {
+  const { value } = kpi('K6');
+  const start = k6Rows('T17OMAIN').at(-1);
+  if (!start) stop('docs/KPI_LOG.md has no K6 row T17OMAIN (the start reading on the merged main)');
+  const over = [];
+  const grown = Math.round((value.shellKb - Number(start[2])) * 100) / 100;
+  const slower = Math.round((value.navP95Ms - Number(start[1])) * 10) / 10;
+  if (grown > 1 && !explained('K6', value.shellKb, 'kB')) over.push(`the shell grew ${grown} kB (at most 1.0)`);
+  if (slower > 30 && !explained('K6', value.navP95Ms, 'ms')) over.push(`navigation p95 rose ${slower} ms (at most 30)`);
+  const now = `shell ${value.shellKb} kB (start ${start[2]}), p95 ${value.navP95Ms} ms (start ${start[1]})`;
+  if (over.length) stop(`${now}: ${over.join('; ')}, and docs/DECISIONS.md has no line "- T17OS20: K6 ..." with that exact value`);
+  ok(now);
+}
+
+// ---------- what a step waits for ----------
+
+const RECORDS = 'packages/records/src';
+const MIGRATIONS = 'packages/db/migrations/tenant';
+const INVOICING = 'packages/server/src/invoicing';
+
+/**
+ * Each need: the step of the other track that brings it, and facts `[path, pattern]`. A path that
+ * is a folder is searched with every file below it; without a pattern the path must exist. T15D's
+ * steps are those of its plan at ba64dca9b, T15I's those of its plan at 2013ca47c, T12D's are finished. When a merged name differs, the
+ * orchestrator corrects the pattern here while refreshing the brief (autobuild/PLAN_REVIEW.md,
+ * "How the run waits").
+ */
+const NEEDS = {
+  guards: ['T15DS01', [
+    [MIGRATIONS, /function tenant_fn\.document_guard\s*\(/],
+    [MIGRATIONS, /function tenant_fn\.document_line_guard\s*\(/],
+    [MIGRATIONS, /create table tenant\.period_locks\b/]]],
+  tables: ['T15DS02', [
+    ['packages/db/src/tenant-tables.ts', /\brt_invoice\b/],
+    ['packages/db/test/documents/guards.test.ts']]],
+  registry: ['T15DS05', ['TYPED_TABLES', 'typedTable', 'documentTypeOf', 'fieldOfColumn', 'isSystemField'].map((n) => [
+    `${RECORDS}/model`, new RegExp(`export (const|function) ${n}\\b`)])],
+  storeRules: ['T15DS06', [[`${RECORDS}/store`, /'document_posted'/]]],
+  systemWrites: ['T15DS07', ['lockDocument', 'readChildren', 'writeSystemColumns', 'insertSystemRows'].map((n) => [
+    `${RECORDS}/store`, new RegExp(`export (async )?function ${n}\\b|export const ${n}\\b`)])],
+  numberAtPost: ['T15DS08', [
+    [`${RECORDS}/contract.ts`, /at\?:\s*'create' \| 'post'/],
+    [`${RECORDS}/store`, /export (async )?function takePostingNumber\b/]]],
+  periods: ['T15DS03', [['packages/server/src/finance', /export (async )?function assertPeriodOpen\b/]]],
+  entityField: ['T14F', [[`${RECORDS}/contract.ts`, /'legalEntity'/], [`${RECORDS}/store/entity-values.ts`]]],
+  fiscalNumbers: ['T14N', [[`${RECORDS}/model/pattern.ts`, /\bFYY\b/]]],
+  tags: ['T12DS01', [[`${RECORDS}/contract.ts`, /\btags\?:/]]],
+  actions: ['T12DS03b', [
+    [`${RECORDS}/contract.ts`, /\bactions\?:/],
+    [`${RECORDS}/contract.ts`, /\ballows\(typeId/]]],
+  product: ['T15IS01a', [
+    ['templates/crm/objects/product.json'],
+    ['templates/crm/objects/company.json', /"vat_number"/]]],
+  template: ['T15IS01b', [
+    ['templates/crm/objects/invoice.json'],
+    ['templates/crm/objects/invoice_line.json']]],
+  invoicingContext: ['T15IS04', [[`${INVOICING}/context.ts`, /\binvoicingTypes\b/], [`${INVOICING}/calculate.ts`]]],
+  invoicingPost: ['T15IS06', [
+    [`${INVOICING}/post.ts`],
+    ['packages/permissions/test/contract/system-importers.allow.json', /invoicing\/post\.ts/]]],
+  invoicingRecalc: ['T15IS08', [[`${INVOICING}/recalc.ts`]]],
+  invoicingCredit: ['T15IS09', [[`${INVOICING}/credit.ts`]]],
+  invoicingPayments: ['T15IS10', [[`${INVOICING}/payments.ts`]]],
+  invoicingInputs: ['T15IS11b', [['packages/server/test/isolation-inputs/invoicing.ts']]],
+  invoicingHook: ['T15IS13', [['packages/blocks/src/hooks.ts', /\binvoicing\?:/]]],
+  invoicingRoles: ['T15IS14', [['templates/crm/objects/roles.json', /"finance"/], ['templates/crm/objects/roles.json', /"actions"/]]],
+  invoicingUpgrade: ['T15IS15', [['packages/server-admin/test/invoicing-upgrade.test.ts']]],
+  t15dClosed: ['T15D closing', [['docs/BUILD_REPORT.md', /^## Final build, track T15D/m]]],
+  t15iClosed: ['T15I closing', [['docs/BUILD_REPORT.md', /^## Final build, track T15I/m]]],
+};
+const D_TABLES = ['guards', 'tables', 'registry', 'entityField'];
+const D_STORE = [...D_TABLES, 'storeRules', 'systemWrites'];
+const TYPES = [...D_STORE, 'numberAtPost', 'fiscalNumbers', 'tags', 'actions', 'product', 'template'];
+const POSTING = [...TYPES, 'periods', 'invoicingContext', 'invoicingPost', 'invoicingRecalc', 'invoicingInputs'];
+const ALL = [...POSTING, 'invoicingCredit', 'invoicingPayments', 'invoicingHook', 'invoicingRoles', 'invoicingUpgrade', 't15dClosed', 't15iClosed'];
+/** The steps that wait for nothing of another track. */
+const FREE = ['T17OS01', 'T17OS02a', 'T17OS06a'];
+/** What each other step waits for. A replacement of a step (T17OS08a) has the needs of the step it replaces. */
+const WAITS = {
+  T17OS02: D_TABLES,
+  T17OS03: D_STORE,
+  T17OS04: TYPES,
+  T17OS13: [...TYPES, 'invoicingRoles'],
+  T17OS06: [...TYPES, 'invoicingContext'],
+  T17OS07a: POSTING,
+  T17OS07b: POSTING,
+  T17OS08: POSTING,
+  T17OS09: POSTING,
+  T17OS10: [...POSTING, 'invoicingCredit', 'invoicingPayments'],
+  T17OS11: POSTING,
+  T17OS12: [...POSTING, 'invoicingHook'],
+  T17OS14: POSTING,
+  T17OS15: [...POSTING, 'invoicingRoles'],
+  T17OS16: [...POSTING, 'invoicingRoles', 'invoicingUpgrade'],
+  T17OS17: ALL,
+  T17OS18: ALL,
+  T17OS20: ALL,
+  T17OS21: ALL,
+  T17OS22: ALL,
+};
+
+/** The files at `path`, or below it when it is a folder. */
+function filesAt(path) {
+  const full = join(root, path);
+  if (!existsSync(full)) return [];
+  if (!statSync(full).isDirectory()) return [full];
+  return readdirSync(full, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name));
+}
+
+function ready() {
+  const [id] = args;
+  if (!STEP_ID.test(id ?? '')) stop('usage: ready <step id>');
+  if (!existsSync(join(root, `autobuild/steps/${id}.md`))) stop(`there is no step ${id}`);
+  const why = [];
+  const step = JSON.parse(text('autobuild/plan.json')).steps.find((s) => s.id === id);
+  if (!step) stop(`autobuild/plan.json has no step ${id}`);
+  // One missing path switches off the whole protection of a step (pathsHash in ab.mjs).
+  for (const path of step.protect ?? []) {
+    if (!existsSync(join(root, path))) why.push(`protected path ${path} does not exist: correct "protect" of ${id} in autobuild/plan.json`);
+  }
+  const names = FREE.includes(id) ? [] : (WAITS[id] ?? WAITS[id.replace(/[a-z]$/, '')]);
+  if (!names) stop(`${id} is in neither FREE nor WAITS of this script: write there what it waits for`);
+  if (names.length === 0) {
+    if (why.length) stop(`${id} is not ready.\n  ${why.join('\n  ')}`);
+    return ok(`${id} waits for no other track`);
+  }
+  for (const name of names) {
+    const [from, facts] = NEEDS[name];
+    for (const [path, pattern] of facts) {
+      const files = filesAt(path);
+      const there = pattern ? files.some((f) => pattern.test(readFileSync(f, 'utf8'))) : files.length > 0;
+      if (!there) why.push(`${from}: ${path}${pattern ? ` has nothing that matches ${pattern}` : ' is missing'}`);
+    }
+  }
+  if (!/^Refreshed against: main [0-9a-f]{7,40}\b/m.test(text(`autobuild/steps/${id}.md`))) {
+    why.push(`autobuild/steps/${id}.md is not refreshed against the merged code (its line "Refreshed against: main <commit>")`);
+  }
+  if (/^Option: not settled yet/m.test(text(`autobuild/steps/${id}.md`))) why.push(`autobuild/steps/${id}.md has a line "Option: not settled yet": the orchestrator settles it while refreshing`);
+  if (/^T17OS20[a-z]?$/.test(id)) why.push(...mergeFacts());
+  if (why.length) stop(`${id} is not ready.\n  ${why.join('\n  ')}`);
+  ok(`${id}: ${names.length} needs are in this branch`);
+}
+
+const mergeLine = () => text('docs/DECISIONS.md').split('\n').filter((l) => l.startsWith('- T17O merge: ')).at(-1) ?? '';
+const mergedMain = () => /^- T17O merge: main ([0-9a-f]{7,40})\b/.exec(mergeLine())?.[1];
+
+/** The time limit of kpi:k1 in tools/accept/suites.json, in seconds. */
+const K1_LIMIT = JSON.parse(text('tools/accept/suites.json')).suites.find((s) => s.id === 'kpi:k1').timeout;
+
+/**
+ * What this track adds to K1, in seconds, from the readings in its reports: T17OS02 (tables) and
+ * T17OS07a to T17OS14 (procedures, job, own cases). A reading before minus one after, never below 0.
+ */
+function k1Added() {
+  const seconds = (id, label) => {
+    const m = new RegExp(`^\\W*${label}:\\W*(\\d+)`, 'm').exec(read(`autobuild/reports/${id}.md`) ?? '');
+    return m ? Number(m[1]) : null;
+  };
+  const pairs = [
+    [seconds('T17OS02', 'K1 seconds before'), seconds('T17OS02', 'K1 seconds')],
+    [seconds('T17OS07a', 'K1 seconds before'), seconds('T17OS14', 'K1 seconds')],
+  ];
+  if (pairs.flat().includes(null)) return null;
+  return pairs.reduce((sum, [before, after]) => sum + Math.max(0, after - before), 0);
+}
+
+/** Prints the merged commit of main, the base `pnpm kpi:k3:compare` measures this branch against. */
+function base() {
+  console.log(mergedMain() ?? stop('docs/DECISIONS.md has no line "- T17O merge: main <commit> ..."'));
+}
+
+/** The orchestrator's merge of main before the acceptance, and the start reading taken on it. */
+function mergeFacts() {
+  const why = [];
+  const sha = mergedMain();
+  if (!sha) why.push('docs/DECISIONS.md has no line "- T17O merge: main <commit> ..."');
+  else if (spawnSync('git', ['merge-base', '--is-ancestor', sha, 'HEAD'], { cwd: root }).status !== 0) why.push(`main ${sha} is not merged into HEAD`);
+  if (k6Rows('T17OMAIN').length === 0) why.push('docs/KPI_LOG.md has no K6 row T17OMAIN');
+  const there = /\bK1 there: (\d+) s of \d+/.exec(mergeLine())?.[1];
+  const added = k1Added();
+  if (!there) why.push('the merge line lacks "K1 there: <n> s of 240" (the time of pnpm kpi:k1 on that main)');
+  if (added === null) why.push('the reports of T17OS02, T17OS07a and T17OS14 lack a line "K1 seconds before: <n>" or "K1 seconds: <n>"');
+  if (there && added !== null && Number(there) + added >= K1_LIMIT) {
+    why.push(`K1 takes ${there} s on main and ${added} s more with this track, of ${K1_LIMIT} s: report it to main's keeper before the acceptance (autobuild/PLAN_REVIEW.md)`);
+  }
+  return why;
+}
+
+// ---------- the browser suite ----------
+
+// Playwright writes error-context.md for a test that failed, not for one cut off by the time limit.
+const filesNamed = (dir, name) =>
+  existsSync(dir) ? readdirSync(dir, { recursive: true }).filter((f) => String(f).endsWith(name)) : [];
+
+/**
+ * Ends what a suite killed at its time limit left running (the dev stack and its children run in
+ * a process group of their own and would keep the ports). Only processes that carry the mark this
+ * command put into the environment of its own run are touched.
+ */
+async function endLeftovers(mark) {
+  const marked = () =>
+    readdirSync('/proc').filter((pid) => {
+      if (!/^\d+$/.test(pid) || Number(pid) === process.pid) return false;
+      try {
+        return readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0').includes(`T17O_E2E_RUN=${mark}`);
+      } catch {
+        return false;
+      }
+    });
+  const signal = (name) => {
+    for (const pid of marked()) {
+      try {
+        process.kill(Number(pid), name);
+      } catch {
+        // it ended by itself
+      }
+    }
+  };
+  signal('SIGTERM');
+  for (let s = 0; s < 35 && marked().length > 0; s++) await new Promise((resolve) => setTimeout(resolve, 1000));
+  signal('SIGKILL');
+}
+
+/**
+ * `test:e2e` alone. It is run a second time only when it ended on its time limit and no test had
+ * failed. After a failed test the gate's own rerun of a failed check stops here at once, so a
+ * failed test is never retried within one attempt.
+ */
+async function e2e() {
+  const state = JSON.parse(read('autobuild/state.json') ?? '{}').current ?? {};
+  const key = `${state.id ?? 'none'}.${state.phase ?? ''}.${state.attempt ?? 0}`;
+  const marker = join(root, '.tmp/t17o-e2e-failed');
+  if (existsSync(marker) && readFileSync(marker, 'utf8').split('\n')[0] === key) {
+    stop(`already failed in this attempt: ${readFileSync(marker, 'utf8').split('\n').slice(1).join(' ')}`);
+  }
+  const give = (why) => {
+    mkdirSync(join(root, '.tmp'), { recursive: true });
+    writeFileSync(marker, `${key}\n${why}`);
+    stop(why);
+  };
+  rmSync(marker, { force: true });
+  for (let n = 1; n <= 2; n++) {
+    const started = Date.now();
+    const mark = randomUUID();
+    const r = spawnSync('pnpm', ['accept:run', '--only', 'test:e2e', '--strict'], {
+      cwd: root,
+      stdio: 'inherit',
+      env: { ...process.env, T17O_E2E_RUN: mark },
+    });
+    if (r.status === 0) return ok(n === 1 ? 'passed' : 'passed on the second run; the first ended on time with no failed test');
+    const entry = JSON.parse(read('docs/acceptance/suites.json') ?? '[]').find((s) => s.id === 'test:e2e');
+    if (!entry || !(Date.parse(entry.at) >= started - 1000)) give('accept:run ended without an entry of this run');
+    const failed =
+      (entry.counts?.failed ?? 0) > 0 ||
+      /\u2718|^\s*x\s+\d+ |\b\d+ (failed|flaky)\b/m.test(entry.tail ?? '') ||
+      filesNamed(join(root, '.tmp/test-results'), 'error-context.md').length > 0;
+    if (entry.timedOut !== true) give(`test:e2e ended "${entry.result}"; read its tail in docs/acceptance/suites.json`);
+    await endLeftovers(mark);
+    if (failed) give('test:e2e ran out of time and a test had failed; that is a failure, not a matter of time');
+    console.error(`t17o e2e: run ${n} ended on the time limit with no failed test`);
+  }
+  give('test:e2e ended on its time limit twice, alone, with no failed test: time only');
+}
+
+// ---------- the documents ----------
+
+/** The steps the build report names. */
+const STEPS = existsSync(join(root, 'autobuild/plan.json')) ? JSON.parse(text('autobuild/plan.json')).steps.map((s) => s.id) : [];
+
+/** The text of the section `heading`, up to the next heading of level 2. */
+function section(file, heading) {
+  const all = `\n${text(file)}`;
+  const at = all.indexOf(`\n${heading}\n`);
+  if (at < 0) stop(`${file} has no heading "${heading}"`);
+  const rest = all.slice(at + heading.length + 1);
+  const end = rest.indexOf('\n## ');
+  return end < 0 ? rest : rest.slice(0, end);
+}
+
+/**
+ * The existing lines T17OS21 may change, as patterns under their file; the build report also has its
+ * verdict cells. The orchestrator adds a pattern while refreshing the brief, for a sentence of a
+ * merged document that this track makes untrue, and quotes the sentence in the brief.
+ */
+const MAY_CHANGE = {
+  'docs/ARCHITECTURE.md': [/@erp\/purchasing/],
+  'docs/HOWTO.md': [],
+  'docs/RUNBOOK.md': [],
+  'docs/THREAT_MODEL.md': [],
+  'docs/HUMAN_TODO.md': [],
+};
+
+/**
+ * What the documents are compared with: the commit before this step. The builder's work is
+ * committed before the review, so HEAD would make the step's own lines "existing" ones and refuse
+ * a reviewer's correction of them.
+ */
+function docsBase() {
+  const log = spawnSync('git', ['log', '--first-parent', '--format=%H %s'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 });
+  if (log.status !== 0) stop(`git log failed: ${log.stderr}`);
+  const oldest = log.stdout.split('\n').filter((l) => /^\S+ T17OS21[a-z]?:/.test(l)).at(-1);
+  return oldest ? `${oldest.split(' ')[0]}^` : 'HEAD';
+}
+
+function docs() {
+  const wanted = [
+    ['docs/ARCHITECTURE.md', '## Purchase orders and goods receipts (track T17O)', [
+      ...TABLES, ...PROCEDURES, 'document_line_guard_op', 'erp.document_write', 'stock-hooks.ts', 'lockOrders', 'purchasing.recalc',
+      'purchasing.order.placed', 'purchasing.order.closed', 'purchasing.order.cancelled', 'purchasing.receipt.posted', 'purchasing.receipt.reversed',
+      'over_receipt', 'purchase_orders', 'purchases', 'purchasing.orders', 'autobuild/UI_DEFERRED.md']],
+    ['docs/HOWTO.md', '## Add a typed table', ['document_line_guard_op', 'operational', 'typed-tables/purchasing.ts']],
+    ['docs/RUNBOOK.md', '## Purchase orders and goods receipts (track T17O)', [
+      'over_receipt', 'available', 'order_not_open', 'already_invoiced', 'purchasing.orders.close', 'purchasing.recalc', '1700', '1701', '1702']],
+    ['docs/BUILD_REPORT.md', '## Final build, track T17O', [
+      'KP2', 'KP3', 'KP4', 'K1', 'K2', 'K3', 'K4', 'K6', 'KA', ...STEPS, 'docs/contracts/tenancy.md', 'docs/contracts/permissions.md',
+      'Not verified', 'Deploy', 'T17I', 'T17S', 'T17E']],
+  ];
+  for (const [file, heading, words] of wanted) {
+    const body = section(file, heading);
+    const missing = words.filter((w) => !body.includes(w));
+    if (missing.length) stop(`${file}, "${heading}" does not name: ${missing.join(', ')}`);
+  }
+  for (const [file, words] of [
+    ['docs/THREAT_MODEL.md', ['document_line_guard_op']],
+    ['docs/HUMAN_TODO.md', ['`purchasing.orders`']],
+  ]) {
+    const missing = words.filter((w) => !text(file).includes(w));
+    if (missing.length) stop(`${file} does not name: ${missing.join(', ')}`);
+  }
+  // Every other existing line stays as it is.
+  const diff = spawnSync('git', ['diff', '--unified=0', '--no-color', '--no-ext-diff', docsBase(), '--', 'docs'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 });
+  if (diff.status !== 0) stop(`git diff failed: ${diff.stderr}`);
+  let file = '';
+  let cells = 0;
+  for (const line of diff.stdout.split('\n')) {
+    if (line.startsWith('--- ')) file = line.slice(4).replace(/^a\//, '');
+    else if (line.startsWith('-')) {
+      const old = line.slice(1);
+      if (file === 'docs/BUILD_REPORT.md' && old.startsWith('| ')) cells++;
+      else if (!(MAY_CHANGE[file] ?? []).some((re) => re.test(old))) stop(`${file}: an existing line was changed or removed: ${old.slice(0, 160)}`);
+    }
+  }
+  if (cells > 8) stop(`docs/BUILD_REPORT.md: ${cells} existing table rows changed; only the cells report.mjs names may change (at most 8)`);
+  ok('the documents hold their T17O text and nothing else changed');
+}
+
+const commands = { ready, verify, start, wait, verified, beside, k1, k1own, base, k4, k6, e2e, docs };
+if (!Object.hasOwn(commands, cmd ?? '')) stop(`usage: ${Object.keys(commands).join(' | ')}`);
+await commands[cmd]();

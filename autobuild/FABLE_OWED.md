@@ -369,3 +369,20 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
 - TADT TADTS12: independent review of personal data: no plain e-mail or phone number in a request, an error or a refusal; consent respected (was fable high, ran on opus high) — commits: e300313c, review commit of TADTS12
 - TADT TADTS13: independent review of moving money: direction and amount, a lost answer never sent again, the right account credited (was fable high, ran on opus high) — commits: 927da9b5, review commit of TADTS13
 | part 45 | design review | review of the design of a new part before it is built (`autobuild/COORDINATION.md` section 13, Fable point 4): `docs/design/part-45.md`, the 18 specs `autobuild/specs/TWS*`, first of all the repairs listed in the review page, which nobody has reviewed again, `autobuild/tracks/part-45.json`. Done on Opus at high effort by an agent that did not see the work (`docs/design/part-45-review.md`); the Fable review is owed and arranged by chain D's session | branch `claude/part-45-design` |
+
+## Track T17O: purchase orders and goods receipts
+
+The spec gives these reviews to Fable; the plan runs them on Opus at high by an agent that did not see the work. Written at planning. The orchestrator adds all commits at one moment: while the run is paused before T17OS22, never beside a running step. Until then a line says "not built yet".
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| T17O | T17OS01 (review) | independent review of the line guard `tenant_fn.document_line_guard_op` (`1700`): every refusal, the parent read under row security, the exception for operational columns | not built yet |
+| T17O | T17OS02 (review) | independent review of the four typed tables: grants, triggers and their arguments against the registry, `tenant_fn.protect` | not built yet |
+| T17O | T17OS03 (review) | independent review of system writes on operational columns of a placed order (record store) | not built yet |
+| T17O | T17OS07a (review) | independent review of the calculation, the contract group and the world of the isolation suite (hidden fields refused before the figures exist) | not built yet |
+| T17O | T17OS07b (review) | independent review of the job `purchasing.recalc` (it reads and writes as the system) | not built yet |
+| T17O | T17OS08 (review) | independent review of placing an order (action check, supplier and products through the caller's store, locks, number) | not built yet |
+| T17O | T17OS10 (review) | independent review of receipts: posting and reversing (lock order, counters, hooks) | not built yet |
+| T17O | T17OS13 (review) | independent review of the role `purchasing` and the rules of the other roles on the four types | not built yet |
+| T17O | T17OS14 (review) | independent review of the isolation cases of part 17 (K1 cases 1 to 7) | not built yet |
+| T17O | T17OS15 (review) | independent review of the permission matrix of part 17 (K2 cases 1 to 4) | not built yet |
