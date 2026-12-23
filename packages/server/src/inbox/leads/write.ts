@@ -15,12 +15,15 @@
 //     the version of the lead it is based on;
 //   4 the record write, under that command id (records.md §6.14);
 //   5 one change confirms it: the number, what the inbox wrote and at which version.
-// A run that finds a stored write finishes that one first, so a retry writes once.
+// A run that finds a stored write finishes that one first, so a retry writes once. An assessment that
+// would change nothing but its time writes no record when the last one is less than an hour old: else
+// every message would add a version that says nothing. `assessed_at` of the row is exact either way.
 //
 // `written_values` holds, by field id, what the inbox wrote last. `null` marks a field a member (or
-// staff) set or cleared: it is theirs from then on, also when it is empty. A field that is not there
-// was never written, or was emptied by the inbox itself. The marks are made at step 5 from every
-// history entry since `written_version`, so no edit falls between two assessments.
+// staff) set or cleared: it is theirs from then on, also when it is empty, and also when the field is
+// bound only later. A field that is not there was never written, or was emptied by the inbox itself.
+// The marks are made at step 5 from every history entry since `written_version`, so no edit falls
+// between two assessments.
 import { createHash } from 'node:crypto';
 import {
   type Actor,
@@ -36,13 +39,16 @@ import {
   ConflictError,
   commandIdOf,
   type FieldChanges,
+  type FieldDef,
   HISTORY_LIMIT_MAX,
   type HistoryEntry,
   NotFoundError,
   type RecordRow,
+  type RecordTypeDef,
   type SchemaView,
   type ValuesPatch,
 } from '@erp/records';
+import { validateValues } from '@erp/records/model';
 import { publishedSchema } from '../binding.ts';
 import { type InboxRecords, InboxTypeNotBoundError } from '../records.ts';
 import { inboxText } from '../text.ts';
@@ -55,6 +61,8 @@ import { isEmpty, same } from './merge.ts';
 export const CONFLICT_RERUNS = 3;
 /** When a lead whose write met a conflict every time is assessed again. */
 export const CONFLICT_AGAIN_MS = 60_000;
+/** How long an assessment that says nothing new leaves the record, and its `assessedAt`, as it is. */
+export const SAME_AGAIN_MS = 3_600_000;
 /** The store merges a save over at most this many newer versions (records.md §6.9). */
 const MERGED_VERSIONS_MAX = 50;
 /** The facts that say how to reach a person, and who they are. */
@@ -76,16 +84,17 @@ export interface WriteAssessmentOptions {
   contactFacts: boolean;
   /** Who the audit rows name; default the system. */
   actor?: Actor;
-  /** The clock of `assessedAt`; default the real time. */
+  /** The clock of the assessment's time; default the real time. */
   now?: () => Date;
   /** The record types of the tenant; default its published configuration. */
   schemaOf?: (tenantId: string) => Promise<SchemaView>;
 }
 
 /**
- * `written`: the assessment is on the record. `gone`, `closed`: the lead does not exist, or is won,
- * lost or merged; nothing was written. `conflict`: the lead changed under every attempt; the job is
- * queued again. `refused`: the record type refuses the write (a rule of the tenant).
+ * `written`: the assessment is on the record, `version` being the inbox's last write. `gone`,
+ * `closed`: the lead does not exist, or is won, lost or merged; nothing was written. `conflict`: the
+ * lead changed under every attempt; the job is queued again. `refused`: the record type refuses the
+ * write (a rule of the tenant).
  */
 export type AssessmentWritten =
   | { state: 'written'; version: number }
@@ -104,6 +113,7 @@ interface AssessmentRow {
   assessedSeq: number;
   /** What the inbox wrote last; null: a member's (see the head of this file). */
   written: StoredValues;
+  /** The version of that write; null before the first. */
   writtenVersion: number | null;
   open: OpenWrite | null;
 }
@@ -146,11 +156,12 @@ export async function writeAssessment(
     refused: new Set(),
     schema: () => (options.schemaOf ?? publishedSchema)(db.tenantId),
   };
-  const wanted = valuesOf(binding, assessment, (options.now ?? (() => new Date()))());
+  const at = (options.now ?? (() => new Date()))();
+  const wanted = valuesOf(binding, assessment, at);
   const hash = createHash('sha256').update(JSON.stringify(assessment)).digest('hex');
   let conflicts = 0;
-  /** The write of an earlier run that this one finished. */
-  let finished: { version: number; values: StoredValues } | null = null;
+  /** Whether this run finished the write of an earlier one. */
+  let finished = false;
 
   for (;;) {
     // The row before the lead: a write confirmed in between is seen by `storeWrite`, not missed.
@@ -162,16 +173,22 @@ export async function writeAssessment(
       if (!lead || shut) return { state: shut ?? 'gone' };
       const values = await valuesFor(run, row, lead, wanted, assessment.status);
       await writeHooks.afterStep?.('read', leadId);
-      if (finished && !addsTo(values, finished.values, lead, binding.fields.assessedAt)) {
-        // The write that was finished was this assessment's own.
-        await writeChange(run, 'confirm', (tx) =>
+      // Nothing new: the write that was finished was this assessment's own, or the last one is recent.
+      if (
+        (finished || isRecent(lead.values[binding.fields.assessedAt], at)) &&
+        !(await addsTo(run, values, lead))
+      ) {
+        await writeChange(run, 'same', (tx) =>
           tx.query(
-            `update tenant.inbox_lead_assessments set assessment_hash = $3, updated_at = now()
-              where tenant_id = $1::uuid and lead_id = $2::uuid and writing_seq is null`,
-            [tx.tenantId, leadId, hash],
+            `update tenant.inbox_lead_assessments
+                set assessment_hash = $3, assessed_at = greatest(assessed_at, $4::timestamptz),
+                    error_code = null, updated_at = now()
+              where tenant_id = $1::uuid and lead_id = $2::uuid and writing_seq is null
+              returning lead_id`,
+            [tx.tenantId, leadId, hash, at.toISOString()],
           ),
         );
-        return { state: 'written', version: finished.version };
+        return { state: 'written', version: row.writtenVersion ?? lead.version };
       }
       open = await storeWrite(run, row, lead.version, values);
       if (open) await writeHooks.afterStep?.('stored', leadId);
@@ -181,7 +198,7 @@ export async function writeAssessment(
       await writeHooks.afterStep?.('saved', leadId);
       await confirm(run, row, lead, open, saved, row.open ? null : hash);
       if (!row.open) return { state: 'written', version: saved };
-      finished = { version: saved, values: open.values };
+      finished = true;
       continue;
     }
     // Nothing was written: the stored write goes, and the values are worked out again.
@@ -232,7 +249,9 @@ function isLeftOut(run: WriteRun, fieldId: string): boolean {
 /**
  * The values of the write: of `wanted`, the fields that are the inbox's to write. The status is
  * always among them, as it is when the assessment does not set it: so a lead that is won, lost or
- * merged before the write arrives is a conflict in the store, never written over.
+ * merged before the write arrives is a conflict in the store, never written over. An empty one (a
+ * lead from before the field existed) is written as the status of a new lead; it stays empty only
+ * where a member cleared it, which a required field does not allow.
  */
 async function valuesFor(
   run: WriteRun,
@@ -260,33 +279,39 @@ async function valuesFor(
     if (!isLeftOut(run, fieldId) && isOurs(fieldId)) values[fieldId] = value;
   }
   if (!isLeftOut(run, statusFieldId)) {
-    const option = status === 'qualified' ? options.qualified : options.notAFit;
-    values[statusFieldId] =
-      status && isOurs(statusFieldId) ? option : (lead.values[statusFieldId] ?? null);
+    const current = lead.values[statusFieldId];
+    const ours = isOurs(statusFieldId);
+    if (status && ours) {
+      values[statusFieldId] = status === 'qualified' ? options.qualified : options.notAFit;
+    } else if (!isEmpty(current)) values[statusFieldId] = current;
+    else values[statusFieldId] = await newStatus(run, ours);
   }
   return values;
 }
 
-/** Whether `values` would change more than the time, beyond what `before` already wrote. */
-function addsTo(
-  values: StoredValues,
-  before: StoredValues,
-  lead: RecordRow,
-  assessedAt: string,
-): boolean {
-  return Object.entries(values).some(
+/** Whether the last assessment the record shows (`assessedAt`) is less than an hour before `at`. */
+function isRecent(assessedAt: unknown, at: Date): boolean {
+  const age = at.getTime() - Date.parse(String(assessedAt));
+  return age >= 0 && age < SAME_AGAIN_MS;
+}
+
+/** Whether `values`, as the store keeps them, would change more of the lead than the time. */
+async function addsTo(run: WriteRun, values: StoredValues, lead: RecordRow): Promise<boolean> {
+  const type = await leadType(run);
+  // Without the type nothing can be compared; a value it refuses is never written.
+  if (!type) return true;
+  return Object.entries(validateValues(type, values, 'update').values).some(
     ([fieldId, value]) =>
-      fieldId !== assessedAt &&
-      !same(before[fieldId] ?? null, value) &&
-      !same(lead.values[fieldId] ?? null, value),
+      fieldId !== run.binding.fields.assessedAt && !same(lead.values[fieldId] ?? null, value),
   );
 }
 
 /**
- * The history of the lead after the version `since` (null: from its creation), up to the inbox's own
- * write at version `own`. `touched`: the fields that are not the inbox's to write any more, because a
- * member or staff set or cleared them; for the status, whoever changed it, or gave another one than
- * the default when the lead was created. `wrote`: what the version `own` changed.
+ * The history of the lead after the inbox's last write (before the first one: from its creation), up
+ * to the inbox's own write at version `own`. `touched`: the fields that are not the inbox's to write
+ * any more, because a member or staff set or cleared them, those that are not bound now included; for
+ * the status, whoever changed it, or gave another one than the default when the lead was created.
+ * `wrote`: what the version `own` changed.
  */
 async function changesSince(
   run: WriteRun,
@@ -295,7 +320,6 @@ async function changesSince(
   own = Number.POSITIVE_INFINITY,
 ): Promise<{ touched: Set<string>; wrote: FieldChanges }> {
   const { typeId, statusFieldId } = run.binding;
-  const mapped = new Set([...Object.values(run.binding.fields), statusFieldId]);
   const touched = new Set<string>();
   let wrote: FieldChanges = {};
   let created = since !== null;
@@ -305,7 +329,6 @@ async function changesSince(
     const isCreate = entry.action === 'create';
     created ||= isCreate;
     for (const [fieldId, [, value]] of Object.entries(entry.changes)) {
-      if (!mapped.has(fieldId)) continue;
       if (fieldId === statusFieldId) {
         const began = isCreate && (entry.actor.system || (await isDefault(run, fieldId, value)));
         if (!began) touched.add(fieldId);
@@ -334,11 +357,34 @@ async function changesSince(
   return { touched, wrote };
 }
 
+/** The published definition of the bound lead type. */
+async function leadType(run: WriteRun): Promise<RecordTypeDef | undefined> {
+  return (await run.schema()).types.find((type) => type.id === run.binding.typeId);
+}
+
+/** The definition of the field `fieldId` of the lead type. */
+async function fieldOf(run: WriteRun, fieldId: string): Promise<FieldDef | undefined> {
+  return (await leadType(run))?.fields.find((field) => field.id === fieldId);
+}
+
 /** Whether `value` is the default a new record gets in the choice field `fieldId`. */
 async function isDefault(run: WriteRun, fieldId: string, value: unknown): Promise<boolean> {
-  const type = (await run.schema()).types.find((t) => t.id === run.binding.typeId);
-  const formula = type?.fields.find((f) => f.id === fieldId)?.defaultValue?.formula;
+  const formula = (await fieldOf(run, fieldId))?.defaultValue?.formula;
   return formula?.trim() === JSON.stringify(value);
+}
+
+/**
+ * The status written over an empty one: the option a new lead gets, else the first one the binding
+ * gives no meaning. Null where a member cleared the field (not `ours`) and it may be empty.
+ */
+async function newStatus(run: WriteRun, ours: boolean): Promise<string | null> {
+  const { statusFieldId, values } = run.binding;
+  const field = await fieldOf(run, statusFieldId);
+  if (!ours && !field?.required) return null;
+  const decided = [values.qualified, values.notAFit, values.merged, ...values.closed];
+  const open = (field?.options ?? []).map((o) => o.id).filter((id) => !decided.includes(id));
+  for (const id of open) if (await isDefault(run, statusFieldId, id)) return id;
+  return open[0] ?? null;
 }
 
 // ---------- 3, 5: the row ----------
@@ -379,7 +425,7 @@ async function readRow(run: WriteRun): Promise<AssessmentRow> {
 /** One change of the lead's assessment row. The audit row and the event name the lead only. */
 async function writeChange(
   run: WriteRun,
-  step: 'store' | 'confirm' | 'drop',
+  step: 'store' | 'confirm' | 'same' | 'drop',
   apply: (tx: TenantWriteTx) => Promise<unknown[]>,
   also: OutboxEvent[] = [],
 ): Promise<boolean> {
@@ -445,8 +491,11 @@ async function confirm(
   const written = { ...row.written };
   for (const fieldId of touched) written[fieldId] = null;
   // As the store keeps them (an email in lower case), not as they were sent.
+  const { statusFieldId, fields } = run.binding;
   for (const [fieldId, [, value]] of Object.entries(wrote)) {
     if (!(fieldId in open.values)) continue;
+    // A status a member once cleared, filled because the type now asks for one: still the member's.
+    if (fieldId === statusFieldId && written[fieldId] === null) continue;
     if (value === null) delete written[fieldId];
     else written[fieldId] = value;
   }
@@ -456,10 +505,19 @@ async function confirm(
       `update tenant.inbox_lead_assessments
           set assessed_seq = writing_seq, writing_seq = null, command_id = null,
               pending_values = null, pending_base_version = null, written_values = $4::jsonb,
-              written_version = $5, assessment_hash = $6, error_code = null, updated_at = now()
+              written_version = $5, assessment_hash = $6, error_code = null, updated_at = now(),
+              assessed_at = greatest(assessed_at, $7::timestamptz)
         where tenant_id = $1::uuid and lead_id = $2::uuid and command_id = $3::uuid
         returning lead_id`,
-      [tx.tenantId, run.leadId, open.commandId, JSON.stringify(written), version, hash],
+      [
+        tx.tenantId,
+        run.leadId,
+        open.commandId,
+        JSON.stringify(written),
+        version,
+        hash,
+        open.values[fields.assessedAt] ?? null,
+      ],
     ),
   );
 }

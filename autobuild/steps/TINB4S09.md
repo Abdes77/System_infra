@@ -139,3 +139,8 @@ After this review, add one row to the track's `autobuild/FABLE_OWED.TINB4.md`, i
 TINB4S09 | independent whole-track review (merges, suggestions, lead writes, model input,
 conversation keys, permissions) done on Opus at high; Fable second look owed | git log --oneline
 --grep '^TINB4S09' |`. Copy the `FINDINGS:` lines of both reports into `autobuild/FINDINGS.md`.
+
+**For the independent review of this step (23 December):** the reviewers of TINB4S01, S04 and S07a had read the builder's report before
+forming their own findings. Review these three blind, from the code and the brief only, before opening any report: the tables and their
+isolation (S01), `leads/merge.ts` (S04), `leads/write.ts` (S07a). For S07a look also at a lead whose stored status is no longer an
+option of the bound field (can a publish cause that?): its write must not pass over won, lost or merged.

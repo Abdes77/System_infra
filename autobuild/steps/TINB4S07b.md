@@ -145,3 +145,10 @@ Fable second look owed | git log --oneline --grep '^TINB4S07b' |`.
 **From the build of TINB4S06:** `extractLeadFacts` throws `LeadFactsMissingError` when the model gives no usable `record_lead_facts` call. That is a failed run (the job's normal retry, then `error_code`), never an assessment without facts. One test case.
 
 **From the review of TINB4S06:** without a live model key and without a scripted model `extractLeadFacts` always throws, so the job must stop at `stepsModelReady()` before it: no failed run, no `error_code`. One test case.
+
+**From the review of TINB4S07a:**
+- It added tenant migration `3633` (`assessed_at` on the assessment row, the exact time; the lead record's own value can be up to
+  an hour old, because an equal assessment writes no record). Your gate runs the migration checks and K4 for it.
+- The sweeper re-queues a stuck write every 5 minutes for as long as its job never runs, for example after `inbox.ai.leads` was
+  switched off. Repair it here: it re-queues only while the feature is on for the tenant and a binding fits; otherwise the pending
+  write is dropped (`writing_seq`, `pending_values` and what belongs to them cleared together), and the next assessment starts anew. Test both.

@@ -1017,9 +1017,17 @@
           "timeout_s": 1800
         },
         "pnpm check:no-crm-code",
+        "pnpm db:migrate && pnpm db:migrate",
+        "pnpm db:migrate --target test && pnpm db:migrate --target test",
+        "pnpm check:migrations",
+        "pnpm test:contract packages/db/test/contract/client-role.test.ts",
         {
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 900
+        },
+        {
+          "cmd": "K4_STEP=TINB4S07b pnpm kpi:k4 --gate",
+          "timeout_s": 1800
         },
         {
           "cmd": "node tools/verify.mjs --only typecheck",

@@ -1206,7 +1206,7 @@ export const pushSubscriptions = tenantSchema.table(
 
 // Unified inbox (track TINB, docs/design/part-36.md 4.1 and 13 L2, L3; migrations 3600 to 3606;
 // TINB3's AI columns and `inbox_ai_turns`, design 4.3, migrations 3620 and 3621; TINB4's lead
-// qualification and merging, design 13 L5 and L7, migrations 3630 to 3632).
+// qualification and merging, design 13 L5 and L7, migrations 3630 to 3633).
 
 /** The tenant's inbox settings, one row: the record types and field keys the inbox writes. */
 export const inboxSettings = tenantSchema.table(
@@ -1604,6 +1604,8 @@ export const inboxLeadAssessments = tenantSchema.table(
     lastRunAt: at('last_run_at'),
     errorCode: text('error_code'),
     updatedAt: at('updated_at').notNull().defaultNow(),
+    /** The time of the last assessment, also of one that changed nothing on the record. */
+    assessedAt: at('assessed_at'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.leadId] }),

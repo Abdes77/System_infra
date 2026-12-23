@@ -128,3 +128,6 @@ feature on every procedure; `assessNow` cannot spend past its limit. Do not read
 After this review, add one row to the track's `autobuild/FABLE_OWED.TINB4.md`, in its format: `|
 TINB4S08 | independent review of the lead procedures (permissions on both leads, hidden fields)
 done on Opus at high; Fable second look owed | git log --oneline --grep '^TINB4S08' |`.
+
+**From the review of TINB4S07a:** `inbox.leads.assessment.get` reads the time of the last assessment from the row's `assessed_at`; the lead
+record's own value can be up to an hour old.

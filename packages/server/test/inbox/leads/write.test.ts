@@ -35,6 +35,7 @@ import {
 } from '../../../src/inbox/leads/binding.ts';
 import { LeadAssessment, type LeadFact } from '../../../src/inbox/leads/contract.ts';
 import { INBOX_LEADS_ASSESS_JOB } from '../../../src/inbox/leads/match.ts';
+import { mergeLeads, startMerge } from '../../../src/inbox/leads/merge.ts';
 import { parseLeadSettings } from '../../../src/inbox/leads/settings.ts';
 import {
   CONFLICT_RERUNS,
@@ -223,6 +224,7 @@ interface Row extends Record<string, unknown> {
   written_version: number | null;
   assessment_hash: string | null;
   error_code: string | null;
+  assessed_at: Date | null;
 }
 async function rowOf(t: WriteTenant, leadId: string): Promise<Row | undefined> {
   const [row] = await rows<Row>(
@@ -233,16 +235,25 @@ async function rowOf(t: WriteTenant, leadId: string): Promise<Row | undefined> {
   return row;
 }
 
+const HOUR = 3_600_000;
+let clock = Date.now();
+/** Two hours after the time before: an equal assessment is written again only after an hour. */
+const hoursLater = (): Date => {
+  clock += 2 * HOUR;
+  return new Date(clock);
+};
+
 async function assess(
   t: WriteTenant,
   leadId: string,
   given: LeadAssessment = assessment(),
-  options: Partial<WriteAssessmentOptions> & { schema?: SchemaView } = {},
+  options: Partial<WriteAssessmentOptions> & { schema?: SchemaView; binding?: LeadBinding } = {},
 ) {
-  const { schema = t.schema, ...rest } = options;
-  return writeAssessment(t.db, await systemStore(t, schema), t.lead, leadId, given, {
+  const { schema = t.schema, binding = t.lead, ...rest } = options;
+  return writeAssessment(t.db, await systemStore(t, schema), binding, leadId, given, {
     contactFacts: true,
     actor: system,
+    now: hoursLater,
     schemaOf: async () => schema,
     ...rest,
   });
@@ -597,7 +608,8 @@ describe('what a member decides', () => {
       expect(await assess(a, leadId, assessment({ status: null }), options)).toMatchObject({
         state: 'written',
       });
-      expect(await valuesOf(a, leadId)).toMatchObject({ status: undefined, score: 80 });
+      // Written as `new`, the inbox's own value, so that the next assessment may still set it.
+      expect(await valuesOf(a, leadId)).toMatchObject({ status: 'new', score: 80 });
       await assess(a, leadId, assessment(), options);
       expect(await valuesOf(a, leadId)).toMatchObject({ status: 'qualified', name: 'Old' });
     }
@@ -605,6 +617,135 @@ describe('what a member decides', () => {
     await edit(a, cleared, { status: null }, 'member', schema);
     for (let i = 0; i < 2; i++) await assess(a, cleared, assessment(), { schema });
     expect(await valuesOf(a, cleared)).toMatchObject({ status: undefined, score: 80 });
+    // The type asks for a status since: it gets one, and what becomes of it stays the member's.
+    await assess(a, cleared);
+    expect(await valuesOf(a, cleared)).toMatchObject({ status: 'new', score: 80 });
+    await assess(a, cleared);
+    expect(await valuesOf(a, cleared)).toMatchObject({ status: 'new', score: 80 });
+  });
+
+  it('never changes a lead without a status that is won, lost or merged meanwhile', async () => {
+    for (const status of ['won', 'lost', 'merged']) {
+      for (const step of ['read', 'stored'] as const) {
+        const values = byId(a, { name: 'Old' }) as never;
+        const { id } = await insertRawRecord(a.db, a.lead.typeId, values, { schema: a.schema });
+        const guards: unknown[] = [];
+        writeHooks.afterStep = async (now, leadId) => {
+          if (leadId !== id) return;
+          if (now === 'stored')
+            guards.push((await rowOf(a, id))?.pending_values?.[idOf(a, 'status')]);
+          if (now === step) await edit(a, id, { status });
+        };
+        expect(await assess(a, id, assessment({ status: null }))).toEqual({ state: 'closed' });
+        // Every write that was tried carried a status: without one it would pass over the change.
+        expect(guards).toEqual(['new']);
+        expect(await valuesOf(a, id)).toMatchObject({ status, score: undefined });
+        expect((await leadOf(a, id)).version).toBe(2);
+      }
+    }
+  });
+
+  it('keeps what a member did to a field that is bound only later', async () => {
+    const statusId = a.lead.statusFieldId;
+    const stageId = newId();
+    const schema = withLeadType(a, (type) => {
+      const status = type.fields.find((f) => f.id === statusId);
+      if (status) type.fields.push({ ...status, id: stageId, key: 'stage', required: false });
+    });
+    const { service, address, ...fields } = a.lead.fields;
+    const before: LeadBinding = { ...a.lead, fields };
+    const after: LeadBinding = { ...a.lead, statusFieldId: stageId };
+    const leadId = await newLead(a, { service: 'From the ingest', address: 'From the ingest' });
+    const theirs = async (values: ValuesPatch) => {
+      const store = personStore(a, 'member', schema);
+      const row = await store.get(a.lead.typeId, leadId);
+      const expectedVersion = row?.version as number;
+      await store.update(a.lead.typeId, leadId, { expectedVersion, values });
+    };
+    await theirs({ [service as string]: null, [address as string]: 'Set by a member' });
+    await theirs({ [stageId]: 'not_a_fit' });
+    await assess(a, leadId, assessment({ status: null }), { schema, binding: before });
+    for (const score of [81, 82]) {
+      await assess(a, leadId, assessment({ score }), { schema, binding: after });
+      const { store } = await systemStore(a, schema);
+      const values = (await store.get(a.lead.typeId, leadId))?.values as RecordRow['values'];
+      expect(values[service as string]).toBeUndefined();
+      expect(values).toMatchObject({
+        [address as string]: 'Set by a member',
+        [stageId]: 'not_a_fit',
+        [idOf(a, 'score')]: score,
+      });
+    }
+    // Bound as at first again, the status nobody touched is still the inbox's.
+    await assess(a, leadId, assessment(), { schema });
+    expect(await valuesOf(a, leadId)).toMatchObject({ status: 'qualified', service: undefined });
+  });
+
+  it('keeps what members set on either lead once the two are merged', async () => {
+    const [keepId, mergeId] = [await newLead(a), await newLead(a)];
+    const address = { facts: [fact('address', 'Said'), fact('service', 'Said')] };
+    for (const leadId of [keepId, mergeId]) await assess(a, leadId, assessment({ facts: [] }));
+    await edit(a, keepId, { score: 5 });
+    await edit(a, mergeId, { service: 'Set by a member', score: 6 });
+    await inChange(a.db, (tx) => startMerge(tx, { keepId, mergeId, decidedBy: newId() }));
+    expect(await mergeLeads(a.db, system, keepId, mergeId)).toEqual({ state: 'merged' });
+    for (let i = 0; i < 2; i++) {
+      await assess(a, keepId, assessment(address));
+      expect(await valuesOf(a, keepId)).toMatchObject({
+        score: 5,
+        service: 'Set by a member',
+        address: 'Said',
+      });
+      expect(await assess(a, mergeId)).toEqual({ state: 'closed' });
+    }
+    expect(await valuesOf(a, mergeId)).toMatchObject({ score: 6, status: 'merged' });
+  });
+});
+
+describe('an assessment that says nothing new', () => {
+  const given = assessment({
+    facts: [fact('email', 'Pat@Example.com'), fact('budget', { amountMinor: 5, currency: 'USD' })],
+  });
+  const at = (minutes: number) => ({
+    now: () => new Date(Date.parse('2026-12-23T10:00:00.000Z') + minutes * 60_000),
+  });
+
+  it('adds no version within the hour, and keeps the time of the row exact', async () => {
+    const leadId = await newLead(a);
+    await assess(a, leadId, given, at(0));
+    for (const minutes of [1, 30, 59]) {
+      expect(await assess(a, leadId, given, at(minutes))).toEqual({ state: 'written', version: 2 });
+      expect((await valuesOf(a, leadId)).assessedAt).toBe(at(0).now().toISOString());
+      expect(await rowOf(a, leadId)).toMatchObject({
+        assessed_seq: 1,
+        written_version: 2,
+        assessed_at: at(minutes).now(),
+        error_code: null,
+      });
+    }
+    expect((await leadOf(a, leadId)).version).toBe(2);
+    // An hour after the last one that was written, the time is.
+    expect(await assess(a, leadId, given, at(60))).toEqual({ state: 'written', version: 3 });
+    expect((await valuesOf(a, leadId)).assessedAt).toBe(at(60).now().toISOString());
+    expect((await rowOf(a, leadId))?.assessed_at).toEqual(at(60).now());
+  });
+
+  it('writes what is new at once, and forgets no edit made meanwhile', async () => {
+    const leadId = await newLead(a);
+    await assess(a, leadId, given, at(0));
+    await edit(a, leadId, { email: null, budget: null });
+    await assess(a, leadId, given, at(1));
+    expect((await leadOf(a, leadId)).version).toBe(3);
+    await assess(a, leadId, { ...given, score: 81 }, at(2));
+    expect(await valuesOf(a, leadId)).toMatchObject({
+      score: 81,
+      email: undefined,
+      budget: undefined,
+      assessedAt: at(2).now().toISOString(),
+    });
+    await assess(a, leadId, { ...given, score: 82 }, at(3));
+    expect((await valuesOf(a, leadId)).email).toBeUndefined();
+    expect(await assessedVersions(a, leadId)).toHaveLength(3);
   });
 });
 
