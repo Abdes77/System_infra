@@ -12,7 +12,7 @@ can ask from when to when a sign-in, or only a person's word, stands for it.
 ## Read
 
 - the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.3 6.4 6.5
-  6.10 6.18 8`
+  6.10 6.18 6.22 8`
 - with `req`: Q41.1234 in full, twice; Q41.1231, Q41.1232
 - autobuild/specs/TADI/SPEC.md, Q41.1604, Q41.1613 to Q41.1615; when Q41.1615 is not in that file: `git show
   origin/claude/friendly-knuth-ssi1kl:autobuild/specs/TADI/SPEC.md`

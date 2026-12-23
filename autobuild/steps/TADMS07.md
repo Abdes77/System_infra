@@ -6,21 +6,24 @@
 
 ## Outcome
 
-TikTok's list of transfers, the room for a transfer, the closing of an account and the list of trades can be built and read by the
-wire package, and of every request that moves money or closes an account it can be told whose account it names.
+TikTok's list of transfers, the room for a transfer, the closing of an account, the list of trades and the list of linked TikTok
+accounts can be built and read by the wire package, and of every request that moves money or closes an account it can be told whose
+account it names.
 
 ## Read
 
-- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.14 8`
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.14 6.22
+  7.extras 8`
 - docs/research/advertising-managed-tiktok.md (TADMS01a); docs/research/advertising-wire-tiktok.md, "Paths this package does not
   have"
 - with `req`: Q41.1206, Q41.1212
-- `packages/ads-wire-tiktok/src/{manager,bc-accounts,answer,operation,request,paging,cursor,amount,notes,index}.ts`;
+- `packages/ads-wire-tiktok/src/{manager,identities,bc-accounts,answer,operation,request,paging,cursor,amount,notes,index}.ts`;
   `packages/ads-wire-tiktok/test/{manager.test.ts,support.ts,conformance.test.ts}` and one fixture folder of the manager
 
 ## Owns
 
-- `packages/ads-wire-tiktok/src/transactions.ts`; added lines in `packages/ads-wire-tiktok/src/{index,notes}.ts`
+- `packages/ads-wire-tiktok/src/transactions.ts`; added lines in `packages/ads-wire-tiktok/src/{index,notes}.ts`;
+  `packages/ads-wire-tiktok/src/identities.ts` (its reader exported, no other change)
 - `packages/ads-wire-tiktok/test/transactions.test.ts`, `packages/ads-wire-tiktok/test/fixtures/`,
   `packages/ads-wire-tiktok/test/{conformance,members}.test.ts` (added lines)
 
@@ -39,13 +42,21 @@ wire package, and of every request that moves money or closes an account it can 
   disappears and nothing unclear is matched. Types that move no balance (a bill, a tax line that is part of another entry) are left
   out by name.
 - A page shorter than announced is an error (`answer_incomplete`), as in `findAccounts`: a list that ends early proves nothing.
-- `targetOf`: the one account in the body or filter; two ids, or none where one belongs, is null.
+- `listLinkedIdentities` (contract section 6, point 22): `GET /open_api/v1.3/identity/get/` with `advertiser_id` = the `accountId`
+  of the input, `identity_type` `BC_AUTH_TT` and nothing else, `identity_authorized_bc_id` = `ctx.managerId`, refused when that is
+  null. It reads a row by the rules of `listIdentities` (`identities.ts`: share the reader, copy nothing); a row of another kind or
+  of another Business Center is left out. `identities.ts` answers as before; its fixtures serve here too. `listIdentities` is not
+  used for this.
+- TADT2 adds lines to `index.ts` and `notes.ts` of this package after us: add ours as lines of their own, reorder nothing. TADH may
+  have taken the row or the entry of `DISCOVERY_SHARED` for `/identity/get/` in its last step; that is TADMS07b's to see, nothing
+  here depends on it.
+- `targetOf`: the one account in the query, the body or the filter; two ids, or none where one belongs, is null.
 
 ## Done when
 
 - `transactions.test.ts`: each operation built, answered and refused from fixtures; `failed_infos` with `code` 0 is a refusal; tax
-  in both amounts; times in the zone of the answer; two pages; an unknown type; amounts without loss of digits; `targetOf` of every
-  request of the package
+  in both amounts; times in the zone of the answer; two pages; the list of linked accounts with another kind and another Business
+  Center in it; an unknown type; amounts without loss of digits; `targetOf` of every request of the package
 - `pnpm test packages/ads-wire-tiktok` and `contract` pass
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tadt`, `node autobuild/steps/tadm-checks.mjs
   contract`, `node autobuild/steps/tadm-checks.mjs tests packages/ads-wire-tiktok`
@@ -55,7 +66,7 @@ wire package, and of every request that moves money or closes an account it can 
 
 ## Out of scope
 
-- The three rows of `MANAGER_CALLS` (TADMS07b); registering the extras (TADT2).
+- The four rows of `MANAGER_CALLS` (TADMS07b); registering the extras (TADT2).
 
 ## Review
 

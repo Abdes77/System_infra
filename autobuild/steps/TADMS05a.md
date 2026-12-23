@@ -38,7 +38,8 @@ tasks only.
 
 - `platform.ads_tasks` as in Q41.1202. `code` has a format check only (the closed list is code: TADMS12a, and `alarm_<code>` grows
   with other tracks); `for` is `staff` or `tenant`; `state` `open` or `done`; `answer` `allow`, `refuse`, `again`, `give_up` or
-  null; `params` a jsonb object of at most 4 KiB; `note` at most 500 characters.
+  null; `params` a jsonb object of at most 4 KiB; `note` at most 500 characters. `subject` has a length check only (at most 200): no
+  check or function ties a code to a subject, to a managed account or to a request (contract section 6, point 16).
 - **`platform.ads_due` is not touched** (contract section 6, point 7), although Q41.1202 speaks of its kinds. The invoice lines are
   TADMS05b's.
 - Functions: `ads_task_put(p_platform, p_tenant_id, p_for, p_code, p_params, p_subject, p_now)`: a new open task, or `count` and

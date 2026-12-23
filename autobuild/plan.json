@@ -1427,17 +1427,18 @@
   },
   {
    "id": "TADMS07b",
-   "title": "[after TADH, TADT] TikTok's three calls in the door's table",
+   "title": "[after TADH, TADT] TikTok's four calls in the door's table",
    "milestone": "M2",
    "kind": "build",
    "model": "opus",
    "effort": "high",
-   "why": "Three rows that let calls under our manager out, one of them final; everything later is simulated through this door. Reviewed like a frozen contract, then on Fable in TADMS10.",
+   "why": "Four rows that let calls under our manager out, one of them final, one whose answer names every tenant's TikTok account; everything later is simulated through this door. Reviewed like a frozen contract, then on Fable in TADMS10.",
    "depends_on": [
     "TADMS07"
    ],
    "covers": [
-    "Q41.1212"
+    "Q41.1212",
+    "Q41.1233"
    ],
    "checks": [
     {
@@ -1449,8 +1450,12 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/transport",
+     "cmd": "node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/transport packages/server/test/advertising/managed/door-table.test.ts",
      "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadm-checks.mjs attacks --step TADMS07b",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tadm-checks.mjs scope TADMS07b",
@@ -2553,6 +2558,10 @@
     "Q41.1223",
     "Q41.1224",
     "Q41.1226",
+    "Q41.1230",
+    "Q41.1231",
+    "Q41.1232",
+    "Q41.1233",
     "Q41.1234",
     "Q41.1265"
    ],

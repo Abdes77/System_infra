@@ -26,7 +26,8 @@ nothing is asked twice or opened by a loop.
 - `packages/server/src/advertising/managed/{choose,facts,job,index}.ts`
 - `packages/server/test/advertising/managed/{choose,job,wanted-platforms}.test.ts`
 - `packages/server/src/advertising/{jobs,index}.ts` (added lines), `packages/server/test/isolation-jobs/advertising-tadm.ts`
-- `packages/db/migrations/platform/4124_ads_due_kinds.sql`, only if TADMS01 asked for it
+- `packages/db/migrations/platform/4124_ads_due_kinds.sql`, only if TADMS01 asked for it; its list is the union of all kinds in
+  `main`, `leads`, `results` and `results_scan` included
 
 ## Do not change
 

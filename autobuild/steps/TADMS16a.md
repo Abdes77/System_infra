@@ -13,7 +13,7 @@ not used without a person, and withdrawn access stops the account.
 ## Read
 
 - the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.3 6.4 6.5
-  6.10 6.18 8`
+  6.10 6.18 6.22 8`
 - with `req`: Q41.1230 to Q41.1233, and Q41.1234 for what the next step adds
 - `packages/server/src/advertising/accounts/{identity,routes,life,managed}.ts`; `packages/server/src/advertising/changes/stop.ts`
   (`stopIn`, `endSystemStop`)
@@ -46,6 +46,13 @@ not used without a person, and withdrawn access stops the account.
   hands the same function to TADI.
 - Access: Q41.1231 as a table of state, "asked in this round" and proof. Two reads that say `none`, 60 minutes apart
   (`identity_none_at`): `stopIn` for the account with cause `system_page_access`, then `lost_access`, then the task.
+- **TikTok's list of linked accounts** (Q41.1233; contract section 6, point 22) is read only for the ONE id that staff entered for
+  this tenant's request (`identities.enter`) and whose route `page` is free or already this tenant's: at the first link the identity
+  is not owned yet, so "owned" cannot be the filter. One function asks `askManager` for `listLinkedIdentities`, compares the list
+  with that id and gives back `linked`, `not_linked` or `unclear`, nothing else. Nothing of the list is kept, logged or returned:
+  not to a row, task, event, audit row, log line or staff answer. `not_linked` for an identity just named stores nothing and gives
+  the route back; for one that stands in the request it is the `none` of Q41.1232. `unclear` (a list that breaks off) changes
+  nothing.
 - `identityReady(request)`, the function `open.ts` asks: `granted` **and** what TADMS16b requires; until then it is false for
   platforms that need an identity, and this step's tests end in `made`. `refuse` on `page_check` calls `losePage`, which TADMS16b
   builds: until then the answer `refuse` is not accepted.
@@ -57,7 +64,8 @@ not used without a person, and withdrawn access stops the account.
   later is not "two reads"; both ways in; two tenants name one Page at once; the holder has only `staff`; a Page changed gives the
   old route back; `tidyRoutes` leaves a claimed Page of a waiting request alone
 - `identity-access.test.ts`: `granted` or `pending` before we asked; asked once in a round; withdrawn, back, 30 days
-- `identity-tiktok.test.ts`: the list holds other tenants' accounts, none is taken by itself; `CUSTOMIZED_USER` refused
+- `identity-tiktok.test.ts`: the list holds other tenants' accounts, none is taken by itself and none leaves the function; without a
+  named identity no list is asked for; a list that breaks off; `CUSTOMIZED_USER` refused
 - TADS's tests of `accounts/` pass unchanged but for the added case; `attacks --step TADMS16a` passes
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadh`, `node
   autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs tests

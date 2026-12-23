@@ -42,10 +42,11 @@ closed to other tenants, and the database itself refuses two open deposits for o
 - Checks: the platform is one of `google`, `meta`, `microsoft`, `tiktok`, `linkedin`; the states of Q41.1220 (`waiting`, `ready`,
   `sending`, `unknown`, `made`, `open`, `refused`, `leaving`, `left`) and of the deposits; `reason` set exactly in `waiting`, with a
   format check only (`^[a-z][a-z0-9_]{0,39}$`), because the list is code; `marker` `^[a-z2-7]{12}$`; `sent_at` set in `sending` and
-  `unknown`; a `sending` deposit has `request_id`, `sent_at` and `balance_minor`; `failed_how` exactly when `failed`; `ended_at`
-  exactly in `done` and `failed`; `note` at most 500 characters; a `loss` has state `done`; `delta_minor <> 0`, and `moved_minor`
-  null or with the same sign; currency three capitals; zones, countries and texts with length checks; jsonb at most 16 KiB and of
-  the right kind.
+  `unknown` (it may stay set in later states; no check ties `sent_at`, `attempt`, `missing_reads` or `last_complete_at` to null or 0
+  in another state: TADG2 counts with them while a request is `made`); a `sending` deposit has `request_id`, `sent_at` and
+  `balance_minor`; `failed_how` exactly when `failed`; `ended_at` exactly in `done` and `failed`; `note` at most 500 characters; a
+  `loss` has state `done`; `delta_minor <> 0`, and `moved_minor` null or with the same sign; currency three capitals; zones,
+  countries and texts with length checks; jsonb at most 16 KiB and of the right kind.
 - Checks for the Page: without `identity_id` every instant of a Page, `identity_signed_by` and `identity_lease_until` are null and
   `identity_state` is `none` with no `identity_proof`: the list of contract section 6, point 18, with its one exception
   `identity_changed_at` (no instant of one Page is ever read for another); `identity_signed_from` and `identity_signed_at` are null

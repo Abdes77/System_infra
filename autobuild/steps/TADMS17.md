@@ -2,8 +2,9 @@
 
 - Mark: after TADS, TADH. All of them must be in `origin/main`, and `main` merged into this branch, before this step starts. Read
   the lines "TADM: names that differ from the specs" in docs/DECISIONS.md first: the merged code wins over this brief.
-- Requirements: Q41.1215, Q41.1216, Q41.1217, Q41.1220, Q41.1223, Q41.1224, Q41.1226, Q41.1234, Q41.1265. Print them in full: `node
-  autobuild/steps/tadm-checks.mjs req Q41.1215 Q41.1216 Q41.1217 Q41.1220 Q41.1223 Q41.1224 Q41.1226 Q41.1234 Q41.1265`.
+- Requirements: Q41.1215, Q41.1216, Q41.1217, Q41.1220, Q41.1223, Q41.1224, Q41.1226, Q41.1230, Q41.1231, Q41.1232, Q41.1233,
+  Q41.1234, Q41.1265. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1215 Q41.1216 Q41.1217 Q41.1220 Q41.1223
+  Q41.1224 Q41.1226 Q41.1230 Q41.1231 Q41.1232 Q41.1233 Q41.1234 Q41.1265`.
 
 ## Outcome
 
@@ -13,9 +14,10 @@ has written down what worked.
 ## Read
 
 - the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.4 6.10 6.17
-  6.18 8`
-- with `req`: Q41.1215 to Q41.1234, Q41.1265
-- `packages/server/src/advertising/managed/{details,trade-check,choose,choose-rules,request,facts,create,find,open,by-hand,identity,identity-store,page-proof-rules,page-proof,page-lost}.ts`
+  6.18 6.22 8`
+- with `req`: Q41.1215 to Q41.1234, Q41.1265 -
+  `packages/server/src/advertising/managed/{details,trade-check,choose,choose-rules,request,facts,create,find,open,by-hand,identity,identity-store,page-proof-rules,page-proof,page-lost}.ts`
+- `packages/server/src/advertising/managed/door.ts`, `packages/server/src/advertising/transport/{accounts,managed,reach}.ts`
 - `packages/server/test/advertising/managed/attacks/{pages,hand-accounts,greedy-tenant,foreign-ids}.json`
 
 ## Owns
@@ -38,6 +40,8 @@ has written down what worked.
   not becomes an attack case with `step` `TADMS17r` and a finding: where, what happens, MUST or SHOULD, what would mend it.
 - Then: a hand-made account; adoption by marker; two rounds of one tenant; a tenant deleted between claim and record; `wantAccount`
   after `force`; the two tenant procedures as every kind of member; the port `registerPageHolders` in TADS's file.
+- **TikTok's identities:** try to see B's TikTok account from A's managed account: through the list, an error, a count,
+  `account_in_use`, the store that `accounts.get` will read, and the tenant's door.
 
 ## Done when
 

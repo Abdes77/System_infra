@@ -12,7 +12,7 @@ locks, and every answer leaves a row that says what may have happened.
 ## Read
 
 - the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.10 6.13 6.17
-  7.deposit-amount 8`
+  6.21 7.deposit-amount 8`
 - with `req`: Q41.1241, Q41.1240 ("What holds"), Q41.1223 (the locks)
 - `packages/server/src/advertising/managed/{deposit-amount,deposit-facts,deposit-store,door,facts,create}.ts`
 - `packages/server/src/advertising/jobs.ts`
@@ -35,11 +35,15 @@ locks, and every answer leaves a row that says what may have happened.
   **I1 tested before the commit** (a claim after which it would not hold throws), then `sending` with the columns a claim sets back
   (contract section 6, point 17), so that a row that went back to `ready` begins its doubt anew.
 - The table answer → state as data, one test per line. Nothing goes back to `ready` from `unknown`. At most 4 in a day and account.
+- **A payment portfolio** (contract section 6, point 21): the daily reading runs also while `deposits.on` is false; with a portfolio
+  no deposit, the task `portfolio` and `stopIn` for the account with cause `system_portfolio`; a clear reading without one ends
+  both; an unclear one ends nothing.
 - Money back uses the same claim with an amount below 0 (TADMS21): keep one function with its direction as input.
 
 ## Done when
 
-- `deposit-job.test.ts`: every line of the table; the smallest amount; `portfolio`; the 10-minute age of the reading; `opening`
+- `deposit-job.test.ts`: every line of the table; the smallest amount; `portfolio` with running campaigns, with
+  `deposits.on` false, with an unclear reading afterwards, and gone again; the 10-minute age of the reading; `opening`
   false still pays running accounts; two platforms and a refund between reading and claim
 - `deposit-claim.test.ts`: a row claimed a second time starts with `reads` and `paused_seconds` 0 and the three others null; two
   jobs at once, 50 rounds, one open deposit; a stop at each seam

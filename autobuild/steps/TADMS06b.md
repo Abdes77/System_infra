@@ -12,8 +12,8 @@ kernel's list.
 
 ## Read
 
-- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 3 4 6.14 7.rules
-  7.deposit-match 8`
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 3 4 6.14 6.22
+  7.rules 7.extras 7.deposit-match 8`
 - with `req`: Q41.1206, Q41.1203
 - `packages/server/src/advertising/wire.ts` (`WireManager`, `WireOperation`, `Paged`), `packages/server/src/advertising/binding.ts`
   (a registration that throws at start-up)
@@ -31,10 +31,11 @@ kernel's list.
 
 ## Interfaces and what is settled
 
-- `ManagedExtras` word for word; `listTransfers` answers `TransferEntry` of `deposit-match.ts`, `transfer` included (contract
-  section 6, point 14), instead of a second type. `managedExtrasOf(platform)`; a reset for tests that throws outside `APP_ENV=test`.
+- `ManagedExtras` word for word, with the fifth operation `listLinkedIdentities` (contract section 6, point 22); `listTransfers`
+  answers `TransferEntry` of `deposit-match.ts`, `transfer` included (contract section 6, point 14), instead of a second type.
+  `managedExtrasOf(platform)`; a reset for tests that throws outside `APP_ENV=test`.
 - Two registrations of one platform throw. `mayUse(platform, name)`: a wire with `moveBalance` or `closeAccount` and no `targetOf`:
-  these two answer `not_available`.
+  these two answer `not_available`, every other extra stays usable.
 - `rules.ts`: `PLATFORM_RULES` `satisfies` a record over the kernel's `AdsPlatform` without `amazon`; a test compares `identity`
   with `CAPABILITIES[p].managed.needsIdentity` and the balance with `hardLimit`, and names a difference instead of hiding it.
 
@@ -53,7 +54,8 @@ kernel's list.
 
 ## Out of scope
 
-- Who calls the extras (TADMS09); TikTok's registration (TADT2).
+- Who calls the extras (TADMS09); TikTok's registration (TADT2). `readBilling?` and `linkBilling?` (Google): TADG2 adds them, they
+  go through the tenant's door and are no names of `askManager`.
 
 ## Review
 

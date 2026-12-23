@@ -11,7 +11,7 @@ names before it leaves, and says for every answer whether something may have hap
 
 ## Read
 
-- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.13 8`
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.13 6.22 8`
 - with `req`: Q41.1210, Q41.1211
 - `packages/server/src/advertising/transport/{index,accounts,fake}.ts`; `packages/server/src/advertising/core/{send,outcome}.ts`;
   `packages/server/src/advertising/accounts/rows.ts`
@@ -30,11 +30,14 @@ names before it leaves, and says for every answer whether something may have hap
 
 ## Interfaces and what is settled
 
-- `askManager(env, name, input)` with the closed list of eleven names. It builds `ctx` itself (Q41.1210). Its answers: `{ kind:
-  'ok', value }`, `{ kind: 'error', error }`, `{ kind: 'not_sent', reason, retryAfterMs }`, `{ kind: 'lost', code }` and `{ kind:
-  'refused', why }` when building threw: with TADS's table in `core/outcome.ts`, not one of its own.
+- `askManager(env, name, input)` with the closed list of twelve names: the seven of `WireManager` and the five operations of
+  `ManagedExtras` (contract section 6, point 22), written out, never taken from the keys of the type. It builds `ctx` itself
+  (Q41.1210). Its answers: `{ kind: 'ok', value }`, `{ kind: 'error', error }`, `{ kind: 'not_sent', reason, retryAfterMs }`, `{
+  kind: 'lost', code }` and `{ kind: 'refused', why }` when building threw: with TADS's table in `core/outcome.ts`, not one of its
+  own.
 - `sendManager` gets `target` for every call that names something beside our manager (contract section 6, point 13): the account
-  with `owned` = `ownAccount` for balance, transfer, list of transfers and closing; the Page or organisation with `owned` = "this
+  with `owned` = `ownAccount` for balance, room, transfer, list of transfers, closing and the list of linked TikTok
+  accounts; the Page or organisation with `owned` = "this
   request's identity" for `requestIdentity`, `identityState` and LinkedIn's `createAccount`. Which names want one is a table in
   `target.ts`.
 - `noteRate` with the **manager's id**, never null.
@@ -48,8 +51,9 @@ names before it leaves, and says for every answer whether something may have hap
 ## Done when
 
 - `door.test.ts`: every name, every outcome, a `TypeError` with and without cause, a rate answer
-- `target.test.ts`: for each of the five operations the id swapped in the input, in the built request and in the answer; a closed
-  account; a slot without a tenant after `force`; for **each** call that needs a `target` one test: right, missing, another tenant's
+- `target.test.ts`: for each of the five operations of Q41.1211 and for `listLinkedIdentities` the id swapped in the input, in the
+  built request and in the answer; a closed account; a slot without a tenant after `force`; for **each** call that needs a `target`
+  one test: right, missing, another tenant's
 - `attacks --step TADMS09` passes; the simulator's count of requests is 0 in every refusal
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadh tadt`, `node
   autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs tests

@@ -9,10 +9,11 @@
     "phase": "review",
     "attempt": 2,
     "base": "8cb9d93521c351ffe6beafd0620686ddf93a4c29",
-    "issued": false,
-    "issued_at": "2026-12-23T00:37:59Z",
+    "issued": true,
+    "issued_at": "2026-12-23T00:40:28Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "d1ae7843cc9e207458732a0c756302bdc9788a3a"
   },
   "steps": {
     "TADMS02b": {

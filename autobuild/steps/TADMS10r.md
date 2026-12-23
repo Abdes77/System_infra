@@ -23,7 +23,8 @@ Every finding of review 1 is mended at its cause and kept from coming back by it
   `packages/db/migrations/platform/{4121_ads_slots,4122_ads_tasks,4123_ads_daily_look,4125_ads_clock}.sql`, `packages/db/test/`,
   `packages/db/src/`
 - `packages/server/test/isolation/`, `packages/server/test/isolation-inputs/`
-- `packages/server/src/advertising/transport/accounts.ts` (our three rows), `packages/server/test/advertising/transport/`
+- `packages/server/src/advertising/transport/{accounts,managed,reach}.ts` (our four rows and TADMS07b's lines),
+  `packages/server/test/advertising/transport/`
 
 ## Do not change
 

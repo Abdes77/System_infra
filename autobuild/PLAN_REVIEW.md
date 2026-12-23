@@ -84,6 +84,36 @@ architecture, B step design, C model and cost. "Contract" is `autobuild/steps/TA
 6. A second claim of a deposit. Contract 6.17 names the deposit's columns (`reads`, not `missing_reads`); TADMS19b sets them back, `noteReading`
    writes `balance_since_minor` only in `sending` and `unknown` (TADMS18c).
 
+## Asks of the binding specs, 23 December 2026
+
+The specs of TADG2, TADF2, TADB2, TADT2, TADL2 (`origin/claude/specs-bindings`, bcb6f0144) and TADC (`origin/claude/specs-tadc-tadx`,
+84ab3cdd1) were read for what they ask of TADM. No new feature key, permission, alarm code, table or column; the plan keeps its 58 steps.
+
+1. `readBilling`, `linkBilling` (TADG2 Q41.1536): **refused here**, TADG2S13 adds them. They leave through the tenant's door, are no names of
+   `askManager`, and do nothing while Google's `billingId` is null. TADMS03 only says that the counters TADG2 may use are not tied to a state.
+2. `google_terms` (TADG2 Q41.1538): **refused here**. It is for managed accounts, TADG2 adds the code itself; a connected account gets the
+   tenant need `lead_terms`. `smart_plus` for connected accounts (TADT2 Q41.1580): **taken**. Its subject is our `account_id`, against Q41.1202
+   (contract 6.16; TADMS05a, 12a, 15b, 26). TADT2 puts the task. For TADT2: `ads_tasks_of` never shows a staff task, so waking a change when the
+   task ends needs its own line in `tasks.done`; its try after 24 hours works without it.
+3. `ourLegalName` (TADF2 Q41.1547, 7): **taken**, TADMS06a; `ads_managed_settings.key` has no closed list (TADMS04).
+4. A payment portfolio (TADT2 Q41.1576, 5; TikTok, not Meta): **taken**, although TADT2 plans it, because the money hole is in files of ours
+   and review 3 then sees it. Contract 6.21; TADMS15b, 19b, 22. TADT2S12 only proves it with the real wire.
+5. "TADM's four extras" (TADT2S04): they were `listTransfers`, `transferRoom`, `closeAccount`, `listTrades`, as in Q41.1206. With point 8 there
+   are five; TADT2 should say "TADM's extras".
+6. A task `choose` (TADC Q41.1715): **refused**. It is a state of TADC's own table; its alarm `results_target` becomes a task by TADMS12b, staff
+   answer with `results.chooseTarget`, and TADC ends the task.
+7. Migrations: 4120 to 4123. 4124 only if TADMS01 misses the kinds of `ads_due` (TADS's plan has all nine), then with every kind in `main`
+   (TADMS13c); 4125 only if TADMS10 asks for it. For TADC, TADI and TADX: 4122 rewrites no closed list, their specs say it does.
+8. The chain session's rule: identities at TikTok for a managed account are listed through `sendManager` only and filtered before anything is
+   shown or stored: **taken**. Until now no name, row or operation could read the list that Q41.1233 needs. Contract 6.22; TADMS06b, 07, 07b,
+   08b, 09, 10, 10r, 16a, 16b, 17; attack cases M3-25, M3-26, M4-17, M4-18.
+
+**A conflict, solved.** TADT2's Q41.1579, 1 would have moved `identity_authorized_bc_id` to the role `manager`, so that "`listIdentities` of our
+BC" passes at the tenant's door. A second look at TADT2 against TADH's `783d0a829` confirmed that this shows every tenant's TikTok accounts,
+and that point is struck. What the door answers at that commit was tried here on a copy: for a managed row the list passes when `owned`
+says yes, a list of the kind `TT_USER` passes without `objects`, and our Business Center passes in the query of the ad create when `owned`
+vouches for it. TADMS07b closes all three (M4-18). TADH may take the row or the entry of `DISCOVERY_SHARED` itself; 07b then writes neither twice.
+
 ## Open
 
 - Sizes are estimates. TADMS03 grew by the columns of A2, TADMS16b has the longest rules of the track: both may ask for a cut.

@@ -12,7 +12,7 @@ used, paid and shown under a name.
 ## Read
 
 - the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.10
-  7.look-times 7.account-doubt 8`
+  6.21 7.look-times 7.account-doubt 8`
 - with `req`: Q41.1224, Q41.1225
 - `packages/server/src/advertising/managed/{account-doubt,look-times,create,job,tasks}.ts`
 - `packages/server/src/advertising/sync/pages.ts` (`readPages`), `packages/server/src/advertising/core/send.ts` (`readWire`),
@@ -34,6 +34,9 @@ used, paid and shown under a name.
   `paused_seconds`, and lets `judgeSearch` decide. A second account: `ads_slot_extra`, the alarm, the task with its id.
 - `open.ts`: the times of Q41.1225; all conditions at once; the identity condition asks one function that TADMS16a fills (until then
   platforms that need one stay in `made`).
+- **TikTok:** `readBalance` through `askManager` before `open`. A portfolio keeps the request `made`, with the task `portfolio`; an
+  unclear answer opens nothing either (contract section 6, point 21).
+- `smart_plus` is put and ended with our `account_id` as subject; staff's end of it sets `extra_ready_at` (TADMS26).
 - Then `setAccountStatus(active)`, `open`, the event, the tasks end.
 
 ## Done when
@@ -41,7 +44,7 @@ used, paid and shown under a name.
 - `find.test.ts`: every bullet of Q41.1224 on the simulator, a list that shows the account after 20 hours, one that never completes,
   a seal of 48 hours
 - `open.test.ts`: each condition missing alone; `payable` null with and without the task; not usable after 5 days, `again` and
-  `give_up`
+  `give_up`; TikTok with a portfolio, with an unclear balance, and with the portfolio gone
 - `attacks --step TADMS15b` passes
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadh`, `node
   autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs tests

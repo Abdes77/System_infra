@@ -12,7 +12,8 @@ somewhere unseen, and has written down what worked.
 
 ## Read
 
-- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.10 6.14 7 8`
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.10 6.14
+  6.21 7 8`
 - with `req`: Q41.1240 to Q41.1244, Q41.1202 (the deletion), Q41.1282
 - `grep "^- TADM.s spec after its second check" autobuild/specs/part-41/NOTES.md`
 - `packages/server/src/advertising/managed/deposit-*.ts`, `packages/server/src/advertising/managed/held.ts`,
@@ -38,6 +39,7 @@ somewhere unseen, and has written down what worked.
   and a refund among them, also a dispute after a write-off, a month's turn with money in doubt, two currencies refused, a tenant
   that comes back after `force`. Those that hold go into `review-3.test.ts`; one that does not becomes an attack case with `step`
   `TADMS22r` and a finding (MUST or SHOULD).
+- An account with a payment portfolio (contract section 6, point 21): can it spend a day without a stop?
 - Then the port in the guard's input: does anything but the three rules change?
 
 ## Done when
@@ -60,4 +62,6 @@ somewhere unseen, and has written down what worked.
 None of its own: this step is the review. The orchestrator starts it on Fable at high effort (contract section 1), by an agent that
 did not see the work. What it finds is mended and reviewed in the next step.
 
-Also look first at (corrected on 22 December 2026, re-read by nobody): contract 6.14 (an unclear entry never counts as money back until staff settle it) and rule 2 of `matchTransfers` in TADMS20a (for money back, a `done` row without an id is matched before any row in doubt), with `deposits.settle` (20c, 27).
+Also look first at (corrected on 22 December 2026, re-read by nobody): contract 6.14 (an unclear entry never counts as money back
+until staff settle it) and rule 2 of `matchTransfers` in TADMS20a (for money back, a `done` row without an id is matched before any
+row in doubt), with `deposits.settle` (20c, 27).

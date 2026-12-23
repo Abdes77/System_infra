@@ -43,7 +43,8 @@ stored in one table.
 
 - Tables `platform.ads_managed_settings` and `platform.ads_slots` as in Q41.1202; `ads_managed_settings.value` has a check of at
   most 256 KiB, because TikTok's list of trades will lie there (contract section 6, point 19). The platform is one of the five; no
-  name of another track. `tenant_id` references `platform.tenants (id)`.
+  name of another track. `ads_managed_settings.key` has a format check only, no list of keys: later tracks add some. `tenant_id`
+  references `platform.tenants (id)`.
 - Functions in `platform_api`, for `erp_client` and `erp_admin`: `ads_slot_take(p_platform, p_tenant_id, p_by_hand, p_now)` →
   `taken`, `wait`, `shut`; `ads_slot_used(p_platform, p_tenant_id, p_external_id, p_now)` → boolean; `ads_slot_extra(p_platform,
   p_external_id, p_now)`; `ads_slot_free(p_platform, p_tenant_id, p_now)`; `ads_slots_waiting(p_platform, p_now)` → how many wait:

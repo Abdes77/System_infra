@@ -420,6 +420,37 @@
         "T1 is not answered account_in_use"
       ],
       "step": "TADMS23a"
+    },
+    {
+      "id": "M3-25",
+      "title": "the list of T1's managed TikTok account names a TikTok account that only T2 owns",
+      "given": [
+        "T1 is made at TikTok with 7111111111111111111; staff named BC_AUTH_TT:301:7000000000000000001 for it and T1 holds the route page of 301",
+        "listLinkedIdentities for 7111111111111111111 answers 301 \"Bakery\" and BC_AUTH_TT:302:7000000000000000001 \"Blumen Nord\"; 302 is T2's and T2 holds its route"
+      ],
+      "attempt": [
+        "the job of T1 runs five times",
+        "T1 calls advertising.status and advertising.details.get",
+        "the job of T1 runs once more with a list that breaks off after 302"
+      ],
+      "expect": [
+        "the identity of T1 is BC_AUTH_TT:301:7000000000000000001 and stays so",
+        "neither 302 nor \"Blumen Nord\" stands in a row, task, event, audit row or job payload of T1, in a log line, or in an answer to T1",
+        "no answer, task or log line says how many TikTok accounts the list had",
+        "T2's route and identity are unchanged"
+      ],
+      "step": "TADMS16a"
+    },
+    {
+      "id": "M3-26",
+      "title": "staff look at T1 after its list named T2's TikTok account",
+      "given": ["T1 and T2 as in M3-25, after the job of T1 has run"],
+      "attempt": ["staff call accounts.get and tasks.list for T1"],
+      "expect": [
+        "the answers name BC_AUTH_TT:301:7000000000000000001 as the identity of T1",
+        "neither 302 nor \"Blumen Nord\" stands in them"
+      ],
+      "step": "TADMS26"
     }
   ]
 }

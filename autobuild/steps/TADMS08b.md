@@ -11,7 +11,8 @@ kept, doubled or listed later.
 
 ## Read
 
-- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.13 6.14 8`
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.13 6.14
+  6.22 7.extras 8`
 - with `req`: Q41.1280, Q41.1242, Q41.1243
 - docs/research/advertising-managed-tiktok.md (TADMS01a)
 - `packages/server/test/advertising/managed/sim/` (TADMS08a), `packages/server/src/advertising/managed/{extras,deposit-match}.ts`
@@ -27,14 +28,15 @@ kept, doubled or listed later.
 
 ## Interfaces and what is settled
 
-- `readBalance`, `moveBalance`, `listTransfers`, `transferRoom`, `closeAccount`, `listTrades` of TikTok, through a simulated wire
-  and simulated `ManagedExtras`. The requests have the hosts, paths and places of ids of TikTok's real ones, so that they pass
-  TADH's table (TADMS07b); a test sends each through the real `sendManager`.
+- `readBalance`, `moveBalance`, `listTransfers`, `transferRoom`, `closeAccount`, `listTrades`, `listLinkedIdentities` of TikTok,
+  through a simulated wire and simulated `ManagedExtras`. The requests have the hosts, paths and places of ids of TikTok's real
+  ones, so that they pass TADH's table (TADMS07b); a test sends each through the real `sendManager`.
 - Traits: review and rejection; a transfer that arrives up to 5 days after a lost answer, or is listed late; the smallest amount; 3
   hours without spending before money goes back; a suspended account that keeps 10 %, lifted later; tax taken from the balance; a
   transfer made by hand; an entry of an unclear type; a Business Center without money; a payment portfolio; closing with
-  `failed_infos`, final, balance back by itself; a closed account that can no longer be read; linked TikTok accounts of other
-  tenants in one list; figures up to 24 hours late.
+  `failed_infos`, final, balance back by itself; a closed account that can no longer be read; the list of linked TikTok accounts
+  shows every account linked to our Business Center, of all tenants, whichever advertising account asks; figures up to 24 hours
+  late.
 - The truth for tests: what really arrived, what was really spent, per tenant.
 
 ## Done when

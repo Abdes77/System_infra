@@ -36,7 +36,9 @@ setting nothing opens and no money moves.
   `ManagedPlatform` is derived from its keys. No list of platforms is written a second time; TADMS06b ties it to the kernel's type.
 - `settings.ts`: `managedSetting(key)`, typed by key with the defaults of Q41.1204, through `platformApi().ads_managed_setting`; a
   zod schema per key; a stored value of the wrong form reads as the **closed** default (`opening` and `deposits.on` false) and is
-  logged by its key only. Never cached. `settingSchemas` is exported for TADMS26.
+  logged by its key only. Never cached. `settingSchemas` is exported for TADMS26. **Also `ourLegalName`** (TADF2, Q41.1547, reads
+  it: who pays for an advertisement in Europe), which Q41.1204 lacks: trimmed text of 1 to 512 characters; unset or broken reads
+  null.
 - `trades.json`: 40 to 70 trades of small firms, `{ key, label, held, microsoft }`, `label` a language map with `en`. Held: the
   trades Q41.1205 names and `other`. No trade carries a TikTok number: that is `tiktokTrades`, set by staff. `trades.ts`:
   `trades()`, `tradeOf(key)`, `isHeld(key, heldTrades)`, `tiktokTradeOf(key, tiktokTrades)` → the number or null, never a guess.
@@ -45,7 +47,8 @@ setting nothing opens and no money moves.
 ## Done when
 
 - `rules.test.ts`: every cell of the table; `slots` and `reusable` equal the constants in 4121
-- `settings.test.ts`: each key unset, set and broken; read again after a change without a restart
+- `settings.test.ts`: each key unset, set and broken, `ourLegalName` with 0, 1, 512 and 513 characters; read again after a change
+  without a restart
 - `trades.test.ts`: count, unique keys, every held trade of the spec, `microsoft` one of the 20 values, a trade without a number
   gives null
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs free`, `node autobuild/steps/tadm-checks.mjs

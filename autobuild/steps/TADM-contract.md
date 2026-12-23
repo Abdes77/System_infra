@@ -210,7 +210,9 @@ committed by hand, or never applied, does not pass.
     The table allows it, it counts under the limit for good, and the daily look never calls it gone.
 16. **`ads_task_put` on an open task raises `count` and also replaces `params`**: the names of missing members and the numbers in a
     task change while it is open. Q41.1260 says "raises `count` only". **`p_params` null keeps the params that stand** (an empty object for
-    a new task), so that whoever only puts a task does not wipe the number another job wrote.
+    a new task), so that whoever only puts a task does not wipe the number another job wrote. **`subject`** is also set for `smart_plus`: our
+    `account_id`, although Q41.1202 says "empty for every other code", because a tenant can have several connected accounts (TADT2 puts the
+    task for these). No table, function or check ties a code to a subject, to a managed account or to a request.
 17. **A new round** (`beginAgain`): `round` + 1; new `marker` and `account_id`; `state` `waiting`. **Kept:** `platform`, `created_at`,
     `wanted_by` and `barred_at` (only `wantAccount` changes these two). **Cleared:** everything else, namely `attempt` and
     `missing_reads` to 0, `paused_seconds` to 0, `hold` to false, and to null `sent_at`, `last_complete_at`, `looked_at`, `advertiser`,
@@ -234,10 +236,25 @@ committed by hand, or never applied, does not pass.
     from `ads_slots_waiting` and ends it at 0. That number is the waiting slots and the `held` ones taken more than 24 hours ago: a
     request refused for `quota` keeps its place. A slot does not know the reason, so a request long in doubt is counted too.
     `center_empty` is put the same way (TADMS21 with null, TADMS24 with the number).
+21. **A TikTok account with a payment portfolio** (`readBalance` answers `billing` with `shared_portfolio` or `payment_portfolio`) can spend
+    the portfolio's money without any deposit of ours. It is never opened (TADMS15b). One that is open is stopped with `stopIn` for the
+    account, cause `system_portfolio`, and has the task `portfolio` (TADMS19b), also while `deposits.on` is false. A clear reading without
+    a portfolio ends task and stop (`endSystemStop`); an unclear one ends nothing. Q41.1241 only withholds the deposit.
+22. **TikTok accounts linked to our Business Center** (Q41.1233) are read with a fifth extra that Q41.1206 lacks, `listLinkedIdentities`
+    (section 7, `extras.ts`), and through `sendManager` only. The wire's `listIdentities` cannot do it: it takes `ctx.accountId`, which is
+    our Business Center in `askManager`, for the advertiser, and begins with a kind that does not name our manager. The list names the
+    TikTok accounts of **every** tenant. So it is asked for only with the ONE id that staff
+    entered for this tenant's request (`identities.enter`) and whose route `page` is free or already this tenant's; one function of TADMS16a
+    compares the list with that id and answers `linked`, `not_linked` or `unclear`. No other
+    id, name or count leaves that function: not to a row, task, event, audit row, log line or answer, staff included. TADMS07 builds the
+    operation, TADMS07b its row at the door, TADMS09 the name. **At the tenant's door `/identity/get/` is refused for a managed
+    account**, whatever `objects.owned` says, and so is our Business Center in the query of any request (TADMS07b). At TADH's `783d0a829` both
+    still pass when `owned` says yes, and a list of the kind `TT_USER` passes without it. The body of an ad names our Business Center
+    rightly, with `objects`.
 
 ## 7. The rules without a database: names and shapes
 
-Pure files in `managed/`, made by the free steps, used unchanged by the waiting ones. What they must answer is in the spec; only names
+Pure files in `managed/`, made by the free steps, used unchanged by the waiting ones (and one member of `extras.ts`). What they must answer is in the spec; only names
 and shapes are fixed here. Members may be added, none renamed.
 
 ```ts
@@ -292,6 +309,13 @@ export interface Choice {
 export function accountsToOpen(input: ChoiceInput): Choice;
 /** Asked again under the locks of the claim. */
 export function mayStillSend(input: ChoiceInput, platform: ManagedPlatform): boolean;
+
+// extras.ts (TADMS06b); the same members in TADMS07's own type
+export interface ManagedExtras {
+  /* the members of Q41.1206, and (section 6, point 22): */
+  /** Only identities of the kind BC_AUTH_TT of our Business Center, asked for one advertising account. */
+  listLinkedIdentities?: WireOperation<Page & { accountId: string }, Paged<WireIdentity>>;
+}
 
 // deposit-amount.ts (TADMS18a). Amounts are whole minor units of one currency.
 export interface DepositFact {

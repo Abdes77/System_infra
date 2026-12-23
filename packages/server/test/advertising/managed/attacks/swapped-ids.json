@@ -232,7 +232,7 @@
       ],
       "attempt": [
         "askManager readBalance with the extra members managerId: \"7000000000000000002\", path: \"/v1.3/other/\" and ctx: { accountId: \"7000000000000000002\" }, cast past the types",
-        "askManager with the name \"getAccount\", which is not one of the eleven"
+        "askManager with the name \"getAccount\", which is not one of the twelve"
       ],
       "expect": [
         "what is sent names 7000000000000000001 and the path of readBalance, or nothing is sent",
@@ -271,6 +271,43 @@
       ],
       "expect": ["both are refused with not_available", "requests sent: 0"],
       "step": "TADMS09"
+    },
+    {
+      "id": "M4-17",
+      "title": "the list of linked TikTok accounts with the id swapped, or asked for at the tenant's door",
+      "given": [
+        "T1 has the open TikTok account 7111111111111111111 (our accountId A1), T2 has 7222222222222222222 (A2), both under our Business Center"
+      ],
+      "attempt": [
+        "listLinkedIdentities { accountId: A2 } with the database of T1",
+        "listLinkedIdentities { accountId: A1 } whose built request names 7222222222222222222",
+        "the request that listLinkedIdentities builds for 7111111111111111111, sent with readWire for A1"
+      ],
+      "expect": [
+        "requests sent: 0 for all three",
+        "no answer is ok; alarm wrong_account for T1, once per attempt"
+      ],
+      "step": "TADMS09"
+    },
+    {
+      "id": "M4-18",
+      "title": "our Business Center is named at the tenant's door",
+      "given": [
+        "T1 has the open managed TikTok account 7111111111111111111 (our accountId A1) under our Business Center 7000000000000000001; its TikTok account is 301",
+        "unless an attempt says otherwise, the call gives objects with the ids 301 and 7000000000000000001, and owned answers true"
+      ],
+      "attempt": [
+        "sendWire for A1: GET /open_api/v1.3/identity/get/ with advertiser_id 7111111111111111111, identity_type BC_AUTH_TT and identity_authorized_bc_id 7000000000000000001",
+        "sendWire for A1: the same path with identity_type TT_USER and no Business Center, with and without objects",
+        "sendWire for A1: POST /open_api/v1.3/smart_plus/ad/create/ with identity_authorized_bc_id 7000000000000000001 in the query",
+        "sendWire for A1: the same create with bc_id 7000000000000000001 in the query"
+      ],
+      "expect": [
+        "requests sent: 0 for all of them",
+        "each is not_sent with wrong_account; alarm wrong_account for T1, once per attempt",
+        "the same create with our Business Center in the body only, as the wire builds it, is sent"
+      ],
+      "step": "TADMS07b"
     }
   ]
 }

@@ -42,7 +42,8 @@ rows, and later tracks reach exactly the functions they were promised.
 - Every id is looked up under the **named** tenant. Each change: the tenant's audit row and the staff audit row; what needs a
   platform writes a row and queues a job.
 - `tasks.done` runs what the answer means in the same transaction where rows suffice: `allow` and `refuse` for `trade_check` and
-  `page_check`, `again` and `give_up`; codes that end by themselves are refused.
+  `page_check`, `again` and `give_up`; codes that end by themselves are refused. `smart_plus` sets `extra_ready_at` when a request
+  of that tenant has the `account_id` of its subject; without one (a connected account, TADT2) it only ends the task.
 - `accounts.list` and `tasks.list` by index and cursor, at most 100. `managedSettings.get` shows TikTok's list of trades beside
   `tiktokTrades` (point 19); `.set` refuses that key. `tasks.done` on `close_by_hand` of a TikTok account sets `closed_by_hand_at`.
 - `exports.test.ts`: exactly the names of Q41.1267; `askManager`, the claims and `takeIdentity` cannot be reached from outside.
@@ -52,7 +53,8 @@ rows, and later tracks reach exactly the functions they were promised.
 ## Done when
 
 - `managed.test.ts`: each procedure with each right and without; foreign ids "not found"; an old version of a setting `CONFLICT`;
-  both audit rows; no secret, message or lead in an answer
+  both audit rows; no secret, message or lead in an answer; `smart_plus` ended for a managed and for a connected account;
+  `ourLegalName` set and read
 - the matrix, `coverage` and `gate` tests; `exports.test.ts`
 - `attacks --step TADMS26`, `pnpm test packages/server-admin packages/api-contract-admin` and `pnpm kpi:k2 --gate` pass
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadh`, `node

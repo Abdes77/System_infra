@@ -35,8 +35,9 @@ Everything a person must do has one code, one text and one rule for who ends it,
 ## Interfaces and what is settled
 
 - `TASKS`: every code of the table of Q41.1260 with `for`, `hand`, the answers it takes, whether it has a `subject`, and its text
-  key; `alarm_<code>` is a pattern, for staff, *hand*. What opens or ends `page_check`, `page_choose` and `page_access` is
-  TADMS16a's and TADMS16b's.
+  key; `alarm_<code>` is a pattern, for staff, *hand*. **`smart_plus` has a subject: our `account_id`**, for managed accounts too
+  (contract section 6, point 16). Nothing here asks whether an account is managed. What opens or ends `page_check`, `page_choose`
+  and `page_access` is TADMS16a's and TADMS16b's.
 - `putAdsTask({ tenantId, platform, code, params, subject, now })` and `endAdsTask({ …, how, now })`: only codes of the list;
   `params` are checked: uuids, codes, member names, whole numbers where the code allows one; anything else throws before a write.
   `tenantTasks(tenantId)`. None is called inside a tenant transaction (contract section 4).
