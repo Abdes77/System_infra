@@ -1,0 +1,90 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1739053563877378",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The page gives a zip above 10 MB of CSV; this one is small. It does not say what the zip holds: one CSV is assumed."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T00:00:00Z"
+  },
+  "input": {
+    "formId": "7400000000000000001",
+    "from": "2026-12-01T00:00:00.000Z",
+    "cursor": "file:us-eu-other:7700000000000000001"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/zip"
+    },
+    "bodyBase64": "UEsDBBQAAAAIAAAAll35lhF5KwEAANoCAAAgAAAAbGVhZF9nZW5lcmF0aW9uXzBfMjAyNi0xMi0yMi5jc3bFks1OAjEUhfc8xQ0rDRfTdhiB2WhU2PiDC4xLUqdXaDKdYmeGiE9vp+MPQ4guaZr29py2OV/TjKQCrTB1JEtSi1IbQqkWXvJjLsNq6Wy1bqSmDHoqzVrqZV4bP3VwXq0ztRrmoDzUw+PK5gR5ZV7I4cRIneHzSqcrUHILRaXLAra2uugM4xFrNc5RMHHe56LPIuAi4aOE85On+XWPsYSxU+TDcesA3uqSQKp9QzRGoNj3osb7RsHhoJ2ivnbqiOCtsiXhZCPhitwSezyOY8abDbSRl/Tur8joLLUGu/c293gI1sG8osLX3QOA4hdwAIHJ9z8BkaFv/2ScGengRsuP3ZACrZdbKQ8kYl+JeD9iIKIkHvt+5CefZQru/IfdpYnQZqoFM3Xav3LnE1BLAQIUABQAAAAIAAAAll35lhF5KwEAANoCAAAgAAAAAAAAAAAAAAAAAAAAAABsZWFkX2dlbmVyYXRpb25fMF8yMDI2LTEyLTIyLmNzdlBLBQYAAAAAAQABAE4AAABpAQAAAAA="
+  },
+  "value": {
+    "items": [
+      {
+        "id": "7580000000000000011",
+        "formId": "7400000000000000001",
+        "at": "2026-12-03T12:18:11.000Z",
+        "campaignId": "1790000000000003",
+        "adGroupId": "1790000000000002",
+        "adId": "1790000000000001",
+        "fields": [
+          {
+            "name": "Name",
+            "value": "Eva Berg"
+          },
+          {
+            "name": "Phone number",
+            "value": "+15550100001"
+          },
+          {
+            "name": "Email",
+            "value": "eva@example.com"
+          },
+          {
+            "name": "Which day suits you?",
+            "value": "Monday, or Tuesday"
+          }
+        ],
+        "clickId": null,
+        "test": false
+      },
+      {
+        "id": "7580000000000000012",
+        "formId": "7400000000000000001",
+        "at": "2026-12-04T00:00:00.000Z",
+        "campaignId": null,
+        "adGroupId": null,
+        "adId": "1790000000000001",
+        "fields": [
+          {
+            "name": "Name",
+            "value": "Omar Diaz"
+          },
+          {
+            "name": "Phone number",
+            "value": "+15550100002"
+          },
+          {
+            "name": "Email",
+            "value": "omar@example.com"
+          },
+          {
+            "name": "Which day suits you?",
+            "value": ""
+          }
+        ],
+        "clickId": null,
+        "test": false
+      }
+    ],
+    "nextCursor": null
+  }
+}
