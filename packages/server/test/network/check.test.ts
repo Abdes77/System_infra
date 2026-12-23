@@ -14,7 +14,7 @@ import {
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { grantTenantFeature } from '@erp/db/testing';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import { createAuth, findOrCreateUser } from '../../src/auth/index.ts';
 import {
@@ -49,6 +49,7 @@ import { defineFakeOAuthConnector, startFakeVendor } from '../connectors/oauth-f
 import { overrideFeatures } from '../permissions/support.ts';
 import { crmWorkspace } from '../procedures/support.ts';
 import { APP_HOST } from '../request-path/support.ts';
+import { removeSupportStaff } from '../support/staff-member.ts';
 import { handoffTicket, workspaceHostname } from '../workspace/support.ts';
 import {
   askForCode,
@@ -60,6 +61,8 @@ import {
   signInFrom,
   storedNetworkPolicy,
 } from './support.ts';
+
+afterAll(removeSupportStaff);
 
 /** What the counter saw while `on`; `fail`: thrown by every read of the policy. */
 const probe = vi.hoisted(() => ({
