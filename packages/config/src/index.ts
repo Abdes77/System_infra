@@ -47,6 +47,7 @@ export { applyOps, rebaseDraft } from './ops.ts';
 export { PREVIEW_DRAFT_KINDS, previewDoc } from './preview.ts';
 export { resolveConfig } from './resolve.ts';
 export { type RoleAppUnits, roleAppUnits } from './role-apps.ts';
+export { VOICE_USER_DAY_SECONDS, voiceDaySecondsOf } from './voice-limits.ts';
 export {
   checkerFor,
   resetWorkflowCheckCache,

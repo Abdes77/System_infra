@@ -59,6 +59,7 @@
     "nodemailer": "catalog:",
     "postal-mime": "catalog:",
     "libphonenumber-js": "catalog:",
+    "music-metadata": "catalog:",
     "@erp/settings-registry": "workspace:*"
   },
   "devDependencies": {
