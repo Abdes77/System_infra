@@ -251,6 +251,16 @@ The step count goes from 36 to 40 (`steps_estimate` in `autobuild/tracks.json` i
 5. `cp <draft>/SPEC.md <draft>/PLAN_REVIEW.md autobuild/`, and `replan` once more: with no step current it only commits.
 6. `node autobuild/ab.mjs resume`, then `next`: it issues `TS10BS07a`. Then "The hold after TS10BS07a".
 
+## Round six (23 December 2026, the stop after S08)
+
+TS10A is merged; `reports/TS10BS08.md` found no missing name. One line per correction:
+
+1. **S28a, S36** (`S08`, 1): the alert fires on every error code but `table_cap`, in every state but `cancelled` and `reverted`; a code without a text is `other`. Three titles more; the runbook and its gate name the further codes of the phase.
+2. **S23, S26, S27** (`S08`, 2): `requestFields(ctx, schema)` and `columnsOf(type, schema)` with the published schema; the watch and the mover hand it on. `S15` names its callers, `S31` its plan.
+3. **S09a** (review of `S07a`): "nobody reads it there" was wrong. `revertTenantRecords` reads the old tables, and for a tenant without a `storage_state` row on a database whose default is `split` it keeps every old record the new table lacks. The rule covers that tenant by the default, with a title of its own that is never skipped; the walk in `rule.test.ts` and the clause of `tenancy.md` name it too.
+4. **S28** (deviation in `S07a`: a `pg_dump` beside the tests made `feed.expire` meet a lock): its restore tests use a scratch layout of their own, not the shared `moved`, where a capture would hold up the generated phase of another test file.
+5. **S11, S12, S13** (`S08`, a precision): "met a lock" is a lock timeout (55P03) alone. The other notes of `S07a` and its review touch no later brief: the changed `definer-temp-types.test.ts` makes no call weaker, the dropped `errors.test.ts` is covered by case U, and 0250's trigger is the only one of its kind besides those of 3301, both in `S09a`.
+
 ## Warnings `ab.mjs validate` still gives
 
 - "the last step should be kind accept": the documents (S36) come last, because they quote the readings of the acceptance run (S35); S36 changes no code and its gate proves it.

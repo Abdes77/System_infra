@@ -30,7 +30,7 @@ step's tests and the three `--only` commands instead.
 - `packages/db/migrations/platform/3300_record_type_moves.sql` lines 1 to 70; `packages/db/src/generated/mirror.ts`
   (what `last_error` holds)
 - the codes as the code writes them: `grep -rnE
-  "table_mismatch|plan_mismatch|index_failed|ddl_failed|table_cap|value_not_castable|check_failed|window_timeout|window_waiting"
+  "table_mismatch|plan_mismatch|index_failed|ddl_failed|table_cap|value_not_castable|check_failed|window_timeout|window_waiting|index_mismatch|table_missing|records_table_missing|placement_missing|plan_type_mismatch|tenant_mismatch|tenant_not_set|generated_plan_invalid|generated_id_invalid"
   packages/db/src/generated packages/records/src/move packages/server/src/jobs`
 
 ## Owns
@@ -51,12 +51,15 @@ step's tests and the three `--only` commands instead.
 **The alerts** (`defineAlertRule`) read `platform.record_type_moves` joined to active tenants only, every 300 seconds,
 and respect `ctx.tenantIds`:
 
-- `record_type_move_failed`, `warning`, subject kind `tenant`: rows in `failed`, **or in any state** with a
-  `last_error.code` of `index_failed table_mismatch plan_mismatch ddl_failed value_not_castable window_waiting`: a
-  table that cannot be made leaves the type `planned`, an index that fails or a value that does not fit leaves it
-  `moved`, a window that finds no room for an hour leaves it `ready`. Key `record_type_move_failed:<tenant id>:<type
-  id>`; params `tenantId` uuid, `typeId` uuid, `reason`, one of those codes, `check_failed`, `window_timeout` or
-  `other`.
+- `record_type_move_failed`, `warning`, subject kind `tenant`: rows in `failed`, **or in any state but `cancelled` and
+  `reverted`** with a `last_error.code` other than `table_cap`: a table that cannot be made leaves the type `planned`,
+  an index that fails or a value that does not fit leaves it `moved`, a window that finds no room for an hour leaves
+  it `ready`, a cleaning that stops leaves `check_failed` on a `moved` one. Not a list of codes: the phase has more of
+  them than have a text (under "Read"), and a type whose table is never made must not be silent. A refused or
+  withdrawn request (`unknown_type`, `too_small`) is mirrored as `cancelled` and a cancelled failure keeps its code,
+  so neither raises. Key `record_type_move_failed:<tenant id>:<type id>`; params `tenantId` uuid, `typeId` uuid,
+  `reason`: `index_failed`, `table_mismatch`, `plan_mismatch`, `ddl_failed`, `value_not_castable`, `window_waiting`,
+  `check_failed`, `window_timeout`, or `other` for every code without a text of its own.
 - `record_type_move_capped`, `info`, subject kind `tenant`: rows whose `last_error.code` is `table_cap`. Key and
   params the same without `reason`.
 - Titles and bodies in plain words naming only declared params: what happened, that nothing was lost and the type is
@@ -65,9 +68,11 @@ and respect `ctx.tenantIds`:
 
 Tests on `test` with plain rows in `platform.record_type_moves`, written as `erp_admin` with `ddl_pending` false.
 Titles starting as written: "a failed move is raised with its reason and resolved after a retry"; "a planned type
-whose table does not match and a moved one whose index failed are raised"; "a window that finds no room is raised";
-"an unknown code is other"; "a type waiting at the cap is raised and resolved when it is planned"; "a closed tenant
-raises nothing". The test that lists all rules gets the two lines.
+whose table does not match and a moved one whose index failed are raised"; "a window that finds no room is raised"; "a
+planned type with a code of the phase that has no text is raised as other"; "a cleaning that stopped is raised on the
+moved type"; "a cancelled or reverted type raises nothing, whatever its last error"; "an unknown code is other"; "a
+type waiting at the cap is raised and resolved when it is planned"; "a closed tenant raises nothing". The test that
+lists all rules gets the two lines.
 
 ## Done when
 

@@ -151,7 +151,7 @@ are refused. *Shadow rows* are the old copies left in `tenant.records_v2`.
 - **Q33.54 Reports reach the platform.** After each slice and each watch run the platform row holds
   the state, counts, progress, `last_error`, the window's length, `moved_at`, `cleaned_at`;
   `ddl_pending` is set exactly while a plan, column or index request waits. An error of the generated
-  phase stays visible until it is solved. Two alert rules: a move in trouble in any state, and a type
+  phase stays visible until it is solved. Two alert rules: a move in trouble in any state but `cancelled` and `reverted`, whatever its error code, and a type
   that waits at the table cap.
 - **Q33.55 End to end.** A test on the `moved` target with a type of 30,000 records and
   `TYPE_MOVE_FLAG_AT=20000`: watch, `applyGeneratedMigrations`, run until `ready`, a staff confirmation, run
@@ -193,7 +193,7 @@ are refused. *Shadow rows* are the old copies left in `tenant.records_v2`.
 - **Q33.67 The restore functions leave placements alone** (finding TS10A-F3). A staged row could set a
   placement or a column row to a state only the migrator may set, and an empty page could delete one.
   Migration 3812 gives `record_type_placements`, `record_type_columns` and `record_type_move_dirty` the
-  treatment `leave` of Q33.69, and the old tables `records` and `record_index` too for a tenant in the layout `split`:
+  treatment `leave` of Q33.69, and the old tables `records` and `record_index` too for a tenant in the layout `split` (by its own state row, or by the database's default without one):
   there the guard trigger lets the functions pass, which run as the migrator. Closed in TS10BS09a, with tests that
   fail first and an independent review, before any step lets a placement choose a table (TS10BS10, TS10BS14).
 - **Q33.68 One tenant never stalls the phase** (finding of the review of TS10A, repaired there in step

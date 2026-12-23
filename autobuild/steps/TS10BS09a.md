@@ -65,21 +65,27 @@ would put the old rule back.)
    staged row makes a `moved` placement with any table name or a `live` column, an empty page deletes a `moved` one.
    **Left alone, not refused**: every restore stages the first two, also one of an older server. Not `compare`: the
    guard of the check phase found both equal, and TS10BS28 compares them by state.
-2. `records` and `record_index`: `leave` when the layout of the tenant in `app.tenant_id` (its row in
-   `tenant.storage_state`, else `storage.defaults`, read as the guard of 0255 reads it) is `split`; else as today.
-   Proved on 23 December 2026: `erp_admin` planted a record of version 99 in `tenant.records` of a `split` workspace.
-   Nobody reads it there, but `pnpm db:storage revert` keeps the newer version of the two tables, so it would come to
-   life. **A restore loses nothing**: a swap goes on only when the row of `storage_state` is the same live and in the
-   snapshot, and between the two no app role could write these tables, while the migrator only removes old copies
-   there or changes that row. Write this into the migration's comment and a DECISIONS line.
+2. `records` and `record_index`: `leave` when the layout of the tenant in `app.tenant_id` is `split`: its row
+   `records` in `tenant.storage_state`, **and without one the default of the database** in `storage.defaults`, as the
+   guard of 0255 reads it; else as today. Proved on 23 December 2026: `erp_admin` planted a record of version 99 in
+   `tenant.records` of a `split` workspace. No list reads it there, but `pnpm db:storage revert` does: with a state
+   row it keeps the newer version of a record both tables have; **without one, where the default is `split`, it also
+   keeps every old record the new table lacks** (`adopted` in `revertTenantRecords`), so there any planted row comes
+   to life. **A restore loses nothing**: it goes on only when the state row is the same live and in the snapshot, and
+   the engine refuses when the layouts differ, the default included; between the two no app role could write these
+   tables, while the migrator only removes old copies there or changes that row. Write this into the migration's
+   comment and a DECISIONS line.
 
 **Tests first**: write `packages/db/test/restore/placements.test.ts` before 3812, run it, and put its failures into
 the report after the words `Failed first:`. As `erp_admin`, titles starting as written: "the restore functions cannot
 make, change or delete a placement or a column row" (a forged `moved` row, a `live` column, an empty page over a
 `moved` placement, each also through the merge argument); "the old record tables of a split workspace cannot be
-written through the restore functions" (a forged newer record, an empty page, `record_index` too; then
-`revertTenantRecords` brings nothing forged back); "a workspace in the old layout gets its old record tables back"; "a
-swap that names them restores every other table"; "the purge still deletes them".
+written through the restore functions" (a newer version of a record both tables have, a record the new table lacks, an
+empty page, `record_index` too; then `revertTenantRecords` brings nothing forged back); "the same for a workspace
+without a state row, whose old records survive the revert" (`setRecordStorage(<id>, null)`, with old records the
+online step has not adopted; on a run with the default `legacy` the same case expects its old tables replaced: no
+skip); "a workspace in the old layout gets its old record tables back"; "a swap that names them restores every other
+table"; "the purge still deletes them".
 
 **Tests that restore into a split workspace.** Tried on 23 December 2026 with both rules on the merged tree: ten
 existing cases fail, because their tenants are `split` and their records are written to `tenant.records`, or because
@@ -94,14 +100,14 @@ they list what the rule says. Change these and nothing else, each with a DECISIO
 - `functions.test.ts` and `tenant-restore.test.ts` (one case each): their tenant A is pinned to `legacy` the same way,
   and the helpers ask the rule with that tenant in `app.tenant_id`.
 - `rule.test.ts`: the walk of the manifest and "no table is named in the rule without need" ask with a tenant in
-  `legacy` and one in `split`; a short list in the test names the five tables whose right a trigger narrows, each with
-  the trigger, and expects "left alone" for them (the old two only in `split`). Its text "what to do for a new table"
-  names that case too.
+  `legacy`, one in `split` and one without a state row; a short list in the test names the five tables whose right a
+  trigger narrows, each with the trigger, and expects "left alone" for them (the old two only in `split`). Its text
+  "what to do for a new table" names that case too.
 
 `tenancy.md` §2.5 gains: "They take only a table on which `erp_admin` holds `INSERT` and `DELETE`, or one a restore
 must replace; `storage_state`, `record_type_placements`, `record_type_columns` and `record_type_move_dirty` they never
-change, nor `records` and `record_index` of a tenant in the layout `split`, and a swap is refused when the staged
-`storage_state` differs from the live one."
+change, nor `records` and `record_index` of a tenant in the layout `split` (by its own row or by the database's
+default), and a swap is refused when the staged `storage_state` differs from the live one."
 
 ## Done when
 
