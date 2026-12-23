@@ -9,9 +9,12 @@ import { connect } from 'node:net';
 import { networkInterfaces, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { psql, superuser } from '../../db/lib.mjs';
 import { DEFAULT_PORT, startNeonMock } from '../server.mjs';
+
+// The real calls, counted: `psql` starts with `spawnSync` (tools/db/lib.mjs).
+vi.mock('node:child_process', { spy: true });
 
 type Mock = Awaited<ReturnType<typeof startNeonMock>>;
 // biome-ignore lint/suspicious/noExplicitAny: the answers are JSON of many shapes.
@@ -278,22 +281,22 @@ describe('the Neon stand-in creates projects with a database (TS6BS04)', {
   it('makes, reads and deletes a branch on a created project, without a database of its own', async () => {
     const { project: created } = await create();
     const at = `/projects/${created.id}/branches`;
-    const count = () =>
-      psql("select count(*) from pg_database where datname like 'erp\\_neon\\_%'");
-    const before = count();
+    // The databases of the server are not counted: another test file's stand-in makes some too.
+    expect(spawnSync).toHaveBeenCalled();
+    vi.mocked(spawnSync).mockClear();
     const branch = await call('POST', at, {
       branch: { name: 'erp-export-1' },
       endpoints: [{ type: 'read_only' }],
     });
     expect(branch.status).toBe(201);
     expect(branch.body.endpoints[0].host).toBe(mock.endpointHost);
-    expect(count()).toBe(before);
     const id = branch.body.branch.id;
     expect((await call('GET', `${at}/${id}`)).body.branch.name).toBe('erp-export-1');
     expect((await call('GET', `${at}/${id}`)).body.branch.current_state).toBe('ready');
     expect((await call('GET', `${at}?search=erp-export`)).body.branches).toHaveLength(1);
     expect((await call('DELETE', `${at}/${id}`)).status).toBe(200);
     expect((await call('GET', `${at}/${id}`)).status).toBe(404);
+    expect(spawnSync).not.toHaveBeenCalled();
   });
 
   it('fail answers the next calls with the status and changes nothing', async () => {
@@ -364,8 +367,9 @@ describe('the Neon stand-in creates projects with a database (TS6BS04)', {
     const old = `erp_neon_${Math.floor(Date.now() / 1000) - 7200}_0000feed`;
     const young = `erp_neon_${Math.floor(Date.now() / 1000) - 60}_0000feed`;
     made.push(old, young);
-    psql(`create database "${old}" template template0`);
     psql(`create database "${young}" template template0`);
+    // Last: the first creation of another file's stand-in drops it too.
+    psql(`create database "${old}" template template0`);
     const own = await startNeonMock({ port: 0 });
     try {
       expect(exists(old)).toBe(true);
