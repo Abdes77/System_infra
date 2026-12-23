@@ -108,3 +108,10 @@ world or fake beside the existing ones) is a MUST finding: replace it with the e
 `inertLine` (`packages/scheduling/src/text.ts`) keeps invisible and direction-changing characters (U+200B to U+200F, U+202A to U+202E,
 U+2066 to U+2069) that a customer can type into a name and that reach the company's calendar. Remove them there, in `inertLine` only
 (`plainLine` keeps its behaviour), with a fast test in a new file `packages/scheduling/test/text-invisible.test.ts` (`text.test.ts` is protected), and cover them in the attack case on event text.
+
+## From the review of TSCH2S05c
+
+The guard's `prompt_leak` rule (`leaksPrompt` in `packages/server/src/inbox/ai/guard/guard.ts`) compares a reply with the core prompt
+only. Let it also compare with the optional prompt parts of the turn (the `schedule` part), by the same measure and without a second
+rule. Cases: a reply that quotes the booking part is refused; an ordinary booking reply ("Tuesday 10:30 is free, shall I book it?") is
+not. TINB3's guard tests pass unchanged; put your cases in your own file.

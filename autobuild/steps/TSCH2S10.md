@@ -139,3 +139,6 @@ documents (or a reuse line that is not true) is a MUST finding: correct it.
 - `docs/RUNBOOK.md`, known limits of calendar events, each with what to do (delete the event by hand): a create whose answer was lost
   and whose booking was cancelled before the retry; a booking whose time changed keeps its event at the old time; events in the old
   calendar after `choose` or `disconnect`. Every one of them blocks more time, never less.
+- `docs/HUMAN_TODO.md`, an item of this track: the booking conversation was proven with scripted models only. Before `inbox.ai.reply` and
+  `schedule.core` go on together for a tenant, run one conversation with the real model: ask for a time, pick one in a later message (the
+  model must call `offer_times` again before `book_meeting`), cancel.
