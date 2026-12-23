@@ -4394,6 +4394,8 @@ Not in the strict run: `verify`, whose limit of 1,000 s was not changed. A separ
 
 Deferred: the audit log page (filters, paging, export) and its browser and accessibility tests (rows T12G of `autobuild/UI_DEFERRED.md`; owner, 9 December 2026). Dropped with the grants (owner, 9 December 2026: staff need no customer permission): Q12.74 to Q12.76 and Q12.79 to Q12.83.
 
+Closing, on the tree with `main` 869ea4c4d merged in (23 December 2026): full `pnpm verify` exit 0 in 1,555 s; K1 0 leaks in 2,527 cases (216.9 s); K2 13,003 of 13,003; K4 0 failed of 5,113 requests, 0 jobs lost or run twice; browser suite passed (2,064.2 s); `staff-access-log` passed (25.7 s).
+
 ## Final build, track TADL
 
 `@erp/ads-wire-linkedin` was built: LinkedIn's Marketing API, version 202611, in the form of the shared ad
