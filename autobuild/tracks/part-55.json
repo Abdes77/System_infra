@@ -1,29 +1,40 @@
 {
- "about": "The tracks of part 55, rental and storage (docs/REQUIREMENTS.md section 24; the owner's plan of 23 December 2026, docs/plan/OWNER_PLAN_2026-12-23.md). Home: chain C. These tracks are the first cut, with estimates, so that the part is on the board and in the progress report; the chain that designs the part (docs/design/part-55.md) corrects them in the pull request of its design. Source: docs/research/dealership/ (inventory.md lists every feature with what the platform already has). The numbers after \"B:\" are the requirements of the build report there. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "about": "The tracks of part 55, rental and storage (docs/REQUIREMENTS.md section 24; the owner's plan of 23 December 2026, docs/plan/OWNER_PLAN_2026-12-23.md). Home: chain C. Corrected with the design of 23 December 2026: docs/design/part-55.md, its review in docs/design/part-55-review.md; the specs are autobuild/specs/TRNT1 to TRNT6. Changes to the first cut: TRNT2, the recurring billing engine, is a track of its own that needs invoices only (T15I), and TRNT1 needs it; TRNT6, costs passed on from supplier bills, was cut out of it because it alone waits for T17I; TRNT5 also needs TSAL4 for signing. Migrations: TRNT2 5500 to 5514, TRNT1 5515 to 5529, TRNT6 5530 to 5539, TRNT3 5540 to 5554, TRNT4 5555 to 5569, TRNT5 5570 to 5584; 5585 to 5599 are free. Feature keys, all off: recurring.billing (TRNT2), recurring.recharge (TRNT6), rental.core (TRNT1), rental.returns and rental.evidence_link (TRNT3), storage.core (TRNT4), storage.agreements and storage.fit (TRNT5). Every track is held by the owner's order 61 until the unit record's interface (part 48: TIP1, TIP2, and TIP3 for TRNT5) is in main or in the lane. TRNT2 and TRNT6 truly need nothing of part 48, nor do steps TRNT4S02 to TRNT4S04 (places); they stay held until the chain lifts the order for them. Reviews on Fable: TRNT2S13, TRNT1S12, TRNT6S07, TRNT3S12, TRNT4S13. The numbers after \"B:\" are the requirements of the build report in docs/research/dealership/ (inventory.md). Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
  "tracks": [
+  {
+   "id": "TRNT2",
+   "part": 55,
+   "name": "The recurring billing engine for any agreement with a customer: by days, calendar month, same date, season or year, prorated, changed in the middle, with one draft invoice per agreement and period and never two, and the signed terms that cannot change (B: 16.04, 16.05)",
+   "needs": [
+    "T15I"
+   ],
+   "steps_estimate": 14,
+   "branch": "claude/final-build-trnt2",
+   "priority": 3
+  },
   {
    "id": "TRNT1",
    "part": 55,
-   "name": "Rental agreements with extra users, planned and real start, rates, included and extra usage, deposit and own risk (B: 16.02, 16.03)",
+   "name": "Rental agreements with extra persons, planned and real start, rates by day, week and month, included and extra usage, deposit and own risk as signed, extension, exchange of the unit and return, billed through the engine (B: 16.02, 16.03)",
    "needs": [
     "TSAL1",
-    "TSAL4"
+    "TSAL4",
+    "TRNT2"
    ],
-   "steps_estimate": 10,
+   "steps_estimate": 13,
    "branch": "claude/final-build-trnt1",
    "priority": 3
   },
   {
-   "id": "TRNT2",
+   "id": "TRNT6",
    "part": 55,
-   "name": "Recurring billing by day, calendar month, same date or 30 days, with one draft invoice per period and never two, and costs passed on to the customer (B: 16.04, 16.05, 16.07)",
+   "name": "Costs of supplier bills passed on to a customer, with a billable mark, tax and account kept, each line once (B: 16.07)",
    "needs": [
-    "TRNT1",
-    "T15I",
+    "TRNT2",
     "T17I"
    ],
-   "steps_estimate": 12,
-   "branch": "claude/final-build-trnt2",
+   "steps_estimate": 8,
+   "branch": "claude/final-build-trnt6",
    "priority": 3
   },
   {
@@ -31,12 +42,12 @@
    "part": 55,
    "name": "State at handover and return with photos side by side, also from the customer's phone, and the final bill for extra usage, delay, damage and unused rent (B: 16.06, 16.08)",
    "needs": [
-    "TRNT2",
+    "TRNT1",
     "TPREP1",
     "TPREP4",
     "TFIN6"
    ],
-   "steps_estimate": 10,
+   "steps_estimate": 13,
    "branch": "claude/final-build-trnt3",
    "priority": 3
   },
@@ -60,9 +71,10 @@
     "TRNT2",
     "TRNT4",
     "TWRK1",
-    "TSAL2"
+    "TSAL2",
+    "TSAL4"
    ],
-   "steps_estimate": 11,
+   "steps_estimate": 13,
    "branch": "claude/final-build-trnt5",
    "priority": 3
   }
