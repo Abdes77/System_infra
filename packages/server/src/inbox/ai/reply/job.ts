@@ -30,6 +30,8 @@
 // the messages stay unanswered for a later run. Staff are told too of the messages of a writer who
 // opted out, whom the AI never answers, but not of a message that is only a stop or start word; and
 // of a message still unanswered when its writer opted out (the ingest marks it handled with the word).
+// TINB4S08b: of the website chats only the first few an hour are told one by one (`handoff.ts`), but
+// never an emergency the model named: also not when its call broke off after that.
 // TINB3S07: an event `job.inbox.reply { conversationId, optOut, seq }` (the ingest's, after a stop
 // or start word changed the identity) is answered once with the catalog confirmation instead
 // (`answerOptOut` of `../../handoff/opt-out.ts`); a handover tells the members (`inbox.handoff`,
@@ -61,6 +63,7 @@ import { answerOptOut, optOutRequestOf, optOutWordOf } from '../../handoff/opt-o
 import { INBOX_MESSAGE_STORED } from '../../ingest.ts';
 import { readLeadBinding } from '../../leads/binding.ts';
 import { type InboxLeadSettings, readLeadSettings } from '../../leads/settings.ts';
+import { UNPROVEN_KEY_CHANNELS } from '../../leads-resolve.ts';
 import { type InboxRecords, inboxRecords } from '../../records.ts';
 import { type InboxAiSettings, readAiSettings } from '../settings.ts';
 import { type CannotAnswerCause, NoticeNotDue, withNotice, withoutWord } from './cannot-answer.ts';
@@ -183,6 +186,8 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
   let decision: TurnDecision;
   /** Set while the model is asked: what fails then is the model's answer. */
   let cause: CannotAnswerCause | null = null;
+  /** The model named an emergency before its call broke off. */
+  let emergency = false;
   try {
     records = await ownRecords(ctx);
     if (gate.botReplies >= settings.conversation.maxBotReplies) {
@@ -226,7 +231,13 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
         route,
         leads !== null,
         leads ?? undefined,
-        { lastAttempt: ctx.lastAttempt, asked },
+        {
+          lastAttempt: ctx.lastAttempt,
+          asked,
+          onLostEmergency: () => {
+            emergency = true;
+          },
+        },
       );
       cause = decision.cannotAnswer;
       if (target && decision.outcome !== 'replied') {
@@ -234,7 +245,14 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
       }
     }
   } catch (error) {
-    await giveUp(ctx, records, claim, cause);
+    await giveUp(ctx, records, claim, cause, null, emergency);
+    // A later attempt may reach no model and know of no emergency, and the cap of the website chats
+    // would hold its notice back: staff are told now, whatever comes of the message.
+    const capped = UNPROVEN_KEY_CHANNELS.includes(gate.channelKind as ChannelKind);
+    if (emergency && capped && !ctx.lastAttempt) {
+      const notice = await noticeOf(ctx, records, conversationId);
+      await tellUnanswered(ctx, conversationId, 'unreachable', notice, true).catch(() => {});
+    }
     throw error;
   }
 
@@ -339,7 +357,8 @@ async function assessedLeads(
 /**
  * A failed run: the lease back, and on the last attempt the turn `failed` and handed over. `cause`:
  * the model could not answer, so the writer and staff hear of it (`recordFailure`); not when the
- * turn `turnId` that says so is written already (cut off after its change).
+ * turn `turnId` that says so is written already (cut off after its change). `emergency`: the model
+ * named one before its call broke off.
  */
 async function giveUp(
   ctx: JobContext,
@@ -347,6 +366,7 @@ async function giveUp(
   claim: ReplyClaim,
   cause: CannotAnswerCause | null,
   turnId: string | null = null,
+  emergency = false,
 ): Promise<void> {
   const { conversationId } = claim;
   try {
@@ -361,9 +381,9 @@ async function giveUp(
       notice =
         cause === null
           ? await noticeOf(ctx, records, conversationId)
-          : await unansweredNotice(ctx, records, conversationId, cause);
+          : await unansweredNotice(ctx, records, conversationId, cause, emergency);
     }
-    await recordFailure(ctx, records, claim, notice, cause);
+    await recordFailure(ctx, records, claim, notice, cause, emergency);
   } catch {
     // The lease runs out by itself; the queue's failure is what the caller sees.
   }
@@ -372,9 +392,10 @@ async function giveUp(
 /** Who hears of a handover of `conversationId` (`inbox.handoff`); none when it cannot be read. */
 async function noticeOf(
   ctx: JobContext,
-  records: InboxRecords,
+  records: InboxRecords | null,
   conversationId: string,
 ): Promise<HandoffNotice | null> {
+  if (!records) return null;
   try {
     return await handoffRecipients(ctx.db, records, conversationId, ctx.actor.requestId);
   } catch {
@@ -389,8 +410,9 @@ async function unansweredNotice(
   records: InboxRecords,
   conversationId: string,
   cause: UnansweredCause,
+  emergency = false,
 ): Promise<HandoffNotice | null> {
-  if (await ctx.db.read((tx) => staffTold(tx, conversationId, cause))) return null;
+  if (await ctx.db.read((tx) => staffTold(tx, conversationId, cause, emergency))) return null;
   return noticeOf(ctx, records, conversationId);
 }
 

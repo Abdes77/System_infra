@@ -269,6 +269,8 @@ export interface TurnRun {
   lastAttempt?: boolean;
   /** The model was asked about these messages before (`stayedSilent`): it is not asked again. */
   asked?: boolean;
+  /** Called when the call broke off after the model had named an emergency, before the error. */
+  onLostEmergency?: () => void;
 }
 
 /**
@@ -356,6 +358,7 @@ export async function decideTurn(
       if (urgent.value) return handOverWithNotice(mode, { promptVersion });
       if (run.lastAttempt) return unanswered('unreachable', fixed);
     }
+    if (urgent.value) run.onLostEmergency?.();
     throw error;
   }
   const cost = { ...turnCost(result), promptVersion };

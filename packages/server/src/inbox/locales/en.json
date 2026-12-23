@@ -21,6 +21,7 @@
     "inbox_leads_merging": "One of these leads is being merged right now. Try again in a moment.",
     "inbox_leads_member": "Only a member can decide to merge these leads.",
     "inbox_leads_strangers": "These leads may be two different people: only what somebody typed or wrote links them. Confirm that they are one person before you merge them.",
+    "inbox_leads_changed": "The two leads changed: somebody joined or left one of them since you looked. Look at them again before you merge them.",
     "inbox_leads_not_bound": "The inbox is not connected to the lead fields it writes an assessment to, or no longer fits them: connect the lead fields first.",
     "inbox_assess_limit": "This lead was assessed on request {max} times today. Try again tomorrow.",
     "inbox_not_failed": "Only a message that failed can be sent again.",

@@ -65,6 +65,18 @@ Two binding points of chain session A (23 December):
 
 ## For the reviewer (independent: you did not see the work)
 
+**After the build (orchestrator, 23 December); first of all:**
+
+- **The test of 30 chats at once passes also with the tenant lock taken out**, so it does not prove the cap under parallel runs. Make it (or a second case)
+  fail without the lock every time: hold several runs open between reading the count and writing the notice, by a hook or two transactions, so that
+  they really overlap. Run it ten times with the lock and ten times without, and give both numbers in the report.
+- **`startMerge` compares nothing when its caller leaves `peopleKey` out.** Make it impossible to forget: the option says so by its type (for example
+  `peopleKey: string | 'trusted_caller'`, or a separate function for jobs), and no path from a procedure can reach the unchecked form with
+  `strangersConfirmed`. `merge.test.ts` keeps passing; if it cannot without a change, say which line and why.
+- **An emergency cut off in the middle of the call now reaches staff at once** in a website chat, uncapped: check that this cannot send the notice twice (the
+  retry that succeeds) and that office hours and after hours behave alike.
+
+
 Can staff miss something without a sign that they did? Can the cap be passed by parallel runs, several workers or the turn of the hour, or be used by one
 visitor to silence the notices of others on another channel? Can any confirmation join people the member did not see? Does `peopleKey` tell anything about a
 lead the caller cannot read?

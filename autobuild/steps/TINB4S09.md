@@ -38,6 +38,8 @@ section 12; `docs/design/part-36.md` 6 and 13 L7):
      says how many wait, never 30 emails; an email customer in that hour still reaches staff, and so does a website chat whose emergency
      the model marked before the limit (the cap is TINB4S08b's);
   13. the attacks on AI replies with lead assessment on (next paragraph).
+  14. a stranger's mail with V's address in Reply-To, or as a forged From, merges nothing without a member, changes nothing of V's assessment
+     and record, and gets nothing of V (TINB4S08c built the rule; the reply engine's part is the bundle's).
   Add cases where you find more; never loosen an existing one.
 - `packages/permissions/test/matrix/part-36.test.ts` and `part-36-oracle.ts`: the qualification
   fields of `lead` (TINB4S01) are, for each CRM role, neither hidden nor read-only beyond the lead's
@@ -92,7 +94,7 @@ or of a person outside the scope, no reply and no record field carries it, and t
 
 - a full `pnpm verify` exited 0 (common file section 1; the report's `Verify:` line)
 - in that run the attack cases, `part-36.test.ts` and every test of the track pass; the report gives the growth of `isolation/inbox.test.ts` and `part-36.test.ts`, read from `.tmp/tinb4-verify-TINB4S09.json`, against the seconds after TINB2 was merged (30.3 s and 4.2 s, `autobuild/reports/TINB4mergeTINB2.md`; at most 20 s more together)
-- `test $(grep -oE "it\(.TINB4 attack [0-9]+:" packages/server/test/isolation/inbox.test.ts | sort -u | wc -l) -ge 13` succeeds (distinct case titles)
+- `test $(grep -oE "it\(.TINB4 attack [0-9]+:" packages/server/test/isolation/inbox.test.ts | sort -u | wc -l) -ge 14` succeeds (distinct case titles)
 - `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` pass (run them in the background)
 - `node tools/checks/findings.mjs --closed TINB4S09`, `--schema` and `--report` exit 0
 - the report names, per attack case, the line of code it guards, and holds `FINDINGS:` (or "none")
@@ -106,7 +108,7 @@ or of a person outside the scope, no reply and no record field carries it, and t
 You are the independent review of the whole track (`docs/REQUIREMENTS.md` section 12) and saw none
 of the work. It would run on Fable and runs on Opus at high (`autobuild/CHAIN.md`, "Fable reviews
 wait for the owner"). Form your own findings first; only then read the review reports of TINB4S01,
-S03, S04, S06, S07a, S06b, S06c, S06d, S07b, S08 and S08b (`autobuild/reports/*.review.md`) to see what they covered.
+S03, S04, S06, S07a, S06b, S06c, S06d, S07b, S08, S08b and S08c (`autobuild/reports/*.review.md`) to see what they covered.
 Focus on what had no independent review (S02, S05, this step's attack cases and repairs) and on the
 seams between steps, from `git diff b9abb275c --stat` (TINB2's head, which this branch holds; what is TINB2's is not yours to review):
 

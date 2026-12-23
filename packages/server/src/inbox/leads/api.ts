@@ -22,7 +22,13 @@ import type { LeadKeyKind } from '../leads-resolve.ts';
 import { inboxText } from '../text.ts';
 import { type LeadAssessmentKey, readLeadBinding } from './binding.ts';
 import { INBOX_LEADS_ASSESS_JOB, type MergeReason } from './match.ts';
-import { betweenStrangers, dismissMerge, type StartMerge, startMerge } from './merge.ts';
+import {
+  betweenStrangers,
+  dismissMerge,
+  pairPeople,
+  type StartMerge,
+  startMerge,
+} from './merge.ts';
 
 /** How often members may ask for an assessment of one lead per UTC day. */
 export const ASSESS_NOW_PER_DAY = 10;
@@ -171,6 +177,8 @@ export interface SuggestionItem {
   createdAt: string;
   /** The two may be different people (`betweenStrangers` of `merge.ts`). */
   betweenStrangers: boolean;
+  /** Who is on the two leads (`pairPeople` of `merge.ts`); a confirmation sends it back. */
+  peopleKey: string;
   leads: [RecordRow, RecordRow];
 }
 
@@ -219,6 +227,15 @@ export async function listSuggestions(
     quiet: true,
     read: (after, count) => openSuggestions(db, typeId, after, count),
     returned: async (rows) => {
+      // The people before the leads: who joins one in between is not in the key, so a confirmation
+      // never counts for somebody who came after what the caller sees.
+      const people = await db.read((tx) =>
+        pairPeople(
+          tx,
+          rows.map((row) => [row.lead_id, row.other_lead_id] as const),
+        ),
+      );
+      const keys = new Map(rows.map((row, i) => [row.id, people[i]?.key ?? '']));
       const found = await store.getMany(
         typeId,
         rows.flatMap((row) => [row.lead_id, row.other_lead_id]),
@@ -235,6 +252,7 @@ export async function listSuggestions(
           keyKind: row.key_kind,
           state: 'open',
           createdAt: new Date(row.at).toISOString(),
+          peopleKey: keys.get(row.id) ?? '',
           leads: [lead, other],
         });
       }
@@ -275,6 +293,12 @@ async function updatablePair(
   ];
 }
 
+/** What a member says of a pair: that the two are one person, and whom they saw on the two leads. */
+interface Confirmation {
+  strangersConfirmed?: boolean | undefined;
+  peopleKey?: string | undefined;
+}
+
 /**
  * `inbox.leads.suggestions.accept`: merges the pair of the suggestion, keeping `keepId`. A dismissed
  * one can be accepted too: the last decision of a member counts.
@@ -282,7 +306,7 @@ async function updatablePair(
 export async function acceptSuggestion(
   caller: InboxCaller,
   b: InboxBindings,
-  input: { id: string; keepId: string; strangersConfirmed?: boolean | undefined },
+  input: { id: string; keepId: string } & Confirmation,
 ): Promise<{ id: string; state: 'merging' }> {
   const pair = await updatablePair(caller, b, input.id);
   const keep = pair.find((lead) => lead.id === input.keepId);
@@ -291,6 +315,7 @@ export async function acceptSuggestion(
   const id = await decideMerge(caller, keep, merge, {
     suggestionId: input.id,
     strangersConfirmed: input.strangersConfirmed === true,
+    peopleKey: input.peopleKey ?? null,
     paths: { suggestionId: 'id', mergeId: 'id' },
   });
   return { id, state: 'merging' };
@@ -300,7 +325,7 @@ export async function acceptSuggestion(
 export async function mergeByMember(
   caller: InboxCaller,
   b: InboxBindings,
-  input: { keepId: string; mergeId: string; strangersConfirmed?: boolean | undefined },
+  input: { keepId: string; mergeId: string } & Confirmation,
 ): Promise<{ suggestionId: string; state: 'merging' }> {
   const [keep, merge] = (await updatableLeads(caller, b, [input.keepId, input.mergeId])) as [
     RecordRow,
@@ -308,6 +333,7 @@ export async function mergeByMember(
   ];
   const suggestionId = await decideMerge(caller, keep, merge, {
     strangersConfirmed: input.strangersConfirmed === true,
+    peopleKey: input.peopleKey ?? null,
     paths: {},
   });
   return { suggestionId, state: 'merging' };
@@ -315,13 +341,16 @@ export async function mergeByMember(
 
 /**
  * `startMerge` with the caller as the member who decided; the suggestion's id. Without a usable lead
- * binding the merge could not mark the merged lead, so it is not started.
+ * binding the merge could not mark the merged lead, so it is not started. `keep` and `merge` are
+ * leads the caller may update (`updatableLeads`): a refusal may carry the pair's current `peopleKey`.
  */
 async function decideMerge(
   caller: InboxCaller,
   keep: RecordRow,
   merge: RecordRow,
   decision: Pick<StartMerge, 'suggestionId' | 'strangersConfirmed'> & {
+    /** Null when the caller sent none; never left out, so a confirmation is always compared. */
+    peopleKey: string | null;
     paths: Readonly<Record<string, string>>;
   },
 ): Promise<string> {
@@ -405,10 +434,10 @@ async function explained<T>(
   } catch (error) {
     if (!(error instanceof ValidationError)) throw error;
     throw new ValidationError(
-      error.issues.map(({ path, code }) => ({
-        path: paths[path] ?? path,
-        code,
-        message: inboxText(`error.${code}`),
+      error.issues.map((issue) => ({
+        ...issue,
+        path: paths[issue.path] ?? issue.path,
+        message: inboxText(`error.${issue.code}`),
       })),
     );
   }

@@ -138,8 +138,9 @@ export function renderWithAccess(
 
   // Every text is taken unfilled (`notificationText` without values) and filled here, once.
   const ownTitle = neutral || !author.title ? undefined : pickText(author.title, locale);
+  const titleKey = kind.titleKeyOf?.(row.subject) ?? kind.titleKey;
   const title = fillTitle(
-    ownTitle ?? notificationText(neutral ? `${kind.titleKey}.noRecord` : kind.titleKey, locale),
+    ownTitle ?? notificationText(neutral ? `${titleKey}.noRecord` : titleKey, locale),
     values,
   );
 

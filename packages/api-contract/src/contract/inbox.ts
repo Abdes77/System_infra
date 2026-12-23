@@ -238,9 +238,14 @@ export const inboxLeadSuggestionSchema = z.object({
   createdAt: z.string(),
   /**
    * Both are known people, and only what a visitor typed or one of them wrote links them: merging
-   * needs `strangersConfirmed`.
+   * needs `strangersConfirmed`, with `peopleKey`. The same for every suggestion of the pair.
    */
   betweenStrangers: z.boolean(),
+  /**
+   * Who is on the two leads, as a hash that names nobody: another one once a person joined or left
+   * either lead, the same after a new message of the same people. Sent back with a confirmation.
+   */
+  peopleKey: z.string(),
   leads: z.tuple([recordRowSchema, recordRowSchema]),
 });
 
@@ -664,8 +669,11 @@ export const inbox = {
        * AI may use what both wrote. A dismissed suggestion can still be accepted. `NOT_FOUND` (no such
        * suggestion, or a lead of it is not readable), `FORBIDDEN` (no update right on one of them),
        * `VALIDATION` codes `inbox_leads_keep` (path `keepId`), `inbox_leads_strangers` (path
-       * `strangersConfirmed`: `betweenStrangers`, and not confirmed), `inbox_leads_merged`,
-       * `inbox_leads_merging` (path `id`), `inbox_leads_not_bound` (path `inbox`).
+       * `strangersConfirmed`: `betweenStrangers`, and not confirmed), `inbox_leads_changed` (path
+       * `peopleKey`: the key is not that of the people on the two leads now, or a pair between
+       * strangers is confirmed without one), `inbox_leads_merged`, `inbox_leads_merging` (path `id`),
+       * `inbox_leads_not_bound` (path `inbox`). The issues `inbox_leads_strangers` and
+       * `inbox_leads_changed` carry the current `peopleKey`.
        */
       accept: procedure({ ...member, effect: 'change' })
         .input(
@@ -673,6 +681,8 @@ export const inbox = {
             id: z.string(),
             keepId: z.string(),
             strangersConfirmed: z.boolean().optional(),
+            /** The `peopleKey` of the suggestion the member decided on. */
+            peopleKey: z.string().optional(),
           }),
         )
         .output(z.object({ id: z.string(), state: z.literal('merging') })),
@@ -688,7 +698,8 @@ export const inbox = {
      * Merges `mergeId` into `keepId` (TINB4S08), also a pair nobody suggested; answers the suggestion
      * that records it. The rights and codes of `accept` (`inbox_leads_merged` and
      * `inbox_leads_merging` at `mergeId` or `keepId`), and `inbox_leads_same` (path `mergeId`) for
-     * one lead twice.
+     * one lead twice. The `peopleKey` of a pair without an open suggestion is in the refusal
+     * `inbox_leads_strangers`.
      */
     merge: procedure({ ...member, effect: 'change' })
       .input(
@@ -696,6 +707,7 @@ export const inbox = {
           keepId: z.string(),
           mergeId: z.string(),
           strangersConfirmed: z.boolean().optional(),
+          peopleKey: z.string().optional(),
         }),
       )
       .output(z.object({ suggestionId: z.string(), state: z.literal('merging') })),

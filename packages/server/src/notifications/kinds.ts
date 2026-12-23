@@ -33,6 +33,8 @@ export interface NotificationKindDef {
   defaults: Channels;
   /** Catalog key of the title; `<titleKey>.noRecord` is the title without a readable record. */
   titleKey: string;
+  /** The title's catalog key for a stored `subject`, when the text depends on it; else `titleKey`. */
+  titleKeyOf?: (subject: unknown) => string | undefined;
   /** Catalog key of the body, if the kind has one. */
   bodyKey?: string;
   /** The body's catalog key for a stored `subject`, when the text depends on it; else `bodyKey`. */
@@ -191,7 +193,13 @@ export const INBOX_HANDOFF = defineNotificationKind({
   bodyKey: 'inbox.handoff.body',
 });
 
-const UNANSWERED_CAUSES = ['limit', 'unreachable', 'opted_out'];
+const UNANSWERED_CAUSES = ['limit', 'unreachable', 'opted_out', 'more'];
+
+/** The `cause` of a stored `inbox.unanswered`, or undefined. */
+const unansweredCause = (subject: unknown): string | undefined => {
+  const cause = (subject as { cause?: unknown } | null)?.cause;
+  return typeof cause === 'string' && UNANSWERED_CAUSES.includes(cause) ? cause : undefined;
+};
 
 /**
  * A customer's message stands unanswered and why (TINB4S06d): the tenant's daily AI limit is used
@@ -199,6 +207,10 @@ const UNANSWERED_CAUSES = ['limit', 'unreachable', 'opted_out'];
  * AI's answers. Raised by the reply job (`inbox/ai/reply/handoff.ts` `notifyUnanswered`) for the
  * recipients of `inbox.handoff`, at most once an hour per conversation and cause. The record is the
  * conversation; the subject holds its id and the cause's code only.
+ *
+ * Of website chats only the first few an hour are told one by one (TINB4S08b). The cause `more` stands
+ * for the others: one notice per recipient and hour, about no record, whose `count` is brought up to
+ * date. The notice of a held back chat is a row with no channel on, with the hour's id as `window`.
  */
 export const INBOX_UNANSWERED = defineNotificationKind({
   key: 'inbox.unanswered',
@@ -206,11 +218,11 @@ export const INBOX_UNANSWERED = defineNotificationKind({
   defaults: { inbox: true, email: 'instant', push: true },
   titleKey: 'inbox.unanswered.title',
   bodyKey: 'inbox.unanswered.body',
+  titleKeyOf: (subject) =>
+    unansweredCause(subject) === 'more' ? 'inbox.unanswered.title.more' : undefined,
   bodyKeyOf: (subject) => {
-    const cause = (subject as { cause?: unknown } | null)?.cause;
-    return typeof cause === 'string' && UNANSWERED_CAUSES.includes(cause)
-      ? `inbox.unanswered.body.${cause}`
-      : undefined;
+    const cause = unansweredCause(subject);
+    return cause === undefined ? undefined : `inbox.unanswered.body.${cause}`;
   },
 });
 

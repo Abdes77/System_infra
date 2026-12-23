@@ -5,16 +5,26 @@
 // same people get `inbox.unanswered` instead (TINB4S06d), which says why: at most once an hour per
 // conversation and cause.
 //
+// Anyone may open a website chat, any number of them, so of the chats of `UNPROVEN_KEY_CHANNELS` at
+// most `CHAT_NOTICES_PER_HOUR` such notices are raised per tenant in any hour (TINB4S08b). What the cap
+// holds back is not lost: the recipients get one closing notice (`cause: 'more'`) that says how many
+// chats wait, brought up to date for an hour, and each chat held back stays a row with no channel on,
+// which is what is counted. The cap never touches `inbox.handoff`, nor an emergency the model named
+// before its call broke off (`emergency`). Past the daily limit no model runs, so nothing can tell an
+// emergency among the chats held back: the closing notice and the writer's safety notice cover them.
+//
 // The recipients are worked out with no transaction open, before the change that notifies: the
 // conversation's assignee when they may read it now (`recipientAccess`: a member of the tenant now,
 // their own store answers the conversation); else the members with the update right on the
 // conversation type (their policy) whose own store answers the conversation, at most
 // `MAX_RECIPIENTS`. The notification holds the conversation's id only.
 import type { TenantDb, TenantReadTx, TenantWriteTx } from '@erp/db';
+import { newId } from '@erp/db/id';
 import { listTenantMembers } from '../../../auth/members.ts';
 import { INBOX_HANDOFF, INBOX_UNANSWERED } from '../../../notifications/kinds.ts';
-import { MAX_RECIPIENTS, notify } from '../../../notifications/notify.ts';
+import { MAX_RECIPIENTS, type NotifyInput, notify } from '../../../notifications/notify.ts';
 import { type Recipient, recipientAccess } from '../../../notifications/recipient.ts';
+import { lockAll, provenIdentitySql } from '../../leads-resolve.ts';
 import type { InboxRecords } from '../../records.ts';
 import type { CannotAnswerCause } from './cannot-answer.ts';
 
@@ -95,18 +105,26 @@ export async function notifyHandoff(
 /** Why a customer's message stands unanswered, as staff are told. */
 export type UnansweredCause = CannotAnswerCause | 'opted_out';
 
-/** Whether staff were told of `cause` in this conversation within the hour. */
+/** The most `inbox.unanswered` a tenant's website chats raise one by one within an hour. */
+export const CHAT_NOTICES_PER_HOUR = 5;
+
+/**
+ * Whether staff were told of `cause` in this conversation within the hour, one held back by the cap
+ * included: the closing notice stands for it. Not for an `emergency`, which the cap never holds back.
+ */
 export async function staffTold(
   tx: TenantReadTx | TenantWriteTx,
   conversationId: string,
   cause: UnansweredCause,
+  emergency = false,
 ): Promise<boolean> {
   const [row] = await tx.query(
     `select 1 from tenant.notifications
       where tenant_id = $1::uuid and kind = $2 and record_id = $3::uuid
         and subject->>'cause' = $4 and created_at > clock_timestamp() - interval '1 hour'
+        and not ($5::boolean and subject ? 'window')
       limit 1`,
-    [tx.tenantId, INBOX_UNANSWERED.key, conversationId, cause],
+    [tx.tenantId, INBOX_UNANSWERED.key, conversationId, cause, emergency],
   );
   return row !== undefined;
 }
@@ -114,21 +132,104 @@ export async function staffTold(
 /**
  * `inbox.unanswered` for `notice`'s members, unless they were told within the hour. Inside the
  * caller's change, which holds the thread's row lock, so two runs tell them once; ids and the
- * cause's code only.
+ * cause's code only. Past the cap of the website chats it is held back (`holdBack`), unless the model
+ * named an `emergency`.
  */
 export async function notifyUnanswered(
   tx: TenantWriteTx,
   notice: HandoffNotice | null,
   conversationId: string,
   cause: UnansweredCause,
+  emergency = false,
 ): Promise<void> {
   if (!notice || notice.userIds.length === 0) return;
-  if (await staffTold(tx, conversationId, cause)) return;
-  await notify(tx, {
+  if (await staffTold(tx, conversationId, cause, emergency)) return;
+  const input = {
     kind: INBOX_UNANSWERED.key,
     userIds: notice.userIds,
     typeId: notice.typeId,
     recordId: conversationId,
     subject: { conversationId, cause },
-  });
+  };
+  if (!emergency && (await capReached(tx, conversationId))) await holdBack(tx, input);
+  else await notify(tx, input);
+}
+
+/** An SQL condition: the conversation `conversation` is of a channel of `UNPROVEN_KEY_CHANNELS`. */
+const websiteChatSql = (conversation: string): string =>
+  `exists (select 1 from tenant.inbox_threads th
+             join tenant.inbox_identities i on i.tenant_id = th.tenant_id and i.id = th.identity_id
+            where th.tenant_id = $1::uuid and th.conversation_id = ${conversation}
+              and not ${provenIdentitySql('i')})`;
+
+/**
+ * Whether the conversation is a website chat and the website chats raised all their notices of the
+ * hour. Two runs cannot both take the last one: from here to the end of the change this run holds the
+ * tenant's lock, which only runs of website chats wait for, after their thread's row lock.
+ */
+async function capReached(tx: TenantWriteTx, conversationId: string): Promise<boolean> {
+  const [chat] = await tx.query<{ website: boolean }>(
+    `select ${websiteChatSql('$2::uuid')} as website`,
+    [tx.tenantId, conversationId],
+  );
+  if (!chat?.website) return false;
+  await lockAll(tx, [`inbox.unanswered:${tx.tenantId}`]);
+  const [raised] = await tx.query<{ n: number }>(
+    `select count(*)::int as n
+       from (select distinct record_id, subject->>'cause' from tenant.notifications
+              where tenant_id = $1::uuid and kind = $2 and record_id is not null
+                and created_at > clock_timestamp() - interval '1 hour'
+                and not subject ? 'window') told (conversation_id, cause)
+      where ${websiteChatSql('told.conversation_id')}`,
+    [tx.tenantId, INBOX_UNANSWERED.key],
+  );
+  return Number(raised?.n ?? 0) >= CHAT_NOTICES_PER_HOUR;
+}
+
+/**
+ * Holds `input` back, under the lock of `capReached`: each recipient gets a row of it that is never
+ * shown or sent, and the closing notice of the hour, once, with the number of chats held back from
+ * them. A number that grew makes the notice unread again, and brings it back when it was archived;
+ * there is no second email. The hour (`window`) is the tenant's: it begins with the first closing notice.
+ */
+async function holdBack(
+  tx: TenantWriteTx,
+  input: Omit<NotifyInput, 'subject'> & { subject: Record<string, string> },
+): Promise<void> {
+  const { kind, userIds } = input;
+  const [open] = await tx.query<{ window: string }>(
+    `select subject->>'window' as window from tenant.notifications
+      where tenant_id = $1::uuid and kind = $2 and record_id is null and subject->>'cause' = 'more'
+        and created_at > clock_timestamp() - interval '2 hours'
+      group by 1 having min(created_at) > clock_timestamp() - interval '1 hour'
+      order by min(created_at) desc limit 1`,
+    [tx.tenantId, kind],
+  );
+  const window = open?.window ?? newId();
+  const held = { ...input, subject: { ...input.subject, window } };
+  if ((await notify(tx, held, { heldBack: true })).created === 0) return;
+  const has = await tx.query<{ user_id: string }>(
+    `select user_id::text as user_id from tenant.notifications
+      where tenant_id = $1::uuid and kind = $2 and record_id is null
+        and user_id = any($3::uuid[]) and subject->>'window' = $4
+        and created_at > clock_timestamp() - interval '2 hours'`,
+    [tx.tenantId, kind, [...userIds], window],
+  );
+  const without = userIds.filter((id) => !has.some((row) => row.user_id === id));
+  await notify(tx, { kind, userIds: without, subject: { cause: 'more', window, count: 1 } });
+  await tx.query(
+    `update tenant.notifications closing
+        set subject = jsonb_set(closing.subject, '{count}', to_jsonb(waiting.n)),
+            read_at = null, archived_at = null
+       from (select user_id, count(distinct record_id)::int as n from tenant.notifications
+              where tenant_id = $1::uuid and kind = $2 and record_id is not null
+                and user_id = any($3::uuid[]) and subject->>'window' = $4
+                and created_at > clock_timestamp() - interval '2 hours'
+              group by user_id) waiting
+      where closing.tenant_id = $1::uuid and closing.kind = $2 and closing.record_id is null
+        and closing.user_id = waiting.user_id and closing.subject->>'window' = $4
+        and closing.created_at > clock_timestamp() - interval '2 hours'
+        and closing.subject->'count' <> to_jsonb(waiting.n)`,
+    [tx.tenantId, kind, [...userIds], window],
+  );
 }

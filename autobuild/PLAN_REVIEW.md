@@ -113,3 +113,4 @@ One agent (opus) compared `plan.json` and all twelve briefs with the code after 
 - 23 December: step TINB4S06d added on the order of chain session A: a fixed safety notice and a staff notice when the AI cannot answer (finding F-TINB4-S06b-1).
 - 23 December: step TINB4S08b added (the cap on staff notices, and a merge confirmation that names its people), taken out of TINB4S09 so that S09 attacks finished code. S09 asks for 13 attack cases.
 - Warning of validate, answered: M3 has five steps without an integrate step, because S06b, S06c and S06d were added during the build; each later brief was corrected after every step, and S09 reviews the seams.
+- 23 December: step TINB4S08c added (chain session A): an email's sender may be forged, so merges, assessments and notices trust only a proven one. S09 asks for 14 attack cases.

@@ -31,6 +31,7 @@
 // take a lead id, `suggestions.accept` and `.dismiss` the suggestion's, `merge` both leads': each is
 // swapped for B's (`NOT_FOUND`, nothing of B changed). The valid calls run in this order on A's one
 // pair: dismissed, accepted after all (the merge is queued, no job runs here), and asked for again.
+// The pair is between strangers, so the last two name its `peopleKey` (TINB4S08b), read before.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { newId } from '@erp/db/id';
@@ -51,6 +52,17 @@ const readVersion =
       settingsVersion = res.data.version;
     }
   };
+
+/** The `peopleKey` of A's open suggestion, which a confirmation between strangers names. */
+let peopleKey: string | undefined;
+const readPeopleKey: ProcedureEntry['prepare'] = async (call, ids) => {
+  const res = (await call('inbox.leads.suggestions.list', {})) as {
+    status: number;
+    data?: { items?: { id: string; peopleKey: string }[] };
+  };
+  const found = res.data?.items?.find((s) => s.id === ids.inboxSuggestionId);
+  if (found) peopleKey = found.peopleKey;
+};
 
 const byMessage = (): ProcedureEntry => ({
   input: (t) => ({ messageId: t.inboxMessageId }),
@@ -177,17 +189,27 @@ export const procedures: ProcedureInputs = {
   'inbox.leads.suggestions.dismiss': {
     input: (t) => ({ id: t.inboxSuggestionId }),
     swap: { inboxSuggestionId: 'inboxSuggestionId' },
+    // The pair is listed no more after it, and the two calls that follow name its people.
+    prepare: readPeopleKey,
   },
   'inbox.leads.suggestions.accept': {
-    input: (t) => ({ id: t.inboxSuggestionId, keepId: t.inboxLeadId, strangersConfirmed: true }),
+    input: (t) => ({
+      id: t.inboxSuggestionId,
+      keepId: t.inboxLeadId,
+      strangersConfirmed: true,
+      peopleKey,
+    }),
     swap: { inboxSuggestionId: 'inboxSuggestionId', inboxLeadId: 'inboxLeadId' },
+    prepare: readPeopleKey,
   },
   'inbox.leads.merge': {
     input: (t) => ({
       keepId: t.inboxLeadId,
       mergeId: t.inboxOtherLeadId,
       strangersConfirmed: true,
+      peopleKey,
     }),
     swap: { inboxLeadId: 'inboxLeadId', inboxOtherLeadId: 'inboxOtherLeadId' },
+    prepare: readPeopleKey,
   },
 };

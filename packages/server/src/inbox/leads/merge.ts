@@ -24,6 +24,7 @@
 //
 // The cursor holds step names, field ids, record ids and command ids, never a value of a record or a
 // key, and nothing of it comes from input. Every statement names the run's tenant.
+import { createHash } from 'node:crypto';
 import {
   type Actor,
   commitChange,
@@ -81,7 +82,8 @@ export const mergeHooks: {
   afterWrite: ((step: 3 | 6, recordId: string) => unknown) | null;
 } = { afterStep: null, afterWrite: null };
 
-const refuse = (path: string, code: string) => new ValidationError([{ path, code }]);
+const refuse = (path: string, code: string, peopleKey?: string) =>
+  new ValidationError([{ path, code, ...(peopleKey === undefined ? {} : { peopleKey }) }]);
 
 /** Who merges two leads by hand holds this lock of each lead, so two merges never share one. */
 const leadLocks = (tenantId: string, ...leadIds: string[]): string[] =>
@@ -99,7 +101,9 @@ const provenLeadSql = (tenant: string, lead: string): string =>
  * Which of the suggestions `ids` are between strangers: only a visitor's typed key, or what one of
  * them wrote, links two leads that each have a proven person, and no key is proven on both sides. The
  * two may be different people, so a member has to say that they are one before their leads are
- * joined. Computed when it is read, in one statement, never stored.
+ * joined. Said of the pair, by all its suggestions of any state, so every suggestion of a pair answers
+ * the same, one a member asked for (`member`) too: what the list shows is what `startMerge` refuses.
+ * Computed when it is read, in one statement, never stored.
  */
 export async function betweenStrangers(
   tx: TenantReadTx | TenantWriteTx,
@@ -109,7 +113,11 @@ export async function betweenStrangers(
   const rows = await tx.query<{ id: string }>(
     `select m.id from tenant.inbox_merge_suggestions m
       where m.tenant_id = $1::uuid and m.id = any($2::uuid[])
-        and m.reason in ('unverified_channel_key', 'conversation_key')
+        and exists (
+          select 1 from tenant.inbox_merge_suggestions said
+           where said.tenant_id = $1::uuid and said.lead_id = m.lead_id
+             and said.other_lead_id = m.other_lead_id
+             and said.reason in ('unverified_channel_key', 'conversation_key'))
         and not exists (
           select 1 from tenant.inbox_merge_suggestions known
            where known.tenant_id = $1::uuid and known.lead_id = m.lead_id
@@ -121,6 +129,38 @@ export async function betweenStrangers(
   return new Set(rows.map((r) => r.id));
 }
 
+/** A pair of lead ids, in any order. */
+export type LeadPair = readonly [string, string];
+
+/**
+ * Who is on each of the pairs' leads, for a confirmation that names its people: the ids of the
+ * identities on the two leads, and `key`, a hash over them (with the tenant and the two leads, so it is
+ * of this pair only). The key changes when an identity joins or leaves either lead, by a merge too,
+ * and with nothing else: not with a new message of the same people. In the order of `pairs`.
+ */
+export async function pairPeople(
+  tx: TenantReadTx | TenantWriteTx,
+  pairs: readonly LeadPair[],
+): Promise<{ key: string; identityIds: string[] }[]> {
+  if (pairs.length === 0) return [];
+  const rows = await tx.query<{ lead_id: string; ids: string[] }>(
+    `select lead_id, array_agg(id::text order by id) as ids from tenant.inbox_identities
+      where tenant_id = $1::uuid and lead_id = any($2::uuid[])
+      group by lead_id`,
+    [tx.tenantId, [...new Set(pairs.flat())]],
+  );
+  const on = new Map(rows.map((row) => [row.lead_id, row.ids]));
+  return pairs.map((pair) => {
+    const leads = [...pair].sort().map((id) => [id, on.get(id) ?? []] as const);
+    return {
+      key: createHash('sha256')
+        .update(JSON.stringify([tx.tenantId, leads]))
+        .digest('base64url'),
+      identityIds: leads.flatMap(([, ids]) => ids),
+    };
+  });
+}
+
 export interface StartMerge {
   /** The suggestion decided on; without it, the strongest one of the pair. */
   suggestionId?: string;
@@ -130,6 +170,12 @@ export interface StartMerge {
   decidedBy: string | null;
   /** The member says that the two proven people of the pair are one (`betweenStrangers`). */
   strangersConfirmed?: boolean;
+  /**
+   * The `key` of `pairPeople` the member decided on; null when they named none. Every call that
+   * carries a member's request gives one of the two; absent only for server code that decides by
+   * itself, whose confirmation is then compared with nothing.
+   */
+  peopleKey?: string | null;
 }
 
 export interface StartedMerge {
@@ -151,8 +197,9 @@ interface PairRow extends Record<string, unknown> {
  * them again). Refused with a `ValidationError`, nothing written: a pair of one lead
  * (`inbox_leads_same`), a lead merged already (`inbox_leads_merged`), a pair under way with the other
  * lead kept, or a suggestion of another pair (`inbox_leads_keep`), a lead another merge is moving now
- * (`inbox_leads_merging`), strangers nobody confirmed (`inbox_leads_strangers`), and without a
- * member anything but an open suggestion of a key proven on both sides that no member refused
+ * (`inbox_leads_merging`), strangers nobody confirmed (`inbox_leads_strangers`), a member's
+ * `peopleKey` that is not of the people on the two leads now, or none where strangers are confirmed
+ * (`inbox_leads_changed`; both carry the current key), and without a member anything but an open suggestion of a key proven on both sides that no member refused
  * (`inbox_leads_member`).
  */
 export async function startMerge(tx: TenantWriteTx, input: StartMerge): Promise<StartedMerge> {
@@ -198,14 +245,27 @@ export async function startMerge(tx: TenantWriteTx, input: StartMerge): Promise<
   const row = pair.find((r) =>
     input.suggestionId === undefined ? true : r.id === input.suggestionId,
   );
+  /** The people the member decides about: read once, compared and confirmed. */
+  let people: string[] = [];
   if (decidedBy === null) {
     if (!row?.automatic) throw refuse('suggestionId', 'inbox_leads_member');
-  } else if (input.strangersConfirmed !== true) {
+  } else {
+    const [now] = await pairPeople(tx, [[keepId, mergeId]]);
+    if (!now) throw new Error('startMerge: the pair has no people key');
     const strangers = await betweenStrangers(
       tx,
       pair.map((r) => r.id),
     );
-    if (strangers.size > 0) throw refuse('strangersConfirmed', 'inbox_leads_strangers');
+    if (strangers.size > 0 && input.strangersConfirmed !== true) {
+      throw refuse('strangersConfirmed', 'inbox_leads_strangers', now.key);
+    }
+    const { peopleKey } = input;
+    const unseen =
+      peopleKey === null ? strangers.size > 0 : peopleKey !== undefined && peopleKey !== now.key;
+    if (unseen) {
+      throw refuse('peopleKey', 'inbox_leads_changed', now.key);
+    }
+    people = now.identityIds;
   }
 
   const suggestionId = row?.id ?? newId();
@@ -229,7 +289,9 @@ export async function startMerge(tx: TenantWriteTx, input: StartMerge): Promise<
   }
   // A restore keeps the confirmations and not the suggestion: what counts is decided now.
   await dropConfirmations(tx, suggestionId);
-  if (decidedBy !== null) await confirmPeople(tx, suggestionId, [keepId, mergeId], decidedBy);
+  if (decidedBy !== null) {
+    await confirmPeople(tx, suggestionId, [keepId, mergeId], people, decidedBy);
+  }
   await enqueueJob(tx, INBOX_LEADS_MERGE_JOB, { suggestionId });
   return { suggestionId, started: true };
 }
@@ -284,12 +346,14 @@ const dropConfirmations = (tx: TenantWriteTx, suggestionId: string) =>
 /**
  * Writes whom the member's decision is about: on each lead its proven identities; on a lead
  * without one its website visitor when they are alone on it; else nobody. A visitor who typed the
- * key of a proven person is so confirmed by nothing.
+ * key of a proven person is so confirmed by nothing. Only the identities `among`, which the decision
+ * was compared with: one an ingest adds meanwhile is not confirmed.
  */
 const confirmPeople = (
   tx: TenantWriteTx,
   suggestionId: string,
   leadIds: readonly string[],
+  among: readonly string[],
   confirmedBy: string,
 ) =>
   tx.query(
@@ -297,12 +361,12 @@ const confirmPeople = (
        (tenant_id, suggestion_id, identity_id, from_lead_id, confirmed_by)
      select $1::uuid, $2::uuid, i.id, i.lead_id, $4::uuid
        from tenant.inbox_identities i
-      where i.tenant_id = $1::uuid and i.lead_id = any($3::uuid[])
+      where i.tenant_id = $1::uuid and i.lead_id = any($3::uuid[]) and i.id = any($5::uuid[])
         and (${provenIdentitySql('i')}
              or not exists (select 1 from tenant.inbox_identities beside
                              where beside.tenant_id = $1::uuid and beside.lead_id = i.lead_id
                                and beside.id <> i.id))`,
-    [tx.tenantId, suggestionId, [...leadIds], confirmedBy],
+    [tx.tenantId, suggestionId, [...leadIds], confirmedBy, [...among]],
   );
 
 // ---------- the run ----------

@@ -949,6 +949,8 @@ export interface ValidationIssue {
   /** The rule of a record type that refused the save (`rule_failed`, `rule_error`; design
    * part-07 2.24): the client shows the configuration's message of that rule. */
   ruleId?: string;
+  /** `inbox_leads_strangers`, `inbox_leads_changed`: who is on the two leads now, as a hash. */
+  peopleKey?: string;
 }
 export class ValidationError extends Error {
   readonly code = 'VALIDATION';

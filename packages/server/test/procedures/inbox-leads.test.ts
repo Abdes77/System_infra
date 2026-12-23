@@ -102,6 +102,7 @@ interface Suggestion {
   state: string;
   createdAt: string;
   betweenStrangers: boolean;
+  peopleKey: string;
   leads: [Row, Row];
 }
 interface SuggestionPage {
@@ -604,6 +605,7 @@ describe('inbox.leads.suggestions.list', () => {
       keyKind: 'email',
       state: 'open',
       betweenStrangers: true,
+      peopleKey: expect.any(String),
     });
     expect(new Date(createdAt).toISOString()).toBe(createdAt);
     expect(leads.map((l) => l.id)).toEqual([x, y].sort());
@@ -778,6 +780,8 @@ describe('accept, dismiss and merge', () => {
   it('dismiss names the member, drops what a restore left, and no key merges the pair any more', async () => {
     const [x, y] = [await onTest(), await onTest()];
     const id = await suggest(x, y, 'conversation_key');
+    const listed = await ok<SuggestionPage>('inbox.leads.suggestions.list', {});
+    const peopleKey = listed.items.find((s) => s.id === id)?.peopleKey;
     await inChange(t.db, (tx) =>
       tx.query(
         `insert into tenant.inbox_identity_confirmations
@@ -802,7 +806,8 @@ describe('accept, dismiss and merge', () => {
     await runMerge(proven);
     expect((await suggestionRow(proven))?.state).toBe('open');
     // A member may change their mind.
-    await ok('inbox.leads.suggestions.accept', { id, keepId: x, strangersConfirmed: true });
+    const yes = { strangersConfirmed: true, peopleKey };
+    await ok('inbox.leads.suggestions.accept', { id, keepId: x, ...yes });
     // While one suggestion of the pair is merging, the other is not dismissed beside it.
     await refused('inbox.leads.suggestions.dismiss', { id: proven }, [
       ['id', 'inbox_leads_merging'],
@@ -845,14 +850,19 @@ describe('accept, dismiss and merge', () => {
     const found = items[0] as Suggestion;
     expect(found).toMatchObject({ reason: 'unverified_channel_key', betweenStrangers: true });
     expect(found.leads.map((l) => l.id)).toEqual([p, q].sort());
-    const { id } = found;
+    const { id, peopleKey } = found;
     const strangers: [string, string][] = [['strangersConfirmed', 'inbox_leads_strangers']];
     for (const over of [{}, { strangersConfirmed: false }]) {
       await refused('inbox.leads.suggestions.accept', { id, keepId: p, ...over }, strangers);
       await refused('inbox.leads.merge', { keepId: q, mergeId: p, ...over }, strangers);
     }
     expect(
-      await ok('inbox.leads.merge', { keepId: p, mergeId: q, strangersConfirmed: true }),
+      await ok('inbox.leads.merge', {
+        keepId: p,
+        mergeId: q,
+        strangersConfirmed: true,
+        peopleKey,
+      }),
     ).toEqual({ suggestionId: id, state: 'merging' });
     // Whom the member confirmed: the two people, never the visitor beside them.
     expect(await confirmationsOf(id)).toBe(2);
@@ -874,7 +884,8 @@ describe('accept, dismiss and merge', () => {
     const { items } = await ok<SuggestionPage>('inbox.leads.suggestions.list', {});
     const now = items.find((s) => s.leads.every((l) => [x, z].includes(l.id))) as Suggestion;
     expect(now).toMatchObject({ reason: 'conversation_key', betweenStrangers: true });
-    await ok('inbox.leads.suggestions.accept', { ...accept, id: now.id });
+    const { id, peopleKey } = now;
+    await ok('inbox.leads.suggestions.accept', { ...accept, id, peopleKey });
   });
 
   it('a visitor alone on a lead and the owner of the number they typed are no strangers', async () => {
