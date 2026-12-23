@@ -5,8 +5,10 @@
 // lower case, a phone number in E.164 by `libphonenumber-js` (MIT). One lead found: that lead;
 // none: a new lead id and the command id of its record, written on the identity before the record
 // exists (design D3: ids first, so a retry creates the record once); several: the most recently
-// active one (`inbox_lead_state.last_message_at`), and the count says so (the merge suggestion is
-// TINB4's). Keys never come from the text of a message.
+// active one (`inbox_lead_state.last_message_at`), and the count says so. Keys never come from the
+// text of a message: what the assessment finds there is stored apart (`source = 'conversation'`,
+// `leads/match.ts`) and never names the lead of an identity. The other leads that hold one of the
+// identity's keys are answered in `others`; the ingest suggests to merge them.
 //
 // The identity-to-person model follows the source's `upsertContact` / `contact_identities` of
 // `packages/pipeline/src/ingest/ingest.ts` (owner's repository, see THIRD_PARTY.md); its contact
@@ -40,6 +42,22 @@ export const PROVEN_KEY_KINDS: Readonly<Record<ChannelKind, readonly LeadKeyKind
   whatsapp: ['phone'],
   widget: ['email', 'phone'],
   test: ['email', 'phone'],
+  messenger: [],
+  instagram: [],
+};
+
+/**
+ * The key kinds the provider of each channel verifies, a part of `PROVEN_KEY_KINDS` (QINB.65): the
+ * email channel the sender's address, WhatsApp the phone number; the test channel stands in for
+ * them, because its sender fields are signed with the tenant's own channel secret. What a visitor
+ * types into the widget's start form is verified by nobody: it names the lead of a new visitor
+ * (design 13 L2 and L6), and never makes two leads merge without a member.
+ */
+export const VERIFIED_KEY_KINDS: Readonly<Record<ChannelKind, readonly LeadKeyKind[]>> = {
+  email: ['email'],
+  whatsapp: ['phone'],
+  test: ['email', 'phone'],
+  widget: [],
   messenger: [],
   instagram: [],
 };
@@ -87,7 +105,14 @@ export function normalizePhoneKey(value: string): string | null {
  * of a kind the channel does not prove, and a value that does not normalize, is dropped.
  */
 export function normalizeLeadKeys(kind: ChannelKind, keys: readonly LeadKey[]): LeadKey[] {
-  const allowed = PROVEN_KEY_KINDS[kind];
+  return normalizeKeys(PROVEN_KEY_KINDS[kind], keys);
+}
+
+/** The keys of the `allowed` kinds, normalized, each once, sorted; what is no key is dropped. */
+export function normalizeKeys(
+  allowed: readonly LeadKeyKind[],
+  keys: readonly LeadKey[],
+): LeadKey[] {
   const seen = new Map<string, LeadKey>();
   for (const key of keys) {
     if (!allowed.includes(key.kind) || typeof key.value !== 'string') continue;
@@ -114,11 +139,32 @@ export function leadLockKeys(tenantId: string, keys: readonly LeadKey[]): string
   return keys.map((key) => `inbox.key:${tenantId}:${key.kind}:${key.value}`);
 }
 
+/** Takes the transaction-scoped advisory locks of `names`, in a fixed order (no deadlock). */
+export async function lockAll(tx: TenantWriteTx, names: readonly string[]): Promise<void> {
+  for (const name of [...new Set(names)].sort()) {
+    await tx.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [name]);
+  }
+}
+
 /** The identity being resolved: its id and the lead it already has, if any. */
 export interface LeadIdentity {
   id: string;
   leadId: string | null;
 }
+
+/** Another lead that holds one of the keys, with the strongest key it shares. */
+export interface OtherLead {
+  leadId: string;
+  /** The kind of that key; email before phone when both are as strong. */
+  keyKind: LeadKeyKind;
+  /** Where the other lead has the key from: its channel, or only what was written to us. */
+  source: 'channel' | 'conversation';
+  /** True when the channels of both sides verify the key (`VERIFIED_KEY_KINDS`). */
+  verified: boolean;
+}
+
+/** The most other leads one call answers (the strongest key first, then the oldest lead). */
+export const OTHER_LEADS_MAX = 20;
 
 export interface ResolvedLead {
   leadId: string;
@@ -132,6 +178,8 @@ export interface ResolvedLead {
   candidates: number;
   /** The normalized keys stored for the identity. */
   keys: LeadKey[];
+  /** The other leads that hold one of `keys`, each once, at most `OTHER_LEADS_MAX`. */
+  others: OtherLead[];
 }
 
 /** The identity's lead cannot be resolved because the tenant has no bound lead type. */
@@ -146,7 +194,8 @@ export class LeadTypeUnboundError extends Error {
 /**
  * Resolves the lead of `identity` in the caller's transaction (design 13 L2): an identity that
  * has a lead keeps it; else the lead its keys name (several: the most recently active); else a
- * new lead id with the command id of its record. Writes the lead on the identity (`lead_id`,
+ * new lead id with the command id of its record. Only a key a channel gave (`source = 'channel'`)
+ * names a lead; one found in a conversation only puts its lead into `others`. Writes the lead on the identity (`lead_id`,
  * `lead_type_id`, and `lead_command_id` for a new lead) and stores the identity's normalized keys
  * with the lead. `keys` are those the channel proves (`provenKeys`); keys of a kind `channel`
  * does not prove are dropped. Never reads another tenant: every statement is of `db.tenantId`.
@@ -163,11 +212,12 @@ export async function resolveLead(
   let created = false;
   let leadCommandId: string | null = null;
   let candidates = 0;
+  const holders = await leadsHolding(db, normalized, VERIFIED_KEY_KINDS[channel.kind]);
   if (leadId === null) {
-    const found = await leadsOfKeys(db, normalized);
+    const found = holders.filter((holder) => holder.source === 'channel');
     candidates = found.length;
     if (found[0]) {
-      leadId = found[0];
+      leadId = found[0].leadId;
     } else {
       leadId = newId();
       leadCommandId = newId();
@@ -182,18 +232,27 @@ export async function resolveLead(
   }
   for (const key of normalized) {
     await db.query(
-      `insert into tenant.inbox_identity_keys (tenant_id, kind, value, identity_id, lead_id)
-       values ($1::uuid, $2, $3, $4::uuid, $5::uuid)
+      `insert into tenant.inbox_identity_keys (tenant_id, kind, value, identity_id, lead_id, source)
+       values ($1::uuid, $2, $3, $4::uuid, $5::uuid, 'channel')
        on conflict (tenant_id, kind, value, identity_id)
-         do update set lead_id = coalesce(tenant.inbox_identity_keys.lead_id, excluded.lead_id)`,
+         do update set lead_id = coalesce(tenant.inbox_identity_keys.lead_id, excluded.lead_id),
+                       source = 'channel'`,
       [db.tenantId, key.kind, key.value, identity.id, leadId],
     );
   }
-  return { leadId, leadTypeId, created, leadCommandId, candidates, keys: normalized };
+  return {
+    leadId,
+    leadTypeId,
+    created,
+    leadCommandId,
+    candidates,
+    keys: normalized,
+    others: otherLeads(holders, leadId),
+  };
 }
 
 /** The bound lead type id of the tenant's inbox (`tenant.inbox_settings`). */
-async function boundLeadType(db: TenantWriteTx): Promise<string> {
+export async function boundLeadType(db: TenantWriteTx): Promise<string> {
   const [row] = await db.query<{ type_id: string | null }>(
     `select bindings -> 'lead' ->> 'typeId' as type_id
        from tenant.inbox_settings where tenant_id = $1::uuid`,
@@ -203,18 +262,69 @@ async function boundLeadType(db: TenantWriteTx): Promise<string> {
   return row.type_id;
 }
 
-/** The leads the keys name, the most recently active first (then by id, so the order is fixed). */
-async function leadsOfKeys(db: TenantWriteTx, keys: readonly LeadKey[]): Promise<string[]> {
+/**
+ * Every lead that holds one of the normalized `keys`, once, with the strongest key it shares: one
+ * verified on both sides (its kind is in `verifiedHere`, a channel gave it to the lead, and that
+ * channel verifies the kind), then one a channel gave, then one found in a conversation; email
+ * before phone. The most recently active lead first (then by id, so the order is fixed).
+ */
+export async function leadsHolding(
+  db: TenantWriteTx,
+  keys: readonly LeadKey[],
+  verifiedHere: readonly LeadKeyKind[],
+): Promise<OtherLead[]> {
   if (keys.length === 0) return [];
-  const rows = await db.query<{ lead_id: string }>(
-    `select k.lead_id
-       from (select distinct lead_id from tenant.inbox_identity_keys
-              where tenant_id = $1::uuid and lead_id is not null
-                and (kind, value) in (select * from unnest($2::text[], $3::text[]))) k
-       left join tenant.inbox_lead_state s
-         on s.tenant_id = $1::uuid and s.lead_id = k.lead_id
-      order by s.last_message_at desc nulls last, k.lead_id`,
-    [db.tenantId, keys.map((k) => k.kind), keys.map((k) => k.value)],
+  const verifying = Object.entries(VERIFIED_KEY_KINDS).flatMap(([channel, kinds]) =>
+    kinds.filter((kind) => verifiedHere.includes(kind)).map((kind) => ({ channel, kind })),
   );
-  return rows.map((r) => r.lead_id);
+  const rows = await db.query<{
+    lead_id: string;
+    kind: LeadKeyKind;
+    source: OtherLead['source'];
+    verified: boolean;
+  }>(
+    `select h.lead_id, h.kind, h.source, h.verified
+       from (select distinct on (k.lead_id) k.lead_id, k.kind, k.source, v.verified
+               from tenant.inbox_identity_keys k
+               left join tenant.inbox_identities i
+                 on i.tenant_id = k.tenant_id and i.id = k.identity_id
+               left join tenant.inbox_channels c
+                 on c.tenant_id = i.tenant_id and c.id = i.channel_id
+              cross join lateral (
+                select k.source = 'channel' and exists (
+                  select 1 from unnest($4::text[], $5::text[]) as p (channel, kind)
+                   where p.channel = c.kind and p.kind = k.kind) as verified) v
+              where k.tenant_id = $1::uuid and k.lead_id is not null
+                and (k.kind, k.value) in (select * from unnest($2::text[], $3::text[]))
+              order by k.lead_id, v.verified desc, k.source = 'channel' desc, k.kind) h
+       left join tenant.inbox_lead_state s
+         on s.tenant_id = $1::uuid and s.lead_id = h.lead_id
+      order by s.last_message_at desc nulls last, h.lead_id`,
+    [
+      db.tenantId,
+      keys.map((k) => k.kind),
+      keys.map((k) => k.value),
+      verifying.map((v) => v.channel),
+      verifying.map((v) => v.kind),
+    ],
+  );
+  return rows.map((r) => ({
+    leadId: r.lead_id,
+    keyKind: r.kind,
+    source: r.source,
+    verified: r.verified,
+  }));
+}
+
+/**
+ * The `holders` that are not `leadId`: the strongest key first, then the oldest lead (ids sort by
+ * time), so a repeat answers the same ones; at most `OTHER_LEADS_MAX`, because any number of
+ * website visitors may type one address.
+ */
+export function otherLeads(holders: readonly OtherLead[], leadId: string): OtherLead[] {
+  const rank = (o: OtherLead) => (o.verified ? 0 : o.source === 'channel' ? 1 : 2);
+  return holders
+    .filter((holder) => holder.leadId !== leadId)
+    .sort((a, b) => rank(a) - rank(b) || (a.leadId < b.leadId ? -1 : 1))
+    .slice(0, OTHER_LEADS_MAX);
 }

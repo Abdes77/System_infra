@@ -18,6 +18,8 @@
 //      open one) or a new thread row with the staged placeholder as the conversation id and a new
 //      `conversation_command_id`. The thread row exists before the conversation record, so a
 //      second ingest finds it. A row whose conversation id has a thread row is assigned already.
+//      Another lead that holds one of the keys gets a merge suggestion here (`leads/match.ts`);
+//      the ids of those both channels verify go on to step 5.
 //   3. Create the records through `inboxRecords(tenantId).store`, each with its stored id and its
 //      own command id (records.md §6.8, §6.14): the lead, the conversation, the message. A record
 //      that exists is not created again; one a parallel ingest is creating with the same id and
@@ -42,13 +44,7 @@
 // message starts a new one); a stale binding fails the run with `inbox_binding_stale` and leaves
 // the row `staged` for a later run. A record the steps rely on that a member deleted (a lead, a
 // conversation) is detached from the operational rows and the message is assigned again.
-import {
-  commitChange,
-  type Json,
-  type TenantDb,
-  type TenantWriteTx,
-  ValidationError,
-} from '@erp/db';
+import { commitChange, type Json, type TenantDb, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { JobContext, JobResult } from '@erp/jobs';
 import {
@@ -66,9 +62,11 @@ import { readAiSettings } from './ai/settings.ts';
 import type { InboxBindings } from './binding.ts';
 import { CHANNEL_KINDS, type ChannelKind, NormalizedInbound } from './channels/contract.ts';
 import { applyOptOutWord, optOutWordOf } from './handoff/opt-out.ts';
+import { reasonOf, suggestMerge } from './leads/match.ts';
 import {
   type LeadKey,
   leadLockKeys,
+  lockAll,
   normalizeLeadKeys,
   provenKeys,
   resolveLead,
@@ -125,6 +123,8 @@ interface Assignment {
   conversationId: string | null;
   /** Set when this message's conversation is new (the command id of its create). */
   conversationCommandId: string | null;
+  /** The merge suggestions this run wrote whose key the channels of both sides verify. */
+  verifiedSuggestionIds: string[];
 }
 
 /** A record the steps rely on is gone (a member deleted it): detach it and assign again. */
@@ -243,7 +243,17 @@ async function ingestOnce(
 
   // 5. The run's one `ctx.commit`.
   checkCut(ctx);
-  await finish(ctx, messageId, conversationId, leadId, bindings.lead.typeId, at, notice, word);
+  await finish(
+    ctx,
+    messageId,
+    conversationId,
+    leadId,
+    bindings.lead.typeId,
+    at,
+    notice,
+    word,
+    assigned.verifiedSuggestionIds,
+  );
 }
 
 /** The member to notify of a received message, and the key that keeps it to one an hour. */
@@ -351,13 +361,6 @@ function messageTime(sentAt: string, receivedAt: string): string {
   return new Date(Number.isNaN(sent) ? received : Math.min(sent, received)).toISOString();
 }
 
-/** Takes the transaction-scoped advisory locks of `names`, in a fixed order (no deadlock). */
-async function lockAll(tx: TenantWriteTx, names: readonly string[]): Promise<void> {
-  for (const name of [...new Set(names)].sort()) {
-    await tx.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [name]);
-  }
-}
-
 /** Step 2: identity, lead and thread, in one change under the advisory locks. */
 async function assignIds(
   ctx: JobContext,
@@ -372,6 +375,7 @@ async function assignIds(
   const threadKey = message.externalThreadId;
   let candidates = 0;
   let newLead = false;
+  let mergeSuggestions = 0;
   try {
     return await commitChange(ctx.db, {
       actor: ctx.actor,
@@ -417,6 +421,7 @@ async function assignIds(
               leadId: identity.lead_id,
               conversationId: staged.conversation_id,
               conversationCommandId: staged.conversation_command_id,
+              verifiedSuggestionIds: [],
             };
           }
         }
@@ -454,6 +459,7 @@ async function assignIds(
             leadId: null,
             conversationId: null,
             conversationCommandId: null,
+            verifiedSuggestionIds: [],
           };
         }
 
@@ -466,6 +472,18 @@ async function assignIds(
         );
         candidates = lead.candidates;
         newLead = lead.created;
+        const verifiedSuggestionIds: string[] = [];
+        for (const other of lead.others) {
+          const id = await suggestMerge(tx, {
+            leadId: lead.leadId,
+            otherLeadId: other.leadId,
+            reason: reasonOf(other),
+            keyKind: other.keyKind,
+          });
+          if (!id) continue;
+          mergeSuggestions += 1;
+          if (other.verified) verifiedSuggestionIds.push(id);
+        }
 
         // The open thread (the source's `upsertConversation`); a closed one is never reopened.
         let conversationId: string | null = null;
@@ -531,6 +549,7 @@ async function assignIds(
           leadId: lead.leadId,
           conversationId,
           conversationCommandId,
+          verifiedSuggestionIds,
         };
       },
       audit: (a) => ({
@@ -540,6 +559,7 @@ async function assignIds(
         newLead,
         newConversation: a.conversationCommandId !== null,
         leadCandidates: candidates,
+        mergeSuggestions,
       }),
       events: (a) => [
         {
@@ -590,7 +610,8 @@ async function finish(
   leadTypeId: string,
   at: string,
   notice: ReceivedNotice | null,
-  word: 'stop' | 'start' | null = null,
+  word: 'stop' | 'start' | null,
+  verifiedSuggestionIds: readonly string[],
 ): Promise<void> {
   try {
     await ctx.commit({
@@ -641,10 +662,14 @@ async function finish(
         // The identity's own message opts it out or back in (after `message_seq` moved).
         return word ? await applyOptOutWord(tx, conversationId, word) : null;
       },
-      audit: (optOut): Json =>
-        optOut
-          ? { conversationId, leadId, optOut: optOut.change.answer }
-          : { conversationId, leadId },
+      audit: (optOut): Json => ({
+        conversationId,
+        leadId,
+        ...(optOut ? { optOut: optOut.change.answer } : {}),
+        ...(verifiedSuggestionIds.length > 0
+          ? { mergeSuggestionIds: [...verifiedSuggestionIds] }
+          : {}),
+      }),
       events: (optOut) => [
         {
           topic: INBOX_MESSAGE_STORED,
@@ -742,7 +767,7 @@ async function createOnce(
 
 /**
  * The lead record exists: made by the identity whose `lead_command_id` made the lead id, with
- * that identity's name, keys and channel, so whichever ingest creates it creates the same.
+ * that identity's name, channel keys (never one found in a conversation) and channel, so whichever ingest creates it creates the same.
  */
 async function ensureLead(
   db: TenantDb,
@@ -770,7 +795,8 @@ async function ensureLead(
     if (!identity) return null;
     const keys = await tx.query<{ kind: string; value: string }>(
       `select kind, value from tenant.inbox_identity_keys
-        where tenant_id = $1::uuid and identity_id = $2::uuid order by kind, value`,
+        where tenant_id = $1::uuid and identity_id = $2::uuid and source = 'channel'
+        order by kind, value`,
       [tx.tenantId, identity.id],
     );
     return { identity, keys };

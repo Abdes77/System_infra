@@ -81,3 +81,35 @@ Run the step's new and existing test files, its other checks and the three `--on
 changed product code or a test, also run the full verify as in section 1 (same file names) and write
 its `Verify:` line into your review report; when you changed nothing but documents, not. For
 "Rules for reviewers" 4 of `autobuild/RULES.md` ("keep the verify command passing") this is enough.
+
+## TINB2 lands first: what it decided about typed keys (added 23 December 2026)
+
+TINB2 (branch `claude/final-build-tinb2`, read at dd9ee3d8; `git show origin/claude/final-build-tinb2:<path>`)
+is not on main yet and merges before this track. Its `docs/DECISIONS.md` lines 6032 to 6049 and its
+`packages/server/src/inbox/lead-scope.ts` settle what a key typed by a website visitor may do. They
+are security rules. Hold them here too; do not copy its code, and do not merge its branch.
+
+1. **The join stays.** A new widget visitor joins the lead whose key they typed, for the members to
+   see (design 13 L2, L6). A reviewer does not undo that.
+2. **Nothing a visitor only typed acts without a member.** If the lead has an identity of a channel
+   that proves its keys (any but `widget`), the messages of a widget visitor on it are not that
+   person's. They do not reach the model with that person's messages, they give no facts, keys,
+   score or status to the lead's record, and that person's messages are never used to answer the
+   visitor. A lead whose only identities are one widget visitor is that visitor's.
+   - S06: the extraction's input leaves out those widget conversations. This narrows "the lead's
+     whole history" of QINB.67, with a line in `docs/DECISIONS.md`. Put the filter in one small
+     function of its own, so that at the closing merge it becomes a call of `lead-scope.ts`. Test
+     both directions with a `widget` identity seeded in the tables.
+   - S07a, S07b: a message of such a visitor neither starts nor changes that lead's assessment, and
+     no conversation key is recorded from it. One test case each where the step has the code.
+   - S09: one attack case: a visitor types V's address and writes other details; V's record, facts,
+     keys and score are unchanged, and nothing of V reaches the visitor.
+3. **A merge a member confirms must be able to widen the AI's scope.** TINB2's scope follows equal
+   proven keys only, so after such a merge the AI keeps the two sides apart. That is safe, but not
+   what the member said. S04 therefore records durably, for each identity a confirmed merge moves,
+   that a member confirmed it and which lead it came from (additive; the next free number is 3632).
+   A widget visitor who sat on one side beside a proven person is not confirmed by that merge. The
+   closing merge reads this record in `lead-scope.ts`.
+4. **One list, at the closing merge.** `VERIFIED_KEY_KINDS` (S03) and TINB2's `UNPROVEN_KEY_CHANNELS`
+   say nearly the same; one is then built from the other. TINB2 also lets a proven identity find its
+   lead through proven keys only: that rule wins over this branch's `leadsOfKeys`.

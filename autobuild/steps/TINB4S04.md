@@ -71,6 +71,8 @@ run stops half-way, and without racing the ingest (`autobuild/SPEC.md` QINB.66, 
 - `packages/server/src/inbox/leads/merge.ts`, `leads/jobs.ts` (new); `packages/server/test/inbox/leads/merge.test.ts` (new)
 - In `inbox/`: `ingest.ts` (re-read lead id, queue in `finish`), `leads.ts` (list filter, send refusal), `sweep.ts` (two slices), `jobs.ts` (one call), `leads/binding.ts` (the queue line), `locales/en.json` (one key); `packages/server/test/isolation-jobs/inbox.ts` (one entry); `docs/DECISIONS.md`
 
+- For the member's confirmation (`TINB4-common.md`, "TINB2 lands first", 3): tenant migration `3632_…sql` (additive), its Drizzle schema, row factory and `client-role.extras.json` entry. The gate runs the migration checks and K4, as in TINB4S01.
+
 ## Do not change
 
 - The tests of TINB4S01 to TINB4S03; TINB's `ingest`, `leads-resolve`, `leads-kpi`, `leads-unread`,

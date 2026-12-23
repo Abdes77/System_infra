@@ -1,0 +1,547 @@
+// Matching of leads (step TINB4S03; docs/design/part-36.md 13 L2 and L5; QINB.65): two leads that
+// may be one person get one merge suggestion per pair and reason. Through the ingest on test
+// channels: a person on two leads who writes with both keys, and an identity that later proves
+// another lead's key (`shared_channel_key`), also when the message is ingested again. A key a
+// widget visitor typed is never verified; a key found in a conversation never attaches an
+// identity, never reaches a lead's fields and never replaces a channel key; nothing crosses
+// tenants, and no key's value is in a suggestion, an audit row or an event.
+import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { CHANNEL_KINDS } from '../../../src/inbox/channels/contract.ts';
+import { ingestHooks, ingestStaged } from '../../../src/inbox/ingest.ts';
+import {
+  recordConversationKeys,
+  suggestMerge,
+  VERIFIED_KEY_KINDS,
+} from '../../../src/inbox/leads/match.ts';
+import {
+  type LeadKey,
+  OTHER_LEADS_MAX,
+  PROVEN_KEY_KINDS,
+  resolveLead,
+} from '../../../src/inbox/leads-resolve.ts';
+import { inboxRecords } from '../../../src/inbox/records.ts';
+import { type StageChannel, stageInbound } from '../../../src/inbox/stage.ts';
+import {
+  addChannel,
+  fieldValue,
+  type InboxTenant,
+  inboxTenant,
+  inChange,
+  jobContext,
+  type MessageInput,
+  messageRow,
+  rows,
+  testMessage,
+  unique,
+} from '../support.ts';
+
+let a: InboxTenant;
+let b: InboxTenant;
+let test: StageChannel;
+let widget: StageChannel;
+
+beforeAll(async () => {
+  a = await inboxTenant('inlma');
+  b = await inboxTenant('inlmb');
+  test = await addChannel(a, 'test');
+  widget = await addChannel(a, 'widget');
+}, 120_000);
+
+afterEach(() => {
+  ingestHooks.afterStep = null;
+});
+
+const address = () => `${unique('p')}@match.test`;
+let line = 0;
+/** A valid number no other test uses. */
+const number = () => `+1512555${String(1000 + ++line)}`;
+
+/** The identity a sender has on a channel. */
+async function identityOf(t: InboxTenant, channel: StageChannel, from: string) {
+  const [row] = await rows<{ id: string; lead_id: string }>(
+    t,
+    `select id, lead_id from tenant.inbox_identities
+      where tenant_id = $1::uuid and channel_id = $2::uuid and external_id = $3`,
+    [channel.id, from],
+  );
+  if (!row) throw new Error(`no identity of ${from}`);
+  return { identityId: row.id, leadId: row.lead_id };
+}
+
+/** One message of a sender, staged and ingested; answers the sender's identity and lead. */
+async function write(t: InboxTenant, channel: StageChannel, input: MessageInput = {}) {
+  const from = input.from ?? unique('visitor-');
+  const { messageId } = await stageInbound(t.db, channel, testMessage({ ...input, from }));
+  await ingestStaged(jobContext(t, messageId));
+  expect((await messageRow(t, messageId))?.state).toBe('stored');
+  return { from, messageId, ...(await identityOf(t, channel, from)) };
+}
+
+/** Resolves the lead of a new identity, or of `identity` again, on a channel with `keys`. */
+async function resolve(
+  t: InboxTenant,
+  channel: StageChannel,
+  keys: LeadKey[],
+  identity?: { identityId: string; leadId: string },
+) {
+  const identityId = identity?.identityId ?? newId();
+  const resolved = await inChange(t.db, async (tx) => {
+    if (!identity) {
+      await tx.query(
+        `insert into tenant.inbox_identities (tenant_id, id, channel_id, external_id)
+         values ($1::uuid, $2::uuid, $3::uuid, $4)`,
+        [tx.tenantId, identityId, channel.id, `ext-${identityId}`],
+      );
+    }
+    return resolveLead(tx, channel, { id: identityId, leadId: identity?.leadId ?? null }, keys);
+  });
+  return { identityId, ...resolved };
+}
+
+interface Suggestion extends Record<string, unknown> {
+  id: string;
+  type_id: string;
+  lead_id: string;
+  other_lead_id: string;
+  reason: string;
+  key_kind: string | null;
+  state: string;
+}
+
+/** The suggestions that name a lead. */
+const suggestionsOf = (t: InboxTenant, leadId: string) =>
+  rows<Suggestion>(
+    t,
+    `select id, type_id, lead_id, other_lead_id, reason, key_kind, state
+       from tenant.inbox_merge_suggestions
+      where tenant_id = $1::uuid and (lead_id = $2::uuid or other_lead_id = $2::uuid)
+      order by reason, id`,
+    [leadId],
+  );
+
+const pairOf = (x: string, y: string) =>
+  x < y ? { lead_id: x, other_lead_id: y } : { lead_id: y, other_lead_id: x };
+
+const keysOf = (t: InboxTenant, identityId: string) =>
+  rows<{ kind: string; value: string; source: string; lead_id: string }>(
+    t,
+    `select kind, value, source, lead_id from tenant.inbox_identity_keys
+      where tenant_id = $1::uuid and identity_id = $2::uuid order by kind, value`,
+    [identityId],
+  );
+
+/** The details of the audit rows of an action on a message (the tenant's own role reads none). */
+const auditOf = (t: InboxTenant, action: string, messageId: string) =>
+  withConn('migrator', 'tenant', async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [t.tenantId]);
+    const found = await c.query<{ detail: Record<string, unknown> }>(
+      `select detail from tenant.audit_log
+        where tenant_id = $1::uuid and action = $2 and object_id = $3 order by at, id`,
+      [t.tenantId, action, messageId],
+    );
+    await c.query('commit');
+    return found.map((r) => r.detail);
+  });
+
+const record = (t: InboxTenant, leadId: string, identityId: string, keys: LeadKey[]) =>
+  inChange(t.db, (tx) => recordConversationKeys(tx, { leadId, identityId, keys }));
+
+describe('VERIFIED_KEY_KINDS', () => {
+  it('every channel kind verifies only kinds it proves; what a widget visitor types is not verified', () => {
+    expect(Object.keys(VERIFIED_KEY_KINDS).sort()).toEqual([...CHANNEL_KINDS].sort());
+    for (const kind of CHANNEL_KINDS) {
+      expect(PROVEN_KEY_KINDS[kind], kind).toEqual(
+        expect.arrayContaining([...VERIFIED_KEY_KINDS[kind]]),
+      );
+    }
+    expect(VERIFIED_KEY_KINDS).toEqual({
+      email: ['email'],
+      whatsapp: ['phone'],
+      test: ['email', 'phone'],
+      widget: [],
+      messenger: [],
+      instagram: [],
+    });
+  });
+});
+
+describe('the ingest suggests', () => {
+  it('a person on two leads, one by phone and one by email, who writes with both keys: one shared_channel_key suggestion, also when messages repeat and a run is cut off', async () => {
+    const [email, phone] = [address(), number()];
+    const byPhone = await write(a, test, { phone });
+    const byEmail = await write(a, test, { email });
+    expect(byEmail.leadId).not.toBe(byPhone.leadId);
+    expect(await suggestionsOf(a, byPhone.leadId)).toEqual([]);
+
+    // The run is cut off after step 2, then the same event runs again, twice.
+    const from = unique('visitor-');
+    const { messageId } = await stageInbound(a.db, test, testMessage({ from, email, phone }));
+    const ctx = jobContext(a, messageId);
+    ingestHooks.afterStep = (step) => {
+      if (step === 2) throw new Error('cut off');
+    };
+    await expect(ingestStaged(ctx)).rejects.toThrow('cut off');
+    ingestHooks.afterStep = null;
+    await ingestStaged(ctx);
+    await ingestStaged(ctx);
+    const both = await identityOf(a, test, from);
+    // The most recently active lead was taken, as before.
+    expect(both.leadId).toBe(byEmail.leadId);
+    await write(a, test, { from, email, phone });
+    await write(a, test, { email, phone });
+
+    const written = await suggestionsOf(a, byPhone.leadId);
+    expect(written).toEqual([
+      {
+        id: expect.any(String),
+        type_id: a.bindings.lead.typeId,
+        ...pairOf(byPhone.leadId, byEmail.leadId),
+        reason: 'shared_channel_key',
+        key_kind: 'phone',
+        state: 'open',
+      },
+    ]);
+    expect(await suggestionsOf(a, byEmail.leadId)).toEqual(written);
+    expect(await auditOf(a, 'inbox.message.assign', messageId)).toEqual([
+      expect.objectContaining({ leadCandidates: 2, mergeSuggestions: 1 }),
+      // The retry found the message assigned and suggested nothing again.
+      expect.objectContaining({ mergeSuggestions: 0 }),
+    ]);
+  });
+
+  it('an identity that has a lead and later proves the key of another: one shared_channel_key suggestion, its id carried to the last commit, no key value written', async () => {
+    const email = address();
+    const known = await write(a, test, { email });
+    const first = await write(a, test);
+    expect(first.leadId).not.toBe(known.leadId);
+    const second = await write(a, test, { from: first.from, email });
+    expect(second.leadId).toBe(first.leadId);
+    const third = await write(a, test, { from: first.from, email });
+
+    const written = await suggestionsOf(a, first.leadId);
+    expect(written).toEqual([
+      expect.objectContaining({
+        ...pairOf(first.leadId, known.leadId),
+        reason: 'shared_channel_key',
+        key_kind: 'email',
+      }),
+    ]);
+    const [stored] = await auditOf(a, 'inbox.message.store', second.messageId);
+    expect(stored?.mergeSuggestionIds).toEqual([written[0]?.id]);
+    const [storedAgain] = await auditOf(a, 'inbox.message.store', third.messageId);
+    expect(storedAgain).not.toHaveProperty('mergeSuggestionIds');
+    const [assigned] = await auditOf(a, 'inbox.message.assign', second.messageId);
+    expect(assigned?.mergeSuggestions).toBe(1);
+    expect(JSON.stringify([stored, assigned, written])).not.toContain(email);
+  });
+
+  it('one other lead that shares both keys is one suggestion, of the email', async () => {
+    const [email, phone] = [address(), number()];
+    const known = await write(a, test, { email, phone });
+    const first = await write(a, test);
+    await write(a, test, { from: first.from, email, phone });
+    expect(await suggestionsOf(a, known.leadId)).toEqual([
+      expect.objectContaining({ reason: 'shared_channel_key', key_kind: 'email' }),
+    ]);
+  });
+
+  it("the same key on tenant B's lead is never matched", async () => {
+    const [email, phone] = [address(), number()];
+    const inB = await write(b, await addChannel(b, 'test'), { email, phone });
+    const first = await write(a, test);
+    const second = await write(a, test, { from: first.from, email, phone });
+    const fresh = await resolve(a, test, [{ kind: 'phone', value: phone }]);
+    expect(second.leadId).toBe(first.leadId);
+    expect(fresh.leadId).toBe(first.leadId);
+    expect(fresh.others).toEqual([]);
+    expect(await suggestionsOf(a, first.leadId)).toEqual([]);
+    const conversation = await write(a, test);
+    const recorded = await record(a, conversation.leadId, conversation.identityId, [
+      { kind: 'email', value: email },
+    ]);
+    expect(recorded.suggestionIds).toHaveLength(1);
+    expect(await suggestionsOf(a, conversation.leadId)).toEqual([
+      expect.objectContaining(pairOf(conversation.leadId, first.leadId)),
+    ]);
+    expect(await suggestionsOf(b, inB.leadId)).toEqual([]);
+    expect(await suggestionsOf(a, inB.leadId)).toEqual([]);
+  });
+});
+
+describe('a key a widget visitor typed', () => {
+  it('is another lead of the visitor, not verified, whichever side typed it', async () => {
+    const [email, phone] = [address(), number()];
+    const known = await write(a, test, { email });
+    const visitor = await resolve(a, widget, [{ kind: 'phone', value: phone }]);
+    expect(visitor).toMatchObject({ created: true, others: [] });
+    // The visitor later types the address of the lead the test channel verified.
+    const typed = await resolve(a, widget, [{ kind: 'email', value: email }], visitor);
+    expect(typed).toMatchObject({ leadId: visitor.leadId, created: false });
+    expect(typed.others).toEqual([
+      { leadId: known.leadId, keyKind: 'email', source: 'channel', verified: false },
+    ]);
+    // The other way round: the test channel proves the number only the visitor typed.
+    const proven = await resolve(a, test, [{ kind: 'phone', value: phone }], known);
+    expect(proven.others).toEqual([
+      { leadId: visitor.leadId, keyKind: 'phone', source: 'channel', verified: false },
+    ]);
+  });
+
+  it('gives unverified_channel_key through the ingest, never shared_channel_key', async () => {
+    const [email, phone] = [address(), number()];
+    const visitor = await resolve(a, widget, [{ kind: 'phone', value: phone }]);
+    const known = await write(a, test, { email });
+    await write(a, test, { from: known.from, email, phone });
+    expect(await suggestionsOf(a, visitor.leadId)).toEqual([
+      expect.objectContaining({
+        ...pairOf(visitor.leadId, known.leadId),
+        reason: 'unverified_channel_key',
+        key_kind: 'phone',
+      }),
+    ]);
+  });
+
+  it('a new visitor joins the most recently active lead of the typed keys, as before, and the other one is unverified', async () => {
+    const [email, phone] = [address(), number()];
+    const older = await write(a, test, { email, sentAt: '2026-01-01T00:00:00Z' });
+    const newer = await write(a, test, { phone, sentAt: '2026-02-01T00:00:00Z' });
+    const visitor = await resolve(a, widget, [
+      { kind: 'email', value: email },
+      { kind: 'phone', value: phone },
+    ]);
+    expect(visitor).toMatchObject({ leadId: newer.leadId, created: false, candidates: 2 });
+    expect(visitor.others).toEqual([
+      { leadId: older.leadId, keyKind: 'email', source: 'channel', verified: false },
+    ]);
+  });
+
+  it(`typed by many visitors, answers at most ${OTHER_LEADS_MAX} other leads, a verified one first`, async () => {
+    const email = address();
+    const visitors = [];
+    for (let i = 0; i < OTHER_LEADS_MAX + 2; i++) visitors.push(await resolve(a, widget, []));
+    const known = await resolve(a, test, []);
+    for (const v of [...visitors, known]) {
+      await resolve(a, v === known ? test : widget, [{ kind: 'email', value: email }], v);
+    }
+    const late = await resolve(a, test, []);
+    const { others } = await resolve(a, test, [{ kind: 'email', value: email }], late);
+    expect(others).toHaveLength(OTHER_LEADS_MAX);
+    expect(others.map((o) => o.leadId)).toEqual(
+      [known, ...visitors].slice(0, OTHER_LEADS_MAX).map((o) => o.leadId),
+    );
+    expect(others.map((o) => o.verified)).toEqual(others.map((_, i) => i === 0));
+  }, 20_000);
+});
+
+describe('a key found in a conversation', () => {
+  it('never attaches a new identity that proves it: a new lead and one conversation_key suggestion', async () => {
+    const [email, phone] = [address(), number()];
+    const talker = await write(a, test);
+    expect(
+      await record(a, talker.leadId, talker.identityId, [
+        { kind: 'email', value: ` ${email.toUpperCase()} ` },
+        { kind: 'phone', value: `00${phone.slice(1)}` },
+        { kind: 'phone', value: '555 0100' },
+        { kind: 'email', value: 'not an address' },
+      ]),
+    ).toEqual({ stored: 2, suggestionIds: [] });
+    expect(await keysOf(a, talker.identityId)).toEqual([
+      { kind: 'email', value: email, source: 'conversation', lead_id: talker.leadId },
+      { kind: 'phone', value: phone, source: 'conversation', lead_id: talker.leadId },
+    ]);
+
+    const owner = await write(a, test, { email, phone });
+    expect(owner.leadId).not.toBe(talker.leadId);
+    expect(await auditOf(a, 'inbox.message.assign', owner.messageId)).toEqual([
+      expect.objectContaining({ newLead: true, leadCandidates: 0, mergeSuggestions: 1 }),
+    ]);
+    const [stored] = await auditOf(a, 'inbox.message.store', owner.messageId);
+    expect(stored).not.toHaveProperty('mergeSuggestionIds');
+    expect(await suggestionsOf(a, talker.leadId)).toEqual([
+      expect.objectContaining({
+        ...pairOf(talker.leadId, owner.leadId),
+        reason: 'conversation_key',
+        key_kind: 'email',
+      }),
+    ]);
+    // The next identity finds the lead whose channel proved the key, and that one alone.
+    const next = await resolve(a, test, [{ kind: 'email', value: email }]);
+    expect(next).toMatchObject({ leadId: owner.leadId, candidates: 1 });
+  });
+
+  it('gives one conversation_key suggestion for the lead that holds it, however often it is found', async () => {
+    const email = address();
+    const owner = await write(a, test, { email });
+    const talker = await write(a, test);
+    const keys: LeadKey[] = [{ kind: 'email', value: email }];
+    const first = await record(a, talker.leadId, talker.identityId, keys);
+    const again = await record(a, talker.leadId, talker.identityId, keys);
+    expect(first).toEqual({ stored: 1, suggestionIds: [expect.any(String)] });
+    expect(again).toEqual({ stored: 0, suggestionIds: [] });
+    expect(await suggestionsOf(a, owner.leadId)).toEqual([
+      expect.objectContaining({
+        id: first.suggestionIds[0],
+        ...pairOf(owner.leadId, talker.leadId),
+        reason: 'conversation_key',
+        key_kind: 'email',
+      }),
+    ]);
+  });
+
+  it("is never copied into a new lead's email or phone", async () => {
+    const [email, phone] = [address(), number()];
+    const from = unique('visitor-');
+    const { messageId } = await stageInbound(a.db, test, testMessage({ from }));
+    const ctx = jobContext(a, messageId);
+    // Cut off before the lead record exists, so the retry makes it from the identity's keys.
+    ingestHooks.afterStep = (step) => {
+      if (step === 2) throw new Error('cut off');
+    };
+    await expect(ingestStaged(ctx)).rejects.toThrow('cut off');
+    ingestHooks.afterStep = null;
+    const who = await identityOf(a, test, from);
+    await record(a, who.leadId, who.identityId, [
+      { kind: 'email', value: email },
+      { kind: 'phone', value: phone },
+    ]);
+    await ingestStaged(ctx);
+    const { store } = await inboxRecords(a.tenantId);
+    const lead = await store.get(a.bindings.lead.typeId, who.leadId);
+    expect(lead.id).toBe(who.leadId);
+    expect(fieldValue(a, 'lead', lead, 'email') ?? null).toBeNull();
+    expect(fieldValue(a, 'lead', lead, 'phone') ?? null).toBeNull();
+    expect(JSON.stringify(lead.values)).not.toContain(email);
+  });
+
+  it('leaves a channel key as it is, and becomes one when the channel proves it', async () => {
+    const [email, phone] = [address(), number()];
+    const who = await write(a, test, { email });
+    const recorded = await record(a, who.leadId, who.identityId, [
+      { kind: 'email', value: email },
+      { kind: 'phone', value: phone },
+    ]);
+    expect(recorded).toEqual({ stored: 1, suggestionIds: [] });
+    expect((await keysOf(a, who.identityId)).map((k) => [k.kind, k.source])).toEqual([
+      ['email', 'channel'],
+      ['phone', 'conversation'],
+    ]);
+    await write(a, test, { from: who.from, phone });
+    expect((await keysOf(a, who.identityId)).map((k) => [k.kind, k.source])).toEqual([
+      ['email', 'channel'],
+      ['phone', 'channel'],
+    ]);
+    expect(await resolve(a, test, [{ kind: 'phone', value: phone }])).toMatchObject({
+      leadId: who.leadId,
+      created: false,
+    });
+  });
+
+  it('writes nothing for an identity of another lead or another tenant', async () => {
+    const [one, two] = [await write(a, test), await write(a, test)];
+    const inB = await write(b, await addChannel(b, 'test'));
+    const keys: LeadKey[] = [{ kind: 'email', value: address() }];
+    for (const [leadId, identityId] of [
+      [one.leadId, two.identityId],
+      [inB.leadId, inB.identityId],
+      [one.leadId, newId()],
+    ] as const) {
+      expect(await record(a, leadId, identityId, keys)).toEqual({ stored: 0, suggestionIds: [] });
+    }
+    for (const who of [one, two]) expect(await keysOf(a, who.identityId)).toEqual([]);
+    expect(await keysOf(b, inB.identityId)).toEqual([]);
+  });
+
+  it('found while the message that proves it is ingested, is never missed', async () => {
+    const email = address();
+    const talker = await write(a, test);
+    const from = unique('visitor-');
+    const { messageId } = await stageInbound(a.db, test, testMessage({ from, email }));
+    await Promise.all([
+      ingestStaged(jobContext(a, messageId)),
+      record(a, talker.leadId, talker.identityId, [{ kind: 'email', value: email }]),
+    ]);
+    expect(await suggestionsOf(a, talker.leadId)).toEqual([
+      expect.objectContaining({
+        ...pairOf(talker.leadId, (await identityOf(a, test, from)).leadId),
+        reason: 'conversation_key',
+      }),
+    ]);
+  });
+});
+
+describe('suggestMerge', () => {
+  const suggest = (t: InboxTenant, leadId: string, otherLeadId: string) =>
+    inChange(t.db, (tx) =>
+      suggestMerge(tx, { leadId, otherLeadId, reason: 'conversation_key', keyKind: 'email' }),
+    );
+
+  it('one row per pair and reason, in either order; another reason is another row', async () => {
+    const [one, two] = [await resolve(a, test, []), await resolve(a, test, [])];
+    const id = await suggest(a, two.leadId, one.leadId);
+    expect(id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(await suggest(a, one.leadId, two.leadId)).toBeNull();
+    const byMember = await inChange(a.db, (tx) =>
+      suggestMerge(tx, {
+        leadId: one.leadId,
+        otherLeadId: two.leadId,
+        reason: 'member',
+        keyKind: null,
+      }),
+    );
+    expect((await suggestionsOf(a, one.leadId)).map((s) => [s.id, s.reason, s.key_kind])).toEqual([
+      [id, 'conversation_key', 'email'],
+      [byMember, 'member', null],
+    ]);
+  });
+
+  it('a pair of one lead, an unknown lead and a lead of tenant B write nothing', async () => {
+    const one = await resolve(a, test, []);
+    const inB = await resolve(b, await addChannel(b, 'test'), []);
+    for (const other of [one.leadId, one.leadId.toUpperCase(), newId(), inB.leadId]) {
+      expect(await suggest(a, one.leadId, other), other).toBeNull();
+      expect(await suggest(a, other, one.leadId), other).toBeNull();
+    }
+    expect(await suggestionsOf(a, one.leadId)).toEqual([]);
+    expect(await suggestionsOf(b, inB.leadId)).toEqual([]);
+  });
+
+  it('a lead only its state knows counts; a merged pair gets no new suggestion, a dismissed reason does not come back', async () => {
+    const one = await resolve(a, test, []);
+    const stateOnly = newId();
+    await inChange(a.db, (tx) =>
+      tx.query(
+        `insert into tenant.inbox_lead_state (tenant_id, lead_id, type_id)
+         values ($1::uuid, $2::uuid, $3::uuid)`,
+        [tx.tenantId, stateOnly, a.bindings.lead.typeId],
+      ),
+    );
+    const id = await suggest(a, one.leadId, stateOnly);
+    expect(id).not.toBeNull();
+    const setState = (state: string, keep: string | null) =>
+      inChange(a.db, (tx) =>
+        tx.query(
+          `update tenant.inbox_merge_suggestions set state = $3, keep_lead_id = $4::uuid
+            where tenant_id = $1::uuid and id = $2::uuid`,
+          [tx.tenantId, id, state, keep],
+        ),
+      );
+    const byMember = () =>
+      inChange(a.db, (tx) =>
+        suggestMerge(tx, {
+          leadId: one.leadId,
+          otherLeadId: stateOnly,
+          reason: 'member',
+          keyKind: null,
+        }),
+      );
+    await setState('merged', one.leadId);
+    expect(await byMember()).toBeNull();
+    await setState('dismissed', null);
+    expect(await suggest(a, one.leadId, stateOnly)).toBeNull();
+    expect((await suggestionsOf(a, one.leadId)).map((s) => s.state)).toEqual(['dismissed']);
+    expect(await byMember()).not.toBeNull();
+  });
+});

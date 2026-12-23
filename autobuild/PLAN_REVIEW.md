@@ -106,3 +106,4 @@ One agent (opus) compared `plan.json` and all twelve briefs with the code after 
 - The red K1 case of 22 December is `config-conversion.test.ts`, over its 5 s limit under load, no leak seen (chain A, pull request 120, FINDINGS). A K1 gate red on that case alone is run again.
 - `ab.mjs` counted the start stopped by the weekly limit as attempt 1 of TINB4S01; no work was done in it.
 - After the review of TINB4S01 the briefs of S04 and S07a were corrected (between steps, by the orchestrator): an empty `status` is read as `new`; `pending_values` is cleared with `writing_seq`.
+- 23 December: TINB2's branch settles what a key typed by a website visitor may do (`lead-scope.ts`, its DECISIONS lines on TINB4). `TINB4-common.md` now holds these rules for S03 to S09, and says what the closing merge has to join. S04 may use migration 3632 for the member's confirmation.
