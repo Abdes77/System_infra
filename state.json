@@ -37,7 +37,7 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-23T15:23:45.878Z",
+   "beat": "2026-12-23T15:23:49.818Z",
    "slots": 18,
    "read": 50
   }
@@ -599,14 +599,6 @@
    "chain": "d",
    "deploy": "nothing",
    "at": "2026-12-22T21:33:05.981Z"
-  },
-  {
-   "pr": 149,
-   "track": "TIMPCB",
-   "branch": "claude/final-build-timpcb",
-   "chain": "d",
-   "deploy": "nothing",
-   "at": "2026-12-23T09:07:25.456Z"
   },
   {
    "pr": 150,
