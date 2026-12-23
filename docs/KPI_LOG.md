@@ -1740,3 +1740,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | TIMPCOS06 | K6 | navigation p95 62.9 ms; shell 319.71 kB gzip | target met; visited p95 62.9 ms, hovered p95 32.5 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-23 | TIMPCOS06 | K3 | list p95 63.5 ms; total 944.9 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-23 | TIMPCOS06 | K6 | navigation p95 71.2 ms; shell 319.71 kB gzip | target met; visited p95 71.2 ms, hovered p95 43.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | TIMPCO-closing | K3 | list p95 48.2 ms; total 659.3 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |

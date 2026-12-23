@@ -4599,3 +4599,8 @@ container in all three runs. That the track adds nothing to a total rests on rea
 The independent review of this permissions change (TIMPCOS05, its two reviews) ran on Opus at high. The
 owner's rule of 22 December 2026 asks for one on Fable before the merge; the chain session arranges it. Line:
 `autobuild/FABLE_OWED.md`.
+
+Closing (23 December 2026, main 869ea4c4 merged, run archived): `pnpm verify` exit 0 in 1,744 s (63,804 passed,
+48 skipped), `pnpm test:e2e` exit 0 (190 passed, 34.7 min), K3 list p95 48.2 ms and grouped total 659.3 ms. The grouped
+total read between 610.6 and 944.9 ms on the same code that day, and 553.3 ms at the start on another container: under the
+1,000 ms target each time, not compared on one machine.
