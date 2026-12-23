@@ -14,7 +14,7 @@ Design 10.1 asks for exactly this before the track is merged.
 - packages/ads/src/index.ts and the comments of the exported functions
 - the vendors' pages in `CAPABILITIES[...].sources`
 
-**Do not open, before your own proof has run:** `packages/ads/test/months*.test.ts`, `test/month-inputs.ts`, `test/later.test.ts`, `packages/ads/test/kad1/**`, `packages/ads/src/simulate/**`,
+**Do not open, before your own proof has run:** `packages/ads/test/months*.test.ts`, `test/month-inputs.ts`, `test/story-guard.ts`, `test/story-watch.ts`, `test/later.test.ts`, `packages/ads/test/kad1/**`, `packages/ads/src/simulate/**`,
 `packages/ads/test/reference/**`, and the reports and reviews of TADKS09 and TADKS15 to TADKS17B. Say in
 the report that you kept to it (`Not opened: `). Afterwards you may read everything.
 
