@@ -379,6 +379,28 @@ describe('a payment that has its page', () => {
     expect(pagesOf(p)).toHaveLength(1);
   });
 
+  it('needs no key of the pay addresses: it opens without one, and after the key was changed', async () => {
+    const [none, changed] = [await made(shop), await made(shop)];
+    try {
+      // The client app has no `SITES_SIGNING_KEY`: it compares hashes.
+      vi.stubEnv('SITES_SIGNING_KEY', '');
+      expect(await opened(none)).toEqual(to(pagesOf(none)[0]?.url));
+      expect(pagesOf(none)).toHaveLength(1);
+      // The key was changed: the address that was given out works on, and no other is given.
+      vi.stubEnv('SITES_SIGNING_KEY', `${PLANTED_SITES_KEY}-changed`);
+      expect(await opened(changed)).toEqual(to(pagesOf(changed)[0]?.url));
+      expect(await inChange(shop.db, (tx) => preparePayment(tx, changed.input))).toEqual({
+        ok: false,
+        code: 'pay_key_missing',
+      });
+      expect(await opened(changed)).toEqual(to(pagesOf(changed)[0]?.url));
+      expect(pagesOf(changed)).toHaveLength(1);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    for (const p of [none, changed]) expect(await trace(p)).toEqual(OPENED(p));
+  });
+
   it('opened at once by several: one page, stored once', { timeout: 15_000 }, async () => {
     const p = await made(shop);
     // Every request is at the stand-in before the first one is answered.

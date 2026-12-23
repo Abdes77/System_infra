@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T04:38:33Z",
   "runner": "016VpDmmBrqnrxWmiYARHWgR",
   "lean": true,
-  "current": {
-    "id": "TWS9S12",
-    "phase": "review",
-    "attempt": 1,
-    "base": "15b1fc35a779cf688de9e933a93a63d523c17387",
-    "issued": false,
-    "issued_at": "2026-12-23T14:59:25Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS9S01": {
       "status": "done",
@@ -129,8 +120,12 @@
       "review": "applied"
     },
     "TWS9S12": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T16:17:47Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TWS9S13": {
       "status": "todo",
@@ -167,5 +162,6 @@
     "TWS9S10b"
   ],
   "watchdog": "trig_014XBdgebZYRDrkdcGoPenNi",
-  "runner_started_at": "2026-12-23T04:38:35Z"
+  "runner_started_at": "2026-12-23T04:38:35Z",
+  "reason": "order 50: the rule on a foreign currency goes into the TWS9S14 brief when TWS9S12 closes"
 }
