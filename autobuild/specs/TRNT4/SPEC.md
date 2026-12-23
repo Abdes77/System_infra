@@ -30,7 +30,7 @@ Units, photos, ownership, scanning, number series, printing, T16C's count. New: 
 - **Q55.82 Pieces and measurements.** `5556`; the pack's section `storage` (Zod in `storage/pack.ts`): positions with groups, measurements (`number` with unit, `text`, `choice`, `date`; per piece, group or set; required or not). A value for a group is stored on each of its pieces. Neutral default: one piece, no measurement.
 - **Q55.83 Mixed sets.** A set whose groups differ keeps both; filters find each value; examples "wheel set" (front, rear) and "mast and sails" in tests only.
 - **Q55.84 Places.** `5555`; branch, then up to five levels; codes. Create, rename and move through the record store; `holds` and `blocked` only by `storage.places.set`; a rename changes no stay; a place with a stay (also an ended one) or with places below it cannot be deleted, only `blocked`, and only while nothing stands there; `holds` cannot go to `one` while two sets stand there (`place_has_two`) or to `none` while one does; `places.tree` for 5,000 places of a branch in one answer.
-- **Q55.85 One set per place.** `rt_storage_placement` with the foreign key `(tenant_id, place_id, holds)` `on update cascade`, the unique keys and the check of design D21: the database alone keeps one set per place. Tests as the app role in SQL, without our code: a second set in a place for one; a stay that claims `many` in a place for one; a place with one set turned to `one`, then a second set; a place with two turned to `one`; both at the same moment from two connections. All refused but the turn with one set. Writes in `storage/writes.ts`; lock order: units by id, then places by id; `blocked` is read under the lock.
+- **Q55.85 One set per place.** `rt_storage_placement` with the foreign key `(tenant_id, place_id, holds)` `on update cascade`, the unique keys and the check of design D21: the database alone keeps one set per place. Tests as the app role in SQL, without our code: a second set in a place for one; a stay that claims `many` in a place for one; a place with one set turned to `one`, then a second set; a place with two turned to `one`; both at the same moment from two connections. All refused but the turn with one set. Writes in `storage/writes.ts`; one lock order, `places.set` included: places by id, then stays by id; under the locks the present places and `blocked` are read again. The whole change is repeated up to three times on `40P01`, then `CONFLICT`; the test under fire counts them.
 - **Q55.86 Moving.** `move`; to a taken place: `place_taken` with the set there when the caller may read it; `occupant` in the same call moves both or neither; a straight swap works; a place of another branch is refused with `other_branch` (the unit changes branch first, TIP2).
 - **Q55.87 Reserving.** `reserve` until a time; a reserved place is taken for everyone else; job `storage.reservations.expire` (hourly) ends those past their time; `places.free` counts them as taken.
 - **Q55.88 Out.** `checkout` to a unit (the set is mounted there, still followed) or to its owner; the place is free at once; the history of stays answers "where was it on that day".
@@ -67,7 +67,7 @@ Nothing at release (`storage.core` is off). `print.labels` appears among the pri
 
 ## Frozen clauses changed
 
-`docs/contracts/permissions.md` 6.1, 6.2, the allow list (`packages/server/src/storage/writes.ts`); `docs/contracts/tenancy.md` 1.4 (six tables).
+`docs/contracts/permissions.md` 6.1, 6.2, the allow list (`packages/server/src/storage/writes.ts`); `docs/contracts/tenancy.md` 1.4 (six tables); `packages/blocks/src/contract.ts` (optional member `storage`, S12).
 
 ## Independent review
 
@@ -97,8 +97,8 @@ None here: track TRNT7 builds them on these procedures. This track proves everyt
 | --- | --- | --- | --- | --- | --- | --- |
 | TRNT4S01 | Neighbours compared | check | merged names of TIP2, TIP6, TSAL1, T16C against the ports | opus, high | opus, high | Q55.80 |
 | TRNT4S02 | Tables of places and stays | build | `5555`, stays of `5556`, tests of Q55.85 as the app role. `pnpm db:migrate` twice, `pnpm kpi:k1 --gate`, `pnpm kpi:k4 --gate` | opus, high | opus, high | Q55.84, Q55.85 |
-| TRNT4S03 | Places | build | `…/places-tree.test.ts` | sonnet, medium | opus, high | Q55.84 |
-| TRNT4S04 | `writes.ts`: move, swap, reserve, out | build | `places.test.ts`, contract entries, `node tools/checks/frozen.mjs` | opus, high | opus, high | Q55.85 to Q55.88 |
+| TRNT4S03 | Places: tree, codes, names | build | `…/places-tree.test.ts` | sonnet, medium | opus, high | Q55.84 |
+| TRNT4S04 | `writes.ts`: move, swap, reserve, out, `places.set` | build | `places.test.ts`, contract entries, `node tools/checks/frozen.mjs` | opus, high | opus, high | Q55.84 to Q55.88 |
 | TRNT4S05 | Pack section, measurements | build | `packages/storage`, `storage/pack.ts`. `pnpm test packages/storage` | sonnet, medium | opus, high | Q55.82, Q55.83 |
 | TRNT4S06 | Pieces and intake | build | `…/intake.test.ts` | opus, high | opus, high | Q55.80, Q55.92 |
 | TRNT4S07 | Codes, photos | build | `…/codes.test.ts`; KRS10 | sonnet, medium | opus, high | Q55.89, Q55.91 |

@@ -25,12 +25,12 @@ Billing, signing, availability, offers, jobs and costs are called. New: the agre
 ## Requirements
 
 - **Q55.105 The agreement.** `5570`; record type `storage_agreement` in `templates/modules/storage/objects/`; terms of `kind: 'storage'` (price per season or per set and month, renewal, notice, liability text, own clauses); offer, PDF and signing through `ports/agreements.ts` as TRNT1's; the customer is a company or a contact; the sets it covers, one live agreement per set.
-- **Q55.106 Once per season.** Signing makes a billing agreement with the pack's seasons, `none` for proration unless the terms say `days` (E1: 80.00 or 77.80). Running the billing again, by the job and by hand at once, skips what is billed.
+- **Q55.106 Once per season.** Signing makes a billing agreement (`closes: 'source'`) with the pack's seasons, `none` for proration unless the terms say `days` (E1: 80.00 or 77.80). Running the billing again, by the job and by hand at once, skips what is billed.
 - **Q55.107 Drafts for the season.** `agreements.due { season }` lists signed agreements not yet billed for it with the reason when something stands in the way; `recurring.run` with up to 200 ids makes them.
 - **Q55.108 Renewal.** `renews`: `ask` (default), `auto`, `no`. Daily job `storage.renewals`: one notification `notice_days` before the end; `ask` without an answer ends the agreement; `agreements.renew` moves the end by one season for up to 200, each its own change, the answer says which failed.
-- **Q55.109 Ending.** `end` stops the billing at a day through `makeBill { settle }` with a new `settlement_id`: a season billed ahead and not begun is credited in full, the running one stays unless the terms say `days`. `close` needs every set checked out, nothing "to decide" and `settlementState` `posted`.
+- **Q55.109 Ending.** `end` stops the billing at a day through `makeBill { settle }` with a new `settlement_id`: a season billed ahead and not begun is credited in full, the running one stays unless the terms say `days`. Called again while a paper of it is gone, it makes only that one (D17). `close` needs every set checked out, nothing "to decide" and `settlementState` `posted`; with a reason by a holder of `bill` also when a paper is gone.
 - **Q55.110 Planning an exchange.** `5571`; `exchange.plan` with the job, the unit, the set that goes out, the set that comes in and its place; reserves the place until the end of the planned day plus 7 days; the same place as the outgoing set needs no reservation.
-- **Q55.111 In one step.** `exchange.make` as design 5.6: outgoing set out of its place and on the unit, incoming set off the unit and into its place, exchange `done`, one change, one event.
+- **Q55.111 In one step.** `exchange.make` as design 5.6: outgoing set out of its place and on the unit, incoming set off the unit and into its place, exchange `done`, one change, one event; through `storage/writes.ts`, so with its lock order (places, then stays) and its repeat on `40P01`.
 - **Q55.112 All or nothing.** Killed after each of its statements, refused by each of its checks, sent twice, two exchanges for one place at once: owners, places and the reservation are as before, or everything is done (KRS7). Ownership is never written.
 - **Q55.113 The incoming set is new.** It is taken in first with `storage.intake` (its unit and pieces), standing "on the unit"; the exchange then only moves it. An exchange that fails leaves a set on the unit, which is true.
 - **Q55.114 The job.** The work order is read through the caller's store and must be for that unit; done and cancelled exchanges are shown on it (`exchange.list { workOrderId }`); a cancelled exchange, or a cancelled work order, frees the place. After `make`, `labels` names the pieces to print.
@@ -94,8 +94,8 @@ Rules for all screens: design section 7 (states, phone, words, hidden amounts). 
 | --- | --- | --- | --- | --- | --- | --- |
 | TRNT5S01 | Neighbours compared | check | merged names of TWRK1, TSAL2, TSAL4, TIP3 against the ports; rules on renewal for private customers at official pages | opus, high | opus, high | Q55.108 |
 | TRNT5S02 | Tables, types, ports | build | `5570` to `5572`, stand-ins. `pnpm db:migrate` twice, `pnpm kpi:k1 --gate`, `pnpm kpi:k4 --gate` | opus, high | opus, high | Q55.105 |
-| TRNT5S03 | Agreement and signing | build | `…/agreement.test.ts` | opus, high | opus, high | Q55.105, Q55.109 |
-| TRNT5S04 | Seasons and drafts | build | `season.test.ts` | opus, high | opus, high | Q55.106, Q55.107 |
+| TRNT5S03 | Agreement and signing | build | `…/agreement.test.ts` | opus, high | opus, high | Q55.105 |
+| TRNT5S04 | Seasons, drafts, ending | build | `season.test.ts`, `…/end.test.ts` | opus, high | opus, high | Q55.106, Q55.107, Q55.109 |
 | TRNT5S05 | Renewal | build | `…/renewal.test.ts` | sonnet, medium | opus, high | Q55.108 |
 | TRNT5S06 | Planning an exchange | build | `…/exchange-plan.test.ts` | sonnet, medium | opus, high | Q55.110, Q55.113, Q55.114 |
 | TRNT5S07 | The exchange | build | `exchange.test.ts`, KRS7 | opus, high | opus, high | Q55.111, Q55.112 |

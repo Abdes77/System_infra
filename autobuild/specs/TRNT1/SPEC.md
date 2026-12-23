@@ -14,7 +14,7 @@ Where a merged neighbour differs from this text, its code is right: map the name
 ## Where the track starts
 
 - Nothing about rental is in the repository. Typed tables: `packages/records/src/model/typed-tables.ts` with `system` columns that the store drops from what people send; system writes: `packages/records/src/store/documents.ts` (T15D).
-- TRNT2 has `createBillingAgreement`, `changeBillingLines`, `setBillingEnd`, `settleBilling`, `terms.*` for use inside our change, and `@erp/recurring`.
+- TRNT2 has `createBillingAgreement` (we pass `closes: 'source'`: the final bill of TRNT3 closes it), `changeBillingLines`, `setBillingEnd`, `settleBilling`, `terms.*` for use inside our change, and `@erp/recurring`.
 - TSAL1 has one availability of a unit; TSAL3 and TSAL4 make and sign agreements. Part 52's design did not exist when this was written; the port uses the names part 54 proposed (`holdUnit`, `releaseUnit`): `packages/server/src/rental/ports/` holds what we need of them; its first step compares it with what is merged.
 
 ## Reuse
@@ -27,15 +27,15 @@ Availability, holds and signing are called, never built. Price lists and persons
 - **Q55.31 Types.** `5515` with `rt_rental`, `rt_rental_unit`, `tenant_fn.rental_guard`; record types `rental`, `rental_unit`, `rental_person`, `rental_rate` as template objects in `templates/modules/rental/objects/` (design A48-55-1) with roles' rules and the named action `bill`; a test workspace that has them.
 - **Q55.32 The people.** Main person and extra persons; `rental.agreements.get` and the paper show every one with who checked them and when; `rental.offer` refuses `person_unchecked` when the pack says persons must be checked. Only what is needed is stored: name, phone, the contact, the fields the pack adds; all with the tag `personal`. The customer is a company or a contact, exactly one before an offer (`customer_missing`); it stays on the rental, because an invoice to a private person has no link to a contact (D10).
 - **Q55.33 Terms.** The schema of `kind: 'rental'` (design 5.2), registered with `terms.define`. Defaults come from the price list for the unit, else its class, else the pack, else neutral ones; `terms.set` changes the draft only.
-- **Q55.34 Signed stays signed.** After signing, changing or removing the price list, the pack or the setting changes no signed rental, its price, its coming periods or its final bill: one test goes through all three.
+- **Q55.34 Signed stays signed.** After signing, changing or removing the price list, the pack or the setting changes no signed rental, its price, its coming periods or its final bill. The walk of S14 changes all three after signing and looks at price and coming periods; TRNT3S08 repeats it for the final bill.
 - **Q55.35 Price.** `@erp/rental` `rentFor(days, { day, week, month })` by design D14, all numbers of E3, equal to an exhaustive search for 1 to 120 days; `spreadCover(billed, used)` fills the oldest period first (E3: 40.00 and 80.00); `rental.price`. Days are calendar days of the entity's zone, first and last day included; terms may count started blocks of 24 hours on the local clock instead (`countBy: 'day' | 'hours24'`): 10:00 to 10:00 the next day is one, also in the night of 31 October 2027.
 - **Q55.36 Clashes before signing.** `rental.check` lists clashes (kind, times; the record only when readable). `rental.offer` holds the unit in the same change until `expiresAt`, which is also the end of the signing link; a clash refuses the offer.
 - **Q55.37 Signing.** On the event, electronic or paper, once: terms signed, hold confirmed, billing agreement made (rule `whole` for a price by cover, else the terms' rule; from the planned start, or from the real one with `rentFrom: 'actual'`, then made at `start`), state `signed`; past days of the rental are confirmed by the signing (`confirmPast`). A price by cover makes lines with `proration: 'none'`. Hold gone and unit taken: `conflict` and a notification to the owner of the record; nothing is billed.
-- **Q55.38 Start and extension.** `start` records time and reading. `extend`: the hold first; refused with `unit_taken` when it meets a confirmed booking; then the end of the billing agreement and a new version of the terms; with the rule `whole` one change ends the line at the old end, adds a line with the difference from there (E3: 80.00) and moves the end: a second period when the first is billed, else one period with both lines (280.00). Without a signature the version says who agreed and how.
-- **Q55.39 Exchange of the unit.** `exchangeUnit`: readings of both, the old stay ends and the new begins at the same instant, holds changed in the same change; the rent does not change unless new terms are given. A unit that is taken: nothing changes.
+- **Q55.38 Start and extension.** `start` records time and reading. `extend`: the hold first; refused with `unit_taken` when it meets a confirmed booking; then the end of the billing agreement and a new version of the terms; with the rule `whole` one change ends the line at the old end, adds a line with the difference from there (E3: 80.00) and moves the end: a second period when the first is billed, else one period with both lines (280.00). The difference is worked out with the prices as signed, never with today's list. Without a signature the version says who agreed and how.
+- **Q55.39 Exchange of the unit.** `exchangeUnit`: readings of both, the old stay ends and the new begins at the same instant, holds changed in the same change; the rent does not change unless new terms are given; for a rent by cover new prices are refused (`terms_fixed`, D14), and a person who wants another amount adds one charge or discount. A unit that is taken: nothing changes.
 - **Q55.40 Return, once.** `return` sets the real end and reading, ends the stay and releases the hold; repeated or sent twice at once, the hold is released once and the first answer comes back (KRS8's first half).
 - **Q55.41 Late.** Job `rental.overdue` (hourly): one notification per rental when the agreed end and grace have passed, naming the next booking it endangers; no charge is made here.
-- **Q55.42 Changing terms after signing**: a new version from a day, through TSAL4's amendment; the billing lines change with it (TRNT2 makes the adjustments).
+- **Q55.42 Changing terms after signing**: a new version from a day, through TSAL4's amendment; the billing lines change with it (TRNT2 makes the adjustments: 600.00 to 660.00 from 16 April gives +30.00). With a rent by cover only the other terms can change; new prices: `terms_fixed`.
 - **Q55.43 Money hidden.** `rate`, `deposit`, `own_risk`, terms, price and preview show no amount to a role for which the rental's `rate` is hidden.
 - **Q55.44 Isolation**: inputs, design cases 1, 2, 4, 5; matrix `part-55-rental.test.ts`. `moduleStopped('rental')`.
 - **Q55.45 Assistant**: rows with the classes of design 5.2 when TAS8 is merged.
@@ -94,7 +94,7 @@ Rules for all screens: design section 7 (states, phone, words, hidden amounts). 
 | TRNT1S02 | Ports and stand-ins | build | `pnpm test packages/server/test/rental/ports.test.ts` | opus, high | opus, high | Q55.30 |
 | TRNT1S03 | Tables and types | build | `5515`, template objects, test workspace. `pnpm db:migrate` twice, `pnpm kpi:k1 --gate`, `pnpm kpi:k4 --gate` | opus, high | opus, high | Q55.31 |
 | TRNT1S04 | Rent | build | `packages/rental` `rentFor` with its search | sonnet, medium | opus, high | Q55.35 |
-| TRNT1S05 | Terms and defaults | build | `…/terms.test.ts` | opus, high | opus, high | Q55.33, Q55.34 |
+| TRNT1S05 | Terms and defaults | build | `…/terms.test.ts` | opus, high | opus, high | Q55.33 |
 | TRNT1S06 | Create, persons, reading | build | `…/agreement.test.ts` | sonnet, medium | opus, high | Q55.32 |
 | TRNT1S07 | Offer and signing | build | `…/sign.test.ts`, `clash.test.ts` | opus, high | opus, high | Q55.36, Q55.37 |
 | TRNT1S08 | Start, extension, change of terms | build | `…/extend.test.ts` | opus, high | opus, high | Q55.38, Q55.42 |
@@ -103,7 +103,7 @@ Rules for all screens: design section 7 (states, phone, words, hidden amounts). 
 | TRNT1S11 | Screens: lists, calendar, price lists | build | template pages, seeded workspace; component tests, `pnpm test:a11y` | sonnet, medium | opus, high | Q55.47 |
 | TRNT1S12 | Screen: the rental | build | block `rental.agreement`. `pnpm test packages/blocks/test/rental.agreement`, `pnpm test:a11y` | opus, high | opus, high | Q55.48 |
 | TRNT1S13 | Screens at the unit | build | the drawers; `pnpm test:e2e e2e/rental.spec.ts`, `pnpm test:a11y` | opus, high | opus, high | Q55.49 |
-| TRNT1S14 | Isolation, rights, a walk | test | cases, matrix, and one rental from offer to return with two periods billed | opus, high | opus, high | Q55.43, Q55.44 |
+| TRNT1S14 | Isolation, rights, a walk | test | cases, matrix, and one rental from offer to return with two periods billed, standards changed after signing | opus, high | opus, high | Q55.34, Q55.43, Q55.44 |
 | TRNT1S15 | Independent review | review | findings repaired. `node tools/checks/findings.mjs --closed TRNT1S15` | opus, high | **fable, high** | all |
 | TRNT1S16 | Acceptance and documents | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict` | sonnet, medium | sonnet, medium | Q55.46 |
 

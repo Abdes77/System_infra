@@ -1,6 +1,6 @@
 # Design of part 55: rental and storage
 
-Design of 23 December 2026, repaired after its review (`docs/design/part-55-review.md`) and with its screens (the owner's order 79). What the owner asked: `docs/REQUIREMENTS.md` section 24 (also 1, 4, 6, 7, 8, 12, 23). Source of the
+Design of 23 December 2026, repaired after its review and the check of the repairs (`docs/design/part-55-review.md`) and with its screens (the owner's order 79). What the owner asked: `docs/REQUIREMENTS.md` section 24 (also 1, 4, 6, 7, 8, 12, 23). Source of the
 features: `docs/research/dealership/inventory.md`, rows B 15.01 to 15.08 and 16.02 to 16.08. Home: chain C. Numbers: migrations 5500
 to 5599, requirements `Q55.<n>`, measurements `KRS<n>`, tracks `TRNT<n>`. A track session reads `CLAUDE.md`, its own
 `autobuild/specs/<track>/SPEC.md` and only the sections of this file its spec names.
@@ -98,33 +98,43 @@ The k-th date of `same_date` is always counted from the **first day of the agree
 
 **D5. Proration and rounding.** The **unit price** is prorated and rounded once, half away from zero: `amount × days covered / full days`. The line's net is quantity × that price, as T15I
 computes it, and the engine keeps exactly this net. Seven places at 45.00 for 15 of 31 days: 21.77 × 7 = 152.39, not 152.42. A line `per: 'day'` has the quantity `days × quantity` and its own price. A line without proration (`none`) is billed in full in
-every period in which it holds for at least one day; replacing it is allowed only at a period's start or at the agreement's end (`not_at_period_start`).
+every period in which it holds for at least one day; replacing it is allowed only at a period's start or at the agreement's end (`not_at_period_start`). So a rent by cover keeps its prices to its end (D14).
 
-**D6. A draft is never touched again, and there is one rule for every correction:** *what a period should cost, minus what already stands on live invoices for it.* People may edit a draft; the engine keeps its own calculation in the period
-row (`calc`). "Stands on live invoices" is `calc` of an invoice that exists and is not credited in full, plus every adjustment of that period that is not waived. The rule works per period and *tax group* (tax code, kind of supply, product), and is used three times:
+**D6. A draft is never touched again, and there is one rule for every correction,** per period and tax code (with its kind of supply): *bring what stands to what the period should cost, and leave alone what a person gave away or kept back.*
 
-| When | "Should cost" | The difference becomes |
-| --- | --- | --- |
-| A line changes in a period already billed | the period with the lines of today | one **adjustment charge** per period and tax group on the next draft |
-| A period is billed again (D7) | the same | the new draft; pending adjustments of the period are waived first (`replaced`) |
-| The agreement is settled at an earlier end (D17) | the used part: by days, or the figure **the caller gives** per period and line | plus: a line on the closing invoice; minus: a credit note |
+- **Stands**: the period's lines and adjustments with the amounts they have on **live** invoices now, less every credit note on them, ours and people's. An invoice is live while it exists and was not credited in full by people's credit notes alone. An adjustment that waits, or whose draft was deleted, does not stand: it is waived (`replaced`) before anything is worked out, in all three uses.
+- **Should**: the period with the lines of today; at an earlier end the used part, by days or as **the caller says** (`Used`; a rent by cover does not follow the days, D14). If a person changed the price on the period's own line, "should" changes in the same ratio (E6).
+- **Given**: credits a person made on these lines, adjustments a person waived or lowered. **Kept back**: the same with a minus. The correction ends at the amount **nearest to what stands between `should - given` and `should + kept back`**. So a credit is at most what stands above "should": nothing is given back twice, a goodwill is not billed again, and a credit never turns into a new charge.
 
-The caller's figure is what a rent by cover needs (D14), because its used part does not follow the days. Because earlier adjustments count, two changes in one period, or a change and its correction, never charge twice (E2). *Rejected:* rewriting "untouched" drafts: an invoice someone just checked would change under their eyes.
+| When | The correction becomes |
+| --- | --- |
+| A line changes in a period already billed | **adjustment charges** of the period on the next draft; none while the period is "to decide" |
+| A period is billed again (D7) | the lines of the new draft; a minus becomes an adjustment and the period is `nothing_to_bill` |
+| The agreement is settled at an earlier end (D17) | plus: lines on the closing invoice; minus: a credit note |
+
+Every correction is a row of kind `adjustment` with its period, also those on a closing invoice or a credit note, so "stands" is always read from rows and papers and never kept as a number. Products only divide the amount into lines; the sum per tax code decides the paper. A period a person skipped or linked is left alone and named in the answer; `nothing_to_bill` counts as billed with 0.
+
+**Where a credit goes.** First on the period's own invoice, then on those that carry its adjustments, then on other posted invoices of the agreement, newest first, never on a closing invoice; on each at most what T15I lets credit (per tax rate, and in total with tax). What none can take is a minus line on the closing invoice as far as that stays above zero; the rest is `credit_left`: shown with its amount, and a person settles it.
+
+**Proof.** A script of the design played 240,000 random histories on 23 December 2026 (changes, also into the past; deleted drafts; discounts; credits by hand, with and without the line; waivers; skips; combined drafts; final bills undone and made again; rents by period and by cover), with T15I's own `creditAmounts` as the judge of every credit note. Without gifts, live invoices less credits were exactly what a slow day-by-day reference says the terms cost; with them, every period ended at the amount above; T15I refused a credit note only where a person had credited the same invoice after the draft was made. In about 1 of 1,000 histories without gifts no paper had room and an amount stayed as `credit_left`. With each old fault put back the script found it. TRNT2 keeps it as a property test (KRS12).
+*Rejected:* rewriting "untouched" drafts: an invoice someone just checked would change under their eyes. Keeping what stands as a number in the period: that was the source of three faults in the reviews.
 
 **D7. What happens when an invoice changes.** The state of a period, **and of a charge**, is read from its invoice when asked (`documentStatus`), so it cannot go stale.
 
 | The invoice is | The period or charge is | What can be done |
 | --- | --- | --- |
-| a draft, edited or not; posted; credited in part | billed | |
-| credited in full (`reversed`), or a draft that was deleted | **to decide** | `recurring.bill.make` (a new draft), or `.periods.skip`, `.charges.waive` with a reason |
-| any of these, while `settled_by` is set | settled | the final bill looks after it (D17); it is never on the list |
+| a draft, edited or not; posted; credited in part; credited in full with a credit note of the engine among the credits | billed | |
+| credited in full by people alone (`reversed`), or a draft that was deleted | **to decide** | `recurring.bill.make` (a new draft), or `.periods.skip`, `.charges.waive` with a reason |
+| any of these, while `settled_by` is set | settled | the final bill looks after it (D17). Is a paper of the final bill itself gone, the list shows **the final bill**, once |
 | refused at posting (locked period, no exchange rate, tax to confirm) | billed; the draft stays | repair the draft and post it |
 
 Nothing is billed again by itself, and nothing disappears: "to decide" is a list, the daily notification says how many wait, and a rental or storage agreement cannot be closed while it has an entry. A handler of `record.deleted` and of posted credit notes sets a hint (`check_at`) on the rows of that invoice, so the list reads only hinted rows; each is
-checked again before it is shown. `recurring.bill.make` locks the rows and checks in the same transaction that the old invoice is gone or reversed, so there are never two live invoices. (A deleted record cannot be brought back today: `records.md` 6.10.) When drafts are **combined**, the source we register with `defineDraftSource` calls our `moveBilled` in that transaction: the period moves with its line and stays "billed".
+checked again before it is shown. `recurring.bill.make` locks the rows and checks in the same transaction that the old invoice is no longer live, so there are never two. Skipping a period also waives its open adjustments. (A deleted record cannot be brought back today: `records.md` 6.10.) When drafts are **combined**, the source we register with `defineDraftSource` calls our `moveBilled` in that transaction. The lines keep their ids (part 53, 4.8), so only the invoice of the period and of the charges changes and both stay "billed".
 
 **D8. After downtime every missed period gets its own draft,** oldest first, dated today, with its own days in the line text. But periods whose draft day is more than **45 days** past are never made without a question, whatever the reason (an agreement entered late, a pause that ended, a feature switched on again): the agreement gets the issue `past_periods`, one notification says how
 many, and a person makes them (`confirmPast`) or gives the last day already billed elsewhere. `create` and `resume` answer the number at once. The signing of a rental confirms its own past days.
+
+**D8a. The last paper.** An agreement that ended and has no next period may still have something waiting: a passed-on cost, or the minus of an end inside a billed month (E2). While that is so, the job makes one last draft for it; if the sum would be below zero, the adjustments become a credit note by the rule of D6 and the rest a draft. Agreements whose module makes a final bill (`closes: 'source'`: rental, storage) are left to that final bill.
 
 **D9. Tax date.** Billed in advance: the draft's `delivery_date` stays empty and T15I takes the issue date; if the period is already over on that day, its last day. Billed afterwards: the last day of the period. The field `tax_date` (`issue`, `period_start`, `period_end`) can say otherwise.
 This is from memory: TRNT2S01 checks Sweden and the EU rule at the official pages, and an accountant confirms it (section 8).
@@ -133,7 +143,7 @@ This is from memory: TRNT2S01 checks Sweden and the EU rule at the official page
 (`tax_to_confirm`) until a person has chosen the code with `recurring.charges.confirmTax`. At release no pack has a rule that an official source has not confirmed.
 
 **D10. Currency, legal entity, customer.** One of each per agreement; a change is a new agreement. A charge in another currency is converted when the draft is made, at the rate of that day (`rateOn`); without a rate it waits with `no_rate`. **The customer is a company or a contact**, kept by type and id on our own rows. For a private person T15I has no link to a contact: the draft has an empty `customer`
-and `buyer_name`, `buyer_address`, `buyer_email` and `buyer_country` filled from the contact on that day (one missing: issue `buyer_incomplete`). So we never look a person up from an invoice: invoices of a rental are found through its billing agreement and settlement, and its deposit through the rental.
+and `buyer_name`, `buyer_address`, `buyer_country` and, where known, `buyer_email` filled from the contact on that day (one of the first three missing: issue `buyer_incomplete`). So we never look a person up from an invoice: invoices of a rental are found through its billing agreement and settlement, and its deposit through the rental.
 
 **D11. The signed terms are a copy that cannot change.** `tenant.contract_terms` holds the terms of a rental or storage agreement as data,
 one row per version. From the moment it is offered for signing the content is locked by a trigger. Calculations read only the signed version, never the
@@ -151,7 +161,7 @@ the rental gets `conflict` and a notification: the paper is signed, so a person 
 
 **D14. Rent by day, week and month is the cheapest cover of the days.** With a day, a week and a 30-day price, the rent of n days is the lowest sum of
 day, week and month prices that covers them. So 13 days never cost more than two weeks. It is used for rentals billed at once
-(`whole`). A rental billed by period uses the price of its period. Unused rent by cover is `billed − cover of the used days`; the used amount fills the oldest period first (`spreadCover` in `@erp/rental`), so the credit falls on the newest invoices. An extension ends the old line at the old end and adds a line with the difference, in one change.
+(`whole`). A rental billed by period uses the price of its period. Unused rent by cover is `billed − cover of the used days`; the used amount fills the oldest period first (`spreadCover` in `@erp/rental`), so the credit falls on the newest invoices. An extension ends the old line at the old end and adds a line with the difference, by the prices **as signed**, in one change. **These prices hold to the end of the rental**: new ones on the way are refused (`terms_fixed`), also with another unit, because a cover has no price per day that could change. Who wants other prices returns the rental and makes a new one, or a person adds a single charge or discount (`recurring.charges.add`). A rental by period can change from any day.
 
 **D15. Rent ends at the agreed end; after it only the delay rule counts.** So a late day is never charged twice. Delay: nothing within the grace time; then per started hour, with a most per day of 24 hours. Hours are counted on the **local clock** of the branch, as are rentals counted in blocks of 24 hours: from noon to noon is one day also in the night the clocks change.
 
@@ -160,8 +170,11 @@ day, week and month prices that covers them. So 13 days never cost more than two
 picture that came through a link; staff can set one aside with a reason (TPREP1).
 
 **D17. The final bill is one transaction and can be made once.** It calculates, writes a settlement row, ends the billing agreement, and makes at most two kinds of draft: a **credit note** on the invoice that billed the unused days, and **one closing invoice** with everything still open. Unused rent is credited on its own invoice, because the tax goes back by the invoice that carried it, and T15I refuses an
-invoice below zero. Every period that is billed too much, too little, not yet, or "to decide" goes through the rule of D6, so a person who deletes the running period's draft finds the used days on the closing invoice. A draft of this agreement that still exists stops it (`open_draft`): post or delete it first. A period billed outside (`linked` without an invoice) is only listed. All rows it touches get
-`settled_by`; a period credited in full, for example a month billed ahead, is therefore settled and asks nobody. `void` works until a credit note is posted: it waives the settlement's charges, clears `settled_by` and the credit on the periods, frees the damages and makes the billing agreement active again with its end kept.
+invoice below zero. Every period that is billed too much, too little, not yet, or "to decide" goes through the rule of D6, so a person who deletes the running period's draft finds the used days on the closing invoice. Other charges of the agreement that wait or are "to decide" (a passed-on cost) go on it too. The preview names each credit a person made before and each period taken from "to decide": who does not want one billed again skips it first. A draft of this agreement, or a draft credit note on one of its invoices, stops it (`open_draft`): post or delete it first. A period a person linked or skipped is only listed. All rows it touches get
+`settled_by`, so none of them asks anybody.
+
+**Can a paper of the final bill get lost?** Its draft can be deleted, or the closing invoice credited in full. Then **`make` once more makes only that paper**: a credit note by the rule of D6 again, for its periods and only as a credit (what a person credited since counts); the closing invoice with its rent lines by the same rule, and usage, delay and damage worked out again from the readings and decisions of now. While no closing invoice lives, those can be corrected; the day of return cannot, because the credits rest on it. The other papers stay as they are. Who wants nothing more billed closes the rental with a reason instead, and the charges are waived with it.
+`void` works until a credit note is posted: it waives the settlement's own charges (`void`), lets other charges wait again, clears `settled_by`, frees the damages and makes the billing agreement active with the end it had before. A wrong day of return found after a credit note was posted is put right by a person: a credit note by hand, or a charge.
 
 **D18. The deposit is TFIN6's** (part 53, 10.2: kind `security`, source = the rental). When a person has posted **every** document of the final bill, a job uses the
 deposit on the closing invoice and then, oldest first, on other open invoices of the same rental. It waits for the credit notes, or it would pay rent that is about to be credited. A final bill without a document starts the job itself: nothing extra, but March (775.00) unpaid, uses 500.00 and leaves 275.00 due. Paying the rest back is a person's act; we show the amount.
@@ -176,7 +189,7 @@ per source document; the branch `final-build-t16c` holds only warehouses so far.
 and could be sold. Own goods counted by quantity stay products of T16C; own goods worth following one by one are units, owned by the company.
 
 **D21. Where a set stands is one system table, and the database alone keeps one set per place.** `rt_storage_placement` holds every stay: in a place, or on a unit (a set that is mounted). Each stay carries a copy of the place's `holds` (`one`, `many`, `none`), tied by the foreign key `(tenant_id, place_id, holds)` to the place **with `on update cascade`**. So the copy cannot be wrong and cannot be old:
-a unique index allows one live stay per place where `holds = 'one'`, a check allows none where it is `none`, and turning a place with two sets to `one` is refused by the same index. Tried on 23 December 2026 in an embedded PostgreSQL 19 with forced row security, one statement after the other: all of these refused, the change with one set allowed. PostgreSQL 16 and two at once are TRNT4S02 and KRS7. A second index allows one live stay per set. Rows are ended, never deleted; apart
+a unique index allows one live stay per place where `holds = 'one'`, a check allows none where it is `none`, and turning a place with two sets to `one` is refused by the same index. Tried on 23 December 2026 in an embedded PostgreSQL 19 with forced row security, one statement after the other: all of these refused, the change with one set allowed. PostgreSQL 16 and two at once are TRNT4S02 and KRS7. A second index allows one live stay per set. **One lock order everywhere:** first the places by id, then the stays by id, as the cascade itself does; after the locks the present places are read again. `writes.ts` repeats the whole change up to three times when PostgreSQL still reports a deadlock (`40P01`), then answers `CONFLICT`; under fire the old order gave 181 of them in 20,000 tries, with nothing wrong stored. Rows are ended, never deleted; apart
 from the end only that copy ever changes. A place where something ever stood cannot be deleted, only `blocked`. *Rejected:* a flag copied by our code under locks (every new writer would have to remember it).
 
 **D22. The exchange is one transaction over system rows.** The store of today commits each write alone (`packages/records/src/store/write.ts`: every method is
@@ -224,22 +237,22 @@ nothing is converted, no online step. App roles may not delete rows of any table
 | `tax_date` | `text not null` | D9 |
 | `starts_on`, `next_from` | `date not null` | `next_from` moved by the trigger only |
 | `ends_before` | `date` | null: until told otherwise |
-| `next_draft_on` | `date` | `next_from − lead_days` (advance), period's `to − lead_days` (arrears); null when nothing is left |
+| `next_draft_on` | `date` | `next_from − lead_days` (advance), period's `to − lead_days` (arrears); after the last period the day of the last paper (D8a) while something waits; null when nothing is left |
 | `auto` | `boolean not null default true` | false: only on request |
 | `state` | `text not null` | `active`, `paused`, `ended` |
 | `issue` `text`, `retry_on` `date` | | why the last try failed; when the next is |
+| `closes` | `text not null default 'engine'` | `engine`: the last paper of D8a; `source`: the module makes a final bill |
 | `replaces_id` | `uuid` | after a change of rule |
 | `version`, `created_*`, `updated_*` | | |
 
 Index `(tenant_id, legal_entity_id, next_draft_on) where state = 'active' and auto and next_draft_on is not null`; index
 `(tenant_id, source_type_id, source_id)`. `tenant.recurring_lines`, key `(tenant_id, id)`: `agreement_id`, `position`, `description` ≤ 500,
 `quantity numeric(15,6) default 1`, `amount bigint`, `per`, `proration`, `tax_code`, `product_id`, `supply`, `valid_from date not null`,
-`valid_to date`, `created_*`. A line is never changed; a trigger allows only `valid_to` to be set once.
+`valid_to date`, `created_*`. A line is never changed; a trigger allows `valid_to` only to be set or brought forward, at the earliest to `valid_from` (such a line never held): a second change from an earlier day needs that (E2).
 
 **`tenant/5501_recurring_periods.sql`**, `tenant.recurring_periods`, key `(tenant_id, agreement_id, period_from)`: `period_to date not null`
 (check `> period_from`), `full_days int`, `state` (`billed`, `linked`, `skipped`), `invoice_id uuid`, `external_ref text` ≤ 80,
-`earlier_invoice_ids uuid[] not null default '{}'`, `calc jsonb` (`{ lineId, days, amount, invoiceLineId }[]`), `net bigint`, `credited_from date`,
-`credit_invoice_id uuid`, `settled_by uuid`, `check_at timestamptz`, `reason text`, `command_id uuid`, `created_*`, `updated_at`. Check: `billed` has an `invoice_id`, `linked` an `invoice_id` or an
+`earlier_invoice_ids uuid[] not null default '{}'`, `calc jsonb` (`{ lineId, days, amount, invoiceLineId }[]`), `net bigint`, `settled_by uuid`, `check_at timestamptz`, `reason text`, `command_id uuid`, `created_*`, `updated_at`. Check: `billed` has an `invoice_id`, `linked` an `invoice_id` or an
 `external_ref`, `skipped` a `reason`. Indexes `(tenant_id, invoice_id)`; `(tenant_id, check_at) where check_at is not null`. Trigger `tenant_fn.recurring_period_insert` (D2): `update
 tenant.recurring_agreements set next_from = new.period_to where … and next_from = new.period_from`; no row: error `period_out_of_order`.
 Trigger `tenant_fn.recurring_pointer_guard` on the agreement refuses a changed `next_from` outside the first one.
@@ -247,14 +260,14 @@ Trigger `tenant_fn.recurring_pointer_guard` on the agreement refuses a changed `
 **`tenant/5502_recurring_charges.sql`**, `tenant.recurring_charges`, key `(tenant_id, id)`: `customer_type_id`, `customer_id`, `legal_entity_id`, `agreement_id uuid` (null: any next draft
 of this customer), `kind` (`adjustment`, `cost`, `usage`, `delay`, `damage`, `other`), `source_type_id`, `source_id`, `source_part text not null default ''`,
 `for_period date` (adjustments), `description`, `quantity`, `unit`, `unit_price bigint`, `currency`, `tax_code`, `supply`, `product_id`,
-`charge_date date`, `tax_open boolean`, `tax_confirmed_code`, `tax_confirmed_by`, `tax_confirmed_at`, `state` (`pending`, `billed`, `waived`), `issue text`, `invoice_id`, `invoice_line_id`, `settled_by uuid`, `check_at`, `reason`, `created_*`, `updated_at`. **Unique
+`charge_date date`, `tax_open boolean`, `tax_confirmed_code`, `tax_confirmed_by`, `tax_confirmed_at`, `state` (`pending`, `billed`, `waived`), `waived_as` (`person`, `replaced`, `void`, `skipped`), `issue text`, `invoice_id`, `invoice_line_id`, `settled_by uuid`, `check_at`, `reason`, `created_*`, `updated_at`. **Unique
 `(tenant_id, source_type_id, source_id, source_part)`**: one thing is charged once. Indexes `(tenant_id, customer_type_id, customer_id) where state = 'pending'`, `(tenant_id, invoice_id)`, `(tenant_id, check_at) where check_at is not null`. What `source_part` holds:
 
 | Kind | `source_part` | So |
 | --- | --- | --- |
-| `adjustment` | `<change id>:<period_from>:<number of the tax group>` | a change gives each period and group its own charge |
+| `adjustment` | `<change or settlement id>:<attempt>:<period_from>:<number of the line>` | a change gives each period and line its own charge; a paper made again has new ones; those of a credit note are negative and have it as `invoice_id` |
 | `cost` | the version of the decision (5.3) | a corrected decision waives the old charge and writes a new one |
-| `usage`, `delay`, `damage` | `<settlement id>:<kind>:<incident>` | a final bill made again after `void` has its own charges |
+| `usage`, `delay`, `damage` | `<settlement id>:<attempt>:<kind>:<incident>` | a final bill made again, in whole or in part, has its own charges |
 | `other` | the command id | only these can be reopened after a waiver |
 
 **`tenant/5503_contract_terms.sql`**, `tenant.contract_terms`, key `(tenant_id, id)`: `source_type_id`, `source_id`, `kind`, `version int`, `terms jsonb` ≤ 64 kB,
@@ -285,8 +298,8 @@ fields the pack adds) and `rental_rate` (a price list: `name`, `class_key`, `uni
 ### 3.4 TRNT3
 
 **`tenant/5540_rental_damage.sql`**, `tenant.rt_rental_damage` (typed, record type `rental_damage`): user columns `rental_id`, `rental_unit_id`, `section_key`, `description`, `photos`,
-`incident int`, `cost` (money); system `decision` (`open`, `charge`, `waive`, `outside`), `covered boolean`, `charged` (money), `decided_by`, `decided_at`, `settlement_id`. Trigger: with a decision other than `open`, `cost`, `incident` and `rental_unit_id` cannot change; with a `settlement_id` nothing can, apart from clearing it.
-**`tenant/5541_rental_settlements.sql`**, `tenant.rental_settlements`, key `(tenant_id, id)`: `rental_type_id`, `rental_id`, `state` (`made`, `void`), `input jsonb`, `result jsonb`, `closing_invoice_id`,
+`incident int`, `cost` (money); system `decision` (`open`, `charge`, `waive`, `outside`), `covered boolean`, `charged` (money), `decided_by`, `decided_at`, `settlement_id`. Trigger: with a decision other than `open`, `cost`, `incident` and `rental_unit_id` cannot change; with a `settlement_id` nothing can, apart from clearing it (`void`, or the closing invoice is gone).
+**`tenant/5541_rental_settlements.sql`**, `tenant.rental_settlements`, key `(tenant_id, id)`: `rental_type_id`, `rental_id`, `state` (`made`, `void`), `input jsonb` (the day, the used parts, the end before), `result jsonb`, `closing_invoice_id`,
 `credit_invoice_ids uuid[]`, `deposit_state` (`none`, `waiting`, `used`, `failed`), `deposit_uses jsonb` (`{ invoiceId, advanceId, amount, commandId }[]`, written before each call), `currency`, `command_id`, `created_*`. Unique `(tenant_id, rental_id) where state = 'made'`.
 Links have no table here: TPREP4 keeps them.
 
@@ -332,9 +345,10 @@ Each table below is a test with these numbers (checked by a script on 23 Decembe
 **E2. A change in the middle.** 600.00 a month, April 2027 already drafted. From 11 April the price is 750.00: 10/30 × 600 = 200.00 plus 20/30 × 750 = 500.00 makes 700.00;
 the next draft gets an adjustment of **+100.00**. Down to 450.00 instead: 200.00 + 300.00 = 500.00, adjustment **−100.00**. In March with 620.00 rising to 700.00 from 13 March:
 12/31 × 620 = 240.00 plus 19/31 × 700 = 429.03 makes 669.03, adjustment +49.03.
-**A second change**: April at 750.00 from the 11th (+100.00) and then 800.00 from the 21st: 200.00 + 250.00 + 266.67 = 716.67, and 600.00 + 100.00 already stand, so the second adjustment is **+16.67**, not +116.67. Taken back to 600.00 afterwards: −116.67, and the three make 0.
-A minus that would bring a draft below zero stays pending (`credit_left`) for the next one; with no next period it
-becomes a credit note on the invoice of its own period.
+**A second change**: April at 750.00 from the 11th (+100.00) and then 800.00 from the 21st: 200.00 + 250.00 + 266.67 = 716.67. Is the +100.00 on the May draft by then, 700.00 stand and the second adjustment is **+16.67**; does it still wait, it is replaced by one of +116.67. Taken back to 600.00 afterwards: −116.67 when both are on drafts by then; what still waits is simply dropped.
+**The May draft with the +100.00 is deleted**, the price still goes to 800.00, and the rent ends with April: 600.00 stand, so the closing invoice gets **116.67**.
+**The +100.00 was waived as a goodwill**, then 800.00: 600.00 stand, given 100.00, nearest amount 616.67: **+16.67**.
+A minus that would bring a draft below zero stays pending (`credit_left`) for the next one. An agreement that ends on 10 March with March billed at 620.00: 200.00 used, no next period, so the last paper (D8a) is a credit note of **420.00** on the March invoice.
 
 **E3. Rent by the cheapest cover (D14)**, day 40.00, week 160.00, month (30 days) 480.00: 1 day 40; 3 days 120; 4 to 7 days 160; 8 days 200; 10 days 280; 13 and 14 days 320; 20 and 27 days 480; 30 days 480; 31 days 520; 45 days 840.
 Booked 10 days (280.00), back after 8: 200.00, credit 80.00; back after 6 (or 4): 160.00, credit 120.00. Extended from 8 to 10 days: a second period with 280 − 200 = 80.00.
@@ -357,6 +371,8 @@ After an exchange, the use of all units is added first. A reading lower than at 
 | March not paid: 775.00 − 525.00 + 403.13 − 500.00 | | still due **153.13** |
 
 If a person gave a discount on the March draft (558.00 instead of 620.00), the used part has the same discount: 200 × 558/620 = 180.00, credit 378.00.
+**Credited by hand before**, March 620.00 posted: 220.00 credited, back on 20 March (400.00 used): 400.00 stand, no credit note. 300.00 credited, back on 10 March (200.00 used): 320.00 stand, credit **120.00**. 500.00 credited: 120.00 stand, less than used; that was given and is not billed again.
+**The closing invoice is deleted** after the credit note of 420.00 is posted, because the reading was wrong (280 extra instead of 330): the reading is corrected, `make` writes one closing invoice with 70.00 usage and the damage; the credit note stays.
 
 **E7. Cost passed on.** A bill line of 180.00 with 10 % added: 198.00. A line of SEK 1,250.00 on an agreement in euro at 0.0885: 110.63.
 
@@ -371,29 +387,32 @@ Feature keys, all off and in no plan: `recurring.billing` (works only with `invo
 // @erp/recurring (pure)
 export function periodAt(rule: PeriodRule, startsOn: Day, from: Day, endsBefore: Day | null): Period; // { from, to, fullFrom, fullTo }
 export function billPeriod(lines: readonly BillingLine[], p: Period): { lines: BilledLine[]; net: bigint };
-export function difference(should: readonly BilledLine[], live: readonly BilledLine[]): GroupNet[];   // the one rule of D6; GroupNet = { group, net }
+export function difference(i: { should: readonly CodeLine[]; stands: readonly CodeLine[]; own: { calc: bigint; now: bigint }; given: bigint; kept: bigint }):
+  { net: bigint; lines: CodeLine[] };   // the one rule of D6, for one period and tax code; CodeLine = { product, net }
+export function placeCredit(want: readonly Credit[], room: (invoiceId: string, taxCode: string, net: bigint) => bigint): { placed: Placed[]; left: Credit[] };   // where a credit goes (D6)
 // server, for other modules, inside the caller's commitChange
 export function createBillingAgreement(c: RecurringCtx, i: NewBillingAgreement): Promise<{ id: string }>;
 export function changeBillingLines(c, i: { id; from: Day; end: string[]; add: NewLine[]; reason: string }): Promise<{ adjustments: string[] }>;
-export function setBillingEnd(c, i: { id; endsBefore: Day | null }): Promise<void>;
+export function setBillingEnd(c, i: { id; endsBefore: Day | null }): Promise<{ adjustments: string[] }>;   // an end inside a billed period is a change (D6)
 export function addCharge(c, i: NewCharge): Promise<{ id: string; created: boolean }>;
 export type Used = { periodFrom: Day; lineId: string; net: bigint };   // only when the used part does not follow the days
-export function settleBilling(c, i: { id; usedTo: Day; used?: Used[] }): Promise<Settlement>;   // reads only: per period and group should, stands, difference; pending charges; open drafts
+export function settleBilling(c, i: { id; usedTo: Day; used?: Used[] }): Promise<Settlement>;   // reads only: per period and tax code should, stands, given, correction; what is only listed; charges; open drafts; `credit_left`
 export type BillInput = { commandId: string } & (
   | { periods: { agreementId: string; from: Day }[]; charges: string[] }                          // what a person chose
-  | { settle: { id: string; agreementId: string; usedTo: Day; used?: Used[]; charges: string[] } });  // `id`: the caller's settlement
-export function makeBill(c, i: BillInput): Promise<{ invoiceId: string | null; creditInvoiceIds: string[] }>;
-export function voidSettlement(c, i: { id: string }): Promise<void>;              // refuses 'credit_posted'
-export function settlementState(c, i: { id: string }): Promise<'posted' | 'open' | 'gone'>;  // of all its documents
-export function moveBilled(c, i: { from: string[]; to: string; lines: Map<string, string> }): Promise<OutboxEvent[]>; // periods and charges
+  | { settle: { id: string; agreementId: string; usedTo: Day; used?: Used[]; charges: string[] } });  // `id`: the caller's settlement; called again with it, only the paper that is gone is made
+export function makeBill(c, i: BillInput): Promise<{ invoiceId: string | null; creditInvoiceIds: string[]; creditLeft: bigint }>;
+export function voidSettlement(c, i: { id: string; endsBefore: Day | null }): Promise<void>;   // refuses 'credit_posted', 'document_open'; the end it had before
+export function settlementState(c, i: { id: string }): Promise<'posted' | 'open' | 'gone'>;  // of its present papers; 'gone' before 'open'
+export function moveBilled(c, i: { from: string[]; to: string; lines: Map<string, string> /* the same ids */ }): Promise<OutboxEvent[]>; // periods and charges
 export const terms: { define(kind: string, schema: ZodType): void; draft(c, …); offer(c, …); sign(c, …); current(c, source, day): Promise<Terms | null> };
 ```
 
-**Neighbours in invoicing** (`recurring/ports/invoicing.ts`): T15Q's `createDraftInChange` makes every draft; from us it needs customer or `buyer_*` fields, legal entity, currency, issue and delivery day, order reference, owner, org unit and lines with product, quantity, unit, unit price, tax code and supply. TFIN13's `creditInvoiceInChange` makes a credit note with lines we choose. We register the draft source `recurring` (`owns`; `moved` = `moveBilled`)
+**Neighbours in invoicing** (`recurring/ports/invoicing.ts`), with the shapes of `docs/design/part-53.md` 4.0: T15Q's `createDraftInChange` makes every draft (`customerId`, or null and `buyer`; days, `orderReference`, `ownerId`, `orgUnitId`; lines with product, quantity, unit, price, tax code, supply; `lineIds` in the order of the lines). TFIN13's `creditInvoiceInChange` makes a credit note from chosen lines `{ creditedLineId, quantity, unitPrice, description }`: code, supply and product come from the credited line, so a credit placed on another invoice names a line there with the same code. `creditedLines` says which line a person's credit note credited; one without a link is counted by its tax code: the period's own lines first, then adjustments, then charges.
+We register the draft source `recurring` (`owns`; `moved` = `moveBilled`)
 and the posting extension `recurring` (refuses `tax_to_confirm`: a line of a `tax_open` charge whose code is not the confirmed one).
 
 **One draft** (`draftNext`), one `commitChange`: lock the agreement (`for update skip locked` in the job, `for update` for a person); check state, end and `next_draft_on` again; compute the period; lock its pending charges; write the draft and its lines; insert the period (D2);
-tie the charges to their lines; set `next_draft_on`. A period with nothing to bill is stored as `skipped`, `nothing_to_bill`. A refusal (customer deleted, entity archived, `buyer_incomplete`) rolls back, then a change of its own writes `issue` and `retry_on` (tomorrow), so one bad agreement holds up nobody.
+tie the charges to their lines; set `next_draft_on`. With no period left it makes the last paper (D8a) instead. A period with nothing to bill is stored as `skipped`, `nothing_to_bill`. A refusal (customer deleted, entity archived, `buyer_incomplete`) rolls back, then a change of its own writes `issue` and `retry_on` (tomorrow), so one bad agreement holds up nobody.
 Lock order everywhere: agreements by id, periods, charges by id, documents by id.
 
 **The job** `recurring.draft` (queue `automation`, `defineSchedule` every 3,600 s): per legal entity its own today (`localDay`), one indexed query for due agreements, 50 at a time, one transaction per period, `{ again }` after 4 seconds. After a run with drafts one notification per tenant and day to the holders of `post` on invoices: how many drafts, and how many periods and charges wait for a decision.
@@ -403,7 +422,7 @@ Lock order everywhere: agreements by id, periods, charges by id, documents by id
 | `recurring.agreements.list { state?, customerId?, issue?, cursor? }`, `.get { source or id }`, `.preview { id or draft, periods ≤ 24 }`; `recurring.periods.list` and `recurring.charges.list` `{ agreementId, or decide: true, cursor? }`; `recurring.invoices.origin { invoiceId }` | read |
 | `recurring.agreements.create`, `.change`, `.changeRule`, `.setEnd`, `.pause`, `.resume`; `recurring.run { agreementIds ≤ 200, upTo?, confirmPast? }` (what is due by `upTo`, default today); `recurring.bill.make { periods, charges }`; `recurring.periods.skip`, `.link { from, to, invoiceId or externalRef }`; `recurring.charges.add`, `.waive`, `.reopen`, `.confirmTax { id, taxCode }` | asks |
 
-A changing call needs: the source record readable and updatable, and create on the invoice type. Every one takes `commandId`. `.link` ties an old or outside invoice to the next period in order, so history can be entered. `recurring.bill.make` joins periods "to decide" and charges of one customer, entity and currency in one draft; drafts that exist are combined by TFIN9. `.confirmTax` changes the draft's line first and the charge after it; killed in between, posting is still refused. Events: `recurring.period.billed { agreementId, from, invoiceId }`, `recurring.agreement.changed { id }`, `recurring.charge.changed { id }`.
+A changing call needs: the source record readable and updatable, and create on the invoice type. Every one takes `commandId`. `.link` ties an old or outside invoice to the next period in order, so history can be entered. `recurring.bill.make` joins periods "to decide" and charges of one customer, entity and currency in one draft; drafts that exist are combined by TFIN9. The list "to decide" also names a final bill whose paper is gone, with its record. `.confirmTax` changes the draft's line first and the charge after it; killed in between, posting is still refused. Events: `recurring.period.billed { agreementId, from, invoiceId }`, `recurring.agreement.changed { id }`, `recurring.charge.changed { id }`.
 
 ### 5.2 Rental: `packages/server/src/rental/`
 
@@ -414,7 +433,7 @@ Terms (`kind: 'rental'`): price per day, week, month or period; billing rule, ti
 | `rental.price { rateId or price, from, to }`, `rental.check { unitId, from, to }`, `rental.terms.get`, `rental.terms.defaults { unitId }`, `rental.agreements.get` | read | read |
 | `rental.agreements.create { customer or contact, unitId, from, to?, rateId?, persons, commandId }` | a draft with its copy of the terms | saves |
 | `rental.terms.set`; `rental.offer { id, expiresAt }`, `.withdraw`, `.cancel` | the price and terms of the draft; holds the unit, makes the paper through TSAL3 and TSAL4 | asks |
-| `rental.start { id, at, usage }`, `.extend { id, to }`, `.exchangeUnit { id, unitId, at, usageIn, usageOut }`, `.changeTerms { id, from, … }`, `.return { id, at, usage }` | the life of the rental | asks |
+| `rental.start { id, at, usage }`, `.extend { id, to }`, `.exchangeUnit { id, unitId, at, usageIn, usageOut }`, `.changeTerms { id, from, … }`, `.return { id, at, usage }` | the life of the rental; new prices for a rent by cover: `terms_fixed` (D14) | asks |
 
 On TSAL4's event "signed" (electronic or paper), one change: terms `signed`, hold confirmed, billing agreement made, state `signed`. `rental.extend` checks and changes the hold, moves the end of the billing agreement, and writes a new version of the terms; whether that needs a signature is the setting `rental.extensionNeedsSignature` (default no).
 `rental.return` ends the hold once: the second call answers the first one's result and TSAL1 is not called again.
@@ -427,10 +446,10 @@ The supplier's bill itself is not sent to the customer (it shows the purchase pr
 
 ### 5.4 Return and final bill (TRNT3)
 
-`rental.condition.start { rentalUnitId, moment }`, `.complete`, `.compare { rentalUnitId }` (pairs handover and return by section and item key of the same `templateVersionId`, and lists what has no partner), `rental.evidence.linkCreate { rentalUnitId, moment }` → `{ url, until }`, `.linkRevoke`, `rental.damage.decide { id, decision, covered, charged? }` (`open` again too),
-`rental.finalBill.preview { id }`, `.make { id, commandId }`, `.void { id, reason }`, `rental.close { id }`. Compare and preview are `read`; the rest asks. `make` refuses with: `damage_undecided`, `open_draft` (with ids), `not_returned`, `usage_missing`. `void` only when no credit note is posted and each document is a deleted draft or, for the closing invoice, credited in full. `close` refuses `document_open` while a document of the settlement is not posted. The closing invoice is registered as the draft source `rental` without `moved`, so it cannot be combined with others.
-Job `rental.deposit.use`, on `invoicing.document.posted` of a settlement's document, and queued by `make` itself when there is none: waits until all are posted, writes `deposit_uses` with a `newId()` per open invoice, then calls `applyAdvances` for each; five tries, then `failed` and a notification. `none` only when nothing of the rental is open or no deposit was taken.
-**The checklists.** `startChecklist` with the stay as subject, one per moment; our action's `run` calls `addChecklistPhotos`; `make` calls `lockChecklist`, so evidence can still come after the handover and nothing after the bill. A return link made early closes when the time after the real return is over (setting, 24 hours): the `view` decides. They are not attached to the unit, whose later renters' staff need not see them.
+`rental.condition.start { rentalUnitId, moment }`, `.complete`, `.compare { rentalUnitId }` (pairs handover and return by section and item key of the same `templateVersionId`, and lists what has no partner), `rental.evidence.linkCreate { rentalUnitId, moment }` → `{ url, until }`, `.linkRevoke`, `rental.damage.decide { id, decision, covered, charged? }` (`open` again too), `rental.correctReturn { id, at?, usageIn?, reason }`, `rental.condition.leaveOut { rentalUnitId, moment, reason }`,
+`rental.finalBill.preview { id }`, `.make { id, commandId }`, `.void { id, reason }`, `rental.close { id, reason? }`. Compare and preview are `read`; the rest asks. `make` refuses with: `damage_undecided`, `open_draft` (with ids), `not_returned`, `usage_missing`, `checklist_incomplete` (with the moment and the points that are open), and `settled` when a final bill stands and none of its papers is gone (D17: else it makes that one). `correctReturn` and a new decision on a damage work before the final bill and while its closing invoice is gone; the day `at` only without a settlement (`settled`). `void` only when no credit note is posted and each document is a deleted draft or, for the closing invoice, credited in full. `close` refuses `to_decide` (D7), `document_open` while a paper of the settlement is a draft, and, without a reason from a holder of `bill`, `document_gone`, `credit_left` and money that is still open; the reason waives what is on a paper that is gone. The closing invoice is registered as the draft source `rental` without `moved`, so it cannot be combined with others.
+Job `rental.deposit.use`, on `invoicing.document.posted` of a settlement's document, and queued by `make` itself when there is none: waits until all are posted (a paper that is gone counts as not posted until it is made again or given up with `close`), writes `deposit_uses` with a `newId()` per open invoice, then calls `applyAdvances` for each with `source` = the rental, which a job must pass; five tries, then `failed` and a notification. `none` only when nothing of the rental is open or no deposit was taken.
+**The checklists.** `startChecklist` with the stay as subject, one per moment; our action's `run` calls `addChecklistPhotos`; `make` calls `lockChecklist`, so evidence can still come after the handover and nothing after the bill. A checklist that was begun and not finished cannot be locked (part 50: `not_complete`): a person finishes it, where a point can no longer be answered with "not applicable" and a note, or leaves it out with a reason (`.leaveOut`: it is taken off the stay and kept). A return link made early closes when the time after the real return is over (setting, 24 hours): the `view` decides. They are not attached to the unit, whose later renters' staff need not see them.
 
 ### 5.5 Storage (TRNT4), `packages/server/src/storage/`
 
@@ -446,9 +465,9 @@ The measurements of a class come from the pack: per piece, per group of pieces o
 
 ### 5.6 Storage agreements, exchange, fit (TRNT5)
 
-`storage.agreements.create`, `.offer`, `.renew { ids ≤ 200 }`, `.end`, `.close`; `storage.agreements.due { season }` (read: not billed yet); `storage.exchange.plan { agreementId?, workOrderId (opened with part 54's `work.orders.open`), onUnitId, outUnitId, inUnitId, inPlaceId, plannedFor }` (reserves the place), `.make { id, commandId }`, `.cancel`; `storage.fit.find { unitId, branchId?, ownerKind }` (read),
+`storage.agreements.create`, `.offer`, `.renew { ids ≤ 200 }`, `.end` (called again it makes only the paper that is gone, D17), `.close`; `storage.agreements.due { season }` (read: not billed yet); `storage.exchange.plan { agreementId?, workOrderId (opened with part 54's `work.orders.open`), onUnitId, outUnitId, inUnitId, inPlaceId, plannedFor }` (reserves the place), `.make { id, commandId }`, `.cancel`; `storage.fit.find { unitId, branchId?, ownerKind }` (read),
 `storage.fit.addToOffer { offerId, unitId, price }`. "Create drafts for the season" is `recurring.run` with the ids of `.due`.
-`exchange.make`, one change: lock the exchange, then both sets' stays and the place by id; check that the outgoing set stands where planned and the place is reserved for the incoming one; end the outgoing stay and open one on the unit; end the incoming set's stay on the unit and open one in the place; the exchange `done`; event `storage.exchange.done`. We listen to `work.order.moved`: a cancelled order cancels a planned exchange and frees the place. If the old place is wanted for the incoming set, the plan names it and no reservation is needed: the ends are written before the new rows.
+`exchange.make`, one change through `writes.ts`: lock the exchange, then the places by id, then both sets' stays by id (D21); check that the outgoing set stands where planned and the place is reserved for the incoming one; end the outgoing stay and open one on the unit; end the incoming set's stay on the unit and open one in the place; the exchange `done`; event `storage.exchange.done`. We listen to `work.order.moved`: a cancelled order cancels a planned exchange and frees the place. If the old place is wanted for the incoming set, the plan names it and no reservation is needed: the ends are written before the new rows.
 `storage.renewals` (daily job) asks in time: a notification `notice_days` before the end; `ask` (default) ends the agreement when nobody renews it.
 
 ### 5.7 Client
@@ -496,14 +515,14 @@ New blocks exist only where data is not in records or a change is more than savi
 | Screen | Who | What it does | On a phone | Made of | Procedures | Step |
 | --- | --- | --- | --- | --- | --- | --- |
 | Billing of a record | sales, office | rule, lines, next periods with amounts, billed periods with invoice and state, charges; change, pause, end in a drawer | periods as cards | new block `recurring.billing`; boards 24, 25 | `recurring.agreements.*`, `.periods.*`, `.charges.*` | TRNT2S13 |
-| Billing overview | invoicing people | three tabs: due now (choose, make drafts), to decide (bill again, skip), waiting charges and tax to confirm | read and decide; no selection of many | new block `recurring.overview`; boards 13, 24 | `recurring.run`, `.bill.make`, `.periods.*`, `.charges.*` | TRNT2S14 |
+| Billing overview | invoicing people | three tabs: due now (choose, make drafts), to decide (bill again, skip; final bills whose paper is gone), waiting charges and tax to confirm | read and decide; no selection of many | new block `recurring.overview`; boards 13, 24 | `recurring.run`, `.bill.make`, `.periods.*`, `.charges.*` | TRNT2S14 |
 | Rentals, calendar, price lists | counter, manager | list with views (out, late, coming, to settle), calendar of rentals, price lists | list and day view | blocks `list`, `calendar`, `form`, `detail`; boards 13, 23, 25 | record store | TRNT1S11 |
 | A rental | counter | persons, terms, price and clashes while typing, offer, state, coming bills | in steps, one part at a time | new block `rental.agreement` on a `detail` page; boards 24, 25 | `rental.agreements.*`, `.terms.*`, `.price`, `.check`, `.offer` | TRNT1S12 |
 | Start, extend, exchange, return | counter, outside at the unit | one drawer each: time, reading, what follows from it | made for the phone first | the same block; board 25 | `rental.start`, `.extend`, `.exchangeUnit`, `.return` | TRNT1S13 |
 | Costs to pass on | purchasing, office | lines of posted bills without a decision; billable or not, customer, markup, tax | cards | new block `recurring.recharge`, also on the bill's page; board 13 | `recurring.recharge.*` | TRNT6S06 |
-| Handover and return side by side | counter | checklists of both moments (TPREP1's block to fill them in), pairs of pictures, "only at return", set a picture aside, link as a square code | one pair at a time | new block `rental.condition`; board 24 | `rental.condition.*`, `.evidence.*` | TRNT3S11 |
+| Handover and return side by side | counter | checklists of both moments (TPREP1's block to fill them in), pairs of pictures, "only at return", set a picture aside, leave an unfinished checklist out, link as a square code | one pair at a time | new block `rental.condition`; board 24 | `rental.condition.*`, `.evidence.*` | TRNT3S11 |
 | The customer's page | the customer, without account | the pictures asked for, take or choose, sent and checked, closed | phone only | a component in TPREP4's page `/a` | TPREP4's `view` and `run` | TRNT3S12 |
-| Damage and final bill | who has `bill` | damages with cost and decision; preview, make, undo; what is due or goes back; close | read and decide | new block `rental.final_bill`; boards 24, 26 | `rental.damage.decide`, `.finalBill.*`, `.close` | TRNT3S13 |
+| Damage and final bill | who has `bill` | damages with cost and decision; preview, make, undo, make again a paper that is gone, correct the reading; what is due or goes back; close | read and decide | new block `rental.final_bill`; boards 24, 26 | `rental.damage.decide`, `.correctReturn`, `.finalBill.*`, `.close` | TRNT3S13 |
 | A stored set | storeroom | whose, pieces with measurements by group, place, history, pictures, labels | yes | new block `storage.set` on the unit's page; board 24 | `storage.sets.get`, `.pieces.set`, `print.render` | TRNT7S01 |
 | Take in a set | storeroom | whose, class, measurements, place, pictures, labels, in five steps; goes on after an interruption | made for the phone first | drawer of `storage.set`; board 25 | `storage.intake`, `.photos.add`, `.places.free` | TRNT7S02 |
 | Places | storeroom, manager | tree by branch, free, reserved, taken; add, rename, holds one or many; move with the question for the set that stands there | tree one level at a time | new block `storage.places`; boards 13, 25 | `storage.places.*`, `.move`, `.reserve` | TRNT7S03 |
@@ -540,6 +559,7 @@ and how a held deposit is booked; a lawyer confirms, per country, terms for priv
 | --- | --- | --- | --- |
 | KRS1 | 200 agreements of all rules over 24 periods, four workers at once, killed at each of 8 points, every run twice, one gap of 40 days; the draft's `net_total` equals the period's `net` | 0 double, 0 missing, 0 drafts without a period | TRNT2, `pnpm test packages/server/test/recurring/once.test.ts` |
 | KRS2 | 20,000 generated agreements against a slow reference that walks day by day; one to three changes in one period, one of them back; E1 to E3 | 0 differences | TRNT2, `pnpm test packages/recurring/test` |
+| KRS12 | 20,000 random histories of an agreement in memory, both kinds of rent, and 200 on the database (D6 "Proof"): live invoices less credits against what the terms cost, the nearest amount where a person gave or kept back; T15I's `creditAmounts` accepts every credit note; the old faults, put back, are found | 0 differences | TRNT2, `pnpm test packages/server/test/recurring/history.test.ts` |
 | KRS3 | The job with nothing due, tenant with 1,000 agreements | ≤ 20 ms at p95, 1 query per entity, index only | TRNT2, `pnpm kpi:recurring --only KRS3 --gate` |
 | KRS4 | One draft with 5 lines, in a database with 5,000 tenants and 100,000 agreements | ≤ 100 ms at p95 | TRNT2, `… --only KRS4 --gate` |
 | KRS5 | 10,000 generated final bills: billed − credited + closing equals the rent, usage, delay and damage of the signed terms | 0 differences | TRNT3, `pnpm test packages/rental/test` |
@@ -580,13 +600,13 @@ The designs of parts 49, 53, 55 and 57 share these: **A48-1** (a unit is a recor
 ### Of other parts not built yet
 
 - **T15D**: the functions of its step T15DS05 (`lockDocument`, `readChildren`, `writeSystemColumns`, `insertSystemRows`, `replaceSystemRows`, `takePostingNumber`) and `documentStatus`. Asked: that `writeSystemColumns` and `insertSystemRows` also work on a typed table that is no document, with a test. T15D owns that file; TRNT1S01 and TRNT4S01 stop when it is missing.
-- **T15I**: negative lines allowed, a total below zero refused, a credit note keeps the tax of the invoice, `buyer_*` with an empty `customer`. **T15Q**: `createDraftInChange` with the fields of 5.1. **TFIN13**: `creditInvoiceInChange` with chosen lines, `defineDraftSource`, `definePostingExtension`. **T17I**: `purchase_invoice_line` with `tax_code`, `tax_category`, `net_amount`; event `purchasing.invoice.posted`.
+- **T15I**: negative lines allowed, a total below zero refused, a credit note keeps the tax of the invoice, `buyer_*` with an empty `customer`. **T15Q**: `createDraftInChange` with the whole shape of `docs/design/part-53.md` 4.0. **TFIN13**: `creditInvoiceInChange` with chosen lines, `creditedLines`, `defineDraftSource`, `definePostingExtension` (key `recurring`, first in its order). **T17I**: `purchase_invoice_line` with `tax_code`, `tax_category`, `net_amount`; event `purchasing.invoice.posted`.
 - **TSAL1** (`rental/ports/availability.ts`): part 54's names `holdUnit(c, { unitId, purpose, from, to, source })` and `releaseUnit(c, { source, at })`, **inside the caller's transaction**; for us also the purposes `rental` and `offer`, an end of the hold itself, `changeHold`, a check that lists the clashes, and a second release that changes nothing. If it commits by itself: the hold is taken first with our source id, and a sweep releases holds without a rental.
 - **TSAL3, TSAL4** (`ports/agreements.ts`): an agreement of a type we name, filled from values we give, with a link's end; the event "signed" with our source for electronic and paper signing; amend and cancel.
 - **TPREP1** (`ports/condition.ts`), names of part 50, 5.1: `startChecklist`, `checklistOf`, `lockChecklist`, `addChecklistPhotos`, permanent section and item keys. Asked: the block that fills a checklist in, the procedure to set a picture aside, and that the erasure of a person reaches its pictures.
 - **TPREP4** (`ports/evidence.ts`): `defineLinkAction`, `createActionLink` (`replaces: true`), `revokeActionLinks`, the page `/a` with our component. Our subject is a checklist, named `{ typeId: 'checklist', id }`.
-- **TFIN6** (`ports/advances.ts`), names of `docs/design/part-53.md` 10.2: `requestAdvance({ kind: 'security', … })`, `receiveAdvance`, `applyAdvances` (on a posted invoice it records a payment), `payBackAdvance`, `advancesOf`; safe to repeat with the same `commandId`. Asked: the renter may be a contact, so `applyAdvances` compares the advance's source or contact, not the invoice's empty `customer`; and a call from a job without a person.
-- **TFIN9** (part 53, 4.8) combines drafts in one transaction and calls every source: ours moves (D7). We do not use `defineBillingSource`: our key must be written in the same transaction as the draft.
+- **TFIN6** (`ports/advances.ts`), names of `docs/design/part-53.md` 10.2: `requestAdvance({ kind: 'security', payer, source, … })` with `payer` = the renter, a company or a contact, and `source` = the rental; `receiveAdvance`; `applyAdvances({ invoiceId, uses, source, commandId })` (on a posted invoice it records a payment; for a contact it compares the `source`, and a job must pass it); `payBackAdvance`, `advancesOf`; safe to repeat with the same `commandId`.
+- **TFIN9** (part 53, 4.8) combines drafts in one transaction: the lines keep their ids, every source is called, ours moves (D7). We do not use `defineBillingSource`: our key must be written in the same transaction as the draft.
 - **TWRK1** (`ports/jobs.ts`): a work order read by the caller's store, `work.orders.open`, the event `work.order.moved`. **TSAL2** (`ports/offers.ts`): add a line with a unit, price and cost; event "accepted" with line ids. **Parts 51, 56 and 57** (a listing, a marketplace, the figures of stock and age) ask `unitHolder` before they show or count a unit as own; we give them the test `notOwnStock` to run.
 
 ### For others
