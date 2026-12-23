@@ -12,6 +12,7 @@
 // of them locks the run and finds it still active, else it writes nothing (`moveRun`).
 import { type Change, platformApi, TenantBusyError } from '@erp/db';
 import { defineJob, type JobContext, type JobResult, jobByName } from '@erp/jobs';
+import { tenantMailLimits } from '../email/limits.ts';
 import { type CollectAnswer, collectorOf, commitInSlice } from '../intake/collect.ts';
 import {
   COLLECT_JOB,
@@ -95,6 +96,7 @@ async function slice(
     project,
     progress,
     cursor,
+    limits: (await tenantMailLimits(ctx.tenantId)) ?? {},
     sliceMs,
     clock,
   });

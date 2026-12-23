@@ -17,6 +17,7 @@ import {
   type CollectSlice,
   commitInSlice,
 } from '../../src/intake/collect.ts';
+import { beginObject, endObject, type StagePage, stagePage } from '../../src/intake/stage.ts';
 import type { NewRun, RunState } from '../../src/intake/store.ts';
 import { change, runChanged, saveProgress, startIntakeRun } from '../../src/intake/store.ts';
 import type { TestSession } from '../../src/testing.ts';
@@ -163,6 +164,81 @@ export const pagesCollector =
       });
       if (n + 1 < source.pages.length && clock() - started >= sliceMs) {
         return { state: 'again', afterSeconds: 0 };
+      }
+    }
+    return { state: 'done' };
+  };
+
+/** A made-up table: its columns and the pages it is read in. */
+export interface MadeUpTable {
+  name: string;
+  columns: string[];
+  pages: (Pick<StagePage, 'readIds' | 'places' | 'changedAt'> & {
+    /** The columns known by then, when the table has grown. */
+    columns?: string[];
+    rows: (string | null)[][];
+  })[];
+}
+/**
+ * A made-up collector that stages `tables` as a real one does: each table begun empty, a page with
+ * `progress` in one commit, the last one with the end of its table. It stops as `stopped` with the
+ * code of a refusal.
+ */
+export const tablesCollector =
+  (source: {
+    tables: readonly MadeUpTable[];
+    /** Before page `n` of table `t`: an answer ends the slice there; it may throw. */
+    before?: (t: number, n: number) => unknown;
+    /** After every commit, `beginObject`'s too; it may throw, as a process that dies there. */
+    committed?: () => void;
+  }): Collector =>
+  async ({ ctx, run, progress, limits, clock, sliceMs }) => {
+    const at = { projectId: run.projectId, runId: run.id };
+    const started = clock();
+    let table = Number(progress.table ?? 0);
+    let page = Number(progress.page ?? 0);
+    let objectKey = String(progress.key ?? '');
+    for (; table < source.tables.length; table++, page = 0) {
+      const { name, columns, pages } = source.tables[table] as MadeUpTable;
+      for (; page < pages.length; page++) {
+        const answer = (await source.before?.(table, page)) as CollectAnswer | undefined;
+        if (answer) return answer;
+        for (let done = page > 0; !done; ) {
+          const begun = await beginObject(ctx.db, ctx.actor, { ...at, name, columns, empty: true });
+          ({ objectKey, done } = begun);
+          source.committed?.();
+        }
+        const { rows, columns: grown = columns, ...more } = pages[page] as MadeUpTable['pages'][0];
+        const last = page + 1 === pages.length;
+        const next: JsonObject = last
+          ? { table: table + 1 }
+          : { table, page: page + 1, key: objectKey };
+        class Refused extends Error {}
+        try {
+          await commitInSlice(ctx, {
+            ...change(ctx.actor, 'run.page', 'run', run.id),
+            authorize: async () => {},
+            apply: async (tx) => {
+              const staged = await stagePage(tx, {
+                ...at,
+                ...more,
+                objectKey,
+                table: { columns: grown, rows },
+                limits,
+              });
+              if ('refused' in staged) throw new Refused(staged.refused);
+              if (last) await endObject(tx, { projectId: at.projectId, objectKey });
+              await saveProgress(tx, { ...at, progress: next });
+            },
+            audit: () => ({ ...at, table, page }),
+            events: () => [runChanged(at.projectId, at.runId, 'running')],
+          });
+        } catch (error) {
+          if (error instanceof Refused) return { state: 'stopped', code: error.message };
+          throw error;
+        }
+        source.committed?.();
+        if (clock() - started >= sliceMs) return { state: 'again', afterSeconds: 0 };
       }
     }
     return { state: 'done' };

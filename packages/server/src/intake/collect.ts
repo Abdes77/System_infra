@@ -32,6 +32,8 @@ export interface CollectSlice {
   /** The run's two states as last saved (`saveProgress`, `saveCursor`); `{}` in a new run. */
   progress: JsonObject;
   cursor: JsonObject;
+  /** The workspace's resolved limits, read anew for every slice (`stagePage`). */
+  limits: Readonly<Record<string, number>>;
   /** How long this call may work, in milliseconds of `clock`; at least one step is always done. */
   sliceMs: number;
   clock: () => number;

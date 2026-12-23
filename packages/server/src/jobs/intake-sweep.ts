@@ -39,12 +39,14 @@ import { commitInSlice } from '../intake/collect.ts';
 import { settleRun } from '../intake/settle.ts';
 import {
   change,
+  deleteRows,
   projectChanged,
   RUN_JOBS,
   type RunKind,
   type RunState,
   runChanged,
   SWEEP_JOB,
+  type SweptTable,
 } from '../intake/store.ts';
 import { dropSourceFile, removeSourceBytes, SOURCE_FILE_KIND } from '../intake/uploads.ts';
 import { SLICE_MS } from '../limits/bulk.ts';
@@ -168,52 +170,6 @@ const lockProject = async (
   );
   return rows.length > 0;
 };
-
-/** For each table, what tells its rows apart below the project or the run: `deleteRows` goes by it. */
-const ORDER = {
-  intake_source_info: ['kind', 'object', 'seq'],
-  intake_rows: ['object_no', 'row_no'],
-  intake_keys: ['object_no', 'column_no', 'key_hash', 'row_no'],
-  intake_objects: ['object_no'],
-  intake_links: ['source_object', 'source_key'],
-  intake_writes: ['seq', 'command_id'],
-  intake_runs: ['id'],
-  intake_projects: ['id'],
-} as const;
-type SweptTable = keyof typeof ORDER;
-
-/**
- * Deletes at most `limit` rows of `table` that `where` selects (over `t`; its parameters from `$3`)
- * and answers how many. In the order of the key, up to the last row that fits, so each row is
- * compared with that one row only. By a list of addresses, as `workflows-cleanup.ts` does with
- * fewer rows, each row may be compared with the whole list: the planner does that when it takes the
- * workspace for one with hardly any rows, and 20,000 of 250,000 then run past the limit of a
- * transaction (`test/intake/sweep.slow.test.ts`).
- */
-async function deleteRows(
-  tx: TenantWriteTx,
-  table: SweptTable,
-  where: string,
-  params: unknown[],
-  limit: number,
-): Promise<number> {
-  if (limit <= 0) return 0;
-  const key = (row: string) => ORDER[table].map((column) => `${row}.${column}`).join(', ');
-  const [gone] = await tx.query<{ n: number }>(
-    `with last as materialized (
-       select ${key('t')} from tenant.${table} t
-        where t.tenant_id = $1::uuid and ${where}
-        order by ${key('t')} offset $2::int - 1 limit 1),
-     gone as (
-       delete from tenant.${table} t
-        where t.tenant_id = $1::uuid and ${where}
-          and not exists (select 1 from last where (${key('t')}) > (${key('last')}))
-        returning 1)
-     select count(*)::int as n from gone`,
-    [tx.tenantId, limit, ...params],
-  );
-  return gone?.n ?? 0;
-}
 
 // ---------- 1. runs ----------
 

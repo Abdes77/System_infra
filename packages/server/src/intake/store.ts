@@ -597,6 +597,74 @@ export async function markStagingStale(tx: TenantWriteTx): Promise<void> {
   );
 }
 
+/**
+ * Locks the project for a change of what is staged in it, before anything of its staging is read:
+ * no preview counts any more and `touched_at` moves. `run_ended` unless a run of the project is
+ * active, `runId` when it is given; a run of any other project is as unknown as none.
+ */
+export async function touchStaging(
+  tx: TenantWriteTx,
+  projectId: string,
+  runId?: string,
+): Promise<void> {
+  const id = idOf(projectId);
+  const rows = await tx.query(
+    `update tenant.intake_projects set touched_at = now(), preview_run_id = null
+      where tenant_id = $1::uuid and id = $2::uuid returning 1`,
+    [tx.tenantId, id],
+  );
+  if (rows.length === 0) throw new NotFoundError();
+  const run =
+    runId === undefined ? await activeRunOf(tx, id) : await runOfProject(tx, id, runId, '');
+  if (!run || !isActive(run.state)) throw new IntakeConflictError('run_ended');
+}
+
+/** For each table, what tells its rows apart below the project or the run: `deleteRows` goes by it. */
+const ORDER = {
+  intake_source_info: ['kind', 'object', 'seq'],
+  intake_rows: ['object_no', 'row_no'],
+  intake_keys: ['object_no', 'column_no', 'key_hash', 'row_no'],
+  intake_objects: ['object_no'],
+  intake_links: ['source_object', 'source_key'],
+  intake_writes: ['seq', 'command_id'],
+  intake_runs: ['id'],
+  intake_projects: ['id'],
+} as const;
+export type SweptTable = keyof typeof ORDER;
+
+/**
+ * Deletes at most `limit` rows of `table` that `where` selects (over `t`; its parameters from `$3`)
+ * and answers how many. In the order of the key, up to the last row that fits, so each row is
+ * compared with that one row only. By a list of addresses, as `workflows-cleanup.ts` does with
+ * fewer rows, each row may be compared with the whole list: the planner does that when it takes the
+ * workspace for one with hardly any rows, and 20,000 of 250,000 then run past the limit of a
+ * transaction (`test/intake/sweep.slow.test.ts`).
+ */
+export async function deleteRows(
+  tx: TenantWriteTx,
+  table: SweptTable,
+  where: string,
+  params: unknown[],
+  limit: number,
+): Promise<number> {
+  if (limit <= 0) return 0;
+  const key = (row: string) => ORDER[table].map((column) => `${row}.${column}`).join(', ');
+  const [gone] = await tx.query<{ n: number }>(
+    `with last as materialized (
+       select ${key('t')} from tenant.${table} t
+        where t.tenant_id = $1::uuid and ${where}
+        order by ${key('t')} offset $2::int - 1 limit 1),
+     gone as (
+       delete from tenant.${table} t
+        where t.tenant_id = $1::uuid and ${where}
+          and not exists (select 1 from last where (${key('t')}) > (${key('last')}))
+        returning 1)
+     select count(*)::int as n from gone`,
+    [tx.tenantId, limit, ...params],
+  );
+  return gone?.n ?? 0;
+}
+
 // ---------- a run at its job ----------
 
 /** A run its job works on, with what only the job reads: the two states it goes on from. */
