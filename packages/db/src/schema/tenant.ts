@@ -444,7 +444,8 @@ export const connectorCalls = tenantSchema.table(
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.id] }),
-    // Re-created by tenant migration 3723 with the union of every planned source (TSCH).
+    // Re-created by tenant migrations 3612 (TINB2) and 3723 (TSCH), each with the union of every
+    // planned source, so either may run last.
     check(
       'connector_calls_source_check',
       sql`${t.source} in ('test', 'workflow', 'datasource', 'import', 'script', 'inbox', 'integrations', 'schedule')`,
@@ -653,6 +654,57 @@ export const workflowSchedules = tenantSchema.table(
     lastFiredAt: at('last_fired_at'),
   },
   (t) => [primaryKey({ columns: [t.tenantId, t.workflowId] })],
+);
+
+/** One row per import that runs on a schedule, from 0950_import_schedules. */
+export const importSchedules = tenantSchema.table(
+  'import_schedules',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    name: text('name').notNull(),
+    connectionId: uuid('connection_id').notNull(),
+    connectionPin: text('connection_pin').notNull(),
+    operation: text('operation').notNull(),
+    input: jsonb('input').notNull().default({}),
+    rows: jsonb('rows').notNull(),
+    mapping: jsonb('mapping').notNull(),
+    typeId: uuid('type_id').notNull(),
+    matchFieldId: uuid('match_field_id'),
+    schedule: jsonb('schedule').notNull(),
+    ownerUserId: uuid('owner_user_id').notNull(),
+    status: text('status').notNull().default('active'),
+    nextAt: at('next_at'),
+    outboxId: uuid('outbox_id'),
+    lastFiredAt: at('last_fired_at'),
+    lastImportId: uuid('last_import_id'),
+    lastCode: text('last_code'),
+    manualFrom: at('manual_from'),
+    manualCount: integer('manual_count').notNull().default(0),
+    version: integer('version').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('import_schedules_name_check', sql`char_length(${t.name}) between 1 and 100`),
+    check(
+      'import_schedules_connection_pin_check',
+      sql`char_length(${t.connectionPin}) between 1 and 64`,
+    ),
+    check(
+      'import_schedules_input_check',
+      sql`jsonb_typeof(${t.input}) = 'object' and octet_length(${t.input}::text) <= 16384`,
+    ),
+    check('import_schedules_rows_check', sql`jsonb_typeof(${t.rows}) = 'object'`),
+    check(
+      'import_schedules_mapping_check',
+      sql`case when jsonb_typeof(${t.mapping}) = 'array' then jsonb_array_length(${t.mapping}) between 1 and 100 else false end`,
+    ),
+    check('import_schedules_schedule_check', sql`jsonb_typeof(${t.schedule}) = 'object'`),
+    check('import_schedules_status_check', sql`${t.status} in ('active', 'paused')`),
+    check('import_schedules_last_code_check', sql`char_length(${t.lastCode}) <= 64`),
+  ],
 );
 
 /** One row per incoming-call address of a workflow (0823_workflow_hooks). */
@@ -992,6 +1044,86 @@ export const deviceSettings = tenantSchema.table(
 );
 
 /**
+ * The tenant's network allow-list (migration 1215, design part 12, 3.2), one row per tenant. No
+ * row means no restriction. The ranges are checked in code.
+ */
+export const networkPolicy = tenantSchema.table(
+  'network_policy',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    cidrs: text('cidrs').array().notNull(),
+    version: integer('version').notNull().default(1),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId] })],
+);
+
+/**
+ * One user's chat conversation (migration 1320, docs/design/part-13.md §3): seen only by
+ * `userId`, closed when what the user may see changed (`accessDigest`), expired by `expiresAt`.
+ */
+export const aiConversations = tenantSchema.table(
+  'ai_conversations',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    userId: uuid('user_id').notNull(),
+    title: text('title').notNull().default(''),
+    accessDigest: text('access_digest').notNull(),
+    closedAt: at('closed_at'),
+    closedReason: text('closed_reason'),
+    messageCount: integer('message_count').notNull().default(0),
+    tokens: bigint('tokens', { mode: 'number' }).notNull().default(0),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    expiresAt: at('expires_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check(
+      'ai_conversations_closed_reason_check',
+      sql`${t.closedReason} is null or ${t.closedReason} in ('access_changed')`,
+    ),
+    index('ai_conversations_user_idx').on(t.tenantId, t.userId, t.updatedAt.desc()),
+    index('ai_conversations_expires_idx').on(t.tenantId, t.expiresAt),
+  ],
+);
+
+/** One message of a conversation (migration 1320); `grounds` maps a type id to record ids. */
+export const aiMessages = tenantSchema.table(
+  'ai_messages',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    conversationId: uuid('conversation_id').notNull(),
+    seq: integer('seq').notNull(),
+    id: uuid('id').notNull(),
+    role: text('role').notNull(),
+    parts: jsonb('parts').notNull(),
+    stopped: text('stopped'),
+    grounds: jsonb('grounds'),
+    groundsOverflow: boolean('grounds_overflow').notNull().default(false),
+    model: text('model'),
+    tokens: integer('tokens').notNull().default(0),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.conversationId, t.seq] }),
+    uniqueIndex('ai_messages_tenant_id_id_key').on(t.tenantId, t.id),
+    foreignKey({
+      name: 'ai_messages_conversation_fkey',
+      columns: [t.tenantId, t.conversationId],
+      foreignColumns: [aiConversations.tenantId, aiConversations.id],
+    }).onDelete('cascade'),
+    check('ai_messages_role_check', sql`${t.role} in ('user', 'assistant')`),
+    check(
+      'ai_messages_stopped_check',
+      sql`${t.stopped} is null or ${t.stopped} in ('done', 'step_limit', 'declined')`,
+    ),
+  ],
+);
+
+/**
  * The workspace's own design pack (migration 0060, QDSN.3): a pack key or null (a reset); no
  * row, null or an unknown key means the platform default. `updatedBy` is null for the system.
  * `mode` (migration 3830): `light` or `dark` fixes the mode the pack is shown in; null shows it in
@@ -1250,6 +1382,10 @@ export const inboxChannels = tenantSchema.table(
     updatedAt: at('updated_at').notNull().defaultNow(),
     createdBy: uuid('created_by'),
     updatedBy: uuid('updated_by'),
+    /** The SHA-256 of the mailbox proof's token (TINB2S16); never the token. */
+    verifyHash: text('verify_hash'),
+    verifySentAt: at('verify_sent_at'),
+    verifyExpiresAt: at('verify_expires_at'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.id] }),
@@ -1259,7 +1395,7 @@ export const inboxChannels = tenantSchema.table(
     ),
     check(
       'inbox_channels_status_check',
-      sql`${t.status} in ('active', 'paused', 'error', 'disabled')`,
+      sql`${t.status} in ('active', 'paused', 'error', 'disabled', 'unverified')`,
     ),
     check('inbox_channels_name_len', sql`char_length(${t.name}) between 1 and 100`),
     check('inbox_channels_external_id_len', sql`char_length(${t.externalId}) between 1 and 320`),
@@ -1288,10 +1424,13 @@ export const inboxIdentities = tenantSchema.table(
     leadId: uuid('lead_id'),
     leadTypeId: uuid('lead_type_id'),
     leadCommandId: uuid('lead_command_id'),
+    /** The kind of its channel, also after the channel was removed; null on rows before 3616. */
+    channelKind: text('channel_kind'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.id] }),
     uniqueIndex('inbox_identities_external_idx').on(t.tenantId, t.channelId, t.externalId),
+    index('inbox_identities_lead_idx').on(t.tenantId, t.leadId).where(sql`${t.leadId} is not null`),
   ],
 );
 
@@ -1319,6 +1458,8 @@ export const inboxThreads = tenantSchema.table(
     aiPausedReason: text('ai_paused_reason'),
     replyLeaseUntil: at('reply_lease_until'),
     handledThroughSeq: integer('handled_through_seq').notNull().default(0),
+    /** When a person last answered from the provider's own app, as the provider timed it. */
+    lastHumanReplyAt: at('last_human_reply_at'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.conversationId] }),
@@ -1445,6 +1586,71 @@ export const inboxLeadState = tenantSchema.table(
     primaryKey({ columns: [t.tenantId, t.leadId] }),
     check('inbox_lead_state_unread_check', sql`${t.unreadCount} >= 0`),
     index('inbox_lead_state_recent_idx').on(t.tenantId, t.lastMessageAt.desc()),
+  ],
+);
+
+// Meta and widget channels (track TINB2, docs/design/part-36.md 4.3; migrations 3610 and 3611).
+
+/** A website-chat visitor session of a widget channel; a credential, never restored. */
+export const inboxWidgetSessions = tenantSchema.table(
+  'inbox_widget_sessions',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    channelId: uuid('channel_id').notNull(),
+    visitorId: text('visitor_id').notNull(),
+    identityId: uuid('identity_id'),
+    conversationId: uuid('conversation_id'),
+    origin: text('origin').notNull(),
+    ipHash: text('ip_hash'),
+    profile: jsonb('profile').notNull().default({}),
+    expiresAt: at('expires_at').notNull(),
+    revokedAt: at('revoked_at'),
+    lastSeenAt: at('last_seen_at'),
+    lastMessageAt: at('last_message_at'),
+    pendingFiles: uuid('pending_files').array().notNull().default(sql`'{}'::uuid[]`),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check(
+      'inbox_widget_sessions_visitor_id_len',
+      sql`char_length(${t.visitorId}) between 1 and 100`,
+    ),
+    check('inbox_widget_sessions_origin_len', sql`char_length(${t.origin}) between 1 and 300`),
+    check('inbox_widget_sessions_profile_object', sql`jsonb_typeof(${t.profile}) = 'object'`),
+    check('inbox_widget_sessions_profile_size', sql`octet_length(${t.profile}::text) <= 1024`),
+    check('inbox_widget_sessions_pending_files_max', sql`cardinality(${t.pendingFiles}) <= 3`),
+    uniqueIndex('inbox_widget_sessions_visitor_idx').on(t.tenantId, t.channelId, t.visitorId),
+    index('inbox_widget_sessions_channel_idx').on(t.tenantId, t.channelId, t.revokedAt),
+  ],
+);
+
+/** The mirror of a WhatsApp channel's message templates at Meta, one row per name and language. */
+export const inboxWaTemplates = tenantSchema.table(
+  'inbox_wa_templates',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    channelId: uuid('channel_id').notNull(),
+    name: text('name').notNull(),
+    language: text('language').notNull(),
+    status: text('status').notNull(),
+    category: text('category'),
+    components: jsonb('components').notNull().default([]),
+    externalId: text('external_id'),
+    rejectionReason: text('rejection_reason'),
+    syncedAt: at('synced_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.channelId, t.name, t.language] }),
+    check('inbox_wa_templates_name_len', sql`char_length(${t.name}) between 1 and 512`),
+    check('inbox_wa_templates_language_len', sql`char_length(${t.language}) between 2 and 15`),
+    check(
+      'inbox_wa_templates_status_check',
+      sql`${t.status} in ('draft', 'pending', 'approved', 'rejected', 'paused', 'disabled')`,
+    ),
+    check('inbox_wa_templates_components_array', sql`jsonb_typeof(${t.components}) = 'array'`),
+    check('inbox_wa_templates_components_size', sql`octet_length(${t.components}::text) <= 65536`),
   ],
 );
 
@@ -2125,5 +2331,24 @@ export const exchangeRates = tenantSchema.table(
     check('exchange_rates_pair_check', sql`${t.quote} <> ${t.base}`),
     check('exchange_rates_rate_check', sql`${t.rate} > 0`),
     check('exchange_rates_note_length', sql`char_length(${t.note}) <= 200`),
+  ],
+);
+
+export const countryPackEntities = tenantSchema.table(
+  'country_pack_entities',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    legalEntityId: uuid('legal_entity_id').notNull(),
+    packId: text('pack_id').notNull(),
+    packVersion: text('pack_version').notNull(),
+    parts: jsonb('parts').notNull().default(sql`'{}'::jsonb`),
+    appliedAt: at('applied_at').notNull().defaultNow(),
+    appliedBy: uuid('applied_by'),
+    version: integer('version').notNull().default(1),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.legalEntityId] }),
+    check('country_pack_entities_pack_id_check', sql`${t.packId} ~ '^[a-z]{2}$'`),
+    check('country_pack_entities_parts_check', sql`jsonb_typeof(${t.parts}) = 'object'`),
   ],
 );

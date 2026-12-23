@@ -1,4 +1,5 @@
-// The registry: the built-in connectors, what defineConnector refuses at load, hostOf,
+// The registry: the built-in connectors (http, slack, since TINB2S03 whatsapp_cloud and
+// meta_messaging, and the advertising ones), what defineConnector refuses at load, hostOf,
 // policyFor (port 443 only), settingIssues, and the package export for server-admin.
 import { readFileSync } from 'node:fs';
 import { FEATURE_KEYS } from '@erp/config';
@@ -19,7 +20,7 @@ import {
 import * as published from '../../src/connectors/types/index.ts';
 
 /** The connectors written for a tenant's own secrets, which have no sign-in. */
-const WITHOUT_OAUTH = ['http', 'slack', 'calendly'];
+const WITHOUT_OAUTH = ['http', 'slack', 'calendly', 'whatsapp_cloud', 'meta_messaging'];
 /** The advertising connectors (autobuild/SPEC.md Q41.405): a sign-in and no operation. */
 const ADS = ['google_ads', 'meta_ads', 'microsoft_ads', 'tiktok_ads', 'linkedin_ads'];
 /** Every built-in connector, in registration order. */
@@ -45,12 +46,18 @@ const def = (over: Partial<ConnectorDef>): ConnectorDef => ({
 });
 
 describe('registry', () => {
-  it('holds http and slack, each with a known feature key, and the three connector keys exist', () => {
+  it('holds http, slack, calendly, whatsapp_cloud and meta_messaging, each with a known feature key, and the connector keys exist', () => {
     expect(connectorTypes().map((c) => c.key)).toEqual(KEYS);
     expect(getConnector('http')).toBe(http);
     expect(getConnector('slack')).toBe(slack);
     expect(getConnector('nope')).toBeUndefined();
-    for (const key of ['connectors.core', 'connectors.http', 'connectors.slack']) {
+    for (const key of [
+      'connectors.core',
+      'connectors.http',
+      'connectors.slack',
+      'inbox.whatsapp',
+      'inbox.meta',
+    ]) {
       expect(FEATURE_KEYS).toContain(key);
     }
     for (const c of connectorTypes()) expect(FEATURE_KEYS, c.key).toContain(c.feature);
@@ -67,6 +74,12 @@ describe('registry', () => {
     expect(() =>
       defineConnector(def({ key: 'probe3', test: { operation: 'missing', input: {} } })),
     ).toThrow(/tests a missing operation/);
+    expect(() =>
+      defineConnector(def({ key: 'probe4', operations: [{ ...op, readError: 'x' as never }] })),
+    ).toThrow(/readError that is no function/);
+    expect(() =>
+      defineConnector(def({ key: 'probe5', operations: [{ ...op, raw: false as never }] })),
+    ).toThrow(/raw that is not true/);
     expect(connectorTypes().map((c) => c.key)).toEqual(KEYS);
   });
 
@@ -97,13 +110,13 @@ describe('registry', () => {
   it('refuses a platform OAuth secret name and an oauth member on a host from a setting', () => {
     expect(() =>
       defineConnector(
-        def({ key: 'probe4', secrets: [{ name: 'oauthAccessToken', labelKey: 'connectors:x.s' }] }),
+        def({ key: 'probe6', secrets: [{ name: 'oauthAccessToken', labelKey: 'connectors:x.s' }] }),
       ),
     ).toThrow(/declares the platform secret oauthAccessToken/);
     expect(() =>
       defineConnector(
         def({
-          key: 'probe5',
+          key: 'probe7',
           hosts: { fromSetting: 'baseUrl' },
           settings: [{ name: 'baseUrl', type: 'url', labelKey: 'connectors:x.base' }],
           oauth: {
@@ -197,7 +210,7 @@ describe('registry', () => {
     expect(settingIssues(slack, {})).toEqual([]);
   });
 
-  it('the package export registers both connectors and holds no secret, call, store or adapter code', () => {
+  it('the package export registers the connectors and holds no secret, call, store or adapter code', () => {
     expect(published.connectorTypes().map((c) => c.key)).toEqual(KEYS);
     expect(published.getConnector('slack')).toBe(slack);
     const pkg = JSON.parse(readFileSync('packages/server/package.json', 'utf8')) as {
@@ -209,6 +222,8 @@ describe('registry', () => {
       'types/index.ts',
       'types/http.ts',
       'types/slack.ts',
+      'types/whatsapp-cloud.ts',
+      'types/meta-messaging.ts',
       'types/google-ads.ts',
       'types/meta-ads.ts',
       'types/microsoft-ads.ts',

@@ -93,23 +93,46 @@ describe.each(CASES)('%s', (name, one) => {
     }
   });
 
-  it('gives whole values or an error for a wrong type in every place', () => {
-    const digits = '9'.repeat(1_000);
-    const swaps = [
-      ...[null, true, false, 0, -1, 1.5, 1e300, '', '0', '000', 'x', ' ', '-1', '1e9', digits],
-      ...['\ud83d', 'a\u0000b', '\udc00', [], {}, [null], [[]], [{}], { list: null }, ['\ud83d']],
-      ...[JSON.parse('{"__proto__":{"id":"1"}}'), { constructor: 1, length: 3 }],
-    ];
-    for (const fixture of answers) {
+  // Every place of every answer, in slices of one case each: an operation with many fields has so
+  // many places that one case over all of them came near the time limit. Together the slices are
+  // the whole list (checked first).
+  const placesOf = () =>
+    answers.flatMap((fixture) => {
       const tree = treeOf(fixture);
-      if (tree === undefined) continue;
+      if (tree === undefined) return [];
       const places = new Set<string>();
       for (const [path] of leavesOf(tree)) {
         for (let depth = 0; depth <= path.length; depth++) {
           places.add(JSON.stringify(path.slice(0, depth)));
         }
       }
-      for (const place of places) {
+      return [...places].map((place) => ({ fixture, tree, place }));
+    });
+  const whole = placesOf();
+  const SLICE = 32;
+  const slices = Array.from({ length: Math.ceil(whole.length / SLICE) }, (_, n) => ({
+    part: `${n + 1}`,
+    places: whole.slice(n * SLICE, (n + 1) * SLICE),
+  }));
+
+  it('the slices below are every place of every answer, each once', () => {
+    const named = (list: typeof whole) => list.map((p) => `${p.fixture.file} ${p.place}`);
+    expect(named(slices.flatMap((s) => s.places))).toEqual(named(placesOf()));
+    expect(new Set(whole.map((p) => p.fixture))).toEqual(
+      new Set(answers.filter((fixture) => treeOf(fixture) !== undefined)),
+    );
+  });
+
+  it.each(slices)(
+    'gives whole values or an error for a wrong type in every place (part $part)',
+    ({ places }) => {
+      const digits = '9'.repeat(1_000);
+      const swaps = [
+        ...[null, true, false, 0, -1, 1.5, 1e300, '', '0', '000', 'x', ' ', '-1', '1e9', digits],
+        ...['\ud83d', 'a\u0000b', '\udc00', [], {}, [null], [[]], [{}], { list: null }, ['\ud83d']],
+        ...[JSON.parse('{"__proto__":{"id":"1"}}'), { constructor: 1, length: 3 }],
+      ];
+      for (const { fixture, tree, place } of places) {
         for (const swap of swaps) {
           const body = JSON.stringify(withAt(tree, JSON.parse(place), swap));
           const answer = run(one, fixture, body);
@@ -119,8 +142,8 @@ describe.each(CASES)('%s', (name, one) => {
           throw new Error(`${fixture.file}, ${place} as ${what}: ${fault}`);
         }
       }
-    }
-  });
+    },
+  );
 
   it('finds nothing behind __proto__ or constructor', () => {
     for (const fixture of answers) {

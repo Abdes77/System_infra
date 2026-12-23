@@ -3,7 +3,7 @@
 // is two projects with the same environment and setup: `node-isolated` for the files that need a
 // fresh module context (they mock modules, stub env or globals, write process.env, change the
 // working directory, fake timers, spy, change module state, add process listeners, read module
-// state another file changes, or belong to the isolation and permission suites), `node` for the
+// state another file changes, or belong to the isolation, permission and security suites), `node` for the
 // rest, which share their worker's modules.
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
@@ -98,10 +98,11 @@ describe('vitest projects', () => {
 describe('the node side: shared and isolated files', () => {
   const files = nodeTestFiles();
 
-  it('finds the node test files, without the slow ones', () => {
+  it('finds the node test files, without the slow ones and the standby ones', () => {
     expect(files.length).toBeGreaterThan(500);
     expect(files).toContain('tools/test/vitest-projects.test.ts');
     expect(files.some((f) => f.endsWith('.slow.test.ts'))).toBe(false);
+    expect(files.some((f) => f.endsWith('.replica.test.ts'))).toBe(false);
   });
 
   it('runs every node test file in exactly one node project: isolated exactly when it needs it', () => {
@@ -432,11 +433,22 @@ describe('a file that undoes what it changes', () => {
     ]);
   });
 
-  it('moves no file of the isolation and permission suites, whatever it undoes', () => {
-    for (const f of nodeTestFiles().filter((x) =>
-      /^(packages\/server\/test\/(isolation|permissions)\/|packages\/permissions\/test\/)/.test(x),
-    )) {
+  it('moves no file of the isolation, permission and security suites, whatever it undoes', () => {
+    const suites = nodeTestFiles().filter((x) =>
+      /^(packages\/server\/test\/(isolation|permissions|security)\/|packages\/permissions\/test\/)/.test(
+        x,
+      ),
+    );
+    // the security suite (review SHOULD of track TVSP) is among them, every file of its folder
+    const security = suites.filter((f) => f.startsWith('packages/server/test/security/'));
+    const onDisk = readdirSync('packages/server/test/security', { recursive: true })
+      .map(String)
+      .filter((f) => f.endsWith('.test.ts'));
+    expect(security.length).toBeGreaterThan(0);
+    expect(security).toHaveLength(onDisk.length);
+    for (const f of suites) {
       expect(nodeIsolationReasons(f), f).toContain('isolation or permission suite');
+      expect(projectsOf(f), f).toEqual(['node-isolated']);
     }
   });
 });

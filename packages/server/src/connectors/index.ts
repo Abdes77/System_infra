@@ -4,11 +4,13 @@
 import './types/index.ts';
 
 export {
+  CONNECTOR_BODY_MAX_BYTES,
   type ConnectorCallInput,
   type ConnectorCallResult,
   type ConnectorCallSource,
   callConnector,
   OAUTH_REFRESH_WITHIN_SECONDS,
+  usableConnection,
 } from './call.ts';
 export {
   authorizeUrl,
@@ -72,12 +74,14 @@ export {
   type ConnectionSummary,
   type ConnectorCallSummary,
   type CreateConnectionInput,
+  connectionPin,
   createConnection,
   listCalls,
   listConnections,
   MAX_SECRET_LENGTH,
   MAX_TESTS_PER_HOUR,
   readConnection,
+  readConnectionByKey,
   recentTestCount,
   recordTest,
   removeConnection,
@@ -100,6 +104,22 @@ export {
 } from './types/http.ts';
 export { linkedinAds } from './types/linkedin-ads.ts';
 export { metaAds } from './types/meta-ads.ts';
+export {
+  HUMAN_AGENT_TAG,
+  isMetaCdnHost,
+  META_CDN_DOMAINS,
+  metaMessaging,
+  RESPONSE,
+  SENDER_ACTIONS,
+} from './types/meta-messaging.ts';
 export { microsoftAds } from './types/microsoft-ads.ts';
 export { isSlackWebhookPath, SLACK_HOST, slack } from './types/slack.ts';
 export { tiktokAds } from './types/tiktok-ads.ts';
+export {
+  graphErrorDetail,
+  META_MEDIA_MAX_BYTES,
+  META_MEDIA_POLICY,
+  readBody,
+  WHATSAPP_MEDIA_HOST,
+  whatsappCloud,
+} from './types/whatsapp-cloud.ts';
