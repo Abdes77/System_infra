@@ -6150,6 +6150,12 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TIMPPS06, chosen in review: Salesforce accounts also need `Website`, contacts `MailingCity`, notes `IsPrivate`: without them the quotes and orders of a real backup became companies, and its users and campaign members (which may have `AccountId`) contacts.
 - TIMPPS06, chosen in review, in place of the owner ids above: Zoho accounts, leads, tasks, vendors and campaigns are known by the name column of their owner, contacts by `Account Name`; the note could not confirm the `.id` headers, and the links by name are for exports without them. Every Zoho table needs a column of Zoho's own or `Record Id`, so a price list from elsewhere is not left out.
 - TIMPPS06, chosen in review: an overridden choice whose own cell is blank, with no other column deciding, is no value and no issue (`profile-plan.ts`): its `other` is `empty` when such a row is there and no combination is lost, else `error` as before.
+- TIMPPS07a, chosen, what the last three profiles are known by: Jobber by `J-ID`, `Is Company?` and `Last Name`; Google's newer set by the two names, `File As` and `Labels`, the older by its two names and `Group Membership`; both forms of Outlook by the two names and `E-mail Address`, the classic also by `User 1`, the web form by `Given Yomi`. `Categories` was not taken for the classic form: with a name and an e-mail address it stands in lists of other systems too, in Swedish above all.
+- TIMPPS07a, chosen: a box number of an Outlook address is joined between the street and the city, as Google orders it; the noted list has it far behind the other parts and the fixtures do not judge its place.
+- TIMPPS07a, chosen: Outlook's `Categories` are divided at `;` alone, since the plan format has one separator; the note expects a comma under American settings, where several categories become one new tag.
+- TIMPPS07a, chosen, from memory: `Sant` and `Falskt` for `Private` of a Swedish Outlook, `yes` and `no` beside `true` and `false` for the switches of Jobber.
+- TIMPPS07a, chosen: the new field `notes` keeps the label `Description` in the address books and Jobber, because one key has one label in every profile (`labels:` test) and Salesforce and Zoho CRM gave it that one.
+- TIMPPS07a, chosen: `complete: profiles` asks that the seven systems are among the profiles, not that they are all, so that the vCard profile is added without a change of the test.
 
 ## Final build, track TADL
 

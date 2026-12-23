@@ -982,3 +982,442 @@ Limits:
 - split-parent: when a module that links point at comes in several files, those links are not made and stay open.
 - missing-required: a contact without a last name, a lead or account without a name, a deal without a name or stage, a task without a subject and a note without title and content are refused by the store.
 - currency: an export without a `Currency` column takes the currency of the workspace.
+
+## jobber
+
+No real export file was available. The headers are those two other projects wrote down from the client file (the note, 2.3); Jobber itself publishes no list. The headers of its import are further names, since old files get reshaped to them.
+
+The client file is known by `J-ID`, `Is Company?` and `Last Name`. A file in the form of the import has no `J-ID` and is not recognised. The reports of the system (quotes, jobs, visits, invoices) are other files and no part of this profile.
+
+### clients
+
+| Column | Aliases | Goes to | From |
+| --- | --- | --- | --- |
+| `J-ID` | | `sourceId` | `jobber.md` 2.3 |
+| `Is Company?` | `Is Company` | `is_company` | `jobber.md` 2.3 |
+| `Display Name` | `Full name` | none: duplicate | `jobber.md` 2.3; the other names are those of its import |
+| `Company Name` | | `company_name` | `jobber.md` 2.3 |
+| `Title` | | `salutation` | `jobber.md` 2.3 |
+| `First Name` | | `first_name` | `jobber.md` 2.3 |
+| `Last Name` | | `last_name` | `jobber.md` 2.3 |
+| `E-mails` | `Email` | `email` | `jobber.md` 2.3; the other names are those of its import |
+| `Main Phone #s` | `Main Phone` | `phone` | `jobber.md` 2.3; the other names are those of its import |
+| `Mobile Phone #s` | `Mobile Phone` | `mobile_phone` | `jobber.md` 2.3; the other names are those of its import |
+| `Home Phone #s` | `Home Phone` | `home_phone` | `jobber.md` 2.3; the other names are those of its import |
+| `Work Phone #s` | `Work Phone` | `business_phone` | `jobber.md` 2.3; the other names are those of its import |
+| `Fax Phone #s` | `Fax` | `fax` | `jobber.md` 2.3; the other names are those of its import |
+| `Other Phone #s` | `Other Phone` | `other_phone` | `jobber.md` 2.3; the other names are those of its import |
+| `Text Message Enabled Phone #` | `Text Message Enabled Phone Number` | `sms_phone` | `jobber.md` 2.3; the other names are those of its import |
+| `Tags` | | `tags` | `jobber.md` 2.3 |
+| `Lead Source` | | `lead_source` | `jobber.md` 2.3 |
+| `Created Date` | | none: system | `jobber.md` 2.3 |
+| `Archived` | | `archived` | `jobber.md` 2.3 |
+| `Receives automatic visit reminders?` | | none: system | `jobber.md` 2.3 |
+| `Receives automatic job follow-ups?` | | none: system | `jobber.md` 2.3 |
+| `Receives automatic quote follow-ups?` | | none: system | `jobber.md` 2.3 |
+| `Receives automatic invoice follow-ups?` | | none: system | `jobber.md` 2.3 |
+| `Service Property Name` | | `property_name` | `jobber.md` 2.3 |
+| `Service Street 1` | `Street` | `address` | `jobber.md` 2.3; the other names are those of its import |
+| `Service Street 2` | | `address` | `jobber.md` 2.3 |
+| `Service City` | `City` | `address` | `jobber.md` 2.3; the other names are those of its import |
+| `Service State` | `Service Province`, `Province/State`, `State`, `Province` | `address` | `jobber.md` 2.3; `Service Province` our reading of it, marked [Own]; the other names without `Service` are those of its import |
+| `Service Zip code` | `Service Postal Code`, `Postal Code`, `Zip code` | `address` | `jobber.md` 2.3; `Service Postal Code` our reading of it, marked [Own]; the other names without `Service` are those of its import |
+| `Service Country` | `Country` | `address` | `jobber.md` 2.3; the other names are those of its import |
+| `Billing Street 1` | | `billing_address` | `jobber.md` 2.3 |
+| `Billing Street 2` | | `billing_address` | `jobber.md` 2.3 |
+| `Billing City` | | `billing_address` | `jobber.md` 2.3 |
+| `Billing State` | `Billing Province` | `billing_address` | `jobber.md` 2.3; `Billing Province` our reading of it, marked [Own] |
+| `Billing Zip code` | `Billing Postal Code` | `billing_address` | `jobber.md` 2.3; `Billing Postal Code` our reading of it, marked [Own] |
+| `Billing Country` | | `billing_address` | `jobber.md` 2.3 |
+| `Account Balance` | | `account_balance` | `jobber.md` 2.3, a header of its import |
+| `Note` | | `notes` | `jobber.md` 2.3, a header of its import |
+
+- Every client becomes a contact, a company too: `is_company` marks it, `company_name` has its name. The note says that `Company Name` may hold door codes or other remarks.
+- `Title` is a form of address and never the job title.
+- The columns of an address are joined with a comma, the service address into `address`, the billing address into `billing_address`.
+- A cell with several e-mail addresses or telephone numbers cannot be read as one and is an issue of its row.
+- The comma between tags and the words `true`, `false`, `yes` and `no` of the switches come from memory.
+- The customer's own fields (`CFT[…]`, `CFS[…]`, `PFT[…]`) are named by nobody and go to the rules.
+
+Limits:
+
+- client-rows: a client with several properties stands on several rows, each with its own `J-ID`, and becomes several contacts.
+- missing-required: a client without a last name, such as a company without a named person, is refused by the store.
+- currency: `Account Balance` has no currency column; the currency of the workspace is taken.
+
+## google-contacts
+
+No real export file was available. The two tables are the two header sets of Google's own CSV; its Outlook form belongs to `outlook-contacts`. The note found no Swedish header and none was made up (2.7).
+
+The newer set is known by `First Name`, `Last Name`, `File As` and `Labels`, the older one by `Given Name`, `Family Name` and `Group Membership`. No column holds an id.
+
+### contacts-new
+
+| Column | Aliases | Goes to | From |
+| --- | --- | --- | --- |
+| `First Name` | | `first_name` | `google-contacts.md` 2.3 |
+| `Middle Name` | | `first_name` | `google-contacts.md` 2.3 |
+| `Last Name` | | `last_name` | `google-contacts.md` 2.3 |
+| `Phonetic First Name` | | `phonetic_name` | `google-contacts.md` 2.3 |
+| `Phonetic Middle Name` | | `phonetic_name` | `google-contacts.md` 2.3 |
+| `Phonetic Last Name` | | `phonetic_name` | `google-contacts.md` 2.3 |
+| `Name Prefix` | | `salutation` | `google-contacts.md` 2.3 |
+| `Name Suffix` | | `name_suffix` | `google-contacts.md` 2.3 |
+| `Nickname` | | `nickname` | `google-contacts.md` 2.3 |
+| `File As` | | none: duplicate | `google-contacts.md` 2.3 |
+| `Organization Name` | `Organisation Name` | `company_name` | `google-contacts.md` 2.3; `Organisation Name` as its import template writes it (2.4) |
+| `Organization Title` | `Organisation Title` | `job_title` | `google-contacts.md` 2.3; `Organisation Title` as its import template writes it (2.4) |
+| `Organization Department` | `Organisation Department` | `department` | `google-contacts.md` 2.3; `Organisation Department` as its import template writes it (2.4) |
+| `Birthday` | | none: private | `google-contacts.md` 2.3 |
+| `Notes` | | `notes` | `google-contacts.md` 2.3 |
+| `Photo` | | none: system | `google-contacts.md` 2.3 |
+| `Labels` | | `labels` | `google-contacts.md` 2.3 |
+| `E-mail 1 - Label` | `Email 1 - Label` | `email_labels` | `google-contacts.md` 2.3; `Email 1 - Label` as its import template writes it (2.4) |
+| `E-mail 1 - Value` | `Email 1 - Value` | `email` | `google-contacts.md` 2.3; `Email 1 - Value` as its import template writes it (2.4) |
+| `E-mail 2 - Label` | `Email 2 - Label` | `email_labels` | `google-contacts.md` 2.3; `Email 2 - Label` as its import template writes it (2.4) |
+| `E-mail 2 - Value` | `Email 2 - Value` | `email_2` | `google-contacts.md` 2.3; `Email 2 - Value` as its import template writes it (2.4) |
+| `E-mail 3 - Label` | `Email 3 - Label` | `email_labels` | `google-contacts.md` 2.3; `Email 3 - Label` as its import template writes it (2.4) |
+| `E-mail 3 - Value` | `Email 3 - Value` | `email_3` | `google-contacts.md` 2.3; `Email 3 - Value` as its import template writes it (2.4) |
+| `E-mail 4 - Label` | `Email 4 - Label` | `email_labels` | `google-contacts.md` 2.3, by its numbering; `Email 4 - Label` as its import template writes it (2.4) |
+| `E-mail 4 - Value` | `Email 4 - Value` | `more_emails` | `google-contacts.md` 2.3, by its numbering; `Email 4 - Value` as its import template writes it (2.4) |
+| `E-mail 5 - Label` | `Email 5 - Label` | `email_labels` | `google-contacts.md` 2.3, by its numbering; `Email 5 - Label` as its import template writes it (2.4) |
+| `E-mail 5 - Value` | `Email 5 - Value` | `more_emails` | `google-contacts.md` 2.3, by its numbering; `Email 5 - Value` as its import template writes it (2.4) |
+| `Phone 1 - Label` | | `phone_labels` | `google-contacts.md` 2.3 |
+| `Phone 1 - Value` | | `phone` | `google-contacts.md` 2.3 |
+| `Phone 2 - Label` | | `phone_labels` | `google-contacts.md` 2.3 |
+| `Phone 2 - Value` | | `phone_2` | `google-contacts.md` 2.3 |
+| `Phone 3 - Label` | | `phone_labels` | `google-contacts.md` 2.3 |
+| `Phone 3 - Value` | | `phone_3` | `google-contacts.md` 2.3 |
+| `Phone 4 - Label` | | `phone_labels` | `google-contacts.md` 2.3, by its numbering |
+| `Phone 4 - Value` | | `more_phones` | `google-contacts.md` 2.3, by its numbering |
+| `Phone 5 - Label` | | `phone_labels` | `google-contacts.md` 2.3, by its numbering |
+| `Phone 5 - Value` | | `more_phones` | `google-contacts.md` 2.3, by its numbering |
+| `Address 1 - Label` | | `address_labels` | `google-contacts.md` 2.3 |
+| `Address 1 - Formatted` | | `address` | `google-contacts.md` 2.3 |
+| `Address 1 - Street` | | `address` | `google-contacts.md` 2.3 |
+| `Address 1 - Extended Address` | | `address` | `google-contacts.md` 2.3 |
+| `Address 1 - PO Box` | | `address` | `google-contacts.md` 2.3 |
+| `Address 1 - City` | | `address` | `google-contacts.md` 2.3 |
+| `Address 1 - Region` | | `address` | `google-contacts.md` 2.3 |
+| `Address 1 - Postal Code` | | `address` | `google-contacts.md` 2.3 |
+| `Address 1 - Country` | | `address` | `google-contacts.md` 2.3 |
+| `Address 2 - Label` | | `address_labels` | `google-contacts.md` 2.3, by its numbering |
+| `Address 2 - Formatted` | | `other_address` | `google-contacts.md` 2.3, by its numbering |
+| `Address 2 - Street` | | `other_address` | `google-contacts.md` 2.3, by its numbering |
+| `Address 2 - Extended Address` | | `other_address` | `google-contacts.md` 2.3, by its numbering |
+| `Address 2 - PO Box` | | `other_address` | `google-contacts.md` 2.3, by its numbering |
+| `Address 2 - City` | | `other_address` | `google-contacts.md` 2.3, by its numbering |
+| `Address 2 - Region` | | `other_address` | `google-contacts.md` 2.3, by its numbering |
+| `Address 2 - Postal Code` | | `other_address` | `google-contacts.md` 2.3, by its numbering |
+| `Address 2 - Country` | | `other_address` | `google-contacts.md` 2.3, by its numbering |
+| `Relation 1 - Label` | | none: private | `google-contacts.md` 2.3 |
+| `Relation 1 - Value` | | none: private | `google-contacts.md` 2.3 |
+| `Website 1 - Label` | | `website_labels` | `google-contacts.md` 2.3 |
+| `Website 1 - Value` | | `website` | `google-contacts.md` 2.3 |
+| `Event 1 - Label` | | none: private | `google-contacts.md` 2.3 |
+| `Event 1 - Value` | | none: private | `google-contacts.md` 2.3 |
+| `Custom Field 1 - Label` | | `custom_fields` | `google-contacts.md` 2.3 |
+| `Custom Field 1 - Value` | | `custom_fields` | `google-contacts.md` 2.3 |
+| `Relation 2 - Label` | | none: private | `google-contacts.md` 2.3, by its numbering |
+| `Relation 2 - Value` | | none: private | `google-contacts.md` 2.3, by its numbering |
+| `Website 2 - Label` | | `website_labels` | `google-contacts.md` 2.3, by its numbering |
+| `Website 2 - Value` | | `website_2` | `google-contacts.md` 2.3, by its numbering |
+| `Event 2 - Label` | | none: private | `google-contacts.md` 2.3, by its numbering |
+| `Event 2 - Value` | | none: private | `google-contacts.md` 2.3, by its numbering |
+| `Custom Field 2 - Label` | | `custom_fields` | `google-contacts.md` 2.3, by its numbering |
+| `Custom Field 2 - Value` | | `custom_fields` | `google-contacts.md` 2.3, by its numbering |
+
+### contacts-old
+
+| Column | Aliases | Goes to | From |
+| --- | --- | --- | --- |
+| `Name` | | none: duplicate | `google-contacts.md` 2.4 |
+| `Given Name` | | `first_name` | `google-contacts.md` 2.4 |
+| `Additional Name` | | `first_name` | `google-contacts.md` 2.4 |
+| `Family Name` | | `last_name` | `google-contacts.md` 2.4 |
+| `Yomi Name` | | none: duplicate | `google-contacts.md` 2.4 |
+| `Given Name Yomi` | | `phonetic_name` | `google-contacts.md` 2.4 |
+| `Additional Name Yomi` | | `phonetic_name` | `google-contacts.md` 2.4 |
+| `Family Name Yomi` | | `phonetic_name` | `google-contacts.md` 2.4 |
+| `Name Prefix` | | `salutation` | `google-contacts.md` 2.4 |
+| `Name Suffix` | | `name_suffix` | `google-contacts.md` 2.4 |
+| `Initials` | | none: duplicate | `google-contacts.md` 2.4 |
+| `Nickname` | | `nickname` | `google-contacts.md` 2.4 |
+| `Short Name` | | none: duplicate | `google-contacts.md` 2.4 |
+| `Maiden Name` | | none: private | `google-contacts.md` 2.4 |
+| `Birthday` | | none: private | `google-contacts.md` 2.4 |
+| `Gender` | | none: private | `google-contacts.md` 2.4 |
+| `Hobby` | | none: private | `google-contacts.md` 2.4 |
+| `Location` | | `location` | `google-contacts.md` 2.4 |
+| `Billing Information` | | `billing_information` | `google-contacts.md` 2.4 |
+| `Directory Server` | | none: system | `google-contacts.md` 2.4 |
+| `Mileage` | | `mileage` | `google-contacts.md` 2.4 |
+| `Occupation` | | `profession` | `google-contacts.md` 2.4 |
+| `Sensitivity` | | `sensitivity` | `google-contacts.md` 2.4 |
+| `Priority` | | `priority` | `google-contacts.md` 2.4 |
+| `Subject` | | `subject` | `google-contacts.md` 2.4 |
+| `Notes` | | `notes` | `google-contacts.md` 2.4 |
+| `Language` | | `language` | `google-contacts.md` 2.4, marked [M] |
+| `Photo` | | none: system | `google-contacts.md` 2.4, marked [M] |
+| `Group Membership` | | `labels` | `google-contacts.md` 2.4 |
+| `IM 1 - Type` | | `chat` | `google-contacts.md` 2.4, marked [M] |
+| `IM 1 - Service` | | `chat` | `google-contacts.md` 2.4, marked [M] |
+| `IM 1 - Value` | | `chat` | `google-contacts.md` 2.4, marked [M] |
+| `Organization 1 - Type` | | none: system | `google-contacts.md` 2.4 |
+| `Organization 1 - Name` | | `company_name` | `google-contacts.md` 2.4 |
+| `Organization 1 - Yomi Name` | | none: duplicate | `google-contacts.md` 2.4 |
+| `Organization 1 - Title` | | `job_title` | `google-contacts.md` 2.4 |
+| `Organization 1 - Department` | | `department` | `google-contacts.md` 2.4 |
+| `Organization 1 - Symbol` | | `ticker_symbol` | `google-contacts.md` 2.4 |
+| `Organization 1 - Location` | | `office_location` | `google-contacts.md` 2.4 |
+| `Organization 1 - Job Description` | | `job_description` | `google-contacts.md` 2.4 |
+| `E-mail 1 - Type` | `Email 1 - Type` | `email_labels` | `google-contacts.md` 2.4; `Email 1 - Type` after the spelling of its import template (2.4) |
+| `E-mail 1 - Value` | `Email 1 - Value` | `email` | `google-contacts.md` 2.4; `Email 1 - Value` as its import template writes it (2.4) |
+| `E-mail 2 - Type` | `Email 2 - Type` | `email_labels` | `google-contacts.md` 2.4; `Email 2 - Type` after the spelling of its import template (2.4) |
+| `E-mail 2 - Value` | `Email 2 - Value` | `email_2` | `google-contacts.md` 2.4; `Email 2 - Value` as its import template writes it (2.4) |
+| `E-mail 3 - Type` | `Email 3 - Type` | `email_labels` | `google-contacts.md` 2.4; `Email 3 - Type` after the spelling of its import template (2.4) |
+| `E-mail 3 - Value` | `Email 3 - Value` | `email_3` | `google-contacts.md` 2.4; `Email 3 - Value` as its import template writes it (2.4) |
+| `E-mail 4 - Type` | `Email 4 - Type` | `email_labels` | `google-contacts.md` 2.4, by its numbering; `Email 4 - Type` after the spelling of its import template (2.4) |
+| `E-mail 4 - Value` | `Email 4 - Value` | `more_emails` | `google-contacts.md` 2.4, by its numbering; `Email 4 - Value` as its import template writes it (2.4) |
+| `E-mail 5 - Type` | `Email 5 - Type` | `email_labels` | `google-contacts.md` 2.4, by its numbering; `Email 5 - Type` after the spelling of its import template (2.4) |
+| `E-mail 5 - Value` | `Email 5 - Value` | `more_emails` | `google-contacts.md` 2.4, by its numbering; `Email 5 - Value` as its import template writes it (2.4) |
+| `Phone 1 - Type` | | `phone_labels` | `google-contacts.md` 2.4 |
+| `Phone 1 - Value` | | `phone` | `google-contacts.md` 2.4 |
+| `Phone 2 - Type` | | `phone_labels` | `google-contacts.md` 2.4 |
+| `Phone 2 - Value` | | `phone_2` | `google-contacts.md` 2.4 |
+| `Phone 3 - Type` | | `phone_labels` | `google-contacts.md` 2.4 |
+| `Phone 3 - Value` | | `phone_3` | `google-contacts.md` 2.4 |
+| `Phone 4 - Type` | | `phone_labels` | `google-contacts.md` 2.4, by its numbering |
+| `Phone 4 - Value` | | `more_phones` | `google-contacts.md` 2.4, by its numbering |
+| `Phone 5 - Type` | | `phone_labels` | `google-contacts.md` 2.4, by its numbering |
+| `Phone 5 - Value` | | `more_phones` | `google-contacts.md` 2.4, by its numbering |
+| `Address 1 - Type` | | `address_labels` | `google-contacts.md` 2.4 |
+| `Address 1 - Formatted` | | `address` | `google-contacts.md` 2.4 |
+| `Address 1 - Street` | | `address` | `google-contacts.md` 2.4 |
+| `Address 1 - Extended Address` | | `address` | `google-contacts.md` 2.4 |
+| `Address 1 - PO Box` | | `address` | `google-contacts.md` 2.4 |
+| `Address 1 - City` | | `address` | `google-contacts.md` 2.4 |
+| `Address 1 - Region` | | `address` | `google-contacts.md` 2.4 |
+| `Address 1 - Postal Code` | | `address` | `google-contacts.md` 2.4 |
+| `Address 1 - Country` | | `address` | `google-contacts.md` 2.4 |
+| `Address 2 - Type` | | `address_labels` | `google-contacts.md` 2.4, by its numbering |
+| `Address 2 - Formatted` | | `other_address` | `google-contacts.md` 2.4, by its numbering |
+| `Address 2 - Street` | | `other_address` | `google-contacts.md` 2.4, by its numbering |
+| `Address 2 - Extended Address` | | `other_address` | `google-contacts.md` 2.4, by its numbering |
+| `Address 2 - PO Box` | | `other_address` | `google-contacts.md` 2.4, by its numbering |
+| `Address 2 - City` | | `other_address` | `google-contacts.md` 2.4, by its numbering |
+| `Address 2 - Region` | | `other_address` | `google-contacts.md` 2.4, by its numbering |
+| `Address 2 - Postal Code` | | `other_address` | `google-contacts.md` 2.4, by its numbering |
+| `Address 2 - Country` | | `other_address` | `google-contacts.md` 2.4, by its numbering |
+| `Relation 1 - Type` | | none: private | `google-contacts.md` 2.4 |
+| `Relation 1 - Value` | | none: private | `google-contacts.md` 2.4 |
+| `Website 1 - Type` | | `website_labels` | `google-contacts.md` 2.4 |
+| `Website 1 - Value` | | `website` | `google-contacts.md` 2.4 |
+| `Event 1 - Type` | | none: private | `google-contacts.md` 2.4, marked [M] |
+| `Event 1 - Value` | | none: private | `google-contacts.md` 2.4, marked [M] |
+| `Custom Field 1 - Type` | | `custom_fields` | `google-contacts.md` 2.4 |
+| `Custom Field 1 - Value` | | `custom_fields` | `google-contacts.md` 2.4 |
+| `Relation 2 - Type` | | none: private | `google-contacts.md` 2.4, by its numbering |
+| `Relation 2 - Value` | | none: private | `google-contacts.md` 2.4, by its numbering |
+| `Website 2 - Type` | | `website_labels` | `google-contacts.md` 2.4, by its numbering |
+| `Website 2 - Value` | | `website_2` | `google-contacts.md` 2.4, by its numbering |
+| `Event 2 - Type` | | none: private | `google-contacts.md` 2.4, by its numbering, marked [M] |
+| `Event 2 - Value` | | none: private | `google-contacts.md` 2.4, by its numbering, marked [M] |
+| `Custom Field 2 - Type` | | `custom_fields` | `google-contacts.md` 2.4, by its numbering |
+| `Custom Field 2 - Value` | | `custom_fields` | `google-contacts.md` 2.4, by its numbering |
+
+- The numbered groups are named as far as the note's list goes: five e-mails and telephones, two of each other group, one chat address and one organisation. A higher number goes to the rules.
+- An address comes from `Formatted`; in a file without that column it is joined from its parts. The choice is made for the file, not for each row.
+- `Labels` and `Group Membership` stay text: as tags the system group `* myContacts` would become an option on everybody.
+- Labels of several e-mails, telephones, addresses or websites are joined in the order of their numbers; an empty one leaves no gap.
+- A cell with several values, divided by ` ::: `, is an issue of its row where one address or number is expected.
+- Birthdays, relations, events, the maiden name, the gender and the hobby are private and are not imported.
+
+Limits:
+
+- missing-required: a contact without a last name (one word as a name, or a company only) is refused by the store.
+
+## outlook-contacts
+
+No real export file was available. The classic form has 92 columns, in English or with the Swedish names of an old version (the note, 2.2); the web form has 61. Google's Outlook form is the classic one with a few other names and is recognised here.
+
+Both are known by `First Name`, `Last Name` and `E-mail Address`, the classic form also by `User 1`, the web form by `Given Yomi`. A classic file whose owner dropped one of these columns in the export dialog is not recognised.
+
+### contacts-classic
+
+| Column | Aliases | Goes to | From |
+| --- | --- | --- | --- |
+| `Title` | `Titel` | `salutation` | `outlook-contacts.md` 2.2 |
+| `First Name` | `Förnamn` | `first_name` | `outlook-contacts.md` 2.2 |
+| `Middle Name` | `Mellannamn` | `first_name` | `outlook-contacts.md` 2.2 |
+| `Last Name` | `Efternamn` | `last_name` | `outlook-contacts.md` 2.2 |
+| `Suffix` | `Namnsuffix` | `name_suffix` | `outlook-contacts.md` 2.2; `Suffix` in Swedish marked [M] |
+| `Company` | `Företag` | `company_name` | `outlook-contacts.md` 2.2 |
+| `Department` | `Avdelning` | `department` | `outlook-contacts.md` 2.2 |
+| `Job Title` | `Befattning` | `job_title` | `outlook-contacts.md` 2.2 |
+| `Business Street` | `Gatuadress, arbete` | `address` | `outlook-contacts.md` 2.2 |
+| `Business Street 2` | `Gatuadress 2, arbete` | `address` | `outlook-contacts.md` 2.2 |
+| `Business Street 3` | `Gatuadress 3, arbete` | `address` | `outlook-contacts.md` 2.2 |
+| `Business City` | `Ort, arbete` | `address` | `outlook-contacts.md` 2.2 |
+| `Business State` | `Region, arbete` | `address` | `outlook-contacts.md` 2.2 |
+| `Business Postal Code` | `Postadress, arbete` | `address` | `outlook-contacts.md` 2.2 |
+| `Business Country/Region` | `Business Country`, `Land, arbete` | `address` | `outlook-contacts.md` 2.2 |
+| `Home Street` | `Gatuadress, hem` | `home_address` | `outlook-contacts.md` 2.2 |
+| `Home Street 2` | `Gatuadress 2, hem` | `home_address` | `outlook-contacts.md` 2.2 |
+| `Home Street 3` | `Gatuadress 3, hem` | `home_address` | `outlook-contacts.md` 2.2 |
+| `Home City` | `Hemort` | `home_address` | `outlook-contacts.md` 2.2 |
+| `Home State` | `Region, hem` | `home_address` | `outlook-contacts.md` 2.2 |
+| `Home Postal Code` | `Postnr, hem` | `home_address` | `outlook-contacts.md` 2.2 |
+| `Home Country/Region` | `Home Country`, `Land, hem` | `home_address` | `outlook-contacts.md` 2.2 |
+| `Other Street` | `Annan gata` | `other_address` | `outlook-contacts.md` 2.2 |
+| `Other Street 2` | `Annan gata 2` | `other_address` | `outlook-contacts.md` 2.2 |
+| `Other Street 3` | `Annan gata 3` | `other_address` | `outlook-contacts.md` 2.2 |
+| `Other City` | `Annan ort` | `other_address` | `outlook-contacts.md` 2.2 |
+| `Other State` | `Annan region` | `other_address` | `outlook-contacts.md` 2.2 |
+| `Other Postal Code` | `Annat postnummer` | `other_address` | `outlook-contacts.md` 2.2 |
+| `Other Country/Region` | `Other Country`, `Annat land` | `other_address` | `outlook-contacts.md` 2.2 |
+| `Assistant's Phone` | `Telefon, assistent` | `assistant_phone` | `outlook-contacts.md` 2.2 |
+| `Business Fax` | `Fax arbete` | `fax` | `outlook-contacts.md` 2.2 |
+| `Business Phone` | `Arbete`, `Telefon (arbete)` | `business_phone` | `outlook-contacts.md` 2.2 |
+| `Business Phone 2` | `Telefon 2, arbete` | `phone_2` | `outlook-contacts.md` 2.2 |
+| `Callback` | `Motringning` | `more_phones` | `outlook-contacts.md` 2.2 |
+| `Car Phone` | `Biltelefon` | `more_phones` | `outlook-contacts.md` 2.2 |
+| `Company Main Phone` | `Företag, växel` | `company_phone` | `outlook-contacts.md` 2.2 |
+| `Home Fax` | `Fax, hem` | `more_phones` | `outlook-contacts.md` 2.2 |
+| `Home Phone` | `Hem` | `home_phone` | `outlook-contacts.md` 2.2 |
+| `Home Phone 2` | `Telefon 2, hem` | `phone_3` | `outlook-contacts.md` 2.2 |
+| `ISDN` | | `more_phones` | `outlook-contacts.md` 2.2 |
+| `Mobile Phone` | `Mobiltelefon` | `phone` | `outlook-contacts.md` 2.2 |
+| `Other Fax` | `Fax, annan` | `more_phones` | `outlook-contacts.md` 2.2 |
+| `Other Phone` | `Telefon, annan` | `other_phone` | `outlook-contacts.md` 2.2 |
+| `Pager` | `Personsökare` | `more_phones` | `outlook-contacts.md` 2.2 |
+| `Primary Phone` | `Telefon 1` | `more_phones` | `outlook-contacts.md` 2.2 |
+| `Radio Phone` | `Telefon 2` | `more_phones` | `outlook-contacts.md` 2.2 |
+| `TTY/TDD Phone` | `TTY/TDD-telefon` | `more_phones` | `outlook-contacts.md` 2.2 |
+| `Telex` | | `more_phones` | `outlook-contacts.md` 2.2 |
+| `Account` | `Konto` | `account` | `outlook-contacts.md` 2.2 |
+| `Anniversary` | `Årsdag` | none: private | `outlook-contacts.md` 2.2 |
+| `Assistant's Name` | `Namn, assistent` | `assistant` | `outlook-contacts.md` 2.2 |
+| `Billing Information` | `Fakturering` | `billing_information` | `outlook-contacts.md` 2.2 |
+| `Birthday` | `Födelsedag` | none: private | `outlook-contacts.md` 2.2 |
+| `Business Address PO Box` | `Arbetsadress, box` | `address` | `outlook-contacts.md` 2.2 |
+| `Categories` | `Kategorier` | `tags` | `outlook-contacts.md` 2.2 |
+| `Children` | `Barn` | none: private | `outlook-contacts.md` 2.2 |
+| `Directory Server` | `Katalogserver` | none: system | `outlook-contacts.md` 2.2 |
+| `E-mail Address` | `E-postadress` | `email` | `outlook-contacts.md` 2.2 |
+| `E-mail Type` | `E-posttyp` | none: system | `outlook-contacts.md` 2.2 |
+| `E-mail Display Name` | `E-postnamn` | none: duplicate | `outlook-contacts.md` 2.2 |
+| `E-mail 2 Address` | `E-postadress 2` | `email_2` | `outlook-contacts.md` 2.2 |
+| `E-mail 2 Type` | `E-posttyp 2` | none: system | `outlook-contacts.md` 2.2 |
+| `E-mail 2 Display Name` | `E-postnamn 2` | none: duplicate | `outlook-contacts.md` 2.2 |
+| `E-mail 3 Address` | `E-postadress 3` | `email_3` | `outlook-contacts.md` 2.2 |
+| `E-mail 3 Type` | `E-posttyp 3` | none: system | `outlook-contacts.md` 2.2 |
+| `E-mail 3 Display Name` | `E-postnamn 3` | none: duplicate | `outlook-contacts.md` 2.2 |
+| `Gender` | `Kön` | none: private | `outlook-contacts.md` 2.2 |
+| `Government ID Number` | `Personnummer` | none: private | `outlook-contacts.md` 2.2 |
+| `Hobby` | | none: private | `outlook-contacts.md` 2.2 |
+| `Home Address PO Box` | `Hemadress, box` | `home_address` | `outlook-contacts.md` 2.2 |
+| `Initials` | `Initialer` | none: duplicate | `outlook-contacts.md` 2.2 |
+| `Internet Free Busy` | `Ledig/upptagen-information för Internet` | none: system | `outlook-contacts.md` 2.2 |
+| `Keywords` | `Nyckelord` | `keywords` | `outlook-contacts.md` 2.2 |
+| `Language` | `Språk` | `language` | `outlook-contacts.md` 2.2 |
+| `Location` | `Plats` | `location` | `outlook-contacts.md` 2.2 |
+| `Manager's Name` | `Namn, chef` | `manager` | `outlook-contacts.md` 2.2 |
+| `Mileage` | `Reseersättning (km)` | `mileage` | `outlook-contacts.md` 2.2 |
+| `Notes` | `Anteckningar` | `notes` | `outlook-contacts.md` 2.2 |
+| `Office Location` | `Arbetsplats` | `office_location` | `outlook-contacts.md` 2.2 |
+| `Organizational ID Number` | `Organisationsnummer` | `organisation_number` | `outlook-contacts.md` 2.2 |
+| `Other Address PO Box` | `Annan adress, box` | `other_address` | `outlook-contacts.md` 2.2 |
+| `Priority` | `Prioritet` | `priority` | `outlook-contacts.md` 2.2 |
+| `Private` | `Privat` | `private` | `outlook-contacts.md` 2.2 |
+| `Profession` | `Yrke` | `profession` | `outlook-contacts.md` 2.2 |
+| `Referred By` | `Referens` | `referred_by` | `outlook-contacts.md` 2.2 |
+| `Sensitivity` | `Känslighet` | `sensitivity` | `outlook-contacts.md` 2.2 |
+| `Spouse` | `Make maka` | none: private | `outlook-contacts.md` 2.2 |
+| `User 1` | `Användare 1` | `user_1` | `outlook-contacts.md` 2.2 |
+| `User 2` | `Användare 2` | `user_2` | `outlook-contacts.md` 2.2 |
+| `User 3` | `Användare 3` | `user_3` | `outlook-contacts.md` 2.2 |
+| `User 4` | `Användare 4` | `user_4` | `outlook-contacts.md` 2.2 |
+| `Web Page` | `Webbsida` | `website` | `outlook-contacts.md` 2.2 |
+| `Business Address` | | `address` | `google-contacts.md` 2.5, marked [M] |
+| `Home Address` | | `home_address` | `google-contacts.md` 2.5, marked [M] |
+| `Other Address` | | `other_address` | `google-contacts.md` 2.5, marked [M] |
+
+### contacts-web
+
+| Column | Aliases | Goes to | From |
+| --- | --- | --- | --- |
+| `First Name` | `Förnamn` | `first_name` | `outlook-contacts.md` 2.3 |
+| `Middle Name` | `Mellannamn` | `first_name` | `outlook-contacts.md` 2.3 |
+| `Last Name` | `Efternamn` | `last_name` | `outlook-contacts.md` 2.3 |
+| `Title` | `Titel` | `salutation` | `outlook-contacts.md` 2.3 |
+| `Suffix` | | `name_suffix` | `outlook-contacts.md` 2.3 |
+| `Nickname` | | `nickname` | `outlook-contacts.md` 2.3 |
+| `Given Yomi` | | `phonetic_name` | `outlook-contacts.md` 2.3 |
+| `Surname Yomi` | | `phonetic_name` | `outlook-contacts.md` 2.3 |
+| `E-mail Address` | | `email` | `outlook-contacts.md` 2.3 |
+| `E-mail 2 Address` | | `email_2` | `outlook-contacts.md` 2.3 |
+| `E-mail 3 Address` | | `email_3` | `outlook-contacts.md` 2.3 |
+| `Home Phone` | | `home_phone` | `outlook-contacts.md` 2.3 |
+| `Home Phone 2` | | `phone_3` | `outlook-contacts.md` 2.3 |
+| `Business Phone` | | `business_phone` | `outlook-contacts.md` 2.3 |
+| `Business Phone 2` | | `phone_2` | `outlook-contacts.md` 2.3 |
+| `Mobile Phone` | | `phone` | `outlook-contacts.md` 2.3 |
+| `Car Phone` | | `more_phones` | `outlook-contacts.md` 2.3 |
+| `Other Phone` | | `other_phone` | `outlook-contacts.md` 2.3 |
+| `Primary Phone` | | `more_phones` | `outlook-contacts.md` 2.3 |
+| `Pager` | | `more_phones` | `outlook-contacts.md` 2.3 |
+| `Business Fax` | | `fax` | `outlook-contacts.md` 2.3 |
+| `Home Fax` | | `more_phones` | `outlook-contacts.md` 2.3 |
+| `Other Fax` | | `more_phones` | `outlook-contacts.md` 2.3 |
+| `Company Main Phone` | | `company_phone` | `outlook-contacts.md` 2.3 |
+| `Callback` | | `more_phones` | `outlook-contacts.md` 2.3 |
+| `Radio Phone` | | `more_phones` | `outlook-contacts.md` 2.3 |
+| `Telex` | | `more_phones` | `outlook-contacts.md` 2.3 |
+| `TTY/TDD Phone` | | `more_phones` | `outlook-contacts.md` 2.3 |
+| `IMAddress` | | `chat` | `outlook-contacts.md` 2.3 |
+| `Job Title` | | `job_title` | `outlook-contacts.md` 2.3 |
+| `Department` | | `department` | `outlook-contacts.md` 2.3 |
+| `Company` | | `company_name` | `outlook-contacts.md` 2.3 |
+| `Office Location` | | `office_location` | `outlook-contacts.md` 2.3 |
+| `Manager's Name` | | `manager` | `outlook-contacts.md` 2.3 |
+| `Assistant's Name` | | `assistant` | `outlook-contacts.md` 2.3 |
+| `Assistant's Phone` | | `assistant_phone` | `outlook-contacts.md` 2.3 |
+| `Company Yomi` | | none: duplicate | `outlook-contacts.md` 2.3 |
+| `Business Street` | | `address` | `outlook-contacts.md` 2.3 |
+| `Business City` | | `address` | `outlook-contacts.md` 2.3 |
+| `Business State` | | `address` | `outlook-contacts.md` 2.3 |
+| `Business Postal Code` | | `address` | `outlook-contacts.md` 2.3 |
+| `Business Country/Region` | `Business Country` | `address` | `outlook-contacts.md` 2.3; `Business Country` 2.2 |
+| `Home Street` | | `home_address` | `outlook-contacts.md` 2.3 |
+| `Home City` | | `home_address` | `outlook-contacts.md` 2.3 |
+| `Home State` | | `home_address` | `outlook-contacts.md` 2.3 |
+| `Home Postal Code` | | `home_address` | `outlook-contacts.md` 2.3 |
+| `Home Country/Region` | `Home Country` | `home_address` | `outlook-contacts.md` 2.3; `Home Country` 2.2 |
+| `Other Street` | | `other_address` | `outlook-contacts.md` 2.3 |
+| `Other City` | | `other_address` | `outlook-contacts.md` 2.3 |
+| `Other State` | | `other_address` | `outlook-contacts.md` 2.3 |
+| `Other Postal Code` | | `other_address` | `outlook-contacts.md` 2.3 |
+| `Other Country/Region` | `Other Country` | `other_address` | `outlook-contacts.md` 2.3; `Other Country` 2.2 |
+| `Personal Web Page` | | `website_2` | `outlook-contacts.md` 2.3 |
+| `Spouse` | | none: private | `outlook-contacts.md` 2.3 |
+| `Schools` | | none: private | `outlook-contacts.md` 2.3 |
+| `Hobby` | | none: private | `outlook-contacts.md` 2.3 |
+| `Location` | | `location` | `outlook-contacts.md` 2.3 |
+| `Web Page` | | `website` | `outlook-contacts.md` 2.3 |
+| `Birthday` | | none: private | `outlook-contacts.md` 2.3 |
+| `Anniversary` | | none: private | `outlook-contacts.md` 2.3 |
+| `Notes` | | `notes` | `outlook-contacts.md` 2.3 |
+
+- `Title` is a form of address and never the job title, which is `Job Title`.
+- The mobile number is the main one; a row without it has no `phone`, only the fields of its other numbers.
+- A box number is joined between the street and the city. The whole address of Google's form is read only when the file has none of its parts.
+- `Categories` are divided at `;`. The note expects a comma on a computer with American settings: there several categories become one tag.
+- A path inside Exchange (`/o=…`) is no e-mail address and an issue of its row.
+- The words `Sant` and `Falskt` of a Swedish `Private` come from memory.
+- Birthday, anniversary, children, spouse, gender, government id, hobby and schools are private and are not imported.
+
+Limits:
+
+- missing-required: a contact without a last name (one word as a name, or a company only) is refused by the store.
+- row-filter: a contact marked `Private` is imported like the others and only marked by `private`. The web form does not say which contacts are private.

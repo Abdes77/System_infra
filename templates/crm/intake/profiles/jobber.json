@@ -1,0 +1,426 @@
+{
+  "id": "jobber",
+  "version": 1,
+  "system": {
+    "name": "Jobber",
+    "kind": "field_service"
+  },
+  "tables": [
+    {
+      "id": "clients",
+      "recognise": {
+        "required": [["j id"], ["is company"], ["last name"]],
+        "optional": [
+          ["display name", "full name"],
+          ["company name"],
+          ["title"],
+          ["first name"],
+          ["e mails", "email"],
+          ["main phone s", "main phone"],
+          ["mobile phone s", "mobile phone"],
+          ["home phone s", "home phone"],
+          ["work phone s", "work phone"],
+          ["fax phone s", "fax"],
+          ["other phone s", "other phone"],
+          ["text message enabled phone", "text message enabled phone number"],
+          ["tags"],
+          ["lead source"],
+          ["created date"],
+          ["archived"],
+          ["receives automatic visit reminders"],
+          ["receives automatic job follow ups"],
+          ["receives automatic quote follow ups"],
+          ["receives automatic invoice follow ups"],
+          ["service property name"],
+          ["service street 1", "street"],
+          ["service street 2"],
+          ["service city", "city"],
+          ["service state", "service province", "province state", "state", "province"],
+          ["service zip code", "service postal code", "postal code", "zip code"],
+          ["service country", "country"],
+          ["billing street 1"],
+          ["billing street 2"],
+          ["billing city"],
+          ["billing state", "billing province"],
+          ["billing zip code", "billing postal code"],
+          ["billing country"],
+          ["account balance"],
+          ["note"]
+        ]
+      },
+      "object": {
+        "source": "clients",
+        "target": {
+          "typeKey": "contact"
+        },
+        "sourceId": "j id",
+        "match": {
+          "by": "link"
+        },
+        "fields": [
+          {
+            "to": {
+              "newField": {
+                "key": "is_company",
+                "type": "boolean",
+                "label": "Is company"
+              }
+            },
+            "from": {
+              "column": "is company"
+            },
+            "transform": {
+              "kind": "boolean",
+              "trueValues": ["true", "yes"],
+              "falseValues": ["false", "no"]
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "company_name",
+                "type": "text",
+                "label": "Company name"
+              }
+            },
+            "from": {
+              "column": "company name"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "salutation",
+                "type": "text",
+                "label": "Salutation"
+              }
+            },
+            "from": {
+              "column": "title"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "first_name"
+            },
+            "from": {
+              "column": "first name"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "last_name"
+            },
+            "from": {
+              "column": "last name"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "email"
+            },
+            "from": {
+              "column": "e mails"
+            },
+            "transform": {
+              "kind": "email"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "phone"
+            },
+            "from": {
+              "column": "main phone s"
+            },
+            "transform": {
+              "kind": "phone"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "mobile_phone",
+                "type": "phone",
+                "label": "Mobile phone"
+              }
+            },
+            "from": {
+              "column": "mobile phone s"
+            },
+            "transform": {
+              "kind": "phone"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "home_phone",
+                "type": "phone",
+                "label": "Home phone"
+              }
+            },
+            "from": {
+              "column": "home phone s"
+            },
+            "transform": {
+              "kind": "phone"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "business_phone",
+                "type": "phone",
+                "label": "Business phone"
+              }
+            },
+            "from": {
+              "column": "work phone s"
+            },
+            "transform": {
+              "kind": "phone"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "fax",
+                "type": "phone",
+                "label": "Fax"
+              }
+            },
+            "from": {
+              "column": "fax phone s"
+            },
+            "transform": {
+              "kind": "phone"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "other_phone",
+                "type": "phone",
+                "label": "Other phone"
+              }
+            },
+            "from": {
+              "column": "other phone s"
+            },
+            "transform": {
+              "kind": "phone"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "sms_phone",
+                "type": "phone",
+                "label": "Text message phone"
+              }
+            },
+            "from": {
+              "column": "text message enabled phone"
+            },
+            "transform": {
+              "kind": "phone"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "fieldKey": "tags"
+            },
+            "from": {
+              "column": "tags"
+            },
+            "transform": {
+              "kind": "multiChoice",
+              "separator": ",",
+              "map": {
+                "Customer": {
+                  "optionId": "customer"
+                },
+                "Partner": {
+                  "optionId": "partner"
+                },
+                "VIP": {
+                  "optionId": "vip"
+                },
+                "Newsletter": {
+                  "optionId": "newsletter"
+                },
+                "Cold": {
+                  "optionId": "cold"
+                }
+              },
+              "other": "new"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "lead_source",
+                "type": "choice",
+                "label": "Lead source"
+              }
+            },
+            "from": {
+              "column": "lead source"
+            },
+            "transform": {
+              "kind": "choice",
+              "map": {},
+              "other": "new"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "archived",
+                "type": "boolean",
+                "label": "Archived"
+              }
+            },
+            "from": {
+              "column": "archived"
+            },
+            "transform": {
+              "kind": "boolean",
+              "trueValues": ["true", "yes"],
+              "falseValues": ["false", "no"]
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "property_name",
+                "type": "text",
+                "label": "Service property name"
+              }
+            },
+            "from": {
+              "column": "service property name"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "address",
+                "type": "longText",
+                "label": "Address"
+              }
+            },
+            "from": {
+              "columns": [
+                "service street 1",
+                "service street 2",
+                "service city",
+                "service state",
+                "service zip code",
+                "service country"
+              ],
+              "join": ", "
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "billing_address",
+                "type": "longText",
+                "label": "Billing address"
+              }
+            },
+            "from": {
+              "columns": [
+                "billing street 1",
+                "billing street 2",
+                "billing city",
+                "billing state",
+                "billing zip code",
+                "billing country"
+              ],
+              "join": ", "
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "account_balance",
+                "type": "money",
+                "label": "Account balance"
+              }
+            },
+            "from": {
+              "column": "account balance"
+            },
+            "transform": {
+              "kind": "money",
+              "decimal": ".",
+              "currency": {
+                "fixed": ""
+              }
+            },
+            "onError": "skip_value"
+          },
+          {
+            "to": {
+              "newField": {
+                "key": "notes",
+                "type": "longText",
+                "label": "Description"
+              }
+            },
+            "from": {
+              "column": "note"
+            },
+            "transform": {
+              "kind": "text"
+            },
+            "onError": "skip_value"
+          }
+        ]
+      }
+    }
+  ]
+}

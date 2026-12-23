@@ -2,7 +2,7 @@
 // files of `templates/crm/intake/profiles` and over the fixture exports of those systems, so a new
 // profile brings data and gets its tests: it must fit the template, know its own tables and no
 // other's, and fill or name every column. What the filled values are is `crm-exports-run.test.ts`.
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -40,10 +40,15 @@ const PROFILED = PROFILES.map((profile) => ({
   profile,
   exports: EXPORTS.filter((made) => made.profile === profile.id),
 }));
-const README = readFileSync(
-  join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'templates/crm/intake/README.md'),
-  'utf8',
+const INTAKE = join(
+  dirname(fileURLToPath(import.meta.url)),
+  '..',
+  '..',
+  'templates',
+  'crm',
+  'intake',
 );
+const README = readFileSync(join(INTAKE, 'README.md'), 'utf8');
 
 const isRecordTable = (table: ProfileTable): table is RecordTable => 'object' in table;
 const recordTables = ({ tables }: Profile) => tables.filter(isRecordTable);
@@ -435,7 +440,35 @@ describe.each(PROFILED)('$profile.id', ({ profile, exports }) => {
   }
 });
 
+/** The systems whose export is a CSV or a zip of them; the vCard is a format, not a system. */
+const SYSTEMS = [
+  'google-contacts',
+  'hubspot',
+  'jobber',
+  'outlook-contacts',
+  'pipedrive',
+  'salesforce',
+  'zoho-crm',
+];
+
 describe('all profiles', () => {
+  const files = readdirSync(join(INTAKE, 'profiles'));
+
+  it('complete: exports', () => {
+    const without = EXPORTS.filter(({ profile }) => !files.includes(`${profile}.json`));
+    expect(EXPORTS.length).toBeGreaterThanOrEqual(13);
+    expect(without.map(({ id }) => id)).toEqual([]);
+  });
+
+  it('complete: profiles', () => {
+    expect(sorted(files)).toEqual(sorted(PROFILES.map(({ id }) => `${id}.json`)));
+    expect(PROFILES.map(({ id }) => id)).toEqual(expect.arrayContaining(SYSTEMS));
+    const unproven = PROFILED.filter(({ exports }) => exports.length === 0);
+    expect(unproven.map(({ profile }) => profile.id)).toEqual([]);
+    const sections = [...README.matchAll(/^## (.+)$/gm)].map(([, title]) => title);
+    expect(PROFILES.map(({ id }) => id).filter((id) => !sections.includes(id))).toEqual([]);
+  });
+
   it('options: a stage or an industry joins no words that are not equal', () => {
     expect(PROFILES.flatMap(joinedWords)).toEqual([]);
   });
