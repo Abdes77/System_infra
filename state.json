@@ -25,7 +25,7 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-23T10:12:39.651Z",
+   "beat": "2026-12-23T10:12:44.056Z",
    "slots": 28,
    "read": 38
   },
@@ -487,8 +487,8 @@
   "TLFK": {
    "chain": "a",
    "at": "2026-12-23T10:12:05.201Z",
-   "branch": "claude/final-build-tlfk-a",
-   "from": "e"
+   "session": "session_016VpDmoyiBb8feSVhc8Rw2N",
+   "branch": "claude/final-build-tlfk-a"
   },
   "TLFC": {
    "chain": "e",
