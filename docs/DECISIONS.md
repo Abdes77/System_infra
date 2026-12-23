@@ -6009,3 +6009,5 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADMS20a: `matchTransfers` takes an entry id that the list repeats once, so that pages that overlap never make a second row.
 - TADMS20a: `readListFrom` starts the weekly long look at the earlier of 35 days back and 48 hours before the last complete read, so that a gap in reading longer than 35 days loses no entry.
 - TADM orchestrator: the gates of the steps not yet built run typecheck, lint and check side by side (`autobuild/steps/phases.sh`) in place of one after the other: the same three commands, as often as before, and red when one is red.
+- TADMS18b: in `leftMinor` a `lastDepositEndedAt` or `lastPauseAt` of null means there was no such event, so a balance of 0 need not be later than it; a time equal to the reading is not "after"; a balance below 0 counts as a read 0, as everywhere in `deposit-amount.ts`.
+- TADMS18b: `deposit-amount.ts` now exports `big` and `num`, and `lossRoom` takes its first count from `putIn` without spending and seen, so that the two cannot count rows differently.

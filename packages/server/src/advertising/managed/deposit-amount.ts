@@ -32,14 +32,14 @@ export interface MonthBase {
   outMinor: number | null;
 }
 
-function big(amount: number): bigint {
+export function big(amount: number): bigint {
   if (!Number.isSafeInteger(amount)) {
     throw new RangeError('an amount must be a safe whole number of minor units');
   }
   return BigInt(amount);
 }
 
-function num(amount: bigint): number {
+export function num(amount: bigint): number {
   const result = Number(amount);
   if (!Number.isSafeInteger(result)) throw new RangeError('an amount is beyond the safe integers');
   return result;
