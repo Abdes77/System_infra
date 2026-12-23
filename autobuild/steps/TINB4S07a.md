@@ -62,6 +62,8 @@ member set or cleared is never overwritten (`autobuild/SPEC.md` QINB.68, KINB11;
 
 ## Interfaces
 
+**From the review of TINB4S02:** the binding does not check the options of the bound `urgency` field, so the write leaves out an urgency that is no option of that field (the other fields are still written). One test case.
+
 **From the review of TINB4S01:** a lead that existed before the upgrade has an empty `status` (a default is given only on create). Read empty as `new`: it is neither closed nor merged, so its assessment may set the status, unless a member cleared it. One test case. Also, no database check ties `pending_values` to `writing_seq`: every write that clears `writing_seq` clears `pending_values` too, asserted in `write.test.ts`.
 
 - Consumes `inboxRecords`, `readLeadBinding`, `LeadAssessment`, the tables of TINB4S01.

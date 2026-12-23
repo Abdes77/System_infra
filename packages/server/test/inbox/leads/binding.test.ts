@@ -177,6 +177,13 @@ describe('resolveLeadBinding', () => {
     expect(issuesOf(leadMap, schema)).toEqual(['score: inbox_leads_field_missing']);
   });
 
+  it('a numbered field drops what is sent, so it is missing', () => {
+    const schema = withLead((lead) => {
+      fieldOf(lead, 'service').autoNumber = { prefix: 'S-' };
+    });
+    expect(issuesOf(leadMap, schema)).toEqual(['service: inbox_leads_field_missing']);
+  });
+
   it('names a field of another type: inbox_leads_field_type', () => {
     const map = mapWith((m) => {
       m.fields.budget = 'score';
@@ -420,6 +427,11 @@ describe('bindLeads and readLeadBinding', () => {
       status.options = status.options?.filter((o) => o.id !== 'lost');
     });
     expect(await staleKeys(schema)).toEqual(['budget', 'mergedInto', 'closedValues.1']);
+    const unwritable = withLead((lead) => {
+      fieldOf(lead, 'score').computed = { formula: '1' };
+      fieldOf(lead, 'service').autoNumber = { prefix: 'S-' };
+    });
+    expect((await staleKeys(unwritable)).sort()).toEqual(['score', 'service']);
     const renamed = withLead((lead) => {
       for (const field of lead.fields) field.key = `x_${field.key}`;
     });

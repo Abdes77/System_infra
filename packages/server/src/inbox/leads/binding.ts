@@ -174,12 +174,14 @@ const ownKey = (key: string): string =>
   key.startsWith(`${LEAD}.`) ? key.slice(LEAD.length + 1) : key;
 
 /**
- * The type `typeId` alone, with the fields an assessment can be written to: a computed field takes
- * no value, so it counts as missing.
+ * The type `typeId` alone, with the fields an assessment can be written to. A computed field and a
+ * numbered one (`autoNumber`) count as missing: the store drops a value sent for them.
  */
 function leadTypeOf(schema: SchemaView, typeId: string | undefined) {
   const type = schema.types.find((t) => t.id === typeId);
-  return type && { ...type, key: LEAD, fields: type.fields.filter((f) => !f.computed) };
+  return (
+    type && { ...type, key: LEAD, fields: type.fields.filter((f) => !f.computed && !f.autoNumber) }
+  );
 }
 
 /** The status options a map names, each under its key. */
