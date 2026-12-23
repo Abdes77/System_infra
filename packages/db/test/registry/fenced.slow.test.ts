@@ -25,8 +25,11 @@ import {
   endTenantPools,
   getTenantDb,
   openTenantPool,
+  reportingPool,
   tenantStatement,
 } from '../../src/tenant-db.ts';
+import { setTenantWorkLimit } from '../../src/tenant-work.ts';
+import { setReportingProbeForTests, setTenantWorkWaitMs } from '../../src/testing.ts';
 import { commitChange } from '../../src/write-path.ts';
 import {
   createScratch,
@@ -172,19 +175,24 @@ let made = 0;
 async function place(url: string): Promise<{ databaseId: string; tenantId: string }> {
   made += 1;
   const databaseId = `${run}_${made}`;
-  const tenantId = newId();
   await platform?.unsafe(
     `insert into platform.databases (id, region, kind, host, state)
      values ($1, 'eu', 'shared', 'local', 'active')`,
     [databaseId],
   );
   await seal(databaseId, url);
+  return { databaseId, tenantId: await tenantIn(databaseId) };
+}
+
+/** A new tenant of a registry database. */
+async function tenantIn(databaseId: string): Promise<string> {
+  const tenantId = newId();
   await platform?.unsafe(
     `insert into platform.tenants (id, name, subdomain, status, database_id, plan_key, created_at)
      values ($1::uuid, 'Fenced', $2, 'active', $3, 'testing', now())`,
     [tenantId, `f${tenantId.replaceAll('-', '').slice(-20)}`, databaseId],
   );
-  return { databaseId, tenantId };
+  return tenantId;
 }
 
 /** `CONNECT` to `old` taken from the application role, as the fence of a switch does. */
@@ -685,6 +693,159 @@ describe('what is never read again or repeated', () => {
       await owners.new?.unsafe(`delete from hosting.settings where key = 'database_id'`);
     }
     expect(await rowsOn('new', tenantId)).toBe(0);
+  });
+});
+
+// The merge with TS9A: pools are kept by URL, so a reporting copy and a sealed credential that name
+// the very same URL share one pool, and a renewal ends it under the reads of the copy as well.
+describe('a reporting copy at the URL of the sealed credential, whose renewal ends their pool', () => {
+  const name = (databaseId: string) => `REPORTING_TENANT_DATABASE_URL_${databaseId.toUpperCase()}`;
+  const fallbacks = () =>
+    warn.mock.calls
+      .map((call: unknown[]) => String(call[0]))
+      .filter((text: string) => text.startsWith('reporting.fallback '));
+
+  /** A database whose pool the copy opened first, its tenant's reporting handle, another tenant. */
+  async function shared() {
+    const { databaseId, tenantId } = await place(urlOf('old'));
+    vi.stubEnv(name(databaseId), urlOf('old'));
+    // A job worker's limit: in an API process a read reaches its own 5 s before the pool's.
+    vi.stubEnv('TENANT_TX_LIMIT_MS', '30000');
+    setReportingProbeForTests(null);
+    const copy = reportingPool(databaseId);
+    const db = getTenantDb(tenantId, 'client', { copy: 'reporting' });
+    const first = await db.read(async (tx) => ({ source: tx.source, ...(await seen(tx)) }));
+    expect(first).toEqual({ source: 'reporting', database: names.old, requests: [] });
+    expect(await openTenantPool(databaseId, 'client')).toBe(copy);
+    return { databaseId, tenantId, copy, db, other: await tenantIn(databaseId) };
+  }
+
+  /** `old` is fenced, `new` takes over, and an ordinary read of `tenantId` renews the credential. */
+  async function renewedBy(databaseId: string, tenantId: string, copy: Sql): Promise<void> {
+    fence();
+    await seal(databaseId, urlOf('new'));
+    endpoint.reads = 0;
+    // The idle connections go, those of a running transaction stay: the next one has to connect.
+    superuserSql(
+      `select pg_terminate_backend(pid) from pg_stat_activity
+        where datname = '${names.old}' and usename = 'erp_client' and state = 'idle'`,
+    );
+    expect((await getTenantDb(tenantId, 'client').read(seen)).database).toBe(names.new);
+    expect(endpoint.reads).toBe(1);
+    // A backend's last words may arrive after `begin` was sent: then its connection was lost.
+    expect(refetches()).toEqual([
+      line(databaseId, expect.stringMatching(/^(fenced|unreachable)$/) as string),
+    ]);
+    expect(await openTenantPool(databaseId, 'client')).not.toBe(copy);
+  }
+
+  /** What the copy's reads ran on, and a read of it that stays open until `finish` is called. */
+  function held(db: ReturnType<typeof getTenantDb>) {
+    let finish = (): void => {};
+    let begun = (): void => {};
+    const open = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const started = new Promise<void>((resolve) => {
+      begun = resolve;
+    });
+    const read = db.read(async (tx) => {
+      begun();
+      await tx.query('select 1');
+      await open;
+      return { source: tx.source, database: (await seen(tx)).database };
+    });
+    return { read, started, finish: () => finish() };
+  }
+
+  afterEach(() => {
+    setReportingProbeForTests(null);
+    setTenantWorkWaitMs(null);
+    vi.stubEnv('TENANT_TX_LIMIT_MS', undefined);
+  });
+
+  it('a read that runs ends where it began; one that waits on the ended pool runs once, on the new side', async () => {
+    const { databaseId, tenantId, copy, db, other } = await shared();
+    setTenantWorkLimit(tenantId, { max: 1, enforce: true });
+    setTenantWorkWaitMs(20_000);
+    const running = held(db);
+    await running.started;
+    // Its pool is chosen, its place of the tenant's cap is not free yet.
+    const sources: unknown[] = [];
+    const waiting = db.read(async (tx) => {
+      sources.push(tx.source);
+      return (await seen(tx)).database;
+    });
+    await renewedBy(databaseId, other, copy);
+    expect((await rejection(copy.unsafe('select 1'))).code).toBe('CONNECTION_ENDED');
+    expect(sources).toEqual([]);
+    running.finish();
+    expect(await running.read).toEqual({ source: 'reporting', database: names.old });
+    expect(await waiting).toBe(names.new);
+    expect(sources).toEqual(['main']);
+    expect(endpoint.reads).toBe(1);
+    expect(fallbacks()).toEqual([
+      `reporting.fallback ${JSON.stringify({ databaseId, reason: 'error' })}`,
+    ]);
+  });
+
+  it('a read still running when the pool closes its connections runs once more, on the new side', async () => {
+    const { databaseId, copy, db, other } = await shared();
+    const sources: unknown[] = [];
+    let begun = (): void => {};
+    const started = new Promise<void>((resolve) => {
+      begun = resolve;
+    });
+    const long = db.read(async (tx) => {
+      sources.push(tx.source);
+      begun();
+      if (tx.source === 'reporting') await tx.query('select pg_sleep(20)');
+      return (await seen(tx)).database;
+    });
+    await started;
+    await renewedBy(databaseId, other, copy);
+    expect(sources).toEqual(['reporting']);
+    expect(await long).toBe(names.new);
+    expect(sources).toEqual(['reporting', 'main']);
+    expect(endpoint.reads).toBe(1);
+  }, 20_000);
+
+  it('the same URL named by the environment afterwards: refused, never read again', async () => {
+    const { databaseId, tenantId, copy } = await shared();
+    vi.stubEnv(`CLIENT_TENANT_DATABASE_URL_${databaseId.toUpperCase()}`, urlOf('old'));
+    await copy.close();
+    fence();
+    await seal(databaseId, urlOf('new'));
+    endpoint.reads = 0;
+    const error = await rejection(getTenantDb(tenantId, 'client').read(seen));
+    expect(error).toMatchObject({ code: '42501', severity: 'FATAL' });
+    expect(await openTenantPool(databaseId, 'client')).toBe(copy);
+    expect(endpoint.reads).toBe(0);
+    expect(refetches()).toEqual([]);
+  });
+
+  it('a refusal by the copy forgets no credential; the same one by the database itself does', async () => {
+    const { databaseId, tenantId } = await place(urlOf('new'));
+    vi.stubEnv(name(databaseId), `${urlOf('new')}_copy`);
+    setReportingProbeForTests(null);
+    const db = getTenantDb(tenantId, 'client', { copy: 'reporting' });
+    expect(await db.read(async (tx) => tx.source)).toBe('reporting');
+    // Both now answer for another database id: `hosting.enter` refuses the copy's run, then the
+    // one on the database itself, which would have read a credential the copy's refusal forgot.
+    await owners.new?.unsafe(
+      `insert into hosting.settings (key, value) values ('database_id', 'another')`,
+    );
+    endpoint.reads = 0;
+    try {
+      expect(await rejection(db.read(seen))).toBeInstanceOf(DatabaseMismatchError);
+      expect(endpoint.reads).toBe(0);
+    } finally {
+      await owners.new?.unsafe(`delete from hosting.settings where key = 'database_id'`);
+    }
+    expect(calls.read).toBe(0);
+    expect((await getTenantDb(tenantId, 'client').read(seen)).database).toBe(names.new);
+    expect(endpoint.reads).toBe(1);
+    expect(refetches()).toEqual([]);
   });
 });
 

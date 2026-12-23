@@ -16,9 +16,9 @@ After a switch-over no read is served from a copy of the old primary as if it we
 
 ## Owns
 
-- packages/db/src/reporting.ts; packages/db/src/tenant-db.ts, only `reportingStatement` and what it must answer for the rule below; packages/db/test/reporting-identity.test.ts (added cases); packages/db/test/registry/reporting-switched.slow.test.ts (new)
+- packages/db/src/reporting.ts; packages/db/src/tenant-db.ts, only `reportingStatement`, `rerunCause` and what they must answer for the rules below; packages/db/test/reporting-identity.test.ts (added cases); packages/db/test/registry/reporting-switched.slow.test.ts (new)
 - tools/standby/targets.json, tools/standby/hosting.mjs, tools/standby/after-switch.mjs; tools/standby/switch.mjs, only the places named under "Read"; tools/standby/test/targets.test.ts, tools/standby/test/hosting.test.ts and tools/standby/test/fake-vercel.ts (added cases and routes)
-- docs/DECISIONS.md (new lines at the end); autobuild/FINDINGS.md (the F3 line marked "repaired in TS7CS09c")
+- docs/DECISIONS.md (new lines at the end); autobuild/FINDINGS.md (the F3 line and TS7C-M3 marked "repaired in TS7CS09c")
 
 ## Interfaces
 
@@ -27,6 +27,8 @@ After a switch-over no read is served from a copy of the old primary as if it we
 - **One check, one address.** The proof and the log position a copy is compared with come from the same address of the database itself. `tenantStatement` may move to the new side in the middle of a check (TS7CS09a): then the check proves again or ends as `error`; it never joins an old proof to a new position.
 - **The weak proof** (neither side may read the cluster identifier) holds in a process only for the address of the database itself it was first made with. At another address the copy is refused as `error`.
 - The state stays kept for 10 seconds as today: such a read says honestly up to when its data reaches (`asOf`). No statement more than today on the path of an ordinary request; a check of the copy costs one proof a minute more, within its 2 seconds. The fallback line, `not_configured`, the stand-in and `setReportingProbeForTests` stay as they are.
+
+- **A copy that refuses the connection itself** (finding TS7C-M3: FATAL `42501` after a fence, `28P01` after a rotated password) is a reason to run the read on the database itself, as a copy that does not answer is today (`rerunCause`), and the copy's kept state becomes `error` at once. Only while connecting, before the statement ran on the copy; the copy's refusal still forgets no credential of the database itself.
 
 **The switch.** A missing value must not mean "keeps what the host has" here, as it does for `optionalVariables`: what the host has is the danger.
 - A target may have `copyVariables: string[]`; `client` and `worker` get `["REPORTING_TENANT_DATABASE_URL", "REPORTING_TENANT_DATABASE_URL_*"]`. Only the role `client` ever reads a copy, so `admin` and `worker-staff` get none. `checkTargets` checks the field as it does the others.
@@ -40,7 +42,7 @@ After a switch-over no read is served from a copy of the old primary as if it we
 ## Tests
 
 `reporting-identity.test.ts` (added, its way of answering the fixed statements): the database itself answers from another address: proven again, another cluster refused although the copy is in recovery and says "caught up"; the address changes between the proof and the position: never usable; the weak proof at a second address refused; after 60 seconds a proof and a refusal are made again (a clock of the module, no waiting); within them no second proof.
-`reporting-switched.slow.test.ts`: private cluster A with a registry database `b` and a physical replica of A (`pg_basebackup`, as `replica.mjs` does it), cluster B with `b` migrated and a later row; one process with `REPORTING_TENANT_DATABASE_URL_B` on the replica: a reporting read runs there; A stopped (its replica was never fenced) and the credential replaced by B's: from the next check on the read gives B's row with `source: 'main'`, also when B's log position is behind the replica's (the case that serves frozen data today); the same after a fence of A; the variable changed to a replica of B is used again.
+`reporting-switched.slow.test.ts`: private cluster A with a registry database `b` and a physical replica of A (`pg_basebackup`, as `replica.mjs` does it), cluster B with `b` migrated and a later row; one process with `REPORTING_TENANT_DATABASE_URL_B` on the replica: a reporting read runs there; A stopped (its replica was never fenced) and the credential replaced by B's: from the next check on the read gives B's row with `source: 'main'`, also when B's log position is behind the replica's (the case that serves frozen data today); the same after a fence of A; the variable changed to a replica of B is used again; a copy that refuses `CONNECT`, and one that refuses the password: the first read is answered from the database itself, no 503 or 500, no credential read again (TS7C-M3).
 `targets.test.ts` and `hosting.test.ts` (added): the two targets of the committed file; cleared in both modes without a refusal; a value sets; only the ids of the run; plan, state file, report and `--resume`; malformed field; `afterEnv`; the stand-in: an entry of production, one shared with preview, none at all, a refused listing and a refused deletion (the switch goes on and names them); `manual`; a switch with exactly TS7A's variables gives the same `variables` as before; no value in any line. Existing cases that count Vercel's calls gain the listing and keep every other assertion.
 
 ## Done when

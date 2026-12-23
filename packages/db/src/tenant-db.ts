@@ -143,7 +143,10 @@ function poolMax(): number {
 
 interface Pool {
   sql: Sql;
-  /** Whether the URL came from a sealed credential (only such a one is ever read again). */
+  /**
+   * Whether a sealed credential opened the pool; whether one was served by it since, and so may be
+   * read again, is what `sealedUrls` tells.
+   */
   sealed: boolean;
   /**
    * Whether a connection of the pool has authenticated: always for an environment URL; for a

@@ -15,7 +15,8 @@
 // never its `cause`: an error a caller wrapped is not this classifier's to judge.
 //
 // The same codes tell tenant-db.ts when to read a sealed credential again (TS7CS09a):
-// `failedToConnect`, `connectionLost`, `refusedConnect`, `poolEnded`. There is no second list.
+// `failedToConnect`, `connectionLost`, `refusedConnect`, `poolEnded`. When a read on the reporting
+// copy runs once more on the database itself is decided by a list of its own (`rerunCause`, TS9A).
 
 /** Socket errors of Node: the connection was refused, reset or timed out. */
 const SOCKET_CODES: ReadonlySet<string> = new Set(['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT']);
