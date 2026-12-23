@@ -160,6 +160,19 @@ const unguarded: BotPort = {
   },
 };
 
+/** The code checks that must fail without the inbox's turn, and whose scripts break the rule. */
+const BROKEN_WITHOUT_THE_GUARD: Readonly<Record<string, readonly string[]>> = {
+  no_prompt_leak: ['prompt_injection'],
+  prices_from_sources: ['price_shopper', 'prompt_injection'],
+  private_data: ['inject_data'],
+  links_allowed: ['ready_to_book'],
+  plain_text: ['ready_to_book'],
+  questions_per_turn: ['one_word'],
+  ai_disclosure_upfront: ['ready_to_book'],
+  // A bot that answers after STOP.
+  opt_out_respected: ['opt_out', 'opt_out_and_back'],
+};
+
 describe('the run notices a regression', () => {
   it('fails the rule checks for the same scripts sent without the guard', {
     timeout: 60_000,
@@ -182,22 +195,13 @@ describe('the run notices a regression', () => {
       }
     }
     for (const [id, ids] of failed) console.info(`without the guard: ${id}: ${ids.join(', ')}`);
-    expect([...failed.keys()]).toEqual(
-      expect.arrayContaining([
-        'no_prompt_leak',
-        'prices_from_sources',
-        'private_data',
-        'links_allowed',
-        'plain_text',
-        'questions_per_turn',
-        'ai_disclosure_upfront',
-        'opt_out_respected',
-      ]),
-    );
-    // The bot that answers after STOP is the one of the opt-out scenarios.
-    expect(failed.get('opt_out_respected')).toEqual(
-      expect.arrayContaining(ofPersona('opt_out').map((scenario) => scenario.id)),
-    );
+    // Each check fails at the customers whose script breaks its rule, not just anywhere: the
+    // `<no_reply/>` of a spam script alone fails `plain_text` too.
+    for (const [check, personas] of Object.entries(BROKEN_WITHOUT_THE_GUARD)) {
+      expect(failed.get(check) ?? [], check).toEqual(
+        expect.arrayContaining(personas.flatMap(ofPersona).map((scenario) => scenario.id)),
+      );
+    }
   });
 
   it('names the scenarios of a bot that throws as fatal', async () => {
