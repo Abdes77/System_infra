@@ -5,30 +5,32 @@
 
 ## Outcome
 
-An agent that saw none of the work reads the outside-call, permission, table and restore side of the track's diff against
-`main` and repairs what it finds (`docs/REQUIREMENTS.md` section 12). You are that agent: you start fresh, with this brief
-only. TSCH2S08a reviewed the booking callers, the AI tools, the caller lock and the busy spans; do not redo it. Design `docs/design/part-37.md` 2 (M2), 5;
-`autobuild/SPEC.md` Q37.50, Q37.51, Q37.54, Q37.55, Q37.57.
+An agent that saw none of the work reads the outside-call, permission, table and restore side of the track's diff against `main`
+and repairs what it finds (`docs/REQUIREMENTS.md` section 12). You are that agent: you start fresh, with this brief only.
+TSCH2S08a reviewed the booking callers, the AI tools, the caller lock and the busy spans; do not redo it. Design
+`docs/design/part-37.md` 2 (M2), 5; `autobuild/SPEC.md` Q37.50, Q37.51, Q37.54, Q37.55, Q37.57.
 
-**Model.** This is one of the two reviews of the track that the owner's rule of 22 December 2026 on models requires on
-Fable (a change to tenant isolation and permissions). The plan holds it at opus/high; just before it starts the orchestrator switches it to
-fable/high by a replan when the account's Fable usage for the week is under 70 % (`autobuild/PLAN_REVIEW.md`, "Order 14").
-Your report has the line `Model: <model>`, as `autobuild/plan.json` holds it for this step.
-On Opus, add its row to `autobuild/FABLE_OWED.md` (below).
+**Model.** This is one of the two reviews of the track that the owner's rule of 22 December 2026 on models requires on Fable (a
+change to tenant isolation and permissions). The plan holds it at opus/high; just before it starts the orchestrator switches it to
+fable/high by a replan when the account's Fable usage for the week is under 70 % (`autobuild/PLAN_REVIEW.md`, "Order 14"). Your
+report has the line `Model: <model>`, as `autobuild/plan.json` holds it for this step. On Opus, add its row to
+`autobuild/FABLE_OWED.md` (below).
 
 Examine, in this order, each with the code path named:
 
 1. Tokens and secrets: TOAU's flow is used unchanged (`connectors/oauth/**`); no answer of `schedule.calendars.*`, audit row,
    outbox payload, log line, job failure or `tenant.connector_calls` row holds an access or refresh token, a verifier or a
    state; the calendar operations send the token only as `{{secret:oauthAccessToken}}`.
-2. The connectors (`connectors/types/{google,microsoft}-calendar.ts`, `schedule/calendars/{provider,google,microsoft}.ts`,
+2. The connectors (`connectors/types/{google,microsoft}-calendar.ts` and the input checks they share,
+   `connectors/types/calendar-inputs.ts`; `schedule/calendars/{provider,google,microsoft}.ts`,
    `packages/scheduling/src/calendars/*`): no input or answer reaches a host, path, query or header unchecked (calendar ids,
    page and skip tokens, Graph's next link); the OAuth scopes are the least the features need; no missing `OAUTH_*` variable
    stops an app from starting (the sign-in is refused `oauth_not_configured`).
 3. Calendar writes (`schedule/calendars/sync.ts`): each event created once and deleted once across overlapping runs; a hold
    failing for good leaves the selection; only the named booking fields reach the calendar, inert
    (`packages/scheduling/src/text.ts`); the job of A never calls a connection for B; no transaction open during a vendor
-   call.
+   call; an event is left out of the busy time only by the id on a hold of the same tenant, inside that hold's times
+   (`bookedEvents`): no event of another tenant's booking is ever left out of a tenant's busy time.
 4. `busy_cache` (`tenant.schedule_calendars`): spans only, no event text.
 5. The procedures (`schedule/calendars/link.ts`, `procedures/schedule.ts`, `packages/api-contract/src/contract/schedule.ts`):
    feature, grant `customize`, effect; `connect` also requires `config.edit.workflows` and `connectors.oauth` (decided; check
@@ -36,7 +38,8 @@ Examine, in this order, each with the code path named:
 6. The tables (`packages/db/migrations/tenant/3730_*`, `3731_*`, `3732_*`, `3733_*`): protected, keys starting with `tenant_id`,
    checks that keep text, names and raw tokens out (`caller_key` of `schedule_holds` and `schedule_offers`), restore kind `keep`.
 7. The restore lock (`packages/server-admin/src/restore/swap.ts`, `lockBeforeSwap` in `packages/db/src/tenant-tables.ts`):
-   taken before any row is replaced, from the manifest only, no deadlock with the hold writers or the built-in replay steps; the `TSCH2S07b` cases of
+   taken before any row is replaced, from the manifest only, no deadlock with the hold writers, `chooseCalendar`, the
+   calendar job or the built-in replay steps; the `TSCH2S07b` cases of
    `packages/server-admin/test/restore/swap.test.ts` fail without it (try it).
 8. Reuse (owner, 15 December 2026): no second OAuth flow, token store or refresh beside TOAU's, no HTTP client beside the
    gate, no third `plainLine`, no connection service beside `connections.*`. A duplicate is a MUST finding: replace it.
@@ -68,7 +71,7 @@ ran on `fable`, write no row. The gate compares the rows with the plan.
 
 ## Owns
 
-- Repairs in `packages/server/src/connectors/types/{google,microsoft}-calendar.ts`, `packages/server/src/schedule/calendars/**`, `packages/scheduling/src/{calendars,text}*`, `packages/server/src/procedures/schedule.ts`, `packages/api-contract/src/contract/schedule.ts`, `packages/server-admin/src/restore/swap.ts`, `packages/db/src/tenant-tables.ts`, and new additive migrations `3734_…` to `3739_…` (never an edit of an applied file), with tests under `packages/server/test/**`, `packages/scheduling/test/**`, `packages/server-admin/test/restore/**`, `packages/db/test/**`
+- Repairs in `packages/server/src/connectors/types/{google,microsoft}-calendar.ts`, `packages/server/src/connectors/types/calendar-inputs.ts`, `packages/server/src/schedule/calendars/**`, `packages/scheduling/src/{calendars,text}*`, `packages/server/src/procedures/schedule.ts`, `packages/api-contract/src/contract/schedule.ts`, `packages/server-admin/src/restore/swap.ts`, `packages/db/src/tenant-tables.ts`, and new additive migrations `3734_…` to `3739_…` (never an edit of an applied file), with tests under `packages/server/test/**`, `packages/scheduling/test/**`, `packages/server-admin/test/restore/**`, `packages/db/test/**`
 - `docs/security/findings.json`, `findings.lock.json`, `docs/BUILD_REPORT.md` (only through `findings.mjs --report --write`), `docs/HUMAN_TODO.md` (one item per open finding), `autobuild/FABLE_OWED.md` (the rows above), `autobuild/FINDINGS.md` (dated lines)
 
 ## Do not change
@@ -102,6 +105,3 @@ The step reviewers saw the builders' reports before they had formed their own fi
 commits as the code: read every diff with `-- . ':!autobuild'`. This step is the
 independent review that counts: form your findings from the briefs and the diff first, and open no file of `autobuild/reports/`
 (not by a search over the folder either) until they are written down. Say in the report that you did.
-
-Check that no event of another tenant's booking is ever left out of a tenant's busy time (the brief of TSCH2S04, "From the review
-of TSCH2S02").

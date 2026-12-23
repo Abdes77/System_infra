@@ -11,31 +11,35 @@ with everything else) or waits and runs after it against the restored rows (`aut
 the finding of TSCH's close in `autobuild/FINDINGS.md`: "the part-38 restore writes `schedule_holds` outside the booking
 lock"; still so on main of 22 December 2026). Repair it by its cause, with a test that fails without the repair.
 
-**The cause, as the code stands.** Every writer of a live hold calls `writeHold` (`packages/server/src/schedule/holds.ts`),
-which first locks the tenant's `tenant.schedule_settings` row (`LOCK`: `select bindings … for update`), then runs its overlap
-query and inserts (`INSERT`) (`docs/ARCHITECTURE.md` "The booking flow"). The restore swap
-(`packages/server-admin/src/restore/swap.ts`, `swappingPhase` → `swapChange` → `apply`) runs in one `commitChange` on the
-tenant's database: an advisory lock of the run, the applied-row check, the live config, the staged tables, then
-`RESTORE_SWAP_SQL` (`packages/db/src/restore.ts`) = `tenant_fn.restore_swap` (`packages/db/migrations/tenant/3810_restore_stage.sql`), which
-deletes and re-inserts the tenant's rows of every `restore` table one after another (`schedule_holds` and
-`schedule_settings` are both `restore` in `packages/db/src/tenant-tables.ts`); then the built-in replay steps
-`config.republish` and `records.imports.stop`, the outbox and the replay hooks. It never takes the settings row lock first.
-A `writeHold` that commits while the swap is between its delete of `tenant.schedule_holds` (whose snapshot does not see the
-new hold) and its delete of `tenant.schedule_settings` (which then waits for that writer's lock) leaves its hold in the
-restored tenant: an orphan beside the snapshot's holds, which can overlap one of them (a double booking).
+**The cause, as the code stands.** Every writer of a live hold calls `writeHold` (`packages/server/src/schedule/holds.ts`), which
+first locks the tenant's `tenant.schedule_settings` row (`LOCK`: `select bindings … for update`), then runs its overlap query and
+inserts (`INSERT`) (`docs/ARCHITECTURE.md` "The booking flow"). The restore swap (`packages/server-admin/src/restore/swap.ts`,
+`swappingPhase` → `swapChange` → `apply`) runs in one `commitChange` on the tenant's database: an advisory lock of the run, the
+applied-row check, the live config, the staged tables, then `RESTORE_SWAP_SQL` (`packages/db/src/restore.ts`) =
+`tenant_fn.restore_swap` (`packages/db/migrations/tenant/3810_restore_stage.sql`), which deletes and re-inserts the tenant's rows
+of every `restore` table one after another (`schedule_holds` and `schedule_settings` are both `restore` in
+`packages/db/src/tenant-tables.ts`); then the built-in replay steps `config.republish` and `records.imports.stop`, the outbox and
+the replay hooks. It never takes the settings row lock first. A `writeHold` that commits while the swap is between its delete of
+`tenant.schedule_holds` (whose snapshot does not see the new hold) and its delete of `tenant.schedule_settings` (which then waits
+for that writer's lock) leaves its hold in the restored tenant: an orphan beside the snapshot's holds, which can overlap one of
+them (a double booking).
 
-**The repair.** Before step 3 of the swap (before `RESTORE_SWAP_SQL`, after the applied-row check and the `records_copying` refusal), the swap locks, `for
-update`, the tenant's rows of every manifest table that declares a new optional member of `TenantTableInfo`,
-`lockBeforeSwap?: true` ("writers of this tenant serialize on its rows; a restore swap locks them before it replaces any
-row"), set on `schedule_settings` only, with its comment. Names come from the manifest only (`ctx.manifest`), quoted as
-identifiers; a flagged table that does not exist live is skipped. Lock order stays one way for every party (the settings row
-first, then holds): `writeHold`, the sweep, the Calendly events and the swap take the settings row first; `setHoldState` and
-the calendar job's `calendar_event_id` update take no settings lock and wait for nothing the swap holds; the CSV import
-job, whose rows `records.imports.stop` closes, takes none either. A `writeHold` that
-waited for the swap finds the settings row replaced and fails closed (`schedule_not_bound`), as written today: keep that, and
-say in a comment of `holds.ts` that a retry then works on the restored rows. Change nothing else of the swap (steps, counts,
-audit detail, built-in replays, replay hooks). `docs/HOWTO.md` "Add a tenant table": one added sentence on `lockBeforeSwap`. A dated line in
-`autobuild/FINDINGS.md`: the finding is repaired by TSCH2S07b (id `TSCH2-07b-1`, added; the old lines stay).
+**The repair.** Before step 3 of the swap (before `RESTORE_SWAP_SQL`, after the applied-row check and the `records_copying`
+refusal), the swap locks, `for update`, the tenant's rows of every manifest table that declares a new optional member of
+`TenantTableInfo`, `lockBeforeSwap?: true` ("writers of this tenant serialize on its rows; a restore swap locks them before it
+replaces any row"), set on `schedule_settings` only, with its comment. Names come from the manifest only (`ctx.manifest`), quoted
+as identifiers; a flagged table that does not exist live is skipped. Lock order stays one way for every party (the settings row
+first, then `schedule_calendars`, then holds): `writeHold`, the sweep, the Calendly events and the swap take the settings row
+first; so does `chooseCalendar` (`schedule/calendars/link.ts`), which then takes the `schedule_calendars` row and then the holds.
+`setHoldState` takes only a hold, and the calendar job (`writeHoldEvent` in `schedule/calendars/sync.ts`) the `schedule_calendars`
+row `for share` and then a hold: both take no settings lock and may wait for a hold row the swap deleted, but nothing they hold
+meanwhile is wanted by the swap, because `schedule_calendars` is `keep` and never touched by it, so there is no deadlock (they
+then find no row to update). The CSV import job, whose rows `records.imports.stop` closes, takes no settings lock either. A
+`writeHold` that waited for the swap finds the settings row replaced and fails closed (`schedule_not_bound`), as written today:
+keep that, and say in a comment of `holds.ts` that a retry then works on the restored rows. Change nothing else of the swap
+(steps, counts, audit detail, built-in replays, replay hooks). `docs/HOWTO.md` "Add a tenant table": one added sentence on
+`lockBeforeSwap`. A dated line in `autobuild/FINDINGS.md`: the finding is repaired by TSCH2S07b (id `TSCH2-07b-1`, added; the old
+lines stay).
 
 **Tests** in `packages/server-admin/test/restore/swap.test.ts`, titled with `TSCH2S07b`, sharing **one added tenant** (seeded
 beside the file's others before the capture, with a `tenant.schedule_settings` row whose `bindings` is not empty and one
@@ -52,10 +56,11 @@ imported as this file already imports `../../../server/src/feed/*.ts`: no copy o
    `registerRestoreReplay`, which runs after the rows are loaded) waits, and after the swap commits `writeHold`
    throws `schedule_not_bound` (its lock finds the old row gone) or runs against the restored rows, and no live hold
    overlaps a restored hold;
-3. a `lockBeforeSwap` flag on a manifest table that does not exist live (the `manifest` option of `advanceRun`, given to the swapping step only) is skipped and the
-   swap succeeds.
-Measure the file's duration before and after (vitest JSON reporter) and put `Swap file time: before <n> s, after <m> s` in
-your report; the growth must be at most about 20 s (a check reads it).
+3. a `lockBeforeSwap` flag on a manifest table that does not exist live (the `manifest` option of `advanceRun`, given to the
+   swapping step only) is skipped and the swap succeeds.
+
+Measure the file's duration before and after (vitest JSON reporter) and put `Swap file time: before <n> s, after <m> s` in your
+report; the growth must be at most 20 s (a check reads it).
 
 Something else of the restore found broken (a record without its hold after a swap that cut a booking between its hold
 and its record, for example) goes into your report under `For the chain session:`, not repaired here (`autobuild/CHAIN.md`
@@ -66,7 +71,7 @@ rule 7).
 - `autobuild/steps/TSCH2-common.md` (the full verify, what may run at the same time, ids, no merge of main)
 - `packages/server-admin/src/restore/swap.ts` lines 1–50 and 279–448; `restore/replay.ts` lines 1–60 and 73–147
 - `packages/db/src/restore.ts` lines 60–80; `packages/db/migrations/tenant/3810_restore_stage.sql` lines 143–357
-- `packages/db/src/tenant-tables.ts` lines 1–25 and 80–152; `packages/server/src/schedule/holds.ts` lines 1–130
+- `packages/db/src/tenant-tables.ts` lines 1–25 and 80–155; `packages/server/src/schedule/holds.ts` lines 1–130; `schedule/calendars/link.ts` lines 225–280 and `schedule/calendars/sync.ts` lines 135–160 (their locks)
 - `packages/server-admin/test/restore/swap.test.ts` lines 1–245, 368–472 and 994–1084, and `swap-support.ts`
 
 ## Owns
@@ -77,7 +82,7 @@ rule 7).
 
 ## Do not change
 
-- Every frozen file; applied migrations (`3810` included: the repair is in TypeScript); TSCH's tests; every other file of `packages/server-admin/test/restore/` (`imports.test.ts` included); `e2e/**`.
+- Every frozen file; applied migrations (`3810` included: the repair is in TypeScript); the tests of TSCH, TINB3, TOAU and TSCH2S01–TSCH2S07a (`packages/server/test/isolation/schedule.test.ts` included); every other file of `packages/server-admin/test/restore/` (`imports.test.ts` included); `e2e/**`.
 
 ## Done when
 
@@ -96,7 +101,7 @@ rule 7).
 ## For the reviewer (independent: you did not see the work)
 
 Check that the lock is taken before any row is replaced, in the swap's own transaction, from the manifest only; that lock
-order cannot deadlock with `writeHold`, the sweep, the Calendly events, `setHoldState` or the calendar job; that case 1 fails
+order cannot deadlock with `writeHold`, the sweep, the Calendly events, `chooseCalendar`, `setHoldState` or the calendar job; that case 1 fails
 with the lock step removed (try it); that the cases share one tenant and one dry run and use the real `writeHold`. A duplicate of existing
 code (a second lock, or a schedule-specific branch inside the generic swap) is a MUST finding: replace it with the existing
 code. Do not read `autobuild/reports/TSCH2S07b.md` before you have formed your own findings. Write only your review report.

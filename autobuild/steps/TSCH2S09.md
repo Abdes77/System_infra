@@ -21,16 +21,17 @@ fetch -q --unshallow origin` (a shallow clone makes `frozen.mjs --reviewed` and 
    `Verify: exit 0 in <s> s` and the number of files and tests. It is run directly and not as the suite `verify` of
    `accept:run`: that suite is stopped at 1,000 s, which this machine passes by time alone; the limit stays as it is, the wall
    time is recorded against it and a run over it is a line in `autobuild/FINDINGS.md`. A red run is not a pass.
-2. `K4_STEP=TSCH2S09 pnpm accept:run --only test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`
-   in the background (the browser suite alone takes about 35 minutes). It writes `docs/acceptance/suites.json`; the gate reads
-   those entries (each `pass`, recorded after the last commit that changed code or a test) and does not run it again, so run it
-   exactly once and after your last change of anything but documents. A suite that was stopped by its time limit alone is run
-   once more, by itself (`--only <id>`; owner, "Keep going"), and gets a line in `autobuild/FINDINGS.md`. Record: K1 0 leaks
-   with `schedule_calendars`, `schedule_offers`, the four `schedule.calendars.*` procedures and the job `schedule.calendars.sync` covered (name
-   the `TSCH2 attack <n>:` cases); K2 100 %; K4 passes with tenant `3730`–`3733` (and any `373x` TSCH2S08b added), which the
-   rehearsal holds back and applies under load (its detail names them); the wall times against their limits.
-3. TSCH2-KS3 `pnpm test packages/server/test/schedule/ai-tools.test.ts`, TSCH2-KS4 `pnpm test packages/server/test/schedule/calendars.test.ts`
-   and TSCH2-KS5 `pnpm test packages/server/test/schedule/booking-callers.test.ts` (one after the other).
+2. `K4_STEP=TSCH2S09 pnpm accept:run --only test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4
+   --strict` in the background (the browser suite alone takes about 35 minutes). It writes `docs/acceptance/suites.json`; the gate
+   reads those entries (each `pass`, recorded after the last commit that changed code or a test) and does not run it again, so run
+   it exactly once and after your last change of anything but documents. A suite that was stopped by its time limit alone is run
+   once more, by itself (`--only <id>`; owner, "Keep going"), and gets a line in `autobuild/FINDINGS.md`. Record: K1 0 leaks with
+   `schedule_calendars`, `schedule_offers`, the four `schedule.calendars.*` procedures and the job `schedule.calendars.sync`
+   covered (name the `TSCH2 attack <n>:` cases, 1 to 24); K2 100 %; K4 passes with tenant `3730`–`3733` (and any `373x` TSCH2S08b
+   added), which the rehearsal holds back and applies under load (its detail names them); the wall times against their limits.
+3. TSCH2-KS3 `pnpm test packages/server/test/schedule/ai-tools.test.ts`, TSCH2-KS4 `pnpm test
+   packages/server/test/schedule/calendars.test.ts` and TSCH2-KS5 `pnpm test
+   packages/server/test/schedule/booking-callers.test.ts` (one after the other).
 4. `git diff --quiet origin/main...HEAD -- e2e` (no browser test added) and `git diff --quiet origin/main...HEAD -- apps
    packages/blocks packages/blocks-staff packages/ui packages/builder` (no screen).
 5. The latest GitHub `e2e` run: `gh api "repos/Abdes77/System_infra/actions/runs?branch=main&per_page=5"` and its jobs;
@@ -39,8 +40,9 @@ fetch -q --unshallow origin` (a shallow clone makes `frozen.mjs --reviewed` and 
    high.
 7. As a reading, not a gate: on which model TSCH2S08a and TSCH2S08b ran (the line `Model:` of their reports) and the row of
    `autobuild/FABLE_OWED.md` of each that ran on Opus.
-8. Each requirement of `autobuild/SPEC.md` (Q37.50 to Q37.58): one line naming the test or file that proves it; Q37.57 by the
-   `TSCH2S07b` cases of `packages/server-admin/test/restore/swap.test.ts`.
+8. Each requirement of `autobuild/SPEC.md` (Q37.50 to Q37.58): one line naming the test or file that proves it; Q37.52, Q37.53,
+   Q37.54 and Q37.58 also by `packages/server/test/schedule/calendars-flow.test.ts` (the whole flow, once per vendor); Q37.57 by
+   the `TSCH2S07b` cases of `packages/server-admin/test/restore/swap.test.ts`.
 
 Write each reading, with target and verdict, as rows of `docs/KPI_LOG.md` (added lines only). A missed KPI target is
 reported, not hidden, and does not stop the documents step (TSCH2S10 writes "not run" for what is missing).

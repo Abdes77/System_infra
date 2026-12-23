@@ -127,7 +127,7 @@ limits (TWS2), the assistant (part 46), any other caller.
 | TSCH2S06b | Integrate: connect, sync, offer and book, event, cancel, delete end to end; the architecture section; brief corrections | integrate | opus, high | opus, high | TSCH2S05c, TSCH2S06 | Q37.52, Q37.53, Q37.54, Q37.58 |
 | TSCH2S07a | Hardening: the attack cases of Q37.55 for the inbox AI and the calendars (TSCH2 attack 1 to 14) | harden | opus, high | opus, high | TSCH2S06b | Q37.55 |
 | TSCH2S07b | Restore swap takes the booking lock before it replaces rows (TSCH close finding) | harden | opus, high | opus, high | — | Q37.57 |
-| TSCH2S07c | Hardening: attack cases of the booking callers, website visitor, signed-in user and lead (TSCH2 attack 15 to 21) | harden | opus, high | opus, high | TSCH2S07a | Q37.58, Q37.55 |
+| TSCH2S07c | Hardening: attack cases of the booking callers, website visitor, signed-in user and lead (TSCH2 attack 15 to 24) | harden | opus, high | opus, high | TSCH2S07a | Q37.58, Q37.55 |
 | TSCH2S08a | Independent review A: the booking callers, the AI tools' reach, the caller rule and lock, busy spans | harden | opus, high | opus, high | TSCH2S07a, TSCH2S07b, TSCH2S07c | Q37.53, Q37.55, Q37.58 |
 | TSCH2S08b | Independent review B: tokens, connectors, calendar writes, procedures, tables, restore lock | harden | opus, high | opus, high | TSCH2S08a | Q37.50, Q37.51, Q37.54, Q37.55, Q37.57 |
 | TSCH2S09 | Acceptance: one full verify, one accept:run of the track, K1, K2, K4, TSCH2-KS3, TSCH2-KS4, TSCH2-KS5, no browser test, no screen | accept | sonnet, medium | opus, high | TSCH2S08b | Q37.50, Q37.51, Q37.52, Q37.53, Q37.54, Q37.55, Q37.56, Q37.57, Q37.58 |

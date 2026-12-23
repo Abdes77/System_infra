@@ -973,7 +973,8 @@
         "node tools/verify.mjs --only lint",
         "node tools/verify.mjs --only check",
         "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TSCH2S07a.md || { echo 'the report line \"Verify: exit 0 in <s> s\" from one full pnpm verify run to its end is missing'; exit 1; }",
-        "pnpm test packages/server/test/isolation/schedule.test.ts packages/server/test/schedule packages/server/test/procedures/schedule-calendars.test.ts",
+        "pnpm test packages/server/test/isolation/schedule.test.ts packages/server/test/schedule packages/server/test/procedures/schedule-calendars.test.ts packages/scheduling/test/text-invisible.test.ts",
+        "test -s packages/scheduling/test/text-invisible.test.ts && test -s packages/server/test/schedule/guard-booking.test.ts",
         "test $(grep -oE \"it\\(['\\\"\\`]TSCH2 attack [0-9]+:\" packages/server/test/isolation/schedule.test.ts | sort -u | wc -l) -ge 14",
         {
           "cmd": "pnpm kpi:k1 --gate",
@@ -1135,12 +1136,38 @@
         "packages/server-admin/test/restore/request-audit.test.ts",
         "packages/server-admin/test/restore/scratch.ts",
         "packages/server-admin/test/restore/source.test.ts",
-        "packages/server-admin/test/restore/support.ts"
+        "packages/server-admin/test/restore/support.ts",
+        "packages/server/test/connectors/oauth.test.ts",
+        "packages/server/test/connectors/oauth-flow.test.ts",
+        "packages/server/test/connectors/oauth-refresh.test.ts",
+        "packages/server/test/connectors/oauth-store.test.ts",
+        "packages/server/test/connectors/oauth-job.test.ts",
+        "packages/server/test/connectors/oauth-fake.ts",
+        "packages/server/test/inbox",
+        "packages/server/test/procedures/schedule.test.ts",
+        "packages/server/test/isolation/jobs.test.ts",
+        "packages/server/test/isolation/procedures.test.ts",
+        "packages/server/test/billing-stage/read-only-display.test.ts",
+        "packages/server/test/billing-stage/unclassified.test.ts",
+        "packages/db/test/schedule-calendars.test.ts",
+        "packages/server/test/schedule/google-calendar.test.ts",
+        "packages/scheduling/test/calendars-google.test.ts",
+        "packages/server/test/schedule/microsoft-calendar.test.ts",
+        "packages/scheduling/test/calendars-microsoft.test.ts",
+        "packages/server/test/schedule/calendars.test.ts",
+        "packages/scheduling/test/text.test.ts",
+        "packages/server/test/schedule/caller-holds.test.ts",
+        "packages/server/test/schedule/booking-callers.test.ts",
+        "packages/server/test/schedule/ai-tools.test.ts",
+        "packages/server/test/schedule/ai-prompt.test.ts",
+        "packages/server/test/procedures/schedule-calendars.test.ts",
+        "packages/server/test/schedule/calendars-flow.test.ts",
+        "packages/server/test/isolation/schedule.test.ts"
       ]
     },
     {
       "id": "TSCH2S07c",
-      "title": "Hardening: attack cases of the booking callers, website visitor, signed-in user and lead (TSCH2 attack 15 to 21)",
+      "title": "Hardening: attack cases of the booking callers, website visitor, signed-in user and lead (TSCH2 attack 15 to 24)",
       "milestone": "M4",
       "kind": "harden",
       "model": "opus",
@@ -1160,7 +1187,8 @@
         "node tools/verify.mjs --only check",
         "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TSCH2S07c.md || { echo 'the report line \"Verify: exit 0 in <s> s\" from one full pnpm verify run to its end is missing'; exit 1; }",
         "pnpm test packages/server/test/isolation/schedule.test.ts packages/server/test/schedule",
-        "test $(grep -oE \"it\\(['\\\"\\`]TSCH2 attack [0-9]+:\" packages/server/test/isolation/schedule.test.ts | sort -u | wc -l) -ge 21",
+        "test $(grep -oE \"it\\(['\\\"\\`]TSCH2 attack [0-9]+:\" packages/server/test/isolation/schedule.test.ts | sort -u | wc -l) -ge 24",
+        "grep -q '^- TSCH2S07c: ' docs/DECISIONS.md",
         {
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 900
@@ -1238,7 +1266,9 @@
         "packages/server/test/schedule/ai-tools.test.ts",
         "packages/server/test/schedule/ai-prompt.test.ts",
         "packages/server/test/procedures/schedule-calendars.test.ts",
-        "packages/server/test/schedule/calendars-flow.test.ts"
+        "packages/server/test/schedule/calendars-flow.test.ts",
+        "packages/scheduling/test/text-invisible.test.ts",
+        "packages/server/test/schedule/guard-booking.test.ts"
       ]
     },
     {
