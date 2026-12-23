@@ -2,7 +2,9 @@
 // Writes the pointers of every unprocessed outbox row with `attempts < 10` again, tenant by tenant
 // (docs/design/part-02.md section 2.12), as `erp_client`; `--staff` writes the pointers of the
 // staff jobs (`job.staff.*`) as `erp_admin` instead. Prints one line per tenant that got pointers
-// and the totals; exits 1 on an invalid tenant id or any other error.
+// and the totals; exits 1 on an invalid tenant id or any other error. After a switch-over that lost a
+// database, `pnpm standby:switch` names it in STANDBY_LOST_DATABASES (ids, comma separated): its
+// tenants are left out, because nothing answers there and the first of them would end the run.
 import { fileURLToPath } from 'node:url';
 import { commandEnv, type Env, targetFromArgs } from '../../packages/db/src/env.ts';
 import { rebuildPointers } from '../../packages/jobs/src/rebuild.ts';
@@ -63,6 +65,7 @@ async function main(argv: string[]): Promise<void> {
   const result = await rebuildPointers({
     role,
     ...(args.tenantId ? { tenantId: args.tenantId } : {}),
+    exceptDatabases: (process.env.STANDBY_LOST_DATABASES ?? '').split(',').filter(Boolean),
     onTenant(tenantId, pointers) {
       console.log(`jobs:rebuild tenant ${tenantId}: ${pointers} pointer(s)`);
     },

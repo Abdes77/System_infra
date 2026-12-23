@@ -159,8 +159,8 @@ async function ownIdOf(sql) {
   }
 }
 
-/** Why the sealed URL of `login` is wrong for the standby of `pair`, or null. */
-async function loginProblem(pair, { role, url, problem }, clean) {
+/** Why the sealed URL of `login` is wrong for the standby of `pair`, or null; `opened` as below. */
+async function loginProblem(pair, { role, url, problem }, clean, opened) {
   if (problem !== undefined) return problem;
   // Read from the URL first: a closed standby refuses both application roles alike, so the URL of
   // the other role would pass there for the right one.
@@ -184,7 +184,7 @@ async function loginProblem(pair, { role, url, problem }, clean) {
     // The server checks the password before the right to connect, which a closed standby gives to
     // no application role: this refusal proves the host and the password, and that the database is
     // there; which one it is, only its name tells.
-    if (e?.code === '42501' && e.severity === 'FATAL') {
+    if (!opened && e?.code === '42501' && e.severity === 'FATAL') {
       return written.PGDATABASE === pgEnv(pair.standbyUrl).PGDATABASE
         ? null
         : 'its credential names another database than that of erp_migrator';
@@ -200,11 +200,13 @@ async function loginProblem(pair, { role, url, problem }, clean) {
  * nobody uses before a switch: `pair.logins` (`loadRegistryConfig` with `logins`) holds `{ role, url }`,
  * or `{ role, problem }` for one that is missing or does not open. Returns the wrong ones as items
  * like those of `checkPairRoles`; none for a pair of the environment, which has no sealed credential.
+ * With `opened` the side was opened as the primary: there a refused `CONNECT` is a wrong item too, and
+ * only the database's own id proves a login.
  */
-export async function checkStandbyLogins(pair, clean = standbyCleaner()) {
+export async function checkStandbyLogins(pair, clean = standbyCleaner(), { opened = false } = {}) {
   const problems = await Promise.all(
     (pair.logins ?? []).map(async (login) => {
-      const problem = await loginProblem(pair, login, clean);
+      const problem = await loginProblem(pair, login, clean, opened);
       return problem === null ? [] : [`${pair.name} standby erp_${login.role}: ${problem}`];
     }),
   );

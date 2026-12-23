@@ -6,7 +6,9 @@
 // the migrator (`bumpFeedEpoch`), with its audit row. Without `--target` the databases come from
 // the environment (as `pnpm db:migrate`): `tools/rehearse/restore.mjs` runs it that way against
 // the restored copy. Prints one line per tenant and a last line `feed:reset <n> tenants`; exits 1
-// on a bad command line or when any tenant failed (the others are still raised).
+// on a bad command line or when any tenant failed (the others are still raised). After a switch-over
+// that lost a database, `pnpm standby:switch` names it in STANDBY_LOST_DATABASES (ids, comma separated):
+// `--all` leaves its tenants out, because nothing answers there.
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { bumpFeedEpoch } from '../../packages/db/src/change-feed.ts';
@@ -44,13 +46,19 @@ export function parseFeedResetArgs(argv) {
   return { all, tenantId: values.tenant.toLowerCase(), target };
 }
 
-/** The ids of the active tenants of the platform database: one read-only statement. */
+/**
+ * The ids of the active tenants of the platform database, without those of the databases of
+ * STANDBY_LOST_DATABASES: one read-only statement.
+ */
 export async function activeTenants(env) {
   const sql = connect(loadDbEnv('migrator', env).platformUrl);
   try {
     const rows = await sql.begin('read only', (q) =>
       q.unsafe(
-        `select t.id::text as id from platform.tenants t where t.status = 'active' order by t.id`,
+        `select t.id::text as id from platform.tenants t
+          where t.status = 'active' and t.database_id <> all(string_to_array($1, ','))
+          order by t.id`,
+        [env.STANDBY_LOST_DATABASES ?? ''],
       ),
     );
     return rows.map((r) => String(r.id));

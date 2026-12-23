@@ -147,7 +147,7 @@ export function choosePlatformSide(name, primary, standby, { disaster = false } 
 }
 
 /** `standby.state` over `sql`; role `none` in a database that never got schema `standby`. */
-async function readState(sql) {
+export async function readSideState(sql) {
   const [{ exists }] = await sql`
     select pg_catalog.to_regclass('standby.state') is not null as exists`;
   const [state] = exists
@@ -161,23 +161,22 @@ async function readState(sql) {
 }
 
 /**
- * The platform database to read the registry from: `{ name, side, url, warning, sql }`, `sql` open.
- * Both sides are asked at once and have SIDE_TIMEOUT_MS each. Any failure to say what it is counts
+ * What the databases of `urls` say of themselves, asked at once with SIDE_TIMEOUT_MS each: `{ url, sql,
+ * state }` in their order, `sql` open and the caller's to close. Any failure to say what it is counts
  * as silence, with its reason: a side that refuses the login tells as little as one that is gone.
+ *
+ * @param {string[]} urls
+ * @param {{ connect?: typeof connectDb, clean: (text: string) => string, application?: string }} options
  */
-async function openPlatform(env, { disaster, connect, clean }) {
-  const { primaries } = primariesOf(env);
-  const name = primaries.has('platform') ? 'platform' : 'main';
-  const pair = loadStandbyConfig(env).pairs.find((p) => p.name === name);
-  const urls = pair ? [pair.primaryUrl, pair.standbyUrl] : [primaries.get(name)];
-  const sides = await Promise.all(
+export function askSides(urls, { connect = connectDb, clean, application = APP }) {
+  return Promise.all(
     urls.map(async (url) => {
-      const sql = connect(url, APP);
+      const sql = connect(url, application);
       try {
         const state = await withDeadline(
           SIDE_TIMEOUT_MS,
           'the connection',
-          () => readState(sql),
+          () => readSideState(sql),
           () => closeDb(sql),
         );
         return { url, sql, state };
@@ -186,6 +185,17 @@ async function openPlatform(env, { disaster, connect, clean }) {
       }
     }),
   );
+}
+
+/**
+ * The platform database to read the registry from: `{ name, side, url, warning, sql }`, `sql` open.
+ */
+async function openPlatform(env, { disaster, connect, clean }) {
+  const { primaries } = primariesOf(env);
+  const name = primaries.has('platform') ? 'platform' : 'main';
+  const pair = loadStandbyConfig(env).pairs.find((p) => p.name === name);
+  const urls = pair ? [pair.primaryUrl, pair.standbyUrl] : [primaries.get(name)];
+  const sides = await askSides(urls, { connect, clean });
   let chosen;
   try {
     const { side, warning } = choosePlatformSide(name, sides[0].state, sides[1]?.state, {
@@ -352,9 +362,8 @@ export async function registryConfigOf(
   // The platform database is no row of the registry, but a pair of it that protects nothing (an
   // old side after a switch) must not go unsaid.
   const platform = here.some((p) => p.databaseId === 'platform') ? ['platform'] : [];
-  const unprotected = [...platform, ...served.map((d) => d.id)].filter(
-    (id) => !protects(id, stateOf.get(id)),
-  );
+  const ids = [...platform, ...served.map((d) => d.id)];
+  const unprotected = ids.filter((id) => !protects(id, stateOf.get(id)));
 
   return {
     ...base,
@@ -365,6 +374,7 @@ export async function registryConfigOf(
     clean: cleaner(secrets),
     regions: [...regions].sort(),
     unprotected,
+    switched: ids.filter((id) => stateOf.get(id) === 'switched'),
     lost: [...lost].map(([databaseId, reason]) => ({ databaseId, reason })),
   };
 }
@@ -386,8 +396,9 @@ async function readRows(tx) {
  * The standby configuration of the environment and the registry: the shape of `loadStandbyConfig`
  * (`pairs`, `lagLimitSeconds`, `sequenceMargin`, `heartbeatUrl`, `hostingRegion`, `clean`) with
  * `regions` (the serving regions that have a pair, whatever `region` is), `unprotected` (ids of served
- * registry databases without a usable standby), `lost` (`{ databaseId, reason }`, in a disaster) and `platform` (`{ name, side, url, warning }`: the pair of the platform
- * database, and which side of it was read). The environment's pairs come first, then the registry's
+ * registry databases without a usable standby), `switched` (those of them whose standby is the old side
+ * of a switch), `lost` (`{ databaseId, reason }`, in a disaster) and `platform` (`{ name, side, url,
+ * warning }`: the pair of the platform database, and which side of it was read). The environment's pairs come first, then the registry's
  * by id. `region` is a serving region; without it every pair. A warning is one line to `log`.
  *
  * DATABASE_SECRET_KEYS is needed only when a credential must be opened. Every error is a

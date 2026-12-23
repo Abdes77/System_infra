@@ -309,3 +309,114 @@ export async function resealStandbyCredentials(
   });
   return result;
 }
+
+/** The roles whose credentials both sides of a registered pair need when they change places. */
+export const SWAP_ROLES = ['migrator', 'replicator', 'client', 'admin'] as const;
+
+/** The opened URLs of one database by role: its registry's and its standby's. */
+export interface SwapSides {
+  registry: ReadonlyMap<string, string>;
+  standby: ReadonlyMap<string, string>;
+}
+
+/**
+ * Lets the registry and the standby of `id` change places, in one transaction: every sealed URL is
+ * sealed again under the other table's additional data, `host` and `provider_ref` go with it (they
+ * name the database at its host; `region` stays), and the standby's row says `switched`. A role that
+ * only one table has moves too, so the other table lacks it afterwards; those of SWAP_ROLES must be in
+ * both. All rows are locked before `decide(sides, tx)` is asked, which reads the databases themselves:
+ * `swap`, `unchanged` (they changed places before) or a throw, and nothing is written.
+ */
+export async function swapStandbyCredentials(
+  sql: postgres.Sql,
+  id: string,
+  keys: () => readonly RingKey[],
+  decide: (sides: SwapSides, tx: postgres.TransactionSql) => Promise<'swap' | 'unchanged'>,
+): Promise<'swapped' | 'unchanged'> {
+  return (await sql.begin(async (tx) => {
+    await tx.unsafe(`set local lock_timeout = '30s'`);
+    const placeOf = async (table: 'databases' | 'database_standbys', key: string) => {
+      const [row] = await tx.unsafe<{ host: string; ref: string }[]>(
+        `select host, provider_ref::text as ref from platform.${table} where ${key} = $1 for update`,
+        [id],
+      );
+      return row;
+    };
+    const database = await placeOf('databases', 'id');
+    if (!database) throw new StandbyRegistryError(`database ${id} is not in the registry`);
+    const standby = await placeOf('database_standbys', 'database_id');
+    if (!standby) throw new StandbyRegistryError(`database ${id} has no standby in the registry`);
+    for (const table of Object.keys(TABLES)) {
+      await tx.unsafe(
+        `select 1 from platform.${table} where database_id = $1 order by role for update`,
+        [id],
+      );
+    }
+    const ring = keyRing(keys);
+    const sides: SwapSides = {
+      registry: await openCredentials(tx, id, ring, 'database_credentials'),
+      standby: await openCredentials(tx, id, ring, 'standby_credentials'),
+    };
+    for (const [side, { word }] of [
+      [sides.registry, TABLES.database_credentials],
+      [sides.standby, TABLES.standby_credentials],
+    ] as const) {
+      const missing = SWAP_ROLES.find((role) => !side.has(role));
+      if (missing) {
+        throw new StandbyRegistryError(
+          `the ${word} credential of ${id} for role ${missing} is missing`,
+        );
+      }
+    }
+    if ((await decide(sides, tx)) === 'unchanged') return 'unchanged';
+
+    await replaceCredentials(tx, id, 'database_credentials', sides.standby, ring);
+    await replaceCredentials(tx, id, 'standby_credentials', sides.registry, ring);
+    await tx.unsafe(
+      `update platform.databases
+          set host = $2, provider_ref = $3::text::jsonb, updated_at = now() where id = $1`,
+      [id, standby.host, standby.ref],
+    );
+    await tx.unsafe(
+      `update platform.database_standbys
+          set host = $2, provider_ref = $3::text::jsonb, state = 'switched',
+              lag_seconds = null, error = null, updated_at = now()
+        where database_id = $1`,
+      [id, database.host, database.ref],
+    );
+    return 'swapped';
+  })) as 'swapped' | 'unchanged';
+}
+
+/** Makes `urls` the only credentials of `id` in `table`, each sealed for its row there. */
+async function replaceCredentials(
+  tx: Queryable,
+  id: string,
+  table: CredentialTable,
+  urls: ReadonlyMap<string, string>,
+  keys: readonly RingKey[],
+): Promise<void> {
+  const first = keys[0];
+  if (!first) throw new StandbyRegistryError(NO_KEYS);
+  await tx.unsafe(`delete from platform.${table} where database_id = $1`, [id]);
+  for (const [role, url] of urls) {
+    await tx.unsafe(
+      `insert into platform.${table} (database_id, role, sealed, key_id) values ($1, $2, $3, $4)`,
+      [id, role, sealSecret(url, TABLES[table].aad(id, role), keys), first.kid],
+    );
+  }
+}
+
+/**
+ * Marks the standby of a pair of the environment as the old side of a switch: only the state, because
+ * its URLs are the environment's. It adds no row. Answers whether the row changed.
+ */
+export async function markStandbySwitched(sql: Queryable, id: string): Promise<boolean> {
+  const written = await sql.unsafe(
+    `update platform.database_standbys
+        set state = 'switched', lag_seconds = null, error = null, updated_at = now()
+      where database_id = $1 and state <> 'switched'`,
+    [id],
+  );
+  return written.count > 0;
+}

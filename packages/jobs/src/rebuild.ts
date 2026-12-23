@@ -27,6 +27,8 @@ export interface RebuildOptions {
   tenantId?: string;
   /** These tenants only (default: every active tenant). */
   tenantIds?: readonly string[];
+  /** Tenants of these databases are left out (databases that a switch-over lost). */
+  exceptDatabases?: readonly string[];
   /** The role the pointers are written as (default `client`; `admin` writes staff rows only). */
   role?: 'client' | 'admin';
   /** Called once per tenant that got pointers. */
@@ -115,7 +117,12 @@ export async function rebuildPointers(options: RebuildOptions = {}): Promise<Reb
   }
   const tenants = given ?? (await activeTenants(role));
   const result: RebuildResult = { tenants: 0, pointers: 0 };
+  const except = new Set(options.exceptDatabases ?? []);
   for (const tenantId of tenants) {
+    if (except.size > 0) {
+      const placed = await platformApi(role).tenant_runtime(tenantId);
+      if (placed && except.has(placed.databaseId)) continue;
+    }
     const db = getTenantDb(tenantId, role);
     const found = await db.read(async (tx: TenantReadTx) => {
       const rows = await tx.query<{ found: boolean }>(

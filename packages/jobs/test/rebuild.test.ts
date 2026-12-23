@@ -285,6 +285,13 @@ describe('rebuildPointers', () => {
     const delayed = pointedA.find((p) => p.outbox_id === ofA?.delayed[0]);
     expect(new Date(delayed?.run_at as Date).getTime()).toBeGreaterThan(Date.now() + 1_000);
 
+    // The tenants of a database that a switch-over lost are left out.
+    expect(
+      await rebuildPointers({
+        tenantIds: [b.tenantId, c.tenantId],
+        exceptDatabases: [b.databaseId],
+      }),
+    ).toEqual({ tenants: 0, pointers: 0 });
     const rest = await rebuildPointers({ tenantIds: [b.tenantId, c.tenantId] });
     expect(rest.tenants).toBe(2);
     const staff = await rebuildPointers({ tenantIds: ids(), role: 'admin' });

@@ -1,6 +1,6 @@
 // The switch-over to the standby (docs/design/part-31.md 2.7): `pnpm standby:switch --disaster|--planned
 // [--names a,b] [--confirm a,b] [--state <file>] [--resume] [--dry-run] [--driver <name>]
-// [--no-workers] [--log]`
+// [--no-workers] [--log] [--registry] [--region <region>]`
 // points the platform's data at the standbys of the named pairs (default: every pair). Stages, by
 // their id in the state file:
 //   preflight   erp_migrator and erp_replicator reach each standby (one database, assertSameDatabase);
@@ -46,6 +46,17 @@
 //               driver `manual` records the stage as waiting and stops; `--resume` goes on.
 //   after       the commands of STANDBY_AFTER_SWITCH that package.json has (after-switch.mjs).
 //   health      each target's healthUrl answers 200 within 10 minutes.
+// With `--registry` (every region) or `--region <region>` (one serving region) the pairs of the registry
+// are switched too, and one more stage stands between `open` and `hosting`:
+//   registry    on the platform's primary of now, the credentials, `host` and `provider_ref` of every
+//               registered pair change places with its standby's, proven before (swap.mjs); the row of
+//               an environment pair only says `switched`.
+// Then one bad database never stops a disaster switch: the read-only preflight runs before the plan, and a
+// database that does not load, fails it or has no standby is left out and named with its reason in the
+// plan, the state file (`lost`) and the report; only the platform's pair is fatal. `--confirm` names the
+// pairs that are switched. A planned switch refuses any of these. Only the targets of the region are
+// used; without one `hosting` and `health` are skipped and `after` runs all the same. The after-commands
+// get the lost databases in STANDBY_LOST_DATABASES and leave their tenants out.
 // With no target (the default of `runSwitch`) the three are recorded `skipped`. Every value a target
 // needs (its SWITCH_ variables, APP_DOMAIN, the Vercel secrets and region) is checked before stage 1,
 // and the run is refused naming every missing variable, never a value. A group of optional variables
@@ -58,7 +69,8 @@
 // STANDBY_HOSTING_REGION already (`assertRegionMoves`): the variable still names the last switch's.
 //
 // Without `--confirm` repeating exactly the names of the run, the plan is printed and nothing is
-// opened or changed; `--dry-run` also runs the read-only preflight. Every finished stage is written
+// changed (nor, without the registry, any connection opened); `--dry-run` also runs the read-only
+// preflight. Every finished stage is written
 // to the state file (`--state`, default `standby-switch.json` in the working folder; names, times
 // and results only, never a URL or password), created when the preflight has passed; `--resume`
 // continues after the last finished stage with the recorded mode and names. Every line goes through
@@ -70,7 +82,7 @@ import { unsafeRoleReason } from '../../packages/db/src/role-safety.ts';
 import { root as repoRoot } from '../db/lib.mjs';
 import { logRow, stepTag } from '../kpi/k3.mjs';
 import { afterStage, parseAfterSwitch } from './after-switch.mjs';
-import { loadStandbyConfig, requireSource, standbyEnv } from './config.mjs';
+import { loadStandbyConfig, requireSource, StandbyConfigError, standbyEnv } from './config.mjs';
 import {
   DEFAULT_TERMINATE_MS,
   endApplicationBackends,
@@ -93,11 +105,20 @@ import {
   vercelDriver,
 } from './hosting.mjs';
 import { waitFor } from './pg-local.mjs';
-import { checkPairRoles, closeDb, connectDb, StandbyRoleError, withDeadline } from './roles.mjs';
+import { commandConfig, REGISTRY_USAGE, takeRegistryArgs } from './registry.mjs';
+import {
+  checkPairRoles,
+  checkStandbyLogins,
+  closeDb,
+  connectDb,
+  StandbyRoleError,
+  withDeadline,
+} from './roles.mjs';
 import { cleanError, StandbyError, standbyCleaner } from './secrets.mjs';
 import { pendingSeeds } from './seeds.mjs';
 import { selectPairs } from './setup.mjs';
 import { parseStandbyArgs, standbyStatus } from './status.mjs';
+import { assertPlatformWritable, openedSideOf, sidesProblem, swapPair, timeOf } from './swap.mjs';
 import {
   assertSameDatabase,
   assertSourceIsPrimary,
@@ -127,11 +148,14 @@ export const OPEN_CHECKED_ROLES = Object.freeze([
 /** The deadlines, in milliseconds; tests may shorten them. */
 export const DEFAULT_WAITS = Object.freeze({
   preflightBeatMs: 30_000,
+  lookMs: 45_000,
   fenceMs: 10_000,
   terminateMs: DEFAULT_TERMINATE_MS,
   finalBeatMs: 120_000,
   slotMs: 30_000,
 });
+/** How many pairs the look of a disaster switch over the registry reads at the same time. */
+const LOOK_AT_ONCE = 12;
 /** KSB2: a disaster switch's scripted stages take at most this long (design section 9). */
 export const DISASTER_TARGET_SECONDS = 300;
 /** KSB3: a planned switch pauses the platform (stages 2 to 7) at most this long. */
@@ -150,23 +174,32 @@ export function stagesFor(mode) {
 /** The stages of 2.8 that run once over the hosting targets, between `open` and `report`. */
 export const HOSTING_STAGES = Object.freeze(['hosting', 'after', 'health']);
 
-/** Every stage of a switch of `mode`, in the order the state file records them. */
-export function switchStages(mode) {
+/** Every stage of a switch of `mode`, in the order the state file records them; `registry` adds its own. */
+export function switchStages(mode, { registry = false } = {}) {
   const ids = stagesFor(mode);
-  return [...ids.slice(0, -1), ...HOSTING_STAGES, ids.at(-1)];
+  const swap = registry ? ['registry'] : [];
+  return [...ids.slice(0, -1), ...swap, ...HOSTING_STAGES, ids.at(-1)];
 }
 
 /**
  * The stages during which a planned switch pauses the platform (stages 2 to 7): from the fence until
  * the hosting points at the opened standby.
  */
-const PAUSE_STAGES = new Set(['fence', 'final-beat', 'detach', 'sequences', 'open', 'hosting']);
+const PAUSE_STAGES = new Set([
+  'fence',
+  'final-beat',
+  'detach',
+  'sequences',
+  'open',
+  'registry',
+  'hosting',
+]);
 
 export const SWITCH_USAGE =
   'pnpm standby:switch --disaster|--planned [--names a,b] [--confirm a,b] [--state <file>] ' +
-  '[--resume] [--dry-run] [--driver <name>] [--no-workers] [--log]';
+  `[--resume] [--dry-run] [--driver <name>] [--no-workers] [--log] ${REGISTRY_USAGE}`;
 
-const iso = (d) => (d instanceof Date && !Number.isNaN(d.getTime()) ? d.toISOString() : null);
+const iso = timeOf;
 const seconds = (ms) => Math.round(ms / 100) / 10;
 // The same names, each counted once: `--confirm main,main` does not confirm `platform,main`.
 const sameSet = (a, b) => {
@@ -184,11 +217,13 @@ const splitNames = (value) =>
 
 /**
  * The options of `standby:switch`: `{ mode, names, confirm, state, resume, dryRun, log, driver,
- * noWorkers }`,
+ * noWorkers }`, with `registry` and `region` when the registry is asked for,
  * or undefined after printing the usage (an unknown option, a missing value, no mode or both).
  */
 export function parseSwitchArgs(argv, log = console.error) {
-  const parsed = parseStandbyArgs(argv, {
+  const from = takeRegistryArgs(argv, SWITCH_USAGE, log);
+  if (!from) return undefined;
+  const parsed = parseStandbyArgs(from.rest, {
     flags: ['--disaster', '--planned', '--resume', '--dry-run', '--log', '--no-workers'],
     values: ['--confirm', '--state', '--driver'],
     usage: SWITCH_USAGE,
@@ -213,6 +248,7 @@ export function parseSwitchArgs(argv, log = console.error) {
     log: parsed.flags.has('--log'),
     driver: parsed.values['--driver'],
     noWorkers: parsed.flags.has('--no-workers'),
+    ...(from.selection.registry && from.selection),
   };
 }
 
@@ -257,7 +293,14 @@ export function readState(path, mode) {
     throw refuse('has no list of names');
   }
   if (!Array.isArray(state.stages)) throw refuse('has no list of stages');
-  const ids = switchStages(mode);
+  if (
+    ![undefined, true].includes(state.registry) ||
+    !['undefined', 'string'].includes(typeof state.region) ||
+    (state.registry && !(Array.isArray(state.lost) && Array.isArray(state.registered)))
+  ) {
+    throw refuse('has a part for the registry that is not one');
+  }
+  const ids = switchStages(mode, state);
   let last = -1;
   for (const stage of state.stages) {
     const at = ids.indexOf(stage?.id);
@@ -272,9 +315,9 @@ export function readState(path, mode) {
   return state;
 }
 
-/** The index in `stagesFor(mode)` of the stage after the last one `state` finished. */
+/** The index in `switchStages` of the stage after the last one `state` finished. */
 function nextStage(state) {
-  const ids = switchStages(state.mode);
+  const ids = switchStages(state.mode, state);
   const last = state.stages.at(-1);
   return last ? ids.indexOf(last.id) + 1 : 0;
 }
@@ -407,6 +450,33 @@ async function readSeeds(replicator, pair, ctx) {
   );
 }
 
+/**
+ * What the preflight of a run over the registry adds: a registered pair's standby is the database of its
+ * id, and its sealed `client` and `admin` log in there (`checkStandbyLogins`); nobody used them before,
+ * and after the switch every request does. Returns the standby's own time, by which `open` tells a side
+ * this run opened from one that was a primary before.
+ */
+async function assertRegistered(standby, pair, ctx) {
+  if (pair.registered) {
+    const [own] = await standby`select value from hosting.settings where key = 'database_id'`;
+    if (own?.value !== pair.databaseId) {
+      throw new StandbyError(
+        'PREFLIGHT',
+        `the standby of "${pair.name}" ${own ? `says it is the database ${own.value}` : 'holds no id of its own'}, not ${pair.databaseId}`,
+      );
+    }
+    const problems = await checkStandbyLogins(pair, ctx.clean);
+    if (problems.length > 0) {
+      throw new StandbyError(
+        'LOGIN',
+        `${problems.join('; ')} (pnpm standby:check --registry tries them)`,
+      );
+    }
+  }
+  const [{ now }] = await standby`select pg_catalog.clock_timestamp() as now`;
+  return iso(now);
+}
+
 /** Stage `preflight` of one pair; with `ctx.readOnly` (`--dry-run`) it does not beat. */
 async function preflight(pair, ctx) {
   const standby = ctx.connect(pair.standbyUrl, APP);
@@ -427,6 +497,7 @@ async function preflight(pair, ctx) {
         `the first copy of "${pair.name}" has not finished (${sub.ready} of ${sub.total} tables); the standby is incomplete`,
       );
     }
+    const seenAt = ctx.registry && (await assertRegistered(standby, pair, ctx));
     const seeds = await readSeeds(replicator, pair, ctx);
     const uncopied = await uncopiedTables(replicator, pair.name);
     let status;
@@ -482,6 +553,7 @@ async function preflight(pair, ctx) {
       subscription: sub.enabled ? 'enabled' : 'disabled',
       ...(seeds ? { seeds } : {}),
       ...(uncopied.length > 0 ? { uncopied } : {}),
+      ...(seenAt ? { seenAt } : {}),
     };
   } finally {
     await Promise.all([closeDb(standby), closeDb(replicator)]);
@@ -536,11 +608,6 @@ async function connectAcl(sql) {
   return row?.acl ?? '';
 }
 
-const changedAt = (row) => {
-  const at = row?.changedAt;
-  return at instanceof Date && !Number.isNaN(at.getTime()) ? at.getTime() : null;
-};
-
 /**
  * Whether the database whose `standby.state` is `own` may be cleaned up as the old primary of the
  * pair `name`, while `other` is the state of the pair's standby in the same environment: `'clean'`,
@@ -548,31 +615,28 @@ const changedAt = (row) => {
  * as this pair's primary (no switch, no old primary); the database itself must be this pair's
  * `primary` that became one before the standby did (a database that became the primary later is the
  * live one: the variables were swapped too early), or already this pair's `standby` (cleaned
- * before: the cleanup is repeated and changes nothing that is in place).
+ * before: the cleanup is repeated and changes nothing that is in place). The rule is `sidesProblem`.
  */
 export function cleanupDecision(name, own, other) {
   const refuse = (message) => new StandbyError('GUARD', `${message}; nothing was changed`);
   const roleOf = (row) => `${row?.role ?? 'none'}${row?.pair ? ` of "${row.pair}"` : ''}`;
-  if (other?.role !== 'primary' || other.pair !== name) {
+  const problem = sidesProblem(name, own, other);
+  if (problem === 'opened') {
     return refuse(
       `the standby of "${name}" has not been opened as the primary of this pair (standby.state.role is ` +
         `${roleOf(other)}): without a switch there is no old primary to clean up`,
     );
   }
-  if (!own || own.pair !== name || !['primary', 'standby'].includes(own.role)) {
+  if (problem === 'left') {
     return refuse(
       `the primary of "${name}" is not this pair's old primary (standby.state.role is ${roleOf(own)})`,
     );
   }
-  if (own.role === 'primary') {
-    const mine = changedAt(own);
-    const theirs = changedAt(other);
-    if (mine === null || theirs === null || mine >= theirs) {
-      return refuse(
-        `the primary of "${name}" became this pair's primary after its standby did, so it is the live ` +
-          'primary; run the cleanup before the variables are swapped, with the old primary as the primary',
-      );
-    }
+  if (problem === 'newer') {
+    return refuse(
+      `the primary of "${name}" became this pair's primary after its standby did, so it is the live ` +
+        'primary; run the cleanup before the variables are swapped, with the old primary as the primary',
+    );
   }
   return 'clean';
 }
@@ -862,13 +926,24 @@ async function recheckOldPrimary(pair, ctx) {
 async function open(pair, ctx) {
   const recheck = ctx.mode === 'planned' ? await recheckOldPrimary(pair, ctx) : undefined;
   const standby = ctx.connect(pair.standbyUrl, APP);
+  let openedAt;
   try {
     await standby.begin(async (tx) => {
-      const [state] = await tx`select role, pair from standby.state where id = 1 for update`;
+      const [state] = await tx`
+        select role, pair, changed_at as "changedAt" from standby.state where id = 1 for update`;
       if (!state || state.pair !== pair.name || !['standby', 'primary'].includes(state.role)) {
         throw new StandbyError(
           'NOT_A_STANDBY',
           `the standby of "${pair.name}" is not this pair's standby (standby.state.role is ${state?.role ?? 'none'}); it was not opened`,
+        );
+      }
+      // A stop before the state file was written: this run opened it. A side that was the primary before
+      // the run began is the old one (the variables were changed meanwhile).
+      const seenAt = ctx.registry && ctx.recorded('preflight', pair.name)?.seenAt;
+      if (ctx.registry && state.role === 'primary' && !(iso(state.changedAt) >= seenAt)) {
+        throw new StandbyError(
+          'NOT_A_STANDBY',
+          `the standby of "${pair.name}" was a primary before this switch began: it is not the side the switch started with; it was not opened`,
         );
       }
       if (await subscriptionExists(tx, pair.name)) {
@@ -879,8 +954,10 @@ async function open(pair, ctx) {
       }
       const [{ db }] = await tx`select pg_catalog.current_database() as db`;
       await tx.unsafe(`grant connect on database ${quoteIdent(db)} to public`);
-      await tx`
-        update standby.state set role = 'primary', pair = ${pair.name}, changed_at = now() where id = 1`;
+      const [written] = await tx`
+        update standby.state set role = 'primary', pair = ${pair.name}, changed_at = now() where id = 1
+        returning changed_at as "changedAt"`;
+      openedAt = iso(written?.changedAt);
       // Without the ownership of the database the grant is a warning and changes nothing.
       const mayConnect = await openApplicationRoles(tx);
       for (const [role, kind] of OPEN_CHECKED_ROLES) {
@@ -910,6 +987,8 @@ async function open(pair, ctx) {
     await closeDb(standby);
   }
   const out = { result: 'opened', checked: OPEN_CHECKED_ROLES.map(([role]) => role) };
+  // Which side this run opened, for the stages after `registry` turned the two round.
+  if (ctx.registry) Object.assign(out, { side: 'standby', openedAt });
   if (recheck === 'unreachable') out.recheck = recheck;
   else if (ctx.mode === 'planned') {
     // Design 2.9: a planned switch cleans its old primary at once. The standby is open now and the
@@ -939,12 +1018,22 @@ export const STAGE_FNS = Object.freeze({
   detach,
   sequences,
   open,
+  registry: swapPair,
 });
 
 // ---------- the plan and the report ----------
 
 /** The lines of the plan of a switch; no connection is needed. */
-export function planLines({ mode, names, statePath, sequenceMargin, resumeAt, driver, hosting }) {
+export function planLines({
+  mode,
+  names,
+  statePath,
+  sequenceMargin,
+  resumeAt,
+  driver,
+  hosting,
+  registry,
+}) {
   const targets = hosting?.targets ?? [];
   const none = 'no hosting target: recorded as skipped';
   const unasked = targets.filter((t) => t.healthUrl === undefined).map((t) => t.name);
@@ -964,6 +1053,8 @@ export function planLines({ mode, names, statePath, sequenceMargin, resumeAt, dr
       mode === 'planned'
         ? 'each standby accepts the application roles and becomes the primary; erp_client and erp_admin pass the role safety check; each old primary is cleaned up (publication and slot dropped, role standby)'
         : 'each standby accepts the application roles and becomes the primary; erp_client and erp_admin pass the role safety check',
+    registry:
+      "each registered pair's credentials, host and provider_ref change places with its standby's on the platform's primary of now, after they were proven on the opened side; the row of every switched pair says switched",
     hosting:
       targets.length > 0
         ? `${targets.map((t) => `${t.name} (${t.driver})`).join(', ')} get the new database settings and a redeploy in ${hosting.region ?? 'the region next to the standby'}`
@@ -971,19 +1062,24 @@ export function planLines({ mode, names, statePath, sequenceMargin, resumeAt, dr
     after:
       targets.length > 0
         ? 'the commands of STANDBY_AFTER_SWITCH that package.json has run with the new settings'
-        : none,
+        : registry
+          ? 'the commands of STANDBY_AFTER_SWITCH that package.json has run with the environment of this command'
+          : none,
     health:
       targets.length > 0
         ? `each target's health check answers 200 within ${DEFAULT_HOSTING_WAITS.healthMs / 1000} s${unasked.length > 0 ? `; ${unasked.join(', ')} without one: ${NO_HEALTH_LINE}` : ''}`
         : none,
     report: 'the data each pair holds, the fence and the time of each stage',
   };
-  const ids = switchStages(mode);
-  const lines = [`standby:switch: the plan of a ${mode} switch of ${names.join(', ')}`];
+  const ids = switchStages(mode, { registry: registry !== undefined });
+  const lines = [
+    `standby:switch: the plan of a ${mode} switch of ${names.join(', ')}${registry ? ` (${regionOf(registry)})` : ''}`,
+  ];
   ids.forEach((id, i) => {
     const done = resumeAt !== undefined && i < resumeAt ? ' (done)' : '';
     lines.push(`  ${i + 1}. ${id}${done}: ${each[id]}`);
   });
+  for (const line of lostLines(registry?.lost)) lines.push(`  ${line}`);
   for (const { line } of hosting?.leftOut ?? []) lines.push(`  ${line}`);
   for (const t of targets) {
     if (t.cleared?.length > 0) lines.push(`  ${clearedLine(t.name, t.cleared)}`);
@@ -998,6 +1094,57 @@ export function planLines({ mode, names, statePath, sequenceMargin, resumeAt, dr
   }
   lines.push(`  state file: ${statePath}`);
   return lines;
+}
+
+const regionOf = ({ region }) => (region === undefined ? 'every region' : `region ${region}`);
+
+/** One line for each database that a switch over the registry leaves where it is. */
+function lostLines(lost) {
+  return (lost ?? []).map(({ databaseId, reason, switched }) =>
+    switched
+      ? `left out: ${databaseId}: ${reason}`
+      : `lost: ${databaseId} is not switched and stays on its old side: ${reason}`,
+  );
+}
+
+/** What it means that the registry has no credential of `role` for the database of `name` any more. */
+function withoutRole(name, role) {
+  const what =
+    role === 'dispatch'
+      ? `no jobs run for ${name}`
+      : role === 'backup'
+        ? `${name} has no nightly copy now`
+        : `nothing reaches ${name} as erp_${role}`;
+  return `${what}: its new primary has no credential for role ${role} in the registry (pnpm db:databases set-credential)`;
+}
+
+/** What the report says of the stage `registry` and of what a run over the registry left out. */
+function registryLines(state) {
+  if (!state.registry) return [];
+  const stage = state.stages.find((s) => s.id === 'registry');
+  const { swapped, names } = swapsOf(state);
+  const lines = [
+    `registry (${regionOf(state)}): ${swapped.length > 0 ? `${swapped.join(', ')} swapped` : 'no registered database swapped'} in ${seconds(stage?.ms ?? 0)} s`,
+    ...lostLines(state.lost),
+  ];
+  for (const name of names) {
+    for (const role of stage.result[name].missing ?? []) lines.push(withoutRole(name, role));
+  }
+  const old = names.filter((name) => stage.result[name].backup);
+  if (old.length > 0) {
+    lines.push(
+      `BACKUP_DATABASES still names the old side of ${old.join(', ')}: change it, or the nightly copy goes on copying a closed database`,
+    );
+  }
+  return lines;
+}
+
+/** The pairs of the finished stage `registry`, and those of them whose credentials changed places. */
+function swapsOf(state) {
+  const result = state.stages.find((s) => s.id === 'registry')?.result ?? {};
+  const names = state.names.filter((name) => result[name]);
+  const swapped = names.filter((name) => ['swapped', 'unchanged'].includes(result[name].result));
+  return { names, swapped };
 }
 
 /** What an operator reads of an old primary whose fence failed: a server answered there. */
@@ -1064,6 +1211,7 @@ export function reportOf(state) {
       );
     }
   }
+  for (const line of registryLines(state)) lines.push(`  ${line}`);
   const hosting = state.stages.find((s) => s.id === 'hosting');
   for (const [target, r] of Object.entries(hosting?.result ?? {})) {
     lines.push(`  hosting ${target}: ${describe('hosting', r)}`);
@@ -1072,6 +1220,9 @@ export function reportOf(state) {
   for (const { line } of hosting?.cleared ?? []) lines.push(`  ${line}`);
   const opened = state.stages.find((s) => s.id === 'open');
   for (const name of state.names) {
+    // The registry has turned its pairs round already; for the environment's the operator does it later.
+    const registered = state.registered?.includes(name);
+    const cleanup = `pnpm standby:cleanup ${registered ? '--registry ' : ''}--old-primary ${name}`;
     const cleaned = opened?.result?.[name]?.oldPrimary;
     if (cleaned && cleaned.result !== 'failed') {
       lines.push(`  ${describeCleanup(name, cleaned)}.`);
@@ -1081,21 +1232,29 @@ export function reportOf(state) {
     if (opened?.result?.[name]?.recheck === 'unreachable') {
       lines.push(
         `  The old primary of "${name}" did not answer when the standby was opened; it had been fenced. Before it serves again, run: ` +
-          `pnpm standby:cleanup --old-primary ${name}`,
+          cleanup,
       );
     }
     lines.push(
       `  The replication slot ${subscriptionName(name)} stays on the old primary of "${name}" until it is cleaned up: ` +
-        `pnpm standby:cleanup --old-primary ${name}${state.mode === 'disaster' || opened?.result?.[name]?.recheck === 'unreachable' ? ' once it is back' : ''}, before the variables are swapped.`,
+        `${cleanup}${state.mode === 'disaster' || opened?.result?.[name]?.recheck === 'unreachable' ? ' once it is back' : ''}${registered ? '' : ', before the variables are swapped'}.`,
     );
   }
   return { lines, totalSeconds, pauseSeconds, unfenced };
 }
 
+/** What a KPI row says of the registry: the region, the swapped and the lost databases, the seconds. */
+function kpiRegistry(state) {
+  if (!state.registry) return '';
+  const stage = state.stages.find((s) => s.id === 'registry');
+  const lost = state.lost.filter((l) => !l.switched).map((l) => l.databaseId);
+  return `; ${regionOf(state)}: ${swapsOf(state).swapped.join(', ') || 'none'} swapped in ${seconds(stage?.ms ?? 0)} s, lost ${lost.join(', ') || 'none'}`;
+}
+
 /** The KPI_LOG row of a finished switch: KSB2 (disaster) or KSB3 (planned). */
 export function kpiRow(state, report, date, tag) {
   const names = state.names.join(', ');
-  const upTo = state.names.map((n) => `${n} ${state.dataUpTo[n] ?? 'unknown'}`).join('; ');
+  const upTo = `${state.names.map((n) => `${n} ${state.dataUpTo[n] ?? 'unknown'}`).join('; ')}${kpiRegistry(state)}`;
   if (state.mode === 'planned') {
     const met =
       report.pauseSeconds <= PLANNED_PAUSE_TARGET_SECONDS ? 'target met' : 'target missed';
@@ -1135,12 +1294,169 @@ function describe(id, r) {
     return r.result === 'none' ? r.line : `answered 200 after ${r.afterSeconds} s`;
   }
   if (id === 'after') return r.result === 'ran' ? `ran in ${r.seconds} s` : `skipped (${r.reason})`;
+  if (id === 'registry') {
+    const without = r.missing ? `, without ${r.missing.join(', ')}` : '';
+    if (r.result === 'swapped') return `its credentials reach the opened side now${without}`;
+    if (r.result === 'unchanged')
+      return `its credentials reached the opened side already${without}`;
+    return 'its row says switched';
+  }
   if (id === 'open' && r.recheck) return `${r.result ?? 'done'}; old primary ${r.recheck}`;
   if (id === 'open' && r.oldPrimary) {
     const o = r.oldPrimary;
     return `${r.result ?? 'done'}; old primary ${o.result === 'failed' ? `cleanup failed (${o.reason})` : o.result}`;
   }
   return r.result ?? 'done';
+}
+
+// ---------- a run over the registry ----------
+
+const nameOfId = (databaseId) => databaseId.replaceAll('_', '-');
+const databaseIdOf = (pair) => pair.databaseId ?? pair.name.replaceAll('-', '_');
+
+/**
+ * What a new switch over the registry takes of `config` (`loadRegistryConfig`), of `names` when given:
+ * `{ pairs, lost }`. A database that is no pair now is never switched: a planned switch refuses, a
+ * disaster switch leaves it out with its reason.
+ */
+function choosePairs(config, mode, names) {
+  const has = new Set(config.pairs.map((p) => p.databaseId));
+  const why = new Map(config.lost.map((l) => [l.databaseId, { reason: l.reason }]));
+  for (const databaseId of config.switched ?? []) {
+    why.set(databaseId, {
+      reason: 'its standby is the old side of an earlier switch until it is rebuilt',
+      switched: true,
+    });
+  }
+  for (const databaseId of config.unprotected) {
+    if (!has.has(databaseId) && !why.has(databaseId)) {
+      why.set(databaseId, { reason: 'it has no standby' });
+    }
+  }
+  let lost = [...why].map(([databaseId, w]) => ({ databaseId, ...w }));
+  if (names) {
+    lost = lost.filter((l) => names.includes(nameOfId(l.databaseId)));
+    const known = new Set([
+      ...config.pairs.map((p) => p.name),
+      ...lost.map((l) => nameOfId(l.databaseId)),
+    ]);
+    // A name that is neither: refused by the rule of every command, which does not repeat it.
+    if (names.some((n) => !known.has(n))) selectPairs(config, names);
+  }
+  if (mode === 'planned' && lost.length > 0) {
+    throw new StandbyConfigError(
+      `a planned switch moves every database it is asked for, and not these: ${lost.map((l) => `${l.databaseId} (${l.reason})`).join('; ')}; nothing was changed`,
+    );
+  }
+  const pairs = names ? config.pairs.filter((p) => names.includes(p.name)) : config.pairs;
+  if (pairs.length === 0) {
+    if (lost.length === 0) selectPairs(config);
+    throw noneLeft(lost);
+  }
+  return { pairs, lost };
+}
+
+const noneLeft = (lost) =>
+  new StandbyConfigError(
+    `no database can be switched: ${lost.map((l) => `${l.databaseId} (${l.reason})`).join('; ')}; nothing was changed`,
+  );
+
+/**
+ * The pairs a resumed switch over the registry goes on with: those the state file records, whatever else
+ * the registry holds. After the stage `registry` their URLs are turned round, which no later stage uses;
+ * before it, a pair that says `switched` was moved by another run, and its standby is the old side.
+ */
+function resumePairs(config, state) {
+  const refuse = (why) => new StandbyError('STATE', `${why}; nothing was changed`);
+  const byName = new Map(config.pairs.map((p) => [p.name, p]));
+  const opened = state.stages.some((s) => s.id === 'open');
+  return state.names.map((name) => {
+    const pair = byName.get(name);
+    if (!pair) {
+      const reason = config.lost.find((l) => nameOfId(l.databaseId) === name)?.reason;
+      throw refuse(
+        `the pair "${name}" of this switch cannot be loaded (${reason ?? 'it is no pair of the environment or the registry now'})`,
+      );
+    }
+    if (pair.registered !== state.registered.includes(name)) {
+      throw refuse(
+        `the pair "${name}" comes from ${pair.registered ? 'the registry' : 'the environment'} now, and did not when this switch began: the environment was changed`,
+      );
+    }
+    if (!opened && pair.state === 'switched') {
+      throw refuse(`another switch has moved "${name}" since this one stopped`);
+    }
+    return pair;
+  });
+}
+
+/**
+ * The read-only preflight of every pair before the plan of a disaster switch over the registry:
+ * `{ pairs, lost, ms, startedAt, result }`. A pair that fails it, or gives no answer in time, is lost;
+ * only the platform's pair is fatal, because without it no database is reached.
+ */
+async function lookAt(pairs, platformName, preflightFn, ctx) {
+  const startedAt = new Date();
+  const lost = [];
+  const result = {};
+  const one = async (pair) => {
+    try {
+      result[pair.name] = await withDeadline(
+        ctx.waits.lookMs,
+        `the preflight of "${pair.name}"`,
+        () => preflightFn(pair, ctx),
+      );
+    } catch (e) {
+      const reason = cleanError(e, ctx.clean).message;
+      if (pair.name === platformName) {
+        throw new StandbyError(
+          'PREFLIGHT',
+          `the pair of the platform database, "${pair.name}", cannot be switched, and no database without it: ${reason}; nothing was changed`,
+        );
+      }
+      // Where the apps look for a database of the environment is not the registry's to say.
+      const hosted = pair.registered ? '' : '; give its SWITCH_ variables the address it has now';
+      lost.push({ databaseId: databaseIdOf(pair), reason: `${reason}${hosted}` });
+    }
+  };
+  for (let i = 0; i < pairs.length; i += LOOK_AT_ONCE) {
+    await Promise.all(pairs.slice(i, i + LOOK_AT_ONCE).map(one));
+  }
+  const left = pairs.filter((p) => result[p.name] !== undefined);
+  return { pairs: left, lost, result, startedAt, ms: Date.now() - startedAt.getTime() };
+}
+
+/**
+ * The migrator's variables for the after-commands: the databases of the environment that are primaries
+ * once this switch is through. A registered database is not among them: the swapped registry answers for
+ * it, and a variable would win over that. `turned` says that the operator has changed the variables since
+ * this run opened the platform's pair: then their primaries are the new ones.
+ */
+function migratorEnvOf({ env, config, names, turned }) {
+  const { pairs } = loadStandbyConfig(env);
+  if (pairs.length === 0) return {};
+  const { name: platformName, side } = config.platform;
+  // Moved by an earlier switch, while the variables still name its old side.
+  const before = (p) =>
+    side === 'standby' &&
+    (p.name === platformName || Boolean(config.switched?.includes(databaseIdOf(p))));
+  return standbyEnv({
+    pairs: pairs.map((p) =>
+      !turned && (names.includes(p.name) || before(p)) ? p : { ...p, standbyUrl: p.primaryUrl },
+    ),
+  });
+}
+
+/** The reporting variables of `pairs`, for a region whose apps no target of the switch reaches. */
+function unsetLine(pairs, region) {
+  const names = pairs
+    .filter((p) => p.name !== 'platform')
+    .map((p) =>
+      p.name === 'main'
+        ? 'REPORTING_TENANT_DATABASE_URL'
+        : `REPORTING_TENANT_DATABASE_URL_${databaseIdOf(p).toUpperCase()}`,
+    );
+  return `no hosting target ${region === undefined ? '' : `in region ${region} `}could be changed: unset ${names.join(', ')} by hand wherever it is set, because it names a copy of an old primary, then redeploy there`;
 }
 
 // ---------- the command ----------
@@ -1155,7 +1471,8 @@ function describe(id, r) {
  * fallback, the fetch of the health checks), `stopAfter` (a stage id: stop once it is recorded, as
  * if the run had been interrupted), `cwd` (where the default state file is), `root` (whose
  * docs/KPI_LOG.md `--log` appends to, and whose package.json and folder the after-commands use),
- * `waits` (deadlines, see DEFAULT_WAITS and DEFAULT_HOSTING_WAITS). Returns the exit code: 0 when
+ * `waits` (deadlines, see DEFAULT_WAITS and DEFAULT_HOSTING_WAITS), `load` (replaces `commandConfig` for
+ * a run over the registry). Returns the exit code: 0 when
  * the switch finished (or the dry run passed, or the switch recorded was finished already), 1 when
  * it was refused, not confirmed or stopped (a target of the driver `manual` waiting included), 2
  * for bad options.
@@ -1173,8 +1490,9 @@ export async function runSwitch(options = {}) {
     cwd = process.cwd(),
     root = repoRoot,
     waits = {},
+    load = commandConfig,
   } = options;
-  const clean = standbyCleaner(env);
+  let clean = standbyCleaner(env);
   const say = (line) => log(clean(String(line)));
   const args = parseSwitchArgs(argv, say);
   if (!args) return 2;
@@ -1185,20 +1503,30 @@ export async function runSwitch(options = {}) {
     if (args.resume && args.dryRun) {
       throw new StandbyError('OPTIONS', '--dry-run and --resume do not go together');
     }
-    const config = loadStandbyConfig(env);
+    const over = args.registry === true;
+    let config = over ? undefined : loadStandbyConfig(env);
     // The path is repeated in every line about the state file: a URL pasted there is never one.
     if (args.state?.includes('://')) {
       throw new StandbyError('OPTIONS', '--state takes the path of a file, not a URL');
     }
     statePath = resolve(cwd, args.state ?? DEFAULT_STATE_FILE);
     // Before any message repeats a name.
-    if (args.names) selectPairs(config, args.names);
+    if (config && args.names) selectPairs(config, args.names);
     if (args.resume) {
       state = readState(statePath, mode);
+      if (Boolean(state.registry) !== over || state.region !== args.region) {
+        const recorded = state.registry
+          ? `with ${state.region === undefined ? '--registry' : `--region ${state.region}`}`
+          : 'without --registry and --region';
+        throw new StandbyError(
+          'STATE',
+          `the state file ${statePath} records a switch ${recorded}; resume it the same way`,
+        );
+      }
       if (args.names && !sameSet(args.names, state.names)) {
         throw new StandbyError(
           'STATE',
-          `the state file ${statePath} records a switch of ${state.names.join(', ')}, not of ${args.names.join(', ')}`,
+          `the state file ${statePath} records a switch of ${state.names.join(', ')}, not of ${over ? 'the names given' : args.names.join(', ')}`,
         );
       }
     } else if (existsSync(statePath)) {
@@ -1207,7 +1535,60 @@ export async function runSwitch(options = {}) {
         `the state file ${statePath} exists: continue that switch with --resume, or give another --state`,
       );
     }
-    const pairs = selectPairs(config, args.names ?? state?.names);
+    const allWaits = { ...DEFAULT_WAITS, ...DEFAULT_HOSTING_WAITS, ...waits };
+    const fns = { ...STAGE_FNS, ...stageFns };
+    let pairs;
+    let lost = state?.lost ?? [];
+    if (over) {
+      config = await load(env, {
+        registry: true,
+        region: args.region,
+        // Once the fence stands, the old side may be gone in a planned switch too, and the copy is whole.
+        disaster: mode === 'disaster' || Boolean(state?.stages.some((s) => s.id === 'fence')),
+        purpose: state ? 'rebuild' : 'use',
+        logins: !state,
+        connect,
+        log: say,
+      });
+      clean = config.clean;
+      if (state) pairs = resumePairs(config, state);
+      else ({ pairs, lost } = choosePairs(config, mode, args.names));
+    } else {
+      pairs = selectPairs(config, args.names ?? state?.names);
+    }
+    const platformPair = over
+      ? pairs.find((p) => !p.registered && p.name === config.platform.name)
+      : undefined;
+    const registry = over ? { env, platform: config.platform, platformPair } : undefined;
+    // Found before anything opens: what the run could not write into the registry afterwards.
+    if (over && !state && !platformPair) {
+      const sql = connect(config.platform.url, APP);
+      try {
+        await assertPlatformWritable(sql);
+      } finally {
+        await closeDb(sql);
+      }
+    }
+    // After the opening the databases tell which side is the new one, not the variables: the operator may
+    // have changed them, and an old side that is back may answer while the new one does not.
+    let turned = false;
+    if (platformPair && state?.stages.some((s) => s.id === 'open')) {
+      const { openedAt } =
+        state.stages.find((s) => s.id === 'open').result?.[platformPair.name] ?? {};
+      turned = (await openedSideOf(platformPair, openedAt, { connect, clean })).side === 'primary';
+    }
+    if (mode === 'planned') for (const pair of pairs) requireSource(pair);
+    let looked;
+    if (over && !state && mode === 'disaster') {
+      looked = await lookAt(pairs, config.platform.name, fns.preflight, {
+        ...{ mode, clean, connect, log: say, waits: allWaits, readOnly: true, registry },
+        sequenceMargin: config.sequenceMargin,
+        recorded: () => undefined,
+      });
+      pairs = looked.pairs;
+      lost = [...lost, ...looked.lost];
+      if (pairs.length === 0) throw noneLeft(lost);
+    }
     const names = pairs.map((p) => p.name);
     if (state && !sameSet(names, state.names)) {
       throw new StandbyError(
@@ -1215,21 +1596,26 @@ export async function runSwitch(options = {}) {
         `the state file ${statePath} records a switch of ${state.names.join(', ')}, not of ${names.join(', ')}`,
       );
     }
-    if (mode === 'planned') for (const pair of pairs) requireSource(pair);
     // Every value the hosting stages need is there before stage 1, or nothing starts.
     const hosting =
-      Array.isArray(targets) && targets.length === 0
+      Array.isArray(targets) && targets.length === 0 && !over
         ? undefined
         : prepareHosting(targets, env, {
             driver: args.driver,
             local: hostingOptions.local,
             mode,
             noWorkers: args.noWorkers,
+            region: args.region,
             // Whose reporting copies are copies of an old primary from now on.
-            databaseIds: pairs
-              .filter((p) => p.name !== 'platform')
-              .map((p) => p.databaseId ?? p.name.replaceAll('-', '_')),
+            databaseIds: pairs.filter((p) => p.name !== 'platform').map(databaseIdOf),
           });
+    // What the switch began to clear stays cleared, whatever values the environment has by now.
+    for (const target of (state?.clearedVariables && hosting?.targets) || []) {
+      for (const name of state.clearedVariables[target.name] ?? []) {
+        delete target.variables[name];
+        if (!target.cleared.includes(name)) target.cleared.push(name);
+      }
+    }
     // The after-commands are read now too: a malformed STANDBY_AFTER_SWITCH is refused before
     // stage 1, not found after the hosting already points at the standby.
     if (hosting) parseAfterSwitch(env.STANDBY_AFTER_SWITCH);
@@ -1242,11 +1628,11 @@ export async function runSwitch(options = {}) {
       resumeAt,
       driver: args.driver,
       hosting,
+      registry: over ? { region: args.region, lost } : undefined,
     })) {
       say(line);
     }
 
-    const allWaits = { ...DEFAULT_WAITS, ...DEFAULT_HOSTING_WAITS, ...waits };
     const ctx = {
       mode,
       clean,
@@ -1255,16 +1641,27 @@ export async function runSwitch(options = {}) {
       waits: allWaits,
       sequenceMargin: config.sequenceMargin,
       readOnly: false,
+      registry,
       hosting: hosting && {
         ...hosting,
-        env,
+        env: over
+          ? {
+              ...env,
+              STANDBY_LOST_DATABASES: lost
+                .filter((l) => !l.switched)
+                .map((l) => l.databaseId)
+                .join(','),
+            }
+          : env,
         // The databases that are primaries once this switch is through: the standbys of the pairs it
         // switches, the primaries of the others.
-        migratorEnv: standbyEnv({
-          pairs: config.pairs.map((p) =>
-            names.includes(p.name) ? p : { ...p, standbyUrl: p.primaryUrl },
-          ),
-        }),
+        migratorEnv: over
+          ? migratorEnvOf({ env, config, names, turned })
+          : standbyEnv({
+              pairs: config.pairs.map((p) =>
+                names.includes(p.name) ? p : { ...p, standbyUrl: p.primaryUrl },
+              ),
+            }),
         root,
         run: hostingOptions.run,
         healthFetch: hostingOptions.healthFetch,
@@ -1282,7 +1679,6 @@ export async function runSwitch(options = {}) {
         },
       },
     };
-    const fns = { ...STAGE_FNS, ...stageFns };
 
     // A planned switch that would leave the functions where they run is refused before stage 1.
     const regionMoves = async () => {
@@ -1306,7 +1702,8 @@ export async function runSwitch(options = {}) {
       }
       for (const pair of pairs) {
         try {
-          const r = await fns.preflight(pair, { ...ctx, readOnly: true });
+          const r =
+            looked?.result[pair.name] ?? (await fns.preflight(pair, { ...ctx, readOnly: true }));
           say(`standby:switch --dry-run preflight ${pair.name}: ${describe('preflight', r)}`);
         } catch (e) {
           failed = true;
@@ -1316,7 +1713,7 @@ export async function runSwitch(options = {}) {
       say(
         failed
           ? 'standby:switch --dry-run: the preflight failed; nothing was changed'
-          : `standby:switch --dry-run: the preflight passed${refused ? ', but the switch would be refused (hosting)' : ''}; nothing was changed`,
+          : `standby:switch --dry-run: the preflight passed${looked && lost.length > 0 ? ` for ${names.join(', ')}, and the switch would leave out ${lost.map((l) => l.databaseId).join(', ')}` : ''}${refused ? ', but the switch would be refused (hosting)' : ''}; nothing was changed`,
       );
       return failed || refused ? 1 : 0;
     }
@@ -1330,7 +1727,7 @@ export async function runSwitch(options = {}) {
       return 1;
     }
 
-    if (state && resumeAt >= switchStages(mode).length) {
+    if (state && resumeAt >= switchStages(mode, state).length) {
       say(`standby:switch: the switch recorded in ${statePath} is finished; nothing to do`);
       return 0;
     }
@@ -1348,6 +1745,17 @@ export async function runSwitch(options = {}) {
       root,
       env,
       say,
+      looked,
+      // What a run over the registry records from its first stage on.
+      fields: over && {
+        registry: true,
+        ...(args.region !== undefined && { region: args.region }),
+        registered: pairs.filter((p) => p.registered).map((p) => p.name),
+        lost,
+        clearedVariables: Object.fromEntries(
+          hosting.targets.filter((t) => t.cleared.length > 0).map((t) => [t.name, t.cleared]),
+        ),
+      },
     });
   } catch (e) {
     const message = e instanceof StandbyRoleError ? clean(e.message) : cleanError(e, clean).message;
@@ -1375,9 +1783,11 @@ async function execute({
   root,
   env,
   say,
+  looked,
+  fields,
 }) {
-  const ids = switchStages(mode);
-  const state = resumed ?? newState(mode, names);
+  const state = resumed ?? { ...newState(mode, names), ...fields };
+  const ids = switchStages(mode, state);
   let written = Boolean(resumed);
   const stopped = (id, message) => {
     say(`standby:switch stopped at ${id}: ${message}`);
@@ -1390,16 +1800,24 @@ async function execute({
   };
   for (let i = resumed ? nextStage(resumed) : 0; i < ids.length; i++) {
     const id = ids[i];
-    const startedAt = new Date();
+    const started = new Date();
+    // The preflight of a disaster switch over the registry ran before the plan: its time counts from there.
+    const startedAt = id === 'preflight' && looked ? looked.startedAt : started;
     let result;
     let status;
     let cleared = [];
     if (HOSTING_STAGES.includes(id)) {
       const hosting = ctx.hosting;
-      if (!hosting) {
+      // Over the registry the after-commands belong to every switch, also in a region without a target.
+      const none = !hosting || (state.registry && id !== 'after' && hosting.targets.length === 0);
+      if (none) {
         result = {};
         status = 'skipped';
         say(`standby:switch ${id}: skipped (no hosting target)`);
+        if (id === 'hosting' && state.registry && names.some((name) => name !== 'platform')) {
+          cleared = [{ target: 'none', line: unsetLine(pairs, state.region) }];
+          say(`standby:switch ${id}: ${cleared[0].line}`);
+        }
       } else {
         try {
           if (id === 'hosting') {
@@ -1447,10 +1865,15 @@ async function execute({
       result = { totalSeconds: report.totalSeconds, pauseSeconds: report.pauseSeconds };
     } else {
       result = {};
-      const stageCtx = { ...ctx, fenced: fencedPairs(state) };
+      const stageCtx = {
+        ...ctx,
+        fenced: fencedPairs(state),
+        recorded: (stage, name) => state.stages.find((s) => s.id === stage)?.result?.[name],
+      };
       for (const pair of pairs) {
         try {
-          result[pair.name] = await fns[id](pair, stageCtx);
+          result[pair.name] =
+            (id === 'preflight' && looked?.result[pair.name]) || (await fns[id](pair, stageCtx));
         } catch (e) {
           const message =
             e instanceof StandbyRoleError ? ctx.clean(e.message) : cleanError(e, ctx.clean).message;
@@ -1468,7 +1891,7 @@ async function execute({
       id,
       startedAt: startedAt.toISOString(),
       finishedAt: finishedAt.toISOString(),
-      ms: finishedAt.getTime() - startedAt.getTime(),
+      ms: finishedAt.getTime() - started.getTime() + (id === 'preflight' && looked ? looked.ms : 0),
       ...(status ? { status } : {}),
       ...(id === 'hosting' && ctx.hosting?.leftOut.length > 0
         ? { leftOut: ctx.hosting.leftOut }

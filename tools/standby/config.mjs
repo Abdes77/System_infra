@@ -227,16 +227,19 @@ export function requireSource(pair) {
 /**
  * The migrator's variables of the standbys, in the layout of the primaries: the platform URL and
  * `main` are one standby when only `main` exists, else the standbys of `platform` and `main`; every
- * further pair is the tenant database of its id (`b-2` is `..._B_2`). For `migrate({ env })`.
+ * further pair is the tenant database of its id (`b-2` is `..._B_2`). A list without `main` gives the
+ * variables of what it holds, and none of the rest. For `migrate({ env })`.
  */
 export function standbyEnv(config) {
+  if (config.pairs.length === 0) {
+    throw new StandbyConfigError('no standby is configured (STANDBY_URLS is empty)');
+  }
   const pairs = new Map(config.pairs.map((p) => [p.name, p]));
   const main = pairs.get('main');
-  if (!main) throw new StandbyConfigError('no standby is configured (STANDBY_URLS is empty)');
-  const out = {
-    MIGRATOR_PLATFORM_DATABASE_URL: (pairs.get('platform') ?? main).standbyUrl,
-    MIGRATOR_TENANT_DATABASE_URL: main.standbyUrl,
-  };
+  const platform = pairs.get('platform') ?? main;
+  const out = {};
+  if (platform) out.MIGRATOR_PLATFORM_DATABASE_URL = platform.standbyUrl;
+  if (main) out.MIGRATOR_TENANT_DATABASE_URL = main.standbyUrl;
   for (const [name, pair] of pairs) {
     if (name === 'platform' || name === 'main') continue;
     out[`MIGRATOR_TENANT_DATABASE_URL_${name.toUpperCase().replaceAll('-', '_')}`] =

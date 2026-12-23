@@ -106,8 +106,13 @@ const SEALED_ROLES = ['migrator', 'replicator', 'client', 'admin'] as const;
  * then on only its row and its sealed credentials lead to it. The rows stand on the platform of `a`:
  * the database active, its standby `copying` (nothing copies yet: `standby:init` is the caller's).
  * Returns the key ring and the environment of the pair with it, which does not name the database.
+ * `secretKeys` is the DATABASE_SECRET_KEYS of an earlier one of the same pair of clusters.
  */
-export async function addRegistryPair(pair: Pair, id: string) {
+export async function addRegistryPair(
+  pair: Pair,
+  id: string,
+  secretKeys = `k1:${randomBytes(32).toString('base64')}`,
+) {
   const db = `erp_${id}`;
   const named = `MIGRATOR_TENANT_DATABASE_URL_${id.toUpperCase()}`;
   await Promise.all(
@@ -119,7 +124,7 @@ export async function addRegistryPair(pair: Pair, id: string) {
       await migrate({ env: { ...env, [named]: cluster.url(db, 'migrator') }, log: () => {} });
     }),
   );
-  const DATABASE_SECRET_KEYS = `k1:${randomBytes(32).toString('base64')}`;
+  const DATABASE_SECRET_KEYS = secretKeys;
   const keys = loadSecretKeys({ DATABASE_SECRET_KEYS });
   const env: Record<string, string | undefined> = {
     ...pair.primaryEnv,

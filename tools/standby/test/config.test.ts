@@ -299,6 +299,22 @@ describe('loadStandbyConfig', () => {
     }
   });
 
+  it('gives the variables of a list without `main` for what it holds', () => {
+    const pair = (name: string) => ({
+      name,
+      primaryUrl: '',
+      standbyUrl: standby(name),
+      replicatorUrl: '',
+    });
+    const base = loadStandbyConfig({});
+    expect(standbyEnv({ ...base, pairs: [pair('b-2')] })).toEqual({
+      MIGRATOR_TENANT_DATABASE_URL_B_2: standby('b-2'),
+    });
+    expect(standbyEnv({ ...base, pairs: [pair('platform')] })).toEqual({
+      MIGRATOR_PLATFORM_DATABASE_URL: standby('platform'),
+    });
+  });
+
   it('has no standby environment without pairs', () => {
     expect(() => standbyEnv(loadStandbyConfig({}))).toThrow(StandbyConfigError);
   });
