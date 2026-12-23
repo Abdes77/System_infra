@@ -25,6 +25,9 @@ export interface Copy {
 /** An entry as it is after the check; null when nothing of it is left. */
 type Kept = { value: unknown; items: IndexItem[] } | null;
 
+/** How many rows of one query key are deleted: one per tab that stored it at the same moment. */
+const DROP_TRIES = 8;
+
 const rowId = (typeId: string, id: string): string => JSON.stringify([typeId, id]);
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -85,11 +88,24 @@ export async function patchCopy(
     alive();
     if ((await store.read(entry.queryKey))?.storedAt !== entry.storedAt) continue;
     if (!kept) {
-      await store.drop([entry.queryKey]);
+      await dropWhole(store, entry);
       continue;
     }
     await store.put(entry.queryKey, entry.kind, entry.typeId, kept.value, { ...entry, ...kept });
   }
+}
+
+/**
+ * Deletes `entry` and what lies under it: two tabs that stored its key at once left two rows, and
+ * nobody asked the server about the older one. Rejects when it is still there.
+ */
+async function dropWhole(store: DeviceStore, { queryKey, storedAt }: LoadedEntry): Promise<void> {
+  for (let tries = 0; tries < DROP_TRIES; tries += 1) {
+    await store.drop([queryKey]);
+    const left = await store.read(queryKey);
+    if (!left || left.storedAt > storedAt) return;
+  }
+  throw new Error('An entry of the device copy could not be deleted.');
 }
 
 /** What is left of `entry`; its own `value` when every row of it is as the server has it. */

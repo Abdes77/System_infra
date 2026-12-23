@@ -277,6 +277,8 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
 
   const storage: QueueStorage = {
     async load() {
+      // Ended: what a failed wipe left behind is shown to nobody.
+      if (closed) return [];
       const items = await stored.load();
       if (!writer && !opening) {
         // The storage may be ahead of the messages. An item stays until its writer's message says
@@ -1136,8 +1138,9 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
     if (tell) post({ kind: 'over', all });
     // What this tab was writing would land after the wipe.
     if (all) await writing;
-    // The grant stays while the queue waits: its window must not open what comes back meanwhile.
-    else await closeWindow(profileName).catch(noop);
+    // First the window: the grant stays while the queue waits, and longer when the wipe fails; no
+    // later start may show what is left, or what comes back meanwhile.
+    await closeWindow(profileName).catch(noop);
     await wipe(grant);
     if (all) {
       // No writer tells a tab that follows it: what the storage lacks is gone.

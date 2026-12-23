@@ -932,6 +932,8 @@ export function createWorksetFreshness(options: WorksetFreshnessOptions): Workse
   let stopped = false;
   /** The server answered a grant that is not `active`: nothing runs by itself any more. */
   let refused = false;
+  /** Grows with each end of offline use: an `active` answer asked for before it renews nothing. */
+  let ends = 0;
   /** A re-check and a download are due that could not run, or failed. */
   let owed = false;
   /** The `permissionsVersion` of the last answer of a check that was this profile's. */
@@ -1170,6 +1172,7 @@ export function createWorksetFreshness(options: WorksetFreshnessOptions): Workse
 
   function rest(): void {
     refused = true;
+    ends += 1;
     owed = false;
     clearPostponed();
     void sets?.cancel();
@@ -1199,6 +1202,7 @@ export function createWorksetFreshness(options: WorksetFreshnessOptions): Workse
     const checked = checks(async () => {
       waiting = null;
       alive();
+      const before = ends;
       const typeIds = (await sets?.typeIds()) ?? [];
       const { answer, stale } = await check(await storedItems(typeIds), typeIds, [], true);
       if (answer?.grant.state !== 'active') return { answer, stale };
@@ -1207,10 +1211,12 @@ export function createWorksetFreshness(options: WorksetFreshnessOptions): Workse
         if (!stale.has(typeId)) await sets?.stampChecked(typeId, answer.checkedAt);
       }
       alive();
+      if (ends !== before) throw new OfflineError();
       const saved = saveStamp(name, answer, now());
       stamping = saved;
       // Another tab ended offline use meanwhile: nothing may be downloaded after its wipe.
       if (!(await saved)) throw new Error('The grant of this device went while it was checked.');
+      if (ends !== before) throw new OfflineError();
       refused = false;
       renewed = true;
       settled = answer.permissionsVersion;

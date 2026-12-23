@@ -644,6 +644,38 @@ describe('offline.check: the end of offline use that keeps the work', () => {
 });
 
 describe('after the end, while a change still needs the user', () => {
+  it('an active answer that was on its way when the end was heard opens nothing', async () => {
+    await seed(A, 1);
+    onSend = () => {
+      throw apiError('FORBIDDEN', 403);
+    };
+    const calls = api();
+    let release: (() => void) | null = null;
+    let gate = Promise.resolve();
+    const get = async () => {
+      await gate;
+      return calls.me.get();
+    };
+    const { binding } = await start('online', { api: { ...calls, me: { get: get as never } } });
+    await until(() => binding.queue.items()[0]?.state === 'refused', 'the change was refused');
+    await quiet();
+    gate = new Promise((resolve) => (release = resolve));
+    const before = checks;
+    const late = binding.recheckAll().catch((error: unknown) => error);
+    await until(() => checks > before, 'the server answered active');
+    // Another tab heard since that offline use is over.
+    const tab = new FakeChannel(`erp.offline.${NAME}`);
+    tab.postMessage({ ...A, kind: 'over', all: false });
+    await until(async () => (await held()).copy === 0, 'the copy is gone');
+    (release as (() => void) | null)?.();
+    expect(await late).toMatchObject({ code: 'OFFLINE' });
+    await quiet();
+    expect(binding.source.open()).toBe(false);
+    const { stamp } = (await loadGrant(NAME)) as NonNullable<Awaited<ReturnType<typeof loadGrant>>>;
+    expect(windowOpen(stamp, Date.now())).toBe(false);
+    expect((await held()).queue).toBe(1);
+  });
+
   /** Offline use is over (`not_eligible`); a refused change keeps the grant. */
   async function over() {
     await seed(A, 1);
@@ -908,6 +940,37 @@ describe('a rate limit', () => {
 });
 
 describe('when IndexedDB fails the wipe', () => {
+  it('revoked by an admin: no unsent change is shown, and a later start shows nothing', async () => {
+    await seed(A);
+    const { binding } = await start('offline');
+    expect(binding.queue.items()).toHaveLength(2);
+    const real = IDBDatabase.prototype.transaction;
+    // Only what touches the copy fails: the grant can still be written.
+    vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (
+      this: IDBDatabase,
+      ...args: Parameters<typeof real>
+    ) {
+      if (args[1] === 'readwrite' && [args[0]].flat().includes('entries')) {
+        throw new DOMException('closing', 'InvalidStateError');
+      }
+      return real.apply(this, args);
+    });
+    const refused = vi.spyOn(indexedDB, 'deleteDatabase').mockImplementation(() => {
+      throw new DOMException('no', 'UnknownError');
+    });
+    grant = () => grantOf('revoked', 'admin');
+    await binding.recheckAll();
+    await until(() => refused.mock.calls.length > 0, 'the last resort failed');
+    await quiet();
+    expect((await held()).queue).toBe(2);
+    expect(binding.queue.items()).toEqual([]);
+    // The page is closed before a later try.
+    await binding.stop();
+    const { stamp } = (await loadGrant(NAME)) as NonNullable<Awaited<ReturnType<typeof loadGrant>>>;
+    expect(windowOpen(stamp, Date.now())).toBe(false);
+    expect(sent).toEqual([]);
+  });
+
   it.each<[string, () => Grant]>([
     ['revoked by an admin', () => grantOf('revoked', 'admin')],
     ['unknown', () => grantOf('unknown')],

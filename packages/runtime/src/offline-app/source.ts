@@ -135,10 +135,15 @@ export async function createReadSource(options: ReadSourceOptions): Promise<Prof
         const entry = await (await deviceCopy(held.wrap.data))?.read(queryKey);
         // An entry of other rights or another configuration than the last re-check's may hold what
         // the user no longer sees.
-        if (!entry || entry.permissionsVersion !== held.stamp.permissionsVersion) return undefined;
+        // It may have ended while the entry was read.
+        if (!entry || !open()) return undefined;
+        if (entry.permissionsVersion !== held.stamp.permissionsVersion) return undefined;
         return entry.configVersion === held.stamp.configVersion ? entry.value : undefined;
       },
-      workingSet: async (typeId) => (open() && (await workingSets?.rows(typeId))) || null,
+      async workingSet(typeId) {
+        const rows = open() ? await workingSets?.rows(typeId) : null;
+        return rows && open() ? rows : null;
+      },
       labelFieldId: (typeId) => typeOf(typeId)?.labelFieldId ?? null,
       type: typeOf,
       scope: () => ({ user: { id: profile.userId }, now: new Date(now()).toISOString() }),

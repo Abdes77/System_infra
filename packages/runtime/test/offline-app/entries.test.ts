@@ -17,6 +17,8 @@ import {
   type OfflineBinding,
   startOffline,
 } from '../../src/offline-app/binding.ts';
+import { createReadSource } from '../../src/offline-app/source.ts';
+import { rawStores } from '../device/fake-idb.ts';
 import { fakeConnection, idle, watchCrypto } from '../tabs-fakes.ts';
 import {
   DAY,
@@ -209,6 +211,38 @@ it('an answer the page stored while the check was on its way is left alone', asy
   };
   await ended(recheckAll());
   expect(shown(await source.stored(RECORD))).toEqual(['r2 3 newest']);
+});
+
+it('the older of two rows two tabs stored at once goes with the newer', async () => {
+  const { source, recheckAll } = await openPage();
+  const key = recordKey(A.tenantId, TYPE, 'r9');
+  const r9 = row('r9', { name: 'r9' });
+  const other = await openCopy(A, deviceKey);
+  const versions = { ...VERSIONS, digest: 'd1', items: [item('r9')] };
+  // Each has read what is stored before the other wrote: two rows of one key.
+  await Promise.all([store, other].map((tab) => tab.put(key, 'record', TYPE, r9, versions)));
+  const count = async () => (await rawStores()).entries?.length;
+  expect(await count()).toBe(6);
+  await ended(recheckAll());
+  expect(await source.stored(key)).toBeUndefined();
+  expect(await count()).toBe(4);
+});
+
+it('a read under way when offline use ends answers nothing', async () => {
+  const rowsOf = vi.fn(async () => [row('r1', { name: 'r1' })]);
+  const device = await createReadSource({
+    profile: A,
+    now: Date.now,
+    recordTypes: () => [],
+    workingSets: { rows: rowsOf },
+    onChange: () => {},
+  });
+  expect(shown(await device.source.stored(LIST))).toHaveLength(2);
+  expect(await device.source.workingSet(TYPE)).toHaveLength(1);
+  const reads = [device.source.stored(LIST), device.source.workingSet(TYPE)];
+  device.shut(true);
+  expect(await Promise.all(reads)).toEqual([undefined, null]);
+  device.stop();
 });
 
 it('somebody else’s session changes no entry and renews nothing', async () => {
