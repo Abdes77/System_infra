@@ -1,19 +1,17 @@
-// Reads a PDF page by page (design 10.1): after each page its lines and notices are sent with the
-// state to go on from, so the parent can end the call, or this process, after any of them.
+// Reads a PDF page by page (design 10.1): after each page its lines, tables and notices are sent with
+// the state to go on from, so the parent can end the call, or this process, after any of them.
 import { Collector } from '../collect.ts';
 import type { Reader } from '../reader.ts';
 import type { DocPage } from '../types.ts';
-import { pageLines } from './lines.ts';
 import { type OpenPdf, openPdf } from './open.ts';
 import { type PdfRest, restOf } from './resume.ts';
-import { pageNotices, readPage } from './runs.ts';
+import { type PageRead, pageNotices, readPage } from './runs.ts';
+import { endOf, givePage, type Kept } from './table-pages.ts';
 
-/** The page with its lines; null when pdf.js cannot read it. */
-async function pageOf(pdf: OpenPdf, number: number) {
+/** Null when pdf.js cannot read the page. */
+async function pageOf(pdf: OpenPdf, number: number): Promise<PageRead | null> {
   try {
-    const read = await readPage(pdf, number);
-    // A picture page is read from its picture: a few words over it are a part of that.
-    return { ...read, lines: read.kind === 'picture' ? [] : pageLines(read) };
+    return await readPage(pdf, number);
   } catch {
     return null;
   }
@@ -35,17 +33,23 @@ export const readPdf: Reader = async ({ bytes, limits, resume, emit }) => {
     const collector = new Collector({ emit, limits, resume });
     let cutPage = rest?.cutPage;
     if (cutPage !== undefined) collector.leaveOut(cutPage, 0);
+    let kept: Kept = rest?.tables ?? {};
+    // The page before ended its process, or no page is left: what waited for the next is given.
+    if (resume?.broken || first > pages) {
+      kept = endOf(collector, kept);
+      if (first > pages) await collector.send();
+    }
     let anyRead = false;
     for (let number = first; number <= last; number++) {
       const read = await pageOf(pdf, number);
       if (read) {
         anyRead = true;
         for (const notice of pageNotices(number, read)) collector.notice(notice);
-        for (const { text, box, role } of read.lines) {
-          collector.line({ page: number, text, box, role });
-          if (collector.full) await collector.send();
-        }
-      } else collector.notice({ code: 'page_unread', page: number });
+        kept = await givePage(collector, { number, read, isLast: number === pages }, kept);
+      } else {
+        kept = endOf(collector, kept);
+        collector.notice({ code: 'page_unread', page: number });
+      }
       await collector.send();
       if (collector.cut) cutPage ??= number;
 
@@ -54,6 +58,7 @@ export const readPdf: Reader = async ({ bytes, limits, resume, emit }) => {
       const state: PdfRest = {
         numbers: collector.numbers,
         ...(cutPage !== undefined && { cutPage }),
+        ...((kept.open || kept.waiting) && { tables: kept }),
       };
       // Nothing waits after the last page, and the parent takes a state there as something that does.
       const next = { page: number + 1, pages, ...(number < pages && { rest: state }) };
