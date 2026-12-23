@@ -4,7 +4,7 @@ import type { Json } from '@erp/experiments';
 /**
  * The codes of the engine: `invalid`, `unknown_kind`, `wrong_home`, `no_guard`, `subject_busy`,
  * `changed_since`, `wrong_state`, `no_apply`, `version_dropped`, `not_found`,
- * `too_many`.
+ * `too_many`, `staff_only`, `in_test`, `in_use_breaks`.
  */
 export class ExperimentError extends Error {
   readonly code: string;

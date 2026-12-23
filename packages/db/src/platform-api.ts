@@ -313,6 +313,9 @@ const signupArgs = (i: SignupInput): unknown[] => [
 ];
 const SIGNUP_ARGS = '$1::uuid, $2::text, $3::uuid, $4::text, $5::text, $6::text, $7::int';
 
+/** Sends one statement with its parameters and answers its rows. */
+type Send = (text: string, params: unknown[]) => Promise<readonly Row[]>;
+
 /**
  * The typed functions of `platform_api`, called as `role` (default: the process role, `client`
  * until `setDbRole` is called). `signup_create_staff` needs `admin`. `env` names the connections
@@ -321,10 +324,26 @@ const SIGNUP_ARGS = '$1::uuid, $2::text, $3::uuid, $4::text, $5::text, $6::text,
  */
 export function platformApi(role?: DbRole, env?: Env): PlatformApi {
   if (role !== undefined) assertNotDispatch(role, 'platformApi');
+  return apiOver(async (text, params) =>
+    poolOf(role ?? currentDbRole(), env).unsafe<Row[]>(text, params as never[]),
+  );
+}
+
+/**
+ * The same functions over a transaction of the platform that is open already (`authDb`), as its
+ * role: they see what it wrote, and take no second connection of the pool of 4, for which a few
+ * such transactions at once would wait for ever. As with every statement of a transaction, one that
+ * fails ends it. A function that moves a hostname counts the change before the commit, so its
+ * caller calls `noteHostChange` once more after it.
+ */
+export function platformApiIn(tx: SqlRunner): PlatformApi {
+  return apiOver((text, params) => tx.query(text, params));
+}
+
+function apiOver(send: Send): PlatformApi {
   async function rows(text: string, params: unknown[] = []): Promise<Row[]> {
     try {
-      const result = await poolOf(role ?? currentDbRole(), env).unsafe(text, params as never[]);
-      return result.map((row) => ({ ...row }));
+      return (await send(text, params)).map((row) => ({ ...row }));
     } catch (error) {
       throw toPlatformError(error);
     }

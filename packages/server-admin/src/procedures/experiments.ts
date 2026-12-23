@@ -24,7 +24,7 @@ import {
   type TestRow,
   testKind,
 } from '@erp/server/experiments';
-import { storableText } from '../audit.ts';
+import { reasonOf } from '../experiments/reason.ts';
 import { noteStaffRead } from '../experiments/staff-read.ts';
 import {
   createPlatformTest,
@@ -44,8 +44,6 @@ const DEFAULT_LIMIT = 50;
 const FEATURE = 'experiments.core';
 /** How a staff member ends a test; the reason stands in the staff audit, never in the event. */
 const STOPPED = { outcome: 'stopped', code: 'by_staff' } as const;
-const REASON_MIN = 3;
-const REASON_MAX = 500;
 const KIND = /^[a-z][a-z0-9_.:]{0,79}$/;
 const TENANT_SCOPE = 'tenant:';
 
@@ -456,15 +454,6 @@ export const experimentsSetShares = impl.experiments.setShares.handler(
     });
   },
 );
-
-/** A reason as it is stored, with its issue when it has not 3 to 500 characters. */
-function reasonOf(given: string): { reason: string; issues: Issue[] } {
-  const reason = storableText(given.trim());
-  // The characters the database counts: a surrogate pair is one.
-  const length = [...reason].length;
-  const issues = length < REASON_MIN || length > REASON_MAX;
-  return { reason, issues: issues ? [{ path: 'reason', code: 'length' }] : [] };
-}
 
 export const experimentsStop = impl.experiments.stop.handler(async ({ input, errors, context }) => {
   const { reason, issues } = reasonOf(input.reason);

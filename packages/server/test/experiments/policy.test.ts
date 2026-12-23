@@ -510,13 +510,27 @@ describe('policyFrom', () => {
       check();
     });
 
-    it('any other kind that is not registered ends at staff_first', () => {
-      const kind = define('lost', { follows: 'policy_test.gone' });
-      const rows = [saved(kind, ai), saved('policy_test.gone', ai), row('family:text', ai)];
-      expect(policyFrom(kind, rows, [])).toMatchObject({
-        mode: 'staff_first',
-        limits: { complete: true },
-      });
+    it('any other kind that is not registered: its stored mode, else staff_first', () => {
+      const gone = 'policy_test.gone';
+      const kind = define('lost', { follows: gone });
+      // Of the family automation, whose default is the other mode.
+      const automation = define('lost_too', { follows: gone, family: 'automation' });
+      for (const lost of [kind, automation]) {
+        const modeOf = (...rows: ExperimentPolicyRow[]) =>
+          policyFrom(lost, [saved(lost, ai), ...rows], []);
+        expect(modeOf(row(gone, ai))).toMatchObject({
+          mode: 'ai_applies',
+          limits: { complete: true },
+        });
+        expect(modeOf(row(gone, { mode: 'staff_first' })).mode).toBe('staff_first');
+        // Nobody can say its family, so no family decides.
+        const families = [row('family:text', ai), row('family:automation', ai)];
+        expect(modeOf(saved(gone), ...families)).toMatchObject({
+          mode: 'staff_first',
+          limits: { complete: true },
+        });
+        expect(modeOf(row(gone, { ...ai, rev: 0 })).mode).toBe('staff_first');
+      }
     });
   });
 

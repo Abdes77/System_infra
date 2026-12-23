@@ -27,7 +27,7 @@ export {
   stopMove,
 } from './moves.ts';
 export { type OpenTests, openTenantTests, openTest, openTests } from './open.ts';
-export { limitsOf, type Policy, policyFrom, policyOf, tenantOff } from './policy.ts';
+export { limitsOf, modeKeyOf, type Policy, policyFrom, policyOf, tenantOff } from './policy.ts';
 export {
   columnsOf,
   isOpen,

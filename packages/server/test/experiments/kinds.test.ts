@@ -272,6 +272,7 @@ describe('@erp/server/experiments', () => {
       'isOpen',
       'isTestId',
       'limitsOf',
+      'modeKeyOf',
       'noteTenantUnits',
       'oldUnitsBefore',
       'openTenantTests',

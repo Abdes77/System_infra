@@ -1,5 +1,14 @@
 // The tests about things of the platform (design part 43, 7.4).
 export { closeTenantTests } from './close.ts';
+export {
+  type KindPolicyRow,
+  type LimitHistoryRow,
+  limitHistory,
+  listKinds,
+  policyIn,
+  saveLimits,
+  setMode,
+} from './policy.ts';
 export { noteStaffRead } from './staff-read.ts';
 export {
   createPlatformTest,

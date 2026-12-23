@@ -72,6 +72,7 @@ const ENTRY_FUNCTIONS = [
   'outboxRow',
   'pingDb',
   'platformApi',
+  'platformApiIn',
   'probeIsolation',
   'processOutbox',
   'purgeTenantData',

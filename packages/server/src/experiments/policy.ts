@@ -29,17 +29,17 @@ export function limitsOf(kind: TestKind): readonly LimitSpec[] {
   return kind.watchedBy === 'kind' ? kind.limits : [...kind.limits, ...ENGINE_LIMITS];
 }
 
-/** The key whose stored mode holds for `kind`, with its family. */
+/** The key whose stored mode holds for `kind`, with its family; null when nobody can say that one. */
 interface ModeKey {
   key: string;
-  family: Family;
+  family: Family | null;
 }
 
 /**
- * The end of the chain of `follows`. Null when nobody can say whose mode holds: the chain is a
- * circle, or ends at a key that is not registered. Only `automation:` names its family by itself.
+ * The end of the chain of `follows`; null when the chain is a circle. A key that is not registered
+ * counts too: staff may have stored a mode for it. Only `automation:` then names its family.
  */
-function modeKeyOf(kind: string): ModeKey | null {
+export function modeKeyOf(kind: string): ModeKey | null {
   const seen = new Set<string>();
   let key = kind;
   while (!seen.has(key)) {
@@ -47,7 +47,7 @@ function modeKeyOf(kind: string): ModeKey | null {
     const found = testKind(key);
     if (found?.follows === undefined) {
       const family = key.startsWith('automation:') ? 'automation' : found?.family;
-      return family === undefined ? null : { key, family };
+      return { key, family: family ?? null };
     }
     key = found.follows;
   }
@@ -76,7 +76,7 @@ export function policyFrom(
   const mode = from
     ? modeInForce({
         own: saved(from.key)?.mode ?? null,
-        family: saved(`family:${from.family}`)?.mode ?? null,
+        family: (from.family && saved(`family:${from.family}`)?.mode) ?? null,
         isAutomation: from.family === 'automation',
         complete,
       })

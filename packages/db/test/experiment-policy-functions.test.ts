@@ -56,11 +56,24 @@ describe('experiment_policy', () => {
   /** The function's rows inside an open transaction. */
   const policy = (c: SqlRunner, kind: string | null) =>
     c.query('select * from platform_api.experiment_policy($1::text)', [kind]);
-  /** A transaction that starts without any family row (rolled back, like all it writes). */
+  /**
+   * A transaction that starts without any family row (rolled back, like all it writes). It takes the
+   * six rows as every writer does, one after the other in the order of their keys and a missing one
+   * made at its turn (`lockRows` of @erp/server-admin), so that it neither meets a test file beside
+   * it the other way round nor sees a row that one makes meanwhile.
+   */
   const alone = <T>(fn: (c: SqlRunner) => Promise<T>): Promise<T> =>
     withConn('migrator', 'platform', async (c) => {
       await c.query('begin');
       try {
+        for (const family of ['automation', 'offer', 'plan', 'price', 'site', 'text']) {
+          const key = [`family:${family}`];
+          await c.query(
+            'insert into platform.experiment_kinds (kind) values ($1) on conflict do nothing',
+            key,
+          );
+          await c.query('select 1 from platform.experiment_kinds where kind = $1 for update', key);
+        }
         await c.query(`delete from platform.experiment_kinds where kind like 'family:%'`);
         return await fn(c);
       } finally {
@@ -108,17 +121,17 @@ describe('experiment_policy', () => {
   it('a family row alone, both, and never another kind', async () => {
     const [kind, other] = [newKind(), newKind()];
     await alone(async (c) => {
-      await plantFamily(c, 'family:price', 'staff_first');
-      const price = familyRow('family:price', 'staff_first');
-      expect(await policy(c, kind)).toEqual([price]);
-      expect(await policy(c, null)).toEqual([price]);
+      await plantFamily(c, 'family:offer', 'ai_applies');
+      const offer = familyRow('family:offer', 'ai_applies');
+      expect(await policy(c, kind)).toEqual([offer]);
+      expect(await policy(c, null)).toEqual([offer]);
       // Asked for a family by name: its row once.
-      expect(await policy(c, 'family:price')).toEqual([price]);
+      expect(await policy(c, 'family:offer')).toEqual([offer]);
 
       await plantKind(c, kind);
       await plantKind(c, other);
-      await plantFamily(c, 'family:offer', 'ai_applies');
-      const families = [familyRow('family:offer', 'ai_applies'), price];
+      await plantFamily(c, 'family:price', 'staff_first');
+      const families = [offer, familyRow('family:price', 'staff_first')];
       expect(await policy(c, kind)).toEqual([...families, kindRow(kind)]);
       expect(await policy(c, newKind())).toEqual(families);
       // A crafted kind is a value, never a pattern.
