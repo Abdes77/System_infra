@@ -37,7 +37,7 @@ const exempt = new Set([
   'packages/db/migrations/platform/1200_staff_roles_data.sql updated_at',
 ]);
 
-// Comments, strings and dollar-quoted bodies; a quoted name is matched first and kept.
+// Comments, strings and dollar-quoted bodies; a quoted name is matched first and kept as one word.
 const unread =
   /"[^"]*"|--[^\n]*|\/\*[\s\S]*?\*\/|(\$(?:[a-z_]\w*)?\$)[\s\S]*?\1|\be'(?:\\[\s\S]|[^'\\])*'|'[^']*'/gi;
 const perSide =
@@ -52,7 +52,9 @@ const nextConstraint = /\b(?:constraint|check|references|unique|primary|generate
 // The columns a file adds to an existing table that each side of a standby pair fills by itself.
 function columnsPerSide(text) {
   const sql = text
-    .replace(unread, (m) => (m[0] === '"' ? m.slice(1, -1) : m.replace(/[^\n]/g, ' ')))
+    .replace(unread, (m) =>
+      m[0] === '"' ? m.slice(1, -1).replace(/[^\w$]/g, '_') : m.replace(/[^\n]/g, ' '),
+    )
     .toLowerCase();
   const found = [];
   const alters = /\balter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?([\w$.]+)([^;]*)/g;
@@ -70,7 +72,7 @@ function columnsPerSide(text) {
       const value = /\bdefault\b([\s\S]*)/.exec(rest)?.[1].split(nextConstraint)[0] ?? '';
       if (!ownSequence.test(rest) && !perSide.test(value)) continue;
       const c = column.replaceAll('$', '\\$');
-      const updated = `\\bupdate\\s+(?:only\\s+)?${named}(?:[\\s*]+\\w+){0,2}[\\s*]+set\\b(?:[^;]*?,)?\\s*(?:${c}|\\((?:[^()]*,)?\\s*${c}\\s*(?:,[^()]*)?\\))\\s*=`;
+      const updated = `\\bupdate\\s+(?:only\\s+)?${named}(?:[\\s*]+\\w+){0,2}[\\s*]+set\\b(?:[^;]*?,)?\\s*(?:${c}|\\((?:[^()]*,)?\\s*${c}\\s*(?:,[^()]*)?\\))\\s*=(?!>)`;
       if (!new RegExp(updated).test(sql.slice(end))) found.push({ line, table, column });
     }
   }

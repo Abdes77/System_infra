@@ -87,7 +87,8 @@ describe('check:migrations, a column each side fills by itself', () => {
       '0002_forms.sql':
         'alter table if exists only app.t add if not exists m timestamptz default now();\n' +
         'alter table "app"."t" add "n" timestamptz default now();\n' +
-        'alter table app.t alter column o add generated always as identity;\n',
+        'alter table app.t alter column o add generated always as identity;\n' +
+        'alter table app."my-t" add column "p q" timestamptz default now();\n',
     });
     expect(r.status).toBe(1);
     expect(r.stderr).toContain('migrations check failed');
@@ -99,6 +100,7 @@ describe('check:migrations, a column each side fills by itself', () => {
       '0002_forms.sql:1 app.t.m',
       '0002_forms.sql:2 app.t.n',
       '0002_forms.sql:3 app.t.o',
+      '0002_forms.sql:4 app.my_t.p_q',
     ]);
   });
 
@@ -123,6 +125,7 @@ describe('check:migrations, a column each side fills by itself', () => {
       '0002_other_table.sql': `${add}update app.u set c = now();\n`,
       '0003_before.sql': `update app.t set c = now();\n${add}`,
       '0004_created_later.sql': `${add}create table app.t (id bigint);\n`,
+      '0005_named_argument.sql': `${add}update app.t set b = app.f(a => 1, c => 2);\n`,
     });
     expect(r.status).toBe(1);
     expect(r.found).toEqual([
@@ -130,6 +133,7 @@ describe('check:migrations, a column each side fills by itself', () => {
       '0002_other_table.sql:1 app.t.c',
       '0003_before.sql:2 app.t.c',
       '0004_created_later.sql:1 app.t.c',
+      '0005_named_argument.sql:1 app.t.c',
     ]);
   });
 
