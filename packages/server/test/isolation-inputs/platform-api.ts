@@ -845,6 +845,22 @@ export const functions: PlatformInputs = {
       },
     ],
   },
+  // The channel-checked release (TINB2S15a, migration 3610): B's tenant id with A's account, A's
+  // tenant id with B's account, or B's channel id in place of A's: no row of B's matches, so B's
+  // route is never released by A.
+  inbox_route_release_channel: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: () => 'test' },
+      {
+        type: 'text',
+        value: (t) => `k1-route-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'uuid', value: (t) => t.recordId, id: 'recordId', swap: ['recordId', ...FOREIGN] },
+    ],
+  },
   // The webhook finds the route by the provider's account id alone (design D4), read from the
   // unproven body only to find the route and the secret, like `email_send_find`: B's account
   // answers B's tenant and channel, nothing else; the routes of a tenant are listed by its id, as

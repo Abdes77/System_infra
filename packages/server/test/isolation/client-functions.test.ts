@@ -170,6 +170,8 @@ const SURFACE: Record<string, Surface> = {
   // and listed by the tenant id the server passes; found by the provider's account id alone.
   inbox_route_claim: at('CF-8'),
   inbox_route_release: at('CF-8'),
+  // TINB2S15a (migration 3610): the release that holds only while the route names the channel.
+  inbox_route_release_channel: at('CF-8'),
   inbox_route_find: at('CF-8'),
   inbox_routes_of: at('CF-8'),
   // CF-8 too: the type moves of track TS10A (migration 3300; pg_temp last), reported and read by

@@ -101,4 +101,20 @@ export {
   readDeclared,
   readPointer,
 } from './types/http.ts';
+export {
+  HUMAN_AGENT_TAG,
+  isMetaCdnHost,
+  META_CDN_DOMAINS,
+  metaMessaging,
+  RESPONSE,
+  SENDER_ACTIONS,
+} from './types/meta-messaging.ts';
 export { isSlackWebhookPath, SLACK_HOST, slack } from './types/slack.ts';
+export {
+  graphErrorDetail,
+  META_MEDIA_MAX_BYTES,
+  META_MEDIA_POLICY,
+  readBody,
+  WHATSAPP_MEDIA_HOST,
+  whatsappCloud,
+} from './types/whatsapp-cloud.ts';

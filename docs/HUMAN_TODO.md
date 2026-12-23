@@ -215,9 +215,13 @@ are **done by Claude at go-live with the stored key**, not by you, except where 
    part 3, section 8). This waits for the AWS keys and your yes to spend; nothing else is needed from you.
    Claude, at go-live, with the stored key, creates the bucket in `eu-central-1`: private ("block all
    public access" on), versioning on, a lifecycle rule that deletes non-current versions after 30
-   days, and a CORS rule that allows `PUT` from the app's domains with the headers `content-type`,
+   days, and a CORS rule that allows `PUT` from any origin (`*`) with the headers `content-type`,
    `content-length`, `x-amz-checksum-sha256` and `if-none-match` (the last one because the upload
-   link is signed with `If-None-Match: *`; without it the browser's upload is refused).
+   link is signed with `If-None-Match: *`; without it the browser's upload is refused). Any origin,
+   not only the app's domains (amended for track TINB2): a visitor of the website chat uploads a
+   file from the customer's own website, whose address the bucket cannot know beforehand. Nothing
+   is opened by it: the signed upload link is the only way in, it carries no cookie, and it is
+   given only to a member who is signed in or to a visitor whose website the channel allows.
    - Confirm: the bucket shows "Bucket and objects not public"; `pnpm test:live files` passes (item 9.T03-1).
 2.12 (from T03) **An access key for that bucket.** Waits for the AWS keys. Claude, at go-live, with the
    stored key, creates a key that may only `PutObject`, `GetObject`, `DeleteObject`,
@@ -705,6 +709,29 @@ Each needs an account from item 2. The commands run from a computer with the rep
    `pnpm test:live scripts`: it deploys a script that returns a constant, runs it, runs one that tries another
    host, and removes both. Skipped in the build because no Cloudflare account exists.
    - Confirm: the command passes, and the Workers Logs of the namespace show no console output of the scripts.
+9.TINB2-1 (from TINB2S02, track TINB2) **Check the Graph API version `v27.0` in `packages/server/src/inbox/meta/graph.ts` against Meta's changelog.**
+   The build could reach only npm and GitHub, so the version was kept from the owner's
+   customer-support repository. Open developers.facebook.com/docs/graph-api/changelog; when `v27.0`
+   is no longer available, or a newer one is wanted, change `DEFAULT_GRAPH_API_VERSION` there.
+   - Confirm: the version in the file is one Meta's changelog lists as available.
+9.TINB2-2 (from TINB2S03, track TINB2) **Live Meta connector check.** Needs a Meta app (developers.facebook.com,
+   My Apps, Create app, type Business) with the WhatsApp, Messenger and Instagram products added and
+   App Review passed for `whatsapp_business_messaging`, `whatsapp_business_management`,
+   `pages_messaging` and `instagram_manage_messages`; on its WhatsApp, API Setup page a test number,
+   its phone number ID and WhatsApp Business account ID, and a token (a system user token of
+   Business Settings, System users, with the app and the account assigned). Set
+   `META_LIVE_ACCESS_TOKEN`, `META_LIVE_PHONE_NUMBER_ID` and `META_LIVE_BUSINESS_ACCOUNT_ID`, then run
+   `pnpm test:live inbox-meta`: it reads the account's numbers (the test number must be one) and the
+   first page of its message templates through the outgoing-call gate. Skipped in the build because
+   no Meta app exists.
+   - Confirm: the command passes.
+   - Also missing before real traffic (added by TINB2S14): set on the server `META_APP_ID` (the app's id),
+     `META_APP_SECRET` (App settings, Basic) and `META_WEBHOOK_VERIFY_TOKEN` (a long random text you
+     choose), and in the app's webhook settings enter `https://<app host>/api/inbox/hooks/meta` with
+     that token (`docs/HOWTO.md`, "Connect a Meta channel"). Without them every Meta delivery is refused.
+     Which does what: without the secret every delivery is refused; without the verify token Meta's
+     check of the webhook address is refused; the app's id refuses nothing, it tells the platform's
+     own Messenger sends from a person's reply in Meta's app.
 
 9.23 (from T10AS15) **Look at the template samples.** Run `pnpm print:samples` and open
    `.tmp/print-samples/template-*.pdf` (English and Arabic): the invoice-like and the other template

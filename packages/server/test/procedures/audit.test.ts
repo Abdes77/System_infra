@@ -957,6 +957,9 @@ describe('audit.list: counts of records', () => {
     const sent = { conversationId, author: 'member' };
     const assigned = { conversationId, newLead: false, newConversation: true, leadCandidates: 4 };
     const swept = { deleted: [], checked: 5 };
+    // A read mark of a chat (TINB2): about the channel, with the count of the messages it changed.
+    const channelId = newId();
+    const marked = { channelId, status: 'read', changed: 6 };
     await seedRows([
       row('inbox.message.send', 'inbox_message', messageId, sent),
       row('inbox.message.assign', 'inbox_message', messageId, assigned),
@@ -965,6 +968,7 @@ describe('audit.list: counts of records', () => {
         until: null,
       }),
       row('schedule.holds.sweep', 'schedule_holds_sweep', ws.tenantId, swept),
+      row('inbox.message.status', 'inbox_channel', channelId, marked),
     ]);
     const detailOf = async (action: string, member: Member) =>
       (await walk({ action }, 10, member))[0]?.detail;
@@ -981,9 +985,11 @@ describe('audit.list: counts of records', () => {
     });
     expect(await detailOf('inbox.conversation.takeOver', auditor)).toEqual({});
     expect(await detailOf('schedule.holds.sweep', auditor)).toEqual(swept);
+    expect(await detailOf('inbox.message.status', admin)).toEqual(marked);
     await asRole(NARROW, async (narrow) => {
       expect(await narrow('inbox.message.send')).toEqual({});
       expect(await narrow('schedule.holds.sweep')).toEqual({});
+      expect(await narrow('inbox.message.status')).toEqual({ channelId, status: 'read' });
     });
   });
 

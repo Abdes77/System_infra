@@ -137,7 +137,8 @@ describe('the classification of the contract', () => {
       comments.list print.templates print.preview print.emailPreview print.outputGet
       print.outputList print.outputDownload inbox.settings.get
       inbox.channels.list inbox.conversations.list inbox.conversations.get inbox.messages.list
-      inbox.leads.list inbox.leads.timeline records.importStatus limits.status billing.plans
+      inbox.leads.list inbox.leads.timeline inbox.whatsapp.templates.list
+      records.importStatus limits.status billing.plans
       billing.preview records.computed formulas.check formulas.functions formulas.plans
       formulas.status offline.policy offline.devices offline.devicesAll settings.module.get
       design.settingsGet schedule.settings.get schedule.slots schedule.bookings.upcoming

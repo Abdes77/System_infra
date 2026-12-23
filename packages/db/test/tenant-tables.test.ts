@@ -101,19 +101,20 @@ describe('the kinds of design part 38, 2.4', () => {
   // T12FS01 adds the network allow-list `network_policy` as `keep` (same reason as `signin_policy`).
   // T13D's two conversation tables are keep too (T13DS01).
   // T09FS05 adds the scheduled imports, `import_schedules`, as `restore`.
+  // TINB2S01 adds two keep tables (inbox_widget_sessions, inbox_wa_templates).
   // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
   // TS10A's move tables at its merge of main (docs/DECISIONS.md, "Final build, track TS10A"): two
   // guard, one transient.
   const FEED_KEEP = ['change_log', 'change_feed_epoch'];
-  it('keeps the change log and the feed epoch, 41 keep in all (T06A, T11A, T19A, T20A, T05, T12F, T13D)', () => {
+  it('keeps the change log and the feed epoch, 43 keep in all (T06A, T11A, T19A, T20A, T05, T12F, T13D, TINB2)', () => {
     expect(FEED_KEEP.map((t) => TENANT_TABLES[t]?.restore)).toEqual(['keep', 'keep']);
-    expect(of('keep')).toHaveLength(41);
+    expect(of('keep')).toHaveLength(43);
   });
 
-  it('has 54 restore, 39 keep, two counters, three transient and three guard', () => {
+  it('has 54 restore, 41 keep, two counters, three transient and three guard', () => {
     expect(of('restore')).toHaveLength(54);
     // T06A's two tables are counted by the case before this one.
-    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(39);
+    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(41);
     expect(TENANT_TABLES.signin_policy?.restore).toBe('keep');
     expect(TENANT_TABLES.network_policy?.restore).toBe('keep');
     expect(TENANT_TABLES.ai_conversations?.restore).toBe('keep');
@@ -122,6 +123,8 @@ describe('the kinds of design part 38, 2.4', () => {
     expect(TENANT_TABLES.script_invocations?.restore).toBe('keep');
     expect(TENANT_TABLES.design_settings?.restore).toBe('keep');
     expect(TENANT_TABLES.inbox_ai_turns?.restore).toBe('keep');
+    expect(TENANT_TABLES.inbox_widget_sessions?.restore).toBe('keep');
+    expect(TENANT_TABLES.inbox_wa_templates?.restore).toBe('keep');
     expect(TENANT_TABLES.imports?.restore).toBe('restore');
     expect(TENANT_TABLES.import_chunks?.restore).toBe('restore');
     expect(TENANT_TABLES.import_schedules?.restore).toBe('restore');

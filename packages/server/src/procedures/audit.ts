@@ -51,6 +51,11 @@ const INBOX_KINDS: ReadonlyMap<string, InboxTypeKey> = new Map([
   ['inbox_sweep', 'inbox_message'],
   ['lead', 'lead'],
 ]);
+/**
+ * The action of a delivery status (`inbox/signals.ts`): its row is about the channel, but one of a
+ * read mark (Messenger, Instagram) counts the messages it changed (`changed`).
+ */
+const STATUS_ACTION = 'inbox.message.status';
 /** The inbox's actions whose row repeats the author of the message (`inbox/outbound.ts`). */
 const AUTHOR_ACTIONS: ReadonlySet<string> = new Set(['inbox.message.queue', 'inbox.message.send']);
 /** The action whose row repeats the AI state of the conversation (`inbox/ai/drafts.ts`). */
@@ -154,7 +159,9 @@ async function aboutOf(
     ? (await readScheduleBinding(t.db, t.schema)).stored?.schedule_booking
     : undefined;
   // As stored, a binding may lack a type (`parseStored`): that one names no type then.
-  const inbox: Partial<InboxBindings> | null = rows.some((r) => INBOX_KINDS.has(r.object_kind))
+  const inbox: Partial<InboxBindings> | null = rows.some(
+    (r) => INBOX_KINDS.has(r.object_kind) || r.action === STATUS_ACTION,
+  )
     ? (await readBinding(t.db, t.schema)).stored
     : null;
   const imports = await importTypes(t, rows);
@@ -171,6 +178,9 @@ async function aboutOf(
       };
     }
     if (SCHEDULE_KINDS.has(r.object_kind)) return { typeId: booking?.typeId ?? null };
+    if (r.object_kind === 'inbox_channel' && r.action === STATUS_ACTION) {
+      return { counts: { changed: inbox?.inbox_message?.typeId ?? null } };
+    }
     const inboxType = INBOX_KINDS.get(r.object_kind);
     if (inboxType) {
       const about: About = { typeId: inbox?.[inboxType]?.typeId ?? null };

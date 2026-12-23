@@ -292,6 +292,8 @@ describe('a later way in cannot be forgotten', () => {
     [`${SERVER}/routes/health.ts health-ready`]: ['none', 'the state of the deployment'],
     [`${SERVER}/routes/hooks.ts hooks`]: ['none', 'signed calls of workflows'],
     [`${SERVER}/routes/inbox-hooks.ts inbox-hooks`]: ['none', 'signed by the channel'],
+    // A visitor of the workspace's own website holds a token of the chat and is no member either.
+    [`${SERVER}/routes/inbox-widget.ts inbox-widget`]: ['none', 'the token of a website visitor'],
     [`${SERVER}/routes/manifest.ts manifest`]: ['none', 'the name and icons of the app'],
     [`${SERVER}/routes/oauth-callback.ts oauth-callback`]: [
       'a session',

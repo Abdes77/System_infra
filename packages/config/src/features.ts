@@ -195,6 +195,21 @@ export const FEATURES = [
       'The test channel of the inbox: messages staged without a provider, to try the inbox; off unless granted',
   },
   {
+    key: 'inbox.whatsapp',
+    description:
+      'The WhatsApp channel of the inbox: a WhatsApp Business number through the Cloud API, its templates and media; off unless granted',
+  },
+  {
+    key: 'inbox.meta',
+    description:
+      'The Messenger and Instagram channels of the inbox: a Facebook Page and its linked Instagram account; off unless granted',
+  },
+  {
+    key: 'inbox.widget',
+    description:
+      'The website chat channel of the inbox: the chat widget a workspace puts on its own site; off unless granted',
+  },
+  {
     key: 'tenant_restore',
     description:
       'Staff may restore this one tenant to a past moment (preview, start, the staff job, the command); off unless staff switch it on for the tenant',

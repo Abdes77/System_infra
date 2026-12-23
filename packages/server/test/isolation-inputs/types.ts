@@ -93,6 +93,16 @@ export interface TenantIds {
   inboxChannelId: string;
   /** Read again before every call: the `version` of `inboxChannelId`. */
   inboxChannelVersion: number;
+  /** A WhatsApp channel of this tenant alone, made through its own connection (TINB2S10). */
+  inboxWaChannelId: string;
+  /** A `whatsapp_cloud` connection of this tenant whose number no channel uses yet. */
+  inboxWaSpareConnectionId: string;
+  /** The number (`phoneNumberId`) of `inboxWaSpareConnectionId`. */
+  inboxWaSpareNumber: string;
+  /** A widget channel of this tenant alone (its key and signing secret made by the server). */
+  inboxWidgetChannelId: string;
+  /** Read again before every call: the `version` of `inboxWidgetChannelId`. */
+  inboxWidgetChannelVersion: number;
   /** The lead record the ingest made for the customer of the tenant's first inbound message. */
   inboxLeadId: string;
   /** The conversation record of that message (the lead's, on the test channel). */
