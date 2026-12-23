@@ -25,7 +25,7 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-23T09:39:59.199Z",
+   "beat": "2026-12-23T09:45:18.294Z",
    "slots": 40,
    "read": 35
   },
@@ -823,6 +823,14 @@
    "chain": "a",
    "deploy": "tenant migrations 0950_import_schedules.sql and 0952_imports_schedule_idx.sql, additive (the index is built concurrently), run by CI's migrate job; no new variable, no start-up check",
    "at": "2026-12-23T09:38:51.111Z"
+  },
+  {
+   "pr": 152,
+   "track": "TS10A",
+   "branch": "claude/final-build-ts10a",
+   "chain": "a",
+   "deploy": "platform migration 3300 and tenant migration 3301 (additive, usual migration run); new hourly GitHub workflow generated-migrations with the existing secret MIGRATOR_PLATFORM_DATABASE_URL; no new variable, no start-up check, no online step",
+   "at": "2026-12-23T09:45:18.294Z"
   }
  ],
  "laneHeadSince": "2026-12-23T08:47:48.473Z",
