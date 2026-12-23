@@ -1,7 +1,7 @@
 # TUI19 · Review of the plan
 
 Three critics (Opus, high, read only) read the plan of commit 2a9f8dcb4 on 23 December 2026: **A** completeness and architecture, **G** step design, gates and tests, **M** model, effort, cost and reuse; fifteen findings each. Every claim was held against the code before anything was changed.
-Result: 45 findings, 37 applied, 8 applied in a changed form (marked **changed**), none rejected whole. 16 steps became 20; ids S02, S05, S10 and S13 were split into a and b. Afterwards the browser time went from 90 s to 60 s (board order 112), see the end.
+Result: 45 findings, 37 applied, 8 applied in a changed form (marked **changed**), none rejected whole. 16 steps became 20; ids S02, S05, S10 and S13 were split into a and b. Afterwards the browser time went from 90 s to 60 s (board order 112) and to 74 s (order 132), see the end.
 
 ## A · Completeness and architecture
 
@@ -78,11 +78,12 @@ For the steps S02a, S03, S04, S05a, S05b, S07, S08, S12. S15 repairs nothing: a 
 
 `autobuild/steps/tui19-checks.mjs` was run with made-up inputs in a scratch folder: 67 cases, accepting and refusing, all as expected, in about 3 s. `shell`, `lazy` and `catalog` were also run on this tree.
 
-## Browser time: 60 s
+## Browser time: 74 s
 
-Planned at 90 s first, then at 60 s with an excess of 14 s, now cut to 60 s by the chain session's decision (23 December 2026):
-- `workspace.spec.ts` stays whole, 22 s. The staff journey gets 38 s: it walks the screens where staff change something; the five read-only screens are opened by address, checked for one value and scanned (2.5 s each). They count in the 60 s, because `pnpm test:e2e` runs `e2e/a11y` too and `check:e2e-gate` refuses every filter and skip.
-- 12 states are scanned in the suites, twice each; `waves-new` and `wave-take-back` only in the full run of the gates. Planned together 57.9 s, with 1.5 s to spare in the staff journey; with the slowest reading measured it would be 2.5 s over. SPEC section 8 has the list of what returns when there is room.
+Planned at 90 s first, then cut to 60 s (board order 112), now 74 s by the keeper of CI (board order 132):
+- `workspace.spec.ts` 22 s, the staff journey 52 s: all eight staff screens are walked again, the read-only ones too, with `waves-new` scanned. Planned together 73.2 s, 51.8 s of it the staff journey; with the slowest reading measured it would be 4.2 s over, and SPEC section 8 says in which order room is found.
+- 13 states are scanned in the suites, at least twice each. All four combinations in the suites (`fourTimes`) come in a fixed order as far as the measured seconds allow; by the planned figures none fits before the scan gets faster. The full run of the gates reads all four of every state.
+- Each spec file passes alone on a fresh database, because GitHub runs the suite in three parts (order 132): one file for the staff journey, one for the workspace; the gates of S02b, S10a, S10b, S14 and S15 run them alone.
 - S02b, S10a and S10b report their seconds; S14 measures the whole and writes the line into `docs/DECISIONS.md`.
 
 ## Changes after the first build step had started
@@ -95,4 +96,4 @@ Planned at 90 s first, then at 60 s with an excess of 14 s, now cut to 60 s by t
 | TUI08's page parts, their test helpers and the scan helper exist (commit 442d25f13, merged before S02a): no step writes or copies them; real exports and props in SPEC section 4; changed only by adding, with proof, named for the chain session | SPEC sections 4 and 7, S02a, S02b, one line in every brief of a staff page |
 | S02a is now `ConfirmCare`, the faked staff API on top of `staff-page.tsx`, and the review of the merged files. **It is not merged into S02b**: S02b has ten "Done when" items and its first browser run already, and the review of the page parts must come before the first page stands on them | S02a |
 | Found while reading that commit: `scanOpen` waits for an open dialog, so S02b adds `scanTwice`; the phone readings measure 44 px in the whole of `main`, so tabs and filters that stood before must be raised too | S02b, S03, S04, S05a, S14 |
-| `test:e2e` took 2,358 s of 2,400 s on main 84d043c3e: how S15 and S16 report a run that ends on the limit, and that the closing needs a true exit 0. New script `autobuild/steps/tui19-e2e.mjs`, tried with 15 made-up cases (pass, red, limit without, with a red, with a short and with a whole straight run, line missing, code changed, another floor red), all as expected; `tui19-checks.mjs` is unchanged | SPEC section 8, S15, S16 |
+| The whole `pnpm test:e2e` is not run locally (order 139; 2,358 s of 2,400 s on main 84d043c3e): S15 runs our own files alone and the existing specs our changes can reach; the rest is GitHub's `e2e` on the pull request. The row says "not run whole locally", never "met". `autobuild/steps/tui19-e2e.mjs` and its second whole run are gone; nothing else used them, and `tui19-checks.mjs` is unchanged | SPEC sections 8 and 10, S15, S16 |

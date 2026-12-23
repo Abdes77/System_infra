@@ -76,3 +76,11 @@ Staff see every upgrade in waves and plan a new one with the right template, cus
 ## Out of scope
 
 - The page of one upgrade (S05b). Change sets (S07). A browser test (S10a).
+
+## Found by the review of S02a (binding for this step)
+
+Details, with line numbers: `autobuild/reports/TUI19S02a.review.md`, "For the chain session". The page of this step must not show these faults, each with a component test that fails without the guard (`page-parts.tsx` is changed only by adding, and not where TUI08 has repaired it in the meantime):
+
+- Point 1: the focus is lost on pages that are no StaffPage: give their h1 data-slot="page-title" tabIndex={-1}.
+- Point 3: two fast clicks on Save in FormDrawer send twice: guard the page, also while the drawer fades out.
+- Point 4: a bare ConfirmDialog calls twice on two fast clicks: use ConfirmCare.

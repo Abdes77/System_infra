@@ -18,14 +18,15 @@ The gate does not run `pnpm verify` itself (`autobuild/CHAIN_C.md`, difference 8
 
 **Reviewer:** if the build's line is the `exit 1` form, read the log and write `Log read: no red case is an assertion`. If you changed code (anything but `autobuild/`, `docs/`, `*.md`), run the full verify again with `eval "$(node autobuild/steps/tui19-checks.mjs start TUI19S10b review)"` (log `.tmp/TUI19S10b-review-verify.log`) and write your own `Verify:` line after the same rules. Changed no code: no second verify.
 Every `fc.assert` is awaited or returned, else the test cannot fail (board order 118). `git grep -nE '(^|[^.[:alnum:]_])fc\.assert\(' -- apps/admin apps/client apps/workspace packages/blocks packages/blocks-staff packages/i18n e2e tools` lists them: each stands behind `await` or `return`, or is the whole body of an arrow function. One that floats is repaired, and the report says whether its property then holds.
+- Board order 143: every `page.`, `locator.` and `expect(locator)` statement in `e2e/` is awaited (without `await` it proves nothing and stays green, and no lint sees it). The builder checks it, and the reviewer reads every new or changed spec and helper for it.
 
 The checks of this step:
 - `pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && PLAYWRIGHT_JSON_OUTPUT_FILE=.tmp/TUI19S10b-browser.json flock /tmp/erp-e2e.lock pnpm test:e2e e2e/a11y/staff-care.spec.ts e2e/a11y/admin.spec.ts e2e/admin --reporter=list,json`
-- `node autobuild/steps/tui19-checks.mjs seconds 38 .tmp/TUI19S10b-browser.json e2e/a11y/staff-care.spec.ts`
-- `node autobuild/steps/tui19-checks.mjs scans .tmp/TUI19S10b-browser.json alerts change-sets change-set waves wave tenants health restore restore-start restore-run`
+- `node autobuild/steps/tui19-checks.mjs seconds 52 .tmp/TUI19S10b-browser.json e2e/a11y/staff-care.spec.ts`
+- `node autobuild/steps/tui19-checks.mjs scans .tmp/TUI19S10b-browser.json alerts change-sets change-set waves waves-new wave tenants health restore restore-start restore-run`
 - `pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && CARE_FULL=1 PLAYWRIGHT_JSON_OUTPUT_FILE=.tmp/TUI19S10b-full-browser.json flock /tmp/erp-e2e.lock pnpm test:e2e e2e/a11y/staff-care.spec.ts --reporter=list,json`
-- `node autobuild/steps/tui19-checks.mjs scans .tmp/TUI19S10b-full-browser.json alerts-full change-sets-full change-set-full waves-full wave-full tenants-full health-full restore-full restore-start-full restore-run-full waves-new-full wave-take-back-full`
-- `node autobuild/steps/tui19-checks.mjs pictures 2600 alerts change-sets change-set waves wave tenants health restore restore-start restore-run waves-new wave-take-back`
+- `node autobuild/steps/tui19-checks.mjs scans .tmp/TUI19S10b-full-browser.json alerts-full change-sets-full change-set-full waves-full waves-new-full wave-full tenants-full health-full restore-full restore-start-full restore-run-full wave-take-back-full`
+- `node autobuild/steps/tui19-checks.mjs pictures 2600 alerts change-sets change-set waves waves-new wave tenants health restore restore-start restore-run wave-take-back`
 - `node autobuild/steps/tui19-checks.mjs lazy alerts health figures waves wave change-sets change-set restore care-part:phase-progress care-part:metric-chart`
 
 **At the same time:** split slow commands into parts that do not depend on each other and start them together in one tool call, as far as 4 CPUs, 15 GB and the shared database bear it without unreliable results. Typecheck, lint and tests of `apps/*`, `packages/ui`, `packages/i18n`, `packages/blocks*` (no database) may run beside each other.
@@ -37,7 +38,7 @@ Report: `autobuild/reports/TUI19S10b.md`, line 1 `STATUS: DONE` or `STATUS: BLOC
 
 ## Outcome
 
-All eight staff screens work against the real server at desktop and phone width, in both languages, within 38 s of browser time, beside the staff suites that stand, and the owner can look at pictures of them.
+All eight staff screens work against the real server at desktop and phone width, in both languages, within 52 s of browser time, beside the staff suites that stand, and the owner can look at pictures of them.
 
 ## Read
 
@@ -62,20 +63,23 @@ All eight staff screens work against the real server at desktop and phone width,
 ## Interfaces
 
 - Restore: a finished preview and a running restore are written as the worker writes them; `list`, `get`, `cancel` and the switch are real; the real refusal `source_unavailable` is shown once; only the answer of `start` comes from the test. What the tests write they remove.
-- By hand in the browser: the start with its typed subdomain, the cancel of the running restore, each with its confirmation. Customer list, health tab and preview report are opened by address, checked for one value from the server and scanned; the switch, the form, the reload and past runs are on the return list of SPEC section 8.
+- By hand in the browser: from a figure to the filtered list, to the customer, to the health tab with 90 days; the switch on and off; moment, reason and "Show what would change"; the finished preview's report; the start with its typed subdomain; the running restore over a reload, its cancel; past runs, an opened one, its undo point in the form.
 - The running restore also proves the guard: while it is open "Stop allowing" is not there.
+- **`e2e/a11y/staff-care.spec.ts` stands alone** (SPEC section 8): GitHub runs the suite in three parts, each on a fresh database, so it needs no row that another spec file made. Beyond the seed it makes or seeds everything itself with `unique()` names, compares only with its own rows and never with totals of the platform, and removes or closes what it wrote. The gate proves it by a run of this file alone: `pnpm test:e2e <file>` rebuilds the database first.
+- `fourTimes`: once the journey stands and is measured, add names in the order of SPEC section 8 while the slowest of three runs stays at or under 50 s. None fits: it stays empty, and the report shows the seconds that say so.
 - If the time does not fit: SPEC section 8 gives the order in which room is found; no name leaves the list. Still too long: `STATUS: BLOCKED` with the measured seconds of each state and journey.
 
 ## Done when
 
 - `pnpm verify` was run as the gate note says, and its one line stands in the report
 - the staff journey does what SPEC section 8 says for S10b and passes three times in a row by one run with `--repeat-each=3`
-- the ten named states of the staff console are scanned without a serious or critical finding, and the full run (`CARE_FULL=1`: twelve states, all four combinations) as well
+- the eleven named states of the staff console are scanned without a serious or critical finding, and the full run (`CARE_FULL=1`: twelve states, all four combinations) as well
+- `staff-care.spec.ts` passes alone on a fresh database (the full run of the gate runs nothing else) and beside the old staff suites (the first check)
 - the whole folder e2e/admin and e2e/a11y/admin.spec.ts pass unchanged in the same run and database
-- at most 38 s for the journey, by the record; the report gives the seconds of each `test.step` and of each read-only screen, and which items of the return list in SPEC section 8 would fit; the new pictures looked at by you: no cut text, nothing overlapping
+- at most 52 s for the journey, by the record; the report gives the seconds of each `test.step`, the names in `fourTimes`, and what went back to component tests, if anything had to; the new pictures looked at by you: no cut text, nothing overlapping
 - none of the pages, the figures, `PhaseProgress` and `MetricChart` is in the first load of the console; its size stands in the report
 - "Plan changes needed:" stands in the report
 
 ## Out of scope
 
-- The workspace app (S13a to S14). The whole suites (S15).
+- The workspace app (S13a to S14). The other suites (S15).

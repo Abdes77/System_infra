@@ -74,3 +74,10 @@ Staff read, before anything changes, who gets what and who cannot be upgraded, a
 ## Out of scope
 
 - Start, pause, resume, cancel, take back, progress (S06). A browser test (S10a).
+
+## Found by the review of S02a (binding for this step)
+
+Details, with line numbers: `autobuild/reports/TUI19S02a.review.md`, "For the chain session". The page of this step must not show these faults, each with a component test that fails without the guard (`page-parts.tsx` is changed only by adding, and not where TUI08 has repaired it in the meantime):
+
+- Point 4: a bare ConfirmDialog calls twice on two fast clicks: use ConfirmCare.
+- Point 5: a failed refresh with old data on screen is silent in PageState: the page says it itself.
