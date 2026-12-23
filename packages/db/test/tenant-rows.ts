@@ -175,6 +175,17 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   integration_oauth: (tenantId) => ({
     row: { tenant_id: tenantId, connection_id: newId(), flow: 'code' },
   }),
+  api_keys: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      name: 'Test key',
+      role_id: newId(),
+      secret_hash: createHash('sha256').update(newId()).digest('hex'),
+      last4: 'a1b2',
+      created_by: newId(),
+    },
+  }),
   connector_calls: (tenantId) => ({
     row: {
       tenant_id: tenantId,
@@ -684,6 +695,15 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       },
     };
   },
+  // Playbook overrides (TKNW2, migration 3710). One row per section: the factory's is `commonJobs`.
+  knowledge_playbook_overrides: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      section: 'commonJobs',
+      content: ['Boiler service'],
+      base_version: 1,
+    },
+  }),
   // Customer portal (T20A, migration 2000). Codes and sessions name their portal user.
   portal_settings: (tenantId) => ({ row: { tenant_id: tenantId } }),
   portal_users: (tenantId) => ({ row: portalUserRow(tenantId) }),
@@ -786,6 +806,16 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       seq: 0,
       columns: ['tenant_id', 'id', 'type_id'],
       rows: [{ tenant_id: tenantId, id: newId(), type_id: newId() }],
+    },
+  }),
+  // A file given to the assistant (TAS9, migration 4630), not read yet.
+  assistant_files: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      file_id: newId(),
+      user_id: newId(),
+      kind: 'document',
+      expires_at: '2030-01-01T00:00:00Z',
     },
   }),
 };

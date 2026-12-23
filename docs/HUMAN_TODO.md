@@ -835,6 +835,9 @@ copy"). When neither side can, the proof that the URL is a copy is the weaker on
    - Confirm: both commands print the same `system_identifier`, or both are refused and that is noted in
      `docs/DECISIONS.md`.
 
+9.TKNW2-1 (from TKNW2S05b) **Live playbook research check.** Run `ANTHROPIC_API_KEY=<key> AI_MODEL=claude-opus-5-5 pnpm test:live playbooks` with the key of item 5.5. It researches one trade with the real model and its web search (some minutes, one generation's tokens), expects a draft that passes every rule and deletes its row. Item 5.5 sets the two variables in the client project; playbook generation needs them on the staff worker and in the admin project too. Generation runs only in the staff worker process (`pnpm worker:staff`), not in the admin cron: without that process a generation stays waiting, and without the variables the worker says `playbook research is off` and ends it `playbook_search_unavailable`.
+   - Confirm: the command passes with no skip.
+
 ## 10. CI workflow
 
 (from T01A) After a release that adds an online step, Claude Code runs `pnpm db:online` against
@@ -1278,6 +1281,13 @@ From the designs of part 40 (`docs/design/part-40.md`, section 11, and the notes
 12.TIMP-9 (**owner**) **Decide how hostile documents are read** (question D12 of `docs/OPEN_QUESTIONS.md`): allow one named file to start a separate process, run a separate small service, or leave documents and photos out for now. Imports from files and from connected platforms do not wait for this.
    - Confirm: the answer is an `OWNER:` line of `docs/DECISIONS.md`. Until then `intake.documents` stays off.
 
+## Offline use on real phones (track T21C)
+
+13.T21C-1 (**owner**, after the device page and the offline banner of `autobuild/UI_DEFERRED.md` exist, and with `offline.use` on for tenant number one) **Try offline use on real phones**: an iPhone (Safari, app added to the home screen) and an Android phone (Chrome, installed). Enrol, use the app, switch to airplane mode, close and reopen the app the next day, make three changes, reconnect. The build proved this with unit and API-level tests only, with a fake IndexedDB and no browser test (chain B); the browser facts of `docs/design/part-21.md` section 8 (a non-extractable `CryptoKey` stored in IndexedDB, `navigator.storage.persist()` and Safari's clearing rule, Web Locks and `BroadcastChannel`) were kept from memory, because the vendors' documentation cannot be reached from the build machine.
+   - Confirm: on both phones the last screen appears offline, and the three changes are sent once.
+13.T21C-2 (with 13.T21C-1) **If Safari's storage rules cleared a copy in that test, note it**: the device page must then say that the browser may clear offline data (`navigator.storage.persisted()` false).
+   - Confirm: the result is noted as an `OWNER:` line of `docs/DECISIONS.md`.
+
 ## Part 45: websites and the shared knowledge base
 
 From `docs/design/part-45.md`, section 17. Nothing is switched on before these are done; the build runs against stand-ins.
@@ -1318,6 +1328,10 @@ From `docs/design/part-13.md`, section 8.
 - **TS6A-1** Before the first database with stored credentials: generate 32 random bytes (`openssl rand -base64 32`), set `DATABASE_SECRET_KEYS=k1:<value>` in both Vercel projects and as a GitHub Actions secret. Keep a copy in the password manager: without it the stored credentials cannot be opened. The portal project and the two job workers need it too: docs/HOWTO.md, "Register a database and its credentials", names every place.
 - **TS6A-2** Run `pnpm db:databases set --id main --host neon --provider-ref '{"projectId":"<id>"}'` once (branches for exports and restores).
 
+## API keys and the public API (track T09A)
+
+- [ ] **Owner: decide which plans get `api.keys`** (the public API under `/api/v1` and the workspace's API keys). It starts off in every plan. Until then grant it per workspace: staff application, the tenant, Overrides, `api.keys` on. There are no screens for keys yet (`autobuild/UI_DEFERRED.md`); they are made with `apiKeys.create`.
+  - Confirm: the answer is an `OWNER:` line of `docs/DECISIONS.md`.
 ## Parts 48 to 57: industry modules (the owner's plan of 23 December 2026)
 
 Each of these is built behind an adapter with a stand-in and stays off until its contract and key exist (`docs/plan/OWNER_PLAN_2026-12-23.md`, rule 5). None blocks the build; each design says which supplier it proposes per country and how to confirm the step.

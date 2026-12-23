@@ -122,7 +122,8 @@ export class TurnToolInputError extends Error {
 /**
  * The AI SDK tools of one turn. Each call checks its input, records its action in `actions` (the
  * first call of a tool in the turn counts, a repeat records nothing) and returns the result text.
- * `extra` adds tools (TINB4's `update_lead_fields`); it cannot replace a kept tool.
+ * `extra` adds tools (TINB4's `update_lead_fields`, TKNW2S01's `look_up_facts` of the knowledge module); it cannot replace
+ * a kept tool.
  */
 export function turnTools(actions: TurnAction[], extra: ToolSet = {}): ToolSet {
   const clash = Object.keys(extra).filter((name) =>

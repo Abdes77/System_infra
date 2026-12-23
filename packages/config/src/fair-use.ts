@@ -30,6 +30,10 @@ export const FAIR_USE = {
   dataSourceCallsMonth: { key: 'datasources.calls_month', default: 20000 },
   /** Import schedules of the workspace. */
   importSchedules: { key: 'imports.schedules', default: 10 },
+  /** Calls by API key per calendar month (UTC). */
+  apiCallsMonth: { key: 'api.calls_month', default: 100_000 },
+  /** API keys of a tenant at once. */
+  apiKeysMax: { key: 'api.keys_max', default: 10 },
   /** 1 enforces, 0 observes, absent leaves it to `LIMITS_ENFORCE`. */
   limitsEnforce: { key: 'limits.enforce', default: null },
 } as const;
@@ -48,6 +52,8 @@ export interface FairUse {
   aiConversationDays: number;
   dataSourceCallsMonth: number;
   importSchedules: number;
+  apiCallsMonth: number;
+  apiKeysMax: number;
   /** 1 enforce, 0 observe, `null` absent. */
   limitsEnforce: 0 | 1 | null;
 }
@@ -69,7 +75,9 @@ export function fairUseOf(limits: Readonly<Record<string, number>>): FairUse {
       | 'importRows'
       | 'aiConversationDays'
       | 'dataSourceCallsMonth'
-      | 'importSchedules',
+      | 'importSchedules'
+      | 'apiCallsMonth'
+      | 'apiKeysMax',
   ): number => {
     const v = read(member);
     return positive(v) ? v : FAIR_USE[member].default;
@@ -92,6 +100,8 @@ export function fairUseOf(limits: Readonly<Record<string, number>>): FairUse {
     aiConversationDays: orDefault('aiConversationDays'),
     dataSourceCallsMonth: orDefault('dataSourceCallsMonth'),
     importSchedules: orDefault('importSchedules'),
+    apiCallsMonth: orDefault('apiCallsMonth'),
+    apiKeysMax: orDefault('apiKeysMax'),
     limitsEnforce: enforce === 0 || enforce === 1 ? enforce : null,
   };
 }

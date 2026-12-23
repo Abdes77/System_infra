@@ -3,6 +3,8 @@
 //   1 request id, error mapping, Sentry    2 build check            3 host (tenant by hostname)
 //   4 /api/auth/* (allow-list)             5 session + membership   6 tenant state (closed, locked)
 //   7 the oRPC router, feature keys and grants per procedure `meta`
+//   `/api/v1/*` (the public API) takes its own path from the usage stage on, in place of 4 to 7: a
+//   bearer credential instead of the session (api-keys/stage.ts)
 //   9 usage: one usage_add call when a request of a tenant ends (after the host stage)
 // With the option `workspace` (the staff workspace's address, design part 19, 2.36) the app serves
 // that one hostname as an alias of one tenant's host: see middleware/workspace.ts.
@@ -16,6 +18,7 @@ import {
   localObjectStore,
   MAX_ATTACHMENT_BYTES,
 } from './adapters/object-store.ts';
+import { plainAnswerStage, publicApiStage } from './api-keys/stage.ts';
 import { bindAnswer } from './auth/after-answer.ts';
 import { authRouter, authWorkspaceOf, type ClientAuth, createAuth } from './auth/index.ts';
 import { routeOf } from './auth/router.ts';
@@ -53,7 +56,7 @@ import {
   routeLimiter,
 } from './middleware/route-limiter.ts';
 import { type AuthorizeDeps, RPC_PREFIX, rpcStage } from './middleware/rpc.ts';
-import { type RuntimeReader, runtimeReader } from './middleware/tenant-state.ts';
+import { type FreshRuntimeReader, runtimeReader } from './middleware/tenant-state.ts';
 import { usageStage } from './middleware/usage.ts';
 import {
   otherHostRefusal,
@@ -182,6 +185,7 @@ function appAuth(
 
 export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
+  const router = deps.router ?? (procedures as unknown as Router<never, RequestContext>);
   const report = deps.reportError ?? reportError;
   const modules = deps.routes ?? routes;
   const alias = deps.workspace ? workspaceAlias(deps.workspace) : null;
@@ -192,6 +196,8 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
 
   // 1. request id and error mapping.
   app.use('/api/*', requestIdStage());
+  // The public API answers plain JSON, also what the stages below refuse.
+  app.use('/api/v1/*', plainAnswerStage());
   app.use('/api/*', securityHeadersStage());
   // No answer of a procedure is ever cached (design part 13, 4.1; the device key travels in
   // one): also a refusal written before the procedure stage (foreign origin, body too large,
@@ -261,7 +267,7 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   }
 
   // The front door (design part 6, 2.9; docs/DECISIONS.md T06CS11a): each tenant's requests of
-  // `/api/rpc` in flight in this app are capped. Before the usage stage, so a place is held until
+  // `/api/rpc` and `/api/v1` in flight in this app are capped. Before the usage stage, so a place is held until
   // the request's usage is written, and a request refused there is still counted.
   app.use('/api/*', frontDoorStage(deps.frontDoor ?? frontDoor(), runtime));
 
@@ -299,9 +305,11 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
     '/api/rpc/*',
     rpcStage({
       ...checks,
-      router: deps.router ?? (procedures as unknown as Router<never, RequestContext>),
+      router,
     }),
   );
+  // The public API. `GET /api/v1/openapi.json` is an open route, answered above.
+  app.all('/api/v1/*', publicApiStage({ router, runtime, report }));
   app.all('/api/*', (c) => fail(c, 'NOT_FOUND'));
   return app;
 }
@@ -310,16 +318,18 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
  * The tenant-state reader of one app. Its 30 s cache starts afresh whenever a payment event
  * changed a non-payment clock in this process, so a paid invoice unlocks the workspace at once.
  */
-function paymentAwareReader(now?: () => number): RuntimeReader {
+function paymentAwareReader(now?: () => number): FreshRuntimeReader {
   let reader = runtimeReader(now);
   let seen = billingChanges();
+  const current = (): FreshRuntimeReader => {
+    if (billingChanges() !== seen) {
+      seen = billingChanges();
+      reader = runtimeReader(now);
+    }
+    return reader;
+  };
   return {
-    get(tenantId) {
-      if (billingChanges() !== seen) {
-        seen = billingChanges();
-        reader = runtimeReader(now);
-      }
-      return reader.get(tenantId);
-    },
+    get: (tenantId) => current().get(tenantId),
+    fresh: (tenantId) => current().fresh(tenantId),
   };
 }

@@ -334,7 +334,7 @@ export const FEATURES = [
   {
     key: 'signin.network',
     description:
-      'Members of the workspace sign in and work only from its allowed networks, once a list of ranges is saved; off unless granted',
+      'Members of the workspace sign in and work, and its API keys are used, only from its allowed networks, once a list of ranges is saved; off unless granted',
   },
   {
     key: 'ai.history',
@@ -354,6 +354,16 @@ export const FEATURES = [
   {
     key: 'money.packs',
     description: 'Country packs of the legal entities; off unless granted',
+  },
+  {
+    key: 'knowledge.playbooks',
+    description:
+      'The industry playbook of the workspace: the published one of its trade, with its own sections, in the AI replies; off unless granted',
+  },
+  {
+    key: 'assistant.files',
+    description:
+      'Files given to the assistant, which reads them for one day; works only with files.attachments; off unless granted',
   },
 ] as const satisfies readonly FeatureInfo[];
 

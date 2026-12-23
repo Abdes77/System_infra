@@ -1758,6 +1758,20 @@ A lost device: its owner, or a member with `manageMembers`, calls `offline.devic
 
 What does not revoke anything: switching the feature `offline.use` off for the tenant revokes nothing (the procedures answer `NOT_FOUND` and the rows stay active until track T21C's check refuses them), and removing a member leaves their device rows unrevoked. Revoke a member's devices first (`offline.devicesAll`, then `offline.deviceRevoke`), then remove the member. Likewise, to shut offline use for a tenant, have the admin turn `allowed` off before staff switch the feature off.
 
+## Offline use: a user lost an enrolled device
+
+Do both steps, as soon as you hear of it. The screens are deferred, so call the procedures with a session of a tenant member who holds `manageMembers`.
+
+1. **Revoke the device.** `offline.devicesAll`, find the user's device by its label and last check, then `offline.deviceRevoke` with its `deviceId`. The reason is set by the server: `admin` when the caller is not the device's owner, `user` when it is. Only `admin` discards the unsent changes; after a `user` revocation the device sends them first and then empties itself. So ask another admin to revoke, not the owner of the device: a device that is already revoked keeps its first reason. Revoking works while the workspace is locked or read-only.
+2. **End the user's sessions.** `signin.sessionsEnd` with `{ userId }` (also lock-exempt).
+
+What happens when the device connects. A revocation does not reach into the device; it is heard at the device's next contact.
+
+- With a live session (step 2 not done, or done after it connected), `offline.check` answers `revoked`, `admin`: sending stops, everything of the profile is wiped, and nothing that was queued is sent.
+- With the sessions ended, the device is answered `UNAUTHENTICATED` first: copies, working sets and the wrapped device key are wiped and nothing is sent. The sealed queue and the grant stay on the device until the same user signs in there again; the check before the first send then answers `revoked` and wipes them, still sending nothing.
+- A device that stays connected can still send a change saved within the last minute before it hears of the revocation.
+- A device that never connects keeps its sealed copy, and shows it without a connection until its window ends (the tenant's `max_days`, 1 to 13).
+
 ## Alerts and fleet health (track T11D)
 
 The platform raises alerts by itself: the fleet tick (the admin cron route after its drain, and the
@@ -2326,7 +2340,9 @@ A country pack is applied per company (legal entity). Packs ship for Sweden (`SE
 ## Network allow-lists (track T12F)
 
 A workspace with the feature key `signin.network` and a saved list is reachable for its members only
-from the listed ranges; others get `403 NETWORK_NOT_ALLOWED`. There is no screen yet: the admin of the
+from the listed ranges; others get `403 NETWORK_NOT_ALLOWED`. So do programs with one of its API keys: before a
+list is saved, add the addresses its programs call from (`apiKeys.usage` shows them per key and hour), or they
+stop. There is no screen yet: the admin of the
 workspace calls `signin.networkGet` and `signin.networkSet` through the API.
 
 ### A locked-out tenant
@@ -2336,7 +2352,7 @@ workspace calls `signin.networkGet` and `signin.networkSet` through the API.
 2. In the staff application (permission `plans.write`) look up the tenant's override of
    `signin.network` (`overrides.get`) and note it, then switch the key off for the tenant:
    `overrides.setFeature` with `{ tenantId, key: "signin.network", enabled: false }` (Overrides).
-3. After at most 30 s the list is kept but not checked. The admin signs in, calls `signin.networkGet`,
+3. After at most 30 s the list is kept but not checked, for its API keys neither. The admin signs in, calls `signin.networkGet`,
    reads the `address` it shows, and corrects or empties the list with `signin.networkSet` (send the
    `version` it showed; saving needs a sign-in no older than 15 minutes). A list that does not hold
    the caller's own address is refused, also now.
@@ -2717,3 +2733,37 @@ update platform.record_type_moves set ddl_pending = true, updated_at = now()
 then run `pnpm db:migrate --generated`. If the cause cannot be removed, leave the request `failed`.
 Other failures stay pending and are tried again by every run; `table_mismatch` means a table or a
 placement differs from what the plan renders, and a person has to compare them.
+
+## A leaked API key
+
+A key that is in a repository, a log, a mail or a screen share is leaked. Act in this order.
+
+1. **Revoke it**: `apiKeys.revoke` with its id (a member holding `manageMembers`; `apiKeys.list` shows the keys
+   with their last four characters). It stops with the next request. This works in a read-only and in a shut
+   workspace, and without the feature `api.keys`.
+2. **See what it did**: `apiKeys.usage` with its id gives the hours of up to 30 days with calls, errors and at
+   most five caller addresses per hour. It needs `api.keys` and is refused in a shut workspace; the staff application
+   can still read the audit log of steps 3 and 4.
+   A call refused for its network (`403 NETWORK_NOT_ALLOWED`) counts there too, with its address and not as an
+   error: an address outside the workspace's list has changed and read nothing.
+3. **Wait for the audit rows**: the job `api_keys.audit` runs hourly and writes `api_key.usage` rows (hour, calls,
+   errors, addresses) for finished hours. The last hour appears after its end.
+4. **Look for changes**: every change a key made has a request id starting `apikey:<key id>:` in the audit log.
+   The staff application's audit log (`audit.list`) shows `requestId` but cannot filter by it: filter by time
+   and look through the pages (it hides values such as addresses; `apiKeys.usage` or a tenant export shows
+   them).
+5. **Make a new key** for the program that needs one, with the narrowest role that does its job, and replace the
+   old one there.
+
+**Limit where keys work from.** A workspace with the feature `signin.network` and a saved list accepts its keys,
+like its members, only from the listed ranges ("Network allow-lists (track T12F)" above). A key that leaks is then
+of no use elsewhere. It does not replace revoking the key.
+
+**Switching `api.keys` off is the last resort.** Do it for the workspace (see "Turn a feature on or off for one
+customer"). Every call with a key answers `404`. Also: the hourly summary stops until the feature is on again, `apiKeys.usage`
+answers `404`, and a key that was not revoked works again when the feature returns. Revoke it anyway.
+
+**After a restore.** A restore of one tenant keeps the live keys, so a revoked key stays revoked. A point-in-time
+recovery of the whole database does not: keys revoked after the recovery moment are active again. Revoke them
+again (the audit log of the time before the recovery, if kept, names them; otherwise check every active key with
+its owner).

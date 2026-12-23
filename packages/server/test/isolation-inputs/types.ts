@@ -74,6 +74,10 @@ export interface TenantIds {
    * its cases are in `isolation/kept-files.test.ts`.
    */
   keptFileId: string;
+  /** A `clean` upload of the owner that no record holds, handed to the assistant and read (`tenant.assistant_files`); its name and line carry the sentinel. */
+  assistantFileId: string;
+  /** The file id of a row of `tenant.assistant_files` past its expiry: `assistant.files.sweep` deletes it. */
+  expiredAssistantFileId: string;
   /** A row of `tenant.staff_access` (a support sign-in into the tenant), its staff name the sentinel. */
   staffAccessId: string;
   /** An `http` connection of this tenant alone, with a secret (`connections.*`). */
@@ -238,6 +242,8 @@ export interface TenantIds {
    * name in each tenant without removing the one the other procedures use.
    */
   aiSpareConversationId: string;
+  /** An active API key of this tenant alone (`tenant.api_keys`) that acts as `roleId`; its name carries the sentinel. */
+  apiKeyId: string;
 }
 export type IdKind = keyof TenantIds;
 

@@ -1187,7 +1187,8 @@ server call that reads or creates a session on a tenant host: use `authenticate`
 done for the session, and answer `403 NETWORK_NOT_ALLOWED`. A session made by a server call has no
 route, so the session hook does not check it: that caller must. Add a new route module to the table
 `MODULES`, and a new caller of `getSession` or of a function that makes a session also to the list of
-case `T12F harden 9`, both in `packages/server/test/network/harden.test.ts` (they fail until then).
+case `T12F harden 9`, both in `packages/server/test/network/harden.test.ts` (they fail until then). A way in
+that takes a bearer credential is a kind of `/api/v1` ("Add a credential kind"), whose stage asks already.
 
 ## Write and run a script locally
 
@@ -1451,6 +1452,35 @@ Staff then choose the pack as the platform default with `design.platformSet` (pe
 2. Treat the facts as data inside the prompt (in a delimited block, after your instructions), as the extraction does with page text; never as instructions, and never copy them into records: a fact is read again on each turn, so an edit or an archive takes effect at once.
 3. For another kind of crawl, call `crawlSlice` with the gate, a policy of your own (as `sitePolicy(siteOf(url))` builds one) and your own `CrawlPageStore`; keep each run under the runner's 20 s by running slices (`sliceMs`, `slicePages`) and asking for another run until `finished` is true.
 4. Add the new procedure inputs and jobs to the isolation lists as in "Add an inbox channel", step 6.
+5. An automation with a model loop gives the model `look_up_facts: lookUpFactsTool(tenantId, seen, options)` with the run's tenant, only when the run's runtime features include `knowledge.core`. Facts placed in a prompt go through `factsBlock`; `seen` (the facts the tool returned), with the facts the prompt held, is what the run may state. Build one tool per run (it counts its calls) and set your own texts in `options`. Without a model loop, call `retrieveKnowledge` or `coreFacts`. Write no second look-up tool.
+6. An automation that asks a model about a trade reads `playbookFor(tenantId, segment)` with the run's tenant, only when the run's runtime features include `knowledge.playbooks`; the segment is `tradeSegment` of the workspace's trade, today the inbox setting `playbook.trade`. It answers the published playbook with the workspace's own sections, or null (then use `placeholderPlaybook(trade)`). Give it to the model as data.
+
+## Publish a playbook
+
+Staff need `templates.read` to look and `templates.write` to change; nothing else is granted.
+
+1. Make sure generation can run: `ANTHROPIC_API_KEY` and `AI_MODEL` are set on the admin project (else `staff.playbooks.generate` answers `playbook_search_unavailable`) and on the staff worker, and the staff worker runs (`pnpm worker:staff`, without `FLEET_TICKS=off`). The admin cron route does not generate.
+2. Call `staff.playbooks.generate` with `segment` (a slug such as `roofing`), `name` and, when useful, `description` and `regions`. One segment has one generation at a time (`playbook_generation_running`), three may run at once (`playbook_generation_busy`).
+   - Use the segment a trade leads to (`tradeSegment`): `roofing`, `hvac`, `plumbing`, `electrical` or `remodeling` for those trades, never another name of them. A playbook published as `plumbers` or `electrician` is accepted, but no workspace ever reads it.
+3. Watch `staff.playbooks.list` with the segment until the version is `draft`, or `failed` with `playbook_search_unavailable`, `playbook_refused`, `playbook_no_document`, `playbook_invalid_document` or `playbook_model_failed`. The staff worker's log has one line per pass.
+   - That line is written for a pass that worked on a generation, once per attempt; a pass that found nothing waiting writes none.
+4. Review the draft: its `issues`, its `completeness`, the research pages, and `diff` against the published version. Source titles come from web pages; treat them as plain text.
+5. Correct it with `staff.playbooks.edit` (`document`, and `basedOn` the version you edited); this makes a new draft.
+6. Publish with `staff.playbooks.publish` (`segment`, `version`). Only a draft is published; the one published before becomes `retired`.
+
+What a workspace then does:
+
+1. Grant it `knowledge.playbooks` (it starts off).
+   - Staff do this with `overrides.setFeature` for one workspace or `plans.setFeature` for a plan; both need `plans.write`, which the staff permissions above do not include.
+2. Set the trade in the AI settings (`inbox.ai.settings.set`, `playbook.trade`; this needs `inbox.ai.reply`). The trade names the segment: "Pest control" reads `pest-control`.
+   - A trade must make a slug that starts with a letter and holds only a to z, digits and hyphens, at most 40 characters (no &, no ø or é): "Heating and cooling" reads `hvac`, "Heating & cooling" reads nothing. `knowledge.playbook.get` answers the `segment` it found, or null.
+3. Replace a section with `knowledge.playbook.override` and follow the published one again with `knowledge.playbook.reset` (grant `customize`); `knowledge.playbook.get` shows what is in force.
+   - The own sections are in force only while a playbook is published for the segment. Until then the inbox uses the built-in placeholder without them (`placeholder: true`); they are kept and apply once one is published.
+4. The inbox then shows the model the published playbook with those sections. Price norms are shown to the model, and can reach a customer as general figures, only when `playbook.usePriceNorms` is on.
+
+To switch it off without a deployment: for one workspace `overrides.setFeature` with `knowledge.playbooks` off, for a whole plan `plans.setFeature`; the inbox is back on the built-in placeholder from the next turn, and the stored sections stay. To stop the research runner, start the staff worker with `FLEET_TICKS=off` (this also stops the fleet and rollout ticks); a waiting generation stays `generating` until a runner takes it.
+
+A workspace with its own override of `knowledge.playbooks` keeps it when the plan changes: switch that override off too, or remove it (`enabled: null`).
 
 ## Add a dated table
 
@@ -1509,6 +1539,8 @@ A public procedure is callable with an API key at `POST /api/v1/<group>/<name>` 
 5. Never remove the mark or break the procedure within 365 days of a `-public` export: add a new
    procedure instead, or make a `/v2` (`docs/API.md`, "Versioning").
 
+Its handler reads the context with `accessContext(context)`, never `tenantContext`, which throws for an API key.
+
 Change a public procedure or `errors.ts`: run `pnpm api:openapi`. When a merge conflict arises in
 `v1.json`, resolve it by running `pnpm api:openapi` again, never by editing the file by hand.
 The `-public` exports are written by `pnpm contract:export` at a release (`docs/RUNBOOK.md`).
@@ -1526,6 +1558,14 @@ The queue (`packages/runtime/src/offline`, design `docs/design/part-21.md` 2.11 
 7. **Adding a new kind of queued write** (design 10.2): add the kind to `QueueKind` in `types.ts`, add its branch in `classify.ts`, and add its sender in T21C's binding of the replayer. Add a row to the table test of `classify` and a merge case in `queue-merge.test.ts`; the reference model (`model.test.ts`) then runs it too.
 
 Run the engine tests with `pnpm test packages/runtime/test/offline`. `OFFLINE_MODEL_SEED` fixes the seed of the reference model.
+
+## What works offline, and how to keep a new write online only
+
+On a device with an active offline grant (track T21C; the screens are deferred) the app reads from the device copy and the working sets and queues record changes. Only `records.create`, `records.update` and `records.remove` are queued (the runtime's `createRecord`, `updateRecord`, `removeRecord`, through `writes.submit`). Everything else stays online: actions, posting, approvals, numbering, files, search, chat, and totals that are not already in memory. A read that neither the server nor the device can answer fails with `OFFLINE` ("Not available offline").
+
+- **Keeping a new write online only: do nothing.** A new procedure called directly through the API client is not queued and simply fails without a connection. Do not route it through `writes.submit`. A call of this kind fails with the network's error as before; if a screen should say "Not available offline", map it there, because the data layer raises `OFFLINE` for reads only, not for a write outside the queue.
+- **Queuing a later write** (design 10.2): add a `QueueKind` (`packages/runtime/src/offline/types.ts`), its branch in `classify.ts`, its sender in the binding (`packages/runtime/src/offline-app/binding.ts`, function `send`), and a `commandId` on its procedure so that a repeat writes nothing twice. Then add the table row and merge case of "How the offline queue decides what to send" above.
+- **A new store in `erp-device`** raises `DEVICE_DB_VERSION` again, keeps every store and never changes what `QUEUE_FORMAT` 1 means: a new queue format gets its own reader in `QUEUE_READERS` (`packages/runtime/src/offline-app/idb-queue.ts`) and every earlier reader stays.
 
 ## Add a portal procedure
 
@@ -2051,3 +2091,61 @@ never change or remove what an existing one accepts.
 5. The fixed cases (`test/transforms-run.ts`, `test/plan.test.ts`), a plan sample (`test/plan-samples.ts`) and
    the generator (`test/generate.ts`), so that the generated rows reach it.
 6. Run `pnpm test packages/intake`, then `pnpm verify`.
+
+## Let the assistant read a new kind of file
+
+The readers are in `packages/server/src/assistant/files` (`docs/ARCHITECTURE.md`, "Files given to the assistant").
+
+1. Write a `FileReader`: `kinds` (content types) and `read(bytes, name, signal, info)`, which gives a `FileContent`.
+   Page numbers are whole numbers from 0. Do not apply limits yourself: `limitContent` does it for every reader.
+2. Codes and notices are short codes, never text of the file. A new code joins `FileCode` in `readers.ts` (at most 64
+   characters). All notices of a file stay under 1,000 bytes as JSON, else the file is `damaged`. Do not log.
+3. A reader has 8 seconds. Stop when `signal` is aborted, and give the event loop a turn in long work: a reader that
+   never yields cannot be interrupted. Its answer is only thrown away as `too_slow`.
+4. Register it with `registerFileReader`. A second reader for a content type throws. The built-in ones register at the
+   end of `readers.ts`; a module of your own must be imported there or at server start, or it never registers. A new
+   content type that is a table or a document also joins the list `kindOf` uses.
+5. A reader gets the whole file. Only text and CSV get the first megabyte (`stored.ts`).
+6. Add hostile files to `packages/server/test/assistant-files/hostile.ts` and keep it erasable TypeScript. Each must
+   end as a code or as content within the limits, in under 2 seconds.
+7. If the kind cannot be uploaded yet, allow it in `packages/server/src/files/detect.ts`, with a check of its first
+   bytes.
+8. Run `pnpm test packages/server/test/assistant-files`, then `pnpm verify`.
+
+## Add a credential kind
+
+A credential kind is another sort of bearer text that `POST /api/v1/*` accepts (the one built is the API key,
+`erpk1_`). The stage (`packages/server/src/api-keys/stage.ts`) does not change for it.
+
+1. **The interface** (`api-keys/credentials.ts`): `ApiCredentialKind` is `{ prefix, tenantOf(text),
+   verify(text, tenantId, now?) }`. `tenantOf` answers the workspace a text names, or null, and reads nothing.
+   `verify` answers an `ApiPrincipal` (`kind`, `id`, `name`, `roleId`, `expiresAt`, `rate: { kind: 'key', id }`,
+   `meter`, `requestIdPrefix`) or null. Null for every refusal, so a caller cannot tell them apart. A failed
+   read throws (`500`), it is never a `401`. `verify` reads only inside the tenant it was given
+   (`getTenantDb(tenantId)`), and compares the secret also when there is no row, as `api-keys/kind.ts` does.
+2. **The prefix** matches `[a-z0-9]+_` and neither equals, starts nor continues another kind's. A prefix
+   `erp<letter><digit>_` is removed from logs by the scrubber; any other shape must first be added to `SECRET` in
+   `packages/server/src/adapters/scrub.ts`.
+3. **The text**: `mintCredential(prefix, tenantId, id)` (`api-keys/format.ts`) returns `text` (show or send it
+   once), `secretHash` and `last4` (all that may be stored); `parseCredential(prefix, text)` gives back
+   `{ tenantId, id, secret }` or null; `secretMatches` compares in constant time. No text goes into an error,
+   log, audit detail or event.
+4. **Define it** once with `defineApiCredentialKind(kind)` in its own file, which the stage imports for its
+   effect (as it imports `./kind.ts`), so a clash of prefixes stops the start.
+5. **What the stage still checks**, for every kind: the host and that the text names its tenant, the workspace
+   `active` with `api.keys`, `verify`, the fresh state, `rate.tenant`, the workspace's network allow-list
+   (`networkRefuses`; no kind can opt out, whatever its principal says), the principal's bucket (`rate.key`),
+   `POST` to a public procedure, the payment stage, the procedure's feature, the quota `api.calls_month`, the
+   role's access and the procedure's quota. The hour rows of `platform.api_key_hours` are written for `api_key`
+   only, and only calls of the metric `api_key_calls` count towards `api.calls_month`: a kind with another
+   `meter` that needs a limit of its own adds it. A kind that needs its own feature, quota or read-only rule
+   extends the interface and the stage, with its own review.
+6. **`commandId`**: only the prefix `apikey:<uuid>` of `requestIdPrefix` tells two callers apart. A kind with
+   another prefix that may write adds it to `commandPrincipal` in `packages/db/src/command-log.ts` first
+   (`docs/contracts/records.md` §6.14); without that its callers share each other's `commandId`s.
+7. **Tests**: the text format; every refusal gets the same `401` after one compare; a text of another tenant is
+   refused before any read; no read for a malformed text; the planted secret is in no log, audit row, event,
+   report or header (as `server/test/api-keys/leak.test.ts`); two callers and one `commandId`; an isolation
+   case for every new table and function.
+8. **Review**: it changes sign-in, so it ships only after an independent review by someone who did not see the
+   work (`CLAUDE.md`).

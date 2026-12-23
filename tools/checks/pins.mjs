@@ -107,8 +107,6 @@ const allowedMajor = {
   '@aws-sdk/s3-request-presigner': '3',
   // Finds the type of an upload by its first bytes (T03S15, design part 3 section 4.4; MIT).
   'file-type': '22',
-  // Property tests of @erp/automations (TSI0; MIT, development only).
-  'fast-check': '5',
   // In-memory IndexedDB for the device store tests of @erp/runtime (T13AS04; Apache-2.0, development only).
   'fake-indexeddb': '6',
   // JSON Schema validator of the country-pack schema test (T14CS04; MIT, development only).
@@ -152,7 +150,7 @@ const allowedMajor = {
   'csv-parse': '7',
   // Median, MAD and Poisson of the test reference of @erp/ads-signals (TADN; ISC, development only).
   'simple-statistics': '8',
-  // Property tests of @erp/experiment-rules (TAB7S01; MIT, development only).
+  // Property tests of @erp/experiment-rules (TAB7S01) and @erp/automations (TSI0); MIT, development only.
   'fast-check': '5',
 };
 

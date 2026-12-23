@@ -6,6 +6,7 @@
 // which no job handles (Q21.28).
 import { commitChange, type SqlRunner, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { deviceMode } from '../device/mode.ts';
 import type { TenantContext } from '../middleware/context.ts';
 import { eligibilityOf, type OfflineReason, offlineEligibility } from './eligibility.ts';
 import { OFFLINE_MAX_DAYS_DEFAULT, unstorableText } from './settings.ts';
@@ -47,7 +48,10 @@ export class NotEligibleError extends Error {
 }
 
 type Tx = SqlRunner & { readonly tenantId: string };
-type Ctx = Pick<TenantContext, 'db' | 'actor' | 'user' | 'session' | 'headers' | 'config'>;
+type Ctx = Pick<
+  TenantContext,
+  'db' | 'actor' | 'user' | 'session' | 'headers' | 'config' | 'features'
+>;
 
 const iso = (v: unknown): string => (v instanceof Date ? v : new Date(String(v))).toISOString();
 const isoOrNull = (v: unknown): string | null => (v === null || v === undefined ? null : iso(v));
@@ -101,6 +105,8 @@ export async function enroll(ctx: Ctx, label: string): Promise<Enrolled> {
   const trimmed = checkLabel(label);
   const first = await offlineEligibility(ctx);
   if (!first.eligible && first.reason) throw new NotEligibleError(first.reason);
+  // The device mode read once, before the change: `eligibilityOf` inside it stays synchronous.
+  const mode = await deviceMode(ctx);
   const userId = ctx.user.id;
   const deviceId = newId();
   let maxDays = OFFLINE_MAX_DAYS_DEFAULT;
@@ -124,10 +130,11 @@ export async function enroll(ctx: Ctx, label: string): Promise<Enrolled> {
            from tenant.offline_settings where tenant_id = $1 for share`,
         [tx.tenantId],
       );
-      const now = eligibilityOf(ctx, {
-        allowed: row?.allowed === true,
-        roleIds: row ? row.role_ids : null,
-      });
+      const now = eligibilityOf(
+        ctx,
+        { allowed: row?.allowed === true, roleIds: row ? row.role_ids : null },
+        mode,
+      );
       if (!now.eligible && now.reason) throw new NotEligibleError(now.reason);
       maxDays = row?.max_days ?? OFFLINE_MAX_DAYS_DEFAULT;
       const [count] = await tx.query<{ n: number }>(
@@ -212,6 +219,9 @@ export async function revoke(
   }
   const reason: RevokedReason = found.user_id === callerId ? 'user' : 'admin';
   const payload = { deviceId: found.id, userId: found.user_id, reason };
+  // An admin's revocation reaches the device's user within one feed poll (design 2.16, Q21.32):
+  // the device re-checks and empties itself. The user's own revocation needs no such row.
+  const feed = reason === 'admin' ? { subject: 'offline.device', userId: found.user_id } : null;
   try {
     return await commitChange(ctx.db, {
       actor: ctx.actor,
@@ -231,7 +241,7 @@ export async function revoke(
         return { id: found.id, revokedAt: iso(row.revoked_at) };
       },
       audit: () => payload,
-      events: () => [{ topic: 'offline.device_revoked', payload }],
+      events: () => [{ topic: 'offline.device_revoked', payload, ...(feed ? { feed } : {}) }],
     });
   } catch (error) {
     if (!(error instanceof RevokedMeanwhile)) throw error;

@@ -15,6 +15,12 @@ export {
   type AiBuilderProposal,
   aiBuilderProposalSchema,
 } from './contract/ai-builder.ts';
+export {
+  API_KEY_NAME_MAX,
+  API_KEY_USAGE_DAYS,
+  API_KEYS_LIST_MAX,
+  type ApiKeyItem,
+} from './contract/api-keys.ts';
 export { FEED_CURSOR_MAX } from './contract/changes.ts';
 export {
   COMMENT_BODY_MAX,
