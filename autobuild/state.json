@@ -6,12 +6,14 @@
   "lean": true,
   "current": {
     "id": "TIMPPS02b",
-    "phase": "rescue",
-    "attempt": 1,
+    "phase": "review",
+    "attempt": 2,
     "base": "400f1fe9b73ea5d375f5c5ef462ad2b89441f3ba",
     "issued": false,
-    "issued_at": "2026-12-23T12:50:46Z",
-    "rescue_reason": "blocked_report"
+    "issued_at": "2026-12-23T16:24:12Z",
+    "top": true,
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TIMPPS01": {
@@ -76,8 +78,9 @@
     },
     "TIMPPS02b": {
       "status": "todo",
-      "attempts": 1,
-      "rescued": true
+      "attempts": 2,
+      "rescued": true,
+      "retried": true
     },
     "TIMPPS07b": {
       "status": "todo",
