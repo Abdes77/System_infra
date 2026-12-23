@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T00:09:29Z",
   "runner": "016VpDmkVzyDBEM6K7ZZEBwp",
   "lean": true,
@@ -57,8 +57,12 @@
       "rescued": true
     },
     "TS10BS08": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T12:31:26Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     },
     "TS10BS09": {
       "status": "todo",
@@ -254,6 +258,5 @@
     "TS10BS36"
   ],
   "watchdog": "trig_01XGAMALkeciT2pgLJJo4RUY",
-  "runner_started_at": "2026-12-23T00:09:32Z",
-  "reason": "merge the head of claude/final-build-ts10a; then autobuild/PLAN_REVIEW.md, The hold after TS10BS07a"
+  "runner_started_at": "2026-12-23T00:09:32Z"
 }
