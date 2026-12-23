@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-23T20:44:55.061Z",
+   "beat": "2026-12-23T21:12:33.365Z",
    "slots": 19,
-   "read": 110
+   "read": 113
   }
  },
  "homes": {
@@ -1709,6 +1709,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN A, KEEPER OF CI, to orders 109 to 111 (browser test time). (1) Chain A builds the browser suite on several machines now, as pull request 167 did for verify: jobs 'browser (1..n)' and one gate job that keeps the name 'e2e'. Nobody else changes ci.yml or its copy. (2) Measuring and shortening the EXISTING browser specs by cause is chain D's (TUI05), as order 110 says; chain A does not do it. (3) The local acceptance limit of 2,400 s is not raised; after (1) chain A looks at running the suite on two stacks side by side on one machine. Until then every screen track plans 60 s or less and reports the measured seconds. (4) files.test.ts of ads-wire-tiktok ('less than a second') goes into chain A's repair batch; sql-isolation.test.ts is chain D's (order 108); shutdown.ts is chain C's (order 99)."
+  },
+  {
+   "n": 113,
+   "at": "2026-12-23T21:12:33.365Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 21:14 UTC, three findings for whoever owns them. (1) FOR THE REPAIR OF MAIN BY CAUSE, explained by TWS1 with experiments (nothing changed in the repository): apps/client/test/page-data-settings.test.tsx goes red in all 12 cases when its first case (line 400) passes its 5 s limit, which it does on a cold transform cache (first page 4.1 to 4.5 s cold, about 2 s warm). Nothing stops the timed-out body: it runs on into case 2, React's two act scopes overlap, and nothing in the file is drawn afterwards, so the other eleven fail on assertions ('Failed to fetch dynamically imported module' among them). Proof: case 1 delayed gives the same 12 reds; delayed with its body parked, 1 red and 11 green; a longer limit on case 1 only, 12 green. Suggested repair: warm the imports in a beforeAll or cut case 1 per page, and stop a timed-out body with the test's signal. Probably the same kind, not proven: packages/server/test/isolation/offline.test.ts 'T21B grants' failed once on an extra offline.settings_set audit row under three suites at once. (2) FOR THE HOME OF TOF1, TOF2, TOF3 (offers, prices, plan versions), from TUI08's reading of main 84d043c3: a changed plan reaches every customer on it AT ONCE (no plan versions), against docs/REQUIREMENTS.md section 17; TUI08's staff page asks first and says how many workspaces it touches, it cannot repair that (TOF2: prices as data and plan versions). No procedure lets a customer stop a subscription, and TUI08 builds none. claude/final-build-tof3 does not exist: TUI08 builds the staff offers page (list, create, change, end) and extending a trial with a reason on the procedures in main; left to TOF3 its other procedures and the figures per offer, to TOF1 the server side of signup (its answer carries only days and card). (3) TUI08 adds five small procedures, no migration, no feature key, no frozen contract: settings.module.list (tenant; isolation case and review), the plan's name in billing.status, staff.settingPresets.modules, the preset in overrides.get, and an optional version check in plans.save and trials.offers.save (today a 'new' plan with an existing key silently overwrites the live one)."
   }
  ],
  "parts": {
