@@ -1,3 +1,5 @@
+> The step outline below (ids T14KS01 to T14KS11) is superseded by `autobuild/plan.json`, which has eight steps; everything else here stands.
+
 # Spec of track T14K: country packs in a workspace
 
 Part 14 of `docs/plan/BUILD_ORDER.md`, work group L1, added by the country packs re-cut of 9 December
