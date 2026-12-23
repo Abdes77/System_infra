@@ -741,8 +741,8 @@ describe('the unique indexes of the tables of leads and origins', () => {
         ),
       );
       expect(fks, id).toEqual([]);
-      // The Drizzle tables name the same indexes (base-tables.test.ts compares columns, keys and
-      // checks).
+      // The Drizzle tables name the same indexes, whole or partial (base-tables.test.ts compares
+      // columns, keys and checks).
       const described = [
         adsLeadReceipts,
         adsLeadScopes,
@@ -753,14 +753,15 @@ describe('the unique indexes of the tables of leads and origins', () => {
       ].flatMap((t) =>
         getTableConfig(t).indexes.map(({ config }) => {
           const columns = config.columns.map((c) => ('name' in c ? c.name : '?')).join(', ');
-          return [config.name, `${config.unique ? 'unique ' : ''}(${columns})`];
+          const partial = config.where === undefined ? '' : ' partial';
+          return [config.name, `${config.unique ? 'unique ' : ''}(${columns})${partial}`];
         }),
       );
       expect(Object.fromEntries(described), id).toEqual(
         Object.fromEntries(
           Object.entries(defs)
             .filter(([name]) => !name.endsWith('_pkey'))
-            .map(([name, def]) => [name, def.replace(/ WHERE .*$/, '')]),
+            .map(([name, def]) => [name, def.replace(/ WHERE .*$/, ' partial')]),
         ),
       );
     }

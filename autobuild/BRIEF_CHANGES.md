@@ -71,3 +71,25 @@ index d170f87a7..7473ac67b 100644
 - **TADIS09c** (chain session, 23 December 2026, 00:24 UTC): TADS's routes (`4119`) get a further kind `target` for TADC. `matchRoutes`
   works on a closed list of kinds (`account`, `page`, `form`, `hook`) and leaves every other kind alone, `target` and later ones
   too. Test: a route `target` older than an hour that no account, Page or form uses stays.
+- **TADIS09c** (chain session, 23 December 2026, 00:48 UTC; `origin/claude/specs-bindings` f985cb64d, TADT2 and TADL2, Q41.1519 point 10):
+  the core claims a route `page` for the identity at TikTok and LinkedIn too, not at Meta only. Giving routes back when an
+  identity or form goes (`beforeClose`, a changed identity, `giveUpPage`, `matchRoutes`) covers every platform whose identity has
+  a route, by what the core claimed and not by a platform's name. TADIS01 checks what TADS built. A lead's scope at TikTok and
+  LinkedIn stays the account (Q41.1622); only the giving back grows.
+- **TADIS10c, TADIS11b** (same message; Q41.1519 point 1, Q41.1509): every `listLeads` request hands the door `objectIds` with the
+  form's id where one form is asked for. Exception TikTok (its Q41.1579, 4): the polls of its lead file name no form, so
+  `objectIds` is `[]` and the reader itself asks `owned` for the form's id before **each** request and sends nothing on a no.
+  Tests: a form of another tenant in the cursor row at each platform: no request leaves.
+- **TADIS12a, TADIS12b** (review of TADIS07a): a bound `name` that a tenant made computed or numbered: the store silently drops
+  the sent value. The value then goes to `left_box`, as every value not in the record.
+- **TADIS09a** (review of TADIS10a): only `chainFrom` says whether a chain exists. While `chainFrom` is null, `chainUntil` holds the
+  last complete round of lists without the Page. `lookForPage` stores all three members (`chain_from`, `chain_until`,
+  `missing_since`) after every round without the Page; `giveUpPage` clears all three.
+- **TADIS10c**: `page-time.ts` and `page-time.test.ts` stand on its Fable list (check that they do), with the review of TADIS10a.
+- **TADIS04a** (review of TADIS03): `4153` also adds `refused_since timestamptz` (null) to `tenant.ads_lead_scopes`, with its Drizzle
+  column: since when the scope has answered `auth`, `permission` or `no_account` without a good answer between. **TADIS11c** sets and
+  clears it; the alarm `scope_lost` comes at 7 days of it.
+- **TADIS13a**: the limit of 1,000 `expected` ids is kept by the writer; the database checks only bytes.
+- **TADIS14a** and every writer of a receipt: set `updated_at` on every write (no trigger does it).
+- **TADIS20**, runbook: after a tenant is restored, a lead that arrived after the snapshot has a `done` receipt but no record and is
+  not read again (restore kind `keep`); say how staff find these receipts.
