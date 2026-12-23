@@ -1,0 +1,46 @@
+// The copy engine of a tenant move (docs/design/part-30.md 2.18 to 2.21, 4.4), exported as
+// `@erp/db/copy`. It works on connections of the migrator that its caller opened, so only `tools/`
+// and tests import it (rule `db-copy-only-tools` of `.dependency-cruiser.cjs`); no app holds such a
+// connection.
+export {
+  type CopyProgress,
+  type CopyTenantOptions,
+  copyTenant,
+  type Throttle,
+} from './bulk.ts';
+export {
+  catchUpRound,
+  enough,
+  type RoundOptions,
+  type RoundResult,
+  readHorizon,
+} from './catchup.ts';
+export {
+  type EstimateWindowOptions,
+  estimateWindow,
+  measureTenant,
+  type PlanOptions,
+  type TableSize,
+  type TenantSize,
+  type WindowEstimate,
+} from './plan.ts';
+export {
+  type CatalogTable,
+  catalogTables,
+  comparePolicies,
+  MOVE_POLICIES,
+  type MovePolicy,
+  type TableName,
+  WHOLE_MAX_ROWS,
+} from './policies.ts';
+export { databaseRefusals, type Refusal, type RefusalCode } from './preflight.ts';
+export { type CopySide, readTenant, writeTenant } from './session.ts';
+export {
+  type TableBuckets,
+  type TableCheck,
+  type VerifyAndRepairOptions,
+  type VerifyResult,
+  type VerifyTenantOptions,
+  verifyAndRepair,
+  verifyTenant,
+} from './verify.ts';

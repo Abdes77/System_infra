@@ -135,7 +135,7 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   inbox_message_parts: { restore: 'keep' },
   // TINB2: widget sessions are credentials, WhatsApp templates a mirror of the provider.
   inbox_widget_sessions: { restore: 'keep' },
-  inbox_wa_templates: { restore: 'keep' },
+  inbox_wa_templates: { restore: 'keep', pageRows: 100 },
   // T19A: a run records what was done outside the database and holds a run token hash; never
   // rewound.
   script_invocations: { restore: 'keep' },

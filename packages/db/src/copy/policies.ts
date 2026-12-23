@@ -170,8 +170,22 @@ export const MOVE_POLICIES: Record<TableName, MovePolicy> = {
     policy: 'append',
     parent: { table: 'tenant.inbox_identities', column: 'identity_id' },
   },
+  // A failed upload leaves `pending_files` without a time; every other change sets one. `profile` is
+  // written at the start only, and nothing sets `identity_id` or `conversation_id` yet.
+  'tenant.inbox_widget_sessions': {
+    policy: 'append',
+    since: ['id', 'last_seen_at', 'last_message_at', 'revoked_at'],
+    open: 'cardinality(pending_files) > 0',
+  },
   // Written once; only the repair of a lost message updates a turn.
   'tenant.inbox_ai_turns': { policy: 'append', since: ['id'] },
+  // An answer sets `updated_at`; closing a conversation sets only `closed_at`.
+  'tenant.ai_conversations': { policy: 'append', since: ['updated_at', 'closed_at'] },
+  // Never updated; written with the conversation or with the change that sets its `updated_at`.
+  'tenant.ai_messages': {
+    policy: 'append',
+    parent: { table: 'tenant.ai_conversations', column: 'conversation_id' },
+  },
   // Each change of a run sets `updated_at`.
   'tenant.workflow_runs': { policy: 'append', since: ['id', 'updated_at'], batchRows: 100 },
   // A retry makes a new row; a finished one stays as it is.
@@ -213,6 +227,7 @@ export const MOVE_POLICIES: Record<TableName, MovePolicy> = {
   'tenant.design_settings': whole('one row per tenant'),
   'tenant.device_settings': whole('one row per tenant'),
   'tenant.signin_policy': whole('one row per tenant'),
+  'tenant.network_policy': whole('one row per tenant'),
   'tenant.module_settings': whole('one row per setting of a module'),
   'tenant.org_units': whole('one row per unit of the organisation'),
   'tenant.org_unit_closure': whole('one row per unit and unit above it'),
@@ -225,8 +240,22 @@ export const MOVE_POLICIES: Record<TableName, MovePolicy> = {
   'tenant.record_index_fields': whole('one row per indexed field'),
   'tenant.record_unique_fields': whole('one row per unique field'),
   'tenant.computed_fields': whole('one row per stored computed field'),
-  'tenant.imports': whole('one row per CSV import of the last 30 days'),
-  'tenant.import_chunks': whole('one row per 500 lines of an import of the last 7 days'),
+  'tenant.record_type_placements': whole('one row per very large record type'),
+  'tenant.record_type_columns': whole('one row per field of a very large record type'),
+  // While a type is copied into its own table the list is long: such a move is refused.
+  'tenant.record_type_move_dirty': whole(
+    'one row per record changed since the ready copy of its type was last compared',
+    { sequence: 'seq' },
+  ),
+  'tenant.imports': whole(
+    'one row per import of the last 30 days; a schedule makes one an hour at most, and six when a member starts it by hand',
+  ),
+  'tenant.import_chunks': whole(
+    'one row per 500 lines of an unfinished import of the last 7 days; a schedule starts none while its last one runs',
+  ),
+  'tenant.import_schedules': whole(
+    'one row per scheduled import, which the limit `imports.schedules` counts (10 by default)',
+  ),
   'tenant.notification_defaults': whole('one row per notification kind'),
   'tenant.notification_prefs': whole('one row per user and notification kind'),
   'tenant.notification_users': whole('one row per user'),
@@ -239,6 +268,10 @@ export const MOVE_POLICIES: Record<TableName, MovePolicy> = {
   'tenant.integration_oauth': whole('one row per connection'),
   'tenant.inbox_settings': whole('one row per tenant'),
   'tenant.inbox_channels': whole('one row per channel'),
+  'tenant.inbox_wa_templates': whole(
+    'one row per name and language of the templates of a WhatsApp account, which Meta limits; a sync reads at most 20 pages',
+    { batchRows: 100 },
+  ),
   'tenant.knowledge_sources': whole('one website per tenant'),
   'tenant.knowledge_crawl_pages': whole('at most 300 pages of the one website'),
   'tenant.schedule_settings': whole('one row per tenant'),
@@ -255,6 +288,12 @@ export const MOVE_POLICIES: Record<TableName, MovePolicy> = {
   'tenant.workflow_usage': whole('one row per day of the last 25 months'),
 
   // ---------- skip ----------
+  'hosting.tenants': { policy: 'skip', reason: 'the move itself writes the row on both sides' },
+  'meta.generated_migrations': {
+    policy: 'skip',
+    reason:
+      'the ledger of the tables made in this database; the replay writes the rows of the target',
+  },
   'tenant.change_log': { policy: 'skip', reason: 'the feed of the target starts empty' },
   'feed.ticks': { policy: 'skip', reason: 'the feed of the target starts empty' },
   'jobs.due': { policy: 'skip', reason: 'rebuilt from the outbox', sequence: 'seq' },

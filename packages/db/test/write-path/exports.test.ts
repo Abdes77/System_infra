@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { TenantDb } from '../../src/contract.ts';
+import * as copyModule from '../../src/copy/index.ts';
 import * as idModule from '../../src/id.ts';
 import * as entry from '../../src/index.ts';
 import * as queueModule from '../../src/queue.ts';
@@ -329,8 +330,12 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
     // commitChange, the database default by one fixed statement each.
     // `./snapshot-fake` is the fake restore source's database work (TRST1S03, part 38 2.3): local
     // copies made as the local superuser, never exported from `.`.
+    // `./copy` is the copy engine of a tenant move (track TS6D, part 30 4.4): it writes a tenant's
+    // rows as they are, on connections of the migrator it is given, and opens none itself. Only
+    // `tools/` and tests import it (rule `db-copy-only-tools` of `.dependency-cruiser.cjs`).
     expect(Object.keys(exported).sort()).toEqual([
       '.',
+      './copy',
       './id',
       './queue',
       './snapshot-fake',
@@ -344,6 +349,7 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
       'tenantDbFor',
     ]) {
       expect(Object.keys(entry)).not.toContain(name);
+      expect(Object.keys(copyModule)).not.toContain(name);
       expect(Object.keys(testing)).not.toContain(name);
       expect(Object.keys(queueModule)).not.toContain(name);
       expect(Object.keys(snapshotFake)).not.toContain(name);

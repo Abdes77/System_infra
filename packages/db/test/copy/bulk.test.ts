@@ -134,7 +134,10 @@ describe('copyTenant', () => {
       `insert into jobs.due (tenant_id, outbox_id, topic) values ('${tenantId}', '${newId()}', 't');
        insert into jobs.failures (id, queue, job, tenant_id, attempts, code, message)
          values ('${newId()}', 'q', 'j', '${tenantId}', 1, 'c', 'm');
-       insert into feed.ticks (tenant_id) values ('${tenantId}')`,
+       insert into feed.ticks (tenant_id) values ('${tenantId}');
+       insert into hosting.tenants (tenant_id, state) values ('${tenantId}', 'active');
+       insert into meta.generated_migrations (name, tenant_id, kind, sql, checksum)
+         values ('ts6ds01a', '${tenantId}', 'create', 'select 1', 'none')`,
     );
     before = await neighbours();
   });

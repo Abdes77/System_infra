@@ -7904,3 +7904,39 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - TS6D plan: member sign-in reads the tenant's policy and network list before the library is asked, so a refusal for a move answers `TENANT_MOVING` with no code used up (TS6A-F10, TS6DS10c).
 - TS6D plan: a record type in a generated table (track TS10A) moves with its tenant: policy `record` by name prefix, the ledger replayed on the target first. The move is refused while a placement is `copying`, `switching` or `reverting` or a column is `filling`, and with a standby configured; generated migrations of a moving tenant wait (TS6DS01c).
 - TS6D plan: an export from a branch reads the database it was started on; an export from the live database begins again when its tenant was switched; a deletion waits in every phase while a move is open and for two minutes after a switch (TS6DS06c).
+- TS6DS02: `record_counter_scopes` is `append` with an empty `since` and `open: 'true'`: every row is read again each round, without the 50,000-row refusal, because the table grows with use and has no time column or parent.
+- TS6DS02: a `record` entry has `keys: [{ id, type?, field? }]`, one per end of a link, because `from_type_id` of `record_links` is the type of the `from` end only.
+- TS6DS02: `parent.column` holds the parent's primary key after `tenant_id`, which is not always `id` (`config_versions.version`, `inbox_messages.message_id`).
+- TS6DS03a: `databaseRefusals` gives one refusal per code with all places in `detail`, so a caller can show the codes and still list everything.
+- TS6DS03a: `storage_copying` looks at the source only; the target's state row is a copy the next catch-up round corrects, and refusing on it would block a resumed move.
+- TS6DS03a: a table that exists on one side only is `policy_missing`, not also `columns_differ`; a column generated on one side only counts as another type.
+- TS6DS03a: `storage_default_differs` compares every key of `storage.defaults`, not only `records`, because another track may add a key.
+- TS6DS03a: the global setup of the tests loads the product's tenant delete (`packages/server-admin/src/procedures/delete.ts`, most of the server's code) only when it holds the delete lock and has a closed tenant to delete, because every start of Vitest paid for that load and most delete nothing; the hook of `tools/kpi/test/kpi.test.ts` that starts a nested Vitest went from 7.7 s to 3.1 s alone and from 12.5 s to 5.2 s beside the suites (medians of three), under its limit of 10 s.
+- TS6DS04: "the engine's own" backends are those of its role (`usename <> current_user`), because its lanes are several and their process ids change; other work of `erp_migrator` is therefore not counted.
+- TS6DS04: the activity check is the first statement of a batch's read transaction, which ends before a pause; a transaction of its own cost four more round trips per batch.
+- TS6DS04: the rate is kept per batch (a batch takes at least the time its rows may take), so it holds over all tables without shared state and saves up no burst.
+- TS6DS04: `save` is also called at the end of each table, so `done` is right when the copy ends.
+- TS6DS05: `append` rows are written with `writeRows` (insert or overwrite) and not `on conflict do nothing` as design 2.18 says, because a row taken again by a change time or by `open` has new values.
+- TS6DS05: `startedAt` is the source's clock, and a round without `roundStart` reads the `append` tables in full, so a missing start can only cost time.
+- TS6DS05: the row that is open on the target and gone on the source is deleted on the target; other deleted `append` rows stay the work of the verification.
+- TS6DS06: each side is read once with 1,024 buckets, which are added up to 64 for a table up to the limit, because a count before it would read every table twice.
+- TS6DS06: the largest table first goes by the bytes on disk of the smaller side, because it costs no read and does not depend on statistics.
+- TS6DS06: a repair deletes rows by their address from a list made in one pass, because every other delete can read all rows of the tenant per batch when the target's statistics are old.
+- TS6DS06: `verifyTenant`, `repairBuckets` and `verifyAndRepair` reject with the signal's reason when they are stopped, because a partial answer could be read as "equal".
+- TS6DS08a: the expected window samples 10 of 1,024 buckets of the 8 largest tables, takes the quickest of 3 timings of each pass, and reckons the other tables by their bytes; why: one timing is too noisy when multiplied by 100.
+- TS6DS10a: `windowAt` is accepted only as ISO UTC with `Z` and seconds, and is normalised in the idempotency key, so one instant is one window however it is written.
+- TS6DS10a: an expected length of 1 is written "about 1 minute".
+- TS6DS10a: added the new platform-mail caller to the list in `test/email/union.test.ts` (outside "Owns"), because that test requires every `sendEmail` caller to be listed there.
+- TS6DS10a: the provider's 409 for a held idempotency key counts as already sent in this handler only, so a second event for a window with another text (workspace renamed, another expected length) does not fail.
+- TS6D plan: the text of a row is hashed column by column in name order, never with `row_to_json`: two databases may have their columns in another order, and in JSON a JSON null and an SQL null are the same.
+- TS6D plan: a `record` entry carries the type column of its record beside the id column, because the change log names a record by both and the indexes start with the type.
+- TS6D plan: an `append` entry carries `since`, `open` or `parent`: which columns say when a row changed, which rows still change without a time, or which row it is copied with; a table without any of them could not be caught up.
+- TS6D plan: the copy engine takes the connections it works on and opens none, so the caller alone decides which database and role it reaches; opening them is TS6DS06b.
+- TS6D plan: the migrator reads the statistics of all backends (`pg_read_all_stats`, granted by `pnpm db:setup`), because the throttle must see the work of the other roles in the source database.
+- TS6D plan: the alert codes are `database_capacity` (a database near its limit) and `database_move_failed` (a move that stopped).
+- TS6D plan: the staff permission `databases.read` is made by this track when TS6B is not merged yet, so the pages and procedures of a move do not wait for it.
+- TS6D plan: the idempotency key of the notice mail is the move, its window and the person: a new window sends a new mail, a repeated event sends none.
+- TS6DS01a: `tenant.imports` stays `whole` although schedules now make imports: with the 10 schedules a workspace has by default, one import an hour each is 7,200 rows in 30 days, far under the 50,000 the preflight refuses.
+- TS6DS01a: `tenant.inbox_wa_templates` has `batchRows` 100 (at most about 6.4 MB) and therefore also `pageRows` 100 in `TENANT_TABLES`, because a test keeps the two equal; a restore keeps the table, so nothing there reads it.
+- TS6DS01a: a session of the website chat is `open` while it has a started upload (`cardinality(pending_files) > 0`): dropping a failed upload is the only change of a session that sets no time.
+- TS6DS01a: the rule `db-copy-only-tools` also covers the tests of the apps (`apps/**`), as the brief says; the tests of the packages and `tools/**` may import `@erp/db/copy`.

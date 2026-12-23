@@ -65,6 +65,8 @@ describe('MOVE_POLICIES matches the catalog', () => {
   }
 });
 
+const ID = '018f0000-0000-7000-8000-000000000001';
+
 describe('the entries', () => {
   // Changes that set no time of the row (`since` misses them): the row as it was before is `open`.
   it.each([
@@ -74,13 +76,14 @@ describe('the entries', () => {
     ['the attach of a made file is undone', 'tenant.file_objects', { kind: 'attachment' }, true],
     ['an upload expires', 'tenant.file_objects', { status: 'uploading' }, true],
     ['a made file stays', 'tenant.file_objects', { kind: 'print_output' }, false],
+    ['a failed upload is dropped', 'tenant.inbox_widget_sessions', { pending_files: [ID] }, true],
+    ['a visitor without one stays', 'tenant.inbox_widget_sessions', { pending_files: [] }, false],
   ] as const)('%s: open as it should be', async (_, name, change, open) => {
     const policy = MOVE_POLICIES[name];
     const [db] = tenantDatabases();
     if (!db || policy?.policy !== 'append' || !policy.open) throw new Error(`${name}: no open`);
     const at = '2026-01-01T00:00:00Z';
-    const id = '018f0000-0000-7000-8000-000000000001';
-    const row = { status: 'clean', finished_at: at, file_id: id, ...change };
+    const row = { status: 'clean', finished_at: at, file_id: ID, ...change };
     const found = await withConn('migrator', db.target, (c) =>
       c.query(
         `select (${policy.open}) as open from jsonb_populate_record(null::${name}, $1::text::jsonb)`,

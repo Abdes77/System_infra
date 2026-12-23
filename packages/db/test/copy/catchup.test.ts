@@ -215,6 +215,14 @@ describe('rounds while the tenant works', () => {
     await sameTenant(pair.source, pair.target, tenantId);
   }, 30_000);
 
+  it('the tenant writes through the check of the database id, which made its hosting row', () => {
+    const own = `select value from hosting.settings where key = 'database_id'`;
+    expect(pair.source.db.psql(own)).toBe('main');
+    const state = `select state from hosting.tenants where tenant_id = '${tenantId}'`;
+    expect(pair.source.db.psql(state)).toBe('active');
+    expect(pair.target.db.psql(state)).toBe('');
+  });
+
   describe('after records, settings and events changed', () => {
     beforeAll(async () => {
       const [a, b, c, d, e, f] = records as [

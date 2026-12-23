@@ -380,6 +380,16 @@ forbidden.push({
   to: { path: '^(@erp/script-sdk/.+|packages/script-sdk/(?!src/index\\.ts$).+)' },
 });
 
+// The copy engine of a tenant move works on connections of the owner of the tables, which no app
+// holds (design part 30, 4.4): only `tools/` and tests load it.
+forbidden.push({
+  name: 'db-copy-only-tools',
+  comment: 'only tools and tests import @erp/db/copy: no app and no source of another package',
+  severity: 'error',
+  from: { path: '^(apps/|packages/[^/]+/src/)', pathNot: '^packages/db/' },
+  to: { path: `^${subpaths('packages/db', ['copy'])}` },
+});
+
 // Blocks reach data only through the hook context.
 forbidden.push({
   name: 'blocks-ban',
