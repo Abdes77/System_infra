@@ -404,7 +404,7 @@ test under `e2e/`, the word `retries` there, an axe scan that leaves something o
 `.include(`, `.disableRules(`, `.withRules(`, `.withTags(`, `.options(`), a Playwright
 configuration whose `retries` is not `0` or that sets `grep` or `grepInvert`, a `testIgnore` other
 than `['pwa/**', 'perf/**']`, and a script that runs `playwright test` with `--retries`, `--grep`,
-`--grep-invert`, `-g` or `--last-failed`.
+`--grep-invert`, `-g`, `--last-failed` or `--shard`.
 
 1. The default is to repair the test, never to skip it. `only`, `retries`, the configurations and
    the scripts can never be excepted.
@@ -583,7 +583,7 @@ time, never while `pnpm dev:stack --target e2e` runs. Stop every server you star
 time, never while `pnpm dev:stack --target e2e` runs. Stop every server you start. They run in
 the Chromium that `tools/e2e/browser.mjs` chooses: with `E2E_BROWSER` unset the pre-installed
 one at `/opt/pw-browsers/chromium` (never run `playwright install` on the build machine); with
-`E2E_BROWSER=bundled`, as in job `e2e` of `.github/workflows/ci.yml`, the one that
+`E2E_BROWSER=bundled`, as in job `browser` of `.github/workflows/ci.yml`, the one that
 `pnpm exec playwright install --with-deps chromium` installed.
 
 ## Add a named action
@@ -1059,6 +1059,7 @@ Track TVSP brought `pnpm verify` from about 1,310 s to about 700 s on 4 CPUs. Th
 
 - **One phase alone:** `node tools/verify.mjs --only <ensure|typecheck|lint|check|test>` (runs `ensure` and that phase). The test phase writes `.tmp/verify/vitest.json`.
 - **On GitHub** the same gate runs on four machines at once (`.github/workflows/ci.yml`): job `static` runs typecheck, lint and check, job `tests` runs the test phase in three shards, and job `verify` is green only when all of them are. Run one shard here with `node tools/verify.mjs --only test --shard 2/3`; the shard that failed is in the job's name (`tests (2)`). `pnpm verify` without arguments is always the whole gate, and the limit of 1,000 s is for that: the split changes neither the limit nor the time limits of single tests. A shard has a limit of its own, 30 minutes for the whole job.
+- **The browser suite on GitHub** runs in three parts, one machine each: job `browser`, and job `e2e` is green only when all of them are. Run one part here with `node tools/e2e/shard.mjs 2/3`, and see its tests with `--list` behind it (no server, no database). Every part starts from a fresh `erp_e2e`, so a spec file must pass without the files before it (`e2e/README.md`). A new spec file is in one part by itself: nothing to register.
 - **Change a GitHub workflow:** make the same change in `.github/workflows/<file>` and in its reviewed copy `tools/checks/ci-workflow/<file>`: check `ci-workflow` compares them byte for byte and refuses any other workflow file. Then change the literal in `tools/checks/test/ci-workflow/ci-workflow.test.ts`, which holds every key of the copies; the rules beside it say why a shape is right, and a change that breaks one needs a reason, not a new rule.
 - **The slowest files:** `node tools/test/count.mjs --slowest 20 .tmp/verify`.
 - **Prove that no test was lost:** `node tools/test/count.mjs --compare tools/test/count-baseline.json .tmp/verify` lists every added test and fails for a baseline test that is missing, renamed, newly skipped or failed. When you moved tests between files, pass `--moves <json>` with the listed moves; prefer repairing a file to splitting it.

@@ -3,7 +3,9 @@
 Rules every test in `e2e/` follows. Run them with `pnpm test:e2e [files]`. `e2e/pwa/` runs only with `pnpm test:pwa`: it needs a production build (`pnpm preview:client`), so `pnpm test:e2e` skips it. `e2e/perf/` (K6 navigation speed) is the same: `pnpm test:perf`, or `pnpm kpi:k6` with the bundle size.
 
 - Each run starts from a fresh `erp_e2e` (dropped, migrated and seeded), with its own servers.
-- A test never relies on rows a previous test changed; any test can run on its own.
+- A test never relies on rows a previous test changed; any test can run on its own. GitHub runs the
+  files in three parts, each on a fresh database (`tools/e2e/shard.mjs`): a file that needs another
+  one fails there.
 - A test that creates or changes data uses `unique()` names, and for signups `unique()` subdomains.
 - Requests from Node use `api(host, path)`; `*.localhost` only resolves in the browser. It
   sends the `Host` header through `node:http` (Node's `fetch` drops it); bodies are strings.
