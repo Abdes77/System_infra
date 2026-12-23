@@ -103,6 +103,21 @@ describe('the site over the test parts', () => {
     expect(part.data).toEqual(['profile.current']);
     expect(seen).toEqual(new Set(DATA_SAMPLES['profile.current']));
   });
+
+  it('gives a part with one variant and one sample every value of its loaders too', () => {
+    const reach = parts.find(({ key }) => key === 'reach') as PartDef<unknown>;
+    const small = { ...reach, variants: reach.variants.slice(0, 1) };
+    const [sample] = samplesOf(reach);
+    const values = ['a', 'b', 'c'];
+    const site = createShowcase([small], { reach: [sample] }, { 'profile.current': values });
+    const { doc, data } = site(first, 'en');
+    const sections = doc.pages.find(({ key }) => key === 'reach')?.sections ?? [];
+    expect(sections.map(({ content }) => content)).toEqual([sample, sample, sample]);
+    expect(sections.map(({ id }) => data[id]?.['profile.current'])).toEqual(values);
+    expect(new Set(sections.map(({ id }) => id)).size).toBe(3);
+    const none = createShowcase([small], {}, { 'profile.current': values })(first, 'en');
+    expect(none.doc.pages.find(({ key }) => key === 'reach')?.sections).toEqual([]);
+  });
 });
 
 describe.each(LANGUAGES)('the site of the package in %s', (language) => {

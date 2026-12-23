@@ -320,6 +320,19 @@ export async function startServer(defer, { root, site, browser, script = '' }) {
 
 // ---------- Lighthouse ----------
 
+/**
+ * Ends what a launcher started and waits for it. `kill` also takes away the profile folder, so it is
+ * called for a browser that ended by itself too; that one says `close` no more.
+ */
+export async function endLauncher(launcher) {
+  const { chromeProcess } = launcher;
+  if (!chromeProcess) return;
+  const gone = chromeProcess.exitCode !== null || chromeProcess.signalCode !== null;
+  const closed = gone ? null : once(chromeProcess, 'close');
+  launcher.kill();
+  await closed;
+}
+
 /** A Chromium of its own for Lighthouse, started by the launcher Lighthouse brings; its port. */
 export async function startLighthouseBrowser(defer) {
   const from = createRequire(fileURLToPath(import.meta.resolve('lighthouse')));
@@ -330,13 +343,7 @@ export async function startLighthouseBrowser(defer) {
     handleSIGINT: false,
     logLevel: 'silent',
   });
-  defer(async () => {
-    const { chromeProcess } = launcher;
-    if (!chromeProcess || chromeProcess.exitCode !== null) return;
-    const closed = once(chromeProcess, 'close');
-    launcher.kill();
-    await closed;
-  });
+  defer(() => endLauncher(launcher));
   await launcher.launch();
   return launcher.port;
 }

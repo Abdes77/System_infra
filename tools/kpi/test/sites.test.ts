@@ -1,7 +1,7 @@
 // The command of the KPIs of the public pages, the judge of KWS2 and the pure halves of the early
 // reading. What needs a browser is proven by the commands themselves, never here.
 import { spawn } from 'node:child_process';
-import { once } from 'node:events';
+import { EventEmitter, once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { repoRoot } from '../lib.mjs';
 import { judge, kpi, STATES } from '../sites/kws2.mjs';
 import {
+  endLauncher,
   firstPictureOf,
   HEADERS,
   nearestWidth,
@@ -409,6 +410,37 @@ await running(async (defer) => {
     });
     expect(await once(child, 'close')).toEqual([code, null]);
     expect(out).toBe('started\nended\n');
+  });
+});
+
+describe('the end of the browser of Lighthouse', () => {
+  const launched = (exitCode: number | null, signalCode: string | null) => {
+    const chromeProcess = Object.assign(new EventEmitter(), { exitCode, signalCode });
+    const said: string[] = [];
+    return { said, chromeProcess, kill: () => said.push('kill') };
+  };
+
+  it('waits until a running one is closed', async () => {
+    const launcher = launched(null, null);
+    const ended = endLauncher(launcher as never).then(() => launcher.said.push('ended'));
+    await new Promise((done) => setTimeout(done, 20));
+    expect(launcher.said).toEqual(['kill']);
+    launcher.chromeProcess.emit('close');
+    await ended;
+    expect(launcher.said).toEqual(['kill', 'ended']);
+  });
+
+  it.each([
+    ['exited', 1, null],
+    ['was killed or crashed', null, 'SIGSEGV'],
+  ])('does not wait for one that %s, and still clears its folder', async (_what, code, signal) => {
+    const launcher = launched(code, signal);
+    await endLauncher(launcher as never);
+    expect(launcher.said).toEqual(['kill']);
+  });
+
+  it('has nothing to do for one that never started', async () => {
+    await endLauncher({} as never);
   });
 });
 

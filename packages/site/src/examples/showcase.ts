@@ -73,22 +73,31 @@ export function createShowcase(
   const leadsTo = new Set<string>();
 
   const partPages = parts.map((part) => {
-    const sections = own(samples, part.key).flatMap((content, nth) => {
+    const contents = own(samples, part.key);
+    const values = part.data.map((name) => [name, own(loaded, name)] as const);
+    const section = (nth: number, at: number, shift: number): SiteSection => {
+      const id = `${part.key}-${nth}-${at}${shift > nth + at ? `-${shift}` : ''}`;
+      if (values.length > 0) {
+        data[id] = Object.fromEntries(values.map(([name, all]) => [name, all[shift % all.length]]));
+      }
+      const variant = part.variants[at] as string;
+      return { id, part: part.key, variant, content: contents[nth], facts: [] };
+    };
+    // The values of the loaders are shifted by one for each sample and each variant.
+    const sections = contents.flatMap((content, nth) => {
       for (const { kind, value } of fieldsOf(part.schema, content)) {
         if (kind === 'image') imageIds.add(value as string);
       }
       for (const key of pagesNamed(part, content)) leadsTo.add(key);
-      return part.variants.map((variant, at): SiteSection => {
-        const id = `${part.key}-${nth}-${at}`;
-        // Shifted by one for each variant, so that every value is seen.
-        const values = part.data.map((name) => {
-          const all = own(loaded, name);
-          return [name, all[(nth + at) % all.length]] as const;
-        });
-        if (values.length > 0) data[id] = Object.fromEntries(values);
-        return { id, part: part.key, variant, content, facts: [] };
-      });
+      return part.variants.map((_, at) => section(nth, at, nth + at));
     });
+    // With few samples and variants some values remain unseen; the first content once more with each.
+    if (sections.length > 0) {
+      const most = Math.max(0, ...values.map(([, all]) => all.length));
+      for (let shift = contents.length + part.variants.length - 1; shift < most; shift++) {
+        sections.push(section(0, shift % part.variants.length, shift));
+      }
+    }
     const title = { en: `The part ${part.key}`, ar: `الجزء ${part.key}` };
     return pageWith(part.key, `/part-${part.key}`, title, sections);
   });
