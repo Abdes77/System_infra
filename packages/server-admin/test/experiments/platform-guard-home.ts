@@ -1,8 +1,9 @@
 // The homes in a database as the stories of the guard see them (track TAB3): what both share, and the
 // home of the platform. They have the base members and the groups `list` and `start`, over the
-// functions of src/experiments; the home of a tenant is tenant-guard-home.ts. What a story puts into
+// functions of src/experiments, and `recheck`, the step of their tick; the home of a tenant is
+// tenant-guard-home.ts. What a story puts into
 // a state directly is written by SQL as the owner of the tables, past every rule. Whoever connects a
-// further group adds it here: `arm`, `apply`, `watch`, and `recheck`, which nothing does yet.
+// further group adds it here: `arm`, `apply`, `watch`.
 import { authDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
@@ -33,6 +34,7 @@ import {
   setPlatformShares,
   startPlatformTest,
 } from '../../src/experiments/index.ts';
+import { recheckStep } from '../../src/experiments/steps/recheck.ts';
 import type * as Home from './guard/home.ts';
 import { deleteTests } from './platform-home.ts';
 import { goal, testInput } from './stories/input.ts';
@@ -97,7 +99,7 @@ export abstract class StoredGuardHome implements Home.GuardHome {
   protected readonly db = authDb('admin');
   protected readonly staffId = newId();
   private readonly by: By = { origin: 'staff', staffId: this.staffId };
-  private readonly kinds = new Map<string, Things>();
+  protected readonly kinds = new Map<string, Things>();
   protected readonly tests: string[] = [];
   private passed = 0;
 
@@ -238,9 +240,8 @@ export abstract class StoredGuardHome implements Home.GuardHome {
     void (await this.change(id, { state: 'ended', outcome: 'stopped', endedAt: this.at() }));
   confirm = async (id: string) => void (await this.change(id, { watchedUntil: this.at(HOUR) }));
   silence = async (id: string) => void (await this.change(id, { watchedUntil: this.at(-1) }));
-  async recheck(): Promise<void> {
-    throw new Error('nothing checks open tests again yet: step TAB3S05 connects it');
-  }
+  /** The step of the tick of this home, over the tests of its own kinds. */
+  abstract recheck(): Promise<void>;
 
   async read(id: string): Promise<Home.TestRead> {
     const row = await this.testOf(id);
@@ -379,6 +380,14 @@ export class PlatformGuardHome extends StoredGuardHome {
   protected grow = (id: string, shares: Stage['shares'], by: By, now: Date) =>
     this.db.transaction((tx) => setPlatformShares(tx, id, shares, by, now));
   protected stored = (id: string) => readPlatformTest(this.db, id);
+  async recheck(): Promise<void> {
+    await recheckStep.run({
+      now: new Date(this.now()),
+      left: () => 60_000,
+      cursorPrefix: 'guard',
+      kinds: [...this.kinds.keys()],
+    });
+  }
   async events(id: string): Promise<readonly Home.TestEvent[]> {
     const rows = await this.db.query<{ event: string; version: Key | null }>(
       `select event, detail ->> 'version' as version from platform.experiment_events

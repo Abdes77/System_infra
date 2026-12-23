@@ -30,6 +30,7 @@ export {
   applyRefusal,
   ENGINE_LIMITS,
   modeInForce,
+  recheckEffect,
   touchEffect,
   valueFaults,
   withEngineValues,

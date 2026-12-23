@@ -104,20 +104,26 @@ async function answerOf<T extends object>(
   }
 }
 
+/** A cache: asks for `key`, or forgets what is kept under it. */
+export interface KeptReads<T extends object> {
+  (key: string, source: Source<T>, fresh?: boolean): Promise<Kept<T>>;
+  /**
+   * The next call reads anew. A read that began before writes its answer into the slot that is gone
+   * here, so it cannot bring the old one back.
+   */
+  forget(key: string): void;
+}
+
 /**
  * A cache of its own. What it answers for a key is at most 10 seconds old. `fresh` begins a read now
  * and throws when it fails. Without it a failed read answers the one before it, which its `readAt`
  * shows, and the next call reads again; only without such an answer the failure is thrown.
  */
-export function keptReads<T extends object>(): (
-  key: string,
-  source: Source<T>,
-  fresh?: boolean,
-) => Promise<Kept<T>> {
+export function keptReads<T extends object>(): KeptReads<T> {
   /** The key asked for longest ago first. */
   const slots = new Map<string, Slot<T>>();
   forgets.push(() => slots.clear());
-  return (key, source, fresh = false) => {
+  const ask = (key: string, source: Source<T>, fresh = false): Promise<Kept<T>> => {
     const slot = slots.get(key) ?? { kept: null, running: null };
     slots.delete(key);
     slots.set(key, slot);
@@ -127,6 +133,7 @@ export function keptReads<T extends object>(): (
     }
     return answerOf(slot, source, fresh);
   };
+  return Object.assign(ask, { forget: (key: string) => void slots.delete(key) });
 }
 
 /**

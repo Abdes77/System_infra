@@ -17,6 +17,8 @@ import {
   startTenantTest,
   type TestRow,
 } from '@erp/server/experiments';
+import { recheckStep } from '../../../server/src/experiments/steps/recheck.ts';
+import { jobContext } from '../../../server/test/experiments/job-context.ts';
 import {
   asTenantOwner,
   deleteIndexRows,
@@ -86,6 +88,9 @@ export class TenantGuardHome extends StoredGuardHome {
     return setTenantShares(this.own, actor, id, shares, { ...opts, now });
   };
   protected stored = (id: string) => readTenantTest(this.own, id);
+  async recheck(): Promise<void> {
+    await recheckStep().run(jobContext(this.tenant.tenantId).ctx, new Date(this.now()));
+  }
 
   async events(id: string): Promise<readonly Home.TestEvent[]> {
     const rows = await this.own.read((tx) =>

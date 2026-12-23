@@ -3,6 +3,7 @@
 // use. As everywhere in the package, every doubt refuses: what must hold is said, so that a missing member refuses.
 import { fail, isKey } from './check.ts';
 import type {
+  Facts,
   FactValue,
   GoalRules,
   Key,
@@ -13,9 +14,10 @@ import type {
   StaffLimits,
   Verdict,
 } from './contract.ts';
-import { isOfType, type StaffSpec, staffLimit } from './limits.ts';
+import { checkFacts, isOfType, type StaffSpec, staffLimit } from './limits.ts';
 
 type StaffValue = StaffSpec['value'];
+type Refusal = Extract<LimitAnswer, { ok: false }>;
 
 const isMode = (value: unknown): value is Mode => value === 'staff_first' || value === 'ai_applies';
 
@@ -122,25 +124,51 @@ export function withEngineValues(limits: StaffLimits): StaffLimits {
   return { ...limits, values: { ...defaults, ...limits.values } };
 }
 
+/** An open test as `touchEffect` and `recheckEffect` see it. */
+interface CheckedTest {
+  state: 'running' | 'waits' | 'watching';
+  watchedBy: 'engine' | 'kind';
+  winner: Key | null;
+  dropped: readonly Key[];
+}
+
 /**
  * What a refused act of version `key` does to an open test besides being counted. A test that waits is taken as one
  * that runs.
  */
 export function touchEffect(
-  test: {
-    state: 'running' | 'waits' | 'watching';
-    watchedBy: 'engine' | 'kind';
-    winner: Key | null;
-    dropped: readonly Key[];
-  },
+  test: CheckedTest,
   key: Key,
-  kind: Extract<LimitAnswer, { ok: false }>['kind'],
+  kind: Refusal['kind'],
 ): 'count' | 'drop' | 'return' {
   if (kind !== 'never' || test.watchedBy !== 'engine' || !isChallenger(key)) return 'count';
   if (test.state === 'watching') return key === test.winner ? 'return' : 'count';
   if (test.state !== 'running' && test.state !== 'waits') return 'count';
   // Without a list nothing says that the version is out already.
   return Array.isArray(test.dropped) && test.dropped.includes(key) ? 'count' : 'drop';
+}
+
+/**
+ * What the list of the staff, as it is now, does to version `key` of an open test, by the facts of one act. Null: the
+ * version stays as it is. Unlike a touch a `most` limit moves the test too: every act of the version would be refused.
+ * A missing fact or value moves nothing. The version in use (`a`, a watched winner) is not held to a value nobody set;
+ * a broken `a` is only counted, because there is nothing to go back to.
+ */
+export function recheckEffect(
+  test: CheckedTest & { waived: readonly string[] },
+  key: Key,
+  specs: readonly LimitSpec[],
+  limits: StaffLimits,
+  act: string,
+  facts: Facts,
+): { effect: 'count' | 'drop' | 'return'; answer: Refusal } | null {
+  if (test.watchedBy !== 'engine' || !isKey(key)) return null;
+  if (Array.isArray(test.dropped) && test.dropped.includes(key)) return null;
+  const isWatched = test.state === 'watching' && key !== 'a' && key === test.winner;
+  const isInUse = key === 'a' || isWatched;
+  const answer = checkFacts(specs, limits, act, facts, isInUse ? 'skip' : { waived: test.waived });
+  if (answer.ok || (answer.kind !== 'never' && answer.kind !== 'most')) return null;
+  return { effect: key === 'a' ? 'count' : isWatched ? 'return' : 'drop', answer };
 }
 
 /** Whether the verdict has a list of drops that can be read and does not name `version`. A hole cannot be read. */

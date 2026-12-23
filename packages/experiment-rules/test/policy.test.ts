@@ -20,6 +20,7 @@ import {
   limitsComplete,
   missingCodes,
   modeInForce,
+  recheckEffect,
   touchEffect,
   valueFaults,
   withEngineValues,
@@ -387,6 +388,87 @@ describe('touchEffect', () => {
       winner: 'a' as const,
     };
     expect(touchEffect(odd, 'a', 'never')).toBe('count');
+  });
+});
+
+describe('recheckEffect', () => {
+  const KEYS = ['a', 'b', 'c'] as const;
+  const staff = { staff: true, type: 'number' } as const;
+  const SPECS: LimitSpec[] = [
+    { code: 'floor', kind: 'never', act: 'use', fact: 'price', op: 'at_least', value: staff },
+    { code: 'cap', kind: 'most', act: 'use', fact: 'discount', op: 'at_most', value: staff },
+  ];
+  const KEEPS = { price: 9, discount: 1 };
+  const LIST = { floor: 5, cap: 5 };
+  type Checked = Parameters<typeof recheckEffect>[0];
+  const running: Checked = {
+    state: 'running',
+    watchedBy: 'engine',
+    winner: 'b',
+    dropped: [],
+    waived: [],
+  };
+  const ask = (
+    test: Partial<Checked>,
+    key: Key,
+    facts: Record<string, number>,
+    values: Record<string, number> = LIST,
+  ) =>
+    recheckEffect(
+      { ...running, ...test },
+      key,
+      SPECS,
+      { rev: 1, values, complete: true },
+      'use',
+      facts,
+    );
+
+  // The winner is `b`. Per state the versions a, b, c; each: keeps the list, breaks `never`, breaks `most`, a missing
+  // fact. `.`: stays as it is, c: count, D: drop, R: return.
+  it.each([
+    ['running', '.cc. .DD. .DD.'],
+    ['waits', '.cc. .DD. .DD.'],
+    ['watching', '.cc. .RR. .DD.'],
+  ] as const)('%s: %s', (state, row) => {
+    const letters = { count: 'c', drop: 'D', return: 'R' };
+    const got = KEYS.map((key) =>
+      [KEEPS, { ...KEEPS, price: 1 }, { ...KEEPS, discount: 9 }, {}]
+        .map((facts) => {
+          const found = ask({ state }, key, facts);
+          return found ? letters[found.effect] : '.';
+        })
+        .join(''),
+    ).join(' ');
+    expect(got).toBe(row);
+  });
+
+  it('answers the refusal: the code of the limit and its sort', () => {
+    expect(ask({}, 'b', { price: 1, discount: 9 })).toEqual({
+      effect: 'drop',
+      answer: { ok: false, code: 'floor', kind: 'never' },
+    });
+  });
+
+  it('a value nobody set moves nothing, a waived code that got one does', () => {
+    const cheap = { price: 1, discount: 1 };
+    for (const waived of [[], ['floor']]) {
+      for (const key of KEYS) expect(ask({ waived }, key, cheap, { cap: 5 })).toBeNull();
+      expect(ask({ waived }, 'b', cheap)).toMatchObject({ effect: 'drop' });
+    }
+  });
+
+  it('leaves a dropped version, a test its kind watches and what it cannot read', () => {
+    const broken = { price: 1, discount: 1 };
+    expect(ask({ dropped: ['b'] }, 'b', broken)).toBeNull();
+    expect(ask({ dropped: ['b'], state: 'watching' }, 'b', broken)).toBeNull();
+    expect(ask({ dropped: ['b'] }, 'c', broken)).toMatchObject({ effect: 'drop' });
+    for (const key of KEYS) expect(ask({ watchedBy: 'kind' }, key, broken)).toBeNull();
+    for (const other of junk) {
+      expect(ask({ watchedBy: as(other) }, 'b', broken)).toBeNull();
+      expect(ask({}, as(other), broken)).toBeNull();
+      // Without a list nothing says that the version is out already.
+      expect(ask({ dropped: as(other) }, 'b', broken)).toMatchObject({ effect: 'drop' });
+    }
   });
 });
 

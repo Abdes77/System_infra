@@ -24,7 +24,15 @@ type Issue = { path: string; code: string };
 
 /** The event of a move. `detail` holds codes and numbers only: never content, a ref or a name. */
 export interface MoveEvent {
-  event: 'created' | 'replaced' | 'started' | 'stage' | 'stopped';
+  event:
+    | 'created'
+    | 'replaced'
+    | 'started'
+    | 'stage'
+    | 'stopped'
+    | 'dropped'
+    | 'return_wanted'
+    | 'rechecked';
   detail: Readonly<Record<string, Json>>;
   origin: By['origin'];
   staffId: string | null;
@@ -384,5 +392,81 @@ export function stopMove(
   return {
     set: { state, outcome, outcomeCode: code, endedAt: at, rev, updatedAt: at },
     event: eventOf('stopped', { rev, from: row.state, outcome, code }, by, at),
+  };
+}
+
+/** Who takes a version out that a limit stopped. */
+const WATCH: By = { origin: 'watch' };
+
+/** The time of a move by the watch: never before the newest stage, whose clock may have been ahead. */
+const watchTime = (row: TestRow, now: Date): string =>
+  new Date(Math.max(now.getTime(), Date.parse(newestStage(row).from))).toISOString();
+
+/**
+ * A challenger is out for good, for the code of a limit: its share goes to `a` in a new stage. The
+ * same marks and stage as `platform_api.experiment_touch` (migration 4323) makes. `seen` as in
+ * `stopMove`.
+ */
+export function dropMove(
+  row: TestRow,
+  { version, code }: { version: VersionKey; code: string },
+  now: Date,
+  seen?: number,
+): Move {
+  if (!isOpen(row.state)) throw new ExperimentError('wrong_state');
+  mustHaveSeen(row, seen);
+  const found = row.versions.find(({ key }) => key === version);
+  if (!found || version === 'a') throw invalid({ path: 'version', code: 'challenger' });
+  if (found.droppedAt !== null) throw new ExperimentError('version_dropped');
+  const at = watchTime(row, now);
+  const rev = row.rev + 1;
+  const { no, shares } = newestStage(row);
+  const stage = no + 1;
+  const a = (shares.a ?? 0) + (shares[version] ?? 0);
+  return {
+    set: {
+      versions: row.versions.map((v) =>
+        v === found ? { ...v, droppedAt: at, dropCode: code } : v,
+      ),
+      stages: [...row.stages, { no: stage, from: at, shares: { ...shares, a, [version]: 0 } }],
+      rev,
+      updatedAt: at,
+    },
+    event: eventOf('dropped', { rev, stage, version, code }, WATCH, at),
+  };
+}
+
+/**
+ * The winner that is watched has to go back, for the code of a limit; the return is a later move. A
+ * test whose return is wanted already keeps its first code: that is `wrong_state` here.
+ */
+export function returnWantedMove(row: TestRow, code: string, now: Date, seen?: number): Move {
+  const { state, winner, returnWanted } = row;
+  if (state !== 'watching' || winner === null || returnWanted !== null) {
+    throw new ExperimentError('wrong_state');
+  }
+  mustHaveSeen(row, seen);
+  const at = watchTime(row, now);
+  const rev = row.rev + 1;
+  return {
+    set: { returnWanted: code, rev, updatedAt: at },
+    event: eventOf('return_wanted', { rev, version: winner, code }, WATCH, at),
+  };
+}
+
+/** The versions were checked against the list of `limitsRev`; `dropped`: those that check took out. */
+export function recheckedMove(
+  row: TestRow,
+  { limitsRev, dropped }: { limitsRev: number; dropped: readonly VersionKey[] },
+  now: Date,
+  seen?: number,
+): Move {
+  if (!isOpen(row.state)) throw new ExperimentError('wrong_state');
+  mustHaveSeen(row, seen);
+  const at = watchTime(row, now);
+  const rev = row.rev + 1;
+  return {
+    set: { limitsRev, rev, updatedAt: at },
+    event: eventOf('rechecked', { rev, limitsRev, dropped }, WATCH, at),
   };
 }

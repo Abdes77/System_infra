@@ -8,6 +8,7 @@ import { type CursorDbOption, releaseLease, takeLease } from '../fleet/cursors.t
 import type { FleetPart, FleetPartReport } from '../fleet/tick.ts';
 import { closingStep } from './close.ts';
 import { purgeUnitsStep } from './steps/purge-units.ts';
+import { recheckStep } from './steps/recheck.ts';
 import { upkeepStep } from './steps/upkeep.ts';
 import { reportFailure } from './walk.ts';
 
@@ -25,16 +26,20 @@ export interface PlatformTickStep {
     left(): number;
     /** Seam: only these tenants. */
     tenantIds?: readonly string[];
+    /** Seam: only the platform's tests of these kinds; see `kindsOf` in walk.ts. */
+    kinds?: readonly string[];
     cursorPrefix: string;
   }): Promise<{ units: number; stopped?: 'budget' }>;
 }
 
 /**
- * The steps in the order they run: returns wanted (track TAB3); closing; watch and confirm (TAB3);
+ * The steps in the order they run: returns wanted (track TAB3); closing; the open tests of a kind
+ * whose list of limits is a newer one; watch and confirm (TAB3);
  * due units, then verdicts (TAB2); old units; the upkeep of tenants without the feature.
  */
 export const PLATFORM_TICK_STEPS: readonly PlatformTickStep[] = [
   closingStep,
+  recheckStep,
   purgeUnitsStep,
   upkeepStep,
 ];

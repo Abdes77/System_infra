@@ -25,17 +25,26 @@ export {
 export { lockSubject, mustBeAbout } from './locks.ts';
 export {
   createMove,
+  dropMove,
   gateTestOf,
   type Move,
   type MoveEvent,
+  recheckedMove,
   replaceMove,
+  returnWantedMove,
   sharesMove,
   sharesQuestion,
   startMove,
   startQuestion,
   stopMove,
 } from './moves.ts';
-export { type OpenTests, openTenantTests, openTest, openTests } from './open.ts';
+export {
+  forgetOpenTests,
+  type OpenTests,
+  openTenantTests,
+  openTest,
+  openTests,
+} from './open.ts';
 export { limitsOf, modeKeyOf, type Policy, policyFrom, policyOf, tenantOff } from './policy.ts';
 export {
   columnsOf,
@@ -48,6 +57,7 @@ export {
 } from './row.ts';
 export { commitStaffRead, STAFF_READ_ACTION } from './staff-read.ts';
 export { purgeTenantUnits } from './steps/purge-units.ts';
+export { type RecheckHome, recheckTests } from './steps/recheck.ts';
 export {
   createTenantTest,
   readTenantTest,
@@ -63,4 +73,5 @@ export {
   type TenantTickStep,
 } from './tenant-tick.ts';
 export { noteTenantUnits } from './tenant-units.ts';
+export { reportTouch, type Touch } from './touch.ts';
 export { oldUnitsBefore, removeUnits, TESTS_SLICE, type TenantWork, tenantWork } from './work.ts';

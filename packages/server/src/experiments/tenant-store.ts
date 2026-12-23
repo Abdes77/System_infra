@@ -7,6 +7,7 @@
 // `experiments.core`: a tenant that lost it must still have its tests stopped.
 import {
   type Actor,
+  type Change,
   commitChange,
   ForbiddenError,
   type Row,
@@ -37,7 +38,7 @@ import { columnsOf, isTestId, TEST_COLUMNS, type TestRow, testRowOf } from './ro
 
 const SCOPE = 'tenant';
 
-type Action = 'create' | 'replace' | 'start' | 'shares' | 'stop';
+type Action = 'create' | 'replace' | 'start' | 'shares' | 'stop' | 'touch' | 'recheck';
 
 /** Who may move a tenant's test: staff and the system (a job), no person of the tenant. */
 function mustBeAllowed(actor: Actor): void {
@@ -121,15 +122,21 @@ async function addEvent(
   );
 }
 
-/** What a move is about: the stored row it changes, null for a new test. */
+/** What a change is about: the stored row it moves, null for a new test, and the moves in order. */
 interface Decided {
   before: TestRow | null;
-  move: Move;
+  moves: readonly [Move, ...Move[]];
 }
 
+type Moves = Move | Decided['moves'];
+
+/** Makes the change: `commitChange`, or `ctx.commit` of a job, which refuses a run that was cut off. */
+type Commit = <T>(change: Change<T>) => Promise<T>;
+
 /**
- * One move as one change, then its index row; answers the test as it is now. `decide` runs in
- * `validate`, in the transaction of the change.
+ * One move, or several of one test, as one change, then the index row; answers the test as it is
+ * now. `decide` runs in `validate`, in the transaction of the change. The audit row holds the detail
+ * of the last move.
  */
 async function commitMove(
   db: TenantDb,
@@ -137,10 +144,11 @@ async function commitMove(
   action: Action,
   testId: string,
   decide: (tx: TenantWriteTx) => Promise<Decided>,
+  commit: Commit = (change) => commitChange(db, change),
 ): Promise<TestRow> {
   const name = `experiments.${action}`;
   let decided: Decided | undefined;
-  const { after } = await commitChange(db, {
+  const { after } = await commit({
     actor,
     action: name,
     object: { kind: 'experiment', id: String(testId).toLowerCase() },
@@ -149,12 +157,18 @@ async function commitMove(
       decided = await decide(tx);
     },
     apply: async (tx) => {
-      const { before, move } = decided as Decided;
-      const after = before
-        ? await update(tx, db.tenantId, before, move)
-        : await insert(tx, db.tenantId, move);
-      await addEvent(tx, db.tenantId, after.id, move.event);
-      return { after, detail: move.event.detail };
+      const { before, moves } = decided as Decided;
+      const make = async (row: TestRow | null, move: Move): Promise<TestRow> => {
+        const made = row
+          ? await update(tx, db.tenantId, row, move)
+          : await insert(tx, db.tenantId, move);
+        await addEvent(tx, db.tenantId, made.id, move.event);
+        return made;
+      };
+      const [first, ...others] = moves;
+      let after = await make(before, first);
+      for (const move of others) after = await make(after, move);
+      return { after, detail: (moves.at(-1) as Move).event.detail };
     },
     // Codes and numbers only, as the event holds them.
     audit: ({ after, detail }) => ({ ...detail, state: after.state }),
@@ -166,18 +180,27 @@ async function commitMove(
   return after;
 }
 
-/** A move of a stored test: its row stays locked until the change ends. */
-const moveStored = (
+/** The moves of a stored test: its row stays locked until the change ends. For this folder only. */
+export const moveStored = (
   db: TenantDb,
   actor: Actor,
   action: Action,
   testId: string,
-  decide: (row: TestRow, tx: TenantWriteTx) => Move | Promise<Move>,
+  decide: (row: TestRow, tx: TenantWriteTx) => Moves | Promise<Moves>,
+  commit?: Commit,
 ): Promise<TestRow> =>
-  commitMove(db, actor, action, testId, async (tx) => {
-    const before = await locked(tx, db.tenantId, testId);
-    return { before, move: await decide(before, tx) };
-  });
+  commitMove(
+    db,
+    actor,
+    action,
+    testId,
+    async (tx) => {
+      const before = await locked(tx, db.tenantId, testId);
+      const decided = await decide(before, tx);
+      return { before, moves: 'set' in decided ? [decided] : decided };
+    },
+    commit,
+  );
 
 /**
  * What a gate asks for a test of this tenant. A kind reads over the transaction of the change. The
@@ -232,7 +255,7 @@ export async function createTenantTest(
   const first = key === null ? null : await testOfKey(db, key);
   if (first) return first;
   try {
-    await commitMove(db, actor, 'create', testId, async () => ({ before: null, move }));
+    await commitMove(db, actor, 'create', testId, async () => ({ before: null, moves: [move] }));
   } catch (error) {
     if (key === null || !isTaken(error)) throw error;
     // Another call wrote the key in the meantime, and this change is rolled back.
@@ -282,7 +305,8 @@ export async function startTenantTest(
     mustBeAbout(row, seen);
     const question = startQuestion(row, SCOPE, confirm);
     const run = { ...gateRun(tx, tenantId, row.kind, by), ...(confirm ? { confirm } : {}) };
-    return { before: row, move: startMove(row, question, await startGate(question, run), by, now) };
+    const answer = await startGate(question, run);
+    return { before: row, moves: [startMove(row, question, answer, by, now)] };
   });
 }
 

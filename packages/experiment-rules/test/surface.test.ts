@@ -20,6 +20,7 @@ const VALUES = [
   'missingCodes',
   'modeInForce',
   'nextMove',
+  'recheckEffect',
   'splitIsBroken',
   'touchEffect',
   'valueFaults',

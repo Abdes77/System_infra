@@ -33,8 +33,9 @@ const seam = seamOf<Reads>({
     }),
 });
 
+const PLATFORM = 'platform';
 const platform = keptReads<readonly OpenTest[]>();
-/** By tenant id. */
+/** By tenant id, in lower case. */
 const tenants = keptReads<readonly OpenTest[]>();
 
 /**
@@ -48,7 +49,7 @@ export function openTests(opts: { fresh?: boolean } = {}): Promise<OpenTests> {
     what: 'the open tests of the platform were',
     read: async () => [...(await seam.reads.platform())],
   };
-  return platform('platform', source, opts.fresh);
+  return platform(PLATFORM, source, opts.fresh);
 }
 
 /** One open test of the platform as `openTests` answers it; null when it is not open. */
@@ -68,7 +69,16 @@ export function openTenantTests(db: TenantDb, opts: { fresh?: boolean } = {}): P
     what: `the open tests of the tenant ${db.tenantId} were`,
     read: async () => [...(await seam.reads.tenant(db))],
   };
-  return tenants(db.tenantId, source, opts.fresh);
+  return tenants(db.tenantId.toLowerCase(), source, opts.fresh);
+}
+
+/**
+ * Forgets the open tests of the platform, or of one tenant: whoever asks this process from now on
+ * hears what the rows say after this call, also when a read is still under way.
+ */
+export function forgetOpenTests(tenantId?: string): void {
+  if (tenantId === undefined) platform.forget(PLATFORM);
+  else tenants.forget(tenantId.toLowerCase());
 }
 
 /** Test seam: replaces the clock or a read, and forgets all that is kept, now and at the undo. */

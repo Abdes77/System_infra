@@ -23,7 +23,9 @@ export const dbFaults: {
   killing: boolean;
   /** Answers instead of the platform when an index row is written. */
   indexPut: PlatformApi['experiment_index_put'] | null;
-} = { killing: false, indexPut: null };
+  /** Answers instead of the platform when a touch is counted. */
+  touch: PlatformApi['experiment_touch'] | null;
+} = { killing: false, indexPut: null, touch: null };
 
 export function faultyDb(real: typeof import('@erp/db')): typeof import('@erp/db') {
   return {
@@ -35,7 +37,12 @@ export function faultyDb(real: typeof import('@erp/db')): typeof import('@erp/db
       ),
     platformApi: (...args) => {
       const api = real.platformApi(...args);
-      return dbFaults.indexPut ? { ...api, experiment_index_put: dbFaults.indexPut } : api;
+      const { indexPut, touch } = dbFaults;
+      return {
+        ...api,
+        ...(indexPut ? { experiment_index_put: indexPut } : {}),
+        ...(touch ? { experiment_touch: touch } : {}),
+      };
     },
   };
 }

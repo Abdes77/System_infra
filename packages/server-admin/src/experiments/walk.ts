@@ -16,6 +16,16 @@ const PAGE_SIZE = 100;
 /** A tenant's database that gave no answer after this long does not answer. */
 const ANSWER_MS = 5_000;
 
+/**
+ * The kinds whose tests of the platform a step looks at; null: all. All test files share one
+ * database, so a run for some tenants that names no kinds is a software test and looks at none.
+ */
+export const kindsOf = ({
+  kinds,
+  tenantIds,
+}: Pick<StepContext, 'kinds' | 'tenantIds'>): readonly string[] | null =>
+  kinds ?? (tenantIds ? [] : null);
+
 /** The database of a tenant did not answer in time. */
 class NoAnswer extends Error {
   readonly code = 'no_answer';

@@ -1,7 +1,6 @@
 // The hourly job for a tenant's own tests (TAB1S08): the one query of a tenant with nothing to do,
 // the index rows written again in one run, old units in slices, and a step that fails.
-import { commitChange, getTenantDb, platformApi, type TestTenant } from '@erp/db';
-import { newId } from '@erp/db/id';
+import { getTenantDb, platformApi, type TestTenant } from '@erp/db';
 import { createTestTenant, purgeTenant, tenantDatabases } from '@erp/db/testing';
 import { type JobContext, jobByName, registeredSchedules } from '@erp/jobs';
 import { resetJobs } from '@erp/jobs/testing';
@@ -17,6 +16,7 @@ import { resendIndexStep } from '../../src/experiments/steps/resend-index.ts';
 import { tenantTick } from '../../src/experiments/tenant-tick.ts';
 import { registerServerJobs } from '../../src/index.ts';
 import { dbFaults } from './faulty-db.ts';
+import { jobContext } from './job-context.ts';
 import {
   asTenantOwner,
   copyTest,
@@ -64,37 +64,7 @@ afterAll(async () => {
   for (const id of ids) await purgeTenant(id);
 });
 
-/** The context of one run as the runner gives it, and the statements its reads made. */
-function context(over: Partial<JobContext> = {}): { ctx: JobContext; statements: string[] } {
-  const { tenantId } = t;
-  const db = getTenantDb(tenantId);
-  const statements: string[] = [];
-  const ctx: JobContext = {
-    job: EXPERIMENTS_TENANT_TICK_JOB,
-    tenantId,
-    attempt: 1,
-    lastAttempt: false,
-    signal: new AbortController().signal,
-    db: {
-      tenantId,
-      read: (fn) =>
-        db.read((tx) =>
-          fn({
-            ...tx,
-            query: (text, params) => {
-              statements.push(text);
-              return tx.query(text, params);
-            },
-          }),
-        ),
-    },
-    actor: { userId: null, staffId: null, requestId: `job:${newId()}` },
-    idempotencyKey: `${EXPERIMENTS_TENANT_TICK_JOB}:${tenantId}:test`,
-    commit: (change) => commitChange(db, change),
-    ...over,
-  };
-  return { ctx, statements };
-}
+const context = (over?: Partial<JobContext>) => jobContext(t.tenantId, over);
 
 const purges = (tenant: TestTenant) =>
   asTenantOwner<{ detail: { deleted: number } }>(
@@ -120,7 +90,11 @@ describe('the job', () => {
       expect.objectContaining({ everySeconds: 3_600 }),
     ]);
     resetJobs();
-    expect(TENANT_TICK_STEPS.map(({ name }) => name)).toEqual(['resend-index', 'purge-units']);
+    expect(TENANT_TICK_STEPS.map(({ name }) => name)).toEqual([
+      'recheck',
+      'resend-index',
+      'purge-units',
+    ]);
   });
 
   it('makes one query for a tenant without a test, and one when no test needs a step', async () => {

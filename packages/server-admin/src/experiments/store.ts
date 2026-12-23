@@ -40,13 +40,19 @@ import { policyIn, readerOn } from './policy.ts';
 
 const SCOPE = 'platform';
 
-/** The procedure of the staff contract that makes the same move, for the audit row. */
+/**
+ * The procedure of the staff contract that makes the same move, for the audit row. The last three are
+ * moves that only the engine makes.
+ */
 const PROCEDURES: Readonly<Record<MoveEvent['event'], string>> = {
   created: 'experiments.create',
   replaced: 'experiments.replace',
   started: 'experiments.start',
   stage: 'experiments.setShares',
   stopped: 'experiments.stop',
+  dropped: 'experiments.drop',
+  return_wanted: 'experiments.returnWanted',
+  rechecked: 'experiments.recheck',
 };
 
 async function find(conn: SqlRunner, testId: string, lock = ''): Promise<TestRow | null> {
@@ -262,6 +268,24 @@ export async function stopPlatformTest(
   const move = stopMove(row, why, await hasApply(tx, row.id), by, now, rev);
   await update(tx, row, move);
   await record(tx, row.id, move.event);
+}
+
+/**
+ * Makes the moves that `decide` answers for the locked row, one after the other, each with its event;
+ * answers the test as it is then. For this folder only.
+ */
+export async function movePlatformTest(
+  tx: SqlRunner,
+  testId: string,
+  decide: (row: TestRow) => readonly Move[],
+): Promise<TestRow> {
+  let row = await locked(tx, testId);
+  for (const move of decide(row)) {
+    await update(tx, row, move);
+    await record(tx, row.id, move.event);
+    row = { ...row, ...move.set };
+  }
+  return row;
 }
 
 /** One test, or null. */

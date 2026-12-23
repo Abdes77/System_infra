@@ -4,6 +4,7 @@
 // its old units deleted, by the platform's tick (packages/server-admin/src/experiments/tick.ts).
 import { defineJob, defineSchedule, type JobContext, type JobResult, jobByName } from '@erp/jobs';
 import { purgeUnitsStep } from './steps/purge-units.ts';
+import { recheckStep } from './steps/recheck.ts';
 import { resendIndexStep } from './steps/resend-index.ts';
 import { tenantWork } from './work.ts';
 
@@ -18,8 +19,15 @@ export interface TenantTickStep {
   run(ctx: JobContext, now: Date): Promise<{ again: boolean }>;
 }
 
-/** Every step of the job, in the order they run. */
-export const TENANT_TICK_STEPS: readonly TenantTickStep[] = [resendIndexStep(), purgeUnitsStep];
+/**
+ * Every step of the job, in the order they run. What takes a version out comes before the index
+ * rows, which take 8 of the 20 seconds and fail while the platform is away.
+ */
+export const TENANT_TICK_STEPS: readonly TenantTickStep[] = [
+  recheckStep(),
+  resendIndexStep(),
+  purgeUnitsStep,
+];
 
 /** One run at `now`. A step that fails does not keep the next from running; the run then fails. */
 export async function tenantTick(
