@@ -152,3 +152,50 @@ Repair: the trigger allows one change of these columns: to empty, when the payee
 | S12 | A48-49-1 says what happens without it; lists of steps without part 48 corrected | 10; `part-49.json` |
 | S13 | Salted fingerprint, tagged `bank`; cash off until an amount is set; lawyer's line | D20; Q49.47, shared lines |
 | S14 | Mapping of the tax status; `createUnits` writes purchase and facts | 3.1; Q49.12, Q49.85 |
+
+## Check of the repairs (Opus, high, an agent that did not see the work; 23 December 2026)
+
+Read at `daab5e6c0`: design, six specs, catalog, shared lines; compared with design 53 (not yet repaired), design 15, `packages/country-packs`, `packages/tax`. Numbers recomputed by script.
+**Result: 7 of 11 MUST right (M1, M3, M4, M6, M7, M9, M11); M2, M5, M8, M10 not yet.** All that is left is text; no new track or step.
+
+| Finding | State | What is left |
+| --- | --- | --- |
+| M2 | **Open: two ways around the approval** | (a) **A typed value counts as a valuation.** `values.save` takes `typed { value, reason }`, the buyer has the right `value`, and `price_typed` and `no_value` ask only whether "a valuation is used" (D7); the upper end is then the buyer's own number, so `price_over_value` is silent too. A valuation with source `typed` must count as typed. Nothing says either that the valuation belongs to this case and its present profile and is not older than `calculationDays`; and a buyer who left sales out (`examples.exclude`) should appear among the reasons. (b) **`sale_tax_code`, new with S10, is chosen by the buyer and is no reason.** Example 13.1 with a price of 170,000.00: 12,323.29 needs approval; with a code without tax the margin is 18,323.29, over the floor of 16,000.00, no approval; with ordinary tax it is −21,676.71. Add a reason for a tax code other than the entity's default |
+| M5 | **Open: the table is right, three doors beside it are not** | (a) `forecasts.accuracy` checks only the sale price of the unit, not the sales behind the valuation. Five valuations of one unit fill the "group of 5"; sale 100,000 and error −200 bp give the value 98,000, the price of one hidden sale. Count only valuations that `readValuation` gives the caller in full, and at least 5 different **units** per group. (b) `calculations.preview` answers `price_over_value` for any typed price and stores nothing: 30 calls find `high` exactly (104,000 in 13.4). Accept a valuation only if `readValuation` gives the caller its range, and show the reason without it only to the approver. (c) `outlook.prices` works from the slopes and has the right "as estimate": say that it needs the full answer of `readValuation`. Attack case 8 gets all three |
+| M10 | **Open: `setPurchaseCost` cannot do what the specs ask of it** | D24 refuses every second `bill` or `share` and has no way to take a cost back. But Q49.84 replaces and credits shares of cost kind `purchase`, Q49.50 credits a settlement's bill and allows a second settlement (`-2`), Q49.12 and Q49.66 take the cost back. As written each ends in `purchase_cost_exists` or a cost that stays. Add `takeBackPurchaseCost(c, { purchaseId, sourceId })`, let the **same** source replace or lower its own amount, refuse only a different live bill or share. Also say: who takes the cost back on a posted credit note of the settlement's bill; what `allocate` does for a unit without a row in `buying_purchases`; that a bill with shares cannot be linked to a settlement; what "the entity does not use supplier bills" is read from |
+| M8 | **Nearly: all sums right, posting and one amount open** | (a) Design 53, 4.0, has two phases: `check` before the document is written, `apply` after. If `consignment` writes the purchase in `apply`, the `check` of `margin` finds no facts and refuses the sale; design 53, 10.1, still says a consignment has no facts. State that TFIN5's `check` reads `consignmentPurchase` for a unit on consignment. (b) `owner_name`: say that the settlement's `value` and the owner's bill are the **proceeds** (150,000.00), not the return: 40,000 + 14,500 + 95,500. With the return the lines give the owner 81,000.00 |
+| S8, D22 | New gaps | A price under the lowest needs the owner's consent, but `consent_file` is written by the system only and no procedure takes it. A credit note "takes all of it back": design 53 treats a price reduction as a part credit; only a full credit may undo the sale, a part credit calculates return and facts again |
+| S1 | Partly | Two cases with one identifier have two locks, and the unit is made later by the job: a second `takeIn` in between finds no unit and makes another. Take a lock on the identifier and also look at cases in `taking_in` and `taken_in` |
+| S10 | Taken, opened M2 (b) | see there |
+| S12 | Partly | Catalog corrected; the specs still say that TBUY2S09 and TBUY3S03, S04, S05, S08 need nothing of part 48, though S09 follows TBUY2S05 and S08 follows S07 |
+| M7 | Right, one trap | `findTaxCode` takes the first sales code of a category in pack order (`packages/country-packs/src/lookups.ts`). `NOSUPPLY` must stand **after** `O`, else services sold outside the EU print "Not a supply". One test |
+| M6 | Right here | Design 53 and TFIN5 must follow: `marginSold` per purchase |
+| M1 | Right | Origin on both rows, void and credit refused, one change, locks in one order; negative payments are possible only below zero open. No way found to undo one half |
+| M3, M4, M9, M11 | Right | `cases.agree` should make `price` optional for kind `consignment` |
+| S2 to S7, S9, S11, S13, S14 | Right | `loan_actual` (S2) has no procedure that takes it and no column for its paper |
+
+**Same party, private person.** The proof through `saleOf` holds. Two sentences are missing: when the sale record names another contact, a confirmation cannot overrule it; and our own commission invoice (`owner_name`) is proven by the settlement that made it, because `saleOf` knows nothing of it and `same_party_by` has no value for it.
+
+**The rule of 1 to 9.** The direct answer shows nothing. From 10 hidden sales on, D13 says too much: the rounding does **not** take away the price of the middle sale. Six of the seven prices of 13.4 stay as they are with three digits. In a simulation (10 hidden sales, prices in whole thousands, one new sale) a changed answer was exactly the new sale's price in 27 % of the cases. Either say that a price can appear but not whose, or, smaller and tight, give nothing as soon as one sale is hidden.
+
+**Consignment, checked.** Three ways: 147,100 − 135,500, 120,000 − 108,400 and 11,600 + 2,900 of tax all leave 11,600.00; the owner gets 95,500.00, the lender 40,000.00; the settlement account ends at zero; a loan of 145,000 leaves the owner 9,500 in debt in every way. Two notes: a return **below** zero is not a loan difference. Sold for 10,000 with the minimum commission and 2,500 of costs, a `NOSUPPLY` invoice over 2,500 carries no tax, and the company keeps 10,500 in own name against 10,000 in the owner's name; bill it with tax. And "what we keep" counts the 2,500.00 of costs as gain: without them it is 9,600.00 (6.40 %, not 7.73 %), which is what the floor should see.
+
+**Catalog.** Steps 17, 15, 16, 13, 9, 5 equal the outlines; every requirement has a step; no cycle; migration numbers inside the range. **TFIN13 exists in no catalog yet**, neither here nor on `fervent-bell-si90zv`: TBUY3 and TBUY4 cannot start until part 53 adds it. TBUY2S07 needs S05 (saved valuations), not only S02 and S04. The event `unit.received` holds only `unitId` here, class and branch too in design 50 (A48-50-1): name the same fields.
+
+## Second repairs (by the designer, 23 December 2026)
+
+| Finding | Repair | Where |
+| --- | --- | --- |
+| M2 | A typed valuation is a typed price; the server picks the valuation (this case, present profile, age); new reasons `examples_left_out`, `value_not_visible`, `tax_code_changed` | D4, D7, attack case 5, 13.1; Q49.7, Q49.8, Q49.24 |
+| M5 | One hidden sale: no figure, no rounding; the same through accuracy (5 different units), outlook, `marketValueOf` and the reasons; without the right "needs approval" for every price. Residual, stated: the expected price stored in a calculation, for holders of `buying_margin` | D7, D13, D14, attack case 8, 13.4; Q49.24, Q49.27, Q49.28, Q49.32 |
+| M8 | `check` and `apply` separated, TFIN5's `check` reads `consignmentPurchase`; settlement in the owner's name over the proceeds, with its lines | D21, D22, 13.5; Q49.66, Q49.67 |
+| M10 | `takeBackPurchaseCost`; the same source replaces its own amount; credit notes, units without a row, linked bills and the setting `purchaseCostFrom` named | D23, D24; Q49.20, Q49.46, Q49.50, Q49.55, Q49.82 to Q49.84 |
+| M7 | `NOSUPPLY` after `O`, with a test | D19; Q49.53 |
+| S8, D22 | `consignments.consent`; only a full credit undoes the sale, a part credit calculates again | D22, 3.4; Q49.74 (new, in TBUY4S06) |
+| S1 | Advisory lock on tenant and identifier in the change that takes in; cases in `taking_in` and `taken_in` and purchases without a unit are read | D10, 3.1; Q49.12, Q49.85 |
+| S2, M9 | `settlements.setLoan` with a column for its paper; `price` optional for kind `consignment` | D18, 3.3, 4.2, 4.4; Q49.10, Q49.48 |
+| Same party | A sale record that names another contact cannot be overruled; proof `settlement` for our own commission invoice | D17, 3.3; Q49.45 |
+| Consignment | Return below zero billed with tax; what is kept without the owner's costs: 9,600.00 (6.40 %) | D21, 13.5; Q49.62 |
+| S12, catalog | Assumptions as the catalog has them; TBUY2S07 after S05; fields of `unit.received` as in design 50 | specs; D10, A48-49-2 |
+
+Open for a planner, in the specs under "For the planner of the track": a unit made by hand in part 48 beside the lock (TBUY1); TFIN5's `check`, a purchase at zero, tax on the owner's costs (TBUY4). With part 53: `marginSold` per purchase and TFIN13 in its catalog.

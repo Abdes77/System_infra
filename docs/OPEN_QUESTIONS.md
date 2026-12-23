@@ -85,7 +85,7 @@ Nothing waits for these; the default is built.
 
 - **C49-1.** May a buyer approve their own purchase when no second person is there? *Default taken:* no; at least one approval must come from somebody who neither made the calculation nor handles the case. A company can switch this off in its settings.
 - **C49-2.** Up to which amount may a buyer purchase without asking anybody? *Default taken:* none is set, so in a new company every purchase needs an approval until its admin enters the amounts and the usual costs and margins. We put in no numbers of our own.
-- **C49-3.** How many earlier sales are enough to show a value? *Default taken:* 5 in the last 365 days; with fewer the app shows no number and asks for a typed value. Somebody who may not see all the sales behind a value sees it only when at least 10 are hidden from them, and then rounded.
+- **C49-3.** How many earlier sales are enough to show a value? *Default taken:* 5 in the last 365 days; with fewer the app shows no number and asks for a typed value. Somebody who may not see one of the sales behind a value gets no value.
 - **C49-4.** When is the owner of a unit on consignment paid? *Default taken:* after the buyer has paid the invoice in full. Editable.
 - **C49-5.** Must a second person confirm a private seller's bank account before money is paid? *Default taken:* yes, it stops the common fraud with changed bank details. A company with one person can switch it off.
 - **C49-6.** Should bought market data come early? It costs money per company or per question. *Default taken:* no contract; values come from each company's own sales, and the connection is ready with invented data for tests.

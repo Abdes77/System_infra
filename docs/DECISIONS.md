@@ -7837,19 +7837,19 @@ Defaults taken by the designs (`docs/design/part-49.md`, `part-53.md`, `part-55.
 
 - Part 49: a purchase case is a record on a typed table; state, responsible person and prices are columns that only the system writes, and what was approved or signed cannot be changed afterwards. So TBUY1 needs T15D.
 - Part 49: the highest bid is found by the same function that gives the margin (largest whole minor unit that keeps the wanted margin), not by a formula beside it.
-- Part 49: floor and limits are read from the settings, never from the request; an empty limit means "needs an approval".
+- Part 49: floor and limits are read from the settings, never from the request; an empty limit means "needs an approval". A typed value counts as a typed price, and a tax code other than the entity's default needs an approval.
 - Part 49: approvals run through the workflow step `approval`; the result is copied to one calculation, and `assertCovered` checks it at the offer and at the agreement.
 - Part 49: a value comes only from the company's own sales or from bought data; no figure is made from several tenants, not even an average. With fewer than 5 fitting sales there is no number.
-- Part 49: a saved value is no record; it is shown only after the sales behind it were checked for the reader (1 to 9 hidden: nothing; 10 or more: rounded).
+- Part 49: a saved value is no record; it is shown only after the sales behind it were checked for the reader (one sale hidden: no figure, no rounding); the same rule holds for forecasts, price outlook, the reasons for an approval and the value other parts ask for.
 - Part 49: the value of a unit in part payment is a payment. Two payments of method `other`, one on the sale invoice and one on the supplier bill, in one change, both with their origin; a payment with an origin is voided only where it was made (`linked_payment`).
 - Part 49: a private seller is a contact on our records. The supplier bill names one collective supplier record and carries the person's name; the settlement keeps the link, never the document.
 - Part 49: "same party" of a set-off is the invoice's customer for a company, and part 52's sale record, or a person's stored confirmation, for a private person.
 - Part 49: only TBUY3 writes the supplier payment of a settlement; a payout provider (TFIN10) carries it out and reports back.
 - Part 49: a bank account is never changed; a new one is a new payee that a second person confirms; an old one can be erased.
-- Part 49: a unit's purchase cost is written in one place, once per purchase (`setPurchaseCost`), whichever way it was bought.
-- Part 49: rules for part payment, own receipts and each way of consignment are country-pack data (section `buying`); without a verified rule the function is off in that country. Commission includes tax.
+- Part 49: a unit's purchase cost is written in one place, once per purchase (`setPurchaseCost`), whichever way it was bought; the same source may replace its own amount, `takeBackPurchaseCost` takes it back, only a different bill is refused.
+- Part 49: rules for part payment, own receipts and each way of consignment are country-pack data (section `buying`); without a verified rule the function is off in that country. Commission includes tax; the owner's costs are not counted as the company's gain, and a return below zero is billed with tax.
 - Part 49: amounts are split by largest remainder, each currency by itself; credits by a plan of their own or the cumulative rule.
-- Part 49: the intake raises only part 48's `unit.received`; no event of our own beside it.
+- Part 49: the intake raises only part 48's `unit.received { unitId, classKey, orgUnitId }`; no event of our own beside it. One identifier makes one unit: an advisory lock on tenant and identifier is held in the change that takes in.
 - TBUY6 builds the one stop of a module for all tenants (`platform.module_stops`); parts 49, 53, 55 and 57 connect to it, and part 54's `platform.feature_stops` (TWRK6) should too.
 - Part 53, D1 to D3: one calculator, `@erp/financing`, exact fractions in minor units, for offer, website and server; the last payment takes the rounding.
 - Part 53, D4: what the law wants shown is a dated section of the country pack; without it no monthly cost is shown to the public.
