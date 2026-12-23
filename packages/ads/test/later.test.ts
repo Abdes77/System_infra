@@ -23,8 +23,8 @@ let isPlain = false;
 // loaded once for both, as in `month-inputs.ts`
 vi.doMock('../src/spend.ts', async (original) => {
   const spend = await original<typeof import('../src/spend.ts')>();
-  const dearestNext: typeof spend.dearestNext = (book, item) =>
-    isPlain ? spend.itemCost(book, item, 'next') : spend.dearestNext(book, item);
+  const dearestNext: typeof spend.dearestNext = (book, item, next) =>
+    isPlain ? next : spend.dearestNext(book, item, next);
   return { ...spend, dearestNext };
 });
 const { guardChanges } = await import('../src/guard.ts');
@@ -86,7 +86,10 @@ function onTheFirst(platform: AdsPlatform, first: string, endDay: string | null,
   const book = readAccount({ now, accounts: [account], inFlight: [] }, account);
   const [read] = book?.items ?? [];
   if (!book || !read) throw new Error('an account that cannot be read');
-  const costs = [itemCost(book, read, 'this'), dearestNext(book, read)];
+  const costs = [
+    itemCost(book, read, 'this'),
+    dearestNext(book, read, itemCost(book, read, 'next')),
+  ];
   return costs.map((cost) => Number(cost?.open) / 1_000_000) as [number, number];
 }
 
@@ -435,6 +438,40 @@ describe('campaigns that end at most 35 days ahead', () => {
       { numRuns: 300, seed },
     );
     expect(allowed).toBeGreaterThan(100);
+  });
+});
+
+describe('a change that makes the real next month dearer', () => {
+  /**
+   * Ours, 1,000 a day without an end day, begun on 31 January: this month costs the rule of one day before the
+   * change and after it, so only next month can show what the change does.
+   */
+  const judged = (platform: AdsPlatform, now: string, action: ChangeAction, limitMinor: number) => {
+    const days = [{ day: '2027-01-31', maxMinor: 1000 }];
+    const items = [itemOf({ id: 'c', ours: true, days })];
+    const input: GuardInput = {
+      now,
+      stopped: false,
+      total: { limitMinor: LARGE, currency: 'EUR', rates: {} },
+      funds: null,
+      accounts: [accountOf({ platform, figuresReadAt: now, limitMinor, items })],
+      inFlight: [],
+      changes: [changeOf('acc', action, { platform })],
+      approved: [],
+    };
+    return [guardChanges(input), plainGuard(input)].map(([said]) =>
+      [said?.verdict, ...(said?.reasons ?? []), said?.worstCase?.accountNextMinor].join(' '),
+    );
+  };
+
+  it('is raising, though the dearest month counted before it: a first end day at Meta', () => {
+    // February: 29,750 without an end day, 30,750 with one (Q41.115, E2)
+    const end = { kind: 'set_end_day', objectId: 'c', fromDay: null, toDay: '2027-02-20' } as const;
+    expect(judged('meta', '2027-01-31T12:00:00Z', end, 34_000)).toEqual([
+      'refused next_month_cap 35000',
+      'allowed 30750',
+    ]);
+    expect(judged('meta', '2027-01-31T12:00:00Z', end, 35_000)[0]).toBe('allowed 35000');
   });
 });
 

@@ -144,9 +144,12 @@ export interface GuardVerdict {
 
 // ---------- what is counted while judging (Q41.119) ----------
 
+/** `next` counts as the dearest month (Q41.119); `nextAsItIs` is what the real next month can cost. */
+type JudgedRange = SpendRange | 'nextAsItIs';
+
 /** The most an item can cost in each range; `missing` says why a range has none. */
 interface ItemFigures {
-  ranges: Readonly<Record<SpendRange, ItemCost | null>>;
+  ranges: Readonly<Record<JudgedRange, ItemCost | null>>;
   /** The members of `AccountFigures`, of this item alone; null when a range has none. */
   whole: Readonly<Record<keyof AccountFigures, bigint>> | null;
   missing: readonly NoFigures[];
@@ -164,8 +167,8 @@ function itemFigures(ranges: ItemFigures['ranges'], missing: readonly NoFigures[
   return { ranges, whole, missing };
 }
 
-const RANGES: readonly SpendRange[] = ['this', 'next', 'end'];
-const NO_RANGES: ItemFigures['ranges'] = { this: null, next: null, end: null };
+const RANGES: readonly JudgedRange[] = ['this', 'next', 'nextAsItIs', 'end'];
+const NO_RANGES: ItemFigures['ranges'] = { this: null, next: null, nextAsItIs: null, end: null };
 const MALFORMED = itemFigures(NO_RANGES, ['malformed']);
 /**
  * The most looks one item may have. A list with one change of each kind makes less than 20; one that makes
@@ -174,7 +177,10 @@ const MALFORMED = itemFigures(NO_RANGES, ['malformed']);
 const MAX_VARIANTS = 256;
 const NOTHING: ItemCost = { settled: 0n, open: 0n };
 /** An item that is not there costs nothing. */
-const NO_ITEM = itemFigures({ this: NOTHING, next: NOTHING, end: NOTHING }, []);
+const NO_ITEM = itemFigures(
+  { this: NOTHING, next: NOTHING, nextAsItIs: NOTHING, end: NOTHING },
+  [],
+);
 /** The changes that say what an item may spend. */
 const SPENDING: ReadonlySet<ChangeAction['kind']> = new Set([
   'set_status',
@@ -276,6 +282,7 @@ function figuresOf(
         : {
             this: higher(most.this, costs.this),
             next: higher(most.next, costs.next),
+            nextAsItIs: higher(most.nextAsItIs, costs.nextAsItIs),
             end: higher(most.end, costs.end),
           };
   }
@@ -290,9 +297,11 @@ function higher(a: ItemCost | null, b: ItemCost | null): ItemCost | null {
 
 /** Next month counts as the dearest one there can be for what runs on after it (Q41.119). */
 function rangesOf(read: AccountBook, item: ItemBook): ItemFigures['ranges'] {
+  const nextAsItIs = itemCost(read, item, 'next');
   return {
     this: itemCost(read, item, 'this'),
-    next: dearestNext(read, item),
+    next: dearestNext(read, item, nextAsItIs),
+    nextAsItIs,
     end: itemCost(read, item, 'end'),
   };
 }
@@ -512,7 +521,10 @@ function isCostless(target: Target): boolean {
   );
 }
 
-/** Higher in a range that can be computed, or no longer to be computed there. */
+/**
+ * Higher in a range that can be computed, or no longer to be computed there. The real next month is one of
+ * them: the dearest month, which counted before the change, must not hide that it gets dearer (TADKS13C review).
+ */
 function costsMore(before: ItemFigures, after: ItemFigures): boolean {
   return RANGES.some((range) => {
     const [was, is] = [before.ranges[range], after.ranges[range]];

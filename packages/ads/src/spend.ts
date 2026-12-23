@@ -1027,11 +1027,14 @@ export function itemCost(book: AccountBook, item: ItemBook, range: SpendRange): 
 }
 
 /**
- * What the guard counts for next month (Q41.119): `itemCost`, and for a campaign that may run on after it at
- * least the dearest month there can be, so that no later month costs more than was judged.
+ * What the guard counts for next month (Q41.119): `next`, the `itemCost` of that month, and for a campaign that
+ * may run on after it at least the dearest month there can be, so that no later month costs more than was judged.
  */
-export function dearestNext(book: AccountBook, item: ItemBook): ItemCost | null {
-  const next = itemCost(book, item, 'next');
+export function dearestNext(
+  book: AccountBook,
+  item: ItemBook,
+  next: ItemCost | null,
+): ItemCost | null {
   if (next === null) return null;
   const { first, last } = book.ranges.next;
   const { endless, ending } = DEAREST_MONTH.get(book.platform) as {
