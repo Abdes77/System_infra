@@ -1,0 +1,197 @@
+// The rows that say how the assistant may use each procedure (docs/design/part-46.md D2, D4, 4.1):
+// the registry, the form of every row, and the records the `read` rows of this step name. That no
+// procedure is forgotten and no class is too low is the check `assistant-actions`.
+import { readdirSync, readFileSync } from 'node:fs';
+import { contract, contractToJson } from '@erp/api-contract';
+import { describe, expect, it } from 'vitest';
+import {
+  idsOf,
+  mergeGrounds,
+  refGrounds,
+  rowGrounds,
+  rowsGrounds,
+} from '../../src/assistant/rules/grounds.ts';
+import { type ActionRule, allRules, defineRules, ruleOf } from '../../src/assistant/rules/index.ts';
+
+const RULES = 'packages/server/src/assistant/rules';
+const LINE_MAX = 160;
+const rules = [...allRules()];
+const never: ActionRule = { class: 'never', why: 'A test.' };
+
+const A = '00000000-0000-7000-8000-00000000000a';
+const B = '00000000-0000-7000-8000-00000000000b';
+const R1 = '00000000-0000-7000-8000-000000000001';
+const R2 = '00000000-0000-7000-8000-000000000002';
+const R3 = '00000000-0000-7000-8000-000000000003';
+
+describe('the registry', () => {
+  it('refuses a path defined twice and keeps nothing of that call', () => {
+    const before = ruleOf('records.list');
+    expect(before?.class).toBe('read');
+    expect(() => defineRules('records', { brandNew: never, list: never })).toThrow(
+      /"records\.list" has a row already/,
+    );
+    expect(ruleOf('records.list')).toBe(before);
+    expect(ruleOf('records.brandNew')).toBeUndefined();
+  });
+
+  it('has no row for a path nobody defined', () => {
+    expect(ruleOf('records.nothing')).toBeUndefined();
+    expect(ruleOf('constructor')).toBeUndefined();
+  });
+
+  it('imports every group file, and the files import nothing at run time but each other', () => {
+    const files = readdirSync(RULES);
+    const index = readFileSync(`${RULES}/index.ts`, 'utf8');
+    const groups = files.filter(
+      (f) => !['index.ts', 'registry.ts', 'types.ts', 'grounds.ts'].includes(f),
+    );
+    expect(groups).toContain('records.ts');
+    for (const file of groups) expect(index, file).toContain(`import './${file}';`);
+    for (const file of files) {
+      const text = readFileSync(`${RULES}/${file}`, 'utf8');
+      for (const [, start, from] of text.matchAll(
+        /^((?:import|export)\b[^;]*?)['"]([^'"]+)['"];/gm,
+      )) {
+        const typesOnly = /^(import|export) type\b/.test(start as string);
+        expect(typesOnly || /^\.\/[\w-]+\.ts$/.test(from as string), `${file}: ${from}`).toBe(true);
+      }
+    }
+  });
+});
+
+describe('the rows', () => {
+  it('say in one line what the action does, or why it is not offered', () => {
+    expect(rules.length).toBeGreaterThan(0);
+    for (const [path, rule] of rules) {
+      const line = rule.class === 'never' ? rule.why : rule.about;
+      expect(line.trim(), path).toBe(line);
+      expect(line.length, path).toBeGreaterThan(0);
+      expect(line.length, `${path}: ${line}`).toBeLessThanOrEqual(LINE_MAX);
+      expect(line, path).not.toMatch(/[\r\n]/);
+    }
+  });
+
+  it('repeat by command id exactly when the input takes one', () => {
+    const inputs = new Map(contractToJson(contract).procedures.map((p) => [p.path, p.input]));
+    for (const [path, rule] of rules) {
+      if (rule.class !== 'write' && rule.class !== 'always') continue;
+      const takesOne = JSON.stringify(inputs.get(path)).includes('"commandId":');
+      expect(rule.repeat === 'command', path).toBe(takesOne);
+    }
+  });
+
+  it('name only pages the client has', () => {
+    const router = readFileSync('apps/client/src/router.tsx', 'utf8');
+    const routes = [...router.matchAll(/\bpath: '([^']+)'/g)].map((m) => m[1]);
+    expect(routes).toContain('/settings/members');
+    for (const [path, rule] of rules) {
+      if (rule.class === 'never' && rule.page !== undefined) {
+        expect(routes, path).toContain(rule.page);
+      }
+    }
+  });
+
+  it('of class write are listed in docs/HOWTO.md as in the check', () => {
+    const check = readFileSync('tools/checks/assistant-actions.mjs', 'utf8');
+    const listed = /const WRITE_ROWS = \[([^\]]*)\]/.exec(check)?.[1] ?? '';
+    const closed = [...listed.matchAll(/'([^']+)'/g)].map((m) => m[1]);
+    expect(closed).toContain('records.create');
+    const howto = readFileSync('docs/HOWTO.md', 'utf8');
+    const told = /`write` is a closed list,[^:]*:([\s\S]*?)\. A new one/.exec(howto)?.[1] ?? '';
+    expect([...told.matchAll(/`([^`]+)`/g)].map((m) => m[1])).toEqual(closed);
+  });
+});
+
+describe('the grounds helpers', () => {
+  it('name each record once, under its type, in lower case', () => {
+    expect(idsOf(A, [])).toEqual({});
+    expect(idsOf(A.toUpperCase(), [R1, R1.toUpperCase(), R2])).toEqual({ [A]: [R1, R2] });
+    expect(rowGrounds(null)).toEqual({});
+    expect(refGrounds(null)).toEqual({});
+    expect(rowsGrounds([])).toEqual({});
+    expect(
+      mergeGrounds(
+        { [A]: [R1] },
+        {},
+        { [B]: [R3], [A]: [R2, R1] },
+        refGrounds({ typeId: B, recordId: R1 }),
+      ),
+    ).toEqual({ [A]: [R1, R2], [B]: [R3, R1] });
+  });
+});
+
+describe('the grounds of the rows', () => {
+  const groundsOf = (path: string, output: unknown, input: unknown = {}) => {
+    const rule = ruleOf(path);
+    if (rule?.class !== 'read') throw new Error(`${path} is no read row`);
+    return typeof rule.grounds === 'function' ? rule.grounds(output, input) : rule.grounds;
+  };
+  const row = (typeId: string, id: string) => ({ typeId, id, values: {} });
+  const ref = (typeId: string, recordId: string) => ({ record: { typeId, recordId, label: 'x' } });
+
+  it('of records', () => {
+    expect(groundsOf('records.list', { rows: [row(A, R1), row(A, R2)], nextCursor: null })).toEqual(
+      {
+        [A]: [R1, R2],
+      },
+    );
+    expect(groundsOf('records.get', row(A, R1))).toEqual({ [A]: [R1] });
+    expect(groundsOf('records.get', null)).toEqual({});
+    expect(groundsOf('records.search', { rows: [row(A, R1), row(B, R2)] })).toEqual({
+      [A]: [R1],
+      [B]: [R2],
+    });
+    // Only the records that were answered, not those asked for.
+    expect(groundsOf('records.labels', { [R1]: 'One' }, { typeId: A, ids: [R1, R2] })).toEqual({
+      [A]: [R1],
+    });
+    expect(
+      groundsOf(
+        'records.uniqueStatus',
+        { fields: [{ sample: [R1, R2] }, { sample: [] }, { sample: [R2, R3] }] },
+        { typeId: A },
+      ),
+    ).toEqual({ [A]: [R1, R2, R3] });
+    expect(groundsOf('records.importStatus', {})).toBe('none');
+  });
+
+  it('of a history: the record, and the records its changes came from', () => {
+    const entries = [
+      {},
+      { cause: { kind: 'number' } },
+      { cause: { kind: 'link', typeId: B, recordId: R2 } },
+    ];
+    expect(groundsOf('records.history', { entries }, { typeId: A, id: R1 })).toEqual({
+      [A]: [R1],
+      [B]: [R2],
+    });
+    expect(groundsOf('records.history', { entries: [] }, { typeId: A, id: R1 })).toEqual({
+      [A]: [R1],
+    });
+  });
+
+  it('of what is made of records it does not name: overflow', () => {
+    for (const path of ['records.totals', 'records.computed', 'workflows.runGet']) {
+      expect(groundsOf(path, {}), path).toBe('overflow');
+    }
+  });
+
+  it('of comments, workflows and approvals', () => {
+    expect(
+      groundsOf('comments.list', { entries: [], nextCursor: null }, { typeId: A, recordId: R1 }),
+    ).toEqual({ [A]: [R1] });
+    const items = [ref(A, R1), { record: null }, ref(B, R2), ref(A, R1)];
+    expect(groundsOf('workflows.runs', { items })).toEqual({ [A]: [R1], [B]: [R2] });
+    expect(groundsOf('approvals.list', { items })).toEqual({ [A]: [R1], [B]: [R2] });
+    expect(groundsOf('approvals.get', ref(B, R3))).toEqual({ [B]: [R3] });
+    expect(groundsOf('approvals.get', { record: null })).toEqual({});
+  });
+
+  it('of an output without its shape: an error, never "no records"', () => {
+    for (const path of ['records.list', 'records.search', 'workflows.runs', 'approvals.list']) {
+      expect(() => groundsOf(path, {}), path).toThrow(TypeError);
+    }
+    expect(() => groundsOf('records.get', undefined)).toThrow(TypeError);
+  });
+});

@@ -1,0 +1,26 @@
+assistant-actions check failed:
+  covers.other: covers in packages/server/src/assistant/rules/covers.ts: only records.create and records.update can be covered by a permit
+  effects.change: class read in packages/server/src/assistant/rules/effects.ts, but the procedure has effect change
+  effects.none: class read in packages/server/src/assistant/rules/effects.ts, but the procedure has no effect, which counts as change
+  gone.procedure: the row in packages/server/src/assistant/rules/gone.ts has no procedure in the contract: remove or rename it
+  missing.row: the procedure has no row: add it in packages/server/src/assistant/rules/missing.ts, imported by index.ts there (docs/HOWTO.md "Tell the assistant about a new procedure")
+  missing.unimported: the procedure has no row: add it in packages/server/src/assistant/rules/missing.ts, imported by index.ts there (docs/HOWTO.md "Tell the assistant about a new procedure")
+  names.deep.remove: class read in packages/server/src/assistant/rules/names.ts, but its name starts with "remove": always or never
+  names.deleteOne: class read in packages/server/src/assistant/rules/names.ts, but its name starts with "delete": always or never
+  names.inviteOne: class read in packages/server/src/assistant/rules/names.ts, but its name starts with "invite": always or never
+  names.payOne: class read in packages/server/src/assistant/rules/names.ts, but its name starts with "pay": always or never
+  names.postOne: class read in packages/server/src/assistant/rules/names.ts, but its name starts with "post": always or never
+  names.publishOne: class read in packages/server/src/assistant/rules/names.ts, but its name starts with "publish": always or never
+  names.removeOne: class read in packages/server/src/assistant/rules/names.ts, but its name starts with "remove": always or never
+  names.rollbackOne: class read in packages/server/src/assistant/rules/names.ts, but its name starts with "rollback": always or never
+  names.sendOne: class read in packages/server/src/assistant/rules/names.ts, but its name starts with "send": always or never
+  print.outputAttach: class write in packages/server/src/assistant/rules/print.ts, but it spends money: always or never
+  print.render: class write in packages/server/src/assistant/rules/print.ts, but it has a grant and effect spend and it spends money: always or never
+  records.update: class write in packages/server/src/assistant/rules/records.ts, but it has a grant and effect change: always or never
+  reports.export: class write in packages/server/src/assistant/rules/reports.ts, but it has a grant and no effect, which counts as change: always or never
+  scopes.app: class always in packages/server/src/assistant/rules/scopes.ts, but the procedure is of scope app: only never
+  scopes.lazy: class read in packages/server/src/assistant/rules/scopes.ts, but the procedure has access lazy: only never
+  scopes.public: class read in packages/server/src/assistant/rules/scopes.ts, but the procedure is of scope public: only never
+  tenth.write: class write in packages/server/src/assistant/rules/tenth.ts, but it is not in WRITE_ROWS of tools/checks/assistant-actions.mjs: a new one is added there with an independent review, because it can be saved without a question
+  why.absent: class never in packages/server/src/assistant/rules/why.ts without why
+  why.blank: class never in packages/server/src/assistant/rules/why.ts without why

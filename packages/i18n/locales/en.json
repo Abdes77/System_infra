@@ -3076,5 +3076,45 @@
       "dependsOnRefused": "Depends on a change that was not sent.",
       "idTaken": "A record with this id already exists, so this new record was not saved."
     }
+  },
+  "assistant": {
+    "actions": {
+      "records": {
+        "list": "List records",
+        "get": "Show a record",
+        "totals": "Calculate totals of records",
+        "labels": "Look up the names of records",
+        "computed": "Calculate the formula fields of records",
+        "create": "Create a record",
+        "update": "Change a record",
+        "remove": "Delete a record",
+        "search": "Search all records",
+        "history": "Show the history of a record",
+        "importStatus": "Show the progress of an import",
+        "importCancel": "Cancel an import",
+        "uniqueStatus": "Show the state of unique fields",
+        "uniqueRecheck": "Check a unique field for duplicates again"
+      },
+      "comments": {
+        "list": "Read the comments on a record",
+        "create": "Post a comment",
+        "edit": "Change a comment",
+        "remove": "Delete a comment"
+      },
+      "workflows": {
+        "check": "Check a workflow for problems",
+        "list": "List workflows",
+        "runs": "List workflow runs",
+        "runGet": "Show a workflow run",
+        "cancel": "Cancel workflow runs",
+        "retry": "Retry a failed workflow run",
+        "start": "Start a workflow"
+      },
+      "approvals": {
+        "list": "List approvals",
+        "get": "Show an approval",
+        "decide": "Approve or reject a request"
+      }
+    }
   }
 }

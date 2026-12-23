@@ -1408,6 +1408,51 @@ member procedure). Do all of this in one change:
 4. Run `pnpm test packages/server/test/ai-eval` and `pnpm kpi:ai`.
    A task's dots become dashes in the folder name: the task `workflow.step` has `cases/workflow-step/`. Its cases have their own shape (`stepCaseSchema`, an instruction and an output, not a conversation) and are read by `loadStepCases()`.
 
+## Tell the assistant about a new procedure
+
+Every procedure of `packages/api-contract` has one row that says how the assistant may use it
+(`docs/design/part-46.md` D2, D4). Without a row the assistant does not offer it and the check
+`assistant-actions` fails.
+
+1. Add the row in `packages/server/src/assistant/rules/<group>.ts`, one file per contract group:
+   `defineRules('<group>', { ... })`, keyed by the rest of the path (`list`, `settings.get`). A new
+   file gets its import line in `rules/index.ts`; a file not imported there does not count.
+   `rules/records.ts` is the example. These files import types and pure helpers only.
+2. Choose the class. When in doubt take the stricter one:
+
+   | Class | For a procedure that | The assistant |
+   | --- | --- | --- |
+   | `read` | only reads | runs it |
+   | `write` | saves something inside the workspace that can be seen and changed back | asks; without asking only with a permit |
+   | `always` | deletes, sends, publishes, speaks in the user's name, concerns access, money or everybody | asks every time |
+   | `never` | takes or returns a secret, a link that works by itself or mass data; signs in; belongs to a device or to the assistant itself; is not of scope `tenant`; loads its access lazily | opens the page instead |
+
+   `write` is a closed list, because such a row can be saved without a question: `records.create`,
+   `records.update`, `print.render`, `print.outputAttach`, `reports.export`,
+   `notifications.archive`, `notifications.markRead`, `notifications.prefsSet`,
+   `inbox.leads.markRead`. A new one is added to `WRITE_ROWS` of
+   `tools/checks/assistant-actions.mjs` and here, with an independent review. A procedure that
+   spends money, has a grant and changes something, or is named `remove`, `delete`, `send`,
+   `publish`, `rollback`, `invite`, `pay` or `post` is `always` or `never`.
+3. Fill in the row:
+   - `about` (all but `never`): one English line for a model, at most 160 characters: what it does
+     and when to use it; no ids, no promise. `words`: synonyms that help to find it.
+   - `repeat` (`write`, `always`): `command` when the input has a `commandId`, `safe` when running it
+     twice gives the same state, else `once`.
+   - `grounds` (`read`): the records the output holds, by record type id, with the helpers of
+     `rules/grounds.ts`. `'none'` when it can hold no record id and no record's value;
+     `'overflow'` when it holds a value or an id of a record it does not name with its type
+     (totals, a rendered page). An answer is shown again later only while the user may still read
+     every record named here, so a record left out is a leak.
+   - `why` (`never`): one line, at most 160 characters; `page`: the route of
+     `apps/client/src/router.tsx` where the user does it, when there is one.
+   - `covers` belongs to `records.create` and `records.update` only.
+4. Add the title of every row that is not `never`, an infinitive ("Create a record"), at
+   `assistant.actions.<path>` in `packages/server/src/assistant/locales/en.json` and the same in
+   `packages/i18n/locales/en.json`; then run `pnpm i18n:test-language`.
+5. Run `node tools/checks/assistant-actions.mjs` (`--only-groups=<group>` for one group) and
+   `pnpm test packages/server/test/assistant packages/i18n/test/i18n.test.ts`.
+
 ## Run the AI evaluation
 
 - On the stand-in (no key): `pnpm test packages/server/test/ai-eval` and `pnpm kpi:ai`.
