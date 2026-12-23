@@ -11,7 +11,7 @@ A "no" in an answer is found by lists, without a model. It is one of two readers
 
 ## Owns
 
-- packages/finder/src/answer.ts, src/data/answer-phrases.json, src/data/quote-marks.json, test/answer-examples.json, test/answer-run.ts, test/answer.test.ts, test/answer.node.test.ts
+- packages/finder/src/answer.ts, src/data/answer-phrases.json, src/data/quote-marks.json, test/answer-examples.jsonl, test/answer-run.ts, test/answer.test.ts, test/answer.node.test.ts
 
 ## Interfaces
 
@@ -21,18 +21,18 @@ A "no" in an answer is found by lists, without a model. It is one of two readers
 
 ## Rules of this track
 
-- The gate of this step is the list under "Done when", not the full `pnpm verify` (that is TLFKS14's). Nobody can be asked: take the default and add a line `- <step id>: …` at the end of the section `## Final build, track TLFK` of docs/DECISIONS.md.
+- The gate of this step is the list under "Done when". This holds for the builder and the reviewer: neither runs `pnpm verify` or `pnpm test:e2e` (TLFKS14 does); the commands under "Done when" take their place. Nobody can be asked: take the default and add a line `- <step id>: …` at the end of the section `## Final build, track TLFK` of docs/DECISIONS.md. Put the same lines into the report under `Decisions:`, since the calling session copies them from there.
 - `src` is pure: it imports only relative files, `tldts` and `libphonenumber-js`; no clock (`Date.now`, `new Date()` without an argument), no randomness, no network, no `process`; `Intl` only in `src/days.ts`. `test/purity.test.ts` checks it. Plain Node runs the files: imports end in `.ts`, JSON with `with { type: 'json' }`, no `enum`, namespace or parameter property.
 - `pnpm check` refuses the words `company`, `companies`, `contact`, `deal` as names and in strings of `src/**/*.ts`. Say `legal_person`, `business`, `approach`. `.json` is not read: every word list and every text for people stands in `src/data/*.json`. A list of phrases may be one text separated by `|`, which keeps the file short.
 - Everything a module file exports is public, and `test/surface.test.ts` refuses a name that is not on its list. What modules share stands in `src/internal/`.
 - Tests that run in both environments: `test/<name>-run.ts` exports `register…Tests(windowType)`, called by `test/<name>.test.ts` (happy-dom) and `test/<name>.node.test.ts` (node), as `packages/ads-signals/test/fatigue-run.ts` and its two callers do.
 - At most about 770 lines of code, data and tests together. No real mailbox, website, model or account.
 - Other steps may be built at the same time: a red check in a file you do not own is not yours to repair; name it in the report. Nothing under `packages/server`, no migration, no feature key, no screen.
-- Do not change `packages/finder/src/types.ts`, `src/index.ts`, `test/gate.mjs` (frozen), nor `src/internal/**` that TLFKS01 wrote, except to repair a fault, which the report then names.
+- Frozen: `packages/finder/src/types.ts`, `src/index.ts`, `test/gate.mjs` (TLFKS01a) and the files of TLFKS01b (`src/internal/{hash,canonical,words,domain,languages,dates}.ts`, `src/data/shared-hosts.json`, `test/random.ts`). A fault there: do not edit it, describe it in the report; the calling session repairs it in the main tree between two steps and runs `gate.mjs internal internal.node same same.node`.
 
 ## Done when
 
-- `node packages/finder/test/gate.mjs answer answer.node` exits 0: `answer-examples.json` with 100 examples per language, `[text, meaning]`, one line each, at least 30 of each meaning per language, written before the lists; all right. 40 whole messages for `newTextOf` in the forms of Gmail, Outlook, Apple Mail and a telephone, in all five languages, with the answer above, below and between; our own letter's stop sentence in a quote never gives `stop`; an empty text gives `other`; a text of 200,000 characters and one of 50,000 `>` signs take under a second (no pattern that explodes)
+- `node packages/finder/test/gate.mjs purity surface internal internal.node answer answer.node` exits 0: `answer-examples.jsonl` with 100 examples per language, `[language, text, meaning]`, one JSON value per line (`.jsonl`, read with `node:fs` from `import.meta.dirname` (`new URL` fails in happy-dom); biome leaves it alone), at least 30 of each meaning per language, written before the lists; all right. 40 whole messages for `newTextOf` in the forms of Gmail, Outlook, Apple Mail and a telephone, in all five languages, with the answer above, below and between; our own letter's stop sentence in a quote never gives `stop`; an empty text gives `other`; a text of 200,000 characters and one of 50,000 `>` signs take under a second (no pattern that explodes)
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0
 
 The examples file and the lists are most of the 770 lines; keep the code small.

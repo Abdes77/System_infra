@@ -28,25 +28,29 @@
 - Every fall and lowering stops at `reserved + charged`. A fall never raises, a `grant` may lower.
 - A row that is over but has an unbooked charge is `closing`, not `closed`.
 - A paid month keeps its whole share open before anything is granted; an unpaid one keeps only what is used and not booked, and still claims its wish.
+- A release or loss gives no room back: `G` falls with `R`. Only `grant` raises the room.
+- A fall with a figure not known lowers to what is used; only `grant` answers `unknown`.
+- `guardView` asks for no phase but `closed`: the database has only `open` and `closed`, and the amounts of `stopped` and `closing` rows already say it.
+- `othersOpenMinor` is made without this row's month in `paidDays`.
 - The order of refusals; the phase is asked before the hold, so a repeated `hold` after a stop is refused.
 - `min(budget, ceiling)` with no ceiling is the budget, not 0. Sums of amounts must stay safe integers: a sum that does not is `bad_amount`.
 
 ## Rules of this track
 
-- The gate of this step is the list under "Done when", not the full `pnpm verify` (that is TLFKS14's). Nobody can be asked: take the default and add a line `- <step id>: …` at the end of the section `## Final build, track TLFK` of docs/DECISIONS.md.
+- The gate of this step is the list under "Done when". This holds for the builder and the reviewer: neither runs `pnpm verify` or `pnpm test:e2e` (TLFKS14 does); the commands under "Done when" take their place. Nobody can be asked: take the default and add a line `- <step id>: …` at the end of the section `## Final build, track TLFK` of docs/DECISIONS.md. Put the same lines into the report under `Decisions:`, since the calling session copies them from there.
 - `src` is pure: it imports only relative files, `tldts` and `libphonenumber-js`; no clock (`Date.now`, `new Date()` without an argument), no randomness, no network, no `process`; `Intl` only in `src/days.ts`. `test/purity.test.ts` checks it. Plain Node runs the files: imports end in `.ts`, JSON with `with { type: 'json' }`, no `enum`, namespace or parameter property.
 - `pnpm check` refuses the words `company`, `companies`, `contact`, `deal` as names and in strings of `src/**/*.ts`. Say `legal_person`, `business`, `approach`. `.json` is not read: every word list and every text for people stands in `src/data/*.json`. A list of phrases may be one text separated by `|`, which keeps the file short.
 - Everything a module file exports is public, and `test/surface.test.ts` refuses a name that is not on its list. What modules share stands in `src/internal/`.
 - Tests that run in both environments: `test/<name>-run.ts` exports `register…Tests(windowType)`, called by `test/<name>.test.ts` (happy-dom) and `test/<name>.node.test.ts` (node), as `packages/ads-signals/test/fatigue-run.ts` and its two callers do.
 - At most about 770 lines of code, data and tests together. No real mailbox, website, model or account.
 - Other steps may be built at the same time: a red check in a file you do not own is not yours to repair; name it in the report. Nothing under `packages/server`, no migration, no feature key, no screen.
-- Do not change `packages/finder/src/types.ts`, `src/index.ts`, `test/gate.mjs` (frozen), nor `src/internal/**` that TLFKS01 wrote, except to repair a fault, which the report then names.
+- Frozen: `packages/finder/src/types.ts`, `src/index.ts`, `test/gate.mjs` (TLFKS01a) and the files of TLFKS01b (`src/internal/{hash,canonical,words,domain,languages,dates}.ts`, `src/data/shared-hosts.json`, `test/random.ts`). A fault there: do not edit it, describe it in the report; the calling session repairs it in the main tree between two steps and runs `gate.mjs internal internal.node same same.node`.
 
 ## Done when
 
-- `node packages/finder/test/gate.mjs money money.node money-properties money-properties.node money-cases` exits 0:
+- `node packages/finder/test/gate.mjs purity surface internal internal.node money money.node money-properties money-properties.node money-cases` exits 0:
   - every step and view of the cases
-  - properties with `fast-check` (fixed seed, printed; 2,000 runs of up to 60 events over three months): the invariants of money-rules.md after each event; `grant` twice equals once; after an accepted `grant`, `G ≤ max(used, min(b1, b2))` and no larger amount up to W keeps the bounds; a booking moves `received − open` not at all; for a paid row that is `open`, `openMinor` of it is at least `P − B`; the sum of all charges equals the sum of all bookings when every row is `closed`; `isOn` false never counts more than `isOn` true
+  - properties with `fast-check` (fixed seed, printed; 2,000 runs of up to 60 events over three months): the invariants of money-rules.md after each event; `G − R − C` never rises except through `grant`; `grant` twice equals once; after an accepted `grant`, `G ≤ max(used, min(b1, b2))` and no larger amount up to W keeps the bounds; a booking moves `received − open` not at all; for a paid row that is not `closed` (also the old month's before 12:00 on the first) `openMinor` of it is at least `P − B`; `guardView` answers the same when `stopped` and `closing` are renamed `open`; the sum of all charges equals the sum of all bookings when every row is `closed`; `isOn` false never counts more than `isOn` true
   - the properties are checked by code that computes bounds and sums itself from the events, not through helpers of `money.ts`
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0
 

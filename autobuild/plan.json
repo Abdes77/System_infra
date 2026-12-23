@@ -70,13 +70,13 @@
   ],
   "steps": [
     {
-      "id": "TLFKS01",
-      "title": "The package: types, index, shared helpers, gate, entries in the shared lists",
+      "id": "TLFKS01a",
+      "title": "The package: types, index, gate, entries in the shared lists",
       "milestone": "M0",
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "The types are given word for word and the shape is that of an existing package; Opus reviews because every later step stands on it.",
+      "why": "The types are given word for word and the shape is that of an existing package; Opus reviews because every later step is judged by its gate.",
       "depends_on": [],
       "covers": [
         "Q39.101"
@@ -87,7 +87,7 @@
           "timeout_s": 30
         },
         {
-          "cmd": "node packages/finder/test/gate.mjs purity surface internal internal.node gate",
+          "cmd": "node packages/finder/test/gate.mjs purity surface gate",
           "timeout_s": 300
         },
         {
@@ -110,23 +110,22 @@
       "skip_verify": true
     },
     {
-      "id": "TLFKS02a",
-      "title": "Expected cases of the approach guard, and a second table, before the code",
+      "id": "TLFKS01b",
+      "title": "The shared helpers: hash, canonical JSON, words, domains, languages, days",
       "milestone": "M0",
-      "kind": "test",
-      "model": "opus",
-      "effort": "high",
-      "why": "Writing the expected answers is the judgment; the guard then only has to satisfy them.",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Small functions with vectors and edges named in the brief; Opus reviews because they are frozen afterwards.",
       "depends_on": [
-        "TLFKS01"
+        "TLFKS01a"
       ],
       "covers": [
-        "Q39.106",
-        "Q39.107"
+        "Q39.101"
       ],
       "checks": [
         {
-          "cmd": "node packages/finder/test/gate.mjs law-cases",
+          "cmd": "node packages/finder/test/gate.mjs purity surface internal internal.node",
           "timeout_s": 300
         },
         {
@@ -151,6 +150,58 @@
         "packages/finder/src/types.ts",
         "packages/finder/src/index.ts",
         "packages/finder/test/gate.mjs"
+      ]
+    },
+    {
+      "id": "TLFKS02a",
+      "title": "Expected cases of the approach guard, and a second table, before the code",
+      "milestone": "M0",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Writing the expected answers is the judgment; the guard then only has to satisfy them.",
+      "depends_on": [
+        "TLFKS01b"
+      ],
+      "covers": [
+        "Q39.106",
+        "Q39.107"
+      ],
+      "checks": [
+        {
+          "cmd": "node packages/finder/test/gate.mjs purity surface internal internal.node law-cases",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/finder/src/types.ts",
+        "packages/finder/src/index.ts",
+        "packages/finder/test/gate.mjs",
+        "packages/finder/src/internal/hash.ts",
+        "packages/finder/src/internal/canonical.ts",
+        "packages/finder/src/internal/words.ts",
+        "packages/finder/src/internal/domain.ts",
+        "packages/finder/src/internal/languages.ts",
+        "packages/finder/src/internal/dates.ts",
+        "packages/finder/src/data/shared-hosts.json",
+        "packages/finder/test/random.ts"
       ]
     },
     {
@@ -162,14 +213,14 @@
       "effort": "high",
       "why": "The numbers of design 4.2 and 4.3 are worked out before any code exists, so that code and expectation do not share a mistake.",
       "depends_on": [
-        "TLFKS01"
+        "TLFKS01b"
       ],
       "covers": [
         "Q39.109"
       ],
       "checks": [
         {
-          "cmd": "node packages/finder/test/gate.mjs money-cases",
+          "cmd": "node packages/finder/test/gate.mjs purity surface internal internal.node money-cases",
           "timeout_s": 300
         },
         {
@@ -193,7 +244,15 @@
       "protect": [
         "packages/finder/src/types.ts",
         "packages/finder/src/index.ts",
-        "packages/finder/test/gate.mjs"
+        "packages/finder/test/gate.mjs",
+        "packages/finder/src/internal/hash.ts",
+        "packages/finder/src/internal/canonical.ts",
+        "packages/finder/src/internal/words.ts",
+        "packages/finder/src/internal/domain.ts",
+        "packages/finder/src/internal/languages.ts",
+        "packages/finder/src/internal/dates.ts",
+        "packages/finder/src/data/shared-hosts.json",
+        "packages/finder/test/random.ts"
       ]
     },
     {
@@ -205,14 +264,14 @@
       "effort": "medium",
       "why": "Follows design 9.1 with every limit named in the brief; one case per problem code, and an Opus review.",
       "depends_on": [
-        "TLFKS01"
+        "TLFKS01b"
       ],
       "covers": [
         "Q39.102"
       ],
       "checks": [
         {
-          "cmd": "node packages/finder/test/gate.mjs plan plan.node",
+          "cmd": "node packages/finder/test/gate.mjs purity surface internal internal.node plan plan.node",
           "timeout_s": 300
         },
         {
@@ -236,7 +295,15 @@
       "protect": [
         "packages/finder/src/types.ts",
         "packages/finder/src/index.ts",
-        "packages/finder/test/gate.mjs"
+        "packages/finder/test/gate.mjs",
+        "packages/finder/src/internal/hash.ts",
+        "packages/finder/src/internal/canonical.ts",
+        "packages/finder/src/internal/words.ts",
+        "packages/finder/src/internal/domain.ts",
+        "packages/finder/src/internal/languages.ts",
+        "packages/finder/src/internal/dates.ts",
+        "packages/finder/src/data/shared-hosts.json",
+        "packages/finder/test/random.ts"
       ]
     },
     {
@@ -246,16 +313,16 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Keys are kept for ever as hashes, so a wrong choice here cannot be repaired later.",
+      "why": "Which domains count as shared and how a name folds is judgment, and keys are kept for ever as hashes, so a wrong choice cannot be repaired later.",
       "depends_on": [
-        "TLFKS01"
+        "TLFKS01b"
       ],
       "covers": [
         "Q39.103"
       ],
       "checks": [
         {
-          "cmd": "node packages/finder/test/gate.mjs same same.node",
+          "cmd": "node packages/finder/test/gate.mjs purity surface internal internal.node same same.node",
           "timeout_s": 300
         },
         {
@@ -279,7 +346,15 @@
       "protect": [
         "packages/finder/src/types.ts",
         "packages/finder/src/index.ts",
-        "packages/finder/test/gate.mjs"
+        "packages/finder/test/gate.mjs",
+        "packages/finder/src/internal/hash.ts",
+        "packages/finder/src/internal/canonical.ts",
+        "packages/finder/src/internal/words.ts",
+        "packages/finder/src/internal/domain.ts",
+        "packages/finder/src/internal/languages.ts",
+        "packages/finder/src/internal/dates.ts",
+        "packages/finder/src/data/shared-hosts.json",
+        "packages/finder/test/random.ts"
       ]
     },
     {
@@ -298,7 +373,7 @@
       ],
       "checks": [
         {
-          "cmd": "node packages/finder/test/gate.mjs same-pairs same-pairs.node",
+          "cmd": "node packages/finder/test/gate.mjs purity surface internal internal.node same-pairs same-pairs.node",
           "timeout_s": 300
         },
         {
@@ -326,7 +401,15 @@
       "protect": [
         "packages/finder/src/types.ts",
         "packages/finder/src/index.ts",
-        "packages/finder/test/gate.mjs"
+        "packages/finder/test/gate.mjs",
+        "packages/finder/src/internal/hash.ts",
+        "packages/finder/src/internal/canonical.ts",
+        "packages/finder/src/internal/words.ts",
+        "packages/finder/src/internal/domain.ts",
+        "packages/finder/src/internal/languages.ts",
+        "packages/finder/src/internal/dates.ts",
+        "packages/finder/src/data/shared-hosts.json",
+        "packages/finder/test/random.ts"
       ]
     },
     {
@@ -336,9 +419,9 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Lists for eight countries whose mistakes open an approach that the law forbids.",
+      "why": "Judging per country which endings prove a legal person, and which are ordinary words, opens or closes an approach under the law.",
       "depends_on": [
-        "TLFKS01"
+        "TLFKS01b"
       ],
       "covers": [
         "Q39.104",
@@ -346,7 +429,7 @@
       ],
       "checks": [
         {
-          "cmd": "node packages/finder/test/gate.mjs form form.node",
+          "cmd": "node packages/finder/test/gate.mjs purity surface internal internal.node form form.node",
           "timeout_s": 300
         },
         {
@@ -374,7 +457,15 @@
       "protect": [
         "packages/finder/src/types.ts",
         "packages/finder/src/index.ts",
-        "packages/finder/test/gate.mjs"
+        "packages/finder/test/gate.mjs",
+        "packages/finder/src/internal/hash.ts",
+        "packages/finder/src/internal/canonical.ts",
+        "packages/finder/src/internal/words.ts",
+        "packages/finder/src/internal/domain.ts",
+        "packages/finder/src/internal/languages.ts",
+        "packages/finder/src/internal/dates.ts",
+        "packages/finder/src/data/shared-hosts.json",
+        "packages/finder/test/random.ts"
       ]
     },
     {
@@ -386,14 +477,14 @@
       "effort": "high",
       "why": "Reading legal sources and judging whether they carry a row needs judgment; no command can prove it, so Opus reviews.",
       "depends_on": [
-        "TLFKS01"
+        "TLFKS01b"
       ],
       "covers": [
         "Q39.106"
       ],
       "checks": [
         {
-          "cmd": "node packages/finder/test/gate.mjs law law.node",
+          "cmd": "node packages/finder/test/gate.mjs purity surface internal internal.node law law.node",
           "timeout_s": 300
         },
         {
@@ -417,7 +508,15 @@
       "protect": [
         "packages/finder/src/types.ts",
         "packages/finder/src/index.ts",
-        "packages/finder/test/gate.mjs"
+        "packages/finder/test/gate.mjs",
+        "packages/finder/src/internal/hash.ts",
+        "packages/finder/src/internal/canonical.ts",
+        "packages/finder/src/internal/words.ts",
+        "packages/finder/src/internal/domain.ts",
+        "packages/finder/src/internal/languages.ts",
+        "packages/finder/src/internal/dates.ts",
+        "packages/finder/src/data/shared-hosts.json",
+        "packages/finder/test/random.ts"
       ]
     },
     {
@@ -427,7 +526,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "The function that decides whether a stranger may be written to; frozen cases and a second table hold it.",
+      "why": "Opus, as the outline names it: judging what an unforeseen case (odd codes, days, tables) must answer on the closing side, where frozen cases do not look, decides whether a stranger is written to against the law.",
       "depends_on": [
         "TLFKS02a",
         "TLFKS06"
@@ -438,7 +537,7 @@
       ],
       "checks": [
         {
-          "cmd": "node packages/finder/test/gate.mjs guard guard.node",
+          "cmd": "node packages/finder/test/gate.mjs purity surface internal internal.node guard guard.node",
           "timeout_s": 300
         },
         {
@@ -467,6 +566,14 @@
         "packages/finder/src/types.ts",
         "packages/finder/src/index.ts",
         "packages/finder/test/gate.mjs",
+        "packages/finder/src/internal/hash.ts",
+        "packages/finder/src/internal/canonical.ts",
+        "packages/finder/src/internal/words.ts",
+        "packages/finder/src/internal/domain.ts",
+        "packages/finder/src/internal/languages.ts",
+        "packages/finder/src/internal/dates.ts",
+        "packages/finder/src/data/shared-hosts.json",
+        "packages/finder/test/random.ts",
         "packages/finder/test/law.cases.ts",
         "packages/finder/test/law.reference.ts",
         "packages/finder/test/law-cases.test.ts"
@@ -481,14 +588,14 @@
       "effort": "medium",
       "why": "A table of eight rows with its order and rounding fixed in the brief.",
       "depends_on": [
-        "TLFKS01"
+        "TLFKS01b"
       ],
       "covers": [
         "Q39.108"
       ],
       "checks": [
         {
-          "cmd": "node packages/finder/test/gate.mjs share share.node",
+          "cmd": "node packages/finder/test/gate.mjs purity surface internal internal.node share share.node",
           "timeout_s": 300
         },
         {
@@ -512,7 +619,15 @@
       "protect": [
         "packages/finder/src/types.ts",
         "packages/finder/src/index.ts",
-        "packages/finder/test/gate.mjs"
+        "packages/finder/test/gate.mjs",
+        "packages/finder/src/internal/hash.ts",
+        "packages/finder/src/internal/canonical.ts",
+        "packages/finder/src/internal/words.ts",
+        "packages/finder/src/internal/domain.ts",
+        "packages/finder/src/internal/languages.ts",
+        "packages/finder/src/internal/dates.ts",
+        "packages/finder/src/data/shared-hosts.json",
+        "packages/finder/test/random.ts"
       ]
     },
     {
@@ -522,7 +637,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "A state machine over money; the review runs on Fable once, because it limits money (COORDINATION section 13, point 2).",
+      "why": "Opus, as the outline names it: judging which properties prove that money is never spent twice, and finding event orders the cases miss; the review runs on Fable once, because it limits money (COORDINATION section 13, point 2).",
       "depends_on": [
         "TLFKS02b"
       ],
@@ -531,7 +646,7 @@
       ],
       "checks": [
         {
-          "cmd": "node packages/finder/test/gate.mjs money money.node",
+          "cmd": "node packages/finder/test/gate.mjs purity surface internal internal.node money money.node",
           "timeout_s": 300
         },
         {
@@ -564,6 +679,14 @@
         "packages/finder/src/types.ts",
         "packages/finder/src/index.ts",
         "packages/finder/test/gate.mjs",
+        "packages/finder/src/internal/hash.ts",
+        "packages/finder/src/internal/canonical.ts",
+        "packages/finder/src/internal/words.ts",
+        "packages/finder/src/internal/domain.ts",
+        "packages/finder/src/internal/languages.ts",
+        "packages/finder/src/internal/dates.ts",
+        "packages/finder/src/data/shared-hosts.json",
+        "packages/finder/test/random.ts",
         "packages/finder/test/money.cases.ts",
         "packages/finder/test/money-cases.test.ts"
       ]
@@ -577,14 +700,14 @@
       "effort": "medium",
       "why": "Two small functions with their arithmetic fixed.",
       "depends_on": [
-        "TLFKS01"
+        "TLFKS01b"
       ],
       "covers": [
         "Q39.110"
       ],
       "checks": [
         {
-          "cmd": "node packages/finder/test/gate.mjs score score.node",
+          "cmd": "node packages/finder/test/gate.mjs purity surface internal internal.node score score.node",
           "timeout_s": 300
         },
         {
@@ -608,7 +731,15 @@
       "protect": [
         "packages/finder/src/types.ts",
         "packages/finder/src/index.ts",
-        "packages/finder/test/gate.mjs"
+        "packages/finder/test/gate.mjs",
+        "packages/finder/src/internal/hash.ts",
+        "packages/finder/src/internal/canonical.ts",
+        "packages/finder/src/internal/words.ts",
+        "packages/finder/src/internal/domain.ts",
+        "packages/finder/src/internal/languages.ts",
+        "packages/finder/src/internal/dates.ts",
+        "packages/finder/src/data/shared-hosts.json",
+        "packages/finder/test/random.ts"
       ]
     },
     {
@@ -620,14 +751,14 @@
       "effort": "medium",
       "why": "Arithmetic over fixed tables with every edge named in the brief.",
       "depends_on": [
-        "TLFKS01"
+        "TLFKS01b"
       ],
       "covers": [
         "Q39.111"
       ],
       "checks": [
         {
-          "cmd": "node packages/finder/test/gate.mjs days days.node",
+          "cmd": "node packages/finder/test/gate.mjs purity surface internal internal.node days days.node",
           "timeout_s": 300
         },
         {
@@ -651,7 +782,15 @@
       "protect": [
         "packages/finder/src/types.ts",
         "packages/finder/src/index.ts",
-        "packages/finder/test/gate.mjs"
+        "packages/finder/test/gate.mjs",
+        "packages/finder/src/internal/hash.ts",
+        "packages/finder/src/internal/canonical.ts",
+        "packages/finder/src/internal/words.ts",
+        "packages/finder/src/internal/domain.ts",
+        "packages/finder/src/internal/languages.ts",
+        "packages/finder/src/internal/dates.ts",
+        "packages/finder/src/data/shared-hosts.json",
+        "packages/finder/test/random.ts"
       ]
     },
     {
@@ -663,14 +802,14 @@
       "effort": "medium",
       "why": "Lists and one matching rule, proven by 500 examples; Opus reviews the languages.",
       "depends_on": [
-        "TLFKS01"
+        "TLFKS01b"
       ],
       "covers": [
         "Q39.111"
       ],
       "checks": [
         {
-          "cmd": "node packages/finder/test/gate.mjs answer answer.node",
+          "cmd": "node packages/finder/test/gate.mjs purity surface internal internal.node answer answer.node",
           "timeout_s": 300
         },
         {
@@ -694,7 +833,15 @@
       "protect": [
         "packages/finder/src/types.ts",
         "packages/finder/src/index.ts",
-        "packages/finder/test/gate.mjs"
+        "packages/finder/test/gate.mjs",
+        "packages/finder/src/internal/hash.ts",
+        "packages/finder/src/internal/canonical.ts",
+        "packages/finder/src/internal/words.ts",
+        "packages/finder/src/internal/domain.ts",
+        "packages/finder/src/internal/languages.ts",
+        "packages/finder/src/internal/dates.ts",
+        "packages/finder/src/data/shared-hosts.json",
+        "packages/finder/test/random.ts"
       ]
     },
     {
@@ -704,16 +851,16 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Deciding whether a fact holds a claim needs judgment in five languages.",
+      "why": "Judging when a fact holds a number, a price or a claim, and which harmless phrases pass, in five languages.",
       "depends_on": [
-        "TLFKS01"
+        "TLFKS01b"
       ],
       "covers": [
         "Q39.112"
       ],
       "checks": [
         {
-          "cmd": "node packages/finder/test/gate.mjs letter-claims letter-claims.node",
+          "cmd": "node packages/finder/test/gate.mjs purity surface internal internal.node letter-claims letter-claims.node",
           "timeout_s": 300
         },
         {
@@ -737,7 +884,15 @@
       "protect": [
         "packages/finder/src/types.ts",
         "packages/finder/src/index.ts",
-        "packages/finder/test/gate.mjs"
+        "packages/finder/test/gate.mjs",
+        "packages/finder/src/internal/hash.ts",
+        "packages/finder/src/internal/canonical.ts",
+        "packages/finder/src/internal/words.ts",
+        "packages/finder/src/internal/domain.ts",
+        "packages/finder/src/internal/languages.ts",
+        "packages/finder/src/internal/dates.ts",
+        "packages/finder/src/data/shared-hosts.json",
+        "packages/finder/test/random.ts"
       ]
     },
     {
@@ -747,7 +902,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Joins all problems into the one function that lets a letter out.",
+      "why": "Judging where a greeting, pressure, model text or a sensitive remark begins in five languages; the lists are open and a gap lets a bad letter out.",
       "depends_on": [
         "TLFKS12a"
       ],
@@ -756,7 +911,7 @@
       ],
       "checks": [
         {
-          "cmd": "node packages/finder/test/gate.mjs letter letter.node",
+          "cmd": "node packages/finder/test/gate.mjs purity surface internal internal.node letter letter.node",
           "timeout_s": 300
         },
         {
@@ -784,7 +939,15 @@
       "protect": [
         "packages/finder/src/types.ts",
         "packages/finder/src/index.ts",
-        "packages/finder/test/gate.mjs"
+        "packages/finder/test/gate.mjs",
+        "packages/finder/src/internal/hash.ts",
+        "packages/finder/src/internal/canonical.ts",
+        "packages/finder/src/internal/words.ts",
+        "packages/finder/src/internal/domain.ts",
+        "packages/finder/src/internal/languages.ts",
+        "packages/finder/src/internal/dates.ts",
+        "packages/finder/src/data/shared-hosts.json",
+        "packages/finder/test/random.ts"
       ]
     },
     {
@@ -805,7 +968,7 @@
       ],
       "checks": [
         {
-          "cmd": "node packages/finder/test/gate.mjs fixed fixed.node",
+          "cmd": "node packages/finder/test/gate.mjs purity surface internal internal.node fixed fixed.node",
           "timeout_s": 300
         },
         {
@@ -837,7 +1000,15 @@
       "protect": [
         "packages/finder/src/types.ts",
         "packages/finder/src/index.ts",
-        "packages/finder/test/gate.mjs"
+        "packages/finder/test/gate.mjs",
+        "packages/finder/src/internal/hash.ts",
+        "packages/finder/src/internal/canonical.ts",
+        "packages/finder/src/internal/words.ts",
+        "packages/finder/src/internal/domain.ts",
+        "packages/finder/src/internal/languages.ts",
+        "packages/finder/src/internal/dates.ts",
+        "packages/finder/src/data/shared-hosts.json",
+        "packages/finder/test/random.ts"
       ]
     },
     {
@@ -878,7 +1049,7 @@
       ],
       "checks": [
         {
-          "cmd": "node packages/finder/test/gate.mjs complete same-answer same-answer.node guard",
+          "cmd": "node packages/finder/test/gate.mjs purity surface complete same-answer same-answer.node guard",
           "timeout_s": 300
         },
         {
@@ -902,7 +1073,10 @@
         "packages/finder/test/gate.mjs",
         "packages/finder/test/law.cases.ts",
         "packages/finder/test/law.reference.ts",
-        "packages/finder/test/money.cases.ts"
+        "packages/finder/test/law-cases.test.ts",
+        "packages/finder/test/money.cases.ts",
+        "packages/finder/test/money-cases.test.ts",
+        "packages/finder/test/key-vectors-1.json"
       ]
     }
   ]
