@@ -2127,3 +2127,65 @@ export const exchangeRates = tenantSchema.table(
     check('exchange_rates_note_length', sql`char_length(${t.note}) <= 200`),
   ],
 );
+
+// Automatic posting (part 18, migrations 1810 and 1811). Accounts, entries, documents and legal
+// entities are checked in code, so no foreign key is described here.
+export const ledgerTaxAccounts = tenantSchema.table(
+  'ledger_tax_accounts',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    packId: text('pack_id').notNull(),
+    taxCode: text('tax_code').notNull(),
+    outputAccountId: uuid('output_account_id'),
+    inputAccountId: uuid('input_account_id'),
+    reverseOutputAccountId: uuid('reverse_output_account_id'),
+    reverseInputAccountId: uuid('reverse_input_account_id'),
+    /** The revenue account of sales under this code; null: chosen by category. */
+    salesAccountId: uuid('sales_account_id'),
+    version: integer('version').notNull().default(1),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.packId, t.taxCode] }),
+    check('ledger_tax_accounts_pack_id_check', sql`${t.packId} ~ '^[a-z]{2}$'`),
+    check('ledger_tax_accounts_tax_code_check', sql`${t.taxCode} ~ '^[A-Z0-9_]{1,12}$'`),
+  ],
+);
+
+export const ledgerPostings = tenantSchema.table(
+  'ledger_postings',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    source: text('source').notNull(),
+    sourceId: uuid('source_id').notNull(),
+    documentId: uuid('document_id'),
+    legalEntityId: uuid('legal_entity_id'),
+    sourceDate: date('source_date'),
+    state: text('state').notNull(),
+    entryId: uuid('entry_id'),
+    /** The signed effect on the receivable, in minor units of the base currency. */
+    receivableBase: bigint('receivable_base', { mode: 'number' }).notNull().default(0),
+    issue: text('issue').notNull().default(''),
+    detail: jsonb('detail').notNull().default({}),
+    attempts: integer('attempts').notNull().default(0),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    unique('ledger_postings_source_key').on(t.tenantId, t.source, t.sourceId),
+    index('ledger_postings_document_idx')
+      .on(t.tenantId, t.documentId)
+      .where(sql`${t.documentId} is not null`),
+    index('ledger_postings_state_idx')
+      .on(t.tenantId, t.state, t.updatedAt, t.id)
+      .where(sql`${t.state} <> 'posted'`),
+    check('ledger_postings_source_check', sql`${t.source} ~ '^[a-z][a-z_]{0,29}$'`),
+    check('ledger_postings_state_check', sql`${t.state} in ('posted', 'failed', 'skipped')`),
+    check('ledger_postings_detail_check', sql`jsonb_typeof(${t.detail}) = 'object'`),
+    check('ledger_postings_entry_check', sql`(${t.state} = 'posted') = (${t.entryId} is not null)`),
+  ],
+);

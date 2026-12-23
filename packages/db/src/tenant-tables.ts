@@ -92,6 +92,10 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   legal_entities: { restore: 'restore' },
   currencies: { restore: 'restore' },
   exchange_rates: { restore: 'restore' },
+  // T18A: the accounts of the tax codes and what automatic posting did with each source go back
+  // with the accounts, entries and documents they describe.
+  ledger_tax_accounts: { restore: 'restore' },
+  ledger_postings: { restore: 'restore' },
   // keep: records of what was done outside, evidence, idempotency keys, credentials, devices and
   // security settings.
   audit_log: { restore: 'keep' },

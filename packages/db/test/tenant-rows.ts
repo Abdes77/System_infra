@@ -311,6 +311,19 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       },
     };
   },
+  // T18A: the accounts of one tax code of a pack, and one source that could not be posted.
+  ledger_tax_accounts: (tenantId) => ({
+    row: { tenant_id: tenantId, pack_id: 'xa', tax_code: 'XA_STD' },
+  }),
+  ledger_postings: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      source: 'invoice',
+      source_id: newId(),
+      state: 'failed',
+    },
+  }),
   jobs_done: (tenantId) => ({
     row: { tenant_id: tenantId, outbox_id: newId(), job: 'test.job' },
   }),
