@@ -12,13 +12,14 @@ read before the scanner called it clean. The owner can look at each table's colu
 
 - **autobuild/CORRECTIONS.md lines 7 and 9**; autobuild/SPEC.md Q40.105, KPI "Staging"; docs/design/part-40-core.md 4.3
   (`tables.get`), 4.5, 5.1 whole, section 6 case 11; docs/design/part-40.md 14.2
+- autobuild/reports/TIMPS1S06c.md, "For S06d", and TIMPS1S06c.review.md, "Seen, not changed"
 - autobuild/reports/TIMPS1S06b.md, `Contract differences:`; the newest report of track TIMPR on time and memory
   (`git grep -n 'MB' -- autobuild/reports autobuild/archive/TIMPR docs/DECISIONS.md`, the lines on `@erp/intake-files`)
 - packages/server/src/intake/{collect,stage,uploads,store}.ts, packages/server/src/procedures/csv-import.ts (`restore`)
 
 ## Owns
 
-- packages/server/src/intake/{collect,store}.ts (and stage.ts where a defect shows)
+- packages/server/src/intake/{collect,store}.ts (and stage.ts with its stage.test.ts: the argument named below, or where a defect shows)
 - packages/api-contract/src/contract/intake/{tables,index}.ts, packages/server/src/procedures/intake/{tables,index}.ts
 - packages/server/test/intake/{collect.test.ts,collect.slow.test.ts}, isolation-inputs/intake.ts,
   packages/server/test/isolation/intake-cases/staging.ts (new) and intake.test.ts (mount it),
@@ -49,7 +50,10 @@ project's limits; its code becomes `error_code`; notices at most 100, and they m
 of a zip, never a cell (`detail` too: check what the package puts there, and drop it when in doubt). All tables of a source plus what stays staged must fit
 both limits before its first row is written, else `too_many_rows` or `too_many_bytes` and nothing of it is staged. Per table
 `beginObject` with `bySignature: true`, pages of 5,000 rows (1,000 a statement), `endObject`; the source `staged`. A second
-table in one collect never takes a key another table of the same collect took. The column `erp_import_problem` is dropped and
+table in one collect never takes a key another table of the same collect took: `beginObject` cannot know that, so it gets one more argument, the
+keys this collect has taken, kept in the run's `progress` so that going on after a cut knows them too. `object_stale` of `stagePage` or `stale` of
+`endObject`: begin that table again from its first row. A page is cut by bytes as well as by rows, because 5,000 rows of very long cells may not
+fit the 5 s of a transaction. A table that took another's key is found by its columns only, not by its new name: say in the report what the person sees then. The column `erp_import_problem` is dropped and
 every cell of such a table goes through `restore`. One bad file does not stop the others; all bad: `failed`, `no_source_read`.
 
 **Time and memory: a choice.** The design counts on 5 s to read a file again in every slice. TIMPR measured about 7 s
@@ -87,7 +91,7 @@ one hash); prints job seconds, size of `intake_rows` with its indexes, peak memo
 ## Done when
 
 - `pnpm test packages/server/test/intake/collect.test.ts` passes with TIMPR's own fixtures where they fit: every format; each
-  refusal code; mixed good and bad files; both limits; the same file again under its name and under a new one; the
+  refusal code; mixed good and bad files; both limits; the same file again under its name and under a new one; two tables of the same columns in one collect, also with a cut between them; a page of very long cells; the
   problem column; a file whose bytes are gone beside one that is there; a member who leaves midway; an export queued during a collect of a large file ends first
 - `ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/collect.slow.test.ts` passes at target
 - `node autobuild/steps/timps1-gate.mjs cases 1 11` exits 0
