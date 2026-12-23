@@ -65,11 +65,18 @@ a test database. The client role reaches the table only through functions.
 - `tenants.delete` removes the rows of `ads_due`; `RESTORE_OUTSIDE` `keep` with its reason; `ads_test_clock` names no tenant.
 - `ads-due.test.ts` runs in a scratch database (contract section 4): others would take its rows. The file
   `packages/db/test/dated/scratch.ts` shows how.
+- **`ads_due_tenants` has a time limit** (review of TADSS06: a `due` that hangs holds up the schedules of the whole process). The
+  typed method runs it in one transaction that first sets `statement_timeout` to 3 s with `set_config(…, true)`, so that the wait
+  for a lock ends too, and gives up after 5 s in all, a connection that never comes included. **It then throws; that means: nobody
+  is named this minute, and the next minute asks again.** `runSchedules` logs it and goes on with the other schedules. A timed-out
+  claim is rolled back, so no `due_at` has moved; when only the answer came too late, those tenants come again after their 10
+  minutes.
 
 ## Done when
 
 - `ads_due_tenants`: limits 1 and 1,000 pass, 0 and 1,001 are refused; 30 tenants with mixed times, some equal, come in the order of
-  `due_at`, then of id, over three calls
+  `due_at`, then of id, over three calls; behind a table lock that another connection holds the call throws within 5 s, no row has
+  moved, the connection is usable, and the call after the lock is gone names the tenants
 - both `db:migrate` commands run twice without a change
 - `ads-due.test.ts`: fifty callers take each tenant once; two databases; a next time of 180 minutes stays; a wake-up before the
   claim, between claim and begin, during a run and after it

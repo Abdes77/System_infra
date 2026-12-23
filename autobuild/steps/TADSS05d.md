@@ -34,11 +34,12 @@ listener TADM will set.
 
 - `4118` replaces the check `ads_alarms_code_check` by one with the 17 codes of Q41.1183 (`wrong_account` among them) and the five
   that TADP and TADA will raise: `rule_note`, `rule_last_ad`, `brief_incomplete`, `plan_invalid`, `plan_waiting` (NOTES section 8),
-  and the nine of TADI: `scope_lost`, `leads_unbound`, `leads_waiting`, `leads_behind`, `leads_no_access`, `leads_maybe_lost`,
-  `lead_missing`, `lead_unreadable`, `lead_foreign`. Values only, no behaviour, a DECISIONS line. The list is the constant
-  `ADS_ALARM_CODES` in `packages/db/src/ads-lists.ts` (TADSS05a), and a test compares it with the check in the database;
-  `AdsAlarmCode` is its type. The platform check gets `all`, for the codes that have no single platform (`ceiling`, `exposure`). Add
-  the new checks `not valid`, then `validate`, then drop the old: additive for the migration check (`pnpm check:migrations`).
+  `budget_unreadable` (TADSS14b) and `change_stuck` (TADSS16b), and the nine of TADI: `scope_lost`, `leads_unbound`,
+  `leads_waiting`, `leads_behind`, `leads_no_access`, `leads_maybe_lost`, `lead_missing`, `lead_unreadable`, `lead_foreign`. Values
+  only, no behaviour, a DECISIONS line. The list is the constant `ADS_ALARM_CODES` in `packages/db/src/ads-lists.ts` (TADSS05a), and
+  a test compares it with the check in the database; `AdsAlarmCode` is its type. The platform check gets `all`, for the codes that
+  have no single platform (`ceiling`, `exposure`). Add the new checks `not valid`, then `validate`, then drop the old: additive for
+  the migration check (`pnpm check:migrations`).
 - `adsAlarm(code, { tenantId, platform?, accountId?, changeId?, ref? }): Promise<void>` (`ref: { scope?, form? }`, ids only: each a
   uuid or 1 to 64 characters of `A-Za-z0-9_-`, anything else is left out and logged as `bad_ref`) never throws and never fails its
   caller: one line `ads.alarm` with ids and code, `ads_alarm_note(platform ?? 'all', …)`, then the listener. `setAdsAlarm(listener |

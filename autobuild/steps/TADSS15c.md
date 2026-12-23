@@ -12,14 +12,15 @@ A change is judged on what is true at that moment and marked as being sent, in o
 ## Read
 
 - autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
+- autobuild/steps/TADS-part-a.md, A: `ErrorVerdict`, points 2 and 3; E (Q41.1576, 4)
 - docs/design/part-41.md lines 228 to 255, 321 to 332
 - packages/server/src/advertising/limits/*.ts, changes/{journal,write}.ts, accounts/rows.ts; docs/ARCHITECTURE.md, the lock order
 - packages/ads/src/guard.ts, the head comment and rules
 
 ## Owns
 
-- packages/server/src/advertising/changes/{claim,fresh,effect}.ts, limits/exposure.ts
-- packages/server/test/advertising/changes/{claim,exposure,effect}.test.ts
+- packages/server/src/advertising/changes/{claim,fresh}.ts, limits/exposure.ts
+- packages/server/test/advertising/changes/{claim,exposure}.test.ts
 
 ## Do not change
 
@@ -31,17 +32,13 @@ A change is judged on what is true at that moment and marked as being sent, in o
   of the row. Locks in the order of Q41.1151; a test records the statements of every path and compares the order. Rates, features,
   `ads_platform_state` and bindings are read before the locks, the stops again after them.
 - Reasons to the journal: guard refusals are `refused`, but for these, which wait: `edit_rate`; `no_figures` and an old copy
-  (`stale`, a read is queued); no funds yet for a `starting` tenant (`funds`); exposure (`exposure`, again after 30 minutes).
+  (`stale`, a read is queued); no funds yet for a `starting` tenant (`funds`); **`unknown_budget` (`stale`): judged again after
+  every complete structure or figures read, never final** (TADSS14b tells the tenant why); `no_figures` of an account that was never
+  read (`stale`), taken up as soon as that read is complete; exposure (`exposure`, again after 30 minutes).
 - **`total_cap` while the tenant's accounts stand in two calendar months at `now` is `waiting`, `month_turn`**, `next_at` = the
   midnight at which the last of its accounts enters the new month, plus one minute (NOTES section 8, TADK: the total is summed by
   calendar month). It is shown as "waits for the month to turn", raises no alarm and no failure count. If `total_cap` stands beside
   another cap or the accounts are in one month: `refused`. A pause passes at any time.
-- **A change half done** (Meta and TikTok set an end day per ad group). `effect.ts`: `applyEffect(tx, change, steps, { sentAt,
-  confirmedAt })` writes to mirror and budget days what the finished steps did, through `itemAfter` only (`end_day_moved` too); a
-  campaign's end day is the latest of its ad groups. `settlePartial(tx, change)` calls it and answers `partial: false`. When the
-  guard, a stop or a lower limit refuses a `partial` change, the claim does that in the same transaction and only then writes
-  `refused`; without it the guard would keep the old end day and the next structure read would stop a managed account as
-  `changed_outside`. TADSS16 uses the same function to record.
 - Exposure (Q41.1136): `ceil` of (`fundsNeededMinor` less what is spent) in US cents with the rate up, `ads_exposure_put` before the
   commit; no rate: `exposure`.
 - A raise needs figures under 24 hours old and budget, status and end day read under 60 minutes ago (`fresh.ts`).
@@ -52,20 +49,26 @@ A change is judged on what is true at that moment and marked as being sent, in o
   (TADX asks there once more, TADP too). Build no hook and no option for it.
 - In mode `approve` the kernel answers `needs_approval` for a pause of basis `plan` too; only basis `safety` passes (so A5-17 uses
   one). A7-5 (`total_cap` in two months) is yours: read what TADSS01 found; the case stays.
+- **`holds: 'account'`** (Q41.1519, 3): while a change of the account is `waiting` with `holds_account`, no other change of it but a
+  lowering one is claimed: it waits (`account`). Not stored anywhere else.
+- A `partial` change that is refused is settled by `settlePartial` (TADSS15d) in the claim's own transaction. For `open_group` the
+  group is then paused.
+- Basis `runner` passes the modes: a pause with it goes through in `automatic`, `approve` and `suggest`.
 
 ## Done when
 
+- one account with a held change: a raise waits, a pause and a lower budget go out, another account is free; a pause of basis
+  `runner` in `approve` and `suggest`
+- a second account is connected while a raise is ready: it waits and goes on after the first read; the same with a budget nobody can
+  read
 - a share that rises between the preview and the claim: the claim counts the new one
 - two workers, a stop between read and commit, a limit lowered in flight, a refund during the claim, 50 raises of which one fits:
   each on real connections
 - `month_turn`: Kiritimati and Pago Pago on the 1st: waits, then passes after the last midnight; the same in the middle of a month
   is `refused`; a pause goes through meanwhile
-- the order of locks on every path
-- exposure with fifty tenants at the ceiling (its own database)
-- 1 of 3 ad groups moved, then a refusal, a stop, a lowered limit: the guard counts the later end day, nothing is `changed_outside`
+- the order of locks on every path; exposure with fifty tenants at the ceiling (its own database)
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/changes/claim.test.ts
-  packages/server/test/advertising/changes/exposure.test.ts packages/server/test/advertising/changes/effect.test.ts` passes, and so
-  do the other commands of the plan for this step
+  packages/server/test/advertising/changes/exposure.test.ts` passes, and so do the other commands of the plan for this step
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
   --step TADSS15c` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS15c` (the full `pnpm verify`;
   contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
@@ -83,5 +86,5 @@ for a cycle; then for a read before its lock. A reviewer does not run the full `
 **Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
 
 ```
-| TADS | TADSS15c | second look at the claim and exposure (money path, lock order), the share of lead finding in its locks and its total (independent review done on Opus at high) | `git log --oneline --grep '^TADSS15c'` |
+| TADS | TADSS15c | second look at the claim and exposure (money path, lock order), the share of lead finding in its locks and its total, what waits instead of being refused, and what a held account lets through (independent review done on Opus at high) | `git log --oneline --grep '^TADSS15c'` |
 ```

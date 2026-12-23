@@ -38,9 +38,15 @@ A plan is launched, launched again as a new version, and ended, without a second
   plan's accounts are read in that place too, under the lock on `ads_settings`. TADA adds two options there after the merge; build
   none.
 - What `paused_by` `policy`, `staff` or `safety` paused is not started by a later launch (TADSS16's table; the kernel's rule).
+- **A newer version cancels what the older one still wanted**: in the launch's own transaction every open change (`proposed`,
+  `waiting`, `ready`, not `partial`) of an older version of that plan that the new one does not want, such as the `create_ad` of a
+  dropped ad, is `cancelled`, reason `plan_moved_on`. `sending`, `unknown` and `partial` are finished; what they make is paused by
+  TADSS16b.
 
 ## Done when
 
+- version 2 drops an ad whose create is ready, waiting, proposed, sending, unknown and partial: the first three are cancelled, the
+  others end paused; a change both versions want is kept
 - an ad paused by the basis `test`, then version 2 with that ad: it stays paused
 - version 2 saved with another last day and not launched: nothing moves
 - launch, repeat after a stop at every write (a fault seam), version 2 with less, more, another ad, no campaign for one account
@@ -66,5 +72,5 @@ reviewer does not run the full `pnpm verify` (contract section 1).
 **Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
 
 ```
-| TADS | TADSS18b | second look at launching and ending a plan (money path) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS18b'` |
+| TADS | TADSS18b | second look at launching and ending a plan (money path), and what a newer version cancels (independent review done on Opus at high) | `git log --oneline --grep '^TADSS18b'` |
 ```

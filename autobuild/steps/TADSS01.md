@@ -47,6 +47,10 @@ TADSS07a, and what else is in `main`.
   merged `guardChanges` and write under `Differs:` what it answers. The cases are not changed to fit; a kernel without the rule is
   `Plan changes needed:` for TADSS13 or TADSS15c.
 - The kernel's basis `test` has a free text `testId`: check it, TADSS15b relies on it.
+- **Part A of the bindings** (autobuild/steps/TADS-part-a.md): compare it with `autobuild/specs/TADR/SPEC.md` in `main`, or on
+  `origin/claude/specs-bindings` while it is not merged; a difference goes under `Plan changes needed:` with the brief (TADSS07b to
+  17b). Check that `@erp/ads` exports a rule for "lowers" (`isLowering` stands inside `guard.ts` on its branch and is not exported):
+  TADSS10c needs it; else name it there.
 
 ## Done when
 

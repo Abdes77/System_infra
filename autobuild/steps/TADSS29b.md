@@ -31,6 +31,7 @@
 - Compare the journal with the simulator's truth: created twice, applied twice, lost, a change whose end differs. Each must be 0;
   the points and kinds are counted and must all occur.
 - A planted fault (`no_read_back`) must be found.
+- The kinds include `open_group` and `start` at LinkedIn, and creates of many requests.
 
 ## Done when
 

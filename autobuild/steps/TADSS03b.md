@@ -46,6 +46,12 @@ key and a state that contradicts its own columns.
   `draft`, `running`, `ended`.
 - Indexes: `(tenant_id, state, next_at)`, `(tenant_id, account_id, created_at desc)`, and `(tenant_id, account_id) where state in
   ('sending','unknown')`. `ads_changes` of one plan running per account is a rule of code (TADSS18b).
+- **Columns for later steps, from the start** (Part A of the bindings; a DECISIONS line): `ads_changes.first_sent_at timestamptz`
+  (first claim, then never moved), `need text`, `need_who text` (`tenant`, `staff`), `need_since timestamptz`, `holds_account
+  boolean not null default false`: what an answer of the platform asks of a person (TADSS16b). `need`, `need_who`, `need_since` are
+  set together, only in `waiting` or `failed`; `holds_account` only in `waiting` with a need. `need` has the format of
+  `wait_reason`. Index `(tenant_id, account_id) where holds_account`. New reasons (`plan_moved_on`, `overtaken`, `claim_gone`) need
+  nothing: every reason is checked by its form only.
 
 ## Done when
 

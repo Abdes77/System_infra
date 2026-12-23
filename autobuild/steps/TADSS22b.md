@@ -45,13 +45,17 @@ The spending of every account is read when it is due, by whichever way its platf
 - A campaign id without a mirror row makes structure due.
 - `readPages`: after a throw you have the last cursor but no new count of pages; keep the count with the cursor, as TADSS14.
 - The end of a complete daily reading is one place where a later track can add one line (TADX, TADP); build no hook.
+- **The first read of a new account is a `watch` reading over its whole span** (its first day until today), before the reads of
+  other accounts. After every complete reading `wakeWaiting` for `stale`. `ads_reads.report_id` holds the id of a report under way,
+  so that asking for it passes `sourcesOf`; it is cleared with it.
 
 ## Done when
 
 - a report that says `done` without a link
 - `spans.test.ts`: a month's end, clock changes, 40 days lost, a new account, the span after 5 dead days, LinkedIn in `UTC`
 - both ways on the simulated platforms: complete, stopped at each point, halved, failed after 2 hours
-- `figures_read_at` is the instant before the first page also through the job
+- `figures_read_at` is the instant before the first page also through the job; a second account connected while a raise waits: its
+  first complete reading takes the raise up
 - an account connected on the 20th with 900 spent since the 1st and a limit of 1,000: after the first reading the guard refuses a
   raise that needs more than the 100 left
 - the job dead for 5 days, then one `watch`: the guard's verdict counts every day in between

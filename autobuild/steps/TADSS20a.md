@@ -38,9 +38,14 @@ Once a day the exact exposure is written, old rows go and lost routes are given 
 - `dailyUpkeep(db, actor, now)`, called by TADSS20b's job: with the row lock on `ads_settings` held, the exact exposure (`exact:
   true`); then `clearOld` (TADSS22a) and `tidyRoutes` (TADSS11a), each in transactions of its own. For every account in its `lost`
   (open here, its route with another tenant): `adsAlarm` (TADSS05d) with the code `wrong_account`, and nothing is changed.
+- `no_figures` of an account that was never read, and `unknown_budget`, are waits (TADSS15c), no refusals: nothing is lowered for
+  them.
+- LinkedIn refuses a lower budget with `FIELD_VALUE_TOO_LOW` or `CONDITIONAL_VALUE_TOO_LOW`: the campaign is paused, one line in the
+  table (`autobuild/steps/TADS-part-a.md`, C, Q41.1590, 4).
 
 ## Done when
 
+- the two codes of LinkedIn
 - each row of the table on a simulated platform, and that the worst case after it is lower than before
 - a refusal that repeats for 30 days makes at most one change a day
 - basis `plan`, `staff`: nothing written

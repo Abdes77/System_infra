@@ -12,6 +12,7 @@ by one tenant even when a process dies half way.
 ## Read
 
 - autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
+- autobuild/steps/TADS-part-a.md, A, point 10
 - packages/db/migrations/platform/4119_ads_routes.sql (the functions' comments), packages/db/migrations/tenant/4110_ads_accounts.sql
 - packages/server/src/schedule/calendly.ts (a route claimed around a tenant commit, and given back)
 - packages/server/src/connectors/store.ts lines 90 to 140
@@ -26,7 +27,7 @@ by one tenant even when a process dies half way.
 
 ## Do not change
 
-- `accounts/{discover,connect,identity,disconnect}.ts` (TADSS11b).
+- `accounts/{discover,connect,disconnect}.ts` (TADSS11b), `identity.ts` (TADSS11c).
 - What section 3 of the contract file lists; every file of another track; autobuild/ but for your report and FINDINGS.md.
 
 ## Interfaces and what is settled
@@ -40,13 +41,13 @@ by one tenant even when a process dies half way.
   read fails: the route stays, and `tidyRoutes` decides later. It was `held`: leaves the route, and puts it back on the account id
   of the tenant's own row when there is one. `taken`: `AccountInUse`, which names nobody. A crash leaves a route of the same tenant:
   harmless to it, cleared by `tidyRoutes`.
-- `tidyRoutes(db, now)`, which TADSS20a calls daily, works both ways and answers `{ lost: accountId[] }`. A route claimed over an
-  hour ago that no row of the tenant may keep (next point) is released, by its claim id; a route with the wrong account id is put
-  right, never released. An account that is not closed and holds no route (`account`, and `page` when it has one) claims it again;
-  `taken`: its id is in `lost`, and TADSS20a raises the alarm. **Never claimed back, and never in `lost`: the route `page` of a
-  managed account** (a missing one means the Page was given up; only TADM claims it anew) **and any route of an account in
-  `lost_access`** (staff may have given it up). A route that is kept only for a closed managed account and lacks `kept_closed` gets
-  it. It ends with `ads_routes_clear`.
+- `tidyRoutes(db, { now, namedAs })`, which TADSS20a calls daily, works both ways and answers `{ lost: accountId[] }`. A route
+  claimed over an hour ago that no row of the tenant may keep (next point) is released, by its claim id; a route with the wrong
+  account id is put right, never released. An account that is not closed and holds no route (`account`, and `page` when it has one)
+  claims it again; `taken`: its id is in `lost`, and TADSS20a raises the alarm. **Never claimed back, and never in `lost`: the route
+  `page` of a managed account** (a missing one means the Page was given up; only TADM claims it anew) **and any route of an account
+  in `lost_access`** (staff may have given it up). A route that is kept only for a closed managed account and lacks `kept_closed`
+  gets it. It ends with `ads_routes_clear`.
 - **Routes at the end of an account** (settled by the chain session, TADM Q41.1251 corrected; one DECISIONS line): `routeClaims(db,
   accountId)` reads the claim ids of that account's routes **before** the closing commit, and `releaseRoutes(db, { accountId,
   claims, now })` runs after it, with only those claim ids and never one it looks up: a reconnect, or a second account taking the
@@ -66,20 +67,26 @@ by one tenant even when a process dies half way.
   currency other than the tenant's budget currency when one is set, a route held elsewhere, an unknown zone, digits of a currency
   `@erp/money` does not know. The row starts `requested` or `active` as given; its limit row is not made here.
 - `life.ts`: `setAccountStatus(tx, { accountId, to, needs?, by, now })` works **inside the caller's transaction**, also one of the
-  staff app, and answers the row before and after, or null when another was first; along Q41.1123 and also `requested → closed`.
-  `setManagedFacts(tx, { accountId, identityId?, usable?, payable?, openedAt?, now })` is the one way to set these on a managed row;
-  the Page's route is claimed before, with `withRoute`. Both leave the audit row and event to the caller's `commitChange`
-  (`accountEvent(…)` makes the event). `noteAccessError(db, actor, { accountId, class, now })`: the second `auth` or `permission`
-  within 10 minutes (`access_error_at` holds the first; nothing else does), or `sign_in_again` at once: `lost_access` with `needs =
-  'sign_in'`; an answer that worked clears both. `closed` is final. The notification is TADSS27's: `life.ts` emits
-  `advertising.account.changed { accountId, status, needs }`; every activation (also of a row registered as `active`) and every
-  closing leaves it in its own commit, because TADA listens.
+  staff app, and answers the row before and after, or null when another was first; it is the only writer of `status` and sets
+  `closed_at` from its `now`, null for any status but `closed`; along Q41.1123 and also `requested → closed`. `setManagedFacts(tx, {
+  accountId, identityId?, usable?, payable?, openedAt?, now })` is the one way to set these on a managed row; the Page's route is
+  claimed before, with `withRoute`. Both leave the audit row and event to the caller's `commitChange` (`accountEvent(…)` makes the
+  event). `noteAccessError(db, actor, { accountId, class, now })`: the second `auth` or `permission` within 10 minutes
+  (`access_error_at` holds the first; nothing else does), or `sign_in_again` at once: `lost_access` with `needs = 'sign_in'`; an
+  answer that worked clears both. `closed` is final. The notification is TADSS27's: `life.ts` emits `advertising.account.changed {
+  accountId, status, needs }`; every activation (also of a row registered as `active`) and every closing leaves it in its own
+  commit, because TADA listens.
 - The tenant's lock is `lockSettings` of `core/settings.ts` (TADSS12a).
+- **An identity belongs to one tenant at Meta, TikTok and LinkedIn alike** (Q41.1519, 10; differs from Q41.1121, which says Meta
+  only): an agency's sign-in lists the Pages of several customers. The route `page` is claimed, looked for and given back at all
+  three with the text of `namedAs(identity)` of the platform, handed in as a function (default: the id itself; several texts joined
+  by `~`), so that two spellings of one identity collide. Everything said of the `page` above holds for each.
 
 ## Done when
 
-- `tidyRoutes` claims back neither the `page` of a managed account nor anything of an account in `lost_access`;
-  `advertising.account.changed` once for a row registered `active`, an activation and a closing
+- two tenants with two spellings of one identity at TikTok and at LinkedIn: one gets it, given back at the end of the account;
+  `closed_at` at every closing; `tidyRoutes` claims back neither the `page` of a managed account nor anything of an account in
+  `lost_access`; `advertising.account.changed` once for a row registered `active`, an activation and a closing
 - `routes.test.ts`: two tenants at once in a loop of 50, one holder each time; the commit throws: the route is released, and free
   for another tenant after 2 minutes; the route was ours before: it stays; two registrations of one tenant at once, in both orders
   of their commits, end with one row and its route; `tidyRoutes` beside a new claim of the same key; a stop between claim and
@@ -114,5 +121,5 @@ external id, by a second registration. A reviewer does not run the full `pnpm ve
 **Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
 
 ```
-| TADS | TADSS11a | second look at `accounts/` (one account, one tenant) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS11a'` |
+| TADS | TADSS11a | second look at `accounts/` (one account, one tenant); the identities of TikTok and LinkedIn (independent review done on Opus at high) | `git log --oneline --grep '^TADSS11a'` |
 ```

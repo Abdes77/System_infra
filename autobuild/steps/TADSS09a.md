@@ -12,6 +12,7 @@ that can spend is sent before everything else is done.
 ## Read
 
 - autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
+- autobuild/steps/TADS-part-a.md, A: `ApplyStep`, points 8 and 9
 - packages/ads/src/change.ts, capabilities.ts
 - packages/server/src/advertising/binding.ts, wire.ts
 - autobuild/specs/part-41/NOTES.md section 8, "From TADB", "From TADF", "From TADT"
@@ -29,9 +30,6 @@ that can spend is sent before everything else is done.
 
 - `defaultStep(ctx, action, facts, done)` by the eight rules of Q41.1104. Cases first: `fixtures/steps.json` lists per action kind
   and platform the sequence of step keys, `after`, and which step raises, before the code.
-- `isRaising(operation, input)`: `setStatus` active, `setBudget`, `setEndDay`. `assertOrder(steps so far, next)` throws before
-  anything is sent when a raising step is not the last, is in a change of another kind, or is followed by another (only `setEndDay`
-  repeats, once per ad group). It judges a binding's own `nextStep` too.
 - `set_budget` uses `after: 'value'`, always, at TikTok on an ad group as well: an ok answer there does not prove the budget (NOTES,
   TADT). `set_status paused` is one step, `after: 'repeat'`: a stop that is `unknown` is sent again.
 - Checks before a start are read in the same run; an older `done` entry of a check does not count.
@@ -39,12 +37,23 @@ that can spend is sent before everything else is done.
   both. TADSS16 writes that entry when LinkedIn answers `DATE_TOO_EARLY`.
 - A step whose body would pass 262,144 bytes is split where the rules allow (keywords 100 at a time) and otherwise fails at build:
   only an `uploadImage` may be larger.
+- **A key holds our own id of the object, never a position** (Q41.1519, 9; differs from `setEndDay:<n>` of Q41.1104): `end_day:<our
+  id of the ad group>`. The change is finished when every ad group that is **now** not removed has its entry.
+- **Which entries a step may see is the core's to say** (Q41.1519, 8): pure function `doneFor(action, done, runStartedAt)` here,
+  used by TADSS10c: for `set_status` active only the entries of this run; for `set_budget` and `set_end_day` older entries of reads
+  are left out, those of changes stay; a key that comes again replaces its older entry.
+- `defaultStep` has no `open_group`: LinkedIn's start is its binding's. It fills none of the new members but `after` and `keep`, so
+  a binding without them behaves as before.
+- **`fineWhen` with class `transient`** counts only on a step with `after: 'repeat'` that neither raises nor creates (a `tie:` step
+  must never fail a create); on any other step it is a mistake of ours and throws (`checkStep`, here). There `transient` keeps its
+  rule: unknown, read back.
 
 ## Done when
 
+- `fineWhen: ['transient']` on a tie step is accepted, on a create, a budget, a start and a step with `after: 'value'` it throws
 - every row of `fixtures/steps.json`; each of the eight rules has a named test
-- the same `done` gives the same step for 2,000 generated states; no generated sequence has a raising step before the last
-- a planted `nextStep` that raises early, twice, or in a create throws
+- the same `done` gives the same step for 2,000 generated states
+- three ad groups A, B, C: A done and removed between two runs, or D added: each that is there now gets its request, by its own key
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/steps.test.ts` passes, and so do the other commands
   of the plan for this step
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
@@ -54,7 +63,7 @@ that can spend is sent before everything else is done.
 
 ## Out of scope
 
-- Finding places and files (TADSS09b), sending (TADSS10b).
+- `isRaising`, `assertOrder` and the exception of LinkedIn (TADSS09c); finding places and files (TADSS09b), sending (TADSS10b, 10c).
 
 ## Review
 
@@ -64,5 +73,5 @@ reviewer does not run the full `pnpm verify` (contract section 1).
 **Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
 
 ```
-| TADS | TADSS09a | second look at `defaultStep` and the rule that the raising request is last (money) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS09a'` |
+| TADS | TADSS09a | second look at `defaultStep`, `doneFor` and the keys by object (money) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS09a'` |
 ```

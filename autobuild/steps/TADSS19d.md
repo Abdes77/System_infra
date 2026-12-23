@@ -49,6 +49,7 @@ A tenant goes from `off` to `on` and back, with terms, budget and money in order
 - `core/terms.ts`, `locales/en.json` (made by TADSS07a): one more paragraph says that we may also write to businesses in the
   customer's name, from its mailbox, when it uses lead finding; `TERMS_NUMBER` becomes 2, and `TERMS_NAME_FINDER = 2`, the first
   number whose text says so. `acceptedTerms(tx): Promise<number | null>`: the number before the dot of what the tenant accepted.
+- At `off`: the hint of the budget goes to 0 (`noteBudget`, TADSS12b), after the commit.
 
 ## Done when
 

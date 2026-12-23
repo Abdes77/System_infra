@@ -42,9 +42,13 @@ and a pause that fails is tried until it works.
   each letter): `all` first, from `ads_platform_state('all')`, cause `stopped` or `sealed` (no text of staff); then the tenant's own
   stop, as long as it is noted in `ads_settings`, so in `stopping` and in `off` after it, cause a code. Two reads, no SQL over both
   schemas. It cannot read the platform's state: it throws, never null.
+- A pause that LinkedIn answers with class `invalid` is read back before it counts as failed: read as `paused`, `DRAFT` too, it is
+  confirmed; read as active it is tried again. No other class and no other status is treated so (`autobuild/steps/TADS-part-a.md`,
+  C, Q41.1589).
 
 ## Done when
 
+- the pause of a draft at LinkedIn
 - `advertisingStopped`: never started, on, stopped by the tenant and by staff, `off` after a stop, started again, `all` stopped,
   `all` sealed, one platform only (null), the platform database down
 - a stop at each point of a running raise: before the claim, between read and commit, after it, while the answer is out: at the end

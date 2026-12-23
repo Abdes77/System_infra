@@ -13,6 +13,7 @@ follows its share.
 ## Read
 
 - autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
+- autobuild/steps/TADS-part-a.md, A: `ApplyFacts.account`; D (Q41.1546)
 - docs/design/part-41.md lines 256 to 264, 295 to 320
 - packages/ads/src/budget.ts; packages/ads/test/kad1/pipeline.ts, "Google's end day"
 - packages/server/src/advertising/changes/{refused,write}.ts, core/keep.ts, accounts/routes.ts, limits/{exposure,months}.ts,
@@ -46,9 +47,13 @@ follows its share.
 - `set_account_cap` for managed accounts whose binding says `capAvailable`, at most once a day, from 5 % difference on; refused:
   `cap_failed`, nothing else is raised.
 - Nothing here raises to make up for a pause.
+- The cap is computed from `shareLeft` (TADSS13b), the same function a binding's check before a start sees as
+  `facts.account.shareLeftMinor` (Q41.1519). An end day that is null is due: `set_end_day` gives every ad group that is not removed
+  its end (Q41.1546, 6).
 
 ## Done when
 
+- an ad set without an end, added by a person to a campaign of ours, gets one
 - 40 simulated days at Google with a full, a movable and a small budget: how often and when it moved (for the movable one at most
   once a month, always on the 1st to 3rd) and that no day ran without an end
 - Meta, Microsoft, TikTok, LinkedIn: one change per campaign, looped over ad groups

@@ -11,13 +11,13 @@ One function builds the guard's input from the rows of one transaction, and clai
 ## Read
 
 - autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
+- autobuild/steps/TADS-part-a.md, C (Q41.1588 end, Q41.1590) and D (Q41.1546, 3)
 - packages/server/test/advertising/fixtures/guard-input/ and its reader
 - packages/ads/src/{guard,item,funds}.ts (contracts and comments); the lines of TADSS01 on `test/kad1/pipeline.ts`
 - packages/server/src/advertising/limits/*.ts, accounts/rows.ts
 
 ## Owns
 
-- packages/server/src/advertising/limits/ads-needs.ts, packages/server/test/advertising/limits/ads-needs.test.ts
 - packages/server/src/advertising/limits/guard-input.ts, core/objects.ts (adds the readers of the mirror; the row type is
   TADSS07b's)
 - packages/server/test/advertising/limits/guard-input.test.ts
@@ -51,30 +51,35 @@ One function builds the guard's input from the rows of one transaction, and clai
   `budgetTotal` (TADSS12a), and `funds.receivedMinor` = what `readFunds` says less `openMinor`; **neither ever below 0**, a negative
   one would read as `unknown_budget`. `budgetTotal` is called before any row of accounts, changes or objects is locked, by a preview
   too. Claim, preview, watchdog and end days get it only through this builder. No port: the fixtures hold unchanged.
-- `limits/ads-needs.ts`: `adsNeeds(tx)` word for word as in the hand-over (point 6): `git show
-  24c34d597:autobuild/specs/part-39/HANDOVER.md`. From `budgetTotal`, `buildGuardInput` and `worstCase`, never from a sum of its
-  own; **`budgetMinor` is 0 when no budget is in force** and is not lessened by the share; what cannot be computed is `unknown`,
-  never 0. It takes the locks itself, from `ads_settings` on; the caller may hold none of a later table.
 - A7-4 is yours: a month of 31 days after February. Read what TADSS01 found about it; a kernel that answers otherwise is reported,
   the case stays.
+- **The end day of a campaign**, one function in `core/objects.ts` (`campaignEndDay`), also used by `changes/outside.ts` and
+  `facts.campaignRow.endDay`: at Meta, TikTok and Microsoft the latest of its ad groups that are not removed, **null when one of
+  them has none**; without any ad group the day our own create stored. Meta's `stop_time` proves nothing and is never used.
+- **LinkedIn's empty group**: an item without cost (`dailyMinor` 0, `lifetimeLeftMinor` 0) only when **all** of this holds: it is
+  not `ours`; a complete structure read shows no campaign under it but removed ones; no create under it is `ready`, `waiting`,
+  `sending`, `unknown` or `applied` since that read was asked for. **A group of ours without a campaign has `dailyMinor` null, never
+  0**: the kernel does not judge the start of an item without cost. The start of a LinkedIn campaign alone is given with its group's
+  item and real budget.
+- An object with `unconfirmed_since` counts as active (TADSS17b). Rows of kind `conversion` and `lead_form` are no items.
 
 ## Done when
 
 - the share with a fake port: 1,000 less 300 is a limit of 700 in every caller; more claimed than the budget, more open than
   received: 0 and `total_cap` or `funds`, never `unknown_budget`; one attack case of your own (contract section 4) in group
   `others-money`: a raise that fits the budget and not the budget less what lead finding holds
-- `ads-needs.test.ts`: no budget in force, no account, a closed one, no funds row, no rate, a limit above and below what was spent
 - every fixture of TADSS02b gives its `expect` exactly
 - through `guardChanges`: a raise on 20 January of a connected Microsoft campaign without an end day that fits February (28 days)
   and not a month of 31 is refused with `next_month_cap`; at LinkedIn a budget that days times budget would allow and the kernel's
   rule does not is refused; TikTok's unlisted spending counts against the limit
 - 500 generated tenants (seeded): the input is accepted by the guard as computable whenever every budget is known; shuffling rows
   changes nothing
-- statements are counted: at most one per table; changes before objects
+- statements are counted: at most one per table; changes before objects; end days: one ad set without an end gives null although
+  `stop_time` is right; our empty group, read as empty, then its campaign made and started over the limit: refused; the empty group
+  of a new account does not stop a start, and does with each condition broken alone
 - a raise recorded between any two statements of a reader with the lock: it waits; it is seen in one place, never in none
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/limits/guard-input.test.ts
-  packages/server/test/advertising/limits/ads-needs.test.ts packages/server/test/advertising/fixtures/guard-input.test.ts` passes,
-  and so do the other commands of the plan for this step
+  packages/server/test/advertising/fixtures/guard-input.test.ts` passes, and so do the other commands of the plan for this step
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
   --step TADSS13` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS13` (the full `pnpm verify`;
   contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
@@ -92,5 +97,5 @@ compare. A reviewer does not run the full `pnpm verify` (contract section 1).
 **Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
 
 ```
-| TADS | TADSS13 | second look at `buildGuardInput` (what the guard believes; money), the share of lead finding in the total and the funds, `adsNeeds` (independent review done on Opus at high) | `git log --oneline --grep '^TADSS13'` |
+| TADS | TADSS13 | second look at `buildGuardInput` (what the guard believes; money), the share of lead finding in the total and the funds, the end day of a campaign, and which LinkedIn group costs nothing (independent review done on Opus at high) | `git log --oneline --grep '^TADSS13'` |
 ```

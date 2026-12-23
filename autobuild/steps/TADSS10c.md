@@ -1,0 +1,76 @@
+# TADSS10c · Carrying out one change
+
+- Mark: needs TADK and TADH. Exactly: as TADSS10b; the rule for "lowers" of `@erp/ads` (TADSS01 says its name). Read what TADSS01
+  wrote in docs/DECISIONS.md ("TADS: names that differ from the specs") first; the merged code wins over this brief.
+- Requirements: Q41.1103. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1103`
+
+## Outcome
+
+A change is carried out step by step through one function that can stop and go on anywhere, waits when the platform needs time, and
+never sends a raising request that is not the last.
+
+## Read
+
+- autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
+- packages/server/src/advertising/core/{send,outcome,steps,order-of-steps,assets,facts,refuse,owned}.ts, binding.ts
+- packages/server/test/advertising/sim/
+- autobuild/steps/TADS-part-a.md, A: `ApplyStep`, points 1, 4 to 8
+
+## Owns
+
+- packages/server/src/advertising/core/apply.ts
+- packages/server/test/advertising/{apply,apply-waits}.test.ts
+
+## Do not change
+
+- `core/send.ts` but for an export.
+- What section 3 of the contract file lists; every file of another track; autobuild/ but for your report and FINDINGS.md.
+
+## Interfaces and what is settled
+
+- `applyChange(env, change)` of Q41.1103: it stores each finished step before it builds the next, asks `stillMine` (TADSS15a) with
+  the claim's `attempt` before each, calls `checkStep` and `assertOrder` before each, and starts none with less than 17 s left.
+- **Which entries a step sees**: `doneFor` (TADSS09a); the run's start is an argument.
+- **For a good answer**: `waitWhen`, then `expect`, then `keep`, `carry`, `asset`. `waitWhen` ends the run with `again`, records
+  nothing and is never counted. `carry` lives in the memory of this run and is never stored, logged or shown.
+- `confirm`: the `readBack` is made after a good answer too, and the step is recorded only when it says yes. `whenFine`: a step that
+  `fineWhen` ended has the value null, writes no asset, and raises its alarm.
+- **Two rules on ids**: a step with `effect: 'change'` names at most one composed id (`isComposed`, TADSS10a), else it is our
+  mistake and nothing is sent; what a read or a create of this change gave is recorded and is a source from then on.
+- **A refusal of our own** (`AdsRefusal`): the change ends `failed` with its code, or waits when `onError` says so. When the refused
+  change was to **lower** in the kernel's sense (a pause, a budget or end day that does not raise; never a bid), the answer says
+  `pauseInstead: true` and TADSS16 pauses the campaign. A change that is `partial` is settled as half done instead, with its alarm.
+- `idsOf` of the binding says which id belongs to which `planKey`; the default is one id for one change.
+- **With none of the new members a binding behaves as before**: a test compares the requests of the five simulated wires.
+
+## Done when
+
+- `apply.test.ts` on all five simulated platforms: every action kind, a crash between any two steps goes on without a repeat, time
+  running out
+- `apply-waits.test.ts`: `waitWhen` that ends, `confirm` that says no, then yes, `fineWhen` with its alarm, `carry` lost with the
+  process, `paced` between a read and the change that uses its id (a create and a cap go on in the next run; a start begins again
+  with its first read)
+- two composed ids in one change, a raising extra without `raises`: nothing is sent
+- LinkedIn: `open_group`, then `start`, and `paced` after each of the five steps; a tie that fails with `transient` leaves its
+  create whole
+- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/apply.test.ts
+  packages/server/test/advertising/apply-waits.test.ts` passes, and so do the other commands of the plan for this step
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS10c` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS10c` (the full `pnpm verify`;
+  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  `Provides:`
+
+## Out of scope
+
+- Claim, record, stops between the steps (TADSS15c, 16, 16b); reading back after a lost answer (TADSS17).
+
+## Review
+
+By an agent that did not see the work, on Opus at high effort. Find an answer after which one request too many is sent. A reviewer
+does not run the full `pnpm verify` (contract section 1).
+
+**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+
+```
+| TADS | TADSS10c | second look at `applyChange`: the raising request last, ids of a run, refusals of our own (money, isolation) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS10c'` |
+```

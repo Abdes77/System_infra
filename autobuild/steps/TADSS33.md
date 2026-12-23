@@ -39,6 +39,8 @@ Who works on the next tracks, runs the system or must decide something finds it 
 - BUILD_REPORT without the KPI readings, which TADSS32 adds.
 - `autobuild/UI_DEFERRED.md` gets, with the lines of the reports, the terms screen of TADSS07a's report: every paragraph of
   `termsText(feeBp)` in order, before `advertising.start`; the same screen for newer terms while it runs (TADSS19d).
+- RUNBOOK also: a stop for everything needs the worker, how long it takes (TADSS30), and that repeating it wakes the tenants again;
+  `budget_unreadable` and `change_stuck`: what staff do.
 
 ## Done when
 

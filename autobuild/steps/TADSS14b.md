@@ -1,0 +1,69 @@
+# TADSS14b · What others changed
+
+- Mark: needs TADK and TADH. Exactly: `itemAfter` of `@erp/ads`. Read what TADSS01 wrote in docs/DECISIONS.md ("TADS: names that
+  differ from the specs") first; the merged code wins over this brief.
+- Requirements: Q41.1161. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1161`
+
+## Outcome
+
+What a person changed at the platform is noticed, treated by who owns the account, and never silent: a budget nobody can read has a
+name and a way to end it.
+
+## Read
+
+- autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
+- packages/server/src/advertising/sync/structure.ts, changes/{stop,journal}.ts, core/{objects,alarm}.ts
+- autobuild/steps/TADS-part-a.md, E (Q41.1576, 4), C (Q41.1590, 3), D (Q41.1546, 3 and 6)
+
+## Owns
+
+- packages/server/src/advertising/changes/outside.ts, sync/structure.ts (the call)
+- packages/server/test/advertising/outside.test.ts
+
+## Do not change
+
+- What section 3 of the contract file lists; every file of another track; autobuild/ but for your report and FINDINGS.md.
+
+## Interfaces and what is settled
+
+- `changes/outside.ts` (Q41.1161): managed: cause `changed_outside`, `stopIn` for the account (TADSS15b), alarm. Connected:
+  accepted, the new budget put in with `itemAfter`, `paused_by = 'platform'`, the watchdog made due now.
+- No reason for `changed_outside`: LinkedIn's empty group that is not ours (the conditions of TADSS13, the same function), the
+  fraction a currency loses when a budget is read back, a `conversion`.
+- The end day compared is `campaignEndDay` (TADSS13), so an ad set without an end that a person added counts.
+- **A budget that cannot be read**, of an active campaign, ours or a person's, at any platform (the guard then refuses every raise
+  of the tenant with `unknown_budget`): the need `budget_unknown` names the campaign and how to end it, a fixed daily budget or a
+  pause; `budgetNeeds(db)` answers them from the mirror, to the tenant for a person's campaign (TADSS25c shows it). The alarm
+  `budget_unreadable` once a day and campaign (`budget_alarm_on`), our own campaigns too. Both end with the first read that shows a
+  budget or a pause. One name at all platforms.
+- **A second object that shows up late** under the marker of a create that is `applied`: alarm `created_twice`, once; **nothing is
+  removed or paused**, and it is not `ours`: a copy made by a person carries our marker.
+
+## Done when
+
+- managed and connected treatment of a changed status, budget and end day
+- a budget whose word vanishes at one platform: need and alarm within one structure read, one alarm a day over three days, both gone
+  with the word back
+- a second campaign with our marker 20 minutes late: one alarm, both run on, the newer one is an item of somebody else
+- the attack cases of TADSS14 on changes by others are run here (contract section 4: their `step` moves)
+- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/outside.test.ts` passes, and so do the other commands
+  of the plan for this step
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS14b` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS14b` (the full `pnpm verify`;
+  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  `Provides:`
+
+## Out of scope
+
+- The raises that wait for it (TADSS15c).
+
+## Review
+
+By an agent that did not see the work, on Opus at high effort. Raise the spending of an account by hand in five ways and see who
+hears of it. A reviewer does not run the full `pnpm verify` (contract section 1).
+
+**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+
+```
+| TADS | TADSS14b | second look at changes by others, budgets nobody can read, a late second object (what the guard believes; money) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS14b'` |
+```

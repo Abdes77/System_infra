@@ -42,6 +42,10 @@ no managed spending the money received.
   the counts).
 - A failing history is shrunk, printed, kept in `histories/` and run by `pnpm test`. A defect is mended in the product, never in the
   check.
+- After Part A of the bindings this is the first whole run: the histories also have LinkedIn's `open_group`, a stop between two
+  steps, objects made differently, a budget nobody can read, held accounts and creates of 19 requests (print the counts). Four more
+  planted faults: a stop not read again before `open_group`; our empty LinkedIn group given as without cost; an object made
+  differently not counted; `sameId` taken as a source.
 
 ## Done when
 

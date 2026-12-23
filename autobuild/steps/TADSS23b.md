@@ -1,0 +1,63 @@
+# TADSS23b · Going on after a safety pause
+
+- Mark: needs TADK and TADH. Exactly: `guardChanges` of `@erp/ads`. Read what TADSS01 wrote in docs/DECISIONS.md ("TADS: names that
+  differ from the specs") first; the merged code wins over this brief.
+- Requirements: Q41.1177. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1177`
+
+## Outcome
+
+A safety pause ends by itself when its cause has ended, one campaign after another, and never flaps.
+
+## Read
+
+- autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
+- packages/server/src/advertising/watch/{job,act}.ts, changes/{claim,stop,resume}.ts
+- docs/design/part-41.md lines 265 to 294
+
+## Owns
+
+- packages/server/src/advertising/watch/resume.ts, one call in watch/job.ts
+- packages/server/test/advertising/watch/resume.test.ts
+
+## Do not change
+
+- What section 3 of the contract file lists; every file of another track; autobuild/ but for your report and FINDINGS.md.
+
+## Interfaces and what is settled
+
+- `watch/resume.ts`: Q41.1177 as a table cause → who may end it. Each start is a change with basis `runner`, judged by the claim;
+  refused with `total_cap` in two months it waits as `month_turn`. At most one start by itself per account in 6 hours;
+  `changed_outside` and a stop by staff never by itself; `stopped`: TADSS19c. A campaign without an end day ahead gets one first.
+- Causes that never end by themselves, only by a person going on: a failed check before a start (`not_confirmed`), an object made
+  differently (`answer_differs`), a start of LinkedIn that ended half done. Each is a line of the table; a cause that is not in the
+  table never ends by itself.
+- Only what `paused_by` `safety` paused is started, never `policy` (the loser of a test, an ad whose claim is gone), `staff`, `plan`
+  or `platform`.
+
+## Done when
+
+- each cause ends as the table says over 40 days on the set clock; a limit that fits two of three campaigns: two start; at most 4
+  starts of one account in a day
+- an unknown cause, and each of the three above: no start in 40 days
+- an ad paused for `claim_gone` stays paused when its campaign goes on
+- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/watch/resume.test.ts` passes, and so do the other
+  commands of the plan for this step
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
+  --step TADSS23b` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS23b` (the full `pnpm verify`;
+  contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
+  `Provides:`
+
+## Out of scope
+
+- Going on by a person (TADSS19c).
+
+## Review
+
+By an agent that did not see the work, on Opus at high effort. Make it flap; make it start something a person or a rule paused. A
+reviewer does not run the full `pnpm verify` (contract section 1).
+
+**Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
+
+```
+| TADS | TADSS23b | second look at starting again after a safety pause (money path) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS23b'` |
+```

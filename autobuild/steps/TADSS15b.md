@@ -33,22 +33,29 @@ uses.
   allows. It queues `advertising.apply` with `jobEvent` in the same commit (a plain name: the job comes with TADSS16; until then the
   event has no taker).
 - `proposeChanges(db, actor, changes)`: at most 200; each key computed again with `changeKey` and compared; accounts and `objectId`s
-  are rows of this tenant and of that account; `basis` `safety` is refused here; the platform is the account's. One bad change
-  refuses the list with its index, and nothing is written.
+  are rows of this tenant and of that account; `basis` `safety` is refused here; **`runner` only for `set_status` `paused` of an ad
+  of ours** (TADA; reason `claim_gone` and the like), for any other action it is refused: the guard lets `runner` past the modes
+  `approve` and `suggest`, so it must never be a way to raise; the platform is the account's. One bad change refuses the list with
+  its index, and nothing is written.
 - `stopIn(tx, { level: 'tenant' | 'account', accountId?, cause, by, now })`, in the order of Q41.1141: note the stop, `cancelOpen`,
   one safety change per active campaign of ours, queue `advertising.pause` with `jobEvent` (the job is TADSS19c's). A `partial`
   change stays. A `failed` or `refused` safety change of the same key goes back to `ready` by `safety`. `cause` may also be a code
   of a part of the system, `system_<code>` (TADM stops an account whose access is taken away): `endSystemStop(tx, { accountId,
   cause, by, now })` ends exactly a stop with that cause, and never one by staff or the tenant, nor `changed_outside`. One stop per
   account is kept, the stronger: staff, then `changed_outside`, then a system's, then the watchdog's; ending it starts nothing by
-  itself. Used by disconnecting (TADSS11b), changes by others (TADSS14), the tenant's stop and the watchdog.
+  itself. Used by disconnecting (TADSS11b), changes by others (TADSS14b), the tenant's stop and the watchdog.
 - Removed members, unknown action kinds or a `planKey` out of form are refused by a zod schema of this file; the kernel's types are
   the source.
 - The basis `test` (TADX) is accepted: its `testId` is a uuid, or `<uuid>:<n>` with n from 1 to 9999, nothing else and never longer.
   Its key follows from it, so the same wish twice is one row and the next `n` is another.
+- `pauseCampaign(tx, { objectId, cause, reason, now })` beside `stopIn`: one safety change for one campaign of this tenant, the same
+  rows and queue, `cause` of the same form; one that is open already is not written twice. Used by TADSS15d, 16, 16b, 17b and by
+  Microsoft's binding.
 
 ## Done when
 
+- basis `runner`: a pause of our ad passes; of a person's ad, a start, a budget and an end day are refused; `pauseCampaign`: twice,
+  of another tenant, beside a start in flight
 - the basis `test` with a bare id, `:1` and `:9999`; `:0`, `:01`, `:10000`, two colons and 200 characters are refused
 - one key written by twenty callers at once is one row
 - another tenant's account, object, plan and a key made for another account are refused (attack cases of group `foreign-ids`)
@@ -75,5 +82,5 @@ not run the full `pnpm verify` (contract section 1).
 **Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
 
 ```
-| TADS | TADSS15b | second look at the entrance of the journal and `stopIn` (isolation, a change sent twice, the stop) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS15b'` |
+| TADS | TADSS15b | second look at the entrance of the journal and `stopIn` (isolation, a change sent twice, the stop), who may use the basis `runner` (independent review done on Opus at high) | `git log --oneline --grep '^TADSS15b'` |
 ```

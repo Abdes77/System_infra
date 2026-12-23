@@ -2,7 +2,7 @@
 
 Written by the planning agent on 22 December 2026. Three critics read the first plan (60 steps): A architecture, B step design, C
 model and cost. Their findings, the chain session's points and what five later specs expect of this track are taken in below. The plan
-has 58 steps now: 17 free, 41 after TADK and TADH are in `main`. `node autobuild/ab.mjs validate`: no errors, no warnings. The
+has 67 steps now: 17 free, 50 after TADK and TADH are in `main`. `node autobuild/ab.mjs validate`: no errors, no warnings. The
 second and last round stands at the end; where it changes a line of the first, the second round is right.
 
 ## Decided before the critics
@@ -149,3 +149,44 @@ depends on TADSS05a, TADSS11a on TADSS12a. Part 39 is `24c34d597:autobuild/specs
 Done otherwise, or open: TADC's spec (Q41.1721) lets a provider that throws lose its own rows only; the chain session's rule (the
 report fails) is what TADSS25b has. A provider that gives no leads must say so (`gives: ['customers']`), else it would hide the
 platforms' leads: TADC has to pass it.
+
+## Bindings, TADO, TADC, TADK asks (23 December 2026, second batch)
+
+TADSS07a, 02a and 06 were closed and are not touched. Nine steps are new, each the second half of one that would have grown past
+the size rule: **TADSS09c** (order of requests, LinkedIn's exception), **10c** (`applyChange`), **11c** (identity), **13b** (`adsNeeds`,
+`shareLeft`), **14b** (what others changed), **15d** (a change half done, before 15c), **16b** (before and after a start), **17b** (kill points,
+made differently), **23b** (going on). Who needed the whole of a cut step depends on its last half. Part A stands word for word in
+`autobuild/steps/TADS-part-a.md` (from `f985cb64d`), so that no builder needs another branch; contract section 7 says who builds what.
+
+Part A of the bindings (Q41.1519 as corrected):
+
+- Types, `refuse`: TADSS07b. The old block of Q41.1103 is named there as the older half only.
+- 1, one source for each id, `namedAs`, composed ids, report ids: TADSS10a (function, cases), 10b (door), 10c (at most one composed id). Attack case A2-4 said the opposite; TADSS10a changes it.
+- 2, two counters, 19 requests: TADSS15a, 17b. 3 and 7, `onError`: TADSS10b; its verdicts 16b; the hold 15c. 4, refusals, `readBack`: TADSS07b, 10c, 17. 5, waits: 10c, the alarm 16b. 6, `carry`: 10c. 8, entries of this run: 09a, 10c. 9, keys: 09a. 10, identities: 11a, 11c. 11, KAD2 and KAD3 whole: 29a, 29b.
+- LinkedIn (Q41.1588 to 1590): exception 09c; `partial` 15d; stops 16b; read-back by the step 17; empty group 13; a refused pause 19c; the two codes 20a. Meta (Q41.1546): end day 13, 14b, 20b. TikTok (Q41.1577, 5): 17b.
+- `fineWhen` with `transient` only on a repeatable step that neither raises nor creates: 09a, 10b. `permission` on `tieConversion`: case in 10b.
+- The seven asks: 1 (`unknown_budget` waits; need `budget_unknown`): 15c, 14b, 25c. 2 (`pauseCampaign`): 15b. 3 (`budget_unreadable`): 05d. 4 (`conflict`): 16. 5 (`facts.conversions`): 09b. 6 (`callWire` as a table, `tieConversion`): 10b. 7 (`pauseAfterFailedCheck`): 07b, 16b.
+- **Refused: `linkBilling` in `callWire`.** Its conditions read rows of TADM that do not exist yet; TADG2 adds its line.
+
+TADO:
+
+- Pauses before every read under a stop, structure once and then hourly, 1,000 runs a minute need the worker: TADSS23, runbook 33, measured in 30.
+- A repeated stop changes nothing stored, `updated_at` included, and wakes again: 19b. `updated_at` strictly forward: 05b.
+- Order of a stop by exposure or the hint `budget_usd_cents`: 05b (column, `ads_budget_note`), 12b (writes it), 19d (0 at `off`), 19b (order).
+- `ads_accounts.closed_at`: 03a, set in 11a. Identities of our own Business Center: 11c.
+
+TADC: route kind `target` with `/` in its id: 05c. `noteConversion`: 10a, left alone by structure reads: 14.
+
+TADA: basis `runner` for a pause only: 15b, 15c; `claim_gone` gives `policy`: 16, 23b. A newer version cancels the older one's open changes: 18b; what was already sent ends paused (`plan_moved_on`): 16b. One list of reasons: 15a.
+
+TADK (TADKS13C): connecting makes both reads due: 11b; the first read covers the whole span: 22b; the raise waits (`stale`): 15c.
+
+Review of TADSS06: `ads_due_tenants` gives up after 5 s and throws; nobody is named this minute, the next asks again: 05a, 23.
+
+Columns checked once more for all later steps: 03a (`needs_who`, `needs_from`, `closed_at`), 03b (`first_sent_at`, `need`, `need_who`, `need_since`,
+`holds_account`), 04 (`report_id`, `unconfirmed_since`, `budget_alarm_on`, status `ready`), 05b (`updated_at`, `budget_usd_cents`), 05c (`target`).
+
+Decided by the plan: the alarm code `change_stuck` (05d, 16b) for the waits that Q41.1519, 5 wants alarmed; `ads_breaker_open` takes the time.
+With two objects under one marker, TADSS17 removes the younger in a managed account only (Q41.1154), never in a connected one; one that
+shows up late (14b) is never removed.
+

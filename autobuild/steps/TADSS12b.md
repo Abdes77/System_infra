@@ -38,9 +38,13 @@ a lower one is in force at once.
 - Above the ceiling: `ceiling` and one alarm. `feeMinor`, `leftMinor` for the answer come from TADSS12a.
 - The split is rescaled to `freeMinor` of `budgetTotal` (TADSS12a), never to the whole budget. **What is collected in advance does
   not change** with lead finding: it stays the budget less the limits of connected accounts, and nothing without a managed account.
+- `noteBudget(db)`: after the commit in which a budget comes into force, is lowered or ends, `ads_budget_note(tenant, <budget in US
+  cents, rounded up>)` (TADSS05b), a hint for the order of a stop; no rate: the old hint stays. It never fails its caller. TADSS19d
+  calls it at `off`, with 0.
 
 ## Done when
 
+- the hint after a budget in force, a lower one and an ended one
 - with a fake share port: the port for the funds is asked for the same amount as without; the limits fill only the rest
 - `budget.test.ts` with a fake port: every error; paid at once, paid later by event, never paid; the port throws after the money
   moved; raise and lower in one second; no managed account: the port is never called; a job as actor: refused; stopped between the

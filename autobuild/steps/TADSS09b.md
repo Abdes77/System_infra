@@ -12,6 +12,7 @@ widening it.
 ## Read
 
 - autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
+- autobuild/steps/TADS-part-a.md, A: `findPlace`, `asset`, `carry`, `ApplyFacts`
 - packages/ads/src/model.ts
 - packages/server/src/advertising/core/{steps,owned}.ts, binding.ts
 - packages/db/migrations/tenant/0305_file_objects.sql; packages/server/src/adapters/object-store.ts (`signDownload`)
@@ -39,9 +40,18 @@ widening it.
   is confirmed; a gender) ends as `failed`, `invalid`, with the wire's code shown to staff; nothing is dropped to make it pass. Read
   the `WIRE_NOTES` of each wire in `main`.
 - A step only builds; it sends nothing here.
+- **Part A** (`autobuild/steps/TADS-part-a.md`, A). `findPlace` of a binding replaces `findTargets` for a place: null asks again in
+  1 minute, `{ refused }` ends the change like `refuse(code)`. A step's `asset` becomes a row of `ads_assets` in the transaction
+  that stores the step (a function here, called by TADSS10c).
+- `loadFacts` also fills `account` (`origin`; `spentMinor` from our own figures, 0 when no campaign ever ran, null when a day is
+  missing; `shareLeftMinor` null here, TADSS16 fills it), `advertiser` (null members until TADM has them, never a guess), `joined`,
+  `language`, `phones`, and `conversions`: the rows of `ads_assets` of this account, kind `dataset`, whose key begins with
+  `results:`. `carried` is the run's, not a row's. Only for the kinds of change that need them.
 
 ## Done when
 
+- a place list that is not ready, one refused; `conversions` of another account and of another kind of asset are left out; a missing
+  day of figures gives null, not 0
 - `assets.test.ts`: two Springfields, a city without its region, accents, a country only, a radius, an answer of another country,
   none; 89 and 91 days; `notFound` found again; files of another tenant, infected, too large; an image of 300 KB goes, a body of 300
   KB does not

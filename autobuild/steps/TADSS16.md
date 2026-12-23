@@ -13,6 +13,7 @@ state the spec names.
 ## Read
 
 - autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
+- autobuild/steps/TADS-part-a.md, A: `ApplyFacts`, `idsOf`, points 2, 4, 8; C (Q41.1589, "The mirror follows both")
 - packages/server/src/advertising/changes/{claim,journal,outside}.ts, core/{apply,outcome,objects}.ts, jobs.ts
 - packages/ads/src/item.ts
 - autobuild/specs/part-41/NOTES.md section 8, "From the running tracks": TADF, TADL, TADT, TADH
@@ -32,7 +33,7 @@ state the spec names.
 - Job `advertising.apply` (`automation`): one tenant's changes one after another in the order of Q41.1156; 17 seconds left for a
   request, else `again`; `next_at` of waiting and unknown rows by `runAt`.
 - `record.ts`: one transaction with the locks of the claim, with the claim's `attempt`: null from `moveChange` means a newer claim
-  owns the row, and nothing is written. `days`, `since` with `endDayMoved`, `edits` only through `applyEffect` (TADSS15c), so only
+  owns the row, and nothing is written. `days`, `since` with `endDayMoved`, `edits` only through `applyEffect` (TADSS15d), so only
   from `itemAfter`; it writes `budget_since`, `budget_previous_max`, `end_day_moved`, `ads_budget_days`. When it fails the row stays
   `sending`. The first applied `set_status active` of an account sets `first_active_at`, once. A `partial` change that ends `failed`
   is settled first.
@@ -46,18 +47,24 @@ state the spec names.
 - `month_turn` rows are taken again at their `next_at` and pass the whole claim.
 - `set_status active` of a new campaign waits for every create under it and fails with `nothing_to_show` without an ad.
 - **Who paused it**: one table from the basis to `paused_by`, as data (a DECISIONS line): `plan` and `runner` give `plan`, `policy`
-  and `test` give `policy`, `staff` and `undo` give `staff`, `safety` gives `safety`; a start sets it to null; `platform` is
-  TADSS14's. The kernel starts again only what `plan` paused, so the loser of a test stays off.
+  and `test` give `policy`, `staff` and `undo` give `staff`, `safety` gives `safety`; **one exception by reason: `runner` with
+  `claim_gone` gives `policy`**, so that neither a later launch nor the going on after a safety pause starts that ad; a start sets
+  it to null; `platform` is TADSS14b's. The kernel starts again only what `plan` paused, so the loser of a test stays off.
+- It fills `facts.account.shareLeftMinor` from `shareLeft` (TADSS13b) and `carried`, and hands `applyChange` the start of the run.
+- **`conflict`** on a change that creates nothing ends `failed`: nothing is in doubt. On a create it is read back by its marker.
+- `pauseInstead` of TADSS10c: `pauseCampaign` in the same transaction.
+- The record writes the mirror rows of all objects the steps kept (`applyEffect`, TADSS15d), and the ids of `idsOf`.
 
 ## Done when
 
-- `paused_by` after a pause of each basis, and null after a start
+- `conflict` on a budget and on a create; a refused lower budget pauses the campaign
+- `paused_by` after a pause of each basis and for `claim_gone`, and null after a start
 - on all five simulated platforms: a plan's changes in order, each fate, each error class; the mirror equals the platform after
   every step
 - the budget days after a raise at 23:50 local, a cut, an end day moved at Google (`end_day_moved` true) and a second budget change
   (false)
-- the first cap of an account with 12,345 spent and one with archived spending
-- `DATE_TOO_EARLY` at LinkedIn: created once, starting tomorrow; twice refused: `failed`
+- the first cap of an account with 12,345 spent and one with archived spending; `DATE_TOO_EARLY` at LinkedIn: created once, starting
+  tomorrow; twice refused: `failed`
 - 2 of 3 ad groups done, then `failed`: the effect of the two counts
 - a worker that sleeps past a newer claim records nothing and sends no further step; 300 changes of a tenant in slices, none sent
   twice
@@ -71,7 +78,7 @@ state the spec names.
 
 ## Out of scope
 
-- Unknown answers (TADSS17).
+- Before and after a start, verdicts that wait (TADSS16b). Unknown answers (TADSS17).
 
 ## Review
 

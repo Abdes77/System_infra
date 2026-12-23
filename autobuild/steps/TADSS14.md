@@ -3,24 +3,24 @@
 - Mark: needs TADK and TADH. Exactly: `itemAfter` of `@erp/ads`; `readWire` over the door; the feature key `advertising.core` for
   the job. Read what TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ from the specs") first; the merged code wins over
   this brief.
-- Requirements: Q41.1160, Q41.1161, Q41.1180. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1160 Q41.1161
-  Q41.1180`
+- Requirements: Q41.1160, Q41.1180. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1160 Q41.1180`
 
 ## Outcome
 
-The mirror follows what exists at the platform, a half list never says that something is gone, and what a person changed is noticed
-and treated by who owns the account.
+The mirror follows what exists at the platform, a half list never says that something is gone, and what differs from our own last
+word is handed on.
 
 ## Read
 
 - autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
+- autobuild/steps/TADS-part-a.md, A, point 1; C, Q41.1590, 3
 - packages/server/src/advertising/core/{send,objects,owned}.ts, sync/{pages,figures-store}.ts, accounts/life.ts
 - docs/HOWTO.md: "Add a job", "Do bulk work in slices"; packages/server/src/jobs/index.ts
 
 ## Owns
 
-- packages/server/src/advertising/sync/structure.ts, changes/outside.ts, jobs.ts
-- packages/server/test/advertising/sync/structure.test.ts, packages/server/test/advertising/outside.test.ts
+- packages/server/src/advertising/sync/structure.ts, jobs.ts
+- packages/server/test/advertising/sync/structure.test.ts
 - packages/server/src/jobs/index.ts: one line; packages/server/test/isolation-jobs/advertising-tads.ts: this job
 
 ## Do not change
@@ -35,22 +35,25 @@ and treated by who owns the account.
 - Each page is written in a transaction that first takes the row lock on `ads_settings`, then reads what is in flight: so it cannot
   write over a change claimed a moment before.
 - The rules of Q41.1160. The first reading of a TikTok answer without a known budget leaves it unknown; it is never guessed.
-- `changes/outside.ts` (Q41.1161): managed: cause `changed_outside`, `stopIn` for the account (TADSS15b), alarm. Connected:
-  accepted, the new budget put in with `itemAfter`, `paused_by = 'platform'`, the watchdog made due now.
 - An object found by marker without a journal row is not `ours`. A list that ends in `too_large` raises that alarm and marks nothing
   as gone.
 - `readPages`: after a throw you have the last cursor but no new count of pages. Keep the count in `ads_reads.cursor` with the
   page's own transaction, or the end at 5,000 pages does not hold over failed runs.
+- A page hands what differs from the journal's last confirmed state to one function `onDifference(tx, …)`, here a list that is
+  returned and counted; TADSS14b treats it in the page's own transaction.
+- **Rows of kind `conversion` are never read, changed or removed here** (`noteConversion`, TADSS10a). The id a read gives for an
+  object of ours is stored as its id (Google's swapped budget, by `sameId`), so `sourcesOf` finds it.
+- After a complete read: `structure_read_at` = the instant before its first request, and `wakeWaiting` for `stale` (TADSS15a). An
+  account that was never read comes before the others.
 
 ## Done when
 
+- a waiting `stale` change is taken up right after the read; a `conversion` row stays as it is
 - on all five simulated platforms: a full read, stopped at every page and resumed, an object gone in one list and in two, a value
   newer than ours, a change in flight, Google's budget swapped, a copy made by a person
 - a claim before, during and after a page
-- managed and connected treatment of a changed status, budget and end day
-- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sync/structure.test.ts
-  packages/server/test/advertising/outside.test.ts` passes, and so do the other commands of the plan for this step: `pnpm kpi:k1
-  --gate`
+- `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sync/structure.test.ts` passes, and so do the other
+  commands of the plan for this step: `pnpm kpi:k1 --gate`
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
   --step TADSS14` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS14` (the full `pnpm verify`;
   contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
@@ -58,7 +61,7 @@ and treated by who owns the account.
 
 ## Out of scope
 
-- Stops themselves (TADSS19c), figures (TADSS22b).
+- What a difference means (TADSS14b). Stops themselves (TADSS19c), figures (TADSS22b).
 
 ## Review
 
@@ -68,5 +71,5 @@ A reviewer does not run the full `pnpm verify` (contract section 1).
 **Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
 
 ```
-| TADS | TADSS14 | second look at the mirror and changes by others (what the guard believes) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS14'` |
+| TADS | TADSS14 | second look at the mirror (what the guard believes) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS14'` |
 ```

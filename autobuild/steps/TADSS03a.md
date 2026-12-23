@@ -48,6 +48,9 @@ tenant restore and covered by the isolation tests.
 - The two partial unique indexes of Q41.1112. "Active and managed" means `origin = 'managed' and status <> 'closed'`, so a second
   request cannot start beside a first.
 - All four are `keep`: rewinding who may spend would open a limit.
+- `ads_accounts.needs_who text` (`tenant`, `staff`) and `needs_from text` (the operation that said so, 1 to 60 characters), both
+  null unless `needs` is set: a need that came from a read ends when that read works again (TADSS10b).
+- `ads_accounts.closed_at timestamptz` (asked by TADO), set exactly when `status` is `closed`: a check.
 
 ## Done when
 

@@ -40,20 +40,22 @@ ceiling, with a second confirmation where harm is possible, and each use is in t
 - `stop` and `start` wake every **active** tenant with a live route on the platform (for `all`: on any) for `watch`; each tenant's
   own watchdog writes its pauses. In the same transaction, in one statement (not `ads_due_put` in pages of 100, as Q41.1141 says;
   TADO) by the rule of `ads_due_put`: the earlier time, `woken = true`. **The largest exposure first**: the time is now less rank ×
-  1 ms, ranked from the smallest exposure up, a tenant without a row of `ads_exposure` counted as the smallest. The wake comes
-  first, the row of `ads_platforms` last, then the audit row: a claim needs the row `all`. The command says how many.
+  1 ms, ranked from the smallest up by **the greater of `worst_usd_cents` and the hint `budget_usd_cents`** (TADSS05b), a tenant
+  without a row counted as the smallest. No tenant table is read. The wake comes first, the row of `ads_platforms` last, then the
+  audit row: a claim needs the row `all`. The command says how many.
 - **`seal` means that nothing at all is sent, pauses too.** While any live route of kind `account` exists on that platform it is
   refused unless `--while-running` is given; the refusal says what sealing does and that campaigns run on to their end day.
 - **A live route** is one with `released_at is null and not kept_closed`: a route given back, and one kept after a managed account
   was closed, count for neither command.
 - `close-breaker` also clears one opened for ever. `exposure none` means no managed spending.
 - One transaction per command with its row in `platform.staff_audit` (action `advertising.platform.<command>`, target the platform,
-  before and after). Repeating a command changes nothing and says so. Exit 0, 1 with a code, 2 for bad arguments. It prints no
-  tenant's name.
+  before and after). Repeating a command changes no stored value, `updated_at` and the time of the first stop included, and says so;
+  **a repeated stop still wakes the tenants again**. Exit 0, 1 with a code, 2 for bad arguments. It prints no tenant's name.
 
 ## Done when
 
-- the wake: 300 tenants with different exposure are handed out largest first by `ads_due_tenants`; its rows equal those
+- the wake: 300 tenants with different exposure are handed out largest first by `ads_due_tenants`, one with connected accounts only
+  and a large hint before a small managed one; a repeated stop leaves the row as it was and wakes again; its rows equal those
   `ads_due_put` would write for the same times; a fault after the wake leaves neither wake nor stop; a closed tenant is not woken
 - `ads-platform-switch.test.ts` in a scratch database of its own (contract section 4), never the shared one: each command, its audit
   row, repetition, a platform and `all`, an unknown staff user, the refusal of `seal` and its flag, only a released and a

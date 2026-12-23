@@ -45,6 +45,9 @@ like Meta, without any real wire.
 - `sim/world.ts`: a tenant with accounts, rows, features and the clock, for all later tests. `startWorld()` gives each test **file**
   a scratch database of its own (contract section 4) with the row of `platform.ads_test_clock`, so that simulated days, failures and
   stops of one file never reach another.
+- For Part A (`autobuild/steps/TADS-part-a.md`): at Google a swapped budget seen by a read; at Meta an ad set without an end added
+  by a person, one archived between two runs, a `stop_time` that says something else than the ad sets; at every platform a person's
+  copy of a campaign, marker included, that shows up at once or 20 minutes late, and `paced` after any step.
 
 ## Done when
 

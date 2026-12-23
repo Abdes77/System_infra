@@ -34,15 +34,16 @@ change gets into the journal and what is in it comes later (TADSS15b).
 - `moveChange(tx, { id, from, to, attempt?, set, by, now })`: one `update … where id = and state = any(from)` that returns the row;
   no row: it answers null (another worker was first), never an error. **Out of `sending` and `unknown` the expected `attempt` is
   required and must match**: a worker that slept through a newer claim gets null and records nothing. `stillMine(tx, id, attempt)`
-  asks the same before each step (TADSS10b). `set` holds only columns the move may write (a table per target state: `waiting` needs
+  asks the same before each step (TADSS10c). `set` holds only columns the move may write (a table per target state: `waiting` needs
   `wait_reason` and `next_at`; `sending` sets `attempt + 1` and `sent_at`; `applied` may set `external_id`; `failed` needs `error`).
   A `partial` row goes to `refused`, `failed` or `cancelled` only with `partial: false` in `set`, which only `settlePartial`
-  (TADSS15c) gives, after it wrote the effect of the finished steps: else money already raised would stop counting. `sending` and
+  (TADSS15d) gives, after it wrote the effect of the finished steps: else money already raised would stop counting. `sending` and
   `unknown` never go to `cancelled`.
 - `moveOne(db, actor, input)` is `moveChange` in its own `commitChange`: action `advertising.change.<to>`, object kind `ads_change`,
   audit `{ from, to, accountId, reason, by }`, no `error_message`; event `advertising.change.changed { changeId, to }`.
-- `WAIT_REASONS` and `CANCEL_REASONS` are typed lists here; the database checks the form only. TADP and TADI add `pace`, `form` and
-  their cancel reasons later.
+- `WAIT_REASONS` and `CANCEL_REASONS` are typed lists **in this one place, one reason a line**, to which later tracks add theirs
+  (`pace`, `form`, `last_ad`; `overtaken`, `tests_off`); `plan_moved_on` is a cancel reason from the start (TADSS18b); the database
+  checks the form only.
 - `setBack(tx, …)` from `failed`, `refused`, `cancelled` to `ready` only with `by` `plan`, `staff` or `runner` (Q41.1150), or
   `safety` for a safety change.
 - `noteUnapplied(tx, …)` counts a read-back that found the change not done and ends it at 5; never for a safety change, never for an
@@ -50,6 +51,12 @@ change gets into the journal and what is in it comes later (TADSS15b).
 - `cancelOpen(tx, { accountId?, planId? , exceptSafety: true, by })`: `proposed`, `waiting`, `ready` rows that are not `partial` and
   whose `basis->>'kind'` is not `safety`; answers the ids. The caller holds the lock on `ads_settings`.
 - `action`, `basis`, `reason` are opaque `Json` here: their types are the kernel's.
+- **Two counters** (Q41.1519, 2): `attempt` rises at every claim, has no limit and stops a worker that slept; `unapplied` alone has
+  the limit of 5 (that is what "at most 5 attempts" in Q41.1154 means). `again`, a paced request and a wait never count.
+- `sending` sets `first_sent_at` when it is null; `waiting` and `failed` may set `need`, `need_who`, `need_since`, `holds_account`
+  together; every other move clears them.
+- `wakeWaiting(tx, { reasons, accountId?, now })`: sets `next_at` = `now` on the waiting rows with these reasons and answers their
+  ids: TADSS14 and TADSS22b call it after a complete read.
 
 ## Done when
 

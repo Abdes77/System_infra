@@ -35,6 +35,10 @@ The simulator also behaves like Microsoft, TikTok and LinkedIn, each difference 
   wait.
 - LinkedIn: budget and end day on the ad group, zone `UTC`, days times the budget passed with an end day; `DATE_TOO_EARLY` for a
   start today; a campaign group created `DRAFT` and read as paused; `truncated`; two texts of one id form.
+- For Part A (`autobuild/steps/TADS-part-a.md`, C and E). LinkedIn: the empty active group of a new account; `DRAFT` and `PAUSED`
+  groups and campaigns told apart by LinkedIn's own word; a second campaign in our group; `FIELD_VALUE_TOO_LOW`,
+  `CONDITIONAL_VALUE_TOO_LOW`; a pause answered `invalid`. TikTok: a create answered with something else than asked, a campaign that
+  comes back running (`ENABLE`), a budget whose word is missing, identities of a Business Center.
 
 ## Done when
 

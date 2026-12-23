@@ -31,9 +31,13 @@ It is known how many tenants the server carries with the worker and with the cro
   same machine.
 - Changes a minute one tenant can reach: recorded.
 - The clock is set (scratch databases, `platform.ads_test_clock`), not the limits of the platform.
+- **How long a stop for everything takes** until the last pause is out: 1,000 tenants with 5 campaigns each at the platforms' own
+  pace, with the worker and with the cron alone: tenants reached per minute, pauses per second and platform. The figure goes to
+  docs/RUNBOOK.md.
 
 ## Done when
 
+- the time of a stop for everything is measured and written down
 - both commands with `--gate` pass
 - the numbers stand in docs/RUNBOOK.md and in the report for `HUMAN_TODO` 41-15
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks

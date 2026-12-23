@@ -85,7 +85,9 @@ The gate (`owed`) asks for it after the review.
   than TADSS28, never one that is built already.
 - **A new attack case.** The files of TADSS02a are closed as a step, not as files: a step whose brief asks for one more case (or that
   finds a hole) adds it itself, before its code, to the file of the group, with the next free number and its own id as `step`, and
-  runs it. If it belongs to an item of the table in `cases.test.ts`, add it there. No existing case is changed or removed.
+  runs it. If it belongs to an item of the table in `cases.test.ts`, add it there. No existing case is changed or removed, but A2-4
+  by TADSS10a (its brief says why). **A step that was cut in two** (09a/09c, 10b/10c, 11b/11c, 14/14b, 15d/15c, 16/16b, 17/17b, 23/23b): a
+  case that names the first and can only run in the second gets the second as its `step`, set by the first, with a DECISIONS line.
 - **The tenant's lock** is `lockSettings(tx)` of `core/settings.ts` (TADSS12a), always the first; then `ads_months`, `ads_funding`,
   `finder_shares`, limits, accounts, changes, objects. The share of lead finding is read only through `budgetTotal`.
   Where a brief names the hand-over at `24c34d597` and git does not know it: `git fetch origin claude/final-build-tlfr`.
@@ -131,3 +133,26 @@ Line 1 `STATUS: DONE` or `STATUS: BLOCKED`; then each "Done when" item with comm
 `Rule 14:`; `Deviations:`; `Provides:` (exported names with their signatures, for the next builders); `Skipped:`.
 **A label and its answer stand on the same line**: the gate reads one line, and `Provides:` or `Left out:` with its list only below it
 fails (it cost TADSS02a an attempt). More lines may follow.
+
+## 7. Part A: what the core carries for the five bindings
+
+`autobuild/steps/TADS-part-a.md` holds Q41.1519 with its types and eleven points, table A1, and what LinkedIn, Meta and TikTok need of
+the core, word for word. **The contract of a binding is Q41.1103 of the spec plus Q41.1519; Q41.1103 alone is out of date.** These
+steps build it, and each brief names its interfaces under "Read":
+
+| Interface | Built by |
+| --- | --- |
+| all types, `refuse`, `pauseAfterFailedCheck`, `tieConversion` | TADSS07b |
+| keys by object, `doneFor`, `fineWhen` with `transient`; `raises`, `name`, LinkedIn's exception | TADSS09a; 09c |
+| `findPlace`, `asset`, the facts | TADSS09b |
+| one source for each id, `namedAs`, a report id; `objects` at the door | TADSS10a; 10b |
+| `onError`; `waitWhen`, `confirm`, `whenFine`, `carry`, `idsOf`, refusals of our own | TADSS10b; 10c |
+| the identity's route at three platforms; `identityRefusal`, `identityNames` | TADSS11a; 11c |
+| a campaign's end day, LinkedIn's empty group; `shareLeft` | TADSS13; 13b |
+| budgets nobody can read, a late second object | TADSS14b |
+| `partial` after `open_group`; what waits, `holds: 'account'` | TADSS15d; 15c |
+| facts filled, `conflict`; stops between steps, `ErrorVerdict`, failed checks | TADSS16; 16b |
+| `readBack`, `markerSettleMinutes`; many requests, objects made differently | TADSS17; 17b |
+| the cap from `shareLeft`; what the breaker never counts | TADSS20b; 24a |
+
+A binding that uses none of it behaves as before; a test of TADSS10c proves it for the five simulated wires.

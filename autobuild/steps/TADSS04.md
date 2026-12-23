@@ -42,9 +42,16 @@ What exists at a platform, what we found or uploaded there, what it cost per day
   characters (Google's are three ids in one).
 - `platform_leads numeric(14,4)`; `platform_value_minor` may be null.
 - Indexes: `(tenant_id, account_id, parent_id)`, `(tenant_id, account_id, marker)`, `ads_figures (tenant_id, day)`.
+- **For later steps, from the start** (a DECISIONS line): `ads_reads.report_id text` (at most 500 characters: the report under way,
+  an id a request may name, TADSS10a); `ads_objects.unconfirmed_since timestamptz` (we cannot vouch that it is paused, TADSS17b);
+  `ads_objects.budget_alarm_on date` (TADSS14b); `ads_objects.status` also allows `ready`, only for kind `conversion`
+  (`noteConversion`, TADSS10a); `ads_objects.data` is an object of at most 64 KiB; `ads_assets.asset_key` is free text of 1 to 200
+  characters, because TADC writes `results:<…>`.
+- What design section 7 already names (`structure_read_at`, `read_back_at`, `missing_reads`, `seen_at`, `data`) is not made twice.
 
 ## Done when
 
+- `ready` is refused for a campaign and accepted for a conversion; `results:x` is a key
 - both `db:migrate` commands run twice without a change
 - `ads-objects-tables.test.ts`: one row per constraint, `protect` for all five, 10^15 clicks fit
 - `pnpm test packages/db` and `pnpm kpi:k1 --gate` pass

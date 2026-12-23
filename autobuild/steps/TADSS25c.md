@@ -48,6 +48,9 @@ right it needs, and nothing by an API key.
 - If the frozen contract baseline must be recorded (`pnpm check:contract`), do it as docs/HOWTO.md says.
 - `start` also accepts newer terms while advertising runs (TADSS19d): the same procedure, right and check of admin; the answer is
   the state, unchanged.
+- The needs of TADSS14b (`budget_unknown`), TADSS16b (`changeNeeds`) and of the account rows whose `needs_who` is `tenant` are
+  registered here; those for staff are never shown to the tenant. `noteConversion`, `pauseCampaign` and `refuse` are exported too,
+  for TADC and the bindings.
 
 ## Done when
 

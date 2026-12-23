@@ -1,14 +1,13 @@
-# TADSS23 · The watchdog: pausing and going on
+# TADSS23 · The watchdog: pausing
 
 - Mark: needs TADK and TADH. Exactly: `watchSpend`, `guardChanges` of `@erp/ads`; the feature key for job and schedule. Read what
   TADSS01 wrote in docs/DECISIONS.md ("TADS: names that differ from the specs") first; the merged code wins over this brief.
-- Requirements: Q41.1175, Q41.1176, Q41.1177, Q41.1180. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1175
-  Q41.1176 Q41.1177 Q41.1180`
+- Requirements: Q41.1175, Q41.1176, Q41.1180. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1175 Q41.1176
+  Q41.1180`
 
 ## Outcome
 
-Accounts are looked at as often as their spending asks for, and paused before a limit is passed, also when no figures arrive; a
-safety pause ends by itself when its cause has ended, one campaign after another, and never flaps.
+Accounts are looked at as often as their spending asks for, and paused before a limit is passed, also when no figures arrive.
 
 ## Read
 
@@ -21,8 +20,8 @@ safety pause ends by itself when its cause has ended, one campaign after another
 ## Owns
 
 - packages/server/src/advertising/limits/share.ts (the one line)
-- packages/server/src/advertising/watch/{job,act,resume}.ts, jobs.ts
-- packages/server/test/advertising/watch/{job,act,resume}.test.ts
+- packages/server/src/advertising/watch/{job,act}.ts, jobs.ts
+- packages/server/test/advertising/watch/{job,act,under-stop}.test.ts
 - packages/server/test/isolation-jobs/advertising-tads.ts: this job
 
 ## Do not change
@@ -43,15 +42,21 @@ safety pause ends by itself when its cause has ended, one campaign after another
 - **At LinkedIn "days times the daily budget" is no limit** and at TikTok the account's own figure counts: both come from the input;
   no shortcut here.
 - `near`: event `advertising.limit.near { accountId }`, once a month and limit.
-- `watch/resume.ts`: Q41.1177 as a table cause → who may end it. Each start is a change with basis `runner`, judged by the claim;
-  refused with `total_cap` in two months it waits as `month_turn`. At most one start by itself per account in 6 hours;
-  `changed_outside` and a stop by staff never by itself; `stopped`: TADSS19c. A campaign without an end day ahead gets one first.
 - **`budgetShareChanged` (TADSS12a) gets its second half here**: after its commit the judging part of a run for that tenant (input,
   `watchSpend`, act), in a transaction of its own, on the figures that are stored and with no request to a platform. The wake it
   already sends brings the full run. A failure of this part is logged and never undoes the split.
+- **Under a stop, of the platform or of everything, the pauses come first**: no request of this tenant to that platform reads
+  anything while a pause of it is not out, because both take from the same window of requests (`takeSlot`). When its pauses are out
+  it reads **structure** once, then every 60 minutes while the stop stands; an active campaign of ours found then is paused again.
+  Figures wait until the stop ends.
+- `due` of all four schedules is the one call of `ads_due_tenants`, which gives up after 5 s and throws (TADSS05a), and nothing
+  else: no second query, no loop. Thrown means: nobody this minute, the next minute asks again; no alarm for a single one.
+- 1,000 runs a minute need the worker; the cron drain alone does not carry them: say so in the job's comment (RUNBOOK: TADSS33).
 
 ## Done when
 
+- `under-stop.test.ts`: 40 campaigns at the pace of the platform: 40 pauses, and no read before the last; a person switches one on
+  again: paused within the hour; no figures are read; the stop ends: they are
 - each verdict on the simulated platform with the truth compared after the pause
 - a dead platform for 25 hours: `blind`; a dead job for 10 days: no month passes its limit
 - interval 180, 60, 15; made due by a lower limit and a person's change
@@ -59,12 +64,11 @@ safety pause ends by itself when its cause has ended, one campaign after another
   two watch jobs of one tenant at once; a raise recorded while the input is built
 - over a simulated day a calm tenant is watched 8 times, not 144; a wake-up during a run is not lost, also when the send of its
   claim is dropped because the run still goes on
-- 40 tenants due at once (its own database): 40 jobs, no walk over all tenants
-- each cause ends as the table says over 40 days on the set clock; a limit that fits two of three campaigns: two start; at most 4
-  starts of one account in a day
+- 40 tenants due at once (its own database): 40 jobs, no walk over all tenants; `ads_due_tenants` that hangs: the pass goes on with
+  the other schedules within 5 s, nobody is watched this minute, the next minute names them
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/watch/job.test.ts
-  packages/server/test/advertising/watch/act.test.ts packages/server/test/advertising/watch/resume.test.ts` passes, and so do the
-  other commands of the plan for this step: `pnpm kpi:k1 --gate`
+  packages/server/test/advertising/watch/act.test.ts packages/server/test/advertising/watch/under-stop.test.ts` passes, and so do
+  the other commands of the plan for this step: `pnpm kpi:k1 --gate`
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
   --step TADSS23` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS23` (the full `pnpm verify`;
   contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
@@ -72,15 +76,15 @@ safety pause ends by itself when its cause has ended, one campaign after another
 
 ## Out of scope
 
-- Breaker (TADSS24a).
+- Going on after a safety pause (TADSS23b). Breaker (TADSS24a).
 
 ## Review
 
-By an agent that did not see the work, on Opus at high effort. Hide spending from it; then make it flap. A reviewer does not run the
-full `pnpm verify` (contract section 1).
+By an agent that did not see the work, on Opus at high effort. Hide spending from it; then let a stop wait behind a read. A reviewer
+does not run the full `pnpm verify` (contract section 1).
 
 **Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
 
 ```
-| TADS | TADSS23 | second look at the watchdog and starting again after a safety pause (money path), also after a changed share of lead finding (independent review done on Opus at high) | `git log --oneline --grep '^TADSS23'` |
+| TADS | TADSS23 | second look at the watchdog (money path), the pauses of a stop before every read, also after a changed share of lead finding (independent review done on Opus at high) | `git log --oneline --grep '^TADSS23'` |
 ```

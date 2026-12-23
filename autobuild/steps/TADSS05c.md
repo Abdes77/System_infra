@@ -38,8 +38,9 @@ when. The client role reaches the routes only through functions.
 ## Interfaces and what is settled
 
 - `platform.ads_routes (platform, kind, external_id)` with `tenant_id`, `account_id`, `claim_id uuid`, `claimed_at`, `held_since`,
-  `released_at`, `kept_closed` and `lost`, both `boolean not null default false`, `created_at`; kinds `account`, `page`, `form`, and
-  `hook` for TADI from the start; index on `tenant_id`.
+  `released_at`, `kept_closed` and `lost`, both `boolean not null default false`, `created_at`; kinds `account`, `page`, `form`,
+  `hook` for TADI and `target` for TADC (a result target such as a Meta dataset) from the start; `external_id` 1 to 500 characters
+  without control characters, `/` allowed (`<account>/<target>`); index on `tenant_id`.
 - Rights as in TADSS05a: nothing for `erp_client`, the default ones for `erp_admin`; both tested.
 - **Routes: who holds one, and since when** (TADI Q41.1604, built here from the start; a DECISIONS line). Nobody may ever be given
   the leads of the tenant before it.

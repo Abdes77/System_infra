@@ -12,6 +12,7 @@ TADSS10b gives it to the door.
 ## Read
 
 - autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
+- autobuild/steps/TADS-part-a.md, A, points 1, 7 and 8
 - packages/db/migrations/tenant/4113_ads_objects.sql, platform/4119_ads_routes.sql
 - packages/server/src/advertising/accounts/{rows,routes}.ts
 - docs/design/part-41.md lines 938 to 942
@@ -30,23 +31,40 @@ TADSS10b gives it to the door.
 
 ## Interfaces and what is settled
 
-- `makeOwned(input: { sameId?(a, b): boolean; earlier?: readonly string[] })` gives `owned(db, accountId, ids): Promise<boolean>`,
-  the shape the door asks for. True only when **every** id is known: a row of `ads_objects` of that tenant and account (any status,
-  also `removed`), the account's `identity_id`, a route of kind `page` or `form` whose tenant **and** account are these, a row of
-  `ads_assets` of that account, or an id in `earlier` (what the same change got back in an earlier step).
-- The default `sameId` is equal text. A given one is asked only against candidates of the same account; to find candidates for
-  Google's `<campaign>~<budget>~<kind>` the rows of kind `campaign` are read when an id has no exact match.
+- **`sourcesOf(db, { accountId, ids, recorded, namedAs })` → `{ ok: true, names: string[] } | { ok: false, id }`** (Q41.1519, 1;
+  differs from Q41.1108). It finds for **each** id one source, a text of this tenant and account that is **equal** to it: a row
+  below, or an id in `recorded`, which the caller hands in as data (what this same change got back from a create or a read).
+  **`sameId` is no source** and no parameter: `12~9~S` does not pass because `12~3~S` is stored.
+- `namedAs(id): readonly string[]` is handed in (default `[id]`): how a request writes a stored id (`12~3~S`: `12`, `3`). `names`,
+  what the door is told, is built **only after every source is known**, from the text of the **source**, never from the id that was
+  passed, and never by looking a part up on its own: two bare ids of two rows, of one tenant or of two, never pass together. Each
+  text of `namedAs` must stand in its source as a whole, no digit directly before or after it (`7` in `g7`, `22` in `22~44`, never
+  `2` in `22~44`); else refused.
+- `isComposed(id, namedAs)`: more than one text, or another text than the id; TADSS10c allows a changing step one such id.
+- `makeOwned(names)` gives `owned(db, accountId, ids): Promise<boolean>`, the shape the door asks for. True only when every id asked
+  is one of `names`. A source is: a row of `ads_objects` of that tenant and account (any status, also `removed`), the account's
+  `identity_id`, a route of kind `page` or `form` whose tenant **and** account are these, a row of `ads_assets` of that account, the
+  `report_id` of its row in `ads_reads`, or an id in `recorded`.
 - An empty list answers true and is logged nowhere: the door alone decides when an empty list is allowed (Meta's `/search` and
   `/me`). More than 200 ids, an empty text, or a text over 500 characters: false.
 - One read transaction; at most one statement per table; `ads_route_find` only for ids nothing else explains.
 - `noteAsset(tx, { accountId, kind, key, platformId, label, state, now })` writes `ads_assets`; the account must be the tenant's.
   `assetKey(kind, description)`: kind and SHA-256 of `canonicalJson` (`@erp/workflow/canonical`).
+- **Attack case A2-4** says that `111~999~search` passes because the campaign is the same. That was the rule before the correction;
+  it would let a request name a budget nobody read. This step changes that one case (false without this run's own read, true with
+  it), with a line in docs/DECISIONS.md; the reviewer checks that nothing else in the file changed.
+- `noteConversion(tx, { accountId, externalId, label, state: 'ready' | 'removed', data, now })`, exported beside `noteAsset` for
+  TADC: writes the row of kind `conversion` in `ads_objects`; the same call twice is one row; `removed` keeps the row, `ready`
+  brings it back; the account is this tenant's and not closed; `data` is a plain object of at most 2 KiB (`{ source: 'results', kind
+  }`). Structure reads never touch such a row (TADSS14).
 
 ## Done when
 
+- `noteConversion`: twice, removed and back, another tenant's account, a closed one, `data` too large
 - `owned.test.ts`: each source of a yes; the same id at tenant B, at another account of A, and mixed in as one of ten: no; a removed
-  object; Google's form with another budget and with another campaign; an id of `earlier`; a route of the tenant with another
-  account
+  object; with `22~44` and `33~77` stored: `22~77` no, for one tenant and for two; campaign 12 with the budget of campaign 15 no; a
+  swapped budget with this run's read in `recorded` yes, without it no; a `namedAs` that gives `2` for `22~44` refused; a report id;
+  a route of the tenant with another account
 - `noteAsset` twice keeps one row; another tenant's account is refused
 - the attack cases of group `foreign-ids` that need no platform are run; `free` passes
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/owned.test.ts` passes, and so do the other commands
@@ -68,5 +86,5 @@ word. A reviewer does not run the full `pnpm verify` (contract section 1).
 **Fable owed.** The reviewer (not the builder) adds this one line at the end of autobuild/FABLE_OWED.md:
 
 ```
-| TADS | TADSS10a | second look at `owned` (whose object a request names) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS10a'` |
+| TADS | TADSS10a | second look at `owned` (whose object a request names); one source for each id, and no composed id from parts of two rows (independent review done on Opus at high) | `git log --oneline --grep '^TADSS10a'` |
 ```
