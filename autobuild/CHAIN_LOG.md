@@ -297,3 +297,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-23 12:27 UTC: TAB1's S03, S04, S06 reviewed and repaired: b8be7dfb; sent to TAB2 and TAB3. S09 and S10 follow with a commit each.
 - 2026-12-23 12:54 UTC: TINB4 repaired both emergency findings (S06b) and takes one more small step: a fixed safety notice and a staff notice when the model cannot answer (F-TINB4-S06b-1).
 - 2026-12-23 13:02 UTC: TAB2 at 9 of 26 steps, revenue reviewed on Fable; needs TAB1's S09, S10, S12 by commit. Billing fault recorded for the keeper.
+- 2026-12-23 13:07 UTC: bundle of twelve at ea6ef0800 (local): verify 72,248 passed, no case failed, one 10 s hook limit under load (kpi.test.ts); K1 0 leaks (2,776 cases, 105 tables, 246 procedures, 54 jobs); split: main's nine known failures only; budget fits (16,195 of 16,200). Left: test:replica, a faster global setup, a last verify, the reviewer's word on the repairs. Landing at 14:50 at the latest.
