@@ -586,6 +586,15 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       },
     };
   },
+  inbox_identity_confirmations: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      suggestion_id: newId(),
+      identity_id: newId(),
+      from_lead_id: newId(),
+      confirmed_by: newId(),
+    },
+  }),
   module_settings: (tenantId) => ({
     row: {
       tenant_id: tenantId,

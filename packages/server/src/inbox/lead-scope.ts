@@ -14,6 +14,11 @@
 // A key only written in a conversation (`source = 'conversation'`, `leads/match.ts`) proves nothing:
 // it is no step, nor one of the scope's keys (TINB4's merge with TINB2).
 //
+// One more step, and only a member makes it (TINB4S04): when they merge two leads, whoever is the
+// person of each side is written to `tenant.inbox_identity_confirmations` (`leads/merge.ts`), and
+// two identities of one lead with a row of the same decision reach each other. A website visitor
+// beside a proven person, or one of two visitors, is nobody's confirmed person and stays apart.
+//
 // A removed channel takes nobody out of a scope: its identities keep its kind (`channel_kind`), so
 // a hold or a message there still counts (review repair F-4).
 //
@@ -34,15 +39,19 @@ export const SCOPE_IDENTITIES_SQL = `with recursive scope(id) as (
     select other.id
       from scope s
       join tenant.inbox_identities i on i.tenant_id = $1::uuid and i.id = s.id
-       and ${provenIdentitySql('i')}
       join tenant.inbox_identities other on other.tenant_id = $1::uuid and other.lead_id = i.lead_id
-       and ${provenIdentitySql('other')}
-     where exists (
+     where (${provenIdentitySql('i')} and ${provenIdentitySql('other')} and exists (
        select 1 from tenant.inbox_identity_keys mine
          join tenant.inbox_identity_keys theirs
            on theirs.tenant_id = $1::uuid and theirs.kind = mine.kind and theirs.value = mine.value
           and theirs.identity_id = other.id and theirs.source = 'channel'
-        where mine.tenant_id = $1::uuid and mine.identity_id = i.id and mine.source = 'channel')
+        where mine.tenant_id = $1::uuid and mine.identity_id = i.id and mine.source = 'channel'))
+        or exists (
+       select 1 from tenant.inbox_identity_confirmations one
+         join tenant.inbox_identity_confirmations two
+           on two.tenant_id = $1::uuid and two.suggestion_id = one.suggestion_id
+          and two.identity_id = other.id
+        where one.tenant_id = $1::uuid and one.identity_id = i.id)
   )
   select id from scope`;
 
@@ -70,6 +79,33 @@ export async function leadPeople(db: TenantDb, leadId: string): Promise<LeadPeop
     ),
   );
   return { identities: Number(row?.identities ?? 0), proven: row?.proven === true };
+}
+
+/**
+ * The lead the identity `identityId` is on now, and who is on it (`leadPeople`), in one statement:
+ * a merge may have moved the identity since its lead was read (`ingest.ts`).
+ */
+export async function identityPeople(
+  db: TenantDb,
+  identityId: string,
+): Promise<LeadPeople & { leadId: string | null }> {
+  const [row] = await db.read((tx) =>
+    tx.query<{ lead_id: string | null; identities: number; proven: boolean | null }>(
+      `select me.lead_id, count(i.id)::int as identities,
+              bool_or(i.id is not null and ${provenIdentitySql('i')}) as proven
+         from tenant.inbox_identities me
+         left join tenant.inbox_identities i
+           on i.tenant_id = me.tenant_id and i.lead_id = me.lead_id
+        where me.tenant_id = $1::uuid and me.id = $2::uuid
+        group by me.lead_id`,
+      [tx.tenantId, identityId],
+    ),
+  );
+  return {
+    leadId: row?.lead_id ?? null,
+    identities: Number(row?.identities ?? 0),
+    proven: row?.proven === true,
+  };
 }
 
 export interface LeadScope {

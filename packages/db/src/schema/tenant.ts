@@ -1206,7 +1206,7 @@ export const pushSubscriptions = tenantSchema.table(
 
 // Unified inbox (track TINB, docs/design/part-36.md 4.1 and 13 L2, L3; migrations 3600 to 3606;
 // TINB3's AI columns and `inbox_ai_turns`, design 4.3, migrations 3620 and 3621; TINB4's lead
-// qualification and merging, design 13 L5 and L7, migrations 3630 and 3631).
+// qualification and merging, design 13 L5 and L7, migrations 3630 to 3632).
 
 /** The tenant's inbox settings, one row: the record types and field keys the inbox writes. */
 export const inboxSettings = tenantSchema.table(
@@ -1704,6 +1704,24 @@ export const inboxMergeSuggestions = tenantSchema.table(
     ),
     index('inbox_merge_suggestions_state_idx').on(t.tenantId, t.state, t.updatedAt),
     index('inbox_merge_suggestions_other_idx').on(t.tenantId, t.otherLeadId),
+  ],
+);
+
+/** Whom a member confirmed as one person with a merge: joins these identities in the AI's scope. */
+export const inboxIdentityConfirmations = tenantSchema.table(
+  'inbox_identity_confirmations',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    suggestionId: uuid('suggestion_id').notNull(),
+    identityId: uuid('identity_id').notNull(),
+    /** The lead the identity was on when the member decided. */
+    fromLeadId: uuid('from_lead_id').notNull(),
+    confirmedBy: uuid('confirmed_by').notNull(),
+    confirmedAt: at('confirmed_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.suggestionId, t.identityId] }),
+    index('inbox_identity_confirmations_identity_idx').on(t.tenantId, t.identityId),
   ],
 );
 

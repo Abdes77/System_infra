@@ -69,6 +69,8 @@ is the only link, and it asks for a confirmation of its own (`strangersConfirmed
 
 ## Interfaces
 
+**From the build of TINB4S04 (its report, "For the next steps"):** `startMerge` refuses with `inbox_leads_same`, `inbox_leads_merged`, `inbox_leads_keep`, `inbox_leads_strangers`, `inbox_leads_merging` (another merge is moving one of the leads now) and, without a member, `inbox_leads_member`. Only `inbox_leads_merged` has a catalog text; add the others a caller can meet. `betweenStrangers(tx, ids)` answers a page in one statement. `suggestions.dismiss` must set `decided_by`: that is what blocks automatic merges of the pair.
+
 - Consumes `bindLeads`, `readLeadBinding`, `readLeadSettings`, `parseLeadSettings`, `startMerge`,
   the job names, `inboxRecords`.
 - Spec names corrected to the code: procedures are declared in the contract with `procedure({

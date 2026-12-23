@@ -27,6 +27,15 @@
 // stuck-work alerts are not ported (this platform has no turn lease; held statuses are TINBS18's;
 // a failed job is in `jobs.failures`).
 //
+// TINB4S04, the merges of leads (`leads/merge.ts`), on `tenant.inbox_merge_suggestions`:
+//   - `merging`, not updated for 5 minutes (the run that worked on it died): a new
+//     `job.inbox.leads.merge` event, which resumes it from its cursor.
+//   - `open`, one that merges without a member (`autoMergeableSql`), older than 5 minutes, when a
+//     lead binding is stored: the same event. Its own may be lost, when the ingest was cut off after
+//     it wrote the suggestion. One that cannot be merged now (a lead that is won) is asked again
+//     after twice the time each round, at most a day, so such rows neither fill the slice nor write
+//     an event every 5 minutes for ever.
+//
 // Every row the run acts on gets `updated_at` now (or is gone), so it is acted on again at the
 // earliest one sweep later. The record check runs before any write, with no transaction open;
 // the writes are the run's one `ctx.commit`, each slice re-checked there by state and age, so a
@@ -37,6 +46,7 @@ import type { TenantDb } from '@erp/db';
 import { type JobContext, type JobResult, jobEvent } from '@erp/jobs';
 import type { SchemaView } from '@erp/records';
 import { repairEvents, repairLostTurns } from './ai/reply/commit.ts';
+import { autoMergeableSql, INBOX_LEADS_MERGE_JOB } from './leads/match.ts';
 import { INBOX_MESSAGE_RELEASED, INBOX_SEND_JOB } from './outbound.ts';
 import { InboxBindingError, inboxRecords } from './records.ts';
 import { INBOX_MESSAGE_STAGED } from './stage.ts';
@@ -50,9 +60,13 @@ export const STAGED_AFTER_SECONDS = 300;
 export const QUEUED_AFTER_SECONDS = 300;
 /** A `sending` outbound row older than this is queued again. */
 export const SENDING_AFTER_SECONDS = 900;
+/** A merge of two leads nobody worked on for so long is queued again. */
+export const MERGE_AFTER_SECONDS = 300;
+/** The longest an open merge without a member waits until it is asked again. */
+export const MERGE_AGAIN_MAX_SECONDS = 86_400;
 /** The most rows of one slice in one run. */
 export const SWEEP_BATCH = 200;
-/** The event of a run that acted on rows: `{ staged, queued, deleted, resent }` (counts). */
+/** The event of a run that acted on rows: `{ staged, queued, deleted, resent, merges }` (counts). */
 export const INBOX_SWEPT = 'inbox.swept';
 /** When a run that left rows waiting runs again. */
 const AGAIN_AFTER_SECONDS = 1;
@@ -70,6 +84,8 @@ export interface SweepOutcome {
   resent: string[];
   /** The AI turns whose message was deleted: marked `failed`, their reply queued again. */
   repaired: { conversationId: string; turnId: string }[];
+  /** The merge suggestions whose job was queued again. */
+  merges: string[];
 }
 
 type Slice = 'staged' | 'queued' | 'sending';
@@ -92,7 +108,10 @@ export async function sweepInbox(ctx: JobContext, options: SweepOptions = {}): P
   const queued = await queuedSlice(ctx, options);
   const sending = await candidates(ctx.db, 'sending');
   const drafts = await lostDrafts(ctx, options);
-  const more = staged.more || queued.more || sending.more || drafts.more;
+  const merging = await staleMerges(ctx.db, 'merging');
+  const open = await staleMerges(ctx.db, 'open');
+  const more =
+    staged.more || queued.more || sending.more || drafts.more || merging.more || open.more;
 
   const { withRecord, without } = queued;
   const planned =
@@ -100,7 +119,9 @@ export async function sweepInbox(ctx: JobContext, options: SweepOptions = {}): P
     withRecord.length +
     without.length +
     sending.rows.length +
-    drafts.without.length;
+    drafts.without.length +
+    merging.ids.length +
+    open.ids.length;
   if (planned === 0) return more ? { again: { afterSeconds: AGAIN_AFTER_SECONDS } } : undefined;
 
   await ctx.commit({
@@ -149,12 +170,27 @@ export async function sweepInbox(ctx: JobContext, options: SweepOptions = {}): P
         [tx.tenantId, drafts.without, QUEUED_AFTER_SECONDS],
       );
       const gone = [...ids(deleted), ...ids(draftsDeleted)];
+      const merges: string[] = [];
+      for (const [state, slice] of [
+        ['merging', merging.ids],
+        ['open', open.ids],
+      ] as const) {
+        if (slice.length === 0) continue;
+        const again = await tx.query<{ id: string }>(
+          `update tenant.inbox_merge_suggestions m set updated_at = now()
+            where m.tenant_id = $1::uuid and m.id = any($2::uuid[]) and ${STALE_MERGES[state]}
+            returning m.id`,
+          [tx.tenantId, slice],
+        );
+        merges.push(...again.map((r) => r.id));
+      }
       return {
         staged: ids(touched),
         queued: ids(requeued),
         deleted: gone,
         resent: ids(resent),
         repaired: await repairLostTurns(tx, gone),
+        merges,
       };
     },
     audit: (done) => ({
@@ -163,6 +199,7 @@ export async function sweepInbox(ctx: JobContext, options: SweepOptions = {}): P
       deleted: done.deleted,
       resent: done.resent,
       repaired: done.repaired.map((r) => r.turnId),
+      merges: done.merges,
     }),
     events: (done) => [
       ...done.staged.map((messageId) => ({ topic: INBOX_MESSAGE_STAGED, payload: { messageId } })),
@@ -174,6 +211,7 @@ export async function sweepInbox(ctx: JobContext, options: SweepOptions = {}): P
         payload: { messageId },
       })),
       ...repairEvents(done.repaired),
+      ...done.merges.map((suggestionId) => jobEvent(INBOX_LEADS_MERGE_JOB, { suggestionId })),
       {
         topic: INBOX_SWEPT,
         payload: {
@@ -181,6 +219,7 @@ export async function sweepInbox(ctx: JobContext, options: SweepOptions = {}): P
           queued: done.queued.length,
           deleted: done.deleted.length,
           resent: done.resent.length,
+          merges: done.merges.length,
         },
       },
     ],
@@ -213,6 +252,34 @@ async function candidates(
     rows: found.slice(0, SWEEP_BATCH).map((r) => ({ messageId: r.message_id, typeId: r.type_id })),
     more: found.length > SWEEP_BATCH,
   };
+}
+
+/** Which merge suggestions wait too long, by state (the row is `m`). */
+const STALE_MERGES: Record<'merging' | 'open', string> = {
+  merging: `m.state = 'merging'
+    and m.updated_at <= now() - make_interval(secs => ${MERGE_AFTER_SECONDS})`,
+  open: `${autoMergeableSql('m')}
+    and m.updated_at <= now() - least(make_interval(secs => ${MERGE_AGAIN_MAX_SECONDS}),
+          greatest(make_interval(secs => ${MERGE_AFTER_SECONDS}), m.updated_at - m.created_at))
+    and exists (select 1 from tenant.inbox_settings s
+                 where s.tenant_id = m.tenant_id and s.lead_binding <> '{}'::jsonb)`,
+};
+
+/** The merge suggestions of a slice, the longest waiting first, at most `SWEEP_BATCH`. */
+async function staleMerges(
+  db: TenantDb,
+  state: 'merging' | 'open',
+): Promise<{ ids: string[]; more: boolean }> {
+  const found = await db.read((tx) =>
+    tx.query<{ id: string }>(
+      `select m.id from tenant.inbox_merge_suggestions m
+        where m.tenant_id = $1::uuid and ${STALE_MERGES[state]}
+        order by m.updated_at, m.id
+        limit $2`,
+      [tx.tenantId, SWEEP_BATCH + 1],
+    ),
+  );
+  return { ids: found.slice(0, SWEEP_BATCH).map((r) => r.id), more: found.length > SWEEP_BATCH };
 }
 
 /**

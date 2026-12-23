@@ -11,7 +11,8 @@
 // assessment keys, so an issue names the assessment key (`score`) or the map's own key
 // (`statusField`, `qualifiedValue`, `closedValues.0`).
 import { KEY_PATTERN } from '@erp/config';
-import type { Actor, TenantDb } from '@erp/db';
+import type { Actor, TenantDb, TenantWriteTx } from '@erp/db';
+import { enqueueJob } from '@erp/jobs';
 import type { FieldTypeKey, SchemaView } from '@erp/records';
 import { z } from 'zod';
 import {
@@ -25,6 +26,7 @@ import {
   storeBinding,
 } from '../../binding/by-keys.ts';
 import { type InboxBindings, publishedSchema, readBinding } from '../binding.ts';
+import { autoMergeableSql, INBOX_LEADS_MERGE_JOB } from './match.ts';
 
 /** Assessment key → the field type its lead field must have. */
 export const LEAD_ASSESSMENT_KEYS = {
@@ -277,7 +279,8 @@ export function resolveLeadBinding(
  * Binds the lead map to the inbox's lead type in `schema` (the tenant's published schema) and
  * stores the ids in one `commitChange` (audit action `inbox.settings.bindLeads`, ids only).
  * Refused with `ValidationError`, nothing written, when `resolveLeadBinding` has issues: each is
- * `{ path: <key>, code }`. Who may bind is the caller's check.
+ * `{ path: <key>, code }`. Who may bind is the caller's check. The same change queues the merges
+ * that waited for a binding (`queueWaitingMerges`).
  */
 export async function bindLeads(
   db: TenantDb,
@@ -295,7 +298,39 @@ export async function bindLeads(
       fields: { ...fields },
       statusFieldId,
     }),
+    also: queueWaitingMerges,
   });
+}
+
+/** The most waiting merges one bind queues; the sweeper (`../sweep.ts`) queues what is left. */
+const WAITING_MERGES_MAX = 1000;
+
+/** Queues `job.inbox.leads.merge` for the suggestions that merge without a member, oldest first. */
+async function queueWaitingMerges(tx: TenantWriteTx): Promise<void> {
+  const waiting = await tx.query<{ id: string }>(
+    `select m.id from tenant.inbox_merge_suggestions m
+      where m.tenant_id = $1::uuid and ${autoMergeableSql('m')}
+      order by m.created_at, m.id
+      limit ${WAITING_MERGES_MAX}`,
+    [tx.tenantId],
+  );
+  for (const { id } of waiting) await enqueueJob(tx, INBOX_LEADS_MERGE_JOB, { suggestionId: id });
+}
+
+/**
+ * Where the lead binding stores "merged", for a reader that only has to recognize such a lead: the
+ * status field and its value. Null without a stored binding of `leadTypeId`. Not checked against the
+ * published types: a reader must cope with a field that is gone (or hidden from it), and a binding
+ * that is stale at another key still says which leads are merged.
+ */
+export async function mergedStatusOf(
+  db: TenantDb,
+  leadTypeId: string,
+): Promise<{ fieldId: string; value: string } | null> {
+  const stored = (await readStored(LEAD_SETTINGS, db)) as Partial<LeadBinding> | undefined;
+  const value = stored?.values?.merged;
+  if (stored?.typeId !== leadTypeId || !stored.statusFieldId || !value) return null;
+  return { fieldId: stored.statusFieldId, value };
 }
 
 /**

@@ -64,6 +64,8 @@ leads to one fresh assessment of the lead, at most once a minute (`autobuild/SPE
   `job.test.ts`; each group left out (events `lead.qualified`, routing, reports) gets one `-
   TINB4S07b:` line in `docs/DECISIONS.md`.
 
+**From the build of TINB4S04:** a merge that waits for a pending assessment answers `again` after 30 s. The line that queues the assessment after a merge goes into `finishMerge` of `leads/merge.ts`.
+
 ## Read
 
 - `autobuild/steps/TINB4-common.md` (all of it: the gate, the full verify, ids)

@@ -16,7 +16,14 @@
 // `restrictStore`, which refuses every type id the tenant did not bind.
 import { ConfigConflictError, effectiveConfig } from '@erp/config';
 import { loadConfigInput, toSchemaView } from '@erp/config/server';
-import { type Actor, commitChange, type Json, type TenantDb, ValidationError } from '@erp/db';
+import {
+  type Actor,
+  commitChange,
+  type Json,
+  type TenantDb,
+  type TenantWriteTx,
+  ValidationError,
+} from '@erp/db';
 import type {
   FieldDef,
   FieldTypeKey,
@@ -330,6 +337,8 @@ export async function storeBinding<T extends object>(
     value: T | null;
     issues: readonly { key: string; code: string }[];
     detail: (value: T) => Json;
+    /** What else the same change writes, after the binding is stored. */
+    also?: (tx: TenantWriteTx) => Promise<void>;
   },
 ): Promise<T> {
   const table = settingsTable(settings);
@@ -356,6 +365,7 @@ export async function storeBinding<T extends object>(
                updated_by = excluded.updated_by`,
         [tx.tenantId, JSON.stringify(value), actor.userId],
       );
+      await resolved.also?.(tx);
       return value;
     },
     audit: resolved.detail,

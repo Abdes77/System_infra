@@ -2,7 +2,8 @@
 // leads may be one person, a row of `tenant.inbox_merge_suggestions` records it, once per pair and
 // reason. The reason says how sure it is, and with that who may merge:
 //   shared_channel_key      the channels of both sides verify the key (`VERIFIED_KEY_KINDS`): the
-//                           only one that is merged without a member (TINB4S04);
+//                           only one that is merged without a member (`merge.ts`), and not even it
+//                           when a member dismissed the pair (`autoMergeableSql`);
 //   unverified_channel_key  a channel gave the key to both, but on at least one side a visitor
 //                           only typed it (the widget's start form). When both leads have a proven
 //                           person (`leadPeople`), that visitor sits beside one of them and is not
@@ -33,6 +34,24 @@ import {
 } from '../leads-resolve.ts';
 
 export { VERIFIED_KEY_KINDS } from '../leads-resolve.ts';
+
+/** The job that merges the two leads of a suggestion: `job.inbox.leads.merge { suggestionId }`. */
+export const INBOX_LEADS_MERGE_JOB = 'inbox.leads.merge';
+
+/**
+ * An SQL condition: the row `suggestion` of `tenant.inbox_merge_suggestions` may be merged without a
+ * member. Only an open one of a key both channels verified, and never a pair a member dismissed,
+ * for whatever reason: what a member refused, a later key does not undo. A row the merge itself
+ * dismissed names nobody (`decided_by` null) and does not count.
+ */
+export const autoMergeableSql = (suggestion: string): string =>
+  `(${suggestion}.state = 'open' and ${suggestion}.reason = 'shared_channel_key'
+     and not exists (
+       select 1 from tenant.inbox_merge_suggestions refused
+        where refused.tenant_id = ${suggestion}.tenant_id
+          and refused.lead_id = ${suggestion}.lead_id
+          and refused.other_lead_id = ${suggestion}.other_lead_id
+          and refused.state = 'dismissed' and refused.decided_by is not null))`;
 
 /** Why two leads may be one person (`inbox_merge_suggestions.reason`). */
 export type MergeReason =

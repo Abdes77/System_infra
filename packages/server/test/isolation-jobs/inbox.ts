@@ -55,6 +55,14 @@
 // even A's own conversations would end there), and the same events naming B's record id or C's
 // tenant id find nothing in A: nothing of B or C is read, sent to a model or changed. It writes
 // tenant rows and records of A only, so it has no `produced`.
+//
+// `inbox.leads.merge` (TINB4S04) runs on its queued topic `job.inbox.leads.merge`, which names only a
+// suggestion id. It reads the suggestion of that id, and then everything else, in the run's tenant
+// only. `prepare` writes suggestions of A which are under way and name leads of B and C: the job
+// takes them up (real work: they end, `produced` returns what became of them), finds no such lead in
+// A and moves nothing, so no lead, identity or conversation of B or C is read, moved or marked. The
+// events naming B's record ids (with B's tenant id beside them) or C's tenant id find no suggestion
+// in A and end without a write.
 import { getTenantDb, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
@@ -70,6 +78,7 @@ const STORED_TOPIC = 'inbox.message.stored';
 const REPLY_TOPIC = 'job.inbox.reply';
 const TEMPLATES_TOPIC = 'job.inbox.whatsapp.templates.sync';
 const MEDIA_TOPIC = 'job.inbox.media.fetch';
+const MERGE_TOPIC = 'job.inbox.leads.merge';
 
 /** The items of a media event: a stored file of `fileId`, a WhatsApp media id and a Meta URL. */
 const mediaItems = (fileId: string) => [
@@ -113,6 +122,8 @@ async function rowsOf(tenantId: string, sql: string, params: unknown[] = []) {
 /** When `prepare` ran (database time) and the message it staged, per job. */
 const started: Record<string, string> = {};
 let mediaMessageId = '';
+/** A's suggestions that name leads of B and of C. */
+const foreignMerges: string[] = [];
 
 /** The database's time now, as text, for the calls a run made after it. */
 async function dbNow(tenantId: string): Promise<string> {
@@ -283,6 +294,49 @@ export const jobs: JobInputs = {
       );
       if (message?.state !== 'stored') throw new Error('the staged message of A was not stored');
       return { calls, message };
+    },
+  },
+  'inbox.leads.merge': {
+    prepare: async ({ a, b, c }) => {
+      foreignMerges.length = 0;
+      for (const [keep, merge] of [
+        [a.recordId, b.recordId],
+        [b.recordId, b.spareRecordId],
+        [c.ownerId, c.tenantId],
+      ] as const) {
+        const id = newId();
+        await rowsOf(
+          a.tenantId,
+          `insert into tenant.inbox_merge_suggestions
+             (tenant_id, id, type_id, lead_id, other_lead_id, reason, key_kind, state, keep_lead_id)
+           values ($1::uuid, $2::uuid, $3::uuid, least($4::uuid, $5::uuid),
+                   greatest($4::uuid, $5::uuid), 'shared_channel_key', 'email', 'merging', $4::uuid)`,
+          [id, newId(), keep, merge],
+        );
+        foreignMerges.push(id);
+      }
+    },
+    events: ({ a, b, c }) => [
+      ...foreignMerges.map((suggestionId) => ({ topic: MERGE_TOPIC, payload: { suggestionId } })),
+      { topic: MERGE_TOPIC, payload: { suggestionId: a.recordId } },
+      { topic: MERGE_TOPIC, payload: { suggestionId: b.recordId } },
+      { topic: MERGE_TOPIC, payload: { suggestionId: b.spareRecordId, tenantId: b.tenantId } },
+      { topic: MERGE_TOPIC, payload: { suggestionId: c.tenantId } },
+    ],
+    produced: async ({ a }) => {
+      const states = await rowsOf(
+        a.tenantId,
+        `select state, merge_cursor from tenant.inbox_merge_suggestions
+          where tenant_id = $1::uuid and id = any($2::uuid[])`,
+        [foreignMerges],
+      );
+      if (
+        states.length !== 3 ||
+        states.some((s) => s.state === 'merging' || s.state === 'merged')
+      ) {
+        throw new Error('the merges of A that name leads of B and C did not end unmerged');
+      }
+      return states;
     },
   },
   'inbox.whatsapp.templates.sync': {

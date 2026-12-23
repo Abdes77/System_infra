@@ -24,6 +24,7 @@ import {
 import { type InboxBindings, readBinding } from './binding.ts';
 import type { ChannelKind } from './channels/contract.ts';
 import { leadPeople } from './lead-scope.ts';
+import { mergedStatusOf } from './leads/binding.ts';
 import { UNPROVEN_KEY_CHANNELS } from './leads-resolve.ts';
 import { INBOX_SEND_JOB } from './outbound.ts';
 import { InboxBindingError } from './records.ts';
@@ -404,7 +405,7 @@ async function leadConversations(
  * given (it must be readable and the lead's), else the lead's readable conversation with the
  * latest inbound message, on `channel` when given. `NotFoundError` when the lead or the given
  * conversation is not readable or not the lead's; `ValidationError` `inbox_no_channel` when the
- * lead has no readable conversation there.
+ * lead has no readable conversation there, `inbox_leads_merged` when it was merged into another.
  *
  * The one place where the server, not the member, picks a lead's conversation (every other send
  * names its own). It never picks a website chat, whose visitor may have typed the address of the
@@ -419,6 +420,17 @@ export async function replyConversation(
 ): Promise<string> {
   const lead = await readable(store, b.lead.typeId, input.leadId);
   if (!lead) throw new NotFoundError();
+  // Its conversations are the kept lead's now.
+  const merged = await mergedStatusOf(db, b.lead.typeId);
+  if (merged && lead.values[merged.fieldId] === merged.value) {
+    throw new ValidationError([
+      {
+        path: 'leadId',
+        code: 'inbox_leads_merged',
+        message: inboxText('error.inbox_leads_merged'),
+      },
+    ]);
+  }
   if (input.conversationId !== undefined) {
     const conversation = await readableConversation(store, b, input.conversationId);
     if (conversation.values[b.inbox_conversation.fields.lead] !== lead.id) {
@@ -566,10 +578,20 @@ function decodeUnread(cursor: string): UnreadCursor {
   return c as UnreadCursor;
 }
 
-/** The record filter of the list's `channel` and `assignee`; null for none. */
-function leadFilter(b: InboxBindings, filter: LeadListInput['filter']): ExprNode | null {
+type MergedStatus = Awaited<ReturnType<typeof mergedStatusOf>>;
+
+/** The record filter of the list's `channel` and `assignee`, without merged leads; null for none. */
+function leadFilter(
+  b: InboxBindings,
+  filter: LeadListInput['filter'],
+  merged: MergedStatus,
+): ExprNode | null {
   const f = b.lead.fields;
   const nodes: ExprNode[] = [];
+  // `ne` also holds for an empty status, that of a lead from before the field existed.
+  if (merged) {
+    nodes.push({ op: 'ne', left: { field: merged.fieldId }, right: { value: merged.value } });
+  }
   if (filter?.channel !== undefined) {
     nodes.push({ op: 'hasAny', left: { field: f.channels }, right: [{ value: filter.channel }] });
   }
@@ -578,9 +600,15 @@ function leadFilter(b: InboxBindings, filter: LeadListInput['filter']): ExprNode
   return and(nodes);
 }
 
-/** True when a row the store returned meets the list's `channel` and `assignee`. */
-function meetsFilter(b: InboxBindings, row: RecordRow, filter: LeadListInput['filter']): boolean {
+/** True when a row the store returned meets the list's `channel` and `assignee` and is not merged. */
+function meetsFilter(
+  b: InboxBindings,
+  row: RecordRow,
+  filter: LeadListInput['filter'],
+  merged: MergedStatus,
+): boolean {
   const f = b.lead.fields;
+  if (merged && row.values[merged.fieldId] === merged.value) return false;
   if (filter?.channel !== undefined) {
     const channels = row.values[f.channels];
     if (!Array.isArray(channels) || !channels.includes(filter.channel)) return false;
@@ -594,7 +622,9 @@ function meetsFilter(b: InboxBindings, row: RecordRow, filter: LeadListInput['fi
  * `inbox.leads.list` (design 13 L4): the leads the caller may read, by `last_message_at` desc,
  * through `store.list`; with `unreadOnly` a keyset page over `inbox_lead_state` whose ids go
  * through `store.getMany` (order kept, unreadable leads and those the filter does not meet
- * dropped, so the page may be short).
+ * dropped, so the page may be short). With a lead binding, leads merged into another one are left
+ * out (TINB4S04). To a caller who may not see the status the store refuses a filter on it: they get
+ * the list without that filter, less the leads the inbox itself knows to be merged.
  */
 export async function listLeads(
   db: TenantDb,
@@ -603,17 +633,51 @@ export async function listLeads(
   input: LeadListInput,
 ): Promise<Page<LeadItem>> {
   const limit = Math.min(Math.max(1, input.limit ?? LEADS_LIMIT_MAX), LEADS_LIMIT_MAX);
-  if (input.filter?.unreadOnly === true) return unreadLeads(db, store, b, input, limit);
-  const filter = leadFilter(b, input.filter);
-  const query: ListQuery = {
-    typeId: b.lead.typeId,
-    sort: [{ field: b.lead.fields.last_message_at, dir: 'desc' }],
-    limit,
-    ...(filter ? { filter: expr(filter) } : {}),
-    ...(input.cursor !== undefined ? { cursor: input.cursor } : {}),
+  const merged = await mergedStatusOf(db, b.lead.typeId);
+  if (input.filter?.unreadOnly === true) return unreadLeads(db, store, b, input, limit, merged);
+  const pageOf = (status: MergedStatus) => {
+    const filter = leadFilter(b, input.filter, status);
+    const query: ListQuery = {
+      typeId: b.lead.typeId,
+      sort: [{ field: b.lead.fields.last_message_at, dir: 'desc' }],
+      limit,
+      ...(filter ? { filter: expr(filter) } : {}),
+      ...(input.cursor !== undefined ? { cursor: input.cursor } : {}),
+    };
+    return store.list(query);
   };
-  const page = await store.list(query);
-  return { items: await leadItems(db, b, page.rows), nextCursor: page.nextCursor };
+  try {
+    const page = await pageOf(merged);
+    return { items: await leadItems(db, b, page.rows), nextCursor: page.nextCursor };
+  } catch (error) {
+    if (!merged || !isUnknownField(error)) throw error;
+  }
+  // The status is hidden from the caller, or gone (or it is another field of the filter, which is
+  // refused again here).
+  const page = await pageOf(null);
+  const gone = await mergedAmong(db, idsOf(page.rows));
+  const rows = page.rows.filter((row) => !gone.has(row.id));
+  return { items: await leadItems(db, b, rows), nextCursor: page.nextCursor };
+}
+
+const isUnknownField = (error: unknown): boolean =>
+  error instanceof ValidationError &&
+  error.issues.some((i) => i.path === 'filter' && i.code === 'unknown_field');
+
+/** Which of the leads (ids the store returned) a finished merge moved into another one. */
+async function mergedAmong(db: TenantDb, leadIds: readonly string[]): Promise<Set<string>> {
+  if (leadIds.length === 0) return new Set();
+  const rows = await db.read((tx) =>
+    tx.query<{ id: string }>(
+      `select l.id from unnest($2::uuid[]) as l (id)
+        where exists (select 1 from tenant.inbox_merge_suggestions m
+                       where m.tenant_id = $1::uuid and m.state = 'merged'
+                         and (m.lead_id = l.id or m.other_lead_id = l.id)
+                         and m.keep_lead_id <> l.id)`,
+      [tx.tenantId, [...leadIds]],
+    ),
+  );
+  return new Set(rows.map((r) => r.id));
 }
 
 /** One row of `inbox_lead_state` as the `unreadOnly` page reads it. */
@@ -658,6 +722,7 @@ async function unreadLeads(
   b: InboxBindings,
   input: LeadListInput,
   limit: number,
+  merged: MergedStatus,
 ): Promise<Page<LeadItem>> {
   const typeId = b.lead.typeId;
   const kept: RecordRow[] = [];
@@ -689,7 +754,7 @@ async function unreadLeads(
       const row = returned.get(state.lead_id);
       if (!row) continue;
       anchor = position;
-      if (!meetsFilter(b, row, input.filter)) continue;
+      if (!meetsFilter(b, row, input.filter, merged)) continue;
       kept.push(row);
       if (kept.length === limit) {
         full = true;

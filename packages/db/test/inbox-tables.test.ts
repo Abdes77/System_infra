@@ -27,6 +27,8 @@ const TABLES = [
   // TINB4's assessments and merge suggestions (migration 3630): the same.
   'inbox_lead_assessments',
   'inbox_merge_suggestions',
+  // TINB4's record of whom a member confirmed as one person (migration 3632): the same.
+  'inbox_identity_confirmations',
 ];
 /** The inbox tables of later tracks (TINB2S01, migrations 3610 and 3611), held to the same keys. */
 const LATER_TABLES = ['inbox_widget_sessions', 'inbox_wa_templates'];

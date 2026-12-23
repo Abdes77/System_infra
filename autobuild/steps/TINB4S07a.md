@@ -44,6 +44,8 @@ member set or cleared is never overwritten (`autobuild/SPEC.md` QINB.68, KINB11;
   these writes go into `write.test.ts`; each group left out (the source's own lead table, its
   events, routing, reports) gets one `- TINB4S07a:` line in `docs/DECISIONS.md`.
 
+**From the build of TINB4S04:** what an assessment wrote on a merged lead does not fill the kept lead (it would look like a member's value there); the kept lead is assessed anew.
+
 ## Read
 
 - `autobuild/steps/TINB4-common.md` (all of it: the gate, the full verify, ids)
