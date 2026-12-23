@@ -8,7 +8,7 @@ track ids start with `TIMP`, its feature keys with `intake.`. The module is name
 `switch` is a reserved word of the language and `switchover` is the standby's word (part 31).
 
 This file is the plan of the part: what it delivers, the decisions, the tracks and their order.
-Which tracks are being built is in `autobuild/CHAIN_D.md`, "Where chain D is". Section 13 is the check,
+Which tracks are being built is on the board (`node autobuild/coord.mjs board`), from the catalog `autobuild/tracks/part-40.json`. Section 13 is the check,
 made on 21 December 2026, that the part builds nothing a second time, writes nothing an open-source
 package already does, and stays out of the way of the other chains; where it and an earlier section
 differ, section 13 was applied to the earlier section.
@@ -253,11 +253,12 @@ steps more, once their connector files are in `main` (section 9). Order of start
 - **Last:** TIMPVO, then TIMPVS and TIMPVZ, each only after the owner's answer on the vendor's terms;
   TIMPVT only with ServiceTitan's written yes. Until then those customers use their export files.
 
-Chain D keeps the list and the state of the tracks in `autobuild/CHAIN_D.md`, not in
-`autobuild/tracks.json`. No track starts before every track it needs is in `main` (or waits only for
-GitHub's checks, by the rule of `autobuild/CHAIN_D.md`); none is built on another chain's unmerged
-branch. TIMPS1 is the one exception among chain D's own tracks: it merges the heads of TIMPK and
-TIMPR when they are far enough.
+The list of the tracks is the catalog `autobuild/tracks/part-40.json`; their state is on the board
+(`autobuild/COORDINATION.md`). A track starts when every track it needs is in `main` or waits in
+the lane; none is built on another chain's unmerged branch. Among chain D's own tracks, a waiting
+track whose need is being built now may start early on that need's branch (the owner's order 15 of
+22 December 2026): it merges the need's head at step boundaries, changes none of its files, and
+closes on a `main` that holds the need. `autobuild/CHAIN_D.md`, "Still open", names them.
 
 ## 6. Design decisions
 

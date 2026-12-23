@@ -66,6 +66,20 @@ export type {
   UserInfo,
 } from './middleware/context.ts';
 export { tenantContext, tenantOf } from './middleware/context.ts';
+export {
+  retryAfterOf,
+  SERVICE_RETRY_AFTER_SECONDS,
+  serviceUnavailable,
+  serviceUnavailableError,
+} from './middleware/errors.ts';
+export {
+  hostingRefusal,
+  hostingRefusalError,
+  hostingRefusalResponse,
+  logDatabaseMismatch,
+  TENANT_MOVING_RETRY_SECONDS,
+  withRetryAfter,
+} from './middleware/hosting.ts';
 export { type ErrorReporter, reportError } from './middleware/report.ts';
 export { STAFF_FEATURE } from './middleware/workspace.ts';
 export {
@@ -77,6 +91,20 @@ export {
   rateSourceFor,
   usableCurrencies,
 } from './money/index.ts';
+export {
+  type AppliedPack,
+  appliedPacks,
+  definePackApplier,
+  type EntityPackAnswer,
+  entityPack,
+  type PackApplier,
+  type PackApplierAnswer,
+  type PackApplierContext,
+  type PackArea,
+  packAppliers,
+  packRegistry,
+  requirePack,
+} from './packs/index.ts';
 export { procedures } from './procedures/index.ts';
 export {
   ProvisionError,

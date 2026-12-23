@@ -7,9 +7,9 @@
 // rows are visible to the statement that reads them; one at or above it is delivered by a later
 // poll: nothing is skipped and nothing is delivered twice. Transaction numbers are 64-bit: they
 // travel as text in SQL and as `bigint` in JavaScript, never as a JavaScript number.
-import type { Change, TenantReadTx } from './contract.ts';
+import type { Change, Row, TenantReadTx } from './contract.ts';
 import { commandEnv, type Env, loadDbEnv } from './env.ts';
-import { tenantDbFor, tenantPool } from './tenant-db.ts';
+import { openTenantPool, tenantDbFor, tenantStatement } from './tenant-db.ts';
 import { commitChange } from './write-path.ts';
 
 /** The most rows one read returns; one more read tells that there were more (`overflow`). */
@@ -40,11 +40,13 @@ export interface FeedRead {
 
 const EPOCH = `select epoch from tenant.change_feed_epoch where tenant_id = $1::uuid`;
 const HORIZON = `select pg_snapshot_xmin(pg_current_snapshot())::text as horizon`;
+// `order by txid` alone would take the output column of that name, which is text: "100000" would come
+// before "99999", and the index on (tenant_id, txid) could not serve the order.
 const ROWS = `select type_id::text as type_id, record_id::text as record_id, subject,
     user_id::text as user_id, kind, version, txid::text as txid
-  from tenant.change_log
-  where tenant_id = $1::uuid and txid >= $2::bigint and txid < $3::bigint
-  order by txid, id
+  from tenant.change_log l
+  where tenant_id = $1::uuid and l.txid >= $2::bigint and l.txid < $3::bigint
+  order by l.txid, l.id
   limit $4::int`;
 
 function bigintOf(value: unknown, what: string): bigint {
@@ -100,29 +102,34 @@ export async function readChanges(tx: TenantReadTx, fromTxid: bigint): Promise<F
 /**
  * The horizon of one tenant database and the highest tick of each tenant at or above `fromTxid`
  * (every tick when it is null), read from `feed.ticks` on the client role with no tenant set:
- * the ticks hold tenant ids and transaction numbers only, never tenant data (design 2.3).
+ * the ticks hold tenant ids and transaction numbers only, never tenant data (design 2.3). The
+ * database is one of the environment or of the registry (`openTenantPool`, design part-30 2.3); a
+ * read of no tenant makes no `hosting.enter` call, which checks one tenant.
  */
 export async function readFeedHeads(
   databaseId: string,
   fromTxid: bigint | null,
 ): Promise<{ horizon: bigint; heads: Map<string, bigint> }> {
   const from = fromTxid === null ? null : textOf(fromTxid, 'fromTxid');
-  const sql = tenantPool(databaseId, 'client');
-  const [horizonRow] = await sql.unsafe<{ horizon: string }[]>(HORIZON);
+  const run = async (text: string, params: readonly unknown[] = []): Promise<Row[]> => {
+    const sql = await openTenantPool(databaseId, 'client');
+    return tenantStatement(sql, databaseId, 'client', undefined, text, params);
+  };
+  const [horizonRow] = await run(HORIZON);
   const horizon = bigintOf(horizonRow?.horizon, 'the horizon');
   const found =
     from === null
-      ? await sql.unsafe<{ tenant_id: string; head: string }[]>(
+      ? await run(
           `select tenant_id::text as tenant_id, max(txid)::text as head from feed.ticks
             group by tenant_id`,
         )
-      : await sql.unsafe<{ tenant_id: string; head: string }[]>(
+      : await run(
           `select tenant_id::text as tenant_id, max(txid)::text as head from feed.ticks
             where txid >= $1::bigint group by tenant_id`,
           [from],
         );
   const heads = new Map<string, bigint>();
-  for (const r of found) heads.set(r.tenant_id, bigintOf(r.head, 'a tick'));
+  for (const r of found) heads.set(String(r.tenant_id), bigintOf(r.head, 'a tick'));
   return { horizon, heads };
 }
 
@@ -131,11 +138,16 @@ export async function readFeedHeads(
  * of one tenant database (`feed.expire()`, design 2.4); a part already empty is left as it is.
  */
 export async function expireFeed(databaseId: string): Promise<void> {
-  await tenantPool(databaseId, 'client').unsafe('select feed.expire()');
+  const sql = await openTenantPool(databaseId, 'client');
+  await tenantStatement(sql, databaseId, 'client', undefined, 'select feed.expire()');
 }
 
-/** The ids of the tenant databases configured in the environment (`main` first). */
-export function tenantDatabaseIds(env?: Env): string[] {
+/**
+ * The ids of the tenant databases configured in the environment (`main` first), without asking
+ * the registry: what the expiry falls back to when `tenantDatabaseIds` (registry.ts) cannot
+ * answer. Named `tenantDatabaseIds` until track TS6A took that name for the registry's list.
+ */
+export function configuredDatabaseIds(env?: Env): string[] {
   return Object.keys(loadDbEnv('client', commandEnv(undefined, env)).tenantUrls);
 }
 

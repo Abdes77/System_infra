@@ -1,10 +1,11 @@
 // pnpm isolation:probe [--role admin|client|migrator] [--target <t>] [--json]: runs
-// probeIsolation (packages/db/src/isolation-probe.ts) on every tenant database configured for
-// the role and prints one line per database and one per defect, or with --json only the report.
+// probeIsolation (packages/db/src/isolation-probe.ts) on every tenant database the role can reach
+// (the environment's and the registry's, `tenantDatabaseIds`) and prints one line per database and one per defect, or with --json only the report.
 // Exits 1 on any defect or error, else 0. It only reads.
-import { commandEnv, loadDbEnv, targetFromArgs } from '../../packages/db/src/env.ts';
+import { commandEnv, targetFromArgs } from '../../packages/db/src/env.ts';
 import { probeIsolation } from '../../packages/db/src/isolation-probe.ts';
-import { tenantPool } from '../../packages/db/src/tenant-db.ts';
+import { tenantDatabaseIds } from '../../packages/db/src/registry.ts';
+import { endTenantPools } from '../../packages/db/src/tenant-db.ts';
 
 const ROLES = ['admin', 'client', 'migrator'];
 
@@ -36,24 +37,26 @@ async function main(argv) {
   const json = argv.includes('--json');
   const role = roleFromArgs(argv);
   const env = commandEnv(targetFromArgs(argv));
-  const ids = Object.keys(loadDbEnv(role, env).tenantUrls);
   try {
+    const ids = await tenantDatabaseIds({ role, env });
     const report = await probeIsolation({ role, env, databaseIds: ids });
     if (json) console.log(JSON.stringify(report, null, 2));
     else print(report);
     return report.ok ? 0 : 1;
   } finally {
-    // No export closes the pools: end the ones this run used so the process exits.
-    for (const id of ids) await tenantPool(id, role, env).end({ timeout: 5 });
+    // End the pools this run opened so the process exits.
+    await endTenantPools();
   }
 }
 
-main(process.argv.slice(2)).then(
-  (code) => {
-    process.exitCode = code;
-  },
-  (error) => {
-    console.error(`isolation:probe: ${error instanceof Error ? error.message : String(error)}`);
-    process.exitCode = 1;
-  },
-);
+// The registry's platform connection (`tenantDatabaseIds`) idles for 20 s before it closes, and
+// no export ends it: the process exits once its output is written.
+const exit = (code) => {
+  process.exitCode = code;
+  process.stdout.write('', () => process.exit(code));
+};
+
+main(process.argv.slice(2)).then(exit, (error) => {
+  console.error(`isolation:probe: ${error instanceof Error ? error.message : String(error)}`);
+  exit(1);
+});

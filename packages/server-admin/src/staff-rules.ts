@@ -9,6 +9,7 @@ export {
   editorRights,
   lastManagerLeft,
   lockStaffChanges,
+  lockStaffChangesShared,
   type ManagerChange,
   STAFF_CHANGE_LOCK_KEY,
 } from './auth/index.ts';

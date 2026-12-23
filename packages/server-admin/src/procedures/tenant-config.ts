@@ -1,19 +1,22 @@
 // `tenantConfig.*` (docs/ARCHITECTURE.md section 13): the tenant `builder` procedures of
 // `@erp/server`, mounted for one chosen tenant with a staff actor (`actor.staffId` set, `userId`
 // null) and the permission `config.edit`. The handlers are the tenant's own, called with a context of
-// the `TenantContext` shape for the chosen tenant: its `db` is `getTenantDb(tenantId)` and its
-// `actor` the staff actor, which is all the builder handlers read. The access parts (`config`,
+// the `TenantContext` shape for the chosen tenant: its `db` is the one `staffTenantDb` hands out
+// (on the process role, `staffProcessRole`, as before the log; after the tenant's own
+// `staff_access.config_read` or `config_write` log row) and its `actor` the staff actor, which is
+// all the builder handlers read. The access parts (`config`,
 // `schema`, `policy`, `store`) are those of nobody: no record type and no right, so the context
 // cannot read a record of the tenant. Every change leaves the tenant's `audit_log` row with the staff
 // id, and (written by the app) the `platform.staff_audit` row. Its `grants` are every key `true`:
 // staff are checked by their own permission `config.edit`, so no builder grant or per-operation
 // check of the tenant handlers refuses them.
 import { CONFIG_SCHEMA_VERSION, effectiveConfig, resolveConfig, toSchemaView } from '@erp/config';
-import { type Actor, authDb, getTenantDb, platformApi } from '@erp/db';
+import { type Actor, authDb, platformApi } from '@erp/db';
 import { buildAccessPolicy, GRANT_KEYS, type Grants } from '@erp/permissions';
 import { createRecordStore } from '@erp/records';
 import { procedures, type TenantContext } from '@erp/server';
 import { call } from '@orpc/server';
+import { type StaffTenantAccess, staffProcessRole, staffTenantDb } from '../tenant-access.ts';
 import { type AdminContext, impl } from './base.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -29,12 +32,14 @@ const STAFF_GRANTS = (): Grants =>
  * The context the tenant `builder` handlers run with, for staff working on one tenant. Its `config`
  * is resolved from the empty stack, so it holds no record type and no view (configuration.md §5.11)
  * whatever the tenant's features; the handlers judge a view by `context.features`, the tenant's own
- * (`featureIssue`). Exported for its test.
+ * (`featureIssue`). `access` is what the tenant's log row says the request does (`config_read` or
+ * `config_write`). Exported for its test.
  */
 export async function staffTenantContext(
   tenantId: string,
   context: AdminContext,
   errors: unknown,
+  access: Extract<StaffTenantAccess, 'config_read' | 'config_write'>,
 ): Promise<TenantContext> {
   const raise = errors as Raise;
   if (!UUID.test(tenantId)) {
@@ -61,7 +66,7 @@ export async function staffTenantContext(
     staffId: context.staff.staffId,
     requestId: context.requestId,
   };
-  const db = getTenantDb(tenantId);
+  const db = await staffTenantDb(context, tenantId, access, staffProcessRole());
   // Nobody's access: no role, so no record type, no right and no grant.
   const user = { id: context.staff.staffId };
   const input = {
@@ -115,14 +120,14 @@ type Out = Record<string, unknown>;
 
 export const tenantConfigDraftGet = impl.tenantConfig.draftGet.handler(
   async ({ input, context, errors }) => {
-    const ctx = await staffTenantContext(input.tenantId, context, errors);
+    const ctx = await staffTenantContext(input.tenantId, context, errors, 'config_read');
     return (await call(builder.draftGet, undefined, { context: ctx })) as Out;
   },
 );
 
 export const tenantConfigDraftApply = impl.tenantConfig.draftApply.handler(
   async ({ input, context, errors }) => {
-    const ctx = await staffTenantContext(input.tenantId, context, errors);
+    const ctx = await staffTenantContext(input.tenantId, context, errors, 'config_write');
     const { tenantId: _tenantId, ...rest } = input;
     return (await call(builder.draftApply, rest as never, { context: ctx })) as Out;
   },
@@ -130,7 +135,7 @@ export const tenantConfigDraftApply = impl.tenantConfig.draftApply.handler(
 
 export const tenantConfigDraftDiscard = impl.tenantConfig.draftDiscard.handler(
   async ({ input, context, errors }) => {
-    const ctx = await staffTenantContext(input.tenantId, context, errors);
+    const ctx = await staffTenantContext(input.tenantId, context, errors, 'config_write');
     return (await call(
       builder.draftDiscard,
       { expectedRev: input.expectedRev },
@@ -143,7 +148,7 @@ export const tenantConfigDraftDiscard = impl.tenantConfig.draftDiscard.handler(
 
 export const tenantConfigPublish = impl.tenantConfig.publish.handler(
   async ({ input, context, errors }) => {
-    const ctx = await staffTenantContext(input.tenantId, context, errors);
+    const ctx = await staffTenantContext(input.tenantId, context, errors, 'config_write');
     const { tenantId: _tenantId, ...rest } = input;
     return (await call(builder.publish, rest, { context: ctx })) as Out;
   },
@@ -151,14 +156,14 @@ export const tenantConfigPublish = impl.tenantConfig.publish.handler(
 
 export const tenantConfigVersions = impl.tenantConfig.versions.handler(
   async ({ input, context, errors }) => {
-    const ctx = await staffTenantContext(input.tenantId, context, errors);
+    const ctx = await staffTenantContext(input.tenantId, context, errors, 'config_read');
     return (await call(builder.versions, undefined, { context: ctx })) as Out;
   },
 );
 
 export const tenantConfigRollback = impl.tenantConfig.rollback.handler(
   async ({ input, context, errors }) => {
-    const ctx = await staffTenantContext(input.tenantId, context, errors);
+    const ctx = await staffTenantContext(input.tenantId, context, errors, 'config_write');
     const { tenantId: _tenantId, ...rest } = input;
     return (await call(builder.rollback, rest, { context: ctx })) as Out;
   },
