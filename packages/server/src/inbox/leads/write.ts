@@ -249,6 +249,15 @@ export async function settleWrite(
 
 // ---------- 1, 2: what may be written ----------
 
+/** Whether an assessment may write the lead now: it exists, and is not won, lost or merged. */
+export async function isWritable(
+  records: InboxRecords,
+  binding: LeadBinding,
+  leadId: string,
+): Promise<boolean> {
+  return shutOf(binding, await records.store.get(binding.typeId, leadId)) === null;
+}
+
 /** Why the lead may not be written at all: it does not exist, or is won, lost or merged. */
 function shutOf(binding: LeadBinding, lead: RecordRow | null): 'gone' | 'closed' | null {
   if (!lead) return 'gone';

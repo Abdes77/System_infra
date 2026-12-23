@@ -40,9 +40,9 @@
 // `tenant.inbox_lead_assessments`: a write that is stored and not confirmed (`writing_seq`), not
 // updated for 5 minutes (the run that made it died): a new `job.inbox.leads.assess` event, whose run
 // finishes it under its stored command id. TINB4S07b: only while such a run can finish it, that is
-// while the tenant has `inbox.ai.leads` and a lead binding that fits the row's type. Otherwise the
-// stored write is dropped, or confirmed when its record version exists already (`settleWrite`), and the
-// next assessment starts anew.
+// while the tenant has `inbox.ai.leads`, a model on its route and a lead binding that fits the row's
+// type. Otherwise the stored write is dropped, or confirmed when its record version exists already
+// (`settleWrite`), and the next assessment starts anew.
 //
 // Every row the run acts on gets `updated_at` now (or is gone), so it is acted on again at the
 // earliest one sweep later. The record check runs before any write, with no transaction open;
@@ -53,6 +53,8 @@
 import type { TenantDb } from '@erp/db';
 import { type JobContext, type JobResult, jobEvent } from '@erp/jobs';
 import type { SchemaView } from '@erp/records';
+import { stepsModelReady } from '../adapters/model.ts';
+import { routeOf } from '../ai/route.ts';
 import { repairEvents, repairLostTurns } from './ai/reply/commit.ts';
 import { readLeadBinding } from './leads/binding.ts';
 import { ASSESS_FEATURE } from './leads/job.ts';
@@ -89,7 +91,7 @@ export interface SweepOptions {
   schemaOf?: (tenantId: string) => Promise<SchemaView>;
   /**
    * The feature keys the tenant has now; the registered job passes `tenantFeatures`. Without it the
-   * features are unknown, and no write is dropped for a missing one.
+   * features are unknown, and no write is dropped for a missing one or a missing model.
    */
   featuresOf?: (tenantId: string) => Promise<readonly string[]>;
 }
@@ -334,8 +336,8 @@ const STALE_LEAD_WRITE = `writing_seq is not null
 /**
  * The leads with such a write, the longest waiting first, at most `SWEEP_BATCH`: those whose job runs
  * `again`, and those whose write is `dropped`, because no run of it can finish it (the feature is off,
- * or no binding fits the type it was made for). Of the latter, one that is on the record already is
- * confirmed here and is not stale any more.
+ * no model is ready on the tenant's route, or no binding fits the type it was made for). Of the
+ * latter, one that is on the record already is confirmed here and is not stale any more.
  */
 async function staleLeadWrites(
   ctx: JobContext,
@@ -354,7 +356,9 @@ async function staleLeadWrites(
   const { schemaOf } = options;
   const features = await options.featuresOf?.(ctx.tenantId);
   const { binding, stored } = await readLeadBinding(ctx.db, await schemaOf?.(ctx.tenantId));
-  const on = features === undefined || features.includes(ASSESS_FEATURE);
+  const on =
+    features === undefined ||
+    (features.includes(ASSESS_FEATURE) && stepsModelReady(routeOf(features)));
   const stale = found.slice(0, SWEEP_BATCH);
   const goesOn = (r: { type_id: string }) => on && r.type_id === binding?.typeId;
   const dropped = stale.filter((r) => !goesOn(r)).map((r) => r.lead_id);

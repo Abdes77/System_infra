@@ -4,7 +4,7 @@
 // branch claude/autobuild, commit 5e75fe36b576617e6b0c1c77781239d5c18196c1; owner's own code): a scored
 // lead for every conversation with a message, also when no fact was found, the same facts told again,
 // and spam turned away. New: the events and the fold, what stops a run before the model, the daily
-// limit, the keys, what the reply turn and a merge ask for, whose words count when a website visitor
+// and the monthly limit, a lead that is won, lost or merged, the keys, what the reply turn and a merge ask for, whose words count when a website visitor
 // typed somebody's address, runs that fail, and the sweeper's rule for a write no run can finish.
 // The model is a mock (`modelHooks.languageModel`); every message is stored by the real ingest.
 import { readFileSync } from 'node:fs';
@@ -39,6 +39,7 @@ import { writeHooks } from '../../../src/inbox/leads/write.ts';
 import { inboxRecords } from '../../../src/inbox/records.ts';
 import { type StageChannel, stageInbound } from '../../../src/inbox/stage.ts';
 import { INBOX_SWEEP_JOB } from '../../../src/inbox/sweep.ts';
+import { quotaUsageCache, setQuotaUsage } from '../../../src/limits/quota.ts';
 import type { TenantState } from '../../../src/middleware/tenant-state.ts';
 import { callTools, say } from '../ai/conversations.ts';
 import { TEST_BUSINESS } from '../ai/fixtures.ts';
@@ -580,6 +581,135 @@ describe('a run that may not ask the model', () => {
   });
 });
 
+describe('the AI tokens of the month', () => {
+  const setLimits = (limits: Record<string, number>) =>
+    withConn('migrator', 'platform', (c) =>
+      c.query(
+        'update platform.tenant_overrides set limits = $2::jsonb where tenant_id = $1::uuid',
+        [t.tenantId, JSON.stringify(limits)],
+      ),
+    );
+
+  it('past them the turn is `limit` and nothing is written; the next message of a new month is assessed', async () => {
+    const from = unique('p');
+    let now = Date.parse('2031-01-31T12:00:00Z');
+    const read = async () => {
+      const day = new Date(now).toISOString().slice(0, 10);
+      const monthSum = day.startsWith('2031-01') ? 1000 : 0;
+      return [{ metric: 'ai_tokens', latest: monthSum, latestDay: day, monthSum }];
+    };
+    const was = setQuotaUsage(quotaUsageCache({ read, now: () => now }));
+    try {
+      const m = await byTest({ from, text: 'MONTH-1' });
+      const before = await stateOf(m.leadId);
+      const model = scripted([NOTHING]);
+      await setLimits({ 'ai.tokens_month': 1000, 'limits.enforce': 1 });
+      // Also on the last attempt: it is no failed run.
+      const last = { attempt: 3, lastAttempt: true };
+      expect(await assessAsked(storedOf(m, t, last))).toBeUndefined();
+      expect(model.calls()).toBe(0);
+      expect(await turnsOf(m.conversationId)).toMatchObject([
+        { outcome: 'limit', tokens: 0, model: null, prompt_version: null },
+      ]);
+      const after = await stateOf(m.leadId);
+      expect({ ...after, row: undefined }).toEqual(before);
+      expect(after.row).toMatchObject({ error_code: 'ai_tokens_month', requested_at: null });
+
+      // A picture needs no model, so it is assessed all the same.
+      const picture = await byTest({ text: null });
+      await assessAsked(storedOf(picture));
+      expect(await outcomesOf(picture.conversationId)).toEqual(['assessed']);
+      expect(model.calls()).toBe(0);
+
+      now = Date.parse('2031-02-01T00:00:00Z');
+      await age(m.leadId);
+      await assessAsked(storedOf(await byTest({ from, text: 'MONTH-2' })));
+      expect(model.calls()).toBe(1);
+      for (const word of ['MONTH-1', 'MONTH-2']) expect(model.sent()).toContain(word);
+      expect(await outcomesOf(m.conversationId)).toEqual(['limit', 'assessed']);
+      expect(await rowOf(m.leadId)).toMatchObject({ error_code: null });
+    } finally {
+      setQuotaUsage(was);
+      await setLimits({});
+    }
+  });
+
+  it('are only counted while the platform observes its limits, as everywhere', async () => {
+    const day = new Date().toISOString().slice(0, 10);
+    const read = async () => [
+      { metric: 'ai_tokens', latest: 1000, latestDay: day, monthSum: 1000 },
+    ];
+    const was = setQuotaUsage(quotaUsageCache({ read }));
+    try {
+      await setLimits({ 'ai.tokens_month': 1000, 'limits.enforce': 0 });
+      const m = await byTest({ text: 'Observed.' });
+      const model = scripted([NOTHING]);
+      await assessAsked(storedOf(m));
+      expect(model.calls()).toBe(1);
+      expect(await outcomesOf(m.conversationId)).toEqual(['assessed']);
+    } finally {
+      setQuotaUsage(was);
+      await setLimits({});
+    }
+  });
+});
+
+describe('a lead that is won, lost or merged', () => {
+  /** A member gives the lead this status. */
+  async function setStatus(leadId: string, status: string) {
+    const { store } = await inboxRecords(t.tenantId);
+    const { version } = await recordOf(leadId);
+    await store.update(t.lead.typeId, leadId, {
+      expectedVersion: version,
+      values: { [t.lead.statusFieldId]: status },
+    });
+  }
+
+  it.each(['won', 'lost', 'merged'])(
+    'costs no model call and no turn while it is %s; open again, the next message assesses it with all of its history',
+    async (status) => {
+      const from = unique('p');
+      const m = await byTest({ from, text: 'WHILE-CLOSED' });
+      await setStatus(m.leadId, status);
+      const before = await recordOf(m.leadId);
+      const model = scripted([NOTHING]);
+      expect(await assessAsked(storedOf(m))).toBeUndefined();
+      expect(model.calls()).toBe(0);
+      expect(await turnsOf(m.conversationId)).toEqual([]);
+      expect(await recordOf(m.leadId)).toEqual(before);
+      expect(await rowOf(m.leadId)).toMatchObject({ requested_at: null, error_code: null });
+
+      await setStatus(m.leadId, 'new');
+      await age(m.leadId);
+      await assessAsked(storedOf(await byTest({ from, text: 'OPEN-AGAIN' })));
+      expect(model.calls()).toBe(1);
+      for (const word of ['WHILE-CLOSED', 'OPEN-AGAIN']) expect(model.sent()).toContain(word);
+      expect(await outcomesOf(m.conversationId)).toEqual(['assessed']);
+      expect((await leadOf(m.leadId)).score).toBe(50);
+    },
+  );
+
+  it('still has the write an earlier run left open ended first: dropped, or confirmed when it was made', async () => {
+    const [stored, saved] = [
+      await byTest({ text: QUALIFYING }),
+      await byTest({ text: QUALIFYING }),
+    ];
+    await cutOff('stored', stored, t, [QUALIFYING_FACTS]);
+    await cutOff('saved', saved, t, [QUALIFYING_FACTS]);
+    const model = scripted([NOTHING]);
+    for (const m of [stored, saved]) {
+      await setStatus(m.leadId, 'won');
+      const before = await recordOf(m.leadId);
+      await assessAsked(storedOf(m, t, { attempt: 2 }));
+      expect(await recordOf(m.leadId)).toEqual(before);
+    }
+    expect(model.calls()).toBe(0);
+    expect(await rowOf(stored.leadId)).toMatchObject({ writing_seq: null, assessed_seq: 0 });
+    expect((await leadOf(stored.leadId)).score).toBeUndefined();
+    expect(await rowOf(saved.leadId)).toMatchObject({ writing_seq: null, assessed_seq: 1 });
+  });
+});
+
 // ---------- the assessment ----------
 
 describe('an assessment', () => {
@@ -1019,6 +1149,37 @@ describe('the sweeper and a lead write nobody confirmed', () => {
       await assessAsked(askedOf({ leadId }, u));
       expect((await leadOf(leadId, u)).status).toBe('qualified');
     }
+  });
+
+  it('drops the write while no model is ready on the route of the tenant: no run would come to it', async () => {
+    const m = await stale('stored');
+    modelHooks.languageModel = null;
+    for (const name of ['ANTHROPIC_API_KEY', 'AI_MODEL']) vi.stubEnv(name, '');
+    await sweep();
+    expect(await rowOf(m.leadId, u)).toMatchObject({ ...EMPTY, assessed_seq: 0 });
+    expect(await askedFor(m.leadId, u)).toEqual([]);
+  });
+
+  it('queues a job that ends the write of a deleted lead, also once the ingest took the lead away', async () => {
+    const from = unique('p');
+    const m = await byTest({ from, text: QUALIFYING }, u);
+    await cutOff('stored', m, u, [QUALIFYING_FACTS]);
+    // The conversation first: it points at the lead.
+    const { store, bindings } = await inboxRecords(u.tenantId);
+    for (const [typeId, id] of [
+      [bindings.inbox_conversation.typeId, m.conversationId],
+      [u.lead.typeId, m.leadId],
+    ] as const) {
+      const { version } = (await store.get(typeId, id)) ?? {};
+      await store.remove(typeId, id, { expectedVersion: Number(version) });
+    }
+    const next = await byTest({ from, text: 'Still there?' }, u);
+    expect(next.leadId).not.toBe(m.leadId);
+    const model = scripted([NOTHING]);
+    // What the sweeper queues.
+    await assessAsked(askedOf({ leadId: m.leadId }, u));
+    expect(model.calls()).toBe(0);
+    expect(await rowOf(m.leadId, u)).toMatchObject({ ...EMPTY, assessed_seq: 0 });
   });
 
   it('confirms a write that is on the record already, so that its values stay the inbox’s own', async () => {

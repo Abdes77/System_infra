@@ -17,8 +17,11 @@
 //   3 whose words count (`wordsThatCount`): what a website visitor writes on the lead of a person whose
 //     address they typed ends the run here, before anything is written or sent to the model;
 //   4 the fold (`claimRun`);
-//   5 a record write an earlier run left open is finished (`settleWrite`);
-//   6 the history and one model turn, no transaction open; the rules; the keys; the lead record;
+//   5 a record write an earlier run left open is finished (`settleWrite`); a lead that is won, lost or
+//     merged, whose record no assessment may write, ends the run here, without a turn;
+//   6 the history and one model turn, no transaction open; the rules; the keys; the lead record. Past the
+//     tenant's AI tokens of the month (`ai.tokens_month`) or its AI requests of the day the model is not
+//     asked, and the turn is `limit`;
 //   7 one change ends the run: the turn row (never text) and the request answered.
 //
 // The fold. `last_run_at` is set before the history is read, so a run answers every request made
@@ -33,6 +36,7 @@ import type { JobContext, JobResult } from '@erp/jobs';
 import { NotFoundError } from '@erp/records';
 import { type AiRoute, stepsModelReady } from '../../adapters/model.ts';
 import { routeOf } from '../../ai/route.ts';
+import { AI_TOKENS_MONTH, quotaRefusal } from '../../limits/quota.ts';
 import {
   NOT_A_FIT_CATEGORIES,
   type NotAFitCategory,
@@ -56,7 +60,7 @@ import {
 } from './fields.ts';
 import { recordConversationKeys } from './match.ts';
 import { readLeadSettings } from './settings.ts';
-import { assessmentChange, settleWrite, writeAssessment } from './write.ts';
+import { assessmentChange, isWritable, settleWrite, writeAssessment } from './write.ts';
 
 /** The feature of the assessments; off for every tenant it is not granted to. */
 export const ASSESS_FEATURE = 'inbox.ai.leads';
@@ -89,7 +93,8 @@ export async function assessAsked(ctx: JobContext): Promise<JobResult> {
       actor: ctx.actor,
     });
   if (!words) {
-    // A lead nobody writes on any more: one being merged, whose merge waits for its open write.
+    // A lead nobody writes on any more: one being merged, whose merge waits for its open write, or one
+    // whose record was deleted.
     if (about.conversationId === null) await settle(await ownRecords(ctx), false);
     return;
   }
@@ -99,7 +104,11 @@ export async function assessAsked(ctx: JobContext): Promise<JobResult> {
   try {
     const records = await ownRecords(ctx);
     if (claim.open) await settle(records, words.contactFacts);
-    await assess(ctx, { records, binding, route, words, claim });
+    if (!(await isWritable(records, binding, about.leadId))) {
+      await endRun(ctx, words, claim, null);
+      return;
+    }
+    await assess(ctx, { records, binding, route, limits: runtime.limits, words, claim });
   } catch (error) {
     // The queue's failure is what the caller sees; the request stays open for whoever waits.
     if (ctx.lastAttempt) await noteFailure(ctx, words, claim, error).catch(() => {});
@@ -138,7 +147,10 @@ function requestOf(event: JobContext['event']): AssessRequest | null {
   return { ...none, leadId, conversationId, notAFit };
 }
 
-/** The lead of the request in this tenant, and its conversation when it names one; else null. */
+/**
+ * The lead of the request in this tenant, and its conversation when it names one; else null. A deleted
+ * lead has no state any more (the ingest takes it away), but may have left an open write to end.
+ */
 async function leadAskedFor(
   db: TenantDb,
   request: AssessRequest,
@@ -158,7 +170,10 @@ async function leadAskedFor(
         )
       : tx.query<{ lead_id: string; conversation_id: string | null }>(
           `select lead_id, $3::uuid as conversation_id from tenant.inbox_lead_state
-            where tenant_id = $1::uuid and lead_id = $2::uuid`,
+            where tenant_id = $1::uuid and lead_id = $2::uuid
+           union
+           select lead_id, $3::uuid from tenant.inbox_lead_assessments
+            where tenant_id = $1::uuid and lead_id = $2::uuid and writing_seq is not null`,
           [tx.tenantId, leadId, conversationId],
         ),
   );
@@ -324,6 +339,8 @@ interface Run {
   records: InboxRecords;
   binding: LeadBinding;
   route: AiRoute;
+  /** The tenant's limits, of the runtime row the run read. */
+  limits: Readonly<Record<string, number>>;
   words: Words;
   claim: Claim;
 }
@@ -352,6 +369,11 @@ async function assess(ctx: JobContext, run: Run): Promise<void> {
   let found = NO_WORDS;
   try {
     if (history.some((item) => item.author === 'customer' && item.text.trim() !== '')) {
+      const quota = { tenantId: ctx.tenantId, limits: run.limits };
+      if (await quotaRefusal(quota, AI_TOKENS_MONTH.key)) {
+        await endRun(ctx, words, claim, { outcome: 'limit', errorCode: 'ai_tokens_month' });
+        return;
+      }
       found = await extractLeadFacts({
         tenantId: ctx.tenantId,
         history,
@@ -411,27 +433,30 @@ interface Turn {
 }
 
 /**
- * The turn row of the run, with ids, codes and counts only, and the lead's `error_code`. `answered`:
- * the requests up to the run's claim are answered by it.
+ * The turn row of the run, with ids, codes and counts only (none for a run that had nothing to ask:
+ * `turn` null), and the lead's `error_code`. `answered`: the requests up to the run's claim are
+ * answered by it.
  */
 const turnRow =
-  (words: Words, claim: Claim, turn: Turn, answered: boolean) =>
+  (words: Words, claim: Claim, turn: Turn | null, answered: boolean) =>
   async (tx: TenantWriteTx): Promise<unknown[]> => {
-    await tx.query(
-      `insert into tenant.inbox_ai_turns
-         (tenant_id, id, conversation_id, seq, task, outcome, tokens, model, prompt_version)
-       values ($1::uuid, $2::uuid, $3::uuid, $4, 'inbox.leads', $5, $6, $7, $8)`,
-      [
-        tx.tenantId,
-        newId(),
-        words.conversationId,
-        words.seq,
-        turn.outcome,
-        turn.tokens ?? 0,
-        turn.model ?? null,
-        turn.promptVersion ?? null,
-      ],
-    );
+    if (turn) {
+      await tx.query(
+        `insert into tenant.inbox_ai_turns
+           (tenant_id, id, conversation_id, seq, task, outcome, tokens, model, prompt_version)
+         values ($1::uuid, $2::uuid, $3::uuid, $4, 'inbox.leads', $5, $6, $7, $8)`,
+        [
+          tx.tenantId,
+          newId(),
+          words.conversationId,
+          words.seq,
+          turn.outcome,
+          turn.tokens ?? 0,
+          turn.model ?? null,
+          turn.promptVersion ?? null,
+        ],
+      );
+    }
     return tx.query(
       `update tenant.inbox_lead_assessments
           set error_code = $3, updated_at = now(),
@@ -439,12 +464,17 @@ const turnRow =
                                   else requested_at end
         where tenant_id = $1::uuid and lead_id = $2::uuid
         returning lead_id`,
-      [tx.tenantId, words.leadId, turn.errorCode, claim.at, answered],
+      [tx.tenantId, words.leadId, turn?.errorCode ?? null, claim.at, answered],
     );
   };
 
 /** Ends the run and, in the same transaction, its event. */
-async function endRun(ctx: JobContext, words: Words, claim: Claim, turn: Turn): Promise<void> {
+async function endRun(
+  ctx: JobContext,
+  words: Words,
+  claim: Claim,
+  turn: Turn | null,
+): Promise<void> {
   const about = { leadId: words.leadId, actor: ctx.actor };
   await ctx.commit(assessmentChange(about, 'end', turnRow(words, claim, turn, true)));
 }
