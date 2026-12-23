@@ -9,8 +9,8 @@ what design 14.3 names. (Q40.1 to Q40.10)
 ## Read
 
 - docs/design/part-40.md 14.1 and 14.3; every file of packages/intake/src
-- the sections "Rules" of autobuild/steps/TIMPKS03.md to TIMPKS09.md (what was settled on purpose); O1's two limits as
-  autobuild/reports/TIMPKS09D.md names them under `O1 outcome:` (LOWERED: 0.45 and 0.05; FALLBACK: 0.5 and 0.1)
+- the sections "Rules" of autobuild/steps/TIMPKS03.md to TIMPKS09.md (what was settled on purpose); O1's two limits are
+  0.45 and 0.05 (the last line of chain D in docs/DECISIONS.md, TIMPKS09E; it replaces what TIMPKS09D had settled)
 - what is tested already, before you probe: `grep -rhoE "(it|test)(\.each)?\(.*" packages/intake/test --include=*.test.ts`
 - `grep -hE '^(- )?(Deviations|For TIMPKS09|Fixture findings|Dictionary additions|Repaired):' -A3 autobuild/reports/TIMPKS*.md`
 - `grep -hiE '(for TIMPKS|later step|left open|low)' autobuild/reports/TIMPKS*.review.md` (points the reviews left for later)
@@ -54,6 +54,7 @@ what design 14.3 names. (Q40.1 to Q40.10)
      `WeakMap` caches can answer wrongly for a changed plan (documented or repaired);
   9. privacy: no error message, issue path or thrown text carries a cell's content beyond `RowIssue.value`;
   10. **wrong without a word**: small tables of your own whose columns a rule puts in the wrong field or type with nothing in `open`;
+  12. `types` of `proposePlan` (TIMPKS09E): hostile names and values, a type that fits no column, two tables of one name, one given type for every table;
   11. **foreign tables**, with the limits as they are: `proposePlan` with the fixture targets (test/fixtures/targets.ts) on at least 8 small tables of your
      own that are none of them: invoices, invoice lines, stock lists, time sheets, two each, one English and one Swedish, with their usual headers (`Customer`, `Date`,
      `Amount`, `Status` and `Name` among them). Each should be `type_unknown`. One that is open gets a test `edge: foreign …`; one that gets a type is
@@ -62,7 +63,7 @@ what design 14.3 names. (Q40.1 to Q40.10)
   wrong, leave the code as it is: tests pin the rule and you may not change them. Write under `Test findings:` the rule, the
   proof (input and answer), and the change you propose, towards leaving the column or value open.
 - `Figures before:` and `Figures after:` in the report: the `READINGS` line of `pnpm exec tsx tools/kpi/intake.ts --print`. No figure, those of the
-  fresh tables included, may be worse than in autobuild/reports/TIMPKS09B.md; the gate compares them. A figure under its limit since TIMPKS09D is no
+  fresh tables included, may be worse than in autobuild/reports/TIMPKS09E.md; the gate compares them. A figure under its limit since TIMPKS09E is no
   finding and not yours to raise: it stays reported as missed.
 
 **Reviewer.** You have no list of protected files. Decide every line of `Test findings:`: where the rule is dangerous, change
@@ -99,8 +100,8 @@ KIMP2b falls for such a change, a met limit still met, write `Figures lowered:` 
   measures milliseconds (a slow pattern shows itself by the default time limit)
 - `surface.test.ts` passes, at least 2 tests
 - the date, transform and edge tests pass with `TZ=America/Sao_Paulo` and `TZ=Asia/Kathmandu`
-- `pnpm exec tsx tools/kpi/intake.ts --print --gate` exits 0, no figure worse than TIMPKS09B's
-- the report has `Probed:` (eleven points), `Foreign tables:` (each table: open, or what it got), `Repaired:`, `Test findings:`, `Figures before:` and `Figures after:`
+- `pnpm exec tsx tools/kpi/intake.ts --print --gate` exits 0, no figure worse than TIMPKS09E's
+- the report has `Probed:` (twelve points), `Foreign tables:` (each table: open, or what it got), `Repaired:`, `Test findings:`, `Figures before:` and `Figures after:`
 
 ## Out of scope
 

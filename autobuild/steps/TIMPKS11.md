@@ -10,7 +10,7 @@ one step, as the spec has them: the documents only repeat this run's readings. (
 
 - autobuild/SPEC.md: "KPIs of this track", Q40.11, "Decisions taken by default"
 - packages/intake/src/index.ts and the head comment of each file of packages/intake/src
-- of the reports only: `grep -hE '^(- )?(STATUS|KIMP|O1 outcome|Wrong types|Foreign tables|Headers removed|Used|Repaired|Rule finding|Rule changed|Test findings|Deviations|For the chain session)' -A3 autobuild/reports/TIMPKS*.md`
+- of the reports only: `grep -hE '^(- )?(STATUS|KIMP|O1 outcome|Wrong types|Wrong fields|Fresh set|Foreign tables|Headers removed|Used|Repaired|Rule finding|Rule changed|Test findings|Deviations|For the chain session)' -A3 autobuild/reports/TIMPKS*.md`
 - docs/ARCHITECTURE.md: the package table and the code block of section 2 (lines 1 to 140) and `## 6h.` (the shape of a
   library section); docs/BUILD_REPORT.md from `## Final build, track T17P` (the shape); docs/HOWTO.md "Add a country pack"
 
@@ -34,7 +34,7 @@ one step, as the spec has them: the documents only repeat this run's readings. (
    `docs/KPI_LOG.md` has no TIMPKS11 rows yet). It exits 0 also when a type share, or the right fields of the fresh tables, miss
    their limit: KIMP2b then stands as `pass: false` in `autobuild/kpi.json`. **That is a true result, not a failure of this step**: write it as
    missed, change nothing, close `STATUS: DONE`. Wrong fields over 2 % on any set do fail it.
-4. K6: the reading at the start, `git show de325dfe:autobuild/kpi.json` (shell 317.25 kB), then once
+4. K6: the reading at the start, `git show origin/main:autobuild/kpi.json` (shell 319.71 kB with the main merged before TIMPKS09E), then once
    `K6_STEP=TIMPKS11 pnpm kpi:k6 --gate` (about 5 minutes, in the background; without the variable the row in
    `docs/KPI_LOG.md` carries another step's name; on a retry only if it has no such row yet). The gate reads
    `autobuild/kpi.json` and does not measure again. Nothing imports the package, so the shell size must be the same.
@@ -47,7 +47,7 @@ one step, as the spec has them: the documents only repeat this run's readings. (
 and a bullet beside the other libraries (what it may import, who may import it: no package yet, TIMPS adds `server`);
 one section `## 6i. Understanding tables (track TIMPK)` before `## 7.` (the next free letter if `6i` is taken): what it is for,
 the path columns → profiles → matches → plan → rows, each public function with its rule in one or two sentences, the
-limits (O1's two numbers from `src/propose.ts`), what stays open on purpose, that it holds no word of a template (M15), its packages, its tests and KPIs.
+limits (O1's two numbers from `src/propose.ts`), the `types` a caller may give `proposePlan`, what stays open on purpose, that it holds no word of a template (M15), its packages, its tests and KPIs.
 
 **docs/HOWTO.md**: two sections at the end. `## Add a header to the intake dictionary` (which file, the concept, D1 to D5 of
 TIMPKS04 in plain words, `pnpm test packages/intake`, never for one customer's private wording, a new language is a new file and
@@ -57,8 +57,8 @@ stored plans of version 1 must stay valid).
 
 **docs/BUILD_REPORT.md**: a section `## Final build, track TIMPK` at the very end like T17P's: what was built, that nothing changes
 for people using the app, the step table, the commands with results, KIMP2a, KIMP2b (all, held-out and fresh tables, each figure met or `missed`; that O1's
-limits were chosen with the held-out figures in view, so that only the fresh tables are an independent proof, and which outcome
-TIMPKS09D had), KIMP9 and K6 against their targets, K1 to
+limits 0.45 and 0.05 were chosen with the held-out figures in view, so that only the fresh tables are an independent proof; both fresh readings, sentence S
+and the two wrong fields as autobuild/reports/TIMPKS09E.md has them, beside the limit of 2 %), KIMP9 and K6 against their targets, K1 to
 K5 and K7 "not run: no tenant table, procedure, migration, online step or importer", what is not verified. No table row starts
 with a bare suite or KPI id of another track.
 
@@ -97,8 +97,8 @@ the `Foreign tables:` that got a type; whatever else a later track needs).
 - `pnpm verify` exits 0 (run by you as above; the report has `Verify: exit 0`)
 - the commands of points 1 to 4 exit 0; `autobuild/kpi.json` has passing KIMP2a, KIMP9 and K6, and KIMP2b as it was measured: `pass` true only
   when every figure of all three sets is within its limit, else false and called missed in the report and in docs/BUILD_REPORT.md
-- no line is removed from docs/ARCHITECTURE.md, docs/HOWTO.md and docs/DECISIONS.md compared with de325dfe
-- outside `autobuild/`, only the track's own files differ from de325dfe (with, if the lowered limits stayed, one sentence of docs/design/part-40.md)
+- no line is removed from docs/ARCHITECTURE.md, docs/HOWTO.md and docs/DECISIONS.md compared with the main merged last (`git merge-base HEAD origin/main`)
+- outside `autobuild/`, only the track's own files differ from it (with one sentence of docs/design/part-40.md, TIMPKS09E)
 - the documents name every public function, and `node tools/checks/report.mjs` exits 0
 
 ## Out of scope
