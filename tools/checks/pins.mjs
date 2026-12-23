@@ -44,6 +44,8 @@ const allowedMajor = {
   'squawk-cli': '2',
   'dependency-cruiser': '18',
   'license-checker-rseidelsohn': '5',
+  // Speed and weight of the public pages in tools/kpi/sites (TWS7S12b; Apache-2.0, development only).
+  lighthouse: '13',
   '@sentry/node': '11',
   // Parser of dependency-cruiser: it cannot read TypeScript 7 itself (S003, docs/DECISIONS.md).
   '@swc/core': '1',
@@ -122,6 +124,9 @@ const allowedMajor = {
   // MIT-0 and MIT).
   'postal-mime': '4',
   htmlparser2: '12',
+  // Types of the schema.org data of the public pages, packages/site/src/structured.ts (TWS7S07;
+  // Apache-2.0, development only).
+  'schema-dts': '2',
   // robots.txt rules of the knowledge base crawl, packages/knowledge/src/robots.ts only (TKNWS01,
   // design part 37 M1; MIT).
   'robots-parser': '3',

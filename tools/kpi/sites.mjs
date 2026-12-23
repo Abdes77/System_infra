@@ -1,60 +1,111 @@
-// `node tools/kpi/sites.mjs [--only KWS9[,KWS1]] [--gate]`: the KPIs of the websites, one file each
-// at `tools/kpi/sites/<id in lower case>.mjs` with
-//   export const kpi = { id, target };
-//   export async function measure({ argv, root }): Promise<{ value, pass, detail, reading }>
-// The reading goes into autobuild/kpi.json and one row of docs/KPI_LOG.md (step from `KL_STEP`),
-// unless `measure` answers `record: false`. A measurement that broke has the value null. Exit 1 for
-// one that broke, for an unknown id and, with `--gate`, for a missed target.
+// `node tools/kpi/sites.mjs [--only KWS2[,KWS3]] [--gate]`: the KPIs of the public pages of the
+// tenants (track TWS7), without `--only` all of them, one after the other.
+//
+// Each stands in a file of its own, `tools/kpi/sites/kws<n>.mjs`, found by its name; a new one
+// needs no change here. What such a file exports:
+//
+//   export const kpi = { id: 'KWS<n>', target: '<the target in words>' };
+//   export async function measure({ argv, root }) {
+//     return { value, pass, detail, reading };
+//   }
+//
+// - `value`: what was measured (a number or an object), never null; `pass`: whether it meets the
+//   target; both go to `autobuild/kpi.json` with the target and `detail`.
+// - `reading`: the value in words, for the row in `docs/KPI_LOG.md`; `detail` is the note there.
+//   Null when the run is only a trial (an option of the file, such as `--frame` of KWS2): then
+//   nothing is recorded, and a miss ends with exit 1 without `--gate` too.
+// - What could not be measured throws an error with the reason: nothing is recorded, exit 1.
+// - `argv`: the arguments of the command, for options of the file. What the file starts it ends
+//   itself, also after an error and on a signal: `running` of `sites/lib.mjs`.
+//
+// With `--gate` a missed target ends with exit 1. The step in the log is `KWS_STEP`, else the one
+// that is being built.
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { logRow } from './k3.mjs';
+import { pathToFileURL } from 'node:url';
+import { logRow, stepTag } from './k3.mjs';
 import { isMain, record, repoRoot } from './lib.mjs';
 
-const folder = join(import.meta.dirname, 'sites');
-
-/** The ids asked for with `--only`, all of the folder without it; throws for an unknown one. */
-export function chosen(argv) {
-  const all = readdirSync(folder)
-    .filter((name) => /^kws\d+\.mjs$/.test(name))
-    .map((name) => name.slice(0, -'.mjs'.length).toUpperCase());
-  const at = argv.indexOf('--only');
-  if (at < 0) return all;
-  const ids = (argv[at + 1] ?? '').split(',').map((id) => id.trim().toUpperCase());
-  const unknown = ids.filter((id) => !all.includes(id));
-  if (unknown.length > 0) throw new Error(`--only takes ids of ${all.join(', ')}`);
-  return ids;
+/**
+ * The files to run, `[{ id, file }]` in the order of their number: of `names` (a folder) those
+ * that `--only` asks for, else all. Throws on an id without a file.
+ */
+export function chooseKpis(argv, names) {
+  const all = names
+    .flatMap((file) => {
+      const number = /^kws([1-9][0-9]*)\.mjs$/.exec(file)?.[1];
+      return number ? [{ id: `KWS${number}`, file, number: Number(number) }] : [];
+    })
+    .sort((a, b) => a.number - b.number)
+    .map(({ id, file }) => ({ id, file }));
+  const at = argv.findIndex((arg) => arg === '--only' || arg.startsWith('--only='));
+  if (at === -1) return all;
+  const said = argv[at].startsWith('--only=') ? argv[at].slice('--only='.length) : argv[at + 1];
+  const wanted = (said ?? '').split(',').map((id) => id.trim().toUpperCase());
+  const unknown = wanted.filter((id) => !all.some((kpi) => kpi.id === id));
+  if (unknown.length > 0) {
+    const there = all.map(({ id }) => id).join(', ') || 'none';
+    throw new Error(`unknown KPI "${unknown.join(', ')}"; there are: ${there}`);
+  }
+  return all.filter(({ id }) => wanted.includes(id));
 }
 
-/** Measures one, writes what there is to write and answers the exit code. */
-export async function runKpi({ kpi, measure }, argv, root = repoRoot) {
-  let result;
+const cell = (text) =>
+  String(text)
+    .replace(/\s*\n\s*/g, ' ')
+    .replaceAll('|', '/');
+
+/** The row of `docs/KPI_LOG.md` for a reading. */
+export function readingRow(date, step, id, { pass, reading, detail }) {
+  const verdict = pass ? 'target met' : 'target missed';
+  return `| ${date} | ${step} | ${id} | ${cell(reading)} | ${verdict}; ${cell(detail)} |`;
+}
+
+/** Runs one KPI, records it and gives its exit code. */
+async function runKpi({ id, file }, { argv, root, dir, env, date, log }) {
+  const { kpi, measure } = await import(pathToFileURL(join(dir, file)).href);
+  if (kpi?.id !== id) throw new Error(`${file} says it is ${kpi?.id}`);
+  const { value, pass, detail, reading } = await measure({ argv, root });
+  if (value === null || value === undefined) throw new Error(`${file} gave no value`);
+  if (reading === null) {
+    log(`${id}, a trial, nothing recorded: ${pass === true ? 'passed' : 'missed'}; ${detail}`);
+    return pass === true ? 0 : 1;
+  }
+  const { exitCode } = record(id, { value, target: kpi.target, pass, detail }, argv, root);
+  const step = env.KWS_STEP || stepTag(root, {});
+  logRow(root, readingRow(date, step, id, { pass, detail, reading }));
+  const words = pass === true ? 'target met' : 'target missed';
+  log(`${id}: ${reading}; ${words} (${kpi.target}); ${detail}`);
+  return exitCode;
+}
+
+/** The whole command; gives its exit code. One KPI without a reading does not stop the others. */
+export async function runSites({
+  argv = process.argv.slice(2),
+  root = repoRoot,
+  dir = join(repoRoot, 'tools', 'kpi', 'sites'),
+  env = process.env,
+  date = new Date().toISOString().slice(0, 10),
+  log = console.log,
+  fail = console.error,
+} = {}) {
+  let chosen;
   try {
-    result = await measure({ argv, root });
+    chosen = chooseKpis(argv, readdirSync(dir));
   } catch (error) {
-    result = { value: null, pass: false, detail: `measurement broke: ${error?.message ?? error}` };
+    fail(`sites: ${error.message}`);
+    return 1;
   }
-  const { value, pass, detail } = result;
-  const verdict = value === null ? 'measurement broke' : pass ? 'target met' : 'target missed';
-  console.log(`${kpi.id}: ${value ?? 'no reading'}; ${detail}; ${verdict}`);
-  if (result.record !== false) {
-    record(kpi.id, { value, pass, detail, target: kpi.target }, argv, root);
-    const day = new Date().toISOString().slice(0, 10);
-    const step = process.env.KL_STEP || 'TWS18S04';
-    const cell = (text) => String(text).replaceAll('|', '/').replaceAll(/\s+/g, ' ');
-    logRow(
-      root,
-      `| ${day} | ${step} | ${kpi.id} | ${cell(value ?? 'no reading')} | ${verdict}; ${cell(detail)} |`,
-    );
+  let exitCode = 0;
+  for (const kpi of chosen) {
+    try {
+      exitCode = Math.max(exitCode, await runKpi(kpi, { argv, root, dir, env, date, log }));
+    } catch (error) {
+      fail(`${kpi.id}: no reading, nothing recorded: ${error.message}`);
+      exitCode = 1;
+    }
   }
-  return value === null || (argv.includes('--gate') && !pass) ? 1 : 0;
+  return exitCode;
 }
 
-if (isMain(import.meta.url)) {
-  const argv = process.argv.slice(2);
-  let code = 0;
-  for (const id of chosen(argv)) {
-    const file = await import(`./sites/${id.toLowerCase()}.mjs`);
-    code = Math.max(code, await runKpi(file, argv));
-  }
-  process.exit(code);
-}
+if (isMain(import.meta.url)) process.exitCode = await runSites();

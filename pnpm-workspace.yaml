@@ -58,6 +58,8 @@ catalog:
   "image-dimensions": 2.6.0
   "jose": 6.3.0
   "license-checker-rseidelsohn": 5.0.1
+  # Speed and weight of the public pages, measured by tools/kpi/sites (TWS7S12b; Apache-2.0, development only).
+  "lighthouse": 13.9.1
   "postgres": 4.2.0
   "qrcode-generator": 2.0.4
   "react": 19.3.1
@@ -66,6 +68,8 @@ catalog:
   "react-i18next": 18.0.3
   "react-querybuilder": 8.29.0
   "recharts": 3.11.3
+  # Types of the structured data of the public pages (TWS7S07; Apache-2.0, development only).
+  "schema-dts": 2.1.0
   "shadcn": 4.24.1
   "squawk-cli": 2.74.0
   "stripe": 23.2.0
