@@ -1732,3 +1732,6 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | TADTS15 | KAD14 | 100 % (28 of 28) | target met |
 | 2026-12-22 | S081 | K6 | navigation p95 63 ms; shell 319.71 kB gzip | target met; visited p95 63 ms, hovered p95 28.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-22 | TADL | K6 | navigation p95 80.3 ms; shell 319.71 kB gzip | target met; visited p95 80.3 ms, hovered p95 46.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | S081 | K6 | navigation p95 46.4 ms; shell 319.71 kB gzip | target met; visited p95 46.4 ms, hovered p95 30.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | TIMPRS09 | KIMP10 | fixed 144 of 144; hostile 200 of 200; 2,000 damaged: 0 exceptions, 0 over 5 s, 0 over 512 MB (slowest 37 ms, peak 118 MB) | target met; `pnpm test packages/intake-files` |
+| 2026-12-23 | S081 | K6 | navigation p95 46.7 ms; shell 319.71 kB gzip | target met; visited p95 46.7 ms, hovered p95 26 ms; browser test e2e/perf/navigation.spec.ts |

@@ -84,8 +84,12 @@
       "review": "applied"
     },
     "TIMPRS09": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T17:43:01Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "TIMPRS03ba": {
       "status": "done",
@@ -120,5 +124,5 @@
     "log": null,
     "at": "2026-12-22T11:10:06Z"
   },
-  "reason": "plan change after TIMPRS08: write the new fixed limits into TIMPR-DETAILS.md"
+  "reason": "one small step to add after TIMPRS09: attribute cases that prove their protection"
 }

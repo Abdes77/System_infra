@@ -4543,3 +4543,45 @@ docs/KPI_LOG.md). The gate's reading is the last K6 row there; the tool names it
 
 Not verified: KAD14 proves the shapes against TikTok's pages, not against TikTok. Nothing was sent to TikTok; the
 live check is TADT-5 in `docs/HUMAN_TODO.md`, and its tool is built by TADT2. `pnpm test:e2e` runs at closing.
+
+## Final build, track TIMPR
+
+`@erp/intake-files` was built: `readSource` turns a CSV file, an Excel workbook, an address book (vCard), a
+JSON file or a zip of them into tables of text cells inside fixed limits, and never throws for bad input
+(`docs/ARCHITECTURE.md` section 6j; how to add a format: `docs/HOWTO.md`). Nothing changes for people using
+the app: no app or package imports it, and there is no table, procedure, job, feature key or screen. TIMPS is
+the first to use it. No file was copied; the packages it uses are MIT, ISC or BSD-3-Clause.
+
+Deploy: nothing (no migration, no procedure, no online step, no app imports the package, no variable).
+
+| Step | What | State | Full `pnpm verify` of the step (build; review) |
+| --- | --- | --- | --- |
+| TIMPRS01 | Package skeleton, the packages chosen | done, reviewed | exit 0, 1236 s; 1162 s |
+| TIMPRS02a, 02b | Fixtures first | done, reviewed | see their reports |
+| TIMPRS03a | The budget and the safe archive reader | done, reviewed | exit 0, 1619 s |
+| TIMPRS03b, 03ba | The kind of a file, and CSV (03b replanned as 03ba) | done, reviewed | exit 0, 1748 s; 1670 s |
+| TIMPRS04 | Excel | done, reviewed | exit 0, 1557 s; 1587 s |
+| TIMPRS05 | vCard and JSON | done, reviewed | exit 0, 1118 s; 1048 s |
+| TIMPRS06 | Zip bundles | done, reviewed | exit 0, 1059 s; 1163 s |
+| TIMPRS07 | Limits and errors | done, reviewed | exit 0, 1290 s; 1076 s |
+| TIMPRS08 | Harden: independent review | done, reviewed | not run by the build step; review exit 0, 1188 s |
+| TIMPRS09 | Acceptance and documents | this section | in `autobuild/reports/TIMPRS09.md` |
+
+| Command (TIMPRS09) | Result |
+| --- | --- |
+| `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | exit 0: 203 selftest fixtures of 37 checks, 53 frozen files match and are reviewed, 0 recorded browser-test exceptions |
+| `pnpm test packages/intake-files` | exit 0: 1,075 tests in 22 files |
+| `pnpm kpi:k6 --gate` | exit 0 |
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KIMP10 fixed files that give the expected bundle | 100 % | 144 of 144 | target met |
+| KIMP10 hostile files that give the expected code or bundle | 100 % | 200 of 200, 0 over their time or memory | target met |
+| KIMP10 damaged copies: exceptions, runs over 5 s or 512 MB | 0 | 0 of 2,000 (slowest 37 ms, peak 118 MB) | target met |
+| K6 bundle | not worse than at the start | start: navigation p95 80.3 ms, shell 319.71 kB gzip; end: 46.4 ms, 319.71 kB | target met |
+| K1, K2 | not moved (no tenant data is touched) | not run, main's reading stands | - |
+
+Known limits: a full valid workbook at the default limits takes more than 512 MB and 5 s (section 6j, "Near
+the limits"), and nine accepted deviations from design 14.2 refuse some files the design would read (the last
+section of `autobuild/steps/TIMPR-DETAILS.md`). `pnpm test:e2e` runs at closing.
+
