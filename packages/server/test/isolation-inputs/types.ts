@@ -198,6 +198,13 @@ export interface TenantIds {
    * tenant's rate has and the other tenant's has not: A's and B's days differ. B's rate is 99.
    */
   manualRateDay: string;
+  /**
+   * An org unit of kind `warehouse` of this tenant alone, set up with `entityId`
+   * (`tenant.inventory_warehouses`); its name and address hold the sentinel.
+   */
+  warehouseUnitId: string;
+  /** Read again before every call: the settings `version` of `warehouseUnitId`. */
+  warehouseVersion: number;
 }
 export type IdKind = keyof TenantIds;
 

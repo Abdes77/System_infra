@@ -24,7 +24,7 @@
 // settings row, an invited portal user, and an active one signed in on the tenant's portal host
 // (`portalHostFor`) the way a person signs in, by an emailed code (T20AS11, T20AS12, T20AS14).
 // Each tenant has a default legal entity, as provisioning makes it, and a manual USD to SEK rate of
-// its own (T14ES05, T14ES06).
+// its own (T14ES05, T14ES06), and a warehouse of its own, set up with that entity (T16CS04b).
 import { createHash } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -60,6 +60,7 @@ import { INBOX_INGEST_JOB, ingestStaged } from '../../src/inbox/ingest.ts';
 import { queueOutbound } from '../../src/inbox/outbound.ts';
 import { inboxRecords } from '../../src/inbox/records.ts';
 import { INBOX_MESSAGE_STAGED, stageInbound } from '../../src/inbox/stage.ts';
+import { saveWarehouse } from '../../src/inventory/warehouses.ts';
 import { setRate } from '../../src/money/manual-rates.ts';
 import { commitNotify } from '../../src/notifications/notify.ts';
 import { subscribePush } from '../../src/notifications/push-subscriptions.ts';
@@ -942,6 +943,22 @@ async function buildTenant(
       note: `${sentinel} rate`,
     },
   );
+  // A warehouse of the tenant alone, set up with that entity, its address holding the sentinel.
+  const warehouseUnit = await saveOrgUnit(db, actor, {
+    parentId: null,
+    kind: 'warehouse',
+    code: `${sentinel}w`,
+    name: en(`${sentinel} warehouse`),
+  });
+  const warehouse = await saveWarehouse(
+    { db, actor },
+    {
+      orgUnitId: warehouseUnit.id,
+      legalEntityId: entity.id,
+      allowNegative: false,
+      address: `${sentinel} dock`,
+    },
+  );
 
   // A notification of the owner about the tenant's own record, whose label carries the sentinel.
   const notified = await commitNotify(db, actor, {
@@ -1234,6 +1251,8 @@ async function buildTenant(
     entityId: entity.id,
     entityVersion: entity.version,
     manualRateDay: plan.manualRate.day,
+    warehouseUnitId: warehouse.orgUnitId,
+    warehouseVersion: warehouse.version ?? 1,
     notificationId,
     pushEndpoint,
     pushSubscriptionId: subscribed.id,
@@ -1306,6 +1325,7 @@ async function buildTenant(
       ids.orgUnitId,
       ids.groupId,
       ids.entityId,
+      ids.warehouseUnitId,
       ids.notificationId,
       ids.pushEndpoint,
       ids.pushSubscriptionId,
@@ -1550,6 +1570,10 @@ export async function refresh(t: Tenant): Promise<void> {
       'select version from tenant.knowledge_items where id = $1::uuid',
       [t.ids.knowledgeItemId],
     );
+    const warehouses = await c.query(
+      'select version from tenant.inventory_warehouses where org_unit_id = $1::uuid',
+      [t.ids.warehouseUnitId],
+    );
     await c.query('commit');
     if (!rows[0]) return [];
     return [
@@ -1560,6 +1584,7 @@ export async function refresh(t: Tenant): Promise<void> {
         scheduleVersion: schedule[0]?.version,
         knowledgeSourceVersion: knowledgeSources[0]?.version,
         knowledgeItemVersion: knowledgeItems[0]?.version,
+        warehouseVersion: warehouses[0]?.version,
       },
     ];
   });
@@ -1574,6 +1599,7 @@ export async function refresh(t: Tenant): Promise<void> {
   t.ids.scheduleSettingsVersion = Number(row.scheduleVersion ?? 0);
   t.ids.knowledgeSourceVersion = Number(row.knowledgeSourceVersion ?? 1);
   t.ids.knowledgeItemVersion = Number(row.knowledgeItemVersion ?? 1);
+  t.ids.warehouseVersion = Number(row.warehouseVersion ?? 1);
   const unit = (await listOrgUnits(t.db)).find((u) => u.id === t.ids.orgUnitId);
   const group = (await listGroups(t.db)).find((g) => g.id === t.ids.groupId);
   t.ids.orgUnitVersion = unit?.version ?? 1;
