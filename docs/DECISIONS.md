@@ -7830,3 +7830,20 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - OWNER (23 December 2026, planning conversation, after seeing seven drawn screens): "just confirm all the screens even the ones I didn't see and tell the coordinator it is ok to build the screens now so he can schedule them". With his answers of 22 December ("use the mockups as reference for the design, and you can build the screens"; "B") this ends the rule of 9 December 2026 "no new UI until the owner sends the mockups": every postponed screen (part 59) and every screen of a new part is built now, in the design of `autobuild/designs/vanyre/`. C18 is answered. He chose between none of the alternatives shown; the defaults taken are in `docs/REQUIREMENTS.md` section 23. Rule 16 of `autobuild/RULES.md` and the "no screens yet" lines of the part designs no longer hold; each chain corrects its own files with its next pull request.
 
 - 2026-12-23, chain A repair, third part (pull request 157, red once on `packages/server/test/signup/signup-code.test.ts` "refuses an expired code ... and counts nothing"; known since 21 December): the test read the row of an expired code, which the sweep of expired codes (`sweepExpiredVerifications`), run by a sign-in in another test file, may delete at any moment, as it should. The test now takes another expired code when its row was swept before it could be read (at most five), so the count is always proved on a row that is there; both refusals are asserted for every code taken.
+
+## Final build, track TUI09
+
+- TUI09 plan: The timeline stands as "Latest activity" under the details and in full in a tab "Activity", as mock-up 24 has both.
+- TUI09 plan: The three "Log …" buttons belong to the timeline (`add`), not to the `button` block: the type's create right and the feature key decide on them in one place.
+- TUI09 plan: A comment offers edit and delete only to its author; an administrator's right to remove others' comments (the server has it, grant `customize`) shows nowhere, since the entry does not carry it. Told to the chain session.
+- TUI09 plan: Timeline and `print.button` have no `print`: the print context holds no comments. Design 4.5's "prints the loaded entries" is dropped.
+- TUI09 plan: Version 1 and 2 of `timeline` ship together; version 2 exists because the design fixed the settings of version 1.
+- TUI09 plan: `related[].limit` of the design is the block's `pageSize`; `titleFieldId` stands where the type's name would.
+- TUI09 plan: One interaction page with forms by origin, not a new action "close": the seven actions stay.
+- TUI09 plan: After deleting an interaction the drawer says "Deleted." and the person closes it; its origin is not known there.
+- TUI09 plan: No line in `packages/config/src/solo-settings.ts` for `titleFieldId`: that file decides what a role without a field still sees, so the strict general rule stands.
+- TUI09 plan: The quote opens as a full page, everything else as a drawer.
+- TUI09 plan: The new look of `form` and `detail` is changed once, here, for every page (TUI04, TUI07 and others follow the same mock-ups 24 and 25).
+- TUI09 plan: The status badge in the page header, "Edit" beside the title and the breadcrumb of mock-up 24 are the shell's page header: asked of TUI01, not built here.
+- TUI09 plan: `acme` gets `records.comments`, `records.history`, `calendar.view`, `print.templates` in the seed; no plan gets a key (the owner's price table decides).
+- TUI09 plan: `autobuild/steps/tui09-checks.mjs verified` accepts a full `pnpm verify` that failed only in the files ORDERS names as known reds, each run alone and green; everything else needs `exit 0`.
