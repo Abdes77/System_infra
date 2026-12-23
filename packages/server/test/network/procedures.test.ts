@@ -3,11 +3,12 @@
 // may save, the way out while the feature is switched off, and a form opened on a list that has
 // since been replaced.
 import { grantTenantFeature, withConn } from '@erp/db/testing';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { signInAs, type TestApp, type TestSession, testApp } from '../../src/testing.ts';
 import { cookieOf, sql } from '../auth/support.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { crmWorkspace, type Workspace } from '../procedures/support.ts';
+import { removeSupportStaff } from '../support/staff-member.ts';
 import { handoffTicket } from '../workspace/support.ts';
 import {
   callFrom,
@@ -16,6 +17,8 @@ import {
   storedNetworkPolicy,
   type TestNetwork,
 } from './support.ts';
+
+afterAll(removeSupportStaff);
 
 const KEY = 'signin.network';
 const net: TestNetwork = randomNetwork();

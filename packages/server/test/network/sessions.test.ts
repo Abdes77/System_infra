@@ -8,7 +8,7 @@ import { base32 } from '@better-auth/utils/base32';
 import { type Change, getTenantDb, platformApi, type TenantDb, type TenantReadTx } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { grantTenantFeature } from '@erp/db/testing';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { authRouter, createAuth, findOrCreateUser } from '../../src/auth/index.ts';
 import { sessionCreateHooks } from '../../src/auth/signin-hooks.ts';
 import { FEATURE_SIGNIN_NETWORK } from '../../src/network-policy.ts';
@@ -16,6 +16,7 @@ import { type SeededTenant, seedTenant, testApp } from '../../src/testing.ts';
 import { Jar, totpCodes } from '../auth/second-factor-support.ts';
 import { codeBox, cookieOf, sql, unique } from '../auth/support.ts';
 import { APP_HOST } from '../request-path/support.ts';
+import { removeSupportStaff } from '../support/staff-member.ts';
 import { handoffTicket, handoffUsed } from '../workspace/support.ts';
 import {
   askForCode,
@@ -27,6 +28,8 @@ import {
   setNetworkPolicy,
   signInFrom,
 } from './support.ts';
+
+afterAll(removeSupportStaff);
 
 /** What the counter saw while `on`. */
 const probe = vi.hoisted(() => ({ on: false, log: [] as string[] }));
