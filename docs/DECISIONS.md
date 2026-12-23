@@ -7941,3 +7941,4 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
 - TIMPVGS04: an empty 204 or 304 is `{ empty: true }` for `check_access` too, so that every operation has one reader; the test of a connection looks at the status only.
 - TIMPVGS05: an empty 204 or 304 of `import_count` is `{ count: 0 }`, like a missing `totalItems` (the brief names the value for the other four only); the size outside 1 to 1000 is `invalid_number`, as in `google_sheets`.
 - TIMPVGS05: the token pattern of the brief also takes a plain address (`https://host/path`); it is kept as written, since a token only goes in as the value of `pageToken` or `syncToken` on the fixed host, so it is never followed. A test shows it.
+- TIMPVG orchestrator: by order 79 of the board (23 December 2026) TIMPVGS11 adds no rows to `autobuild/UI_DEFERRED.md`; the screens this track owes stand in its report and in the closing message to the chain session, which places them.

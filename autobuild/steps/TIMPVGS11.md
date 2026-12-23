@@ -4,7 +4,7 @@
 
 Only documents change, so no full `pnpm verify`; `node tools/verify.mjs --only check` must pass. Sections are added at the end of a file (or
 after the last line of the list named); no line of another track is changed or removed: the gate compares with the last commit of TIMPVGS10, so a sentence
-written in this step may still be corrected. This step may add lines to `autobuild/UI_DEFERRED.md`; that is the one exception to rule 11 of autobuild/RULES.md.
+written in this step may still be corrected.
 **Reviewer.** Read each sentence against the code and correct it. Rerun only the check, and only if you changed something.
 
 ## Outcome
@@ -22,11 +22,10 @@ docs/THREAT_MODEL.md are there: point to them and do not repeat them.
 - packages/server/src/connectors/types/google.ts, packages/server/src/intake/sources/google-sheets-cells.ts, google_sheets.ts and
   google_contacts.ts: the code wins over a report
 - docs/HUMAN_TODO.md section "Part 40: switching in (imports)"; the last sections of docs/ARCHITECTURE.md and docs/BUILD_REPORT.md
-- autobuild/UI_DEFERRED.md, the table under "Screens deferred until the owner's mockups"
 
 ## Owns
 
-docs/ARCHITECTURE.md, docs/BUILD_REPORT.md, docs/HUMAN_TODO.md, autobuild/UI_DEFERRED.md (added lines), one row in docs/HOWTO.md "Commands", `- TIMPVGS11:` lines in docs/DECISIONS.md
+docs/ARCHITECTURE.md, docs/BUILD_REPORT.md, docs/HUMAN_TODO.md (added lines), one row in docs/HOWTO.md "Commands", `- TIMPVGS11:` lines in docs/DECISIONS.md
 
 ## Do not change
 
@@ -49,7 +48,7 @@ Everything else.
      which would sign out every connection of that person with our app, the calendar too
   5. a sheet with hyperlinks or person chips: only the shown text is read, not the address behind it; look whether a customer needs it
   6. grant `connectors.core`, `connectors.oauth`, `intake.google_sheets`, `intake.google_contacts` to one test workspace, and only after 1 to 4 to customers
-- **UI_DEFERRED**, rows `| TIMPVG | TIMPVGS11 | ... | ... |`: the field for 1 to 20 links to sheets, with help for sharing a sheet and for an Excel file in Drive; both
+- **Screens owed** (order 79 of 23 December 2026: no rows in `autobuild/UI_DEFERRED.md` any more): a section `## Screens owed` in this step's report, at least 3 lines that start with `- `: the field for 1 to 20 links to sheets, with help for sharing a sheet and for an Excel file in Drive; both
   platforms in the picker; the words for `cursor_expired` ("the sheet was changed while it was read") and for each notice code
 - **HOWTO**, table "Commands", under the row of `pnpm test:live intake-pipedrive`: `pnpm test:live intake-google` with its two variables, as point 6 of "Add a source to read from" asks
 - **BUILD_REPORT** `## Final build, track TIMPVG`: the steps TIMPVGS01 to TIMPVGS11 with their results, KIMP20, KIMP21, KIMP22 and K6 with their readings, the commands that

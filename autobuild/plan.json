@@ -3201,11 +3201,11 @@
           "timeout_s": 60
         },
         {
-          "cmd": "test \"$(grep -c '^| TIMPVG |' autobuild/UI_DEFERRED.md)\" -ge 3",
+          "cmd": "test \"$(sed -n '/^## Screens owed/,/^## [^S]/p' autobuild/reports/TIMPVGS11.md | grep -c '^- ')\" -ge 3",
           "timeout_s": 60
         },
         {
-          "cmd": "base=$(git log -1 --format=%H --grep='^TIMPVGS10: ') && test -n \"$base\" && git diff --numstat $base -- docs/ARCHITECTURE.md docs/BUILD_REPORT.md docs/DECISIONS.md docs/HOWTO.md docs/HUMAN_TODO.md autobuild/UI_DEFERRED.md | awk '$2 > 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
+          "cmd": "base=$(git log -1 --format=%H --grep='^TIMPVGS10: ') && test -n \"$base\" && git diff --numstat $base -- docs/ARCHITECTURE.md docs/BUILD_REPORT.md docs/DECISIONS.md docs/HOWTO.md docs/HUMAN_TODO.md | awk '$2 > 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
           "timeout_s": 60
         },
         {
