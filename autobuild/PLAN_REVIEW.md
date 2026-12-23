@@ -15,7 +15,7 @@ Result: 45 findings, 37 applied, 8 applied in a changed form (marked **changed**
 | A6 | Sentence on the workspace's sign-in page dropped | Applied: S11 builds it by `mountClientApp({ kind: 'workspace' })`, one line in `login.tsx`; S14 scans it; row 161 is finished by this track |
 | A7 | Why `apps/workspace` fits the four packages, and enforce it | **Changed**: the allowed files of `src` are checked by `markers.mjs` (S13b), not `layout.mjs`, so that the whole border stands in one check; metafile rule in `deploy-build.mjs` (S13a); a fixture each |
 | A8 | TUI01 is not told | Applied: exact message in SPEC section 7; S11's test fails on a second registry |
-| A9 | `ConfirmDialog` is not TUI08S04's | Applied: thin wrapper `ConfirmCare` in `views/care/confirm.tsx`; a test keeps subject and names visible |
+| A9 | `ConfirmDialog` is not TUI08S04's | Applied: thin wrapper `ConfirmCare` in `views/care/confirm.tsx` on TUI08's `ConfirmDialog` with three optional props more; a test keeps subject and names visible |
 | A10 | Second permissions not covered | Applied: QU19.1, QU19.4; tests in S02b, S05a, S05b |
 | A11 | Regions have no source | Applied: typed and counted by `tenants.list({ region })`; Decision 21 |
 | A12 | Resolved alerts have no customer name | Applied: `tenants.get` for the opened alert, with a test |
@@ -50,7 +50,7 @@ Result: 45 findings, 37 applied, 8 applied in a changed form (marked **changed**
 | M1 | Fable reachable; failed Sonnet step stays on Sonnet | **Changed**: `models` is `sonnet, opus`; the edit after a failed gate goes by `takeover`, not `replan` (below). FABLE_OWED: S11 dropped; the row stays for S13a, whose server entry decides which customer answers and issues sign-in cookies |
 | M2 | S12 rated too low | Applied: the Markdown export moved to S01; S12 stays Sonnet in one package |
 | M3 | S08 rated too high | Applied: sentences of report and refusals in the brief; Sonnet, medium, Opus review |
-| M4 | Page parts and scan helper built twice | Applied: TUI08S04's files at TUI08S04's paths and signatures, taken from its branch when they are there |
+| M4 | Page parts and scan helper built twice | Applied, and since commit 442d25f13 simply used: nobody here writes them (below) |
 | M5 | Time-zone arithmetic built again | Applied: `@erp/scheduling`; package.json and lock in S08's "Owns" |
 | M6 | First load of the console not proven | Applied: subpath exports, `sideEffects: false`, `FleetFigures` lazy, marks in all parts, size printed |
 | M7 | Pages not cut for TUI22 | Applied: container and view, QU19.20, check `views`; restore's block name is `console.tenantRestore` |
@@ -58,7 +58,7 @@ Result: 45 findings, 37 applied, 8 applied in a changed form (marked **changed**
 | M9 | S15 repeats the longest suites | Applied: `review: null`; S16's reviewer holds its tables against the records |
 | M10 | Verifies and browser runs beyond the rules | Applied: second verify only after changed code; `--repeat-each=3` once; S14 runs no verify when no code changed |
 | M11 | S05 too large | Applied: S05a, S05b; S07 depends on S05a, S06 on S05b |
-| M12 | Fake staff API copied | **Changed**: `care-support.tsx` is written in S02a, before the first page |
+| M12 | Fake staff API copied | **Changed**: `care-support.tsx` is written in S02a, before the first page, on top of TUI08's `staff-page.tsx` |
 | M13 | Existing parts not named | Applied in the reading lists. The second `Chart` in `usage.tsx` (TUI08's file) is recorded for TUI22 |
 | M14 | Reading lists waste turns | Applied: line numbers, closing block in every report |
 | M15 | Customers download the staff texts | **Changed**: no change of the client's build in this track (decision of the caller). S15 reports the gzip growth beside K6, S16 names it for the chain session. The workspace app reuses the client's `locales()` plugin |
@@ -78,8 +78,21 @@ For the steps S02a, S03, S04, S05a, S05b, S07, S08, S12. S15 repairs nothing: a 
 
 `autobuild/steps/tui19-checks.mjs` was run with made-up inputs in a scratch folder: 67 cases, accepting and refusing, all as expected, in about 3 s. `shell`, `lazy` and `catalog` were also run on this tree.
 
-## Browser time: 60 s in place of 90 s
+## Browser time: 60 s
 
-- Three staff specs became one journey with one sign-in. A state is read twice in the suites (desktop in English, phone in `ar-XB`) in place of four times; the gates of S10b and S14 read all four combinations once more, outside the suites. 13 named states; `wave-take-back` is only in that full run and in the pictures.
-- Planned: staff pages 52 s, staff workspace 22 s, together 74 s. **The workspace does not fit; about 14 s more are needed.** SPEC section 8, "What 60 s does not hold", has the figures and the reason. Until it is answered the gate of S14 holds 60 s.
-- All seconds are estimates until S02b has measured.
+Planned at 90 s first, then at 60 s with an excess of 14 s, now cut to 60 s by the chain session's decision (23 December 2026):
+- `workspace.spec.ts` stays whole, 22 s. The staff journey gets 38 s: it walks the screens where staff change something; the five read-only screens are opened by address, checked for one value and scanned (2.5 s each). They count in the 60 s, because `pnpm test:e2e` runs `e2e/a11y` too and `check:e2e-gate` refuses every filter and skip.
+- 12 states are scanned in the suites, twice each; `waves-new` and `wave-take-back` only in the full run of the gates. Planned together 57.9 s, with 1.5 s to spare in the staff journey; with the slowest reading measured it would be 2.5 s over. SPEC section 8 has the list of what returns when there is room.
+- S02b, S10a and S10b report their seconds; S14 measures the whole and writes the line into `docs/DECISIONS.md`.
+
+## Changes after the first build step had started
+
+| What | Where |
+| --- | --- |
+| The restore tab with the feature off: the last answer stays while the page is open; after a reload the last entry of each run from the customer's audit log; never an empty list | QU19.7, S08, S09, Decision 22 |
+| What cannot be read then (moment, preview or real, reason of a failure, report, undo point, end of a real run) | SPEC section 9, for the chain session |
+| Every `fc.assert` is awaited or returned (board order 118) | reviewer's part of every brief but TUI19S01, which was being built |
+| TUI08's page parts, their test helpers and the scan helper exist (commit 442d25f13, merged before S02a): no step writes or copies them; real exports and props in SPEC section 4; changed only by adding, with proof, named for the chain session | SPEC sections 4 and 7, S02a, S02b, one line in every brief of a staff page |
+| S02a is now `ConfirmCare`, the faked staff API on top of `staff-page.tsx`, and the review of the merged files. **It is not merged into S02b**: S02b has ten "Done when" items and its first browser run already, and the review of the page parts must come before the first page stands on them | S02a |
+| Found while reading that commit: `scanOpen` waits for an open dialog, so S02b adds `scanTwice`; the phone readings measure 44 px in the whole of `main`, so tabs and filters that stood before must be raised too | S02b, S03, S04, S05a, S14 |
+| `test:e2e` took 2,358 s of 2,400 s on main 84d043c3e: how S15 and S16 report a run that ends on the limit, and that the closing needs a true exit 0. New script `autobuild/steps/tui19-e2e.mjs`, tried with 15 made-up cases (pass, red, limit without, with a red, with a short and with a whole straight run, line missing, code changed, another floor red), all as expected; `tui19-checks.mjs` is unchanged | SPEC section 8, S15, S16 |

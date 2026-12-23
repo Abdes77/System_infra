@@ -17,12 +17,13 @@ The gate does not run `pnpm verify` itself (`autobuild/CHAIN_C.md`, difference 8
    A red assertion never passes, also when it is about a duration (`packages/ads-wire-tiktok/test/harden/files.test.ts`: "less than a second"): repair what this step caused; what it did not cause: verify once more on a quieter machine, and if it stays, `STATUS: BLOCKED` with the proof.
 
 **Reviewer:** if the build's line is the `exit 1` form, read the log and write `Log read: no red case is an assertion`. If you changed code (anything but `autobuild/`, `docs/`, `*.md`), run the full verify again with `eval "$(node autobuild/steps/tui19-checks.mjs start TUI19S10a review)"` (log `.tmp/TUI19S10a-review-verify.log`) and write your own `Verify:` line after the same rules. Changed no code: no second verify.
+Every `fc.assert` is awaited or returned, else the test cannot fail (board order 118). `git grep -nE '(^|[^.[:alnum:]_])fc\.assert\(' -- apps/admin apps/client apps/workspace packages/blocks packages/blocks-staff packages/i18n e2e tools` lists them: each stands behind `await` or `return`, or is the whole body of an arrow function. One that floats is repaired, and the report says whether its property then holds.
 
 The checks of this step:
 - `pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && PLAYWRIGHT_JSON_OUTPUT_FILE=.tmp/TUI19S10a-browser.json flock /tmp/erp-e2e.lock pnpm test:e2e e2e/a11y/staff-care.spec.ts --reporter=list,json`
-- `node autobuild/steps/tui19-checks.mjs seconds 33 .tmp/TUI19S10a-browser.json`
-- `node autobuild/steps/tui19-checks.mjs scans .tmp/TUI19S10a-browser.json alerts change-sets change-set waves waves-new wave`
-- `node autobuild/steps/tui19-checks.mjs pictures 1500 alerts change-sets change-set waves waves-new wave wave-take-back`
+- `node autobuild/steps/tui19-checks.mjs seconds 24 .tmp/TUI19S10a-browser.json`
+- `node autobuild/steps/tui19-checks.mjs scans .tmp/TUI19S10a-browser.json alerts change-sets change-set waves wave`
+- `node autobuild/steps/tui19-checks.mjs pictures 1500 alerts change-sets change-set waves wave waves-new wave-take-back`
 - `node autobuild/steps/tui19-checks.mjs lazy waves wave change-sets change-set`
 
 **At the same time:** split slow commands into parts that do not depend on each other and start them together in one tool call, as far as 4 CPUs, 15 GB and the shared database bear it without unreliable results. Typecheck, lint and tests of `apps/*`, `packages/ui`, `packages/i18n`, `packages/blocks*` (no database) may run beside each other.
@@ -34,7 +35,7 @@ Report: `autobuild/reports/TUI19S10a.md`, line 1 `STATUS: DONE` or `STATUS: BLOC
 
 ## Outcome
 
-A change set goes through a real server into a template, out to a customer in waves and back again, at desktop and phone width, in both languages, and the staff journey stays within 33 s.
+A change set goes through a real server into a template, out to a customer in waves and back again, at desktop and phone width, in both languages, and the staff journey so far stays within 24 s.
 
 ## Read
 
@@ -53,11 +54,13 @@ A change set goes through a real server into a template, out to a customer in wa
 ## Do not change
 
 - Existing browser tests, limits, `scan.ts`, the stack. No skip, retry, `waitForTimeout` or excluded rule.
+- TUI08's files `apps/admin/src/views/page-parts.tsx` (its exports: SPEC section 4) and `e2e/plan-pages.ts`: used, not copied. Changed only by adding, only with a test that fails without it, and named with its reason under "For the chain session:".
 - What the step's `protect` list in autobuild/plan.json holds; other steps' files (SPEC section 7); under `autobuild/` nothing but your report.
 
 ## Interfaces
 
 - `tools/e2e/rollout-tick.ts <rolloutId>`: refuses any database but `erp_e2e`; ticks this one upgrade by its id with a cursor of its own until it is no longer open or 20 s are over. No other fleet work runs.
+- Change set, template, customer and the planned waves are made by the staff API and the tick, beside the first page; by hand in the browser: preview and apply of the change set, start and take back of the waves, each with its confirmation. The two lists are opened by address, checked for the made row and scanned. The drawer is opened only in the full run.
 - The change set and the waves use a template of their own and one chosen customer of their own (`unique()`), so that no other suite in the same database sees them. What the tests write they remove or leave closed.
 - If the time does not fit: SPEC section 8 gives the order in which room is found; no name leaves the list. Still too long: `STATUS: BLOCKED` with the measured seconds of each state and journey.
 
@@ -65,9 +68,9 @@ A change set goes through a real server into a template, out to a customer in wa
 
 - `pnpm verify` was run as the gate note says, and its one line stands in the report
 - the journey does what its row in SPEC section 8 says; it passes three times in a row by one run with `--repeat-each=3`
-- the five named states of this part are scanned without a serious or critical finding
-- the keyboard alone opens, fills and closes the drawer and one confirmation, and the focus comes back
-- at most 33 s for the whole journey so far, by the record, and the seconds of each `test.step` in the report; the twelve pictures looked at by you: no cut text, nothing overlapping
+- the four named states of this part are scanned without a serious or critical finding
+- the keyboard alone opens and confirms the start of the waves, and the focus comes back; the drawer by keyboard is proven in `page-parts.test.tsx`
+- at most 24 s for the whole journey so far, by the record, and the seconds of each `test.step` in the report; the twelve pictures looked at by you: no cut text, nothing overlapping
 - "Plan changes needed:" stands in the report
 
 ## Out of scope

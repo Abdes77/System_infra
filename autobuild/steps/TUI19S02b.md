@@ -17,13 +17,15 @@ The gate does not run `pnpm verify` itself (`autobuild/CHAIN_C.md`, difference 8
    A red assertion never passes, also when it is about a duration (`packages/ads-wire-tiktok/test/harden/files.test.ts`: "less than a second"): repair what this step caused; what it did not cause: verify once more on a quieter machine, and if it stays, `STATUS: BLOCKED` with the proof.
 
 **Reviewer:** if the build's line is the `exit 1` form, read the log and write `Log read: no red case is an assertion`. If you changed code (anything but `autobuild/`, `docs/`, `*.md`), run the full verify again with `eval "$(node autobuild/steps/tui19-checks.mjs start TUI19S02b review)"` (log `.tmp/TUI19S02b-review-verify.log`) and write your own `Verify:` line after the same rules. Changed no code: no second verify.
+Every `fc.assert` is awaited or returned, else the test cannot fail (board order 118). `git grep -nE '(^|[^.[:alnum:]_])fc\.assert\(' -- apps/admin apps/client apps/workspace packages/blocks packages/blocks-staff packages/i18n e2e tools` lists them: each stands behind `await` or `return`, or is the whole body of an arrow function. One that floats is repaired, and the report says whether its property then holds.
+Write under "For the chain session:" of your review: `e2e/plan-pages.ts is in commit <hash>`, the hash from `git log -1 --format=%H -- e2e/plan-pages.ts` (the gate commits the step before your review), and whether you changed the file after it.
 
 The checks of this step:
 - `pnpm test --project browser apps/admin/test/alerts.test.tsx apps/admin/src/views/shell.test.tsx apps/admin/test/page-data.test.tsx packages/i18n`
 - `node autobuild/steps/tui19-checks.mjs lazy alerts`
 - `node autobuild/steps/tui19-checks.mjs views apps/admin/src/routes/alerts`
 - `pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && PLAYWRIGHT_JSON_OUTPUT_FILE=.tmp/TUI19S02b-browser.json flock /tmp/erp-e2e.lock pnpm test:e2e e2e/a11y/staff-care.spec.ts --reporter=list,json`
-- `node autobuild/steps/tui19-checks.mjs seconds 9 .tmp/TUI19S02b-browser.json`
+- `node autobuild/steps/tui19-checks.mjs seconds 7 .tmp/TUI19S02b-browser.json`
 - `node autobuild/steps/tui19-checks.mjs scans .tmp/TUI19S02b-browser.json alerts`
 - `node autobuild/steps/tui19-checks.mjs pictures 300 alerts`
 
@@ -44,19 +46,20 @@ Staff see what needs attention at `/alerts`, open the alert of a mail directly, 
 - apps/admin/src/router.tsx, src/api.ts, src/views/shell.tsx, src/views/shell.test.tsx, src/views/page-parts.tsx, src/views/care/confirm.tsx
 - use, do not rebuild: `useFormat` of apps/admin/src/routes/operations/format.ts, `Toast` of routes/operations/toast.tsx
 - packages/api-contract-admin/src/contract.ts: `alerts`, `isolation`, `fleet`; packages/server-admin/src/procedures/fleet.ts; packages/server-admin/src/fleet/alerts.ts near line 595 (the address in the mail)
-- e2e/helpers.ts, e2e/db.ts, e2e/admin/helpers.ts, e2e/a11y/{scan.ts,admin.spec.ts}; `git show origin/claude/final-build-tui08:e2e/plan-pages.ts`; `apps/admin/test/care-support.tsx` (the faked staff API, TUI19S02a)
+- e2e/helpers.ts, e2e/db.ts, e2e/admin/helpers.ts, e2e/a11y/{scan.ts,admin.spec.ts}, e2e/plan-pages.ts (commit 442d25f13, merged; never run yet); `apps/admin/test/care-support.tsx` (the faked staff API, TUI19S02a)
 
 ## Owns
 
 - apps/admin/src/routes/alerts/{page.tsx,alerts-view.tsx,queries.ts}, apps/admin/src/views/care/{nav.ts,routes.tsx}
 - one line each in apps/admin/src/router.tsx (`...careRoutes(authRoute)`) and apps/admin/src/views/shell.tsx (`...careNav`)
-- e2e/a11y/staff-care.spec.ts, e2e/care-pages.ts, e2e/plan-pages.ts (TUI08S04's file: taken unchanged, or written with its signatures), new functions in e2e/db.ts, docs/pictures/TUI19/alerts-*.jpg
+- e2e/a11y/staff-care.spec.ts, e2e/care-pages.ts, new functions in e2e/db.ts, in e2e/plan-pages.ts only additions and what its first run proves wrong, docs/pictures/TUI19/alerts-*.jpg
 - apps/admin/test/alerts.test.tsx; `admin.alerts`
 - lines at the end of docs/DECISIONS.md; packages/i18n/locales/ar-XB.json only through `pnpm i18n:test-language`
 
 ## Do not change
 
 - Existing entries, addresses and tests of the console; `scan.ts`; `playwright.config.ts`; `apps/admin/tailwind.ts` (it already scans blocks-staff).
+- TUI08's files `apps/admin/src/views/page-parts.tsx` (its exports: SPEC section 4) and `e2e/plan-pages.ts`: used, not copied. Beyond what stands under "Interfaces", changed only by adding, only with a test that fails without it, and named with its reason under "For the chain session:".
 - What the step's `protect` list in autobuild/plan.json holds; other steps' files (SPEC section 7); under `autobuild/` nothing but your report.
 
 ## Interfaces
@@ -65,7 +68,8 @@ Staff see what needs attention at `/alerts`, open the alert of a mail directly, 
 - Every page and tab of the track draws `data-care-page="care-page:<name>"` on its root, one literal string in its own file. Here `alerts`.
 - The page is a container and a view (QU19.20): the view gets data, callbacks and link targets by props and imports no api, router, query or oRPC; the check `views` proves it, helpers included.
 - The list is read again every 60 s, not in a hidden window. Name of a customer: `tenants.list({ health: "bad" })` once, `tenants.get` for an opened alert without a name; a link the reader may not follow is a sentence.
-- `plan-pages.ts`: `scanEverywhere(page, label)`, `scanPhone`, `scanOpen` as TUI08S04's brief says. `staff-care.spec.ts` holds **one** test, one journey with one sign-in, `test.setTimeout(120_000)` and one `test.step` per page; S10a and S10b add their pages to it. `care-pages.ts`: `scanned(page, name)`, which reads a state twice by `scanOpen` (desktop in English, phone in `ar-XB`) inside `test.step("scan: <name>")`, and with `CARE_FULL=1` in all four combinations by `scanEverywhere` inside `"scan: <name>-full"`; `picture(page, name)`, which writes `docs/pictures/TUI19/<name>-desktop.jpg` (1600 px) and `-phone.jpg` (390 px), quality 70, only with `CARE_PICTURES=1`.
+- **`e2e/plan-pages.ts` stands** (missing: `STATUS: BLOCKED`, never write it): `scanEverywhere(page, label)` four readings; `scanPhone(page, label)` the two at phone width; `scanOpen(page, label)` desktop in English and phone in `ar-XB`, **only with a dialog or drawer open: it waits for one**. Each phone reading also fails for sideways scrolling and for a control under 44 px in `main` or a dialog, also behind an open drawer. It has never run: this step is its first proof. Most pages of the track have no dialog open, so add `scanTwice(page, label)`, the two readings of `scanOpen` without waiting for a dialog; existing names and what they do stay. If `sizePhone` and `accessProblems` or a faster scan of TUI08 are in the tree, use them, build no second one.
+- `staff-care.spec.ts` holds **one** test, one journey with one sign-in, `test.setTimeout(120_000)` and one `test.step` per page; S10a and S10b add their pages to it. It walks the screens where staff change something; a read-only screen is opened by its address, checked for one value from the server, and scanned (SPEC section 8). `care-pages.ts`: `fullRun` (true with `CARE_FULL=1` or `CARE_PICTURES=1`: the only place for `waves-new` and `wave-take-back`); `scanned(page, name)`, which reads a state twice (desktop in English, phone in `ar-XB`; `scanOpen` with a dialog open, else `scanTwice`) inside `test.step("scan: <name>")`, and with `CARE_FULL=1` in all four combinations by `scanEverywhere` inside `"scan: <name>-full"`; `picture(page, name)`, which writes `docs/pictures/TUI19/<name>-desktop.jpg` (1600 px) and `-phone.jpg` (390 px), quality 70, only with `CARE_PICTURES=1`.
 - If the time does not fit: SPEC section 8 gives the order in which room is found; no name leaves the list. Still too long: `STATUS: BLOCKED` with the measured seconds of each state and journey.
 
 ## Done when
@@ -76,8 +80,9 @@ Staff see what needs attention at `/alerts`, open the alert of a mail directly, 
 - isolation check: asks first, shows time, databases and defects, `isolation_running` in words, the last ten checks
 - loading, empty, error with "Try again", no permission, read only; without `fleet.read` no call of `fleet`, `alerts` or `isolation`; without `tenants.read` no call of `tenants`; support finds no dead link to waves
 - the menu entry appears with `fleet.read` only; shell.test.tsx and page-data.test.tsx pass unchanged; the page is no part of the first load
-- browser: the row of SPEC section 8, at most 9 s, three times in a row by `--repeat-each=3` once; what the test writes it removes; no skip, retry or `waitForTimeout`
-- the report gives the measured seconds of one `scanEverywhere` and one `scanOpen`, and what the plan of SPEC section 8 costs with these figures
+- browser: the row of SPEC section 8 with the isolation check run through its confirmation, at most 7 s, three times in a row by `--repeat-each=3` once; what the test writes it removes; no skip, retry or `waitForTimeout`
+- the report gives the measured seconds of one `scanEverywhere` and one reading in two (`scanTwice` or `scanOpen`), and what the plan of SPEC section 8 costs with these figures
+- under "For the chain session:" the report says of `e2e/plan-pages.ts`: which of its functions ran for the first time here, every changed line with the failure that proved it, or "unchanged but for `scanTwice`"; TUI19S02a's lines on `page-parts.tsx` are repeated
 - both pictures looked at by you: no cut text, nothing overlapping
 
 ## Out of scope

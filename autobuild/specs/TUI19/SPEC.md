@@ -71,10 +71,16 @@ All server work is in main. Nothing here is built a second time.
 - Per new version one button "Start waves with version N" for `upgrades.run`: it opens the filled-in form of QU19.4 and starts nothing.
 
 **QU19.7 Restore a customer to a past moment: choose, preview, report.** `/tenants/$tenantId?tab=restore&run=`, seen with `tenants.read`, done with `tenants.restore` (owner). Calls `overrides.get/setFeature`, `tenantRestore.preview/get/list`.
-- While the customer's feature `tenant_restore` is off nothing else is shown or asked: what a restore is, and "Allow restoring for this customer" (`overrides.setFeature`, `plans.write`) with a confirmation that names the customer. The same place takes it back, with a guard, because a run whose feature is switched off can no longer be read or cancelled and one past its swap is not finished by the job (`packages/server-admin/src/jobs/tenant-restore.ts:72`):
+- While the customer's feature `tenant_restore` is off the tab shows what a restore is, the part "Restoring is switched off" below, and "Allow restoring for this customer" (`overrides.setFeature`, `plans.write`) with a confirmation that names the customer. The same place takes it back, with a guard, because a run whose feature is switched off can no longer be read or cancelled and one past its swap is not finished by the job (`packages/server-admin/src/jobs/tenant-restore.ts:72`):
   - Before "Stop allowing" is offered, and once more right before it is sent, `tenantRestore.list({ tenantId, limit: 1 })` is read. While the newest run is in any state but `done`, `failed` or `cancelled` (so `needs_command` too), or that read fails, the switch is not offered; one sentence says why, with a link to the run.
   - The confirmation names the customer and says: "While restoring is switched off, past restores, their reports and the way to undo them cannot be read. Nothing is deleted."
   - The server itself does not refuse, and the customer's plan tab (TUI08) can switch every feature off: section 9 names this for the chain session.
+- **Restoring is switched off, and a run may exist.** `tenantRestore.get`, `list` and `cancel` then answer `FORBIDDEN` `feature_off`; that is said in plain words and never looks like an empty list. The words "no restores" stand nowhere while the feature is off. First sentence, always: "Restoring is switched off for this customer. Past restores, their reports and the way to undo them cannot be read until it is switched on again. Nothing is deleted."
+  - *While the page is open:* when a read answers `feature_off`, the last answer of the server stays, with its phases, as `stale`: "This is the last state the server gave, read at 14:03:12 UTC. Restoring was switched off since; whether the restore goes on cannot be read here." Reading again and Cancel stop.
+  - *After a reload:* one source is left, the customer's audit log. With `audit.read` (owner and support have it) the tab reads `audit.list({ tenantId, filter: { objectKind: 'tenant_restore_run' }, limit: 50 })` once per opening, never again by itself, and shows per run (`objectId`) its last entry, newest run first, under "From the customer's audit log": `tenant.restore.requested` "Asked for. How far it got cannot be read here.", `.previewed` "The preview was finished. Nothing was changed.", `.applied` "The data was exchanged. Whether the rest was finished cannot be read here.", `.failed` "It failed. The reason cannot be read here.", `.cancelled` "Cancelled. Nothing was changed.", with time and who (rule of QU19.1).
+    The opened `?run=` stands first. No entry: "The customer's audit log names none." More than 50 entries: "Older ones are in the tab Audit log", as a link.
+  - Without `audit.read`, or when that read fails: the first sentence, and "What was last known can be read by staff who may read the audit log." or "The audit log could not be read" with "Try again". Never an empty table.
+  - Reading the audit log writes one row `staff_access.audit_read` into the customer's log, as the tab "Audit log" does. So it is read only while the feature is off, and not on focus or by a timer.
 - A date and a time in the reader's own zone with the UTC time beside it (`@erp/scheduling`: `wallClockInstant`, `localMoment`; a time that the change to summer time skips is refused in words, one that happens twice is the earlier one, and the UTC time shows which); a reason of 3 to 500 characters; "Show what would change". Confirmation names the customer; a preview changes nothing at the customer.
 - The report in plain words, only counts and ids as the server sends them: rows per table that go, come back and stay (grouped, tables with nothing last and folded); records per record type; events set aside; people who lose access, whose role goes down, whose access is not brought back, invitations, sessions ended, with names from the customer's member list (`tenants.get`) and "a former member" for others; missing files; changes of the database since then; refusals.
   Names of record types come from `tenantConfig.draftGet` for a reader with `config.edit`, else the short id.
@@ -105,9 +111,9 @@ All server work is in main. Nothing here is built a second time.
 
 **QU19.13 States.** Every page and tab has: loading (named, `role="status"`), empty (what it is for, and the main action when the reader may do it), error with "Try again", no permission (the pattern of `/credits`), read only (the actions are absent, and one line says who may do them). Proven in component tests.
 
-**QU19.14 Phone, keyboard, screen reader.** At 390 px no sideways scrolling of the page; tables become row cards or scroll in their own box; controls at least 44 px high; drawers full width. Everything works from the keyboard; dialogs and drawers take and return the focus; results through `role="status"`, refusals through `role="alert"` tied to their field; state is never told by colour alone. No serious or critical finding, desktop and phone, English and `ar-XB`: every screen is read twice in the suite (desktop in English, phone in `ar-XB`) and once per building step in all four combinations (section 8).
+**QU19.14 Phone, keyboard, screen reader.** At 390 px no sideways scrolling of the page; tables become row cards or scroll in their own box; controls at least 44 px high; drawers full width. Everything works from the keyboard; dialogs and drawers take and return the focus; results through `role="status"`, refusals through `role="alert"` tied to their field; state is never told by colour alone. No serious or critical finding, desktop and phone, English and `ar-XB`: every screen, the read-only ones too, is read twice in the suite (desktop in English, phone in `ar-XB`), and in all four combinations by the gates of S10b and S14 (section 8).
 
-**QU19.15 Texts, tokens, one place.** Built-in text from the catalog under the step's own object (section 7), logical directions, colours from tokens. The menu entries of this track stand in `apps/admin/src/views/care/nav.ts`, its routes in `views/care/routes.tsx`, its page head with the one main button in `views/page-parts.tsx`, shared with TUI08.
+**QU19.15 Texts, tokens, one place.** Built-in text from the catalog under the step's own object (section 7), logical directions, colours from tokens. The menu entries of this track stand in `apps/admin/src/views/care/nav.ts`, its routes in `views/care/routes.tsx`, its page head with the one main button in `views/page-parts.tsx`, TUI08's file.
 
 **QU19.16 Safety.** No screen works out a right: it shows what `staff.me` and the answers say, and the server refuses. Nothing is done by opening a page or an address. Every change goes through the existing procedures with their audit rows.
 **These ask first, with the customer's or the template's name:** start, pause, resume, cancel and take back of waves; apply of a change set; the restore switch, preview, start and cancel; and, without a name, the isolation check. Creating a plan of waves or a change set is a form with its own button and changes no customer. **The one exception is "Acknowledge"**: it changes nothing at a customer and is not asked twice.
@@ -143,7 +149,7 @@ All server work is in main. Nothing here is built a second time.
 | 8 | Restore: start, progress, cancel, past runs | same, `&run=` | same | `tenant-restore-run.test.tsx` | `staff-care.spec.ts` (S10b) |
 | 9 | The staff workspace, its sign-in page and `staffws.note` | `work.<domain>` | members of tenant one | `apps/client/test/app-entry.test.tsx`, `packages/blocks-staff/test/workspace` | `workspace.spec.ts` (S14) |
 
-The states of QU19.13 and every refusal are proven in component tests with one faked staff API, `apps/admin/test/care-support.tsx`; the browser proves one real path per screen and the scans.
+The states of QU19.13 and every refusal are proven in component tests with one faked staff API, `apps/admin/test/care-support.tsx`; the browser proves one real path through every screen where staff change something, opens the read-only ones, and scans all (section 8).
 The browser specs stand in `e2e/a11y/`, so one journey is the browser test **and** joins `pnpm test:a11y`, without a second sign-in elsewhere.
 
 Who gets what today (`packages/api-contract-admin/src/roles.ts`): owner all; support `tenants.read`, `templates.read`, `jobs.read`, `fleet.read`, `alerts.manage`, and **not** `upgrades.run`, `templates.write`, `tenants.restore`, `plans.write`. So support sees alerts, health and change sets, reads past restores, and sees no waves. Roles can be edited (`staffRoles.save`), so no page takes one permission as proof of another.
@@ -177,11 +183,23 @@ An ordered list with `aria-current="step"` on the current phase; the state of a 
 They are components, not registered block types: block types of the console read data through hooks that TUI22 builds first (`useHostQuery`, `useHostMutation`).
 `MetricChart` follows the private `Chart` of `views/tenants/usage.tsx`, a file TUI08 owns; the two are one drawing twice until TUI22 lifts that tab (S16 names it for TUI22).
 
-**Parts of the pages: shared with TUI08.** `apps/admin/src/views/page-parts.tsx` (`StaffPage`, `PageState`, `FormDrawer`, `ConfirmDialog`, `TableBox`, `issueText`) and `e2e/plan-pages.ts` (`scanEverywhere`, `scanPhone`, `scanOpen`) are files of TUI08S04. On 23 December 2026 its branch (head b27912424) has neither. There is one copy of each, at these paths:
+**Parts of the pages: TUI08's, used here.** Commit 442d25f13 holds `apps/admin/src/views/page-parts.tsx` with its test and `admin.pageParts`, the test helpers `apps/admin/test/staff-page.tsx`, and `e2e/plan-pages.ts`. It is merged into this branch before S02a. No step writes, copies or rebuilds them.
 
-- S02a (the page parts) and S02b (the scan helper) first run `git fetch origin claude/final-build-tui08` and look with `git show origin/claude/final-build-tui08:<path>`. If the file is there, it is taken unchanged.
-- If not, the step writes it at the same path with the signatures of TUI08S04's brief (`autobuild/steps/TUI08S04.md` on that branch), nothing more. Whoever merges second keeps the first file that is in main.
-- What this track needs beyond them is a thin wrapper of its own, `apps/admin/src/views/care/confirm.tsx`: `ConfirmCare({ open, onOpenChange, title, subject, names?, more?, reason?: { label, min, max }, children?, confirmLabel, destructive?, busy, problem, onConfirm })`. It draws subject, up to ten names, "and N more" and its own reason field inside `ConfirmDialog`. Needed from TUI08's dialog are two optional props, `children` and `confirmDisabled`; if its file lacks them, S02a adds these two lines and nothing else.
+| Export of `page-parts.tsx` | Props |
+| --- | --- |
+| `StaffPage` | `title, intro, action?: { label, onSelect }, permission, said?, children`; asks `staff.me` itself, without the permission it says so and draws no children |
+| `PageState` | `query, loading, failed, empty?: (data) => { title, text, action? } \| null, children: (data) => node` |
+| `EmptyBox`, `TableBox` | `title, text, action?`; `label, children` |
+| `FormDrawer` | `open, title, onSubmit, onClose, dirty, busy, problem?, readOnly?, children` |
+| `ConfirmDialog` | `open, title, text, confirm, cancel?, reason?` (the label; 1 to 500 characters)`, busy?, problem?, onConfirm(reason), onClose` |
+| `Field`, `ChoiceRow` | `id, label, required?, help?, error?, children: (control) => node`; `control, children` |
+| functions | `useMay(permission)`, `issueText(ns, error)`, `issueKeys`, `conflictReason`, `changedFields`, `mergeNewest`, `REASON_MAX` |
+
+`e2e/plan-pages.ts`: `scanEverywhere(page, label)`, `scanPhone(page, label)`, `scanOpen(page, label)`. Its phone readings also fail for sideways scrolling and for a control under 44 px in `main` or a dialog. It has never run; S02b is its first proof. TUI08 will still make its scan faster and add `sizePhone` and `accessProblems`; the names above stay, and S02b uses the new ones if they are in the tree.
+
+- **They are changed only by adding, and only when a step proves the need**; the step names the change under "For the chain session". Known needs: `ConfirmDialog` with `children?`, `confirmDisabled?`, `destructive?` and the export of `TOUCH` (S02a), `scanTwice` (S02b: `scanOpen` waits for an open dialog, and most pages have none).
+- **They had no independent review and no full verify when they were merged.** S02a's reviewer reads them too and reports problems, without rewriting.
+- What this track adds of its own: `ConfirmCare` in `apps/admin/src/views/care/confirm.tsx`, a thin wrapper that draws subject, up to ten names, "and N more" and a reason with its own bounds inside `ConfirmDialog` (props in S02a's brief); and `apps/admin/test/care-support.tsx`, the faked staff API and the page by its address on top of `staff-page.tsx`.
 
 ## 5. The staff workspace app
 
@@ -215,8 +233,8 @@ Class names to copy: page `flex flex-col gap-6`; title `m-0 text-2xl font-bold`,
 | Step | Object in `packages/i18n/locales/en.json` | Other shared file |
 | --- | --- | --- |
 | S01 | `admin.phases`, `admin.careParts` | `.dependency-cruiser.cjs`, `packages/blocks-staff/{package.json,src/index.ts}`, `packages/blocks/package.json` (`./markdown`), `pnpm-lock.yaml` |
-| S02a | `admin.pageParts` (TUI08's object), `admin.care` | `apps/admin/src/views/page-parts.tsx` |
-| S02b | `admin.alerts` | `router.tsx` and `shell.tsx` (one line each, for the whole track), `views/care/{nav.ts,routes.tsx}`, `e2e/{plan-pages,care-pages}.ts` |
+| S02a | `admin.care` | `apps/admin/src/views/page-parts.tsx` (additions only) |
+| S02b | `admin.alerts` | `router.tsx` and `shell.tsx` (one line each, for the whole track), `views/care/{nav.ts,routes.tsx}`, `e2e/care-pages.ts`, `e2e/plan-pages.ts` (additions only) |
 | S03 | `admin.healthTab`, `admin.tenant.tabs.health` | `views/tenants/detail.tsx`, `views/care/tenant-tabs.tsx`, the tenant route in `router.tsx` (`?tab=`) |
 | S04 | `admin.figures`, `admin.tenantsList.health*` | `views/tenants/list.tsx`, `src/api.ts` |
 | S05a | `admin.waves` | `views/care/upgrade-tabs.tsx`, its line in `routes/upgrades/page.tsx`, a route in `care/routes.tsx` |
@@ -234,7 +252,7 @@ Class names to copy: page `flex flex-col gap-6`; title `m-0 text-2xl font-bold`,
 **One step at a time**, in the order of the plan: `ab.mjs` has one working tree, one current step and one gate. Independent commands inside a step run beside each other.
 
 **With other tracks.**
-- **TUI08** owns `apps/admin/src/views/tenants/plan.tsx`; no step touches it, nor `billing.tsx`, `usage.tsx`, `routes/plans`. The shared page parts and scan helper: section 4. TUI08S07 also puts the customer's open tab into the address: both use `?tab=<key>`, unknown or forbidden opens `overview`, a click replaces the address. Whoever merges second keeps the other's code in `detail.tsx` and adds its own keys through `careTenantTabs`.
+- **TUI08** owns `apps/admin/src/views/tenants/plan.tsx`; no step touches it, nor `billing.tsx`, `usage.tsx`, `routes/plans`. Its page parts, their test helpers and the scan helper are used here and changed only by adding: section 4. TUI08S07 also puts the customer's open tab into the address: both use `?tab=<key>`, unknown or forbidden opens `overview`, a click replaces the address. Whoever merges second keeps the other's code in `detail.tsx` and adds its own keys through `careTenantTabs`.
 - **TUI01** touches nothing in `apps/admin`, but owns `apps/client/src/**` and `apps/client/test/**` (its step TUI01S04). S11 changes there `main.tsx` and one line of `views/login.tsx` and adds `app.tsx`, `app-kind.ts`, `test/app-entry.test.tsx`. The message to TUI01, sent by the caller before S11 starts:
   > TUI19S11 moves the content of `apps/client/src/main.tsx` into a new file `apps/client/src/app.tsx`, exported as `@erp/client/app` with `mountClientApp({ root, register?, kind? })`. `main.tsx` keeps the style import and one awaited call. Please: (1) change the start of the app in `app.tsx`, not in `main.tsx`, once TUI19S11 is in main; before that, change `main.tsx` as you need and TUI19 carries it over; (2) keep `registry` one exported module constant of `apps/client/src/views/shell.tsx`, created once and used by router, builder and page data: the staff workspace app adds its blocks to it before the first render; (3) keep the line `<SignInNote />` in `views/login.tsx`. Whoever merges second carries the other's change over; `apps/client/test/app-entry.test.tsx` fails if a second registry appears.
 - When `MainAction` of `@erp/ui` (TUI01S05) is in the tree, `StaffPage` draws its main button with it: one line in `page-parts.tsx`, by whichever of TUI08 and TUI19 merges later.
@@ -242,51 +260,57 @@ Class names to copy: page `flex flex-col gap-6`; title `m-0 text-2xl font-bold`,
 
 ## 8. Budgets
 
-**Browser time: 60 s for the whole track** (board order 112), and what does not fit is said, not hidden. `pnpm test:e2e` last took 2,103 s of 2,400 s, `pnpm test:a11y` 371 s of 600 s; both get the seconds of this track, because its two specs stand in `e2e/a11y`. No limit is raised, no suite entry is added, no existing test is loosened.
+**Browser time: 60 s for the whole track** (board order 112; the chain session's decision of 23 December 2026). First comes `workspace.spec.ts`, whole, about 22 s: it proves sign-in and isolation at the second address. The staff journey `staff-care.spec.ts` gets the other 38 s. No limit is raised, no suite entry is added, no existing test is loosened.
 
-**One staff journey** (`staff-care.spec.ts`, one test, one sign-in, one `test.step` per page) walks all staff pages; S02b begins it, S10a and S10b add their pages. The staff workspace is another app at another address and has the one other test, `workspace.spec.ts` (S14). Every other state is proven in component tests.
+**Where the seconds count.** `pnpm test:e2e` runs every spec under `e2e/` but `pwa/` and `perf/`, so `e2e/a11y/**` too; `pnpm test:a11y` runs `e2e/a11y` alone. **So every scan counts in `test:e2e`, that is in the 60 s, and once more in `test:a11y`.** A spec that runs only in `test:a11y` does not exist here: it would need a filter in the Playwright configuration or a package script, or a skipped test, and `check:e2e-gate` refuses all three. The scans of the read-only screens are therefore in the 38 s.
 
-**The scanned states are this list.** Each runs inside `test.step('scan: <name>')`; the check `scans` reads the names from Playwright's own record and fails when one is missing. Every address has at least one, then the riskiest drawer and dialog. A state is read twice: desktop (1600 px) in English, phone (390 px) in `ar-XB`, so both widths and both languages are seen on every screen.
-The other two combinations are read by a **full run** (`CARE_FULL=1`, steps `scan: <name>-full`, four readings per state, `wave-take-back` too), which the gates of S10b and S14 start once more on their own. It is no part of `test:e2e` or `test:a11y`: a later change that breaks only the phone in English or only the desktop in `ar-XB` is not seen by the suites.
+**The staff journey**: one test, one sign-in, one `test.step` per page. It walks the screens where staff **change** something at a customer or run something: the isolation check on the alerts page, apply of a change set, start and take back of waves, start and cancel of a restore, each through its confirmation. What these need before (change set, waves with their plan, a finished preview, a running restore) is made by the staff API, `e2e/db.ts` and the tick from outside, not by clicks.
+**The five read-only screens** (customer list with health and figures, health tab, list of waves, list of change sets, preview report of a restore) are opened by their address in the same journey, checked for one value that came from the server, and scanned. That is their browser test and their accessibility run; every state and click of them is proven in component tests.
 
-| Name | State | Step |
-| --- | --- | --- |
-| `alerts` | `/alerts` opened by the link of a mail, one alert open | S02b |
-| `change-sets` | list of change sets | S10a |
-| `change-set` | one change set with its preview | S10a |
-| `waves` | list of upgrades in waves | S10a |
-| `waves-new` | the drawer "New upgrade in waves", filled in | S10a |
-| `wave` | one upgrade, a wave done and being watched: progress, waves, targets | S10a |
-| `tenants` | the start page with figures and health | S10b |
-| `health` | the health tab, customer in trouble | S10b |
-| `restore` | the restore tab with a finished preview's report | S10b |
-| `restore-start` | the confirmation of the start, with the typed subdomain | S10b |
-| `restore-run` | a running restore with its phases | S10b |
-| `workspace-sign-in` | the sign-in page of the staff workspace | S14 |
-| `workspace-note` | the published page with the note | S14 |
+**The scanned states are this list.** Each runs inside `test.step('scan: <name>')`; the check `scans` reads the names from Playwright's own record and fails when one is missing. A state is read twice: desktop (1600 px) in English, phone (390 px) in `ar-XB`.
+The other two combinations are read by a **full run** (`CARE_FULL=1`, steps `scan: <name>-full`, four readings per state), which the gates of S10b and S14 start once more on their own. It also opens and reads `waves-new` (the drawer "New upgrade in waves") and `wave-take-back` (its confirmation). It is no part of `test:e2e` or `test:a11y`: a later change that breaks only the phone in English, only the desktop in `ar-XB`, or only one of these two, is not seen by the suites.
 
-`wave-take-back` (the confirmation of taking back) is the same dialog as `restore-start`; it is in the full run and in the pictures only.
+| Name | State | Kind | Step |
+| --- | --- | --- | --- |
+| `alerts` | `/alerts` opened by the link of a mail, one alert open | changes | S02b |
+| `change-set` | one change set with its preview | changes | S10a |
+| `wave` | one upgrade, a wave done: progress, waves, targets | changes | S10a |
+| `change-sets` | list of change sets | read-only | S10a |
+| `waves` | list of upgrades in waves | read-only | S10a |
+| `restore-start` | the confirmation of the start, with the typed subdomain | changes | S10b |
+| `restore-run` | a running restore with its phases | changes | S10b |
+| `restore` | the restore tab with a finished preview's report | read-only | S10b |
+| `tenants` | the start page with figures and health | read-only | S10b |
+| `health` | the health tab, customer in trouble | read-only | S10b |
+| `workspace-sign-in` | the sign-in page of the staff workspace | sign-in | S14 |
+| `workspace-note` | the published page with the note | changes | S14 |
 
-**Seconds as planned.** One reading 1.1 s (the known range is 1.0 to 1.3 s, 0.5 s of it the fixed wait of `e2e/a11y/scan.ts`), so 2.2 s per state. The rest is estimated from existing suites; S02b measures one reading and corrects the table in its report.
+**Seconds as planned.** Four readings of one screen measured 2.6 to 4.2 s (board order 116), so two are 1.3 to 2.1 s; planned with 1.7 s. The rest is estimated until S02b, S10a, S10b and S14 have measured.
 
-| Part | Journey | States | Seconds | Limit of the record |
+| Part | Journey | Scans | Seconds | Limit of the record |
 | --- | --- | --- | --- | --- |
-| sign-in, alert opened by its link, acknowledged | 5 | 1 | 7 | S02b: 9 |
-| change set made, previewed, applied | 5 | 2 | 9 | |
-| waves created from its button, planned, started, done, taken back (two or three ticks from outside) | 9 | 3 | 16 | S10a: 33 (all so far) |
-| figures, filter, health tab | 3 | 2 | 7 | |
-| restore: switch, report, start, progress over a reload, cancel, past runs | 6 | 3 | 13 | S10b: 52 (whole staff journey) |
-| staff workspace (QU19.12) | 18 | 2 | 22 | S14: 60 with the staff journey |
-| **Together** | **46** | **13** | **74** | |
+| sign-in 2, alert opened by its link and acknowledged, isolation check run 2 | 4 | 1.7 | 5.7 | S02b: 7 |
+| change set: previewed, applied | 2.5 | 1.7 | 4.2 | |
+| waves: start, a wave done, take back | 6 | 1.7 | 7.7 | |
+| lists of change sets and waves, read-only: 0.8 to open and 1.7 to scan, **2.5 each** | 1.6 | 3.4 | 5 | S10a: 24 (all so far) |
+| restore: start confirmed, a running one cancelled | 3 | 3.4 | 6.4 | |
+| preview report, customer list, health tab, read-only: **2.5 each** | 2.4 | 5.1 | 7.5 | S10b: 38 (whole staff journey) |
+| staff workspace (QU19.12): own customer 3, second app and API 5, sign-in 2, block placed and seen 5, client app 3 | 18 | 3.4 | 21.4 | S14: 22 |
+| **Together** | **37.5** | **20.4** | **57.9** | **60** |
 
-**What 60 s does not hold: about 14 s, for the staff workspace. To be asked of the chain session before TUI19S14 is built.**
-- The staff pages (rows 1 to 8 of section 3) need about 52 s and fit. 8 s are left; the staff workspace needs about 22 s: a customer of its own (3), start of the second app and its API (5), sign-in by emailed code (2), the block found in the builder, placed, written, published and seen (5), the client app with the same page and its sign-in page (3), and two states read twice (4). The request for another customer's host costs nothing.
-- Why it cannot be proven otherwise: that the app at the second address starts, signs in with cookies of its own host, offers a block that the customers' app does not know, and answers for nobody else, is only true or false with both apps running. Component tests and `check:markers` prove the parts, not the address, the cookie and the border together. It cannot join the staff journey: other app, other host, other sign-in.
-- **Asked for: 75 s for the track in place of 60 s, or 22 s for `workspace.spec.ts` as a proof of isolation outside the 60 s.** If TUI05 replaces the fixed wait of 0.5 s in `scan.ts` by a condition (board order 110), the 26 readings take up to 13 s less and the track comes to about 61 to 65 s.
-- Until there is an answer the limit in the gate of S14 is 60 s. With an answer the caller changes that one number in `autobuild/plan.json` and in the brief of S14, and runs `node autobuild/ab.mjs replan` before the step starts. S10b reports the measured seconds of the staff journey first, so that the question can be asked with a measured figure.
+With the slowest reading measured (2.1 s for two) the staff journey takes 40.5 s in place of 36.5 s and is over its 38 s. The five read-only screens together are 12.5 s of it (10.5 to 14.5 s). If TUI05 replaces the fixed wait of 0.5 s in `scan.ts` by a condition (board order 110), up to 10 s come free in the staff journey.
 
-The seconds are read from Playwright's JSON record by the check `seconds`, never typed, and stand in the report of S02b, S10a, S10b and S14. How room is found, in this order: (1) setup through the staff API and `e2e/db.ts` in place of clicks; (2) conditions in place of waits; (3) one page load for all readings of a state. A test is never loosened, skipped or shortened in what it proves, and no name leaves the list.
-If a part does not fit after that, the step reports `STATUS: BLOCKED` with the measured seconds per `test.step`, and says how many seconds it needs and why; the caller decides.
+**What returns to the journey when more room comes** (more seconds from the chain session, or measured seconds to spare), in this order; until then component tests alone prove it:
+1. The switch for restoring, on and off, with its guard, then moment, reason and "Show what would change" typed by hand: about 4 s.
+2. The waves made by the button of the change set and the filled-in drawer, with `waves-new` scanned, and `wave-take-back` scanned: about 7 s.
+3. The change set made in its form: about 2 s.
+4. From a figure to the filtered list, to the customer, to the health tab with 90 days: about 2 s.
+5. A running restore over a reload; past runs, an opened one, its undo point in the form: about 2 s.
+
+The seconds are read from Playwright's JSON record by the check `seconds`, never typed, and stand in the reports of S02b, S10a, S10b and S14. S14 measures the whole and adds the one line to `docs/DECISIONS.md`: `- TUI19S14: browser time measured: staff journey <n> s, staff workspace <n> s, together <n> s of 60 s (board order 112).`
+How room is found, in this order: (1) setup through the staff API and `e2e/db.ts` in place of clicks; (2) conditions in place of waits, the planning tick beside the first page; (3) one page load for all readings of a state. A test is never loosened or skipped, and no name leaves the list. If a part does not fit after that, the step reports `STATUS: BLOCKED` with the measured seconds per `test.step`, and says how many seconds it needs and why; the caller decides.
+
+**The whole suite and its time limit.** `pnpm test:e2e` took 2,358 s of its 2,400 s on main 84d043c3e, before this track's seconds. Until chain A's split of the suite (order 112) or TUI05's shorter waits (order 110) are in main, S15's full run can end on that limit. No limit is raised and such a run is never called passed. S15 then runs the same command once more to its end outside the acceptance runner and reports: not passed, time limit; straight run exit 0, so many passed in so many seconds. Its gate (`autobuild/steps/tui19-e2e.mjs`) accepts that one case and prints NOT PASSED; a red, skipped or missing test never passes. S16 writes the same words. **The track is finished only with an exit 0 of `pnpm test:e2e` inside its limit** (`autobuild/CHAIN.md`), so its closing may have to wait for that split.
 
 **Speed of the pages at 5,000 customers.** Figures: one read of stored rows of platform tables. Lists: keyset pages of 20 to 50. The longest polling is one `get` every 3 s by the one person who looks at a running restore, and it stops when the run ends or the window is hidden. No page asks per row.
 
@@ -310,10 +334,14 @@ The catalog `en.json` is loaded whole by every customer (32.3 kB gzip). K6 does 
 | The regions there are | typed, and counted with `tenants.list({ region })` before the upgrade is created |
 | Who overrode a failed check of a wave | not in the answer (`gate` is `{ ok, reasons }`); the page says that the waves went on, not by whom |
 | Undo point in the list of past runs | `tenantRestore.get` of the opened run holds it |
+| The state of a restore while its feature is off | in part `audit.list` with `objectKind: 'tenant_restore_run'`; what stays unread stands below |
 | A switch for `tenant_restore` | `overrides.setFeature` |
 | Names of record types in a restore report | `tenantConfig.draftGet` for readers with `config.edit`; the others see the id |
 
-**For the chain session, a weakness and no missing procedure:** `overrides.setFeature` lets staff switch `tenant_restore` off while a restore runs. The restore tab guards against it (QU19.7), the customer's plan tab cannot. A refusal in the server (`CONFLICT` while a run is open) would close it for every caller; it changes server code and is not built here.
+**For the chain session, a weakness and a gap; neither is built here, both change server code:**
+- `overrides.setFeature` lets staff switch `tenant_restore` off while a restore runs. The restore tab guards against it (QU19.7), the customer's plan tab cannot. A refusal in the server (`CONFLICT` while a run is open) would close it for every caller.
+- While the feature is off nothing reads a run (`get`, `list` and `cancel` answer `feature_off`). The customer's audit log is the one other source, and it is thinner: `audit.list` hides the moment (`at`), `dryRun`, the error `code` and the totals (`cleanDetail` in `packages/server-admin/src/procedures/audit.ts`), and it has no entry for `needs_command` or for the end of a real run (the last one is `applied`, the exchange).
+  So these cannot be read: how far an open run is, for which moment it was, why it failed, its report, its undo point. The end of a run stands in the platform's staff log (`tenantRestore.finished`), which no procedure reads. A `get` and `list` that still answer, read-only, while the feature is off would close the gap.
 
 A builder who proves one missing after all reports `STATUS: BLOCKED` with the proof; it is not built without the chain's word.
 
@@ -321,8 +349,8 @@ A builder who proves one missing after all reports `STATUS: BLOCKED` with the pr
 
 | Id | Target | Measured by |
 | --- | --- | --- |
-| KU1 Browser time added | at most 60 s in `test:e2e`, or what the chain session allows for the staff workspace (section 8), and `test:e2e` under 2,400 s, `test:a11y` under 600 s | Playwright's JSON record of the two specs (S14); `pnpm accept:run --only test:e2e --strict` and `--only test:a11y --strict` (S15) |
-| KU2 Accessibility | 0 serious or critical findings in the 13 named states | the check `scans` on the same record (S14), `test:a11y` (S15) |
+| KU1 Browser time added | at most 60 s in `test:e2e` (staff workspace at most 22, staff journey at most 38), and `test:e2e` under 2,400 s, `test:a11y` under 600 s | Playwright's JSON record of the two specs (S14); `pnpm accept:run --only test:e2e --strict` and `--only test:a11y --strict` (S15). A run that ends on its time limit leaves KU1 open (section 8) |
+| KU2 Accessibility | 0 serious or critical findings in the 12 named states | the check `scans` on the same record (S14), `test:a11y` (S15) |
 | KU3 Staff code outside | 0 `STAFF_ONLY::` in the workspace app, 0 `STAFF_WORKSPACE::` in the client app, 1 or more in the workspace app | `pnpm check:markers`, `pnpm check:selftest` (S13b, S15) |
 | KU4 Honest progress | for every state the server has, the shown phases follow from the answer alone (100 % of 12 restore states and 7 wave states) | `waves-control.test.tsx`, `tenant-restore-run.test.tsx` (S15) |
 | K1 Isolation | 0 leaks | `pnpm kpi:k1 --gate` (S15) |
@@ -361,9 +389,10 @@ Each is a default taken because nobody could be asked. The step named adds the s
 13. (S13a) `- TUI19 plan: the staff workspace app is apps/workspace, as design part 19 (2.35, 2.37) says; it holds no staff-only code of its own, so the four staff packages of CLAUDE.md stay four, and check:markers builds it and proves both bundles.`
 14. (S13a) `- TUI19 plan: the hosted workspace app answers 503 on every path while WORKSPACE_HOST or WORKSPACE_TENANT_HOST is missing, in place of failing to load, and never serves another host; no other deployment gets a new variable.`
 15. (S13a) `- TUI19 plan: the staff workspace app is started for the browser by its own suite (tools/dev/workspace.mjs), not by the shared stack, so that no other suite pays for two more processes.`
-16. (S02b) `- TUI19 plan: the browser tests of these staff screens stand in e2e/a11y, so that one journey is the browser test and the accessibility run of its screens in pnpm test:a11y and pnpm test:e2e; planned at 60 s for the whole track (board order 112) with one staff journey over all staff pages; 13 named states are read twice (desktop in English, phone in ar-XB) in the suites and in all four combinations by the gate of the building step, all other states are proven in component tests.`
+16. (S02b) `- TUI19 plan: the browser tests of these staff screens stand in e2e/a11y, so that one journey is the browser test and the accessibility run of its screens in pnpm test:a11y and pnpm test:e2e; planned at 60 s for the whole track (board order 112) 22 s for the staff workspace and 38 s for one staff journey that walks the screens where staff change something; the read-only screens are opened by address in it and scanned, because every spec of e2e/a11y counts in test:e2e too. 12 named states are read twice (desktop in English, phone in ar-XB) in the suites and in all four combinations by the gates of S10b and S14, all other states are proven in component tests.`
 17. (S10a) `- TUI19 plan: the browser's stack has no restore source and no fleet ticks (.env.e2e), so the browser tests write a finished preview and a running restore as the worker would, answer tenantRestore.start in the browser, and tick one upgrade in waves by its id with tools/e2e/rollout-tick.ts; the real runs are proven by packages/server-admin/test/restore and test/rollouts.`
 18. (S02b) `- TUI19 plan: the pictures for the owner are made by the browser tests when CARE_PICTURES=1 is set and stand in docs/pictures/TUI19 (JPEG, at most 3 MB together).`
 19. (S01) `- TUI19 plan: the steps are built one after another, because autobuild/ab.mjs has one working tree, one current step and one gate.`
 20. (S11) `- TUI19 plan: the sign-in page of the staff workspace says that passkeys and Google or Microsoft sign-in belong to the workspace's own address (design part 19, 2.36); mountClientApp({ kind: 'workspace' }) switches the sentence on, and no sign-in code changes.`
 21. (S05a) `- TUI19 plan: regions of an upgrade in waves are typed and counted before it is created, and the name of a staff member is shown as "you", by name for readers with staff.manage, else as "a colleague", because no procedure gives more.`
+22. (S08) `- TUI19 plan: while the feature tenant_restore is off, the restore tab says that past restores cannot be read and shows the last entry of each run from the customer's audit log (audit.list, permission audit.read), because tenantRestore.get and list answer feature_off; it reads that log once per opening, and each reading leaves its staff_access.audit_read row as on the audit tab.`

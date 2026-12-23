@@ -26,7 +26,7 @@
     "QU19.14": "Phone width, keyboard, screen reader; no serious or critical accessibility finding in English and ar-XB",
     "QU19.15": "Texts from the catalog, logical directions, tokens; menu entries, routes and main button each in one place",
     "QU19.16": "No right computed in a screen, nothing done by opening a page, every change confirmed; staff code stays in the staff packages",
-    "QU19.17": "Browser time of the whole track planned at 60 s (board order 112), measured, the excess asked for before it is built; first load of the client app held; staff pages in chunks of their own",
+    "QU19.17": "Browser time of the whole track at most 60 s (board order 112): staff workspace 22 s, staff journey 38 s, measured; first load of the client app held; staff pages in chunks of their own",
     "QU19.18": "Pictures of every screen in its main states, desktop and phone width",
     "QU19.19": "Documents, deferred rows and owner tasks follow the code",
     "QU19.20": "Every page is a container and a view that gets data, callbacks and link targets by props, ready to become a block"
@@ -35,14 +35,14 @@
     {
       "id": "KU1",
       "name": "Browser time added by the track",
-      "target": "<= 60 s, or what the chain session allows for the staff workspace (SPEC section 8); test:e2e < 2,400 s, test:a11y < 600 s",
-      "how": "the JSON record of Playwright for the two specs in one run (TUI19S14); pnpm accept:run --only test:e2e --strict and --only test:a11y --strict",
+      "target": "<= 60 s (staff workspace <= 22 s, staff journey <= 38 s); test:e2e < 2,400 s, test:a11y < 600 s",
+      "how": "the JSON record of Playwright for the two specs in one run (TUI19S14); pnpm accept:run --only test:e2e --strict (tui19-e2e.mjs check: a run that ends on its time limit leaves this open) and --only test:a11y --strict",
       "step": "TUI19S15"
     },
     {
       "id": "KU2",
       "name": "Accessibility findings",
-      "target": "0 serious or critical in the 13 named states of SPEC section 8",
+      "target": "0 serious or critical in the 12 named states of SPEC section 8",
       "how": "tui19-checks.mjs scans on the record of the two specs (TUI19S14), test:a11y (TUI19S15)",
       "step": "TUI19S15"
     },
@@ -196,12 +196,12 @@
     },
     {
       "id": "TUI19S02a",
-      "title": "Page parts shared with TUI08, the confirmation that names customers, the faked staff API",
+      "title": "The confirmation that names customers, and the faked staff API",
       "milestone": "M1",
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "One package, signatures fixed by another track's brief and tests named, so sonnet at medium; reviewed by opus because seven steps use it.",
+      "why": "A thin wrapper and a test support file on parts that stand, every name given, so sonnet at medium; reviewed by opus because seven steps use them and because the merged page parts had no independent review yet.",
       "depends_on": [
         "TUI19S01"
       ],
@@ -280,7 +280,9 @@
         "tools/checks",
         "apps/client/src/views/shell.tsx",
         "apps/client",
-        ".dependency-cruiser.cjs"
+        ".dependency-cruiser.cjs",
+        "apps/admin/test/page-parts.test.tsx",
+        "apps/admin/test/staff-page.tsx"
       ],
       "skip_verify": true
     },
@@ -320,7 +322,7 @@
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && PLAYWRIGHT_JSON_OUTPUT_FILE=.tmp/TUI19S02b-browser.json flock /tmp/erp-e2e.lock pnpm test:e2e e2e/a11y/staff-care.spec.ts --reporter=list,json",
           "timeout_s": 600
         },
-        "node autobuild/steps/tui19-checks.mjs seconds 9 .tmp/TUI19S02b-browser.json",
+        "node autobuild/steps/tui19-checks.mjs seconds 7 .tmp/TUI19S02b-browser.json",
         "node autobuild/steps/tui19-checks.mjs scans .tmp/TUI19S02b-browser.json alerts",
         "node autobuild/steps/tui19-checks.mjs pictures 300 alerts",
         {
@@ -390,7 +392,9 @@
         ".dependency-cruiser.cjs",
         "packages/blocks-staff",
         "e2e/admin",
-        ".env.e2e"
+        ".env.e2e",
+        "apps/admin/test/page-parts.test.tsx",
+        "apps/admin/test/staff-page.tsx"
       ],
       "skip_verify": true
     },
@@ -486,7 +490,9 @@
         "tools/checks",
         "apps/client/src/views/shell.tsx",
         "apps/client",
-        ".dependency-cruiser.cjs"
+        ".dependency-cruiser.cjs",
+        "apps/admin/test/page-parts.test.tsx",
+        "apps/admin/test/staff-page.tsx"
       ],
       "skip_verify": true
     },
@@ -583,7 +589,9 @@
         "tools/checks",
         "apps/client/src/views/shell.tsx",
         "apps/client",
-        ".dependency-cruiser.cjs"
+        ".dependency-cruiser.cjs",
+        "apps/admin/test/page-parts.test.tsx",
+        "apps/admin/test/staff-page.tsx"
       ],
       "skip_verify": true
     },
@@ -679,7 +687,9 @@
         "tools/checks",
         "apps/client/src/views/shell.tsx",
         "apps/client",
-        ".dependency-cruiser.cjs"
+        ".dependency-cruiser.cjs",
+        "apps/admin/test/page-parts.test.tsx",
+        "apps/admin/test/staff-page.tsx"
       ],
       "skip_verify": true
     },
@@ -775,7 +785,9 @@
         "tools/checks",
         "apps/client/src/views/shell.tsx",
         "apps/client",
-        ".dependency-cruiser.cjs"
+        ".dependency-cruiser.cjs",
+        "apps/admin/test/page-parts.test.tsx",
+        "apps/admin/test/staff-page.tsx"
       ],
       "skip_verify": true
     },
@@ -871,7 +883,9 @@
         "tools/checks",
         "apps/client/src/views/shell.tsx",
         "apps/client",
-        ".dependency-cruiser.cjs"
+        ".dependency-cruiser.cjs",
+        "apps/admin/test/page-parts.test.tsx",
+        "apps/admin/test/staff-page.tsx"
       ],
       "skip_verify": true
     },
@@ -968,7 +982,9 @@
         "tools/checks",
         "apps/client/src/views/shell.tsx",
         "apps/client",
-        ".dependency-cruiser.cjs"
+        ".dependency-cruiser.cjs",
+        "apps/admin/test/page-parts.test.tsx",
+        "apps/admin/test/staff-page.tsx"
       ],
       "skip_verify": true
     },
@@ -998,9 +1014,9 @@
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && PLAYWRIGHT_JSON_OUTPUT_FILE=.tmp/TUI19S10a-browser.json flock /tmp/erp-e2e.lock pnpm test:e2e e2e/a11y/staff-care.spec.ts --reporter=list,json",
           "timeout_s": 600
         },
-        "node autobuild/steps/tui19-checks.mjs seconds 33 .tmp/TUI19S10a-browser.json",
-        "node autobuild/steps/tui19-checks.mjs scans .tmp/TUI19S10a-browser.json alerts change-sets change-set waves waves-new wave",
-        "node autobuild/steps/tui19-checks.mjs pictures 1500 alerts change-sets change-set waves waves-new wave wave-take-back",
+        "node autobuild/steps/tui19-checks.mjs seconds 24 .tmp/TUI19S10a-browser.json",
+        "node autobuild/steps/tui19-checks.mjs scans .tmp/TUI19S10a-browser.json alerts change-sets change-set waves wave",
+        "node autobuild/steps/tui19-checks.mjs pictures 1500 alerts change-sets change-set waves wave waves-new wave-take-back",
         {
           "cmd": "node autobuild/steps/tui19-checks.mjs lazy waves wave change-sets change-set",
           "timeout_s": 300
@@ -1071,7 +1087,9 @@
         "apps/client",
         ".dependency-cruiser.cjs",
         ".env.e2e",
-        "e2e/admin"
+        "e2e/admin",
+        "apps/admin/test/page-parts.test.tsx",
+        "apps/admin/test/staff-page.tsx"
       ],
       "skip_verify": true
     },
@@ -1168,7 +1186,9 @@
         "tools/checks",
         "apps/client/src/views/shell.tsx",
         "apps/client",
-        ".dependency-cruiser.cjs"
+        ".dependency-cruiser.cjs",
+        "apps/admin/test/page-parts.test.tsx",
+        "apps/admin/test/staff-page.tsx"
       ],
       "skip_verify": true
     },
@@ -1264,7 +1284,9 @@
         "tools/checks",
         "apps/client/src/views/shell.tsx",
         "apps/client",
-        ".dependency-cruiser.cjs"
+        ".dependency-cruiser.cjs",
+        "apps/admin/test/page-parts.test.tsx",
+        "apps/admin/test/staff-page.tsx"
       ],
       "skip_verify": true
     },
@@ -1298,14 +1320,14 @@
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && PLAYWRIGHT_JSON_OUTPUT_FILE=.tmp/TUI19S10b-browser.json flock /tmp/erp-e2e.lock pnpm test:e2e e2e/a11y/staff-care.spec.ts e2e/a11y/admin.spec.ts e2e/admin --reporter=list,json",
           "timeout_s": 1800
         },
-        "node autobuild/steps/tui19-checks.mjs seconds 52 .tmp/TUI19S10b-browser.json e2e/a11y/staff-care.spec.ts",
-        "node autobuild/steps/tui19-checks.mjs scans .tmp/TUI19S10b-browser.json alerts change-sets change-set waves waves-new wave tenants health restore restore-start restore-run",
+        "node autobuild/steps/tui19-checks.mjs seconds 38 .tmp/TUI19S10b-browser.json e2e/a11y/staff-care.spec.ts",
+        "node autobuild/steps/tui19-checks.mjs scans .tmp/TUI19S10b-browser.json alerts change-sets change-set waves wave tenants health restore restore-start restore-run",
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && CARE_FULL=1 PLAYWRIGHT_JSON_OUTPUT_FILE=.tmp/TUI19S10b-full-browser.json flock /tmp/erp-e2e.lock pnpm test:e2e e2e/a11y/staff-care.spec.ts --reporter=list,json",
           "timeout_s": 600
         },
-        "node autobuild/steps/tui19-checks.mjs scans .tmp/TUI19S10b-full-browser.json alerts-full change-sets-full change-set-full waves-full waves-new-full wave-full tenants-full health-full restore-full restore-start-full restore-run-full wave-take-back-full",
-        "node autobuild/steps/tui19-checks.mjs pictures 2600 alerts change-sets change-set waves waves-new wave tenants health restore restore-start restore-run wave-take-back",
+        "node autobuild/steps/tui19-checks.mjs scans .tmp/TUI19S10b-full-browser.json alerts-full change-sets-full change-set-full waves-full wave-full tenants-full health-full restore-full restore-start-full restore-run-full waves-new-full wave-take-back-full",
+        "node autobuild/steps/tui19-checks.mjs pictures 2600 alerts change-sets change-set waves wave tenants health restore restore-start restore-run waves-new wave-take-back",
         {
           "cmd": "node autobuild/steps/tui19-checks.mjs lazy alerts health figures waves wave change-sets change-set restore care-part:phase-progress care-part:metric-chart",
           "timeout_s": 300
@@ -1376,7 +1398,9 @@
         "apps/client",
         ".dependency-cruiser.cjs",
         ".env.e2e",
-        "e2e/admin"
+        "e2e/admin",
+        "apps/admin/test/page-parts.test.tsx",
+        "apps/admin/test/staff-page.tsx"
       ],
       "skip_verify": true
     },
@@ -1482,7 +1506,9 @@
         "apps/client/src/page-data.ts",
         "apps/client/src/device.ts",
         "apps/client/src/pwa",
-        "apps/client/test/main-host-kind.test.ts"
+        "apps/client/test/main-host-kind.test.ts",
+        "apps/admin/test/page-parts.test.tsx",
+        "apps/admin/test/staff-page.tsx"
       ],
       "skip_verify": true
     },
@@ -1574,7 +1600,9 @@
         "apps",
         ".dependency-cruiser.cjs",
         "packages/blocks",
-        "packages/blocks-staff/src/progress"
+        "packages/blocks-staff/src/progress",
+        "apps/admin/test/page-parts.test.tsx",
+        "apps/admin/test/staff-page.tsx"
       ],
       "skip_verify": true
     },
@@ -1688,7 +1716,9 @@
         "packages/blocks",
         "tools/dev/stack.mjs",
         "tools/checks/markers.mjs",
-        ".env.e2e"
+        ".env.e2e",
+        "apps/admin/test/page-parts.test.tsx",
+        "apps/admin/test/staff-page.tsx"
       ],
       "skip_verify": true
     },
@@ -1783,7 +1813,9 @@
         "packages",
         "tools/dev",
         "tools/build",
-        ".env.e2e"
+        ".env.e2e",
+        "apps/admin/test/page-parts.test.tsx",
+        "apps/admin/test/staff-page.tsx"
       ],
       "skip_verify": true
     },
@@ -1811,14 +1843,16 @@
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && PLAYWRIGHT_JSON_OUTPUT_FILE=.tmp/TUI19S14-browser.json flock /tmp/erp-e2e.lock pnpm test:e2e e2e/a11y/staff-care.spec.ts e2e/a11y/workspace.spec.ts --reporter=list,json",
           "timeout_s": 900
         },
+        "node autobuild/steps/tui19-checks.mjs seconds 22 .tmp/TUI19S14-browser.json e2e/a11y/workspace.spec.ts",
         "node autobuild/steps/tui19-checks.mjs seconds 60 .tmp/TUI19S14-browser.json e2e/a11y/staff-care.spec.ts e2e/a11y/workspace.spec.ts",
-        "node autobuild/steps/tui19-checks.mjs scans .tmp/TUI19S14-browser.json alerts change-sets change-set waves waves-new wave tenants health restore restore-start restore-run workspace-sign-in workspace-note",
+        "grep -qE \"^- TUI19S14: browser time measured: staff journey [0-9.]+ s, staff workspace [0-9.]+ s, together [0-9.]+ s of 60 s\" docs/DECISIONS.md || { echo \"docs/DECISIONS.md lacks the line with the measured seconds\"; exit 1; }",
+        "node autobuild/steps/tui19-checks.mjs scans .tmp/TUI19S14-browser.json alerts change-sets change-set waves wave tenants health restore restore-start restore-run workspace-sign-in workspace-note",
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && CARE_FULL=1 PLAYWRIGHT_JSON_OUTPUT_FILE=.tmp/TUI19S14-full-browser.json flock /tmp/erp-e2e.lock pnpm test:e2e e2e/a11y/workspace.spec.ts --reporter=list,json",
           "timeout_s": 600
         },
         "node autobuild/steps/tui19-checks.mjs scans .tmp/TUI19S14-full-browser.json workspace-sign-in-full workspace-note-full",
-        "node autobuild/steps/tui19-checks.mjs pictures 3000 alerts change-sets change-set waves waves-new wave tenants health restore restore-start restore-run wave-take-back workspace-sign-in workspace-note",
+        "node autobuild/steps/tui19-checks.mjs pictures 3000 alerts change-sets change-set waves wave tenants health restore restore-start restore-run waves-new wave-take-back workspace-sign-in workspace-note",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -1886,7 +1920,9 @@
         "apps/client",
         ".dependency-cruiser.cjs",
         ".env.e2e",
-        "tools/dev/stack.mjs"
+        "tools/dev/stack.mjs",
+        "apps/admin/test/page-parts.test.tsx",
+        "apps/admin/test/staff-page.tsx"
       ],
       "skip_verify": true
     },
@@ -1925,7 +1961,7 @@
       "checks": [
         "node autobuild/steps/tui19-checks.mjs report TUI19S15",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only test:e2e --strict",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tui19-e2e.mjs check",
           "timeout_s": 3000
         },
         {
@@ -1940,7 +1976,7 @@
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only check:selftest --strict",
           "timeout_s": 300
         },
-        "node tools/accept/run.mjs --floor",
+        "node autobuild/steps/tui19-e2e.mjs floor",
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
           "timeout_s": 900
@@ -1956,7 +1992,7 @@
         "node autobuild/steps/tui19-checks.mjs catalog",
         "node tools/checks/frozen.mjs --reviewed",
         "node tools/checks/e2e-gate.mjs --reviewed",
-        "node autobuild/steps/tui19-checks.mjs pictures 3000 alerts change-sets change-set waves waves-new wave tenants health restore restore-start restore-run wave-take-back workspace-sign-in workspace-note"
+        "node autobuild/steps/tui19-checks.mjs pictures 3000 alerts change-sets change-set waves wave tenants health restore restore-start restore-run waves-new wave-take-back workspace-sign-in workspace-note"
       ],
       "review": null,
       "protect": [
@@ -2008,7 +2044,9 @@
         "templates",
         "tools/dev",
         "tools/build",
-        "tools/e2e"
+        "tools/e2e",
+        "apps/admin/test/page-parts.test.tsx",
+        "apps/admin/test/staff-page.tsx"
       ],
       "skip_verify": true
     },
@@ -2029,8 +2067,8 @@
       "checks": [
         "grep -q 'TUI19' docs/ARCHITECTURE.md && grep -qF 'PhaseProgress' docs/HOWTO.md && grep -qF 'TUI19' docs/BUILD_REPORT.md && grep -qF 'WORKSPACE_TENANT_HOST' docs/HUMAN_TODO.md || { echo 'a document lacks its part'; exit 1; }",
         "n=$(grep -c 'Built: TUI19' autobuild/UI_DEFERRED.md); test \"$n\" -eq 7 || { echo \"$n of 7 rows are marked\"; exit 1; }",
-        "n=$(grep -c \"^- TUI19 plan: \" docs/DECISIONS.md); test \"$n\" -ge 21 || { echo \"$n of 21 lines of the plan are in docs/DECISIONS.md\"; exit 1; }",
-        "for l in 'For the chain session:' 'Deploy:' 'Catalog growth:'; do grep -qF \"$l\" autobuild/reports/TUI19S16.md || { echo \"the report lacks the line $l\"; exit 1; }; done",
+        "n=$(grep -c \"^- TUI19 plan: \" docs/DECISIONS.md); test \"$n\" -ge 22 || { echo \"$n of 22 lines of the plan are in docs/DECISIONS.md\"; exit 1; }",
+        "for l in 'For the chain session:' 'Deploy:' 'Catalog growth:' 'Browser suite:'; do grep -qF \"$l\" autobuild/reports/TUI19S16.md || { echo \"the report lacks the line $l\"; exit 1; }; done",
         "node tools/checks/findings.mjs --report",
         {
           "cmd": "node tools/verify.mjs --only check",
