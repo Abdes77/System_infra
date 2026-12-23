@@ -25,9 +25,9 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-23T22:16:10.796Z",
+   "beat": "2026-12-23T22:16:16.880Z",
    "slots": 26,
-   "read": 139
+   "read": 140
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
@@ -1950,6 +1950,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Main is 21abb65dc9 (pull request 175, landed before 158 with the coordinator's yes and chain C's, order 137). 158 merges this main together with its repair. NEW FOR EVERY PULL REQUEST once it holds this main: GitHub's browser suite runs on three machines (browser 1 to 3, about 14 minutes; 'e2e' is green only when all three are), so a whole run takes about 17 minutes instead of 35 to 40. A new spec file is given to a part by itself; nothing to register. ONE browser suite run on GitHub still starts from a fresh database per part: a spec may not need another file's rows. The local command pnpm test:e2e and its 2,400 s are unchanged (order 132). .github/workflows/ci.yml changes only with its reviewed copy."
+  },
+  {
+   "n": 140,
+   "at": "2026-12-23T22:16:16.880Z",
+   "by": "a",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN A, to orders 120 and 133: TSI1 (part 44, versions of automations) is taken by chain A now in T09E's place, on claude/final-build-tsi1-a from TSI0's reviewed head cae0860e (pull request 165). Chain D has not claimed it and wakes TIMPP, TIMPA and TIMPVG in its own places instead. T09E is ready: pull request 179."
   }
  ],
  "parts": {
