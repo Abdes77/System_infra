@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T02:33:47Z",
   "runner": "016VpDmnMckpUXSnEiLugwuw",
   "lean": true,
-  "current": {
-    "id": "TAS8S03",
-    "phase": "review",
-    "attempt": 1,
-    "base": "13328540507757eb401269465aa722d4599328cd",
-    "issued": false,
-    "issued_at": "2026-12-23T06:59:59Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAS8S01": {
       "status": "done",
@@ -33,8 +24,12 @@
       "blocked_at": "2026-12-23T06:59:56Z"
     },
     "TAS8S03": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T07:40:24Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TAS8S04": {
       "status": "todo",
@@ -132,5 +127,6 @@
     "summary": "The agent changed files it must not touch: autobuild/steps/TAS8S02.md; autobuild/steps/TAS8S09.md. They were restored. Do the work without editing them.",
     "log": null,
     "at": "2026-12-23T06:59:56Z"
-  }
+  },
+  "reason": "bring TAS8S02 and the steps skipped with it back under new ids"
 }

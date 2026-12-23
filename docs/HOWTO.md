@@ -1432,8 +1432,8 @@ Every procedure of `packages/api-contract` has one row that says how the assista
    `notifications.archive`, `notifications.markRead`, `notifications.prefsSet`,
    `inbox.leads.markRead`. A new one is added to `WRITE_ROWS` of
    `tools/checks/assistant-actions.mjs` and here, with an independent review. A procedure that
-   spends money, has a grant and changes something, or is named `remove`, `delete`, `send`,
-   `publish`, `rollback`, `invite`, `pay` or `post` is `always` or `never`.
+   spends money, has a grant and changes something, or whose last name part starts with `remove`,
+   `delete`, `send`, `publish`, `rollback`, `invite`, `pay` or `post` is `always` or `never`.
 3. Fill in the row:
    - `about` (all but `never`): one English line for a model, at most 160 characters: what it does
      and when to use it; no ids, no promise. `words`: synonyms that help to find it.
