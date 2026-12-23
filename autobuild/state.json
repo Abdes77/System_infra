@@ -143,8 +143,12 @@
       "attempts": 0
     },
     "TAB2S06c": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T13:24:10Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     }
   },
   "known": [
@@ -177,5 +181,5 @@
   ],
   "watchdog": "trig_017kEhjSUNMVsYhFvgoRUF8T",
   "runner_started_at": "2026-12-23T07:34:35Z",
-  "reason": "after Review F of TAB2S10b"
+  "reason": "gate of a sonnet step"
 }
