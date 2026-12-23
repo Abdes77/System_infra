@@ -37,7 +37,7 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-23T21:20:35.919Z",
+   "beat": "2026-12-23T21:20:39.197Z",
    "slots": 19,
    "read": 116
   }
@@ -785,6 +785,14 @@
    "chain": "d",
    "deploy": "nothing (feature key intake.pipedrive stays off)",
    "at": "2026-12-23T21:20:35.919Z"
+  },
+  {
+   "pr": 163,
+   "what": "TIMPCO (chain D). Stood at place 5 until 21:19 UTC; dropped by the board through chain D's own mistake, see order 117",
+   "branch": "claude/final-build-timpco",
+   "chain": "d",
+   "deploy": "nothing",
+   "at": "2026-12-23T21:20:39.197Z"
   }
  ],
  "laneHeadSince": "2026-12-23T21:19:45.207Z",

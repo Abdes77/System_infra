@@ -135,6 +135,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 10. Pull request 173, TAS10, chain a. Deploy: nothing
 11. Pull request 174, Repair by cause: the frozen SQL isolation contract test in slices (order 108); a test only, chain d. Deploy: nothing (a test only)
 12. Pull request 154, TIMPV1 (source interface, test kit, Pipedrive; chain D). Stood at place 2 until 21:19 UTC; dropped by the board through chain D's own mistake, see order 117, chain d. Deploy: nothing (feature key intake.pipedrive stays off)
+13. Pull request 163, TIMPCO (chain D). Stood at place 5 until 21:19 UTC; dropped by the board through chain D's own mistake, see order 117, chain d. Deploy: nothing
 
 ## Who builds what
 
