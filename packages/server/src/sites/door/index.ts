@@ -3,9 +3,9 @@
 // `openDoor` checks in a fixed order and the first failure answers: the key, the method and
 // content type, the origin, the size and form of the body, the trap field, the ticket, the
 // counters, a solved sum among them for a script above the threshold. Only the counters touch the
-// database. A refusal is a status and a short code; it
-// names no record, no other site and not which check of a group failed. When the counters cannot
-// be read `openDoor` throws: the caller answers 5xx and stores nothing.
+// database (./table.ts). A refusal is a status and a short code; it names no record, no other site
+// and not which check of a group failed. When the database is slow or away `openDoor` throws
+// `DoorUnavailable` within 1.5 seconds: what cannot be counted is not let through.
 //
 // What a caller owes:
 // 1. Use a ticket once. The door keeps no memory of tickets, so the caller claims it inside its
@@ -28,15 +28,19 @@
 // 6. Answer `GET /_s/ticket` with `ticketAnswer`, and what `openDoor` or `askAgain` refused or asks
 //    with `doorRefusal` when the sending's `Accept` asks for JSON: that is the page's script
 //    (./browser/ticket.ts), which solves the sum of `proof_needed` and repeats by itself.
-// 7. A refusal carries no words, and the body of the request is read. The page for a person
+// 7. Answer 5xx without the header `x-door` when `openDoor` or `countDoor` throws `DoorUnavailable`,
+//    and store nothing: the script then keeps its ticket and the words.
+// 8. Say what `suspect` means for it. `perSite` only marks: an endpoint for which `suspect` means
+//    nothing caps its own writes with `countDoor`, the one way to count strangers.
+// 9. A refusal carries no words, and the body of the request is read. The page for a person
 //    without script who gets `too_many` says so and leaves the way back to the filled form open.
-import { countRequest } from '../../auth/rate-limit.ts';
 import { clientIp } from '../../middleware/client-ip.ts';
 import { checkRule, type DoorRule, doorCounters } from './counters.ts';
 import { doorKeys, mac } from './keys.ts';
 import { newChallenge, type ProofChallenge, provesTicket } from './proof.ts';
 import { DOOR_FIELDS, type FormValues, isFormPost, isFromHost, readForm } from './request.ts';
 import { senderOf } from './sender.ts';
+import { countMarks, type DoorDeps } from './table.ts';
 import {
   checkSite,
   newTicket,
@@ -47,8 +51,9 @@ import {
   ticketPlace,
 } from './ticket.ts';
 
-export type { DoorRule, WindowRule } from './counters.ts';
-export type { FormValues, ProofChallenge, SiteRef, TicketPlace };
+export type { DoorRule } from './counters.ts';
+export { countDoor, type DoorDecision, DoorUnavailable, type WindowRule } from './table.ts';
+export type { DoorDeps, FormValues, ProofChallenge, SiteRef, TicketPlace };
 export { DOOR_FIELDS, ticketPlace };
 
 /** The ticket a sending came with. */
@@ -77,14 +82,6 @@ export type DoorResult =
       challenge?: ProofChallenge;
     }
   | Confirm;
-/** For tests and the measurement. */
-export interface DoorDeps {
-  now?: () => number;
-  env?: NodeJS.ProcessEnv;
-  count?: typeof countRequest;
-  /** How long the body may take to arrive, in milliseconds. */
-  bodyMs?: number;
-}
 
 const refuse = (status: 400 | 403 | 413 | 429, code: string): DoorResult => ({
   ok: false,
@@ -219,7 +216,7 @@ export async function openDoor(
     site,
     sender: senderOf(clientIp(request)),
     dayKey: keys.address(at),
-    count: deps.count ?? countRequest,
+    count: deps.count ?? countMarks(deps.env),
     now,
   });
   // Refused whatever its trust: a flood then uses up nobody's trust, and no browser solves in vain.
@@ -227,6 +224,9 @@ export async function openDoor(
   // A proof comes before the counting of trust: who solves is not held up by those who do not.
   const proven =
     ticket.kind === 'script' && (await provesTicket(keys, ticket.id, only(door.proof), at));
+  // Before the first statement; a sending that will only be asked for a sum makes none.
+  const asks = proven || ticket.kind === 'plain' || counters.mayTrust();
+  if (asks && !counters.mayAsk()) return refuse(429, 'too_many');
   const trusted = proven || (await counters.trusted());
   if (!trusted && ticket.kind === 'script') {
     // A sum costs this process more than asking costs the sender.
@@ -235,10 +235,11 @@ export async function openDoor(
     return { ok: false, status: 429, code: 'proof_needed', challenge };
   }
   if (!(await counters.enterLane(ticket.kind))) return refuse(429, 'too_many');
+  const inside = await counters.passSite();
   return {
     ok: true,
     body,
     ticket: { id: ticket.id, digest: digestOf(keys.digest, body), ...ticket.place },
-    suspect: !trusted,
+    suspect: !(trusted && inside),
   };
 }

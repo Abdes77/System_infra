@@ -17,10 +17,13 @@ const scratch = scratchDatabases('erp_door_');
 let db: ScratchDb;
 let owner: postgres.Sql;
 let api: ReturnType<typeof platformApi>;
+/** Sees what the functions' callers run; `erp_migrator` is not shown it. */
+let watcher: postgres.Sql;
 beforeAll(async () => {
   db = await scratch.createMigrated();
   owner = db.connect('migrator');
   api = platformApi('client', db.env);
+  watcher = db.connect('client');
 }, SCRATCH_TIMEOUT_MS);
 beforeEach(async () => {
   await owner`truncate platform.door_marks`;
@@ -43,7 +46,7 @@ const rowCount = async (): Promise<number> =>
 /** The connections that run or wait in a function of the door now. */
 const running = async (): Promise<number> =>
   (
-    await owner`select count(*)::int as n from pg_stat_activity
+    await watcher`select count(*)::int as n from pg_stat_activity
       where datname = current_database() and state = 'active' and pid <> pg_backend_pid()
         and query like '%platform_api.door_%'`
   )[0]?.n as number;
@@ -375,6 +378,8 @@ describe('the time limit of door_count and door_use', () => {
         expect(reason).toBeInstanceOf(PlatformTimeout);
         expect(reason).toMatchObject({ code: 'PLATFORM_TIMEOUT', limitMs: 300 });
         expect(String(reason)).not.toContain(key);
+        // Told when the call holds no connection any more, whether it ever had one or not.
+        await reason.released;
       }
       // The lock is still held, and no query of theirs waits for it any more.
       await pollUntil(async () => (await running()) === 0, 5000);

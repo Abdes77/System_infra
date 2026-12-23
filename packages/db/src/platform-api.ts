@@ -165,20 +165,29 @@ async function withinLimit(
   // Whatever happens to the query after the race is settled is not an unhandled rejection.
   answer.catch(() => {});
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let noteReleased = (): void => {};
+  const released = new Promise<void>((done) => {
+    noteReleased = done;
+  });
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       timedOut = true;
       // Reject first: cancelling a query that is still queued settles it at once with a cancel
       // error of its own, which would otherwise win the race.
-      reject(new PlatformTimeout(limitMs));
+      reject(new PlatformTimeout(limitMs, released));
       if (conn && query) {
         const reserved = conn;
         // The cancel travels on its own connection; whether it fails, now or later, is not the
         // caller's concern (an unhandled rejection of it would crash the process).
         const cancelled = query.cancel().catch(() => {});
-        void Promise.allSettled([cancelled, query]).then(() => reserved.release());
+        void Promise.allSettled([cancelled, query]).then(() => {
+          reserved.release();
+          noteReleased();
+        });
       } else {
         void lease.cancel().catch(() => {});
+        // Settled either way: withdrawn from the queue, or granted this moment and given back.
+        answer.then(noteReleased, noteReleased);
       }
     }, limitMs);
   });

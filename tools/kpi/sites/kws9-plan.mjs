@@ -9,11 +9,15 @@ export const HOUR = 3_600_000;
 /** Nobody arrives in the last minute: who came is done within the hour. */
 const LAST_ARRIVAL = HOUR - 60_000;
 
-/** The limits measured; the run adds its id to the name. */
+/**
+ * The limits measured; the run adds its id to the name. `perSite` is that of the form's rule (TWS8,
+ * Q45.811); no group here sends so many that it is reached.
+ */
 export const KWS9_RULE = {
   perAddress: { window: 3600, max: 20 },
-  perSite: { window: 3600, max: 400 },
-  proofAfter: 2,
+  perSite: { window: 3600, max: 2000 },
+  proofAfter: 400,
+  addressTrust: 2,
 };
 
 /** How each of the 200 people sends; the numbers add up to 180 with script and 20 without. */

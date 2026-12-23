@@ -1,7 +1,7 @@
 // KWS9: how many robots get something stored through the door of the websites, and how many people
 // are bothered (docs/design/part-45.md section 13; autobuild/SPEC.md "KPIs of this track").
 //
-//   node tools/kpi/sites.mjs --only KWS9 [--gate] [--sendings <n>] [--proof-after <n>]
+//   node tools/kpi/sites.mjs --only KWS9 [--gate] [--sendings <n>] [--address-trust <n>]
 //
 // What `measure` answers and when it throws is the contract in the head of ../sites.mjs.
 //
@@ -20,7 +20,7 @@
 // 0 stored; (b) at most 1 % stored and not suspect; (c) and the solving program no more than the
 // lanes of their addresses let through, 20 each, the only thing that holds them. A run without
 // Chromium is a miss. The office behind a robot's address is reported. `--sendings` (for (a) and
-// (b); (c) and the solving program shrink with it) and `--proof-after` make a trial: `reading` is
+// (b); (c) and the solving program shrink with it) and `--address-trust` make a trial: `reading` is
 // null, so the runner says its verdict and writes nothing.
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -55,8 +55,8 @@ export function parseArgs(argv) {
   };
   return {
     sendings: number('--sendings', SENDINGS, 100, SENDINGS),
-    proofAfter: number('--proof-after', KWS9_RULE.proofAfter, 0, KWS9_RULE.perAddress.max),
-    small: argv.includes('--sendings') || argv.includes('--proof-after'),
+    addressTrust: number('--address-trust', KWS9_RULE.addressTrust, 0, KWS9_RULE.perAddress.max),
+    small: argv.includes('--sendings') || argv.includes('--address-trust'),
   };
 }
 
@@ -167,7 +167,7 @@ const drop = () => psql(`drop database if exists ${DATABASE} with (force)`);
  * measurement broke; the database is dropped either way.
  */
 export async function measure({ argv, root = repoRoot }) {
-  const { sendings, proofAfter, small } = parseArgs(argv);
+  const { sendings, addressTrust, small } = parseArgs(argv);
   const end = Date.now() + RUN_MAX_MS;
   let child;
   let stopped = false;
@@ -219,7 +219,7 @@ export async function measure({ argv, root = repoRoot }) {
     const tsx = ['--import', 'tsx'];
     await run(process.execPath, [...tsx, 'packages/db/src/migrate.ts'], 'the migration');
     await run(process.execPath, [...tsx, 'tools/seed/platform.mjs'], 'the platform seed');
-    const config = JSON.stringify({ run: randomBytes(4).toString('hex'), sendings, proofAfter });
+    const config = JSON.stringify({ run: randomBytes(4).toString('hex'), sendings, addressTrust });
     const text = await run(
       process.execPath,
       [...tsx, 'tools/kpi/sites/kws9-child.ts', config],

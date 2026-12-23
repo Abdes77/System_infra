@@ -40,7 +40,7 @@ import {
 const ACTION = 'site.sending';
 const deps = { env };
 /** Plenty of room: the counters are not what is tested here. */
-const rule = newRule({ perAddress: { window: 600, max: 500 }, proofAfter: 500 });
+const rule = newRule({ perAddress: { window: 600, max: 500 }, addressTrust: 500 });
 const place = newPlace();
 
 /** The first sending of these words was stored; the transaction of this one rolls back. */

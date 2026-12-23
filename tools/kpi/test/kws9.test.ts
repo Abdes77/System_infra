@@ -417,7 +417,7 @@ describe('the command', () => {
     childSays(small, 1);
     expect(await run('--sendings', '500')).toBe(1);
     childSays(plan);
-    expect(await run('--proof-after', '20')).toBe(0);
+    expect(await run('--address-trust', '20')).toBe(0);
     expect(printed.at(-1)).toContain('a trial, nothing recorded: passed');
     nothingRecorded();
   });
@@ -443,22 +443,23 @@ describe('the command', () => {
     nothingRecorded();
   });
 
-  it('takes --sendings and --proof-after; without them it is the measurement', () => {
+  it('takes --sendings and --address-trust; without them it is the measurement', () => {
     expect(parseArgs(['--only', 'KWS9', '--gate'])).toEqual({
       sendings: 10_000,
-      proofAfter: 2,
+      addressTrust: 2,
       small: false,
     });
-    expect(parseArgs(['--sendings', '500', '--proof-after', '20'])).toEqual({
+    expect(parseArgs(['--sendings', '500', '--address-trust', '20'])).toEqual({
       sendings: 500,
-      proofAfter: 20,
+      addressTrust: 20,
       small: true,
     });
-    expect(() => parseArgs(['--proof-after', '21'])).toThrow('from 0 to 20');
+    expect(() => parseArgs(['--address-trust', '21'])).toThrow('from 0 to 20');
     expect(KWS9_RULE).toEqual({
       perAddress: { window: 3600, max: 20 },
-      perSite: { window: 3600, max: 400 },
-      proofAfter: 2,
+      perSite: { window: 3600, max: 2000 },
+      proofAfter: 400,
+      addressTrust: 2,
     });
   });
 

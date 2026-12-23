@@ -28,7 +28,7 @@ import {
   type SiteRef,
   ticketAnswer,
 } from '../../../src/sites/door/index.ts';
-import { doorKeys } from '../../../src/sites/door/keys.ts';
+import { counterKey, doorKeys } from '../../../src/sites/door/keys.ts';
 import {
   challenged,
   confirmed,
@@ -153,6 +153,7 @@ describe('P1: a ticket made for somewhere else, or made up', () => {
       'trust-site',
       'script-here',
       'script-everywhere',
+      'passed-site',
     ]);
     for (const other of [second, third]) {
       const shared = first.filter((key) => other.includes(key));
@@ -165,7 +166,7 @@ describe('P2: one ticket, sent more than once', () => {
   const ACTION = 'site.sending';
   const TOPIC = 'doorreview.sent';
   const deps = { env };
-  const rule = newRule({ perAddress: { window: 600, max: 500 }, proofAfter: 500 });
+  const rule = newRule({ perAddress: { window: 600, max: 500 }, addressTrust: 500 });
   const place = newPlace();
   /** The first sending of these words was stored; the transaction of this one rolls back. */
   class Replay extends Error {
@@ -356,7 +357,7 @@ describe('P3: what a network may keep, and what a page may show', () => {
     const s = standNow();
     const site = newSite();
     const place = newPlace();
-    const rule = newRule({ proofAfter: 0, perAddress: { window: 600, max: 1 } });
+    const rule = newRule({ addressTrust: 0, perAddress: { window: 600, max: 1 } });
     const words = 'WORDS-OF-A-PERSON';
     const fields = { message: words };
     const query = `?version=${place.versionId}&page=${place.pageKey}&section=${place.sectionId}`;
@@ -422,7 +423,7 @@ describe('P3: what a network may keep, and what a page may show', () => {
     const s = standNow();
     const site = newSite();
     const place = newPlace();
-    const rule = newRule({ proofAfter: 0 });
+    const rule = newRule({ addressTrust: 0 });
     const words = 'WORDS-OF-A-PERSON';
     const calls: { url: string; method: string; body: string }[] = [];
     const request = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -537,7 +538,7 @@ describe('P5: one stranger and everybody else', () => {
     expect(process.env.CLIENT_IP_HEADER).toBeUndefined();
     const s = newStand();
     const site = newSite();
-    const rule = newRule({ proofAfter: 2 });
+    const rule = newRule({ addressTrust: 2 });
     const seen: Record<string, number> = {};
     for (let i = 0; i < 30; i += 1) {
       const headers = {
@@ -552,7 +553,14 @@ describe('P5: one stranger and everybody else', () => {
       seen[result] = (seen[result] ?? 0) + 1;
     }
     expect(seen).toEqual({ trusted: 2, '429 proof_needed': 28 });
-    expect(new Set(s.counts.writes).size).toBe(5);
+    expect([...new Set(s.counts.writes)].map(counterOf)).toEqual([
+      'trust-here',
+      'trust-everywhere',
+      'trust-site',
+      'script-here',
+      'script-everywhere',
+      'passed-site',
+    ]);
     // The control: the same sender without all that has no trust left either.
     const plainly = sending(site, { ticket: ticketOf(site, s.deps), ip: '203.0.113.7' });
     expect(word(await openDoor(plainly, site, rule, s.deps))).toBe('429 proof_needed');
@@ -561,7 +569,7 @@ describe('P5: one stranger and everybody else', () => {
   it('an IPv6 address written in other ways, and its neighbours in the /64, are one sender', async () => {
     const s = newStand();
     const site = newSite();
-    const rule = newRule({ proofAfter: 2 });
+    const rule = newRule({ addressTrust: 2 });
     const forms = [
       '2001:db8:1:2::1',
       '2001:DB8:1:2::1',
@@ -578,7 +586,15 @@ describe('P5: one stranger and everybody else', () => {
       seen.push(word(await openDoor(request, site, rule, s.deps)));
     }
     expect(seen).toEqual(['trusted', 'trusted', ...forms.slice(2).map(() => '429 proof_needed')]);
-    expect(new Set(s.counts.writes).size).toBe(5);
+    expect([...new Set(s.counts.writes)].map(counterOf)).toEqual([
+      'trust-here',
+      'trust-everywhere',
+      'trust-block',
+      'trust-site',
+      'script-here',
+      'script-everywhere',
+      'passed-site',
+    ]);
     // An IPv4 address is the same sender when a proxy writes it as IPv6.
     const four = ['198.51.100.4', '::ffff:198.51.100.4', '::FFFF:c633:6404', '198.51.100.4'];
     const again: string[] = [];
@@ -592,7 +608,7 @@ describe('P5: one stranger and everybody else', () => {
   it('at midnight UTC an address has a second window, as admitted, not a third; the site counts on', async () => {
     const s = newStand();
     const site = newSite();
-    const rule = newRule({ proofAfter: 2, perAddress: { window: 3600, max: 10 } });
+    const rule = newRule({ addressTrust: 2, perAddress: { window: 3600, max: 10 } });
     const midnight = Date.UTC(2026, 11, 24);
     const one = async () => {
       const request = sending(site, { ticket: ticketOf(site, s.deps) });
@@ -620,9 +636,9 @@ describe('P5: one stranger and everybody else', () => {
     const s = newStand();
     const [site, otherSite] = [newSite(), newSite()];
     const rule = newRule({
-      proofAfter: 2,
+      addressTrust: 2,
       perAddress: { window: 600, max: 5 },
-      perSite: { window: 600, max: 20 },
+      proofAfter: 20,
     });
     const seen: Record<string, number> = {};
     for (let i = 0; i < 300; i += 1) {
@@ -653,7 +669,7 @@ describe('P6: the sum', () => {
   it('made by the sender for a ticket whose id anybody can read proves nothing', async () => {
     const s = standNow();
     const site = newSite();
-    const rule = newRule({ proofAfter: 0 });
+    const rule = newRule({ addressTrust: 0 });
     const ticket = ticketOf(site, s.deps);
     const send = (proof: string) => openDoor(sending(site, { ticket, proof }), site, rule, s.deps);
     const real = challenged(await openDoor(sending(site, { ticket }), site, rule, s.deps));
@@ -712,7 +728,7 @@ describe('P6: the sum', () => {
   it('solved once passes the door as far as the lane goes, and for no other ticket', async () => {
     const s = standNow();
     const site = newSite();
-    const rule = newRule({ proofAfter: 0, perAddress: { window: 600, max: 3 } });
+    const rule = newRule({ addressTrust: 0, perAddress: { window: 600, max: 3 } });
     const ticket = ticketOf(site, s.deps);
     const asked = await openDoor(sending(site, { ticket }), site, rule, s.deps);
     const proof = await proofOf(challenged(asked));
@@ -897,7 +913,7 @@ describe('P9: the key', () => {
     const s = standNow();
     const site = newSite();
     const place = newPlace();
-    const rule = newRule({ proofAfter: 1, perAddress: { window: 600, max: 2 } });
+    const rule = newRule({ addressTrust: 1, perAddress: { window: 600, max: 2 } });
     const texts: string[] = [];
     const note = (value: unknown): void => {
       if (value instanceof Response) return void texts.push(JSON.stringify([...value.headers]));
@@ -935,7 +951,7 @@ describe('P9: the key', () => {
       ).text(),
     );
     await openDoor(sending(site, {}), site, { ...rule, name: 'Not A Name' }, s.deps).catch(note);
-    await openDoor(sending(site, {}), site, { ...rule, proofAfter: 99 }, s.deps).catch(note);
+    await openDoor(sending(site, {}), site, { ...rule, addressTrust: 99 }, s.deps).catch(note);
     const spent = sending(site, {});
     await spent.text();
     await openDoor(spent, site, rule, s.deps).catch(note);
@@ -962,6 +978,7 @@ describe('P9: the key', () => {
       keys.digest,
       keys.address(s.clock.at),
       keys.address(s.clock.at - 24 * HOUR),
+      counterKey(env),
     ];
     const secrets = [
       KEY,

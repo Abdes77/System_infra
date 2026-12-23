@@ -235,7 +235,7 @@ describe('after a network failure', () => {
   });
 
   it('a refusal in between does not cost the ticket: the words are stored once', async () => {
-    const page = newPage(newRule({ proofAfter: 1, perAddress: { window: 600, max: 1 } }));
+    const page = newPage(newRule({ addressTrust: 1, perAddress: { window: 600, max: 1 } }));
     page.lose = ['sending'];
     await expect(page.client.send(words())).rejects.toThrow('Failed to fetch');
     expect(await page.client.send(words())).toEqual({ state: 'refused', code: 'too_many' });
@@ -297,7 +297,7 @@ describe('a refusal', () => {
     page.deps.env = {} as NodeJS.ProcessEnv;
     expect(await page.client.send(words())).toEqual({ state: 'refused', code: 'door_closed' });
 
-    const full = newPage(newRule({ proofAfter: 1, perAddress: { window: 600, max: 1 } }));
+    const full = newPage(newRule({ addressTrust: 1, perAddress: { window: 600, max: 1 } }));
     response(await full.client.send(words('one')));
     expect(await full.client.send(words('two'))).toEqual({ state: 'refused', code: 'too_many' });
     expect(full.log.filter((what) => what === 'proof_needed')).toHaveLength(1);

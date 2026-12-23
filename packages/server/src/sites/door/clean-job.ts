@@ -10,6 +10,7 @@
 // cursor: two processes at once skip each other's rows. No request ever cleans.
 import { type PlatformApi, platformApi } from '@erp/db';
 import type { Budget, CronJob } from '../../cron.ts';
+import { kindOf } from './table.ts';
 
 export const DOOR_CLEAN_JOB = 'door-clean';
 /** The least time between the starts of two runs of one process. */
@@ -43,13 +44,6 @@ export interface DoorCleanOptions {
   memory?: DoorCleanMemory;
   /** Takes the one line of a failure; default `console.error`. */
   log?: (line: string) => void;
-}
-
-/** What is safe to name of a failure: its code or its kind, never its text, which may hold a key. */
-function kindOf(error: unknown): string {
-  const { code, name } = (error ?? {}) as { code?: unknown; name?: unknown };
-  const plain = (v: unknown): v is string => typeof v === 'string' && /^\w{1,64}$/.test(v);
-  return plain(code) ? code : plain(name) ? name : 'error';
 }
 
 export function doorCleanJob(opts: DoorCleanOptions = {}): CronJob {

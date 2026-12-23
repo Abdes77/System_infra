@@ -1,5 +1,5 @@
 // The child of KWS9 (./kws9.mjs): `node --import tsx tools/kpi/sites/kws9-child.ts <json>` with
-// `{ run, sendings, proofAfter }`, its environment pointed at the measurement's own database. It
+// `{ run, sendings, addressTrust }`, its environment pointed at the measurement's own database. It
 // makes the tenants, runs every group and prints `KWS9_RESULT <json>`: how many of each group were
 // sent, what each was answered and what the database holds of them.
 import { newId } from '../../../packages/db/src/id.ts';
@@ -16,13 +16,13 @@ const started = Date.now();
 const say = (line: string) =>
   console.log(`${line} (${((Date.now() - started) / 1000).toFixed(1)} s)`);
 
-const { run, sendings, proofAfter } = JSON.parse(process.argv[2] ?? '{}') as {
+const { run, sendings, addressTrust } = JSON.parse(process.argv[2] ?? '{}') as {
   run: string;
   sendings: number;
-  proofAfter: number;
+  addressTrust: number;
 };
 const plan = planOf({ sendings });
-const rule: DoorRule = { ...KWS9_RULE, name: `kws9-${run}`, proofAfter };
+const rule: DoorRule = { ...KWS9_RULE, name: `kws9-${run}`, addressTrust };
 const env = { SITES_SIGNING_KEY: KEY } as NodeJS.ProcessEnv;
 const place = newPlace();
 

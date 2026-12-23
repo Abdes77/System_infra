@@ -82,7 +82,7 @@ describe('a challenge', () => {
   });
 
   it('comes with every proof_needed and with nothing else', async () => {
-    const rule = newRule({ proofAfter: 1, perAddress: { window: 600, max: 2 } });
+    const rule = newRule({ addressTrust: 1, perAddress: { window: 600, max: 2 } });
     const seen: DoorResult[] = [];
     for (let i = 0; i < 3; i += 1)
       seen.push(await send({ ticket: ticketOf(site, s.deps) }, s.deps, rule));
@@ -119,13 +119,18 @@ describe('a proof', () => {
     expect(result).toMatchObject({ ok: true, suspect: false, body: { a: ['1'] } });
     expect(JSON.stringify(result)).not.toContain('_proof');
     const written = s.counts.writes.slice(before);
-    expect(written).toHaveLength(2);
-    expect(written.every((key) => key.includes(':script-'))).toBe(true);
+    // The site's own count takes every sending that is let through; trust is not asked.
+    expect(written).toHaveLength(3);
+    expect(written.map((key) => key.split(':')[2])).toEqual([
+      'script-here',
+      'script-everywhere',
+      'passed-site',
+    ]);
   });
 
   it('passes with a valid ticket until the lane is full, then too_many without a challenge', async () => {
     const own = newStandNow();
-    const rule = newRule({ proofAfter: 1, perAddress: { window: 600, max: 3 } });
+    const rule = newRule({ addressTrust: 1, perAddress: { window: 600, max: 3 } });
     const one = async () => {
       const ticket = ticketOf(site, own.deps);
       const first = await send({ ticket }, own.deps, rule);

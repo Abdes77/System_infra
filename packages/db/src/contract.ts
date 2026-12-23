@@ -1010,7 +1010,14 @@ export class PlatformApiError extends Error {
  */
 export class PlatformTimeout extends Error {
   readonly code = 'PLATFORM_TIMEOUT';
-  constructor(readonly limitMs: number) {
+  /**
+   * `released`: fulfilled (never rejected) once the cancelled call holds no connection any more,
+   * for a caller that bounds how many connections it takes.
+   */
+  constructor(
+    readonly limitMs: number,
+    readonly released: Promise<void> = Promise.resolve(),
+  ) {
     super(`the database did not answer within ${limitMs} ms`);
     this.name = 'PlatformTimeout';
   }

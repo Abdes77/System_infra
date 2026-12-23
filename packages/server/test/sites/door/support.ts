@@ -1,9 +1,8 @@
 // What the tests of the door share: a signing key, a site of its own per test, ordinary sendings
-// and a counter table in memory that counts as `countRequest` does.
+// and a counter table in memory that counts as `platform.door_marks` does.
 import { newId } from '@erp/db/id';
 import { solveChallenge } from 'altcha-lib';
 import { deriveKey } from 'altcha-lib/algorithms/web/pbkdf2';
-import type { countRequest, RateLimitRule } from '../../../src/auth/rate-limit.ts';
 import {
   DOOR_FIELDS,
   type DoorDeps,
@@ -36,8 +35,9 @@ export const newPlace = (): TicketPlace => ({
 export const newRule = (over: Partial<DoorRule> = {}): DoorRule => ({
   name: `t-${newId()}`,
   perAddress: { window: 600, max: 10 },
-  perSite: { window: 600, max: 1000 },
-  proofAfter: 3,
+  perSite: { window: 600, max: 2000 },
+  proofAfter: 1000,
+  addressTrust: 3,
   ...over,
 });
 
@@ -81,7 +81,7 @@ export function sending(site: SiteRef, over: Sending = {}): Request {
 }
 
 export interface FakeCounts {
-  count: typeof countRequest;
+  count: NonNullable<DoorDeps['count']>;
   /** The key of every write, in order. */
   writes: string[];
 }
@@ -92,8 +92,7 @@ export function fakeCounts(now: () => number): FakeCounts {
   const writes: string[] = [];
   return {
     writes,
-    count: async (_db, schema, key, rule: RateLimitRule) => {
-      if (schema !== 'auth') throw new Error('the door counts in schema auth');
+    count: async (key, rule) => {
       writes.push(key);
       let row = rows.get(key);
       if (row === undefined || row.ends <= now()) {
@@ -102,7 +101,8 @@ export function fakeCounts(now: () => number): FakeCounts {
       }
       row.count += 1;
       const allowed = row.count <= rule.max;
-      return { allowed, retryAfter: allowed ? null : Math.ceil((row.ends - now()) / 1000) };
+      const left = Math.ceil((row.ends - now()) / 1000);
+      return { allowed, count: row.count, retryAfter: allowed ? null : left, left };
     },
   };
 }

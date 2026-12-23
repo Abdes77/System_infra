@@ -4,7 +4,6 @@
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { describe, expect, it } from 'vitest';
-import { countRequest } from '../../../src/auth/rate-limit.ts';
 import {
   askAgain,
   DOOR_FIELDS,
@@ -15,6 +14,8 @@ import {
   type SiteRef,
   ticketAnswer,
 } from '../../../src/sites/door/index.ts';
+import { counterKey, mac } from '../../../src/sites/door/keys.ts';
+import { countMarks } from '../../../src/sites/door/table.ts';
 import {
   confirmed,
   env,
@@ -125,7 +126,7 @@ describe('a refusal', () => {
     note(await openDoor(sending(site, { ip, ticket: ticketOf(site, s.deps) }), site, rule, s.deps));
     note(await open({ ip, place }));
     note(await open({ ip, headers: { origin: 'https://evil.test' } }));
-    const bad = { ...rule, proofAfter: 99 };
+    const bad = { ...rule, addressTrust: 99 };
     await openDoor(sending(site, { ip }), site, bad, s.deps).catch(note);
     const read = sending(site, { ip });
     await read.text();
@@ -299,8 +300,16 @@ describe('a site without ids or host (TWS18-F6)', () => {
 
 describe('with the real counter table', () => {
   it('counts at most perAddress.max through a lane when all come at once', async () => {
-    const deps = { env, count: countRequest };
-    const rule = newRule({ proofAfter: 2, perAddress: { window: 600, max: 4 } });
+    // The real count, with every name it is asked for noted.
+    const names = new Set<string>();
+    const deps: DoorDeps = {
+      env,
+      count: (key, limit) => {
+        names.add(key);
+        return countMarks(env)(key, limit);
+      },
+    };
+    const rule = newRule({ addressTrust: 2, perAddress: { window: 600, max: 4 } });
     const early = { ...deps, now: () => Date.now() - 5_000 };
     const tickets = await Promise.all(
       Array.from({ length: 16 }, async () =>
@@ -314,14 +323,18 @@ describe('with the real counter table', () => {
     // Of the two that are trusted either may find the lane filled by those that were not.
     expect(results.filter((r) => r.ok && !r.suspect).length).toBeLessThanOrEqual(2);
     expect(results.filter((r) => !r.ok && r.code === 'too_many')).toHaveLength(12);
+    // A row is the hash of a name; the site's own count is the four that were let through.
+    const stored = [...names].map((name) => mac(counterKey(env), [name]).toString('hex'));
     const rows = await withConn('migrator', 'platform', (c) =>
-      c.query<{ identifier: string; value: string }>(
-        `select identifier, value from auth.verification where identifier like $1`,
-        [`rate-limit:door:${rule.name}:%`],
+      c.query<{ key: string; count: number }>(
+        'select key, count from platform.door_marks where key = any($1::text[])',
+        [stored],
       ),
     );
-    expect(rows).toHaveLength(5);
-    for (const secret of ['203.0.113.7', KEY, site.tenantId, site.siteId]) {
+    expect(rows).toHaveLength(6);
+    const passed = stored[[...names].findIndex((name) => name.includes(':passed-site:'))];
+    expect(rows.find(({ key }) => key === passed)?.count).toBe(4);
+    for (const secret of ['203.0.113.7', KEY, site.tenantId, site.siteId, rule.name]) {
       expect(JSON.stringify(rows)).not.toContain(secret);
     }
   });
