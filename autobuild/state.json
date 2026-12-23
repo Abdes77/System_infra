@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T07:24:08Z",
   "runner": "01Mqro99H7SBeK21dTdaVkFZ",
   "lean": true,
-  "current": {
-    "id": "T18LS07a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "85d8e00d00b21c90a9ef628de4e097e6924197d6",
-    "issued": false,
-    "issued_at": "2026-12-23T08:50:19Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T18LS01": {
       "status": "done",
@@ -32,8 +23,12 @@
       "review": "applied"
     },
     "T18LS07a": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T12:20:34Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "T18LS04a": {
       "status": "todo",
@@ -162,5 +157,6 @@
     "T18LS26"
   ],
   "watchdog": "trig_01FSZpaTYVT8u2FtZeSdp4rj",
-  "runner_started_at": "2026-12-23T07:24:11Z"
+  "runner_started_at": "2026-12-23T07:24:11Z",
+  "reason": "carry a review note into a brief"
 }
