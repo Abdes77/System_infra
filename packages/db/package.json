@@ -9,7 +9,8 @@
     "./queue": "./src/queue.ts",
     "./id": "./src/id.ts",
     "./storage": "./src/storage.ts",
-    "./snapshot-fake": "./src/snapshot-fake.ts"
+    "./snapshot-fake": "./src/snapshot-fake.ts",
+    "./neon-api": "./src/hosts/neon-api.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

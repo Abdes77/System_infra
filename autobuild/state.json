@@ -4,7 +4,16 @@
   "started_at": "2026-12-22T21:49:43Z",
   "runner": "016VpDmpJ1GQGJhJBS45LGaZ",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS6BS03",
+    "phase": "review",
+    "attempt": 1,
+    "base": "eeaee7292954e901271c2ea1c706e0616bdff084",
+    "issued": false,
+    "issued_at": "2026-12-23T19:15:23Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TS6BS01": {
       "status": "done",
@@ -24,7 +33,7 @@
     },
     "TS6BS03": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TS6BS04": {
       "status": "todo",

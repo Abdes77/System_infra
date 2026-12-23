@@ -332,6 +332,7 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
     expect(Object.keys(exported).sort()).toEqual([
       '.',
       './id',
+      './neon-api',
       './queue',
       './snapshot-fake',
       './storage',
