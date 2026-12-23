@@ -16,9 +16,10 @@
 //
 // A failed call: a transient one is thrown and the queue tries the run again; one about the event
 // (`aboutTheEvent`) stores its code in the hold's `calendar_error_code`, so the hold is not taken
-// again and the next one is; any other (a refused sign-in, a connection that is off, an answer
-// that cannot be read, too many events) stores its code in the calendar's `error_code` and ends the
-// run: the cache stays as it is, and the next scheduled run tries again by itself.
+// again and the next one is; any other stores its code in the calendar's `error_code`: the cache
+// stays as it is, and the next scheduled run tries again by itself. It ends the run (a refused
+// sign-in, a connection that is off), unless only the busy time cannot be read (`BUSY_ONLY`: an
+// answer that cannot be read, too many events): the events of the bookings are still written.
 //
 // The writes are committed with `commitChange(ctx.db, ...)`, not `ctx.commit`, which records the
 // event of the run done with its first write: a run tried again, or continued, would do nothing.
@@ -214,6 +215,27 @@ async function refreshBusy(run: Run): Promise<void> {
   );
 }
 
+/** Failures of the busy read that say nothing about the connection. */
+const BUSY_ONLY: readonly string[] = [
+  'invalid_answer',
+  'response_too_large',
+  'schedule_calendar_too_many_events',
+];
+
+/** Stores the code of a refusal on the calendar's row; the cache stays. */
+const writeRefusal = (run: Run, code: string) =>
+  writeRow(run, { result: 'refused', code }, 'error_code = $4, updated_at = now()', [code]);
+
+/** `refreshBusy`; a failure of `BUSY_ONLY` is stored and does not end the run. */
+async function refreshBusyOrKeep(run: Run): Promise<void> {
+  try {
+    await refreshBusy(run);
+  } catch (error) {
+    if (!(error instanceof CalendarCallError) || !BUSY_ONLY.includes(error.code)) throw error;
+    await writeRefusal(run, error.code);
+  }
+}
+
 /** Whether a failed call is about the one event, so that another one may still be written. */
 const aboutTheEvent = (code: string): boolean =>
   code === 'invalid_input' ||
@@ -377,13 +399,12 @@ export async function syncCalendars(
   const call = calendarCall(ctx.db, ctx.actor, { connectionId: row.connectionId, features });
   const run: Run = { ctx, row, provider, call, now };
   try {
-    if (!BOOKING_TOPICS.includes(ctx.event?.topic ?? '')) await refreshBusy(run);
+    if (!BOOKING_TOPICS.includes(ctx.event?.topic ?? '')) await refreshBusyOrKeep(run);
     const more = await writeEvents(run);
     return more ? { again: { afterSeconds: AGAIN_AFTER_SECONDS } } : undefined;
   } catch (error) {
     if (!(error instanceof CalendarCallError) || error.transient) throw error;
-    const { code } = error;
-    await writeRow(run, { result: 'refused', code }, 'error_code = $4, updated_at = now()', [code]);
+    await writeRefusal(run, error.code);
     return undefined;
   }
 }

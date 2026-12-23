@@ -658,8 +658,12 @@ describe.each([google, microsoft])('TSCH2-KS4 $provider', (v) => {
       busy_cache: TEN_TO_ELEVEN,
       error_code: 'invalid_answer',
     });
-    v.open();
+    // Only the busy time could not be read: the booking got its event in the same run.
+    const [made] = await holds();
+    expect(made).toMatchObject({ event: v.events().at(-1)?.id, code: null });
+    await cancel(made?.booking_id as string);
     for (let i = 0; i < 21; i += 1) v.add({ start: TEN, end: ELEVEN });
+    v.move(bad, at('21:00'), at('22:00'));
     fake.google.pageSize = 1;
     fake.microsoft.pageSize = 1;
     await sync();
@@ -667,7 +671,8 @@ describe.each([google, microsoft])('TSCH2-KS4 $provider', (v) => {
       busy_cache: TEN_TO_ELEVEN,
       error_code: 'schedule_calendar_too_many_events',
     });
-    expect((await holds())[0]).toMatchObject({ event: null, code: null });
+    expect((await holds())[0]).toMatchObject({ state: 'cancelled', event: null, code: null });
+    expect(v.events().map((e) => e.id)).not.toContain(made?.event);
   });
 
   it('an older run never replaces a newer cache, nor one of another calendar', async () => {
