@@ -903,15 +903,112 @@
       "skip_verify": true
     },
     {
+      "id": "TAB1S08c",
+      "title": "Repairs from the early review of tables, functions and the tenant home",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Added during the run: TAB2 and TAB3 build on S03, S04 and S06, so an independent review came early; its repairs touch a definer function, row rights and concurrency, so opus at high with an opus review at high. TAB1S11 still reviews the whole.",
+      "depends_on": [
+        "TAB1S08",
+        "TAB1S08b"
+      ],
+      "covers": [
+        "Q43.104",
+        "Q43.105",
+        "Q43.108"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab1-checks.mjs told tenant life,index,units packages/server-admin/test/experiments/tenant-stories.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab1-checks.mjs told platform life,units packages/server-admin/test/experiments/platform-stories.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/experiments packages/server-admin/test/experiments packages/server/test/isolation/platform-api.test.ts packages/server/test/isolation/client-functions.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:split packages/server/test/experiments",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm check:frozen",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "for f in experiments_open experiment_unit_note experiment_index_put experiment_off; do grep -q \"^| .$f(\" docs/contracts/tenancy.md || { echo \"tenancy.md lacks $f\"; exit 1; }; done; grep -q 'autobuild/reports/TAB1S08c.review.md' docs/DECISIONS.md || { echo 'no record line that names the review'; exit 1; }",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "test ! -e autobuild/reports/TAB1S08c.review.md || grep -qF 'docs/contracts/tenancy.md' autobuild/reports/TAB1S08c.review.md",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs verified TAB1S08c",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs report TAB1S08c 'Findings:' 'Frozen files changed:' 'Rule 14:' 'Settled details:' 'For later steps:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tab1-checks.mjs",
+        "autobuild/steps/tab1-verify.sh",
+        "packages/server-admin/test/experiments/stories",
+        "packages/server-admin/test/experiments/memory-home.ts",
+        "packages/server-admin/test/experiments/stories.test.ts",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-baseline.json",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/experiments"
+      ],
+      "skip_verify": true
+    },
+    {
       "id": "TAB1S09a",
       "title": "The record that staff looked at a tenant's tests, and its notification kind",
       "milestone": "M5",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Cut out of TAB1S09: at most once a day in two databases, under locks and after a kill, on what a tenant is told of staff access, so opus at high; its independent review is the required one of TAB1S11.",
+      "why": "Cut out of TAB1S09: at most once a day in two databases, under locks and after a kill, on what a tenant is told of staff access, so opus at high; its independent review is the required one of TAB1S11. Its own review on opus was added during the run, because TAB2 and TAB3 build on it before TAB1S11.",
       "depends_on": [
-        "TAB1S07"
+        "TAB1S07",
+        "TAB1S08c"
       ],
       "covers": [
         "Q43.111"
@@ -942,7 +1039,10 @@
           "timeout_s": 120
         }
       ],
-      "review": null,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
       "protect": [
         "autobuild/steps/tab1-checks.mjs",
         "autobuild/steps/tab1-verify.sh",
@@ -969,7 +1069,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Permissions and two homes in one answer cross four packages, so opus at high; its independent review is the required one of TAB1S11.",
+      "why": "Permissions and two homes in one answer cross four packages, so opus at high; its independent review is the required one of TAB1S11. Its own review on opus was added during the run, because TAB2 and TAB3 build on it before TAB1S11.",
       "depends_on": [
         "TAB1S08",
         "TAB1S08b",
@@ -1017,7 +1117,10 @@
           "timeout_s": 120
         }
       ],
-      "review": null,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
       "protect": [
         "autobuild/steps/tab1-checks.mjs",
         "autobuild/steps/tab1-verify.sh",

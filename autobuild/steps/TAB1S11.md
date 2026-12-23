@@ -2,13 +2,13 @@
 
 ## Outcome
 
-Somebody who did not write the engine attacks it: one tenant against another, a tenant's job against the platform's tables, a staff role against what it may not do. Each attack is a case that stays in the isolation suite. Then a second agent, on Fable, reviews every step of this track that touched isolation or permissions and has had no review yet (TAB1S03, S04, S06, S08, S09a, S09), and the two files of TAB1S07 that hold a tenant's rows.
+Somebody who did not write the engine attacks it: one tenant against another, a tenant's job against the platform's tables, a staff role against what it may not do. Each attack is a case that stays in the isolation suite. Then a second agent, on Fable, reviews every step of this track that touched isolation or permissions and has had no review yet (TAB1S03, S04, S06, S08, S08c, S09a, S09; the reviews on Opus of S03, S04, S06, S08c, S09a and S09 came early for other tracks and do not replace this one), and the two files of TAB1S07 that hold a tenant's rows.
 
 ## Read
 
 - autobuild/steps/TAB1-common.md
 - packages/server/test/isolation/schedule.test.ts lines 1 to 140 (a list of numbered attacks against one subject, and its world); packages/server/test/isolation/{world,staff.test}.ts where you need them; packages/server/test/isolation-inputs/platform-api.ts (the entries `experiment*`); packages/server/test/isolation-jobs/experiments.ts
-- the code to attack: packages/db/migrations/platform/{4300,4302,4303}_*.sql, tenant/4301_*.sql; packages/server/src/experiments/{tenant-store,index-row,tenant-units,open,tenant-tick,staff-read}.ts; packages/server-admin/src/experiments/{store,tick,close,staff-read}.ts; packages/server-admin/src/procedures/experiments.ts
+- the code to attack: packages/db/migrations/platform/{4300,4302,4303,4304}_*.sql, tenant/{4301,4305}_*.sql; packages/server/src/experiments/{tenant-store,index-row,tenant-units,open,tenant-tick,staff-read}.ts; packages/server-admin/src/experiments/{store,tick,close,staff-read}.ts; packages/server-admin/src/procedures/experiments.ts
 - packages/server-admin/test/staff-roles/matrix.test.ts lines 1 to 60
 
 ## Owns
@@ -18,7 +18,7 @@ Somebody who did not write the engine attacks it: one tenant against another, a 
 
 ## Do not change
 
-- packages/server-admin/test/experiments/stories/**; packages/db/test/contract/** (TAB1S04 changed `platform-api.test.ts`; a further change needs its own record line); existing cases of the isolation suite
+- packages/server-admin/test/experiments/stories/**; packages/db/test/contract/** (TAB1S04 changed `platform-api.test.ts`, TAB1S08c the table in docs/contracts/tenancy.md; a further change needs its own record line); existing cases of the isolation suite
 
 ## Interfaces: the attacks (each a case `TAB1 attack <n>: …`; add those you find)
 
@@ -45,7 +45,7 @@ Attacks 1 to 8 and 10 stand in packages/server/test/isolation/experiments.test.t
 
 ## For the reviewer (this review runs on Fable at high effort; read this whole section)
 
-This is the required independent review of `docs/REQUIREMENTS.md` section 12 (a change to tenant isolation or permissions). It covers this step **and** TAB1S03, TAB1S04, TAB1S06, TAB1S08, TAB1S09a and TAB1S09, and of TAB1S07 the files `tenant-units.ts` and `open.ts` in packages/server/src/experiments. For each of them:
+This is the required independent review of `docs/REQUIREMENTS.md` section 12 (a change to tenant isolation or permissions). It covers this step **and** TAB1S03, TAB1S04, TAB1S06, TAB1S08, TAB1S08c, TAB1S09a and TAB1S09, and of TAB1S07 the files `tenant-units.ts` and `open.ts` in packages/server/src/experiments. For each of them:
 `git log --oneline -E --grep='^TAB1S03[a-z]?: '` gives its commits, `git show <commit> -- <file>` its change; their briefs are `autobuild/steps/<step>.md`.
 **Two passes, to keep your context small.** First the product code alone: the files under "the code to attack", read as they are now (with `git show` only where the history matters). Then a test only to answer a question you have. Leave out the locales, `pnpm-lock.yaml`, `tools/contract-frozen.json`, fixtures and other generated files.
 
