@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T04:13:16Z",
   "runner": "016VpDmmotXuZ8AKyBJKFhkb",
   "lean": true,
-  "current": {
-    "id": "T20BS07",
-    "phase": "review",
-    "attempt": 1,
-    "base": "0cc0a133322e2e2c09001766c335cd67cf7e0c35",
-    "issued": false,
-    "issued_at": "2026-12-23T15:07:33Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T20BS01": {
       "status": "done",
@@ -88,8 +79,12 @@
       "rescued": true
     },
     "T20BS07": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T20:04:03Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T20BS08": {
       "status": "todo",
@@ -148,13 +143,5 @@
     "T20BS11"
   ],
   "watchdog": "trig_01TsdCjgHgqwSBqATQSNfaYN",
-  "runner_started_at": "2026-12-23T04:13:18Z",
-  "last_failure": {
-    "id": "T20BS06",
-    "phase": "build",
-    "attempt": 2,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T20BS06.md) says:\nT20BS06 \"Giving portal roles to portal users\", attempt 2. The plan locks files that the brief's item 6 tells this step to change. The rest of the step is built and in the working tree; item 6 is a patch beside this report. No locked file was touched in this attempt.\n\n## What blocks\n\nItem 6 (`covers` with `linked`: every rule with a `{ var }` is strict) needs six files. All are under the step's `protect` list in `autobuild/plan.json`, through the entries `packages/permissions`, `docs/contracts/permissions.md` and `tools/contract-frozen.json`:\n\n| File | Brief, \"Owns\" | `ALLOWED` in t20b-checks.mjs |\n|---|---|---|\n| `packages/permissions/src/delegation.ts` | yes | yes |\n| `packages/permissions/test/delegation.test.ts` | yes | yes |\n| `docs/contracts/permissions.md` (§2.14) | yes | yes |\n| `tools/contract-frozen.json` | yes | yes |\n| `packages/permissions/test/matrix/delegation-oracle.ts` | no | no |\n| `packages/permissions/test/matrix/delegation.test.ts` | no | no |\n\nThe plan also contradicts itself: its own check `t20b-checks.mjs contract T20BS06 docs/contracts/permissions.md linked 'user.id'` asks for a record of the change that `protect` undoes.\n\nThe two matrix files are in nobody'",
-    "log": null,
-    "at": "2026-12-23T14:11:25Z"
-  }
+  "runner_started_at": "2026-12-23T04:13:18Z"
 }

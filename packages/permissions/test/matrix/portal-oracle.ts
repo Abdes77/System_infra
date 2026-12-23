@@ -209,11 +209,18 @@ export const CHANGES = {
   values: { number: 77, money: NEW_MONEY },
   'move to B': { account: 'account B' },
   'move to A': { account: 'account A' },
+  'move the line to B': { customer: 'account B' },
 } as const satisfies Record<string, KeyValues>;
 export type ChangeKey = keyof typeof CHANGES;
-/** The tickets that are moved to the other account. */
+/**
+ * The records that are moved to the other account. Customer A may update the member's ticket and
+ * the invoice with the member role only while they are A's: by the value of the field and by the
+ * link. So the new row refuses what the stored row allows (§4.3 step 4).
+ */
 const MOVES: Partial<Record<RecordKey, ChangeKey>> = {
+  'invoice of A': 'move the line to B',
   'ticket of A': 'move to B',
+  "ticket of A, the member's": 'move to B',
   "ticket of B, customer A's": 'move to A',
 };
 
@@ -525,8 +532,16 @@ const SOME: Scope = {
   removes: ['account A'],
   creates: ['a ticket of B', 'a ticket of the deleted account'],
 };
-const scopeOf = ({ pairedWith }: RoleSet, subject: SubjectKey): Scope =>
-  pairedWith === undefined && subject === 'customer of A' ? ALL : SOME;
+/** Who has no linked record also meets the records without a link: null never equals null (§1.5). */
+const UNLINKED: Scope = {
+  ...SOME,
+  gets: [...SOME.gets, 'invoice without a customer'],
+  creates: [...SOME.creates, 'a ticket without an account'],
+};
+const scopeOf = ({ pairedWith }: RoleSet, subject: SubjectKey): Scope => {
+  if (pairedWith === undefined && subject === 'customer of A') return ALL;
+  return linkedOf(subject) == null ? UNLINKED : SOME;
+};
 
 /** Every case of one storage setting: role set x subject x (record, filter, change, new record). */
 export function portalCases(types: PortalTypes, frozen: FrozenRoles): PortalCase[] {

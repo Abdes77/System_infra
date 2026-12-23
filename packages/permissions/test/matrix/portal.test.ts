@@ -241,22 +241,27 @@ describe.each(STORAGES)('portal matrix on %s storage', (storage) => {
   }
 
   // The reading cases run first, while the tenant holds the shared records only: a `list` case
-  // names every record of the page.
-  describe('reading', () => {
+  // names every record of the page. They change nothing, so they run side by side.
+  describe.concurrent('reading', () => {
     it.each(titled(cases.filter(reads)))('%s (part 20, 5.3)', async (_, c) => {
       expect(await observe(c)).toEqual(c.expected);
     });
   });
 
   describe('writing', () => {
+    // The cases run side by side too (the suite itself does not, or it would start beside the
+    // reading one): each changes its own record, and a refused one leaves the shared record.
     // An own `account A` is then the linked record of its case (`accountId`).
     beforeAll(async () => {
       await inRounds(cases.filter(ownsRecord), async (c) => {
         own.set(c.name, await seed(c.record as RecordKey));
       });
     }, 60_000);
-    it.each(titled(cases.filter((c) => !reads(c))))('%s (part 20, 5.3)', async (_, c) => {
-      expect(await observe(c)).toEqual(c.expected);
-    });
+    it.concurrent.each(titled(cases.filter((c) => !reads(c))))(
+      '%s (part 20, 5.3)',
+      async (_, c) => {
+        expect(await observe(c)).toEqual(c.expected);
+      },
+    );
   });
 });
