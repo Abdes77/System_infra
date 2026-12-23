@@ -1,4 +1,4 @@
-// The second independent review of track T12E (autobuild/reports/T12Erepairs.review.md): what the
+// The second independent review of track T12E (autobuild/archive/T12E/reports/T12Erepairs.review.md): what the
 // first one did not read of the SCIM server (`src/scim/{groups,filter,list,patch}.ts`) and requests of
 // one directory that come at once. Each case was written to show a suspected defect; those that
 // showed one name the repair.

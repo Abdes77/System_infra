@@ -1001,7 +1001,7 @@ What remains:
 ## Company sign-on and directory provisioning (track T12E)
 
 Added by T12ES16, the security pass over the finished flows of track T12E (design
-`docs/design/part-12.md` 2.16 to 2.22, 5.2 and 5.4; review reports `autobuild/reports/T12ES03.review.md`
+`docs/design/part-12.md` 2.16 to 2.22, 5.2 and 5.4; review reports `autobuild/archive/T12E/reports/T12ES03.review.md`
 to `T12ES14.review.md`). What is new: a workspace names its own identity provider (OpenID Connect or
 SAML), whose word opens a session on that workspace's host, and gives its directory a bearer token
 with which it makes and removes members. Actors: the admin of a company's identity provider or

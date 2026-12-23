@@ -5146,7 +5146,7 @@ Not verified: no real browser ran the client or the built script; no real websit
 ## Final build, track T12E
 
 Company sign-on (the tenant's own OpenID Connect and SAML identity providers) and directory
-provisioning (SCIM). Readings come from `autobuild/reports/T12ES18.md`, `docs/acceptance/suites.json`,
+provisioning (SCIM). Readings come from `autobuild/archive/T12E/reports/T12ES18.md`, `docs/acceptance/suites.json`,
 `autobuild/kpi.json` and `docs/KPI_LOG.md` (entries of 23 December 2026); nothing was measured for
 this section. The description of what was built is in `docs/ARCHITECTURE.md`, "Company sign-on and
 directory provisioning (track T12E)".
@@ -5209,8 +5209,8 @@ procedures and routes they call are tested at API level.
 
 ### Fable reviews
 
-Done: `autobuild/reports/T12Emergemain2.review.md` (the whole track on the merged tree) and
-`autobuild/reports/T12Erepairs.review.md` (its repairs and what it had not read). The two repairs of
+Done: `autobuild/archive/T12E/reports/T12Emergemain2.review.md` (the whole track on the merged tree) and
+`autobuild/archive/T12E/reports/T12Erepairs.review.md` (its repairs and what it had not read). The two repairs of
 the second review (the first role of a map, a group patch of very many operations) were reviewed by
 nobody else. Still owed: each T12E row of `autobuild/FABLE_OWED.md` names the files neither report read
 whole, mostly test bodies, and the row "T12E plan review" stays.
