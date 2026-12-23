@@ -1,0 +1,41 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1739052936772610",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The page: \"You will get a `file not exist` error if the file has expired.\" The code and the form are not given; those of the failed download on page 1739053563877378 are taken."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T00:00:00Z"
+  },
+  "input": {
+    "formId": "7400000000000000001",
+    "from": "2026-12-01T00:00:00.000Z",
+    "cursor": "file:us:7700000000000000001"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "message": "file not exist",
+      "code": 40000,
+      "data": {}
+    }
+  },
+  "error": {
+    "class": "invalid",
+    "code": "40000",
+    "message": "file not exist",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "not_applied"
+  }
+}
