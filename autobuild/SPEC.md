@@ -1,10 +1,10 @@
 # Spec of track TS10B: moving a very large record type to its own table
 
-Part 33 of `docs/plan/BUILD_ORDER.md`, third track of work group S10 of `docs/plan/ROADMAP.md`. The
+Part 33 of `docs/plan/BUILD_ORDER.md`, third track of work group S11 of `docs/plan/ROADMAP.md`. The
 design is `docs/design/part-33.md` (sections 2.1, 2.5 to 2.12, 2.15, 3.3, 4.3, 5.3, 6, 7, 9); it
 holds the exact names, states and shapes, and this spec points at its sections. Requirement ids
-`Q33.40` to `Q33.68`; the steps are `autobuild/plan.json` (`TS10BS01` to `TS10BS35`). Migration: tenant
-`3302`; no platform migration, no online step.
+`Q33.40` to `Q33.69`; the steps are `autobuild/plan.json` (`TS10BS01` to `TS10BS36`). Migrations: tenant
+`3302`, and `3811` and `3812` in the block of part 38; no platform migration, no online step.
 Branch `claude/final-build-ts10b`.
 
 Words: a *json type* has `storage: 'json'`; its records live in `tenant.records_v2`. A *placement*
@@ -17,10 +17,10 @@ are refused. *Shadow rows* are the old copies left in `tenant.records_v2`.
 ## Where the track starts
 
 - Tracks T02A, T01B and T02B are in `main`. **TS10A and TS10S are not yet** (22 December 2026: branches
-  `claude/final-build-ts10a` and `claude/final-build-ts10s`). The six steps of milestone M1 ("Early: ...")
+  `claude/final-build-ts10a` and `claude/final-build-ts10s`). The seven steps of milestone M1 ("Early: ...")
   need nothing of them and start before; everything below under "From TS10A" and "From TS10S" is there only
-  once both are in `main` and the orchestrator has merged it, which TS10BS07 checks. How the run is held
-  in between: `autobuild/PLAN_REVIEW.md`, "The hold after TS10BS06".
+  once both are in `main` and the orchestrator has merged it, which TS10BS08 checks. How the run is held
+  in between: `autobuild/PLAN_REVIEW.md`, "The hold after TS10BS07".
 - If merged code differs from a design in a detail, this track follows the code and keeps the behaviour
   described.
 - From T02B (`docs/design/part-02.md` section 10 and its spec): `tenant.records_v2` (32 parts, with
@@ -181,15 +181,21 @@ are refused. *Shadow rows* are the old copies left in `tenant.records_v2`.
   restore brings the records of a moved type back, or refuses with a clear code; a moment before the last
   change of the placement of a moved type is refused; a type that is only being prepared, or waits in
   `ready`, is no obstacle: its live placement stays and the move goes on.
-- **Q33.67 The restore functions leave placements alone** (finding TS10A-F3). `tenant_fn.restore_swap`
-  (migration 3810) runs as the migrator and may be called by `erp_admin`: a staged row could set a
+- **Q33.67 The restore functions leave placements alone** (finding TS10A-F3). A staged row could set a
   placement or a column row to a state only the migrator may set, and an empty page could delete one.
-  Migration 3302 makes the swap leave `record_type_placements`, `record_type_columns` and
-  `record_type_move_dirty` as they are. Closed in TS10BS08, with a test that fails first and an independent
-  review, before any step lets a placement choose a table (TS10BS09, TS10BS13).
+  Migration 3812 gives `record_type_placements`, `record_type_columns` and `record_type_move_dirty` the
+  treatment `leave` of Q33.69. Closed in TS10BS09, with a test that fails first and an independent review,
+  before any step lets a placement choose a table (TS10BS10, TS10BS14).
 - **Q33.68 One tenant never stalls the phase** (finding of the review of TS10A, repaired there in step
   TS10AS17). What this track adds to the generated phase waits at most the item's `lock_timeout`; the item
   stays pending and the next tenant's follows.
+- **Q33.69 The restore functions write only what a restore needs** (asked by chain A, 23 December 2026).
+  `tenant_fn.restore_stage_put` and `restore_swap` (3810) run as the migrator and may be called by
+  `erp_admin`. Migration 3811 gives them one rule, `tenant_fn.rule_of_restore`: a table on which
+  `erp_admin` has no `INSERT` or no `DELETE` right is refused with `invalid_table`, unless a restore must
+  replace it (ten tables of kind `restore`). `storage_state` is left as it is, and a swap whose staged
+  `storage_state` is not the live one is refused with `changed_since:storage_state`. A test walks the whole
+  manifest. Built early (TS10BS07), with failing tests first and an independent review.
 
 ## KPIs of this track
 
@@ -211,7 +217,7 @@ are refused. *Shadow rows* are the old copies left in `tenant.records_v2`.
 | Browser suite | 100 % pass, none skipped | `pnpm test:e2e` |
 
 `pnpm kpi:typemove` is not in `tools/accept/suites.json` (it does not fit under the caps of the list);
-TS10BS34 runs it itself and its gate asks for the readings. Reason: `autobuild/PLAN_REVIEW.md`.
+TS10BS35 runs it itself and its gate asks for the readings. Reason: `autobuild/PLAN_REVIEW.md`.
 
 ## What changes for people using the app
 
@@ -275,10 +281,10 @@ Existing screens keep working and their tests stay as they are.
 ## Steps
 
 The steps, their order, models, reviews and checks are `autobuild/plan.json`; what each one builds is
-`autobuild/steps/<id>.md`. M1 (TS10BS01 to 06) starts before TS10A and TS10S are in `main`; M2 (07) checks
-the merge; M3 (08 to 18) teaches database, store and suites a moved type; M4 (19 to 28) is the move itself;
-M5 (29 to 35) is isolation cases, measurements, reviews, acceptance and documents. Fable is used only for
-the three independent isolation reviews TS10BS18, TS10BS32 and TS10BS33 (`autobuild/PLAN_REVIEW.md`, "Fable").
+`autobuild/steps/<id>.md`. M1 (TS10BS01 to 07) starts before TS10A and TS10S are in `main`; M2 (08) checks
+the merge; M3 (09 to 19) teaches database, store and suites a moved type; M4 (20 to 29) is the move itself;
+M5 (30 to 36) is isolation cases, measurements, reviews, acceptance and documents. Fable is used only for
+the three independent isolation reviews TS10BS19, TS10BS33 and TS10BS34 (`autobuild/PLAN_REVIEW.md`, "Fable").
 
 Shared files with other tracks: `packages/records/src/store/{get,write,list,totals,guard,index-plan,index-entries}.ts`,
 `packages/records/src/sql/field-sql.ts`, `packages/db/src/tenant-db.ts`, `docs/contracts/records.md`
