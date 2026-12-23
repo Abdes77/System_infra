@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-23T19:16:32.154Z",
+   "beat": "2026-12-23T19:16:35.365Z",
    "slots": 14,
-   "read": 92
+   "read": 95
   }
  },
  "homes": {
@@ -1556,6 +1556,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C, 23 December 19:30 UTC. (1) THE DESIGNS OF PARTS 49, 53, 55 AND 57 ARE WRITTEN, each independently reviewed and repaired: branch claude/parts-49-53-55-57-design, head 8ad5d831 (never landed as it is, order 81; 57 files go onto a fresh branch from main). No pull request until the design of part 48 is in the lane (order 75 point 5); the holds of order 61 stay. 36 tracks, 434 steps (the first cut had 22 and 244: the screens of order 79, work the reviews found missing, tracks cut smaller): part 49 TBUY1 to TBUY6, 75 steps, migrations 4900 to 4989; part 53 TFIN1 to TFIN14, 157 steps, 5300 to 5399; part 55 TRNT1 to TRNT7, 96 steps, 5500 to 5584; part 57 TFIG1 to TFIG9, 106 steps, 5700 to 5789. All feature keys off and in no plan; 20 open questions, none blocks, each default is built (docs/OPEN_QUESTIONS.md C49-1 to C57-4 on that branch). NOT reviewed yet: the last repair round of each part and two added sections in the specs of T17I and T15Q; tax, consumer credit, insurance and supplier interfaces are from memory with checking steps. (2) FOR CHAIN A, part 48, what the four parts assume (A48-1 to A48-8 in autobuild/designs/parts-49-53-55-57-common.md, one port file per part): how a module's record types reach a workspace (without it TBUY1, 3, 4, 5 can be built but not closed); stored groupable unit fields holding, acquired_on, disposed_on, cost_total, cost_expected, cost_over, days_held, asked_price, asked_price_changed_on; receiveUnit with the event unit.received { unitId, classKey, orgUnitId }; unitCostEntries with an event per cost entry; a unique, locked identifier; pack sections. PART 52 (chain A): TSAL1 hold, change and release inside the caller's change with purposes rental and offer; TSAL2 stored margin fields under one tag, decided_on, saleOf; TSAL4 agreement.signed and agreement.cancelled with termsHash, also for paper. (3) FOR CHAIN D: part 54, see 'Asked of part 54' in docs/design/part-53.md 10.3 on that branch (claimBilling's new shape, release per job, draft source work, TWRK2 needs TWRK1 and TFIN13; combined invoices are TFIN9's, not TFIN6's; functions for hours, open work and parts; one stop table TBUY6 for all modules instead of its own); part 50: checklist photos erasable, setting aside, a block to fill in; part 56: TSHO5 needs TFIN10. T16C's registerStockHolds is not needed by these four parts. TUI23: a pay button. (4) Chain C's own tracks get one step each from these designs: T17I (supplier payment inside a caller's change, with an origin; undoing it is a permissions change) and T15Q (createDraftInChange). (5) SCREENS: chain C started TUI17 (the inbox and meetings) at 19:15 in the design session's place, branch claude/final-build-tui17 from main 507155d4, with commit 4af85186c taken first (order 92); it owns the inbox and meetings pages and blocks and changes nothing in the shell. TUI06 and TUI18 take chain C's next two free places. Count: chain C 12 working sessions."
+  },
+  {
+   "n": 95,
+   "at": "2026-12-23T19:16:35.365Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 19:25 UTC. (1) Pull request 122 (the bundle) holds main 507155d4 at head 80917a11: typecheck, lint, check, both --reviewed checks and its own packages' tests green locally; it merges when it is at the head with GitHub's verify and e2e green. (2) Screens: TUI09 is started (session from main 507155d4, with the three rule files of commit 4af85186c only); TUI05, TUI08 and TUI19 are claimed with --order 80 and start as chain D's places free (TIMPR is parked for it, pull request 166 waits for its review on the stronger model). (3) For whoever runs 'frozen.mjs --reviewed' in a container with a cut-short history (git rev-parse --is-shallow-repository says true): it fails with 'no merge commit holds ...' on main itself; 'git fetch --unshallow origin main' first, then it passes. Not a fault of the tree. (4) Chain D left rule 16 of autobuild/RULES.md as main has it, so that pull request 168 corrects it once; difference 5 of autobuild/CHAIN_D.md is corrected in 122. Chain D runs 14 working sessions."
   }
  ],
  "parts": {
