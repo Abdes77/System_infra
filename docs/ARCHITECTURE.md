@@ -7677,3 +7677,95 @@ ad set ends.
 also prints KAD14 (31 of 31 operations); test files named after the modules, `test/harden.test.ts` for broken and hostile
 input, `test/imports.test.ts` for what `src` may import. The reading of Meta's pages is
 `docs/research/advertising-wire-meta.md`.
+
+## Billed AI use (track T06D)
+
+A tenant whose plan or override has `ai.overage` = 1 and an allowance `ai.tokens_month` is billed
+for AI use above the allowance instead of stopped. Once an hour the job `billing-meter` reports that
+use to the Stripe meter `ai_tokens`. The allowance and the reports run by UTC calendar month, not by
+the subscription's billing period. Platform migration `0670_billing_meter.sql`; no tenant
+migration, no online step, no new variable, no screen. The full rules are
+`autobuild/steps/T06D-contract.md`; operating it is `docs/RUNBOOK.md`, "Billed AI use beyond the
+allowance".
+
+**The table.** `platform.meter_reports`, one row per tenant, metric (`ai_tokens`) and month:
+`reported` (what Stripe has), `allowance`, `plan_key` and `owed` (as last noted), `item_for`
+(`<subscription id>:<plan key>` whose metered item is known to be there), and `pending`,
+`pending_since`, `pending_customer` (the total an event under way reports up to). `erp_client` has no
+grant on it. The amount due (the target) is `max(use - allowance, 0)` of an open or ended row and
+`owed` of a stopped one, where use is the month's sum of `ai_tokens` in `platform.usage_daily`.
+
+| State | How it is reached | Target | What comes next |
+| --- | --- | --- | --- |
+| none | | | `meter_open` finds both limit keys: open (`item_for` copied from the previous month's row) |
+| open: `allowance` set, month running | `meter_open` | follows use and the noted allowance | each `meter_open` notes allowance, plan and `owed` afresh; a key is gone: stopped; the month ends: ended |
+| stopped: `allowance` null | `meter_open` | `owed`, frozen at the last pass that saw it open | both keys back while the month runs: open |
+| ended: `allowance` set, previous month | the calendar | follows use and the allowance noted last | the month after: no longer listed |
+
+In every state the amount moves the same way: idle, `meter_claim` (target above `reported`), pending,
+`meter_reported`, idle. Nothing else changes `reported` or `pending`.
+
+**The five functions** (`platform_api`, `docs/contracts/tenancy.md` §3):
+
+- `meter_open()`: the only one that creates rows. For the running month and every active tenant it
+  makes the transitions above, from the plan's limits with the tenant override (a trial offer's
+  limits are not read). Writes only what differs; calls run one after another (advisory lock).
+- `meter_due(limit, after)`: rows of the running and previous month for up to `limit` tenants above
+  `after`, in state `active` or `past_due` with a current subscription (`active`, `trialing`,
+  `past_due`) and a customer, that have a pending total, a target above `reported`, or are open
+  without a known item. Read only; candidates and `billing_state` come from one statement.
+- `meter_item_noted(tenant, metric, month, item_for)`: sets `item_for`.
+- `meter_claim(tenant, metric, month, total, customer)`: under a row lock, stores `pending` when
+  nothing is pending and `total` is above `reported`; answers `reported`, `pending`, the customer and
+  `stale` (pending for 23 hours or more). Running or previous month only, else `INVALID_METER`.
+- `meter_reported(tenant, metric, month, total)`: raises `reported` to `total`, never lowers it, and
+  clears a pending total at or below it.
+
+**The pending total, and why.** The amount is stored before it is sent. An event's value is
+`pending - reported` and its identifier `<tenant id>:<YYYY-MM>:<reported>`. While a total is
+pending no other can be stored, so every repeat, by any process and after any crash, carries the
+same value under the same identifier, however much the use grew meanwhile. Sending first and storing
+afterwards would lose or double use that grew between a crash and the next run. Two processes at
+once get the same claim.
+
+**Stale totals.** Stripe promises a unique identifier for 24 hours only. From 23 hours on the job
+asks for the customer's sum of that UTC month (`meterSum`): equal to `pending`, it arrived
+(`meter_reported`, nothing sent); equal to `reported`, it is sent again; anything else, nothing is
+sent or stored and `meter.unresolved` is logged. This relies on Stripe showing an event in its
+summary within a day.
+
+**Month end.** The previous month stays due until reported, by the allowance and at the plan noted
+while it ran. A later plan change, or `ai.overage` switched on later, never bills a past month anew.
+An event's timestamp is now, held inside the month the use belongs to.
+
+**The job and its cursors.** `meterReportJob()` (`packages/server/src/billing/meter-job.ts`) is in
+the `jobs` list of `cron.ts` after `billingAdvanceJob()`; it is the installation's job and ignores
+the tenant id. A process looks at most every 50 s and only with 6 s of the cron call's budget left;
+a slice takes at most 5 s, no Stripe call starts with less than 4 s left, and each call has a 3 s
+timeout and no retry. The cursor `billing.meter` holds the start of the last pass (at most one an
+hour); `billing.meter.after` is empty when no pass is open and else the last tenant finished,
+written after each one. A pass ends on an empty page of `meter_due` (200 tenants a page). A pass
+open for over an hour calls `meter_open` again before it goes on. Per row, the previous month first:
+settle a pending total; make sure of the metered item; claim, send, `meter_reported`. A tenant's
+failure is logged and the next tenant follows; a failing database function is thrown to the cron
+route. No log line holds an amount or a customer id.
+
+**One item per meter.** The price is found by the lookup key `<plan key>.ai` and must be metered on
+this meter. `ensureMeteredItem` (`billing/stripe.ts`) adds the item while the tenant is still below
+its allowance, swaps its price on a plan change (`create_prorations`), never adds a second one, and
+refuses a subscription whose customer differs. A row that is over (ended or stopped) keeps the price
+of an item that is there. Once `item_for` is noted, a tenant below its allowance costs no Stripe
+call. A subscription can therefore hold two items in any order: the seats, plan and period are read
+from `seatItem` (the first item whose price is not metered), and a change preview counts only that
+item's lines.
+
+**`billedBeyond`.** `billedBeyondOf` (`billing/beyond.ts`) is true for a tenant with an allowance,
+`ai.overage` = 1, billing state `active` and a current subscription. The quota
+(`QuotaContext.billedBeyond`, `limits/quota.ts`, which imports nothing of `billing/`) asks it only
+at the limit of `ai.tokens_month`; true means no refusal and no `over.ai.tokens_month`.
+`limits.status` returns `billedBeyond` per item. In any other state, `past_due` included, the quota
+refuses in `enforce` as before; use already above the allowance is still reported in `past_due`.
+
+**`meter`.** The staff procedure `usage.daily` returns, beside the days, `meter`: what was reported
+(above 0) for each month the range touches (`metric`, `month`, `reported`). Deleting a tenant removes
+its rows; a tenant restore keeps them (`restore/outside.ts`), because they record the outside world.

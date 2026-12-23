@@ -4435,3 +4435,51 @@ Gaps in the contract (`src/wire.ts`): it has no text for the open question of a 
 constant `Message`; no instant for when an `fbclid` was first seen, so a bare click id gets the time of the
 result; and `WireAccount` says what was spent only beside a cap, so `getAccount` cannot give the `spentMinor` that the
 first `setAccountCap` of an account needs.
+
+## Final build, track T06D
+
+Track T06D bills AI use beyond the monthly allowance (the usage part of roadmap F16). A plan or
+tenant with the limit `ai.overage` = 1 is no longer stopped at `ai.tokens_month` while it is `active`
+with a subscription; the hourly job `billing-meter` reports the use above the allowance to the Stripe
+meter `ai_tokens`, to the tenant's own customer. It adds platform migration
+`0670_billing_meter.sql` (`platform.meter_reports` and five functions), the Stripe calls for the
+metered item and the meter, `billedBeyond` in `limits.status`, `meter` in `usage.daily`, meter calls
+in the Stripe stand-in and `pnpm kpi:meter`. No new variable, no online step, no screen (the row of
+`autobuild/UI_DEFERRED.md`). Nothing changes for anyone until staff set `ai.overage`
+(`docs/RUNBOOK.md`, "Billed AI use beyond the allowance").
+
+| Requirement | Status | Proof |
+| --- | --- | --- |
+| Q6.49 data | met, with the columns and functions of `docs/DECISIONS.md`, T06D plan 2 | `packages/db/test/platform/billing-meter.test.ts` |
+| Q6.50 Stripe calls | met against the stand-in only | `packages/server/test/billing`, `tools/stripe-mock/server.mjs` |
+| Q6.51 report | met | `packages/server/test/billing`, KM1-T06D |
+| Q6.52 billed instead of stopped | met, narrowed to tenants with a current subscription (T06D plan 10); showing it in the views is deferred | `packages/server/test/limits/status.test.ts` |
+| Q6.53 documents | met | this section, `docs/ARCHITECTURE.md`, `docs/RUNBOOK.md`, `docs/HUMAN_TODO.md` item 5.3 |
+
+Readings of the acceptance run (step T06DS04, 23 December 2026, `autobuild/kpi.json`; start =
+a33e2fd5):
+
+| Measure | Target | Start | Reading | Verdict |
+| --- | --- | --- | --- | --- |
+| KM1-T06D metering | 0 tenants with another sum, 0 units twice, 0 units astray | not applicable | 0, 0, 0 | pass |
+| K1 isolation | 0 leaks | 0 | 0 leaks, 2,523 cases | pass |
+| K2 permission matrix | 100 % | 100 % | 100 % | pass |
+| K3 list and total | list p95 300 ms, grouped 1000 ms | 47.7 ms and 553.3 ms (stored) | 51.5 ms and 667.2 ms; same machine against a33e2fd5: total ratio 1.01 | pass, not worse |
+| K4 migration under load | 0 failed of at least 5,000 | 0 | 0 failed of 5,117 | pass |
+| K5 signup | 60 s, provisioning 5 s | 6.11 s, 1.3 s | 7.75 s, 1.28 s | target met; signup 27 % slower than the stored start, not compared on the same machine |
+| K6 navigation and shell | 150 ms, 350 kB | 86 ms, 319.67 kB | 92.9 ms, 319.7 kB | target met; navigation 8 % above the stored start |
+| K7 fixtures | 100 % | 100 % | 100 % | pass |
+| KB1 change to features | 60 s | 30.65 s | 30.81 s | pass |
+| KB2 stage matrix | 100 % | 100 % | 100 % (473 of 473) | pass |
+| KB3 notices | none twice, none unsent | 0 | 0 | pass |
+| test:e2e | all pass | | 190 passed, 0 failed, 0 skipped | pass |
+| verify | exit 0 | | 1,516 s, 57,804 tests passed, 48 skipped | pass |
+
+Open: the suite `kpi:k1:selftest` no longer fits its 300 s (`autobuild/FINDINGS.md`, T06D-F3; not
+caused by this track).
+
+What is not verified: no live Stripe call was made. The meter, the metered prices, what Stripe
+answers to a repeated identifier, how soon its summary shows an event, the billing mode of the
+account's subscriptions, the grace period and the customer portal are known only from Stripe's pages
+and the stand-in (`docs/HUMAN_TODO.md` item 5.3). What the platform cannot promise is listed as (a)
+to (j) in `docs/RUNBOOK.md`.
