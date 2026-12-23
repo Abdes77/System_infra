@@ -1,0 +1,274 @@
+// @vitest-environment node
+// `largestBudget` (Q41.124): the answers are those of trying every budget with `guardChanges`, also where a budget
+// that fits is higher than one that does not, at a month end with the accounts in two months, and with an end day
+// that is moved after it.
+import * as fc from 'fast-check';
+import { describe, expect, it } from 'vitest';
+import { largestBudget } from '../src/budget.ts';
+import { addDays, localDayAt } from '../src/calendar.ts';
+import type { GuardAccount, GuardInput, GuardItem } from '../src/guard.ts';
+import {
+  afterChange,
+  answerTo,
+  budgetChange,
+  endDayChange,
+  everyBudget,
+  fromOf,
+  jumpState,
+  MONEY,
+  moneyAgainst,
+  type StateInput,
+  smallState,
+} from './budget-inputs.ts';
+import { broken, changeOf, createOf, deepFreeze, guardInput } from './guard-inputs.ts';
+import { rowsOf } from './spend-items.ts';
+
+const todayOf = (input: StateInput): string => {
+  const { timeZone } = input.accounts[0] as GuardAccount;
+  return localDayAt(Date.parse(input.now), timeZone);
+};
+
+/** Compares with every budget; true when a budget that does not fit is lower than the answer. */
+function isLargest(input: StateInput, endDay?: string): boolean {
+  const every = everyBudget(input, 'a', endDay);
+  const wanted = Math.max(0, every.lastIndexOf(true));
+  expect(largestBudget(input, 'a', 'c', endDay)).toBe(wanted);
+  return every.slice(0, wanted).includes(false);
+}
+
+describe('largestBudget is the largest that the guard finds no cap and not `funds` for', () => {
+  it.each([1, 2, 3, 4])('in small states with changes in flight (%i)', async (seed) => {
+    await fc.assert(
+      fc.property(smallState(), (input) => {
+        isLargest(input);
+      }),
+      { numRuns: 80, seed },
+    );
+  });
+
+  it.each([1, 2])('at a month end with accounts in two months (%i)', async (seed) => {
+    let held = 0;
+    await fc.assert(
+      fc.property(smallState(true), (input) => {
+        isLargest(input);
+        const most = largestBudget(input, 'a', 'c');
+        const { reasons, worstCase } = answerTo(input, budgetChange(input, 'a', most + 1));
+        if (worstCase === null && reasons.includes('total_cap')) {
+          held += 1;
+          // no higher one than the present budget, whatever the limits
+          const present = input.accounts[0]?.items[0]?.dailyMinor as number;
+          expect(most).toBeLessThanOrEqual(present);
+        }
+      }),
+      { numRuns: 80, seed },
+    );
+    expect(held).toBeGreaterThan(10);
+  });
+
+  it.each([1, 2])('where the budget equal to `previousMaxMinor` costs more (%i)', async (seed) => {
+    let passedOver = 0;
+    await fc.assert(
+      fc.property(jumpState(), (input) => {
+        if (isLargest(input)) passedOver += 1;
+        const most = largestBudget(input, 'a', 'c');
+        // nothing else stands against it there
+        expect(answerTo(input, budgetChange(input, 'a', most)).verdict).toBe('allowed');
+      }),
+      { numRuns: 60, seed },
+    );
+    expect(passedOver).toBeGreaterThan(20);
+  });
+});
+
+describe('largestBudget with an end day', () => {
+  /** The move fits after the budget, and no higher budget leaves room for it. */
+  function check(input: StateInput, ahead: number): void {
+    const endDay = addDays(todayOf(input), ahead);
+    const every = everyBudget(input, 'a', endDay);
+    const most = largestBudget(input, 'a', 'c', endDay);
+    const wanted = Math.max(0, every.lastIndexOf(true));
+    // a lifetime budget can make the move cost nothing more with a higher daily budget only; then the lower one
+    if (input.accounts[0]?.items[0]?.lifetimeLeftMinor === null) expect(most).toBe(wanted);
+    else expect(most).toBeLessThanOrEqual(wanted);
+    if (!every.includes(true)) return;
+    const change = budgetChange(input, 'a', most);
+    expect(moneyAgainst(input, change)).toStrictEqual([]);
+    const after = afterChange(input, change);
+    expect(moneyAgainst(after, endDayChange(after, 'a', endDay))).toStrictEqual([]);
+  }
+  const ahead = fc.integer({ min: 0, max: 35 });
+
+  it.each([1, 2])('both changes fit on one day, and with no higher budget (%i)', async (seed) => {
+    const states = fc.oneof(smallState(), smallState(true), jumpState());
+    await fc.assert(fc.property(states, ahead, check), { numRuns: 100, seed });
+  });
+});
+
+// ---------- by hand ----------
+
+/** E3 of Q41.115: 1,000 a day at Google, 2,000 a day read up to 8 January, and it is the 10th. */
+function e3(limitMinor: number, changed: Partial<GuardItem> = {}): StateInput {
+  const now = '2027-01-10T12:00:00Z';
+  const item: GuardItem = {
+    id: 'c',
+    ours: true,
+    status: 'active',
+    dailyMinor: 1000,
+    lifetimeLeftMinor: null,
+    endDay: '2027-02-05',
+    days: rowsOf('2027-01-01', '2027-01-10', 1000),
+    since: null,
+    edits: [],
+    ...changed,
+  };
+  const account: GuardAccount = {
+    id: 'a',
+    platform: 'google',
+    origin: 'managed',
+    currency: 'EUR',
+    timeZone: 'UTC',
+    mode: 'automatic',
+    stopped: false,
+    limitMinor,
+    figuresReadAt: now,
+    from: fromOf('google', '2027-01-10'),
+    spend: rowsOf('2027-01-01', '2027-01-08', 2000).map(({ day, maxMinor }) => ({
+      itemId: 'c',
+      day,
+      minor: maxMinor,
+    })),
+    spentBeforeMinor: 0,
+    items: [item],
+  };
+  return {
+    now,
+    stopped: false,
+    total: { limitMinor: 1_000_000, currency: 'EUR', rates: {} },
+    funds: { receivedMinor: 1_000_000, currency: 'EUR' },
+    accounts: [account],
+    inFlight: [],
+  };
+}
+
+const inAccount = (input: StateInput, changed: Partial<GuardAccount>): StateInput => ({
+  ...input,
+  accounts: input.accounts.map((account) => ({ ...account, ...changed })),
+});
+
+describe('largestBudget by hand', () => {
+  it('case E4: a cut starts the month anew, so only a deeper one fits', () => {
+    // 16,000 read, 2,000 for the 9th, 2,000 for the 10th and 22 days of the new budget
+    expect(largestBudget(e3(40_000), 'a', 'c')).toBe(909);
+    expect(largestBudget(e3(30_400), 'a', 'c')).toBe(472);
+    // over the limit as it is: 30,400 can come, and 18,000 + 2,000 + 22 x 472 = 30,384 raises nothing
+    expect(largestBudget(e3(20_000), 'a', 'c')).toBe(472);
+    // a change to the budget it has: 16,000 + 2,000 + 31 x 1,000, a change to 1,001 only 42,022
+    expect(largestBudget(e3(42_022), 'a', 'c')).toBe(1001);
+    expect(largestBudget(e3(42_021), 'a', 'c')).toBe(999);
+  });
+
+  it('with an end day: a day of the old budget is counted once for both', () => {
+    expect(largestBudget(e3(40_000), 'a', 'c', '2027-02-10')).toBe(909);
+    // 16,000 + 2,000, then twice the new budget for today and 22 days of it: 24 x 1,250 = 30,000
+    expect(largestBudget(e3(48_000), 'a', 'c', '2027-02-10')).toBe(1250);
+    expect(largestBudget(e3(48_000), 'a', 'c')).toBe(1272);
+    expect(largestBudget(e3(48_000), 'a', 'c', '2027-02-30')).toBe(0);
+  });
+
+  it('is 0 for what is not there', () => {
+    expect(largestBudget(e3(40_000), 'a', 'x')).toBe(0);
+    expect(largestBudget(e3(40_000), 'x', 'c')).toBe(0);
+    expect(largestBudget({ ...e3(40_000), accounts: [] }, 'a', 'c')).toBe(0);
+  });
+
+  it('finds a campaign that is only being made', () => {
+    const input = inAccount(e3(40_000), { items: [], spend: [] });
+    const start = { kind: 'set_status', objectId: null, planKey: 'c1', status: 'active' } as const;
+    const inFlight = [changeOf('a', createOf('c1', 500, '2027-02-05')), changeOf('a', start)];
+    // the start may have worked, so a change counts the month anew: 2 x 500 for today and 31 budgets
+    const most = largestBudget({ ...input, inFlight }, 'a', 'a/c1');
+    const caps = (toMinor: number) =>
+      moneyAgainst({ ...input, inFlight }, budgetChange(input, 'a', toMinor, 'a/c1'));
+    expect([most > 1000, caps(most), caps(most + 1)]).toStrictEqual([true, [], ['month_cap']]);
+    expect(largestBudget({ ...input, inFlight }, 'a', 'a/c1', '2027-02-10')).toBe(most);
+  });
+
+  it('is the largest that raises nothing where the amounts cannot be compared', () => {
+    const paused: Partial<GuardItem> = { status: 'paused', days: [] };
+    const input = inAccount(e3(40_000, paused), { spend: [] });
+    // a paused campaign costs nothing, so only the account's limit holds the budget
+    expect(largestBudget(input, 'a', 'c')).toBe(40_000);
+    const { total, accounts } = input;
+    const other = { ...(accounts[0] as GuardAccount), id: 'b', currency: 'USD' };
+    const running = { ...other, items: e3(0).accounts[0]?.items ?? [] };
+    const unknown: StateInput[] = [
+      { ...input, total: { ...total, limitMinor: null } },
+      inAccount(input, { limitMinor: null }),
+      { ...input, total: { ...total, limitMinor: Number.NaN } },
+      { ...input, accounts: [...accounts, { ...running, origin: 'connected' }] },
+      { ...input, accounts: [...accounts, { ...running, timeZone: 'nowhere' }] },
+      inAccount(input, { timeZone: 'nowhere' }),
+      { ...input, now: 'never' },
+    ];
+    for (const one of unknown) expect(largestBudget(one, 'a', 'c')).toBe(1000);
+    // no budget may be put in place of one that is not known
+    expect(largestBudget(e3(40_000, { dailyMinor: null }), 'a', 'c')).toBe(0);
+    // no funds: every raise needs them
+    expect(largestBudget({ ...input, funds: null }, 'a', 'c')).toBe(1000);
+  });
+
+  it('gives a budget that raises nothing while others have left the month', () => {
+    // 30 April 19:00 in New York; Amsterdam has left April and spent in it
+    const now = '2027-04-30T23:00:00Z';
+    const input = (platform: GuardAccount['platform']): StateInput => {
+      const e = e3(100_000, {
+        endDay: '2027-05-20',
+        days: rowsOf('2027-04-01', '2027-04-30', 1000),
+      });
+      const account = {
+        ...(e.accounts[0] as GuardAccount),
+        figuresReadAt: now,
+        from: '2027-04-01',
+        platform,
+        timeZone: 'America/New_York',
+        spend: rowsOf('2027-04-01', '2027-04-29', 1000).map(({ day, maxMinor }) => ({
+          itemId: 'c',
+          day,
+          minor: maxMinor,
+        })),
+      };
+      const left = { ...account, id: 'b', timeZone: 'Europe/Amsterdam', items: [] };
+      return { ...e, now, accounts: [account, left] };
+    };
+    // 28,000 read: yesterday and today can cost 2,400 of the 30,400, but 4,000 after any change
+    expect(largestBudget(input('google'), 'a', 'c')).toBe(0);
+    // up to the 20th: as it is 4 budgets are left of this week, and 20.25 follow. After a change its last four days
+    // can cost 3 x 1,250 and 1.25 of the new budget: 3,750 + 21.5 x 953 = 24,239.5, and not over 24,250
+    const tiktok = input('tiktok');
+    expect(largestBudget(tiktok, 'a', 'c')).toBe(953);
+    const { reasons, worstCase } = answerTo(tiktok, budgetChange(tiktok, 'a', 954));
+    expect([reasons, worstCase]).toStrictEqual([['total_cap'], null]);
+  });
+});
+
+describe('broken data (Q41.116)', () => {
+  it('never throws, changes nothing and gives a budget the guard finds no cap for', async () => {
+    const picks = fc.record({ pick: fc.nat(), which: fc.nat({ max: 8 }) });
+    await fc.assert(
+      fc.property(guardInput(), picks, fc.boolean(), (made, { pick, which }, isSound) => {
+        const input: GuardInput = deepFreeze(isSound ? made : broken(made, pick, which));
+        const [{ id, items }] = input.accounts as [GuardAccount];
+        const objectId = items[0]?.id ?? 'c';
+        const most = largestBudget(input, id, objectId);
+        expect(Number.isSafeInteger(most) && most >= 0).toBe(true);
+        const withEnd = largestBudget(input, id, objectId, '2027-02-03');
+        expect(Number.isSafeInteger(withEnd) && withEnd >= 0).toBe(true);
+        if (most === 0) return;
+        const change = budgetChange(input, id, most, objectId);
+        const { reasons } = answerTo(input, change);
+        expect(reasons.filter((reason) => MONEY.includes(reason))).toStrictEqual([]);
+      }),
+      { numRuns: 250, seed: 6 },
+    );
+  });
+});

@@ -1,5 +1,6 @@
 // The plan format, the difference to what runs, the spending guard and the watchdog of
 // design part 41 (14.4, 14.5). The simulated platform is `@erp/ads/simulate`, for tests only.
+export { fundedUntil, largestBudget, largestDaily, largestMovableDaily } from './budget.ts';
 export type { Capability, EditRule, SpendRule, TextField } from './capabilities.ts';
 export { CAPABILITIES } from './capabilities.ts';
 export type { Change, ChangeAction, ChangeBasis, LiveObject } from './change.ts';

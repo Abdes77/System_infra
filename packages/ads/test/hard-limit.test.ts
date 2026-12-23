@@ -1,8 +1,9 @@
 // @vitest-environment node
 // `managed.hardLimit` says that a platform can stop spending by itself. It is a second net and never a
 // reason to look less closely (Q41.103, design 4.8): with any other value at any platform the guard, the
-// watchdog and the worst case give the same bytes. `src` has no switch for it, so the module is replaced.
+// watchdog, the worst case, the budgets and the funded days give the same bytes. `src` has no switch for it, so the module is replaced.
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fundedUntil, largestBudget, largestDaily, largestMovableDaily } from '../src/budget.ts';
 import { type Capability, CAPABILITIES as REAL } from '../src/capabilities.ts';
 import { worstCase } from '../src/funds.ts';
 import { guardChanges } from '../src/guard.ts';
@@ -21,14 +22,56 @@ interface Asked {
   guardChanges: typeof guardChanges;
   watchSpend: typeof watchSpend;
   worstCase: typeof worstCase;
+  largestDaily: typeof largestDaily;
+  largestMovableDaily: typeof largestMovableDaily;
+  largestBudget: typeof largestBudget;
+  fundedUntil: typeof fundedUntil;
 }
 
-const answersOf = ({ guardChanges, watchSpend, worstCase }: Asked): string[] => [
+/** A new campaign at each platform, and whether its end day will be moved. */
+const NEW = PLATFORMS.flatMap((platform) =>
+  ['2027-01-01', '2027-01-28', '2027-02-15'].map((startDay) => ({
+    platform,
+    limitMinor: 60_000,
+    spentThisMonthMinor: 5000,
+    startDay,
+    moveBy: 3,
+  })),
+);
+/** Every third case of the guard with a campaign in it; an answer takes some twenty of the guard. */
+const RUNNING = guardCases
+  .filter((_, n) => n % 3 === 0)
+  .flatMap(({ input }) => {
+    const [account] = input.accounts.filter(({ items }) => items.length > 0);
+    return account ? [{ input, accountId: account.id, objectId: account.items[0]?.id ?? '' }] : [];
+  });
+
+type Budgets = Omit<Asked, 'guardChanges' | 'watchSpend' | 'worstCase'>;
+const budgetAnswersOf = (asked: Budgets): string[] => [
+  ...NEW.map((input) => `${asked.largestDaily(input)} ${asked.largestMovableDaily(input)}`),
+  ...RUNNING.map(({ input, accountId, objectId }) => {
+    const budget = asked.largestBudget(input, accountId, objectId);
+    const movable = asked.largestBudget(input, accountId, objectId, '2027-02-01');
+    return `${budget} ${movable} ${asked.fundedUntil(input)}`;
+  }),
+];
+
+const answersOf = ({ guardChanges, watchSpend, worstCase, ...budgets }: Asked): string[] => [
   ...guardCases.map(({ input }) => JSON.stringify(guardChanges(input))),
   ...watchCases.map(({ input }) => JSON.stringify(watchSpend(input))),
   ...spendCases.map(({ input }) => JSON.stringify(worstCase(input))),
+  ...budgetAnswersOf(budgets),
 ];
-const expected = answersOf({ guardChanges, watchSpend, worstCase });
+const expected = answersOf({
+  guardChanges,
+  watchSpend,
+  worstCase,
+  largestDaily,
+  largestMovableDaily,
+  largestBudget,
+  fundedUntil,
+});
+const budgetsExpected = expected.slice(guardCases.length + watchCases.length + spendCases.length);
 
 /** What is asked, loaded anew with every module under it and another table of capabilities. */
 async function withTable(CAPABILITIES: Table): Promise<Asked> {
@@ -37,8 +80,18 @@ async function withTable(CAPABILITIES: Table): Promise<Asked> {
   const { guardChanges } = await import('../src/guard.ts');
   const { watchSpend } = await import('../src/watch.ts');
   const { worstCase } = await import('../src/funds.ts');
+  const budgets = await import('../src/budget.ts');
   expect((await import('../src/capabilities.ts')).CAPABILITIES).toBe(CAPABILITIES);
-  return { guardChanges, watchSpend, worstCase };
+  const { largestDaily, largestMovableDaily, largestBudget, fundedUntil } = budgets;
+  return {
+    guardChanges,
+    watchSpend,
+    worstCase,
+    largestDaily,
+    largestMovableDaily,
+    largestBudget,
+    fundedUntil,
+  };
 }
 
 afterEach(() => {
@@ -74,5 +127,7 @@ describe('managed.hardLimit', () => {
     const loaded = await withTable(Object.fromEntries(higher) as Table);
     const changed = answersOf(loaded).filter((answer, i) => answer !== expected[i]);
     expect(changed.length).toBeGreaterThan(100);
+    const own = budgetAnswersOf(loaded).filter((answer, i) => answer !== budgetsExpected[i]);
+    expect(own.length).toBeGreaterThan(20);
   });
 });
