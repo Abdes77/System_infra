@@ -4,7 +4,7 @@ What was reviewed: `docs/design/part-45.md`, the specs `autobuild/specs/TWS1` to
 
 **Verdict of the reviewer.** "Not ready to cut as it stands. Repair 1 to 11 first; 12 to 24 can be repaired in the same pass. The structure is right and no finding asks for a different design."
 
-**State.** Every finding was accepted and is repaired in the documents by the session that wrote the design. The repairs have not been reviewed a second time; the Fable review that `autobuild/COORDINATION.md` section 13, point 4, asks for is still owed (`autobuild/FABLE_OWED.md`) and should read them first.
+**State.** Every finding was accepted and repaired by the session that wrote the design. The second independent review, on Fable, was done on 23 December 2026: it found the repairs 1, 2, 4, 8, 12, 14 and 16 incomplete and more points besides; see "Second review" at the end of this page.
 
 ## Must
 
@@ -47,3 +47,30 @@ What was reviewed: `docs/design/part-45.md`, the specs `autobuild/specs/TWS1` to
 ## Found sound
 
 Every point of section 19 of the requirements has a track. The statements about what exists were true wherever they were sampled in the code. The quoted contracts of parts 41, 43, TSCH2, TINB2 and TWEM match their sources. No direct path from one tenant to another was found. The law on the withdrawal function matches the directive; the reference to the Swedish act could not be confirmed and is for the lawyer of 12.TWS10-1.
+
+## Second review (23 December 2026)
+
+Done on Fable by an agent that had not seen the work (`autobuild/COORDINATION.md` section 13, point 4). Verdict: "yes after the must-findings". Of the 24 repairs above it found 3, 5, 6, 7, 9, 10, 11, 13, 15 and 17 to 24 right as written, and 1, 2, 4, 8, 12, 14 and 16 incomplete. All 18 findings were accepted; none was turned down.
+
+| # | Kind | Finding | Accepted; where repaired |
+| --- | --- | --- | --- |
+| 1 | must | The pay address could not find its tenant; the payment row lacked columns | `payUrl` lies on the tenant's own workspace host, so the host names the tenant; all columns listed, with `pay_token_hash`, `pay_until`, `lines`, `received_minor`, `refunded_minor`. TWS9 Q45.903, Q45.904, Q45.907; TWS10 Q45.1005; design D20, section 8 |
+| 2 | must | A restricted tenant went on selling and could not refund, cancel or pause; the withdrawal function went away with the site | Shop and booking take nothing new in `restricted`; the procedures that stay allowed are named and use the existing mark `lockExempt`; the order's mail carries a withdrawal link that needs no site. TWS1 Q45.115; TWS2 Q45.207; TWS8 Q45.810; TWS10 Q45.1007, Q45.1008, Q45.1011; D17, section 5; C45-6 |
+| 3 | must | Origin and customer worked for forms only | An outcome points at its lead (`lead_type_id`, `lead_record_id`), written by the job of the entry; origin and customer follow that pair for all three kinds. A paid sale **is** a result of its own for TADC. TWS8 Q45.804; TWS3 Q45.308, Q45.309; TWS13 Q45.1301, Q45.1305; the blocks quoted in TWS2, TWS10, TWS17; sections 4, 5, 7, 20 |
+| 4 | must | The door counted strangers in the sign-in's table; tickets were single-use at three endpoints only | `platform.door_marks` (4578) behind `platform_api`, cleaned by a job; a ticket opens one endpoint once, everywhere; KWS9 measures sign-in under the door's load. TWS18 Q45.1801, Q45.1802, Q45.1806; TWS3 Q45.305; section 8 |
+| 5 | should | `private, no-cache` could stop the network from keeping pages | `public, max-age=0, must-revalidate`. TWS1 Q45.107; section 5; 12.TWS1-2 |
+| 6 | should | Payment events, disputes, the account's state and connecting were open | A table of events; `disputed` and `differs`; `account_not_ready`; the platform creates the account and stores its id first. TWS9 Q45.901, Q45.902, Q45.904, Q45.905 |
+| 7 | should | With Stripe Tax on, a paid order could stay unpaid for us | Every line is sent with tax included; the state `differs` can be paid back in full. TWS9 Q45.905, Q45.910; TWS10 Q45.1005, Q45.1009; section 19 |
+| 8 | should | The triggers did not say who staff is, and would stop a purge | Bound to `erp_admin` and `erp_migrator`; a purge among the attack cases. TWS1 Q45.102, Q45.103, S02; TWS12 Q45.1204 |
+| 9 | should | The look at suspicious sites | `tenant.site_flags` (4508), a nightly job, no going live without a check, no private link for a flagged version. TWS1 Q45.102, Q45.104, Q45.109; TWS12 Q45.1204 |
+| 10 | should | Suspect entries became leads by themselves | They wait for an admin and are deleted after 30 days; the numbers of the form's door are given. TWS8 Q45.804, Q45.811; TWS18 Q45.1803 |
+| 11 | should | What an audit row may hold | One line in the rules of every spec of the part; KWS11 reads the audit log too |
+| 12 | should | Two frozen clauses do change | Named, with reason, line and review, under "Frozen clauses changed" of TWS3 (5.1) and TWS1 (section 3); D18 |
+| 13 | should | Tracks and owners | TWS18 needs TWS7; early steps of TWS18 and TWS3 named in the tracks file and section 15; the crawler's half is TWS11's (Q45.1114), `isOwnSite` TWS1's; TWS17 owns 4575 to 4577 |
+| 14 | should | The staff list could not be filtered | `platform.site_states` (4566), a copy kept by a job. TWS12 Q45.1201, Q45.1208 |
+| 15 | should | The WebAssembly did not reach the hosted function | Copied beside the bundle, read at the first call, tested from the output of the build. TWS18 Q45.1804 |
+| 16 | should | The owner's own website had no address | A staff-only way for exactly the main domain and its `www.`. TWS12 Q45.1209; TWS15 Q45.1505; D1; open point C45-7; 12.TWS12-2 |
+| 17 | should | Seven small things | (a) TWS1 Q45.116; (b) Q45.107; (c) TWS7 KWS3 and the block about parts; (d) section 4; (e) TWS4 Q45.406; (f) TWS15 Q45.1503: a key of its own, asked of TAB5; (g) `isbot` is not taken any more |
+| 18 | should | The lawyer was not told that `utm` values are kept after a refusal | 12.TWS3-1 |
+
+What the reviewer did not check stands as open in the design, section 18, with the place where each will be proven.
