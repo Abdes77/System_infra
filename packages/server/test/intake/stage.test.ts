@@ -645,7 +645,8 @@ describe('addSourceInfo', () => {
     for (const kind of ['fields', 'pipelines', 'users', 'files', 'deleted'] as const) {
       await add({ kind, items: ['old'] });
     }
-    await add({ items: [{ name: 'a\0b', in: ['\ud800'] }], object: 'deals' });
+    // The names of members come from the source as well: a set of fields by their labels.
+    await add({ items: [{ name: 'a\0b', in: ['\ud800', { 'c\0\udc00': 1 }] }], object: 'deals' });
     await add({ items: ['2'], seq: 2 });
     await add({ items: ['new'], seq: 1 });
     const stored = await sql<{ page: string }>(
@@ -658,7 +659,7 @@ describe('addSourceInfo', () => {
       'deleted  1 ["old"]',
       'fields  1 ["new"]',
       'fields  2 ["2"]',
-      'fields deals 1 [{"in": ["\ufffd"], "name": "ab"}]',
+      'fields deals 1 [{"in": ["\ufffd", {"c\ufffd": 1}], "name": "ab"}]',
       'files  1 ["old"]',
       'pipelines  1 ["old"]',
       'users  1 ["old"]',

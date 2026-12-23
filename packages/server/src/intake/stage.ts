@@ -17,6 +17,7 @@ import { intakeLimitsOf } from '@erp/config';
 import {
   type Actor,
   commitChange,
+  type Json,
   type JsonObject,
   type TenantDb,
   type TenantWriteTx,
@@ -56,6 +57,16 @@ const NAME_MAX = 200;
  */
 const cleanText = (text: string): string =>
   (text.replaceAll('\0', '') as string & { toWellFormed(): string }).toWellFormed();
+
+/** `value` with every text in it clean, the names of its members too. */
+function cleanJson(value: Json): Json {
+  if (typeof value === 'string') return cleanText(value);
+  if (Array.isArray(value)) return value.map(cleanJson);
+  if (typeof value !== 'object' || value === null) return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([name, member]) => [cleanText(name), cleanJson(member)]),
+  );
+}
 
 const cut = (text: string, length: number): string => [...text].slice(0, length).join('');
 
@@ -483,9 +494,7 @@ export async function addSourceInfo(
       info.kind,
       info.object === '' ? '' : keyOf(info.object),
       info.seq,
-      JSON.stringify(info.items, (_, value) =>
-        typeof value === 'string' ? cleanText(value) : value,
-      ),
+      JSON.stringify(info.items.map(cleanJson)),
       info.runId,
     ],
   );

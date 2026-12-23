@@ -2,10 +2,10 @@ STATUS: DONE
 
 # TIMPS1S06c · Writing staging
 
-Verify: exit 0 in 1682 s
-Added to verify: 7.7 s
+Verify: exit 0 in 1787 s
+Added to verify: 9.6 s
 
-The whole `pnpm verify` ran once to its end after the last change of code: `Test Files 1637 passed | 26 skipped (1663)`, `Tests 65778 passed | 48 skipped (65826)`.
+The two lines above are those of the review's run, after its change of code (the build's own: 1682 s, 7.7 s). In both runs: `Test Files 1637 passed | 26 skipped (1663)`, `Tests 65778 passed | 48 skipped (65826)`.
 A run before it I stopped myself after 105 s, to correct a type error in `support.ts` that no phase checks. Copy: `.tmp/timps1-verify-TIMPS1S06c.json`.
 
 ## Done when
