@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T04:13:16Z",
   "runner": "016VpDmmotXuZ8AKyBJKFhkb",
   "lean": true,
-  "current": {
-    "id": "T20BS03a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "aba02f540345246016763d3fd0b93d1a5655b225",
-    "issued": false,
-    "issued_at": "2026-12-23T05:48:49Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T20BS01": {
       "status": "done",
@@ -35,8 +26,12 @@
       "review": "applied"
     },
     "T20BS03a": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T07:28:54Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T20BS03": {
       "status": "todo",
