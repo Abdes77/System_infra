@@ -6019,3 +6019,7 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADMS13a: a claim whose call never went out is taken back (`attempt` - 1); `sent_at` becomes null when nothing was sent in this round, else it stays at the claim that was taken back.
 - TADMS13a: a new round without a Page keeps a Page that was named and refused in `identity_wanted`, so that nobody is asked twice; with a Page, the old Page takes that place, as contract section 6, point 17 says.
 - TADMS13a: the audit row of a move has the object kind `ads_account_request` with the platform as its id.
+- TADMS01a: only INCREASE_BALANCE and DECREASE_BALANCE are transfers, on Q41.1212's naming; ADD_BALANCE, REFUND, CANCELLATION and RETURN_OF_REMAINING_BUDGET are "not said" (`transfer: false`), because TikTok's page gives only their names.
+- TADMS01a: the sign of a transaction is read from `amount_type` with the unsigned value (the page's NEGATIVE example has a positive number); BILL_PAYMENT and `amount_type` OTHER are left out as moving no balance; a transfer type whose `amount_type` contradicts it is `answer_incomplete`.
+- TADMS01a: the list is asked one day wider at each end and filtered after converting, since TikTok does not say in which zone `start_time` and `end_time` are read.
+- TADMS01a: a balance row with any `payment_portfolio_id` gives no `maxBackMinor`, since the balances are then the portfolio's.

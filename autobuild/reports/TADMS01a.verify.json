@@ -1,0 +1,12 @@
+{
+ "step": "TADMS01a",
+ "at": "2026-12-23T22:07:23.232Z",
+ "exit": 0,
+ "seconds": 1672,
+ "files": 1560,
+ "tests": 59703,
+ "failedTests": 0,
+ "failedFiles": [],
+ "hash": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+ "code": {}
+}
