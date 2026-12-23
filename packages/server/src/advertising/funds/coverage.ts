@@ -2,7 +2,7 @@
  * How many days of a month the tenant's money covers, for lead finding (track TADY, Q41.529). The
  * definition is contract section 17.3; `coveredDays` holds its rules, `paidDays` reads the rows.
  */
-import { daysIn, monthOf } from './amounts.ts';
+import { dayOf, daysIn, monthOf } from './amounts.ts';
 import type { Reader } from './book.ts';
 import type { ChargeRow } from './charges.ts';
 
@@ -22,8 +22,6 @@ interface Facts {
   charges: Charge[];
 }
 
-const dayOf = (at: Date): string => at.toISOString().slice(0, 10);
-
 /** The days of the month from `day` (`YYYY-MM-DD`) on, that day included. */
 function daysFrom(day: string, month: string): number {
   const paidIn = day.slice(0, 7);
@@ -32,7 +30,10 @@ function daysFrom(day: string, month: string): number {
 }
 
 /** Whether the charge pays for the month; a raise pays for none, it only makes one dearer. */
-function covers({ purpose, period, throughMonth }: Charge, month: string): boolean {
+export function covers(
+  { purpose, period, throughMonth }: Pick<ChargeRow, 'purpose' | 'period' | 'throughMonth'>,
+  month: string,
+): boolean {
   if (purpose === 'renewal') return throughMonth === month;
   return purpose === 'first' && period.slice(0, 7) <= month && month <= throughMonth;
 }

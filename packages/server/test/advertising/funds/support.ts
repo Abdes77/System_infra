@@ -5,6 +5,7 @@
  */
 import {
   type Actor,
+  commitChange,
   getTenantDb,
   OUTBOX_SOURCE,
   type OutboxEvent,
@@ -13,9 +14,9 @@ import {
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, grantTenantFeature, withConn } from '@erp/db/testing';
+import type { JobContext } from '@erp/jobs';
 import type Stripe from 'stripe';
 import { signature, startStripeMock } from '../../../../../tools/stripe-mock/server.mjs';
-import { attemptCharge } from '../../../src/advertising/funds/attempt.ts';
 import {
   type FundingRow,
   ledgerOf,
@@ -30,8 +31,6 @@ import {
   monthOf,
   type NewCharge,
   saveCharge,
-  unpaidCharges,
-  unsettledVoids,
 } from '../../../src/advertising/funds/charges.ts';
 import {
   changeFunds,
@@ -41,8 +40,7 @@ import {
   fundsActor,
 } from '../../../src/advertising/funds/deps.ts';
 import { setFeeOverride } from '../../../src/advertising/funds/fee.ts';
-import { settleVoid } from '../../../src/advertising/funds/invoice.ts';
-import { syncInvoice } from '../../../src/advertising/funds/sync.ts';
+import { FUNDS_JOB, type JobDeps, runFunds } from '../../../src/advertising/funds/job.ts';
 import { createAuth, findOrCreateUser, provisionOrganization } from '../../../src/auth/index.ts';
 import { createStripeClient, subscriptionFields } from '../../../src/billing/index.ts';
 import { saveSubscription } from '../../../src/billing/store.ts';
@@ -505,16 +503,30 @@ export async function receivedOf(db: TenantDb): Promise<[media: number, fee: num
   return [receivedMinor, feeMinor, taxMinor];
 }
 
+/** The context the runner gives a run of the job for this tenant. */
+export function jobContext(db: TenantDb, signal = new AbortController().signal): JobContext {
+  return {
+    job: FUNDS_JOB,
+    tenantId: db.tenantId,
+    attempt: 1,
+    lastAttempt: false,
+    signal,
+    db,
+    actor: fundsActor(),
+    idempotencyKey: `${FUNDS_JOB}:${newId()}`,
+    commit: (one) => commitChange(db, one),
+  };
+}
+
 /**
- * What the job does with charges that exist (contract section 10): tells Stripe of the voids, books
- * what was paid, then tries what is due. `deps.now` must be past the lease of a try that died.
+ * The job, with its continuations: tells Stripe of the voids, books what was paid, tries what is due
+ * and renews. `deps.now` must be past the lease of a try that died.
  */
-export async function finishCharges(db: TenantDb, deps: FundsDeps): Promise<void> {
-  for (const { id, stripeInvoiceId } of await db.read(unsettledVoids)) {
-    const settled = await settleVoid(db, id, deps);
-    if (settled === 'paid' && stripeInvoiceId) await syncInvoice(stripeInvoiceId, deps);
+export async function finishCharges(db: TenantDb, deps: JobDeps): Promise<void> {
+  for (let runs = 0; runs < 50; runs += 1) {
+    if (!(await runFunds(jobContext(db), deps))) return;
   }
-  for (const { id } of await db.read((tx) => unpaidCharges(tx))) await attemptCharge(db, id, deps);
+  throw new Error('finishCharges: the job never ends');
 }
 
 /** How many invoices of the customer can be paid at Stripe at this moment. */

@@ -4,18 +4,10 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { inForce } from '../../../src/advertising/funds/amounts.ts';
-import { attemptCharge } from '../../../src/advertising/funds/attempt.ts';
-import { lockFunding } from '../../../src/advertising/funds/book.ts';
-import {
-  insertCharge,
-  unpaidCharges,
-  unsettledVoids,
-} from '../../../src/advertising/funds/charges.ts';
+import { unpaidCharges, unsettledVoids } from '../../../src/advertising/funds/charges.ts';
 import type { FundsDeps, FundsPoint } from '../../../src/advertising/funds/deps.ts';
-import { markVoid } from '../../../src/advertising/funds/invoice.ts';
 import { setBudget } from '../../../src/advertising/funds/set-budget.ts';
 import {
-  change,
   chargesOf,
   type FundsRig,
   type FundsTenant,
@@ -187,37 +179,9 @@ describe('setBudget: two at once', () => {
 describe('setBudget: the job in between', () => {
   const NEW_YEAR = new Date('2027-01-01T00:00:00Z');
 
-  /** What the job of the renewals does: a charge for January by what is wanted under the lock. */
-  async function renew(tenant: FundsTenant, at?: At): Promise<void> {
-    const { db } = tenant;
-    const made = await change(db, async (tx) => {
-      const { wantedMinor, renew, agreedFeeBp } = await lockFunding(tx);
-      if (!renew || wantedMinor === null || agreedFeeBp === null) return null;
-      const month = '2027-01';
-      const [covered] = await tx.query(
-        `select 1 as yes from tenant.ads_charges where tenant_id = $1::uuid
-          and purpose = 'renewal' and through_month = $2 and state <> 'void'`,
-        [tx.tenantId, month],
-      );
-      if (covered) return null;
-      for (const { id } of await unpaidCharges(tx, 'raise')) await markVoid(tx, id, rig.now());
-      const { charge } = await insertCharge(
-        tx,
-        {
-          purpose: 'renewal',
-          month,
-          throughMonth: month,
-          budgetMinor: wantedMinor,
-          mediaMinor: wantedMinor,
-          feeBp: agreedFeeBp,
-          currency: tenant.currency,
-        },
-        rig.now(),
-      );
-      return charge.id;
-    });
-    if (made) await attemptCharge(db, made, watched(tenant, at));
-  }
+  /** The job: the renewal for January by what is wanted under the lock, tried at once. */
+  const renew = (tenant: FundsTenant, at?: At): Promise<void> =>
+    finishCharges(tenant.db, watched(tenant, at));
 
   /** 200 in force since 10 December; now it is 28 December, and January is to be renewed. */
   async function ready() {

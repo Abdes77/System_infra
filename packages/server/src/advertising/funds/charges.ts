@@ -146,6 +146,12 @@ export async function chargeOfInvoice(
   return row ? readRow(COLUMNS, row) : null;
 }
 
+/** Every charge of the tenant, whatever its state, in the order made. */
+export async function everyCharge(db: Reader): Promise<ChargeRow[]> {
+  const rows = await db.query(`${CHARGES} order by created_at, id`, [db.tenantId]);
+  return rows.map((row) => readRow(COLUMNS, row));
+}
+
 /** The charges that are `draft`, `open` or `failed`, oldest first. */
 export async function unpaidCharges(db: Reader, purpose?: ChargePurpose): Promise<ChargeRow[]> {
   const rows = await db.query(

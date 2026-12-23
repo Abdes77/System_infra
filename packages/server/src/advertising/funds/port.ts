@@ -5,16 +5,13 @@
 import type { TenantDb, TenantWriteTx } from '@erp/db';
 import { type FundsPort, registerFundsPort } from '../funds-port.ts';
 import { chargeableFee } from './agreement.ts';
-import { inForce, monthOf, nextMonth } from './amounts.ts';
+import { inForce, monthOf, nextMonth, RENEWAL_DAYS_BEFORE } from './amounts.ts';
 import { ledgerOf, type Reader, readFunding } from './book.ts';
 import { changeFunds, type FundsDeps } from './deps.ts';
 import { feeOf, feeOfTenant } from './fee.ts';
 import { setBudget, settleVoids } from './set-budget.ts';
 import { bookSpend } from './spend.ts';
 import { windDown } from './stop.ts';
-
-/** A renewal is made this many days before its month begins (Q41.516). */
-const RENEWAL_DAYS_BEFORE = 5;
 
 const timeOf = (deps: FundsDeps): Date => deps.now?.() ?? new Date();
 

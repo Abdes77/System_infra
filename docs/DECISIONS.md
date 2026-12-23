@@ -5692,6 +5692,16 @@ Choices of the steps:
 - TADYS09b: `nextChargeMinor` is the whole wanted budget and its fee, the most the next charge can be. What will be left over makes it cheaper, but the rule for that (`need`, contract sections 8 and 17.4) comes with S10 and depends on spending that has not happened yet.
 - TADYS09b: `nextChargeOn` is five days before the first month without a `first` or `renewal` that is not void, or today when that day has passed. An unpaid one counts as the charge of its month, as "covered" does in contract section 8. With no next charge it is null and the amount 0.
 - TADYS09b: `stop` uses `settleVoids` of `set-budget.ts`, now exported: an invoice paid just before the stop is counted at once, and when Stripe is silent `stop` still succeeds, since collection has ended with the commit; the void stays unsettled for the job.
+- TADYS10: at any moment a renewal can be due for one month only: the next one from five days before it begins, else the present one. Without this an unpaid renewal of January, voided by that of February on 27 January, would leave January uncovered, and the two would void each other at every run.
+- TADYS10: a renewal of the present month counts only the days left also when collection began in that month (a first charge of the 2nd that was replaced and paid all the same); by the second day alone it would charge a day the first charge did not cost.
+- TADYS10: `need` is spread over the month of the last day before the renewal's days: that is the month before for a renewal made on the 1st or 2nd, and the present month for a late one.
+- TADYS10: the newest `first` whose money came is one that is `paid` or has `paid_at`; its day of payment begins the settled days (contract section 8), its day of making the 14 days of contract 17.4, both counted in UTC days.
+- TADYS10: a renewal of 0 is told in the transaction that makes it (`tellFundsIn`), not by a `tellFunds` after it: a process that dies in between would never tell it.
+- TADYS10: "alarm `fee_missing` once a month" is remembered by a ledger row of 0, kind `adjusted`, key `fee_missing:<month>`, note `fee_missing`, as contract 17.6 does for `share_open`: there is no column for it, and the app role cannot read the audit log. It changes no total and pays no day (`paidDays` takes only what is above 0).
+- TADYS10: a sync that ends in an error, or whose invoice leads to no tenant (deleted at Stripe, customer gone), stamps `synced_at` by the job, so that it goes behind the others: after an error it is due again in 15 minutes, also when it is read once a day; one that leads nowhere after its usual time.
+- TADYS10: unfinished charges and open refunds are found by one query on `ads_charges.synced_at`, since one `syncInvoice` reads all of an invoice; two refunds of one charge cost one reading.
+- TADYS10: before an abandoned `first` is given up its invoice is read once more, whenever it was read last: money that came in the last minutes keeps collection going. Without an answer it is not given up in that run.
+- TADYS10: when Stripe refuses or is silent in one item, the run goes on with the others and then fails (`advertising.funds: an item failed (<class>)`), so the queue tries again and staff see it. A try that is declined is no error.
 
 ## Preview repair for main
 
