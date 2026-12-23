@@ -65,6 +65,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - T15U: chain c, since 2026-12-23T02:14Z
 - T16C: chain c, since 2026-12-23T02:14Z
 - T17O: chain c, since 2026-12-23T02:14Z
+- T18A: chain c, since 2026-12-23T02:14Z
 - T18L: chain c, since 2026-12-23T02:14Z
 - T20C: chain e, since 2026-12-22T14:35Z
 - T21C: chain b, since 2026-12-22T14:07Z
