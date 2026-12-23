@@ -3,7 +3,9 @@
 // literal of a filter is found, with the field it is compared with. `screen world`: the workspace
 // and the fixture files the other tests of a screen stand on are what they say they are.
 // `checkScreen`: a screen is refused for whatever this person may not see or draw, and a hidden
-// thing is answered exactly as one that never existed.
+// thing is answered exactly as one that never existed. `trimScreen`: a screen cut to what another
+// person may see, one test for each rule. `generated screens`: 5,000 screens made from a seed, in
+// which nothing hidden is left; `the judge notices`: that proof fails for a wrong cut.
 import {
   SCREEN_BLOCKS,
   type ScreenBlockType,
@@ -25,15 +27,25 @@ import {
   checkScreenWith,
   type ScreenBlocks,
   screenBlocks,
+  trimScreen,
 } from '../../src/assistant/screens.ts';
 import everyBlock from './fixtures/screens/every-block.json' with { type: 'json' };
 import settingsRules from './fixtures/screens/settings-rules.json' with { type: 'json' };
+import {
+  generateScreens,
+  judge,
+  MARKER_PLACES,
+  REFERENCE_PATHS,
+  type Verdict,
+  withoutMade,
+} from './screens-gen.ts';
 import {
   BIKE,
   contextOf,
   JOB,
   OPTION,
   OWN_JOBS,
+  PART,
   READABLE,
   RECORD,
   RIDER,
@@ -510,39 +522,54 @@ describe('screen world', () => {
   });
 });
 
+// ---------- screens made by hand, for `checkScreen` and `trimScreen` ----------
+
+type Settings = Record<string, unknown>;
+type Answer = ReturnType<typeof checkScreen>;
+const check = (input: unknown, role: WorldRole = 'full') => checkScreen(contextOf(role), input);
+/** The issues as `[path, code]`; none for a screen that is accepted. */
+const said = (answer: Answer) =>
+  'issues' in answer ? answer.issues.map((i) => [i.path, i.code]) : [];
+const accepted = (answer: Answer): ScreenDoc => {
+  expect(said(answer)).toEqual([]);
+  return (answer as { screen: ScreenDoc }).screen;
+};
+const draft = (type: string, settings: unknown, more: object = {}) => ({
+  title: 'x',
+  root: { type, settings, ...more },
+});
+const note = (more: object = {}) => ({ type: 'text', settings: { text: { en: 'a' } }, ...more });
+const figure = (settings: Settings = {}) =>
+  draft('figure', { typeId: TYPE.job, measure: { fn: 'count' }, ...settings });
+const list = (settings: Settings = {}) =>
+  draft('list', { typeId: TYPE.job, columns: [{ field: JOB.title }], ...settings });
+const filtered = (root: unknown) => figure({ filter: { v: 1, root } });
+const is = (field: string, value: unknown = 'a') => ({
+  op: 'eq',
+  left: { field },
+  right: { value },
+});
+/** The settings of `every-block.json`, which set every path that a screen may set. */
+const example = (type: string): Settings => {
+  const screen = everyBlock.screens.find((s) => s.root.type === type);
+  return structuredClone(screen?.root.settings) as Settings;
+};
+/** One screen of all eight block types. */
+const whole = () => {
+  const roots = structuredClone(everyBlock.screens).map((s) => s.root);
+  const { id: _, ...text } = roots.find((r) => r.type === 'text') as (typeof roots)[number];
+  const children = roots.filter((r) => r.type !== 'text');
+  return { title: 'Everything', root: { ...text, children } };
+};
+/** The JSON of a screen without the ids made for its nodes. */
+const withoutIds = (screen: ScreenDoc) => {
+  const nodes = JSON.stringify(screen, (key, value) => (key === 'id' ? 'id' : value));
+  return nodes.replace(/"variable":"t[0-9a-f]{32}"/g, '"variable":"t"');
+};
+
 describe('checkScreen', () => {
-  type Settings = Record<string, unknown>;
-  type Answer = ReturnType<typeof checkScreen>;
   const full = contextOf('full');
-  const check = (input: unknown, role: WorldRole = 'full') => checkScreen(contextOf(role), input);
-  /** The issues as `[path, code]`; none for a screen that is accepted. */
-  const said = (answer: Answer) =>
-    'issues' in answer ? answer.issues.map((i) => [i.path, i.code]) : [];
   const issues = (input: unknown, role?: WorldRole) => said(check(input, role));
-  const accepted = (answer: Answer): ScreenDoc => {
-    expect(said(answer)).toEqual([]);
-    return (answer as { screen: ScreenDoc }).screen;
-  };
-  const draft = (type: string, settings: unknown, more: object = {}) => ({
-    title: 'x',
-    root: { type, settings, ...more },
-  });
-  const note = (more: object = {}) => ({ type: 'text', settings: { text: { en: 'a' } }, ...more });
-  const figure = (settings: Settings = {}) =>
-    draft('figure', { typeId: TYPE.job, measure: { fn: 'count' }, ...settings });
-  const list = (settings: Settings = {}) =>
-    draft('list', { typeId: TYPE.job, columns: [{ field: JOB.title }], ...settings });
-  const filtered = (root: unknown) => figure({ filter: { v: 1, root } });
-  const is = (field: string, value: unknown = 'a') => ({
-    op: 'eq',
-    left: { field },
-    right: { value },
-  });
-  /** The settings of `every-block.json`, which set every path that a screen may set. */
-  const example = (type: string): Settings => {
-    const screen = everyBlock.screens.find((s) => s.root.type === type);
-    return structuredClone(screen?.root.settings) as Settings;
-  };
   /** `value` at the first place of a path of the table. */
   const plant = (type: string, path: string, value: unknown) => {
     const settings = example(type);
@@ -564,19 +591,6 @@ describe('checkScreen', () => {
   /** The same document with an id that never existed in every place of `id`. */
   const twin = (input: unknown, id: string) =>
     JSON.parse(JSON.stringify(input).replaceAll(id, newId())) as unknown;
-  /** One screen of all eight block types. */
-  const whole = () => {
-    const roots = structuredClone(everyBlock.screens).map((s) => s.root);
-    const { id: _, ...text } = roots.find((r) => r.type === 'text') as (typeof roots)[number];
-    const children = roots.filter((r) => r.type !== 'text');
-    return { title: 'Everything', root: { ...text, children } };
-  };
-  /** The JSON of a screen without the ids made for its nodes. */
-  const withoutIds = (screen: ScreenDoc) => {
-    const nodes = JSON.stringify(screen, (key, value) => (key === 'id' ? 'id' : value));
-    return nodes.replace(/"variable":"t[0-9a-f]{32}"/g, '"variable":"t"');
-  };
-
   // ---------- 1. the shape ----------
 
   it('takes a draft without ids, format and version, and a stored screen', () => {
@@ -1230,5 +1244,780 @@ describe('checkScreen', () => {
       ['root.children.0.children.0.settings.typeId', 'not_available'],
       ['root.children.1.settings.typeId', 'not_available'],
     ]);
+  });
+});
+
+describe('trimScreen', () => {
+  type Options = Parameters<typeof trimScreen>[2];
+  const BARE = { dropText: true };
+  const BOTH = [undefined, BARE];
+  const PRICE = { op: 'empty', arg: { field: JOB.price } };
+  const filter = (root: unknown) => ({ v: 1, root });
+  /** The cut for a role; what it gives always passes `checkScreen` for that role. */
+  const trim = async (input: unknown, role: WorldRole = 'full', options?: Options) => {
+    const context = contextOf(role);
+    const answer = await trimScreen(context, deepFreeze(input) as ScreenDoc, options);
+    if (answer.screen) accepted(check(answer.screen, role));
+    return { ...answer, calls: context.store.calls };
+  };
+  /** Fails unless the cut gives `expected`, made by hand, and says that `removed` went. */
+  const gives = async (
+    [input, role, options]: [unknown, WorldRole?, Options?],
+    expected: { title: string; root: unknown } | null,
+    removed: number,
+  ) => {
+    const answer = await trim(input, role, options);
+    const title = options?.dropText ? '' : expected?.title;
+    const wanted = expected && accepted(check({ ...expected, title }, role));
+    expect(withoutMade(answer.screen)).toBe(withoutMade(wanted));
+    expect(answer.removed).toBe(removed);
+    return answer;
+  };
+  /** Another text block. */
+  const shut = () => draft('text', { text: { en: 'The shop is shut.' } });
+  /** A heading, which stays, over some blocks. */
+  const over = (...blocks: { root: object }[]) =>
+    draft('text', { text: { en: 'Heading' } }, { children: blocks.map((b) => b.root) });
+  /** The container a block that goes leaves behind. */
+  const container = (...blocks: { root: object }[]) =>
+    draft('text', { text: {} }, { children: blocks.map((b) => b.root) });
+
+  // ---------- nothing to cut ----------
+
+  it('gives an untouched screen back whole, with new ids, and does not change the input', async () => {
+    for (const input of [whole(), ...everyBlock.screens]) {
+      const before = JSON.stringify(input);
+      const { screen } = await gives([input], input, 0);
+      expect(JSON.stringify(input)).toBe(before);
+      const ids = [...before.matchAll(/"id":"(01a2a0ec[^"]+)"/g)].map(([, id]) => id as string);
+      expect(ids.length).toBeGreaterThan(0);
+      for (const id of ids) expect(JSON.stringify(screen)).not.toContain(id);
+    }
+  });
+
+  it('cuts one screen of all eight blocks for a person with hidden fields', async () => {
+    const input = whole();
+    const kept = input.root.children.filter((n) => n.type === 'detail' || n.type === 'tabs');
+    const [detail] = structuredClone(kept);
+    const sections = detail?.settings.sections as { fields: string[] }[];
+    // The hours are hidden, so `effort`, which is computed from them, is too.
+    sections[0]?.fields.splice(2, 1);
+    const children = [{ ...kept[0], settings: detail?.settings }, kept[1]];
+    // Five blocks sort, group, measure, place or filter by a hidden field.
+    await gives([input, 'hidden'], { ...input, root: { ...input.root, children } as object }, 6);
+  });
+
+  // ---------- columns ----------
+
+  it('a hidden column of a list goes alone, with its total', async () => {
+    const columns = [
+      { field: JOB.price, total: 'sum' },
+      { field: JOB.title },
+      { field: JOB.state },
+      { field: 'id' },
+    ];
+    const expected = list({ columns: [{ field: JOB.title }, { field: 'id' }], pageSize: 5 });
+    await gives([list({ columns, pageSize: 5 }), 'hidden'], expected, 2);
+  });
+
+  it('a list without a column left goes, and counts one', async () => {
+    const columns = [{ field: JOB.price }, { field: JOB.state }];
+    await gives([list({ columns }), 'hidden'], null, 1);
+    await gives([over(list({ columns }), shut()), 'hidden'], over(shut()), 1);
+  });
+
+  it('hidden fields of a card go alone, and a board without any stays', async () => {
+    const board = (cardFieldIds: string[]) =>
+      draft('board', {
+        typeId: TYPE.part,
+        columnFieldId: PART.colour,
+        titleFieldId: PART.name,
+        cardFieldIds,
+      });
+    // A field of another type is as little available as a hidden one.
+    await gives([board([JOB.price, PART.stock, JOB.due])], board([PART.stock]), 2);
+    await gives([board([JOB.price]), 'hidden'], board([]), 1);
+  });
+
+  it.each(['endFieldId', 'titleFieldId', 'colorFieldId'])(
+    'the optional %s of a calendar goes alone',
+    async (name) => {
+      const source = { typeId: TYPE.job, startFieldId: JOB.startsAt };
+      const hidden = { endFieldId: JOB.due, titleFieldId: JOB.price, colorFieldId: JOB.state };
+      const id = hidden[name as keyof typeof hidden];
+      const input = draft('calendar', { sources: [{ ...source, [name]: id }] });
+      await gives([input, 'hidden'], draft('calendar', { sources: [source] }), 1);
+    },
+  );
+
+  it('a section without a field left goes and counts one, a detail without a section goes', async () => {
+    const detail = (...sections: object[]) =>
+      draft('detail', { typeId: TYPE.job, recordId: { value: RECORD.jobOwn }, sections });
+    const title = { en: 'Money' };
+    const hidden = { title, fields: [JOB.price, JOB.hours, JOB.effort] };
+    const some = { title: { en: 'Work' }, fields: [JOB.due, JOB.title, JOB.state, JOB.note] };
+    const kept = { ...some, fields: [JOB.title, JOB.note] };
+    await gives([detail(hidden, some), 'hidden'], detail(kept), 3);
+    await gives([detail(some, hidden), 'hidden'], detail(kept), 3);
+    await gives([detail(hidden), 'hidden'], null, 1);
+  });
+
+  // ---------- the whole unit ----------
+
+  it('a list sorted by a hidden field goes: its order tells the value', async () => {
+    const sort = [
+      { field: JOB.title, dir: 'asc' },
+      { field: JOB.price, dir: 'desc' },
+    ];
+    const columns = [{ field: JOB.title }, { field: JOB.price }];
+    await gives([over(list({ columns, sort }), shut()), 'hidden'], over(shut()), 1);
+    await gives([list({ sort: sort.slice(0, 1) }), 'hidden'], list({ sort: sort.slice(0, 1) }), 0);
+  });
+
+  it.each<[string, string, string, Settings]>([
+    ['grouped by', 'chart', JOB.state, { groupBy: { field: JOB.state } }],
+    ['adding up', 'chart', JOB.price, { measure: { fn: 'sum', field: JOB.price } }],
+    ['counting', 'chart', JOB.due, { measure: { fn: 'count', field: JOB.due } }],
+    ['filtered by', 'chart', JOB.price, { filter: filter(PRICE) }],
+    ['measuring', 'figure', JOB.hours, { measure: { fn: 'avg', field: JOB.hours } }],
+    ['with columns of', 'board', PART.colour, {}],
+  ])('a block %s a field that is not available goes: %s', async (_, type, field, settings) => {
+    const base: Record<string, Settings> = {
+      chart: {
+        typeId: TYPE.job,
+        groupBy: { field: JOB.urgent },
+        measure: { fn: 'count' },
+      },
+      figure: { typeId: TYPE.job },
+      board: { typeId: TYPE.job, columnFieldId: PART.colour, titleFieldId: JOB.title },
+    };
+    const input = over(draft(type, { ...base[type], ...settings }), shut());
+    expect(JSON.stringify(input)).toContain(field);
+    await gives([input, 'hidden'], over(shut()), 1);
+  });
+
+  it.each(['titleFieldId', 'sumFieldId'])('a board goes with its hidden %s', async (name) => {
+    const board = { typeId: TYPE.part, columnFieldId: PART.colour, titleFieldId: PART.name };
+    await gives([draft('board', { ...board, [name]: JOB.price }), 'hidden'], null, 1);
+  });
+
+  it('a filter that names a hidden field anywhere takes its block', async () => {
+    const field = { field: JOB.price };
+    for (const root of [
+      PRICE,
+      { op: 'not', arg: { op: 'or', args: [is(JOB.title), { op: 'and', args: [PRICE] }] } },
+      { op: 'eq', left: { field: JOB.title }, right: field },
+      { op: 'in', left: { field: JOB.title }, right: [{ value: 'a' }, field] },
+    ]) {
+      await gives([over(filtered(root), figure()), 'hidden'], over(figure()), 1);
+    }
+  });
+
+  it('a block over a type that is hidden, only created or unknown goes', async () => {
+    for (const [role, typeId] of [
+      ['noRider', TYPE.rider],
+      ['createOnly', TYPE.part],
+      ['none', TYPE.job],
+      ['full', newId()],
+    ] as const) {
+      await gives([over(figure({ typeId }), shut()), role], over(shut()), 1);
+      await gives([figure({ typeId }), role], null, 1);
+    }
+  });
+
+  // ---------- the entries of a calendar ----------
+
+  const colour = { startFieldId: JOB.startsAt, titleFieldId: JOB.title };
+  const source = (more: Settings = {}): Settings => ({ typeId: TYPE.job, ...colour, ...more });
+  const calendar = (...sources: Settings[]) =>
+    draft('calendar', { sources, view: 'week', label: { en: 'Shop' } });
+
+  it('a calendar loses only the entry that is not available, and nothing of it is left', async () => {
+    const cut = source({
+      titleFieldId: JOB.note,
+      colorFieldId: JOB.state,
+      filter: filter({
+        op: 'and',
+        args: [is(JOB.state, OPTION.done), is(JOB.mechanic, RECORD.riderAnn)],
+      }),
+    });
+    const input = calendar(source(), cut, source({ endFieldId: JOB.endsAt }));
+    const without = calendar(source(), source({ endFieldId: JOB.endsAt }));
+    const { screen } = await gives([input, 'hidden'], without, 1);
+    const json = JSON.stringify(screen);
+    for (const id of [JOB.note, JOB.state, OPTION.done, JOB.mechanic, RECORD.riderAnn]) {
+      expect(JSON.stringify(input)).toContain(id);
+      expect(json).not.toContain(id);
+    }
+  });
+
+  it('an entry goes with its type, its start and its record too, each counts one', async () => {
+    const other = source({ filter: filter(is('id', RECORD.jobOther)) });
+    const gone = source({ typeId: newId() });
+    const start = source({ startFieldId: BIKE.name });
+    const input = calendar(start, other, source());
+    await gives([input, 'conditional'], calendar(source()), 2);
+    await gives([calendar(source(), gone, other), 'conditional'], calendar(source()), 2);
+    // Two for the same reason: the positions of the others stay right.
+    await gives([calendar(gone, start, source())], calendar(source()), 2);
+    await gives([calendar(other, source(), other), 'conditional'], calendar(source()), 2);
+  });
+
+  it('a calendar goes with the last of its entries, and counts one', async () => {
+    const other = source({ filter: filter(is('id', RECORD.jobOther)) });
+    const gone = source({ typeId: newId() });
+    await gives([calendar(gone, gone)], null, 1);
+    await gives([calendar(other, other), 'conditional'], null, 1);
+    await gives([over(calendar(gone, other), shut()), 'conditional'], over(shut()), 1);
+  });
+
+  // ---------- records ----------
+
+  const oneJob = (value: string) =>
+    draft('detail', {
+      typeId: TYPE.job,
+      recordId: { value },
+      sections: [{ fields: [JOB.title] }],
+    });
+  const bikes = (root: unknown) => figure({ typeId: TYPE.bike, filter: filter(root) });
+  const inList = (field: string, ...ids: string[]) => ({
+    op: 'in',
+    left: { field },
+    right: ids.map((value) => ({ value })),
+  });
+  const jobOfBike = (id: string) => filtered(is(JOB.bike, id));
+
+  it.each<[string, (id: string) => { root: object }, string, string]>([
+    ['a detail', oneJob, RECORD.jobOwn, RECORD.jobOther],
+    ['an id filter', (id) => filtered(is('id', id)), RECORD.jobOwn, RECORD.jobUnowned],
+    [
+      'an id filter, on the left, under not',
+      (id) =>
+        filtered({ op: 'not', arg: { op: 'ne', left: { value: id }, right: { field: 'id' } } }),
+      RECORD.jobOwn,
+      RECORD.jobOther,
+    ],
+    ['a reference filter', jobOfBike, RECORD.bikeRed, RECORD.jobOwn],
+    [
+      'a list in a reference filter',
+      (id) => filtered(inList(JOB.bike, RECORD.bikeBlue, id)),
+      RECORD.bikeRed,
+      newId(),
+    ],
+    [
+      'a multiReference filter',
+      (id) => bikes({ ...inList(BIKE.parts, RECORD.partBell, id), op: 'hasAny' }),
+      RECORD.partChain,
+      RECORD.riderAnn,
+    ],
+  ])('a record that is not read, in %s, takes the block', async (_, make, read, unread) => {
+    for (const options of BOTH) {
+      await gives([container(make(read)), 'conditional', options], container(make(read)), 0);
+      const { calls } = await gives([make(unread), 'conditional', options], null, 1);
+      expect(calls).toHaveLength(1);
+      // One that never existed is answered the same way.
+      await gives([make(newId()), 'conditional', options], null, 1);
+      const beside = await gives(
+        [container(make(unread), figure()), 'conditional', options],
+        container(figure()),
+        1,
+      );
+      expect(JSON.stringify(beside.screen)).not.toContain(unread);
+    }
+  });
+
+  it('a record of a type the person does not read goes without a question', async () => {
+    const input = bikes(is(BIKE.rider, RECORD.riderAnn));
+    for (const options of BOTH) {
+      const { calls } = await gives([input, 'noRider', options], null, 1);
+      expect(calls).toEqual([]);
+      await gives([input, 'full', options], input, 0);
+    }
+  });
+
+  it('asks the store once per type, each id once, and not for what goes anyway', async () => {
+    const input = over(
+      oneJob(RECORD.jobOwn),
+      oneJob(RECORD.jobOther),
+      jobOfBike(RECORD.bikeRed),
+      filtered({ op: 'or', args: [is('id', RECORD.jobOwn), is(JOB.bike, RECORD.bikeBlue)] }),
+      // Grouped or filtered by a hidden field: its record is not asked for.
+      filtered({ op: 'and', args: [PRICE, is('id', RECORD.jobUnowned)] }),
+    );
+    const { calls } = await trim(input, 'hidden');
+    const byType = new Map(calls.map((c) => [c.typeId, c.ids.toSorted()]));
+    expect(calls).toHaveLength(2);
+    expect(byType.get(TYPE.job)).toEqual([RECORD.jobOwn, RECORD.jobOther].toSorted());
+    expect(byType.get(TYPE.bike)).toEqual([RECORD.bikeRed, RECORD.bikeBlue].toSorted());
+  });
+
+  it('asks nothing when no record is named', async () => {
+    const input = over(figure(), list(), filtered(is(JOB.mechanic, newId())), calendar(source()));
+    for (const options of BOTH) expect((await trim(input, 'full', options)).calls).toEqual([]);
+    // What has not the form of an id names nothing, and below a form nothing can stay.
+    const word = bikes({ ...inList(BIKE.parts, 'secret'), op: 'hasAny' });
+    const form = draft('form', {}, { children: [oneJob(RECORD.jobOwn).root] });
+    for (const none of [word, form]) {
+      const { calls } = await gives([over(none, figure())], over(figure()), 1);
+      expect(calls).toEqual([]);
+    }
+  });
+
+  it('asks for more ids than one call takes in parts', async () => {
+    const ids = Array.from({ length: GET_MANY_IDS_MAX + 30 }, () => newId());
+    const parts = [ids.slice(0, 120), ids.slice(120)].map((part) => inList('id', ...part));
+    const { calls } = await gives([filtered({ op: 'or', args: parts })], null, 1);
+    expect(calls.map((c) => c.ids.length)).toEqual([GET_MANY_IDS_MAX, 30]);
+    expect(calls.flatMap((c) => c.ids).toSorted()).toEqual(ids.toSorted());
+  });
+
+  it('an id compared with no field goes: nobody can say whether it may be read', async () => {
+    const nowhere = (value: string) => ({
+      op: 'in',
+      left: { value: RECORD.bikeRed },
+      right: [{ field: JOB.bike }, { value }],
+    });
+    accepted(check(filtered(nowhere(RECORD.jobOther)), 'conditional'));
+    await gives([filtered(nowhere(RECORD.jobOther)), 'conditional'], null, 1);
+    const words = filtered({ op: 'eq', left: { value: 'a' }, right: { value: 'b' } });
+    await gives([words], words, 0);
+    await gives([words, 'full', BARE], null, 1);
+  });
+
+  it('does not hide a failure of the store', async () => {
+    const context = contextOf('full');
+    context.store.getMany = async () => {
+      throw new Error('no database');
+    };
+    const input = oneJob(RECORD.jobOwn) as unknown as ScreenDoc;
+    await expect(trimScreen(context, input)).rejects.toThrow('no database');
+  });
+
+  // ---------- the whole block ----------
+
+  it('a block that would not pass for another reason goes whole', async () => {
+    const wrong = [
+      draft('form', { typeId: TYPE.job }),
+      draft('invented', {}),
+      draft('figure', figure().root.settings, { v: 2 }),
+      figure({ hack: 1 }),
+      figure({ measure: { fn: 'sum' } }),
+      figure({ filter: filter({ op: 'eq', left: { field: 'id' }, right: { var: 'page.x' } }) }),
+      figure({ typeId: 'jobs' }),
+      list({ columns: [{ field: JOB.title, total: 'sum' }, { field: JOB.note }] }),
+      list({ sort: [{ field: 'ownerId', dir: 'asc' }] }),
+      calendar(source(), source({ filter: 5 })),
+      draft('list', list().root.settings, { children: [note()] }),
+      draft('detail', { ...example('detail'), recordId: { var: 'page.id' } }),
+      draft('tabs', { tabs: [{ id: 'a', label: {} }] }, { slots: { b: [note()] } }),
+    ];
+    for (const input of wrong) {
+      expect(said(check(input)).length).toBeGreaterThan(0);
+      await gives([over(input, figure())], over(figure()), 1);
+    }
+  });
+
+  it('a block whose feature is off goes', async () => {
+    const context = { ...contextOf('full'), features: ['core', 'views.core', 'ai.chat'] };
+    const input = over(calendar(source()), figure()) as unknown as ScreenDoc;
+    const { screen, removed } = await trimScreen(context, input);
+    expect(removed).toBe(1);
+    expect(withoutMade(screen)).toBe(withoutMade(accepted(check(over(figure())))));
+    // Without `text` nothing can hold what is left of a heading.
+    const bare = { ...context, features: ['calendar.view'] };
+    const all = over(calendar(source())) as unknown as ScreenDoc;
+    expect(await trimScreen(bare, all)).toEqual({ screen: null, removed: 1 });
+  });
+
+  // ---------- containers ----------
+
+  const hiddenFigure = (...children: { root: object }[]) =>
+    draft('figure', figure({ filter: filter(PRICE) }).root.settings, {
+      children: children.map((c) => c.root),
+    });
+
+  it('a root that goes leaves an empty text block with the children that stay', async () => {
+    const input = hiddenFigure(figure(), list({ sort: [{ field: JOB.due, dir: 'asc' }] }), shut());
+    await gives([input, 'hidden'], container(figure(), shut()), 2);
+    // Of another version, though nothing is hidden: the same.
+    const old = draft('figure', figure().root.settings, { v: 9, children: [figure().root] });
+    await gives([old], container(figure()), 1);
+  });
+
+  it('a container without a child that stays goes, and counts one with all it held', async () => {
+    const hidden = figure({ filter: filter(PRICE) });
+    await gives([hiddenFigure(hidden, hiddenFigure(hidden)), 'hidden'], null, 1);
+    await gives([over(hiddenFigure(hidden), figure()), 'hidden'], over(figure()), 1);
+    // A heading that may stay does, also without children.
+    await gives([over(hidden), 'hidden'], over(), 1);
+  });
+
+  it('containers are replaced at every level', async () => {
+    const input = hiddenFigure(hiddenFigure(figure()), over(hiddenFigure(shut())));
+    const expected = container(container(figure()), over(container(shut())));
+    await gives([input, 'hidden'], expected, 3);
+  });
+
+  it('a block that is no container takes along what stands below it', async () => {
+    const form = draft('form', {}, { children: [figure().root] });
+    await gives([over(form, figure())], over(figure()), 1);
+    await gives([form], null, 1);
+  });
+
+  // ---------- tabs ----------
+
+  const tabs = (slots: Record<string, { root: object }[]>, names = Object.keys(slots)) =>
+    draft(
+      'tabs',
+      { tabs: names.map((id) => ({ id, label: { en: `Tab ${id}` } })) },
+      {
+        slots: Object.fromEntries(
+          Object.entries(slots).map(([name, blocks]) => [name, blocks.map((b) => b.root)]),
+        ),
+      },
+    );
+  const gone = figure({ filter: filter(PRICE) });
+  /** Tabs without their labels. */
+  const bareTabs = (...ids: string[]) =>
+    draft(
+      'tabs',
+      { tabs: ids.map((id) => ({ id, label: {} })) },
+      { slots: { [ids[0] as string]: [] } },
+    );
+
+  it('a tab whose content is cut away goes with it, one that was empty before stays', async () => {
+    const names = ['a', 'b', 'c', 'd'];
+    const input = tabs({ d: [gone, shut()], a: [gone, gone], c: [] }, names);
+    // `b` has no slot at all. The tabs that went only because they are empty count nothing.
+    await gives([input, 'hidden'], tabs({ d: [shut()], c: [] }, ['b', 'c', 'd']), 3);
+  });
+
+  it('tabs without a tab left go, up to the root', async () => {
+    const input = tabs({ a: [gone, gone], b: [gone] });
+    await gives([input, 'hidden'], null, 3);
+    await gives(
+      [tabs({ a: [tabs({ x: [gone] })], b: [shut()] }), 'hidden'],
+      tabs({ b: [shut()] }),
+      1,
+    );
+    await gives([over(input, shut()), 'hidden'], over(shut()), 3);
+  });
+
+  // ---------- again ----------
+
+  it('a second cut changes nothing', async () => {
+    const inputs = [
+      whole(),
+      hiddenFigure(figure(), over(gone, shut())),
+      tabs({ a: [gone, figure()], b: [gone], c: [] }),
+      over(oneJob(RECORD.jobOther), calendar(source({ colorFieldId: JOB.state }))),
+    ];
+    for (const input of inputs) {
+      for (const role of WORLD_ROLES) {
+        for (const options of BOTH) {
+          const { screen } = await trim(input, role, options);
+          if (!screen) continue;
+          const again = await trim(screen, role, options);
+          expect(again.removed).toBe(0);
+          expect(withoutMade(again.screen)).toBe(withoutMade(screen));
+        }
+      }
+    }
+  });
+
+  it('answers what is no screen with nothing, and does not throw', async () => {
+    const deep = JSON.parse(`${'{"a":'.repeat(1500)}1${'}'.repeat(1500)}`) as unknown;
+    for (const input of [null, 'x', {}, [], figure().root, { ...figure(), hack: 1 }, 1n]) {
+      expect(await trimScreen(contextOf('full'), input as unknown as ScreenDoc)).toEqual({
+        screen: null,
+        removed: 1,
+      });
+    }
+    await gives([figure({ filter: deep })], null, 1);
+    await gives([over(figure({ hack: deep }), figure())], over(figure()), 1);
+  });
+
+  it('a screen the made ids would push over the size limit is not given', async () => {
+    const input = draft('text', { text: { en: 'a'.repeat(18_000), nl: '' } });
+    const { text } = input.root.settings as { text: Record<string, string> };
+    text.nl = 'a'.repeat(32_768 - JSON.stringify(input).length);
+    await gives([input], null, 1);
+  });
+
+  // ---------- without the text of the sender ----------
+
+  it('dropText takes the title and every caption, which count nothing', async () => {
+    const label = { en: 'My secret', nl: 'Geheim' };
+    const { label: _c, ...plainCalendar } = calendar(source()).root.settings as Settings;
+    const detail = oneJob(RECORD.jobOwn).root.settings as Settings;
+    const chart = {
+      typeId: TYPE.job,
+      groupBy: { field: JOB.state },
+      measure: { fn: 'count' },
+    };
+    const input = {
+      ...container(
+        figure({ label }),
+        draft('chart', { ...chart, label }),
+        draft('calendar', { ...plainCalendar, label }),
+        draft('detail', { ...detail, sections: [{ title: label, fields: [JOB.title] }] }),
+        tabs({ secret: [figure()] }),
+      ),
+      title: 'My secret',
+    };
+    const tab = tabs({ secret: [figure()] });
+    (tab.root.settings as { tabs: Settings[] }).tabs[0] = { id: 'secret', label: {} };
+    const expected = container(
+      figure(),
+      draft('chart', chart),
+      draft('calendar', plainCalendar),
+      oneJob(RECORD.jobOwn),
+      tab,
+    );
+    const { screen } = await gives([input, 'full', BARE], expected, 0);
+    expect(screen?.title).toBe('');
+    expect(JSON.stringify(screen)).not.toMatch(/secret|geheim/i);
+    await gives([input], input, 0);
+  });
+
+  it('dropText takes a text block, by the rule of containers when it holds something', async () => {
+    await gives([shut(), 'full', BARE], null, 1);
+    await gives([over(figure()), 'full', BARE], container(figure()), 1);
+    await gives([over(shut(), over(shut())), 'full', BARE], null, 1);
+    await gives([tabs({ a: [shut()], b: [] }), 'full', BARE], bareTabs('b'), 1);
+    // An empty text has nothing to take, one that only names a language has.
+    await gives([container(), 'full', BARE], container(), 0);
+    await gives([draft('text', { text: { 'en-secret': '' } }), 'full', BARE], null, 1);
+  });
+
+  it.each<[string, { root: object }]>([
+    ['a boolean', filtered(is(JOB.urgent, true))],
+    ['a date', filtered(is(JOB.due, '2026-03-02'))],
+    ['a time', filtered(is(JOB.startsAt, '2026-03-02T08:00:00.000Z'))],
+    ['a time of a system field', filtered(is('createdAt', '2026-03-02T08:00:00.000Z'))],
+    ['an option', filtered(is(JOB.state, OPTION.open))],
+    ['options', filtered({ ...inList(JOB.tags, OPTION.rush, OPTION.warranty), op: 'hasAll' })],
+    ['a record', jobOfBike(RECORD.bikeRed)],
+    ['records', bikes({ ...inList(BIKE.parts, RECORD.partBell), op: 'hasAny' })],
+    ['the id of a record', filtered(is('id', RECORD.jobOwn))],
+    ['the user', filtered({ op: 'eq', left: { field: JOB.mechanic }, right: { var: 'user.id' } })],
+    ['now', filtered({ op: 'lt', left: { field: JOB.startsAt }, right: { var: 'now' } })],
+    ['today', filtered({ op: 'lt', left: { field: JOB.due }, right: { var: 'today' } })],
+    ['no value at all', filtered(PRICE)],
+  ])('dropText keeps a filter with %s', async (_, input) => {
+    await gives([input, 'full', BARE], { title: '', ...input }, 0);
+  });
+
+  it.each<[string, { root: object }]>([
+    ['a text', filtered(is(JOB.title, 'a'))],
+    ['a number', filtered(is(JOB.hours, 5))],
+    ['the number of a system field', filtered(is('version', 5))],
+    ['money', filtered({ ...is(JOB.price, { amount: 5, currency: 'EUR' }), op: 'gt' })],
+    ['a user', filtered(is(JOB.mechanic, newId()))],
+    ['an owner', filtered(is('ownerId', newId()))],
+    ['a unit', filtered(is(JOB.unit, newId()))],
+    ['a file', filtered({ ...inList(JOB.papers, newId()), op: 'hasAny' })],
+    ['an address', bikes(is(BIKE.manual, 'https://example.com'))],
+    ['a text as a choice', filtered(is(JOB.state, 'secret'))],
+    ['the option of another field', filtered(is(JOB.state, OPTION.rush))],
+    ['a text as an option of many', filtered({ ...inList(JOB.tags, 'secret'), op: 'hasAny' })],
+    ['a value compared with no field', filtered({ op: 'empty', arg: { value: 'secret' } })],
+    [
+      'one free value among others, under not',
+      filtered({ op: 'not', arg: { op: 'and', args: [is(JOB.urgent, true), is(JOB.title)] } }),
+    ],
+  ])('dropText takes a block whose filter has %s', async (_, input) => {
+    await gives([container(input, figure()), 'full', BARE], container(figure()), 1);
+    // Without `dropText` the same person keeps it.
+    await gives([container(input, figure())], container(input, figure()), 0);
+  });
+
+  it('dropText takes only the entry of a calendar that has a free value', async () => {
+    const input = calendar(source({ filter: filter(is(JOB.title, 'secret')) }), source());
+    const expected = draft('calendar', { sources: [source()], view: 'week' });
+    const { screen } = await gives([input, 'full', BARE], expected, 1);
+    expect(JSON.stringify(screen)).not.toContain('secret');
+  });
+});
+
+// ---------- 5,000 screens ----------
+
+const REAL = { check: checkScreen, trim: trimScreen };
+
+describe('generated screens', () => {
+  const SEEDS = [1001, 1002, 1003, 1004, 1005];
+  const PART_SIZE = 200;
+  const parts = SEEDS.flatMap((seed) =>
+    [0, 1, 2, 3, 4].map((part) => ({
+      seed,
+      from: part * PART_SIZE + 1,
+      to: (part + 1) * PART_SIZE,
+    })),
+  );
+  const verdicts: Verdict[] = [];
+
+  it.each(parts)('seed $seed, screens $from to $to: nothing hidden is left', async (part) => {
+    const verdict = await judge(generateScreens(part.seed, part.from, PART_SIZE), REAL);
+    verdicts.push(verdict);
+    // First the screens at fault, each with its seed and number.
+    expect(verdict.failures.slice(0, 10)).toEqual([]);
+    expect(verdict.screens).toBe(PART_SIZE);
+  });
+
+  it('adds up, and the proof was not empty', () => {
+    const total = (key: 'screens' | 'leaks' | 'differences' | 'hiddenSorts' | 'freeTexts') =>
+      verdicts.reduce((sum, v) => sum + v[key], 0);
+    const roles = new Set(verdicts.flatMap((v) => [...v.roles])).size;
+    process.stdout.write(
+      `TAS10 KPI hidden: screens=${total('screens')} roles=${roles} leaks=${total('leaks')} ` +
+        `differences=${total('differences')} hidden_sorts=${total('hiddenSorts')} ` +
+        `free_texts=${total('freeTexts')}\n`,
+    );
+    expect(verdicts).toHaveLength(25);
+    expect([total('screens'), roles]).toEqual([5000, 6]);
+    expect(verdicts.flatMap((v) => v.failures)).toEqual([]);
+
+    const sum = (pick: (v: Verdict) => number) => verdicts.reduce((n, v) => n + pick(v), 0);
+    const rare = (names: readonly string[], counts: (v: Verdict) => Map<string, number>) =>
+      names.filter((name) => sum((v) => counts(v).get(name) ?? 0) < 20);
+    expect(REFERENCE_PATHS.length).toBeGreaterThanOrEqual(26);
+    expect(rare(REFERENCE_PATHS, (v) => v.paths)).toEqual([]);
+    expect(rare([...MARKER_PLACES, 'variable name'], (v) => v.places)).toEqual([]);
+    expect(sum((v) => v.accepted)).toBeGreaterThanOrEqual(1000);
+    expect(sum((v) => v.clean)).toBeGreaterThanOrEqual(1000);
+  });
+});
+
+describe('the judge notices', () => {
+  type Trim = typeof trimScreen;
+  type Swap = (key: string, value: unknown) => unknown;
+  const mixed = generateScreens(1001, 1, 200);
+  /** 200 screens made for one role: one of the six takes every sixth. */
+  const screensOf = (role: WorldRole) =>
+    Array.from({ length: 200 }, (_, i) =>
+      generateScreens(1001, i * WORLD_ROLES.length + WORLD_ROLES.indexOf(role), 1),
+    ).flat();
+  const judged = (trim: Trim, screens = mixed) => judge(screens, { ...REAL, trim });
+
+  /**
+   * The real cut, given a screen in which `hide` has put something harmless in the place of what
+   * has to go, and what it hid put back into the result: as if the cut had overlooked it.
+   */
+  const overlooking =
+    (make: () => { hide: Swap; putBack: Swap }): Trim =>
+    async (context, screen, options) => {
+      const { hide, putBack } = make();
+      const harmless = JSON.parse(JSON.stringify(screen), hide) as ScreenDoc;
+      const { screen: cut, removed } = await trimScreen(context, harmless, options);
+      return { screen: JSON.parse(JSON.stringify(cut), putBack) as ScreenDoc | null, removed };
+    };
+  /** Overlooks the filters for which `wrong` is true: a time of its own stands for each. */
+  const overlookingFilters = (wrong: (json: string) => boolean) =>
+    overlooking(() => {
+      const taken = new Map<string, unknown>();
+      return {
+        hide: (key, value) => {
+          if (key !== 'filter' || !wrong(JSON.stringify(value))) return value;
+          const time = new Date(Date.UTC(2001, 0, 1) + taken.size).toISOString();
+          taken.set(time, value);
+          return filterOf({ op: 'eq', left: { field: 'updatedAt' }, right: { value: time } });
+        },
+        putBack: (key, value) => {
+          const time = /"value":"(2001-[^"]+)"/.exec(JSON.stringify(value) ?? '')?.[1];
+          return key === 'filter' && time ? taken.get(time) : value;
+        },
+      };
+    });
+  const filterOf = (root: unknown) => ({ v: 1, root });
+  const hiddenJobFields: string[] = [JOB.price, JOB.state, JOB.due, JOB.hours, JOB.effort];
+  const names = (json: string, ids: string[]) => ids.some((id) => json.includes(id));
+
+  it('nothing when the cut is the real one', async () => {
+    expect((await judged(trimScreen)).failures).toEqual([]);
+  });
+
+  it('nothing when the helper of these tests hides nothing', async () => {
+    const same: Swap = (_, value) => value;
+    const trim = overlooking(() => ({ hide: same, putBack: same }));
+    expect((await judged(trim)).failures).toEqual([]);
+  });
+
+  it('a list left sorted by a hidden field', async () => {
+    const trim = overlooking(() => {
+      let taken: unknown;
+      return {
+        hide: (key, value) => {
+          if (key !== 'sort' || !names(JSON.stringify(value), hiddenJobFields)) return value;
+          taken = value;
+          return [{ field: 'version', dir: 'asc' }];
+        },
+        putBack: (key, value) =>
+          key === 'sort' && JSON.stringify(value).includes('"version"') ? taken : value,
+      };
+    });
+    const { screens, roles, hiddenSorts, failures } = await judged(trim, screensOf('hidden'));
+    expect(screens).toBe(200);
+    expect([...roles]).toEqual(['hidden']);
+    expect(hiddenSorts).toBeGreaterThan(0);
+    expect(failures[0]).toMatch(/^seed 1001 number \d+ \(hidden\): /);
+  });
+
+  it('a hidden field left under not in a filter', async () => {
+    const trim = overlookingFilters(
+      (json) => json.includes('"op":"not"') && names(json, hiddenJobFields),
+    );
+    const { screens, leaks } = await judged(trim);
+    expect(screens).toBe(200);
+    expect(leaks).toBeGreaterThan(0);
+  });
+
+  it('a type that may only be created, taken for one that is read', async () => {
+    const trim: Trim = (context, screen, options) => {
+      const types = structuredClone(context.policy.types);
+      const part = types[TYPE.part];
+      if (part) part.read = { ...part.read, allow: true };
+      return trimScreen({ ...context, policy: { ...context.policy, types } }, screen, options);
+    };
+    const { screens, leaks, failures } = await judged(trim);
+    expect(screens).toBe(200);
+    expect(leaks).toBeGreaterThan(0);
+    expect(failures.join()).toContain(`${TYPE.part} in trimScreen`);
+  });
+
+  it('a number the sender typed, left in a filter of a shared screen', async () => {
+    const { freeTexts, leaks } = await judged(
+      overlookingFilters((json) => /"value":\d/.test(json)),
+    );
+    expect(freeTexts).toBeGreaterThan(0);
+    // Nothing else is wrong with this cut.
+    expect(leaks).toBe(0);
+  });
+
+  it('a record that is not read, taken for one that is', async () => {
+    const trim: Trim = (context, screen, options) => {
+      const getMany = async (typeId: string, ids: string[]) =>
+        ids.map((id) => ({ id, typeId })) as Awaited<ReturnType<typeof context.store.getMany>>;
+      return trimScreen({ ...context, store: { ...context.store, getMany } }, screen, options);
+    };
+    expect((await judged(trim)).leaks).toBeGreaterThan(0);
+  });
+
+  it('a block lost without need', async () => {
+    const nothing: Trim = async () => ({ screen: null, removed: 1 });
+    expect((await judged(nothing)).missing).toBeGreaterThan(100);
+  });
+
+  it('a number that says nothing went', async () => {
+    const silent: Trim = async (...args) => ({ ...(await trimScreen(...args)), removed: 0 });
+    expect((await judged(silent)).missing).toBeGreaterThan(0);
+  });
+
+  it('an answer that differs between a hidden thing and one that never existed', async () => {
+    const telling: Trim = async (context, screen, options) => {
+      const { screen: cut, removed } = await trimScreen(context, screen, options);
+      const known = names(JSON.stringify(screen), hiddenJobFields);
+      return { screen: cut, removed: known && removed > 0 ? removed + 1 : removed };
+    };
+    expect((await judged(telling, screensOf('hidden'))).differences).toBeGreaterThan(0);
   });
 });

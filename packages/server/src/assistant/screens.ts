@@ -1,6 +1,8 @@
 // `checkScreen`: a screen a model or a person wrote, judged for the person who asks. It answers a
 // clean `ScreenDoc` or a list of issues, and it is pure: it reads the resolved configuration, the
-// policy and the features of that person, never the database.
+// policy and the features of that person, never the database. `trimScreen`, at the end of the file:
+// a screen cut to what another person may see, by the same functions; it asks that person's record
+// store about the records the screen names.
 //
 // An issue never tells whether a hidden thing exists. A record type, field, view or block the
 // person may not see and one that never existed take the same way through this file, so they give
@@ -25,13 +27,13 @@ import {
   type ResolvedRecordType,
 } from '@erp/config';
 import { newId } from '@erp/db/id';
-import { filterIssue, type RecordTypeDef } from '@erp/records';
+import { filterIssue, GET_MANY_IDS_MAX, type RecordTypeDef } from '@erp/records';
 import { type Expr, parseExpr } from '@erp/records/expr';
 import { FIELD_TYPES, type FieldTypeKey, SYSTEM_FIELDS } from '@erp/records/model';
 import type { z } from 'zod';
 import { blockTypesOn, type CatalogueEntry, settingsSchema } from '../ai/builder-help.ts';
 import type { TenantContext } from '../middleware/context.ts';
-import { SCREEN_REFS, type ScreenRef } from './screen-refs.ts';
+import { type FilterLiteral, filterLiterals, SCREEN_REFS, type ScreenRef } from './screen-refs.ts';
 
 /** What the screens read of the context of a request. */
 export type ScreenContext = Pick<
@@ -106,6 +108,13 @@ function readableType(ctx: Access, id: string): ReadableType | undefined {
   const def = ctx.schema.types.find((t) => t.id === id);
   if (!seen || !def || ctx.policy.types[id]?.read.allow !== true) return undefined;
   return { seen, def };
+}
+
+/** The record type of a unit; else what is wrong with the `typeId` in it. */
+function unitType(ctx: Access, unit: Members): ReadableType | 'settings' | 'not_available' {
+  const id = unit.typeId;
+  if (typeof id !== 'string' || !ID_PATTERN.test(id)) return 'settings';
+  return readableType(ctx, id) ?? 'not_available';
 }
 
 /** The type of the field `ref` as the person sees it; undefined for a hidden or unknown field. */
@@ -209,7 +218,12 @@ interface RefTree {
   members: Map<string, RefTree>;
 }
 
+/** The trees made so far: a table never changes. */
+const refTrees = new WeakMap<Readonly<Record<string, ScreenRef>>, RefTree>();
+
 function refTree(refs: Readonly<Record<string, ScreenRef>>): RefTree {
+  const known = refTrees.get(refs);
+  if (known) return known;
   const root: RefTree = { members: new Map() };
   for (const [path, ref] of Object.entries(refs)) {
     let at = root;
@@ -224,6 +238,7 @@ function refTree(refs: Readonly<Record<string, ScreenRef>>): RefTree {
     }
     at.ref = ref;
   }
+  refTrees.set(refs, root);
   return root;
 }
 
@@ -308,6 +323,70 @@ function nodesBelow(node: ScreenDraftNode, path: Path): [ScreenDraftNode, Path][
   ];
 }
 
+type Refuse = (path: Path, code: ScreenIssueCode) => void;
+
+/** What is wrong with a node of a block the screen may hold, without the nodes below it. */
+function judgeBlock(
+  ctx: Access,
+  block: ScreenBlock,
+  node: ScreenDraftNode,
+  refuse: Refuse,
+  issueOf: typeof referenceIssue = referenceIssue,
+): void {
+  const { entry, refs } = block;
+  if (node.v !== undefined && node.v !== entry.version) refuse(['v'], 'settings');
+  if (node.children && entry.slots !== 'children') refuse(['children'], 'slots');
+  if (node.slots) {
+    const tabs = tabIds(node);
+    const known = Object.keys(node.slots).every((name) => tabs.includes(name));
+    if (node.type !== 'tabs' || !known) refuse(['slots'], 'slots');
+  }
+
+  const settings = judgedSettings(refs, node.settings);
+  const tree = refTree(refs);
+  const refuseAt = (below: Path, code: ScreenIssueCode = 'settings') =>
+    refuse(['settings', ...below], code);
+  for (const issue of settingsSchema(entry).safeParse(settings).error?.issues ?? []) {
+    refuseAt(explained(tree, issue.path));
+  }
+  const leaves = leavesOf(tree, settings, refuseAt);
+  /** By unit: a field shown twice and a tab id used twice. */
+  const used = new Map<Members, Set<unknown>>();
+  for (const { ref, path: at, value, unit } of leaves) {
+    if (ref.is === 'refused') refuseAt(at);
+    if (ref.is === 'text' && isObject(value)) {
+      if (!Object.keys(value).every((key) => LANGUAGE_PATTERN.test(key))) refuseAt(at);
+    }
+    // A list, a board's card and a detail show a field once. An optional member of its own (a
+    // calendar's title or colour) may name the field another one names.
+    const once = ref.is === 'field' && ref.use === 'column' && isInList(at, unit.path);
+    if (once || (ref.is === 'made' && ref.as === 'tab')) {
+      const seen = used.get(unit.at) ?? new Set();
+      used.set(unit.at, seen);
+      if (seen.has(value)) refuseAt(at);
+      seen.add(value);
+    }
+  }
+
+  const types = new Map<Members, ReadableType | null>();
+  const typeOf = ({ at, path: below }: Leaf['unit']): ReadableType | null => {
+    let type = types.get(at);
+    if (type === undefined) {
+      const found = unitType(ctx, at);
+      if (typeof found === 'string') refuseAt([...below, 'typeId'], found);
+      type = typeof found === 'string' ? null : found;
+      types.set(at, type);
+    }
+    return type;
+  };
+  for (const leaf of leaves) {
+    if (!OF_A_TYPE.has(leaf.ref.is)) continue;
+    const type = typeOf(leaf.unit);
+    const code = type && issueOf(ctx, type, leaf);
+    if (code) refuseAt(leaf.path, code);
+  }
+}
+
 /** `checkScreen` with the blocks given: what a screen may hold and what the settings refer to. */
 export function checkScreenWith(
   ctx: Access,
@@ -319,74 +398,16 @@ export function checkScreenWith(
 
   /** By path: the first thing said of a place is the one that counts. */
   const issues = new Map<string, ScreenIssueCode>();
-  const refuse = (path: Path, code: ScreenIssueCode) => {
+  const refuse: Refuse = (path, code) => {
     const at = path.join('.');
     if (!issues.has(at)) issues.set(at, code);
-  };
-
-  const checkSettings = ({ entry, refs }: ScreenBlock, node: ScreenDraftNode, path: Path) => {
-    const settings = judgedSettings(refs, node.settings);
-    const tree = refTree(refs);
-    const refuseAt = (below: Path, code: ScreenIssueCode = 'settings') =>
-      refuse([...path, 'settings', ...below], code);
-
-    for (const issue of settingsSchema(entry).safeParse(settings).error?.issues ?? []) {
-      refuseAt(explained(tree, issue.path));
-    }
-    const leaves = leavesOf(tree, settings, refuseAt);
-    /** By unit: a field shown twice and a tab id used twice. */
-    const used = new Map<Members, Set<unknown>>();
-    for (const { ref, path: at, value, unit } of leaves) {
-      if (ref.is === 'refused') refuseAt(at);
-      if (ref.is === 'text' && isObject(value)) {
-        if (!Object.keys(value).every((key) => LANGUAGE_PATTERN.test(key))) refuseAt(at);
-      }
-      // A list, a board's card and a detail show a field once. An optional member of its own (a
-      // calendar's title or colour) may name the field another one names.
-      const once = ref.is === 'field' && ref.use === 'column' && isInList(at, unit.path);
-      if (once || (ref.is === 'made' && ref.as === 'tab')) {
-        const seen = used.get(unit.at) ?? new Set();
-        used.set(unit.at, seen);
-        if (seen.has(value)) refuseAt(at);
-        seen.add(value);
-      }
-    }
-
-    const types = new Map<Members, ReadableType | null>();
-    const typeOf = ({ at, path: below }: Leaf['unit']): ReadableType | null => {
-      let type = types.get(at);
-      if (type === undefined) {
-        const id = at.typeId;
-        const isId = typeof id === 'string' && ID_PATTERN.test(id);
-        type = (isId && readableType(ctx, id)) || null;
-        if (!type) refuseAt([...below, 'typeId'], isId ? 'not_available' : 'settings');
-        types.set(at, type);
-      }
-      return type;
-    };
-    for (const leaf of leaves) {
-      if (!OF_A_TYPE.has(leaf.ref.is)) continue;
-      const type = typeOf(leaf.unit);
-      const code = type && referenceIssue(ctx, type, leaf);
-      if (code) refuseAt(leaf.path, code);
-    }
   };
 
   const checkNode = (node: ScreenDraftNode, path: Path): void => {
     if (issues.size >= ISSUES_MAX) return;
     const block = blocks.get(node.type);
     if (!block) refuse(path, 'block');
-    else {
-      if (node.v !== undefined && node.v !== block.entry.version)
-        refuse([...path, 'v'], 'settings');
-      if (node.children && block.entry.slots !== 'children') refuse([...path, 'children'], 'slots');
-      if (node.slots) {
-        const tabs = tabIds(node);
-        const known = Object.keys(node.slots).every((name) => tabs.includes(name));
-        if (node.type !== 'tabs' || !known) refuse([...path, 'slots'], 'slots');
-      }
-      checkSettings(block, node, path);
-    }
+    else judgeBlock(ctx, block, node, (below, code) => refuse([...path, ...below], code));
     for (const [below, at] of nodesBelow(node, path)) checkNode(below, at);
   };
   checkNode(shape.data.root, ['root']);
@@ -474,4 +495,353 @@ export function checkScreen(
   input: unknown,
 ): { screen: ScreenDoc } | { issues: ScreenIssue[] } {
   return checkScreenWith(ctx, input, screenBlocks(ctx.features));
+}
+
+// ---------- the cut ----------
+
+/** For whom a screen is cut, and how. */
+interface Cut {
+  ctx: Access;
+  blocks: ScreenBlocks;
+  dropText: boolean;
+  /** What `cutHidden` said of each node. */
+  hidden: ReadonlyMap<ScreenDraftNode, number | null>;
+  /** Whether the person reads this record. */
+  reads: (typeId: string, id: unknown) => boolean;
+}
+
+/** The settings that refer to something of a record type, by the unit they belong to. */
+function unitsOf(leaves: readonly Leaf[]): Map<Members, Leaf[]> {
+  const units = new Map<Members, Leaf[]>();
+  for (const leaf of leaves) {
+    if (!OF_A_TYPE.has(leaf.ref.is)) continue;
+    const unit = units.get(leaf.unit.at);
+    if (unit) unit.push(leaf);
+    else units.set(leaf.unit.at, [leaf]);
+  }
+  return units;
+}
+
+/** The list at `path`, which leads through what `leavesOf` has walked. */
+const listAt = (settings: Members, path: Path): unknown[] =>
+  path.reduce<unknown>((at, step) => (at as Members)[step], settings) as unknown[];
+
+/**
+ * Takes the settings `gone` of one unit out, each with the entry of the list it is in, and gives
+ * their number. An entry whose own list is empty by that (a section without fields) goes too and
+ * counts one, whatever it held.
+ */
+function takeEntries(settings: Members, gone: readonly Leaf[]): number {
+  let removed = 0;
+  const taken = new Map<unknown[], number>();
+  // From the last to the first: the positions of those still to go stay right.
+  for (const { path, holder, unit } of gone.toReversed()) {
+    const isEntry = (step: string | number, i: number) =>
+      i >= unit.path.length && typeof step === 'number';
+    const at = path.findLastIndex(isEntry);
+    removed++;
+    if (at < 0) {
+      delete holder[path.at(-1) as string];
+      continue;
+    }
+    const list = listAt(settings, path.slice(0, at));
+    list.splice(path[at] as number, 1);
+    taken.set(list, (taken.get(list) ?? 0) + 1);
+    const outer = path.slice(0, at).findLastIndex(isEntry);
+    if (list.length === 0 && outer >= 0) {
+      listAt(settings, path.slice(0, outer)).splice(path[outer] as number, 1);
+      removed += 1 - (taken.get(list) as number);
+    }
+  }
+  return removed;
+}
+
+/**
+ * Takes out of `settings` what `judge` says of each unit: the whole unit for null, else the
+ * settings it lists. Gives the number of what went, or null when no unit is left.
+ */
+function takeOut(
+  settings: Members,
+  leaves: readonly Leaf[],
+  judge: (unit: Members, leaves: readonly Leaf[]) => Leaf[] | null,
+): number | null {
+  const units = unitsOf(leaves);
+  let removed = 0;
+  let left = units.size;
+  for (const [unit, own] of [...units].toReversed()) {
+    const gone = judge(unit, own);
+    if (gone) removed += takeEntries(settings, gone);
+    else {
+      removed++;
+      left--;
+      const { path } = (own[0] as Leaf).unit;
+      if (path.length > 0) listAt(settings, path.slice(0, -1)).splice(path.at(-1) as number, 1);
+    }
+  }
+  return units.size > 0 && left === 0 ? null : removed;
+}
+
+/** What of a unit the person may not see: columns go alone, anything else takes the unit. */
+function hiddenIn(
+  ctx: Access,
+  unit: Members,
+  leaves: readonly Leaf[],
+  issueOf: typeof referenceIssue,
+): Leaf[] | null {
+  const type = unitType(ctx, unit);
+  if (type === 'not_available') return null;
+  // Not the form of an id: `judgeBlock` refuses the block.
+  if (type === 'settings') return [];
+  const gone = leaves.filter((leaf) => issueOf(ctx, type, leaf) === 'not_available');
+  return gone.every(({ ref }) => ref.is === 'field' && ref.use === 'column') ? gone : null;
+}
+
+/**
+ * Whether a literal of an accepted filter on `type` may stay: a record only when the person reads
+ * it, and with `dropText` nothing that can be the sender's text. The type of the field decides,
+ * and what nobody thought of goes. That the literal has the form of a boolean, a date or a time
+ * was seen when the filter was accepted.
+ */
+function literalStays(cut: Cut, type: ReadableType, { value, field }: FilterLiteral): boolean {
+  // Compared with no field it may still be the id of a record, and nobody can say of which type.
+  if (!field) return !cut.dropText && !isId(value);
+  const own = type.seen.fields.find((f) => f.id === field.ref);
+  switch (field.type) {
+    case 'reference':
+    case 'multiReference': {
+      const target = field.ref === 'id' ? type.seen.id : own?.targetTypeId;
+      return target !== undefined && cut.reads(target, value);
+    }
+    case 'boolean':
+    case 'date':
+    case 'dateTime':
+      return true;
+    case 'choice':
+    case 'multiChoice':
+      return !cut.dropText || (own?.options?.some((o) => o.id === value) ?? false);
+    default:
+      return !cut.dropText;
+  }
+}
+
+const isId = (value: unknown): value is string =>
+  typeof value === 'string' && ID_PATTERN.test(value);
+
+/** Whether everything the unit names by value may stay: its record and the literals of its filter. */
+function valuesStay(cut: Cut, unit: Members, leaves: readonly Leaf[]): boolean {
+  const type = unitType(cut.ctx, unit);
+  if (typeof type === 'string') return false;
+  return leaves.every(({ ref, value }) => {
+    if (ref.is === 'record') return cut.reads(type.seen.id, value);
+    if (ref.is !== 'filter') return true;
+    const literals = filterLiterals(parseExpr(value), (id) => visibleFieldType(type.seen, id));
+    return literals.every((literal) => literalStays(cut, type, literal));
+  });
+}
+
+/** Whether the block's settings must have the setting at `path`. */
+function isRequired(entry: CatalogueEntry, path: Path): boolean {
+  interface Schema {
+    properties?: Record<string, Schema>;
+    items?: Schema;
+    required?: string[];
+  }
+  let at: Schema | undefined = entry.settings;
+  for (const step of path.slice(0, -1)) {
+    at = typeof step === 'number' ? at?.items : at?.properties?.[step];
+  }
+  return at?.required?.includes(String(path.at(-1))) ?? false;
+}
+
+/** Every setting of an accepted block; what the table does not explain `judgeBlock` refuses. */
+const settingsOf = (block: ScreenBlock, node: ScreenDraftNode): Leaf[] =>
+  leavesOf(refTree(block.refs), node.settings, () => {});
+
+/**
+ * Takes out of the settings of `node` and of those below it what the person may not see. For each
+ * node the number of what went, or null: the block goes. A node that cannot stay whatever becomes
+ * of the others, because the one above it takes it along, is left out.
+ */
+function cutHidden(
+  ctx: Access,
+  blocks: ScreenBlocks,
+  root: ScreenDraftNode,
+): Map<ScreenDraftNode, number | null> {
+  const out = new Map<ScreenDraftNode, number | null>();
+  // A filter is asked about twice, by `hiddenIn` and by `judgeBlock`, and is the costly part.
+  const filters = new Map<unknown, ScreenIssueCode | null>();
+  const issueOf: typeof referenceIssue = (_, type, leaf) => {
+    if (leaf.ref.is !== 'filter') return referenceIssue(ctx, type, leaf);
+    let code = filters.get(leaf.value);
+    if (code === undefined) {
+      code = referenceIssue(ctx, type, leaf);
+      // Only an object is one and the same place of the document.
+      if (isObject(leaf.value)) filters.set(leaf.value, code);
+    }
+    return code;
+  };
+  const visit = (node: ScreenDraftNode): void => {
+    const block = blocks.get(node.type);
+    let removed: number | null = null;
+    if (block) {
+      const leaves = settingsOf(block, node);
+      removed = takeOut(node.settings, leaves, (unit, own) => hiddenIn(ctx, unit, own, issueOf));
+      if (removed !== null) {
+        const refuse = () => {
+          removed = null;
+        };
+        judgeBlock(ctx, block, node, refuse, issueOf);
+      }
+    }
+    out.set(node, removed);
+    if (removed !== null) for (const nodes of Object.values(node.slots ?? {})) nodes.forEach(visit);
+    if (removed !== null || holdsChildren(block)) node.children?.forEach(visit);
+  };
+  visit(root);
+  return out;
+}
+
+const holdsChildren = (block: ScreenBlock | undefined): boolean =>
+  block?.entry.slots === 'children';
+
+/**
+ * Takes out of the settings of a node what it names by value and may not, and with `dropText` the
+ * sender's text; the number of what went, or null: the block goes.
+ */
+function cutValues(cut: Cut, block: ScreenBlock, node: ScreenDraftNode): number | null {
+  const { settings } = node;
+  const removed = takeOut(settings, settingsOf(block, node), (unit, own) =>
+    valuesStay(cut, unit, own) ? [] : null,
+  );
+  if (removed === null || !cut.dropText) return removed;
+  if (node.type === 'text' && Object.keys(settings.text as Members).length > 0) return null;
+  for (const { ref, path, holder } of settingsOf(block, node)) {
+    if (ref.is !== 'text') continue;
+    const key = path.at(-1) as string;
+    if (isRequired(block.entry, path)) holder[key] = {};
+    else delete holder[key];
+  }
+  return removed;
+}
+
+/** What is left of nodes, and the number of what went. */
+interface Left {
+  nodes: ScreenDraftNode[];
+  removed: number;
+}
+
+function cutNodes(cut: Cut, nodes: readonly ScreenDraftNode[]): Left {
+  const all = nodes.map((node) => cutNode(cut, node));
+  return {
+    nodes: all.flatMap((left) => left.nodes),
+    removed: all.reduce((sum, left) => sum + left.removed, 0),
+  };
+}
+
+/** Cuts a node, which is changed, and those below it: `nodes` holds one node or none. */
+function cutNode(cut: Cut, node: ScreenDraftNode): Left {
+  const block = cut.blocks.get(node.type);
+  const hidden = cut.hidden.get(node) ?? null;
+  const values = block && hidden !== null ? cutValues(cut, block, node) : null;
+  if (hidden === null || values === null) {
+    // Its children are judged on their own: a heading that goes does not take the screen along.
+    const { nodes, removed } = cutNodes(cut, (holdsChildren(block) && node.children) || []);
+    if (nodes.length === 0) return { nodes, removed: 1 };
+    const container = { type: 'text', settings: { text: {} }, children: nodes };
+    return { nodes: [container], removed: removed + 1 };
+  }
+
+  let removed = hidden + values;
+  if (node.children) {
+    const below = cutNodes(cut, node.children);
+    node.children = below.nodes;
+    removed += below.removed;
+  }
+  if (node.slots) {
+    const emptied = new Set<unknown>();
+    const slots: [string, ScreenDraftNode[]][] = [];
+    for (const [name, nodes] of Object.entries(node.slots)) {
+      const below = cutNodes(cut, nodes);
+      removed += below.removed;
+      if (nodes.length > 0 && below.nodes.length === 0) emptied.add(name);
+      else slots.push([name, below.nodes]);
+    }
+    const tabs = (node.settings.tabs as Members[]).filter((tab) => !emptied.has(tab.id));
+    if (tabs.length === 0) return { nodes: [], removed };
+    (node.settings as Members).tabs = tabs;
+    node.slots = Object.fromEntries(slots);
+  }
+  return { nodes: [node], removed };
+}
+
+/** Of the ids named by type those the person reads: one question per type, in parts if need be. */
+async function readableOf(
+  store: ScreenContext['store'],
+  named: ReadonlyMap<string, ReadonlySet<string>>,
+): Promise<Map<string, Set<string>>> {
+  const readable = new Map<string, Set<string>>();
+  for (const [typeId, wanted] of named) {
+    const ids = [...wanted];
+    const found = new Set<string>();
+    for (let i = 0; i < ids.length; i += GET_MANY_IDS_MAX) {
+      const rows = await store.getMany(typeId, ids.slice(i, i + GET_MANY_IDS_MAX));
+      for (const row of rows) found.add(row.id);
+    }
+    readable.set(typeId, found);
+  }
+  return readable;
+}
+
+/**
+ * The screen cut to what the person of `ctx` may see, and the number of what went; `screen: null`
+ * when nothing of it is left. With `dropText` (a link anyone who has it opens) everything the
+ * sender wrote goes too: titles, captions, texts and the typed values of filters, which can repeat
+ * what only the sender may see. The result has new ids and passes `checkScreen` for the same
+ * person. Nothing says whether what went was hidden, deleted or never there. The input is not
+ * changed.
+ */
+export async function trimScreen(
+  ctx: ScreenContext,
+  screen: ScreenDoc,
+  options: { dropText?: boolean } = {},
+): Promise<{ screen: ScreenDoc | null; removed: number }> {
+  const { dropText = false } = options;
+  const shape = screenDraftSchema.safeParse(plainJson(screen));
+  if (!shape.success) return { screen: null, removed: 1 };
+  const blocks = screenBlocks(ctx.features);
+  // The copy `plainJson` made: everything below changes it.
+  const { title, root } = shape.data;
+  const hidden = cutHidden(ctx, blocks, root);
+  const cutBy = (reads: (typeId: string, id: string) => boolean): Cut => ({
+    ctx,
+    blocks,
+    dropText,
+    hidden,
+    reads: (typeId, id) => isId(id) && readableType(ctx, typeId) !== undefined && reads(typeId, id),
+  });
+
+  // First as if every record could be read, which tells the records that what is left names.
+  const named = new Map<string, Set<string>>();
+  const asking = cutBy((typeId, id) => {
+    named.set(typeId, (named.get(typeId) ?? new Set()).add(id));
+    return true;
+  });
+  for (const [node, removed] of hidden) {
+    const block = blocks.get(node.type);
+    if (!block || removed === null) continue;
+    for (const [unit, own] of unitsOf(settingsOf(block, node))) valuesStay(asking, unit, own);
+  }
+  const readable = await readableOf(ctx.store, named);
+  const left = cutNode(
+    cutBy((typeId, id) => readable.get(typeId)?.has(id) ?? false),
+    root,
+  );
+  const [node] = left.nodes;
+  if (!node) return { screen: null, removed: left.removed };
+
+  const result = checkScreenWith(ctx, { title: dropText ? '' : title, root: node }, blocks);
+  // Refused only when the ids made are too long for the limit, or `text` is not offered.
+  return 'screen' in result
+    ? { screen: result.screen, removed: left.removed }
+    : { screen: null, removed: 1 };
 }
