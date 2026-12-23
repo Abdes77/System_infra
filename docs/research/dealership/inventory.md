@@ -138,7 +138,7 @@ Some features are one row where a document lists them twice. Evidence was found 
 | Offer builder | Price, discount, trade-in, financing, extras, margin; versions | 6, 16, 21, 23 | p12 09.03 | PARTLY | In main: quotes with lines (T10D). Missing: trade-in, financing, internal margin, versions | GENERAL |
 | Extras catalogue | Accessories, services, guarantees that fit the unit; sold per seller | 5, 7, 22 | p12 09.04, p25 22.05 | PARTLY | Planned: product (T15I), shop (TWS10). Missing: fits-which-unit, cost, attach rate | GENERAL |
 | Following up offers | Send, remind when unopened, reasons for lost sales, later chances | 11, 12, 21 | p12 09.05 | PARTLY | In main: workflows with e-mail and waits. Missing: opened or not, loss reasons, stop at acceptance | GENERAL |
-| Reservations | Hold a unit for a buyer until a time; only one can | - | p12 09.06 | MISSING | Part 16 leaves reservations out | GENERAL |
+| Reservations | Hold a unit for a buyer until a time; only one can | - | p12 09.06 | PARTLY | Part 16 leaves reservations out; `packages/scheduling` and `packages/server/src/schedule/holds.ts` already hold a slot with a no-overlap lock, for appointments: reuse | GENERAL |
 | Customer checks | Company, VAT number, credit, identity, source of money | 13, 22 | p12 09.07 | PARTLY | In main: VAT-number check (T15V). Missing: credit, identity evidence, source-of-funds review that blocks | GENERAL |
 | Delivery checklist | Payment, papers, keys, cover; receipt at handover | 22 | p12 09.08 | MISSING | None found | ASSET-SELLER |
 | Change of owner in the register | Report transfer or status to an authority | 14, 18, 19 | p12 09.09 | MISSING | None found | CAR-ONLY. General form: a report to an official register, per country and class (boats, machines, property) |
@@ -229,7 +229,7 @@ Some features are one row where a document lists them twice. Evidence was found 
 
 | Feature | What it does | A page | B page | Status | Evidence / what is missing | For whom |
 | --- | --- | --- | --- | --- | --- | --- |
-| Availability of a unit | One calendar for rental, job, sale and loan; no double booking | 25 | p19 16.01 | MISSING | None found | GENERAL |
+| Availability of a unit | One calendar for rental, job, sale and loan; no double booking | 25 | p19 16.01 | PARTLY | `packages/scheduling` and `packages/server/src/schedule/holds.ts` have availability and holds for appointments: reuse | GENERAL |
 | Rental agreement | Customer, extra users, planned and real start | 25 | p19 16.02 | MISSING | None found | GENERAL |
 | Rental rates and terms | Included usage, extra usage, deposit, own risk | 25 | p19 16.03 | MISSING | None found | GENERAL |
 | Billing periods | Day, calendar month, same date, 30 days | 25 | p19 16.04 | MISSING | None found | GENERAL |
@@ -406,7 +406,7 @@ Every PARTLY and MISSING row above, with the track of the first cut that builds 
 | Offer builder | 09.03 | PARTLY | TSAL2 | 52 |
 | Extras catalogue | 09.04, 22.05 | PARTLY | TSAL2 | 52 |
 | Following up offers | 09.05 | PARTLY | TSAL2 | 52 |
-| Reservations | 09.06 | MISSING | TSAL1 | 52 |
+| Reservations | 09.06 | PARTLY | TSAL1 | 52 |
 | Customer checks | 09.07 | PARTLY | TSAL5 | 52 |
 | Delivery checklist | 09.08 | MISSING | TSAL5 | 52 |
 | Change of owner in the register | 09.09 | MISSING | TSAL5 | 52 |
@@ -457,7 +457,7 @@ Every PARTLY and MISSING row above, with the track of the first cut that builds 
 | Stocktaking | 15.06 | PARTLY | TRNT4 | 55 |
 | Seasonal exchange | 15.07 | MISSING | TRNT5 | 55 |
 | Storage agreement and season billing | 15.08 | MISSING | TRNT5 | 55 |
-| Availability of a unit | 16.01 | MISSING | TSAL1 | 52 |
+| Availability of a unit | 16.01 | PARTLY | TSAL1 | 52 |
 | Rental agreement | 16.02 | MISSING | TRNT1 | 55 |
 | Rental rates and terms | 16.03 | MISSING | TRNT1 | 55 |
 | Billing periods | 16.04 | MISSING | TRNT2 | 55 |

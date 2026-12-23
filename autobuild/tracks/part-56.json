@@ -77,8 +77,9 @@
   {
    "id": "TSHO6",
    "part": 56,
-   "name": "Public marketplace of several companies, sharing being opt-in per company and off by default: only agreed public fields leave a company, enquiries reach the seller only, private sellers get offers, and staff moderate (B: 23.01, 23.02, 23.03, 23.07)",
+   "name": "Listings of several companies shown to the public, a second opt-in per company on top of the one of TSHO7 and off by default: only agreed public fields leave a company, enquiries reach the seller only, private sellers get offers, and staff moderate (B: 23.01, 23.02, 23.03, 23.07)",
    "needs": [
+    "TSHO7",
     "TSHO5",
     "TBUY1"
    ],
@@ -89,9 +90,9 @@
   {
    "id": "TSHO7",
    "part": 56,
-   "name": "Trade and auctions between companies, sharing being opt-in per company and off by default: wholesale stock and wanted lists, bidding with reserve and steps, and one settlement per auction (B: 23.04, 23.05, 23.06)",
+   "name": "Trade and auctions between companies, off for every company until its own admin turns it on: the consent setting, the published copy of a listing and its withdrawal, wholesale stock and wanted lists, bidding with reserve and steps, and one settlement per auction (B: 23.04, 23.05, 23.06)",
    "needs": [
-    "TSHO6",
+    "TSHO1",
     "TSAL4"
    ],
    "steps_estimate": 16,

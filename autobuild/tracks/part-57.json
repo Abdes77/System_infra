@@ -25,7 +25,7 @@
   {
    "id": "TFIG3",
    "part": 57,
-   "name": "Figures of jobs, hours and parts, and totals over several companies of one group with the sales between them taken out (B: 18.10)",
+   "name": "Figures of jobs, hours and parts, and totals over several legal entities of one tenant with the sales between them taken out (B: 18.10)",
    "needs": [
     "TWRK3",
     "TWRK4",

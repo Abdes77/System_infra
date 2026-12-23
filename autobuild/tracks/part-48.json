@@ -35,7 +35,7 @@
   {
    "id": "TIP4",
    "part": 48,
-   "name": "Choosing a company's industry and changing it later with existing data kept, a preview of what changes and a way back, proven with the first packs (among them cars, boats, machines and a company without units)",
+   "name": "Choosing a company's industry and changing it later with existing data kept, a preview of what changes and a way back, proven with at least three different packs, one of them for a company without units",
    "needs": [
     "TIP2"
    ],

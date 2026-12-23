@@ -4,7 +4,7 @@ The owner gave two documents about what car dealerships need and asked for a bui
 
 ## Summary in plain language
 
-Ten parts are added. The first one makes the platform adapt to an industry: a pack of words, fields and process steps, and a neutral "unit" that is a car in one company and a boat in another. The other nine are the work around a unit: buying it, preparing it, showing it, selling it, financing it, servicing it, renting or storing it, offering it to other companies, and the figures. Nothing is built twice: of 208 features in the documents, 20 exist, 31 were already planned, 55 are extended and 102 are new.
+Ten parts are added. The first one makes the platform adapt to an industry: a pack of words, fields and process steps, and a neutral "unit" that is a car in one company and a boat in another. The other nine are the work around a unit: buying it, preparing it, showing it, selling it, financing it, servicing it, renting or storing it, offering it to other companies, and the figures. Nothing is built twice: of 208 features in the documents, 20 exist, 31 were already planned, 57 are extended and 100 are new.
 
 ## The source
 
@@ -38,11 +38,12 @@ Together 719 steps, 2.2 weeks of one account's usage.
 1. **Neutral words in code and data**: unit, seller, buyer, listing, work order. An industry's words exist only in its pack. A check refuses a car word outside a pack (the design of part 48 names it).
 2. **Part 48 first in design, not in building**: its design fixes the pack format and the unit record, which the other nine read. Their designs may start at once from its first draft; no track of parts 49 to 57 is released before the unit record's interface is in `main` or in the lane.
 3. **Extend, do not rebuild**: a feature marked "partly" in the inventory names the package or track it stands on; the plan's first step says what is reused (`autobuild/COORDINATION.md` section 10, point 7).
-4. **Between companies** (part 56): off for every company until it turns it on; a listing is a copy the company published, never a way into its data; who sees a listing (other companies that turned it on, or the public) is that company's choice per listing (default); the independent review of tenant isolation on Fable before any of it merges (`autobuild/COORDINATION.md` section 13).
+4. **Between companies** (part 56): off for every company until that company's own admin turns it on in its settings; no industry pack, template, signup link, offer, plan, test, staff member or AI can turn it on; turning it off withdraws all its listings at once; others see only a separate copy of the fields the company published for a listing; no query, search, total, valuation or AI answer ever reads another tenant's records; listings are visible only to companies that also turned it on, and showing them to the public is a second setting, off until the company turns it on (default); the independent review of tenant isolation on Fable before any of it merges (`autobuild/COORDINATION.md` section 13).
 5. **Outside suppliers** (registers, price data, marketplaces, lenders, insurers, e-signature, payment and payout, transport): one adapter each, a stand-in in tests, the feature off until its contract and key exist; the contract is owner work in `docs/HUMAN_TODO.md`.
 6. **Not built**, decided by the owner: native apps, Swedish at once, dropping the public API, leaving out the platform's own accounting. Not built by the design of part 45: a visual page editor and custom site snippets (a tenant's site is changed by the automation, `docs/REQUIREMENTS.md` section 19).
-7. Sections 12 to 15 of `autobuild/COORDINATION.md` hold as for every part: models, context, scale and reliability. Tax follows section 7 of the requirements: no typed rate, the margin scheme in a country pack.
-8. Screens: as `docs/REQUIREMENTS.md` section 23 says, until the owner has finished his questions about the screens.
+7. **Where the code lives**: module logic in neutral packages (as `packages/stock`); packs are data beside `packages/country-packs`; an industry's template in `templates/<name>`; nothing in `templates/crm`. A pack's words are language maps.
+8. Sections 12 to 15 of `autobuild/COORDINATION.md` hold as for every part: models, context, scale and reliability. Tax follows section 7 of the requirements: no typed rate, the margin scheme in a country pack.
+9. Screens: as `docs/REQUIREMENTS.md` section 23 says, until the owner has finished his questions about the screens.
 
 ## How these parts start
 
