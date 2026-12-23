@@ -945,6 +945,9 @@ LinkedIn gave** and the new end: the only form its page shows. `startAt` null: `
   budget part of point 3 hold**; the end day is what changes. A pause of the group by the watchdog does not count here: it is ended by its own judged
   start. It is false for `DRAFT`, `PAUSED` and `ARCHIVED`: an end day never starts what a person or a plan
   paused.
+- `ACTIVE` with an `endAt` that is over, while `paused_by` of the LinkedIn campaign's row is set: `changed_outside`,
+  nothing sent, because the later end alone could start what somebody paused. A new end day that is itself over:
+  `end_day_over`, nothing sent. (Corrected by the track, 23 December 2026.)
 - So a tenant whose campaigns ran out because money came late gets them back: first the end day, then
   `set_status` `active`, both judged. Under a paused group the first of the two spends nothing.
 - `setRun` is raising and last, whatever its direction. It is read back by the end day of the LinkedIn

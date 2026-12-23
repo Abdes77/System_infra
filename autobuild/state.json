@@ -4,7 +4,14 @@
   "started_at": "2026-12-23T01:07:56Z",
   "runner": "01LiNex18MJ3X4Rco3E1UZYv",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TADL2S03",
+    "phase": "build",
+    "attempt": 1,
+    "base": "031091d4a8982b11a7a2cd8869a0679e72f60258",
+    "issued": true,
+    "issued_at": "2026-12-23T02:24:55Z"
+  },
   "steps": {
     "TADL2S01": {
       "status": "done",
@@ -24,7 +31,7 @@
     },
     "TADL2S03": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TADL2S04a": {
       "status": "todo",

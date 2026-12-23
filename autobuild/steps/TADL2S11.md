@@ -48,6 +48,10 @@ nothing leaves when LinkedIn's state is not the one we remember.
   before a group goes; only an object of our mirror with `ours`.
 - The binding passes no `lifetimeLeftMinor` and no cap.
 
+Settled after the review of S01 (money): `set_end_day` asks `runRefusal` of S06a right after `state_run`: a new end that is over is `end_day_over`; an
+`ACTIVE` LinkedIn campaign whose end is over and whose row is paused is `changed_outside`; nothing is sent in either case. Every `setRun` counts as one
+that can start spending, also without `startAgain` (note of S02's review).
+
 ## Done when
 
 - `casesFor('TADL2S11')` and `casesOf('start')` pass through the real journal, wire, speaker and simulated platform

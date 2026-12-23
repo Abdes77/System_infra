@@ -55,7 +55,10 @@ different files and do not depend on each other. Shared are only lines added at 
   complete: boolean; rows: { id, status, dailyMinor, endDay }[] }` and `row: { id, ours, dailyMinor, endDay }`: null,
   `changed_outside` or `end_day_over`. An amount or a day that is null at either side counts as different.
 - `end-days.ts`: `startsAgain({ word, endAt, pausedBy, now }): boolean`, `groupRefusal({ rowPaused, word })`, both of
-  Q41.1591; `startDay({ planDay, startDayDone, now }): string` and `endsBefore(startDay, endDay): boolean` of Q41.1593.
+  Q41.1591; `runRefusal({ word, endAt,
+  pausedBy, endDay, now })`: `end_day_over` when the new end is not after now, `changed_outside` when the word is `ACTIVE`, `endAt` is over and `pausedBy` is
+  set (a later end alone could start what somebody paused; settled after the review of S01), else null; no case holds these two
+  yet: they go into `more-TADL2S06a.json`, for S06a and S11; `startDay({ planDay, startDayDone, now }): string` and `endsBefore(startDay, endDay): boolean` of Q41.1593.
 - `bids.ts`: `bidToSend(goal: WireGoal | null, bid: WireBid): WireBid | { refused: 'bid_not_for_goal' }`, the table of
   Q41.1592; what no row has is refused.
 - `errors.ts`: `verdictOf(error: WireError, operation: string): { kind: 'plan_limit' } | { kind: 'not_the_account' } |

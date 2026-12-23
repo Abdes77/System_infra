@@ -47,6 +47,9 @@ The door lets out exactly the new requests of the binding, for an account's own 
 - Every request of the wire and of the seven extras is held against both looks: a table of 28 and seven, with what each
   answers.
 
+From the review of S01: `attacks-158` and `159` need the door to compare the picture in the address of an upload with the id it was passed. At `783d0a829` it only asks
+that some id is passed. Check what the merged door does; build the comparison when it is missing, with its attack test.
+
 ## Done when
 
 - `casesFor('TADL2S09')` pass: another tenant's picture under the same manager; a `PUT`; a URN of another kind; one more
