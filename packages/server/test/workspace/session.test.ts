@@ -5,12 +5,13 @@
 // no session there; a session issued there is no session anywhere else; no hand-off is redeemed
 // there.
 import { newId } from '@erp/db/id';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type AppDeps, createApp } from '../../src/app.ts';
 import { AUTH_BASE_PATH, authRouter, createAuth } from '../../src/auth/index.ts';
 import { signInAs, type TestSession, testApp } from '../../src/testing.ts';
 import { cookieOf } from '../auth/support.ts';
 import { APP_HOST, unique } from '../request-path/support.ts';
+import { removeSupportStaff } from '../support/staff-member.ts';
 import {
   handoffTicket,
   handoffUsed,
@@ -18,6 +19,8 @@ import {
   sessionRows,
   workspaceHostname,
 } from './support.ts';
+
+afterAll(removeSupportStaff);
 
 afterEach(() => vi.unstubAllEnvs());
 

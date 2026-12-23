@@ -1,0 +1,15 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1759978341579777",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "A right signature of the other form. Only the header of the page about leads is read."
+  },
+  "headers": {
+    "content-type": "application/json",
+    "tiktok-signature": "t=1614334356,s=db127424ff179471cd336443120119b90da615665398accaee966d84ce283c7b"
+  },
+  "bodyText": "{\"request_id\":7500000000000000001,\"object\":1,\"entry\":[{\"id\":7300000000000000001,\"page_id\":7200000000000000001,\"page_name\":\"hello_world\",\"campaign_id\":7100000000000000001,\"campaign_name\":\"made-up campaign\",\"adgroup_id\":7100000000000000002,\"adgroup_name\":\"made-up ad group\",\"ad_id\":7100000000000000003,\"ad_name\":\"made-up ad\",\"create_time\":1614239152,\"changes\":[{\"field\":\"phone_number\",\"value\":\"15088888888\"},{\"field\":\"email\",\"value\":\"test_email_address@mail.com\"},{\"field\":\"name\",\"value\":\"Jane Doe\"}]}],\"time\":1614334356}",
+  "secret": "made-up-app-secret-0001",
+  "valid": false
+}

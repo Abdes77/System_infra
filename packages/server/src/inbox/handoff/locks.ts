@@ -26,6 +26,7 @@ import { type OutboxEvent, type TenantReadTx, type TenantWriteTx, ValidationErro
 import { jobEvent } from '@erp/jobs';
 import { ConflictError } from '@erp/records';
 import { defaultAiSettings, parseAiSettings } from '../ai/settings.ts';
+import { SCOPE_IDENTITIES_SQL } from '../lead-scope.ts';
 import type { InboxRecords } from '../records.ts';
 
 /** The reply job (`../ai/reply/job.ts`); queued by name by a release and by the reply's commit. */
@@ -205,6 +206,12 @@ export async function releaseLead(
  * Whether the lead of `conversationId` is held: a thread of the lead (or the conversation's own)
  * has a live `ai_paused_until`. `exceptAi`: a hold of reason `ai` (the AI's own handover) does not
  * count (the send-time withhold). A thread the lead opens after a member's hold is held too.
+ *
+ * A thread outside the conversation's scope (`../lead-scope.ts`: the lead was joined by what a
+ * website visitor typed) holds it only by a person's hold with an end. The AI's own handover
+ * there is not counted: a visitor who types V's address and asks for a person would silence V. Nor
+ * is a hold without an end, which may be such a handover a member then answered (`pauseLead` keeps
+ * the later end): the member's answer held V's open threads themselves, for the member's own time.
  */
 export async function leadPaused(
   tx: TenantReadTx | TenantWriteTx,
@@ -214,7 +221,13 @@ export async function leadPaused(
   const [row] = await tx.query<{ paused: boolean }>(
     `select exists (
        select 1 from (${LEAD_THREADS_SQL}) l
-        where l.live and (not $3::boolean or l.reason is distinct from 'ai')) as paused`,
+        where l.live and (not $3::boolean or l.reason is distinct from 'ai')
+          and (l.conversation_id = $2::uuid
+               or (l.reason is distinct from 'ai' and l.until <> 'infinity')
+               or exists (select 1 from tenant.inbox_threads own
+                           where own.tenant_id = $1::uuid
+                             and own.conversation_id = l.conversation_id
+                             and own.identity_id in (${SCOPE_IDENTITIES_SQL})))) as paused`,
     [tx.tenantId, conversationId, options.exceptAi === true],
   );
   return row?.paused === true;

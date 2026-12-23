@@ -1,0 +1,33 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/advertising-targeting/ads-targeting?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page's own sample, which has no `paging`.",
+  "ctx": {},
+  "input": { "query": "afric", "kind": "place", "country": null },
+  "response": {
+    "status": 200,
+    "headers": { "content-type": "application/json" },
+    "body": {
+      "elements": [
+        {
+          "urn": "urn:li:geo:103537801",
+          "facetUrn": "urn:li:adTargetingFacet:locations",
+          "name": "Africa"
+        },
+        {
+          "urn": "urn:li:geo:104035573",
+          "facetUrn": "urn:li:adTargetingFacet:locations",
+          "name": "South Africa"
+        }
+      ]
+    }
+  },
+  "expected": {
+    "ok": true,
+    "value": [
+      { "id": "urn:li:geo:103537801", "label": "Africa" },
+      { "id": "urn:li:geo:104035573", "label": "South Africa" }
+    ]
+  }
+}

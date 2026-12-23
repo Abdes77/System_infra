@@ -87,7 +87,7 @@ const verbs = (table: string, row: string): Record<string, string> => ({
   update: counted(`update ${tbl(table)} t set tenant_id = t.tenant_id where ${row}`),
   delete: counted(`delete from ${tbl(table)} t where ${row}`),
 });
-/** Zero rows reached, or refused outright (erp_client may not even read `audit_log`). */
+/** Zero rows reached, or refused outright (the client may read audit_log only for its tenant). */
 const none = (n: number | string) => n === 0 || n === DENIED;
 
 /**
