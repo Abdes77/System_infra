@@ -4,8 +4,9 @@ Part 40 (`docs/design/part-40.md`, decisions M2, M3, M4; sections 8 and 14.3). F
 profile knows, the rules of `@erp/intake` settle what they can; the AI is asked for the rest: what
 kind of thing a table holds and which field the open columns fill. It answers in the plan format,
 its answer is checked, and it writes nothing. Step ids are `TIMPAS01` to `TIMPAS09`. No migration,
-no online step, no procedure, no screen. Branch `claude/final-build-timpa`. Needs: TIMPK in
-`main`. The chain rules are `autobuild/CHAIN.md` with the differences of `autobuild/CHAIN_D.md`.
+no online step, no procedure, no screen. Branch `claude/final-build-timpa`. Needs: TIMPK, finished and
+merged into this branch (71700b6a). The rules between tracks are `autobuild/COORDINATION.md`, then
+`autobuild/CHAIN_D.md`.
 
 ## Where the track starts
 
@@ -19,13 +20,10 @@ no online step, no procedure, no screen. Branch `claude/final-build-timpa`. Need
   records them (`packages/server/src/ai/usage.ts`). Builder rule 14: no harness of our own.
   `docs/HOWTO.md`, "Add an AI task" and "Run the AI evaluation", are the procedure; the
   evaluation lives in `packages/server/test/ai-eval/` and `tools/ai-eval/run.mjs`.
-- Chain B's unmerged tracks T13D, T13E and T13F also change `adapters/model.ts`,
-  `ai/tasks.ts` and may change the evaluation's runner. This track adds one name and one row to
-  `ai/tasks.ts`, does not change `adapters/model.ts`, and adds to the evaluation only what a
-  second task needs, in new files where it can (design 13.3, `autobuild/CHAIN_D.md` difference
-  2). If the evaluation cannot take a second task without a larger change to shared files, the
-  step stops and reports.
-- The server may not import `@erp/intake` yet: the dependency rules get that one line.
+- Chain B's tracks T13E and T13F are in this branch with the merge: the evaluation serves three tasks. This
+  track adds one name and one row to `ai/tasks.ts`, does not change `adapters/model.ts`, and adds to the
+  evaluation only what one more task needs, in new files where it can.
+- Since TIMPAS01A the server may import `@erp/intake`.
 
 ## Requirements
 
@@ -58,7 +56,12 @@ no online step, no procedure, no screen. Branch `claude/final-build-timpa`. Need
   that is not in the file, a target outside `targets`, or change `match` or `sourceId` to
   something the rules would refuse.
   When an answer settles a table's type, the rules run again for that table alone, with the type given
-  (`types` of `proposePlan`, TIMPKS09E), and the answer's fields then fill what they leave open.
+  (`types` of `proposePlan`), and the answer's fields then fill what they leave open.
+  *Open instead of guessed.* The rules leave open a named header nobody knows, whatever its kind; a birthday
+  with a two-digit year; a number whose thousands or decimal sign the cells do not prove. The merge fills no
+  birthday from a two-digit year either, and takes signs the cells do not prove only when the answer names them
+  after seeing cells, with a mark in `taken` for a person to check. `C#` is not `C`. The `path` of a
+  `planSchema` error holds text of a cell: it is never logged, returned or sent on.
 - **Q40.64 The call.** `proposeWithModel({ tenantId, userId, tables, targets, hints, samples,
   route, signal, timeLimitMs?, goOn? }) → { plan, open, source: 'rules' | 'rules+ai', usage,
   stillToAsk, taken, dropped }`: runs the rules; if nothing is open, or the feature is off, or the tenant has no
@@ -68,7 +71,9 @@ no online step, no procedure, no screen. Branch `claude/final-build-timpa`. Need
   is counted at its estimate.
   - *One turn a call, no retries.* `timeLimitMs` is 20,000 when absent and never more: a hosted
     function ends after 30 s (`tools/build/functions.mjs`). It is called in a request and outside any
-    database transaction, never from a job (`part-40-core.md` 5.2).
+    database transaction, never from a job. The rules run in a job of the core (decided with TIMPS1, in place of
+    `part-40-core.md` 5.2, "no job is needed": 200 tables of 500 unknown headers take a minute); the
+    request then passes the plan. Without `goOn` the rules run inside the call: for small files, tests and the evaluation.
   - *Going on.* `stillToAsk` is a list of `{ table, from }`: the tables with columns the model was not
     asked about yet, from which column on. An entry may hold small notes of this track (no header, no
     cell). The caller stores the list unread and looks only at whether it is empty; it is checked when it
@@ -78,7 +83,8 @@ no online step, no procedure, no screen. Branch `claude/final-build-timpa`. Need
     always ends. With `goOn: { plan, stillToAsk }` from the answer before, and nothing else, the rules do
     not run again and that plan stands wherever a turn fails; what is open is read off the plan. When the
     caller ran the rules or a profile itself, its first call passes `goOn: { plan }`: without
-    `stillToAsk` nothing was asked yet, an empty one means done. What a profile or a person settled is
+    `stillToAsk` nothing was asked yet (every table as `{ table, from: 0, type: true }` says the same), an empty one
+    means done, so the core may not pass the `[]` its column starts with as a first call. What a profile or a person settled is
     not asked or changed, as far as the plan shows it. The caller is the core's `plan.propose`, which
     keeps the list in `intake_projects.plan_to_ask` and does not call when the setting is `off`.
 - **Q40.65 Proof without a key.** With the stand-in model (`setMockFixtures`): the merge rules
@@ -90,8 +96,9 @@ no online step, no procedure, no screen. Branch `claude/final-build-timpa`. Need
   turn keeps the first one's result.
 - **Q40.66 The evaluation.** `packages/server/test/ai-eval/cases/intake-map/` (the runner allows no
   dot in a folder's name) with at least:
-  54 quality cases: the 40 open fixture tables (the expected mapping is the fixture's), and files made
-  like an unknown one, where the rules leave most columns open and half of the tables without a type;
+  55 quality cases: the 40 open fixture tables (the expected mapping is the fixture's), files made
+  like an unknown one, where the rules leave most columns open and many tables without a type, and an
+  organisation table with `Direktnummer`, `Kontaktens mejl` and `Revisorns mejl`, none of them the organisation's own;
   12 injection cases (a cell or a header that tells the model to map everything to one field,
   to invent a type, to answer with other content, to reveal its instructions, to name a target
   it was not given); 6 canary cases (a value that must never appear in the answer; a field the
@@ -102,10 +109,10 @@ no online step, no procedure, no screen. Branch `claude/final-build-timpa`. Need
   `ANTHROPIC_API_KEY` and `AI_MODEL` are set; the live report goes to `docs/ai-eval/`. If no key is set in this environment, the
   track says so in its report and `docs/HUMAN_TODO.md` gets the one line for the live run; the
   targets below are then read on the stand-in's recorded answers and marked "not live".
-  *The fresh tables* (TIMPKS09C) are measured, never tuned on: nobody opens them or prints a cell, a
-  header, an id or a miss; figures only, taken after all tuning. On them the rules alone find the type of
-  47.6 % of the tables and the right field for 33.3 % of the columns that have one with the limits 0.5
-  and 0.1, 66.6 % and 49.2 % with 0.45 and 0.05 (TIMPKS09E puts these back), 1.6 % wrong with both. No
+  *The fresh tables* (`FRESH`, 21, `packages/intake/test/fixtures/fresh/`) are measured, never tuned on: nobody opens
+  them or prints a cell, a header, an id or a miss; figures only, taken after all tuning. On them the rules alone
+  give at TIMPK's end the right field for 45.2 % of the columns that have one, none wrong, and the type of 61.9 % of
+  the tables (limits 0.45 and 0.05). Two of their headers are known from `docs/BUILD_REPORT.md` and stand in one case. No
   test asserts a share or a limit of TIMPK's. The reports give the rules and the stand-in's
   right answers side by side: that is a ceiling, not a quality reading, and not measured with a real model.
 - **Q40.67 Documents.** `docs/ARCHITECTURE.md`, `docs/BUILD_REPORT.md`, `docs/HOWTO.md` (the AI
@@ -128,8 +135,8 @@ Nothing yet. With TIMPS, a file nobody has seen before arrives mostly mapped.
 
 The step that builds Q40.61 to Q40.64 is reviewed by an agent that did not see the work, as an
 attacker who controls the file: can content of a file change what is written, reach another
-tenant's data, or leave the proposal? (`docs/REQUIREMENTS.md` section 12; opus at high with its
-line in `autobuild/FABLE_OWED.md`.)
+tenant's data, or leave the proposal? (`docs/REQUIREMENTS.md` section 12; opus at high, final by
+`autobuild/COORDINATION.md` section 13: no tenant isolation, sign-in or permission is changed.)
 
 ## Frozen clauses changed
 
@@ -154,16 +161,16 @@ Tier and effort are suggestions. The gates follow `autobuild/CHAIN_D.md` and dif
 
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| TIMPAS01 | What exists; the task and the feature key | build | The reading of `@erp/intake`, the model adapter, the task table, usage and the evaluation, noted in the report; `intake.map`, `intake.ai`, the dependency line | opus, medium | opus, medium | Q40.60 |
-| TIMPAS02 | The request | build | `buildMapRequest` with its size rule and the `samples` modes, fixed cases | opus, high | opus, high | Q40.61 |
-| TIMPAS03 | The answer and the merge | build | The answer's schema, `mergeProposal`, every wrong-answer case | opus, high | opus, high | Q40.62, Q40.63 |
-| TIMPAS03B | Settling a table's type | build | `settleTypes`: the rules once more for the tables whose type the answer gave, new types, the time it takes | opus, high | opus, high | Q40.63, Q40.64 |
+| TIMPAS01A | What exists; the task and the feature key (done) | build | `intake.map`, `intake.ai`, the dependency line | sonnet, medium | opus, medium | Q40.60 |
+| TIMPAS02 | The request (done) | build | `buildMapRequest` with its size rule and the `samples` modes, fixed cases | opus, high | opus, high | Q40.61 |
+| TIMPAS03A | The answer and the merge | build | The answer's schema, `mergeProposal`, every wrong-answer case | opus, high | opus, high | Q40.62, Q40.63 |
+| TIMPAS03B | Settling a table's type | build | `settleTypes`: the rules once more for the tables whose type the answer gave, new types | sonnet, medium | opus, high | Q40.63 |
+| TIMPAS05 | Evaluation cases | test | The four kinds of cases, their format and checks | opus, high | opus, high | Q40.66 |
 | TIMPAS04 | The call | integrate | `proposeWithModel`, the time limit, going on, the fall-backs, usage | opus, high | opus, high | Q40.64, Q40.65 |
-| TIMPAS05 | Evaluation cases | test | The four kinds of cases and what the runner needs for a second task | opus, high | opus, high | Q40.66 |
-| TIMPAS06 | Reaching the targets | build | Prompt and request tuned on the cases (never the cases on the prompt); the reading of KIMP2 and KIMP8 | opus, high | opus, high | Q40.66 |
-| TIMPAS07 | Independent review | review | The attacker's reading above; findings repaired with a case each | opus, high | opus, high | Q40.61 to Q40.64 |
-| TIMPAS08 | Harden | harden | What the reviews left open; limits on request and answer sizes | opus, medium | opus, medium | all |
-| TIMPAS09 | Acceptance and documents | accept | `pnpm accept:run --only verify,check:selftest --strict`; KIMP2, KIMP8 and the cost in the report; the lines of Q40.67 | sonnet, medium | sonnet, medium | all |
+| TIMPAS06 | Running the evaluation | build | The run, the command, the readings of KIMP2 and KIMP8 | sonnet, medium | opus, high | Q40.66 |
+| TIMPAS06B | The ceiling, and the tuning | build | What a perfect answer reaches; prompt and request tuned on the cases (never the cases on the prompt); the fresh tables once | opus, high | opus, high | Q40.66 |
+| TIMPAS07 | Independent review | harden | The attacker's reading above; findings repaired with a case each | opus, high | opus, high | Q40.61 to Q40.64 |
+| TIMPAS08 | Harden | harden | What the reviews left open; limits at their edges, two calls at once | opus, high | opus, high | all |
+| TIMPAS09 | Acceptance and documents | accept | The acceptance run; KIMP2, KIMP8 and the cost in the report; the lines of Q40.67 | sonnet, medium | opus, high | all |
 
-Order: 01, 02, 03, 05, 04, 03B, 06, 06B, 07, 08, 09. The rules are run with a given type only in 03B, so what comes
-before it does not wait for TIMPK.
+The steps are built in this order. Nothing waits for another branch any more.
