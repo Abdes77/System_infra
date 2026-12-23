@@ -1,0 +1,737 @@
+{
+  "version": 1,
+  "project": "erp-final-TAS3",
+  "branch": "claude/final-build-tas3",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 3,
+  "models": [
+    "sonnet",
+    "opus"
+  ],
+  "notes": [
+    "The gate of a step does not run pnpm verify (skip_verify): the builder runs it once to its end and the gate checks the log (autobuild/COORDINATION.md section 7). Expect about 30 minutes a run.",
+    "models holds no fable, so no build and no retry escalates to it. The one review that belongs on Fable is TAS3S08: before its gate the track session follows autobuild/SPEC.md, \"Independent review\" (pause, read usageScopes, under 0.70 switch this review to fable at high, afterwards switch back); otherwise it stays on opus and the reviewer writes the line in autobuild/FABLE_OWED.md.",
+    "When TAS3S09 is red: autobuild/SPEC.md, \"When the acceptance is red\"."
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmnSoJXPSEh7RCBsuvM",
+  "requirements": {
+    "Q46.70": "The adapter: SpeechAdapter over Azure Speech in an EU region, settings checked when used, hard time limits, nothing of sound, text or key in a log",
+    "Q46.71": "The stand-in answers from fixtures and speaks a fixed MP3; hosted environments refuse it",
+    "Q46.72": "voice.transcribe: kind and length from the bytes, at most 120 s and 1.5 MB, named refusals, language, at most 50 phrases without record data",
+    "Q46.73": "voice.speak: text escaped into SSML, one voice per language, at most 1,500 characters",
+    "Q46.74": "Feature assistant.voice, effect spend, refused in a support session and a preview",
+    "Q46.75": "A daily allowance per person in seconds, usage metrics and the monthly quota voice.seconds_month",
+    "Q46.76": "Nothing is kept by default: no sound and no text in a table, a log, an error or a trace",
+    "Q46.77": "Recordings kept 30 days when the workspace wants it, listed and removed only by the speaker, swept by a job that may be killed",
+    "Q46.78": "The client app may ask for the microphone and play its own sound; a recorder without a look, loaded only when used",
+    "Q46.79": "Isolation inputs for the four procedures and the job, attack case 4",
+    "Q46.80": "The live test with recordings of people under an allowed licence, and the documents"
+  },
+  "kpis": [
+    {
+      "id": "KAS13",
+      "name": "Voice: our own share of a call",
+      "target": "<= 200 ms at p95 with the stand-in",
+      "how": "ERP_KAS13=1 pnpm test packages/server/test/voice/latency.test.ts prints the reading",
+      "step": "TAS3S09"
+    },
+    {
+      "id": "KAS13-live",
+      "name": "Voice: words heard wrong, per language",
+      "target": "<= 12 % on 10 recordings each in English, Swedish, German, Arabic",
+      "how": "pnpm test:live speech with the owner's key; without it marked \"not live\"",
+      "live_only": true
+    },
+    {
+      "id": "KTAS3-1",
+      "name": "Nothing kept",
+      "target": "0 markers found in tables, logs and errors",
+      "how": "pnpm test packages/server/test/voice (nothing-kept.test.ts, harden-traces.test.ts)",
+      "step": "TAS3S09"
+    },
+    {
+      "id": "KTAS3-2",
+      "name": "Size of the start of the client app",
+      "target": "<= 320,211 bytes gzip (319,711 before the track)",
+      "how": "pnpm bundle:report, shellBytesGzip",
+      "step": "TAS3S09"
+    },
+    {
+      "id": "K1",
+      "name": "Isolation",
+      "target": "0 leaks, every table, procedure and job covered",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "TAS3S09"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %",
+      "how": "pnpm kpi:k2 --gate",
+      "step": "TAS3S09"
+    },
+    {
+      "id": "K4",
+      "name": "Failed requests during an upgrade",
+      "target": "0 of at least 5,000",
+      "how": "pnpm kpi:k4 --gate",
+      "step": "TAS3S09"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M0",
+      "title": "The adapter, the table and the tools"
+    },
+    {
+      "id": "M1",
+      "title": "Listening, speaking, keeping"
+    },
+    {
+      "id": "M2",
+      "title": "The browser side and the live test"
+    },
+    {
+      "id": "M3",
+      "title": "Harden, accept, document"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TAS3S01",
+      "title": "The speech adapter and its stand-in",
+      "milestone": "M0",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "First integration with this vendor, with a key and hard limits, across three packages, and its interface is used by every later step and two other parts: opus at high, reviewed at high by an agent that did not see the work.",
+      "depends_on": [],
+      "covers": [
+        "Q46.70",
+        "Q46.71"
+      ],
+      "checks": [
+        {
+          "cmd": "test \"$(git rev-parse --is-shallow-repository)\" = false || { echo 'the clone is shallow: frozen.mjs --reviewed cannot find the merge commits; the track session runs git fetch --unshallow origin'; exit 1; }",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/adapters/speech.test.ts; do test -f \"$f\" || { echo \"missing test file $f\"; exit 1; }; done; ! grep -nE '\\b(it|test|describe)\\.(skip|todo|only|fails)\\b' packages/server/test/adapters/speech.test.ts && pnpm test packages/server/test/adapters",
+          "timeout_s": 400
+        },
+        {
+          "cmd": "node tools/checks/egress-only.mjs && node tools/checks/env-example.mjs && pnpm check:licences",
+          "timeout_s": 200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 400
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 500
+        },
+        {
+          "cmd": "R=autobuild/reports/TAS3S01; L=.tmp/tas3/verify-TAS3S01.log; grep -qE '^Verify: exit 0 in [0-9.,]+ s' $R.md || { echo 'the report lacks its line Verify: exit 0 in <n> s'; exit 1; }; X=':(exclude)no-such-path'; [ -s $R.review.md ] && X=':(exclude,glob)packages/*/test/**'; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml pnpm-workspace.yaml .env.example \"$X\" | tr '\\0' '\\n' | sed 's/^...//' | while IFS= read -r f; do if [ ! -f \"$L\" ] || [ \"$f\" -nt \"$L\" ]; then echo \"$f\"; fi; done); [ -z \"$new\" ] || { echo \"changed after the full verify, or no log of it: $new\"; exit 1; }; [ -s $R.review.md ] && [ ! -f \"$L\" ] && exit 0; tail -n 1 \"$L\" | grep -q '^VERIFY-END exit 0 ' || { echo \"no full pnpm verify with exit 0 at the end of $L\"; exit 1; }",
+          "timeout_s": 60
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TAS3S02",
+      "title": "The table of kept recordings and the setting",
+      "milestone": "M0",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A new tenant table with its isolation and restore rule, and a hook in the restore: work on the database, so opus at high with an independent review.",
+      "depends_on": [],
+      "covers": [
+        "Q46.77"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:setup && pnpm db:migrate && pnpm db:migrate | grep -q 'ok, 0 file'",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/db/test/voice-recordings-table.test.ts packages/server/test/voice/settings.test.ts; do test -f \"$f\" || { echo \"missing test file $f\"; exit 1; }; done; ! grep -nE '\\b(it|test|describe)\\.(skip|todo|only|fails)\\b' packages/db/test/voice-recordings-table.test.ts packages/server/test/voice/settings.test.ts && pnpm test packages/db/test/voice-recordings-table.test.ts packages/db/test/tenant-tables.test.ts packages/server/test/settings-module packages/server/test/voice/settings.test.ts packages/i18n",
+          "timeout_s": 400
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server-admin/test/restore/voice.test.ts; do test -f \"$f\" || { echo \"missing test file $f\"; exit 1; }; done; ! grep -nE '\\b(it|test|describe)\\.(skip|todo|only|fails)\\b' packages/server-admin/test/restore/voice.test.ts && pnpm test packages/server-admin/test/restore/voice.test.ts packages/server-admin/test/restore/swap.test.ts",
+          "timeout_s": 400
+        },
+        {
+          "cmd": "pnpm test:contract packages/db/test/contract/client-role.test.ts packages/db/test/contract/rls-catalog.test.ts packages/db/test/contract/sql-isolation.test.ts",
+          "timeout_s": 400
+        },
+        {
+          "cmd": "node tools/checks/settings-docs.mjs && node tools/checks/migrations.mjs",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 240
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; K4_STEP=TAS3S02 pnpm kpi:k4 --gate",
+          "timeout_s": 340
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 400
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 500
+        },
+        {
+          "cmd": "R=autobuild/reports/TAS3S02; L=.tmp/tas3/verify-TAS3S02.log; grep -qE '^Verify: exit 0 in [0-9.,]+ s' $R.md || { echo 'the report lacks its line Verify: exit 0 in <n> s'; exit 1; }; X=':(exclude)no-such-path'; [ -s $R.review.md ] && X=':(exclude,glob)packages/*/test/**'; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml pnpm-workspace.yaml .env.example \"$X\" | tr '\\0' '\\n' | sed 's/^...//' | while IFS= read -r f; do if [ ! -f \"$L\" ] || [ \"$f\" -nt \"$L\" ]; then echo \"$f\"; fi; done); [ -z \"$new\" ] || { echo \"changed after the full verify, or no log of it: $new\"; exit 1; }; [ -s $R.review.md ] && [ ! -f \"$L\" ] && exit 0; tail -n 1 \"$L\" | grep -q '^VERIFY-END exit 0 ' || { echo \"no full pnpm verify with exit 0 at the end of $L\"; exit 1; }",
+          "timeout_s": 60
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TAS3S03a",
+      "title": "What a sound is, and counting seconds",
+      "milestone": "M0",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A parser fed with hostile bytes and an amount on the shared sign-in counters under concurrency: opus at high, reviewed at high.",
+      "depends_on": [
+        "TAS3S01"
+      ],
+      "covers": [
+        "Q46.72",
+        "Q46.75"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/voice/sound.test.ts packages/server/test/voice/counter.test.ts packages/config/test/voice-limits.test.ts; do test -f \"$f\" || { echo \"missing test file $f\"; exit 1; }; done; ! grep -nE '\\b(it|test|describe)\\.(skip|todo|only|fails)\\b' packages/server/test/voice/sound.test.ts packages/server/test/voice/counter.test.ts packages/config/test/voice-limits.test.ts && pnpm test packages/server/test/voice packages/config/test packages/server/test/ai packages/server/test/inbox/ai packages/server/test/auth/census.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm check:licences",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 400
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 500
+        },
+        {
+          "cmd": "R=autobuild/reports/TAS3S03a; L=.tmp/tas3/verify-TAS3S03a.log; grep -qE '^Verify: exit 0 in [0-9.,]+ s' $R.md || { echo 'the report lacks its line Verify: exit 0 in <n> s'; exit 1; }; X=':(exclude)no-such-path'; [ -s $R.review.md ] && X=':(exclude,glob)packages/*/test/**'; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml pnpm-workspace.yaml .env.example \"$X\" | tr '\\0' '\\n' | sed 's/^...//' | while IFS= read -r f; do if [ ! -f \"$L\" ] || [ \"$f\" -nt \"$L\" ]; then echo \"$f\"; fi; done); [ -z \"$new\" ] || { echo \"changed after the full verify, or no log of it: $new\"; exit 1; }; [ -s $R.review.md ] && [ ! -f \"$L\" ] && exit 0; tail -n 1 \"$L\" | grep -q '^VERIFY-END exit 0 ' || { echo \"no full pnpm verify with exit 0 at the end of $L\"; exit 1; }",
+          "timeout_s": 60
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TAS3S03b",
+      "title": "Listening: voice.transcribe",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Contract, configuration and server together, with refusals that must all come before a paid call and a proof that nothing is kept: opus at high, reviewed at high. Its limits bound use, they are no charges.",
+      "depends_on": [
+        "TAS3S01",
+        "TAS3S03a"
+      ],
+      "covers": [
+        "Q46.72",
+        "Q46.74",
+        "Q46.75",
+        "Q46.76",
+        "Q46.79"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/voice/transcribe.test.ts packages/server/test/voice/nothing-kept.test.ts packages/server/test/voice/latency.test.ts; do test -f \"$f\" || { echo \"missing test file $f\"; exit 1; }; done; ! grep -nE '\\b(it|test|describe)\\.(skip|todo|only|fails)\\b' packages/server/test/voice/transcribe.test.ts packages/server/test/voice/nothing-kept.test.ts packages/server/test/voice/latency.test.ts && pnpm test packages/server/test/voice packages/server/test/limits packages/api-contract",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "ERP_KAS13=1 pnpm test packages/server/test/voice/latency.test.ts",
+          "timeout_s": 200
+        },
+        {
+          "cmd": "pnpm test packages/server/test/billing-stage packages/server/test/isolation/procedures.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm check:contract && node tools/checks/quota-sites.mjs && node tools/checks/public-api.mjs",
+          "timeout_s": 200
+        },
+        {
+          "cmd": "pnpm bundle:report && node -e 'const n=require(\"./apps/client/dist/bundle-report.json\").shellBytesGzip;if(!(n<=320011)){console.error(\"the first load of the client is \"+n+\", allowed 320011\");process.exit(1)}'",
+          "timeout_s": 200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 400
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 500
+        },
+        {
+          "cmd": "R=autobuild/reports/TAS3S03b; L=.tmp/tas3/verify-TAS3S03b.log; grep -qE '^Verify: exit 0 in [0-9.,]+ s' $R.md || { echo 'the report lacks its line Verify: exit 0 in <n> s'; exit 1; }; X=':(exclude)no-such-path'; [ -s $R.review.md ] && X=':(exclude,glob)packages/*/test/**'; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml pnpm-workspace.yaml .env.example \"$X\" | tr '\\0' '\\n' | sed 's/^...//' | while IFS= read -r f; do if [ ! -f \"$L\" ] || [ \"$f\" -nt \"$L\" ]; then echo \"$f\"; fi; done); [ -z \"$new\" ] || { echo \"changed after the full verify, or no log of it: $new\"; exit 1; }; [ -s $R.review.md ] && [ ! -f \"$L\" ] && exit 0; tail -n 1 \"$L\" | grep -q '^VERIFY-END exit 0 ' || { echo \"no full pnpm verify with exit 0 at the end of $L\"; exit 1; }",
+          "timeout_s": 60
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TAS3S04",
+      "title": "Speaking: voice.speak",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "It edits the contract and the server (two packages) and lets hostile text near markup: opus at high by the table, reviewed at high.",
+      "depends_on": [
+        "TAS3S01",
+        "TAS3S03b"
+      ],
+      "covers": [
+        "Q46.73",
+        "Q46.74",
+        "Q46.75",
+        "Q46.76",
+        "Q46.79"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/voice/speak.test.ts packages/server/test/voice/ssml-hostile.test.ts packages/server/test/voice/nothing-kept.test.ts; do test -f \"$f\" || { echo \"missing test file $f\"; exit 1; }; done; ! grep -nE '\\b(it|test|describe)\\.(skip|todo|only|fails)\\b' packages/server/test/voice/speak.test.ts packages/server/test/voice/ssml-hostile.test.ts packages/server/test/voice/nothing-kept.test.ts && pnpm test packages/server/test/voice",
+          "timeout_s": 400
+        },
+        {
+          "cmd": "pnpm test packages/server/test/billing-stage packages/server/test/isolation/procedures.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm check:contract && node tools/checks/quota-sites.mjs",
+          "timeout_s": 200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 400
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 500
+        },
+        {
+          "cmd": "R=autobuild/reports/TAS3S04; L=.tmp/tas3/verify-TAS3S04.log; grep -qE '^Verify: exit 0 in [0-9.,]+ s' $R.md || { echo 'the report lacks its line Verify: exit 0 in <n> s'; exit 1; }; X=':(exclude)no-such-path'; [ -s $R.review.md ] && X=':(exclude,glob)packages/*/test/**'; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml pnpm-workspace.yaml .env.example \"$X\" | tr '\\0' '\\n' | sed 's/^...//' | while IFS= read -r f; do if [ ! -f \"$L\" ] || [ \"$f\" -nt \"$L\" ]; then echo \"$f\"; fi; done); [ -z \"$new\" ] || { echo \"changed after the full verify, or no log of it: $new\"; exit 1; }; [ -s $R.review.md ] && [ ! -f \"$L\" ] && exit 0; tail -n 1 \"$L\" | grep -q '^VERIFY-END exit 0 ' || { echo \"no full pnpm verify with exit 0 at the end of $L\"; exit 1; }",
+          "timeout_s": 60
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TAS3S05",
+      "title": "Keeping recordings, for the workspaces that want it",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Order of writes, kills at every point and one person's sound hidden from all others, staff archive included: database, concurrency and an access rule, so opus at high with an independent review.",
+      "depends_on": [
+        "TAS3S02",
+        "TAS3S03b"
+      ],
+      "covers": [
+        "Q46.77",
+        "Q46.79"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/voice/recordings.test.ts packages/server/test/voice/recordings-sweep.test.ts packages/server/test/voice/recordings-isolation.test.ts packages/server-admin/test/export-delete/voice-recordings.test.ts; do test -f \"$f\" || { echo \"missing test file $f\"; exit 1; }; done; ! grep -nE '\\b(it|test|describe)\\.(skip|todo|only|fails)\\b' packages/server/test/voice/recordings.test.ts packages/server/test/voice/recordings-sweep.test.ts packages/server/test/voice/recordings-isolation.test.ts packages/server-admin/test/export-delete/voice-recordings.test.ts && pnpm test packages/server/test/voice packages/server/test/billing-stage packages/server-admin/test/export-delete",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm check:contract",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 240
+        },
+        {
+          "cmd": "grep -q \"defineRules('voice'\" autobuild/reports/TAS3S05.md || { echo 'the report lacks the four rule rows for TAS8'; exit 1; }",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 400
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 500
+        },
+        {
+          "cmd": "R=autobuild/reports/TAS3S05; L=.tmp/tas3/verify-TAS3S05.log; grep -qE '^Verify: exit 0 in [0-9.,]+ s' $R.md || { echo 'the report lacks its line Verify: exit 0 in <n> s'; exit 1; }; X=':(exclude)no-such-path'; [ -s $R.review.md ] && X=':(exclude,glob)packages/*/test/**'; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml pnpm-workspace.yaml .env.example \"$X\" | tr '\\0' '\\n' | sed 's/^...//' | while IFS= read -r f; do if [ ! -f \"$L\" ] || [ \"$f\" -nt \"$L\" ]; then echo \"$f\"; fi; done); [ -z \"$new\" ] || { echo \"changed after the full verify, or no log of it: $new\"; exit 1; }; [ -s $R.review.md ] && [ ! -f \"$L\" ] && exit 0; tail -n 1 \"$L\" | grep -q '^VERIFY-END exit 0 ' || { echo \"no full pnpm verify with exit 0 at the end of $L\"; exit 1; }",
+          "timeout_s": 60
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TAS3S06",
+      "title": "The browser may listen and play, and the recorder without a look",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Security headers with their check, and a recorder full of races, across the client app, the checks, the server's security test and the runtime: opus at high, reviewed at high.",
+      "depends_on": [],
+      "covers": [
+        "Q46.78"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/runtime/test/assistant/recorder.test.ts; do test -f \"$f\" || { echo \"missing test file $f\"; exit 1; }; done; ! grep -nE '\\b(it|test|describe)\\.(skip|todo|only|fails)\\b' packages/runtime/test/assistant/recorder.test.ts && pnpm test packages/runtime packages/server/test/security/F-07-headers.test.ts",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "B=$(git merge-base HEAD origin/main) && test -n \"$B\" && git diff --quiet \"$B\" -- apps/admin/vercel.json apps/portal/vercel.json && node -e 'const h=require(\"./apps/client/vercel.json\").headers.find(x=>x.source===\"/(.*)\").headers;const v=(k)=>h.find(x=>x.key===k).value;if(v(\"Permissions-Policy\")!==\"camera=(), microphone=(self), geolocation=()\"||(v(\"Content-Security-Policy\").match(/media-src [^;]*/)||[])[0]!==\"media-src \\u0027self\\u0027 blob:\"){console.error(\"client headers\");process.exit(1)}'",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/checks/deploy-config.mjs",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm check:selftest",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm bundle:report && node -e 'const n=require(\"./apps/client/dist/bundle-report.json\").shellBytesGzip;if(!(n<=320211)){console.error(\"the first load of the client is \"+n+\", allowed 320211\");process.exit(1)}'",
+          "timeout_s": 200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 400
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 500
+        },
+        {
+          "cmd": "R=autobuild/reports/TAS3S06; L=.tmp/tas3/verify-TAS3S06.log; grep -qE '^Verify: exit 0 in [0-9.,]+ s' $R.md || { echo 'the report lacks its line Verify: exit 0 in <n> s'; exit 1; }; X=':(exclude)no-such-path'; [ -s $R.review.md ] && X=':(exclude,glob)packages/*/test/**'; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml pnpm-workspace.yaml .env.example \"$X\" | tr '\\0' '\\n' | sed 's/^...//' | while IFS= read -r f; do if [ ! -f \"$L\" ] || [ \"$f\" -nt \"$L\" ]; then echo \"$f\"; fi; done); [ -z \"$new\" ] || { echo \"changed after the full verify, or no log of it: $new\"; exit 1; }; [ -s $R.review.md ] && [ ! -f \"$L\" ] && exit 0; tail -n 1 \"$L\" | grep -q '^VERIFY-END exit 0 ' || { echo \"no full pnpm verify with exit 0 at the end of $L\"; exit 1; }",
+          "timeout_s": 60
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TAS3S07",
+      "title": "The live test: how many words are heard wrong",
+      "milestone": "M2",
+      "kind": "test",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Choosing files by fixed rules, a small count with hand-made examples and a test after an existing pattern, in one package: sonnet at medium, reviewed by opus at high.",
+      "depends_on": [
+        "TAS3S01",
+        "TAS3S03a"
+      ],
+      "covers": [
+        "Q46.80"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/voice/word-errors.test.ts packages/server/test/voice/live-fixtures.test.ts; do test -f \"$f\" || { echo \"missing test file $f\"; exit 1; }; done; ! grep -nE '\\b(it|test|describe)\\.(skip|todo|only|fails)\\b' packages/server/test/voice/word-errors.test.ts packages/server/test/voice/live-fixtures.test.ts && pnpm test packages/server/test/voice/word-errors.test.ts packages/server/test/voice/live-fixtures.test.ts",
+          "timeout_s": 200
+        },
+        {
+          "cmd": "env -u AZURE_SPEECH_KEY -u AZURE_SPEECH_REGION pnpm test:live speech",
+          "timeout_s": 200
+        },
+        {
+          "cmd": "pnpm check:licences && grep -q 'packages/server/test/live/fixtures/speech' THIRD_PARTY.md && test \"$(du -sk packages/server/test/live/fixtures/speech | cut -f1)\" -le 2600",
+          "timeout_s": 200
+        },
+        {
+          "cmd": "pnpm test:live speech",
+          "needs_env": [
+            "AZURE_SPEECH_KEY",
+            "AZURE_SPEECH_REGION"
+          ],
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 400
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 500
+        },
+        {
+          "cmd": "R=autobuild/reports/TAS3S07; L=.tmp/tas3/verify-TAS3S07.log; grep -qE '^Verify: exit 0 in [0-9.,]+ s' $R.md || { echo 'the report lacks its line Verify: exit 0 in <n> s'; exit 1; }; X=':(exclude)no-such-path'; [ -s $R.review.md ] && X=':(exclude,glob)packages/*/test/**'; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml pnpm-workspace.yaml .env.example \"$X\" | tr '\\0' '\\n' | sed 's/^...//' | while IFS= read -r f; do if [ ! -f \"$L\" ] || [ \"$f\" -nt \"$L\" ]; then echo \"$f\"; fi; done); [ -z \"$new\" ] || { echo \"changed after the full verify, or no log of it: $new\"; exit 1; }; [ -s $R.review.md ] && [ ! -f \"$L\" ] && exit 0; tail -n 1 \"$L\" | grep -q '^VERIFY-END exit 0 ' || { echo \"no full pnpm verify with exit 0 at the end of $L\"; exit 1; }",
+          "timeout_s": 60
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TAS3S08",
+      "title": "Harden, and the independent review of the track (before its gate: SPEC, Fable usage)",
+      "milestone": "M3",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "An attacker's reading by an agent that built none of it; its review is the one the rules want on Fable (new tenant table, speaker-only rule). Opus at high is the safe default; the track session switches this one review to Fable at high when the usage allows (SPEC, Independent review), else the gate demands a FABLE_OWED line.",
+      "depends_on": [
+        "TAS3S03b",
+        "TAS3S04",
+        "TAS3S05",
+        "TAS3S06"
+      ],
+      "covers": [
+        "Q46.70",
+        "Q46.72",
+        "Q46.73",
+        "Q46.74",
+        "Q46.75",
+        "Q46.76",
+        "Q46.77",
+        "Q46.78",
+        "Q46.79"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/voice/harden-sound.test.ts packages/server/test/voice/harden-bill.test.ts packages/server/test/voice/harden-markup.test.ts packages/server/test/voice/harden-provider.test.ts packages/server/test/voice/harden-recordings.test.ts packages/server/test/voice/harden-traces.test.ts packages/server/test/voice/harden-timing.test.ts packages/runtime/test/assistant/recorder-harden.test.ts; do test -f \"$f\" || { echo \"missing test file $f\"; exit 1; }; done; ! grep -nE '\\b(it|test|describe)\\.(skip|todo|only|fails)\\b' packages/server/test/voice/harden-sound.test.ts packages/server/test/voice/harden-bill.test.ts packages/server/test/voice/harden-markup.test.ts packages/server/test/voice/harden-provider.test.ts packages/server/test/voice/harden-recordings.test.ts packages/server/test/voice/harden-traces.test.ts packages/server/test/voice/harden-timing.test.ts packages/runtime/test/assistant/recorder-harden.test.ts && mkdir -p .tmp/tas3 && pnpm test packages/server/test/voice --reporter=default --reporter=json --outputFile.json=.tmp/tas3/voice.json && node -e 'const r=require(\"./.tmp/tas3/voice.json\").testResults;const s=(Math.max(...r.map(x=>x.endTime))-Math.min(...r.map(x=>x.startTime)))/1000;console.log(\"voice tests \"+s.toFixed(1)+\" s\");if(!(s<=20)){console.error(\"more than 20 s\");process.exit(1)}'",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "ERP_VOICE_FUZZ=1 pnpm test packages/server/test/voice packages/runtime/test/assistant packages/server/test/adapters packages/server-admin/test/export-delete",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/checks/findings.mjs --closed TAS3S08 && node tools/checks/findings.mjs --schema",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 240
+        },
+        {
+          "cmd": "node -e \"const fs=require('fs');const s=JSON.parse(fs.readFileSync('autobuild/plan.json','utf8')).steps.find(x=>x.id==='TAS3S08');if(s.review.model!=='fable'&&fs.existsSync('autobuild/reports/TAS3S08.review.md')&&!/\\| TAS3 \\| TAS3S08/.test(fs.readFileSync('autobuild/FABLE_OWED.md','utf8'))){console.error('the review ran on '+s.review.model+' and autobuild/FABLE_OWED.md has no line for TAS3S08');process.exit(1)}\"",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 400
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 500
+        },
+        {
+          "cmd": "R=autobuild/reports/TAS3S08; L=.tmp/tas3/verify-TAS3S08.log; grep -qE '^Verify: exit 0 in [0-9.,]+ s' $R.md || { echo 'the report lacks its line Verify: exit 0 in <n> s'; exit 1; }; X=':(exclude)no-such-path'; [ -s $R.review.md ] && X=':(exclude,glob)packages/*/test/**'; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml pnpm-workspace.yaml .env.example \"$X\" | tr '\\0' '\\n' | sed 's/^...//' | while IFS= read -r f; do if [ ! -f \"$L\" ] || [ \"$f\" -nt \"$L\" ]; then echo \"$f\"; fi; done); [ -z \"$new\" ] || { echo \"changed after the full verify, or no log of it: $new\"; exit 1; }; [ -s $R.review.md ] && [ ! -f \"$L\" ] && exit 0; tail -n 1 \"$L\" | grep -q '^VERIFY-END exit 0 ' || { echo \"no full pnpm verify with exit 0 at the end of $L\"; exit 1; }",
+          "timeout_s": 60
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TAS3S09",
+      "title": "Acceptance: every reading of the track",
+      "milestone": "M3",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": null,
+      "why": "It runs named commands once and writes down their figures, repairs nothing; the gate reads the recorded evidence, which must be newer than the last change of code, so no review.",
+      "depends_on": [
+        "TAS3S06",
+        "TAS3S07",
+        "TAS3S08"
+      ],
+      "covers": [
+        "Q46.70",
+        "Q46.71",
+        "Q46.72",
+        "Q46.73",
+        "Q46.74",
+        "Q46.75",
+        "Q46.76",
+        "Q46.77",
+        "Q46.78",
+        "Q46.79",
+        "Q46.80"
+      ],
+      "checks": [
+        {
+          "cmd": "test \"$(git rev-parse --is-shallow-repository)\" = false || { echo 'the clone is shallow: frozen.mjs --reviewed cannot find the merge commits; the track session runs git fetch --unshallow origin'; exit 1; }; node tools/checks/frozen.mjs --reviewed",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "D=$(git log -1 --format=%cI -- packages apps templates e2e tools package.json pnpm-lock.yaml); node -e \"const d=Date.parse(process.argv[1]);const l=require('./docs/acceptance/suites.json');const bad=[];for(const id of ['test:e2e','check:selftest','frozen:reviewed','e2e-gate:reviewed','kpi:k1','kpi:k2','kpi:k4']){const e=l.find(x=>x.id===id);if(!e||e.result!=='pass'||!(Date.parse(e.at)>d))bad.push(id+' '+(e?e.result+' at '+e.at:'missing'))}if(!(d>0))bad.push('no date of the last code commit');if(bad.length){console.error('no pass after the last code commit '+process.argv[1]+': '+bad.join('; '));process.exit(1)}\" \"$D\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; ERP_KAS13=1 pnpm test packages/server/test/voice",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm bundle:report && node -e 'const n=require(\"./apps/client/dist/bundle-report.json\").shellBytesGzip;if(!(n<=320211)){console.error(\"the first load of the client is \"+n+\", allowed 320211\");process.exit(1)}'",
+          "timeout_s": 200
+        },
+        {
+          "cmd": "pnpm test:live speech",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "B=$(git merge-base HEAD origin/main) && test -n \"$B\" && git diff --quiet \"$B\" -- e2e",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "for w in 'KAS13:' 'KAS13 live:' 'KTAS3-1:' 'KTAS3-2:' 'K1:' 'K2:' 'K3:' 'K4:' 'K5:' 'K6:' 'K7:'; do grep -q \"^$w\" autobuild/reports/TAS3S09.md || { echo \"the report lacks $w\"; exit 1; }; done; for k in KAS13 KTAS3-1 KTAS3-2 K1 K2 K4; do grep -qE \"^\\| [0-9-]+ \\| TAS3S09 \\| $k \\|\" docs/KPI_LOG.md || { echo \"no TAS3S09 row for $k\"; exit 1; }; done",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 400
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 500
+        },
+        {
+          "cmd": "R=autobuild/reports/TAS3S09; L=.tmp/tas3/verify-TAS3S09.log; grep -qE '^Verify: exit 0 in [0-9.,]+ s' $R.md || { echo 'the report lacks its line Verify: exit 0 in <n> s'; exit 1; }; X=':(exclude)no-such-path'; [ -s $R.review.md ] && X=':(exclude,glob)packages/*/test/**'; new=$(git -c core.quotePath=false status --porcelain -z --untracked-files=all -- packages apps e2e templates tools pnpm-lock.yaml pnpm-workspace.yaml .env.example \"$X\" | tr '\\0' '\\n' | sed 's/^...//' | while IFS= read -r f; do if [ ! -f \"$L\" ] || [ \"$f\" -nt \"$L\" ]; then echo \"$f\"; fi; done); [ -z \"$new\" ] || { echo \"changed after the full verify, or no log of it: $new\"; exit 1; }; [ -s $R.review.md ] && [ ! -f \"$L\" ] && exit 0; tail -n 1 \"$L\" | grep -q '^VERIFY-END exit 0 ' || { echo \"no full pnpm verify with exit 0 at the end of $L\"; exit 1; }",
+          "timeout_s": 60
+        }
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS3S10",
+      "title": "Documents",
+      "milestone": "M3",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "why": "Added sections whose content the brief fixes; an opus review at high reads every statement against the code, because these texts say who can hear a recording.",
+      "depends_on": [
+        "TAS3S09"
+      ],
+      "covers": [
+        "Q46.80"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/verify.mjs --only check && node tools/checks/owner-docs.mjs",
+          "timeout_s": 500
+        },
+        {
+          "cmd": "grep -q '^## Voice in and out (track TAS3)' docs/ARCHITECTURE.md && grep -q '^## Replace the voice provider' docs/HOWTO.md && grep -q '^## Final build, track TAS3' docs/BUILD_REPORT.md && grep -q '^## Final build, track TAS3' docs/DECISIONS.md && grep -q '^## Part 46, track TAS3' autobuild/UI_DEFERRED.md && test \"$(grep -c '^12.TAS3-' docs/HUMAN_TODO.md)\" -ge 4 && grep -q 'AZURE_SPEECH_REGION' docs/HUMAN_TODO.md",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pnpm settings:docs && git diff --quiet -- docs/SETTINGS.md",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "B=$(git merge-base HEAD origin/main) && test -n \"$B\" && git diff --quiet \"$B\" -- docs/plan docs/design docs/REQUIREMENTS.md docs/contracts && test -z \"$(git status --porcelain -- packages apps tools e2e)\"",
+          "timeout_s": 60
+        }
+      ],
+      "skip_verify": true
+    }
+  ]
+}

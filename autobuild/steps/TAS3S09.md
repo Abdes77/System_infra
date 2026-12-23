@@ -1,0 +1,52 @@
+# TAS3S09 · Acceptance
+
+## Outcome
+
+Every measurement of the track is taken once on the final code and written down, met or missed. You repair nothing. The gate runs none of the long suites again: it reads what your runs recorded, and each must be newer than the last commit that touched code.
+
+## Read
+
+- autobuild/SPEC.md: "KPIs of this track"; tools/accept/run.mjs lines 1 to 22; docs/KPI_LOG.md lines 1 to 8 and the last 5; docs/HOWTO.md "Check that K3's record index is ready"
+
+## Owns
+
+- docs/KPI_LOG.md (lines); docs/acceptance/suites.json, autobuild/kpi.json and apps/client/dist, written only by the commands below; your report
+
+## Commands (in this order, each to its end, nothing beside it)
+
+```sh
+test "$(git rev-parse --is-shallow-repository)" = false || echo "SHALLOW: frozen:reviewed cannot pass, report BLOCKED"
+pg_ctlcluster 16 main start; pnpm exec tsx tools/db/prune-test-tenants.mjs --all
+mkdir -p .tmp/tas3; cat > .tmp/tas3/run.sh <<'SH'
+L=.tmp/tas3/$1.log; shift; rm -f $L; s=$(date +%s)
+"$@" > $L 2>&1; c=$?; echo "VERIFY-END exit $c in $(( $(date +%s) - s )) s" >> $L
+SH
+nohup setsid bash .tmp/tas3/run.sh verify-TAS3S09 pnpm verify > /dev/null 2>&1 &
+timeout 580 bash -c 'until grep -q "^VERIFY-END" .tmp/tas3/verify-TAS3S09.log 2>/dev/null; do sleep 10; done'; tail -n 3 .tmp/tas3/verify-TAS3S09.log
+```
+
+1. **Full verify** (about 30 minutes), as above, outside `accept:run`, which would stop it at 1,000 s. Repeat the last line until `VERIFY-END` shows. Start 2 and 3 in the same way (`nohup setsid … > /dev/null 2>&1 &`, then the waiting line with that log's name):
+2. `K4_STEP=TAS3S09 bash .tmp/tas3/run.sh accept-TAS3S09 pnpm accept:run --only test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict` (about 45 minutes)
+3. `K5_STEP=TAS3S09 bash .tmp/tas3/run.sh accept2-TAS3S09 pnpm accept:run --only kpi:k5,kpi:k6,kpi:k7` (about 4 minutes)
+4. `ERP_KAS13=1 pnpm test packages/server/test/voice/latency.test.ts`; `pnpm bundle:report`; `pnpm test:live speech` (says "skipped" without a key: KAS13 live is then "not live")
+5. K3: `node tools/kpi/k3-ready.mjs`; only on exit 0 `pnpm kpi:k3` and ask again, else "not measured" (right here: the track touches no list and no total)
+6. the rows and the report, then `node tools/verify.mjs --only lint` and `--only check`
+
+Never call `tools/accept/run.mjs` without `--only` or `--check`: any other call starts every suite.
+
+**When something is red.** Run that suite once more alone. Still red, or a target missed: `STATUS: BLOCKED` with the suite, the failing test, the reading and the seconds. A suite that only ran out of its time, with every test it reached passing, is "container too slow" with its seconds, under `For the chain session:`; the
+track session then moves to a fresh container. No limit is raised, no test, check or list changed. The track session plans the repair (`autobuild/SPEC.md`, "When the acceptance is red").
+
+**Rows** in docs/KPI_LOG.md, added lines, five columns (Date, `TAS3S09`, KPI, Reading, Note with the target and "target met"): KAS13 (own share), KTAS3-1 (nothing kept: markers found by `nothing-kept.test.ts` and `harden-traces.test.ts`), KTAS3-2 (`shellBytesGzip`, at most 320,211), K1, K2. K4 to K7 are written by their commands. Note in the report: `pnpm kpi:k5` measures the time from sign-up to a usable workspace; the size of the first load is KTAS3-2.
+
+## Done when
+
+- both logs `verify-TAS3S09` and `accept-TAS3S09` end with `VERIFY-END exit 0`
+- `node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4` exits 0
+- `latency.test.ts` prints a p95 of at most 200 ms; `shellBytesGzip` is at most 320,211; `pnpm test:live speech` exits 0
+- the report has, each from the first character of its line: `Verify: exit 0 in <n> s`, `KAS13: …`, `KAS13 live: …`, `KTAS3-1: …`, `KTAS3-2: …`, `K1: …`, `K2: …`, `K3: …`, `K4: …`, `K5: …`, `K6: …`, `K7: …`, and one line for each of Q46.70 to Q46.80 that names the test proving it
+- no server runs any more and `git status --short` shows only the files under "Owns" and your report
+
+## Out of scope
+
+- Repairs; documents (TAS3S10); merging `main` and the closing (the track session)

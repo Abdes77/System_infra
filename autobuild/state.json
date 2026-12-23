@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-23T04:11:16Z",
+  "runner": "016VpDmnSoJXPSEh7RCBsuvM",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TAS3S01",
+    "TAS3S02",
+    "TAS3S03a",
+    "TAS3S03b",
+    "TAS3S04",
+    "TAS3S05",
+    "TAS3S06",
+    "TAS3S07",
+    "TAS3S08",
+    "TAS3S09",
+    "TAS3S10"
+  ],
+  "watchdog": null
+}
