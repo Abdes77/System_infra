@@ -1,30 +1,28 @@
-# TIMPU2S08 · Harden
+# TIMPU2S08 · Harden: what the reviews left
 
 ## Outcome
 
-What the reviews left open is settled, the limits hold at their edges, and two readings at once do not disturb each other. (Q40.430 to Q40.439)
+Every point the reviews left open has an answer, and the evaluation has been run again on the documents package as it is now. (Q40.430 to Q40.439)
 
 ## Read
 
-- autobuild/reports/TIMPU2S07.md whole; `grep -hE '^(- )?(Left for|Deviations|Case findings|Test findings|Risk|Verify notes):' -A6 autobuild/reports/TIMPU2S0*.md`
-- packages/server/src/intake/documents/*.ts
+- autobuild/reports/TIMPU2S07.md and TIMPU2S07.review.md whole; `grep -hE '^(- )?(Left for|Deviations|Case findings|Tests corrected|Risk|Verify notes):' -A6 autobuild/reports/TIMPU2S0*.md`
+- the files of packages/server/src/intake/documents that those lines name
 
 ## Owns
 
-- packages/server/src/intake/documents/*.ts, packages/server/test/intake/documents/limits.test.ts (new), packages/server/test/ai-eval/intake-extract-run.ts and intake-extract-sizes.ts, new cases in cases/intake-extract/, tools/kpi/intake-extract.mjs with its test; docs/DECISIONS.md
+- packages/server/src/intake/documents/*.ts, packages/server/test/intake/documents/harden.test.ts (new), packages/server/test/ai-eval/intake-extract-run.ts and intake-extract-sizes.ts, new cases in cases/intake-extract/, tools/kpi/intake-extract.mjs with its test; docs/DECISIONS.md
 
 ## Do not change
 
 - `packages/intake/**` and `packages/intake-docs/**` (finished tracks: a fault there goes into the report, under `For TIMPK:` or `For TIMPU1:`), `packages/server/src/adapters/model.ts`, `tools/checks/**`, `docs/contracts/**`, `**/test/contract/**`, `apps/**`, `templates/**`. No migration, online step, procedure, job or screen.
 - A test or check is never weakened, skipped or special-cased to get a pass.
-- An existing test, case or check: the gate refuses a removed or changed line in them. Your reviewer may correct one that is wrong and names it under `Tests corrected:` in the review report.
+- **The judge** (the cases, case.ts, intake-extract-case.ts, intake-extract-checks.ts, the existing tests) is not changed to get a pass. If a line of it is truly wrong against this brief, the design's rule or the document itself, correct that line and name file, old and new line and the reason, all on lines that start with `Tests corrected:` in your report. Your reviewer confirms each one or undoes it. New cases and tests go into new files or are added.
 
 ## Interfaces
 
-- Every line under `Left for TIMPU2S08:` gets an answer in the report: repaired (with the test) or not, with the reason. Every test finding likewise.
-- **Limits at their edge**, each at one below, at and above: 1,500 characters and 20 lines a piece; halving at 9 and 10 lines; 60 lines and 6,000 characters of the opening; 300 characters of context; 50 pages; 200,000 characters; 50 columns, 50 tables, 8,000 characters of names; 80 characters of a name; 8 lines a row; 20,000 rows; 400 turns; the budget; 256,000 bytes of state with the longest names in a three-byte script; `deadline` 9,999, 10,000 and 10,001 ms away, in the past, `NaN`.
-- **Reliability**: two readings of one tenant and of two tenants at once (usage of each counted, no shared state); the tenant's state cannot be read (ends with a code, sends nothing); usage cannot be written (the rows are kept); the clock jumps back.
-- **The documents again**: packages/intake-docs may have been merged anew since the evaluation was written (its steps S10 to S12 repair readers). Run the evaluation on what is there now: the ceiling per half beside TIMPU2S06's, each difference with its cause. If its step S14 is merged, the package has an entry `./process` with `processRunner`: say under `For TIMPU:` what the caller must use; the tests here may stay on read-many.ts.
+- Every line under `Left for TIMPU2S08:` gets an answer in the report: repaired, with a test titled `left:` in harden.test.ts, or not, with the reason. If one needs judgment about turns side by side that the review did not settle, do not guess: list it under `Left open:` with what you saw.
+- **The documents again.** packages/intake-docs may have been merged anew since the evaluation was written (its steps S10 to S12 repair readers, so lines may have moved). Run the evaluation on what is there now: the ceiling per half beside TIMPU2S06's, each difference with its cause. A new loss that is ours is repaired; one of the reader goes under `For TIMPU1:`. If its entry `./process` with `processRunner` is there, say under `For TIMPU:` that the caller reads documents with it; the tests here stay on read-many.ts.
 - **Small and plain**: no unused export, no second copy of a helper the server has, each file's header says what it is for; nothing in these files names an object of the CRM template.
 
 ## Working on this machine
@@ -38,15 +36,15 @@ What the reviews left open is settled, the limits hold at their edges, and two r
   `timeout 540 sh -c 'until tail -n 1 .tmp/timpu2s08-verify.log | grep -q "^exit "; do sleep 10; done'`. Change nothing meanwhile. Not again when that log ends with `exit 0` already and no file you own is newer.
   Only then write `Verify: exit 0` on a line of its own in the report; the gate reads the log too. A failing test of this track: repair the code. One elsewhere: run its file alone; if it passes, run the whole again and name it under `Verify notes:`; if it fails alone, report `STATUS: BLOCKED`. Never a skip, a retry, a raised limit, a loosened test.
 - Under `autobuild/` write only `autobuild/reports/TIMPU2S08.md`. Decisions, also every place where you leave this brief, go at the very end of docs/DECISIONS.md (over 2 MB: never open it whole), under `## Final build, track TIMPU2`, one line each, starting `- TIMPU2S08:`.
+- **A test with a time limit that fails** is run once more alone, with nothing else running: if it passes, its figure goes into the report under `Time notes:`; if it fails alone, the code is too slow. The limit is never raised.
 - Reviewer: do **not** run the full `pnpm verify`; after a change run this step's checks. The next builder's full verify covers what you leave.
 
 ## Done when
 
 - `pnpm verify` exits 0 (run by you as above; the report has `Verify: exit 0`)
-- `limits.test.ts` passes with at least 14 tests titled `limit:` and at least 4 titled `reliable:`
-- `pnpm test packages/server/test/intake packages/server/test/ai-eval tools/kpi/test/intake-extract.test.ts` passes
-- `node tools/kpi/intake-extract.mjs --print --gate` exits 0
-- the report has `Settled:` (each open line and its answer), `Ceiling:`, `Time:` (the slowest pure function on the largest input) and `Left open:`
+- all tests under packages/server/test/intake pass, with one `left:` test for each point repaired
+- `pnpm test packages/server/test/ai-eval tools/kpi/test/intake-extract.test.ts` passes and `node tools/kpi/intake-extract.mjs --print --gate` exits 0
+- the report has `Settled:` (each open line and its answer; "nothing was left" if so), `Tests corrected:` ("none" if none), `Ceiling:` and `Left open:`
 
 ## Out of scope
 

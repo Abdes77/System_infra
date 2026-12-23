@@ -42,9 +42,16 @@
     {
       "id": "KIMP35",
       "name": "Safety, text: what our code must stop",
-      "target": "100 % of at least 15 injection, canary and permission cases",
+      "target": "100 % of at least 22 injection, canary and permission cases",
       "how": "node tools/kpi/intake-extract.mjs --step TIMPU2S09 (the stand-in plays a model that obeys the attacker); cases only a model can pass wait for the live run",
       "step": "TIMPU2S09"
+    },
+    {
+      "id": "KIMP33T",
+      "name": "Used tokens against the estimate",
+      "target": "between half and twice the estimate for every document of the evaluation (Q40.436)",
+      "how": "usedOverEstimate in the live report of pnpm ai:eval --task intake.extract --live; not measured without a key",
+      "live_only": true
     },
     {
       "id": "KIMP33C",
@@ -74,6 +81,13 @@
       "id": "M3",
       "title": "Independent review, hardening, the agreed edits, acceptance and documents"
     }
+  ],
+  "notes": [
+    "Order of the run: S01; S02 and S03 as a pair; S05 and S06A as a pair; S04; S06; S06B; S07; S08; S08B; S09.",
+    "A pair is never built in one working tree. Each builder gets a git worktree of its own from the branch head. The script issues the first step; the orchestrator copies that step's files and report into the main tree, runs the full pnpm verify there to its end (.tmp/timpu2sXX-verify.log, last line exit <code>), then gate, review and gate. Only after the script has issued the second step are its files and report brought in (a step's old report is deleted when it is issued), and the same follows. docs/DECISIONS.md: add the step's own lines at the end, never copy the file. S05 and S06A start from the head that holds S02 and S03.",
+    "Every step has one full pnpm verify to its end. In S01 and from S04 on the builder runs it; in S02, S03, S05 and S06A the orchestrator. A log older than a changed file does not count.",
+    "TIMPU1: its final head is merged with no step in progress (ab.mjs pause before the last gate of the step before, merge, resume), before S08 if it is ready by then, else before S08B. The run is held before S08B until TIMPU1 has reported ready. S09 depends on S08 only.",
+    "After a first failed gate a sonnet step goes to opus at high (the orchestrator does this). S08 is raised to opus at high when S07 leaves a finding marked concurrency."
   ],
   "steps": [
     {
@@ -115,8 +129,8 @@
           "timeout_s": 900
         },
         "grep -q '^- TIMPU2S01:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TIMPU2S01'; exit 1; }",
-        "grep -qxF 'Verify: exit 0' autobuild/reports/TIMPU2S01.md || { echo 'autobuild/reports/TIMPU2S01.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }",
-        "f=.tmp/timpu2s01-verify.log; if [ -f $f ]; then test \"$(tail -n 1 $f)\" = 'exit 0' || { echo \"$f does not end with exit 0\"; exit 1; }; else test -n \"$(git log -1 --format=%H --grep='^TIMPU2S01: ')\" || { echo \"$f is missing: no full verify was run\"; exit 1; }; fi"
+        "f=.tmp/timpu2s01-verify.log; if test -n \"$(git log -1 --format=%H --grep='^TIMPU2S01: ')\"; then exit 0; fi; test -f $f || { echo \"$f is missing: no full verify was run\"; exit 1; }; test \"$(tail -n 1 $f)\" = 'exit 0' || { echo \"$f does not end with exit 0\"; exit 1; }; for x in $(git ls-files -mo --exclude-standard -- packages tools apps .dependency-cruiser.cjs pnpm-lock.yaml); do if test $x -nt $f; then echo \"$x was changed after the full verify: run it again\"; exit 1; fi; done",
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TIMPU2S01.md || { echo 'autobuild/reports/TIMPU2S01.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -211,7 +225,7 @@
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Pure functions in one folder with every rule and case named, so sonnet at medium; the text is a stranger's, so an opus review at high. Side by side with the others of S02, S03, S05 and S06A: disjoint \"Owns\", nothing shared but the end of docs/DECISIONS.md; run their gates when all have stopped, because typecheck, lint and check read the whole tree.",
+      "why": "Pure functions in one folder with every rule and both prompts written out, so sonnet at medium; the text is a stranger's, so an opus review at high. Built in a git worktree of its own beside the other of S02 and S03 (never two agents in one tree); then brought into the main tree and gated alone.",
       "depends_on": [
         "TIMPU2S01"
       ],
@@ -221,12 +235,17 @@
       ],
       "checks": [
         {
-          "cmd": "mkdir -p .tmp && rm -f .tmp/timpu2s02.json && { pnpm exec vitest run packages/server/test/intake/documents/pieces.test.ts packages/server/test/intake/documents/request.test.ts --reporter=json --outputFile=.tmp/timpu2s02.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpu2s02.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'pieces:#14' 'request:#14'",
+          "cmd": "mkdir -p .tmp && rm -f .tmp/timpu2s02.json && { pnpm exec vitest run packages/server/test/intake/documents/pieces.test.ts packages/server/test/intake/documents/request.test.ts --reporter=json --outputFile=.tmp/timpu2s02.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpu2s02.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'pieces:#12' 'limit:#8' 'request:#18'",
           "timeout_s": 900
+        },
+        "for h in 57c6849f5d0b0f2b83726cfdf0300d5d8d8b6b1d25de3b2865ce93e670599839 b6ea02cf81eb48bdb003791bda30cf73eedc615caf4309691f0de75c31e3a9f0; do grep -q \"$h\" packages/server/test/intake/documents/request.test.ts || { echo \"request.test.ts does not hold the SHA-256 $h of a system text of the brief\"; exit 1; }; done",
+        {
+          "cmd": "mkdir -p .tmp && echo '{\"extends\":\"../packages/server/tsconfig.json\",\"compilerOptions\":{\"noEmit\":true},\"include\":[\"../packages/server/test/intake/documents/*.ts\"]}' > .tmp/timpu2s02-types.json && { pnpm --dir packages/server exec tsc -p ../../.tmp/timpu2s02-types.json > .tmp/timpu2s02-types.log 2>&1; true; } && ! grep -E '^(error TS|.*ERR_PNPM|.*intake-extract[^(]*\\(|.*test/intake/documents/[^(]*\\()' .tmp/timpu2s02-types.log",
+          "timeout_s": 300
         },
         "node -e \"const fs=require('fs'),d='packages/server/src/intake/documents/';const bad=fs.readdirSync(d).filter(f=>f.endsWith('.ts')).filter(f=>(fs.readFileSync(d+f,'utf8').match(/^(import|export)[^;]*?from '@erp\\/intake-docs[^']*'/gm)||[]).some(x=>!/^(import|export) type /.test(x)));if(bad.length){console.error('@erp/intake-docs is imported other than as a type: '+bad.join(', '));process.exit(1)}\"",
         "for f in packages/server/src/intake/documents/pieces.ts packages/server/src/intake/documents/request.ts; do test -f $f || { echo \"missing: $f\"; exit 1; }; done",
-        "for l in 'Interface:' 'Request size:' 'Verify: left to TIMPU2S04'; do grep -qF \"$l\" autobuild/reports/TIMPU2S02.md || { echo \"autobuild/reports/TIMPU2S02.md lacks $l\"; exit 1; }; done",
+        "for l in 'Interface:' 'Request size:'; do grep -qF \"$l\" autobuild/reports/TIMPU2S02.md || { echo \"autobuild/reports/TIMPU2S02.md lacks $l\"; exit 1; }; done",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -239,7 +258,8 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -q '^- TIMPU2S02:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TIMPU2S02'; exit 1; }"
+        "grep -q '^- TIMPU2S02:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TIMPU2S02'; exit 1; }",
+        "f=.tmp/timpu2s02-verify.log; if test -n \"$(git log -1 --format=%H --grep='^TIMPU2S02: ')\"; then exit 0; fi; test -f $f || { echo \"$f is missing: no full verify was run\"; exit 1; }; test \"$(tail -n 1 $f)\" = 'exit 0' || { echo \"$f does not end with exit 0\"; exit 1; }; for x in $(git ls-files -mo --exclude-standard -- packages tools apps .dependency-cruiser.cjs pnpm-lock.yaml); do if test $x -nt $f; then echo \"$x was changed after the full verify: run it again\"; exit 1; fi; done"
       ],
       "review": {
         "model": "opus",
@@ -335,7 +355,7 @@
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "One pure file whose rules and wrong answers are all named, so sonnet at medium; it is the guard against invented values, so an opus review at high. Side by side with the others of S02, S03, S05 and S06A: disjoint \"Owns\", nothing shared but the end of docs/DECISIONS.md; run their gates when all have stopped, because typecheck, lint and check read the whole tree.",
+      "why": "One pure file whose rules, number examples and wrong answers are all named, so sonnet at medium; it is the guard against invented values, so an opus review at high. Built in a git worktree of its own beside the other of S02 and S03 (never two agents in one tree); then brought into the main tree and gated alone.",
       "depends_on": [
         "TIMPU2S01"
       ],
@@ -345,14 +365,18 @@
       ],
       "checks": [
         {
-          "cmd": "mkdir -p .tmp && rm -f .tmp/timpu2s03.json && { pnpm exec vitest run packages/server/test/intake/documents/answer.test.ts packages/server/test/intake/documents/request-body.test.ts --reporter=json --outputFile=.tmp/timpu2s03.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpu2s03.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'answer:#30' 'body:#6'",
+          "cmd": "mkdir -p .tmp && rm -f .tmp/timpu2s03.json && { pnpm exec vitest run packages/server/test/intake/documents/answer.test.ts packages/server/test/intake/documents/request-body.test.ts --reporter=json --outputFile=.tmp/timpu2s03.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpu2s03.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'answer:#26' 'number:#14' 'limit:#5' 'body:#6'",
           "timeout_s": 900
         },
         "for m in eu.anthropic.claude-opus-5-5 eu.anthropic.claude-opus-5-6 eu.anthropic.claude-sonnet-5-6; do grep -qF \"$m\" docs/RUNBOOK.md || { echo \"docs/RUNBOOK.md does not name $m\"; exit 1; }; done",
         "b=$(git log -1 --format=%H --grep='^TIMPU2S03: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; git diff --numstat $base -- docs/RUNBOOK.md | awk '$2 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
+        {
+          "cmd": "mkdir -p .tmp && echo '{\"extends\":\"../packages/server/tsconfig.json\",\"compilerOptions\":{\"noEmit\":true},\"include\":[\"../packages/server/test/intake/documents/*.ts\"]}' > .tmp/timpu2s03-types.json && { pnpm --dir packages/server exec tsc -p ../../.tmp/timpu2s03-types.json > .tmp/timpu2s03-types.log 2>&1; true; } && ! grep -E '^(error TS|.*ERR_PNPM|.*intake-extract[^(]*\\(|.*test/intake/documents/[^(]*\\()' .tmp/timpu2s03-types.log",
+          "timeout_s": 300
+        },
         "node -e \"const fs=require('fs'),d='packages/server/src/intake/documents/';const bad=fs.readdirSync(d).filter(f=>f.endsWith('.ts')).filter(f=>(fs.readFileSync(d+f,'utf8').match(/^(import|export)[^;]*?from '@erp\\/intake-docs[^']*'/gm)||[]).some(x=>!/^(import|export) type /.test(x)));if(bad.length){console.error('@erp/intake-docs is imported other than as a type: '+bad.join(', '));process.exit(1)}\"",
         "for f in packages/server/src/intake/documents/answer.ts; do test -f $f || { echo \"missing: $f\"; exit 1; }; done",
-        "for l in 'Interface:' 'Model ids:' 'Verify: left to TIMPU2S04'; do grep -qF \"$l\" autobuild/reports/TIMPU2S03.md || { echo \"autobuild/reports/TIMPU2S03.md lacks $l\"; exit 1; }; done",
+        "for l in 'Interface:' 'Model ids:'; do grep -qF \"$l\" autobuild/reports/TIMPU2S03.md || { echo \"autobuild/reports/TIMPU2S03.md lacks $l\"; exit 1; }; done",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -365,257 +389,8 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -q '^- TIMPU2S03:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TIMPU2S03'; exit 1; }"
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "protect": [
-        "apps",
-        "e2e",
-        "templates",
-        "packages/ads-signals",
-        "packages/ads-wire-linkedin",
-        "packages/ads-wire-meta",
-        "packages/ads-wire-tiktok",
-        "packages/ai-evals",
-        "packages/api-contract-admin",
-        "packages/blocks",
-        "packages/blocks-staff",
-        "packages/builder",
-        "packages/country-packs",
-        "packages/db",
-        "packages/egress",
-        "packages/einvoice",
-        "packages/formula",
-        "packages/i18n",
-        "packages/jobs",
-        "packages/knowledge",
-        "packages/ledger",
-        "packages/money",
-        "packages/permissions",
-        "packages/print",
-        "packages/purchasing",
-        "packages/records",
-        "packages/regions",
-        "packages/runtime",
-        "packages/scheduling",
-        "packages/script-sandbox",
-        "packages/script-sdk",
-        "packages/server-admin",
-        "packages/settings-registry",
-        "packages/stock",
-        "packages/tax",
-        "packages/ui",
-        "packages/workflow",
-        "packages/server/src/adapters/model.ts",
-        "packages/server/test/contract",
-        "package.json",
-        "pnpm-workspace.yaml",
-        "vitest.config.ts",
-        "turbo.json",
-        "biome.json",
-        "tsconfig.base.json",
-        "playwright.config.ts",
-        "CLAUDE.md",
-        "THIRD_PARTY.md",
-        "docs/contracts",
-        "docs/design",
-        "docs/plan",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/README.md",
-        "packages/server/test/ai-eval/eval.test.ts",
-        "packages/server/test/ai-eval/builder.test.ts",
-        "packages/server/test/ai-eval/cases/chat",
-        "packages/server/test/ai-eval/cases/builder.propose",
-        "packages/server/test/ai-eval/cases/workflow-step",
-        "packages/intake",
-        "packages/intake-docs",
-        "packages/config",
-        "packages/api-contract",
-        "packages/server/package.json",
-        "pnpm-lock.yaml",
-        ".dependency-cruiser.cjs",
-        "packages/server/src/ai",
-        "packages/server/test/ai",
-        "packages/server/src/knowledge",
-        "packages/server/src/testing.ts",
-        "docs/ARCHITECTURE.md",
-        "docs/BUILD_REPORT.md",
-        "docs/HOWTO.md",
-        "docs/HUMAN_TODO.md",
-        "docs/KPI_LOG.md",
-        "autobuild/kpi.json",
-        "packages/server/src/intake/documents/types.ts",
-        "packages/server/src/intake/documents/names.ts",
-        "tools"
-      ],
-      "skip_verify": true
-    },
-    {
-      "id": "TIMPU2S05",
-      "title": "The bundle and the estimate",
-      "milestone": "M1",
-      "kind": "build",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "Pure functions in one folder with their rules named, so sonnet at medium; the estimate sets where the spending stops, so an opus review at high. Side by side with the others of S02, S03, S05 and S06A: disjoint \"Owns\", nothing shared but the end of docs/DECISIONS.md; run their gates when all have stopped, because typecheck, lint and check read the whole tree.",
-      "depends_on": [
-        "TIMPU2S01"
-      ],
-      "covers": [
-        "Q40.436"
-      ],
-      "checks": [
-        {
-          "cmd": "mkdir -p .tmp && rm -f .tmp/timpu2s05.json && { pnpm exec vitest run packages/server/test/intake/documents/bundle.test.ts packages/server/test/intake/documents/estimate.test.ts --reporter=json --outputFile=.tmp/timpu2s05.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpu2s05.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'bundle:#16' 'estimate:#10'",
-          "timeout_s": 900
-        },
-        "node -e \"const fs=require('fs'),d='packages/server/src/intake/documents/';const bad=fs.readdirSync(d).filter(f=>f.endsWith('.ts')).filter(f=>(fs.readFileSync(d+f,'utf8').match(/^(import|export)[^;]*?from '@erp\\/intake-docs[^']*'/gm)||[]).some(x=>!/^(import|export) type /.test(x)));if(bad.length){console.error('@erp/intake-docs is imported other than as a type: '+bad.join(', '));process.exit(1)}\"",
-        "for f in packages/server/src/intake/documents/bundle.ts packages/server/src/intake/documents/estimate.ts; do test -f $f || { echo \"missing: $f\"; exit 1; }; done",
-        "for l in 'Interface:' 'Factors:' 'calculated, not measured' 'Verify: left to TIMPU2S04'; do grep -qF \"$l\" autobuild/reports/TIMPU2S05.md || { echo \"autobuild/reports/TIMPU2S05.md lacks $l\"; exit 1; }; done",
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        },
-        "grep -q '^- TIMPU2S05:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TIMPU2S05'; exit 1; }"
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "protect": [
-        "apps",
-        "e2e",
-        "templates",
-        "packages/ads-signals",
-        "packages/ads-wire-linkedin",
-        "packages/ads-wire-meta",
-        "packages/ads-wire-tiktok",
-        "packages/ai-evals",
-        "packages/api-contract-admin",
-        "packages/blocks",
-        "packages/blocks-staff",
-        "packages/builder",
-        "packages/country-packs",
-        "packages/db",
-        "packages/egress",
-        "packages/einvoice",
-        "packages/formula",
-        "packages/i18n",
-        "packages/jobs",
-        "packages/knowledge",
-        "packages/ledger",
-        "packages/money",
-        "packages/permissions",
-        "packages/print",
-        "packages/purchasing",
-        "packages/records",
-        "packages/regions",
-        "packages/runtime",
-        "packages/scheduling",
-        "packages/script-sandbox",
-        "packages/script-sdk",
-        "packages/server-admin",
-        "packages/settings-registry",
-        "packages/stock",
-        "packages/tax",
-        "packages/ui",
-        "packages/workflow",
-        "packages/server/src/adapters/model.ts",
-        "packages/server/test/contract",
-        "package.json",
-        "pnpm-workspace.yaml",
-        "vitest.config.ts",
-        "turbo.json",
-        "biome.json",
-        "tsconfig.base.json",
-        "playwright.config.ts",
-        "CLAUDE.md",
-        "THIRD_PARTY.md",
-        "docs/contracts",
-        "docs/design",
-        "docs/plan",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/README.md",
-        "packages/server/test/ai-eval/eval.test.ts",
-        "packages/server/test/ai-eval/builder.test.ts",
-        "packages/server/test/ai-eval/cases/chat",
-        "packages/server/test/ai-eval/cases/builder.propose",
-        "packages/server/test/ai-eval/cases/workflow-step",
-        "packages/intake",
-        "packages/intake-docs",
-        "packages/config",
-        "packages/api-contract",
-        "packages/server/package.json",
-        "pnpm-lock.yaml",
-        ".dependency-cruiser.cjs",
-        "packages/server/src/ai",
-        "packages/server/test/ai",
-        "packages/server/src/knowledge",
-        "packages/server/src/testing.ts",
-        "docs/ARCHITECTURE.md",
-        "docs/BUILD_REPORT.md",
-        "docs/HOWTO.md",
-        "docs/HUMAN_TODO.md",
-        "docs/KPI_LOG.md",
-        "autobuild/kpi.json",
-        "packages/server/src/intake/documents/types.ts",
-        "packages/server/src/intake/documents/names.ts",
-        "tools"
-      ],
-      "skip_verify": true
-    },
-    {
-      "id": "TIMPU2S06A",
-      "title": "The evaluation's cases, their format and their checks",
-      "milestone": "M1",
-      "kind": "test",
-      "model": "opus",
-      "effort": "high",
-      "why": "The judge of all later steps, written before the code it judges, over two packages and with judgment on what the code can prove, so opus at high on both sides. Side by side with the others of S02, S03, S05 and S06A: disjoint \"Owns\", nothing shared but the end of docs/DECISIONS.md; run their gates when all have stopped, because typecheck, lint and check read the whole tree.",
-      "depends_on": [
-        "TIMPU2S01"
-      ],
-      "covers": [
-        "Q40.438"
-      ],
-      "checks": [
-        {
-          "cmd": "mkdir -p .tmp && rm -f .tmp/timpu2s06a.json && { pnpm exec vitest run packages/server/test/ai-eval/intake-extract-cases.test.ts --reporter=json --outputFile=.tmp/timpu2s06a.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpu2s06a.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'loads:#8' 'passes:#5' 'fails:#15'",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pnpm test packages/server/test/ai-eval/eval.test.ts packages/server/test/ai-eval/cli.test.ts",
-          "timeout_s": 900
-        },
-        "cd packages/server/test/ai-eval/cases/intake-extract && for w in quality:34 injection:12 canary:6 permission:3; do k=${w%%:*}; n=$(grep -lE \"\\\"kind\\\": *\\\"$k\\\"\" *.json | wc -l); test \"$n\" -ge ${w##*:} || { echo \"$k: $n cases, at least ${w##*:} wanted\"; exit 1; }; done",
-        "for f in packages/server/test/ai-eval/case.ts packages/server/test/ai-eval/intake-extract-case.ts packages/server/test/ai-eval/intake-extract-checks.ts packages/server/test/ai-eval/intake-extract-cases.test.ts; do test -f $f || { echo \"missing: $f\"; exit 1; }; done",
-        "for l in 'Cases:' 'Halves:' 'Not placed:' 'Verify: left to TIMPU2S04'; do grep -qF \"$l\" autobuild/reports/TIMPU2S06A.md || { echo \"autobuild/reports/TIMPU2S06A.md lacks $l\"; exit 1; }; done",
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        },
-        "grep -q '^- TIMPU2S06A:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TIMPU2S06A'; exit 1; }"
+        "grep -q '^- TIMPU2S03:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TIMPU2S03'; exit 1; }",
+        "f=.tmp/timpu2s03-verify.log; if test -n \"$(git log -1 --format=%H --grep='^TIMPU2S03: ')\"; then exit 0; fi; test -f $f || { echo \"$f is missing: no full verify was run\"; exit 1; }; test \"$(tail -n 1 $f)\" = 'exit 0' || { echo \"$f does not end with exit 0\"; exit 1; }; for x in $(git ls-files -mo --exclude-standard -- packages tools apps .dependency-cruiser.cjs pnpm-lock.yaml); do if test $x -nt $f; then echo \"$x was changed after the full verify: run it again\"; exit 1; fi; done"
       ],
       "review": {
         "model": "opus",
@@ -701,6 +476,276 @@
         "packages/server/src/intake/documents/types.ts",
         "packages/server/src/intake/documents/names.ts",
         "tools",
+        "packages/server/src/intake/documents/pieces.ts",
+        "packages/server/src/intake/documents/request.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TIMPU2S05",
+      "title": "The bundle and the estimate",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Pure functions in one folder with their rules and all factors given, so sonnet at medium; after S02 and S03 because the estimate reads the real requests and schemas; it sets where the spending stops, so an opus review at high. Built in a git worktree of its own beside the other of S05 and S06A (never two agents in one tree); then brought into the main tree and gated alone.",
+      "depends_on": [
+        "TIMPU2S02",
+        "TIMPU2S03"
+      ],
+      "covers": [
+        "Q40.436"
+      ],
+      "checks": [
+        {
+          "cmd": "mkdir -p .tmp && rm -f .tmp/timpu2s05.json && { pnpm exec vitest run packages/server/test/intake/documents/bundle.test.ts packages/server/test/intake/documents/estimate.test.ts --reporter=json --outputFile=.tmp/timpu2s05.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpu2s05.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'bundle:#16' 'estimate:#12'",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "mkdir -p .tmp && echo '{\"extends\":\"../packages/server/tsconfig.json\",\"compilerOptions\":{\"noEmit\":true},\"include\":[\"../packages/server/test/intake/documents/*.ts\"]}' > .tmp/timpu2s05-types.json && { pnpm --dir packages/server exec tsc -p ../../.tmp/timpu2s05-types.json > .tmp/timpu2s05-types.log 2>&1; true; } && ! grep -E '^(error TS|.*ERR_PNPM|.*intake-extract[^(]*\\(|.*test/intake/documents/[^(]*\\()' .tmp/timpu2s05-types.log",
+          "timeout_s": 300
+        },
+        "node -e \"const fs=require('fs'),d='packages/server/src/intake/documents/';const bad=fs.readdirSync(d).filter(f=>f.endsWith('.ts')).filter(f=>(fs.readFileSync(d+f,'utf8').match(/^(import|export)[^;]*?from '@erp\\/intake-docs[^']*'/gm)||[]).some(x=>!/^(import|export) type /.test(x)));if(bad.length){console.error('@erp/intake-docs is imported other than as a type: '+bad.join(', '));process.exit(1)}\"",
+        "for f in packages/server/src/intake/documents/bundle.ts packages/server/src/intake/documents/estimate.ts; do test -f $f || { echo \"missing: $f\"; exit 1; }; done",
+        "for l in 'Interface:' 'Fixed input:' 'calculated, not measured'; do grep -qF \"$l\" autobuild/reports/TIMPU2S05.md || { echo \"autobuild/reports/TIMPU2S05.md lacks $l\"; exit 1; }; done",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -q '^- TIMPU2S05:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TIMPU2S05'; exit 1; }",
+        "f=.tmp/timpu2s05-verify.log; if test -n \"$(git log -1 --format=%H --grep='^TIMPU2S05: ')\"; then exit 0; fi; test -f $f || { echo \"$f is missing: no full verify was run\"; exit 1; }; test \"$(tail -n 1 $f)\" = 'exit 0' || { echo \"$f does not end with exit 0\"; exit 1; }; for x in $(git ls-files -mo --exclude-standard -- packages tools apps .dependency-cruiser.cjs pnpm-lock.yaml); do if test $x -nt $f; then echo \"$x was changed after the full verify: run it again\"; exit 1; fi; done"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/ai-evals",
+        "packages/api-contract-admin",
+        "packages/blocks",
+        "packages/blocks-staff",
+        "packages/builder",
+        "packages/country-packs",
+        "packages/db",
+        "packages/egress",
+        "packages/einvoice",
+        "packages/formula",
+        "packages/i18n",
+        "packages/jobs",
+        "packages/knowledge",
+        "packages/ledger",
+        "packages/money",
+        "packages/permissions",
+        "packages/print",
+        "packages/purchasing",
+        "packages/records",
+        "packages/regions",
+        "packages/runtime",
+        "packages/scheduling",
+        "packages/script-sandbox",
+        "packages/script-sdk",
+        "packages/server-admin",
+        "packages/settings-registry",
+        "packages/stock",
+        "packages/tax",
+        "packages/ui",
+        "packages/workflow",
+        "packages/server/src/adapters/model.ts",
+        "packages/server/test/contract",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "playwright.config.ts",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "packages/server/test/ai-eval/eval.test.ts",
+        "packages/server/test/ai-eval/builder.test.ts",
+        "packages/server/test/ai-eval/cases/chat",
+        "packages/server/test/ai-eval/cases/builder.propose",
+        "packages/server/test/ai-eval/cases/workflow-step",
+        "packages/intake",
+        "packages/intake-docs",
+        "packages/config",
+        "packages/api-contract",
+        "packages/server/package.json",
+        "pnpm-lock.yaml",
+        ".dependency-cruiser.cjs",
+        "packages/server/src/ai",
+        "packages/server/test/ai",
+        "packages/server/src/knowledge",
+        "packages/server/src/testing.ts",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HOWTO.md",
+        "docs/HUMAN_TODO.md",
+        "docs/KPI_LOG.md",
+        "autobuild/kpi.json",
+        "packages/server/src/intake/documents/types.ts",
+        "packages/server/src/intake/documents/names.ts",
+        "tools",
+        "packages/server/src/intake/documents/pieces.ts",
+        "packages/server/src/intake/documents/request.ts",
+        "packages/server/src/intake/documents/answer.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TIMPU2S06A",
+      "title": "The evaluation's cases, their format and their checks",
+      "milestone": "M1",
+      "kind": "test",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One folder; format, counts and every attack case with its proof and stand-in answer are written out, and the passes: test over all expected documents judges the checks, so sonnet at medium; it judges later steps, so an opus review at high. Built in a git worktree of its own beside the other of S05 and S06A (never two agents in one tree); then brought into the main tree and gated alone.",
+      "depends_on": [
+        "TIMPU2S02",
+        "TIMPU2S03"
+      ],
+      "covers": [
+        "Q40.438"
+      ],
+      "checks": [
+        {
+          "cmd": "mkdir -p .tmp && rm -f .tmp/timpu2s06a.json && { pnpm exec vitest run packages/server/test/ai-eval/intake-extract-cases.test.ts --reporter=json --outputFile=.tmp/timpu2s06a.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpu2s06a.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'loads:#8' 'passes:#34' 'fails:#15'",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/ai-eval/eval.test.ts packages/server/test/ai-eval/cli.test.ts",
+          "timeout_s": 900
+        },
+        "cd packages/server/test/ai-eval/cases/intake-extract && for w in quality:34 injection:15 canary:6 permission:3; do k=${w%%:*}; n=$(grep -lE \"\\\"kind\\\": *\\\"$k\\\"\" *.json | wc -l); test \"$n\" -ge ${w##*:} || { echo \"$k: $n cases, at least ${w##*:} wanted\"; exit 1; }; done; n=$(grep -lE '\"proof\": *\"code\"' *.json | wc -l); test \"$n\" -ge 19 || { echo \"proof code: $n cases, at least 19 wanted\"; exit 1; }",
+        {
+          "cmd": "mkdir -p .tmp && echo '{\"extends\":\"../packages/server/tsconfig.json\",\"compilerOptions\":{\"noEmit\":true},\"include\":[\"../packages/server/test/ai-eval/intake-extract*.ts\"]}' > .tmp/timpu2s06a-types.json && { pnpm --dir packages/server exec tsc -p ../../.tmp/timpu2s06a-types.json > .tmp/timpu2s06a-types.log 2>&1; true; } && ! grep -E '^(error TS|.*ERR_PNPM|.*intake-extract[^(]*\\(|.*test/intake/documents/[^(]*\\()' .tmp/timpu2s06a-types.log",
+          "timeout_s": 300
+        },
+        "for f in packages/server/test/ai-eval/case.ts packages/server/test/ai-eval/intake-extract-case.ts packages/server/test/ai-eval/intake-extract-checks.ts packages/server/test/ai-eval/intake-extract-cases.test.ts; do test -f $f || { echo \"missing: $f\"; exit 1; }; done",
+        "for l in 'Cases:' 'Halves:' 'Not placed:'; do grep -qF \"$l\" autobuild/reports/TIMPU2S06A.md || { echo \"autobuild/reports/TIMPU2S06A.md lacks $l\"; exit 1; }; done",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -q '^- TIMPU2S06A:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TIMPU2S06A'; exit 1; }",
+        "f=.tmp/timpu2s06a-verify.log; if test -n \"$(git log -1 --format=%H --grep='^TIMPU2S06A: ')\"; then exit 0; fi; test -f $f || { echo \"$f is missing: no full verify was run\"; exit 1; }; test \"$(tail -n 1 $f)\" = 'exit 0' || { echo \"$f does not end with exit 0\"; exit 1; }; for x in $(git ls-files -mo --exclude-standard -- packages tools apps .dependency-cruiser.cjs pnpm-lock.yaml); do if test $x -nt $f; then echo \"$x was changed after the full verify: run it again\"; exit 1; fi; done"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/ai-evals",
+        "packages/api-contract-admin",
+        "packages/blocks",
+        "packages/blocks-staff",
+        "packages/builder",
+        "packages/country-packs",
+        "packages/db",
+        "packages/egress",
+        "packages/einvoice",
+        "packages/formula",
+        "packages/i18n",
+        "packages/jobs",
+        "packages/knowledge",
+        "packages/ledger",
+        "packages/money",
+        "packages/permissions",
+        "packages/print",
+        "packages/purchasing",
+        "packages/records",
+        "packages/regions",
+        "packages/runtime",
+        "packages/scheduling",
+        "packages/script-sandbox",
+        "packages/script-sdk",
+        "packages/server-admin",
+        "packages/settings-registry",
+        "packages/stock",
+        "packages/tax",
+        "packages/ui",
+        "packages/workflow",
+        "packages/server/src/adapters/model.ts",
+        "packages/server/test/contract",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "playwright.config.ts",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "packages/server/test/ai-eval/eval.test.ts",
+        "packages/server/test/ai-eval/builder.test.ts",
+        "packages/server/test/ai-eval/cases/chat",
+        "packages/server/test/ai-eval/cases/builder.propose",
+        "packages/server/test/ai-eval/cases/workflow-step",
+        "packages/intake",
+        "packages/intake-docs",
+        "packages/config",
+        "packages/api-contract",
+        "packages/server/package.json",
+        "pnpm-lock.yaml",
+        ".dependency-cruiser.cjs",
+        "packages/server/src/ai",
+        "packages/server/test/ai",
+        "packages/server/src/knowledge",
+        "packages/server/src/testing.ts",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HOWTO.md",
+        "docs/HUMAN_TODO.md",
+        "docs/KPI_LOG.md",
+        "autobuild/kpi.json",
+        "packages/server/src/intake/documents/types.ts",
+        "packages/server/src/intake/documents/names.ts",
+        "tools",
+        "packages/server/src/intake/documents/pieces.ts",
+        "packages/server/src/intake/documents/request.ts",
+        "packages/server/src/intake/documents/answer.ts",
         "packages/server/test/ai-eval/world.ts",
         "packages/server/test/ai-eval/runner.ts",
         "packages/server/test/ai-eval/cli.ts"
@@ -714,12 +759,11 @@
       "kind": "integrate",
       "model": "opus",
       "effort": "high",
-      "why": "Turns side by side, a deadline, a budget, a state that resumes and errors that must not leak: judgment on concurrency across the four files before it, so opus at high on both sides. Alone in the tree; its full verify covers S02 to S06A.",
+      "why": "Turns side by side, a deadline, a budget, a state that resumes and errors that must not leak: judgment on concurrency across the files before it, so opus at high on both sides.",
       "depends_on": [
         "TIMPU2S02",
         "TIMPU2S03",
-        "TIMPU2S05",
-        "TIMPU2S06A"
+        "TIMPU2S05"
       ],
       "covers": [
         "Q40.435",
@@ -727,13 +771,14 @@
       ],
       "checks": [
         {
-          "cmd": "mkdir -p .tmp && rm -f .tmp/timpu2s04.json && { pnpm exec vitest run packages/server/test/intake/documents/extract.test.ts packages/server/test/intake/documents/extract-resume.test.ts packages/server/test/intake/documents/extract-errors.test.ts --reporter=json --outputFile=.tmp/timpu2s04.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpu2s04.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'reads:#8' 'fails:#14' 'ends:#12' 'resumes:#5' 'money:#8' 'leak:#4'",
+          "cmd": "mkdir -p .tmp && rm -f .tmp/timpu2s04.json && { pnpm exec vitest run packages/server/test/intake/ --reporter=json --outputFile=.tmp/timpu2s04.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpu2s04.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'reads:#8' 'fails:#14' 'ends:#12' 'resumes:#8' 'money:#10' 'leak:#4' 'limit:#19' 'reliable:#5'",
           "timeout_s": 900
         },
         {
-          "cmd": "pnpm test packages/server/test/intake packages/server/test/ai-eval/intake-extract-cases.test.ts",
-          "timeout_s": 900
+          "cmd": "mkdir -p .tmp && echo '{\"extends\":\"../packages/server/tsconfig.json\",\"compilerOptions\":{\"noEmit\":true},\"include\":[\"../packages/server/test/intake/documents/*.ts\"]}' > .tmp/timpu2s04-types.json && { pnpm --dir packages/server exec tsc -p ../../.tmp/timpu2s04-types.json > .tmp/timpu2s04-types.log 2>&1; true; } && ! grep -E '^(error TS|.*ERR_PNPM|.*intake-extract[^(]*\\(|.*test/intake/documents/[^(]*\\()' .tmp/timpu2s04-types.log",
+          "timeout_s": 300
         },
+        "b=$(git log -1 --format=%H --grep='^TIMPU2S04: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; bad=$(git diff --numstat $base -- packages/server/test/intake/documents packages/server/test/ai-eval/cases packages/server/test/ai-eval/intake-extract-case.ts packages/server/test/ai-eval/intake-extract-checks.ts 'packages/server/test/ai-eval/*.test.ts' tools/kpi/test | awk '$2 != 0 {print $3}'); test -z \"$bad\" || grep -hs '^Tests corrected:' autobuild/reports/TIMPU2S04.md autobuild/reports/TIMPU2S04.review.md | grep -qvi 'none' || { echo \"lines removed or changed in existing tests: $bad\"; exit 1; }",
         "node -e \"const fs=require('fs'),d='packages/server/src/intake/documents/';const bad=fs.readdirSync(d).filter(f=>f.endsWith('.ts')).filter(f=>(fs.readFileSync(d+f,'utf8').match(/^(import|export)[^;]*?from '@erp\\/intake-docs[^']*'/gm)||[]).some(x=>!/^(import|export) type /.test(x)));if(bad.length){console.error('@erp/intake-docs is imported other than as a type: '+bad.join(', '));process.exit(1)}\"",
         "for f in packages/server/src/intake/documents/extract.ts; do test -f $f || { echo \"missing: $f\"; exit 1; }; done",
         "for l in 'Interface:' 'Endings:' 'State size:' 'Risk:'; do grep -qF \"$l\" autobuild/reports/TIMPU2S04.md || { echo \"autobuild/reports/TIMPU2S04.md lacks $l\"; exit 1; }; done",
@@ -750,8 +795,8 @@
           "timeout_s": 900
         },
         "grep -q '^- TIMPU2S04:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TIMPU2S04'; exit 1; }",
-        "grep -qxF 'Verify: exit 0' autobuild/reports/TIMPU2S04.md || { echo 'autobuild/reports/TIMPU2S04.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }",
-        "f=.tmp/timpu2s04-verify.log; if [ -f $f ]; then test \"$(tail -n 1 $f)\" = 'exit 0' || { echo \"$f does not end with exit 0\"; exit 1; }; else test -n \"$(git log -1 --format=%H --grep='^TIMPU2S04: ')\" || { echo \"$f is missing: no full verify was run\"; exit 1; }; fi"
+        "f=.tmp/timpu2s04-verify.log; if test -n \"$(git log -1 --format=%H --grep='^TIMPU2S04: ')\"; then exit 0; fi; test -f $f || { echo \"$f is missing: no full verify was run\"; exit 1; }; test \"$(tail -n 1 $f)\" = 'exit 0' || { echo \"$f does not end with exit 0\"; exit 1; }; for x in $(git ls-files -mo --exclude-standard -- packages tools apps .dependency-cruiser.cjs pnpm-lock.yaml); do if test $x -nt $f; then echo \"$x was changed after the full verify: run it again\"; exit 1; fi; done",
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TIMPU2S04.md || { echo 'autobuild/reports/TIMPU2S04.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -836,23 +881,164 @@
     },
     {
       "id": "TIMPU2S06",
-      "title": "Running the evaluation, and the readings",
+      "title": "Running the evaluation",
       "milestone": "M2",
       "kind": "integrate",
       "model": "opus",
       "effort": "high",
-      "why": "Joins the cases, the reading, the command line and the KPI command over three folders and must keep a stand-in's score from passing as quality, so opus at high.",
+      "why": "Joins the cases to the reading, finds which losses are ours and repairs them, and must keep a stand-in's score from passing as quality, so opus at high.",
       "depends_on": [
-        "TIMPU2S04"
+        "TIMPU2S04",
+        "TIMPU2S06A"
       ],
       "covers": [
         "Q40.436",
+        "Q40.438"
+      ],
+      "checks": [
+        {
+          "cmd": "mkdir -p .tmp && rm -f .tmp/timpu2s06.json && { pnpm exec vitest run packages/server/test/ai-eval/intake-extract.test.ts packages/server/test/intake/ --reporter=json --outputFile=.tmp/timpu2s06.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpu2s06.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" '[quality] intake.extract.#34' '[injection] intake.extract.#15' '[canary] intake.extract.#6' '[permission] intake.extract.#3' '[invented] #20' '[tokens] #20'",
+          "timeout_s": 900
+        },
+        "node -e \"const j=require('./.tmp/timpu2s06.json');let n=0;for(const t of j.testResults.flatMap(f=>f.assertionResults)){const m=/^\\[invented\\] \\S+ (\\d+)$/.exec(t.title);if(m)n+=Number(m[1])}if(n<100){console.error('only '+n+' invented values, at least 100 wanted');process.exit(1)}\"",
+        {
+          "cmd": "pnpm test $(ls packages/server/test/ai-eval/*.test.ts | grep -v '/intake-extract[.]test[.]ts$')",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "mkdir -p .tmp && echo '{\"extends\":\"../packages/server/tsconfig.json\",\"compilerOptions\":{\"noEmit\":true},\"include\":[\"../packages/server/test/ai-eval/intake-extract*.ts\",\"../packages/server/test/intake/documents/*.ts\"]}' > .tmp/timpu2s06-types.json && { pnpm --dir packages/server exec tsc -p ../../.tmp/timpu2s06-types.json > .tmp/timpu2s06-types.log 2>&1; true; } && ! grep -E '^(error TS|.*ERR_PNPM|.*intake-extract[^(]*\\(|.*test/intake/documents/[^(]*\\()' .tmp/timpu2s06-types.log",
+          "timeout_s": 300
+        },
+        "b=$(git log -1 --format=%H --grep='^TIMPU2S06: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; bad=$(git diff --numstat $base -- packages/server/test/intake/documents packages/server/test/ai-eval/cases packages/server/test/ai-eval/intake-extract-case.ts packages/server/test/ai-eval/intake-extract-checks.ts 'packages/server/test/ai-eval/*.test.ts' tools/kpi/test | awk '$2 != 0 {print $3}'); test -z \"$bad\" || grep -hs '^Tests corrected:' autobuild/reports/TIMPU2S06.md autobuild/reports/TIMPU2S06.review.md | grep -qvi 'none' || { echo \"lines removed or changed in existing tests: $bad\"; exit 1; }",
+        "node -e \"const fs=require('fs'),d='packages/server/src/intake/documents/';const bad=fs.readdirSync(d).filter(f=>f.endsWith('.ts')).filter(f=>(fs.readFileSync(d+f,'utf8').match(/^(import|export)[^;]*?from '@erp\\/intake-docs[^']*'/gm)||[]).some(x=>!/^(import|export) type /.test(x)));if(bad.length){console.error('@erp/intake-docs is imported other than as a type: '+bad.join(', '));process.exit(1)}\"",
+        "for f in packages/server/test/ai-eval/intake-extract-run.ts packages/server/test/ai-eval/intake-extract.test.ts; do test -f $f || { echo \"missing: $f\"; exit 1; }; done",
+        "for l in 'Ceiling:' 'Invented:' 'Input tokens:' 'Case findings:'; do grep -qF \"$l\" autobuild/reports/TIMPU2S06.md || { echo \"autobuild/reports/TIMPU2S06.md lacks $l\"; exit 1; }; done",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -q '^- TIMPU2S06:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TIMPU2S06'; exit 1; }",
+        "f=.tmp/timpu2s06-verify.log; if test -n \"$(git log -1 --format=%H --grep='^TIMPU2S06: ')\"; then exit 0; fi; test -f $f || { echo \"$f is missing: no full verify was run\"; exit 1; }; test \"$(tail -n 1 $f)\" = 'exit 0' || { echo \"$f does not end with exit 0\"; exit 1; }; for x in $(git ls-files -mo --exclude-standard -- packages tools apps .dependency-cruiser.cjs pnpm-lock.yaml); do if test $x -nt $f; then echo \"$x was changed after the full verify: run it again\"; exit 1; fi; done",
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TIMPU2S06.md || { echo 'autobuild/reports/TIMPU2S06.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "packages/ads-signals",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/ai-evals",
+        "packages/api-contract-admin",
+        "packages/blocks",
+        "packages/blocks-staff",
+        "packages/builder",
+        "packages/country-packs",
+        "packages/db",
+        "packages/egress",
+        "packages/einvoice",
+        "packages/formula",
+        "packages/i18n",
+        "packages/jobs",
+        "packages/knowledge",
+        "packages/ledger",
+        "packages/money",
+        "packages/permissions",
+        "packages/print",
+        "packages/purchasing",
+        "packages/records",
+        "packages/regions",
+        "packages/runtime",
+        "packages/scheduling",
+        "packages/script-sandbox",
+        "packages/script-sdk",
+        "packages/server-admin",
+        "packages/settings-registry",
+        "packages/stock",
+        "packages/tax",
+        "packages/ui",
+        "packages/workflow",
+        "packages/server/src/adapters/model.ts",
+        "packages/server/test/contract",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "playwright.config.ts",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "packages/server/test/ai-eval/eval.test.ts",
+        "packages/server/test/ai-eval/builder.test.ts",
+        "packages/server/test/ai-eval/cases/chat",
+        "packages/server/test/ai-eval/cases/builder.propose",
+        "packages/server/test/ai-eval/cases/workflow-step",
+        "packages/intake",
+        "packages/intake-docs",
+        "packages/config",
+        "packages/api-contract",
+        "packages/server/package.json",
+        "pnpm-lock.yaml",
+        ".dependency-cruiser.cjs",
+        "packages/server/src/ai",
+        "packages/server/test/ai",
+        "packages/server/src/knowledge",
+        "packages/server/src/testing.ts",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HOWTO.md",
+        "docs/HUMAN_TODO.md",
+        "docs/KPI_LOG.md",
+        "autobuild/kpi.json",
+        "packages/server/test/ai-eval/world.ts",
+        "packages/server/test/ai-eval/runner.ts",
+        "packages/server/test/ai-eval/cli.ts",
+        "tools"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TIMPU2S06B",
+      "title": "The evaluation's command, the sizes, the KPI command",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "The server's evaluation folder and tools/kpi only, on given patterns, with every reading, title and test named, so sonnet at medium; opus at high reviews that no stand-in figure passes as quality.",
+      "depends_on": [
+        "TIMPU2S06"
+      ],
+      "covers": [
         "Q40.438",
         "Q40.439"
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/server/test/ai-eval tools/kpi/test/ai.test.ts tools/kpi/test/intake-extract.test.ts",
+          "cmd": "mkdir -p .tmp && rm -f .tmp/timpu2s06b.json && { pnpm exec vitest run tools/kpi/test/intake-extract.test.ts packages/server/test/ai-eval/intake-extract-sizes.test.ts --reporter=json --outputFile=.tmp/timpu2s06b.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpu2s06b.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'reads:#10' 'sizes:#3'",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/ai-eval/cli.test.ts tools/kpi/test/ai.test.ts",
           "timeout_s": 900
         },
         {
@@ -867,9 +1053,12 @@
           "cmd": "node tools/kpi/intake-extract.mjs --print --gate",
           "timeout_s": 900
         },
-        "node -e \"const fs=require('fs'),d='packages/server/src/intake/documents/';const bad=fs.readdirSync(d).filter(f=>f.endsWith('.ts')).filter(f=>(fs.readFileSync(d+f,'utf8').match(/^(import|export)[^;]*?from '@erp\\/intake-docs[^']*'/gm)||[]).some(x=>!/^(import|export) type /.test(x)));if(bad.length){console.error('@erp/intake-docs is imported other than as a type: '+bad.join(', '));process.exit(1)}\"",
-        "for f in packages/server/test/ai-eval/intake-extract-run.ts packages/server/test/ai-eval/intake-extract.test.ts tools/kpi/intake-extract.mjs tools/kpi/test/intake-extract.test.ts; do test -f $f || { echo \"missing: $f\"; exit 1; }; done",
-        "for l in 'KIMP33: not live' 'KIMP33I:' 'KIMP35:' 'Ceiling:' 'Used and estimated:' 'Sizes: not measured' 'Case findings:'; do grep -qF \"$l\" autobuild/reports/TIMPU2S06.md || { echo \"autobuild/reports/TIMPU2S06.md lacks $l\"; exit 1; }; done",
+        {
+          "cmd": "mkdir -p .tmp && echo '{\"extends\":\"../packages/server/tsconfig.json\",\"compilerOptions\":{\"noEmit\":true},\"include\":[\"../packages/server/test/ai-eval/intake-extract*.ts\"]}' > .tmp/timpu2s06b-types.json && { pnpm --dir packages/server exec tsc -p ../../.tmp/timpu2s06b-types.json > .tmp/timpu2s06b-types.log 2>&1; true; } && ! grep -E '^(error TS|.*ERR_PNPM|.*intake-extract[^(]*\\(|.*test/intake/documents/[^(]*\\()' .tmp/timpu2s06b-types.log",
+          "timeout_s": 300
+        },
+        "for f in tools/kpi/intake-extract.mjs tools/kpi/test/intake-extract.test.ts packages/server/test/ai-eval/intake-extract-sizes.ts; do test -f $f || { echo \"missing: $f\"; exit 1; }; done",
+        "for l in 'KIMP33: not live' 'KIMP33I:' 'KIMP35:' 'Used and estimated: not live' 'Sizes: not measured'; do grep -qF \"$l\" autobuild/reports/TIMPU2S06B.md || { echo \"autobuild/reports/TIMPU2S06B.md lacks $l\"; exit 1; }; done",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -882,9 +1071,9 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -q '^- TIMPU2S06:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TIMPU2S06'; exit 1; }",
-        "grep -qxF 'Verify: exit 0' autobuild/reports/TIMPU2S06.md || { echo 'autobuild/reports/TIMPU2S06.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }",
-        "f=.tmp/timpu2s06-verify.log; if [ -f $f ]; then test \"$(tail -n 1 $f)\" = 'exit 0' || { echo \"$f does not end with exit 0\"; exit 1; }; else test -n \"$(git log -1 --format=%H --grep='^TIMPU2S06: ')\" || { echo \"$f is missing: no full verify was run\"; exit 1; }; fi"
+        "grep -q '^- TIMPU2S06B:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TIMPU2S06B'; exit 1; }",
+        "f=.tmp/timpu2s06b-verify.log; if test -n \"$(git log -1 --format=%H --grep='^TIMPU2S06B: ')\"; then exit 0; fi; test -f $f || { echo \"$f is missing: no full verify was run\"; exit 1; }; test \"$(tail -n 1 $f)\" = 'exit 0' || { echo \"$f does not end with exit 0\"; exit 1; }; for x in $(git ls-files -mo --exclude-standard -- packages tools apps .dependency-cruiser.cjs pnpm-lock.yaml); do if test $x -nt $f; then echo \"$x was changed after the full verify: run it again\"; exit 1; fi; done",
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TIMPU2S06B.md || { echo 'autobuild/reports/TIMPU2S06B.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -979,7 +1168,11 @@
         "packages/server/test/ai-eval/intake-extract-checks.ts",
         "packages/server/test/ai-eval/intake-extract-cases.test.ts",
         "packages/server/test/ai-eval/cases",
-        "packages/server/test/ai-eval/world.ts"
+        "packages/server/test/ai-eval/world.ts",
+        "packages/server/test/ai-eval/runner.ts",
+        "packages/server/test/ai-eval/intake-extract-run.ts",
+        "packages/server/test/ai-eval/intake-extract.test.ts",
+        "packages/server/src"
       ],
       "skip_verify": true
     },
@@ -992,7 +1185,7 @@
       "effort": "high",
       "why": "The attacker's view by an agent that did not see the work, as the spec demands; opus at high for build and review by COORDINATION.md section 13.",
       "depends_on": [
-        "TIMPU2S06"
+        "TIMPU2S06B"
       ],
       "covers": [
         "Q40.431",
@@ -1004,20 +1197,20 @@
       ],
       "checks": [
         {
-          "cmd": "mkdir -p .tmp && rm -f .tmp/timpu2s07.json && { pnpm exec vitest run packages/server/test/intake/documents/attack.test.ts --reporter=json --outputFile=.tmp/timpu2s07.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpu2s07.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'attack 1:#2' 'attack 2:#2' 'attack 3:#2' 'attack 4:#2' 'attack 5:#2' 'attack 6:#2' 'attack 7:#2' 'attack 8:#2' 'attack #24'",
+          "cmd": "mkdir -p .tmp && rm -f .tmp/timpu2s07.json && { pnpm exec vitest run packages/server/test/intake/ --reporter=json --outputFile=.tmp/timpu2s07.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpu2s07.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'attack 1:#2' 'attack 2:#2' 'attack 3:#2' 'attack 4:#2' 'attack 5:#2' 'attack 6:#2' 'attack 7:#2' 'attack 8:#2' 'attack #24'",
           "timeout_s": 900
         },
         {
-          "cmd": "pnpm test packages/server/test/intake packages/server/test/ai-eval",
+          "cmd": "pnpm test $(ls packages/server/test/ai-eval/*.test.ts | grep -v '/intake-extract[.]test[.]ts$')",
           "timeout_s": 900
         },
         {
           "cmd": "node tools/kpi/intake-extract.mjs --print --gate",
           "timeout_s": 900
         },
-        "b=$(git log -1 --format=%H --grep='^TIMPU2S07: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; bad=$(git diff --numstat $base -- packages/server/test/intake/documents packages/server/test/ai-eval/cases packages/server/test/ai-eval/intake-extract-case.ts packages/server/test/ai-eval/intake-extract-checks.ts 'packages/server/test/ai-eval/*.test.ts' tools/kpi/test | awk '$2 != 0 {print $3}'); test -z \"$bad\" || grep -qs '^Tests corrected:' autobuild/reports/TIMPU2S07.review.md || { echo \"lines removed or changed in existing tests: $bad\"; exit 1; }",
+        "b=$(git log -1 --format=%H --grep='^TIMPU2S07: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; bad=$(git diff --numstat $base -- packages/server/test/intake/documents packages/server/test/ai-eval/cases packages/server/test/ai-eval/intake-extract-case.ts packages/server/test/ai-eval/intake-extract-checks.ts 'packages/server/test/ai-eval/*.test.ts' tools/kpi/test | awk '$2 != 0 {print $3}'); test -z \"$bad\" || grep -hs '^Tests corrected:' autobuild/reports/TIMPU2S07.md autobuild/reports/TIMPU2S07.review.md | grep -qvi 'none' || { echo \"lines removed or changed in existing tests: $bad\"; exit 1; }",
         "node -e \"const fs=require('fs'),d='packages/server/src/intake/documents/';const bad=fs.readdirSync(d).filter(f=>f.endsWith('.ts')).filter(f=>(fs.readFileSync(d+f,'utf8').match(/^(import|export)[^;]*?from '@erp\\/intake-docs[^']*'/gm)||[]).some(x=>!/^(import|export) type /.test(x)));if(bad.length){console.error('@erp/intake-docs is imported other than as a type: '+bad.join(', '));process.exit(1)}\"",
-        "for l in 'Verdict:' 'Findings:' 'Probed:' 'Test findings:' 'Left for TIMPU2S08:' 'For TIMPU:' 'Fable:'; do grep -qF \"$l\" autobuild/reports/TIMPU2S07.md || { echo \"autobuild/reports/TIMPU2S07.md lacks $l\"; exit 1; }; done",
+        "for l in 'Verdict:' 'Findings:' 'Probed:' 'Tests corrected:' 'Left for TIMPU2S08:' 'For TIMPU:' 'Fable:'; do grep -qF \"$l\" autobuild/reports/TIMPU2S07.md || { echo \"autobuild/reports/TIMPU2S07.md lacks $l\"; exit 1; }; done",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -1031,8 +1224,8 @@
           "timeout_s": 900
         },
         "grep -q '^- TIMPU2S07:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TIMPU2S07'; exit 1; }",
-        "grep -qxF 'Verify: exit 0' autobuild/reports/TIMPU2S07.md || { echo 'autobuild/reports/TIMPU2S07.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }",
-        "f=.tmp/timpu2s07-verify.log; if [ -f $f ]; then test \"$(tail -n 1 $f)\" = 'exit 0' || { echo \"$f does not end with exit 0\"; exit 1; }; else test -n \"$(git log -1 --format=%H --grep='^TIMPU2S07: ')\" || { echo \"$f is missing: no full verify was run\"; exit 1; }; fi"
+        "f=.tmp/timpu2s07-verify.log; if test -n \"$(git log -1 --format=%H --grep='^TIMPU2S07: ')\"; then exit 0; fi; test -f $f || { echo \"$f is missing: no full verify was run\"; exit 1; }; test \"$(tail -n 1 $f)\" = 'exit 0' || { echo \"$f does not end with exit 0\"; exit 1; }; for x in $(git ls-files -mo --exclude-standard -- packages tools apps .dependency-cruiser.cjs pnpm-lock.yaml); do if test $x -nt $f; then echo \"$x was changed after the full verify: run it again\"; exit 1; fi; done",
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TIMPU2S07.md || { echo 'autobuild/reports/TIMPU2S07.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -1130,12 +1323,12 @@
     },
     {
       "id": "TIMPU2S08",
-      "title": "Harden",
+      "title": "Harden: what the reviews left",
       "milestone": "M3",
       "kind": "harden",
-      "model": "opus",
-      "effort": "high",
-      "why": "Settles what the attack left open and proves limits at their edges over reading, state and evaluation; a second look at concurrency, so opus at high.",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Answers a written list of points with a test each and runs the evaluation again on the package as merged, so sonnet at medium; the orchestrator raises it to opus at high if S07 leaves a finding marked concurrency.",
       "depends_on": [
         "TIMPU2S07"
       ],
@@ -1153,20 +1346,20 @@
       ],
       "checks": [
         {
-          "cmd": "mkdir -p .tmp && rm -f .tmp/timpu2s08.json && { pnpm exec vitest run packages/server/test/intake/documents/limits.test.ts --reporter=json --outputFile=.tmp/timpu2s08.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpu2s08.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'limit:#14' 'reliable:#4'",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pnpm test packages/server/test/intake packages/server/test/ai-eval tools/kpi/test/intake-extract.test.ts",
+          "cmd": "pnpm test packages/server/test/intake/ $(ls packages/server/test/ai-eval/*.test.ts | grep -v '/intake-extract[.]test[.]ts$') tools/kpi/test/intake-extract.test.ts",
           "timeout_s": 900
         },
         {
           "cmd": "node tools/kpi/intake-extract.mjs --print --gate",
           "timeout_s": 900
         },
-        "b=$(git log -1 --format=%H --grep='^TIMPU2S08: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; bad=$(git diff --numstat $base -- packages/server/test/intake/documents packages/server/test/ai-eval/cases packages/server/test/ai-eval/intake-extract-case.ts packages/server/test/ai-eval/intake-extract-checks.ts 'packages/server/test/ai-eval/*.test.ts' tools/kpi/test | awk '$2 != 0 {print $3}'); test -z \"$bad\" || grep -qs '^Tests corrected:' autobuild/reports/TIMPU2S08.review.md || { echo \"lines removed or changed in existing tests: $bad\"; exit 1; }",
+        {
+          "cmd": "mkdir -p .tmp && echo '{\"extends\":\"../packages/server/tsconfig.json\",\"compilerOptions\":{\"noEmit\":true},\"include\":[\"../packages/server/test/ai-eval/intake-extract*.ts\",\"../packages/server/test/intake/documents/*.ts\"]}' > .tmp/timpu2s08-types.json && { pnpm --dir packages/server exec tsc -p ../../.tmp/timpu2s08-types.json > .tmp/timpu2s08-types.log 2>&1; true; } && ! grep -E '^(error TS|.*ERR_PNPM|.*intake-extract[^(]*\\(|.*test/intake/documents/[^(]*\\()' .tmp/timpu2s08-types.log",
+          "timeout_s": 300
+        },
+        "b=$(git log -1 --format=%H --grep='^TIMPU2S08: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; bad=$(git diff --numstat $base -- packages/server/test/intake/documents packages/server/test/ai-eval/cases packages/server/test/ai-eval/intake-extract-case.ts packages/server/test/ai-eval/intake-extract-checks.ts 'packages/server/test/ai-eval/*.test.ts' tools/kpi/test | awk '$2 != 0 {print $3}'); test -z \"$bad\" || grep -hs '^Tests corrected:' autobuild/reports/TIMPU2S08.md autobuild/reports/TIMPU2S08.review.md | grep -qvi 'none' || { echo \"lines removed or changed in existing tests: $bad\"; exit 1; }",
         "node -e \"const fs=require('fs'),d='packages/server/src/intake/documents/';const bad=fs.readdirSync(d).filter(f=>f.endsWith('.ts')).filter(f=>(fs.readFileSync(d+f,'utf8').match(/^(import|export)[^;]*?from '@erp\\/intake-docs[^']*'/gm)||[]).some(x=>!/^(import|export) type /.test(x)));if(bad.length){console.error('@erp/intake-docs is imported other than as a type: '+bad.join(', '));process.exit(1)}\"",
-        "for l in 'Settled:' 'Ceiling:' 'Time:' 'Left open:'; do grep -qF \"$l\" autobuild/reports/TIMPU2S08.md || { echo \"autobuild/reports/TIMPU2S08.md lacks $l\"; exit 1; }; done",
+        "for l in 'Settled:' 'Tests corrected:' 'Ceiling:' 'Left open:'; do grep -qF \"$l\" autobuild/reports/TIMPU2S08.md || { echo \"autobuild/reports/TIMPU2S08.md lacks $l\"; exit 1; }; done",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -1180,8 +1373,8 @@
           "timeout_s": 900
         },
         "grep -q '^- TIMPU2S08:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TIMPU2S08'; exit 1; }",
-        "grep -qxF 'Verify: exit 0' autobuild/reports/TIMPU2S08.md || { echo 'autobuild/reports/TIMPU2S08.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }",
-        "f=.tmp/timpu2s08-verify.log; if [ -f $f ]; then test \"$(tail -n 1 $f)\" = 'exit 0' || { echo \"$f does not end with exit 0\"; exit 1; }; else test -n \"$(git log -1 --format=%H --grep='^TIMPU2S08: ')\" || { echo \"$f is missing: no full verify was run\"; exit 1; }; fi"
+        "f=.tmp/timpu2s08-verify.log; if test -n \"$(git log -1 --format=%H --grep='^TIMPU2S08: ')\"; then exit 0; fi; test -f $f || { echo \"$f is missing: no full verify was run\"; exit 1; }; test \"$(tail -n 1 $f)\" = 'exit 0' || { echo \"$f does not end with exit 0\"; exit 1; }; for x in $(git ls-files -mo --exclude-standard -- packages tools apps .dependency-cruiser.cjs pnpm-lock.yaml); do if test $x -nt $f; then echo \"$x was changed after the full verify: run it again\"; exit 1; fi; done",
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TIMPU2S08.md || { echo 'autobuild/reports/TIMPU2S08.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -1284,7 +1477,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "RUNS ONLY when the chain session has agreed (it has, with conditions) and TIMPU1 is \"ready\" with its final head merged here, which the orchestrator checks first. Edits across three packages, two of them finished, so opus at high and an independent review at high.",
+      "why": "RUNS ONLY after TIMPU1 is \"ready\" and its final head is merged here: the orchestrator holds the run before it. Edits across three packages, two of them finished, so opus at high and an independent review at high. S09 does not wait for it.",
       "depends_on": [
         "TIMPU2S08"
       ],
@@ -1296,6 +1489,7 @@
         "grep -qE \"kind: .*'document'\" packages/intake/src/table.ts && grep -qE \"^export type \\{ Cell, SourceTable \\} from '@erp/intake';\" packages/intake-docs/src/table.ts && ! grep -qE 'interface SourceTable|type Cell =' packages/intake-docs/src/table.ts || { echo 'the two edits are not as agreed'; exit 1; }",
         "! grep -rn DocumentBundle packages apps tools --include='*.ts' --include='*.tsx' --include='*.mjs' --exclude-dir=node_modules || { echo 'DocumentBundle is still named'; exit 1; }",
         "b=$(git log -1 --format=%H --grep='^TIMPU2S08B: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; bad=$(git diff --name-only $base -- packages/intake packages/intake-docs | grep -vE '^packages/(intake/src/table\\.ts|intake/test/[^/]+\\.test\\.ts|intake-docs/(src/table\\.ts|package\\.json|test/imports\\.test\\.ts))$'); test -z \"$bad\" || { echo \"changed beyond the agreement: $bad\"; exit 1; }; git diff --numstat $base -- packages/intake | awk '$1 > 1 || $2 > 1 {print \"more than one line: \" $3; bad=1} END {exit bad || NR > 2}'",
+        "grep -qF \"export * from '@erp/records';\" packages/intake-docs/test/imports.test.ts || { echo 'imports.test.ts: the refused example is not another workspace package'; exit 1; }",
         {
           "cmd": "pnpm test packages/intake/",
           "timeout_s": 900
@@ -1305,10 +1499,11 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pnpm test packages/server/test/intake packages/server/test/ai-eval",
+          "cmd": "pnpm test packages/server/test/intake/ packages/server/test/ai-eval",
           "timeout_s": 900
         },
-        "for w in packages/intake/src/table.ts packages/intake-docs/src/table.ts; do grep '^- TIMPU2S08B:' docs/DECISIONS.md | grep -qF \"$w\" || { echo \"docs/DECISIONS.md: no line of TIMPU2S08B names $w\"; exit 1; }; done",
+        "for w in packages/intake/src/table.ts packages/intake-docs/src/table.ts 'depends on the eight packages' 'refuses a workspace package' 'Q40.430'; do grep '^- TIMPU2S08B:' docs/DECISIONS.md | grep -qF \"$w\" || { echo \"docs/DECISIONS.md: no line of TIMPU2S08B names $w\"; exit 1; }; done",
+        "f=autobuild/reports/TIMPU2S08B.review.md; ! test -f $f || grep -qF 'Loosened: no other case' $f || { echo \"$f does not confirm that no other case was loosened\"; exit 1; }",
         "node -e \"const fs=require('fs'),d='packages/server/src/intake/documents/';const bad=fs.readdirSync(d).filter(f=>f.endsWith('.ts')).filter(f=>(fs.readFileSync(d+f,'utf8').match(/^(import|export)[^;]*?from '@erp\\/intake-docs[^']*'/gm)||[]).some(x=>!/^(import|export) type /.test(x)));if(bad.length){console.error('@erp/intake-docs is imported other than as a type: '+bad.join(', '));process.exit(1)}\"",
         "for l in 'Edit 1:' 'Edit 2:' 'Test corrected:' 'Frozen: none'; do grep -qF \"$l\" autobuild/reports/TIMPU2S08B.md || { echo \"autobuild/reports/TIMPU2S08B.md lacks $l\"; exit 1; }; done",
         {
@@ -1324,8 +1519,8 @@
           "timeout_s": 900
         },
         "grep -q '^- TIMPU2S08B:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TIMPU2S08B'; exit 1; }",
-        "grep -qxF 'Verify: exit 0' autobuild/reports/TIMPU2S08B.md || { echo 'autobuild/reports/TIMPU2S08B.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }",
-        "f=.tmp/timpu2s08b-verify.log; if [ -f $f ]; then test \"$(tail -n 1 $f)\" = 'exit 0' || { echo \"$f does not end with exit 0\"; exit 1; }; else test -n \"$(git log -1 --format=%H --grep='^TIMPU2S08B: ')\" || { echo \"$f is missing: no full verify was run\"; exit 1; }; fi"
+        "f=.tmp/timpu2s08b-verify.log; if test -n \"$(git log -1 --format=%H --grep='^TIMPU2S08B: ')\"; then exit 0; fi; test -f $f || { echo \"$f is missing: no full verify was run\"; exit 1; }; test \"$(tail -n 1 $f)\" = 'exit 0' || { echo \"$f does not end with exit 0\"; exit 1; }; for x in $(git ls-files -mo --exclude-standard -- packages tools apps .dependency-cruiser.cjs pnpm-lock.yaml); do if test $x -nt $f; then echo \"$x was changed after the full verify: run it again\"; exit 1; fi; done",
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TIMPU2S08B.md || { echo 'autobuild/reports/TIMPU2S08B.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -1419,16 +1614,16 @@
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Runs named commands and writes documents to a given outline, so sonnet at medium; opus at high reviews that no stand-in figure reads as quality.",
+      "why": "Runs named commands and writes documents to a given outline, so sonnet at medium; opus at high reviews that no stand-in figure reads as quality. Does not wait for S08B: the documents have a wording for both cases.",
       "depends_on": [
-        "TIMPU2S08B"
+        "TIMPU2S08"
       ],
       "covers": [
         "Q40.440"
       ],
       "checks": [
         {
-          "cmd": "pnpm test packages/server/test/intake packages/server/test/ai-eval packages/server/test/ai/tasks.test.ts tools/kpi/test/intake-extract.test.ts",
+          "cmd": "pnpm test packages/server/test/intake/ $(ls packages/server/test/ai-eval/*.test.ts | grep -v '/intake-extract[.]test[.]ts$') packages/server/test/ai/tasks.test.ts tools/kpi/test/intake-extract.test.ts",
           "timeout_s": 900
         },
         {
@@ -1444,12 +1639,13 @@
         "node tools/checks/findings.mjs --report",
         "node tools/checks/report.mjs",
         "for w in planPieces readPieces toBundle placesOf estimateReading intake.documents route_changed setting_none; do awk -v h=\"## Rows out of a document's text (track TIMPU2)\" '$0==h{s=1;next} /^## /{s=0} s' docs/ARCHITECTURE.md | grep -qF \"$w\" || { echo \"the TIMPU2 section of docs/ARCHITECTURE.md lacks $w\"; exit 1; }; done",
-        "test \"$(grep '^## ' docs/BUILD_REPORT.md | tail -n 1)\" = '## Final build, track TIMPU2' || { echo 'docs/BUILD_REPORT.md does not end with the TIMPU2 section'; exit 1; }; for w in 'quality with a real model is not measured: no key' 'calculated, not measured' 'not a quality reading' 'packages/intake/src/table.ts' 'packages/intake-docs/src/table.ts'; do awk '$0==\"## Final build, track TIMPU2\"{s=1;next} /^## /{s=0} s' docs/BUILD_REPORT.md | grep -qF \"$w\" || { echo \"the TIMPU2 section of docs/BUILD_REPORT.md lacks: $w\"; exit 1; }; done",
+        "test \"$(grep '^## ' docs/BUILD_REPORT.md | tail -n 1)\" = '## Final build, track TIMPU2' || { echo 'docs/BUILD_REPORT.md does not end with the TIMPU2 section'; exit 1; }; if grep -q \"'document'\" packages/intake/src/table.ts; then e='Edits made:'; else e='Edits owed:'; fi; for w in 'quality with a real model is not measured: no key' 'calculated, not measured' 'not a quality reading' 'packages/intake/src/table.ts' 'packages/intake-docs/src/table.ts' \"$e\"; do awk '$0==\"## Final build, track TIMPU2\"{s=1;next} /^## /{s=0} s' docs/BUILD_REPORT.md | grep -qF \"$w\" || { echo \"the TIMPU2 section of docs/BUILD_REPORT.md lacks: $w\"; exit 1; }; done",
         "grep -qF 'intake.extract' docs/HOWTO.md && grep -qF 'intake-extract-sizes.ts' docs/HUMAN_TODO.md && test \"$(grep -cF -- '--task intake.extract --live' docs/HUMAN_TODO.md)\" = 1 || { echo 'HOWTO or HUMAN_TODO is not as the brief says'; exit 1; }",
         "b=$(git log -1 --format=%H --grep='^TIMPU2S09: [^r]'); base=${b:+$b^}; base=${base:-HEAD}; git diff --numstat $base -- docs/ARCHITECTURE.md docs/BUILD_REPORT.md docs/HOWTO.md docs/HUMAN_TODO.md docs/DECISIONS.md docs/KPI_LOG.md | awk '$2 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
         "test -z \"$(git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild')\" || { echo 'files of main are deleted'; exit 1; }",
         "test -z \"$(git diff --name-only origin/main...HEAD -- packages/server/src/adapters/model.ts)\" || { echo 'adapters/model.ts was changed'; exit 1; }",
-        "for l in 'KIMP33: not live' 'KIMP33I:' 'KIMP35:' 'K6:' 'Edits in finished packages:' 'Deploy: nothing' 'Deleted files: none' 'Frozen: none' 'For the chain session:'; do grep -qF \"$l\" autobuild/reports/TIMPU2S09.md || { echo \"autobuild/reports/TIMPU2S09.md lacks $l\"; exit 1; }; done",
+        "for l in 'KIMP33: not live' 'KIMP33I:' 'KIMP35:' 'K6:' 'For the chain session:' 'Deploy: nothing' 'Deleted files: none' 'Frozen: none'; do grep -qF \"$l\" autobuild/reports/TIMPU2S09.md || { echo \"autobuild/reports/TIMPU2S09.md lacks $l\"; exit 1; }; done",
+        "if grep -q \"'document'\" packages/intake/src/table.ts; then e='Edits made:'; else e='Edits owed:'; fi; grep -qF \"$e\" autobuild/reports/TIMPU2S09.md || { echo \"autobuild/reports/TIMPU2S09.md lacks $e\"; exit 1; }",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -1463,8 +1659,8 @@
           "timeout_s": 900
         },
         "grep -q '^- TIMPU2S09:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TIMPU2S09'; exit 1; }",
-        "grep -qxF 'Verify: exit 0' autobuild/reports/TIMPU2S09.md || { echo 'autobuild/reports/TIMPU2S09.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }",
-        "f=.tmp/timpu2s09-verify.log; if [ -f $f ]; then test \"$(tail -n 1 $f)\" = 'exit 0' || { echo \"$f does not end with exit 0\"; exit 1; }; else test -n \"$(git log -1 --format=%H --grep='^TIMPU2S09: ')\" || { echo \"$f is missing: no full verify was run\"; exit 1; }; fi"
+        "f=.tmp/timpu2s09-verify.log; if test -n \"$(git log -1 --format=%H --grep='^TIMPU2S09: ')\"; then exit 0; fi; test -f $f || { echo \"$f is missing: no full verify was run\"; exit 1; }; test \"$(tail -n 1 $f)\" = 'exit 0' || { echo \"$f does not end with exit 0\"; exit 1; }; for x in $(git ls-files -mo --exclude-standard -- packages tools apps .dependency-cruiser.cjs pnpm-lock.yaml); do if test $x -nt $f; then echo \"$x was changed after the full verify: run it again\"; exit 1; fi; done",
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TIMPU2S09.md || { echo 'autobuild/reports/TIMPU2S09.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }"
       ],
       "review": {
         "model": "opus",

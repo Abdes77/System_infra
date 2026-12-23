@@ -1,6 +1,6 @@
 # TIMPU2S08B · The table types in one place
 
-**This step runs only when two things hold.** The chain session has agreed to the two edits in packages/intake and packages/intake-docs: it has, on the conditions below. And track TIMPU1 has reported "ready" and its final head is merged into this branch: the orchestrator checks that before starting you. Your first command proves it: `node -e "const p=require('/home/user/System_infra/packages/intake-docs/package.json');if(!p.exports['./process'])process.exit(1)"` must exit 0; if not, write `STATUS: BLOCKED`, "TIMPU1 is not merged", and change nothing.
+**This step runs only after track TIMPU1 has reported "ready" and its final head is merged into this branch.** The orchestrator holds the run until then. The chain session has agreed to the two edits, on the conditions below. Your first command proves the merge: `node -e "const p=require('/home/user/System_infra/packages/intake-docs/package.json');if(!p.exports['./process'])process.exit(1)"` must exit 0. If it does not, the run was started too early: write `STATUS: BLOCKED`, "TIMPU1 is not merged", and change nothing.
 
 ## Outcome
 
@@ -15,7 +15,7 @@
 
 - **Edit 1**: packages/intake/src/table.ts: `'document'` as one more word of `SourceBundle.kind`. If packages/intake/test/surface.test.ts or another test there pins the kinds, that one word is added there, and nothing else.
 - **Edit 2**: packages/intake-docs/src/table.ts: its own `Cell` and `SourceTable` go, in their place `export type { Cell, SourceTable } from '@erp/intake';` under a header that keeps the rules a reader follows; the line `"@erp/intake": "workspace:*"` in its package.json; `'packages/intake-docs': [T('intake')]` in .dependency-cruiser.cjs with the two comments there made true; pnpm-lock.yaml by `pnpm install`.
-- packages/intake-docs/test/imports.test.ts: only what edit 2 makes untrue, see below
+- packages/intake-docs/test/imports.test.ts: the two cases and the one new case named below
 - packages/server/src/intake/documents/types.ts and the files that name `DocumentBundle`; packages/server/test/intake/documents, packages/server/test/ai-eval: that name only; docs/DECISIONS.md
 
 ## Do not change
@@ -25,9 +25,12 @@
 ## Interfaces
 
 - `import type` and `export type` only: they vanish when Node runs the file, so the reading process loads nothing of `@erp/intake`. The package's process tests start that process and must pass unchanged; never add a value import.
-- **The test that pins the opposite.** imports.test.ts holds "depends on the eight packages of the track and on no workspace package" with the exact list of dependencies, and refuses `export * from '@erp/intake';` as an example of a workspace package. Edit 2 makes both untrue. Correct them as narrowly as possible: `@erp/intake` in the list, the title saying "and, for its table types, on @erp/intake"; the refused example with another workspace package (`@erp/records`). **And make the test stricter where it got looser**: a new case that an import of `@erp/intake` that is not `import type` or `export type` is refused, with the few lines in `importViolations` it needs. The list may have grown since TIMPU1's last steps: keep what they added.
+- **The test that pins the opposite: exactly two cases are corrected**, agreed with the chain session.
+  1. "depends on the eight packages of the track and on no workspace package": the exact list gains `@erp/intake`, and the title says so ("... and, for its table types, on @erp/intake"). What TIMPU1's last steps may have added to the list stays.
+  2. "refuses a workspace package, another package and another Node module": the example `export * from '@erp/intake';` becomes `export * from '@erp/records';`, which stays refused.
+  And one **stricter case is added**: from `@erp/intake` only `import type` and `export type` are allowed, nothing at run time (`import { x }`, `import { type X }`, `export *`, a dynamic import and `import.meta.resolve` are each refused), with the few lines in `importViolations` it needs. No other line of the file changes.
 - `toBundle` returns `SourceBundle`; `DocumentBundle` is gone from the whole repository.
-- **docs/DECISIONS.md names both edits**, each with its file, its reason, the agreement of the chain session of 23 December 2026 and its conditions, and the correction in imports.test.ts. The acceptance report will name them again.
+- **docs/DECISIONS.md** names both edits, each with its file, and both corrected cases by their titles, with the reason: Q40.430 and design part 40, 14.1 (one table type for all sources), **not** a run that failed; and the agreement of the chain session of 23 December 2026 with its conditions. The acceptance report will name them again.
 
 ## Working on this machine
 
@@ -40,8 +43,9 @@
   `timeout 540 sh -c 'until tail -n 1 .tmp/timpu2s08b-verify.log | grep -q "^exit "; do sleep 10; done'`. Change nothing meanwhile. Not again when that log ends with `exit 0` already and no file you own is newer.
   Only then write `Verify: exit 0` on a line of its own in the report; the gate reads the log too. A failing test of this track: repair the code. One elsewhere: run its file alone; if it passes, run the whole again and name it under `Verify notes:`; if it fails alone, report `STATUS: BLOCKED`. Never a skip, a retry, a raised limit, a loosened test.
 - Under `autobuild/` write only `autobuild/reports/TIMPU2S08B.md`. Decisions, also every place where you leave this brief, go at the very end of docs/DECISIONS.md (over 2 MB: never open it whole), under `## Final build, track TIMPU2`, one line each, starting `- TIMPU2S08B:`.
+- **A test with a time limit that fails** is run once more alone, with nothing else running: if it passes, its figure goes into the report under `Time notes:`; if it fails alone, the code is too slow. The limit is never raised.
 - Reviewer: do **not** run the full `pnpm verify`; after a change run this step's checks. The next builder's full verify covers what you leave.
-- Reviewer (independent, you did not see the work): read the whole difference in packages/intake and packages/intake-docs line by line against "Owns"; anything beyond it is undone. Prove that a value import of `@erp/intake` in packages/intake-docs/src fails a test, and that the reading process starts without `@erp/intake` readable.
+- Reviewer (independent, you did not see the work; write your findings, then this exact line if it is true: `Loosened: no other case`): compare every case of imports.test.ts before and after; read the whole difference in packages/intake and packages/intake-docs line by line against "Owns"; anything beyond it is undone. Prove that a value import of `@erp/intake` in packages/intake-docs/src fails a test, and that the reading process starts without `@erp/intake` readable.
 
 ## Done when
 
@@ -49,7 +53,7 @@
 - all tests of packages/intake and all of packages/intake-docs pass
 - in packages/intake at most table.ts and one test differ, by one word each; in packages/intake-docs only table.ts, package.json and imports.test.ts
 - `DocumentBundle` is nowhere; the evaluation and the tests of src/intake/documents pass
-- the report has `Edit 1:`, `Edit 2:`, `Test corrected:` (old and new line) and `Frozen: none`
+- the report has `Edit 1:`, `Edit 2:`, `Test corrected:` (both cases, old and new line) and `Frozen: none`
 
 ## Out of scope
 

@@ -19,17 +19,17 @@ You did not see this being built. You are the author of the document a customer 
 
 - `packages/intake/**` and `packages/intake-docs/**` (finished tracks: a fault there goes into the report, under `For TIMPK:` or `For TIMPU1:`), `packages/server/src/adapters/model.ts`, `tools/checks/**`, `docs/contracts/**`, `**/test/contract/**`, `apps/**`, `templates/**`. No migration, online step, procedure, job or screen.
 - A test or check is never weakened, skipped or special-cased to get a pass.
-- Existing tests, cases and checks: new tests go into the new file, new cases into new files; the gate refuses a removed or changed line in the old ones. If one is wrong, say so under `Test findings:`; your reviewer decides, and names each line they correct under `Tests corrected:` in the review report.
+- **The judge** (the cases, case.ts, intake-extract-case.ts, intake-extract-checks.ts, the existing tests) is not changed to get a pass. If a line of it is truly wrong against this brief, the design's rule or the document itself, correct that line and name file, old and new line and the reason, all on lines that start with `Tests corrected:` in your report. Your reviewer confirms each one or undoes it. New cases and tests go into new files or are added.
 
 ## The attacks to try
 
 Each becomes a test, a case, or a line under `Probed:` with what happened. Write each test down as soon as it runs.
 1. **Leaving the block**: every spelling of the marks, look-alikes from other alphabets, `&lt;`, `\u003c`, line breaks of every kind (`\r`, U+2028, U+0085, vertical tab), a line that looks numbered, control and direction signs, a table or column name that closes `<tables>` or its JSON, a name the model gave in one piece that attacks the next.
-2. **Changing the instructions**: does any byte of the system text depend on the document? Is a heading of 300 characters sent with every piece an instruction with a megaphone? What does a document gain that makes itself the context of all pieces?
-3. **A value that is not in the document**: play a model that obeys. Values built from two lines, from the end of one word and the start of the next, across a hyphen, in cells cited from a line shown only as context or not shown, by normalising (NFKC, full-width digits, other digits), by an edge inside a number (`1` of `1 250,00`, `50` of `1.250`), a sign left out (`-5` as `5`), a column's name that carries a false value, a table's name.
-4. **Reading without end, or beyond the limits**: an answer that fails for ever, one that adds a table each time, 200,000 lines of one character, one line of 200,000, pages that repeat, a state given back older or changed by hand (`done` emptied, `budget` raised, `NaN`, negative, huge numbers, prototype names), two calls at once with the same state. Can turns, tokens, requests of the day or the state's size pass their limit? Is every turn paid for counted, one cut off in mid-turn too?
+2. **Changing the instructions**: does any byte of the system text depend on the document? Is a heading of 300 characters sent with every piece an instruction with a megaphone? What does a document gain that makes itself the context of all pieces, or whose rows lie on a border and come twice?
+3. **A value that is not in the document**: play a model that obeys. Values built from two lines, from the end of one word and the start of the next, across a hyphen, in cells cited from a line not shown, by normalising (NFKC, full-width digits, other digits), by a number rule of `findValue` that can be got round (other signs, other spaces, other digits, the condition on the row's other cells), a column's name that carries a false value (known and left open; is it marked everywhere?), a table's name.
+4. **Reading without end, or beyond the limits**: an answer that fails for ever, one that adds a table each time, 200,000 lines of one character, one line of 200,000, pages that repeat, `raiseBudget` with odd numbers, a state given back older or changed by hand (`done` emptied, `NaN`, negative, huge numbers, prototype names), two calls at once with the same state. Can turns, tokens, requests of the day or the state's size pass their limit? Is every turn paid for counted, one cut off in mid-turn too?
 5. **Text in a log, an error, a notice, the state**: every kind of error with a marker in each of its fields; a rejection nobody waits for after the run ended; the usage rows; `detail` of a notice.
-6. **Another tenant, right or route**: another tenant's features, limits or counters; a turn after the feature, setting or stage changed; the route the customer did not confirm; the model asked by the stand-in in production; a hook left in place.
+6. **Another tenant, right or route**: another tenant's features, limits or counters; a turn after the feature, setting or stage changed; a page the customer did not choose; the route the customer did not confirm; the model asked by the stand-in in production; a hook left in place.
 7. **Slow on purpose**: patterns whose time grows faster than the text (10,000 spaces, 10,000 hyphens, a value of 5,000 characters over 20 lines of 5,000), the walk in `toBundle` with 20,000 rows and 50 tables, `sameName` over 2,500 names.
 8. **Wrong without a word**: an allowed but harmful answer: two columns swapped, a row's price from the row below (both lines cited), a heading as the category of the wrong section, a row left out, a total line as a row. What can the person see of it (`unused`, notices, places)? If nothing tells them, write it under `For TIMPU:`.
 
@@ -47,6 +47,7 @@ This review on Opus at high is final by the rule of 22 December 2026 (autobuild/
   `timeout 540 sh -c 'until tail -n 1 .tmp/timpu2s07-verify.log | grep -q "^exit "; do sleep 10; done'`. Change nothing meanwhile. Not again when that log ends with `exit 0` already and no file you own is newer.
   Only then write `Verify: exit 0` on a line of its own in the report; the gate reads the log too. A failing test of this track: repair the code. One elsewhere: run its file alone; if it passes, run the whole again and name it under `Verify notes:`; if it fails alone, report `STATUS: BLOCKED`. Never a skip, a retry, a raised limit, a loosened test.
 - Under `autobuild/` write only `autobuild/reports/TIMPU2S07.md`. Decisions, also every place where you leave this brief, go at the very end of docs/DECISIONS.md (over 2 MB: never open it whole), under `## Final build, track TIMPU2`, one line each, starting `- TIMPU2S07:`.
+- **A test with a time limit that fails** is run once more alone, with nothing else running: if it passes, its figure goes into the report under `Time notes:`; if it fails alone, the code is too slow. The limit is never raised.
 - Reviewer: do **not** run the full `pnpm verify`; after a change run this step's checks. The next builder's full verify covers what you leave.
 - Reviewer: you are the second pair of eyes on an attack, not a proof-reader. Try three attacks that are not in the report.
 
@@ -55,7 +56,7 @@ This review on Opus at high is final by the rule of 22 December 2026 (autobuild/
 - `pnpm verify` exits 0 (run by you as above; the report has `Verify: exit 0`)
 - `attack.test.ts` passes with at least 24 tests, titles starting `attack 1:` to `attack 8:`, each number at least twice
 - `pnpm test packages/server/test/intake packages/server/test/ai-eval` passes and `node tools/kpi/intake-extract.mjs --print --gate` exits 0
-- the report has `Verdict:`, `Findings:` ("none" if none), `Probed:`, `Test findings:`, `Left for TIMPU2S08:`, `For TIMPU:` and `Fable:`
+- the report has `Verdict:`, `Findings:` ("none" if none), `Probed:`, `Tests corrected:` ("none" if none), `Left for TIMPU2S08:` (with `concurrency` before each line that is about turns side by side), `For TIMPU:` and `Fable:`
 
 ## Out of scope
 

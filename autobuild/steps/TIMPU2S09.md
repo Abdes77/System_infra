@@ -7,7 +7,7 @@ The track is measured, documented and ready for its pull request. The reader of 
 ## Read
 
 - docs/ARCHITECTURE.md section 6j (the form); docs/BUILD_REPORT.md, the last section; docs/HOWTO.md "Add an AI task" and "Run the AI evaluation"; docs/HUMAN_TODO.md items 12.TIMP-4 and 12.TIMP-9
-- `grep -hE '^(- )?(KIMP|Ceiling|Used and estimated|Sizes|Factors|Risk|Left open|For TIMPU|Interface|Endings|State size|Model ids|Edit|Test corrected)' -A6 autobuild/reports/TIMPU2S0*.md`; the headers of packages/server/src/intake/documents/*.ts
+- `grep -hE '^(- )?(KIMP|Ceiling|Used and estimated|Sizes|Fixed input|Risk|Left open|For TIMPU|Interface|Endings|State size|Model ids|Edit|Test corrected)' -A6 autobuild/reports/TIMPU2S0*.md`; the headers of packages/server/src/intake/documents/*.ts
 
 ## Owns
 
@@ -20,10 +20,12 @@ The track is measured, documented and ready for its pull request. The reader of 
 
 ## What to write
 
-- **ARCHITECTURE**, a new section at the end, heading `## Rows out of a document's text (track TIMPU2)`: the files and what each does; the way of a document (`planPieces`, `estimateReading`, the confirmation of the caller, `startState`, `readPieces` until its ending is final, `toBundle`, `placesOf`); the table of endings and what the caller does at each; what is sent and what never (file name, hidden text, tenant, records); why an invented value cannot reach the bundle, and the one thing the code cannot see (a false value that stands in the document itself); limits; money (a request a page, tokens a turn, the budget); the state is plain JSON and holds no value; where the evaluation lives.
+- **ARCHITECTURE**, a new section at the end, heading `## Rows out of a document's text (track TIMPU2)`: the files and what each does; the way of a document (`planPieces`, `estimateReading`, the confirmation of the caller, `startState`, `readPieces` until its ending is final, `toBundle`, `placesOf`); the table of endings and what the caller does at each; what is sent and what never (file name, hidden text, tenant, records); why an invented value cannot reach a cell, and the two things the code cannot stop (a false value that stands in the document itself; a model's own words as the name of a column, marked `column_named_by_ai`); limits; money (a request a page, tokens a turn, the budget); the state is plain JSON and holds no value; where the evaluation lives.
 - **HOWTO**: under "Run the AI evaluation" the lines for `intake.extract` (stand-in, live, `node tools/kpi/intake-extract.mjs`, the sizes command and the rule of the halves: tune on `tune`, read once on `read`), and one on adding a case.
 - **HUMAN_TODO**: 12.TIMP-4 has the live run already: **add no second one**. Add under it, indented: the sizes command with `--live`, that `node tools/kpi/intake-extract.mjs --step <id> --report <file>` then writes KIMP33, the estimated cost of $25 to $40 for 3 repeats of the whole design's set, and which model ids do not work on the EU route (docs/RUNBOOK.md). Under 12.TIMP-9 one line: this track's code asks the model only when `intake.documents` is on.
-- **BUILD_REPORT**, last section, heading `## Final build, track TIMPU2`: what was built; the readings; what was not verified, with these words: `quality with a real model is not measured: no key`; answer times, costs and the sizes of the pieces likewise (`calculated, not measured`); the stand-in's score named as a ceiling, not a quality reading; the picture cases left to TIMPU3; and **both edits in the finished packages** (packages/intake/src/table.ts, packages/intake-docs/src/table.ts with its dependency line and the corrected test), agreed by the chain session.
+- **BUILD_REPORT**, last section, heading `## Final build, track TIMPU2`: what was built; the readings; what was not verified, with these words: `quality with a real model is not measured: no key`; answer times, costs and the sizes of the pieces likewise (`calculated, not measured`); the stand-in's score named as a ceiling, not a quality reading; the picture cases left to TIMPU3; whether used tokens stay within half and twice the estimate, likewise. Then **the two edits in the finished packages**, agreed by the chain session, in one of two wordings. Look: `grep -c "'document'" packages/intake/src/table.ts`.
+  - 1: a paragraph that starts `Edits made:` and names packages/intake/src/table.ts, packages/intake-docs/src/table.ts with its dependency line, and the two corrected cases of packages/intake-docs/test/imports.test.ts (the report of TIMPU2S08B has them).
+  - 0: a paragraph that starts `Edits owed:` with the same files, that they wait for track TIMPU1's final head (step TIMPU2S08B), and that `DocumentBundle` in packages/server/src/intake/documents/types.ts stands in for them until then.
 
 ## Readings
 
@@ -43,6 +45,7 @@ The track is measured, documented and ready for its pull request. The reader of 
   `timeout 540 sh -c 'until tail -n 1 .tmp/timpu2s09-verify.log | grep -q "^exit "; do sleep 10; done'`. Change nothing meanwhile. Not again when that log ends with `exit 0` already and no file you own is newer.
   Only then write `Verify: exit 0` on a line of its own in the report; the gate reads the log too. A failing test of this track: repair the code. One elsewhere: run its file alone; if it passes, run the whole again and name it under `Verify notes:`; if it fails alone, report `STATUS: BLOCKED`. Never a skip, a retry, a raised limit, a loosened test.
 - Under `autobuild/` write only `autobuild/reports/TIMPU2S09.md` (the readings' commands write `autobuild/kpi.json`). Decisions, also every place where you leave this brief, go at the very end of docs/DECISIONS.md (over 2 MB: never open it whole), under `## Final build, track TIMPU2`, one line each, starting `- TIMPU2S09:`.
+- **A test with a time limit that fails** is run once more alone, with nothing else running: if it passes, its figure goes into the report under `Time notes:`; if it fails alone, the code is too slow. The limit is never raised.
 - Reviewer: do **not** run the full `pnpm verify`; after a change run this step's checks.
 
 ## Done when
@@ -51,7 +54,7 @@ The track is measured, documented and ready for its pull request. The reader of 
 - docs/KPI_LOG.md has exactly one `TIMPU2S09` row for each of KIMP33, KIMP33I, KIMP35 and K6; the last three are at target, KIMP33 is null and "not live"
 - `pnpm accept:run` as above, `node tools/checks/findings.mjs --report` and `node tools/checks/report.mjs` exit 0
 - the documents have the sections above, with no line removed from any of them
-- the report has `KIMP33: not live`, `KIMP33I:`, `KIMP35:`, `K6:`, `Edits in finished packages:` (both), `Deploy: nothing`, `Deleted files: none`, `Frozen: none` and `For the chain session:` (what TIMPU must pass and gets, what TIMPU3 adds, the open risks)
+- the report has `KIMP33: not live`, `KIMP33I:`, `KIMP35:`, `K6:`, `Edits made:` or `Edits owed:` (as in BUILD_REPORT), `Deploy: nothing`, `Deleted files: none`, `Frozen: none` and `For the chain session:` (what TIMPU must pass and gets; that it must check `intake.ai` as well in every run until TIMPA is merged; what TIMPU3 adds; the open risks)
 
 ## Out of scope
 
