@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T07:34:31Z",
   "runner": "016VpDmkzSGCBLeHyPxxnwRJ",
   "lean": true,
@@ -47,8 +47,12 @@
       "review": "none"
     },
     "TAB2S05c": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T10:26:39Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     },
     "TAB2S05d": {
       "status": "todo",
@@ -160,6 +164,5 @@
     "TAB2S12"
   ],
   "watchdog": "trig_017kEhjSUNMVsYhFvgoRUF8T",
-  "runner_started_at": "2026-12-23T07:34:35Z",
-  "reason": "gate of a sonnet step"
+  "runner_started_at": "2026-12-23T07:34:35Z"
 }

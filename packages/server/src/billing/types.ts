@@ -1,6 +1,7 @@
 // What the billing functions can be given instead of their defaults (tests, the stand-in).
 import type { AuthDb, PlatformApi } from '@erp/db';
 import type Stripe from 'stripe';
+import type { ErrorReporter } from '../middleware/report.ts';
 
 export interface BillingDeps {
   /** Default: `stripeClient()` (Stripe with STRIPE_SECRET_KEY, else tools/stripe-mock). */
@@ -13,4 +14,6 @@ export interface BillingDeps {
   db?: AuthDb;
   /** Called when a signup has paid; default: the `onPaid` hook of `hooks.ts`. */
   onPaid?(signupId: string): Promise<void>;
+  /** Told when an event's revenue could not be stored; default: `reportError`. */
+  report?: ErrorReporter;
 }

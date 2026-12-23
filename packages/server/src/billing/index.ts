@@ -57,6 +57,15 @@ export {
   pluginPlans,
 } from './plugin.ts';
 export {
+  putChargeRefunds,
+  putDisputeRevenue,
+  putInvoiceRevenue,
+  REVENUE_EVENTS,
+  type RevenueDeps,
+  type RevenueResult,
+  revenueOfEvent,
+} from './revenue.ts';
+export {
   allowanceIn,
   applyReadOnly,
   applyTrial,

@@ -2491,6 +2491,13 @@ added, the events (`offline.settings_changed`, `offline.device_enrolled`, `offli
 - A payment event is processed once: `platform_api.billing_event_once(event_id)` (table
   `platform.billing_events`) returns false for an event id seen before, and is called before the
   event is applied; the handlers are each safe to repeat.
+- What a company paid (track TAB2, `billing/revenue.ts`): `invoice.paid`, `charge.refunded`,
+  `refund.updated`, `refund.failed`, `charge.dispute.funds_withdrawn` and
+  `charge.dispute.funds_reinstated` (`REVENUE_EVENTS`) go through `revenueOfEvent` **before**
+  `billing_event_once`: the event only names an id, the objects are read again from Stripe, and
+  `revenue_put` writes each row once, so a repeat, another order or a killed process changes
+  nothing. The calls to Stripe of one event have 5 seconds together; a failure is reported (event
+  type and code only) and the event is applied as before.
 - Signup on `app.<domain>`: `signup.start` (signed-in user, who becomes the owner; funnel
   `signup_started`) validates the name and subdomain, creates the signup and a Checkout session
   of `seats` units (`client_reference_id` and metadata name the signup) and returns its URL.

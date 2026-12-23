@@ -25,6 +25,13 @@ export {
   cancelSubscription,
   createStripeClient,
   customerOfTenant,
+  putChargeRefunds,
+  putDisputeRevenue,
+  putInvoiceRevenue,
+  REVENUE_EVENTS,
+  type RevenueDeps,
+  type RevenueResult,
+  revenueOfEvent,
   stripeClient,
 } from './billing/index.ts';
 export { brandingOf, type TenantBranding } from './branding.ts';
