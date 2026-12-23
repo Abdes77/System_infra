@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T02:40:31Z",
   "runner": "01Mqro97y8AxoRG6GdPWfC89",
   "lean": true,
-  "current": {
-    "id": "TIMPS1S10a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "410dd42038228cf1c7337a2666dd75d9c4ef33da",
-    "issued": false,
-    "issued_at": "2026-12-23T07:35:08Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPS1S01": {
       "status": "done",
@@ -80,8 +71,12 @@
       "review": "applied"
     },
     "TIMPS1S10a": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T09:12:54Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPS1S10b": {
       "status": "todo",
@@ -141,5 +136,6 @@
     "TIMPS1S12"
   ],
   "watchdog": "trig_01FDd6vctnDorgHJKymVwEb6",
-  "runner_started_at": "2026-12-22T02:40:34Z"
+  "runner_started_at": "2026-12-22T02:40:34Z",
+  "reason": "merge of the TIMPK head at the step boundary"
 }

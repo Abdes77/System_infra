@@ -2,8 +2,8 @@ STATUS: DONE
 
 # TIMPS1S10a · The daily clean-up
 
-Verify: exit 0 in 1538 s
-Added to verify: 19.4 s
+Verify: exit 0 in 1577 s
+Added to verify: 18.5 s
 
 ## Done when
 
