@@ -1,0 +1,996 @@
+{
+  "requirement": "Q41.1574",
+  "note": "A budget is changed only on a campaign whose budget TikTok states as fixed (`check_budget`, asked in every run), and it is read back after a good answer too. On null nothing is sent; when the kernel takes the change for lowering, the core pauses the campaign instead. An end day is one request for each ad group that is now not removed, ours or a person's. A bid is one request, to the ad group with the lowest id.",
+  "cases": [
+    {
+      "id": "order-56",
+      "title": "a higher budget: the check first, the raise last",
+      "requirement": "Q41.1574",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "set_budget",
+        "objectId": "01940000-0000-7000-8000-0000000000c1",
+        "fromMinor": 10000,
+        "toMinor": 20000
+      },
+      "given": {
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "active",
+          "ours": true,
+          "dailyMinor": 10000
+        }
+      },
+      "answers": {
+        "check_budget": {
+          "ok": true,
+          "keep": {
+            "dailyMinor": 10000
+          }
+        },
+        "budget": {
+          "ok": true,
+          "keep": {
+            "id": "7300000000000000011"
+          }
+        }
+      },
+      "readBack": {
+        "budget": [
+          {
+            "minutes": 0,
+            "complete": true,
+            "saw": {
+              "dailyMinor": 20000
+            }
+          }
+        ]
+      },
+      "expect": [
+        {
+          "key": "check_budget",
+          "operation": "tiktokAds.readFixedBudget",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"]
+        },
+        {
+          "key": "budget",
+          "operation": "setBudget",
+          "after": "value",
+          "raises": true,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"]
+        }
+      ],
+      "end": "applied",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-57",
+      "title": "a lower budget: the check first too",
+      "requirement": "Q41.1574",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "set_budget",
+        "objectId": "01940000-0000-7000-8000-0000000000c1",
+        "fromMinor": 10000,
+        "toMinor": 5000
+      },
+      "given": {
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "active",
+          "ours": true,
+          "dailyMinor": 10000
+        }
+      },
+      "answers": {
+        "check_budget": {
+          "ok": true,
+          "keep": {
+            "dailyMinor": 10000
+          }
+        },
+        "budget": {
+          "ok": true,
+          "keep": {
+            "id": "7300000000000000011"
+          }
+        }
+      },
+      "readBack": {
+        "budget": [
+          {
+            "minutes": 0,
+            "complete": true,
+            "saw": {
+              "dailyMinor": 5000
+            }
+          }
+        ]
+      },
+      "expect": [
+        {
+          "key": "check_budget",
+          "operation": "tiktokAds.readFixedBudget",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"]
+        },
+        {
+          "key": "budget",
+          "operation": "setBudget",
+          "after": "value",
+          "raises": false,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"]
+        }
+      ],
+      "end": "applied",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-58",
+      "title": "a good answer, but the budget reads back as the old one twice: checked and sent again",
+      "requirement": "Q41.1577, 1",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "set_budget",
+        "objectId": "01940000-0000-7000-8000-0000000000c1",
+        "fromMinor": 10000,
+        "toMinor": 20000
+      },
+      "given": {
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "active",
+          "ours": true,
+          "dailyMinor": 10000
+        }
+      },
+      "answers": {
+        "check_budget": [
+          {
+            "ok": true,
+            "keep": {
+              "dailyMinor": 10000
+            }
+          },
+          {
+            "ok": true,
+            "keep": {
+              "dailyMinor": 10000
+            }
+          }
+        ],
+        "budget": [
+          {
+            "ok": true,
+            "keep": {
+              "id": "7300000000000000011"
+            }
+          },
+          {
+            "ok": true,
+            "keep": {
+              "id": "7300000000000000011"
+            }
+          }
+        ]
+      },
+      "readBack": {
+        "budget": [
+          {
+            "minutes": 0,
+            "complete": true,
+            "saw": {
+              "dailyMinor": 10000
+            }
+          },
+          {
+            "minutes": 1,
+            "complete": true,
+            "saw": {
+              "dailyMinor": 10000
+            }
+          },
+          {
+            "minutes": 0,
+            "complete": true,
+            "saw": {
+              "dailyMinor": 20000
+            }
+          }
+        ]
+      },
+      "expect": [
+        {
+          "key": "check_budget",
+          "operation": "tiktokAds.readFixedBudget",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"],
+          "sent": 2
+        },
+        {
+          "key": "budget",
+          "operation": "setBudget",
+          "after": "value",
+          "raises": true,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"],
+          "sent": 2
+        }
+      ],
+      "end": "applied",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-59",
+      "title": "the budget never reads back as asked: given up after five tries",
+      "requirement": "Q41.1577, 1",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "set_budget",
+        "objectId": "01940000-0000-7000-8000-0000000000c1",
+        "fromMinor": 10000,
+        "toMinor": 20000
+      },
+      "given": {
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "active",
+          "ours": true,
+          "dailyMinor": 10000
+        }
+      },
+      "answers": {
+        "check_budget": {
+          "ok": true,
+          "keep": {
+            "dailyMinor": 10000
+          }
+        },
+        "budget": {
+          "ok": true,
+          "keep": {
+            "id": "7300000000000000011"
+          }
+        }
+      },
+      "readBack": {
+        "budget": [
+          {
+            "minutes": 0,
+            "complete": true,
+            "saw": {
+              "dailyMinor": 15000
+            }
+          },
+          {
+            "minutes": 1,
+            "complete": true,
+            "saw": {
+              "dailyMinor": 15000
+            }
+          }
+        ]
+      },
+      "expect": [
+        {
+          "key": "check_budget",
+          "operation": "tiktokAds.readFixedBudget",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"],
+          "sent": 5
+        },
+        {
+          "key": "budget",
+          "operation": "setBudget",
+          "after": "value",
+          "raises": true,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"],
+          "sent": 5
+        }
+      ],
+      "end": "failed",
+      "code": "gave_up",
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-60",
+      "title": "the budget is lost and reads back as asked: not sent again",
+      "requirement": "Q41.1574",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "set_budget",
+        "objectId": "01940000-0000-7000-8000-0000000000c1",
+        "fromMinor": 10000,
+        "toMinor": 20000
+      },
+      "given": {
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "active",
+          "ours": true,
+          "dailyMinor": 10000
+        }
+      },
+      "answers": {
+        "check_budget": {
+          "ok": true,
+          "keep": {
+            "dailyMinor": 10000
+          }
+        },
+        "budget": "lost"
+      },
+      "readBack": {
+        "budget": [
+          {
+            "minutes": 0,
+            "complete": true,
+            "saw": {
+              "dailyMinor": 20000
+            }
+          }
+        ]
+      },
+      "expect": [
+        {
+          "key": "check_budget",
+          "operation": "tiktokAds.readFixedBudget",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"]
+        },
+        {
+          "key": "budget",
+          "operation": "setBudget",
+          "after": "value",
+          "raises": true,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"]
+        }
+      ],
+      "end": "applied",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-61",
+      "title": "a budget that raises itself: 200.00 looks lower than the bound 619.18, and nothing is sent",
+      "requirement": "contract 5.4",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "set_budget",
+        "objectId": "01940000-0000-7000-8000-0000000000c1",
+        "fromMinor": 61918,
+        "toMinor": 20000
+      },
+      "given": {
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "active",
+          "ours": true,
+          "dailyMinor": 61918
+        },
+        "atTikTok": {
+          "budgetMinor": 10000,
+          "strategy": "AUTO_BUDGET_INCREASE"
+        }
+      },
+      "answers": {
+        "check_budget": {
+          "ok": true,
+          "keep": null
+        }
+      },
+      "expect": [
+        {
+          "key": "check_budget",
+          "operation": "tiktokAds.readFixedBudget",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"]
+        }
+      ],
+      "end": "failed",
+      "code": "budget_raises_itself",
+      "pausesCampaign": true
+    },
+    {
+      "id": "order-62",
+      "title": "a budget that raises itself, asked to go above the bound: nothing is sent",
+      "requirement": "contract 5.4",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "set_budget",
+        "objectId": "01940000-0000-7000-8000-0000000000c1",
+        "fromMinor": 61918,
+        "toMinor": 70000
+      },
+      "given": {
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "active",
+          "ours": true,
+          "dailyMinor": 61918
+        },
+        "atTikTok": {
+          "budgetMinor": 10000,
+          "strategy": "AUTO_BUDGET_INCREASE"
+        }
+      },
+      "answers": {
+        "check_budget": {
+          "ok": true,
+          "keep": null
+        }
+      },
+      "expect": [
+        {
+          "key": "check_budget",
+          "operation": "tiktokAds.readFixedBudget",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"]
+        }
+      ],
+      "end": "failed",
+      "code": "budget_raises_itself",
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-63",
+      "title": "TikTok leaves the strategy out: a higher budget is not sent",
+      "requirement": "contract 5.4",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "set_budget",
+        "objectId": "01940000-0000-7000-8000-0000000000c1",
+        "fromMinor": 10000,
+        "toMinor": 20000
+      },
+      "given": {
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "active",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "atTikTok": {
+          "budgetMinor": 10000,
+          "strategy": null
+        }
+      },
+      "answers": {
+        "check_budget": {
+          "ok": true,
+          "keep": null
+        }
+      },
+      "expect": [
+        {
+          "key": "check_budget",
+          "operation": "tiktokAds.readFixedBudget",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"]
+        }
+      ],
+      "end": "failed",
+      "code": "budget_raises_itself",
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-64",
+      "title": "TikTok leaves the strategy out: a lower budget is not sent either, the campaign is paused",
+      "requirement": "contract 5.4",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "set_budget",
+        "objectId": "01940000-0000-7000-8000-0000000000c1",
+        "fromMinor": 10000,
+        "toMinor": 5000
+      },
+      "given": {
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "active",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "atTikTok": {
+          "budgetMinor": 10000,
+          "strategy": null
+        }
+      },
+      "answers": {
+        "check_budget": {
+          "ok": true,
+          "keep": null
+        }
+      },
+      "expect": [
+        {
+          "key": "check_budget",
+          "operation": "tiktokAds.readFixedBudget",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"]
+        }
+      ],
+      "end": "failed",
+      "code": "budget_raises_itself",
+      "pausesCampaign": true
+    },
+    {
+      "id": "order-65",
+      "title": "the check of the budget is lost: nothing is sent, it is asked again",
+      "requirement": "contract 5.4",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "set_budget",
+        "objectId": "01940000-0000-7000-8000-0000000000c1",
+        "fromMinor": 10000,
+        "toMinor": 20000
+      },
+      "given": {
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "active",
+          "ours": true,
+          "dailyMinor": 10000
+        }
+      },
+      "answers": {
+        "check_budget": "lost"
+      },
+      "expect": [
+        {
+          "key": "check_budget",
+          "operation": "tiktokAds.readFixedBudget",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"]
+        }
+      ],
+      "end": "in_flight",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-66",
+      "title": "a later end day for three ad groups, the second one lost: only that one is sent again",
+      "requirement": "Q41.1577, 3",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "set_end_day",
+        "objectId": "01940000-0000-7000-8000-0000000000c1",
+        "fromDay": "2027-01-31",
+        "toDay": "2027-02-28"
+      },
+      "given": {
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "active",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          },
+          {
+            "id": "01940000-0000-7000-8000-0000000000a2",
+            "externalId": "7310000000000000012",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          },
+          {
+            "id": "01940000-0000-7000-8000-0000000000a3",
+            "externalId": "7310000000000000013",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ]
+      },
+      "answers": {
+        "end_day:01940000-0000-7000-8000-0000000000a1": {
+          "ok": true,
+          "keep": {
+            "id": "7310000000000000011"
+          }
+        },
+        "end_day:01940000-0000-7000-8000-0000000000a2": [
+          "lost",
+          {
+            "ok": true,
+            "keep": {
+              "id": "7310000000000000012"
+            }
+          }
+        ],
+        "end_day:01940000-0000-7000-8000-0000000000a3": {
+          "ok": true,
+          "keep": {
+            "id": "7310000000000000013"
+          }
+        }
+      },
+      "readBack": {
+        "end_day:01940000-0000-7000-8000-0000000000a2": [
+          {
+            "minutes": 0,
+            "complete": true,
+            "saw": {
+              "endDay": "2027-01-31"
+            }
+          },
+          {
+            "minutes": 1,
+            "complete": true,
+            "saw": {
+              "endDay": "2027-01-31"
+            }
+          }
+        ]
+      },
+      "expect": [
+        {
+          "key": "end_day:01940000-0000-7000-8000-0000000000a1",
+          "operation": "setEndDay",
+          "after": "value",
+          "raises": true,
+          "objects": ["ad_group"],
+          "ids": ["7310000000000000011"]
+        },
+        {
+          "key": "end_day:01940000-0000-7000-8000-0000000000a2",
+          "operation": "setEndDay",
+          "after": "value",
+          "raises": true,
+          "objects": ["ad_group"],
+          "ids": ["7310000000000000012"],
+          "sent": 2
+        },
+        {
+          "key": "end_day:01940000-0000-7000-8000-0000000000a3",
+          "operation": "setEndDay",
+          "after": "value",
+          "raises": true,
+          "objects": ["ad_group"],
+          "ids": ["7310000000000000013"]
+        }
+      ],
+      "end": "applied",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-67",
+      "title": "between two runs one ad group is removed and one is added: none is skipped, the removed one is left alone",
+      "requirement": "Q41.1519, 9",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "set_end_day",
+        "objectId": "01940000-0000-7000-8000-0000000000c1",
+        "fromDay": "2027-01-31",
+        "toDay": "2027-02-28"
+      },
+      "given": {
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "active",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          },
+          {
+            "id": "01940000-0000-7000-8000-0000000000a2",
+            "externalId": "7310000000000000012",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          },
+          {
+            "id": "01940000-0000-7000-8000-0000000000a3",
+            "externalId": "7310000000000000013",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ],
+        "later": {
+          "from": "end_day:01940000-0000-7000-8000-0000000000a3",
+          "adGroupRows": [
+            {
+              "id": "01940000-0000-7000-8000-0000000000a1",
+              "externalId": "7310000000000000011",
+              "status": "paused",
+              "endDay": "2027-02-28"
+            },
+            {
+              "id": "01940000-0000-7000-8000-0000000000a2",
+              "externalId": "7310000000000000012",
+              "status": "removed",
+              "endDay": "2027-01-31"
+            },
+            {
+              "id": "01940000-0000-7000-8000-0000000000a3",
+              "externalId": "7310000000000000013",
+              "status": "paused",
+              "endDay": "2027-01-31"
+            },
+            {
+              "id": "01940000-0000-7000-8000-0000000000a4",
+              "externalId": "7310000000000000014",
+              "status": "paused",
+              "endDay": "2027-01-31",
+              "ours": false
+            }
+          ]
+        }
+      },
+      "answers": {
+        "end_day:01940000-0000-7000-8000-0000000000a1": {
+          "ok": true,
+          "keep": {
+            "id": "7310000000000000011"
+          }
+        },
+        "end_day:01940000-0000-7000-8000-0000000000a3": {
+          "ok": true,
+          "keep": {
+            "id": "7310000000000000013"
+          }
+        },
+        "end_day:01940000-0000-7000-8000-0000000000a4": {
+          "ok": true,
+          "keep": {
+            "id": "7310000000000000014"
+          }
+        }
+      },
+      "expect": [
+        {
+          "key": "end_day:01940000-0000-7000-8000-0000000000a1",
+          "operation": "setEndDay",
+          "after": "value",
+          "raises": true,
+          "objects": ["ad_group"],
+          "ids": ["7310000000000000011"]
+        },
+        {
+          "key": "end_day:01940000-0000-7000-8000-0000000000a3",
+          "operation": "setEndDay",
+          "after": "value",
+          "raises": true,
+          "objects": ["ad_group"],
+          "ids": ["7310000000000000013"]
+        },
+        {
+          "key": "end_day:01940000-0000-7000-8000-0000000000a4",
+          "operation": "setEndDay",
+          "after": "value",
+          "raises": true,
+          "objects": ["ad_group"],
+          "ids": ["7310000000000000014"]
+        }
+      ],
+      "end": "applied",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-68",
+      "title": "an earlier end day raises nothing",
+      "requirement": "Q41.1574",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "set_end_day",
+        "objectId": "01940000-0000-7000-8000-0000000000c1",
+        "fromDay": "2027-01-31",
+        "toDay": "2027-01-15"
+      },
+      "given": {
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "active",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ]
+      },
+      "answers": {
+        "end_day:01940000-0000-7000-8000-0000000000a1": {
+          "ok": true,
+          "keep": {
+            "id": "7310000000000000011"
+          }
+        }
+      },
+      "expect": [
+        {
+          "key": "end_day:01940000-0000-7000-8000-0000000000a1",
+          "operation": "setEndDay",
+          "after": "value",
+          "raises": false,
+          "objects": ["ad_group"],
+          "ids": ["7310000000000000011"]
+        }
+      ],
+      "end": "applied",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-69",
+      "title": "a bid with two ad groups: one request, to the lowest id, because TikTok changes it for all",
+      "requirement": "Q41.1577, 4",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "set_bid",
+        "objectId": "01940000-0000-7000-8000-0000000000c1",
+        "bid": {
+          "strategy": "target_cost",
+          "targetMinor": 1500,
+          "maxClickMinor": null
+        }
+      },
+      "given": {
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "active",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a2",
+            "externalId": "7310000000000000012",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          },
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ]
+      },
+      "answers": {
+        "bid": {
+          "ok": true,
+          "keep": {
+            "id": "7310000000000000011"
+          }
+        }
+      },
+      "expect": [
+        {
+          "key": "bid",
+          "operation": "setBid",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["ad_group"],
+          "ids": ["7310000000000000011"]
+        }
+      ],
+      "end": "applied",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-70",
+      "title": "a bid when the ad group with the lowest id is removed: the lowest of the others",
+      "requirement": "Q41.1577, 4",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "set_bid",
+        "objectId": "01940000-0000-7000-8000-0000000000c1",
+        "bid": {
+          "strategy": "target_cost",
+          "targetMinor": 1500,
+          "maxClickMinor": null
+        }
+      },
+      "given": {
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "active",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "removed",
+            "endDay": "2027-01-31"
+          },
+          {
+            "id": "01940000-0000-7000-8000-0000000000a2",
+            "externalId": "7310000000000000012",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          },
+          {
+            "id": "01940000-0000-7000-8000-0000000000a3",
+            "externalId": "7310000000000000013",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ]
+      },
+      "answers": {
+        "bid": {
+          "ok": true,
+          "keep": {
+            "id": "7310000000000000012"
+          }
+        }
+      },
+      "expect": [
+        {
+          "key": "bid",
+          "operation": "setBid",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["ad_group"],
+          "ids": ["7310000000000000012"]
+        }
+      ],
+      "end": "applied",
+      "code": null,
+      "pausesCampaign": false
+    }
+  ]
+}

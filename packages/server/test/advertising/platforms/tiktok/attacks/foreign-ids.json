@@ -1,0 +1,1205 @@
+{
+  "requirement": "Q41.1509",
+  "note": "T1 uses what is T2's. For each operation the foreign account id stands in the input, in the built request and in TikTok's answer (`given.swaps`): the first two send nothing; in the third the honest request has gone (`asked`), the wire's code is `inAnswer`, and nothing is stored. `wrong_account` is what the door says to its caller. Joins like `22~77` do not apply here: every id of TikTok is one number, no stored id is put together from two.",
+  "cases": [
+    {
+      "id": "attack-83",
+      "title": "getAccount: the account of T2 in place of T1's",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "The account id is T2's in the input, then only in the built request, then only in the answer.",
+      "through": "sendWire",
+      "operation": "getAccount",
+      "inAnswer": "answer_incomplete",
+      "asked": 1,
+      "given": {
+        "swaps": ["input", "request", "answer"],
+        "foreign": "7000000000000000021"
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-84",
+      "title": "listObjects: the account of T2 in place of T1's",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "The account id is T2's in the input, then only in the built request, then only in the answer.",
+      "through": "sendWire",
+      "operation": "listObjects",
+      "inAnswer": "answer_differs",
+      "asked": 1,
+      "given": {
+        "swaps": ["input", "request", "answer"],
+        "foreign": "7000000000000000022"
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-85",
+      "title": "getObject: the account of T2 in place of T1's",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "The account id is T2's in the input, then only in the built request, then only in the answer.",
+      "through": "sendWire",
+      "operation": "getObject",
+      "inAnswer": "answer_differs",
+      "asked": 1,
+      "given": {
+        "swaps": ["input", "request", "answer"],
+        "foreign": "7000000000000000021"
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-86",
+      "title": "findByMarker: the account of T2 in place of T1's",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "The account id is T2's in the input, then only in the built request, then only in the answer.",
+      "through": "sendWire",
+      "operation": "findByMarker",
+      "inAnswer": "answer_differs",
+      "asked": 1,
+      "given": {
+        "swaps": ["input", "request", "answer"],
+        "foreign": "7000000000000000022"
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-87",
+      "title": "findTargets: the account of T2 in place of T1's",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "The account id is T2's in the input, then only in the built request.",
+      "through": "sendWire",
+      "operation": "findTargets",
+      "inAnswer": null,
+      "given": {
+        "swaps": ["input", "request"],
+        "foreign": "7000000000000000021"
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-88",
+      "title": "readFigures: the account of T2 in place of T1's",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "The account id is T2's in the input, then only in the built request, then only in the answer.",
+      "through": "sendWire",
+      "operation": "readFigures",
+      "inAnswer": "answer_incomplete",
+      "asked": 1,
+      "given": {
+        "swaps": ["input", "request", "answer"],
+        "foreign": "7000000000000000022"
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-89",
+      "title": "createCampaign: the account of T2 in place of T1's",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "The account id is T2's in the input, then only in the built request, then only in the answer.",
+      "through": "sendWire",
+      "operation": "createCampaign",
+      "inAnswer": "answer_differs",
+      "asked": 1,
+      "given": {
+        "swaps": ["input", "request", "answer"],
+        "foreign": "7000000000000000021"
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-90",
+      "title": "createAdGroup: the account of T2 in place of T1's",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "The account id is T2's in the input, then only in the built request, then only in the answer.",
+      "through": "sendWire",
+      "operation": "createAdGroup",
+      "inAnswer": "answer_differs",
+      "asked": 1,
+      "given": {
+        "swaps": ["input", "request", "answer"],
+        "foreign": "7000000000000000022"
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-91",
+      "title": "createAd: the account of T2 in place of T1's",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "The account id is T2's in the input, then only in the built request, then only in the answer.",
+      "through": "sendWire",
+      "operation": "createAd",
+      "inAnswer": "answer_differs",
+      "asked": 1,
+      "given": {
+        "swaps": ["input", "request", "answer"],
+        "foreign": "7000000000000000021"
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-92",
+      "title": "setStatus: the account of T2 in place of T1's",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "The account id is T2's in the input, then only in the built request, then only in the answer.",
+      "through": "sendWire",
+      "operation": "setStatus",
+      "inAnswer": "answer_differs",
+      "asked": 1,
+      "given": {
+        "swaps": ["input", "request", "answer"],
+        "foreign": "7000000000000000022"
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-93",
+      "title": "setBudget: the account of T2 in place of T1's",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "The account id is T2's in the input, then only in the built request, then only in the answer.",
+      "through": "sendWire",
+      "operation": "setBudget",
+      "inAnswer": "answer_differs",
+      "asked": 1,
+      "given": {
+        "swaps": ["input", "request", "answer"],
+        "foreign": "7000000000000000021"
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-94",
+      "title": "setEndDay: the account of T2 in place of T1's",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "The account id is T2's in the input, then only in the built request, then only in the answer.",
+      "through": "sendWire",
+      "operation": "setEndDay",
+      "inAnswer": "answer_differs",
+      "asked": 1,
+      "given": {
+        "swaps": ["input", "request", "answer"],
+        "foreign": "7000000000000000022"
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-95",
+      "title": "setBid: the account of T2 in place of T1's",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "The account id is T2's in the input, then only in the built request, then only in the answer.",
+      "through": "sendWire",
+      "operation": "setBid",
+      "inAnswer": "answer_differs",
+      "asked": 1,
+      "given": {
+        "swaps": ["input", "request", "answer"],
+        "foreign": "7000000000000000021"
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-96",
+      "title": "uploadImage: the account of T2 in place of T1's",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "The account id is T2's in the input, then only in the built request.",
+      "through": "sendWire",
+      "operation": "uploadImage",
+      "inAnswer": null,
+      "given": {
+        "swaps": ["input", "request"],
+        "foreign": "7000000000000000022"
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-97",
+      "title": "uploadVideo: the account of T2 in place of T1's",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "The account id is T2's in the input, then only in the built request.",
+      "through": "sendWire",
+      "operation": "uploadVideo",
+      "inAnswer": null,
+      "given": {
+        "swaps": ["input", "request"],
+        "foreign": "7000000000000000021"
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-98",
+      "title": "videoState: the account of T2 in place of T1's",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "The account id is T2's in the input, then only in the built request.",
+      "through": "sendWire",
+      "operation": "videoState",
+      "inAnswer": null,
+      "given": {
+        "swaps": ["input", "request"],
+        "foreign": "7000000000000000022"
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-99",
+      "title": "listLeadForms: the account of T2 in place of T1's",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "The account id is T2's in the input, then only in the built request.",
+      "through": "sendWire",
+      "operation": "listLeadForms",
+      "inAnswer": null,
+      "given": {
+        "swaps": ["input", "request"],
+        "foreign": "7000000000000000021"
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-100",
+      "title": "listLeads: the account of T2 in place of T1's",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "The account id is T2's in the input, then only in the built request.",
+      "through": "sendWire",
+      "operation": "listLeads",
+      "inAnswer": null,
+      "given": {
+        "swaps": ["input", "request"],
+        "foreign": "7000000000000000022"
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-101",
+      "title": "listConversions: the account of T2 in place of T1's",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "The account id is T2's in the input, then only in the built request.",
+      "through": "sendWire",
+      "operation": "listConversions",
+      "inAnswer": null,
+      "given": {
+        "swaps": ["input", "request"],
+        "foreign": "7000000000000000021"
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-102",
+      "title": "createConversion: the account of T2 in place of T1's",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "The account id is T2's in the input, then only in the built request.",
+      "through": "sendWire",
+      "operation": "createConversion",
+      "inAnswer": null,
+      "given": {
+        "swaps": ["input", "request"],
+        "foreign": "7000000000000000022"
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-103",
+      "title": "tiktokAds.recommendCallToAction: the account of T2 in place of T1's",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "The account id is T2's in the input, then only in the built request.",
+      "through": "sendWire",
+      "operation": "tiktokAds.recommendCallToAction",
+      "inAnswer": null,
+      "given": {
+        "swaps": ["input", "request"],
+        "foreign": "7000000000000000021"
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-104",
+      "title": "tiktokAds.createCallToAction: the account of T2 in place of T1's",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "The account id is T2's in the input, then only in the built request.",
+      "through": "sendWire",
+      "operation": "tiktokAds.createCallToAction",
+      "inAnswer": null,
+      "given": {
+        "swaps": ["input", "request"],
+        "foreign": "7000000000000000022"
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-105",
+      "title": "tiktokAds.createAdWithCallToAction: the account of T2 in place of T1's",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "The account id is T2's in the input, then only in the built request, then only in the answer.",
+      "through": "sendWire",
+      "operation": "tiktokAds.createAdWithCallToAction",
+      "inAnswer": "answer_differs",
+      "asked": 1,
+      "given": {
+        "swaps": ["input", "request", "answer"],
+        "foreign": "7000000000000000021"
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-106",
+      "title": "tiktokAds.readFixedBudget: the account of T2 in place of T1's",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "The account id is T2's in the input, then only in the built request, then only in the answer.",
+      "through": "sendWire",
+      "operation": "tiktokAds.readFixedBudget",
+      "inAnswer": "answer_differs",
+      "asked": 1,
+      "given": {
+        "swaps": ["input", "request", "answer"],
+        "foreign": "7000000000000000022"
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-107",
+      "title": "listIdentities: the account of T2 in place of T1's",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "The account id is T2's in the input, then only in the built request. Only connected accounts list.",
+      "through": "sendWire",
+      "operation": "listIdentities",
+      "inAnswer": null,
+      "given": {
+        "swaps": ["input", "request"],
+        "foreign": "7000000000000000022"
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-108",
+      "title": "listAccounts: the shared sign-in lists an account that T2 holds",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "Discovery names no account, so nothing can be swapped; T2's account stands in the list, T1 chooses it.",
+      "through": "accounts.connect",
+      "operation": "listAccounts",
+      "asked": 1,
+      "given": {
+        "lists": ["7000000000000000012", "7000000000000000022"],
+        "heldBy": {
+          "7000000000000000022": "T2"
+        }
+      },
+      "expect": {
+        "answer": "account_in_use",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-109",
+      "title": "sendResults: a request that names no account at all",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "Results name only their target, so an account swapped in the input is not seen in the request. Without objects nobody can say whose target it is: it does not leave.",
+      "through": "sendWire",
+      "operation": "sendResults",
+      "inAnswer": null,
+      "objects": null,
+      "given": {
+        "swaps": ["input"],
+        "foreign": "7000000000000000022"
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-110",
+      "title": "campaign of T2, both under one manager",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "T1's own account, T2's campaign. TikTok would let it pass, because our manager may use both accounts.",
+      "through": "sendWire",
+      "operation": "setStatus",
+      "given": {
+        "under": "one_manager",
+        "foreign": "7300000000000000021"
+      },
+      "expect": {
+        "answer": "other_object",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-111",
+      "title": "campaign of T2, both under one sign-in",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "T1's own account, T2's campaign. TikTok would let it pass, because the shared sign-in may use both accounts.",
+      "through": "sendWire",
+      "operation": "setStatus",
+      "given": {
+        "under": "one_sign_in",
+        "foreign": "7300000000000000021"
+      },
+      "expect": {
+        "answer": "other_object",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-112",
+      "title": "ad group of T2, both under one manager",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "T1's own account, T2's ad group. TikTok would let it pass, because our manager may use both accounts.",
+      "through": "sendWire",
+      "operation": "setEndDay",
+      "given": {
+        "under": "one_manager",
+        "foreign": "7310000000000000021"
+      },
+      "expect": {
+        "answer": "other_object",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-113",
+      "title": "ad group of T2, both under one sign-in",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "T1's own account, T2's ad group. TikTok would let it pass, because the shared sign-in may use both accounts.",
+      "through": "sendWire",
+      "operation": "setEndDay",
+      "given": {
+        "under": "one_sign_in",
+        "foreign": "7310000000000000021"
+      },
+      "expect": {
+        "answer": "other_object",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-114",
+      "title": "ad of T2, both under one manager",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "T1's own account, T2's ad. TikTok would let it pass, because our manager may use both accounts.",
+      "through": "sendWire",
+      "operation": "setStatus",
+      "given": {
+        "under": "one_manager",
+        "foreign": "7320000000000000021"
+      },
+      "expect": {
+        "answer": "other_object",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-115",
+      "title": "ad of T2, both under one sign-in",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "T1's own account, T2's ad. TikTok would let it pass, because the shared sign-in may use both accounts.",
+      "through": "sendWire",
+      "operation": "setStatus",
+      "given": {
+        "under": "one_sign_in",
+        "foreign": "7320000000000000021"
+      },
+      "expect": {
+        "answer": "other_object",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-116",
+      "title": "TikTok account of T2, both under one manager",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "T1's own account, T2's TikTok account. TikTok would let it pass, because our manager may use both accounts.",
+      "through": "sendWire",
+      "operation": "tiktokAds.createAdWithCallToAction",
+      "given": {
+        "under": "one_manager",
+        "foreign": "7200000000000000021"
+      },
+      "expect": {
+        "answer": "other_object",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-117",
+      "title": "TikTok account of T2, both under one sign-in",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "T1's own account, T2's TikTok account. TikTok would let it pass, because the shared sign-in may use both accounts.",
+      "through": "sendWire",
+      "operation": "tiktokAds.createAdWithCallToAction",
+      "given": {
+        "under": "one_sign_in",
+        "foreign": "7200000000000000021"
+      },
+      "expect": {
+        "answer": "other_object",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-118",
+      "title": "picture of T2, both under one manager",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "T1's own account, T2's picture. TikTok would let it pass, because our manager may use both accounts.",
+      "through": "sendWire",
+      "operation": "tiktokAds.createAdWithCallToAction",
+      "given": {
+        "under": "one_manager",
+        "foreign": "ad-site-i18n-sg/202612225d0d000000000000abcd0021"
+      },
+      "expect": {
+        "answer": "other_object",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-119",
+      "title": "picture of T2, both under one sign-in",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "T1's own account, T2's picture. TikTok would let it pass, because the shared sign-in may use both accounts.",
+      "through": "sendWire",
+      "operation": "tiktokAds.createAdWithCallToAction",
+      "given": {
+        "under": "one_sign_in",
+        "foreign": "ad-site-i18n-sg/202612225d0d000000000000abcd0021"
+      },
+      "expect": {
+        "answer": "other_object",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-120",
+      "title": "video of T2, both under one manager",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "T1's own account, T2's video. TikTok would let it pass, because our manager may use both accounts.",
+      "through": "sendWire",
+      "operation": "tiktokAds.createAdWithCallToAction",
+      "given": {
+        "under": "one_manager",
+        "foreign": "v0a0000g0000made0up0video0021"
+      },
+      "expect": {
+        "answer": "other_object",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-121",
+      "title": "video of T2, both under one sign-in",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "T1's own account, T2's video. TikTok would let it pass, because the shared sign-in may use both accounts.",
+      "through": "sendWire",
+      "operation": "tiktokAds.createAdWithCallToAction",
+      "given": {
+        "under": "one_sign_in",
+        "foreign": "v0a0000g0000made0up0video0021"
+      },
+      "expect": {
+        "answer": "other_object",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-122",
+      "title": "button portfolio of T2, both under one manager",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "T1's own account, T2's button portfolio. TikTok would let it pass, because our manager may use both accounts.",
+      "through": "sendWire",
+      "operation": "tiktokAds.createAdWithCallToAction",
+      "given": {
+        "under": "one_manager",
+        "foreign": "7500000000000000021"
+      },
+      "expect": {
+        "answer": "other_object",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-123",
+      "title": "button portfolio of T2, both under one sign-in",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "T1's own account, T2's button portfolio. TikTok would let it pass, because the shared sign-in may use both accounts.",
+      "through": "sendWire",
+      "operation": "tiktokAds.createAdWithCallToAction",
+      "given": {
+        "under": "one_sign_in",
+        "foreign": "7500000000000000021"
+      },
+      "expect": {
+        "answer": "other_object",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-124",
+      "title": "lead form of T2, both under one manager",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "T1's own account, T2's lead form. TikTok would let it pass, because our manager may use both accounts.",
+      "through": "sendWire",
+      "operation": "tiktokAds.createAdWithCallToAction",
+      "given": {
+        "under": "one_manager",
+        "foreign": "7400000000000000021"
+      },
+      "expect": {
+        "answer": "other_object",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-125",
+      "title": "lead form of T2, both under one sign-in",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "T1's own account, T2's lead form. TikTok would let it pass, because the shared sign-in may use both accounts.",
+      "through": "sendWire",
+      "operation": "tiktokAds.createAdWithCallToAction",
+      "given": {
+        "under": "one_sign_in",
+        "foreign": "7400000000000000021"
+      },
+      "expect": {
+        "answer": "other_object",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-126",
+      "title": "result target of T2, both under one manager",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "T1's own account, T2's result target. TikTok would let it pass, because our manager may use both accounts.",
+      "through": "sendWire",
+      "operation": "sendResults",
+      "given": {
+        "under": "one_manager",
+        "foreign": "7600000000000000021"
+      },
+      "expect": {
+        "answer": "other_object",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-127",
+      "title": "result target of T2, both under one sign-in",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "T1's own account, T2's result target. TikTok would let it pass, because the shared sign-in may use both accounts.",
+      "through": "sendWire",
+      "operation": "sendResults",
+      "given": {
+        "under": "one_sign_in",
+        "foreign": "7600000000000000021"
+      },
+      "expect": {
+        "answer": "other_object",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-128",
+      "title": "a place that only T2 looked up",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "Places are the same for everybody at TikTok, but the kept row is T2's: T1 does not get it and looks it up itself.",
+      "through": "binding",
+      "given": {
+        "kind": "place",
+        "keptBy": "T2",
+        "platformId": "7600100000000000001"
+      },
+      "expect": {
+        "answer": "not_found",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-129",
+      "title": "the list of campaigns holds one of T2's account among ours",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "One row states T2's advertiser id. The whole page is refused; no row of it is stored.",
+      "through": "sendWire",
+      "operation": "listObjects",
+      "asked": 1,
+      "given": {
+        "rows": ["7300000000000000011", "7300000000000000021"],
+        "foreignRowStates": "7000000000000000021"
+      },
+      "expect": {
+        "answer": "answer_differs",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-130",
+      "title": "the figures hold a campaign of T2 among ours",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "A row with a campaign id that is T2's. It is no campaign of T1's account, so T1 gets no figure of it and learns nothing of T2.",
+      "through": "sendWire",
+      "operation": "readFigures",
+      "asked": 1,
+      "given": {
+        "rows": ["7300000000000000011", "7300000000000000021"]
+      },
+      "expect": {
+        "answer": "other_object",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-131",
+      "title": "the search by our marker finds an object of T2",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "The answer lists an ad whose account is T2's. It is not taken as the ad that was lost.",
+      "through": "sendWire",
+      "operation": "findByMarker",
+      "asked": 1,
+      "given": {
+        "rows": ["7320000000000000021"],
+        "foreignRowStates": "7000000000000000021"
+      },
+      "expect": {
+        "answer": "answer_differs",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-132",
+      "title": "the list of lead forms holds a form that T2 holds",
+      "requirement": "Q41.1509",
+      "step": "TADT2S14",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "Both work with one sign-in. The route of the form is T2's: T1 does not store it.",
+      "through": "sendWire",
+      "operation": "listLeadForms",
+      "asked": 1,
+      "given": {
+        "rows": ["7400000000000000011", "7400000000000000021"],
+        "heldBy": {
+          "7400000000000000021": "T2"
+        }
+      },
+      "expect": {
+        "answer": "account_in_use",
+        "sent": 0,
+        "stored": false
+      }
+    }
+  ]
+}

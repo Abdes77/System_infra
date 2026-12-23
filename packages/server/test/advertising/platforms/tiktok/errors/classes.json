@@ -1,0 +1,501 @@
+{
+  "requirement": "Q41.1510",
+  "note": "What the core does with each class the wire gives (`ERROR_CLASSES` in `errors.ts` of the wire), with the real wire. TikTok has no code of class `billing`; only the balance of an account with a payment portfolio has it. `rate` holds this one account, its pauses too, and no other.",
+  "cases": [
+    {
+      "id": "error-01",
+      "title": "auth: the sign-in is no longer valid",
+      "requirement": "Q41.1510",
+      "step": "TADT2S15",
+      "at": "setBudget",
+      "answer": "40105",
+      "class": "auth",
+      "origin": "connected",
+      "given": {
+        "change": "set_budget",
+        "up": true,
+        "times": 1
+      },
+      "expect": {
+        "change": "waiting",
+        "code": "account",
+        "again": "need_ends",
+        "account": "active",
+        "holds": "nothing",
+        "task": "sign_in",
+        "alarm": null,
+        "sent": 1,
+        "pauses": false
+      }
+    },
+    {
+      "id": "error-02",
+      "title": "auth twice within 10 minutes: the account has lost its access",
+      "requirement": "Q41.1510",
+      "step": "TADT2S15",
+      "at": "setBudget",
+      "answer": "40105",
+      "class": "auth",
+      "origin": "connected",
+      "given": {
+        "change": "set_budget",
+        "up": true,
+        "times": 2,
+        "minutesBetween": 5
+      },
+      "expect": {
+        "change": "waiting",
+        "code": "account",
+        "again": "need_ends",
+        "account": "lost_access",
+        "holds": "account",
+        "task": "sign_in",
+        "alarm": "lost_access",
+        "sent": 2,
+        "pauses": false
+      }
+    },
+    {
+      "id": "error-03",
+      "title": "permission twice within 10 minutes: the account has lost its access",
+      "requirement": "Q41.1510",
+      "step": "TADT2S15",
+      "at": "setBudget",
+      "answer": "40001",
+      "class": "permission",
+      "origin": "connected",
+      "given": {
+        "change": "set_budget",
+        "up": true,
+        "times": 2,
+        "minutesBetween": 5
+      },
+      "expect": {
+        "change": "waiting",
+        "code": "account",
+        "again": "need_ends",
+        "account": "lost_access",
+        "holds": "account",
+        "task": "sign_in",
+        "alarm": "lost_access",
+        "sent": 2,
+        "pauses": false
+      }
+    },
+    {
+      "id": "error-04",
+      "title": "rate, 40100: five minutes for this account only",
+      "requirement": "Q41.1510",
+      "step": "TADT2S15",
+      "at": "setBudget",
+      "answer": "40100",
+      "class": "rate",
+      "origin": "managed",
+      "given": {
+        "change": "set_budget",
+        "up": true,
+        "otherAccountGoesOn": true
+      },
+      "expect": {
+        "change": "waiting",
+        "code": "rate",
+        "again": "after_wait",
+        "account": "active",
+        "holds": "account",
+        "task": null,
+        "alarm": null,
+        "sent": 1,
+        "pauses": false,
+        "waitMs": 300000
+      }
+    },
+    {
+      "id": "error-05",
+      "title": "rate, 40016: five minutes for this account only",
+      "requirement": "Q41.1510",
+      "step": "TADT2S15",
+      "at": "createAdGroup",
+      "answer": "40016",
+      "class": "rate",
+      "origin": "managed",
+      "given": {
+        "change": "create_ad_group",
+        "otherAccountGoesOn": true
+      },
+      "expect": {
+        "change": "waiting",
+        "code": "rate",
+        "again": "after_wait",
+        "account": "active",
+        "holds": "account",
+        "task": null,
+        "alarm": null,
+        "sent": 1,
+        "pauses": false,
+        "waitMs": 300000
+      }
+    },
+    {
+      "id": "error-06",
+      "title": "rate, met by a pause: it waits the five minutes too, then goes first",
+      "requirement": "Q41.1510",
+      "step": "TADT2S15",
+      "at": "setStatus",
+      "answer": "40100",
+      "class": "rate",
+      "origin": "managed",
+      "given": {
+        "change": "set_status",
+        "status": "paused",
+        "waitingBeside": ["create_ad"]
+      },
+      "expect": {
+        "change": "waiting",
+        "code": "rate",
+        "again": "after_wait",
+        "account": "active",
+        "holds": "account",
+        "task": null,
+        "alarm": null,
+        "sent": 1,
+        "pauses": false,
+        "waitMs": 300000
+      }
+    },
+    {
+      "id": "error-07",
+      "title": "quota, 40502: the next hour, not before",
+      "requirement": "Q41.1510",
+      "step": "TADT2S15",
+      "at": "createCampaign",
+      "answer": "40502",
+      "class": "quota",
+      "origin": "managed",
+      "given": {
+        "change": "create_campaign",
+        "askedAt": "2027-01-10T10:20:00.000Z",
+        "againAt": "2027-01-10T11:00:00.000Z"
+      },
+      "expect": {
+        "change": "waiting",
+        "code": "quota",
+        "again": "next_hour",
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": null,
+        "sent": 1,
+        "pauses": false
+      }
+    },
+    {
+      "id": "error-08",
+      "title": "policy: failed, marked as rejected, never sent again unchanged",
+      "requirement": "Q41.1510",
+      "step": "TADT2S15",
+      "at": "createAdGroup",
+      "answer": "40065",
+      "class": "policy",
+      "origin": "managed",
+      "given": {
+        "change": "create_ad_group",
+        "laterRuns": 3
+      },
+      "expect": {
+        "change": "failed",
+        "code": "40065",
+        "again": null,
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": "policy",
+        "sent": 1,
+        "pauses": false
+      }
+    },
+    {
+      "id": "error-09",
+      "title": "billing: an account with a shared payment portfolio gets no deposit",
+      "requirement": "Q41.1510",
+      "step": "TADT2S15",
+      "at": "manager.readBalance",
+      "answer": "shared_portfolio",
+      "class": "billing",
+      "origin": "managed",
+      "given": {
+        "open": true,
+        "campaignsRun": true,
+        "depositsOn": false
+      },
+      "expect": {
+        "change": "none",
+        "code": null,
+        "again": null,
+        "account": "stopped",
+        "holds": "account_raises",
+        "task": "portfolio",
+        "alarm": null,
+        "sent": 0,
+        "pauses": true
+      }
+    },
+    {
+      "id": "error-10",
+      "title": "invalid on a create: our mistake",
+      "requirement": "Q41.1510",
+      "step": "TADT2S15",
+      "at": "createCampaign",
+      "answer": "40002",
+      "class": "invalid",
+      "origin": "managed",
+      "given": {
+        "change": "create_campaign"
+      },
+      "expect": {
+        "change": "failed",
+        "code": "40002",
+        "again": null,
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": "our_mistake",
+        "sent": 1,
+        "pauses": false
+      }
+    },
+    {
+      "id": "error-11",
+      "title": "invalid on a change: failed, without the alarm of a create",
+      "requirement": "Q41.1510",
+      "step": "TADT2S15",
+      "at": "setBid",
+      "answer": "40002",
+      "class": "invalid",
+      "origin": "managed",
+      "given": {
+        "change": "set_bid"
+      },
+      "expect": {
+        "change": "failed",
+        "code": "40002",
+        "again": null,
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": null,
+        "sent": 1,
+        "pauses": false
+      }
+    },
+    {
+      "id": "error-12",
+      "title": "notFound on a change: the list says it is gone",
+      "requirement": "Q41.1510",
+      "step": "TADT2S15",
+      "at": "setBudget",
+      "answer": "40300",
+      "class": "notFound",
+      "origin": "managed",
+      "given": {
+        "change": "set_budget",
+        "up": true,
+        "listSays": "gone"
+      },
+      "expect": {
+        "change": "failed",
+        "code": "gone_at_platform",
+        "again": null,
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": null,
+        "sent": 1,
+        "pauses": false
+      }
+    },
+    {
+      "id": "error-13",
+      "title": "conflict on a create: read back by the marker at once, never sent again before that",
+      "requirement": "Q41.1510",
+      "step": "TADT2S15",
+      "at": "createCampaign",
+      "answer": "40050",
+      "class": "conflict",
+      "origin": "managed",
+      "given": {
+        "change": "create_campaign",
+        "markerFinds": "7300000000000000011"
+      },
+      "expect": {
+        "change": "applied",
+        "code": null,
+        "again": "read_back",
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": null,
+        "sent": 1,
+        "pauses": false
+      }
+    },
+    {
+      "id": "error-14",
+      "title": "transient on a raise: in doubt, read back, not sent again blindly",
+      "requirement": "Q41.1510",
+      "step": "TADT2S15",
+      "at": "setBudget",
+      "answer": "50000",
+      "class": "transient",
+      "origin": "managed",
+      "given": {
+        "change": "set_budget",
+        "up": true,
+        "readsBackAs": "wanted"
+      },
+      "expect": {
+        "change": "applied",
+        "code": null,
+        "again": "read_back",
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": null,
+        "sent": 1,
+        "pauses": false
+      }
+    },
+    {
+      "id": "error-15",
+      "title": "unknown on a start: in doubt, its money counts, read back",
+      "requirement": "Q41.1510",
+      "step": "TADT2S15",
+      "at": "setStatus",
+      "answer": "40109",
+      "class": "unknown",
+      "origin": "managed",
+      "given": {
+        "change": "set_status",
+        "status": "active",
+        "readsBackAs": "active"
+      },
+      "expect": {
+        "change": "applied",
+        "code": null,
+        "again": "read_back",
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": null,
+        "sent": 1,
+        "pauses": false
+      }
+    },
+    {
+      "id": "error-16",
+      "title": "a code of no page: unknown, in doubt",
+      "requirement": "Q41.1510",
+      "step": "TADT2S15",
+      "at": "createAdGroup",
+      "answer": "49999",
+      "class": "unknown",
+      "origin": "managed",
+      "given": {
+        "change": "create_ad_group",
+        "markerFinds": "7310000000000000011"
+      },
+      "expect": {
+        "change": "applied",
+        "code": null,
+        "again": "read_back",
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": null,
+        "sent": 1,
+        "pauses": false
+      }
+    },
+    {
+      "id": "error-17",
+      "title": "a 200 with error_list on a pause: no success, sent again after a minute until it reads back paused",
+      "requirement": "Q41.1510",
+      "step": "TADT2S15",
+      "at": "setStatus",
+      "answer": "error_list",
+      "class": "unknown",
+      "origin": "managed",
+      "given": {
+        "change": "set_status",
+        "status": "paused",
+        "httpStatus": 200,
+        "errorList": true,
+        "thenAnswers": "ok"
+      },
+      "expect": {
+        "change": "applied",
+        "code": null,
+        "again": "one_minute",
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": null,
+        "sent": 2,
+        "pauses": false
+      }
+    },
+    {
+      "id": "error-18",
+      "title": "a 200 with error_list on a start: no success, read back",
+      "requirement": "Q41.1510",
+      "step": "TADT2S15",
+      "at": "setStatus",
+      "answer": "error_list",
+      "class": "unknown",
+      "origin": "managed",
+      "given": {
+        "change": "set_status",
+        "status": "active",
+        "httpStatus": 200,
+        "errorList": true,
+        "readsBackAs": "paused"
+      },
+      "expect": {
+        "change": "in_flight",
+        "code": null,
+        "again": "read_back",
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": null,
+        "sent": 1,
+        "pauses": false
+      }
+    },
+    {
+      "id": "error-19",
+      "title": "the wire refuses before anything is sent: a TypeError whose cause is the error",
+      "requirement": "Q41.1510",
+      "step": "TADT2S15",
+      "at": "createAdGroup",
+      "answer": "text_not_supported",
+      "class": "invalid",
+      "origin": "managed",
+      "given": {
+        "change": "create_ad_group",
+        "thrownBy": "build",
+        "thrownAs": "TypeError"
+      },
+      "expect": {
+        "change": "failed",
+        "code": "text_not_supported",
+        "again": null,
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": "our_mistake",
+        "sent": 0,
+        "pauses": false
+      }
+    }
+  ]
+}

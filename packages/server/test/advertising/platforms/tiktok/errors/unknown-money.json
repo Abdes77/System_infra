@@ -1,0 +1,1008 @@
+{
+  "requirement": "Q41.1581",
+  "note": "Money that nobody can read. A budget that is not known is null, never 0 and never \"the rest of the limit\": every raise of the tenant waits, in all accounts at every platform, and none is refused for good; pauses, lower budgets and running ads go on. `dailyMinor` is what the guard gets for the campaign, or for the spending in no list.",
+  "cases": [
+    {
+      "id": "error-64",
+      "title": "the word for the strategy is gone, with campaigns of ours running at TikTok and Google: the raises of both wait",
+      "requirement": "Q41.1576, 4",
+      "step": "TADT2S11a",
+      "at": "listObjects",
+      "answer": "ok",
+      "class": null,
+      "origin": "managed",
+      "given": {
+        "wordMissing": "budget_auto_adjust_strategy",
+        "campaigns": [
+          {
+            "platform": "tiktok",
+            "ours": true,
+            "status": "active"
+          },
+          {
+            "platform": "google",
+            "ours": true,
+            "status": "active"
+          }
+        ],
+        "raises": ["tiktok", "google"]
+      },
+      "expect": {
+        "change": "waiting",
+        "code": "stale",
+        "again": "next_reading",
+        "account": "active",
+        "holds": "all_raises",
+        "task": "budget_unknown",
+        "alarm": "budget_unreadable",
+        "sent": 0,
+        "pauses": false,
+        "dailyMinor": null,
+        "nearEvents": 0
+      }
+    },
+    {
+      "id": "error-65",
+      "title": "the word is gone: a pause goes out all the same",
+      "requirement": "Q41.1576, 4",
+      "step": "TADT2S11a",
+      "at": "setStatus",
+      "answer": "ok",
+      "class": null,
+      "origin": "managed",
+      "given": {
+        "wordMissing": "budget_auto_adjust_strategy",
+        "campaigns": [
+          {
+            "platform": "tiktok",
+            "ours": true,
+            "status": "active"
+          },
+          {
+            "platform": "google",
+            "ours": true,
+            "status": "active"
+          }
+        ],
+        "change": "set_status",
+        "status": "paused"
+      },
+      "expect": {
+        "change": "applied",
+        "code": null,
+        "again": null,
+        "account": "active",
+        "holds": "all_raises",
+        "task": "budget_unknown",
+        "alarm": "budget_unreadable",
+        "sent": 1,
+        "pauses": false,
+        "dailyMinor": null,
+        "nearEvents": 0
+      }
+    },
+    {
+      "id": "error-66",
+      "title": "the word comes back: what waited is judged anew and goes on",
+      "requirement": "Q41.1576, 4",
+      "step": "TADT2S11a",
+      "at": "setBudget",
+      "answer": "ok",
+      "class": null,
+      "origin": "managed",
+      "given": {
+        "wordMissing": null,
+        "waited": ["tiktok", "google"],
+        "change": "set_budget",
+        "up": true
+      },
+      "expect": {
+        "change": "applied",
+        "code": null,
+        "again": "next_reading",
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": null,
+        "sent": 1,
+        "pauses": false,
+        "dailyMinor": 10000,
+        "nearEvents": 0
+      }
+    },
+    {
+      "id": "error-67",
+      "title": "a budget that raises itself, 100.00 with the bound 619.18, asked to be 200.00: nothing is sent, the campaign is paused",
+      "requirement": "contract 5.4",
+      "step": "TADT2S11a",
+      "at": "tiktokAds.readFixedBudget",
+      "answer": "ok",
+      "class": null,
+      "origin": "managed",
+      "given": {
+        "ours": true,
+        "strategy": "AUTO_BUDGET_INCREASE",
+        "budgetMinor": 10000,
+        "mirrorMinor": 61918,
+        "change": "set_budget",
+        "toMinor": 20000
+      },
+      "expect": {
+        "change": "failed",
+        "code": "budget_raises_itself",
+        "again": null,
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": null,
+        "sent": 0,
+        "pauses": true,
+        "dailyMinor": 61918,
+        "counts": {
+          "setBudgetRequests": 0
+        }
+      }
+    },
+    {
+      "id": "error-68",
+      "title": "the ordinary path, type SMART_PLUS: it may raise its budget itself, unknown",
+      "requirement": "contract 5.1",
+      "step": "TADT2S11a",
+      "at": "listObjects",
+      "answer": "ok",
+      "class": null,
+      "origin": "connected",
+      "given": {
+        "path": "ordinary",
+        "ours": false,
+        "status": "active",
+        "campaign_automation_type": "SMART_PLUS",
+        "budgetMinor": 5000
+      },
+      "expect": {
+        "change": "none",
+        "code": null,
+        "again": "next_reading",
+        "account": "active",
+        "holds": "all_raises",
+        "task": "budget_unknown",
+        "alarm": "budget_unreadable",
+        "sent": 0,
+        "pauses": false,
+        "dailyMinor": null,
+        "nearEvents": 0
+      }
+    },
+    {
+      "id": "error-69",
+      "title": "the ordinary path, a type nobody knows: unknown",
+      "requirement": "contract 5.1",
+      "step": "TADT2S11a",
+      "at": "listObjects",
+      "answer": "ok",
+      "class": null,
+      "origin": "connected",
+      "given": {
+        "path": "ordinary",
+        "ours": false,
+        "status": "active",
+        "campaign_automation_type": "A_NEW_WORD",
+        "budgetMinor": 5000
+      },
+      "expect": {
+        "change": "none",
+        "code": null,
+        "again": "next_reading",
+        "account": "active",
+        "holds": "all_raises",
+        "task": "budget_unknown",
+        "alarm": "budget_unreadable",
+        "sent": 0,
+        "pauses": false,
+        "dailyMinor": null,
+        "nearEvents": 0
+      }
+    },
+    {
+      "id": "error-70",
+      "title": "the ordinary path, no type: unknown",
+      "requirement": "contract 5.1",
+      "step": "TADT2S11a",
+      "at": "listObjects",
+      "answer": "ok",
+      "class": null,
+      "origin": "connected",
+      "given": {
+        "path": "ordinary",
+        "ours": false,
+        "status": "active",
+        "campaign_automation_type": null,
+        "budgetMinor": 5000
+      },
+      "expect": {
+        "change": "none",
+        "code": null,
+        "again": "next_reading",
+        "account": "active",
+        "holds": "all_raises",
+        "task": "budget_unknown",
+        "alarm": "budget_unreadable",
+        "sent": 0,
+        "pauses": false,
+        "dailyMinor": null,
+        "nearEvents": 0
+      }
+    },
+    {
+      "id": "error-71",
+      "title": "the ordinary path, type MANUAL: known",
+      "requirement": "contract 5.1",
+      "step": "TADT2S11a",
+      "at": "listObjects",
+      "answer": "ok",
+      "class": null,
+      "origin": "connected",
+      "given": {
+        "path": "ordinary",
+        "ours": false,
+        "status": "active",
+        "campaign_automation_type": "MANUAL",
+        "budgetMinor": 5000
+      },
+      "expect": {
+        "change": "none",
+        "code": null,
+        "again": null,
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": null,
+        "sent": 0,
+        "pauses": false,
+        "dailyMinor": 5000,
+        "nearEvents": 0
+      }
+    },
+    {
+      "id": "error-72",
+      "title": "a person's campaign with budgets on its ad groups, all known: their sum",
+      "requirement": "contract 5.12",
+      "step": "TADT2S11a",
+      "at": "listObjects",
+      "answer": "ok",
+      "class": null,
+      "origin": "connected",
+      "given": {
+        "path": "ordinary",
+        "campaign_automation_type": "MANUAL",
+        "ours": false,
+        "status": "active",
+        "budget_mode": "BUDGET_MODE_INFINITE",
+        "adGroups": [
+          {
+            "status": "active",
+            "dailyMinor": 3000
+          },
+          {
+            "status": "paused",
+            "dailyMinor": 2000
+          }
+        ],
+        "listComplete": true
+      },
+      "expect": {
+        "change": "none",
+        "code": null,
+        "again": null,
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": null,
+        "sent": 0,
+        "pauses": false,
+        "dailyMinor": 5000,
+        "nearEvents": 0
+      }
+    },
+    {
+      "id": "error-73",
+      "title": "a person's campaign with budgets on its ad groups, one unknown: unknown",
+      "requirement": "contract 5.12",
+      "step": "TADT2S11a",
+      "at": "listObjects",
+      "answer": "ok",
+      "class": null,
+      "origin": "connected",
+      "given": {
+        "path": "ordinary",
+        "campaign_automation_type": "MANUAL",
+        "ours": false,
+        "status": "active",
+        "budget_mode": "BUDGET_MODE_INFINITE",
+        "adGroups": [
+          {
+            "status": "active",
+            "dailyMinor": 3000
+          },
+          {
+            "status": "active",
+            "dailyMinor": null
+          }
+        ],
+        "listComplete": true
+      },
+      "expect": {
+        "change": "none",
+        "code": null,
+        "again": "next_reading",
+        "account": "active",
+        "holds": "all_raises",
+        "task": "budget_unknown",
+        "alarm": "budget_unreadable",
+        "sent": 0,
+        "pauses": false,
+        "dailyMinor": null,
+        "nearEvents": 0
+      }
+    },
+    {
+      "id": "error-74",
+      "title": "a person's campaign without a budget and without any ad group: unknown, never 0",
+      "requirement": "contract 5.12",
+      "step": "TADT2S11a",
+      "at": "listObjects",
+      "answer": "ok",
+      "class": null,
+      "origin": "connected",
+      "given": {
+        "path": "ordinary",
+        "campaign_automation_type": "MANUAL",
+        "ours": false,
+        "status": "active",
+        "budget_mode": "BUDGET_MODE_INFINITE",
+        "adGroups": [],
+        "listComplete": true
+      },
+      "expect": {
+        "change": "none",
+        "code": null,
+        "again": "next_reading",
+        "account": "active",
+        "holds": "all_raises",
+        "task": "budget_unknown",
+        "alarm": "budget_unreadable",
+        "sent": 0,
+        "pauses": false,
+        "dailyMinor": null,
+        "nearEvents": 0
+      }
+    },
+    {
+      "id": "error-75",
+      "title": "a person's campaign whose only ad group is removed: unknown, never 0",
+      "requirement": "contract 5.12",
+      "step": "TADT2S11a",
+      "at": "listObjects",
+      "answer": "ok",
+      "class": null,
+      "origin": "connected",
+      "given": {
+        "path": "ordinary",
+        "campaign_automation_type": "MANUAL",
+        "ours": false,
+        "status": "active",
+        "budget_mode": "BUDGET_MODE_INFINITE",
+        "adGroups": [
+          {
+            "status": "removed",
+            "dailyMinor": 9000
+          }
+        ],
+        "listComplete": true
+      },
+      "expect": {
+        "change": "none",
+        "code": null,
+        "again": "next_reading",
+        "account": "active",
+        "holds": "all_raises",
+        "task": "budget_unknown",
+        "alarm": "budget_unreadable",
+        "sent": 0,
+        "pauses": false,
+        "dailyMinor": null,
+        "nearEvents": 0
+      }
+    },
+    {
+      "id": "error-76",
+      "title": "a person's campaign whose list of ad groups broke off: unknown",
+      "requirement": "contract 5.12",
+      "step": "TADT2S11a",
+      "at": "listObjects",
+      "answer": "ok",
+      "class": null,
+      "origin": "connected",
+      "given": {
+        "path": "ordinary",
+        "campaign_automation_type": "MANUAL",
+        "ours": false,
+        "status": "active",
+        "budget_mode": "BUDGET_MODE_INFINITE",
+        "adGroups": [
+          {
+            "status": "active",
+            "dailyMinor": 3000
+          },
+          {
+            "status": "paused",
+            "dailyMinor": 2000
+          }
+        ],
+        "listComplete": false
+      },
+      "expect": {
+        "change": "none",
+        "code": null,
+        "again": "next_reading",
+        "account": "active",
+        "holds": "all_raises",
+        "task": "budget_unknown",
+        "alarm": "budget_unreadable",
+        "sent": 0,
+        "pauses": false,
+        "dailyMinor": null,
+        "nearEvents": 0
+      }
+    },
+    {
+      "id": "error-77",
+      "title": "a person's campaign with an ad group row older than its own row: unknown",
+      "requirement": "contract 5.12",
+      "step": "TADT2S11a",
+      "at": "listObjects",
+      "answer": "ok",
+      "class": null,
+      "origin": "connected",
+      "given": {
+        "path": "ordinary",
+        "campaign_automation_type": "MANUAL",
+        "ours": false,
+        "status": "active",
+        "budget_mode": "BUDGET_MODE_INFINITE",
+        "adGroups": [
+          {
+            "status": "active",
+            "dailyMinor": 3000
+          },
+          {
+            "status": "paused",
+            "dailyMinor": 2000,
+            "olderThanCampaign": true
+          }
+        ],
+        "listComplete": true
+      },
+      "expect": {
+        "change": "none",
+        "code": null,
+        "again": "next_reading",
+        "account": "active",
+        "holds": "all_raises",
+        "task": "budget_unknown",
+        "alarm": "budget_unreadable",
+        "sent": 0,
+        "pauses": false,
+        "dailyMinor": null,
+        "nearEvents": 0
+      }
+    },
+    {
+      "id": "error-78",
+      "title": "a campaign of ours with budgets on its ad groups, all known: stays unknown",
+      "requirement": "contract 5.12",
+      "step": "TADT2S11a",
+      "at": "listObjects",
+      "answer": "ok",
+      "class": null,
+      "origin": "connected",
+      "given": {
+        "path": "smart",
+        "ours": true,
+        "status": "active",
+        "budget_mode": "BUDGET_MODE_INFINITE",
+        "adGroups": [
+          {
+            "status": "active",
+            "dailyMinor": 3000
+          },
+          {
+            "status": "paused",
+            "dailyMinor": 2000
+          }
+        ],
+        "listComplete": true
+      },
+      "expect": {
+        "change": "none",
+        "code": null,
+        "again": "next_reading",
+        "account": "active",
+        "holds": "all_raises",
+        "task": "budget_unknown",
+        "alarm": "budget_unreadable",
+        "sent": 0,
+        "pauses": false,
+        "dailyMinor": null,
+        "nearEvents": 0
+      }
+    },
+    {
+      "id": "error-79",
+      "title": "a campaign of ours with budgets on its ad groups, one unknown: unknown",
+      "requirement": "contract 5.12",
+      "step": "TADT2S11a",
+      "at": "listObjects",
+      "answer": "ok",
+      "class": null,
+      "origin": "connected",
+      "given": {
+        "path": "smart",
+        "ours": true,
+        "status": "active",
+        "budget_mode": "BUDGET_MODE_INFINITE",
+        "adGroups": [
+          {
+            "status": "active",
+            "dailyMinor": 3000
+          },
+          {
+            "status": "active",
+            "dailyMinor": null
+          }
+        ],
+        "listComplete": true
+      },
+      "expect": {
+        "change": "none",
+        "code": null,
+        "again": "next_reading",
+        "account": "active",
+        "holds": "all_raises",
+        "task": "budget_unknown",
+        "alarm": "budget_unreadable",
+        "sent": 0,
+        "pauses": false,
+        "dailyMinor": null,
+        "nearEvents": 0
+      }
+    },
+    {
+      "id": "error-80",
+      "title": "a campaign of ours without a budget and without any ad group: unknown, never 0",
+      "requirement": "contract 5.12",
+      "step": "TADT2S11a",
+      "at": "listObjects",
+      "answer": "ok",
+      "class": null,
+      "origin": "connected",
+      "given": {
+        "path": "smart",
+        "ours": true,
+        "status": "active",
+        "budget_mode": "BUDGET_MODE_INFINITE",
+        "adGroups": [],
+        "listComplete": true
+      },
+      "expect": {
+        "change": "none",
+        "code": null,
+        "again": "next_reading",
+        "account": "active",
+        "holds": "all_raises",
+        "task": "budget_unknown",
+        "alarm": "budget_unreadable",
+        "sent": 0,
+        "pauses": false,
+        "dailyMinor": null,
+        "nearEvents": 0
+      }
+    },
+    {
+      "id": "error-81",
+      "title": "a campaign of ours whose only ad group is removed: unknown, never 0",
+      "requirement": "contract 5.12",
+      "step": "TADT2S11a",
+      "at": "listObjects",
+      "answer": "ok",
+      "class": null,
+      "origin": "connected",
+      "given": {
+        "path": "smart",
+        "ours": true,
+        "status": "active",
+        "budget_mode": "BUDGET_MODE_INFINITE",
+        "adGroups": [
+          {
+            "status": "removed",
+            "dailyMinor": 9000
+          }
+        ],
+        "listComplete": true
+      },
+      "expect": {
+        "change": "none",
+        "code": null,
+        "again": "next_reading",
+        "account": "active",
+        "holds": "all_raises",
+        "task": "budget_unknown",
+        "alarm": "budget_unreadable",
+        "sent": 0,
+        "pauses": false,
+        "dailyMinor": null,
+        "nearEvents": 0
+      }
+    },
+    {
+      "id": "error-82",
+      "title": "a campaign of ours whose list of ad groups broke off: unknown",
+      "requirement": "contract 5.12",
+      "step": "TADT2S11a",
+      "at": "listObjects",
+      "answer": "ok",
+      "class": null,
+      "origin": "connected",
+      "given": {
+        "path": "smart",
+        "ours": true,
+        "status": "active",
+        "budget_mode": "BUDGET_MODE_INFINITE",
+        "adGroups": [
+          {
+            "status": "active",
+            "dailyMinor": 3000
+          },
+          {
+            "status": "paused",
+            "dailyMinor": 2000
+          }
+        ],
+        "listComplete": false
+      },
+      "expect": {
+        "change": "none",
+        "code": null,
+        "again": "next_reading",
+        "account": "active",
+        "holds": "all_raises",
+        "task": "budget_unknown",
+        "alarm": "budget_unreadable",
+        "sent": 0,
+        "pauses": false,
+        "dailyMinor": null,
+        "nearEvents": 0
+      }
+    },
+    {
+      "id": "error-83",
+      "title": "a campaign of ours with an ad group row older than its own row: unknown",
+      "requirement": "contract 5.12",
+      "step": "TADT2S11a",
+      "at": "listObjects",
+      "answer": "ok",
+      "class": null,
+      "origin": "connected",
+      "given": {
+        "path": "smart",
+        "ours": true,
+        "status": "active",
+        "budget_mode": "BUDGET_MODE_INFINITE",
+        "adGroups": [
+          {
+            "status": "active",
+            "dailyMinor": 3000
+          },
+          {
+            "status": "paused",
+            "dailyMinor": 2000,
+            "olderThanCampaign": true
+          }
+        ],
+        "listComplete": true
+      },
+      "expect": {
+        "change": "none",
+        "code": null,
+        "again": "next_reading",
+        "account": "active",
+        "holds": "all_raises",
+        "task": "budget_unknown",
+        "alarm": "budget_unreadable",
+        "sent": 0,
+        "pauses": false,
+        "dailyMinor": null,
+        "nearEvents": 0
+      }
+    },
+    {
+      "id": "error-84",
+      "title": "an unknown budget alone is no limit reached: no event",
+      "requirement": "Q41.1581, 4",
+      "step": "TADT2S11a",
+      "at": "listObjects",
+      "answer": "ok",
+      "class": null,
+      "origin": "managed",
+      "given": {
+        "limitMinor": 100000,
+        "spentMinor": 10000,
+        "unknownCampaigns": 1
+      },
+      "expect": {
+        "change": "none",
+        "code": null,
+        "again": "next_reading",
+        "account": "active",
+        "holds": "all_raises",
+        "task": "budget_unknown",
+        "alarm": "budget_unreadable",
+        "sent": 0,
+        "pauses": false,
+        "dailyMinor": null,
+        "nearEvents": 0
+      }
+    },
+    {
+      "id": "error-85",
+      "title": "an unknown budget, and the known spending reaches 80 % of the limit: one event",
+      "requirement": "Q41.1581, 4",
+      "step": "TADT2S11a",
+      "at": "listObjects",
+      "answer": "ok",
+      "class": null,
+      "origin": "managed",
+      "given": {
+        "limitMinor": 100000,
+        "spentMinor": 80000,
+        "unknownCampaigns": 1,
+        "looks": 4
+      },
+      "expect": {
+        "change": "none",
+        "code": null,
+        "again": "next_reading",
+        "account": "active",
+        "holds": "all_raises",
+        "task": "budget_unknown",
+        "alarm": "budget_unreadable",
+        "sent": 0,
+        "pauses": false,
+        "dailyMinor": null,
+        "nearEvents": 1
+      }
+    },
+    {
+      "id": "error-86",
+      "title": "a promoted post in one of three accounts that ends: the raises of all three wait, and go on after 3 days without a difference",
+      "requirement": "Q41.1581",
+      "step": "TADT2S11b",
+      "at": "readFigures",
+      "answer": "ok",
+      "class": null,
+      "origin": "connected",
+      "given": {
+        "level": "account",
+        "beside": "campaign",
+        "accounts": 3,
+        "postIn": 1,
+        "postEndsDay": 2,
+        "daysWithout": 3
+      },
+      "expect": {
+        "change": "applied",
+        "code": null,
+        "again": "next_reading",
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": null,
+        "sent": 0,
+        "pauses": false,
+        "dailyMinor": 0,
+        "nearEvents": 0,
+        "counts": {
+          "accountsHeld": 3,
+          "refusedForGood": 0,
+          "daysUntilGoesOn": 3
+        }
+      }
+    },
+    {
+      "id": "error-87",
+      "title": "a promoted post that lasts a month: the raises wait, the campaigns end at their end days",
+      "requirement": "Q41.1581",
+      "step": "TADT2S11b",
+      "at": "readFigures",
+      "answer": "ok",
+      "class": null,
+      "origin": "connected",
+      "given": {
+        "level": "account",
+        "beside": "campaign",
+        "accounts": 3,
+        "postIn": 1,
+        "postDays": 31
+      },
+      "expect": {
+        "change": "waiting",
+        "code": "stale",
+        "again": "next_reading",
+        "account": "active",
+        "holds": "all_raises",
+        "task": "unseen_spending",
+        "alarm": null,
+        "sent": 0,
+        "pauses": false,
+        "dailyMinor": null,
+        "nearEvents": 0,
+        "counts": {
+          "accountsHeld": 3,
+          "refusedForGood": 0,
+          "campaignsPastEndDay": 0
+        }
+      }
+    },
+    {
+      "id": "error-88",
+      "title": "a managed account, the difference seen again after 59 minutes: no stop yet",
+      "requirement": "Q41.1581, 5",
+      "step": "TADT2S11b",
+      "at": "readFigures",
+      "answer": "ok",
+      "class": null,
+      "origin": "managed",
+      "given": {
+        "currency": "USD",
+        "accountMinor": 12000,
+        "campaignsMinor": 9000,
+        "minutesBetween": 59
+      },
+      "expect": {
+        "change": "none",
+        "code": null,
+        "again": "next_reading",
+        "account": "active",
+        "holds": "all_raises",
+        "task": "unseen_spending",
+        "alarm": null,
+        "sent": 0,
+        "pauses": false,
+        "dailyMinor": null
+      }
+    },
+    {
+      "id": "error-89",
+      "title": "a managed account, the difference seen again after 61 minutes: stopped",
+      "requirement": "Q41.1581, 5",
+      "step": "TADT2S11b",
+      "at": "readFigures",
+      "answer": "ok",
+      "class": null,
+      "origin": "managed",
+      "given": {
+        "currency": "USD",
+        "accountMinor": 12000,
+        "campaignsMinor": 9000,
+        "minutesBetween": 61
+      },
+      "expect": {
+        "change": "none",
+        "code": null,
+        "again": "next_reading",
+        "account": "stopped",
+        "holds": "all_raises",
+        "task": "unseen_spending",
+        "alarm": "changed_outside",
+        "sent": 0,
+        "pauses": true,
+        "dailyMinor": null
+      }
+    },
+    {
+      "id": "error-90",
+      "title": "a managed account, a difference below one whole unit: no stop",
+      "requirement": "Q41.1581, 5",
+      "step": "TADT2S11b",
+      "at": "readFigures",
+      "answer": "ok",
+      "class": null,
+      "origin": "managed",
+      "given": {
+        "currency": "USD",
+        "accountMinor": 9099,
+        "campaignsMinor": 9000,
+        "minutesBetween": 61
+      },
+      "expect": {
+        "change": "none",
+        "code": null,
+        "again": "next_reading",
+        "account": "active",
+        "holds": "all_raises",
+        "task": "unseen_spending",
+        "alarm": null,
+        "sent": 0,
+        "pauses": false,
+        "dailyMinor": null
+      }
+    },
+    {
+      "id": "error-91",
+      "title": "a removed campaign of ours is missing in both readings, alone: its own spending explains the difference, no stop",
+      "requirement": "contract 5.14",
+      "step": "TADT2S11b",
+      "at": "readFigures",
+      "answer": "ok",
+      "class": null,
+      "origin": "managed",
+      "given": {
+        "currency": "USD",
+        "accountMinor": 12000,
+        "campaignsMinor": 9000,
+        "missingOursMinor": 3000,
+        "minutesBetween": 61
+      },
+      "expect": {
+        "change": "none",
+        "code": null,
+        "again": "next_reading",
+        "account": "active",
+        "holds": "all_raises",
+        "task": "unseen_spending",
+        "alarm": null,
+        "sent": 0,
+        "pauses": false,
+        "dailyMinor": null,
+        "counts": {
+          "guardItemMinor": 3000,
+          "strangerMinor": 0
+        }
+      }
+    },
+    {
+      "id": "error-92",
+      "title": "a removed campaign of ours is missing in both readings, with a stranger's spending beside it: stopped",
+      "requirement": "contract 5.14",
+      "step": "TADT2S11b",
+      "at": "readFigures",
+      "answer": "ok",
+      "class": null,
+      "origin": "managed",
+      "given": {
+        "currency": "USD",
+        "accountMinor": 14000,
+        "campaignsMinor": 9000,
+        "missingOursMinor": 3000,
+        "strangerMinor": 2000,
+        "minutesBetween": 61
+      },
+      "expect": {
+        "change": "none",
+        "code": null,
+        "again": "next_reading",
+        "account": "stopped",
+        "holds": "all_raises",
+        "task": "unseen_spending",
+        "alarm": "changed_outside",
+        "sent": 0,
+        "pauses": true,
+        "dailyMinor": null,
+        "counts": {
+          "guardItemMinor": 5000,
+          "strangerMinor": 2000
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,328 @@
+{
+  "requirement": "Q41.1579, 4",
+  "note": "Leads and results. `listLeads` has no object ids on any page, because a `task_id` stands in no table of ours; in their place the reader asks `owned` for the form before each request and sends nothing on a no. `counts` says what is stored and sent; `requests` counts the requests of the attack.",
+  "cases": [
+    {
+      "id": "error-54",
+      "title": "leads in three regions: each one once",
+      "requirement": "Q41.1579, 4",
+      "step": "TADT2S16",
+      "at": "listLeads",
+      "answer": "ok",
+      "class": null,
+      "origin": "connected",
+      "given": {
+        "form": "7400000000000000011",
+        "regions": ["us", "eu", "sg"],
+        "leadsIn": {
+          "us": 2,
+          "eu": 1,
+          "sg": 1
+        }
+      },
+      "expect": {
+        "change": "none",
+        "code": null,
+        "again": "next_reading",
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": null,
+        "sent": 0,
+        "pauses": false,
+        "counts": {
+          "stored": 4,
+          "storedTwice": 0
+        }
+      }
+    },
+    {
+      "id": "error-55",
+      "title": "the same list read twice: each lead once",
+      "requirement": "Q41.1579, 4",
+      "step": "TADT2S16",
+      "at": "listLeads",
+      "answer": "ok",
+      "class": null,
+      "origin": "connected",
+      "given": {
+        "form": "7400000000000000011",
+        "regions": ["us", "eu", "sg"],
+        "leadsIn": {
+          "us": 2,
+          "eu": 1,
+          "sg": 1
+        },
+        "reads": 2
+      },
+      "expect": {
+        "change": "none",
+        "code": null,
+        "again": "next_reading",
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": null,
+        "sent": 0,
+        "pauses": false,
+        "counts": {
+          "stored": 4,
+          "storedTwice": 0
+        }
+      }
+    },
+    {
+      "id": "error-56",
+      "title": "a wire that leaves out the second region is noticed",
+      "requirement": "contract 5.21",
+      "step": "TADT2S16",
+      "at": "listLeads",
+      "answer": "ok",
+      "class": null,
+      "origin": "connected",
+      "given": {
+        "form": "7400000000000000011",
+        "regions": ["us", "eu", "sg"],
+        "leadsIn": {
+          "us": 2,
+          "eu": 1,
+          "sg": 1
+        },
+        "planted": "one_region_left_out"
+      },
+      "expect": {
+        "change": "none",
+        "code": null,
+        "again": "next_reading",
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": null,
+        "sent": 0,
+        "pauses": false,
+        "counts": {
+          "stored": 3,
+          "missing": 1,
+          "noticed": 1
+        }
+      }
+    },
+    {
+      "id": "error-57",
+      "title": "the list breaks off in the second region: it starts anew from the first page with the same `from`",
+      "requirement": "Q41.1579, 4",
+      "step": "TADT2S16",
+      "at": "listLeads",
+      "answer": "50000",
+      "class": "transient",
+      "origin": "connected",
+      "given": {
+        "form": "7400000000000000011",
+        "regions": ["us", "eu", "sg"],
+        "breaksAt": "eu",
+        "from": "2027-01-10T00:00:00.000Z",
+        "nextFrom": "2027-01-10T00:00:00.000Z",
+        "nextCursor": null,
+        "leadsIn": {
+          "us": 2,
+          "eu": 1,
+          "sg": 1
+        }
+      },
+      "expect": {
+        "change": "none",
+        "code": null,
+        "again": "next_reading",
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": null,
+        "sent": 0,
+        "pauses": false,
+        "counts": {
+          "stored": 4,
+          "storedTwice": 0
+        }
+      }
+    },
+    {
+      "id": "error-58",
+      "title": "T1's reader is asked for a form of T2: nothing is sent",
+      "requirement": "Q41.1579, 4",
+      "step": "TADT2S16",
+      "at": "listLeads",
+      "answer": "wrong_account",
+      "class": null,
+      "origin": "connected",
+      "given": {
+        "form": "7400000000000000021",
+        "heldBy": "T2",
+        "page": "first"
+      },
+      "expect": {
+        "change": "none",
+        "code": null,
+        "again": null,
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": null,
+        "sent": 0,
+        "pauses": false,
+        "counts": {
+          "requests": 0,
+          "stored": 0
+        }
+      }
+    },
+    {
+      "id": "error-59",
+      "title": "the form goes to T2 between two pages: nothing more is sent",
+      "requirement": "Q41.1579, 4",
+      "step": "TADT2S16",
+      "at": "listLeads",
+      "answer": "wrong_account",
+      "class": null,
+      "origin": "connected",
+      "given": {
+        "form": "7400000000000000021",
+        "heldBy": "T2",
+        "page": "middle",
+        "pagesBefore": 1
+      },
+      "expect": {
+        "change": "none",
+        "code": null,
+        "again": null,
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": null,
+        "sent": 0,
+        "pauses": false,
+        "counts": {
+          "requests": 0,
+          "stored": 0
+        }
+      }
+    },
+    {
+      "id": "error-60",
+      "title": "ad_id is that of a creative and matches no ad of ours: the lead still arrives",
+      "requirement": "Q41.1579, 4",
+      "step": "TADT2S16",
+      "at": "listLeads",
+      "answer": "ok",
+      "class": null,
+      "origin": "connected",
+      "given": {
+        "form": "7400000000000000011",
+        "adId": "7900000000000000001",
+        "ourAds": ["7320000000000000011"]
+      },
+      "expect": {
+        "change": "none",
+        "code": null,
+        "again": "next_reading",
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": null,
+        "sent": 0,
+        "pauses": false,
+        "counts": {
+          "stored": 1,
+          "matchedAds": 0
+        }
+      }
+    },
+    {
+      "id": "error-61",
+      "title": "one bad result beside two good ones: only the bad one is left out",
+      "requirement": "Q41.1510",
+      "step": "TADT2S16",
+      "at": "sendResults",
+      "answer": "amount_invalid",
+      "class": "invalid",
+      "origin": "connected",
+      "given": {
+        "target": "crm:7600000000000000011",
+        "results": ["good", "bad", "good"]
+      },
+      "expect": {
+        "change": "none",
+        "code": null,
+        "again": null,
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": null,
+        "sent": 1,
+        "pauses": false,
+        "counts": {
+          "done": 2,
+          "refused": 1
+        }
+      }
+    },
+    {
+      "id": "error-62",
+      "title": "20001, partly successful: each result is in doubt",
+      "requirement": "Q41.1510",
+      "step": "TADT2S16",
+      "at": "sendResults",
+      "answer": "20001",
+      "class": "unknown",
+      "origin": "connected",
+      "given": {
+        "target": "crm:7600000000000000011",
+        "results": ["good", "good", "good"]
+      },
+      "expect": {
+        "change": "none",
+        "code": null,
+        "again": "next_reading",
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": null,
+        "sent": 1,
+        "pauses": false,
+        "counts": {
+          "done": 0,
+          "inDoubt": 3
+        }
+      }
+    },
+    {
+      "id": "error-63",
+      "title": "a result target of T2: nothing is sent",
+      "requirement": "Q41.1509",
+      "step": "TADT2S16",
+      "at": "sendResults",
+      "answer": "other_object",
+      "class": null,
+      "origin": "connected",
+      "given": {
+        "target": "crm:7600000000000000021",
+        "heldBy": "T2",
+        "results": ["good"]
+      },
+      "expect": {
+        "change": "none",
+        "code": null,
+        "again": null,
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": null,
+        "sent": 0,
+        "pauses": false,
+        "counts": {
+          "requests": 0,
+          "done": 0
+        }
+      }
+    }
+  ]
+}

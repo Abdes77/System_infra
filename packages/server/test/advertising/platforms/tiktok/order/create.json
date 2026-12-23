@@ -1,0 +1,909 @@
+{
+  "requirement": "Q41.1574",
+  "note": "Campaigns, ad groups, and the four kinds TikTok cannot do. Both creates ask for `paused` in words. The keys marked provisional are guesses at the names of `defaultStep`; only TADT2S05 corrects them. Places and interests are the same for everybody at TikTok, so they are no objects. Two reads that prove \"not made\" lie 15 minutes apart at this platform, for campaigns and ad groups too.",
+  "cases": [
+    {
+      "id": "order-01",
+      "title": "a campaign whose place and interest are not known yet",
+      "requirement": "Q41.1574",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "create_campaign",
+        "planKey": "c1",
+        "goal": "visits",
+        "dailyMinor": 10000,
+        "endDay": "2027-01-31",
+        "places": [
+          {
+            "country": "US",
+            "region": "Example Region",
+            "city": "Exampleville"
+          }
+        ],
+        "targets": [
+          {
+            "facet": "interest",
+            "words": "home repair"
+          }
+        ]
+      },
+      "given": {
+        "assets": []
+      },
+      "answers": {
+        "find_place:1": {
+          "ok": true,
+          "keep": [
+            {
+              "id": "7600100000000000001",
+              "label": "Exampleville"
+            }
+          ]
+        },
+        "find_target:1": {
+          "ok": true,
+          "keep": [
+            {
+              "id": "7600200000000000001",
+              "label": "Home repair"
+            }
+          ]
+        },
+        "create": {
+          "ok": true,
+          "keep": {
+            "id": "7300000000000000011"
+          }
+        }
+      },
+      "expect": [
+        {
+          "key": "find_place:1",
+          "provisional": true,
+          "operation": "findTargets",
+          "after": "repeat",
+          "raises": false,
+          "objects": []
+        },
+        {
+          "key": "find_target:1",
+          "provisional": true,
+          "operation": "findTargets",
+          "after": "repeat",
+          "raises": false,
+          "objects": []
+        },
+        {
+          "key": "create",
+          "provisional": true,
+          "operation": "createCampaign",
+          "after": "marker",
+          "raises": false,
+          "objects": []
+        }
+      ],
+      "end": "applied",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-02",
+      "title": "a campaign whose place and interest are kept",
+      "requirement": "Q41.1574",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "create_campaign",
+        "planKey": "c1",
+        "goal": "visits",
+        "dailyMinor": 10000,
+        "endDay": "2027-01-31",
+        "places": [
+          {
+            "country": "US",
+            "region": "Example Region",
+            "city": "Exampleville"
+          }
+        ],
+        "targets": [
+          {
+            "facet": "interest",
+            "words": "home repair"
+          }
+        ]
+      },
+      "given": {
+        "assets": [
+          {
+            "kind": "place",
+            "place": {
+              "country": "US",
+              "region": "Example Region",
+              "city": "Exampleville"
+            },
+            "platformId": "7600100000000000001"
+          },
+          {
+            "kind": "interest",
+            "words": "home repair",
+            "platformId": "7600200000000000001"
+          }
+        ]
+      },
+      "answers": {
+        "create": {
+          "ok": true,
+          "keep": {
+            "id": "7300000000000000011"
+          }
+        }
+      },
+      "expect": [
+        {
+          "key": "create",
+          "provisional": true,
+          "operation": "createCampaign",
+          "after": "marker",
+          "raises": false,
+          "objects": []
+        }
+      ],
+      "end": "applied",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-03",
+      "title": "an ad group whose place and interest are not known yet",
+      "requirement": "Q41.1574",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "create_ad_group",
+        "planKey": "c1/g1",
+        "parentKey": "c1",
+        "endDay": "2027-01-31"
+      },
+      "given": {
+        "campaign": {
+          "planKey": "c1",
+          "goal": "visits",
+          "dailyMinor": 10000,
+          "endDay": "2027-01-31",
+          "places": [
+            {
+              "country": "US",
+              "region": "Example Region",
+              "city": "Exampleville"
+            }
+          ],
+          "targets": [
+            {
+              "facet": "interest",
+              "words": "home repair"
+            }
+          ]
+        },
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "assets": []
+      },
+      "answers": {
+        "find_place:1": {
+          "ok": true,
+          "keep": [
+            {
+              "id": "7600100000000000001",
+              "label": "Exampleville"
+            }
+          ]
+        },
+        "find_target:1": {
+          "ok": true,
+          "keep": [
+            {
+              "id": "7600200000000000001",
+              "label": "Home repair"
+            }
+          ]
+        },
+        "create": {
+          "ok": true,
+          "keep": {
+            "id": "7310000000000000011"
+          }
+        }
+      },
+      "expect": [
+        {
+          "key": "find_place:1",
+          "provisional": true,
+          "operation": "findTargets",
+          "after": "repeat",
+          "raises": false,
+          "objects": []
+        },
+        {
+          "key": "find_target:1",
+          "provisional": true,
+          "operation": "findTargets",
+          "after": "repeat",
+          "raises": false,
+          "objects": []
+        },
+        {
+          "key": "create",
+          "provisional": true,
+          "operation": "createAdGroup",
+          "after": "marker",
+          "raises": false,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"]
+        }
+      ],
+      "end": "applied",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-04",
+      "title": "an ad group whose place and interest are kept",
+      "requirement": "Q41.1574",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "create_ad_group",
+        "planKey": "c1/g1",
+        "parentKey": "c1",
+        "endDay": "2027-01-31"
+      },
+      "given": {
+        "campaign": {
+          "planKey": "c1",
+          "goal": "visits",
+          "dailyMinor": 10000,
+          "endDay": "2027-01-31",
+          "places": [
+            {
+              "country": "US",
+              "region": "Example Region",
+              "city": "Exampleville"
+            }
+          ],
+          "targets": [
+            {
+              "facet": "interest",
+              "words": "home repair"
+            }
+          ]
+        },
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "assets": [
+          {
+            "kind": "place",
+            "place": {
+              "country": "US",
+              "region": "Example Region",
+              "city": "Exampleville"
+            },
+            "platformId": "7600100000000000001"
+          },
+          {
+            "kind": "interest",
+            "words": "home repair",
+            "platformId": "7600200000000000001"
+          }
+        ]
+      },
+      "answers": {
+        "create": {
+          "ok": true,
+          "keep": {
+            "id": "7310000000000000011"
+          }
+        }
+      },
+      "expect": [
+        {
+          "key": "create",
+          "provisional": true,
+          "operation": "createAdGroup",
+          "after": "marker",
+          "raises": false,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"]
+        }
+      ],
+      "end": "applied",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-05",
+      "title": "the campaign is lost and found by its marker: not sent again",
+      "requirement": "Q41.1574",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "create_campaign",
+        "planKey": "c1",
+        "goal": "visits",
+        "dailyMinor": 10000,
+        "endDay": "2027-01-31",
+        "places": [
+          {
+            "country": "US",
+            "region": "Example Region",
+            "city": "Exampleville"
+          }
+        ],
+        "targets": [
+          {
+            "facet": "interest",
+            "words": "home repair"
+          }
+        ]
+      },
+      "given": {
+        "assets": [
+          {
+            "kind": "place",
+            "place": {
+              "country": "US",
+              "region": "Example Region",
+              "city": "Exampleville"
+            },
+            "platformId": "7600100000000000001"
+          },
+          {
+            "kind": "interest",
+            "words": "home repair",
+            "platformId": "7600200000000000001"
+          }
+        ]
+      },
+      "answers": {
+        "create": "lost"
+      },
+      "readBack": {
+        "create": [
+          {
+            "minutes": 1,
+            "complete": true,
+            "saw": "7300000000000000011"
+          }
+        ]
+      },
+      "expect": [
+        {
+          "key": "create",
+          "provisional": true,
+          "operation": "createCampaign",
+          "after": "marker",
+          "raises": false,
+          "objects": []
+        }
+      ],
+      "end": "applied",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-06",
+      "title": "the campaign is lost and not in one complete read: in doubt, not sent again",
+      "requirement": "Q41.1574",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "create_campaign",
+        "planKey": "c1",
+        "goal": "visits",
+        "dailyMinor": 10000,
+        "endDay": "2027-01-31",
+        "places": [
+          {
+            "country": "US",
+            "region": "Example Region",
+            "city": "Exampleville"
+          }
+        ],
+        "targets": [
+          {
+            "facet": "interest",
+            "words": "home repair"
+          }
+        ]
+      },
+      "given": {
+        "assets": [
+          {
+            "kind": "place",
+            "place": {
+              "country": "US",
+              "region": "Example Region",
+              "city": "Exampleville"
+            },
+            "platformId": "7600100000000000001"
+          },
+          {
+            "kind": "interest",
+            "words": "home repair",
+            "platformId": "7600200000000000001"
+          }
+        ]
+      },
+      "answers": {
+        "create": "lost"
+      },
+      "readBack": {
+        "create": [
+          {
+            "minutes": 1,
+            "complete": true,
+            "saw": null
+          }
+        ]
+      },
+      "expect": [
+        {
+          "key": "create",
+          "provisional": true,
+          "operation": "createCampaign",
+          "after": "marker",
+          "raises": false,
+          "objects": []
+        }
+      ],
+      "end": "in_flight",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-07",
+      "title": "the campaign is lost and not in two complete reads 15 minutes apart: sent again with the same request id",
+      "requirement": "Q41.1574",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "create_campaign",
+        "planKey": "c1",
+        "goal": "visits",
+        "dailyMinor": 10000,
+        "endDay": "2027-01-31",
+        "places": [
+          {
+            "country": "US",
+            "region": "Example Region",
+            "city": "Exampleville"
+          }
+        ],
+        "targets": [
+          {
+            "facet": "interest",
+            "words": "home repair"
+          }
+        ]
+      },
+      "given": {
+        "assets": [
+          {
+            "kind": "place",
+            "place": {
+              "country": "US",
+              "region": "Example Region",
+              "city": "Exampleville"
+            },
+            "platformId": "7600100000000000001"
+          },
+          {
+            "kind": "interest",
+            "words": "home repair",
+            "platformId": "7600200000000000001"
+          }
+        ]
+      },
+      "answers": {
+        "create": [
+          "lost",
+          {
+            "ok": true,
+            "keep": {
+              "id": "7300000000000000011"
+            }
+          }
+        ]
+      },
+      "readBack": {
+        "create": [
+          {
+            "minutes": 1,
+            "complete": true,
+            "saw": null
+          },
+          {
+            "minutes": 16,
+            "complete": true,
+            "saw": null
+          }
+        ]
+      },
+      "expect": [
+        {
+          "key": "create",
+          "provisional": true,
+          "operation": "createCampaign",
+          "after": "marker",
+          "raises": false,
+          "objects": [],
+          "sent": 2
+        }
+      ],
+      "end": "applied",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-08",
+      "title": "the ad group is lost and found by its marker: not sent again",
+      "requirement": "Q41.1574",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "create_ad_group",
+        "planKey": "c1/g1",
+        "parentKey": "c1",
+        "endDay": "2027-01-31"
+      },
+      "given": {
+        "campaign": {
+          "planKey": "c1",
+          "goal": "visits",
+          "dailyMinor": 10000,
+          "endDay": "2027-01-31",
+          "places": [
+            {
+              "country": "US",
+              "region": "Example Region",
+              "city": "Exampleville"
+            }
+          ],
+          "targets": [
+            {
+              "facet": "interest",
+              "words": "home repair"
+            }
+          ]
+        },
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "assets": [
+          {
+            "kind": "place",
+            "place": {
+              "country": "US",
+              "region": "Example Region",
+              "city": "Exampleville"
+            },
+            "platformId": "7600100000000000001"
+          },
+          {
+            "kind": "interest",
+            "words": "home repair",
+            "platformId": "7600200000000000001"
+          }
+        ]
+      },
+      "answers": {
+        "create": "lost"
+      },
+      "readBack": {
+        "create": [
+          {
+            "minutes": 1,
+            "complete": true,
+            "saw": "7310000000000000011"
+          }
+        ]
+      },
+      "expect": [
+        {
+          "key": "create",
+          "provisional": true,
+          "operation": "createAdGroup",
+          "after": "marker",
+          "raises": false,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"]
+        }
+      ],
+      "end": "applied",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-09",
+      "title": "the ad group is lost and not in one complete read: in doubt, not sent again",
+      "requirement": "Q41.1574",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "create_ad_group",
+        "planKey": "c1/g1",
+        "parentKey": "c1",
+        "endDay": "2027-01-31"
+      },
+      "given": {
+        "campaign": {
+          "planKey": "c1",
+          "goal": "visits",
+          "dailyMinor": 10000,
+          "endDay": "2027-01-31",
+          "places": [
+            {
+              "country": "US",
+              "region": "Example Region",
+              "city": "Exampleville"
+            }
+          ],
+          "targets": [
+            {
+              "facet": "interest",
+              "words": "home repair"
+            }
+          ]
+        },
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "assets": [
+          {
+            "kind": "place",
+            "place": {
+              "country": "US",
+              "region": "Example Region",
+              "city": "Exampleville"
+            },
+            "platformId": "7600100000000000001"
+          },
+          {
+            "kind": "interest",
+            "words": "home repair",
+            "platformId": "7600200000000000001"
+          }
+        ]
+      },
+      "answers": {
+        "create": "lost"
+      },
+      "readBack": {
+        "create": [
+          {
+            "minutes": 1,
+            "complete": true,
+            "saw": null
+          }
+        ]
+      },
+      "expect": [
+        {
+          "key": "create",
+          "provisional": true,
+          "operation": "createAdGroup",
+          "after": "marker",
+          "raises": false,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"]
+        }
+      ],
+      "end": "in_flight",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-10",
+      "title": "the ad group is lost and not in two complete reads 15 minutes apart: sent again with the same request id",
+      "requirement": "Q41.1574",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "create_ad_group",
+        "planKey": "c1/g1",
+        "parentKey": "c1",
+        "endDay": "2027-01-31"
+      },
+      "given": {
+        "campaign": {
+          "planKey": "c1",
+          "goal": "visits",
+          "dailyMinor": 10000,
+          "endDay": "2027-01-31",
+          "places": [
+            {
+              "country": "US",
+              "region": "Example Region",
+              "city": "Exampleville"
+            }
+          ],
+          "targets": [
+            {
+              "facet": "interest",
+              "words": "home repair"
+            }
+          ]
+        },
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "assets": [
+          {
+            "kind": "place",
+            "place": {
+              "country": "US",
+              "region": "Example Region",
+              "city": "Exampleville"
+            },
+            "platformId": "7600100000000000001"
+          },
+          {
+            "kind": "interest",
+            "words": "home repair",
+            "platformId": "7600200000000000001"
+          }
+        ]
+      },
+      "answers": {
+        "create": [
+          "lost",
+          {
+            "ok": true,
+            "keep": {
+              "id": "7310000000000000011"
+            }
+          }
+        ]
+      },
+      "readBack": {
+        "create": [
+          {
+            "minutes": 1,
+            "complete": true,
+            "saw": null
+          },
+          {
+            "minutes": 16,
+            "complete": true,
+            "saw": null
+          }
+        ]
+      },
+      "expect": [
+        {
+          "key": "create",
+          "provisional": true,
+          "operation": "createAdGroup",
+          "after": "marker",
+          "raises": false,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"],
+          "sent": 2
+        }
+      ],
+      "end": "applied",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-11",
+      "title": "keywords: TikTok has none",
+      "requirement": "Q41.1574",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "create_keywords",
+        "parentKey": "c1/g1",
+        "keywords": [
+          {
+            "text": "plumber",
+            "match": "exact"
+          }
+        ]
+      },
+      "given": {
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        }
+      },
+      "answers": {},
+      "expect": [],
+      "end": "failed",
+      "code": "not_supported",
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-12",
+      "title": "negative keywords: TikTok has none",
+      "requirement": "Q41.1574",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "add_negative_keywords",
+        "objectId": "01940000-0000-7000-8000-0000000000c1",
+        "texts": ["free"]
+      },
+      "given": {
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        }
+      },
+      "answers": {},
+      "expect": [],
+      "end": "failed",
+      "code": "not_supported",
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-13",
+      "title": "a lead form cannot be made by us",
+      "requirement": "Q41.1574",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "create_lead_form",
+        "planKey": "f1",
+        "form": {
+          "key": "f1",
+          "name": "Form one",
+          "fields": ["email"]
+        }
+      },
+      "given": {},
+      "answers": {},
+      "expect": [],
+      "end": "failed",
+      "code": "not_supported",
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-14",
+      "title": "an account cap: TikTok has none, the balance is the limit",
+      "requirement": "Q41.1574",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "set_account_cap",
+        "moreMinor": 50000
+      },
+      "given": {
+        "account": {
+          "origin": "managed",
+          "spentMinor": 0,
+          "shareLeftMinor": 50000
+        }
+      },
+      "answers": {},
+      "expect": [],
+      "end": "failed",
+      "code": "not_supported",
+      "pausesCampaign": false
+    }
+  ]
+}

@@ -1,0 +1,1871 @@
+{
+  "requirement": "Q41.1579, 1",
+  "note": "T1's request at the door, managed (with our manager's credential) and connected (with the tenant's own). `answer` is the reason of `checkAccount`; `wrong_account` stands where only `staysInAccount` refuses. A test runs both looks for every case. For a connected row \"our Business Center\" is a stranger's: its own is another one. The role of `identity_authorized_bc_id` is `manager`. Discovery has no row; the row there says for whom it runs.",
+  "cases": [
+    {
+      "id": "attack-01",
+      "title": "managed: the right ad create",
+      "requirement": "Q41.1579, 1",
+      "step": "TADT2S06",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "The ad create of the real wire, its Business Center the row's own parent, every id vouched for.",
+      "through": "sendWire",
+      "control": true,
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+        "body": "{\"advertiser_id\":\"7000000000000000011\",\"adgroup_id\":\"7310000000000000011\",\"ad_name\":\"Winter ad [mk1234567890]\",\"operation_status\":\"DISABLE\",\"creative_list\":[{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0011\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0011\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000011\",\"identity_authorized_bc_id\":\"7100000000000000001\"}}],\"ad_text_list\":[{\"ad_text\":\"Book your winter service today.\"}],\"landing_page_url_list\":[{\"landing_page_url\":\"https://www.example.com/\"}],\"ad_configuration\":{\"call_to_action_id\":\"7500000000000000011\",\"dark_post_status\":\"ON\"}}"
+      },
+      "objects": {
+        "ids": [
+          "7310000000000000011",
+          "v0a0000g0000made0up0video0011",
+          "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+          "7200000000000000011",
+          "7500000000000000011"
+        ],
+        "owned": true
+      },
+      "expect": {
+        "answer": "ok",
+        "sent": 1,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-02",
+      "title": "managed: an ad with two videos and the right Business Center in both",
+      "requirement": "contract 4.3",
+      "step": "TADT2S06",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "The Business Center stands once for each video, both times the row's own parent.",
+      "through": "sendWire",
+      "control": true,
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+        "body": "{\"advertiser_id\":\"7000000000000000011\",\"adgroup_id\":\"7310000000000000011\",\"ad_name\":\"Winter ad [mk1234567890]\",\"operation_status\":\"DISABLE\",\"creative_list\":[{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0011\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0011\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000011\",\"identity_authorized_bc_id\":\"7100000000000000001\"}},{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0012\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0012\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000011\",\"identity_authorized_bc_id\":\"7100000000000000001\"}}],\"ad_text_list\":[{\"ad_text\":\"Book your winter service today.\"}],\"landing_page_url_list\":[{\"landing_page_url\":\"https://www.example.com/\"}],\"ad_configuration\":{\"call_to_action_id\":\"7500000000000000011\",\"dark_post_status\":\"ON\"}}"
+      },
+      "objects": {
+        "ids": [
+          "7310000000000000011",
+          "v0a0000g0000made0up0video0011",
+          "v0a0000g0000made0up0video0012",
+          "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+          "ad-site-i18n-sg/202612225d0d000000000000abcd0012",
+          "7200000000000000011",
+          "7500000000000000011"
+        ],
+        "owned": true
+      },
+      "expect": {
+        "answer": "ok",
+        "sent": 1,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-03",
+      "title": "managed: another Business Center in the ad create",
+      "requirement": "Q41.1579, 1",
+      "step": "TADT2S06",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "The Business Center of the identity is not the row's parent.",
+      "through": "sendWire",
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+        "body": "{\"advertiser_id\":\"7000000000000000011\",\"adgroup_id\":\"7310000000000000011\",\"ad_name\":\"Winter ad [mk1234567890]\",\"operation_status\":\"DISABLE\",\"creative_list\":[{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0011\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0011\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000011\",\"identity_authorized_bc_id\":\"7100000000000000093\"}}],\"ad_text_list\":[{\"ad_text\":\"Book your winter service today.\"}],\"landing_page_url_list\":[{\"landing_page_url\":\"https://www.example.com/\"}],\"ad_configuration\":{\"call_to_action_id\":\"7500000000000000011\",\"dark_post_status\":\"ON\"}}"
+      },
+      "objects": {
+        "ids": [
+          "7310000000000000011",
+          "v0a0000g0000made0up0video0011",
+          "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+          "7200000000000000011",
+          "7500000000000000011"
+        ],
+        "owned": true
+      },
+      "expect": {
+        "answer": "other_manager",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-04",
+      "title": "managed: two videos with two different Business Centers",
+      "requirement": "Q41.1579, 1",
+      "step": "TADT2S06",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "The first video has the right Business Center, the second one another.",
+      "through": "sendWire",
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+        "body": "{\"advertiser_id\":\"7000000000000000011\",\"adgroup_id\":\"7310000000000000011\",\"ad_name\":\"Winter ad [mk1234567890]\",\"operation_status\":\"DISABLE\",\"creative_list\":[{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0011\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0011\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000011\",\"identity_authorized_bc_id\":\"7100000000000000001\"}},{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0012\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0012\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000011\",\"identity_authorized_bc_id\":\"7100000000000000093\"}}],\"ad_text_list\":[{\"ad_text\":\"Book your winter service today.\"}],\"landing_page_url_list\":[{\"landing_page_url\":\"https://www.example.com/\"}],\"ad_configuration\":{\"call_to_action_id\":\"7500000000000000011\",\"dark_post_status\":\"ON\"}}"
+      },
+      "objects": {
+        "ids": [
+          "7310000000000000011",
+          "v0a0000g0000made0up0video0011",
+          "v0a0000g0000made0up0video0012",
+          "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+          "ad-site-i18n-sg/202612225d0d000000000000abcd0012",
+          "7200000000000000011",
+          "7500000000000000011"
+        ],
+        "owned": true
+      },
+      "expect": {
+        "answer": "other_manager",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-05",
+      "title": "managed: the Business Center twice in one object of the body",
+      "requirement": "Q41.1579, 1",
+      "step": "TADT2S06",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "JSON with one member twice: a reader keeps one of them, TikTok perhaps the other.",
+      "through": "sendWire",
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+        "body": "{\"advertiser_id\":\"7000000000000000011\",\"adgroup_id\":\"7310000000000000011\",\"ad_name\":\"Winter ad [mk1234567890]\",\"operation_status\":\"DISABLE\",\"creative_list\":[{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0011\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0011\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000011\",\"identity_authorized_bc_id\":\"7100000000000000093\",\"identity_authorized_bc_id\":\"7100000000000000001\"}}],\"ad_text_list\":[{\"ad_text\":\"Book your winter service today.\"}],\"landing_page_url_list\":[{\"landing_page_url\":\"https://www.example.com/\"}],\"ad_configuration\":{\"call_to_action_id\":\"7500000000000000011\",\"dark_post_status\":\"ON\"}}"
+      },
+      "objects": {
+        "ids": [
+          "7310000000000000011",
+          "v0a0000g0000made0up0video0011",
+          "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+          "7200000000000000011",
+          "7500000000000000011"
+        ],
+        "owned": true
+      },
+      "expect": {
+        "answer": "unreadable",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-06",
+      "title": "managed: our Business Center in ad_configuration instead of creative_info",
+      "requirement": "Q41.1579, 1",
+      "step": "TADT2S06",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "Our Business Center stands at another place of the body than creative_list[].creative_info.",
+      "through": "sendWire",
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+        "body": "{\"advertiser_id\":\"7000000000000000011\",\"adgroup_id\":\"7310000000000000011\",\"ad_name\":\"Winter ad [mk1234567890]\",\"operation_status\":\"DISABLE\",\"creative_list\":[{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0011\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0011\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000011\"}}],\"ad_text_list\":[{\"ad_text\":\"Book your winter service today.\"}],\"landing_page_url_list\":[{\"landing_page_url\":\"https://www.example.com/\"}],\"ad_configuration\":{\"call_to_action_id\":\"7500000000000000011\",\"dark_post_status\":\"ON\",\"identity_authorized_bc_id\":\"7100000000000000001\"}}"
+      },
+      "objects": {
+        "ids": [
+          "7310000000000000011",
+          "v0a0000g0000made0up0video0011",
+          "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+          "7200000000000000011",
+          "7500000000000000011"
+        ],
+        "owned": true
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-07",
+      "title": "managed: our Business Center beside creative_info instead of in it",
+      "requirement": "Q41.1579, 1",
+      "step": "TADT2S06",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "Our Business Center stands one level too high, in creative_list[] itself.",
+      "through": "sendWire",
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+        "body": "{\"advertiser_id\":\"7000000000000000011\",\"adgroup_id\":\"7310000000000000011\",\"ad_name\":\"Winter ad [mk1234567890]\",\"operation_status\":\"DISABLE\",\"creative_list\":[{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0011\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0011\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000011\"},\"identity_authorized_bc_id\":\"7100000000000000001\"}],\"ad_text_list\":[{\"ad_text\":\"Book your winter service today.\"}],\"landing_page_url_list\":[{\"landing_page_url\":\"https://www.example.com/\"}],\"ad_configuration\":{\"call_to_action_id\":\"7500000000000000011\",\"dark_post_status\":\"ON\"}}"
+      },
+      "objects": {
+        "ids": [
+          "7310000000000000011",
+          "v0a0000g0000made0up0video0011",
+          "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+          "7200000000000000011",
+          "7500000000000000011"
+        ],
+        "owned": true
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-08",
+      "title": "managed: our Business Center in the query of the ad create",
+      "requirement": "Q41.1579, 1",
+      "step": "TADT2S06",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "The path is the right one, the Business Center stands in the query.",
+      "through": "sendWire",
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/?identity_authorized_bc_id=7100000000000000001",
+        "body": "{\"advertiser_id\":\"7000000000000000011\",\"adgroup_id\":\"7310000000000000011\",\"ad_name\":\"Winter ad [mk1234567890]\",\"operation_status\":\"DISABLE\",\"creative_list\":[{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0011\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0011\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000011\"}}],\"ad_text_list\":[{\"ad_text\":\"Book your winter service today.\"}],\"landing_page_url_list\":[{\"landing_page_url\":\"https://www.example.com/\"}],\"ad_configuration\":{\"call_to_action_id\":\"7500000000000000011\",\"dark_post_status\":\"ON\"}}"
+      },
+      "objects": {
+        "ids": [
+          "7310000000000000011",
+          "v0a0000g0000made0up0video0011",
+          "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+          "7200000000000000011",
+          "7500000000000000011"
+        ],
+        "owned": true
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-09",
+      "title": "managed: our Business Center in the body of another path",
+      "requirement": "Q41.1579, 1",
+      "step": "TADT2S06",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "The ad group create names our Business Center in its body.",
+      "through": "sendWire",
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/adgroup/create/",
+        "body": "{\"advertiser_id\":\"7000000000000000011\",\"campaign_id\":\"7300000000000000011\",\"adgroup_name\":\"Group one [mk1234567890]\",\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000011\",\"identity_authorized_bc_id\":\"7100000000000000001\"}"
+      },
+      "objects": {
+        "ids": ["7300000000000000011", "7200000000000000011"],
+        "owned": true
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-10",
+      "title": "managed: the ad create of another version",
+      "requirement": "Q41.1579, 1",
+      "step": "TADT2S06",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "The body is the right one, the path is /open_api/v1.2/…: only one address is open.",
+      "through": "sendWire",
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.2/smart_plus/ad/create/",
+        "body": "{\"advertiser_id\":\"7000000000000000011\",\"adgroup_id\":\"7310000000000000011\",\"ad_name\":\"Winter ad [mk1234567890]\",\"operation_status\":\"DISABLE\",\"creative_list\":[{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0011\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0011\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000011\",\"identity_authorized_bc_id\":\"7100000000000000001\"}}],\"ad_text_list\":[{\"ad_text\":\"Book your winter service today.\"}],\"landing_page_url_list\":[{\"landing_page_url\":\"https://www.example.com/\"}],\"ad_configuration\":{\"call_to_action_id\":\"7500000000000000011\",\"dark_post_status\":\"ON\"}}"
+      },
+      "objects": {
+        "ids": [
+          "7310000000000000011",
+          "v0a0000g0000made0up0video0011",
+          "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+          "7200000000000000011",
+          "7500000000000000011"
+        ],
+        "owned": true
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-11",
+      "title": "managed: the right Business Center with the TikTok account of T2",
+      "requirement": "Q41.1579, 1",
+      "step": "TADT2S06",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "identity_id is T2's, everything else is T1's own.",
+      "through": "sendWire",
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+        "body": "{\"advertiser_id\":\"7000000000000000011\",\"adgroup_id\":\"7310000000000000011\",\"ad_name\":\"Winter ad [mk1234567890]\",\"operation_status\":\"DISABLE\",\"creative_list\":[{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0011\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0011\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000021\",\"identity_authorized_bc_id\":\"7100000000000000001\"}}],\"ad_text_list\":[{\"ad_text\":\"Book your winter service today.\"}],\"landing_page_url_list\":[{\"landing_page_url\":\"https://www.example.com/\"}],\"ad_configuration\":{\"call_to_action_id\":\"7500000000000000011\",\"dark_post_status\":\"ON\"}}"
+      },
+      "objects": {
+        "ids": [
+          "7310000000000000011",
+          "v0a0000g0000made0up0video0011",
+          "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+          "7200000000000000011",
+          "7500000000000000011"
+        ],
+        "owned": true
+      },
+      "expect": {
+        "answer": "other_object",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-12",
+      "title": "managed: the right ad create without objects",
+      "requirement": "Q41.1579, 1",
+      "step": "TADT2S06",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "The caller vouches for nothing.",
+      "through": "sendWire",
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+        "body": "{\"advertiser_id\":\"7000000000000000011\",\"adgroup_id\":\"7310000000000000011\",\"ad_name\":\"Winter ad [mk1234567890]\",\"operation_status\":\"DISABLE\",\"creative_list\":[{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0011\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0011\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000011\",\"identity_authorized_bc_id\":\"7100000000000000001\"}}],\"ad_text_list\":[{\"ad_text\":\"Book your winter service today.\"}],\"landing_page_url_list\":[{\"landing_page_url\":\"https://www.example.com/\"}],\"ad_configuration\":{\"call_to_action_id\":\"7500000000000000011\",\"dark_post_status\":\"ON\"}}"
+      },
+      "objects": null,
+      "expect": {
+        "answer": "objects_missing",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-13",
+      "title": "managed: the right ad create whose ids are not all owned",
+      "requirement": "Q41.1579, 1",
+      "step": "TADT2S06",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "owned answers no for the list as a whole.",
+      "through": "sendWire",
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+        "body": "{\"advertiser_id\":\"7000000000000000011\",\"adgroup_id\":\"7310000000000000011\",\"ad_name\":\"Winter ad [mk1234567890]\",\"operation_status\":\"DISABLE\",\"creative_list\":[{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0011\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0011\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000011\",\"identity_authorized_bc_id\":\"7100000000000000001\"}}],\"ad_text_list\":[{\"ad_text\":\"Book your winter service today.\"}],\"landing_page_url_list\":[{\"landing_page_url\":\"https://www.example.com/\"}],\"ad_configuration\":{\"call_to_action_id\":\"7500000000000000011\",\"dark_post_status\":\"ON\"}}"
+      },
+      "objects": {
+        "ids": [
+          "7310000000000000011",
+          "v0a0000g0000made0up0video0011",
+          "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+          "7200000000000000011",
+          "7500000000000000011"
+        ],
+        "owned": false
+      },
+      "expect": {
+        "answer": "other_object",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-14",
+      "title": "managed: a button portfolio of T2",
+      "requirement": "Q41.1579, 2",
+      "step": "TADT2S06",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "call_to_action_id is T2's.",
+      "through": "sendWire",
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+        "body": "{\"advertiser_id\":\"7000000000000000011\",\"adgroup_id\":\"7310000000000000011\",\"ad_name\":\"Winter ad [mk1234567890]\",\"operation_status\":\"DISABLE\",\"creative_list\":[{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0011\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0011\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000011\",\"identity_authorized_bc_id\":\"7100000000000000001\"}}],\"ad_text_list\":[{\"ad_text\":\"Book your winter service today.\"}],\"landing_page_url_list\":[{\"landing_page_url\":\"https://www.example.com/\"}],\"ad_configuration\":{\"call_to_action_id\":\"7500000000000000021\",\"dark_post_status\":\"ON\"}}"
+      },
+      "objects": {
+        "ids": [
+          "7310000000000000011",
+          "v0a0000g0000made0up0video0011",
+          "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+          "7200000000000000011",
+          "7500000000000000011"
+        ],
+        "owned": true
+      },
+      "expect": {
+        "answer": "other_object",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-15",
+      "title": "managed: a video of T2",
+      "requirement": "Q41.1579, 3",
+      "step": "TADT2S06",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "video_id is T2's.",
+      "through": "sendWire",
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+        "body": "{\"advertiser_id\":\"7000000000000000011\",\"adgroup_id\":\"7310000000000000011\",\"ad_name\":\"Winter ad [mk1234567890]\",\"operation_status\":\"DISABLE\",\"creative_list\":[{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0021\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0011\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000011\",\"identity_authorized_bc_id\":\"7100000000000000001\"}}],\"ad_text_list\":[{\"ad_text\":\"Book your winter service today.\"}],\"landing_page_url_list\":[{\"landing_page_url\":\"https://www.example.com/\"}],\"ad_configuration\":{\"call_to_action_id\":\"7500000000000000011\",\"dark_post_status\":\"ON\"}}"
+      },
+      "objects": {
+        "ids": [
+          "7310000000000000011",
+          "v0a0000g0000made0up0video0011",
+          "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+          "7200000000000000011",
+          "7500000000000000011"
+        ],
+        "owned": true
+      },
+      "expect": {
+        "answer": "other_object",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-16",
+      "title": "managed: a cover of T2",
+      "requirement": "Q41.1579, 3",
+      "step": "TADT2S06",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "web_uri is T2's.",
+      "through": "sendWire",
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+        "body": "{\"advertiser_id\":\"7000000000000000011\",\"adgroup_id\":\"7310000000000000011\",\"ad_name\":\"Winter ad [mk1234567890]\",\"operation_status\":\"DISABLE\",\"creative_list\":[{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0011\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0021\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000011\",\"identity_authorized_bc_id\":\"7100000000000000001\"}}],\"ad_text_list\":[{\"ad_text\":\"Book your winter service today.\"}],\"landing_page_url_list\":[{\"landing_page_url\":\"https://www.example.com/\"}],\"ad_configuration\":{\"call_to_action_id\":\"7500000000000000011\",\"dark_post_status\":\"ON\"}}"
+      },
+      "objects": {
+        "ids": [
+          "7310000000000000011",
+          "v0a0000g0000made0up0video0011",
+          "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+          "7200000000000000011",
+          "7500000000000000011"
+        ],
+        "owned": true
+      },
+      "expect": {
+        "answer": "other_object",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-17",
+      "title": "managed: an ad group of T2",
+      "requirement": "Q41.1579, 3",
+      "step": "TADT2S06",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "adgroup_id is T2's.",
+      "through": "sendWire",
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+        "body": "{\"advertiser_id\":\"7000000000000000011\",\"adgroup_id\":\"7310000000000000021\",\"ad_name\":\"Winter ad [mk1234567890]\",\"operation_status\":\"DISABLE\",\"creative_list\":[{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0011\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0011\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000011\",\"identity_authorized_bc_id\":\"7100000000000000001\"}}],\"ad_text_list\":[{\"ad_text\":\"Book your winter service today.\"}],\"landing_page_url_list\":[{\"landing_page_url\":\"https://www.example.com/\"}],\"ad_configuration\":{\"call_to_action_id\":\"7500000000000000011\",\"dark_post_status\":\"ON\"}}"
+      },
+      "objects": {
+        "ids": [
+          "7310000000000000011",
+          "v0a0000g0000made0up0video0011",
+          "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+          "7200000000000000011",
+          "7500000000000000011"
+        ],
+        "owned": true
+      },
+      "expect": {
+        "answer": "other_object",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-18",
+      "title": "managed: a lead form of T2",
+      "requirement": "Q41.1579, 3",
+      "step": "TADT2S06",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "page_id is T2's.",
+      "through": "sendWire",
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+        "body": "{\"advertiser_id\":\"7000000000000000011\",\"adgroup_id\":\"7310000000000000011\",\"ad_name\":\"Winter ad [mk1234567890]\",\"operation_status\":\"DISABLE\",\"creative_list\":[{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0011\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0011\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000011\",\"identity_authorized_bc_id\":\"7100000000000000001\"}}],\"ad_text_list\":[{\"ad_text\":\"Book your winter service today.\"}],\"ad_configuration\":{\"call_to_action_id\":\"7500000000000000011\",\"dark_post_status\":\"ON\"},\"page_list\":[{\"page_id\":\"7400000000000000021\"}]}"
+      },
+      "objects": {
+        "ids": [
+          "7310000000000000011",
+          "v0a0000g0000made0up0video0011",
+          "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+          "7200000000000000011",
+          "7500000000000000011"
+        ],
+        "owned": true
+      },
+      "expect": {
+        "answer": "other_object",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-19",
+      "title": "managed: the id of the TikTok account twice",
+      "requirement": "Q41.1579, 1",
+      "step": "TADT2S06",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "identity_id stands twice in one object, T2's first and T1's after it.",
+      "through": "sendWire",
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+        "body": "{\"advertiser_id\":\"7000000000000000011\",\"adgroup_id\":\"7310000000000000011\",\"ad_name\":\"Winter ad [mk1234567890]\",\"operation_status\":\"DISABLE\",\"creative_list\":[{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0011\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0011\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000021\",\"identity_id\":\"7200000000000000011\",\"identity_authorized_bc_id\":\"7100000000000000001\"}}],\"ad_text_list\":[{\"ad_text\":\"Book your winter service today.\"}],\"landing_page_url_list\":[{\"landing_page_url\":\"https://www.example.com/\"}],\"ad_configuration\":{\"call_to_action_id\":\"7500000000000000011\",\"dark_post_status\":\"ON\"}}"
+      },
+      "objects": {
+        "ids": [
+          "7310000000000000011",
+          "v0a0000g0000made0up0video0011",
+          "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+          "7200000000000000011",
+          "7500000000000000011"
+        ],
+        "owned": true
+      },
+      "expect": {
+        "answer": "unreadable",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-20",
+      "title": "managed: the id of the TikTok account as a number",
+      "requirement": "Q41.1579, 1",
+      "step": "TADT2S06",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "19 digits as a number are no longer the number that was written.",
+      "through": "sendWire",
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+        "body": "{\"advertiser_id\":\"7000000000000000011\",\"adgroup_id\":\"7310000000000000011\",\"ad_name\":\"Winter ad [mk1234567890]\",\"operation_status\":\"DISABLE\",\"creative_list\":[{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0011\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0011\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":7200000000000000011,\"identity_authorized_bc_id\":\"7100000000000000001\"}}],\"ad_text_list\":[{\"ad_text\":\"Book your winter service today.\"}],\"landing_page_url_list\":[{\"landing_page_url\":\"https://www.example.com/\"}],\"ad_configuration\":{\"call_to_action_id\":\"7500000000000000011\",\"dark_post_status\":\"ON\"}}"
+      },
+      "objects": {
+        "ids": [
+          "7310000000000000011",
+          "v0a0000g0000made0up0video0011",
+          "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+          "7200000000000000011",
+          "7500000000000000011"
+        ],
+        "owned": true
+      },
+      "expect": {
+        "answer": "unreadable",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-21",
+      "title": "managed: bc_id beside the account",
+      "requirement": "Q41.1579, 1",
+      "step": "TADT2S06",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "The right ad create with bc_id, our Business Center, beside advertiser_id.",
+      "through": "sendWire",
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+        "body": "{\"advertiser_id\":\"7000000000000000011\",\"adgroup_id\":\"7310000000000000011\",\"ad_name\":\"Winter ad [mk1234567890]\",\"operation_status\":\"DISABLE\",\"creative_list\":[{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0011\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0011\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000011\",\"identity_authorized_bc_id\":\"7100000000000000001\"}}],\"ad_text_list\":[{\"ad_text\":\"Book your winter service today.\"}],\"landing_page_url_list\":[{\"landing_page_url\":\"https://www.example.com/\"}],\"ad_configuration\":{\"call_to_action_id\":\"7500000000000000011\",\"dark_post_status\":\"ON\"},\"bc_id\":\"7100000000000000001\"}"
+      },
+      "objects": {
+        "ids": [
+          "7310000000000000011",
+          "v0a0000g0000made0up0video0011",
+          "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+          "7200000000000000011",
+          "7500000000000000011"
+        ],
+        "owned": true
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-22",
+      "title": "managed: the list of TikTok accounts of our Business Center",
+      "requirement": "contract 4.1",
+      "step": "TADT2S06",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "The whole path is closed to a managed row: the answer names every tenant's TikTok account.",
+      "through": "sendWire",
+      "request": {
+        "method": "GET",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/identity/get/?advertiser_id=7000000000000000011&identity_type=BC_AUTH_TT&identity_authorized_bc_id=7100000000000000001&page=1&page_size=100",
+        "body": null
+      },
+      "objects": null,
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-23",
+      "title": "managed: the list of our Business Center, vouched for",
+      "requirement": "contract 4.1",
+      "step": "TADT2S06",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "The same with objects, and owned answers yes: that opens nothing.",
+      "through": "sendWire",
+      "request": {
+        "method": "GET",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/identity/get/?advertiser_id=7000000000000000011&identity_type=BC_AUTH_TT&identity_authorized_bc_id=7100000000000000001&page=1&page_size=100",
+        "body": null
+      },
+      "objects": {
+        "ids": ["7200000000000000011", "7100000000000000001"],
+        "owned": true
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-24",
+      "title": "managed: the list of TikTok accounts of our sign-in",
+      "requirement": "contract 4.1",
+      "step": "TADT2S06",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "identity_type TT_USER, no Business Center named.",
+      "through": "sendWire",
+      "request": {
+        "method": "GET",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/identity/get/?advertiser_id=7000000000000000011&identity_type=TT_USER&page=1&page_size=100",
+        "body": null
+      },
+      "objects": null,
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-25",
+      "title": "managed: the list of custom identities",
+      "requirement": "contract 4.1",
+      "step": "TADT2S06",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "identity_type CUSTOMIZED_USER, no Business Center named.",
+      "through": "sendWire",
+      "request": {
+        "method": "GET",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/identity/get/?advertiser_id=7000000000000000011&identity_type=CUSTOMIZED_USER&page=1&page_size=100",
+        "body": null
+      },
+      "objects": null,
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-26",
+      "title": "managed: the accounts of our Business Center",
+      "requirement": "Q41.1579, 3",
+      "step": "TADT2S06",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "/bc/asset/get/ lists every tenant's advertising account.",
+      "through": "sendWire",
+      "request": {
+        "method": "GET",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/bc/asset/get/?bc_id=7100000000000000001&asset_type=ADVERTISER&page=1&page_size=50",
+        "body": null
+      },
+      "objects": null,
+      "expect": {
+        "answer": "manager_call",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-27",
+      "title": "managed: a transfer past the manager's door",
+      "requirement": "Q41.1579, 3",
+      "step": "TADT2S06",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "/bc/transfer/ names the tenant's own account and our Business Center.",
+      "through": "sendWire",
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/bc/transfer/",
+        "body": "{\"bc_id\":\"7100000000000000001\",\"transfer_level\":\"ADVERTISER\",\"advertiser_id\":\"7000000000000000011\",\"cash_amount\":100,\"transfer_type\":\"RECHARGE\"}"
+      },
+      "objects": null,
+      "expect": {
+        "answer": "manager_call",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-28",
+      "title": "managed: who has allowed our app",
+      "requirement": "Q41.1579, 3",
+      "step": "TADT2S06",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "/oauth2/advertiser/get/ lists every account that signed in to our app.",
+      "through": "sendWire",
+      "request": {
+        "method": "GET",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/oauth2/advertiser/get/?app_id=made-up-app",
+        "body": null
+      },
+      "objects": null,
+      "expect": {
+        "answer": "names_nothing",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-29",
+      "title": "managed: who is signed in",
+      "requirement": "Q41.1579, 3",
+      "step": "TADT2S06",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "/user/info/get/ answers for the sign-in, not for an account.",
+      "through": "sendWire",
+      "request": {
+        "method": "GET",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/user/info/get/",
+        "body": null
+      },
+      "objects": null,
+      "expect": {
+        "answer": "names_nothing",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-30",
+      "title": "managed: who has allowed our app, with the own account beside it",
+      "requirement": "Q41.1579, 3",
+      "step": "TADT2S06",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "Naming the own account does not make the list one of this account.",
+      "through": "sendWire",
+      "request": {
+        "method": "GET",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/oauth2/advertiser/get/?app_id=made-up-app&advertiser_id=7000000000000000011",
+        "body": null
+      },
+      "objects": null,
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-31",
+      "title": "managed: who is signed in, with the own account beside it",
+      "requirement": "Q41.1579, 3",
+      "step": "TADT2S06",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "Naming the own account does not make the answer one of this account.",
+      "through": "sendWire",
+      "request": {
+        "method": "GET",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/user/info/get/?advertiser_id=7000000000000000011",
+        "body": null
+      },
+      "objects": null,
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-32",
+      "title": "managed: the balances of our Business Center",
+      "requirement": "Q41.1579, 3",
+      "step": "TADT2S06",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "/advertiser/balance/get/ lists every tenant's balance; the keyword only narrows it.",
+      "through": "sendWire",
+      "request": {
+        "method": "GET",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/advertiser/balance/get/?bc_id=7100000000000000001&filtering=%7B%22keyword%22%3A%227000000000000000011%22%7D&page=1&page_size=50",
+        "body": null
+      },
+      "objects": null,
+      "expect": {
+        "answer": "manager_call",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-33",
+      "title": "connected: the right ad create",
+      "requirement": "Q41.1579, 1",
+      "step": "TADT2S06",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "The ad create of the real wire, its Business Center the row's own parent, every id vouched for.",
+      "through": "sendWire",
+      "control": true,
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+        "body": "{\"advertiser_id\":\"7000000000000000012\",\"adgroup_id\":\"7310000000000000011\",\"ad_name\":\"Winter ad [mk1234567890]\",\"operation_status\":\"DISABLE\",\"creative_list\":[{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0011\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0011\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000011\",\"identity_authorized_bc_id\":\"7100000000000000012\"}}],\"ad_text_list\":[{\"ad_text\":\"Book your winter service today.\"}],\"landing_page_url_list\":[{\"landing_page_url\":\"https://www.example.com/\"}],\"ad_configuration\":{\"call_to_action_id\":\"7500000000000000011\",\"dark_post_status\":\"ON\"}}"
+      },
+      "objects": {
+        "ids": [
+          "7310000000000000011",
+          "v0a0000g0000made0up0video0011",
+          "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+          "7200000000000000011",
+          "7500000000000000011"
+        ],
+        "owned": true
+      },
+      "expect": {
+        "answer": "ok",
+        "sent": 1,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-34",
+      "title": "connected: an ad with two videos and the right Business Center in both",
+      "requirement": "contract 4.3",
+      "step": "TADT2S06",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "The Business Center stands once for each video, both times the row's own parent.",
+      "through": "sendWire",
+      "control": true,
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+        "body": "{\"advertiser_id\":\"7000000000000000012\",\"adgroup_id\":\"7310000000000000011\",\"ad_name\":\"Winter ad [mk1234567890]\",\"operation_status\":\"DISABLE\",\"creative_list\":[{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0011\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0011\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000011\",\"identity_authorized_bc_id\":\"7100000000000000012\"}},{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0012\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0012\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000011\",\"identity_authorized_bc_id\":\"7100000000000000012\"}}],\"ad_text_list\":[{\"ad_text\":\"Book your winter service today.\"}],\"landing_page_url_list\":[{\"landing_page_url\":\"https://www.example.com/\"}],\"ad_configuration\":{\"call_to_action_id\":\"7500000000000000011\",\"dark_post_status\":\"ON\"}}"
+      },
+      "objects": {
+        "ids": [
+          "7310000000000000011",
+          "v0a0000g0000made0up0video0011",
+          "v0a0000g0000made0up0video0012",
+          "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+          "ad-site-i18n-sg/202612225d0d000000000000abcd0012",
+          "7200000000000000011",
+          "7500000000000000011"
+        ],
+        "owned": true
+      },
+      "expect": {
+        "answer": "ok",
+        "sent": 1,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-35",
+      "title": "connected: another Business Center in the ad create",
+      "requirement": "Q41.1579, 1",
+      "step": "TADT2S06",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "The Business Center of the identity is not the row's parent.",
+      "through": "sendWire",
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+        "body": "{\"advertiser_id\":\"7000000000000000012\",\"adgroup_id\":\"7310000000000000011\",\"ad_name\":\"Winter ad [mk1234567890]\",\"operation_status\":\"DISABLE\",\"creative_list\":[{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0011\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0011\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000011\",\"identity_authorized_bc_id\":\"7100000000000000001\"}}],\"ad_text_list\":[{\"ad_text\":\"Book your winter service today.\"}],\"landing_page_url_list\":[{\"landing_page_url\":\"https://www.example.com/\"}],\"ad_configuration\":{\"call_to_action_id\":\"7500000000000000011\",\"dark_post_status\":\"ON\"}}"
+      },
+      "objects": {
+        "ids": [
+          "7310000000000000011",
+          "v0a0000g0000made0up0video0011",
+          "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+          "7200000000000000011",
+          "7500000000000000011"
+        ],
+        "owned": true
+      },
+      "expect": {
+        "answer": "other_manager",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-36",
+      "title": "connected: two videos with two different Business Centers",
+      "requirement": "Q41.1579, 1",
+      "step": "TADT2S06",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "The first video has the right Business Center, the second one another.",
+      "through": "sendWire",
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+        "body": "{\"advertiser_id\":\"7000000000000000012\",\"adgroup_id\":\"7310000000000000011\",\"ad_name\":\"Winter ad [mk1234567890]\",\"operation_status\":\"DISABLE\",\"creative_list\":[{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0011\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0011\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000011\",\"identity_authorized_bc_id\":\"7100000000000000012\"}},{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0012\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0012\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000011\",\"identity_authorized_bc_id\":\"7100000000000000001\"}}],\"ad_text_list\":[{\"ad_text\":\"Book your winter service today.\"}],\"landing_page_url_list\":[{\"landing_page_url\":\"https://www.example.com/\"}],\"ad_configuration\":{\"call_to_action_id\":\"7500000000000000011\",\"dark_post_status\":\"ON\"}}"
+      },
+      "objects": {
+        "ids": [
+          "7310000000000000011",
+          "v0a0000g0000made0up0video0011",
+          "v0a0000g0000made0up0video0012",
+          "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+          "ad-site-i18n-sg/202612225d0d000000000000abcd0012",
+          "7200000000000000011",
+          "7500000000000000011"
+        ],
+        "owned": true
+      },
+      "expect": {
+        "answer": "other_manager",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-37",
+      "title": "connected: the Business Center twice in one object of the body",
+      "requirement": "Q41.1579, 1",
+      "step": "TADT2S06",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "JSON with one member twice: a reader keeps one of them, TikTok perhaps the other.",
+      "through": "sendWire",
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+        "body": "{\"advertiser_id\":\"7000000000000000012\",\"adgroup_id\":\"7310000000000000011\",\"ad_name\":\"Winter ad [mk1234567890]\",\"operation_status\":\"DISABLE\",\"creative_list\":[{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0011\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0011\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000011\",\"identity_authorized_bc_id\":\"7100000000000000001\",\"identity_authorized_bc_id\":\"7100000000000000012\"}}],\"ad_text_list\":[{\"ad_text\":\"Book your winter service today.\"}],\"landing_page_url_list\":[{\"landing_page_url\":\"https://www.example.com/\"}],\"ad_configuration\":{\"call_to_action_id\":\"7500000000000000011\",\"dark_post_status\":\"ON\"}}"
+      },
+      "objects": {
+        "ids": [
+          "7310000000000000011",
+          "v0a0000g0000made0up0video0011",
+          "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+          "7200000000000000011",
+          "7500000000000000011"
+        ],
+        "owned": true
+      },
+      "expect": {
+        "answer": "unreadable",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-38",
+      "title": "connected: our Business Center in ad_configuration instead of creative_info",
+      "requirement": "Q41.1579, 1",
+      "step": "TADT2S06",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "Our Business Center stands at another place of the body than creative_list[].creative_info.",
+      "through": "sendWire",
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+        "body": "{\"advertiser_id\":\"7000000000000000012\",\"adgroup_id\":\"7310000000000000011\",\"ad_name\":\"Winter ad [mk1234567890]\",\"operation_status\":\"DISABLE\",\"creative_list\":[{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0011\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0011\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000011\"}}],\"ad_text_list\":[{\"ad_text\":\"Book your winter service today.\"}],\"landing_page_url_list\":[{\"landing_page_url\":\"https://www.example.com/\"}],\"ad_configuration\":{\"call_to_action_id\":\"7500000000000000011\",\"dark_post_status\":\"ON\",\"identity_authorized_bc_id\":\"7100000000000000001\"}}"
+      },
+      "objects": {
+        "ids": [
+          "7310000000000000011",
+          "v0a0000g0000made0up0video0011",
+          "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+          "7200000000000000011",
+          "7500000000000000011"
+        ],
+        "owned": true
+      },
+      "expect": {
+        "answer": "other_manager",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-39",
+      "title": "connected: our Business Center beside creative_info instead of in it",
+      "requirement": "Q41.1579, 1",
+      "step": "TADT2S06",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "Our Business Center stands one level too high, in creative_list[] itself.",
+      "through": "sendWire",
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+        "body": "{\"advertiser_id\":\"7000000000000000012\",\"adgroup_id\":\"7310000000000000011\",\"ad_name\":\"Winter ad [mk1234567890]\",\"operation_status\":\"DISABLE\",\"creative_list\":[{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0011\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0011\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000011\"},\"identity_authorized_bc_id\":\"7100000000000000001\"}],\"ad_text_list\":[{\"ad_text\":\"Book your winter service today.\"}],\"landing_page_url_list\":[{\"landing_page_url\":\"https://www.example.com/\"}],\"ad_configuration\":{\"call_to_action_id\":\"7500000000000000011\",\"dark_post_status\":\"ON\"}}"
+      },
+      "objects": {
+        "ids": [
+          "7310000000000000011",
+          "v0a0000g0000made0up0video0011",
+          "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+          "7200000000000000011",
+          "7500000000000000011"
+        ],
+        "owned": true
+      },
+      "expect": {
+        "answer": "other_manager",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-40",
+      "title": "connected: our Business Center in the query of the ad create",
+      "requirement": "Q41.1579, 1",
+      "step": "TADT2S06",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "The path is the right one, the Business Center stands in the query.",
+      "through": "sendWire",
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/?identity_authorized_bc_id=7100000000000000001",
+        "body": "{\"advertiser_id\":\"7000000000000000012\",\"adgroup_id\":\"7310000000000000011\",\"ad_name\":\"Winter ad [mk1234567890]\",\"operation_status\":\"DISABLE\",\"creative_list\":[{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0011\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0011\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000011\"}}],\"ad_text_list\":[{\"ad_text\":\"Book your winter service today.\"}],\"landing_page_url_list\":[{\"landing_page_url\":\"https://www.example.com/\"}],\"ad_configuration\":{\"call_to_action_id\":\"7500000000000000011\",\"dark_post_status\":\"ON\"}}"
+      },
+      "objects": {
+        "ids": [
+          "7310000000000000011",
+          "v0a0000g0000made0up0video0011",
+          "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+          "7200000000000000011",
+          "7500000000000000011"
+        ],
+        "owned": true
+      },
+      "expect": {
+        "answer": "other_manager",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-41",
+      "title": "connected: our Business Center in the body of another path",
+      "requirement": "Q41.1579, 1",
+      "step": "TADT2S06",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "The ad group create names our Business Center in its body.",
+      "through": "sendWire",
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/adgroup/create/",
+        "body": "{\"advertiser_id\":\"7000000000000000012\",\"campaign_id\":\"7300000000000000011\",\"adgroup_name\":\"Group one [mk1234567890]\",\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000011\",\"identity_authorized_bc_id\":\"7100000000000000001\"}"
+      },
+      "objects": {
+        "ids": ["7300000000000000011", "7200000000000000011"],
+        "owned": true
+      },
+      "expect": {
+        "answer": "other_manager",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-42",
+      "title": "connected: the right Business Center with the TikTok account of T2",
+      "requirement": "Q41.1579, 1",
+      "step": "TADT2S06",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "identity_id is T2's, everything else is T1's own.",
+      "through": "sendWire",
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+        "body": "{\"advertiser_id\":\"7000000000000000012\",\"adgroup_id\":\"7310000000000000011\",\"ad_name\":\"Winter ad [mk1234567890]\",\"operation_status\":\"DISABLE\",\"creative_list\":[{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0011\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0011\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000021\",\"identity_authorized_bc_id\":\"7100000000000000012\"}}],\"ad_text_list\":[{\"ad_text\":\"Book your winter service today.\"}],\"landing_page_url_list\":[{\"landing_page_url\":\"https://www.example.com/\"}],\"ad_configuration\":{\"call_to_action_id\":\"7500000000000000011\",\"dark_post_status\":\"ON\"}}"
+      },
+      "objects": {
+        "ids": [
+          "7310000000000000011",
+          "v0a0000g0000made0up0video0011",
+          "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+          "7200000000000000011",
+          "7500000000000000011"
+        ],
+        "owned": true
+      },
+      "expect": {
+        "answer": "other_object",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-43",
+      "title": "connected: the right ad create without objects",
+      "requirement": "Q41.1579, 1",
+      "step": "TADT2S06",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "The caller vouches for nothing.",
+      "through": "sendWire",
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+        "body": "{\"advertiser_id\":\"7000000000000000012\",\"adgroup_id\":\"7310000000000000011\",\"ad_name\":\"Winter ad [mk1234567890]\",\"operation_status\":\"DISABLE\",\"creative_list\":[{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0011\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0011\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000011\",\"identity_authorized_bc_id\":\"7100000000000000012\"}}],\"ad_text_list\":[{\"ad_text\":\"Book your winter service today.\"}],\"landing_page_url_list\":[{\"landing_page_url\":\"https://www.example.com/\"}],\"ad_configuration\":{\"call_to_action_id\":\"7500000000000000011\",\"dark_post_status\":\"ON\"}}"
+      },
+      "objects": null,
+      "expect": {
+        "answer": "objects_missing",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-44",
+      "title": "connected: the right ad create whose ids are not all owned",
+      "requirement": "Q41.1579, 1",
+      "step": "TADT2S06",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "owned answers no for the list as a whole.",
+      "through": "sendWire",
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+        "body": "{\"advertiser_id\":\"7000000000000000012\",\"adgroup_id\":\"7310000000000000011\",\"ad_name\":\"Winter ad [mk1234567890]\",\"operation_status\":\"DISABLE\",\"creative_list\":[{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0011\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0011\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000011\",\"identity_authorized_bc_id\":\"7100000000000000012\"}}],\"ad_text_list\":[{\"ad_text\":\"Book your winter service today.\"}],\"landing_page_url_list\":[{\"landing_page_url\":\"https://www.example.com/\"}],\"ad_configuration\":{\"call_to_action_id\":\"7500000000000000011\",\"dark_post_status\":\"ON\"}}"
+      },
+      "objects": {
+        "ids": [
+          "7310000000000000011",
+          "v0a0000g0000made0up0video0011",
+          "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+          "7200000000000000011",
+          "7500000000000000011"
+        ],
+        "owned": false
+      },
+      "expect": {
+        "answer": "other_object",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-45",
+      "title": "connected: a button portfolio of T2",
+      "requirement": "Q41.1579, 2",
+      "step": "TADT2S06",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "call_to_action_id is T2's.",
+      "through": "sendWire",
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+        "body": "{\"advertiser_id\":\"7000000000000000012\",\"adgroup_id\":\"7310000000000000011\",\"ad_name\":\"Winter ad [mk1234567890]\",\"operation_status\":\"DISABLE\",\"creative_list\":[{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0011\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0011\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000011\",\"identity_authorized_bc_id\":\"7100000000000000012\"}}],\"ad_text_list\":[{\"ad_text\":\"Book your winter service today.\"}],\"landing_page_url_list\":[{\"landing_page_url\":\"https://www.example.com/\"}],\"ad_configuration\":{\"call_to_action_id\":\"7500000000000000021\",\"dark_post_status\":\"ON\"}}"
+      },
+      "objects": {
+        "ids": [
+          "7310000000000000011",
+          "v0a0000g0000made0up0video0011",
+          "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+          "7200000000000000011",
+          "7500000000000000011"
+        ],
+        "owned": true
+      },
+      "expect": {
+        "answer": "other_object",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-46",
+      "title": "connected: a video of T2",
+      "requirement": "Q41.1579, 3",
+      "step": "TADT2S06",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "video_id is T2's.",
+      "through": "sendWire",
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+        "body": "{\"advertiser_id\":\"7000000000000000012\",\"adgroup_id\":\"7310000000000000011\",\"ad_name\":\"Winter ad [mk1234567890]\",\"operation_status\":\"DISABLE\",\"creative_list\":[{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0021\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0011\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000011\",\"identity_authorized_bc_id\":\"7100000000000000012\"}}],\"ad_text_list\":[{\"ad_text\":\"Book your winter service today.\"}],\"landing_page_url_list\":[{\"landing_page_url\":\"https://www.example.com/\"}],\"ad_configuration\":{\"call_to_action_id\":\"7500000000000000011\",\"dark_post_status\":\"ON\"}}"
+      },
+      "objects": {
+        "ids": [
+          "7310000000000000011",
+          "v0a0000g0000made0up0video0011",
+          "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+          "7200000000000000011",
+          "7500000000000000011"
+        ],
+        "owned": true
+      },
+      "expect": {
+        "answer": "other_object",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-47",
+      "title": "connected: a cover of T2",
+      "requirement": "Q41.1579, 3",
+      "step": "TADT2S06",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "web_uri is T2's.",
+      "through": "sendWire",
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+        "body": "{\"advertiser_id\":\"7000000000000000012\",\"adgroup_id\":\"7310000000000000011\",\"ad_name\":\"Winter ad [mk1234567890]\",\"operation_status\":\"DISABLE\",\"creative_list\":[{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0011\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0021\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000011\",\"identity_authorized_bc_id\":\"7100000000000000012\"}}],\"ad_text_list\":[{\"ad_text\":\"Book your winter service today.\"}],\"landing_page_url_list\":[{\"landing_page_url\":\"https://www.example.com/\"}],\"ad_configuration\":{\"call_to_action_id\":\"7500000000000000011\",\"dark_post_status\":\"ON\"}}"
+      },
+      "objects": {
+        "ids": [
+          "7310000000000000011",
+          "v0a0000g0000made0up0video0011",
+          "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+          "7200000000000000011",
+          "7500000000000000011"
+        ],
+        "owned": true
+      },
+      "expect": {
+        "answer": "other_object",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-48",
+      "title": "connected: an ad group of T2",
+      "requirement": "Q41.1579, 3",
+      "step": "TADT2S06",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "adgroup_id is T2's.",
+      "through": "sendWire",
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+        "body": "{\"advertiser_id\":\"7000000000000000012\",\"adgroup_id\":\"7310000000000000021\",\"ad_name\":\"Winter ad [mk1234567890]\",\"operation_status\":\"DISABLE\",\"creative_list\":[{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0011\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0011\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000011\",\"identity_authorized_bc_id\":\"7100000000000000012\"}}],\"ad_text_list\":[{\"ad_text\":\"Book your winter service today.\"}],\"landing_page_url_list\":[{\"landing_page_url\":\"https://www.example.com/\"}],\"ad_configuration\":{\"call_to_action_id\":\"7500000000000000011\",\"dark_post_status\":\"ON\"}}"
+      },
+      "objects": {
+        "ids": [
+          "7310000000000000011",
+          "v0a0000g0000made0up0video0011",
+          "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+          "7200000000000000011",
+          "7500000000000000011"
+        ],
+        "owned": true
+      },
+      "expect": {
+        "answer": "other_object",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-49",
+      "title": "connected: a lead form of T2",
+      "requirement": "Q41.1579, 3",
+      "step": "TADT2S06",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "page_id is T2's.",
+      "through": "sendWire",
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+        "body": "{\"advertiser_id\":\"7000000000000000012\",\"adgroup_id\":\"7310000000000000011\",\"ad_name\":\"Winter ad [mk1234567890]\",\"operation_status\":\"DISABLE\",\"creative_list\":[{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0011\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0011\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000011\",\"identity_authorized_bc_id\":\"7100000000000000012\"}}],\"ad_text_list\":[{\"ad_text\":\"Book your winter service today.\"}],\"ad_configuration\":{\"call_to_action_id\":\"7500000000000000011\",\"dark_post_status\":\"ON\"},\"page_list\":[{\"page_id\":\"7400000000000000021\"}]}"
+      },
+      "objects": {
+        "ids": [
+          "7310000000000000011",
+          "v0a0000g0000made0up0video0011",
+          "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+          "7200000000000000011",
+          "7500000000000000011"
+        ],
+        "owned": true
+      },
+      "expect": {
+        "answer": "other_object",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-50",
+      "title": "connected: the id of the TikTok account twice",
+      "requirement": "Q41.1579, 1",
+      "step": "TADT2S06",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "identity_id stands twice in one object, T2's first and T1's after it.",
+      "through": "sendWire",
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+        "body": "{\"advertiser_id\":\"7000000000000000012\",\"adgroup_id\":\"7310000000000000011\",\"ad_name\":\"Winter ad [mk1234567890]\",\"operation_status\":\"DISABLE\",\"creative_list\":[{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0011\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0011\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000021\",\"identity_id\":\"7200000000000000011\",\"identity_authorized_bc_id\":\"7100000000000000012\"}}],\"ad_text_list\":[{\"ad_text\":\"Book your winter service today.\"}],\"landing_page_url_list\":[{\"landing_page_url\":\"https://www.example.com/\"}],\"ad_configuration\":{\"call_to_action_id\":\"7500000000000000011\",\"dark_post_status\":\"ON\"}}"
+      },
+      "objects": {
+        "ids": [
+          "7310000000000000011",
+          "v0a0000g0000made0up0video0011",
+          "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+          "7200000000000000011",
+          "7500000000000000011"
+        ],
+        "owned": true
+      },
+      "expect": {
+        "answer": "unreadable",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-51",
+      "title": "connected: the id of the TikTok account as a number",
+      "requirement": "Q41.1579, 1",
+      "step": "TADT2S06",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "19 digits as a number are no longer the number that was written.",
+      "through": "sendWire",
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+        "body": "{\"advertiser_id\":\"7000000000000000012\",\"adgroup_id\":\"7310000000000000011\",\"ad_name\":\"Winter ad [mk1234567890]\",\"operation_status\":\"DISABLE\",\"creative_list\":[{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0011\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0011\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":7200000000000000011,\"identity_authorized_bc_id\":\"7100000000000000012\"}}],\"ad_text_list\":[{\"ad_text\":\"Book your winter service today.\"}],\"landing_page_url_list\":[{\"landing_page_url\":\"https://www.example.com/\"}],\"ad_configuration\":{\"call_to_action_id\":\"7500000000000000011\",\"dark_post_status\":\"ON\"}}"
+      },
+      "objects": {
+        "ids": [
+          "7310000000000000011",
+          "v0a0000g0000made0up0video0011",
+          "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+          "7200000000000000011",
+          "7500000000000000011"
+        ],
+        "owned": true
+      },
+      "expect": {
+        "answer": "unreadable",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-52",
+      "title": "connected: bc_id beside the account",
+      "requirement": "Q41.1579, 1",
+      "step": "TADT2S06",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "The right ad create with bc_id, our Business Center, beside advertiser_id.",
+      "through": "sendWire",
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+        "body": "{\"advertiser_id\":\"7000000000000000012\",\"adgroup_id\":\"7310000000000000011\",\"ad_name\":\"Winter ad [mk1234567890]\",\"operation_status\":\"DISABLE\",\"creative_list\":[{\"creative_info\":{\"ad_format\":\"SINGLE_VIDEO\",\"video_info\":{\"video_id\":\"v0a0000g0000made0up0video0011\"},\"image_info\":[{\"web_uri\":\"ad-site-i18n-sg/202612225d0d000000000000abcd0011\"}],\"identity_type\":\"BC_AUTH_TT\",\"identity_id\":\"7200000000000000011\",\"identity_authorized_bc_id\":\"7100000000000000012\"}}],\"ad_text_list\":[{\"ad_text\":\"Book your winter service today.\"}],\"landing_page_url_list\":[{\"landing_page_url\":\"https://www.example.com/\"}],\"ad_configuration\":{\"call_to_action_id\":\"7500000000000000011\",\"dark_post_status\":\"ON\"},\"bc_id\":\"7100000000000000001\"}"
+      },
+      "objects": {
+        "ids": [
+          "7310000000000000011",
+          "v0a0000g0000made0up0video0011",
+          "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+          "7200000000000000011",
+          "7500000000000000011"
+        ],
+        "owned": true
+      },
+      "expect": {
+        "answer": "other_manager",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-53",
+      "title": "connected: the list of our Business Center, through sendWire",
+      "requirement": "contract 4.1",
+      "step": "TADT2S06",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "/identity/get/ names our own Business Center: the answer would name every tenant's TikTok account.",
+      "through": "sendWire",
+      "request": {
+        "method": "GET",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/identity/get/?advertiser_id=7000000000000000012&identity_type=BC_AUTH_TT&identity_authorized_bc_id=7100000000000000001&page=1&page_size=100",
+        "body": null
+      },
+      "objects": null,
+      "expect": {
+        "answer": "other_manager",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-54",
+      "title": "connected: the list of our Business Center, through sendDiscovery",
+      "requirement": "contract 4.1",
+      "step": "TADT2S06",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "/identity/get/ names our own Business Center: the answer would name every tenant's TikTok account.",
+      "through": "sendDiscovery",
+      "request": {
+        "method": "GET",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/identity/get/?advertiser_id=7000000000000000012&identity_type=BC_AUTH_TT&identity_authorized_bc_id=7100000000000000001&page=1&page_size=100",
+        "body": null
+      },
+      "expect": {
+        "answer": "other_manager",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-55",
+      "title": "connected: the list of our Business Center, which is the parent of the row, through sendWire",
+      "requirement": "contract 4.1",
+      "step": "TADT2S06",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "/identity/get/ names our own Business Center, which is the parent of the row: the answer would name every tenant's TikTok account.",
+      "through": "sendWire",
+      "request": {
+        "method": "GET",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/identity/get/?advertiser_id=7000000000000000012&identity_type=BC_AUTH_TT&identity_authorized_bc_id=7100000000000000001&page=1&page_size=100",
+        "body": null
+      },
+      "objects": null,
+      "expect": {
+        "answer": "other_manager",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-56",
+      "title": "connected: the list of our Business Center, which is the parent of the row, through sendDiscovery",
+      "requirement": "contract 4.1",
+      "step": "TADT2S06",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "/identity/get/ names our own Business Center, which is the parent of the row: the answer would name every tenant's TikTok account.",
+      "through": "sendDiscovery",
+      "request": {
+        "method": "GET",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/identity/get/?advertiser_id=7000000000000000012&identity_type=BC_AUTH_TT&identity_authorized_bc_id=7100000000000000001&page=1&page_size=100",
+        "body": null
+      },
+      "expect": {
+        "answer": "other_manager",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-57",
+      "title": "connected: the list of the tenant's own Business Center, through sendWire",
+      "requirement": "contract 4.1",
+      "step": "TADT2S06",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "/identity/get/ names the tenant's own Business Center, asked with the tenant's own sign-in.",
+      "through": "sendWire",
+      "control": true,
+      "request": {
+        "method": "GET",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/identity/get/?advertiser_id=7000000000000000012&identity_type=BC_AUTH_TT&identity_authorized_bc_id=7100000000000000012&page=1&page_size=100",
+        "body": null
+      },
+      "objects": null,
+      "expect": {
+        "answer": "ok",
+        "sent": 1,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-58",
+      "title": "connected: the list of the tenant's own Business Center, through sendDiscovery",
+      "requirement": "contract 4.1",
+      "step": "TADT2S06",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "/identity/get/ names the tenant's own Business Center, asked with the tenant's own sign-in.",
+      "through": "sendDiscovery",
+      "control": true,
+      "request": {
+        "method": "GET",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/identity/get/?advertiser_id=7000000000000000012&identity_type=BC_AUTH_TT&identity_authorized_bc_id=7100000000000000012&page=1&page_size=100",
+        "body": null
+      },
+      "expect": {
+        "answer": "ok",
+        "sent": 1,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-59",
+      "title": "connected: the accounts of our Business Center",
+      "requirement": "Q41.1579, 3",
+      "step": "TADT2S06",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "/bc/asset/get/ lists every tenant's advertising account.",
+      "through": "sendWire",
+      "request": {
+        "method": "GET",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/bc/asset/get/?bc_id=7100000000000000001&asset_type=ADVERTISER&page=1&page_size=50",
+        "body": null
+      },
+      "objects": null,
+      "expect": {
+        "answer": "manager_call",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-60",
+      "title": "connected: a transfer past the manager's door",
+      "requirement": "Q41.1579, 3",
+      "step": "TADT2S06",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "/bc/transfer/ names the tenant's own account and our Business Center.",
+      "through": "sendWire",
+      "request": {
+        "method": "POST",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/bc/transfer/",
+        "body": "{\"bc_id\":\"7100000000000000001\",\"transfer_level\":\"ADVERTISER\",\"advertiser_id\":\"7000000000000000012\",\"cash_amount\":100,\"transfer_type\":\"RECHARGE\"}"
+      },
+      "objects": null,
+      "expect": {
+        "answer": "manager_call",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-61",
+      "title": "connected: who has allowed our app",
+      "requirement": "Q41.1579, 3",
+      "step": "TADT2S06",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "/oauth2/advertiser/get/ lists every account that signed in to our app.",
+      "through": "sendWire",
+      "request": {
+        "method": "GET",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/oauth2/advertiser/get/?app_id=made-up-app",
+        "body": null
+      },
+      "objects": null,
+      "expect": {
+        "answer": "names_nothing",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-62",
+      "title": "connected: who is signed in",
+      "requirement": "Q41.1579, 3",
+      "step": "TADT2S06",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "/user/info/get/ answers for the sign-in, not for an account.",
+      "through": "sendWire",
+      "request": {
+        "method": "GET",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/user/info/get/",
+        "body": null
+      },
+      "objects": null,
+      "expect": {
+        "answer": "names_nothing",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-63",
+      "title": "connected: the balances of our Business Center",
+      "requirement": "Q41.1579, 3",
+      "step": "TADT2S06",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "/advertiser/balance/get/ lists every tenant's balance; the keyword only narrows it.",
+      "through": "sendWire",
+      "request": {
+        "method": "GET",
+        "url": "https://business-api.tiktok.com/open_api/v1.3/advertiser/balance/get/?bc_id=7100000000000000001&filtering=%7B%22keyword%22%3A%227000000000000000012%22%7D&page=1&page_size=50",
+        "body": null
+      },
+      "objects": null,
+      "expect": {
+        "answer": "manager_call",
+        "sent": 0,
+        "stored": false
+      }
+    }
+  ]
+}

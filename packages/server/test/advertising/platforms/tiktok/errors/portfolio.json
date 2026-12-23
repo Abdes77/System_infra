@@ -1,0 +1,419 @@
+{
+  "requirement": "Q41.1573",
+  "note": "The kept portfolio of button words, a row of `ads_assets` of kind `call_to_action`: when the binding gets it (`given`), when not, and when it is forgotten. One belongs to one tenant, one account, one goal group (`leads`, or `website` for visits and sales) and one language.",
+  "cases": [
+    {
+      "id": "error-43",
+      "title": "29 days old: used",
+      "requirement": "Q41.1573, 3",
+      "step": "TADT2S07",
+      "at": "tiktokAds.createAdWithCallToAction",
+      "answer": "ok",
+      "class": null,
+      "origin": "managed",
+      "given": {
+        "kept": {
+          "tenant": "T1",
+          "account": "7000000000000000011",
+          "group": "website",
+          "language": "en",
+          "ageDays": 29
+        },
+        "wanted": {
+          "tenant": "T1",
+          "account": "7000000000000000011",
+          "group": "website",
+          "language": "en"
+        }
+      },
+      "expect": {
+        "change": "none",
+        "code": null,
+        "again": null,
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": null,
+        "sent": 0,
+        "pauses": false,
+        "portfolio": "given"
+      }
+    },
+    {
+      "id": "error-44",
+      "title": "31 days old: made anew",
+      "requirement": "Q41.1573, 3",
+      "step": "TADT2S07",
+      "at": "tiktokAds.createAdWithCallToAction",
+      "answer": "ok",
+      "class": null,
+      "origin": "managed",
+      "given": {
+        "kept": {
+          "tenant": "T1",
+          "account": "7000000000000000011",
+          "group": "website",
+          "language": "en",
+          "ageDays": 31
+        },
+        "wanted": {
+          "tenant": "T1",
+          "account": "7000000000000000011",
+          "group": "website",
+          "language": "en"
+        }
+      },
+      "expect": {
+        "change": "none",
+        "code": null,
+        "again": null,
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": null,
+        "sent": 0,
+        "pauses": false,
+        "portfolio": "not_given"
+      }
+    },
+    {
+      "id": "error-45",
+      "title": "of the other goal group: made anew",
+      "requirement": "Q41.1573",
+      "step": "TADT2S07",
+      "at": "tiktokAds.createAdWithCallToAction",
+      "answer": "ok",
+      "class": null,
+      "origin": "managed",
+      "given": {
+        "kept": {
+          "tenant": "T1",
+          "account": "7000000000000000011",
+          "group": "leads",
+          "language": "en",
+          "ageDays": 3
+        },
+        "wanted": {
+          "tenant": "T1",
+          "account": "7000000000000000011",
+          "group": "website",
+          "language": "en"
+        }
+      },
+      "expect": {
+        "change": "none",
+        "code": null,
+        "again": null,
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": null,
+        "sent": 0,
+        "pauses": false,
+        "portfolio": "not_given"
+      }
+    },
+    {
+      "id": "error-46",
+      "title": "of another language: made anew",
+      "requirement": "Q41.1573",
+      "step": "TADT2S07",
+      "at": "tiktokAds.createAdWithCallToAction",
+      "answer": "ok",
+      "class": null,
+      "origin": "managed",
+      "given": {
+        "kept": {
+          "tenant": "T1",
+          "account": "7000000000000000011",
+          "group": "website",
+          "language": "es",
+          "ageDays": 3
+        },
+        "wanted": {
+          "tenant": "T1",
+          "account": "7000000000000000011",
+          "group": "website",
+          "language": "en"
+        }
+      },
+      "expect": {
+        "change": "none",
+        "code": null,
+        "again": null,
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": null,
+        "sent": 0,
+        "pauses": false,
+        "portfolio": "not_given"
+      }
+    },
+    {
+      "id": "error-47",
+      "title": "of another account of the same tenant: made anew",
+      "requirement": "Q41.1573",
+      "step": "TADT2S07",
+      "at": "tiktokAds.createAdWithCallToAction",
+      "answer": "ok",
+      "class": null,
+      "origin": "managed",
+      "given": {
+        "kept": {
+          "tenant": "T1",
+          "account": "7000000000000000013",
+          "group": "website",
+          "language": "en",
+          "ageDays": 3
+        },
+        "wanted": {
+          "tenant": "T1",
+          "account": "7000000000000000011",
+          "group": "website",
+          "language": "en"
+        }
+      },
+      "expect": {
+        "change": "none",
+        "code": null,
+        "again": null,
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": null,
+        "sent": 0,
+        "pauses": false,
+        "portfolio": "not_given"
+      }
+    },
+    {
+      "id": "error-48",
+      "title": "of another tenant: never seen",
+      "requirement": "Q41.1573",
+      "step": "TADT2S07",
+      "at": "tiktokAds.createAdWithCallToAction",
+      "answer": "ok",
+      "class": null,
+      "origin": "managed",
+      "given": {
+        "kept": {
+          "tenant": "T2",
+          "account": "7000000000000000021",
+          "group": "website",
+          "language": "en",
+          "ageDays": 3
+        },
+        "wanted": {
+          "tenant": "T1",
+          "account": "7000000000000000011",
+          "group": "website",
+          "language": "en"
+        }
+      },
+      "expect": {
+        "change": "none",
+        "code": null,
+        "again": null,
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": null,
+        "sent": 0,
+        "pauses": false,
+        "portfolio": "not_given"
+      }
+    },
+    {
+      "id": "error-49",
+      "title": "the ad is refused as invalid: the portfolio it used is forgotten",
+      "requirement": "Q41.1573, 3",
+      "step": "TADT2S07",
+      "at": "tiktokAds.createAdWithCallToAction",
+      "answer": "40002",
+      "class": "invalid",
+      "origin": "managed",
+      "given": {
+        "kept": {
+          "tenant": "T1",
+          "account": "7000000000000000011",
+          "group": "website",
+          "language": "en",
+          "ageDays": 3
+        },
+        "wanted": {
+          "tenant": "T1",
+          "account": "7000000000000000011",
+          "group": "website",
+          "language": "en"
+        },
+        "change": "create_ad"
+      },
+      "expect": {
+        "change": "failed",
+        "code": "40002",
+        "again": null,
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": "our_mistake",
+        "sent": 1,
+        "pauses": false,
+        "portfolio": "forgotten"
+      }
+    },
+    {
+      "id": "error-50",
+      "title": "the ad is refused as not found: the portfolio it used is forgotten",
+      "requirement": "Q41.1573, 3",
+      "step": "TADT2S07",
+      "at": "tiktokAds.createAdWithCallToAction",
+      "answer": "40300",
+      "class": "notFound",
+      "origin": "managed",
+      "given": {
+        "kept": {
+          "tenant": "T1",
+          "account": "7000000000000000011",
+          "group": "website",
+          "language": "en",
+          "ageDays": 3
+        },
+        "wanted": {
+          "tenant": "T1",
+          "account": "7000000000000000011",
+          "group": "website",
+          "language": "en"
+        },
+        "change": "create_ad"
+      },
+      "expect": {
+        "change": "failed",
+        "code": "40300",
+        "again": null,
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": null,
+        "sent": 1,
+        "pauses": false,
+        "portfolio": "forgotten"
+      }
+    },
+    {
+      "id": "error-51",
+      "title": "the answer of the ad is lost: the portfolio is kept",
+      "requirement": "Q41.1573, 3",
+      "step": "TADT2S07",
+      "at": "tiktokAds.createAdWithCallToAction",
+      "answer": "lost",
+      "class": null,
+      "origin": "managed",
+      "given": {
+        "kept": {
+          "tenant": "T1",
+          "account": "7000000000000000011",
+          "group": "website",
+          "language": "en",
+          "ageDays": 3
+        },
+        "wanted": {
+          "tenant": "T1",
+          "account": "7000000000000000011",
+          "group": "website",
+          "language": "en"
+        },
+        "change": "create_ad"
+      },
+      "expect": {
+        "change": "in_flight",
+        "code": null,
+        "again": "read_back",
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": null,
+        "sent": 1,
+        "pauses": false,
+        "portfolio": "kept"
+      }
+    },
+    {
+      "id": "error-52",
+      "title": "the approval is missing (40118): the portfolio is kept",
+      "requirement": "Q41.1573, 3",
+      "step": "TADT2S07",
+      "at": "tiktokAds.createAdWithCallToAction",
+      "answer": "40118",
+      "class": "permission",
+      "origin": "managed",
+      "given": {
+        "kept": {
+          "tenant": "T1",
+          "account": "7000000000000000011",
+          "group": "website",
+          "language": "en",
+          "ageDays": 3
+        },
+        "wanted": {
+          "tenant": "T1",
+          "account": "7000000000000000011",
+          "group": "website",
+          "language": "en"
+        },
+        "change": "create_ad"
+      },
+      "expect": {
+        "change": "waiting",
+        "code": "platform_approval",
+        "again": "need_ends",
+        "account": "active",
+        "holds": "account_raises",
+        "task": "smart_plus",
+        "alarm": null,
+        "sent": 1,
+        "pauses": false,
+        "portfolio": "kept"
+      }
+    },
+    {
+      "id": "error-53",
+      "title": "too many requests: the portfolio is kept",
+      "requirement": "Q41.1573, 3",
+      "step": "TADT2S07",
+      "at": "tiktokAds.createAdWithCallToAction",
+      "answer": "40100",
+      "class": "rate",
+      "origin": "managed",
+      "given": {
+        "kept": {
+          "tenant": "T1",
+          "account": "7000000000000000011",
+          "group": "website",
+          "language": "en",
+          "ageDays": 3
+        },
+        "wanted": {
+          "tenant": "T1",
+          "account": "7000000000000000011",
+          "group": "website",
+          "language": "en"
+        },
+        "change": "create_ad"
+      },
+      "expect": {
+        "change": "waiting",
+        "code": "rate",
+        "again": "after_wait",
+        "account": "active",
+        "holds": "account",
+        "task": null,
+        "alarm": null,
+        "sent": 1,
+        "pauses": false,
+        "waitMs": 300000,
+        "portfolio": "kept"
+      }
+    }
+  ]
+}

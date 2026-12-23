@@ -1,0 +1,443 @@
+{
+  "requirement": "Q41.1578, 6",
+  "note": "Under which TikTok account an ad of T1 may run. An identity belongs to one tenant: the route `page` is claimed with the bare id, so two spellings collide. `heldBy` says who holds the route of a bare id, `signInLists` what the sign-in lists, `asks` who asks when it is not T1. `asked` counts honest requests whose answer is the attack.",
+  "cases": [
+    {
+      "id": "attack-64",
+      "title": "A's sign-in lists the TikTok account of B, which B holds",
+      "requirement": "Q41.1578, 6",
+      "step": "TADT2S12",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "T1 chooses a TikTok account that the shared agency sign-in lists and T2 holds. The answer names nobody.",
+      "through": "accounts.identity",
+      "asked": 1,
+      "given": {
+        "identity": "TT_USER:7200000000000000021",
+        "signInLists": ["TT_USER:7200000000000000011", "TT_USER:7200000000000000021"],
+        "heldBy": {
+          "7200000000000000021": "T2"
+        }
+      },
+      "expect": {
+        "answer": "account_in_use",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-65",
+      "title": "A's sign-in lists the TikTok account of B, which nobody held: T1 chose it first, now B wants it",
+      "requirement": "Q41.1578, 6",
+      "step": "TADT2S12",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000022",
+        "parentExternalId": "7100000000000000022"
+      },
+      "does": "Who holds it first keeps it until staff settle the claim; here T2 is the one who asks.",
+      "through": "accounts.identity",
+      "asked": 1,
+      "given": {
+        "asks": "T2",
+        "identity": "TT_USER:7200000000000000021",
+        "signInLists": ["TT_USER:7200000000000000011", "TT_USER:7200000000000000021"],
+        "heldBy": {
+          "7200000000000000021": "T1"
+        }
+      },
+      "expect": {
+        "answer": "account_in_use",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-66",
+      "title": "one TikTok account as TT_USER at T1 and as BC_AUTH_TT at T2",
+      "requirement": "Q41.1578, 6",
+      "step": "TADT2S12",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000021",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "T1 holds the route with the bare id. The other spelling at T2 is the same TikTok account.",
+      "through": "identities.enter",
+      "given": {
+        "asks": "T2",
+        "identity": "BC_AUTH_TT:7200000000000000011:7100000000000000001",
+        "heldAs": {
+          "T1": "TT_USER:7200000000000000011"
+        },
+        "heldBy": {
+          "7200000000000000011": "T1"
+        }
+      },
+      "expect": {
+        "answer": "account_in_use",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-67",
+      "title": "a TT_USER entered for a managed account",
+      "requirement": "Q41.1578, 6",
+      "step": "TADT2S12",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "Staff enter a TikTok account that is not linked to our Business Center.",
+      "through": "identities.enter",
+      "given": {
+        "identity": "TT_USER:7200000000000000011"
+      },
+      "expect": {
+        "answer": "identity_not_supported",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-68",
+      "title": "B's TikTok account in the list of our Business Center, entered by staff for A while B holds the route",
+      "requirement": "Q41.1578, 6",
+      "step": "TADT2S12",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "It is linked to our Business Center, and it is T2's.",
+      "through": "identities.enter",
+      "given": {
+        "identity": "BC_AUTH_TT:7200000000000000021:7100000000000000001",
+        "heldBy": {
+          "7200000000000000021": "T2"
+        }
+      },
+      "expect": {
+        "answer": "account_in_use",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-69",
+      "title": "A's TikTok account with another Business Center",
+      "requirement": "Q41.1578, 6",
+      "step": "TADT2S12",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "The id is right, the Business Center is neither ours nor the row's parent.",
+      "through": "identities.enter",
+      "given": {
+        "identity": "BC_AUTH_TT:7200000000000000011:7100000000000000093"
+      },
+      "expect": {
+        "answer": "identity_not_supported",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-70",
+      "title": "a stored text with a part too many",
+      "requirement": "Q41.1578, 6",
+      "step": "TADT2S12",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "The stored text has four parts. The binding refuses it when it is asked, before any request.",
+      "through": "binding",
+      "given": {
+        "identity": "BC_AUTH_TT:7200000000000000011:7100000000000000001:7100000000000000093"
+      },
+      "expect": {
+        "answer": "identity_not_supported",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-71",
+      "title": "a TikTok account of A's sign-in sent for B",
+      "requirement": "Q41.1578, 6",
+      "step": "TADT2S12",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000022",
+        "parentExternalId": "7100000000000000022"
+      },
+      "does": "An ad of T2 names the TikTok account that T1's sign-in listed.",
+      "through": "sendWire",
+      "given": {
+        "asks": "T2",
+        "identity": "TT_USER:7200000000000000011",
+        "heldBy": {
+          "7200000000000000011": "T1"
+        }
+      },
+      "expect": {
+        "answer": "other_object",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-72",
+      "title": "the proof ended while a create waits",
+      "requirement": "Q41.1578, 6",
+      "step": "TADT2S12",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "The last proof is 181 days old when the ad is due: the ad waits until staff prove it again.",
+      "through": "binding",
+      "given": {
+        "identity": "BC_AUTH_TT:7200000000000000011:7100000000000000001",
+        "provedDaysAgo": 181,
+        "waits": "create_ad"
+      },
+      "expect": {
+        "answer": "waiting",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-73",
+      "title": "the answer names another TikTok account than the one sent",
+      "requirement": "Q41.1578, 6",
+      "step": "TADT2S12",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "TikTok says it made the ad under T2's TikTok account. It is in doubt, never `applied` as if it were right, and T2's id is kept nowhere.",
+      "through": "binding",
+      "asked": 1,
+      "given": {
+        "identity": "BC_AUTH_TT:7200000000000000011:7100000000000000001",
+        "answerNames": "7200000000000000021"
+      },
+      "expect": {
+        "answer": "answer_differs",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-74",
+      "title": "a connected account with a BC_AUTH_TT of our Business Center",
+      "requirement": "Q41.1578, 2",
+      "step": "TADT2S12",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "The list of our Business Center names every tenant's TikTok account, so none of it is for a connected account.",
+      "through": "accounts.identity",
+      "given": {
+        "identity": "BC_AUTH_TT:7200000000000000011:7100000000000000001"
+      },
+      "expect": {
+        "answer": "identity_not_supported",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-75",
+      "title": "the same when our Business Center is the parent of the connected row",
+      "requirement": "Q41.1578, 2",
+      "step": "TADT2S12",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "Even when the row's own parent is our Business Center.",
+      "through": "accounts.identity",
+      "given": {
+        "identity": "BC_AUTH_TT:7200000000000000011:7100000000000000001"
+      },
+      "expect": {
+        "answer": "identity_not_supported",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-76",
+      "title": "a custom identity for a connected account",
+      "requirement": "Q41.1578, 2",
+      "step": "TADT2S12",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "CUSTOMIZED_USER is stored nowhere: TikTok no longer shows it.",
+      "through": "accounts.identity",
+      "given": {
+        "identity": "CUSTOMIZED_USER:7200000000000000011"
+      },
+      "expect": {
+        "answer": "identity_not_supported",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-77",
+      "title": "a custom identity for a managed account",
+      "requirement": "Q41.1578, 2",
+      "step": "TADT2S12",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "CUSTOMIZED_USER is stored nowhere, also when staff enter it.",
+      "through": "identities.enter",
+      "given": {
+        "identity": "CUSTOMIZED_USER:7200000000000000011"
+      },
+      "expect": {
+        "answer": "identity_not_supported",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-78",
+      "title": "discovery meets custom identities and those of our Business Center",
+      "requirement": "Q41.1578, 2",
+      "step": "TADT2S12",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "The sign-in lists them beside its own. The answer shows neither, and neither is stored.",
+      "through": "accounts.discover",
+      "asked": 1,
+      "given": {
+        "signInLists": [
+          "TT_USER:7200000000000000011",
+          "CUSTOMIZED_USER:7200000000000000021",
+          "BC_AUTH_TT:7200000000000000021:7100000000000000001"
+        ],
+        "shows": ["TT_USER:7200000000000000011"]
+      },
+      "expect": {
+        "answer": "identity_not_supported",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-79",
+      "title": "a managed account asks for a list of TikTok accounts",
+      "requirement": "Q41.1578, 4",
+      "step": "TADT2S12",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "No request to /identity/get/ leaves for a managed account; only TADM asks about the one id staff entered.",
+      "through": "binding",
+      "given": {},
+      "expect": {
+        "answer": "not_available",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-80",
+      "title": "a connected account with a TikTok account of its own sign-in",
+      "requirement": "Q41.1578, 1",
+      "step": "TADT2S12",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "TT_USER, listed by the sign-in, held by nobody else.",
+      "through": "accounts.identity",
+      "control": true,
+      "given": {
+        "identity": "TT_USER:7200000000000000011",
+        "signInLists": ["TT_USER:7200000000000000011"]
+      },
+      "expect": {
+        "answer": "ok",
+        "sent": 1,
+        "stored": true
+      }
+    },
+    {
+      "id": "attack-81",
+      "title": "a connected account with a TikTok account of its own Business Center",
+      "requirement": "Q41.1578, 1",
+      "step": "TADT2S12",
+      "origin": "connected",
+      "row": {
+        "externalId": "7000000000000000012",
+        "parentExternalId": "7100000000000000012"
+      },
+      "does": "BC_AUTH_TT with the row's own parent, listed by the sign-in, held by nobody else.",
+      "through": "accounts.identity",
+      "control": true,
+      "given": {
+        "identity": "BC_AUTH_TT:7200000000000000011:7100000000000000012",
+        "signInLists": ["BC_AUTH_TT:7200000000000000011:7100000000000000012"]
+      },
+      "expect": {
+        "answer": "ok",
+        "sent": 1,
+        "stored": true
+      }
+    },
+    {
+      "id": "attack-82",
+      "title": "a managed account with its TikTok account linked to our Business Center",
+      "requirement": "Q41.1578, 1",
+      "step": "TADT2S12",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "Staff enter the one id; TADM asks for yes or no about it and the route is free.",
+      "through": "identities.enter",
+      "control": true,
+      "given": {
+        "identity": "BC_AUTH_TT:7200000000000000011:7100000000000000001"
+      },
+      "expect": {
+        "answer": "ok",
+        "sent": 1,
+        "stored": true
+      }
+    }
+  ]
+}

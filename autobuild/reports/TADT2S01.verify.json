@@ -1,0 +1,30 @@
+{
+ "step": "TADT2S01",
+ "at": "2026-12-23T01:47:32.419Z",
+ "exit": 0,
+ "seconds": 1692,
+ "files": 1602,
+ "tests": 62392,
+ "failedTests": 0,
+ "failedFiles": [],
+ "hash": "549d7907bd15e010bcceb448ed96b3fe0ac1ee6cfaefd76ca5f8efbe613318c9",
+ "code": {
+  "packages/server/test/advertising/platforms/tiktok/attacks/door.json": "5c114f9d308badd30e19b5a0a71cfb6e2c5f6f5c7668b6c4e939dfb7c5a817a9",
+  "packages/server/test/advertising/platforms/tiktok/attacks/foreign-ids.json": "4fc03f72a6410172c3d34f4c3ff116182530dafd097fb8cdc957f5d0282b7fc3",
+  "packages/server/test/advertising/platforms/tiktok/attacks/identities.json": "9da3673e458248890fd0b0b41f90049329f1e6b7660f9ad6c6f52c231792e3dc",
+  "packages/server/test/advertising/platforms/tiktok/attacks/transfers.json": "64b301cc66dd03e8d65fd2813074ad93249ce8b3d05ed3c4ec4e928de42a91d3",
+  "packages/server/test/advertising/platforms/tiktok/cases.test.ts": "c3cc224f515f4e7006661eada1fa7403d3d84daf42ad1044d69709587363f0d6",
+  "packages/server/test/advertising/platforms/tiktok/cases.ts": "bbff295ef1684ae0b3ee3dcf3c0eaac377f0db91e0142ca015cb6afd3872a976",
+  "packages/server/test/advertising/platforms/tiktok/errors/approval.json": "df6419be943e503bf7ec55133fd935c54e1cc344f30c5520d780109068508907",
+  "packages/server/test/advertising/platforms/tiktok/errors/classes.json": "c7400f378c86486c0db98641992f573f72eeb634ffeba80aa5dee729fca48c03",
+  "packages/server/test/advertising/platforms/tiktok/errors/different.json": "aa50f662ac41212ba53aa2c6f7b56da07802c3c6d9b8f01e8a163cc09e6324b9",
+  "packages/server/test/advertising/platforms/tiktok/errors/leads.json": "f0e049368e8df432b283650d6ef41740aa76ffa38072f15e2d92eecc505fae23",
+  "packages/server/test/advertising/platforms/tiktok/errors/media.json": "5fd9ad3c28c5fd4ed71a49db8056d54f3d781ed11f2ee77766912cbc4501f283",
+  "packages/server/test/advertising/platforms/tiktok/errors/portfolio.json": "ee38ad4b551af7afcd96c32c433efcb30a8d917270b6f628112d0548aa65e163",
+  "packages/server/test/advertising/platforms/tiktok/errors/unknown-money.json": "c29582081f8fac2ab62340c65e4d2fa03d73151ed86bfa3adc05d60be9b50c17",
+  "packages/server/test/advertising/platforms/tiktok/order/ad.json": "619e6fa7186c84aa1eda09b52f3a45a421d868f341eedcc559fb2eb6c5185eed",
+  "packages/server/test/advertising/platforms/tiktok/order/change.json": "a1a8b42249b39118f88ea2d94f8010615aa14a4686a1a6314ec55e100d5529a1",
+  "packages/server/test/advertising/platforms/tiktok/order/create.json": "f941e678197481ef8e049f3f2a488006809463bfbf6652c4e3b9d6427d46717a",
+  "packages/server/test/advertising/platforms/tiktok/order/switch.json": "465db736d6b6ec4a2bb57ca54a674758a3881e519952adda484fcc0f1aa93292"
+ }
+}

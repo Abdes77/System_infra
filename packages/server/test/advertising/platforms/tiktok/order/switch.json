@@ -1,0 +1,1235 @@
+{
+  "requirement": "Q41.1574",
+  "note": "Before every start TikTok itself says, in the same run, that the campaign is paused, has a budget not above the mirror's, and that each ad group that is not removed ends not later than the mirror's. A read that answered and says otherwise is a failed check: nothing is started and the core pauses the campaign, whatever the mirror says (contract 5.16, 5.18). A read that was lost is none. Nothing stands in front of a pause.",
+  "cases": [
+    {
+      "id": "order-37",
+      "title": "a start with one ad group",
+      "requirement": "Q41.1574",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "set_status",
+        "objectId": "01940000-0000-7000-8000-0000000000c1",
+        "status": "active"
+      },
+      "given": {
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ]
+      },
+      "answers": {
+        "check_campaign": {
+          "ok": true,
+          "keep": {
+            "status": "paused",
+            "dailyMinor": 10000
+          }
+        },
+        "check_ad_group:01940000-0000-7000-8000-0000000000a1": {
+          "ok": true,
+          "keep": {
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        },
+        "status": {
+          "ok": true,
+          "keep": {
+            "id": "7300000000000000011"
+          }
+        }
+      },
+      "expect": [
+        {
+          "key": "check_campaign",
+          "operation": "getObject",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"]
+        },
+        {
+          "key": "check_ad_group:01940000-0000-7000-8000-0000000000a1",
+          "operation": "getObject",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["ad_group"],
+          "ids": ["7310000000000000011"]
+        },
+        {
+          "key": "status",
+          "operation": "setStatus",
+          "after": "value",
+          "raises": true,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"]
+        }
+      ],
+      "end": "applied",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-38",
+      "title": "a start with two ad groups: both are asked",
+      "requirement": "Q41.1574",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "set_status",
+        "objectId": "01940000-0000-7000-8000-0000000000c1",
+        "status": "active"
+      },
+      "given": {
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          },
+          {
+            "id": "01940000-0000-7000-8000-0000000000a2",
+            "externalId": "7310000000000000012",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ]
+      },
+      "answers": {
+        "check_campaign": {
+          "ok": true,
+          "keep": {
+            "status": "paused",
+            "dailyMinor": 10000
+          }
+        },
+        "check_ad_group:01940000-0000-7000-8000-0000000000a1": {
+          "ok": true,
+          "keep": {
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        },
+        "check_ad_group:01940000-0000-7000-8000-0000000000a2": {
+          "ok": true,
+          "keep": {
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        },
+        "status": {
+          "ok": true,
+          "keep": {
+            "id": "7300000000000000011"
+          }
+        }
+      },
+      "expect": [
+        {
+          "key": "check_campaign",
+          "operation": "getObject",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"]
+        },
+        {
+          "key": "check_ad_group:01940000-0000-7000-8000-0000000000a1",
+          "operation": "getObject",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["ad_group"],
+          "ids": ["7310000000000000011"]
+        },
+        {
+          "key": "check_ad_group:01940000-0000-7000-8000-0000000000a2",
+          "operation": "getObject",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["ad_group"],
+          "ids": ["7310000000000000012"]
+        },
+        {
+          "key": "status",
+          "operation": "setStatus",
+          "after": "value",
+          "raises": true,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"]
+        }
+      ],
+      "end": "applied",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-39",
+      "title": "one of two ad groups is removed: it is not asked",
+      "requirement": "Q41.1574",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "set_status",
+        "objectId": "01940000-0000-7000-8000-0000000000c1",
+        "status": "active"
+      },
+      "given": {
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "removed",
+            "endDay": "2027-01-31"
+          },
+          {
+            "id": "01940000-0000-7000-8000-0000000000a2",
+            "externalId": "7310000000000000012",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ]
+      },
+      "answers": {
+        "check_campaign": {
+          "ok": true,
+          "keep": {
+            "status": "paused",
+            "dailyMinor": 10000
+          }
+        },
+        "check_ad_group:01940000-0000-7000-8000-0000000000a2": {
+          "ok": true,
+          "keep": {
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        },
+        "status": {
+          "ok": true,
+          "keep": {
+            "id": "7300000000000000011"
+          }
+        }
+      },
+      "expect": [
+        {
+          "key": "check_campaign",
+          "operation": "getObject",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"]
+        },
+        {
+          "key": "check_ad_group:01940000-0000-7000-8000-0000000000a2",
+          "operation": "getObject",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["ad_group"],
+          "ids": ["7310000000000000012"]
+        },
+        {
+          "key": "status",
+          "operation": "setStatus",
+          "after": "value",
+          "raises": true,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"]
+        }
+      ],
+      "end": "applied",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-40",
+      "title": "the campaign runs at TikTok though the mirror says paused",
+      "requirement": "Q41.1576, 3",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "set_status",
+        "objectId": "01940000-0000-7000-8000-0000000000c1",
+        "status": "active"
+      },
+      "given": {
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ]
+      },
+      "answers": {
+        "check_campaign": {
+          "ok": true,
+          "keep": {
+            "status": "active",
+            "dailyMinor": 10000
+          }
+        }
+      },
+      "expect": [
+        {
+          "key": "check_campaign",
+          "operation": "getObject",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"]
+        }
+      ],
+      "end": "failed",
+      "code": "not_confirmed",
+      "pausesCampaign": true
+    },
+    {
+      "id": "order-41",
+      "title": "the campaign has no budget that can be read",
+      "requirement": "Q41.1576, 3",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "set_status",
+        "objectId": "01940000-0000-7000-8000-0000000000c1",
+        "status": "active"
+      },
+      "given": {
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ]
+      },
+      "answers": {
+        "check_campaign": {
+          "ok": true,
+          "keep": {
+            "status": "paused",
+            "dailyMinor": null
+          }
+        }
+      },
+      "expect": [
+        {
+          "key": "check_campaign",
+          "operation": "getObject",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"]
+        }
+      ],
+      "end": "failed",
+      "code": "not_confirmed",
+      "pausesCampaign": true
+    },
+    {
+      "id": "order-42",
+      "title": "the campaign has a budget above the mirror's",
+      "requirement": "Q41.1576, 3",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "set_status",
+        "objectId": "01940000-0000-7000-8000-0000000000c1",
+        "status": "active"
+      },
+      "given": {
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ]
+      },
+      "answers": {
+        "check_campaign": {
+          "ok": true,
+          "keep": {
+            "status": "paused",
+            "dailyMinor": 10001
+          }
+        }
+      },
+      "expect": [
+        {
+          "key": "check_campaign",
+          "operation": "getObject",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"]
+        }
+      ],
+      "end": "failed",
+      "code": "not_confirmed",
+      "pausesCampaign": true
+    },
+    {
+      "id": "order-43",
+      "title": "the mirror itself has no budget: nothing to compare with, so no",
+      "requirement": "Q41.1576, 3",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "set_status",
+        "objectId": "01940000-0000-7000-8000-0000000000c1",
+        "status": "active"
+      },
+      "given": {
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": null
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ]
+      },
+      "answers": {
+        "check_campaign": {
+          "ok": true,
+          "keep": {
+            "status": "paused",
+            "dailyMinor": 10000
+          }
+        }
+      },
+      "expect": [
+        {
+          "key": "check_campaign",
+          "operation": "getObject",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"]
+        }
+      ],
+      "end": "failed",
+      "code": "not_confirmed",
+      "pausesCampaign": true
+    },
+    {
+      "id": "order-44",
+      "title": "TikTok does not have the campaign",
+      "requirement": "Q41.1576, 3",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "set_status",
+        "objectId": "01940000-0000-7000-8000-0000000000c1",
+        "status": "active"
+      },
+      "given": {
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ]
+      },
+      "answers": {
+        "check_campaign": {
+          "ok": true,
+          "keep": null
+        }
+      },
+      "expect": [
+        {
+          "key": "check_campaign",
+          "operation": "getObject",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"]
+        }
+      ],
+      "end": "failed",
+      "code": "not_confirmed",
+      "pausesCampaign": true
+    },
+    {
+      "id": "order-45",
+      "title": "the ad group has no end day",
+      "requirement": "Q41.1576, 3",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "set_status",
+        "objectId": "01940000-0000-7000-8000-0000000000c1",
+        "status": "active"
+      },
+      "given": {
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ]
+      },
+      "answers": {
+        "check_campaign": {
+          "ok": true,
+          "keep": {
+            "status": "paused",
+            "dailyMinor": 10000
+          }
+        },
+        "check_ad_group:01940000-0000-7000-8000-0000000000a1": {
+          "ok": true,
+          "keep": {
+            "status": "paused",
+            "endDay": null
+          }
+        }
+      },
+      "expect": [
+        {
+          "key": "check_campaign",
+          "operation": "getObject",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"]
+        },
+        {
+          "key": "check_ad_group:01940000-0000-7000-8000-0000000000a1",
+          "operation": "getObject",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["ad_group"],
+          "ids": ["7310000000000000011"]
+        }
+      ],
+      "end": "failed",
+      "code": "not_confirmed",
+      "pausesCampaign": true
+    },
+    {
+      "id": "order-46",
+      "title": "the ad group ends later than the mirror says",
+      "requirement": "Q41.1576, 3",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "set_status",
+        "objectId": "01940000-0000-7000-8000-0000000000c1",
+        "status": "active"
+      },
+      "given": {
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ]
+      },
+      "answers": {
+        "check_campaign": {
+          "ok": true,
+          "keep": {
+            "status": "paused",
+            "dailyMinor": 10000
+          }
+        },
+        "check_ad_group:01940000-0000-7000-8000-0000000000a1": {
+          "ok": true,
+          "keep": {
+            "status": "paused",
+            "endDay": "2027-02-01"
+          }
+        }
+      },
+      "expect": [
+        {
+          "key": "check_campaign",
+          "operation": "getObject",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"]
+        },
+        {
+          "key": "check_ad_group:01940000-0000-7000-8000-0000000000a1",
+          "operation": "getObject",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["ad_group"],
+          "ids": ["7310000000000000011"]
+        }
+      ],
+      "end": "failed",
+      "code": "not_confirmed",
+      "pausesCampaign": true
+    },
+    {
+      "id": "order-47",
+      "title": "the mirror itself has no end day: nothing to compare with, so no",
+      "requirement": "Q41.1576, 3",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "set_status",
+        "objectId": "01940000-0000-7000-8000-0000000000c1",
+        "status": "active"
+      },
+      "given": {
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": null
+          }
+        ]
+      },
+      "answers": {
+        "check_campaign": {
+          "ok": true,
+          "keep": {
+            "status": "paused",
+            "dailyMinor": 10000
+          }
+        },
+        "check_ad_group:01940000-0000-7000-8000-0000000000a1": {
+          "ok": true,
+          "keep": {
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        }
+      },
+      "expect": [
+        {
+          "key": "check_campaign",
+          "operation": "getObject",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"]
+        },
+        {
+          "key": "check_ad_group:01940000-0000-7000-8000-0000000000a1",
+          "operation": "getObject",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["ad_group"],
+          "ids": ["7310000000000000011"]
+        }
+      ],
+      "end": "failed",
+      "code": "not_confirmed",
+      "pausesCampaign": true
+    },
+    {
+      "id": "order-48",
+      "title": "TikTok does not have the ad group",
+      "requirement": "Q41.1576, 3",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "set_status",
+        "objectId": "01940000-0000-7000-8000-0000000000c1",
+        "status": "active"
+      },
+      "given": {
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ]
+      },
+      "answers": {
+        "check_campaign": {
+          "ok": true,
+          "keep": {
+            "status": "paused",
+            "dailyMinor": 10000
+          }
+        },
+        "check_ad_group:01940000-0000-7000-8000-0000000000a1": {
+          "ok": true,
+          "keep": null
+        }
+      },
+      "expect": [
+        {
+          "key": "check_campaign",
+          "operation": "getObject",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"]
+        },
+        {
+          "key": "check_ad_group:01940000-0000-7000-8000-0000000000a1",
+          "operation": "getObject",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["ad_group"],
+          "ids": ["7310000000000000011"]
+        }
+      ],
+      "end": "failed",
+      "code": "not_confirmed",
+      "pausesCampaign": true
+    },
+    {
+      "id": "order-49",
+      "title": "the look at the campaign is lost: nothing is started and nothing is paused, it is asked again",
+      "requirement": "contract 5.18",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "set_status",
+        "objectId": "01940000-0000-7000-8000-0000000000c1",
+        "status": "active"
+      },
+      "given": {
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ]
+      },
+      "answers": {
+        "check_campaign": "lost"
+      },
+      "expect": [
+        {
+          "key": "check_campaign",
+          "operation": "getObject",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"]
+        }
+      ],
+      "end": "in_flight",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-50",
+      "title": "the look at the ad group is lost: nothing is started and nothing is paused, it is asked again",
+      "requirement": "contract 5.18",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "set_status",
+        "objectId": "01940000-0000-7000-8000-0000000000c1",
+        "status": "active"
+      },
+      "given": {
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ]
+      },
+      "answers": {
+        "check_campaign": {
+          "ok": true,
+          "keep": {
+            "status": "paused",
+            "dailyMinor": 10000
+          }
+        },
+        "check_ad_group:01940000-0000-7000-8000-0000000000a1": "lost"
+      },
+      "expect": [
+        {
+          "key": "check_campaign",
+          "operation": "getObject",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"]
+        },
+        {
+          "key": "check_ad_group:01940000-0000-7000-8000-0000000000a1",
+          "operation": "getObject",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["ad_group"],
+          "ids": ["7310000000000000011"]
+        }
+      ],
+      "end": "in_flight",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-51",
+      "title": "the start is lost and reads back active: not sent again",
+      "requirement": "Q41.1574",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "set_status",
+        "objectId": "01940000-0000-7000-8000-0000000000c1",
+        "status": "active"
+      },
+      "given": {
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ]
+      },
+      "answers": {
+        "check_campaign": {
+          "ok": true,
+          "keep": {
+            "status": "paused",
+            "dailyMinor": 10000
+          }
+        },
+        "check_ad_group:01940000-0000-7000-8000-0000000000a1": {
+          "ok": true,
+          "keep": {
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        },
+        "status": "lost"
+      },
+      "readBack": {
+        "status": [
+          {
+            "minutes": 0,
+            "complete": true,
+            "saw": {
+              "status": "active"
+            }
+          }
+        ]
+      },
+      "expect": [
+        {
+          "key": "check_campaign",
+          "operation": "getObject",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"]
+        },
+        {
+          "key": "check_ad_group:01940000-0000-7000-8000-0000000000a1",
+          "operation": "getObject",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["ad_group"],
+          "ids": ["7310000000000000011"]
+        },
+        {
+          "key": "status",
+          "operation": "setStatus",
+          "after": "value",
+          "raises": true,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"]
+        }
+      ],
+      "end": "applied",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-52",
+      "title": "the start is lost and reads back paused twice: every check is asked again before it is sent again",
+      "requirement": "TADS:Q41.1104, 5",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "set_status",
+        "objectId": "01940000-0000-7000-8000-0000000000c1",
+        "status": "active"
+      },
+      "given": {
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ]
+      },
+      "answers": {
+        "check_campaign": [
+          {
+            "ok": true,
+            "keep": {
+              "status": "paused",
+              "dailyMinor": 10000
+            }
+          },
+          {
+            "ok": true,
+            "keep": {
+              "status": "paused",
+              "dailyMinor": 10000
+            }
+          }
+        ],
+        "check_ad_group:01940000-0000-7000-8000-0000000000a1": [
+          {
+            "ok": true,
+            "keep": {
+              "status": "paused",
+              "endDay": "2027-01-31"
+            }
+          },
+          {
+            "ok": true,
+            "keep": {
+              "status": "paused",
+              "endDay": "2027-01-31"
+            }
+          }
+        ],
+        "status": [
+          "lost",
+          {
+            "ok": true,
+            "keep": {
+              "id": "7300000000000000011"
+            }
+          }
+        ]
+      },
+      "readBack": {
+        "status": [
+          {
+            "minutes": 0,
+            "complete": true,
+            "saw": {
+              "status": "paused"
+            }
+          },
+          {
+            "minutes": 1,
+            "complete": true,
+            "saw": {
+              "status": "paused"
+            }
+          }
+        ]
+      },
+      "expect": [
+        {
+          "key": "check_campaign",
+          "operation": "getObject",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"],
+          "sent": 2
+        },
+        {
+          "key": "check_ad_group:01940000-0000-7000-8000-0000000000a1",
+          "operation": "getObject",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["ad_group"],
+          "ids": ["7310000000000000011"],
+          "sent": 2
+        },
+        {
+          "key": "status",
+          "operation": "setStatus",
+          "after": "value",
+          "raises": true,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"],
+          "sent": 2
+        }
+      ],
+      "end": "applied",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-53",
+      "title": "a pause: one request and no read before it",
+      "requirement": "Q41.1574",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "set_status",
+        "objectId": "01940000-0000-7000-8000-0000000000c1",
+        "status": "paused"
+      },
+      "given": {
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "active",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ]
+      },
+      "answers": {
+        "status": {
+          "ok": true,
+          "keep": {
+            "id": "7300000000000000011"
+          }
+        }
+      },
+      "expect": [
+        {
+          "key": "status",
+          "operation": "setStatus",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"]
+        }
+      ],
+      "end": "applied",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-54",
+      "title": "a pause lost twice: sent until TikTok says so",
+      "requirement": "Q41.1577, 2",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "set_status",
+        "objectId": "01940000-0000-7000-8000-0000000000c1",
+        "status": "paused"
+      },
+      "given": {
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "active",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ]
+      },
+      "answers": {
+        "status": [
+          "lost",
+          "lost",
+          {
+            "ok": true,
+            "keep": {
+              "id": "7300000000000000011"
+            }
+          }
+        ]
+      },
+      "expect": [
+        {
+          "key": "status",
+          "operation": "setStatus",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"],
+          "sent": 3
+        }
+      ],
+      "end": "applied",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-55",
+      "title": "a removal: one request and no read before it",
+      "requirement": "Q41.1574",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "set_status",
+        "objectId": "01940000-0000-7000-8000-0000000000c1",
+        "status": "removed"
+      },
+      "given": {
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ]
+      },
+      "answers": {
+        "status": {
+          "ok": true,
+          "keep": {
+            "id": "7300000000000000011"
+          }
+        }
+      },
+      "expect": [
+        {
+          "key": "status",
+          "operation": "setStatus",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["campaign"],
+          "ids": ["7300000000000000011"]
+        }
+      ],
+      "end": "applied",
+      "code": null,
+      "pausesCampaign": false
+    }
+  ]
+}

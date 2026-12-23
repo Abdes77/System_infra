@@ -1,0 +1,141 @@
+{
+  "requirement": "Q41.1575",
+  "note": "Errors of an upload. An upload is asked for by a link that lives one hour; each try takes a fresh one.",
+  "cases": [
+    {
+      "id": "error-20",
+      "title": "40911: the file name is taken, the next name is sent",
+      "requirement": "Q41.1575",
+      "step": "TADT2S09",
+      "at": "uploadVideo",
+      "answer": "40911",
+      "class": "conflict",
+      "origin": "managed",
+      "given": {
+        "change": "create_ad",
+        "k": 1
+      },
+      "expect": {
+        "change": "in_flight",
+        "code": null,
+        "again": "next_step",
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": null,
+        "sent": 1,
+        "pauses": false,
+        "counts": {
+          "nextK": 2
+        }
+      }
+    },
+    {
+      "id": "error-21",
+      "title": "40911 at the third name: the change fails",
+      "requirement": "Q41.1575",
+      "step": "TADT2S09",
+      "at": "uploadVideo",
+      "answer": "40911",
+      "class": "conflict",
+      "origin": "managed",
+      "given": {
+        "change": "create_ad",
+        "k": 3
+      },
+      "expect": {
+        "change": "failed",
+        "code": "40911",
+        "again": null,
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": null,
+        "sent": 1,
+        "pauses": false
+      }
+    },
+    {
+      "id": "error-22",
+      "title": "a dead link to a video: failed, no ad",
+      "requirement": "Q41.1575",
+      "step": "TADT2S09",
+      "at": "uploadVideo",
+      "answer": "40905",
+      "class": "invalid",
+      "origin": "managed",
+      "given": {
+        "change": "create_ad",
+        "k": 1,
+        "link": "dead"
+      },
+      "expect": {
+        "change": "failed",
+        "code": "40905",
+        "again": null,
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": null,
+        "sent": 1,
+        "pauses": false
+      }
+    },
+    {
+      "id": "error-23",
+      "title": "a dead link to a cover: failed, no ad",
+      "requirement": "Q41.1575",
+      "step": "TADT2S09",
+      "at": "uploadImage",
+      "answer": "40912",
+      "class": "invalid",
+      "origin": "managed",
+      "given": {
+        "change": "create_ad",
+        "k": 1,
+        "link": "dead"
+      },
+      "expect": {
+        "change": "failed",
+        "code": "40912",
+        "again": null,
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": null,
+        "sent": 1,
+        "pauses": false
+      }
+    },
+    {
+      "id": "error-24",
+      "title": "TikTok could not fetch the link: the same name again with a fresh link",
+      "requirement": "Q41.1575",
+      "step": "TADT2S09",
+      "at": "uploadVideo",
+      "answer": "40902",
+      "class": "transient",
+      "origin": "managed",
+      "given": {
+        "change": "create_ad",
+        "k": 1,
+        "link": "fresh for each try",
+        "thenAnswers": "ok"
+      },
+      "expect": {
+        "change": "in_flight",
+        "code": null,
+        "again": "one_minute",
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": null,
+        "sent": 2,
+        "pauses": false,
+        "counts": {
+          "links": 2
+        }
+      }
+    }
+  ]
+}

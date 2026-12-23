@@ -1,0 +1,170 @@
+{
+  "requirement": "Q41.1577, 6",
+  "note": "A create that TikTok carried out in another way than asked, and an ad that shows up late. TADS builds what happens (contract 5.16); it is proven here with the real wire. Until the campaign reads back `paused` it counts as active for the guard, and nothing is made under it.",
+  "cases": [
+    {
+      "id": "error-25",
+      "title": "the campaign runs at TikTok, and its good answer was lost: found by the marker and paused",
+      "requirement": "Q41.1577, 6",
+      "step": "TADT2S10",
+      "at": "createCampaign",
+      "answer": "lost",
+      "class": null,
+      "origin": "managed",
+      "given": {
+        "change": "create_campaign",
+        "atTikTok": "ENABLE",
+        "markerFinds": "7300000000000000011",
+        "noted": "differs"
+      },
+      "expect": {
+        "change": "applied",
+        "code": null,
+        "again": "read_back",
+        "account": "active",
+        "holds": "under_campaign",
+        "task": null,
+        "alarm": "our_mistake",
+        "sent": 1,
+        "pauses": true
+      }
+    },
+    {
+      "id": "error-26",
+      "title": "the campaign runs at TikTok, and the answer says so: found by the marker and paused",
+      "requirement": "Q41.1577, 6",
+      "step": "TADT2S10",
+      "at": "createCampaign",
+      "answer": "answer_differs",
+      "class": "unknown",
+      "origin": "managed",
+      "given": {
+        "change": "create_campaign",
+        "atTikTok": "ENABLE",
+        "markerFinds": "7300000000000000011",
+        "noted": "differs"
+      },
+      "expect": {
+        "change": "applied",
+        "code": null,
+        "again": "read_back",
+        "account": "active",
+        "holds": "under_campaign",
+        "task": null,
+        "alarm": "our_mistake",
+        "sent": 1,
+        "pauses": true
+      }
+    },
+    {
+      "id": "error-27",
+      "title": "the pause of that campaign is lost twice: sent until it reads back paused",
+      "requirement": "Q41.1577, 6",
+      "step": "TADT2S10",
+      "at": "setStatus",
+      "answer": "lost",
+      "class": null,
+      "origin": "managed",
+      "given": {
+        "change": "set_status",
+        "status": "paused",
+        "basis": "safety",
+        "lostTimes": 2,
+        "thenAnswers": "ok"
+      },
+      "expect": {
+        "change": "applied",
+        "code": null,
+        "again": "one_minute",
+        "account": "active",
+        "holds": "under_campaign",
+        "task": null,
+        "alarm": null,
+        "sent": 3,
+        "pauses": false
+      }
+    },
+    {
+      "id": "error-28",
+      "title": "an ad group waits under it meanwhile",
+      "requirement": "Q41.1577, 6",
+      "step": "TADT2S10",
+      "at": "createAdGroup",
+      "answer": "ok",
+      "class": null,
+      "origin": "managed",
+      "given": {
+        "change": "create_ad_group",
+        "campaignReads": "ENABLE",
+        "pause": "not confirmed"
+      },
+      "expect": {
+        "change": "waiting",
+        "code": "parent",
+        "again": "need_ends",
+        "account": "active",
+        "holds": "under_campaign",
+        "task": null,
+        "alarm": null,
+        "sent": 0,
+        "pauses": false
+      }
+    },
+    {
+      "id": "error-29",
+      "title": "an ad waits under it meanwhile",
+      "requirement": "Q41.1577, 6",
+      "step": "TADT2S10",
+      "at": "tiktokAds.createAdWithCallToAction",
+      "answer": "ok",
+      "class": null,
+      "origin": "managed",
+      "given": {
+        "change": "create_ad",
+        "campaignReads": "ENABLE",
+        "pause": "not confirmed"
+      },
+      "expect": {
+        "change": "waiting",
+        "code": "parent",
+        "again": "need_ends",
+        "account": "active",
+        "holds": "under_campaign",
+        "task": null,
+        "alarm": null,
+        "sent": 0,
+        "pauses": false
+      }
+    },
+    {
+      "id": "error-30",
+      "title": "an ad shows up 20 minutes late, after it was sent again: two ads, none is removed",
+      "requirement": "Q41.1574, 5",
+      "step": "TADT2S10",
+      "at": "tiktokAds.createAdWithCallToAction",
+      "answer": "lost",
+      "class": null,
+      "origin": "managed",
+      "given": {
+        "change": "create_ad",
+        "shownAfterMinutes": 20,
+        "completeReadsAt": [1, 16]
+      },
+      "expect": {
+        "change": "applied",
+        "code": null,
+        "again": "read_back",
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": "created_twice",
+        "sent": 2,
+        "pauses": false,
+        "counts": {
+          "adsAtTikTok": 2,
+          "removed": 0
+        }
+      }
+    }
+  ]
+}

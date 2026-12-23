@@ -1,0 +1,312 @@
+{
+  "requirement": "Q41.1580, 1",
+  "note": "TikTok has not approved this advertising account for Upgraded Smart+ (40118). The change waits for staff; the account stays `active` and is never taken for a lost sign-in; only lowering changes are claimed there. It is tried again when the task `smart_plus` ends, else once in 24 hours. The task is there for connected accounts too.",
+  "cases": [
+    {
+      "id": "error-31",
+      "title": "a campaign: a connected account learns it here",
+      "requirement": "Q41.1580, 1",
+      "step": "TADT2S10",
+      "at": "createCampaign",
+      "answer": "40118",
+      "class": "permission",
+      "origin": "connected",
+      "given": {
+        "change": "create_campaign"
+      },
+      "expect": {
+        "change": "waiting",
+        "code": "platform_approval",
+        "again": "need_ends",
+        "account": "active",
+        "holds": "account_raises",
+        "task": "smart_plus",
+        "alarm": null,
+        "sent": 1,
+        "pauses": false
+      }
+    },
+    {
+      "id": "error-32",
+      "title": "an ad group",
+      "requirement": "Q41.1580, 1",
+      "step": "TADT2S10",
+      "at": "createAdGroup",
+      "answer": "40118",
+      "class": "permission",
+      "origin": "managed",
+      "given": {
+        "change": "create_ad_group"
+      },
+      "expect": {
+        "change": "waiting",
+        "code": "platform_approval",
+        "again": "need_ends",
+        "account": "active",
+        "holds": "account_raises",
+        "task": "smart_plus",
+        "alarm": null,
+        "sent": 1,
+        "pauses": false
+      }
+    },
+    {
+      "id": "error-33",
+      "title": "an ad",
+      "requirement": "Q41.1580, 1",
+      "step": "TADT2S10",
+      "at": "tiktokAds.createAdWithCallToAction",
+      "answer": "40118",
+      "class": "permission",
+      "origin": "managed",
+      "given": {
+        "change": "create_ad"
+      },
+      "expect": {
+        "change": "waiting",
+        "code": "platform_approval",
+        "again": "need_ends",
+        "account": "active",
+        "holds": "account_raises",
+        "task": "smart_plus",
+        "alarm": null,
+        "sent": 1,
+        "pauses": false
+      }
+    },
+    {
+      "id": "error-34",
+      "title": "a start: nothing runs",
+      "requirement": "Q41.1580, 1",
+      "step": "TADT2S10",
+      "at": "setStatus",
+      "answer": "40118",
+      "class": "permission",
+      "origin": "managed",
+      "given": {
+        "change": "set_status",
+        "status": "active"
+      },
+      "expect": {
+        "change": "waiting",
+        "code": "platform_approval",
+        "again": "need_ends",
+        "account": "active",
+        "holds": "account_raises",
+        "task": "smart_plus",
+        "alarm": null,
+        "sent": 1,
+        "pauses": false
+      }
+    },
+    {
+      "id": "error-35",
+      "title": "a higher budget",
+      "requirement": "Q41.1580, 1",
+      "step": "TADT2S10",
+      "at": "setBudget",
+      "answer": "40118",
+      "class": "permission",
+      "origin": "managed",
+      "given": {
+        "change": "set_budget",
+        "up": true
+      },
+      "expect": {
+        "change": "waiting",
+        "code": "platform_approval",
+        "again": "need_ends",
+        "account": "active",
+        "holds": "account_raises",
+        "task": "smart_plus",
+        "alarm": null,
+        "sent": 1,
+        "pauses": false
+      }
+    },
+    {
+      "id": "error-36",
+      "title": "a later end day",
+      "requirement": "Q41.1580, 1",
+      "step": "TADT2S10",
+      "at": "setEndDay",
+      "answer": "40118",
+      "class": "permission",
+      "origin": "connected",
+      "given": {
+        "change": "set_end_day",
+        "later": true
+      },
+      "expect": {
+        "change": "waiting",
+        "code": "platform_approval",
+        "again": "need_ends",
+        "account": "active",
+        "holds": "account_raises",
+        "task": "smart_plus",
+        "alarm": null,
+        "sent": 1,
+        "pauses": false
+      }
+    },
+    {
+      "id": "error-37",
+      "title": "a bid",
+      "requirement": "Q41.1580, 1",
+      "step": "TADT2S10",
+      "at": "setBid",
+      "answer": "40118",
+      "class": "permission",
+      "origin": "managed",
+      "given": {
+        "change": "set_bid"
+      },
+      "expect": {
+        "change": "waiting",
+        "code": "platform_approval",
+        "again": "need_ends",
+        "account": "active",
+        "holds": "account_raises",
+        "task": "smart_plus",
+        "alarm": null,
+        "sent": 1,
+        "pauses": false
+      }
+    },
+    {
+      "id": "error-38",
+      "title": "at a read, twice within 10 minutes: null, so the core's rule for `permission` holds",
+      "requirement": "Q41.1580, 1",
+      "step": "TADT2S10",
+      "at": "listObjects",
+      "answer": "40118",
+      "class": "permission",
+      "origin": "connected",
+      "given": {
+        "verdict": null,
+        "times": 2,
+        "minutesBetween": 5
+      },
+      "expect": {
+        "change": "none",
+        "code": null,
+        "again": null,
+        "account": "lost_access",
+        "holds": "account",
+        "task": "sign_in",
+        "alarm": "lost_access",
+        "sent": 0,
+        "pauses": false
+      }
+    },
+    {
+      "id": "error-39",
+      "title": "at the portfolio: null, so the core's rule for `permission` holds",
+      "requirement": "Q41.1580, 1",
+      "step": "TADT2S10",
+      "at": "tiktokAds.createCallToAction",
+      "answer": "40118",
+      "class": "permission",
+      "origin": "connected",
+      "given": {
+        "verdict": null,
+        "change": "create_ad",
+        "times": 1
+      },
+      "expect": {
+        "change": "waiting",
+        "code": "account",
+        "again": "need_ends",
+        "account": "active",
+        "holds": "nothing",
+        "task": "sign_in",
+        "alarm": null,
+        "sent": 1,
+        "pauses": false
+      }
+    },
+    {
+      "id": "error-40",
+      "title": "at a pause, ten times: tried again every minute, never a step toward lost access",
+      "requirement": "Q41.1580, 4",
+      "step": "TADT2S10",
+      "at": "setStatus",
+      "answer": "40118",
+      "class": "permission",
+      "origin": "managed",
+      "given": {
+        "change": "set_status",
+        "status": "paused",
+        "times": 10
+      },
+      "expect": {
+        "change": "in_flight",
+        "code": null,
+        "again": "one_minute",
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": "pause_failed",
+        "sent": 10,
+        "pauses": false,
+        "counts": {
+          "alarmAfter": 3
+        }
+      }
+    },
+    {
+      "id": "error-41",
+      "title": "the task ends: the waiting change goes out in the next run",
+      "requirement": "Q41.1580, 2",
+      "step": "TADT2S10",
+      "at": "createCampaign",
+      "answer": "40118",
+      "class": "permission",
+      "origin": "managed",
+      "given": {
+        "change": "create_campaign",
+        "taskEndsAfterHours": 2,
+        "thenAnswers": "ok"
+      },
+      "expect": {
+        "change": "applied",
+        "code": null,
+        "again": "need_ends",
+        "account": "active",
+        "holds": "nothing",
+        "task": null,
+        "alarm": null,
+        "sent": 2,
+        "pauses": false,
+        "counts": {
+          "hoursWaited": 2
+        }
+      }
+    },
+    {
+      "id": "error-42",
+      "title": "the task does not end: one try in 24 hours, and it waits again",
+      "requirement": "Q41.1580, 1",
+      "step": "TADT2S10",
+      "at": "createCampaign",
+      "answer": "40118",
+      "class": "permission",
+      "origin": "managed",
+      "given": {
+        "change": "create_campaign",
+        "hours": 25
+      },
+      "expect": {
+        "change": "waiting",
+        "code": "platform_approval",
+        "again": "need_ends",
+        "account": "active",
+        "holds": "account_raises",
+        "task": "smart_plus",
+        "alarm": null,
+        "sent": 2,
+        "pauses": false
+      }
+    }
+  ]
+}

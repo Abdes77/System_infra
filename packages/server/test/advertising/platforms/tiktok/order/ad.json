@@ -1,0 +1,2746 @@
+{
+  "requirement": "Q41.1574",
+  "note": "One ad, one request each: missing videos, missing covers, the wait for each video, button words, portfolio, ad. `<n>` is the position in `ad.videos` (or `ad.images`) of the action, from 1, and `<k>` the try with a file name of its own. The names, for request id, file, ratio and `k`, hold nothing of the tenant. `objects` of the step `ad` has one entry for every id; the campaign is not in the request and not in the list. `createAd` stands in no case.",
+  "cases": [
+    {
+      "id": "order-15",
+      "title": "two videos, two covers, no portfolio: everything is made first",
+      "requirement": "Q41.1574",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "create_ad",
+        "planKey": "c1/g1/a1",
+        "parentKey": "c1/g1",
+        "ad": {
+          "finalUrl": "https://www.example.com/",
+          "callToAction": "learn_more",
+          "videos": [
+            {
+              "fileId": "video-one",
+              "ratio": "9:16"
+            },
+            {
+              "fileId": "video-two",
+              "ratio": "1:1"
+            }
+          ],
+          "images": [
+            {
+              "fileId": "cover-one",
+              "ratio": "9:16"
+            },
+            {
+              "fileId": "cover-two",
+              "ratio": "1:1"
+            }
+          ],
+          "leadFormKey": null
+        }
+      },
+      "given": {
+        "goal": "visits",
+        "language": "en",
+        "identityId": "BC_AUTH_TT:7200000000000000011:7100000000000000001",
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ],
+        "media": {
+          "video-one": {
+            "mime": "video/mp4"
+          },
+          "video-two": {
+            "mime": "video/mp4"
+          },
+          "cover-one": {
+            "mime": "image/jpeg"
+          },
+          "cover-two": {
+            "mime": "image/png"
+          }
+        },
+        "assets": []
+      },
+      "answers": {
+        "upload_video:1_t1": {
+          "ok": true,
+          "keep": {
+            "id": "v0a0000g0000made0up0video0011"
+          }
+        },
+        "upload_video:2_t1": {
+          "ok": true,
+          "keep": {
+            "id": "v0a0000g0000made0up0video0012"
+          }
+        },
+        "upload_image:1_t1": {
+          "ok": true,
+          "keep": {
+            "id": "ad-site-i18n-sg/202612225d0d000000000000abcd0011"
+          }
+        },
+        "upload_image:2_t1": {
+          "ok": true,
+          "keep": {
+            "id": "ad-site-i18n-sg/202612225d0d000000000000abcd0012"
+          }
+        },
+        "video_state:1": {
+          "ok": true,
+          "keep": {
+            "state": "ready"
+          }
+        },
+        "video_state:2": {
+          "ok": true,
+          "keep": {
+            "state": "ready"
+          }
+        },
+        "words": {
+          "ok": true,
+          "keep": [
+            {
+              "assetIds": ["201781"],
+              "text": "Learn more"
+            },
+            {
+              "assetIds": ["201535", "201536"],
+              "text": "Visit site"
+            }
+          ]
+        },
+        "portfolio": {
+          "ok": true,
+          "keep": {
+            "id": "7500000000000000011"
+          }
+        },
+        "ad": {
+          "ok": true,
+          "keep": {
+            "id": "7320000000000000011"
+          }
+        }
+      },
+      "expect": [
+        {
+          "key": "upload_video:1_t1",
+          "operation": "uploadVideo",
+          "after": "repeat",
+          "raises": false,
+          "objects": []
+        },
+        {
+          "key": "upload_video:2_t1",
+          "operation": "uploadVideo",
+          "after": "repeat",
+          "raises": false,
+          "objects": []
+        },
+        {
+          "key": "upload_image:1_t1",
+          "operation": "uploadImage",
+          "after": "repeat",
+          "raises": false,
+          "objects": []
+        },
+        {
+          "key": "upload_image:2_t1",
+          "operation": "uploadImage",
+          "after": "repeat",
+          "raises": false,
+          "objects": []
+        },
+        {
+          "key": "video_state:1",
+          "operation": "videoState",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["video"],
+          "ids": ["v0a0000g0000made0up0video0011"]
+        },
+        {
+          "key": "video_state:2",
+          "operation": "videoState",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["video"],
+          "ids": ["v0a0000g0000made0up0video0012"]
+        },
+        {
+          "key": "words",
+          "operation": "tiktokAds.recommendCallToAction",
+          "after": "repeat",
+          "raises": false,
+          "objects": []
+        },
+        {
+          "key": "portfolio",
+          "operation": "tiktokAds.createCallToAction",
+          "after": "repeat",
+          "raises": false,
+          "objects": []
+        },
+        {
+          "key": "ad",
+          "operation": "tiktokAds.createAdWithCallToAction",
+          "after": "marker",
+          "raises": false,
+          "cost": 2,
+          "objects": ["ad_group", "video", "video", "image", "image", "identity", "portfolio"],
+          "ids": [
+            "7310000000000000011",
+            "v0a0000g0000made0up0video0011",
+            "v0a0000g0000made0up0video0012",
+            "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+            "ad-site-i18n-sg/202612225d0d000000000000abcd0012",
+            "7200000000000000011",
+            "7500000000000000011"
+          ]
+        }
+      ],
+      "end": "applied",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-16",
+      "title": "everything is kept already: only the ad",
+      "requirement": "Q41.1574",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "create_ad",
+        "planKey": "c1/g1/a1",
+        "parentKey": "c1/g1",
+        "ad": {
+          "finalUrl": "https://www.example.com/",
+          "callToAction": "learn_more",
+          "videos": [
+            {
+              "fileId": "video-one",
+              "ratio": "9:16"
+            }
+          ],
+          "images": [
+            {
+              "fileId": "cover-one",
+              "ratio": "9:16"
+            }
+          ],
+          "leadFormKey": null
+        }
+      },
+      "given": {
+        "goal": "visits",
+        "language": "en",
+        "identityId": "BC_AUTH_TT:7200000000000000011:7100000000000000001",
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ],
+        "media": {
+          "video-one": {
+            "mime": "video/mp4"
+          },
+          "video-two": {
+            "mime": "video/mp4"
+          },
+          "cover-one": {
+            "mime": "image/jpeg"
+          },
+          "cover-two": {
+            "mime": "image/png"
+          }
+        },
+        "assets": [
+          {
+            "kind": "video",
+            "fileId": "video-one",
+            "ratio": "9:16",
+            "platformId": "v0a0000g0000made0up0video0011"
+          },
+          {
+            "kind": "image",
+            "fileId": "cover-one",
+            "ratio": "9:16",
+            "platformId": "ad-site-i18n-sg/202612225d0d000000000000abcd0011"
+          },
+          {
+            "kind": "call_to_action",
+            "group": "website",
+            "language": "en",
+            "platformId": "7500000000000000011",
+            "ageDays": 3
+          }
+        ]
+      },
+      "answers": {
+        "ad": {
+          "ok": true,
+          "keep": {
+            "id": "7320000000000000011"
+          }
+        }
+      },
+      "expect": [
+        {
+          "key": "ad",
+          "operation": "tiktokAds.createAdWithCallToAction",
+          "after": "marker",
+          "raises": false,
+          "cost": 2,
+          "objects": ["ad_group", "video", "image", "identity", "portfolio"],
+          "ids": [
+            "7310000000000000011",
+            "v0a0000g0000made0up0video0011",
+            "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+            "7200000000000000011",
+            "7500000000000000011"
+          ]
+        }
+      ],
+      "end": "applied",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-17",
+      "title": "goal leads with a form: the form is among the objects",
+      "requirement": "Q41.1574",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "create_ad",
+        "planKey": "c1/g1/a1",
+        "parentKey": "c1/g1",
+        "ad": {
+          "finalUrl": "",
+          "callToAction": "learn_more",
+          "videos": [
+            {
+              "fileId": "video-one",
+              "ratio": "9:16"
+            }
+          ],
+          "images": [
+            {
+              "fileId": "cover-one",
+              "ratio": "9:16"
+            }
+          ],
+          "leadFormKey": "f1"
+        }
+      },
+      "given": {
+        "goal": "leads",
+        "language": "en",
+        "identityId": "BC_AUTH_TT:7200000000000000011:7100000000000000001",
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ],
+        "media": {
+          "video-one": {
+            "mime": "video/mp4"
+          },
+          "video-two": {
+            "mime": "video/mp4"
+          },
+          "cover-one": {
+            "mime": "image/jpeg"
+          },
+          "cover-two": {
+            "mime": "image/png"
+          }
+        },
+        "assets": [
+          {
+            "kind": "video",
+            "fileId": "video-one",
+            "ratio": "9:16",
+            "platformId": "v0a0000g0000made0up0video0011"
+          },
+          {
+            "kind": "image",
+            "fileId": "cover-one",
+            "ratio": "9:16",
+            "platformId": "ad-site-i18n-sg/202612225d0d000000000000abcd0011"
+          },
+          {
+            "kind": "call_to_action",
+            "group": "leads",
+            "language": "en",
+            "platformId": "7500000000000000011",
+            "ageDays": 3
+          }
+        ],
+        "leadForm": {
+          "externalId": "7400000000000000011"
+        }
+      },
+      "answers": {
+        "ad": {
+          "ok": true,
+          "keep": {
+            "id": "7320000000000000011"
+          }
+        }
+      },
+      "expect": [
+        {
+          "key": "ad",
+          "operation": "tiktokAds.createAdWithCallToAction",
+          "after": "marker",
+          "raises": false,
+          "cost": 2,
+          "objects": ["ad_group", "video", "image", "identity", "portfolio", "lead_form"],
+          "ids": [
+            "7310000000000000011",
+            "v0a0000g0000made0up0video0011",
+            "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+            "7200000000000000011",
+            "7500000000000000011",
+            "7400000000000000011"
+          ]
+        }
+      ],
+      "end": "applied",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-18",
+      "title": "the kept portfolio is of another goal group: a new one is made",
+      "requirement": "Q41.1573",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "create_ad",
+        "planKey": "c1/g1/a1",
+        "parentKey": "c1/g1",
+        "ad": {
+          "finalUrl": "https://www.example.com/",
+          "callToAction": "learn_more",
+          "videos": [
+            {
+              "fileId": "video-one",
+              "ratio": "9:16"
+            }
+          ],
+          "images": [
+            {
+              "fileId": "cover-one",
+              "ratio": "9:16"
+            }
+          ],
+          "leadFormKey": null
+        }
+      },
+      "given": {
+        "goal": "visits",
+        "language": "en",
+        "identityId": "BC_AUTH_TT:7200000000000000011:7100000000000000001",
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ],
+        "media": {
+          "video-one": {
+            "mime": "video/mp4"
+          },
+          "video-two": {
+            "mime": "video/mp4"
+          },
+          "cover-one": {
+            "mime": "image/jpeg"
+          },
+          "cover-two": {
+            "mime": "image/png"
+          }
+        },
+        "assets": [
+          {
+            "kind": "video",
+            "fileId": "video-one",
+            "ratio": "9:16",
+            "platformId": "v0a0000g0000made0up0video0011"
+          },
+          {
+            "kind": "image",
+            "fileId": "cover-one",
+            "ratio": "9:16",
+            "platformId": "ad-site-i18n-sg/202612225d0d000000000000abcd0011"
+          },
+          {
+            "kind": "call_to_action",
+            "group": "leads",
+            "language": "en",
+            "platformId": "7500000000000000012",
+            "ageDays": 3
+          }
+        ]
+      },
+      "answers": {
+        "words": {
+          "ok": true,
+          "keep": [
+            {
+              "assetIds": ["201781"],
+              "text": "Learn more"
+            },
+            {
+              "assetIds": ["201535", "201536"],
+              "text": "Visit site"
+            }
+          ]
+        },
+        "portfolio": {
+          "ok": true,
+          "keep": {
+            "id": "7500000000000000011"
+          }
+        },
+        "ad": {
+          "ok": true,
+          "keep": {
+            "id": "7320000000000000011"
+          }
+        }
+      },
+      "expect": [
+        {
+          "key": "words",
+          "operation": "tiktokAds.recommendCallToAction",
+          "after": "repeat",
+          "raises": false,
+          "objects": []
+        },
+        {
+          "key": "portfolio",
+          "operation": "tiktokAds.createCallToAction",
+          "after": "repeat",
+          "raises": false,
+          "objects": []
+        },
+        {
+          "key": "ad",
+          "operation": "tiktokAds.createAdWithCallToAction",
+          "after": "marker",
+          "raises": false,
+          "cost": 2,
+          "objects": ["ad_group", "video", "image", "identity", "portfolio"],
+          "ids": [
+            "7310000000000000011",
+            "v0a0000g0000made0up0video0011",
+            "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+            "7200000000000000011",
+            "7500000000000000011"
+          ]
+        }
+      ],
+      "end": "applied",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-19",
+      "title": "the kept portfolio is of another language: a new one is made",
+      "requirement": "Q41.1573",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "create_ad",
+        "planKey": "c1/g1/a1",
+        "parentKey": "c1/g1",
+        "ad": {
+          "finalUrl": "https://www.example.com/",
+          "callToAction": "learn_more",
+          "videos": [
+            {
+              "fileId": "video-one",
+              "ratio": "9:16"
+            }
+          ],
+          "images": [
+            {
+              "fileId": "cover-one",
+              "ratio": "9:16"
+            }
+          ],
+          "leadFormKey": null
+        }
+      },
+      "given": {
+        "goal": "visits",
+        "language": "en",
+        "identityId": "BC_AUTH_TT:7200000000000000011:7100000000000000001",
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ],
+        "media": {
+          "video-one": {
+            "mime": "video/mp4"
+          },
+          "video-two": {
+            "mime": "video/mp4"
+          },
+          "cover-one": {
+            "mime": "image/jpeg"
+          },
+          "cover-two": {
+            "mime": "image/png"
+          }
+        },
+        "assets": [
+          {
+            "kind": "video",
+            "fileId": "video-one",
+            "ratio": "9:16",
+            "platformId": "v0a0000g0000made0up0video0011"
+          },
+          {
+            "kind": "image",
+            "fileId": "cover-one",
+            "ratio": "9:16",
+            "platformId": "ad-site-i18n-sg/202612225d0d000000000000abcd0011"
+          },
+          {
+            "kind": "call_to_action",
+            "group": "website",
+            "language": "es",
+            "platformId": "7500000000000000012",
+            "ageDays": 3
+          }
+        ]
+      },
+      "answers": {
+        "words": {
+          "ok": true,
+          "keep": [
+            {
+              "assetIds": ["201781"],
+              "text": "Learn more"
+            },
+            {
+              "assetIds": ["201535", "201536"],
+              "text": "Visit site"
+            }
+          ]
+        },
+        "portfolio": {
+          "ok": true,
+          "keep": {
+            "id": "7500000000000000011"
+          }
+        },
+        "ad": {
+          "ok": true,
+          "keep": {
+            "id": "7320000000000000011"
+          }
+        }
+      },
+      "expect": [
+        {
+          "key": "words",
+          "operation": "tiktokAds.recommendCallToAction",
+          "after": "repeat",
+          "raises": false,
+          "objects": []
+        },
+        {
+          "key": "portfolio",
+          "operation": "tiktokAds.createCallToAction",
+          "after": "repeat",
+          "raises": false,
+          "objects": []
+        },
+        {
+          "key": "ad",
+          "operation": "tiktokAds.createAdWithCallToAction",
+          "after": "marker",
+          "raises": false,
+          "cost": 2,
+          "objects": ["ad_group", "video", "image", "identity", "portfolio"],
+          "ids": [
+            "7310000000000000011",
+            "v0a0000g0000made0up0video0011",
+            "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+            "7200000000000000011",
+            "7500000000000000011"
+          ]
+        }
+      ],
+      "end": "applied",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-20",
+      "title": "an ad without a video: refused before anything is sent",
+      "requirement": "Q41.1575",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "create_ad",
+        "planKey": "c1/g1/a1",
+        "parentKey": "c1/g1",
+        "ad": {
+          "finalUrl": "https://www.example.com/",
+          "callToAction": "learn_more",
+          "videos": [],
+          "images": [
+            {
+              "fileId": "cover-one",
+              "ratio": "9:16"
+            }
+          ],
+          "leadFormKey": null
+        }
+      },
+      "given": {
+        "goal": "visits",
+        "language": "en",
+        "identityId": "BC_AUTH_TT:7200000000000000011:7100000000000000001",
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ],
+        "media": {
+          "video-one": {
+            "mime": "video/mp4"
+          },
+          "video-two": {
+            "mime": "video/mp4"
+          },
+          "cover-one": {
+            "mime": "image/jpeg"
+          },
+          "cover-two": {
+            "mime": "image/png"
+          }
+        },
+        "assets": [
+          {
+            "kind": "image",
+            "fileId": "cover-one",
+            "ratio": "9:16",
+            "platformId": "ad-site-i18n-sg/202612225d0d000000000000abcd0011"
+          },
+          {
+            "kind": "call_to_action",
+            "group": "website",
+            "language": "en",
+            "platformId": "7500000000000000011",
+            "ageDays": 3
+          }
+        ]
+      },
+      "answers": {},
+      "expect": [],
+      "end": "failed",
+      "code": "video_missing",
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-21",
+      "title": "an ad without a cover: refused before anything is sent",
+      "requirement": "Q41.1575",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "create_ad",
+        "planKey": "c1/g1/a1",
+        "parentKey": "c1/g1",
+        "ad": {
+          "finalUrl": "https://www.example.com/",
+          "callToAction": "learn_more",
+          "videos": [
+            {
+              "fileId": "video-one",
+              "ratio": "9:16"
+            }
+          ],
+          "images": [],
+          "leadFormKey": null
+        }
+      },
+      "given": {
+        "goal": "visits",
+        "language": "en",
+        "identityId": "BC_AUTH_TT:7200000000000000011:7100000000000000001",
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ],
+        "media": {
+          "video-one": {
+            "mime": "video/mp4"
+          },
+          "video-two": {
+            "mime": "video/mp4"
+          },
+          "cover-one": {
+            "mime": "image/jpeg"
+          },
+          "cover-two": {
+            "mime": "image/png"
+          }
+        },
+        "assets": []
+      },
+      "answers": {},
+      "expect": [],
+      "end": "failed",
+      "code": "cover_missing",
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-22",
+      "title": "goal leads without a form: refused before anything is sent",
+      "requirement": "Q41.1574",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "create_ad",
+        "planKey": "c1/g1/a1",
+        "parentKey": "c1/g1",
+        "ad": {
+          "finalUrl": "https://www.example.com/",
+          "callToAction": "learn_more",
+          "videos": [
+            {
+              "fileId": "video-one",
+              "ratio": "9:16"
+            }
+          ],
+          "images": [
+            {
+              "fileId": "cover-one",
+              "ratio": "9:16"
+            }
+          ],
+          "leadFormKey": null
+        }
+      },
+      "given": {
+        "goal": "leads",
+        "language": "en",
+        "identityId": "BC_AUTH_TT:7200000000000000011:7100000000000000001",
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ],
+        "media": {
+          "video-one": {
+            "mime": "video/mp4"
+          },
+          "video-two": {
+            "mime": "video/mp4"
+          },
+          "cover-one": {
+            "mime": "image/jpeg"
+          },
+          "cover-two": {
+            "mime": "image/png"
+          }
+        },
+        "assets": [],
+        "leadForm": null
+      },
+      "answers": {},
+      "expect": [],
+      "end": "failed",
+      "code": "lead_form_missing",
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-23",
+      "title": "the first file name is taken (40911): the second one is sent",
+      "requirement": "Q41.1575",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "create_ad",
+        "planKey": "c1/g1/a1",
+        "parentKey": "c1/g1",
+        "ad": {
+          "finalUrl": "https://www.example.com/",
+          "callToAction": "learn_more",
+          "videos": [
+            {
+              "fileId": "video-one",
+              "ratio": "9:16"
+            }
+          ],
+          "images": [
+            {
+              "fileId": "cover-one",
+              "ratio": "9:16"
+            }
+          ],
+          "leadFormKey": null
+        }
+      },
+      "given": {
+        "goal": "visits",
+        "language": "en",
+        "identityId": "BC_AUTH_TT:7200000000000000011:7100000000000000001",
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ],
+        "media": {
+          "video-one": {
+            "mime": "video/mp4"
+          },
+          "video-two": {
+            "mime": "video/mp4"
+          },
+          "cover-one": {
+            "mime": "image/jpeg"
+          },
+          "cover-two": {
+            "mime": "image/png"
+          }
+        },
+        "assets": [
+          {
+            "kind": "image",
+            "fileId": "cover-one",
+            "ratio": "9:16",
+            "platformId": "ad-site-i18n-sg/202612225d0d000000000000abcd0011"
+          },
+          {
+            "kind": "call_to_action",
+            "group": "website",
+            "language": "en",
+            "platformId": "7500000000000000011",
+            "ageDays": 3
+          }
+        ]
+      },
+      "answers": {
+        "upload_video:1_t1": {
+          "ok": false,
+          "code": "40911"
+        },
+        "upload_video:1_t2": {
+          "ok": true,
+          "keep": {
+            "id": "v0a0000g0000made0up0video0011"
+          }
+        },
+        "video_state:1": {
+          "ok": true,
+          "keep": {
+            "state": "ready"
+          }
+        },
+        "ad": {
+          "ok": true,
+          "keep": {
+            "id": "7320000000000000011"
+          }
+        }
+      },
+      "expect": [
+        {
+          "key": "upload_video:1_t1",
+          "operation": "uploadVideo",
+          "after": "repeat",
+          "raises": false,
+          "objects": []
+        },
+        {
+          "key": "upload_video:1_t2",
+          "operation": "uploadVideo",
+          "after": "repeat",
+          "raises": false,
+          "objects": []
+        },
+        {
+          "key": "video_state:1",
+          "operation": "videoState",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["video"],
+          "ids": ["v0a0000g0000made0up0video0011"]
+        },
+        {
+          "key": "ad",
+          "operation": "tiktokAds.createAdWithCallToAction",
+          "after": "marker",
+          "raises": false,
+          "cost": 2,
+          "objects": ["ad_group", "video", "image", "identity", "portfolio"],
+          "ids": [
+            "7310000000000000011",
+            "v0a0000g0000made0up0video0011",
+            "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+            "7200000000000000011",
+            "7500000000000000011"
+          ]
+        }
+      ],
+      "end": "applied",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-24",
+      "title": "two file names are taken: the third one is sent",
+      "requirement": "Q41.1575",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "create_ad",
+        "planKey": "c1/g1/a1",
+        "parentKey": "c1/g1",
+        "ad": {
+          "finalUrl": "https://www.example.com/",
+          "callToAction": "learn_more",
+          "videos": [
+            {
+              "fileId": "video-one",
+              "ratio": "9:16"
+            }
+          ],
+          "images": [
+            {
+              "fileId": "cover-one",
+              "ratio": "9:16"
+            }
+          ],
+          "leadFormKey": null
+        }
+      },
+      "given": {
+        "goal": "visits",
+        "language": "en",
+        "identityId": "BC_AUTH_TT:7200000000000000011:7100000000000000001",
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ],
+        "media": {
+          "video-one": {
+            "mime": "video/mp4"
+          },
+          "video-two": {
+            "mime": "video/mp4"
+          },
+          "cover-one": {
+            "mime": "image/jpeg"
+          },
+          "cover-two": {
+            "mime": "image/png"
+          }
+        },
+        "assets": [
+          {
+            "kind": "image",
+            "fileId": "cover-one",
+            "ratio": "9:16",
+            "platformId": "ad-site-i18n-sg/202612225d0d000000000000abcd0011"
+          },
+          {
+            "kind": "call_to_action",
+            "group": "website",
+            "language": "en",
+            "platformId": "7500000000000000011",
+            "ageDays": 3
+          }
+        ]
+      },
+      "answers": {
+        "upload_video:1_t1": {
+          "ok": false,
+          "code": "40911"
+        },
+        "upload_video:1_t2": {
+          "ok": false,
+          "code": "40911"
+        },
+        "upload_video:1_t3": {
+          "ok": true,
+          "keep": {
+            "id": "v0a0000g0000made0up0video0011"
+          }
+        },
+        "video_state:1": {
+          "ok": true,
+          "keep": {
+            "state": "ready"
+          }
+        },
+        "ad": {
+          "ok": true,
+          "keep": {
+            "id": "7320000000000000011"
+          }
+        }
+      },
+      "expect": [
+        {
+          "key": "upload_video:1_t1",
+          "operation": "uploadVideo",
+          "after": "repeat",
+          "raises": false,
+          "objects": []
+        },
+        {
+          "key": "upload_video:1_t2",
+          "operation": "uploadVideo",
+          "after": "repeat",
+          "raises": false,
+          "objects": []
+        },
+        {
+          "key": "upload_video:1_t3",
+          "operation": "uploadVideo",
+          "after": "repeat",
+          "raises": false,
+          "objects": []
+        },
+        {
+          "key": "video_state:1",
+          "operation": "videoState",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["video"],
+          "ids": ["v0a0000g0000made0up0video0011"]
+        },
+        {
+          "key": "ad",
+          "operation": "tiktokAds.createAdWithCallToAction",
+          "after": "marker",
+          "raises": false,
+          "cost": 2,
+          "objects": ["ad_group", "video", "image", "identity", "portfolio"],
+          "ids": [
+            "7310000000000000011",
+            "v0a0000g0000made0up0video0011",
+            "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+            "7200000000000000011",
+            "7500000000000000011"
+          ]
+        }
+      ],
+      "end": "applied",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-25",
+      "title": "all three file names are taken: the change fails and there is no fourth",
+      "requirement": "Q41.1575",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "create_ad",
+        "planKey": "c1/g1/a1",
+        "parentKey": "c1/g1",
+        "ad": {
+          "finalUrl": "https://www.example.com/",
+          "callToAction": "learn_more",
+          "videos": [
+            {
+              "fileId": "video-one",
+              "ratio": "9:16"
+            }
+          ],
+          "images": [
+            {
+              "fileId": "cover-one",
+              "ratio": "9:16"
+            }
+          ],
+          "leadFormKey": null
+        }
+      },
+      "given": {
+        "goal": "visits",
+        "language": "en",
+        "identityId": "BC_AUTH_TT:7200000000000000011:7100000000000000001",
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ],
+        "media": {
+          "video-one": {
+            "mime": "video/mp4"
+          },
+          "video-two": {
+            "mime": "video/mp4"
+          },
+          "cover-one": {
+            "mime": "image/jpeg"
+          },
+          "cover-two": {
+            "mime": "image/png"
+          }
+        },
+        "assets": [
+          {
+            "kind": "image",
+            "fileId": "cover-one",
+            "ratio": "9:16",
+            "platformId": "ad-site-i18n-sg/202612225d0d000000000000abcd0011"
+          },
+          {
+            "kind": "call_to_action",
+            "group": "website",
+            "language": "en",
+            "platformId": "7500000000000000011",
+            "ageDays": 3
+          }
+        ]
+      },
+      "answers": {
+        "upload_video:1_t1": {
+          "ok": false,
+          "code": "40911"
+        },
+        "upload_video:1_t2": {
+          "ok": false,
+          "code": "40911"
+        },
+        "upload_video:1_t3": {
+          "ok": false,
+          "code": "40911"
+        }
+      },
+      "expect": [
+        {
+          "key": "upload_video:1_t1",
+          "operation": "uploadVideo",
+          "after": "repeat",
+          "raises": false,
+          "objects": []
+        },
+        {
+          "key": "upload_video:1_t2",
+          "operation": "uploadVideo",
+          "after": "repeat",
+          "raises": false,
+          "objects": []
+        },
+        {
+          "key": "upload_video:1_t3",
+          "operation": "uploadVideo",
+          "after": "repeat",
+          "raises": false,
+          "objects": []
+        }
+      ],
+      "end": "failed",
+      "code": "40911",
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-26",
+      "title": "the name of a cover is taken: the second one is sent",
+      "requirement": "Q41.1575",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "create_ad",
+        "planKey": "c1/g1/a1",
+        "parentKey": "c1/g1",
+        "ad": {
+          "finalUrl": "https://www.example.com/",
+          "callToAction": "learn_more",
+          "videos": [
+            {
+              "fileId": "video-one",
+              "ratio": "9:16"
+            }
+          ],
+          "images": [
+            {
+              "fileId": "cover-one",
+              "ratio": "9:16"
+            }
+          ],
+          "leadFormKey": null
+        }
+      },
+      "given": {
+        "goal": "visits",
+        "language": "en",
+        "identityId": "BC_AUTH_TT:7200000000000000011:7100000000000000001",
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ],
+        "media": {
+          "video-one": {
+            "mime": "video/mp4"
+          },
+          "video-two": {
+            "mime": "video/mp4"
+          },
+          "cover-one": {
+            "mime": "image/jpeg"
+          },
+          "cover-two": {
+            "mime": "image/png"
+          }
+        },
+        "assets": [
+          {
+            "kind": "video",
+            "fileId": "video-one",
+            "ratio": "9:16",
+            "platformId": "v0a0000g0000made0up0video0011"
+          },
+          {
+            "kind": "call_to_action",
+            "group": "website",
+            "language": "en",
+            "platformId": "7500000000000000011",
+            "ageDays": 3
+          }
+        ]
+      },
+      "answers": {
+        "upload_image:1_t1": {
+          "ok": false,
+          "code": "40911"
+        },
+        "upload_image:1_t2": {
+          "ok": true,
+          "keep": {
+            "id": "ad-site-i18n-sg/202612225d0d000000000000abcd0011"
+          }
+        },
+        "ad": {
+          "ok": true,
+          "keep": {
+            "id": "7320000000000000011"
+          }
+        }
+      },
+      "expect": [
+        {
+          "key": "upload_image:1_t1",
+          "operation": "uploadImage",
+          "after": "repeat",
+          "raises": false,
+          "objects": []
+        },
+        {
+          "key": "upload_image:1_t2",
+          "operation": "uploadImage",
+          "after": "repeat",
+          "raises": false,
+          "objects": []
+        },
+        {
+          "key": "ad",
+          "operation": "tiktokAds.createAdWithCallToAction",
+          "after": "marker",
+          "raises": false,
+          "cost": 2,
+          "objects": ["ad_group", "video", "image", "identity", "portfolio"],
+          "ids": [
+            "7310000000000000011",
+            "v0a0000g0000made0up0video0011",
+            "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+            "7200000000000000011",
+            "7500000000000000011"
+          ]
+        }
+      ],
+      "end": "applied",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-27",
+      "title": "the video is worked on for 60 looks, then ready: waiting is no attempt",
+      "requirement": "Q41.1575",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "create_ad",
+        "planKey": "c1/g1/a1",
+        "parentKey": "c1/g1",
+        "ad": {
+          "finalUrl": "https://www.example.com/",
+          "callToAction": "learn_more",
+          "videos": [
+            {
+              "fileId": "video-one",
+              "ratio": "9:16"
+            }
+          ],
+          "images": [
+            {
+              "fileId": "cover-one",
+              "ratio": "9:16"
+            }
+          ],
+          "leadFormKey": null
+        }
+      },
+      "given": {
+        "goal": "visits",
+        "language": "en",
+        "identityId": "BC_AUTH_TT:7200000000000000011:7100000000000000001",
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ],
+        "media": {
+          "video-one": {
+            "mime": "video/mp4"
+          },
+          "video-two": {
+            "mime": "video/mp4"
+          },
+          "cover-one": {
+            "mime": "image/jpeg"
+          },
+          "cover-two": {
+            "mime": "image/png"
+          }
+        },
+        "assets": [
+          {
+            "kind": "image",
+            "fileId": "cover-one",
+            "ratio": "9:16",
+            "platformId": "ad-site-i18n-sg/202612225d0d000000000000abcd0011"
+          },
+          {
+            "kind": "call_to_action",
+            "group": "website",
+            "language": "en",
+            "platformId": "7500000000000000011",
+            "ageDays": 3
+          }
+        ]
+      },
+      "answers": {
+        "upload_video:1_t1": {
+          "ok": true,
+          "keep": {
+            "id": "v0a0000g0000made0up0video0011"
+          }
+        },
+        "video_state:1": [
+          {
+            "ok": true,
+            "keep": {
+              "state": "running"
+            },
+            "times": 60
+          },
+          {
+            "ok": true,
+            "keep": {
+              "state": "ready"
+            }
+          }
+        ],
+        "ad": {
+          "ok": true,
+          "keep": {
+            "id": "7320000000000000011"
+          }
+        }
+      },
+      "expect": [
+        {
+          "key": "upload_video:1_t1",
+          "operation": "uploadVideo",
+          "after": "repeat",
+          "raises": false,
+          "objects": []
+        },
+        {
+          "key": "video_state:1",
+          "operation": "videoState",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["video"],
+          "ids": ["v0a0000g0000made0up0video0011"],
+          "sent": 61
+        },
+        {
+          "key": "ad",
+          "operation": "tiktokAds.createAdWithCallToAction",
+          "after": "marker",
+          "raises": false,
+          "cost": 2,
+          "objects": ["ad_group", "video", "image", "identity", "portfolio"],
+          "ids": [
+            "7310000000000000011",
+            "v0a0000g0000made0up0video0011",
+            "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+            "7200000000000000011",
+            "7500000000000000011"
+          ]
+        }
+      ],
+      "end": "applied",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-28",
+      "title": "TikTok could not use the video: no ad",
+      "requirement": "Q41.1575",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "create_ad",
+        "planKey": "c1/g1/a1",
+        "parentKey": "c1/g1",
+        "ad": {
+          "finalUrl": "https://www.example.com/",
+          "callToAction": "learn_more",
+          "videos": [
+            {
+              "fileId": "video-one",
+              "ratio": "9:16"
+            }
+          ],
+          "images": [
+            {
+              "fileId": "cover-one",
+              "ratio": "9:16"
+            }
+          ],
+          "leadFormKey": null
+        }
+      },
+      "given": {
+        "goal": "visits",
+        "language": "en",
+        "identityId": "BC_AUTH_TT:7200000000000000011:7100000000000000001",
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ],
+        "media": {
+          "video-one": {
+            "mime": "video/mp4"
+          },
+          "video-two": {
+            "mime": "video/mp4"
+          },
+          "cover-one": {
+            "mime": "image/jpeg"
+          },
+          "cover-two": {
+            "mime": "image/png"
+          }
+        },
+        "assets": [
+          {
+            "kind": "image",
+            "fileId": "cover-one",
+            "ratio": "9:16",
+            "platformId": "ad-site-i18n-sg/202612225d0d000000000000abcd0011"
+          },
+          {
+            "kind": "call_to_action",
+            "group": "website",
+            "language": "en",
+            "platformId": "7500000000000000011",
+            "ageDays": 3
+          }
+        ]
+      },
+      "answers": {
+        "upload_video:1_t1": {
+          "ok": true,
+          "keep": {
+            "id": "v0a0000g0000made0up0video0011"
+          }
+        },
+        "video_state:1": {
+          "ok": true,
+          "keep": {
+            "state": "failed"
+          }
+        }
+      },
+      "expect": [
+        {
+          "key": "upload_video:1_t1",
+          "operation": "uploadVideo",
+          "after": "repeat",
+          "raises": false,
+          "objects": []
+        },
+        {
+          "key": "video_state:1",
+          "operation": "videoState",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["video"],
+          "ids": ["v0a0000g0000made0up0video0011"]
+        }
+      ],
+      "end": "failed",
+      "code": "not_confirmed",
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-29",
+      "title": "the video is still worked on 2 hours after its upload: the wait ends, no ad",
+      "requirement": "Q41.1575",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "create_ad",
+        "planKey": "c1/g1/a1",
+        "parentKey": "c1/g1",
+        "ad": {
+          "finalUrl": "https://www.example.com/",
+          "callToAction": "learn_more",
+          "videos": [
+            {
+              "fileId": "video-one",
+              "ratio": "9:16"
+            }
+          ],
+          "images": [
+            {
+              "fileId": "cover-one",
+              "ratio": "9:16"
+            }
+          ],
+          "leadFormKey": null
+        }
+      },
+      "given": {
+        "goal": "visits",
+        "language": "en",
+        "identityId": "BC_AUTH_TT:7200000000000000011:7100000000000000001",
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ],
+        "media": {
+          "video-one": {
+            "mime": "video/mp4"
+          },
+          "video-two": {
+            "mime": "video/mp4"
+          },
+          "cover-one": {
+            "mime": "image/jpeg"
+          },
+          "cover-two": {
+            "mime": "image/png"
+          }
+        },
+        "assets": [
+          {
+            "kind": "image",
+            "fileId": "cover-one",
+            "ratio": "9:16",
+            "platformId": "ad-site-i18n-sg/202612225d0d000000000000abcd0011"
+          },
+          {
+            "kind": "call_to_action",
+            "group": "website",
+            "language": "en",
+            "platformId": "7500000000000000011",
+            "ageDays": 3
+          }
+        ]
+      },
+      "answers": {
+        "upload_video:1_t1": {
+          "ok": true,
+          "keep": {
+            "id": "v0a0000g0000made0up0video0011"
+          }
+        },
+        "video_state:1": [
+          {
+            "ok": true,
+            "keep": {
+              "state": "running"
+            },
+            "untilMinutes": 120
+          },
+          {
+            "ok": true,
+            "keep": {
+              "state": "running"
+            }
+          }
+        ]
+      },
+      "expect": [
+        {
+          "key": "upload_video:1_t1",
+          "operation": "uploadVideo",
+          "after": "repeat",
+          "raises": false,
+          "objects": []
+        },
+        {
+          "key": "video_state:1",
+          "operation": "videoState",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["video"],
+          "ids": ["v0a0000g0000made0up0video0011"]
+        }
+      ],
+      "end": "failed",
+      "code": "not_confirmed",
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-30",
+      "title": "the upload is lost though TikTok took it: the same name again is a conflict, then the next name",
+      "requirement": "Q41.1575",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "create_ad",
+        "planKey": "c1/g1/a1",
+        "parentKey": "c1/g1",
+        "ad": {
+          "finalUrl": "https://www.example.com/",
+          "callToAction": "learn_more",
+          "videos": [
+            {
+              "fileId": "video-one",
+              "ratio": "9:16"
+            }
+          ],
+          "images": [
+            {
+              "fileId": "cover-one",
+              "ratio": "9:16"
+            }
+          ],
+          "leadFormKey": null
+        }
+      },
+      "given": {
+        "goal": "visits",
+        "language": "en",
+        "identityId": "BC_AUTH_TT:7200000000000000011:7100000000000000001",
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ],
+        "media": {
+          "video-one": {
+            "mime": "video/mp4"
+          },
+          "video-two": {
+            "mime": "video/mp4"
+          },
+          "cover-one": {
+            "mime": "image/jpeg"
+          },
+          "cover-two": {
+            "mime": "image/png"
+          }
+        },
+        "assets": [
+          {
+            "kind": "image",
+            "fileId": "cover-one",
+            "ratio": "9:16",
+            "platformId": "ad-site-i18n-sg/202612225d0d000000000000abcd0011"
+          },
+          {
+            "kind": "call_to_action",
+            "group": "website",
+            "language": "en",
+            "platformId": "7500000000000000011",
+            "ageDays": 3
+          }
+        ]
+      },
+      "answers": {
+        "upload_video:1_t1": [
+          "lost",
+          {
+            "ok": false,
+            "code": "40911"
+          }
+        ],
+        "upload_video:1_t2": {
+          "ok": true,
+          "keep": {
+            "id": "v0a0000g0000made0up0video0011"
+          }
+        },
+        "video_state:1": {
+          "ok": true,
+          "keep": {
+            "state": "ready"
+          }
+        },
+        "ad": {
+          "ok": true,
+          "keep": {
+            "id": "7320000000000000011"
+          }
+        }
+      },
+      "expect": [
+        {
+          "key": "upload_video:1_t1",
+          "operation": "uploadVideo",
+          "after": "repeat",
+          "raises": false,
+          "objects": [],
+          "sent": 2
+        },
+        {
+          "key": "upload_video:1_t2",
+          "operation": "uploadVideo",
+          "after": "repeat",
+          "raises": false,
+          "objects": []
+        },
+        {
+          "key": "video_state:1",
+          "operation": "videoState",
+          "after": "repeat",
+          "raises": false,
+          "objects": ["video"],
+          "ids": ["v0a0000g0000made0up0video0011"]
+        },
+        {
+          "key": "ad",
+          "operation": "tiktokAds.createAdWithCallToAction",
+          "after": "marker",
+          "raises": false,
+          "cost": 2,
+          "objects": ["ad_group", "video", "image", "identity", "portfolio"],
+          "ids": [
+            "7310000000000000011",
+            "v0a0000g0000made0up0video0011",
+            "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+            "7200000000000000011",
+            "7500000000000000011"
+          ]
+        }
+      ],
+      "end": "applied",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-31",
+      "title": "the portfolio is lost: sent again, a second one harms nobody",
+      "requirement": "Q41.1573",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "create_ad",
+        "planKey": "c1/g1/a1",
+        "parentKey": "c1/g1",
+        "ad": {
+          "finalUrl": "https://www.example.com/",
+          "callToAction": "learn_more",
+          "videos": [
+            {
+              "fileId": "video-one",
+              "ratio": "9:16"
+            }
+          ],
+          "images": [
+            {
+              "fileId": "cover-one",
+              "ratio": "9:16"
+            }
+          ],
+          "leadFormKey": null
+        }
+      },
+      "given": {
+        "goal": "visits",
+        "language": "en",
+        "identityId": "BC_AUTH_TT:7200000000000000011:7100000000000000001",
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ],
+        "media": {
+          "video-one": {
+            "mime": "video/mp4"
+          },
+          "video-two": {
+            "mime": "video/mp4"
+          },
+          "cover-one": {
+            "mime": "image/jpeg"
+          },
+          "cover-two": {
+            "mime": "image/png"
+          }
+        },
+        "assets": [
+          {
+            "kind": "video",
+            "fileId": "video-one",
+            "ratio": "9:16",
+            "platformId": "v0a0000g0000made0up0video0011"
+          },
+          {
+            "kind": "image",
+            "fileId": "cover-one",
+            "ratio": "9:16",
+            "platformId": "ad-site-i18n-sg/202612225d0d000000000000abcd0011"
+          }
+        ]
+      },
+      "answers": {
+        "words": {
+          "ok": true,
+          "keep": [
+            {
+              "assetIds": ["201781"],
+              "text": "Learn more"
+            },
+            {
+              "assetIds": ["201535", "201536"],
+              "text": "Visit site"
+            }
+          ]
+        },
+        "portfolio": [
+          "lost",
+          {
+            "ok": true,
+            "keep": {
+              "id": "7500000000000000011"
+            }
+          }
+        ],
+        "ad": {
+          "ok": true,
+          "keep": {
+            "id": "7320000000000000011"
+          }
+        }
+      },
+      "expect": [
+        {
+          "key": "words",
+          "operation": "tiktokAds.recommendCallToAction",
+          "after": "repeat",
+          "raises": false,
+          "objects": []
+        },
+        {
+          "key": "portfolio",
+          "operation": "tiktokAds.createCallToAction",
+          "after": "repeat",
+          "raises": false,
+          "objects": [],
+          "sent": 2
+        },
+        {
+          "key": "ad",
+          "operation": "tiktokAds.createAdWithCallToAction",
+          "after": "marker",
+          "raises": false,
+          "cost": 2,
+          "objects": ["ad_group", "video", "image", "identity", "portfolio"],
+          "ids": [
+            "7310000000000000011",
+            "v0a0000g0000made0up0video0011",
+            "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+            "7200000000000000011",
+            "7500000000000000011"
+          ]
+        }
+      ],
+      "end": "applied",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-32",
+      "title": "the ad is lost and found by its marker: not sent again",
+      "requirement": "Q41.1574, 4",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "create_ad",
+        "planKey": "c1/g1/a1",
+        "parentKey": "c1/g1",
+        "ad": {
+          "finalUrl": "https://www.example.com/",
+          "callToAction": "learn_more",
+          "videos": [
+            {
+              "fileId": "video-one",
+              "ratio": "9:16"
+            }
+          ],
+          "images": [
+            {
+              "fileId": "cover-one",
+              "ratio": "9:16"
+            }
+          ],
+          "leadFormKey": null
+        }
+      },
+      "given": {
+        "goal": "visits",
+        "language": "en",
+        "identityId": "BC_AUTH_TT:7200000000000000011:7100000000000000001",
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ],
+        "media": {
+          "video-one": {
+            "mime": "video/mp4"
+          },
+          "video-two": {
+            "mime": "video/mp4"
+          },
+          "cover-one": {
+            "mime": "image/jpeg"
+          },
+          "cover-two": {
+            "mime": "image/png"
+          }
+        },
+        "assets": [
+          {
+            "kind": "video",
+            "fileId": "video-one",
+            "ratio": "9:16",
+            "platformId": "v0a0000g0000made0up0video0011"
+          },
+          {
+            "kind": "image",
+            "fileId": "cover-one",
+            "ratio": "9:16",
+            "platformId": "ad-site-i18n-sg/202612225d0d000000000000abcd0011"
+          },
+          {
+            "kind": "call_to_action",
+            "group": "website",
+            "language": "en",
+            "platformId": "7500000000000000011",
+            "ageDays": 3
+          }
+        ]
+      },
+      "answers": {
+        "ad": "lost"
+      },
+      "readBack": {
+        "ad": [
+          {
+            "minutes": 1,
+            "complete": true,
+            "saw": "7320000000000000011"
+          }
+        ]
+      },
+      "expect": [
+        {
+          "key": "ad",
+          "operation": "tiktokAds.createAdWithCallToAction",
+          "after": "marker",
+          "raises": false,
+          "cost": 2,
+          "objects": ["ad_group", "video", "image", "identity", "portfolio"],
+          "ids": [
+            "7310000000000000011",
+            "v0a0000g0000made0up0video0011",
+            "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+            "7200000000000000011",
+            "7500000000000000011"
+          ]
+        }
+      ],
+      "end": "applied",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-33",
+      "title": "the ad is lost and not in one complete read: in doubt, not sent again",
+      "requirement": "Q41.1574, 4",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "create_ad",
+        "planKey": "c1/g1/a1",
+        "parentKey": "c1/g1",
+        "ad": {
+          "finalUrl": "https://www.example.com/",
+          "callToAction": "learn_more",
+          "videos": [
+            {
+              "fileId": "video-one",
+              "ratio": "9:16"
+            }
+          ],
+          "images": [
+            {
+              "fileId": "cover-one",
+              "ratio": "9:16"
+            }
+          ],
+          "leadFormKey": null
+        }
+      },
+      "given": {
+        "goal": "visits",
+        "language": "en",
+        "identityId": "BC_AUTH_TT:7200000000000000011:7100000000000000001",
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ],
+        "media": {
+          "video-one": {
+            "mime": "video/mp4"
+          },
+          "video-two": {
+            "mime": "video/mp4"
+          },
+          "cover-one": {
+            "mime": "image/jpeg"
+          },
+          "cover-two": {
+            "mime": "image/png"
+          }
+        },
+        "assets": [
+          {
+            "kind": "video",
+            "fileId": "video-one",
+            "ratio": "9:16",
+            "platformId": "v0a0000g0000made0up0video0011"
+          },
+          {
+            "kind": "image",
+            "fileId": "cover-one",
+            "ratio": "9:16",
+            "platformId": "ad-site-i18n-sg/202612225d0d000000000000abcd0011"
+          },
+          {
+            "kind": "call_to_action",
+            "group": "website",
+            "language": "en",
+            "platformId": "7500000000000000011",
+            "ageDays": 3
+          }
+        ]
+      },
+      "answers": {
+        "ad": "lost"
+      },
+      "readBack": {
+        "ad": [
+          {
+            "minutes": 1,
+            "complete": true,
+            "saw": null
+          }
+        ]
+      },
+      "expect": [
+        {
+          "key": "ad",
+          "operation": "tiktokAds.createAdWithCallToAction",
+          "after": "marker",
+          "raises": false,
+          "cost": 2,
+          "objects": ["ad_group", "video", "image", "identity", "portfolio"],
+          "ids": [
+            "7310000000000000011",
+            "v0a0000g0000made0up0video0011",
+            "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+            "7200000000000000011",
+            "7500000000000000011"
+          ]
+        }
+      ],
+      "end": "in_flight",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-34",
+      "title": "the ad is lost and not in two complete reads 14 minutes apart: too early, not sent again",
+      "requirement": "Q41.1574, 4",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "create_ad",
+        "planKey": "c1/g1/a1",
+        "parentKey": "c1/g1",
+        "ad": {
+          "finalUrl": "https://www.example.com/",
+          "callToAction": "learn_more",
+          "videos": [
+            {
+              "fileId": "video-one",
+              "ratio": "9:16"
+            }
+          ],
+          "images": [
+            {
+              "fileId": "cover-one",
+              "ratio": "9:16"
+            }
+          ],
+          "leadFormKey": null
+        }
+      },
+      "given": {
+        "goal": "visits",
+        "language": "en",
+        "identityId": "BC_AUTH_TT:7200000000000000011:7100000000000000001",
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ],
+        "media": {
+          "video-one": {
+            "mime": "video/mp4"
+          },
+          "video-two": {
+            "mime": "video/mp4"
+          },
+          "cover-one": {
+            "mime": "image/jpeg"
+          },
+          "cover-two": {
+            "mime": "image/png"
+          }
+        },
+        "assets": [
+          {
+            "kind": "video",
+            "fileId": "video-one",
+            "ratio": "9:16",
+            "platformId": "v0a0000g0000made0up0video0011"
+          },
+          {
+            "kind": "image",
+            "fileId": "cover-one",
+            "ratio": "9:16",
+            "platformId": "ad-site-i18n-sg/202612225d0d000000000000abcd0011"
+          },
+          {
+            "kind": "call_to_action",
+            "group": "website",
+            "language": "en",
+            "platformId": "7500000000000000011",
+            "ageDays": 3
+          }
+        ]
+      },
+      "answers": {
+        "ad": "lost"
+      },
+      "readBack": {
+        "ad": [
+          {
+            "minutes": 1,
+            "complete": true,
+            "saw": null
+          },
+          {
+            "minutes": 15,
+            "complete": true,
+            "saw": null
+          }
+        ]
+      },
+      "expect": [
+        {
+          "key": "ad",
+          "operation": "tiktokAds.createAdWithCallToAction",
+          "after": "marker",
+          "raises": false,
+          "cost": 2,
+          "objects": ["ad_group", "video", "image", "identity", "portfolio"],
+          "ids": [
+            "7310000000000000011",
+            "v0a0000g0000made0up0video0011",
+            "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+            "7200000000000000011",
+            "7500000000000000011"
+          ]
+        }
+      ],
+      "end": "in_flight",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-35",
+      "title": "the ad is lost and the second read broke off: it proves nothing, not sent again",
+      "requirement": "Q41.1574, 4",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "create_ad",
+        "planKey": "c1/g1/a1",
+        "parentKey": "c1/g1",
+        "ad": {
+          "finalUrl": "https://www.example.com/",
+          "callToAction": "learn_more",
+          "videos": [
+            {
+              "fileId": "video-one",
+              "ratio": "9:16"
+            }
+          ],
+          "images": [
+            {
+              "fileId": "cover-one",
+              "ratio": "9:16"
+            }
+          ],
+          "leadFormKey": null
+        }
+      },
+      "given": {
+        "goal": "visits",
+        "language": "en",
+        "identityId": "BC_AUTH_TT:7200000000000000011:7100000000000000001",
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ],
+        "media": {
+          "video-one": {
+            "mime": "video/mp4"
+          },
+          "video-two": {
+            "mime": "video/mp4"
+          },
+          "cover-one": {
+            "mime": "image/jpeg"
+          },
+          "cover-two": {
+            "mime": "image/png"
+          }
+        },
+        "assets": [
+          {
+            "kind": "video",
+            "fileId": "video-one",
+            "ratio": "9:16",
+            "platformId": "v0a0000g0000made0up0video0011"
+          },
+          {
+            "kind": "image",
+            "fileId": "cover-one",
+            "ratio": "9:16",
+            "platformId": "ad-site-i18n-sg/202612225d0d000000000000abcd0011"
+          },
+          {
+            "kind": "call_to_action",
+            "group": "website",
+            "language": "en",
+            "platformId": "7500000000000000011",
+            "ageDays": 3
+          }
+        ]
+      },
+      "answers": {
+        "ad": "lost"
+      },
+      "readBack": {
+        "ad": [
+          {
+            "minutes": 1,
+            "complete": true,
+            "saw": null
+          },
+          {
+            "minutes": 16,
+            "complete": false,
+            "saw": null
+          }
+        ]
+      },
+      "expect": [
+        {
+          "key": "ad",
+          "operation": "tiktokAds.createAdWithCallToAction",
+          "after": "marker",
+          "raises": false,
+          "cost": 2,
+          "objects": ["ad_group", "video", "image", "identity", "portfolio"],
+          "ids": [
+            "7310000000000000011",
+            "v0a0000g0000made0up0video0011",
+            "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+            "7200000000000000011",
+            "7500000000000000011"
+          ]
+        }
+      ],
+      "end": "in_flight",
+      "code": null,
+      "pausesCampaign": false
+    },
+    {
+      "id": "order-36",
+      "title": "the ad is lost and not in two complete reads 15 minutes apart: sent again",
+      "requirement": "Q41.1574, 4",
+      "step": "TADT2S09",
+      "change": {
+        "kind": "create_ad",
+        "planKey": "c1/g1/a1",
+        "parentKey": "c1/g1",
+        "ad": {
+          "finalUrl": "https://www.example.com/",
+          "callToAction": "learn_more",
+          "videos": [
+            {
+              "fileId": "video-one",
+              "ratio": "9:16"
+            }
+          ],
+          "images": [
+            {
+              "fileId": "cover-one",
+              "ratio": "9:16"
+            }
+          ],
+          "leadFormKey": null
+        }
+      },
+      "given": {
+        "goal": "visits",
+        "language": "en",
+        "identityId": "BC_AUTH_TT:7200000000000000011:7100000000000000001",
+        "campaignRow": {
+          "id": "01940000-0000-7000-8000-0000000000c1",
+          "externalId": "7300000000000000011",
+          "status": "paused",
+          "ours": true,
+          "dailyMinor": 10000
+        },
+        "adGroupRows": [
+          {
+            "id": "01940000-0000-7000-8000-0000000000a1",
+            "externalId": "7310000000000000011",
+            "status": "paused",
+            "endDay": "2027-01-31"
+          }
+        ],
+        "media": {
+          "video-one": {
+            "mime": "video/mp4"
+          },
+          "video-two": {
+            "mime": "video/mp4"
+          },
+          "cover-one": {
+            "mime": "image/jpeg"
+          },
+          "cover-two": {
+            "mime": "image/png"
+          }
+        },
+        "assets": [
+          {
+            "kind": "video",
+            "fileId": "video-one",
+            "ratio": "9:16",
+            "platformId": "v0a0000g0000made0up0video0011"
+          },
+          {
+            "kind": "image",
+            "fileId": "cover-one",
+            "ratio": "9:16",
+            "platformId": "ad-site-i18n-sg/202612225d0d000000000000abcd0011"
+          },
+          {
+            "kind": "call_to_action",
+            "group": "website",
+            "language": "en",
+            "platformId": "7500000000000000011",
+            "ageDays": 3
+          }
+        ]
+      },
+      "answers": {
+        "ad": [
+          "lost",
+          {
+            "ok": true,
+            "keep": {
+              "id": "7320000000000000011"
+            }
+          }
+        ]
+      },
+      "readBack": {
+        "ad": [
+          {
+            "minutes": 1,
+            "complete": true,
+            "saw": null
+          },
+          {
+            "minutes": 16,
+            "complete": true,
+            "saw": null
+          }
+        ]
+      },
+      "expect": [
+        {
+          "key": "ad",
+          "operation": "tiktokAds.createAdWithCallToAction",
+          "after": "marker",
+          "raises": false,
+          "cost": 2,
+          "objects": ["ad_group", "video", "image", "identity", "portfolio"],
+          "ids": [
+            "7310000000000000011",
+            "v0a0000g0000made0up0video0011",
+            "ad-site-i18n-sg/202612225d0d000000000000abcd0011",
+            "7200000000000000011",
+            "7500000000000000011"
+          ],
+          "sent": 2
+        }
+      ],
+      "end": "applied",
+      "code": null,
+      "pausesCampaign": false
+    }
+  ]
+}

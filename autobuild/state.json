@@ -3,9 +3,123 @@
   "status": "running",
   "started_at": "2026-12-23T01:22:17Z",
   "runner": "01LiNex1CiUY77xrV3cUjoH1",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "TADT2S01",
+    "phase": "review",
+    "attempt": 1,
+    "base": "f9175b0f3de048587ea23a942ceb54ee251c0e02",
+    "issued": false,
+    "issued_at": "2026-12-23T01:22:21Z",
+    "idle": 0,
+    "review_try": 1
+  },
+  "steps": {
+    "TADT2S01": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TADT2S03a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADT2S03b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADT2S04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADT2S02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADT2S05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADT2S06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADT2S07": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADT2S08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADT2S09": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADT2S10": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADT2S11a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADT2S11b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADT2S13": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADT2S12": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADT2S14": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADT2S15": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADT2S16": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADT2S17": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADT2S18": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADT2S19": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADT2S20": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADT2S20r": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADT2S21": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADT2S21r": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADT2S23": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "TADT2S01",
     "TADT2S03a",

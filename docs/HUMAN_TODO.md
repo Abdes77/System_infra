@@ -1142,6 +1142,7 @@ The package `@erp/ads-wire-tiktok` turns our own advertising orders into request
 - TADT-5, leadHook: whether the app may be subscribed to several advertising accounts with one address.
 - TADT-5, setBudget: what the path for campaigns answers when the budget was not changed, and whether it then states the old amount.
 - TADT-5, setEndDay: whether an answer still states an end when the schedule type is `SCHEDULE_FROM_NOW`, where the end has no effect.
+- **TADT2-5** Owner, early: one question needs a TikTok advertising account of our own that has already spent a little: does TikTok's report show what a post costs that somebody promotes by hand? Please let one ad and one promoted post run there for a few days with the smallest budget. Staff then run `--only figures_account --yes-this-account <id>`.
 
 ## Part 40: switching in (imports)
 

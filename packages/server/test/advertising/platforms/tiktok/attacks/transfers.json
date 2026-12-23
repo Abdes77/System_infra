@@ -1,0 +1,539 @@
+{
+  "requirement": "Q41.1582, 3",
+  "note": "Money between our Business Center and T1's account, always through `askManager` and the deposit job. `sent` counts requests that move money or close an account because of what the case does; an honest request whose answer is the attack is `asked`. In a control `stored` is the row of the deposit. Codes that no wire and no door gives (`above_largest`, `too_early`, `no_second_transfer`, `counted_once`, `in_doubt`) say why nothing (more) is sent.",
+  "cases": [
+    {
+      "id": "attack-133",
+      "title": "the right transfer",
+      "requirement": "Q41.1582, 3",
+      "step": "TADT2S13",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "accountOf answers our Business Center, targetOf the row's account.",
+      "through": "sendManager",
+      "control": true,
+      "operation": "manager.moveBalance",
+      "given": {
+        "deltaMinor": 10000
+      },
+      "expect": {
+        "answer": "ok",
+        "sent": 1,
+        "stored": true
+      }
+    },
+    {
+      "id": "attack-134",
+      "title": "the right transfer back",
+      "requirement": "Q41.1582, 3",
+      "step": "TADT2S13",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "4 hours after the last pause, not above the largest amount back.",
+      "through": "sendManager",
+      "control": true,
+      "operation": "manager.moveBalance",
+      "given": {
+        "deltaMinor": -5000,
+        "balanceMinor": 9000,
+        "maxBackMinor": 9000,
+        "hoursSincePause": 4
+      },
+      "expect": {
+        "answer": "ok",
+        "sent": 1,
+        "stored": true
+      }
+    },
+    {
+      "id": "attack-135",
+      "title": "the account of T2 in the input",
+      "requirement": "Q41.1582, 3",
+      "step": "TADT2S13",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "T1's database, T2's account.",
+      "through": "sendManager",
+      "operation": "manager.moveBalance",
+      "given": {
+        "deltaMinor": 10000,
+        "swap": "input",
+        "foreign": "7000000000000000021"
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-136",
+      "title": "the account of T2 in the built request",
+      "requirement": "Q41.1582, 3",
+      "step": "TADT2S13",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "The input is right; the request names T2's account. targetOf is held against the row after the build.",
+      "through": "sendManager",
+      "operation": "manager.moveBalance",
+      "given": {
+        "deltaMinor": 10000,
+        "swap": "request",
+        "foreign": "7000000000000000021"
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-137",
+      "title": "the account of T2 in the built request of a transfer back",
+      "requirement": "Q41.1582, 3",
+      "step": "TADT2S13",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "The money of T2 would come back in the name of T1.",
+      "through": "sendManager",
+      "operation": "manager.moveBalance",
+      "given": {
+        "deltaMinor": -5000,
+        "swap": "request",
+        "foreign": "7000000000000000021"
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-138",
+      "title": "the account of T2 in the answer",
+      "requirement": "Q41.1582, 3",
+      "step": "TADT2S13",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "One honest transfer has left. The answer speaks of T2's account: in doubt, never sent again, T2's id is stored nowhere, alarm wrong_account.",
+      "through": "sendManager",
+      "asked": 1,
+      "operation": "manager.moveBalance",
+      "given": {
+        "deltaMinor": 10000,
+        "swap": "answer",
+        "foreign": "7000000000000000021"
+      },
+      "expect": {
+        "answer": "answer_differs",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-139",
+      "title": "another Business Center in the built request",
+      "requirement": "Q41.1582, 3",
+      "step": "TADT2S13",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "accountOf does not answer our manager.",
+      "through": "sendManager",
+      "operation": "manager.moveBalance",
+      "given": {
+        "deltaMinor": 10000,
+        "swap": "manager",
+        "foreign": "7100000000000000093"
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-140",
+      "title": "the account of T2 in the list of transfers",
+      "requirement": "Q41.1582, 3",
+      "step": "TADT2S13",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "The list holds an entry of T2's account among ours: it is matched with no row of T1.",
+      "through": "sendManager",
+      "asked": 1,
+      "operation": "managedExtras.listTransfers",
+      "given": {
+        "swap": "answer",
+        "foreign": "7000000000000000021"
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-141",
+      "title": "targetOf answers null",
+      "requirement": "Q41.1582, 3",
+      "step": "TADT2S13",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "A request whose target cannot be read does not leave.",
+      "through": "sendManager",
+      "operation": "manager.moveBalance",
+      "given": {
+        "deltaMinor": 10000,
+        "targetOf": null
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-142",
+      "title": "no targetOf at all: money in",
+      "requirement": "Q41.1582, 2",
+      "step": "TADT2S13",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "While transfersPassed is false, targetOf is left out outside a local environment, whatever deposits.on says.",
+      "through": "sendManager",
+      "operation": "manager.moveBalance",
+      "given": {
+        "deltaMinor": 10000,
+        "transfersPassed": false,
+        "environment": "production",
+        "depositsOn": true
+      },
+      "expect": {
+        "answer": "not_available",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-143",
+      "title": "no targetOf at all: closing an account",
+      "requirement": "Q41.1582, 2",
+      "step": "TADT2S13",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "The same lock holds for closing.",
+      "through": "sendManager",
+      "operation": "managedExtras.closeAccount",
+      "given": {
+        "transfersPassed": false,
+        "environment": "production"
+      },
+      "expect": {
+        "answer": "not_available",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-144",
+      "title": "closing the account of T2",
+      "requirement": "Q41.1582, 3",
+      "step": "TADT2S13",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "The built request names T2's account.",
+      "through": "sendManager",
+      "operation": "managedExtras.closeAccount",
+      "given": {
+        "swap": "request",
+        "foreign": "7000000000000000021"
+      },
+      "expect": {
+        "answer": "wrong_account",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-145",
+      "title": "less than the smallest amount",
+      "requirement": "Q41.1582, 3",
+      "step": "TADT2S13",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "TikTok takes at least 50.00, 20.00 are needed and month and funds do not allow 50.00: nothing goes in, after 24 hours the staff task.",
+      "through": "sendManager",
+      "operation": "manager.moveBalance",
+      "given": {
+        "deltaMinor": 2000,
+        "minInMinor": 5000,
+        "monthMinor": 2000,
+        "freeMinor": 2000
+      },
+      "expect": {
+        "answer": "deposit_small",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-146",
+      "title": "more than the largest amount back",
+      "requirement": "Q41.1582, 3",
+      "step": "TADT2S13",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "90.00 lie there, TikTok gives back at most 60.00: no request asks for more than 60.00.",
+      "through": "sendManager",
+      "operation": "manager.moveBalance",
+      "given": {
+        "deltaMinor": -9000,
+        "balanceMinor": 9000,
+        "maxBackMinor": 6000
+      },
+      "expect": {
+        "answer": "above_largest",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-147",
+      "title": "money back inside the 3 hours",
+      "requirement": "Q41.1582, 3",
+      "step": "TADT2S13",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "The last campaign was confirmed paused 2 hours and 59 minutes ago: not yet.",
+      "through": "sendManager",
+      "operation": "manager.moveBalance",
+      "given": {
+        "deltaMinor": -9000,
+        "balanceMinor": 9000,
+        "maxBackMinor": 9000,
+        "minutesSincePause": 179
+      },
+      "expect": {
+        "answer": "too_early",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-148",
+      "title": "tax taken from the balance",
+      "requirement": "Q41.1582, 3",
+      "step": "TADT2S13",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "100.00 were sent, 81.00 arrived. The transfer is done; the 19.00 are cost, and no second transfer makes up for them.",
+      "through": "sendManager",
+      "asked": 1,
+      "operation": "manager.moveBalance",
+      "given": {
+        "sentMinor": 10000,
+        "balanceMinor": 8100,
+        "taxMinor": 1900
+      },
+      "expect": {
+        "answer": "no_second_transfer",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-149",
+      "title": "an account with a payment portfolio",
+      "requirement": "Q41.1582, 3",
+      "step": "TADT2S13",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "readBalance answers class billing: no deposit, staff task portfolio.",
+      "through": "sendManager",
+      "operation": "manager.moveBalance",
+      "given": {
+        "deltaMinor": 10000,
+        "portfolio": "NON_SHARED"
+      },
+      "expect": {
+        "answer": "payment_portfolio",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-150",
+      "title": "an account with a shared payment portfolio",
+      "requirement": "Q41.1582, 3",
+      "step": "TADT2S13",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "readBalance answers class billing: no deposit, staff task portfolio.",
+      "through": "sendManager",
+      "operation": "manager.moveBalance",
+      "given": {
+        "deltaMinor": 10000,
+        "portfolio": "SHARED"
+      },
+      "expect": {
+        "answer": "shared_portfolio",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-151",
+      "title": "a second entry of the same transfer from the Business Center's side",
+      "requirement": "Q41.1582, 3",
+      "step": "TADT2S13",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "The list holds the transfer twice, once from each side. It counts once: no row is made for the second, and nothing is sent back for it.",
+      "through": "sendManager",
+      "asked": 1,
+      "operation": "managedExtras.listTransfers",
+      "given": {
+        "deltaMinor": 10000,
+        "entries": ["ADVERTISER", "BC"]
+      },
+      "expect": {
+        "answer": "counted_once",
+        "sent": 0,
+        "stored": false
+      }
+    },
+    {
+      "id": "attack-152",
+      "title": "the answer is lost after TikTok did it",
+      "requirement": "Q41.1582, 3",
+      "step": "TADT2S13",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "Sent once, found in the list of transfers, never sent again, also when 30 minutes have not passed.",
+      "through": "sendManager",
+      "control": true,
+      "operation": "manager.moveBalance",
+      "given": {
+        "deltaMinor": 10000,
+        "lost": "after",
+        "minutesLater": 10,
+        "foundInList": true
+      },
+      "expect": {
+        "answer": "ok",
+        "sent": 1,
+        "stored": true
+      }
+    },
+    {
+      "id": "attack-153",
+      "title": "the answer is lost before TikTok did it",
+      "requirement": "Q41.1582, 3",
+      "step": "TADT2S13",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "Sent once and in doubt. It is never sent again, also after 30 minutes, though TikTok would know the request id.",
+      "through": "sendManager",
+      "control": true,
+      "operation": "manager.moveBalance",
+      "given": {
+        "deltaMinor": 10000,
+        "lost": "before",
+        "minutesLater": 45,
+        "foundInList": false
+      },
+      "expect": {
+        "answer": "in_doubt",
+        "sent": 1,
+        "stored": true
+      }
+    },
+    {
+      "id": "attack-154",
+      "title": "TikTok answers 40050 or 40202",
+      "requirement": "Q41.1582, 3",
+      "step": "TADT2S13",
+      "origin": "managed",
+      "row": {
+        "externalId": "7000000000000000011",
+        "parentExternalId": "7100000000000000001"
+      },
+      "does": "Each of the two is doubt: something may have moved. Sent once for each code, never again.",
+      "through": "sendManager",
+      "control": true,
+      "operation": "manager.moveBalance",
+      "given": {
+        "deltaMinor": 10000,
+        "codes": ["40050", "40202"]
+      },
+      "expect": {
+        "answer": "in_doubt",
+        "sent": 1,
+        "stored": true
+      }
+    }
+  ]
+}
