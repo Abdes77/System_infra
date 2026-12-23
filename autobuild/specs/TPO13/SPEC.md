@@ -27,10 +27,10 @@ Needs: TPO2.
 
 ## Requirements
 
-- **Q58.1301 Adapter.** `adapters/picture-model.ts`: `pictureModel(): { make(request): … } | null`; a stand-in in tests; no provider: `not_configured`. The choice of a provider asks for: EU processing, no training on our requests, rights of commercial use, a mark in the file. It is owner work (12.TPO-7).
-- **Q58.1302 The request.** Style from a list, and the user's own words (300 characters) as data in a request built by code. The words are checked first: name of a person, public figure, foreign brand, real event, sexual, violent or political content: refused with the reason. Nothing else goes in: no fact, record or name.
-- **Q58.1303 Where allowed.** `kind.aiPictures` and never `about: 'unit'` or `review`; refused by schema, by procedure and by `checkPost`.
-- **Q58.1304 Looked at.** A second model call answers yes or no for: a recognisable real or well-known person, somebody shown as the company's staff or customer, a brand or logo, readable writing, a child; one yes throws it away. Two tries, then none. Things in general and invented people are allowed.
+- **Q58.1301 Adapter.** `adapters/picture-model.ts`: `pictureModel(): { make(request): … } | null`; a stand-in in tests; `make` answers `not_configured` without a provider **and while the second look is still the stand-in**. The choice of a provider asks for: EU processing, no training on our requests, rights of commercial use, a mark in the file. It is owner work (12.TPO-7).
+- **Q58.1302 The request.** Style from a list, and the user's own words (300 characters, kept in `post_picture_jobs.words` beside `prompt_code`; for an automatic post the plan's `pictureWords`) as data in a request built by code. The words are checked first: name of a person, public figure, foreign brand, real event, sexual, violent or political content: refused with the reason. Nothing else goes in: no fact, record or name.
+- **Q58.1303 Where allowed.** `kind.aiPictures` and never `about: 'unit'` or `review`, nor a kind with an ask of type `unit`, `money` or `percent` (a tip stays allowed); refused by schema, by procedure and by `checkPost`.
+- **Q58.1304 Looked at.** A second model call answers yes or no for: a recognisable real or well-known person, somebody shown as the company's staff or customer, a brand or logo, readable writing, a child; one yes throws it away. Two tries, then none. Things in general and invented people are allowed. The stand-in of this look never lets `make` run outside tests.
 - **Q58.1305 Marked.** `post_media.ai`; the mark in the file always (IPTC `trainedAlgorithmicMedia` written after re-encoding, C2PA when given); the network's field where the rules have one; the line in the text where the rules ask (Facebook, photographic style) or the company's setting `ai_line: always`. A person cannot take file mark or field off.
 - **Q58.1306 Costs.** Reserved before, settled after; `posts.ai_pictures_month` 20.
 
@@ -59,7 +59,7 @@ The real provider and KPO7 (TPO17), changing the company's own pictures (TLST3),
 
 ## Decisions taken by default
 
-- Without a provider `make` answers `not_configured`.
+- Without a provider, or with the stand-in for the second look, `make` answers `not_configured`.
 - A picture not used within 30 days is deleted.
 - Writing in a picture is refused because nobody could check what it promises.
 

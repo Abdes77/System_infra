@@ -27,7 +27,7 @@ Needs: TPO2, TADI.
 ## Requirements
 
 - **Q58.701 Figures.** 5860; job `posts.figures`: hourly on the first day, daily to day 30, many posts in one request where the network allows; the last value counts; null is "not given".
-- **Q58.702 Kept as allowed.** `keep_until` from the rules (LinkedIn 365 days, YouTube 30 unless renewed, Meta as long as the post, Google none) **is in every query**; the function `figures` of TPO1's sweep deletes, with the feature off or the tenant closed too, and switching off or removing a channel empties at once. No total over tenants, none to staff, none to a model.
+- **Q58.702 Kept as allowed.** `keep_until` from the rules (LinkedIn 365 days, YouTube 30 unless renewed, Meta as long as the post, Google none) **is in every query**; each row is written after its `post_expiry_put`; the function `figures` of TPO1's sweep deletes, with the feature off or the tenant closed too, and switching off or removing a channel empties at once. No total over tenants, none to staff, none to a model.
 - **Q58.703 Leads.** 5861; job `posts.leads`: new origins with a known code of this tenant; the first post of a lead counts; a deleted lead is taken out.
 - **Q58.704 Reading.** `posts.results({ from, to, by })` per post, channel, kind: leads and their amounts only those the caller may read; each figure with its time and source; what cannot be known is named.
 - **Q58.705 For the calendar and the plan.** `resultsOfKinds(db)` for a screen and for the choice of kinds by code (TPO5 may use it when merged): shares, not a model's opinion.
@@ -37,7 +37,7 @@ Needs: TPO2, TADI.
 | KPI | Measures | Target | Command |
 | --- | --- | --- | --- |
 | KPO10 | 1,000 journeys post, visit, lead, with and without consent: right post and channel | 100 % | `node tools/kpi/posts.mjs --only KPO10 --gate` |
-| K1, K2 | cases 1, 9, 19, 20 | pass | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
+| K1, K2 | cases 1, 9, 18b, 19, 20 | pass | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
 
 ## What changes for people using the app
 

@@ -38,7 +38,7 @@ Needs: TPO2, TADI.
 - **Q58.606 Changed and gone.** Edited: the message is changed, with a mark. Deleted or hidden on the network: the text is emptied in the message and in `post_comments`, and in the record's history by the redaction of T12I (until that is merged the spec's builder names what is left); the mark stays.
 - **Q58.607 Out.** `ChannelAdapter` for both kinds, no window, one part, 8,000 characters (Instagram 2,200). The procedure asks for `answer: 'public'`. Lost: the answers under the comment are read before anything is sent again; not found: the member decides.
 - **Q58.608 The AI.** `auto` refused by the store for these kinds, `draft` allowed. A comment is data for the draft, as every message.
-- **Q58.609 LinkedIn, YouTube.** `posts.comments.list`, `.answer`; 5851 with `text_until`, `name_until` **in every query**; a live read when a screen opens; no AI. A test writes one LinkedIn comment and searches every table, the outbox, the change feed, logs and exports for its words.
+- **Q58.609 LinkedIn, YouTube.** `posts.comments.list`, `.answer`; 5851 with `text_until`, `name_until` **in every query**, each row written after its `post_expiry_put`; a live read when a screen opens; no AI. A test writes one LinkedIn comment and searches every table, the outbox, the change feed, logs and exports for its words.
 - **Q58.610 Life spans.** The function `comments` of TPO1's sweep (feature off, tenant closed: still run); the same emptying in the change that switches `posts.comments` or a channel's `comments` off or removes the channel; `held` comments emptied after 30 days, the number kept. `erasePostPerson(tx, …)` in the list of T12I.
 - **Q58.611 Rights.** LinkedIn and YouTube lists and all answers: `answer_comments`; inbox conversations: the inbox's own rights as well.
 
@@ -47,7 +47,7 @@ Needs: TPO2, TADI.
 | KPI | Measures | Target | Command |
 | --- | --- | --- | --- |
 | KPO8 | webhook to inbox; doubled or lost with repeated and mixed-up notices; LinkedIn text or name readable or stored past its hour, also with the feature off, the channel removed, the tenant closed | p95 at most 60 s; 0; 0 | `node tools/kpi/posts.mjs --only KPO8 --gate` |
-| K1, K2 | cases 1, 16 to 18, 16a | pass | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
+| K1, K2 | cases 1, 16 to 18, 16a, 18b | pass | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
 
 ## What changes for people using the app
 

@@ -29,7 +29,7 @@ Needs: TPO1, TWS18.
 
 ## Requirements
 
-- **Q58.201 Type and binding.** `posts/binding.ts` with the fields of design 4; `posts.settings.get`, `.bind`, `.set`. `bind` also names the record type of the units, its public fields and its field "for sale". When no role holds `publish`, `bind` gives the four actions to the roles that hold `customize`, once, through the published configuration, as the server's act with the audit row `posts.roles.given` (the delegation rule `covers` would refuse it to a person); an open draft of the configuration is kept. The type goes into `templates/crm` with all four for the administrator role. `channels` has the seven networks as options.
+- **Q58.201 Type and binding.** `posts/binding.ts` with the fields of design 4; `posts.settings.get`, `.bind`, `.set`. `bind` also names the record type of the units, its public fields and its field "for sale". When no role holds `publish`, `bind` gives the four actions to the roles that hold `customize`, once, through the published configuration, as the server's act with the audit row `posts.roles.given` (the delegation rule `covers` would refuse it to a person). `post_settings.roles_given_at` is set in the same change as the roles and the audit row; once set, `bind` never gives again, whatever the roles hold. The giving is also written into an open draft of the configuration, else publishing that draft removes the right and nobody can give it back. The type goes into `templates/crm` with all four for the administrator role. `channels` has the seven networks as options.
 - **Q58.202 Tables.** 5810 to 5816 as design 4. Triggers refuse a change of a version and a delete of an attempt under 13 months.
 - **Q58.203 Saving.** `posts.save`: the version first, then the record with a fixed command id; a repeated call with the same key gives the first answer; a killed save is finished by the sweep. A version keeps the hash of its whole document.
 - **Q58.204 The module's tables are the truth.** `status` and `channels` of the record are written by the system store only. A change by hand, import, workflow or API is written back and publishes nothing.
@@ -90,7 +90,7 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. A review is done
 | --- | --- | --- | --- | --- | --- | --- |
 | TPO2S01 | Stories first | test | 40 histories with kills, stops and 5xx, protected | Opus, high | Opus, high | Q58.203 to Q58.208 |
 | TPO2S02 | Type and binding | build | binding, units, template | Opus, high | Opus, high | Q58.201 |
-| TPO2S03 | The first right to publish | build | roles given once; case 18a | Opus, high | Opus, high | Q58.201 |
+| TPO2S03 | The first right to publish | build | `roles_given_at`, the open draft; case 18a | Opus, high | Opus, high | Q58.201 |
 | TPO2S04 | Tables | build | 5810 to 5816, manifests | Opus, high | Opus, high | Q58.202 |
 | TPO2S05 | Saving and versions | build | `posts.save`, hash, killed save | Opus, high | Opus, high | Q58.203 |
 | TPO2S06 | The truth | build | written back; deleting; case 7 | Opus, high | Opus, high | Q58.204, Q58.214 |
