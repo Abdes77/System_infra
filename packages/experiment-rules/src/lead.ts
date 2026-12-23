@@ -36,7 +36,12 @@ function wrongMember(total: Total, isShare: boolean): keyof Total | null {
   if (!isCount(hits) || hits > n) return 'hits';
   if (!isAmount(sum) || (n === 0 && sum > 0) || (isShare && sum > n)) return 'sum';
   if (!isAmount(squares) || (n === 0 && squares > 0)) return 'squares';
-  return n * squares < sum * sum * (1 - ROUNDING) ? 'squares' : null;
+  const square = sum * sum;
+  if (n * squares < square * (1 - ROUNDING)) return 'squares';
+  // A square too large to hold compares as equal to a product too large to hold: the same question, divided.
+  return square === Number.POSITIVE_INFINITY && squares / sum < (sum / n) * (1 - ROUNDING)
+    ? 'squares'
+    : null;
 }
 
 /** The units of both versions in the stages where both have a share, and the sums of their `g` and `w`. */
