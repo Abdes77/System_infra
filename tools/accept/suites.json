@@ -353,7 +353,7 @@
       "id": "S097:test-packages/server/test/domains",
       "command": "pnpm test packages/server/test/domains",
       "step": "S097",
-      "timeout": 120,
+      "timeout": 65,
       "extras": true
     },
     {
