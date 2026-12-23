@@ -185,6 +185,18 @@ describe('each check of the gate', () => {
     expect(passesGate(ctx, exempt)).toBe(false);
   });
 
+  it('reads features and limits from the state of the tenant, never from the copies beside it', async () => {
+    const quota = meta({ quota: 'records.count' });
+    const off = context({ features: [], limits: { 'records.count': USED } });
+    const claimsOn = { ...off, features: ['core'] };
+    expect(await gateProcedure(claimsOn, quota)).toEqual(ANSWER.feature);
+    expect(passesGate(claimsOn, quota)).toBe(false);
+    const on = context({ limits: { 'records.count': USED } });
+    const empty = { ...on, features: [], limits: {} };
+    expect(await gateProcedure(empty, quota)).toEqual(ANSWER.quota);
+    expect(passesGate(empty, quota)).toBe(true);
+  });
+
   it('lockExempt passes a shut stage, and the feature is still asked', async () => {
     const exempt = meta({ lockExempt: true });
     expect(await gateProcedure(context({ stage: 'shut' }), exempt)).toBeNull();
