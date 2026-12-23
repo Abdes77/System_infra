@@ -2496,6 +2496,58 @@
         }
       }
     },
+    "google_sheets": {
+      "name": "Google Sheets",
+      "params": {
+        "spreadsheets": "Links to the sheets"
+      },
+      "operations": {
+        "import_spreadsheet": {
+          "label": "Read the tabs of a sheet"
+        },
+        "import_heads": {
+          "label": "Read the first rows of tabs"
+        },
+        "import_page": {
+          "label": "Read rows of a tab"
+        },
+        "check_access": {
+          "label": "Check the connection"
+        },
+        "fields": {
+          "spreadsheet": "Sheet id",
+          "tabs": "Tabs (JSON)",
+          "tab": "Name of the tab",
+          "columns": "Number of columns",
+          "rows": "Rows (JSON)"
+        }
+      }
+    },
+    "google_contacts": {
+      "name": "Google Contacts",
+      "operations": {
+        "import_page": {
+          "label": "Read a page of contacts"
+        },
+        "import_groups": {
+          "label": "Read the contact groups"
+        },
+        "import_account": {
+          "label": "Read the account for an import"
+        },
+        "import_count": {
+          "label": "Count the contacts"
+        },
+        "check_access": {
+          "label": "Check the connection"
+        },
+        "fields": {
+          "size": "Rows per page",
+          "page_token": "Next page mark",
+          "sync_token": "Mark of the last read"
+        }
+      }
+    },
     "menu": "Connections",
     "title": "Connections",
     "intro": "Connections let this workspace talk to outside systems. Add a connection, set its secrets and test it. Secrets can be set or cleared but never read back.",

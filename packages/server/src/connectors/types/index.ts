@@ -7,6 +7,7 @@ import './calendly.ts';
 import './whatsapp-cloud.ts';
 import './meta-messaging.ts';
 import './pipedrive.ts';
+import './google.ts';
 
 export {
   type ConnectionView,

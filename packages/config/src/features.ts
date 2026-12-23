@@ -356,6 +356,16 @@ export const FEATURES = [
     description:
       "Reading a customer's lists from Pipedrive for an import, with a pasted token and never writing; off unless granted",
   },
+  {
+    key: 'intake.google_sheets',
+    description:
+      'Reading the sheets a person links from Google Sheets for an import, after a sign-in and never writing; off unless granted',
+  },
+  {
+    key: 'intake.google_contacts',
+    description:
+      "Reading a person's address book from Google Contacts for an import, after a sign-in and never writing; off unless granted",
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];
