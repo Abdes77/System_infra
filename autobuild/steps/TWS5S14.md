@@ -29,8 +29,8 @@ on, the title starting with `TWS5: `, `"step": "TWS5S14"`; the lock file and `no
 
 ## Read
 
-- `autobuild/steps/TWS5-common.md`; `docs/design/part-45.md` lines 206 to 234; `docs/HOWTO.md` "Close a security finding"
-- `packages/server/test/isolation/knowledge.test.ts` lines 1 to 120; `packages/server/src/knowledge/{read,readers,may-leave,retrieve,look-up,extract-gate,profile}.ts`; `packages/server/src/procedures/knowledge.ts`
+- `autobuild/steps/TWS5-common.md`; `docs/design/part-45.md` lines 214 to 242; `docs/HOWTO.md` "Close a security finding"
+- `packages/server/test/isolation/knowledge.test.ts` lines 1 to 120; `packages/server/src/knowledge/{read,readers,may-leave,retrieve,look-up,extract-gate,profile,restore}.ts` (attack 12 calls `keepStricterAfterRestore` of `restore.ts`; the hook itself is `packages/server-admin/src/restore/knowledge-replay.ts`); `packages/server/src/procedures/knowledge.ts`
 
 ## Owns
 

@@ -17,18 +17,19 @@ Every reader that exists reads through `readKnowledge` (Q45.506). The names and 
 2. **The inbox.** `packages/server/src/inbox/ai/reply/generate.ts` reads its core facts with `readKnowledge(db, replyReader, { core: true })` in place of `coreFacts` (the check forbids the old name there).
    Prompt, guard and fingerprint do not change: `RENDER_VERSION` stays.
 3. **Other readers.** `git grep -lE "listItems|coreFacts|retrieveKnowledge|tenant\.knowledge_(items|sources|crawl_pages)" -- packages apps ':!packages/server/src/knowledge' ':!**/test/**' ':!packages/db'`
-   shows what this branch now holds. Swap the body of each by the recipe of `docs/HOWTO.md`, "Read the knowledge base"; TADA's `readBusiness` (`advertising/planner/knowledge.ts`) and the finder's only when they are here. For
+   shows what this branch now holds (two hits are no readers to swap: `packages/knowledge/src/extract.ts`, a function of its own with a matching name, and `packages/server/src/procedures/knowledge.ts`, the listed exception). Swap the body of each by the recipe of `docs/HOWTO.md`, "Read the knowledge base"; TADA's `readBusiness` (`advertising/planner/knowledge.ts`) and the finder's only when they are here. For
    those that are not (when this was planned: both), nothing is built; name them in the report under `For the chain session:` with the recipe's title.
 4. **Cases.** In `packages/server/test/inbox/ai/knowledge.test.ts` and `packages/server/test/knowledge/look-up.test.ts` (added, none changed): an internal fact reaches neither the system text nor a tool result of a reply, at any setting; `off`: no fact in
    the prompt and "no fact matches" from the tool; the tool built with `assistantReader` finds an internal fact at `all` only; a hand-made reader and `searchReader` throw when the tool is built. `kws14.test.ts` gets the tool with each
    registered reader that has `toModel`, and for the others that no tool can be built, `kws15.test.ts` a whole reply turn with the scripted model at each setting.
-5. **What both tracks changed.** Check after the merge: 56 `restore` tables in `packages/db/test/tenant-tables.test.ts` (53, TKNW2's one, two here); the lists of tenant tables, row factories, grants and isolation inputs hold both
+5. **What both tracks changed.** Check after the merge: the number of `restore` tables in `packages/db/test/tenant-tables.test.ts` equals the entries of `TENANT_TABLES` and holds TKNW2's one and the two here (56 when this was planned; `main` has added others since); the lists of tenant tables, row factories, grants and isolation inputs hold both
    tracks' entries once; `docs/HOWTO.md` "Use the knowledge base from a module" and "Read the knowledge base" do not contradict each other. In the former, item 1 (import and call `coreFacts` and `retrieveKnowledge`)
    becomes: call `readKnowledge` with your reader; and in TKNW2's item on `lookUpFactsTool` the sentence "Without a model loop, call `retrieveKnowledge` or `coreFacts`." becomes the same, and the option `reader` is named. The check forbids
    what the old sentences tell a module to do.
 6. The sections of a playbook a workspace wrote itself (`knowledge_playbook_overrides`) are instructions for its replies, not facts; `ai.sends` does not cover them, their own key `knowledge.playbooks` does. Write that as a line of
    `docs/DECISIONS.md` and into the setting's help text only if the text would otherwise promise more.
-7. The report has `Plan changes needed:` (briefs TWS5S14 to TWS5S16) or `none`.
+7. If this step changes `read.ts`, measure the speed again (about 2 minutes, nothing beside it): `KWS_STEP=TWS5S13 node tools/kpi/knowledge.mjs --only TWS5-SPEED`; the last reading was 17.2 ms of 20 ms.
+8. The report has `Plan changes needed:` (briefs TWS5S14 to TWS5S16) or `none`.
 
 ## Read
 
@@ -51,7 +52,7 @@ Every reader that exists reads through `readKnowledge` (Q45.506). The names and 
 - `pnpm test packages/server/test/knowledge packages/server/test/inbox/ai packages/server/test/isolation packages/db/test/tenant-tables.test.ts packages/server/test/procedures/knowledge.test.ts` passes, TKNW2's cases unchanged
 - `node tools/checks/knowledge-door.mjs` passes and `outside` of its list still holds one entry
 - `node tools/kpi/knowledge.mjs --only KWS14,KWS15 --gate` exits 0
-- the report has the sections of items 3 and 7
+- the report has the sections of items 3 and 8
 
 ## For the reviewer
 
