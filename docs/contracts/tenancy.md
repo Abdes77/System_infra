@@ -176,7 +176,7 @@ S102 writes `platform-api.test.ts` from this table (R30): each result, each name
   | invitation created; cancelled; rejected | `invitation.create`; `invitation.cancel`; `invitation.reject` |
   | invitation accepted | `invitation.accept` and `member.add` |
 
-  The rows are written after the library's change, in their own transaction on the tenant database; a failure there fails the request. Sign-in and sign-out write none.
+  The rows are written after the library's change, in their own transaction on the tenant database; a failure there fails the request. An invitation whose inviter no longer covers its roles (permissions.md §7.3, design part 12, 2.13) is cancelled by the product itself, not through a hook: when the inviter loses a role its rows are written in the transaction of that role write, else in one of their own; the actor is whoever took the role, removed the inviter or tried to accept, and the detail has `reason` `exceeds_own_rights` beside `email`. The acceptance then answers 400 `INVITATION_NOT_FOUND`, as for any invitation that is not open. Sign-in and sign-out write none.
 
 - **7.4** Portal sign-in (T20AS10). Portal sign-in does not use the sign-in library: only `POST /api/portal/signin/start`, `POST /api/portal/signin/verify` and `POST /api/portal/signout` of the portal API. `AUTH_ALLOWED` does not change. A code is six digits, stored as the SHA-256 of `<challengeId>:<code>`, valid 10 minutes, 5 tries; at most 5 codes an hour per portal user and 200 per tenant; the answer of `start` is the same, and not sooner than 800 ms, whether or not the address belongs to a portal user.
 

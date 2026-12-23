@@ -149,6 +149,7 @@ export {
 } from './tenant-work.ts';
 export { URL_CREDENTIALS } from './url-scrub.ts';
 export {
+  type AuditEntry,
   commitChange,
   type EventDoneOptions,
   failEvent,
@@ -156,6 +157,7 @@ export {
   recordEventDone,
   registerPreCommitCheck,
   settleEvents,
+  writeAuditEntry,
   writeEvent,
   writePointer,
 } from './write-path.ts';

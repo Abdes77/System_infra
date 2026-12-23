@@ -688,6 +688,100 @@ cases are `part 14 case 3` to `part 14 case 9` of the isolation suite (`pnpm kpi
 | TE-4 (T14E) | `tenant.legal_entities` **without `DELETE`**: an entity that records, numbers or documents name is deleted, through the API or as `erp_client`/`erp_admin` | the migration grants `SELECT, INSERT, UPDATE` only to `erp_client` and `erp_admin` (`docs/contracts/tenancy.md` §1.4); no procedure deletes an entity: one is archived (`money.entities.setArchived`), never the default one; only `tenant_fn.purge_tenant` (security definer, owned by the migrator) removes the rows with the whole tenant | closed; admitted: an admin can archive and restore entities (audited), and `erp_client` can still insert and update the own tenant's entities directly, as for any table of the own tenant | `packages/db/test/tenant/money-tables.test.ts` (`delete` is 42501 for `client` and `admin`, the row stays), `packages/server/test/isolation/part-14.test.ts` (case 3; case 4: `update`, `setArchived` and `setDefault` with B's id are `NOT_FOUND`, B's row unchanged) |
 | TE-5 (T14E) | a careless or hostile caller of the twelve procedures: malformed ids, impossible days, rates and cursors, text PostgreSQL cannot store, extra members, oversized lists, `moneyCounts` sent by a client | every input is a strict object (an extra member is 400); a malformed, unknown or upper-case unknown id is the same `NOT_FOUND`, and a known id given in upper case is written to the audit row, the command log and the events in its stored lower-case form (repaired in the T14ES12 review: before, the audit search by object id missed such a change); the cursor of `money.rates.list` holds a position only and is decoded, re-validated and re-encoded exactly; days, rates and codes reach SQL as parameters only; a NUL or half a surrogate pair is `invalid_value`; a currency list over 50 is refused with one issue `too_many` (repaired at T14ES12: before, one issue per member); `moneyCounts` is set by the server only (`convert` is strict, the totals schema has no such member) | closed: none of these is a server error, none writes | `packages/server/test/money/careless-caller.test.ts`, `packages/server/test/money/hardening.test.ts`, `packages/server/test/money/entity-id-case.test.ts`, `packages/server/test/money/entities.test.ts`, `packages/permissions/test/matrix/part-14.test.ts` (K2 case 2: a client's `moneyCounts` never reaches the store) |
 
+## Delegation, tags and named actions (track T12D)
+
+Added by T12DS09 (design `docs/design/part-12.md`, 2.12 to 2.15, 5.2 and 5.4; permissions.md §1.4,
+§2.13, §2.14, §3.11, §7.3; configuration.md §7.14). What is new: a member hands out, takes away and
+publishes only what they hold; a field carries tags and a role hides or locks a tag; `export` is an
+action of its own; `access.explain` says why a member sees a record. Actors: a lesser admin
+(`manageMembers`, or `config.edit.roles` with `config.publish`) who wants more than they hold, for
+themselves or somebody else, or wants a greater admin gone; a member who reads and wants to take
+the data out; an admin who asks about others to learn what is hidden from them.
+
+| Row | Threat | Control | Proof |
+| --- | --- | --- | --- |
+| TD-1 (T12D) | a lesser admin gives somebody, or themselves, a role wider than their own, or strips a greater admin with `members.setRoles`, `members.remove` or a second invitation | every role added **and** every role removed must be covered by the roles the acting member holds in the published configuration (`covers`), else `exceeds_own_rights` and nothing is written; an invitation is checked when it is made and again, under the lock, when it is accepted, and is cancelled when its inviter loses what it names (T12D repair); no preview header and no draft takes part; a support session is judged as its member. A member's address and an address with an open invitation cannot be invited again | `packages/server/test/procedures/members-delegation.test.ts`, `packages/server/test/permissions/harden-t12d.test.ts` ("a lesser admin against a greater one") |
+| TD-2 (T12D) | a role is made wider by a publish or a rollback: by its body, a patch over a template role, a restore, a tag or a tag rule removed, a named action added, or `export` left out | under the store's lock every role whose body, expanded with the schema it goes live with, is new or changed must be covered by the publisher (`exceeds_own_rights` at `objects.<id>`), whatever order the draft was made in; so must what a changed or removed role gave before, so nobody strips a greater role by publishing (T12D repair). One exception: on a record type the same publish creates, that no version ever held and nobody else wrote a record of, `config.edit.data` counts as the four actions | `packages/server/test/procedures/publish-delegation.cases.ts` (both storages), `packages/config/test/publish-delegation.test.ts`, `harden-t12d.test.ts` ("a publish cannot widen a role") |
+| TD-3 (T12D) | `covers` takes two different rules for the same | conditions are compared as written, never by meaning: a narrower condition in other words is refused, which is the safe side; variables are compared by name, before they are expanded; links must be the same list; a malformed rule of the actor gives nothing | `packages/permissions/test/matrix/delegation.test.ts` (K2), `packages/permissions/test/harden-t12d.test.ts` (generated roles: a covered role gives its giver no record, action or field they lack) |
+| TD-4 (T12D) | a workspace is left without anybody who manages members: two admins demote each other, or a role loses `manageMembers` in a publish while its last other holder is demoted | `last_admin` on assignment, on removal and on publish, decided under one lock per tenant (`lockRoleAssignments`). The roles of the target and of the actor and the published version are read under it; a role write whose configuration was replaced meanwhile starts again (repaired at T12DS09: before, `members.*` read them before the lock) | `members-delegation.test.ts` ("what a role write judges is read under the lock", "concurrent role writes") |
+| TD-5 (T12D) | a tagged field is shown because the tag rule was not applied, or a computed field gives its inputs away | tag rules become ordinary `fields` entries before the policy is built, with the schema of the same stack, the stricter winning; a computed field carries the tags of everything its formula reads, and every tag when the formula cannot be planned. A role that still carries tag rules, or a malformed map, allows nothing and is covered by nobody | `packages/permissions/test/matrix/tags.test.ts` (K2), `packages/config/test/tag-rules.test.ts`, `packages/permissions/test/harden-t12d.test.ts` |
+| TD-6 (T12D) | `export` gives a record `read` refuses, or a file holds what its owner may read but not export | `export` is tested together with `read` in one statement; the CSV lists with it; a server PDF and a report file are built with a store under `actionPolicy(policy, 'export')`, and `print.render` asks that same store; a file is given again, or attached, only while its record may still be exported | `packages/permissions/test/matrix/actions.test.ts` (K2), `harden-t12d.test.ts` ("export never gives a record that read refuses": store, CSV, PDF and report file), `packages/server/test/print/export-action.test.ts`, `packages/server/test/reports/export-action.test.ts` |
+| TD-7 (T12D) | `access.explain` names a field or a record the asking admin cannot see, or an answer tells its value | grant `manageMembers`; a hidden field is `null` everywhere and not found as `fieldId`; the id of an unseen record in a condition is `null`; `holds` and `visible` are `null` when something the admin cannot see decides them, and otherwise the answer of the member's own store; a user, record or type of another tenant is not found | `harden-t12d.test.ts` ("access.explain and what the asker may not see": generated roles, the same answer in two worlds that differ only in what the asker cannot see), `packages/server/test/procedures/access-explain.test.ts`, `packages/server/test/isolation/access-explain.test.ts` (K1) |
+
+What it protects and what it does not:
+
+- **The browser's own PDF.** The browser makes it from rows it has read, so the server cannot tell it
+  from a read. The browser refuses by itself: it prints no record whose `access.export` in
+  `config.resolved` is refused or opaque (T12DS03c). Somebody who may read a record can copy it from
+  the screen or with their own client; `export` stops the product's files, not a determined reader.
+- The delegation rule judges roles, not members: staff publishes and upgrades are no tenant
+  principals and are not checked, and a role a publisher covers reaches everybody who holds it.
+- What a role allows also depends on the fields its conditions read. A member with `config.edit.data` and
+  `config.publish` could make any such field, a plain one included, a computed one whose formula fits
+  their own rule, or change what its formula reads, and read every record. Closed by the T12D repair: a role
+  is refused (`exceeds_own_rights`) when a publish or rollback changes the formula or numbering of a field in
+  one of its conditions, or anything the formula reads at any depth, unless the publisher holds that action on the
+  type without a condition (`changedFieldValues`, `coversChangedConditions`; for a link rule also
+  the read conditions of the linked type). What stays: who may *write* a plain field that a condition names
+  moves records in and out of that condition record by record, so such a field should be `readonly` for them.
+- Someone removed from the workspace never keeps roles, also when another admin gives them some at the same
+  moment. Members and roles are in two databases, so the rule is kept by the lock of role assignments
+  (`packages/server/src/auth/left-roles.ts`, T12D role writes review): under it `members.setRoles` writes only
+  to somebody the sign-in store shows as a member then; an accepted invitation and a refused removal write only
+  while the very membership they belong to lasts; a removal, once the membership is gone, waits for the lock and
+  takes what is left; and the same clearing runs before an invitation is accepted, so a new membership starts
+  with the roles of its invitation and nothing a removal cut short left behind (its units and groups are
+  deleted there too). The sign-in store is asked
+  itself, never through the session of whoever asked (who may have signed out meanwhile). When it does not
+  answer, the write is rolled back, at the latest at the limit of a tenant transaction (5 s).
+  The clearing is not judged by the delegation rule or `last_admin`, because it only takes roles of someone who
+  is no member; its audit row is the ordinary `roles.assign`, by whoever removed or, before an acceptance, by the
+  person who accepts.
+- Left open, because members and roles are in two databases: while the sign-in library removes somebody (the moment
+  between "roles taken" and "no member"), another admin can still give that person a role. The removal then ends
+  with that role taken as well, although the remover may not cover it. If in the same moment every other holder
+  of `manageMembers` gives theirs up, relying on that person, the workspace has no admin until staff
+  repair it. It takes several finished requests within one call of the library. In the same moment, roles
+  taken from that person on purpose come back when the library refuses the removal (roles given to them
+  meanwhile stay, unless a second removal, refused as well, took those).
+  A removal that ends in an error of the sign-in store instead of a refusal gives nothing back: the person
+  stays a member without roles until somebody gives them roles or asks for the removal again.
+  Units and groups follow the same steps without a lock: between the look at the sign-in store and the delete,
+  somebody can join again and get a unit, which then goes. A role, unit or group an admin is giving somebody
+  while they are removed and join again counts for the new membership: it is meant for the person.
+- Builder help (T13E) never sees or proposes a role, so no tag rule and no named action either. It does write field
+  bodies, and a field body carries the tags that roles hide or lock by: a proposal after which a field
+  has lost a tag gets the issue `tags_removed`, goes back to the model once, and is shown to the person when it stays.
+  Nothing is live before `builder.publish`, whose delegation check counts a removed tag as a change of the role.
+- "As written" means that two members with the same rule on `user.colleagues` may hand it to each
+  other, although it stands for other records for each of them.
+- An invitation lost in the moment between the two looks of its acceptance leaves a member without roles,
+  whom an admin gives roles or removes. Between "roles taken" and the end of a removal an open invitation of the
+  person being removed is open but refused when accepted. Members, invitations and roles are in two databases: when
+  a role write fails after it cancelled an invitation, the invitation is opened again; if the process dies just
+  then it stays cancelled without an audit row, which is the safe side.
+- Provisioning gives the founder their membership and the role `admin` outside the delegation rule, once: before the
+  first configuration version, which marks the workspace as made (T12D repair, T12D-F5). Before, a founder who was
+  removed got both back by asking `signup.status` twice, and a repeated payment event did the same for a demoted one.
+- An open invitation is nobody's right yet, so any member with `manageMembers` may revoke one, also
+  one that carries a greater role.
+- `access.explain` tells an admin how many ids a member's variable stands for, how many roles hide
+  something they cannot see, and that a condition on a field they cannot see exists; never which.
+- An attached file belongs to the record it is attached to and follows that record's rights, no
+  longer those of the record it was printed from.
+
+Added by T12DS13, what changed after T12DS09 (T12DS11; the role writes are in the list above):
+
+- To keep the list page as fast as before, a process keeps one frozen schema view per tenant and
+  published version for stacks with tags and computed fields (`requestSchemaOf`,
+  `packages/config/src/server/loader.ts`). It depends on no user and no role, and the policy, which
+  `covers` and every check use, is still built per request
+  (`packages/config/test/tag-expansion-cache.test.ts`). With it the store keeps its "computed field
+  ready" answers as long as the view: after a rollback, a recalculation of the replaced version that
+  commits late can leave stored values shown as ready until the new recalculation ends (accepted in
+  the T12DS11 review; it gives nobody a record or a field).
+- `covers` (above) replaces the "delegation rule" named as not covered yet in an earlier section.
+
 ## Builder help proposes within the caller's grants (track T13E)
 
 `aiBuilder.propose` and `templates.aiPropose` send a person's description and parts of a draft to

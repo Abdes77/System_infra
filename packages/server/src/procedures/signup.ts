@@ -33,7 +33,7 @@ import { afterSpent } from '../auth/unavailable.ts';
 import { BillingError, createCheckout, PLAN_KEY } from '../billing/index.ts';
 import { deployMode, resolveWorkspace, tenantDomain } from '../domain.ts';
 import type { RequestContext } from '../middleware/context.ts';
-import { provision, provisionDone, resumeProvision } from '../provision.ts';
+import { provision, provisionDone, provisionState, resumeProvision } from '../provision.ts';
 import { servedHere } from '../regions/guard.ts';
 import { regionsOffered } from '../regions/offered.ts';
 import { impl } from './base.ts';
@@ -96,15 +96,28 @@ function origin(context: RequestContext, hostname: string): string {
 }
 
 /**
- * Whether a signup's workspace is ready for its owner: provisioned (the tenant exists) and the
- * owner a member of the organization.
+ * Whether a signup's workspace is ready for its owner: provisioned to the end and the owner a member
+ * of the organization. How far provisioning is stands in the workspace's own database, so for a
+ * workspace this deployment does not serve (`here` false) the membership alone decides.
  */
 async function ready(
   found: { status: string; tenantId: string | null; userId: string | null },
+  here: boolean,
   context: RequestContext,
 ): Promise<boolean> {
   if (found.status !== 'provisioned' || !found.tenantId || !found.userId) return false;
-  return isMember(found.tenantId, found.userId, context.auth);
+  if (!(await isMember(found.tenantId, found.userId, context.auth))) return false;
+  return !here || (await provisionState(found.tenantId)) === 'done';
+}
+
+/**
+ * The region of a signup's workspace, null while `host` names no such workspace, and whether this
+ * deployment serves it. Read from the platform only.
+ */
+async function placeOf(found: { tenantId: string | null }, host: string) {
+  const ref = found.tenantId ? await resolveWorkspace(host) : null;
+  const region = ref && ref.tenantId === found.tenantId ? ref.region : null;
+  return { region, here: region !== null && servedHere(region) };
 }
 
 /**
@@ -136,7 +149,8 @@ export const TOO_MANY_CODES: Issue = { path: 'email', code: 'too_many_codes' };
 
 /**
  * The answer while the workspace is not ready: `started` and `trial` as they are; a paid signup,
- * and a provisioned one whose owner is not a member yet, are `paid`.
+ * and a provisioned one whose workspace is not finished, are `paid`. So is one whose founder is no
+ * member of it any more: they learn nothing about the workspace.
  */
 const waiting = (status: SignupStatus) => ({
   status: status === 'started' || status === 'trial' ? status : ('paid' as const),
@@ -285,18 +299,24 @@ export const signup = {
         throw error;
       }
     }
+    // The workspace lives under TENANT_DOMAIN; without any domain setting, under the request's.
+    const host = `${found.subdomain}.${tenantDomain(context.host.replace(/^app\./, ''))}`;
+    let place = await placeOf(found, host);
     // Paid but not ready: once it has waited long enough, finish an interrupted provisioning.
-    if (!(await ready(found, context))) {
+    if (!(await ready(found, place.here, context))) {
+      // Whether a workspace served elsewhere is unfinished, or its founder was let go, stands in a
+      // database this deployment does not open: it is not resumed, so nobody gets anything back.
+      if (found.tenantId && !place.here) return waiting(found.status);
       if (!(await resumeProvision(found, { auth: context.auth }))) {
         return waiting(found.status);
       }
       found = await read();
-      if (!found || !(await ready(found, context))) return waiting(found?.status ?? 'paid');
+      if (!found) return waiting('paid');
+      place = await placeOf(found, host);
+      if (!(await ready(found, place.here, context))) return waiting(found.status);
     }
     if (!found.tenantId) return waiting(found.status);
     provisionDone(found.id);
-    // The workspace lives under TENANT_DOMAIN; without any domain setting, under the request's.
-    const host = `${found.subdomain}.${tenantDomain(context.host.replace(/^app\./, ''))}`;
     // The hand-off carries the sign-in of this session (docs/design/part-05.md 2.9).
     const proof = sessionProof(context.session);
     if (!proof) throw errors.UNAUTHENTICATED();
@@ -308,9 +328,7 @@ export const signup = {
     // cannot be read here, and the URL names the signup, by which its redeem knows the founder
     // (`founderAtRedeem`), also where a policy was computed from this deployment's own methods. A
     // host that names no such workspace leads nowhere; its tenant's database is not opened either.
-    const ref = await resolveWorkspace(host);
-    const region = ref?.tenantId === found.tenantId ? ref.region : null;
-    const here = region !== null && servedHere(region);
+    const { region, here } = place;
     const effective =
       region === null ? null : await handoffPolicyFor(found.tenantId, region, context.auth);
     let carried = proof;

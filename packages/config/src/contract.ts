@@ -2,7 +2,7 @@
 // specification; this file is its TypeScript form. Implementing steps may add members, never
 // rename or remove one. Safe for the browser: it imports types only, and nothing of `@erp/db`
 // (the server-side types are in `server/contract.ts`).
-import type { Grants, RoleGrants, RoleRules, RuleAction } from '@erp/permissions';
+import type { FieldAccess, Grants, RoleGrants, RoleRules, RuleAction } from '@erp/permissions';
 
 /**
  * The grant keys a role's `grants` may name (§2.8), as `@erp/permissions` defines them: part of
@@ -147,6 +147,11 @@ export interface FieldBody {
   showWhen?: { formula: string };
   /** `orgUnit` only: an empty value on create is the creator's primary unit; `FieldDef.orgUnitDefault`. */
   orgUnitDefault?: 'creator';
+  /**
+   * Classification tags, 1 to `FIELD_TAGS_MAX`, each `TAG_PATTERN` and each once; built in
+   * `personal`, `financial`, `secret` or the tenant's own (docs/design/part-12.md 2.12).
+   */
+  tags?: string[];
 }
 export interface NavItemBody {
   label: LocalizedText;
@@ -236,7 +241,15 @@ export interface RoleBody {
   homePageId?: string;
   /** Format 2: roles are listed by `order` (absent counts as 0), then by id. */
   order?: number;
+  /**
+   * Tag rules of every type the role has a rule for (§2.8; permissions.md §1.4; design part 12,
+   * 2.12): at most `TAG_RULES_MAX`, keyed by a tag of `TAG_PATTERN`. A type rule may carry its own
+   * `tags` of the same shape. `rolesOf` expands both with the schema of the same stack.
+   */
+  tagRules?: Record<string, FieldAccess>;
 }
+/** The most entries of a role's `tagRules` and of a type rule's `tags` (§2.8). */
+export const TAG_RULES_MAX = 20;
 /** Format 2 (§2.9): the look of the tenant's app; a stack has at most one live theme. */
 export interface ThemeBody {
   /** 1 to 60 characters. */
@@ -574,7 +587,7 @@ export type ResolvedRecordType = RecordTypeBody & {
   id: string;
   key: string;
   fields: ResolvedField[];
-  access: Record<RuleAction, ResolvedAccess>;
+  access: Record<RuleAction, ResolvedAccess> & { export?: ResolvedAccess };
 };
 export interface ResolvedNavItem {
   id: string;

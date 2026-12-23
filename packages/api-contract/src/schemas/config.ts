@@ -97,6 +97,10 @@ export const typeRuleSchema = z.object({
   update: roleAccessRuleSchema.optional(),
   delete: roleAccessRuleSchema.optional(),
   fields: z.record(z.string(), z.enum(['hidden', 'readonly'])).optional(),
+  // Part 12 (configuration.md §2.8): the tag rules of the type, judged by `@erp/config`.
+  tags: z.record(z.string(), z.enum(['hidden', 'readonly'])).optional(),
+  // Part 12 (configuration.md §2.8): the named actions of the type, judged by `@erp/config`.
+  actions: z.record(z.string(), roleAccessRuleSchema).optional(),
 });
 export const roleRulesSchema = z.record(z.string(), typeRuleSchema);
 
@@ -153,6 +157,8 @@ export const fieldBodySchema = z.object({
   computed: z.object({ formula: z.string(), stored: z.boolean().optional() }).optional(),
   defaultValue: z.object({ formula: z.string() }).optional(),
   showWhen: z.object({ formula: z.string() }).optional(),
+  // Part 12 (configuration.md §2.3): the classification tags of a field.
+  tags: z.array(z.string()).optional(),
 });
 export const navItemBodySchema = z.object({
   label: localizedTextSchema,
@@ -222,6 +228,8 @@ export const roleBodySchema = z.object({
   rules: roleRulesSchema,
   homePageId: z.string().optional(),
   order: z.number().optional(),
+  // Part 12 (configuration.md §2.8): the role's tag rules, judged by `@erp/config`.
+  tagRules: z.record(z.string(), z.enum(['hidden', 'readonly'])).optional(),
 });
 /** Format 2 (configuration.md §2.9). */
 export const themeBodySchema = z.object({
@@ -367,6 +375,8 @@ export const resolvedRecordTypeSchema = recordTypeBodySchema.extend({
     create: resolvedAccessSchema,
     update: resolvedAccessSchema,
     delete: resolvedAccessSchema,
+    /** Only when a held role has named actions for the type; absent: as `read` (§5.8). */
+    export: resolvedAccessSchema.optional(),
   }),
 });
 export const resolvedNavItemSchema: z.ZodType<ResolvedNavItem, ResolvedNavItem> = z.lazy(() =>

@@ -1978,6 +1978,76 @@ short form of this subsection.
   `packages/server/test/procedures/access-scopes.test.ts`. The role editor's scope picker is not built yet
   (`autobuild/UI_DEFERRED.md`); until then a scoped role arrives through a template or `builder.draftApply`.
 
+### Tags, named actions and the delegation rule (track T12D)
+
+Pinned by `docs/contracts/permissions.md` §1.3, §1.4, §2.2, §2.9 to §2.14, §3.11 and §7.3,
+`docs/contracts/records.md` §3.1, §3.4, §6.2 and §6.16, and `docs/contracts/configuration.md` §2.3,
+§2.8, §3.6, §5.8, §7.3, §7.14, §7.15 and §8.3. No migration and no online step.
+
+The first bullets of this section name four actions and three files of the store that enforce them.
+Since this track there are also named actions, and a fourth file,
+`packages/records/src/store/actions.ts`.
+
+- **Tags.** A field body may carry `tags` (at most 20, `TAG_PATTERN`; `personal`, `financial` and
+  `secret` are built in). `toSchemaView` gives a computed field its own tags and those of every field
+  its formula reads (`withComputedTags`, `packages/records/src/formula/classify.ts`); a formula that
+  cannot be planned gets every tag.
+- **Tag rules.** A role may carry `tagRules` (all types) and `TypeRule.tags` (one type), each
+  `hidden` or `readonly` per tag. `expandTagRules` (`packages/permissions/src/tags.ts`, pure) turns
+  them into `fields` entries before the policy is built, the stricter winning, so the policy, the
+  store and a later tagged field need nothing more. It runs in `rolesOf`
+  (`packages/config/src/format/stack.ts`) on the request path, and in `roleDefOf`
+  (`packages/server/src/workflows/publish-check.ts`) in the publish and upgrade checks of workflows;
+  only `storedRoleDef` gives a role with its tag rules as stored. It fails closed: a role that still
+  carries tag rules allows nothing in `buildAccessPolicy` and is covered by nobody (`covers`).
+- **The caches.** `heldRolesOf` (`packages/config/src/server/loader.ts`, T12DS02a) keeps the expanded
+  roles per loaded stack and role set (at most 500 sets). `requestSchemaOf` (same file, T12DS11) keeps
+  one frozen schema view per published version for stacks with tags and computed fields, so the
+  computed-tag union is planned once. The view depends on no user and no role.
+- **Previews.** Policy, schema and attributes come from the published version, in a preview too
+  (configuration.md §8.3).
+- **Named actions.** `TypeRule.actions` holds finer rights per type (at most 20 keys,
+  `NAMED_ACTION_PATTERN`, none of the four), `TypePolicy.actions` their union over the roles. An
+  absent `export` is the role's `read`; any other absent key allows nothing.
+  `store.allows(typeId, action, recordId?)` and the `action` of the store's `list` answer them with the
+  same conditions and branches as the four actions; a named action always needs `read` too.
+- **Where `export` is checked.** `records.exportCsv`; `print.render`, `print.outputDownload`,
+  `print.outputAttach` and the render job; `renderEmailTemplate`; report files (`packages/server/src/reports/export.ts`).
+  `print.render`, its job, `renderEmailTemplate` and report files ask a store built with `exportAccess` under `actionPolicy`
+  (§2.13); the CSV lists with `action: 'export'`; the other two ask `store.allows`.
+  `print.preview` is a read. The browser PDF reads `access.export` of `config.resolved` and prints no
+  record where it is refused or opaque; the server cannot tell it from a read.
+- **`covers`** (`packages/permissions/src/delegation.ts`, permissions.md §2.14, pure): may the holder
+  of these roles hand out that role. Grants, each action and named action, and the visible and writable
+  fields after tag expansion; conditions and branches are compared as written, never by meaning. Each
+  refusal is a reason `exceeds_own_rights` with a path (`grants.*`, `rules.<type>.<action>`,
+  `.fields.<id>`, `.actions.<key>` or `tagRules`).
+- **Where it is checked.** `members.invite`, `members.setRoles` and `members.remove`: every role added
+  and every role removed, against the published roles (`exceeds_own_rights` at `roleIds.<id>`; a
+  removed role that is no longer live is free; a support session is judged as its member). An invitation
+  is judged again when it is accepted (`packages/server/src/delegation.ts`, `auth/instance.ts`) and
+  cancelled when its inviter no longer covers its roles (audit row `invitation.cancel` with `reason`
+  `exceeds_own_rights`). Publish and rollback: what every new, changed or removed role gives after and gave
+  before (`roleDelegationIssues`, `packages/config/src/delegation-check.ts`, at `objects.<id>`), and every
+  role with a condition over a field whose formula, or what it reads, the write changes
+  (`changedFieldValues`), not for the staff API. On a record
+  type that the same publish creates, that no version ever held and nobody else wrote a record of
+  (`neverHeld`, `typesWrittenByOthers`), `config.edit.data` counts as the four actions.
+- **`last_admin`.** Nobody may leave a workspace without a member who holds `manageMembers`: decided on
+  assignment, removal and publish under one lock per tenant (`lockRoleAssignments`,
+  `membersHolding`). Under the same lock roles are written only for a membership that exists
+  (`packages/server/src/auth/left-roles.ts`).
+- **`access.explain`** (`packages/server/src/access-explain.ts`): grant `manageMembers`, feature key
+  `access.explain`, which starts off. It answers from the member's own `loadAccess` and stores, per
+  role and in total. It never names what the asking admin cannot see: such a field is `field: null`,
+  an unseen record's id in a condition is `null`, and `holds` and `record.visible` are `null` when
+  something the admin cannot see decides them.
+- **Proof.** The three matrices `packages/permissions/test/matrix/tags.test.ts`, `actions.test.ts` and
+  `delegation.test.ts` (read by K2), `packages/config/test/field-tags.test.ts`, `tag-rules.test.ts` and
+  `publish-delegation.test.ts`, `packages/server/test/procedures/members-delegation.test.ts`,
+  `publish-delegation.test.ts`, `access-explain.test.ts` and `access-t12d-flow.test.ts`. The screens
+  (tag and action editors, "Check access") are not built (`autobuild/UI_DEFERRED.md`).
+
 ## 8. Configuration
 
 Pinned by `docs/contracts/configuration.md`.
@@ -2368,6 +2438,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `signin` (scope `app`) | `account`, `devices`, `deviceEnd`, `devicesEndOthers` (the caller's own credentials and devices on the platform address, docs/design/part-05.md 4.6, always by the session's own user id: `account` gives the address, the deployed methods, `password`, `authenticator`, the linked `providers`, the `passkeys` (id, name, created, device type, backed up) and `fresh`, read only through `packages/server/src/auth/account.ts` and the keyed functions of the library's adapter; `devices` lists `signin_sessions_of_user` by id with `current`; `deviceEnd` answers `ended: false` for a session that is not the caller's; `devicesEndOthers` keeps this session and support sessions; no answer holds a token, key or secret) |
 | `org` (feature `org.units`) | `unitsList`, `groupsList` (any member; `memberIds` only for `manageMembers`) |
 | `org` (feature `org.units`, grant `manageMembers`) | `unitSave`, `membershipGet`, `membershipSet`, `groupSave`, `groupMembersSet` |
+| `access` (feature `access.explain`, grant `manageMembers`) | `explain` (why a member can or cannot see a record: per held role and in total, by the request path's own policy and store; what the caller cannot see is never named, and an answer it decided is `null`; `packages/server/src/access-explain.ts`) |
 | `builder` (feature `builder`; grants by procedure, design part 4, 4.5: `draftGet`, `versions` any of the five `config.*` keys, `draftApply` any of the four edit keys and then per operation, `draftDiscard`, `publish`, `rollback` `config.publish`) | `draftGet`, `draftApply`, `draftDiscard`, `publish`, `versions`, `rollback` |
 | `builder` (feature `builder.theme`, grant `config.edit.pages`; the handler also needs `builder`) | `themeUpload` (`purpose`, `contentType`, `data` in base64, at most 512 kB; `fileId`) |
 | `aiBuilder` (feature `ai.builder`; grants: any of `config.edit.pages`, `config.edit.data`, `config.edit.workflows`; effect spend) | `propose` |
@@ -2602,12 +2673,15 @@ Track TS7A: the error `SERVICE_UNAVAILABLE` (503, data `{ retryAfterSeconds }`, 
   `signup_started`) validates the name and subdomain, creates the signup and a Checkout session
   of `seats` units (`client_reference_id` and metadata name the signup) and returns its URL.
   The paid webhook runs `signup_mark_paid` and then `provision(signupId)`: tenant, domain and
-  billing user (`provision_tenant`), organization, owner as member, first configuration version
-  pinned to the newest CRM template, the owner's `admin` role, funnel `payment_completed`; then
-  the subscription row is written. Every part is skipped when done, so a repeated run completes
-  the same tenant; runs for one signup in one process share one run. `signup.status` answers
-  `started`, `paid` or `provisioned` (with a hand-off URL once the owner is a member); for a paid
-  signup that is still not ready after `RESUME_AFTER_MS` (15 s) it runs `provision` again
+  billing user (`provision_tenant`), organization, owner as member, the owner's `admin` role, the
+  default legal entity, first configuration version pinned to the newest CRM template, funnel
+  `payment_completed`; then the subscription row is written. Every part is skipped when done, so a
+  repeated run completes the same tenant. The configuration version is the mark that the workspace is
+  made (`provisionState`): a later run adds no member and no role, so a founder the workspace removed
+  or demoted stays so. Runs for one signup in one process share one run. `signup.status` answers
+  `started`, `paid` or `provisioned` (with a hand-off URL once the workspace is made and while the
+  owner is a member; a founder who is no member any more reads `paid`); for a paid signup whose
+  workspace is still not made after `RESUME_AFTER_MS` (15 s) it runs `provision` again
   (`resumeProvision`), because the webhook's retry would be skipped as already processed. A
   signup that is not paid is never provisioned. The first `me.get` on the tenant host records
   `workspace_first_opened`.
@@ -5187,6 +5261,7 @@ Track T10A builds on `packages/print` (track T10P) and adds the server half (`pa
 
 - **Templates.** A print template is a page of the caller's resolved configuration whose root block is `print.document`; an e-mail template is one whose root is `email.document`. There is no template table: the page is found in the configuration the caller resolves, so a draft or preview shows the draft. The fifteen print definitions are in `@erp/print/blocks` (`printBlockDefs`, `registerPrintBlocks`); their settings halves are in `@erp/print/blocks/settings`. The scope convention: the printed record is `page.id` and its type `page.$typeId` (`printedRecord`).
 - **Building.** `buildPrint` builds one template for one person: `loadPrintCtx` loads the data a document asks for, every read through the person's own record store, and `loadImage` is the only way an image reaches a document (the same checks as `files.download`). `printAccess` is `recipientAccess` (its `access` member): the roles the person holds now, never `systemPolicy`; someone who is no longer a member is `print_member_missing`.
+- **Files are exports** (track T12D). A file (a PDF of a template, a report's PDF or spreadsheet) is built with that access narrowed by `exportAccess` to the records the person may export (`docs/contracts/permissions.md` §3.11); a preview is a read and is not.
 - **Preview and PDF.** `print.preview` and `print.emailPreview` build in the request with the request's own access. The PDF is made by the job `print.render` (queue `pdf`), queued by the procedure `print.render` in the change that creates the output row. `renderDocumentPdf` (`@erp/server/print`, for part 15) is the same build plus the renderer, called outside any transaction; `renderEmailTemplate` gives the subject, HTML and text of an e-mail template.
 - **Outputs.** `tenant.print_outputs` (tenant migration `1000`) has one row per file a person asked for, with the state of its job; the file is a `tenant.file_objects` row of kind `print_output`, kept seven days (`OUTPUT_KEEP_DAYS`). The copy rule of `docs/contracts/permissions.md` section 5.2 applies to download and attach: `print_not_ready` until done or after expiry, `print_stale` when the person's `permissionsVersion` changed since the file was made or their store no longer returns the record. The job records the version of the access it built the file with. The daily job `print.outputs.cleanup` (queue `bulk`) removes expired unattached files, failed files and rows stuck in `queued` or `running` for an hour (`print_timeout`).
 - **Procedures.** Eight: `print.templates`, `print.preview`, `print.render` (feature `print.templates`; `render` is a change), `print.emailPreview` (feature `print.emails`), `print.outputGet`, `print.outputList`, `print.outputDownload` (feature `core`) and `print.outputAttach` (feature `files.attachments`, a change). Both `print.*` template features start off for every plan.
@@ -7286,6 +7361,8 @@ model once for a repair; the next one is final and is returned with the issues i
 caller must read `issues` before it offers to apply. A proposal `applyOps` refuses, or one of more
 than 60 operations (`too_many_ops`), returns no operations and the draft unchanged. A run has at
 most 8 steps.
+Since track T12D a touched field that lost one of its tags is an issue too (`tags_removed`): roles hide and
+lock fields by tag, so a body written without them would show the field.
 
 **Block catalogue.** The server may not import `@erp/blocks`, so `pnpm ai:catalogue`
 (`tools/ai/block-catalogue.ts`) writes `packages/server/src/ai/block-catalogue.json` (type,

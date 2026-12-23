@@ -23,8 +23,10 @@ vi.mock('@erp/db', async (importOriginal) => {
   };
 });
 
-const { platformApi } = await import('@erp/db');
-const { addOrganizationMember, createAuth } = await import('../../src/auth/index.ts');
+const { getTenantDb, platformApi } = await import('@erp/db');
+const { getUserRoleIds } = await import('@erp/permissions/server');
+const { addOrganizationMember, createAuth, isMember } = await import('../../src/auth/index.ts');
+const { RESUME_AFTER_MS } = await import('../../src/provision.ts');
 const { testApp } = await import('../../src/testing.ts');
 const { features, passkeySetup, policyRow } = await import('../auth/passkey-support.ts');
 const { appHost, Jar, localPerson, socialSetup } = await import('../auth/social-support.ts');
@@ -55,6 +57,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllEnvs();
 });
 
@@ -251,7 +254,8 @@ describe('from the EU, a workspace of another region with a policy of its own', 
       expect([...(await statusUrl(p, w)).searchParams.keys()]).toEqual(['token']);
     });
     expect(new Set(reads)).toEqual(new Set([w.tenantId]));
-    expect(reads).toHaveLength(3);
+    // Once each, and `signup.status` once more: whether provisioning is finished (T12D-F5).
+    expect(reads).toHaveLength(4);
   });
 });
 
@@ -300,6 +304,53 @@ describe('the founder reaches the workspace the signup just made', () => {
     const inNa = await statusUrl(na.p, na.w);
     await without(na.w.tenantId);
     await getsIn(northAmerica(), inNa, na.w, ['email-code', 'google']);
+  });
+});
+
+describe('from the EU, a founder the workspace of another region let go (T12D-F5)', () => {
+  /** `signup.status` twice, the second time after an interrupted run may be resumed. */
+  async function polled(p: Person, w: Workspace) {
+    const ask = async () =>
+      (await onPlatform(p).call('signup.status', { signupId: w.signupId })).data as {
+        status: string;
+        handoffUrl: string | null;
+      };
+    const first = await ask();
+    const real = Date.now.bind(Date);
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => real() + RESUME_AFTER_MS + 1000);
+    const second = await ask();
+    clock.mockRestore();
+    return [first, second] as const;
+  }
+
+  it.each(['na', 'ca'] as const)('%s: removed, they stay out', async (region) => {
+    const p = await googlePerson();
+    const w = await workspace(p.userId, p.email, region, OWN_POLICY, p.auth);
+    await sql('delete from auth.member where organization_id = $1::uuid and user_id = $2::uuid', [
+      w.tenantId,
+      p.userId,
+    ]);
+    const reads = await tenantReads(async () => {
+      const waiting = { status: 'paid', host: null, handoffUrl: null };
+      expect(await polled(p, w)).toEqual([waiting, waiting]);
+    });
+    expect(reads).toEqual([]);
+    expect(await isMember(w.tenantId, p.userId, p.auth)).toBe(false);
+    expect(await getUserRoleIds(getTenantDb(w.tenantId), p.userId)).toEqual([]);
+  });
+
+  it.each(['na', 'ca'] as const)('%s: without a role, they are handed over', async (region) => {
+    const p = await googlePerson();
+    // `provisionForTest` gives the founder no role: what a demoted founder holds.
+    const w = await workspace(p.userId, p.email, region, OWN_POLICY, p.auth);
+    const reads = await tenantReads(async () => {
+      for (const answer of await polled(p, w)) {
+        expect(answer.status).toBe('provisioned');
+        expect(new URL(String(answer.handoffUrl)).searchParams.get('signup')).toBe(w.signupId);
+      }
+    });
+    expect(reads).toEqual([]);
+    expect(await getUserRoleIds(getTenantDb(w.tenantId), p.userId)).toEqual([]);
   });
 });
 
