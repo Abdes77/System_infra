@@ -80,6 +80,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 4. Pull request 158, T14F, chain c. Deploy: nothing (no migration, variable, start-up check or feature key); the CSV import dry run answers forbidden without a field name for a locked required field
 5. Pull request 159, The owner's plan of 23 December 2026: industry packs and parts 48 to 57 (documents and catalog, no code), chain owner. Deploy: nothing
 6. Pull request 155, TKNW2, chain a. Deploy: tenant migration 3710_knowledge_playbook_overrides.sql and platform migration 3711_knowledge_playbooks.sql, both additive; no new variable, no start-up check, no online step
+7. Pull request 157, T21C, chain a. Deploy: nothing (no migration, no new variable, no start-up check)
 
 ## Who builds what
 
