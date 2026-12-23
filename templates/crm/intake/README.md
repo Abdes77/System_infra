@@ -200,6 +200,18 @@ One table each, all for the profile `outlook-contacts`.
 
 The note marks the list of Google's Outlook form [M] as a whole: every header of `google-contacts-outlook` is from the notes, marked [M], `Business Country`, `Home Country`, `Business Address`, `Home Address` and `Other Address` among them. The headers of the other four exports are from the note's lists. The file names, the forms of dates, `Sant` and `Falskt` for yes and no in a Swedish file, and the words of categories, priority and sensitivity come from memory.
 
+### vcard
+
+One file, `contacts.vcf`, of 46 cards in the forms of version 2.1 (Outlook), 3.0 (Apple and Google) and 4.0, one card after the other. The address book is that of the other address book exports.
+
+- Cards of 2.1 write letters outside ASCII and line breaks as quoted-printable with `CHARSET=windows-1252`; the line breaks of their notes are CR LF. The other versions are UTF-8, fold long lines and write a line break as `\n`.
+- Two cards are a company without a person: they have no `N`, and the one of version 2.1 has no `FN` either. One card has a given name alone.
+- A birthday stands with a year and without one (`--MMDD`); a few cards have a `UID`, most have none. `CATEGORIES`, a label of Apple and the lines of Outlook are there and no column holds them.
+- One e-mail address is an Exchange path (`invalid_email`) and one telephone number is words (`invalid_phone`).
+- No column is the customer's own: the columns are the reader's.
+
+The forms come from the notes (`apple-icloud-contacts.md` 2.4 to 2.6, `google-contacts.md` 2.8, `outlook-contacts.md` 2.5); the file name, the `PRODID`, the `X-MS-OL-DESIGN` value and the order of the properties come from memory.
+
 ## Profiles
 
 A profile is data: `profiles/<id>.json`, in the format of `profileSchema` of `@erp/intake`. Each has a section of its name here, and `tools/seed/crm-profiles.test.ts` holds the two against each other, against the record types of the template and against every fixture export. Whoever adds or changes a profile changes its section too:
@@ -1656,3 +1668,47 @@ Limits:
 
 - missing-required: a contact without a last name (one word as a name, or a company only) is refused by the store.
 - row-filter: a contact marked `Private` is imported like the others and only marked by `private`. The web form does not say which contacts are private.
+
+## vcard
+
+No real export file was available. A `.vcf` file has no header row: the columns of the table `cards` are fixed by the reader of this product (design 14.2), in English for every phone and program, so there are no other names and no Swedish ones. vCard 2.1, 3.0 and 4.0 give the same table. The notes on the vendors are `apple-icloud-contacts.md` 5, `google-contacts.md` 2.8 and `outlook-contacts.md` 2.5.
+
+The table is known by `full_name`, `email_1`, `phone_1_type` and `uid`; all its columns are always there.
+
+### cards
+
+| Column | Aliases | Goes to | From |
+| --- | --- | --- | --- |
+| `full_name` | | none: duplicate | `part-40.md` 14.2 |
+| `first_name` | | `first_name` | `part-40.md` 14.2 |
+| `last_name` | | `last_name` | `part-40.md` 14.2 |
+| `organisation` | | `company_name` | `part-40.md` 14.2 |
+| `title` | | `job_title` | `part-40.md` 14.2 |
+| `email_1` | | `email` | `part-40.md` 14.2 |
+| `email_2` | | `email_2` | `part-40.md` 14.2 |
+| `email_3` | | `email_3` | `part-40.md` 14.2 |
+| `phone_1` | | `phone` | `part-40.md` 14.2 |
+| `phone_2` | | `phone_2` | `part-40.md` 14.2 |
+| `phone_3` | | `phone_3` | `part-40.md` 14.2 |
+| `phone_1_type` | | `phone_labels` | `part-40.md` 14.2 |
+| `phone_2_type` | | `phone_labels` | `part-40.md` 14.2 |
+| `phone_3_type` | | `phone_labels` | `part-40.md` 14.2 |
+| `street` | | `address` | `part-40.md` 14.2 |
+| `city` | | `address` | `part-40.md` 14.2 |
+| `region` | | `address` | `part-40.md` 14.2 |
+| `postal_code` | | `address` | `part-40.md` 14.2 |
+| `country` | | `address` | `part-40.md` 14.2 |
+| `url` | | `website` | `part-40.md` 14.2 |
+| `birthday` | | none: private | `part-40.md` 14.2 |
+| `note` | | `notes` | `part-40.md` 14.2 |
+| `uid` | | none: system | `part-40.md` 14.2 |
+
+- `full_name` says what `first_name` and `last_name` say.
+- `uid` is not the id of a row: Google writes none and the two real Apple files of the note have none (`google-contacts.md` 2.8, `apple-icloud-contacts.md` 2), so a file may hold cards with and without one.
+- Every card with a person or a company becomes a contact; a card of a company alone has no last name. No company record is made.
+- The reader has no column for categories, department, e-mail or address labels, photos or groups, so none of these is imported. A fourth e-mail or telephone, a further address and a middle name are not imported either.
+- A birthday is private and is not imported.
+
+Limits:
+
+- missing-required: a contact without a last name (one word as a name, or a company only) is refused by the store.

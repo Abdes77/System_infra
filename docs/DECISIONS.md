@@ -6167,6 +6167,9 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TIMPPS09a review, chosen, the old system's own columns that every ordinary export has are named from memory as `system`, because an unnamed one becomes a new field: in Salesforce the places on a map, picture, state of cleaning and last look; in Pipedrive the next activity and the counts of the list views; in Zoho CRM the exchange rate.
 - TIMPPS09a review, chosen, Salesforce users also need `TimeZoneSidKey` or `UserType` (both in the note), and Zoho calls and quotes `Record Id`: a user list with `Username` and `IsActive`, or a list of quotes with a stage, was enough to call an upload of another program theirs. No fixture had to change.
 - TIMPPS09a review, chosen, columns known from memory are proven by small invented files in `crm-profiles.test.ts` (`from memory:`), not in the fixture exports and `timpp-noted.json`: these hold what the notes know, and KIMP1a stays a figure of that alone.
+- TIMPPS07b, chosen, `uid` of a vCard is `none: system` and never `sourceId`: Google writes none and the two real Apple files of the note have none, so not every card of a real export has one, and a re-upload is matched as any list without ids.
+- TIMPPS07b, chosen, the vCard table is known by `full_name`, `email_1`, `phone_1_type` and `uid`, four of the reader's 23 columns that no list of another program in the fixtures has together; all are always there.
+- TIMPPS07b, chosen, from memory, the fixture file `contacts.vcf` (the `PRODID`, the order of the properties and the line breaks of 2.1 notes as CR LF); its people are the shared address book, so `people.ts` got no new ones.
 
 ## Final build, track TADL
 

@@ -11,6 +11,7 @@ import {
 } from './make/outlook-contacts.ts';
 import { pipedriveEn } from './make/pipedrive.ts';
 import { salesforce } from './make/salesforce.ts';
+import { vcard } from './make/vcard.ts';
 import { zohoCrm } from './make/zoho-crm.ts';
 import type { VendorExport } from './types.ts';
 
@@ -28,6 +29,7 @@ export const makeExports = (): VendorExport[] => [
   outlookContactsSv(),
   outlookContactsWeb(),
   outlookContactsWebSv(),
+  vcard(),
 ];
 
 export const EXPORTS: VendorExport[] = makeExports();
