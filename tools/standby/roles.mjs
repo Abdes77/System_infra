@@ -12,6 +12,7 @@
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { checkOptions } from '../backup/args.mjs';
+import { pgEnv } from '../backup/pg.mjs';
 import { closeDb, connectDb, withDeadline } from './connect.mjs';
 import { commandConfig, noStandby, takeRegistryArgs } from './registry.mjs';
 import { cleanError, StandbyError, shownArg, standbyCleaner } from './secrets.mjs';
@@ -161,6 +162,15 @@ async function ownIdOf(sql) {
 /** Why the sealed URL of `login` is wrong for the standby of `pair`, or null. */
 async function loginProblem(pair, { role, url, problem }, clean) {
   if (problem !== undefined) return problem;
+  // Read from the URL first: a closed standby refuses both application roles alike, so the URL of
+  // the other role would pass there for the right one.
+  let written;
+  try {
+    written = pgEnv(url);
+  } catch {
+    return 'its credential is not a database URL';
+  }
+  if (written.PGUSER !== `erp_${role}`) return 'its credential logs in as another role';
   const sql = connectDb(url, 'erp-standby-check');
   try {
     const [{ user }] = await sql`select current_user::pg_catalog.text as user`;
@@ -172,8 +182,13 @@ async function loginProblem(pair, { role, url, problem }, clean) {
       : `its credential reaches the database ${own}`;
   } catch (e) {
     // The server checks the password before the right to connect, which a closed standby gives to
-    // no application role: this refusal proves the host, the database and the password.
-    if (e?.code === '42501' && e.severity === 'FATAL') return null;
+    // no application role: this refusal proves the host and the password, and that the database is
+    // there; which one it is, only its name tells.
+    if (e?.code === '42501' && e.severity === 'FATAL') {
+      return written.PGDATABASE === pgEnv(pair.standbyUrl).PGDATABASE
+        ? null
+        : 'its credential names another database than that of erp_migrator';
+    }
     return `its credential does not log in (${cleanError(e, clean).message})`;
   } finally {
     await closeDb(sql);

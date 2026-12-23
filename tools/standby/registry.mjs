@@ -558,17 +558,21 @@ export async function loadRetirement(
     env,
     { disaster: false, connect, log },
     async ({ databases, standbys, open }) => {
-      if (primariesOf(env).primaries.has(name)) {
+      const { primaries } = primariesOf(env);
+      if (primaries.has(name)) {
         throw refuse(
           `the standby of "${name}" comes from STANDBY_URLS, not from the registry: it is given up by taking it out of the STANDBY variables`,
         );
       }
       const standby = standbys.find((s) => s.id === id);
       const database = databases.find((d) => d.id === id);
-      if (!standby || !database) {
+      // An id with `_` is no pair name: under it a pair of the environment would pass for one of the
+      // registry, and the primary for another pair's.
+      if (name.includes('_') || !standby || !database) {
         const known = standbys
           .filter((s) => databases.some((d) => d.id === s.id) && s.state !== 'retired')
-          .map((s) => pairNameOf(s.id, `the registry row "${s.id}"`));
+          .map((s) => pairNameOf(s.id, `the registry row "${s.id}"`))
+          .filter((n) => !primaries.has(n));
         throw refuse(
           `--retire names no standby of the registry (${known.length > 0 ? `they are ${known.join(', ')}` : 'it has none'})`,
         );

@@ -211,6 +211,13 @@ describe('the standby commands over the registry', () => {
         expect.stringMatching(/^b standby erp_admin: .*database "erp_none" does not exist/),
       ]);
       expect(leaksOf(r.text, 'Wrong0password')).toEqual([]);
+      // The closed standby refuses these two as it refuses the right ones: the URL tells them apart.
+      await put('client', b.url(fixture.db, 'admin'));
+      await put('admin', b.url('erp', 'admin'));
+      expect((await run(runCheck, '--registry')).lines.slice(1)).toEqual([
+        'b standby erp_client: its credential logs in as another role',
+        'b standby erp_admin: its credential names another database than that of erp_migrator',
+      ]);
       // Missing or not opening is an item as well, and holds up no other command.
       await platform(async (sql) => {
         await sql`update platform.standby_credentials set sealed = 'x' where role = 'client'`;
@@ -333,6 +340,19 @@ describe('the standby commands over the registry', () => {
     expect(env.code).toBe(1);
     expect(env.text).toContain('comes from STANDBY_URLS, not from the registry');
     expect((await run(runCleanup, '--registry', '--retire', 'b', '--confirm', 'x')).code).toBe(2);
+    // An id is no pair name: `status` prints `c_1: no standby`, the pair is `c-1`.
+    await platform(async (sql) => {
+      await sql`insert into platform.databases (id, region, state) values ('c_1', 'eu', 'active')`;
+      await sql`insert into platform.database_standbys (database_id, host, region, state)
+                values ('c_1', 'local', 'eu-second', 'streaming')`;
+    });
+    const id = await run(runCleanup, '--registry', '--retire', 'c_1', '--confirm', 'c_1');
+    expect(id.code).toBe(1);
+    expect(id.text).toContain('--retire names no standby of the registry (they are b, c-1)');
+    await platform(async (sql) => {
+      await sql`delete from platform.database_standbys where database_id = 'c_1'`;
+      await sql`delete from platform.databases where id = 'c_1'`;
+    });
     expect(await sideOf('b')).toMatchObject({ role: 'primary', publications: 1, slots: 1 });
 
     await platform(async (sql) => {
