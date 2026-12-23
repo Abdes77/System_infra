@@ -107,5 +107,34 @@
     "code": "fa862424a597e4fb998056f89b3f507ed180b9ba385c7bc97fa4ff01f8b07205",
     "log": "3949f1f2abd3307557d89aab56f0a171a1dd5da5a301e798bc34d4ba6a0abb16",
     "json": "22d90d73fd075eadf8106a5b291ffe5f68949283a4ca8755fc881092dd7f169a"
+  },
+  {
+    "run": 7,
+    "step": "T20BS04",
+    "by": "agent",
+    "at": "2026-12-23T09:37:06.581Z",
+    "pid": 32543,
+    "seconds": 1180,
+    "exit": 1,
+    "testFiles": 1566,
+    "passed": 64961,
+    "failed": [
+      "packages/server/test/portal/tenant-busy.test.ts"
+    ],
+    "changedWhileRunning": false,
+    "code": "8666184e0b8b4f5db56cff285c72cea083ffcbe6b36cba7e93312d9c17ad1a02",
+    "log": "f7601efba1761a9810bf271febdcd5955df236d9c76909e1718db1dc5e0048b8",
+    "json": "7f84347a665950f40283bb33a0fcdba47596be263cace714c8644ff70c8a22b2",
+    "alone": {
+      "at": "2026-12-23T09:57:06.198Z",
+      "files": {
+        "packages/server/test/portal/tenant-busy.test.ts": {
+          "changedByTrack": false,
+          "passesAlone": false
+        }
+      },
+      "qualifies": false,
+      "why": "packages/server/test/portal/tenant-busy.test.ts fails alone"
+    }
   }
 ]

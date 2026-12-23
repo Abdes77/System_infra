@@ -698,7 +698,7 @@
       "skip_verify": true
     },
     {
-      "id": "T20BS04",
+      "id": "T20BS04a",
       "title": "The access of a portal user",
       "milestone": "M2",
       "kind": "build",
@@ -716,15 +716,15 @@
       ],
       "checks": [
         {
-          "cmd": "node autobuild/steps/t20b-checks.mjs files T20BS04",
+          "cmd": "node autobuild/steps/t20b-checks.mjs files T20BS04a",
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/t20b-checks.mjs decisions T20BS04",
+          "cmd": "node autobuild/steps/t20b-checks.mjs decisions T20BS04a",
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/t20b-checks.mjs report T20BS04 'Rule 14:' 'Statements:'",
+          "cmd": "node autobuild/steps/t20b-checks.mjs report T20BS04a 'Rule 14:' 'Statements:'",
           "timeout_s": 120
         },
         {
@@ -732,11 +732,11 @@
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/t20b-checks.mjs contract T20BS04 docs/contracts/configuration.md 'portal roles'",
+          "cmd": "node autobuild/steps/t20b-checks.mjs contract T20BS04a docs/contracts/configuration.md 'portal roles'",
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/t20b-checks.mjs contract T20BS04 docs/contracts/tenancy.md \"are the portal user's role ids\"",
+          "cmd": "node autobuild/steps/t20b-checks.mjs contract T20BS04a docs/contracts/tenancy.md \"are the portal user's role ids\"",
           "timeout_s": 120
         },
         {
@@ -760,7 +760,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs verified T20BS04",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs verified T20BS04a",
           "timeout_s": 5400
         }
       ],
@@ -993,7 +993,7 @@
       "depends_on": [
         "T20BS03",
         "T20BS03a",
-        "T20BS04",
+        "T20BS04a",
         "T20BS05a"
       ],
       "covers": [
@@ -1313,7 +1313,19 @@
           "timeout_s": 120
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs attacks packages/server/test/isolation/portal-data.test.ts \"T20B attack: a role id of B\" \"T20B attack: a member role id\" \"T20B attack: a member's own null rule\"",
+          "cmd": "node autobuild/steps/t20b-checks.mjs contract T20BS06 docs/contracts/permissions.md linked 'user.id'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/permissions/test/delegation.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:contract packages/permissions/test/contract",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs attacks packages/server/test/isolation/portal-data.test.ts \"T20B attack: a role id of B\" \"T20B attack: a member role id\" \"T20B attack: a member's own null rule\" \"T20B attack: a member's own unit rule\"",
           "timeout_s": 600
         },
         {
@@ -1742,7 +1754,7 @@
           "timeout_s": 120
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs attacks packages/server/test/isolation/portal-data.test.ts \"T20B attack: a portal role in user_roles\" \"T20B attack: a portal role opens a workflow button\" \"T20B attack: records of another linked record\" \"T20B attack: user.portalRecord cannot be set\" \"T20B attack: preview headers\" \"T20B attack: labels\" \"T20B attack: files\" \"T20B attack: a stored portal role with a grant\" \"T20B attack: a role id of B\" \"T20B attack: a member role id\" \"T20B attack: a member's own null rule\"",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs attacks packages/server/test/isolation/portal-data.test.ts \"T20B attack: a portal role in user_roles\" \"T20B attack: a portal role opens a workflow button\" \"T20B attack: records of another linked record\" \"T20B attack: user.portalRecord cannot be set\" \"T20B attack: preview headers\" \"T20B attack: labels\" \"T20B attack: files\" \"T20B attack: a stored portal role with a grant\" \"T20B attack: a role id of B\" \"T20B attack: a member role id\" \"T20B attack: a member's own null rule\" \"T20B attack: a member's own unit rule\"",
           "timeout_s": 600
         },
         {
@@ -1900,7 +1912,7 @@
           "timeout_s": 120
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs attacks packages/server/test/isolation/portal-data.test.ts \"T20B attack: a portal role in user_roles\" \"T20B attack: a portal role opens a workflow button\" \"T20B attack: records of another linked record\" \"T20B attack: user.portalRecord cannot be set\" \"T20B attack: preview headers\" \"T20B attack: labels\" \"T20B attack: files\" \"T20B attack: a stored portal role with a grant\" \"T20B attack: a role id of B\" \"T20B attack: a member role id\" \"T20B attack: a member's own null rule\"",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs attacks packages/server/test/isolation/portal-data.test.ts \"T20B attack: a portal role in user_roles\" \"T20B attack: a portal role opens a workflow button\" \"T20B attack: records of another linked record\" \"T20B attack: user.portalRecord cannot be set\" \"T20B attack: preview headers\" \"T20B attack: labels\" \"T20B attack: files\" \"T20B attack: a stored portal role with a grant\" \"T20B attack: a role id of B\" \"T20B attack: a member role id\" \"T20B attack: a member's own null rule\" \"T20B attack: a member's own unit rule\"",
           "timeout_s": 600
         },
         {

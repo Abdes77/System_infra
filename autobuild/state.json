@@ -43,7 +43,8 @@
     },
     "T20BS04": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "rescued": true
     },
     "T20BS05a": {
       "status": "todo",
@@ -84,6 +85,11 @@
     "T20BS11": {
       "status": "todo",
       "attempts": 0
+    },
+    "T20BS04a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -91,7 +97,7 @@
     "T20BS02",
     "T20BS03a",
     "T20BS03",
-    "T20BS04",
+    "T20BS04a",
     "T20BS05a",
     "T20BS05b",
     "T20BS05c",
@@ -104,5 +110,13 @@
     "T20BS11"
   ],
   "watchdog": "trig_01TsdCjgHgqwSBqATQSNfaYN",
-  "runner_started_at": "2026-12-23T04:13:18Z"
+  "runner_started_at": "2026-12-23T04:13:18Z",
+  "last_failure": {
+    "id": "T20BS04",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T20BS04.md) says:\nThe step is built and everything passes but one assertion in a file the brief forbids me to change: `packages/server/test/portal/tenant-busy.test.ts`, line 235. It fails because of what this step has to add, so I left the file as it is.\n\n## What blocks\n\n- Test: `packages/server/test/portal/tenant-busy.test.ts`, \"the cap is the tenant's own: its limits.enforce 0 is kept although LIMITS_ENFORCE is 1\".\n- What it does: all four places of `db.concurrent` are held in observe, `portal.me` is called once, and the case expects `over.db.concurrent` to be `[[tenantId, 1]]`. It now gets `[[tenantId, 2]]`.\n- Why the file is wrong: the cap counts each transaction that would have waited. Until this step a warm `portal.me` made one transaction on the tenant database, the session read. The brief asks for a second one (\"session read plus one read of the published version\"), and `loadPortalAccess` has to make it for a tenant without a configuration too, to learn that there is none. Two transactions over the cap are counted as 2.\n- Why it is not solved in the code: the two reads would have to share one transaction. That needs another signature for `readPortalSession`, `loadPortalAccess` or `withPortal",
+    "log": null,
+    "at": "2026-12-23T09:58:51Z"
+  }
 }

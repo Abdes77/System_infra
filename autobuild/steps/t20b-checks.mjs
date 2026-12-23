@@ -114,6 +114,10 @@ const ALLOWED = {
     '.env.example',
   ],
   T20BS06: [
+    'packages/permissions/src/delegation.ts',
+    'packages/permissions/test/delegation.test.ts',
+    'docs/contracts/permissions.md',
+    ...RECORD,
     'packages/api-contract/src/contract/portal-users.ts',
     `${CONFIG}src/portal.ts`,
     `${CONFIG}src/index.ts`,
