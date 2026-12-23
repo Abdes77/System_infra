@@ -9,10 +9,11 @@
     "phase": "review",
     "attempt": 1,
     "base": "0efd65d5914bdda5e459765dc4922482a0878867",
-    "issued": false,
-    "issued_at": "2026-12-23T11:21:37Z",
+    "issued": true,
+    "issued_at": "2026-12-23T16:45:39Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "500bffdbd35ca53e92aa9e3304a090b11dcd6c61"
   },
   "steps": {
     "TVSP2S01": {
