@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "erp-final-TADH",
-  "branch": "claude/final-build-tadh",
+  "branch": "claude/final-build-tadh-c",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 4,
@@ -10,7 +10,7 @@
     "sonnet",
     "opus"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex3Woxi9Zt6PJfe3G2D",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro94uEwWaSpyCR2Y7Y1i",
   "requirements": {
     "Q41.401": "Existing connectors stay byte for byte the same: golden test and JSON of every sign-in request, answer and hop, written before any change, unchanged after",
     "Q41.402": "Dialects: dialects.ts with OAuthDialect plus paramsFromEnv, frozen, advertising connectors only, no reserved name",
