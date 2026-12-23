@@ -33,6 +33,7 @@ import { registerRecordsImportSweepJob } from './records-import-sweep.ts';
 import { registerRecordIndexFillJob } from './records-index-fill.ts';
 import { registerReportsExportJobs } from './reports-export.ts';
 import { registerTotalsCheckJob } from './totals-check.ts';
+import { registerTotalsPlanJob } from './totals-plan.ts';
 import { registerTotalsSyncJob } from './totals-sync.ts';
 
 /** The message every job failure and every drain error keeps in place of the error's text. */
@@ -93,5 +94,6 @@ export function registerServerJobs(): void {
   registerLifecycleSweepJob();
   registerTotalsSyncJob();
   registerTotalsCheckJob();
+  registerTotalsPlanJob();
   registerOutboxHandlers(outboxHandlers);
 }

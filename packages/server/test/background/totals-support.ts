@@ -1,4 +1,4 @@
-// What the tests of `totals.sync` and `totals.check` share (track TS9B): tenants with and without
+// What the tests of `totals.sync`, `totals.check` and `totals.plan` share (track TS9B): tenants with and without
 // the feature `totals.rollups`, the jobs with the sample schema and a slice a test can shorten, runs
 // started by an event, and a scratch queue on which a test runs a tenant's loop step by step.
 import { commitChange, getTenantDb, type Json, type TenantDb } from '@erp/db';
@@ -13,17 +13,19 @@ import { afterAll, beforeAll } from 'vitest';
 import { ACTOR, inChange, sampleType } from '../../../records/test/rollup/support.ts';
 import { registerServerJobs } from '../../src/index.ts';
 import { registerTotalsCheckJob, type TotalsCheckOptions } from '../../src/jobs/totals-check.ts';
+import { registerTotalsPlanJob } from '../../src/jobs/totals-plan.ts';
 import {
   registerTotalsSyncJob,
   type TotalsRun,
   type TotalsSyncOptions,
 } from '../../src/jobs/totals-sync.ts';
+import type { PlanTenantOptions } from '../../src/totals/plan-tenant.ts';
 import { dropTenants } from './records-index-fill-support.ts';
 
 export const TYPE: RecordTypeDef = sampleType('json');
 
 /** Read at every run: a test shortens the slice or moves the clock, and puts it back. */
-export const seams: TotalsSyncOptions & TotalsCheckOptions = {};
+export const seams: TotalsSyncOptions & TotalsCheckOptions & PlanTenantOptions = {};
 /** Every run of `totals.sync` in this file, in order. */
 export const runs: TotalsRun[] = [];
 
@@ -43,6 +45,7 @@ export function totalsJobs(): void {
     // The test's options first; `registerServerJobs()` keeps these definitions.
     registerTotalsSyncJob(seams);
     registerTotalsCheckJob(seams);
+    registerTotalsPlanJob(seams);
     registerServerJobs();
     for (const [plan, features] of [
       [PLANS.on, ['core', 'totals.rollups']],
