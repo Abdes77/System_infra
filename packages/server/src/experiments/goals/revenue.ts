@@ -174,6 +174,10 @@ export function revenueGoal(input: {
   };
 }
 
+/** Whether `goal` is one that `revenueGoal` makes, whose values are those of `measureRevenue`. */
+export const isRevenueGoal = ({ key, measure, currency }: Goal): boolean =>
+  measure === 'amount' && currency !== null && /^revenue_\d+d$/.test(key);
+
 function shownShare(key: string, afterHours: number, baseline: number): Goal {
   return {
     key,

@@ -262,6 +262,21 @@ describe('the forecast', () => {
     }
   });
 
+  it('is null for units that all have one value: nobody paid says nothing of the spread', () => {
+    const nobody = figuresOfSample('amount', Array<number>(60).fill(0), 100);
+    expect(forecastInputOf(amountGoal, nobody, EVEN)).toBeNull();
+    expect(forecastOf(amountGoal, nobody, EVEN, NOW)).toMatchObject({
+      daysFor20: null,
+      daysFor50: null,
+      codes: [],
+    });
+    const totals = figuresOfTotals({ n: 60, sum: 0, squares: 0, hits: 0 }, 100);
+    expect(forecastInputOf(shareGoal, totals, EVEN)).toBeNull();
+    // One who paid is enough to say something, and it takes long.
+    const one = figuresOfSample('amount', [...Array<number>(59).fill(0), 9000], 100);
+    expect(forecastInputOf(amountGoal, one, EVEN)).toMatchObject({ hitShare: 1 / 60 });
+  });
+
   it('lets through what forecast refuses', () => {
     expect(() => forecastOf({ ...shareGoal, baseline: 2 }, figures(), EVEN, NOW)).toThrow();
   });

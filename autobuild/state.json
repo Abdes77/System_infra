@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T07:34:31Z",
   "runner": "016VpDmkzSGCBLeHyPxxnwRJ",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TAB2S06b",
+    "phase": "review",
+    "attempt": 1,
+    "base": "9e876e02dc5d496edb999d6e0eefa669960d970c",
+    "issued": false,
+    "issued_at": "2026-12-23T16:14:35Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TAB2S01a": {
       "status": "done",
@@ -112,7 +121,7 @@
     },
     "TAB2S06b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TAB2S03a": {
       "status": "todo",
@@ -196,6 +205,5 @@
     "TAB2S12"
   ],
   "watchdog": "trig_017kEhjSUNMVsYhFvgoRUF8T",
-  "runner_started_at": "2026-12-23T07:34:35Z",
-  "reason": "F9 corrected by the review"
+  "runner_started_at": "2026-12-23T07:34:35Z"
 }

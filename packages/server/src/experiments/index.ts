@@ -1,9 +1,20 @@
 // @erp/server/experiments: what both homes of the tests share, and the home of a tenant's own tests
 // (design part 43). Importing it opens no connection and registers no kind.
+export {
+  type BaselineFigures,
+  type ForecastGoal,
+  figuresOfSample,
+  figuresOfTotals,
+  figuresWithoutPayers,
+  forecastInputOf,
+  forecastOf,
+  type StoredForecast,
+} from './baseline.ts';
 export { type By, byOfActor } from './by.ts';
 export { ExperimentError } from './errors.ts';
 export { type GateAnswer, type GateTest, stageGate, startGate } from './gates.ts';
 export {
+  isRevenueGoal,
   measurePaid,
   measureRevenue,
   measureSignedUp,
@@ -65,7 +76,18 @@ export {
   type TestRow,
   testRowOf,
 } from './row.ts';
+export { startForecast } from './start-forecast.ts';
 export { purgeTenantUnits } from './steps/purge-units.ts';
+export {
+  askedGoal,
+  BASELINE_DAYS,
+  type BaselineOptions,
+  baselineSince,
+  type EndedTotals,
+  figuresOfEnded,
+  sameGoal,
+  tenantBaselineOf,
+} from './tenant-baseline.ts';
 export {
   createTenantTest,
   readTenantTest,

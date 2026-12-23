@@ -20,6 +20,7 @@ import {
   sharesMove,
   sharesQuestion,
   stageGate,
+  startForecast,
   startGate,
   startMove,
   startQuestion,
@@ -30,6 +31,7 @@ import {
 } from '@erp/server/experiments';
 import { staffAudit } from '../audit.ts';
 import { AUTO_AUDIT } from '../credits/audit.ts';
+import { baselineOf } from './baseline.ts';
 
 const SCOPE = 'platform';
 
@@ -186,8 +188,11 @@ export async function startPlatformTest(
   const answer = await startGate(question, { tx, by, ...(confirm ? { confirm } : {}) });
   const move = startMove(row, question, answer, by, now);
   if (await subjectBusy(tx, row)) throw new ExperimentError('subject_busy');
+  const forecast = await startForecast(row, now, (goal) =>
+    baselineOf(row.kind, row.subject, { now, goal }),
+  );
   try {
-    await update(tx, row, move);
+    await update(tx, row, { ...move, set: { ...move.set, forecast: forecast && { ...forecast } } });
   } catch (error) {
     // The index has the last word, for a transaction whose snapshot is older than the other start.
     if ((error as { code?: unknown } | null)?.code !== '23505') throw error;

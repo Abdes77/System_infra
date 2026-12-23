@@ -125,6 +125,9 @@ export function forecastInputOf(
 ): ForecastInput | null {
   const { measure, better, baseline, tolerance, uncutBaseline, afterHours } = goal;
   if (measure === 'rate' || baseline === 0 || figures.unitsPerDay === 0) return null;
+  // Units that all have one value, such as a history in which nobody paid, say nothing of how much
+  // values differ: with a spread of 0 every lead would be proven at once.
+  if (figures.spread === 0) return null;
   const own = shares.a ?? 0;
   const challengers = (['b', 'c', 'd'] as const)
     .map((key) => shares[key] ?? 0)

@@ -15,6 +15,7 @@ import {
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { Outcome, Stage, TestInput } from '@erp/experiments';
+import type { StoredForecast } from './baseline.ts';
 import { byOfActor } from './by.ts';
 import { ExperimentError } from './errors.ts';
 import { stageGate, startGate } from './gates.ts';
@@ -32,6 +33,8 @@ import {
   stopMove,
 } from './moves.ts';
 import { columnsOf, isTestId, TEST_COLUMNS, type TestRow, testRowOf } from './row.ts';
+import { startForecast } from './start-forecast.ts';
+import { tenantBaselineOf } from './tenant-baseline.ts';
 
 const SCOPE = 'tenant';
 
@@ -221,6 +224,27 @@ export async function replaceTenantDraft(
 }
 
 /**
+ * The forecast of a start, read before its change: the change then waits for no other connection and
+ * its time limit is not used up. The change starts a row of the same `rev`, so of the same goals and
+ * shares. What `startQuestion` refuses is refused here already, before anything is read for it.
+ */
+async function forecastAhead(
+  db: TenantDb,
+  actor: Actor,
+  testId: string,
+  confirm: Confirm | undefined,
+  now: Date,
+): Promise<StoredForecast | null> {
+  mustBeAllowed(actor);
+  const draft = await readTenantTest(db, testId);
+  if (!draft) return null;
+  startQuestion(draft, SCOPE, confirm);
+  return startForecast(draft, now, (goal) =>
+    tenantBaselineOf(db, draft.kind, draft.subject, { now, goal }),
+  );
+}
+
+/**
  * Starts a draft. `opts.rev` is the rev the caller saw and is needed for every start: without it
  * `invalid` (path `rev`), another one `changed_since`.
  */
@@ -233,10 +257,12 @@ export async function startTenantTest(
   const { rev, now = new Date() } = opts;
   const by = byOfActor(actor);
   const confirm: Confirm | undefined = rev === undefined ? undefined : { codes: [], rev };
+  const forecast = await forecastAhead(db, actor, testId, confirm, now);
   await moveStored(db, actor, 'start', testId, async (row, tx) => {
     const question = startQuestion(row, SCOPE, confirm);
     const answer = await startGate(question, { tx, by, ...(confirm ? { confirm } : {}) });
-    return startMove(row, question, answer, by, now);
+    const move = startMove(row, question, answer, by, now);
+    return { ...move, set: { ...move.set, forecast: forecast && { ...forecast } } };
   });
 }
 
