@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T04:38:33Z",
   "runner": "016VpDmmBrqnrxWmiYARHWgR",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TWS9S16",
+    "phase": "review",
+    "attempt": 1,
+    "base": "f8453656208dd7aca0f16efdd5ce1701d2b552d5",
+    "issued": false,
+    "issued_at": "2026-12-23T18:27:28Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TWS9S01": {
       "status": "done",
@@ -142,6 +151,13 @@
     "TWS9S15": {
       "status": "todo",
       "attempts": 0
+    },
+    "TWS9S16": {
+      "status": "todo",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm test packages/server/test/tenant-payments packages/server/test/sites tools/kpi/test/payments.test.ts"
+      ]
     }
   },
   "known": [
@@ -167,6 +183,5 @@
     "TWS9S10b"
   ],
   "watchdog": "trig_014XBdgebZYRDrkdcGoPenNi",
-  "runner_started_at": "2026-12-23T04:38:35Z",
-  "reason": "after TWS9S13: merge TWS18's countDoor (6c3259f7) and add the step that fills the seam"
+  "runner_started_at": "2026-12-23T04:38:35Z"
 }

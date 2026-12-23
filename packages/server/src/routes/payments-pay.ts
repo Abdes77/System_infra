@@ -4,19 +4,20 @@
 // ../tenant-payments/open.ts.
 //
 // The hostname alone names the tenant: never the app host and never a preview tenant. Every
-// request is counted for its sender before the token is looked at, so guesses count too, and every
-// refusal of the token is the same `404`. No session is read and no cookie is set. The token is in
+// request is counted for its sender before the token is looked at, so guesses count too (the
+// door's `countDoor`, over all processes; what it cannot count gets a `503`), and every refusal of
+// the token is the same `404`. No session is read and no cookie is set. The token is in
 // the address: `privatePathStage` gives every answer its headers, and a log line or a reported
 // error names the route by its pattern (`PAY_ROUTE`), never the token, the address or the page.
 import { createHmac, hkdfSync } from 'node:crypto';
 import { TenantBusyError } from '@erp/db';
 import { scrubError } from '../adapters/scrub.ts';
 import { authSecret } from '../auth/instance.ts';
-import type { RateLimitRule } from '../auth/rate-limit.ts';
 import { platformAppHost, resolveWorkspace } from '../domain.ts';
 import { clientIp } from '../middleware/client-ip.ts';
 import { fail } from '../middleware/errors.ts';
 import { addressKey } from '../middleware/route-limiter.ts';
+import type { WindowRule } from '../sites/door/index.ts';
 import { openPayment, PAY_ROUTE } from '../tenant-payments/open.ts';
 import { type PayPage, payPage } from '../tenant-payments/pay-page.ts';
 import { isPayToken } from '../tenant-payments/pay-token.ts';
@@ -25,13 +26,21 @@ import type { RouteModule } from './types.ts';
 
 const RETRY_SECONDS = 5;
 /** What one sender may ask of one tenant, over all processes. */
-const STRANGER_RULE: RateLimitRule = { window: 60, max: 60 };
+const STRANGER_RULE: WindowRule = { window: 60, max: 60 };
+/**
+ * The most requests of one sender, at all tenants together, that one process counts at once. The
+ * door lets 100 statements wait in a process: one sender does not take them all.
+ */
+const COUNTING_AT_ONCE = 10;
+const counting = new Map<string, number>();
 /** The label the key of the senders is derived under; the UTC day follows. */
 const STRANGER_KEY_INFO = 'erp.pay_stranger/v1';
 
 /**
  * What a request is counted under: the tenant and its sender, whose address is in it only as an
- * HMAC with a key of the day. Senders without an address share one count.
+ * HMAC with a key of the day. Senders without an address share one count. The door hashes the key
+ * again before it reaches its table; this HMAC keeps the address out of the key itself, whatever
+ * counts it.
  */
 export function strangerKey(tenantId: string, request: Request, now = Date.now()): string {
   const info = `${STRANGER_KEY_INFO}/${new Date(now).toISOString().slice(0, 10)}`;
@@ -48,9 +57,20 @@ async function refusedSender(
 ): Promise<Pick<PayPage, 'why' | 'status' | 'retryAfter'> | null> {
   try {
     const key = strangerKey(tenantId, request);
-    const { allowed, retryAfter } = await countStranger(key, STRANGER_RULE);
-    if (allowed) return null;
-    return { why: 'busy', status: 429, retryAfter: retryAfter ?? STRANGER_RULE.window };
+    // The last part of the key is the sender, the same at every tenant.
+    const sender = key.slice(key.lastIndexOf(':') + 1);
+    const inHand = counting.get(sender) ?? 0;
+    if (inHand >= COUNTING_AT_ONCE) return { why: 'busy', status: 429, retryAfter: RETRY_SECONDS };
+    counting.set(sender, inHand + 1);
+    try {
+      const { allowed, retryAfter } = await countStranger(key, STRANGER_RULE);
+      if (allowed) return null;
+      return { why: 'busy', status: 429, retryAfter: retryAfter ?? STRANGER_RULE.window };
+    } finally {
+      const left = (counting.get(sender) ?? 1) - 1;
+      if (left === 0) counting.delete(sender);
+      else counting.set(sender, left);
+    }
   } catch (error) {
     // Nobody is let through uncounted.
     console.error(`${PAY_ROUTE}: request ${requestId}: the counter: ${scrubError(error)}`);

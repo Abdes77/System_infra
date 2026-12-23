@@ -670,14 +670,52 @@ describe('strangers', () => {
     expect(rig.sent).toEqual([]);
   });
 
-  it('get nowhere with the seam as it is shipped', async () => {
-    const p = await made(shop);
-    setPaymentSeamsForTests(null);
-    const { res } = await open(p.token, shop.host);
-    expect(res.headers.get('retry-after')).toBe('60');
-    expect(await answerOf(res)).toEqual(says('busy', 429, null));
+  it('are counted at most 10 at once for one sender, at all tenants together', async () => {
+    let held = 0;
+    let go = () => {};
+    const gate = new Promise<void>((resolve) => {
+      go = resolve;
+    });
+    setPaymentSeamsForTests({
+      ...testSeams,
+      countStranger: async () => {
+        held += 1;
+        await gate;
+        return { allowed: true, retryAfter: null };
+      },
+    });
+    const other = await payingTenant(rig);
+    rig.sent.length = 0;
+    const guess = 'A'.repeat(43);
+    const first = Array.from({ length: 10 }, () => from('203.0.113.7', guess));
+    await vi.waitFor(() => expect(held).toBe(10));
+    // The 11th is not counted, at this tenant or another; another sender is.
+    for (const host of [shop.host, other.host]) {
+      const res = await from('203.0.113.7', guess, host);
+      expect(res.headers.get('retry-after')).toBe('5');
+      expect(await answerOf(res)).toEqual(says('busy', 429, null));
+    }
+    const neighbour = from('203.0.113.8', guess);
+    await vi.waitFor(() => expect(held).toBe(11));
+    go();
+    for (const res of await Promise.all([...first, neighbour])) expect(res.status).toBe(404);
+    // Its turns are free again.
+    expect((await from('203.0.113.7', guess)).status).toBe(404);
+    expect(held).toBe(12);
     expect(rig.sent).toEqual([]);
-    expect(await stored(p)).toMatchObject({ session_id: null });
+  });
+
+  // With the seams as shipped strangers are counted by the door's table (stranger.test.ts); what no
+  // address opens to is a payment to a site, since no address of one is known (Q45.904).
+  it('with the seams as shipped no payment starts: no address of a site is known', async () => {
+    setPaymentSeamsForTests(null);
+    const input = paymentInput(PURPOSE);
+    await expect(inChange(shop.db, (tx) => preparePayment(tx, input))).rejects.toMatchObject({
+      issues: [
+        { path: 'successUrl', code: 'not_own_address' },
+        { path: 'cancelUrl', code: 'not_own_address' },
+      ],
+    });
   });
 });
 
@@ -725,7 +763,8 @@ describe('the token', () => {
       const limited = testApp({ openRouteLimits: limits });
       await go('nobody.erp.test', 404, limited);
       await go('nobody.erp.test', 429, limited);
-      setPaymentSeamsForTests(null);
+      const full = async () => ({ allowed: false, retryAfter: 17 });
+      setPaymentSeamsForTests({ ...testSeams, countStranger: full });
       await go(shop.host, 429);
       setPaymentSeamsForTests(testSeams);
       // Stripe is down.
