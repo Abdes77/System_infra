@@ -1535,6 +1535,50 @@
       "code": "end_day_unknown"
     },
     {
+      "id": "create_ad_group.end_day_none_there",
+      "requirement": "Q41.1546.5",
+      "change": "create_ad_group",
+      "origin": "managed",
+      "given": "The campaign has two ad sets and none has an end day; the change names 31 January, and still nothing is sent.",
+      "facts": {
+        "action": { "endDay": "2027-01-31" },
+        "adGroupRows": [
+          { "id": "<A>", "externalId": "5001", "status": "active", "endDay": null },
+          { "id": "<B>", "externalId": "5002", "status": "active", "endDay": null }
+        ]
+      },
+      "steps": [],
+      "end": "failed",
+      "code": "end_day_unknown"
+    },
+    {
+      "id": "create_ad_group.end_day_one_missing",
+      "requirement": "Q41.1546.5",
+      "change": "create_ad_group",
+      "origin": "managed",
+      "given": "One of two ad sets has no end day, the other ends on 20 January, and the change says 15 February: the new one ends on 20 January.",
+      "facts": {
+        "action": { "endDay": "2027-02-15" },
+        "adGroupRows": [
+          { "id": "<A>", "externalId": "5001", "status": "active", "endDay": null },
+          { "id": "<B>", "externalId": "5002", "status": "active", "endDay": "2027-01-20" }
+        ]
+      },
+      "steps": [
+        {
+          "key": "create_ad_group",
+          "from": "core",
+          "operation": "createAdGroup",
+          "after": "marker",
+          "raises": false,
+          "names": ["campaign"],
+          "answer": { "id": "5003" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
       "id": "create_ad_group.leads",
       "requirement": "Q41.1552.1",
       "change": "create_ad_group",
@@ -3053,6 +3097,138 @@
       "code": "not_confirmed"
     },
     {
+      "id": "set_status.start_share_below_unit",
+      "requirement": "Q41.1548.9",
+      "change": "set_status",
+      "origin": "managed",
+      "given": "The limit leaves 0.40 and so does the share, less than one whole unit: the campaign is not switched on.",
+      "facts": {
+        "action": { "status": "active" },
+        "objectRow": { "kind": "campaign" },
+        "campaignRow": { "endDay": "2027-01-31" },
+        "account": { "shareLeftMinor": 40 }
+      },
+      "steps": [
+        {
+          "key": "check_end_days",
+          "from": "binding",
+          "operation": "listObjects",
+          "after": "repeat",
+          "raises": false,
+          "names": ["campaign"],
+          "answer": {
+            "items": [
+              { "id": "5001", "status": "paused", "endDay": "2027-01-31" },
+              { "id": "5002", "status": "paused", "endDay": "2027-01-20" }
+            ],
+            "nextCursor": null
+          }
+        },
+        {
+          "key": "check_cap",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 5040, "spentMinor": 5000 } }
+        }
+      ],
+      "end": "failed",
+      "code": "not_confirmed"
+    },
+    {
+      "id": "set_status.start_share_zero",
+      "requirement": "Q41.1548.9",
+      "change": "set_status",
+      "origin": "managed",
+      "given": "The limit leaves nothing and nothing of the share is left: the campaign is not switched on.",
+      "facts": {
+        "action": { "status": "active" },
+        "objectRow": { "kind": "campaign" },
+        "campaignRow": { "endDay": "2027-01-31" },
+        "account": { "shareLeftMinor": 0 }
+      },
+      "steps": [
+        {
+          "key": "check_end_days",
+          "from": "binding",
+          "operation": "listObjects",
+          "after": "repeat",
+          "raises": false,
+          "names": ["campaign"],
+          "answer": {
+            "items": [
+              { "id": "5001", "status": "paused", "endDay": "2027-01-31" },
+              { "id": "5002", "status": "paused", "endDay": "2027-01-20" }
+            ],
+            "nextCursor": null
+          }
+        },
+        {
+          "key": "check_cap",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 5000, "spentMinor": 5000 } }
+        }
+      ],
+      "end": "failed",
+      "code": "not_confirmed"
+    },
+    {
+      "id": "set_status.start_one_unit",
+      "requirement": "Q41.1548.9",
+      "change": "set_status",
+      "origin": "managed",
+      "given": "The limit leaves 1.00 and so does the share, one whole unit: the campaign is switched on.",
+      "facts": {
+        "action": { "status": "active" },
+        "objectRow": { "kind": "campaign" },
+        "campaignRow": { "endDay": "2027-01-31" },
+        "account": { "shareLeftMinor": 100 }
+      },
+      "steps": [
+        {
+          "key": "check_end_days",
+          "from": "binding",
+          "operation": "listObjects",
+          "after": "repeat",
+          "raises": false,
+          "names": ["campaign"],
+          "answer": {
+            "items": [
+              { "id": "5001", "status": "paused", "endDay": "2027-01-31" },
+              { "id": "5002", "status": "paused", "endDay": "2027-01-20" }
+            ],
+            "nextCursor": null
+          }
+        },
+        {
+          "key": "check_cap",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 5100, "spentMinor": 5000 } }
+        },
+        {
+          "key": "set_status",
+          "from": "core",
+          "operation": "setStatus",
+          "after": "value",
+          "raises": true,
+          "names": ["object"],
+          "answer": { "id": "4001" }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
       "id": "set_status.start_ad_set",
       "requirement": "Q41.1545",
       "change": "set_status",
@@ -4517,10 +4693,10 @@
     },
     {
       "id": "set_account_cap.below_unit_higher_there",
-      "requirement": "Q41.1548.3",
+      "requirement": "Q41.1548.4",
       "change": "set_account_cap",
       "origin": "managed",
-      "given": "With 0.40 spent and 0.30 more only 0.70 may be asked for: one whole unit is asked for, because a limit of 50.00 stands there.",
+      "given": "With 0.40 spent, 0.30 of the share are left, less than one whole unit: nothing is set, though a limit of 50.00 stands there.",
       "facts": {
         "action": { "moreMinor": 30 },
         "account": { "spentMinor": 40, "shareLeftMinor": 30 }
@@ -4534,35 +4710,17 @@
           "raises": false,
           "names": [],
           "answer": { "cap": { "amountMinor": 5000, "spentMinor": 40 } }
-        },
-        {
-          "key": "cap",
-          "from": "binding",
-          "operation": "setAccountCap",
-          "after": "value",
-          "raises": false,
-          "names": [],
-          "answer": { "ok": true }
-        },
-        {
-          "key": "cap_after",
-          "from": "binding",
-          "operation": "getAccount",
-          "after": "repeat",
-          "raises": false,
-          "names": [],
-          "answer": { "cap": { "amountMinor": 100, "spentMinor": 40 } }
         }
       ],
-      "end": "applied",
-      "code": null
+      "end": "failed",
+      "code": "share_used_up"
     },
     {
       "id": "set_account_cap.below_unit_none_there",
-      "requirement": "Q41.1548.3",
+      "requirement": "Q41.1548.4",
       "change": "set_account_cap",
       "origin": "managed",
-      "given": "A new account without a limit may spend nothing: 0 would mean no limit, so one whole unit is asked for.",
+      "given": "A new account without a limit may spend nothing: 0 would mean no limit, so nothing is set.",
       "facts": {
         "action": { "moreMinor": 0 },
         "account": { "spentMinor": 0, "shareLeftMinor": 0 }
@@ -4576,35 +4734,17 @@
           "raises": false,
           "names": [],
           "answer": { "cap": null }
-        },
-        {
-          "key": "cap",
-          "from": "binding",
-          "operation": "setAccountCap",
-          "after": "value",
-          "raises": false,
-          "names": [],
-          "answer": { "ok": true }
-        },
-        {
-          "key": "cap_after",
-          "from": "binding",
-          "operation": "getAccount",
-          "after": "repeat",
-          "raises": false,
-          "names": [],
-          "answer": { "cap": { "amountMinor": 100, "spentMinor": 0 } }
         }
       ],
-      "end": "applied",
-      "code": null
+      "end": "failed",
+      "code": "share_used_up"
     },
     {
       "id": "set_account_cap.below_unit_there_already",
-      "requirement": "Q41.1548.3",
+      "requirement": "Q41.1548.4",
       "change": "set_account_cap",
       "origin": "managed",
-      "given": "Only 0.70 may be asked for and the limit is one whole unit already: nothing is set.",
+      "given": "Only 0.30 of the share are left and the limit is one whole unit already: nothing is set.",
       "facts": {
         "action": { "moreMinor": 30 },
         "account": { "spentMinor": 40, "shareLeftMinor": 30 }
@@ -4621,7 +4761,116 @@
         }
       ],
       "end": "failed",
-      "code": "cap_too_small"
+      "code": "share_used_up"
+    },
+    {
+      "id": "set_account_cap.one_unit_left",
+      "requirement": "Q41.1548.4",
+      "change": "set_account_cap",
+      "origin": "managed",
+      "given": "Exactly 1.00 of the share is left and an old limit of 500.00 stands there: 481.00 is asked for, the 480.00 spent and 1.00.",
+      "facts": {
+        "action": { "moreMinor": 10000 },
+        "account": { "spentMinor": 48000, "shareLeftMinor": 100 }
+      },
+      "steps": [
+        {
+          "key": "cap_before:1",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 50000, "spentMinor": 48000 } }
+        },
+        {
+          "key": "cap",
+          "from": "binding",
+          "operation": "setAccountCap",
+          "after": "value",
+          "raises": false,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "cap_after",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 48100, "spentMinor": 48000 } }
+        }
+      ],
+      "end": "applied",
+      "code": null
+    },
+    {
+      "id": "set_account_cap.below_unit_by_change",
+      "requirement": "Q41.1548.4",
+      "change": "set_account_cap",
+      "origin": "managed",
+      "given": "The change names 0.30 more, and the share is larger: the smaller of the two counts, and nothing is set.",
+      "facts": {
+        "action": { "moreMinor": 30 },
+        "account": { "spentMinor": 12000, "shareLeftMinor": 5000 }
+      },
+      "steps": [
+        {
+          "key": "cap_before:1",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 20000, "spentMinor": 12000 } }
+        }
+      ],
+      "end": "failed",
+      "code": "share_used_up"
+    },
+    {
+      "id": "set_account_cap.below_unit_before_again",
+      "requirement": "Q41.1548.4",
+      "change": "set_account_cap",
+      "origin": "managed",
+      "given": "When Meta counts anew, 0.40 of the share are left: there is no second request.",
+      "facts": {
+        "action": { "moreMinor": 10000 },
+        "account": { "spentMinor": 12000, "shareLeftMinor": 10000 }
+      },
+      "steps": [
+        {
+          "key": "cap_before:1",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "cap": { "amountMinor": 20000, "spentMinor": 12000 } }
+        },
+        {
+          "key": "cap",
+          "from": "binding",
+          "operation": "setAccountCap",
+          "after": "value",
+          "raises": false,
+          "names": [],
+          "answer": { "ok": true }
+        },
+        {
+          "key": "cap_after",
+          "from": "binding",
+          "operation": "getAccount",
+          "after": "repeat",
+          "raises": false,
+          "facts": { "account": { "spentMinor": 12000, "shareLeftMinor": 40 } },
+          "names": [],
+          "answer": { "cap": { "amountMinor": 22000, "spentMinor": 0 } }
+        }
+      ],
+      "end": "failed",
+      "code": "share_used_up"
     },
     {
       "id": "set_account_cap.visible_after_3_minutes",

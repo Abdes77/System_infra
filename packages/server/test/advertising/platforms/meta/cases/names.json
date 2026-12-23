@@ -1,0 +1,400 @@
+[
+  {
+    "id": "managed_same",
+    "origin": "managed",
+    "legalName": "Example Café GmbH",
+    "payerName": "Example Ads Ltd",
+    "stands": { "payor": "Example Ads Ltd", "beneficiary": "Example Café GmbH" },
+    "state": "same",
+    "then": { "keep": true }
+  },
+  {
+    "id": "managed_same_spaces_there",
+    "origin": "managed",
+    "legalName": "Example Café GmbH",
+    "payerName": "Example Ads Ltd",
+    "stands": { "payor": " Example Ads Ltd", "beneficiary": "Example Café GmbH  " },
+    "state": "same",
+    "then": { "keep": true }
+  },
+  {
+    "id": "managed_same_spaces_ours",
+    "origin": "managed",
+    "legalName": " Example Café GmbH ",
+    "payerName": "Example Ads Ltd ",
+    "stands": { "payor": "Example Ads Ltd", "beneficiary": "Example Café GmbH" },
+    "state": "same",
+    "then": { "keep": true }
+  },
+  {
+    "id": "managed_missing",
+    "origin": "managed",
+    "legalName": "Example Café GmbH",
+    "payerName": "Example Ads Ltd",
+    "stands": { "payor": null, "beneficiary": null },
+    "state": "missing",
+    "then": { "set": { "payor": "Example Ads Ltd", "beneficiary": "Example Café GmbH" } }
+  },
+  {
+    "id": "managed_missing_blank",
+    "origin": "managed",
+    "legalName": "Example Café GmbH",
+    "payerName": "Example Ads Ltd",
+    "stands": { "payor": "", "beneficiary": "  " },
+    "state": "missing",
+    "then": { "set": { "payor": "Example Ads Ltd", "beneficiary": "Example Café GmbH" } }
+  },
+  {
+    "id": "managed_set_without_spaces",
+    "origin": "managed",
+    "legalName": " Example Café GmbH ",
+    "payerName": "Example Ads Ltd ",
+    "stands": { "payor": null, "beneficiary": null },
+    "state": "missing",
+    "then": { "set": { "payor": "Example Ads Ltd", "beneficiary": "Example Café GmbH" } }
+  },
+  {
+    "id": "managed_other_both",
+    "origin": "managed",
+    "legalName": "Example Café GmbH",
+    "payerName": "Example Ads Ltd",
+    "stands": { "payor": "Example Agency", "beneficiary": "Example Bakery" },
+    "state": "other",
+    "then": { "set": { "payor": "Example Ads Ltd", "beneficiary": "Example Café GmbH" } }
+  },
+  {
+    "id": "managed_other_payor",
+    "origin": "managed",
+    "legalName": "Example Café GmbH",
+    "payerName": "Example Ads Ltd",
+    "stands": { "payor": "Example Agency", "beneficiary": "Example Café GmbH" },
+    "state": "other",
+    "then": { "set": { "payor": "Example Ads Ltd", "beneficiary": "Example Café GmbH" } }
+  },
+  {
+    "id": "managed_other_beneficiary",
+    "origin": "managed",
+    "legalName": "Example Café GmbH",
+    "payerName": "Example Ads Ltd",
+    "stands": { "payor": "Example Ads Ltd", "beneficiary": "Example Bakery" },
+    "state": "other",
+    "then": { "set": { "payor": "Example Ads Ltd", "beneficiary": "Example Café GmbH" } }
+  },
+  {
+    "id": "managed_other_swapped",
+    "origin": "managed",
+    "legalName": "Example Café GmbH",
+    "payerName": "Example Ads Ltd",
+    "stands": { "payor": "Example Café GmbH", "beneficiary": "Example Ads Ltd" },
+    "state": "other",
+    "then": { "set": { "payor": "Example Ads Ltd", "beneficiary": "Example Café GmbH" } }
+  },
+  {
+    "id": "managed_other_capitals",
+    "origin": "managed",
+    "legalName": "Example Café GmbH",
+    "payerName": "Example Ads Ltd",
+    "stands": { "payor": "Example Ads Ltd", "beneficiary": "example café gmbh" },
+    "state": "other",
+    "then": { "set": { "payor": "Example Ads Ltd", "beneficiary": "Example Café GmbH" } }
+  },
+  {
+    "id": "managed_half_payor",
+    "origin": "managed",
+    "legalName": "Example Café GmbH",
+    "payerName": "Example Ads Ltd",
+    "stands": { "payor": "Example Ads Ltd", "beneficiary": null },
+    "state": "half",
+    "then": { "set": { "payor": "Example Ads Ltd", "beneficiary": "Example Café GmbH" } }
+  },
+  {
+    "id": "managed_half_beneficiary",
+    "origin": "managed",
+    "legalName": "Example Café GmbH",
+    "payerName": "Example Ads Ltd",
+    "stands": { "payor": null, "beneficiary": "Example Café GmbH" },
+    "state": "half",
+    "then": { "set": { "payor": "Example Ads Ltd", "beneficiary": "Example Café GmbH" } }
+  },
+  {
+    "id": "managed_half_other",
+    "origin": "managed",
+    "legalName": "Example Café GmbH",
+    "payerName": "Example Ads Ltd",
+    "stands": { "payor": "Example Agency", "beneficiary": null },
+    "state": "half",
+    "then": { "set": { "payor": "Example Ads Ltd", "beneficiary": "Example Café GmbH" } }
+  },
+  {
+    "id": "managed_no_legal_name",
+    "origin": "managed",
+    "legalName": null,
+    "payerName": "Example Ads Ltd",
+    "stands": { "payor": null, "beneficiary": null },
+    "state": "missing",
+    "then": { "refuse": "dsa_name_missing" }
+  },
+  {
+    "id": "managed_no_legal_name_both_stand",
+    "origin": "managed",
+    "legalName": null,
+    "payerName": "Example Ads Ltd",
+    "stands": { "payor": "Example Ads Ltd", "beneficiary": "Example Café GmbH" },
+    "state": "other",
+    "then": { "refuse": "dsa_name_missing" }
+  },
+  {
+    "id": "managed_blank_legal_name",
+    "origin": "managed",
+    "legalName": "   ",
+    "payerName": "Example Ads Ltd",
+    "stands": { "payor": null, "beneficiary": null },
+    "state": "missing",
+    "then": { "refuse": "dsa_name_missing" }
+  },
+  {
+    "id": "managed_no_payer_name",
+    "origin": "managed",
+    "legalName": "Example Café GmbH",
+    "payerName": null,
+    "stands": { "payor": null, "beneficiary": null },
+    "state": "missing",
+    "then": { "refuse": "our_name_missing" }
+  },
+  {
+    "id": "managed_blank_payer_name",
+    "origin": "managed",
+    "legalName": "Example Café GmbH",
+    "payerName": " ",
+    "stands": { "payor": "Example Ads Ltd", "beneficiary": "Example Café GmbH" },
+    "state": "other",
+    "then": { "refuse": "our_name_missing" }
+  },
+  {
+    "id": "managed_no_name_at_all",
+    "origin": "managed",
+    "legalName": null,
+    "payerName": null,
+    "stands": { "payor": null, "beneficiary": null },
+    "state": "missing",
+    "then": { "refuse": "our_name_missing" }
+  },
+  {
+    "id": "managed_legal_512",
+    "origin": "managed",
+    "legalName": "Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example ExampleX",
+    "payerName": "Example Ads Ltd",
+    "stands": { "payor": null, "beneficiary": null },
+    "state": "missing",
+    "then": {
+      "set": {
+        "payor": "Example Ads Ltd",
+        "beneficiary": "Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example ExampleX"
+      }
+    }
+  },
+  {
+    "id": "managed_legal_513",
+    "origin": "managed",
+    "legalName": "Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example ExampleXX",
+    "payerName": "Example Ads Ltd",
+    "stands": { "payor": null, "beneficiary": null },
+    "state": "missing",
+    "then": { "refuse": "dsa_name_too_long" }
+  },
+  {
+    "id": "managed_payer_512",
+    "origin": "managed",
+    "legalName": "Example Café GmbH",
+    "payerName": "Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example ExampleX",
+    "stands": { "payor": "Example Agency", "beneficiary": "Example Bakery" },
+    "state": "other",
+    "then": {
+      "set": {
+        "payor": "Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example ExampleX",
+        "beneficiary": "Example Café GmbH"
+      }
+    }
+  },
+  {
+    "id": "managed_payer_513",
+    "origin": "managed",
+    "legalName": "Example Café GmbH",
+    "payerName": "Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example ExampleXX",
+    "stands": { "payor": "Example Agency", "beneficiary": "Example Bakery" },
+    "state": "other",
+    "then": { "refuse": "dsa_name_too_long" }
+  },
+  {
+    "id": "managed_legal_512_and_spaces",
+    "origin": "managed",
+    "legalName": " Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example ExampleX ",
+    "payerName": "Example Ads Ltd",
+    "stands": { "payor": null, "beneficiary": null },
+    "state": "missing",
+    "then": {
+      "set": {
+        "payor": "Example Ads Ltd",
+        "beneficiary": "Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example ExampleX"
+      }
+    }
+  },
+  {
+    "id": "managed_missing_before_too_long",
+    "origin": "managed",
+    "legalName": null,
+    "payerName": "Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example ExampleXX",
+    "stands": { "payor": null, "beneficiary": null },
+    "state": "missing",
+    "then": { "refuse": "dsa_name_missing" }
+  },
+  {
+    "id": "connected_same",
+    "origin": "connected",
+    "legalName": "Example Café GmbH",
+    "payerName": null,
+    "stands": { "payor": "Example Café GmbH", "beneficiary": "Example Café GmbH" },
+    "state": "same",
+    "then": { "keep": true }
+  },
+  {
+    "id": "connected_other",
+    "origin": "connected",
+    "legalName": "Example Café GmbH",
+    "payerName": null,
+    "stands": { "payor": "Example Agency", "beneficiary": "Example Bakery" },
+    "state": "other",
+    "then": { "keep": true }
+  },
+  {
+    "id": "connected_other_no_legal_name",
+    "origin": "connected",
+    "legalName": null,
+    "payerName": null,
+    "stands": { "payor": "Example Agency", "beneficiary": "Example Bakery" },
+    "state": "other",
+    "then": { "keep": true }
+  },
+  {
+    "id": "connected_other_legal_513",
+    "origin": "connected",
+    "legalName": "Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example ExampleXX",
+    "payerName": null,
+    "stands": { "payor": "Example Agency", "beneficiary": "Example Bakery" },
+    "state": "other",
+    "then": { "keep": true }
+  },
+  {
+    "id": "connected_missing",
+    "origin": "connected",
+    "legalName": "Example Café GmbH",
+    "payerName": null,
+    "stands": { "payor": null, "beneficiary": null },
+    "state": "missing",
+    "then": { "set": { "payor": "Example Café GmbH", "beneficiary": "Example Café GmbH" } }
+  },
+  {
+    "id": "connected_missing_blank",
+    "origin": "connected",
+    "legalName": "Example Café GmbH",
+    "payerName": null,
+    "stands": { "payor": " ", "beneficiary": "" },
+    "state": "missing",
+    "then": { "set": { "payor": "Example Café GmbH", "beneficiary": "Example Café GmbH" } }
+  },
+  {
+    "id": "connected_missing_payer_name_known",
+    "origin": "connected",
+    "legalName": "Example Café GmbH",
+    "payerName": "Example Ads Ltd",
+    "stands": { "payor": null, "beneficiary": null },
+    "state": "missing",
+    "then": { "set": { "payor": "Example Café GmbH", "beneficiary": "Example Café GmbH" } }
+  },
+  {
+    "id": "connected_missing_set_without_spaces",
+    "origin": "connected",
+    "legalName": " Example Café GmbH",
+    "payerName": null,
+    "stands": { "payor": null, "beneficiary": null },
+    "state": "missing",
+    "then": { "set": { "payor": "Example Café GmbH", "beneficiary": "Example Café GmbH" } }
+  },
+  {
+    "id": "connected_missing_no_legal_name",
+    "origin": "connected",
+    "legalName": null,
+    "payerName": "Example Ads Ltd",
+    "stands": { "payor": null, "beneficiary": null },
+    "state": "missing",
+    "then": { "refuse": "dsa_name_missing" }
+  },
+  {
+    "id": "connected_missing_blank_legal_name",
+    "origin": "connected",
+    "legalName": " ",
+    "payerName": null,
+    "stands": { "payor": null, "beneficiary": null },
+    "state": "missing",
+    "then": { "refuse": "dsa_name_missing" }
+  },
+  {
+    "id": "connected_missing_legal_512",
+    "origin": "connected",
+    "legalName": "Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example ExampleX",
+    "payerName": null,
+    "stands": { "payor": null, "beneficiary": null },
+    "state": "missing",
+    "then": {
+      "set": {
+        "payor": "Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example ExampleX",
+        "beneficiary": "Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example ExampleX"
+      }
+    }
+  },
+  {
+    "id": "connected_missing_legal_513",
+    "origin": "connected",
+    "legalName": "Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example ExampleXX",
+    "payerName": null,
+    "stands": { "payor": null, "beneficiary": null },
+    "state": "missing",
+    "then": { "refuse": "dsa_name_too_long" }
+  },
+  {
+    "id": "connected_half_payor",
+    "origin": "connected",
+    "legalName": "Example Café GmbH",
+    "payerName": null,
+    "stands": { "payor": "Example Agency", "beneficiary": null },
+    "state": "half",
+    "then": { "refuse": "dsa_unclear" }
+  },
+  {
+    "id": "connected_half_beneficiary",
+    "origin": "connected",
+    "legalName": "Example Café GmbH",
+    "payerName": null,
+    "stands": { "payor": null, "beneficiary": "Example Café GmbH" },
+    "state": "half",
+    "then": { "refuse": "dsa_unclear" }
+  },
+  {
+    "id": "connected_half_blank",
+    "origin": "connected",
+    "legalName": "Example Café GmbH",
+    "payerName": null,
+    "stands": { "payor": "Example Café GmbH", "beneficiary": " " },
+    "state": "half",
+    "then": { "refuse": "dsa_unclear" }
+  },
+  {
+    "id": "connected_half_no_legal_name",
+    "origin": "connected",
+    "legalName": null,
+    "payerName": null,
+    "stands": { "payor": null, "beneficiary": "Example Bakery" },
+    "state": "half",
+    "then": { "refuse": "dsa_unclear" }
+  }
+]

@@ -16,7 +16,8 @@ const IDS: Readonly<Record<string, string>> = {
     same_names_age written_meanwhile read_back_wrong read_back_missing read_back_spaces
     connected_both connected_both_no_name connected_none connected_one managed_name_missing
     connected_name_missing our_name_missing name_513 connected_name_513 name_512 end_day_from_mirror
-    end_day_from_change end_day_first_ad_set end_day_unknown end_day_unknown_first leads calls
+    end_day_from_change end_day_first_ad_set end_day_unknown end_day_unknown_first
+    end_day_none_there end_day_one_missing leads calls
     category bid_click verify_sg verify_br`,
   create_ad: `
     picture picture_known picture_largest picture_too_large gif video video_failed_once
@@ -27,7 +28,7 @@ const IDS: Readonly<Record<string, string>> = {
   set_status: `
     start_managed start_connected start_removed_set start_no_end start_later_end start_second_page
     start_day_unknown start_no_cap start_cap_5_over start_cap_under_5_over start_share_unknown
-    start_ad_set start_ad pause removed`,
+    start_share_below_unit start_share_zero start_one_unit start_ad_set start_ad pause removed`,
   set_budget: `
     raise lower`,
   set_end_day: `
@@ -40,7 +41,7 @@ const IDS: Readonly<Record<string, string>> = {
     first_visible_late first_spent_unknown later later_own_unknown later_starts_anew month_reset
     before_old before_exactly_60 share_fell share_fell_between share_fell_before_again
     share_larger share_unknown below_unit_higher_there below_unit_none_there
-    below_unit_there_already visible_after_3_minutes visible_after_16_minutes one_unit_lower
+    below_unit_there_already one_unit_left below_unit_by_change below_unit_before_again visible_after_3_minutes visible_after_16_minutes one_unit_lower
     more_than_unit_lower higher_than_asked whole_currency again_still_lower
     again_lower_at_15_minutes again_not_visible below_spent prepaid ten_changes_a_day`,
   create_keywords: 'refused',
@@ -287,7 +288,7 @@ describe('the numbers of the spec', () => {
   // The amount asked for stands in no step; what the last look shows must be it.
   it.each(
     cases
-      .filter((c) => c.steps.some((s) => s.key === 'cap'))
+      .filter((c) => c.change === 'set_account_cap' && c.steps.length > 0)
       .map((c): [string, OrderCase] => [c.id, c]),
   )('%s: the amounts add up', (_id, c) => {
     interface Cap {
@@ -295,10 +296,16 @@ describe('the numbers of the spec', () => {
       spentMinor: number;
     }
     interface Account {
-      spentMinor: number;
-      shareLeftMinor: number;
+      spentMinor: number | null;
+      shareLeftMinor: number | null;
     }
     const UNIT = 100;
+    /** Why no request may leave now that sets a limit; null: one may. */
+    const refusal = () => {
+      if (account.shareLeftMinor === null) return 'share_unknown';
+      if (Math.min(moreMinor, account.shareLeftMinor) < UNIT) return 'share_used_up';
+      return (seen?.spentMinor ?? account.spentMinor) === null ? 'spent_unknown' : null;
+    };
     const { moreMinor } = c.facts.action as { moreMinor: number };
     let account = c.facts.account as Account;
     let seen: Cap | null = null;
@@ -307,7 +314,7 @@ describe('the numbers of the spec', () => {
     let setAt = 0;
     const [start] = c.steps.map((s) => s.answer as { cap: Cap | null });
     const first = start?.cap === null;
-    const wait = first && account.spentMinor > 0 ? 15 * MINUTE : 0;
+    const wait = first && (account.spentMinor ?? 0) > 0 ? 15 * MINUTE : 0;
     c.steps.forEach((s, i) => {
       const at = s.atMs ?? 0;
       account = (s.facts?.account as Account | undefined) ?? account;
@@ -315,15 +322,19 @@ describe('the numbers of the spec', () => {
         const previous = c.steps[i - 1];
         if (s.key === 'cap') expect(at - (previous?.atMs ?? 0)).toBeLessThan(MINUTE);
         else expect(seen?.spentMinor).toBeLessThan(used);
-        used = seen?.spentMinor ?? account.spentMinor;
-        const amount = Math.max(UNIT, used + Math.min(moreMinor, account.shareLeftMinor));
+        expect(refusal(), `${s.key}`).toBeNull();
+        used = seen?.spentMinor ?? account.spentMinor ?? Number.NaN;
+        const amount = used + Math.min(moreMinor, account.shareLeftMinor ?? Number.NaN);
         if (s.key === 'cap_again') expect(amount).toBeLessThan(asked);
         asked = amount;
         setAt = at;
         return;
       }
       seen = (s.answer as { cap: Cap | null }).cap;
-      if (s.key?.startsWith('cap_before')) return;
+      if (s.key?.startsWith('cap_before')) {
+        if (i === c.steps.length - 1) expect([c.end, c.code]).toEqual(['failed', refusal()]);
+        return;
+      }
       const visible =
         seen !== null && seen.amountMinor <= asked && seen.amountMinor >= asked - UNIT;
       const lower = visible && (seen?.spentMinor ?? 0) < used;
@@ -333,9 +344,27 @@ describe('the numbers of the spec', () => {
       expect(s.waitMs ?? 0, `${s.key} at ${at}`).toBe(again);
       if (again > 0) return;
       const second = s.key === 'cap_check';
-      if (lower && !second) expect(c.steps[i + 1]?.key).toBe('cap_again');
-      else expect(c.code).toBe(visible && !lower ? null : second ? 'cap_unclear' : 'not_confirmed');
+      if (lower && !second) {
+        const why = refusal();
+        expect(c.steps[i + 1]?.key).toBe(why === null ? 'cap_again' : undefined);
+        if (why !== null) expect([c.end, c.code]).toEqual(['failed', why]);
+      } else
+        expect(c.code).toBe(visible && !lower ? null : second ? 'cap_unclear' : 'not_confirmed');
     });
+  });
+});
+
+describe('a start under the limit', () => {
+  const starts = cases.filter((c) => c.steps.some((s) => s.key === 'check_cap'));
+  it.each(starts.map((c): [string, OrderCase] => [c.id, c]))('%s', (_id, c) => {
+    const [answer] = c.steps.filter((s) => s.key === 'check_cap').map((s) => s.answer);
+    const { cap } = answer as { cap: { amountMinor: number; spentMinor: number } | null };
+    const { shareLeftMinor: share } = c.facts.account as { shareLeftMinor: number | null };
+    const left = cap === null ? null : cap.amountMinor - cap.spentMinor;
+    // One whole unit of the share or more, and less than 5 % above it under the limit.
+    const ok = left !== null && share !== null && share >= 100 && left * 100 < share * 105;
+    expect(c.steps.at(-1)?.key).toBe(ok ? 'set_status' : 'check_cap');
+    expect(c.code).toBe(ok ? null : 'not_confirmed');
   });
 });
 

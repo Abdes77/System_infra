@@ -1,0 +1,1331 @@
+{
+  "ask": [
+    {
+      "id": "usd_one_unit",
+      "currency": "USD",
+      "digits": 2,
+      "spentMinor": 0,
+      "moreMinor": 100,
+      "writes": "1.00",
+      "askedMinor": 100
+    },
+    {
+      "id": "usd",
+      "currency": "USD",
+      "digits": 2,
+      "spentMinor": 1000,
+      "moreMinor": 1350,
+      "writes": "23.50",
+      "askedMinor": 2350
+    },
+    {
+      "id": "usd_cent_over_unit",
+      "currency": "USD",
+      "digits": 2,
+      "spentMinor": 1,
+      "moreMinor": 100,
+      "writes": "1.01",
+      "askedMinor": 101
+    },
+    {
+      "id": "usd_large",
+      "currency": "USD",
+      "digits": 2,
+      "spentMinor": 900000000000,
+      "moreMinor": 99999999999,
+      "writes": "9999999999.99",
+      "askedMinor": 999999999999
+    },
+    {
+      "id": "jpy_one_unit",
+      "currency": "JPY",
+      "digits": 0,
+      "spentMinor": 0,
+      "moreMinor": 1,
+      "writes": "1",
+      "askedMinor": 1
+    },
+    {
+      "id": "jpy",
+      "currency": "JPY",
+      "digits": 0,
+      "spentMinor": 5000,
+      "moreMinor": 3000,
+      "writes": "8000",
+      "askedMinor": 8000
+    },
+    {
+      "id": "jpy_large",
+      "currency": "JPY",
+      "digits": 0,
+      "spentMinor": 900000000000,
+      "moreMinor": 1,
+      "writes": "900000000001",
+      "askedMinor": 900000000001
+    },
+    {
+      "id": "twd_one_unit",
+      "currency": "TWD",
+      "digits": 2,
+      "spentMinor": 0,
+      "moreMinor": 100,
+      "writes": "1",
+      "askedMinor": 100
+    },
+    {
+      "id": "twd_rest_just_below",
+      "currency": "TWD",
+      "digits": 2,
+      "spentMinor": 0,
+      "moreMinor": 199,
+      "writes": "1",
+      "askedMinor": 100
+    },
+    {
+      "id": "twd_rest",
+      "currency": "TWD",
+      "digits": 2,
+      "spentMinor": 100000,
+      "moreMinor": 35050,
+      "writes": "1350",
+      "askedMinor": 135000
+    },
+    {
+      "id": "twd_two_rests_make_one",
+      "currency": "TWD",
+      "digits": 2,
+      "spentMinor": 150,
+      "moreMinor": 150,
+      "writes": "3",
+      "askedMinor": 300
+    },
+    {
+      "id": "twd_no_rest",
+      "currency": "TWD",
+      "digits": 2,
+      "spentMinor": 32000,
+      "moreMinor": 118000,
+      "writes": "1500",
+      "askedMinor": 150000
+    },
+    {
+      "id": "twd_large",
+      "currency": "TWD",
+      "digits": 2,
+      "spentMinor": 123456789012,
+      "moreMinor": 99,
+      "writes": "1234567891",
+      "askedMinor": 123456789100
+    },
+    {
+      "id": "crc_rest",
+      "currency": "CRC",
+      "digits": 2,
+      "spentMinor": 50000,
+      "moreMinor": 1099,
+      "writes": "510",
+      "askedMinor": 51000
+    },
+    {
+      "id": "bhd_one_unit",
+      "currency": "BHD",
+      "digits": 3,
+      "spentMinor": 0,
+      "moreMinor": 1000,
+      "writes": "1.00",
+      "askedMinor": 1000
+    },
+    {
+      "id": "bhd_rest",
+      "currency": "BHD",
+      "digits": 3,
+      "spentMinor": 0,
+      "moreMinor": 1235,
+      "writes": "1.23",
+      "askedMinor": 1230
+    },
+    {
+      "id": "bhd_rest_9",
+      "currency": "BHD",
+      "digits": 3,
+      "spentMinor": 1000,
+      "moreMinor": 1009,
+      "writes": "2.00",
+      "askedMinor": 2000
+    },
+    {
+      "id": "bhd_two_rests",
+      "currency": "BHD",
+      "digits": 3,
+      "spentMinor": 1005,
+      "moreMinor": 1005,
+      "writes": "2.01",
+      "askedMinor": 2010
+    },
+    {
+      "id": "bhd_large",
+      "currency": "BHD",
+      "digits": 3,
+      "spentMinor": 900000000000,
+      "moreMinor": 1999,
+      "writes": "900000001.99",
+      "askedMinor": 900000001990
+    },
+    {
+      "id": "jod_rest",
+      "currency": "JOD",
+      "digits": 3,
+      "spentMinor": 2000,
+      "moreMinor": 3456,
+      "writes": "5.45",
+      "askedMinor": 5450
+    },
+    {
+      "id": "pkr_one_unit",
+      "currency": "PKR",
+      "digits": 0,
+      "spentMinor": 0,
+      "moreMinor": 1,
+      "writes": "1.00",
+      "askedMinor": 1
+    },
+    {
+      "id": "pkr",
+      "currency": "PKR",
+      "digits": 0,
+      "spentMinor": 1500,
+      "moreMinor": 2500,
+      "writes": "4000.00",
+      "askedMinor": 4000
+    },
+    {
+      "id": "pkr_large",
+      "currency": "PKR",
+      "digits": 0,
+      "spentMinor": 900000000000,
+      "moreMinor": 99,
+      "writes": "900000000099.00",
+      "askedMinor": 900000000099
+    }
+  ],
+  "request": [
+    {
+      "id": "later",
+      "currency": "USD",
+      "digits": 2,
+      "before": { "amountMinor": 20000, "spentMinor": 12000 },
+      "ownSpentMinor": 11000,
+      "moreMinor": 10000,
+      "shareLeftMinor": 10000,
+      "atMost": null,
+      "then": { "spentMinor": 12000, "moreMinor": 10000 }
+    },
+    {
+      "id": "later_own_unknown",
+      "currency": "USD",
+      "digits": 2,
+      "before": { "amountMinor": 20000, "spentMinor": 12000 },
+      "ownSpentMinor": null,
+      "moreMinor": 10000,
+      "shareLeftMinor": 10000,
+      "atMost": null,
+      "then": { "spentMinor": 12000, "moreMinor": 10000 }
+    },
+    {
+      "id": "first",
+      "currency": "USD",
+      "digits": 2,
+      "before": null,
+      "ownSpentMinor": 5000,
+      "moreMinor": 10000,
+      "shareLeftMinor": 10000,
+      "atMost": null,
+      "then": { "spentMinor": 5000, "moreMinor": 10000 }
+    },
+    {
+      "id": "first_nothing_spent",
+      "currency": "USD",
+      "digits": 2,
+      "before": null,
+      "ownSpentMinor": 0,
+      "moreMinor": 10000,
+      "shareLeftMinor": 10000,
+      "atMost": null,
+      "then": { "spentMinor": 0, "moreMinor": 10000 }
+    },
+    {
+      "id": "first_spent_unknown",
+      "currency": "USD",
+      "digits": 2,
+      "before": null,
+      "ownSpentMinor": null,
+      "moreMinor": 10000,
+      "shareLeftMinor": 10000,
+      "atMost": null,
+      "then": { "refuse": "spent_unknown" }
+    },
+    {
+      "id": "share_fell",
+      "currency": "USD",
+      "digits": 2,
+      "before": { "amountMinor": 120000, "spentMinor": 110000 },
+      "ownSpentMinor": 110000,
+      "moreMinor": 20000,
+      "shareLeftMinor": 5000,
+      "atMost": null,
+      "then": { "spentMinor": 110000, "moreMinor": 5000 }
+    },
+    {
+      "id": "share_a_cent_smaller",
+      "currency": "USD",
+      "digits": 2,
+      "before": { "amountMinor": 20000, "spentMinor": 12000 },
+      "ownSpentMinor": 12000,
+      "moreMinor": 10000,
+      "shareLeftMinor": 9999,
+      "atMost": null,
+      "then": { "spentMinor": 12000, "moreMinor": 9999 }
+    },
+    {
+      "id": "share_a_cent_larger",
+      "currency": "USD",
+      "digits": 2,
+      "before": { "amountMinor": 20000, "spentMinor": 12000 },
+      "ownSpentMinor": 12000,
+      "moreMinor": 10000,
+      "shareLeftMinor": 10001,
+      "atMost": null,
+      "then": { "spentMinor": 12000, "moreMinor": 10000 }
+    },
+    {
+      "id": "share_unknown",
+      "currency": "USD",
+      "digits": 2,
+      "before": { "amountMinor": 20000, "spentMinor": 12000 },
+      "ownSpentMinor": 12000,
+      "moreMinor": 10000,
+      "shareLeftMinor": null,
+      "atMost": null,
+      "then": { "refuse": "share_unknown" }
+    },
+    {
+      "id": "share_unknown_before_all",
+      "currency": "USD",
+      "digits": 2,
+      "before": null,
+      "ownSpentMinor": null,
+      "moreMinor": 0,
+      "shareLeftMinor": null,
+      "atMost": null,
+      "then": { "refuse": "share_unknown" }
+    },
+    {
+      "id": "share_used_up_before_spent",
+      "currency": "USD",
+      "digits": 2,
+      "before": null,
+      "ownSpentMinor": null,
+      "moreMinor": 10000,
+      "shareLeftMinor": 99,
+      "atMost": null,
+      "then": { "refuse": "share_used_up" }
+    },
+    {
+      "id": "usd_share_99",
+      "currency": "USD",
+      "digits": 2,
+      "before": { "amountMinor": 50000, "spentMinor": 48000 },
+      "ownSpentMinor": 48000,
+      "moreMinor": 10000,
+      "shareLeftMinor": 99,
+      "atMost": null,
+      "then": { "refuse": "share_used_up" }
+    },
+    {
+      "id": "usd_share_100",
+      "currency": "USD",
+      "digits": 2,
+      "before": { "amountMinor": 50000, "spentMinor": 48000 },
+      "ownSpentMinor": 48000,
+      "moreMinor": 10000,
+      "shareLeftMinor": 100,
+      "atMost": null,
+      "then": { "spentMinor": 48000, "moreMinor": 100 }
+    },
+    {
+      "id": "usd_share_0",
+      "currency": "USD",
+      "digits": 2,
+      "before": null,
+      "ownSpentMinor": 0,
+      "moreMinor": 10000,
+      "shareLeftMinor": 0,
+      "atMost": null,
+      "then": { "refuse": "share_used_up" }
+    },
+    {
+      "id": "usd_change_99",
+      "currency": "USD",
+      "digits": 2,
+      "before": { "amountMinor": 20000, "spentMinor": 12000 },
+      "ownSpentMinor": 12000,
+      "moreMinor": 99,
+      "shareLeftMinor": 10000,
+      "atMost": null,
+      "then": { "refuse": "share_used_up" }
+    },
+    {
+      "id": "usd_change_100",
+      "currency": "USD",
+      "digits": 2,
+      "before": { "amountMinor": 20000, "spentMinor": 12000 },
+      "ownSpentMinor": 12000,
+      "moreMinor": 100,
+      "shareLeftMinor": 10000,
+      "atMost": null,
+      "then": { "spentMinor": 12000, "moreMinor": 100 }
+    },
+    {
+      "id": "usd_change_0",
+      "currency": "USD",
+      "digits": 2,
+      "before": { "amountMinor": 20000, "spentMinor": 12000 },
+      "ownSpentMinor": 12000,
+      "moreMinor": 0,
+      "shareLeftMinor": 10000,
+      "atMost": null,
+      "then": { "refuse": "share_used_up" }
+    },
+    {
+      "id": "usd_below_unit_low_cap_there",
+      "currency": "USD",
+      "digits": 2,
+      "before": { "amountMinor": 100, "spentMinor": 40 },
+      "ownSpentMinor": 40,
+      "moreMinor": 30,
+      "shareLeftMinor": 30,
+      "atMost": null,
+      "then": { "refuse": "share_used_up" }
+    },
+    {
+      "id": "jpy_share_0",
+      "currency": "JPY",
+      "digits": 0,
+      "before": { "amountMinor": 8000, "spentMinor": 5000 },
+      "ownSpentMinor": 5000,
+      "moreMinor": 3000,
+      "shareLeftMinor": 0,
+      "atMost": null,
+      "then": { "refuse": "share_used_up" }
+    },
+    {
+      "id": "jpy_share_1",
+      "currency": "JPY",
+      "digits": 0,
+      "before": { "amountMinor": 8000, "spentMinor": 5000 },
+      "ownSpentMinor": 5000,
+      "moreMinor": 3000,
+      "shareLeftMinor": 1,
+      "atMost": null,
+      "then": { "spentMinor": 5000, "moreMinor": 1 }
+    },
+    {
+      "id": "twd_share_99",
+      "currency": "TWD",
+      "digits": 2,
+      "before": { "amountMinor": 150000, "spentMinor": 32000 },
+      "ownSpentMinor": 32000,
+      "moreMinor": 118050,
+      "shareLeftMinor": 99,
+      "atMost": null,
+      "then": { "refuse": "share_used_up" }
+    },
+    {
+      "id": "twd_share_100",
+      "currency": "TWD",
+      "digits": 2,
+      "before": { "amountMinor": 150000, "spentMinor": 32000 },
+      "ownSpentMinor": 32000,
+      "moreMinor": 118050,
+      "shareLeftMinor": 100,
+      "atMost": null,
+      "then": { "spentMinor": 32000, "moreMinor": 100 }
+    },
+    {
+      "id": "twd_rest_is_not_rounded",
+      "currency": "TWD",
+      "digits": 2,
+      "before": { "amountMinor": 120000, "spentMinor": 100000 },
+      "ownSpentMinor": 100000,
+      "moreMinor": 35050,
+      "shareLeftMinor": 50000,
+      "atMost": null,
+      "then": { "spentMinor": 100000, "moreMinor": 35050 }
+    },
+    {
+      "id": "bhd_share_999",
+      "currency": "BHD",
+      "digits": 3,
+      "before": null,
+      "ownSpentMinor": 0,
+      "moreMinor": 5000,
+      "shareLeftMinor": 999,
+      "atMost": null,
+      "then": { "refuse": "share_used_up" }
+    },
+    {
+      "id": "bhd_share_1000",
+      "currency": "BHD",
+      "digits": 3,
+      "before": null,
+      "ownSpentMinor": 0,
+      "moreMinor": 5000,
+      "shareLeftMinor": 1000,
+      "atMost": null,
+      "then": { "spentMinor": 0, "moreMinor": 1000 }
+    },
+    {
+      "id": "pkr_share_0",
+      "currency": "PKR",
+      "digits": 0,
+      "before": { "amountMinor": 4000, "spentMinor": 1500 },
+      "ownSpentMinor": 1500,
+      "moreMinor": 2500,
+      "shareLeftMinor": 0,
+      "atMost": null,
+      "then": { "refuse": "share_used_up" }
+    },
+    {
+      "id": "pkr_share_1",
+      "currency": "PKR",
+      "digits": 0,
+      "before": { "amountMinor": 4000, "spentMinor": 1500 },
+      "ownSpentMinor": 1500,
+      "moreMinor": 2500,
+      "shareLeftMinor": 1,
+      "atMost": null,
+      "then": { "spentMinor": 1500, "moreMinor": 1 }
+    },
+    {
+      "id": "second_counts_anew",
+      "currency": "USD",
+      "digits": 2,
+      "before": { "amountMinor": 22000, "spentMinor": 0 },
+      "ownSpentMinor": 12000,
+      "moreMinor": 10000,
+      "shareLeftMinor": 10000,
+      "atMost": 22000,
+      "then": { "spentMinor": 0, "moreMinor": 10000 }
+    },
+    {
+      "id": "second_share_fell",
+      "currency": "USD",
+      "digits": 2,
+      "before": { "amountMinor": 22000, "spentMinor": 0 },
+      "ownSpentMinor": 12000,
+      "moreMinor": 10000,
+      "shareLeftMinor": 7000,
+      "atMost": 22000,
+      "then": { "spentMinor": 0, "moreMinor": 7000 }
+    },
+    {
+      "id": "second_share_99",
+      "currency": "USD",
+      "digits": 2,
+      "before": { "amountMinor": 22000, "spentMinor": 0 },
+      "ownSpentMinor": 12000,
+      "moreMinor": 10000,
+      "shareLeftMinor": 99,
+      "atMost": 22000,
+      "then": { "refuse": "share_used_up" }
+    },
+    {
+      "id": "second_share_unknown",
+      "currency": "USD",
+      "digits": 2,
+      "before": { "amountMinor": 22000, "spentMinor": 0 },
+      "ownSpentMinor": 12000,
+      "moreMinor": 10000,
+      "shareLeftMinor": null,
+      "atMost": 22000,
+      "then": { "refuse": "share_unknown" }
+    },
+    {
+      "id": "second_exactly_at_most",
+      "currency": "USD",
+      "digits": 2,
+      "before": { "amountMinor": 100000, "spentMinor": 94000 },
+      "ownSpentMinor": 95000,
+      "moreMinor": 20000,
+      "shareLeftMinor": 6000,
+      "atMost": 100000,
+      "then": { "spentMinor": 94000, "moreMinor": 6000 }
+    },
+    {
+      "id": "second_a_cent_over_at_most",
+      "currency": "USD",
+      "digits": 2,
+      "before": { "amountMinor": 100000, "spentMinor": 94000 },
+      "ownSpentMinor": 95000,
+      "moreMinor": 20000,
+      "shareLeftMinor": 6001,
+      "atMost": 100000,
+      "then": { "spentMinor": 94000, "moreMinor": 6000 }
+    },
+    {
+      "id": "second_share_grew",
+      "currency": "USD",
+      "digits": 2,
+      "before": { "amountMinor": 100000, "spentMinor": 94000 },
+      "ownSpentMinor": 95000,
+      "moreMinor": 20000,
+      "shareLeftMinor": 20000,
+      "atMost": 100000,
+      "then": { "spentMinor": 94000, "moreMinor": 6000 }
+    }
+  ],
+  "judge": [
+    {
+      "id": "later_right",
+      "askedMinor": 22000,
+      "wholeUnitMinor": 100,
+      "usedSpentMinor": 12000,
+      "after": { "amountMinor": 22000, "spentMinor": 12000 },
+      "second": false,
+      "first": false,
+      "ownSpentMinor": 12000,
+      "sinceSetMs": 0,
+      "then": "done"
+    },
+    {
+      "id": "later_own_unknown",
+      "askedMinor": 22000,
+      "wholeUnitMinor": 100,
+      "usedSpentMinor": 12000,
+      "after": { "amountMinor": 22000, "spentMinor": 12000 },
+      "second": false,
+      "first": false,
+      "ownSpentMinor": null,
+      "sinceSetMs": 0,
+      "then": "done"
+    },
+    {
+      "id": "later_spent_higher",
+      "askedMinor": 22000,
+      "wholeUnitMinor": 100,
+      "usedSpentMinor": 12000,
+      "after": { "amountMinor": 22000, "spentMinor": 12001 },
+      "second": false,
+      "first": false,
+      "ownSpentMinor": 12000,
+      "sinceSetMs": 0,
+      "then": "done"
+    },
+    {
+      "id": "later_spent_a_cent_lower",
+      "askedMinor": 22000,
+      "wholeUnitMinor": 100,
+      "usedSpentMinor": 12000,
+      "after": { "amountMinor": 22000, "spentMinor": 11999 },
+      "second": false,
+      "first": false,
+      "ownSpentMinor": 12000,
+      "sinceSetMs": 0,
+      "then": { "again": { "spentMinor": 11999 } }
+    },
+    {
+      "id": "later_counts_anew",
+      "askedMinor": 22000,
+      "wholeUnitMinor": 100,
+      "usedSpentMinor": 12000,
+      "after": { "amountMinor": 22000, "spentMinor": 0 },
+      "second": false,
+      "first": false,
+      "ownSpentMinor": 12000,
+      "sinceSetMs": 0,
+      "then": { "again": { "spentMinor": 0 } }
+    },
+    {
+      "id": "later_counts_anew_late",
+      "askedMinor": 22000,
+      "wholeUnitMinor": 100,
+      "usedSpentMinor": 12000,
+      "after": { "amountMinor": 22000, "spentMinor": 300 },
+      "second": false,
+      "first": false,
+      "ownSpentMinor": 12000,
+      "sinceSetMs": 900000,
+      "then": { "again": { "spentMinor": 300 } }
+    },
+    {
+      "id": "one_unit_lower",
+      "askedMinor": 22000,
+      "wholeUnitMinor": 100,
+      "usedSpentMinor": 12000,
+      "after": { "amountMinor": 21900, "spentMinor": 12000 },
+      "second": false,
+      "first": false,
+      "ownSpentMinor": 12000,
+      "sinceSetMs": 0,
+      "then": "done"
+    },
+    {
+      "id": "one_unit_lower_spent_higher",
+      "askedMinor": 22000,
+      "wholeUnitMinor": 100,
+      "usedSpentMinor": 12000,
+      "after": { "amountMinor": 21900, "spentMinor": 12100 },
+      "second": false,
+      "first": false,
+      "ownSpentMinor": 12000,
+      "sinceSetMs": 0,
+      "then": "done"
+    },
+    {
+      "id": "one_unit_lower_counts_anew",
+      "askedMinor": 22000,
+      "wholeUnitMinor": 100,
+      "usedSpentMinor": 12000,
+      "after": { "amountMinor": 21900, "spentMinor": 0 },
+      "second": false,
+      "first": false,
+      "ownSpentMinor": 12000,
+      "sinceSetMs": 0,
+      "then": { "again": { "spentMinor": 0 } }
+    },
+    {
+      "id": "a_cent_more_than_unit_lower",
+      "askedMinor": 22000,
+      "wholeUnitMinor": 100,
+      "usedSpentMinor": 12000,
+      "after": { "amountMinor": 21899, "spentMinor": 12000 },
+      "second": false,
+      "first": false,
+      "ownSpentMinor": 12000,
+      "sinceSetMs": 0,
+      "then": { "lookAgainMs": 60000 }
+    },
+    {
+      "id": "a_cent_more_than_unit_lower_at_15",
+      "askedMinor": 22000,
+      "wholeUnitMinor": 100,
+      "usedSpentMinor": 12000,
+      "after": { "amountMinor": 21899, "spentMinor": 12000 },
+      "second": false,
+      "first": false,
+      "ownSpentMinor": 12000,
+      "sinceSetMs": 900000,
+      "then": { "refuse": "not_confirmed" }
+    },
+    {
+      "id": "a_cent_higher",
+      "askedMinor": 22000,
+      "wholeUnitMinor": 100,
+      "usedSpentMinor": 12000,
+      "after": { "amountMinor": 22001, "spentMinor": 12000 },
+      "second": false,
+      "first": false,
+      "ownSpentMinor": 12000,
+      "sinceSetMs": 0,
+      "then": { "lookAgainMs": 60000 }
+    },
+    {
+      "id": "a_cent_higher_at_15",
+      "askedMinor": 22000,
+      "wholeUnitMinor": 100,
+      "usedSpentMinor": 12000,
+      "after": { "amountMinor": 22001, "spentMinor": 12000 },
+      "second": false,
+      "first": false,
+      "ownSpentMinor": 12000,
+      "sinceSetMs": 900000,
+      "then": { "refuse": "not_confirmed" }
+    },
+    {
+      "id": "old_cap_there",
+      "askedMinor": 22000,
+      "wholeUnitMinor": 100,
+      "usedSpentMinor": 12000,
+      "after": { "amountMinor": 20000, "spentMinor": 12000 },
+      "second": false,
+      "first": false,
+      "ownSpentMinor": 12000,
+      "sinceSetMs": 180000,
+      "then": { "lookAgainMs": 60000 }
+    },
+    {
+      "id": "not_visible_and_counts_anew",
+      "askedMinor": 22000,
+      "wholeUnitMinor": 100,
+      "usedSpentMinor": 12000,
+      "after": { "amountMinor": 20000, "spentMinor": 0 },
+      "second": false,
+      "first": false,
+      "ownSpentMinor": 12000,
+      "sinceSetMs": 0,
+      "then": { "lookAgainMs": 60000 }
+    },
+    {
+      "id": "not_visible_and_counts_anew_at_15",
+      "askedMinor": 22000,
+      "wholeUnitMinor": 100,
+      "usedSpentMinor": 12000,
+      "after": { "amountMinor": 20000, "spentMinor": 0 },
+      "second": false,
+      "first": false,
+      "ownSpentMinor": 12000,
+      "sinceSetMs": 900000,
+      "then": { "refuse": "not_confirmed" }
+    },
+    {
+      "id": "none_there",
+      "askedMinor": 10000,
+      "wholeUnitMinor": 100,
+      "usedSpentMinor": 0,
+      "after": null,
+      "second": false,
+      "first": true,
+      "ownSpentMinor": 0,
+      "sinceSetMs": 0,
+      "then": { "lookAgainMs": 60000 }
+    },
+    {
+      "id": "none_there_just_before_15",
+      "askedMinor": 10000,
+      "wholeUnitMinor": 100,
+      "usedSpentMinor": 0,
+      "after": null,
+      "second": false,
+      "first": true,
+      "ownSpentMinor": 0,
+      "sinceSetMs": 899999,
+      "then": { "lookAgainMs": 60000 }
+    },
+    {
+      "id": "none_there_at_15",
+      "askedMinor": 10000,
+      "wholeUnitMinor": 100,
+      "usedSpentMinor": 0,
+      "after": null,
+      "second": false,
+      "first": true,
+      "ownSpentMinor": 0,
+      "sinceSetMs": 900000,
+      "then": { "refuse": "not_confirmed" }
+    },
+    {
+      "id": "later_none_there",
+      "askedMinor": 22000,
+      "wholeUnitMinor": 100,
+      "usedSpentMinor": 12000,
+      "after": null,
+      "second": false,
+      "first": false,
+      "ownSpentMinor": 12000,
+      "sinceSetMs": 0,
+      "then": { "lookAgainMs": 60000 }
+    },
+    {
+      "id": "first_own_0",
+      "askedMinor": 10000,
+      "wholeUnitMinor": 100,
+      "usedSpentMinor": 0,
+      "after": { "amountMinor": 10000, "spentMinor": 0 },
+      "second": false,
+      "first": true,
+      "ownSpentMinor": 0,
+      "sinceSetMs": 0,
+      "then": "done"
+    },
+    {
+      "id": "first_own_1",
+      "askedMinor": 10001,
+      "wholeUnitMinor": 100,
+      "usedSpentMinor": 1,
+      "after": { "amountMinor": 10001, "spentMinor": 1 },
+      "second": false,
+      "first": true,
+      "ownSpentMinor": 1,
+      "sinceSetMs": 0,
+      "then": { "lookAgainMs": 900000 }
+    },
+    {
+      "id": "first_right",
+      "askedMinor": 15000,
+      "wholeUnitMinor": 100,
+      "usedSpentMinor": 5000,
+      "after": { "amountMinor": 15000, "spentMinor": 5000 },
+      "second": false,
+      "first": true,
+      "ownSpentMinor": 5000,
+      "sinceSetMs": 0,
+      "then": { "lookAgainMs": 900000 }
+    },
+    {
+      "id": "first_right_after_3_minutes",
+      "askedMinor": 15000,
+      "wholeUnitMinor": 100,
+      "usedSpentMinor": 5000,
+      "after": { "amountMinor": 15000, "spentMinor": 5000 },
+      "second": false,
+      "first": true,
+      "ownSpentMinor": 5000,
+      "sinceSetMs": 180000,
+      "then": { "lookAgainMs": 720000 }
+    },
+    {
+      "id": "first_right_just_before_15",
+      "askedMinor": 15000,
+      "wholeUnitMinor": 100,
+      "usedSpentMinor": 5000,
+      "after": { "amountMinor": 15000, "spentMinor": 5200 },
+      "second": false,
+      "first": true,
+      "ownSpentMinor": 5000,
+      "sinceSetMs": 899999,
+      "then": { "lookAgainMs": 1 }
+    },
+    {
+      "id": "first_right_at_15",
+      "askedMinor": 15000,
+      "wholeUnitMinor": 100,
+      "usedSpentMinor": 5000,
+      "after": { "amountMinor": 15000, "spentMinor": 5200 },
+      "second": false,
+      "first": true,
+      "ownSpentMinor": 5000,
+      "sinceSetMs": 900000,
+      "then": "done"
+    },
+    {
+      "id": "first_counts_anew",
+      "askedMinor": 15000,
+      "wholeUnitMinor": 100,
+      "usedSpentMinor": 5000,
+      "after": { "amountMinor": 15000, "spentMinor": 0 },
+      "second": false,
+      "first": true,
+      "ownSpentMinor": 5000,
+      "sinceSetMs": 0,
+      "then": { "again": { "spentMinor": 0 } }
+    },
+    {
+      "id": "first_counts_anew_at_15",
+      "askedMinor": 15000,
+      "wholeUnitMinor": 100,
+      "usedSpentMinor": 5000,
+      "after": { "amountMinor": 15000, "spentMinor": 200 },
+      "second": false,
+      "first": true,
+      "ownSpentMinor": 5000,
+      "sinceSetMs": 900000,
+      "then": { "again": { "spentMinor": 200 } }
+    },
+    {
+      "id": "second_right",
+      "askedMinor": 10000,
+      "wholeUnitMinor": 100,
+      "usedSpentMinor": 0,
+      "after": { "amountMinor": 10000, "spentMinor": 0 },
+      "second": true,
+      "first": false,
+      "ownSpentMinor": 12000,
+      "sinceSetMs": 0,
+      "then": "done"
+    },
+    {
+      "id": "second_of_first_right",
+      "askedMinor": 10000,
+      "wholeUnitMinor": 100,
+      "usedSpentMinor": 0,
+      "after": { "amountMinor": 10000, "spentMinor": 0 },
+      "second": true,
+      "first": true,
+      "ownSpentMinor": 5000,
+      "sinceSetMs": 0,
+      "then": { "lookAgainMs": 900000 }
+    },
+    {
+      "id": "second_of_first_right_at_15",
+      "askedMinor": 10000,
+      "wholeUnitMinor": 100,
+      "usedSpentMinor": 0,
+      "after": { "amountMinor": 10000, "spentMinor": 300 },
+      "second": true,
+      "first": true,
+      "ownSpentMinor": 5000,
+      "sinceSetMs": 900000,
+      "then": "done"
+    },
+    {
+      "id": "second_one_unit_lower",
+      "askedMinor": 10000,
+      "wholeUnitMinor": 100,
+      "usedSpentMinor": 0,
+      "after": { "amountMinor": 9900, "spentMinor": 0 },
+      "second": true,
+      "first": false,
+      "ownSpentMinor": 12000,
+      "sinceSetMs": 0,
+      "then": "done"
+    },
+    {
+      "id": "second_lower_again",
+      "askedMinor": 12000,
+      "wholeUnitMinor": 100,
+      "usedSpentMinor": 2000,
+      "after": { "amountMinor": 12000, "spentMinor": 500 },
+      "second": true,
+      "first": true,
+      "ownSpentMinor": 5000,
+      "sinceSetMs": 0,
+      "then": { "refuse": "cap_unclear" }
+    },
+    {
+      "id": "second_lower_again_a_cent",
+      "askedMinor": 12000,
+      "wholeUnitMinor": 100,
+      "usedSpentMinor": 2000,
+      "after": { "amountMinor": 12000, "spentMinor": 1999 },
+      "second": true,
+      "first": false,
+      "ownSpentMinor": 12000,
+      "sinceSetMs": 0,
+      "then": { "refuse": "cap_unclear" }
+    },
+    {
+      "id": "second_first_cap_there",
+      "askedMinor": 10000,
+      "wholeUnitMinor": 100,
+      "usedSpentMinor": 0,
+      "after": { "amountMinor": 22000, "spentMinor": 0 },
+      "second": true,
+      "first": false,
+      "ownSpentMinor": 12000,
+      "sinceSetMs": 0,
+      "then": { "lookAgainMs": 60000 }
+    },
+    {
+      "id": "second_not_visible_and_lower",
+      "askedMinor": 12000,
+      "wholeUnitMinor": 100,
+      "usedSpentMinor": 2000,
+      "after": { "amountMinor": 15000, "spentMinor": 500 },
+      "second": true,
+      "first": true,
+      "ownSpentMinor": 5000,
+      "sinceSetMs": 0,
+      "then": { "lookAgainMs": 60000 }
+    },
+    {
+      "id": "second_not_visible_just_before_15",
+      "askedMinor": 10000,
+      "wholeUnitMinor": 100,
+      "usedSpentMinor": 0,
+      "after": { "amountMinor": 22000, "spentMinor": 0 },
+      "second": true,
+      "first": false,
+      "ownSpentMinor": 12000,
+      "sinceSetMs": 899999,
+      "then": { "lookAgainMs": 60000 }
+    },
+    {
+      "id": "second_not_visible_at_15",
+      "askedMinor": 10000,
+      "wholeUnitMinor": 100,
+      "usedSpentMinor": 0,
+      "after": { "amountMinor": 22000, "spentMinor": 0 },
+      "second": true,
+      "first": false,
+      "ownSpentMinor": 12000,
+      "sinceSetMs": 900000,
+      "then": { "refuse": "cap_unclear" }
+    },
+    {
+      "id": "second_none_there_at_15",
+      "askedMinor": 10000,
+      "wholeUnitMinor": 100,
+      "usedSpentMinor": 0,
+      "after": null,
+      "second": true,
+      "first": true,
+      "ownSpentMinor": 5000,
+      "sinceSetMs": 900000,
+      "then": { "refuse": "cap_unclear" }
+    },
+    {
+      "id": "jpy_one_unit_lower",
+      "askedMinor": 8000,
+      "wholeUnitMinor": 1,
+      "usedSpentMinor": 5000,
+      "after": { "amountMinor": 7999, "spentMinor": 5000 },
+      "second": false,
+      "first": false,
+      "ownSpentMinor": 5000,
+      "sinceSetMs": 0,
+      "then": "done"
+    },
+    {
+      "id": "jpy_two_units_lower",
+      "askedMinor": 8000,
+      "wholeUnitMinor": 1,
+      "usedSpentMinor": 5000,
+      "after": { "amountMinor": 7998, "spentMinor": 5000 },
+      "second": false,
+      "first": false,
+      "ownSpentMinor": 5000,
+      "sinceSetMs": 0,
+      "then": { "lookAgainMs": 60000 }
+    },
+    {
+      "id": "twd_right",
+      "askedMinor": 135000,
+      "wholeUnitMinor": 100,
+      "usedSpentMinor": 100000,
+      "after": { "amountMinor": 135000, "spentMinor": 100000 },
+      "second": false,
+      "first": false,
+      "ownSpentMinor": 100000,
+      "sinceSetMs": 0,
+      "then": "done"
+    },
+    {
+      "id": "twd_one_unit_lower",
+      "askedMinor": 135000,
+      "wholeUnitMinor": 100,
+      "usedSpentMinor": 100000,
+      "after": { "amountMinor": 134900, "spentMinor": 100000 },
+      "second": false,
+      "first": false,
+      "ownSpentMinor": 100000,
+      "sinceSetMs": 0,
+      "then": "done"
+    },
+    {
+      "id": "twd_two_units_lower",
+      "askedMinor": 135000,
+      "wholeUnitMinor": 100,
+      "usedSpentMinor": 100000,
+      "after": { "amountMinor": 134800, "spentMinor": 100000 },
+      "second": false,
+      "first": false,
+      "ownSpentMinor": 100000,
+      "sinceSetMs": 0,
+      "then": { "lookAgainMs": 60000 }
+    },
+    {
+      "id": "bhd_one_unit_lower",
+      "askedMinor": 6230,
+      "wholeUnitMinor": 1000,
+      "usedSpentMinor": 5000,
+      "after": { "amountMinor": 5230, "spentMinor": 5000 },
+      "second": false,
+      "first": false,
+      "ownSpentMinor": 5000,
+      "sinceSetMs": 0,
+      "then": "done"
+    },
+    {
+      "id": "bhd_more_than_unit_lower",
+      "askedMinor": 6230,
+      "wholeUnitMinor": 1000,
+      "usedSpentMinor": 5000,
+      "after": { "amountMinor": 5220, "spentMinor": 5000 },
+      "second": false,
+      "first": false,
+      "ownSpentMinor": 5000,
+      "sinceSetMs": 0,
+      "then": { "lookAgainMs": 60000 }
+    },
+    {
+      "id": "pkr_right",
+      "askedMinor": 4000,
+      "wholeUnitMinor": 1,
+      "usedSpentMinor": 1500,
+      "after": { "amountMinor": 4000, "spentMinor": 1501 },
+      "second": false,
+      "first": false,
+      "ownSpentMinor": 1500,
+      "sinceSetMs": 0,
+      "then": "done"
+    }
+  ],
+  "start": [
+    {
+      "id": "equal",
+      "cap": { "amountMinor": 15000, "spentMinor": 5000 },
+      "shareLeftMinor": 10000,
+      "wholeUnitMinor": 100,
+      "ok": true
+    },
+    {
+      "id": "cap_leaves_less",
+      "cap": { "amountMinor": 12000, "spentMinor": 5000 },
+      "shareLeftMinor": 10000,
+      "wholeUnitMinor": 100,
+      "ok": true
+    },
+    {
+      "id": "a_cent_over",
+      "cap": { "amountMinor": 15001, "spentMinor": 5000 },
+      "shareLeftMinor": 10000,
+      "wholeUnitMinor": 100,
+      "ok": true
+    },
+    {
+      "id": "under_5_over",
+      "cap": { "amountMinor": 15499, "spentMinor": 5000 },
+      "shareLeftMinor": 10000,
+      "wholeUnitMinor": 100,
+      "ok": true
+    },
+    {
+      "id": "5_over",
+      "cap": { "amountMinor": 15500, "spentMinor": 5000 },
+      "shareLeftMinor": 10000,
+      "wholeUnitMinor": 100,
+      "ok": false
+    },
+    {
+      "id": "far_over",
+      "cap": { "amountMinor": 50000, "spentMinor": 0 },
+      "shareLeftMinor": 10000,
+      "wholeUnitMinor": 100,
+      "ok": false
+    },
+    {
+      "id": "cap_reached",
+      "cap": { "amountMinor": 5000, "spentMinor": 5000 },
+      "shareLeftMinor": 10000,
+      "wholeUnitMinor": 100,
+      "ok": true
+    },
+    {
+      "id": "spent_over_cap",
+      "cap": { "amountMinor": 5000, "spentMinor": 5100 },
+      "shareLeftMinor": 10000,
+      "wholeUnitMinor": 100,
+      "ok": true
+    },
+    { "id": "no_cap", "cap": null, "shareLeftMinor": 10000, "wholeUnitMinor": 100, "ok": false },
+    {
+      "id": "no_cap_no_share",
+      "cap": null,
+      "shareLeftMinor": null,
+      "wholeUnitMinor": 100,
+      "ok": false
+    },
+    {
+      "id": "no_share",
+      "cap": { "amountMinor": 15000, "spentMinor": 5000 },
+      "shareLeftMinor": null,
+      "wholeUnitMinor": 100,
+      "ok": false
+    },
+    {
+      "id": "one_unit",
+      "cap": { "amountMinor": 5100, "spentMinor": 5000 },
+      "shareLeftMinor": 100,
+      "wholeUnitMinor": 100,
+      "ok": true
+    },
+    {
+      "id": "one_unit_under_5_over",
+      "cap": { "amountMinor": 5104, "spentMinor": 5000 },
+      "shareLeftMinor": 100,
+      "wholeUnitMinor": 100,
+      "ok": true
+    },
+    {
+      "id": "one_unit_5_over",
+      "cap": { "amountMinor": 5105, "spentMinor": 5000 },
+      "shareLeftMinor": 100,
+      "wholeUnitMinor": 100,
+      "ok": false
+    },
+    {
+      "id": "share_99",
+      "cap": { "amountMinor": 5099, "spentMinor": 5000 },
+      "shareLeftMinor": 99,
+      "wholeUnitMinor": 100,
+      "ok": false
+    },
+    {
+      "id": "share_99_cap_reached",
+      "cap": { "amountMinor": 5000, "spentMinor": 5000 },
+      "shareLeftMinor": 99,
+      "wholeUnitMinor": 100,
+      "ok": false
+    },
+    {
+      "id": "both_40",
+      "cap": { "amountMinor": 5040, "spentMinor": 5000 },
+      "shareLeftMinor": 40,
+      "wholeUnitMinor": 100,
+      "ok": false
+    },
+    {
+      "id": "both_0",
+      "cap": { "amountMinor": 5000, "spentMinor": 5000 },
+      "shareLeftMinor": 0,
+      "wholeUnitMinor": 100,
+      "ok": false
+    },
+    {
+      "id": "old_cap_share_0",
+      "cap": { "amountMinor": 50000, "spentMinor": 0 },
+      "shareLeftMinor": 0,
+      "wholeUnitMinor": 100,
+      "ok": false
+    },
+    {
+      "id": "5_percent_between_cents_under",
+      "cap": { "amountMinor": 5106, "spentMinor": 5000 },
+      "shareLeftMinor": 101,
+      "wholeUnitMinor": 100,
+      "ok": true
+    },
+    {
+      "id": "5_percent_between_cents_over",
+      "cap": { "amountMinor": 5107, "spentMinor": 5000 },
+      "shareLeftMinor": 101,
+      "wholeUnitMinor": 100,
+      "ok": false
+    },
+    {
+      "id": "jpy_one_unit",
+      "cap": { "amountMinor": 5001, "spentMinor": 5000 },
+      "shareLeftMinor": 1,
+      "wholeUnitMinor": 1,
+      "ok": true
+    },
+    {
+      "id": "jpy_share_0",
+      "cap": { "amountMinor": 5000, "spentMinor": 5000 },
+      "shareLeftMinor": 0,
+      "wholeUnitMinor": 1,
+      "ok": false
+    },
+    {
+      "id": "jpy_5_over",
+      "cap": { "amountMinor": 5021, "spentMinor": 5000 },
+      "shareLeftMinor": 20,
+      "wholeUnitMinor": 1,
+      "ok": false
+    },
+    {
+      "id": "bhd_one_unit",
+      "cap": { "amountMinor": 6000, "spentMinor": 5000 },
+      "shareLeftMinor": 1000,
+      "wholeUnitMinor": 1000,
+      "ok": true
+    },
+    {
+      "id": "bhd_share_999",
+      "cap": { "amountMinor": 5999, "spentMinor": 5000 },
+      "shareLeftMinor": 999,
+      "wholeUnitMinor": 1000,
+      "ok": false
+    }
+  ]
+}
