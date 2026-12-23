@@ -93,29 +93,29 @@
     {
       "id": "K3",
       "name": "Speed at volume",
-      "target": "not worse than at the start commit 79663d67",
-      "how": "pnpm kpi:k3 --gate, then pnpm kpi:k3:compare --base 79663d67",
+      "target": "not worse than on the merged main 4a3dfb7e",
+      "how": "pnpm kpi:k3 --gate, then pnpm kpi:k3:compare --base 4a3dfb7e",
       "step": "TS7AS12"
     },
     {
       "id": "K5",
       "name": "Signup to workspace",
-      "target": "at target and not worse than at the start commit",
-      "how": "pnpm kpi:k5 --gate against a reading in a worktree of 79663d67",
+      "target": "at target and not worse than on the merged main",
+      "how": "pnpm kpi:k5 --gate against a reading in a worktree of 4a3dfb7e",
       "step": "TS7AS12"
     },
     {
       "id": "K6",
       "name": "Navigation and shell size",
-      "target": "at target and not worse than at the start commit",
-      "how": "pnpm kpi:k6 --gate against a reading in a worktree of 79663d67",
+      "target": "at target and not worse than on the merged main",
+      "how": "pnpm kpi:k6 --gate against a reading in a worktree of 4a3dfb7e",
       "step": "TS7AS12"
     },
     {
       "id": "K7",
       "name": "Configuration fixtures",
-      "target": "at target and not lower than at the start commit",
-      "how": "pnpm kpi:k7 --gate against a reading in a worktree of 79663d67",
+      "target": "at target and not lower than on the merged main",
+      "how": "pnpm kpi:k7 --gate against a reading in a worktree of 4a3dfb7e",
       "step": "TS7AS12"
     }
   ],
@@ -1059,15 +1059,90 @@
       }
     },
     {
+      "id": "TS7AS11c",
+      "title": "check:migrations refuses a new column that fills itself differently on each side (now(), uuid, sequence, identity)",
+      "milestone": "M2",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Closes finding 2 of the TS7AS04b review where an author meets it: such a migration makes primary and standby differ with no sign, and three accounts write migrations. One rule of about 30 lines in the check main already uses; a trial over all 148 migration files reports only 0104 and 1200, both older than any standby and named as exemptions. Opus at high because every later track is judged by it; reviewed on opus at high. Gate as TS7AS11b's (own checks, typecheck, lint, check, the report line of one full pnpm verify) without its standby runs, which TS7AS12 repeats and this step does not touch.",
+      "depends_on": [
+        "TS7AS11b"
+      ],
+      "covers": [
+        "Q31.6"
+      ],
+      "skip_verify": true,
+      "checks": [
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "bash -c 'grep -qE \"^Verify: exit 0 in [0-9.,]+ ?s\" autobuild/reports/TS7AS11c.md || { echo \"the report has no line Verify: exit 0 in <n> s of a full pnpm verify\"; exit 1; }'",
+        "pnpm check:migrations",
+        "pnpm test tools/checks/test",
+        "bash -c 'for f in tools/checks/fixtures/migrations/default-per-side/expect.txt tools/checks/fixtures/migrations/identity-per-side/expect.txt tools/checks/test/migrations-defaults.test.ts; do test -s $f || { echo \"$f is missing\"; exit 1; }; done'",
+        "bash -c 'git diff --quiet HEAD -- packages apps templates e2e tools package.json pnpm-lock.yaml vitest.config.ts \":(exclude)tools/checks/migrations.mjs\" \":(exclude)tools/checks/fixtures/migrations\" \":(exclude)tools/checks/test/migrations-defaults.test.ts\" || { echo \"code outside this step changed\"; git diff --stat HEAD -- packages apps templates e2e tools package.json; exit 1; }; new=$(git ls-files --others --exclude-standard -- packages apps templates e2e tools \":(exclude)tools/checks/migrations.mjs\" \":(exclude)tools/checks/fixtures/migrations\" \":(exclude)tools/checks/test/migrations-defaults.test.ts\"); [ -z \"$new\" ] || { echo \"new files outside this step:\"; echo \"$new\"; exit 1; }'",
+        "bash -c 'git diff --numstat HEAD -- \"docs/*.md\" | awk \"\\$2 != 0 { print; bad = 1 } END { exit bad }\" || { echo \"lines removed from shared documents: only added lines are allowed\"; exit 1; }'",
+        "bash -c 'grep -q \"TS7AS11c\" docs/DECISIONS.md || { echo \"docs/DECISIONS.md has no TS7AS11c line\"; exit 1; }'",
+        "bash -c 'for l in \"Plan changes needed:\" \"For the chain session:\"; do grep -q \"$l\" autobuild/reports/TS7AS11c.md || { echo \"the report lacks $l\"; exit 1; }; done'"
+      ],
+      "protect": [
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "e2e",
+        ".github",
+        "tools/accept",
+        "tools/kpi",
+        "packages/db/migrations",
+        "packages",
+        "apps",
+        "templates",
+        "tools/standby",
+        "tools/rehearse",
+        "tools/seed",
+        "tools/checks/index.json",
+        "package.json",
+        "docs/HOWTO.md",
+        "docs/RUNBOOK.md",
+        "docs/THREAT_MODEL.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
       "id": "TS7AS12",
-      "title": "Acceptance: suites standby and rehearse:standby inside the budget, the track run, KSB1-5 and K1-K7 readings",
+      "title": "Acceptance: suites standby and rehearse:standby inside the budget, full verify to its end, KSB1-5 and K1-K7 readings against the merged main",
       "milestone": "M2",
       "kind": "accept",
       "model": "sonnet",
       "effort": "high",
-      "why": "Runs and records, plus a mechanical budget edit whose every number is checked against a recorded measurement by a check; sonnet at high for the long command sequence and the start-commit worktree; no review because the checks rerun every suite and verify the timeouts; skip_verify because accept:run runs verify itself.",
+      "why": "Runs and records, plus a mechanical budget edit whose every number is checked against a recorded measurement by a check; sonnet at high for the long command sequence and the worktree of main; no review because the checks rerun every suite and verify the timeouts. pnpm verify takes about 1,250 s here and as long on main, over the 1,000 s of its accept suite (owned by the keeper's track TVSP2), so as in T13FS04 (also T14ES13b, TADLS15; owner rule of 18 December 2026, CHAIN_C.md difference 8) it is a plain run outside accept:run that must exit 0 with no failing test and whose time is reported as missed; the limit stays, the suite's entry is not touched, and GitHub's verify on the pull request is the final word. skip_verify because that check runs it.",
       "depends_on": [
         "TS7AS11b",
+        "TS7AS11c",
         "TS7AS08"
       ],
       "covers": [
@@ -1088,13 +1163,23 @@
       "checks": [
         "node -e \"const {execSync}=require('node:child_process');const fs=require('node:fs');const now=JSON.parse(fs.readFileSync('tools/accept/suites.json','utf8')).suites;const was=JSON.parse(execSync('git show HEAD:tools/accept/suites.json',{encoding:'utf8'})).suites;let runs=[];try{runs=JSON.parse(fs.readFileSync('docs/acceptance/suites.json','utf8'))}catch{}const bad=[];for(const w of was)if(!now.find((x)=>x.id===w.id))bad.push(w.id+' was removed');for(const s of now){const w=was.find((x)=>x.id===s.id);if(w&&w.minPassed!==s.minPassed)bad.push(s.id+' minPassed changed');if(w&&s.timeout>w.timeout)bad.push(s.id+' timeout raised');if(w&&w.timeout===s.timeout)continue;const r=runs.find((x)=>x.id===s.id);if(!r||r.result!=='pass'||typeof r.seconds!=='number'){bad.push(s.id+' has no passing measurement in docs/acceptance/suites.json');continue}if(!r.at||Number.isNaN(Date.parse(r.at))||Date.now()-Date.parse(r.at)>3*86400000)bad.push(s.id+' measurement has no date or is older than three days');if(s.timeout<1.5*r.seconds)bad.push(s.id+' timeout '+s.timeout+' s is under 1.5 x '+r.seconds+' s')}for(const id of ['standby','rehearse:standby']){const s=now.find((x)=>x.id===id);if(!s||s.extras)bad.push(id+' is not a core suite')}if(bad.length){console.error(bad.join('\\n'));process.exit(1)}console.log('suites ok')\"",
         "pnpm test tools/accept",
+        "node -e \"const fs=require('node:fs');const {execSync}=require('node:child_process');const r=fs.readFileSync('autobuild/reports/TS7AS12.md','utf8');const bad=[];const n=(s)=>Number(s.replaceAll(',',''));const v=r.match(/^Verify: exit 0 in ([0-9.,]+) s, ([0-9,]+) tests passed, 0 failed, [0-9,]+ skipped/m);if(!v)bad.push('the report has no line: Verify: exit 0 in <s> s, <n> tests passed, 0 failed, <n> skipped');else{const want=n(v[1])>1000?/^Verify time: missed, [0-9.,]+ s of 1,000 s.*TVSP2/m:/^Verify time: met/m;if(!want.test(r))bad.push('the report has no honest line Verify time: for '+v[1]+' s')}const F='docs/acceptance/suites.json';const e=(t)=>JSON.stringify(JSON.parse(t).find((x)=>x.id==='verify'));if(e(fs.readFileSync(F,'utf8'))!==e(execSync('git show HEAD:'+F,{encoding:'utf8',maxBuffer:67108864})))bad.push('the entry verify of '+F+' changed: it stays as main left it');if(bad.length){console.error(bad.join('\\n'));process.exit(1)}console.log('verify is reported as it ran')\"",
         {
           "cmd": "pnpm exec tsx tools/db/prune-test-tenants.mjs --all",
           "timeout_s": 1800
         },
         {
-          "cmd": "pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,standby,rehearse:standby --strict",
-          "timeout_s": 14400
+          "cmd": "bash -c 'if [ \"$(git rev-parse --is-shallow-repository)\" = true ]; then git fetch -q --unshallow origin main; fi; test \"$(git rev-parse --is-shallow-repository)\" = false || { echo \"the clone is shallow: the frozen check needs the full history\"; exit 1; }'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "bash -c 'S=$(date +%s); pnpm verify; R=$?; echo \"pnpm verify: exit $R in $(( $(date +%s) - S )) s, limit of the suite 1000 s\"; exit $R'",
+          "timeout_s": 2400
+        },
+        "node -e \"const j=JSON.parse(require('node:fs').readFileSync('.tmp/verify/vitest.json','utf8'));const bad=[];if(j.success!==true||j.numFailedTests!==0)bad.push(j.numFailedTests+' failed tests');for(const f of j.testResults)if(f.status!=='passed')bad.push('failed: '+f.name);if(!(j.numPassedTests>=59000))bad.push('only '+j.numPassedTests+' tests passed; the merge of main had 59,612: not a full run');if(bad.length){console.error(bad.join('\\n'));process.exit(1)}console.log(j.testResults.length+' files, '+j.numPassedTests+' passed, 0 failed, '+j.numPendingTests+' skipped')\"",
+        {
+          "cmd": "pnpm accept:run --only test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,standby,rehearse:standby --strict",
+          "timeout_s": 5400
         },
         {
           "cmd": "bash -c 'pnpm kpi:k1 --gate && pnpm kpi:k2 --gate && pnpm kpi:k4 --gate'",
@@ -1105,15 +1190,15 @@
         "node -e \"const k=JSON.parse(require('node:fs').readFileSync('autobuild/kpi.json','utf8'));const bad=['KSB1','KSB2','KSB3'].filter((id)=>!k[id]||k[id].pass!==true);if(bad.length){console.error('not passing in autobuild/kpi.json: '+bad.join(', '));process.exit(1)}console.log('KSB1 to KSB3 pass')\"",
         "pnpm test tools/standby/test/tables.test.ts tools/standby/test/no-leak.test.ts",
         {
-          "cmd": "bash -c 'pnpm kpi:k3 --gate && pnpm kpi:k3:compare --base 79663d67ebb527d5e8e3de79d85a1479c7d25151'",
+          "cmd": "bash -c 'pnpm kpi:k3 --gate && pnpm kpi:k3:compare --base 4a3dfb7efe96a48ff64eeee22e377e744e3d1ea5'",
           "timeout_s": 7200
         },
         {
           "cmd": "bash -c 'pnpm kpi:k5 --gate && pnpm kpi:k6 --gate && pnpm kpi:k7 --gate'",
           "timeout_s": 3600
         },
-        "node -e \"const fs=require('node:fs');const was=JSON.parse(fs.readFileSync('autobuild/reports/TS7AS12.kpi-start.json','utf8'));if(was.commit!=='79663d67ebb527d5e8e3de79d85a1479c7d25151'){console.error('kpi-start.json is not from the start commit');process.exit(1)}const now=JSON.parse(fs.readFileSync('autobuild/kpi.json','utf8'));const bad=[];for(const k of ['K5','K6','K7']){if(!was[k]){bad.push(k+' has no start reading');continue}if(!now[k]){bad.push(k+' has no reading');continue}if(!now[k].pass)bad.push(k+' misses its target')}if(was.K5&&now.K5&&now.K5.value>was.K5.value*1.25+0.5)bad.push('K5 '+now.K5.value+' s, at start '+was.K5.value+' s');if(was.K6&&now.K6){if(now.K6.value.navP95Ms>was.K6.value.navP95Ms*1.25+5)bad.push('K6 navigation p95 '+now.K6.value.navP95Ms+' ms, at start '+was.K6.value.navP95Ms);if(now.K6.value.shellKb>was.K6.value.shellKb+0.5)bad.push('K6 shell '+now.K6.value.shellKb+' kB, at start '+was.K6.value.shellKb)}if(was.K7&&now.K7&&now.K7.value<was.K7.value)bad.push('K7 '+now.K7.value+', at start '+was.K7.value);if(bad.length){console.error('K5 to K7: '+bad.join('; '));process.exit(1)}console.log('K5 to K7 at target and not worse than at the start')\"",
-        "bash -c '! git worktree list | grep -q ts7a-start || { echo \"the start-commit worktree is still registered: remove it\"; exit 1; }'",
+        "node -e \"const fs=require('node:fs');const was=JSON.parse(fs.readFileSync('autobuild/reports/TS7AS12.kpi-start.json','utf8'));if(was.commit!=='4a3dfb7efe96a48ff64eeee22e377e744e3d1ea5'){console.error('kpi-start.json is not from the merged main');process.exit(1)}const now=JSON.parse(fs.readFileSync('autobuild/kpi.json','utf8'));const bad=[];for(const k of ['K5','K6','K7']){if(!was[k]){bad.push(k+' has no reading of main');continue}if(!now[k]){bad.push(k+' has no reading');continue}if(!now[k].pass)bad.push(k+' misses its target')}if(was.K5&&now.K5&&now.K5.value>was.K5.value*1.25+0.5)bad.push('K5 '+now.K5.value+' s, on main '+was.K5.value+' s');if(was.K6&&now.K6){if(now.K6.value.navP95Ms>was.K6.value.navP95Ms*1.25+5)bad.push('K6 navigation p95 '+now.K6.value.navP95Ms+' ms, on main '+was.K6.value.navP95Ms);if(now.K6.value.shellKb>was.K6.value.shellKb+0.5)bad.push('K6 shell '+now.K6.value.shellKb+' kB, on main '+was.K6.value.shellKb)}if(was.K7&&now.K7&&now.K7.value<was.K7.value)bad.push('K7 '+now.K7.value+', on main '+was.K7.value);if(bad.length){console.error('K5 to K7: '+bad.join('; '));process.exit(1)}console.log('K5 to K7 at target and not worse than on main')\"",
+        "bash -c '! git worktree list | grep -q ts7a-start || { echo \"the worktree of main is still registered: remove it\"; exit 1; }'",
         "node tools/checks/frozen.mjs --reviewed",
         "bash -c 'for s in TS7AS03 TS7AS06 TS7AS11; do grep -q \"$s\" autobuild/FABLE_OWED.md || { echo \"autobuild/FABLE_OWED.md has no line for $s\"; exit 1; }; done'",
         "bash -c 'git diff --numstat HEAD -- \"docs/*.md\" | awk \"\\$2 != 0 { print; bad = 1 } END { exit bad }\" || { echo \"lines removed from shared documents: only added lines are allowed\"; exit 1; }'",
@@ -1168,13 +1253,14 @@
         "docs/BUILD_REPORT.md",
         "docs/RUNBOOK.md",
         "docs/THREAT_MODEL.md",
-        ".env.example"
+        ".env.example",
+        "docs/HOWTO.md"
       ],
       "review": null
     },
     {
       "id": "TS7AS13",
-      "title": "Documents: RUNBOOK five sections, ARCHITECTURE 10/15/18, HOWTO commands, .env.example, HUMAN_TODO, BUILD_REPORT section",
+      "title": "Documents: RUNBOOK five sections and lines, ARCHITECTURE 10/15/16/18, HOWTO, .env.example, HUMAN_TODO, BUILD_REPORT section",
       "milestone": "M2",
       "kind": "docs",
       "model": "sonnet",
@@ -1191,9 +1277,10 @@
         "bash -c 'git diff --numstat HEAD -- docs .env.example | awk \"\\$2 != 0 { print; bad = 1 } END { exit bad }\" || { echo \"lines removed in docs or .env.example: only added lines are allowed\"; exit 1; }'",
         "bash -c 'for h in \"Set up the standby\" \"When the standby falls behind\" \"Switch to the standby (lost region)\" \"Switch back to the first region\" \"Timed rehearsal of the switch-over\"; do grep -q \"^## $h\" docs/RUNBOOK.md || { echo \"RUNBOOK lacks the section $h\"; exit 1; }; done; for c in standby:check standby:init standby:migrate standby:status standby:watch standby:resume standby:switch standby:cleanup rehearse:standby; do grep -q \"$c\" docs/RUNBOOK.md || { echo \"RUNBOOK does not name $c\"; exit 1; }; done'",
         "bash -c 'grep -q \"^## Final build, track TS7A\" docs/BUILD_REPORT.md || { echo \"BUILD_REPORT lacks the TS7A section\"; exit 1; }; sec=$(sed -n \"/^## Final build, track TS7A/,/^## /p\" docs/BUILD_REPORT.md); for q in Q31.1 Q31.2 Q31.3 Q31.4 Q31.5 Q31.6 Q31.7 Q31.8 Q31.9 Q31.10 Q31.11 Q31.12 Q31.13 KSB1 KSB2 KSB3 KSB4 KSB5; do echo \"$sec\" | grep -q \"$q\" || { echo \"BUILD_REPORT TS7A section misses $q\"; exit 1; }; done'",
-        "bash -c 'for w in standby:migrate STANDBY_URLS STANDBY_REPLICATOR_URLS STANDBY_SOURCE_URLS SWITCH_ SERVICE_UNAVAILABLE; do grep -q \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE misses $w\"; exit 1; }; done; for w in STANDBY_URLS STANDBY_HEARTBEAT_URL STANDBY_HOSTING_REGION; do grep -q \"$w\" .env.example || { echo \".env.example misses $w\"; exit 1; }; done'",
+        "bash -c 'for w in standby:migrate STANDBY_URLS STANDBY_REPLICATOR_URLS STANDBY_SOURCE_URLS SWITCH_ SERVICE_UNAVAILABLE; do grep -q \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE misses $w\"; exit 1; }; done; for w in STANDBY_URLS STANDBY_REPLICATOR_URLS STANDBY_SOURCE_URLS STANDBY_SEQUENCE_MARGIN STANDBY_HEARTBEAT_URL STANDBY_HOSTING_REGION; do grep -q \"$w\" .env.example || { echo \".env.example misses $w\"; exit 1; }; done'",
         "bash -c 'grep -q \"erp_replicator\" docs/HUMAN_TODO.md && grep -q \"standby-lag\" docs/HUMAN_TODO.md || { echo \"HUMAN_TODO lacks the TS7A owner lines\"; exit 1; }'",
         "bash -c 'for w in \"--urls-from-env\" \"not set up yet\" STANDBY_SOURCE_URLS STANDBY_HOSTING_REGION fra1; do grep -q -e \"$w\" docs/RUNBOOK.md || { echo \"RUNBOOK lacks $w\"; exit 1; }; done; sec=$(sed -n \"/^## Set up the standby/,/^## [^S]/p\" docs/RUNBOOK.md); echo \"$sec\" | grep -q erp_backup || { echo \"the set-up section does not name erp_backup\"; exit 1; }; m=$(echo \"$sec\" | grep -n standby:migrate | head -1 | cut -d: -f1); i=$(echo \"$sec\" | grep -n standby:init | head -1 | cut -d: -f1); [ -n \"$m\" ] && [ -n \"$i\" ] && [ \"$m\" -le \"$i\" ] || { echo \"the set-up section does not run standby:migrate before standby:init\"; exit 1; }'",
+        "node -e \"const fs=require('node:fs');const bad=[];const sec=(f,h)=>{const t=('\\n'+fs.readFileSync(f,'utf8')).split('\\n## ').slice(1).find((s)=>s.startsWith(h));if(!t)bad.push(f+' has no section '+h);return (t||'').replace(/\\s+/g,' ')};const need=(f,h,words)=>{const t=sec(f,h);for(const w of words)if(!t.includes(w))bad.push(f+', '+h+': lacks '+w)};const R='docs/RUNBOOK.md';need(R,'Set up the standby',['owner of the database','THREAT_MODEL','--rebuild']);need(R,'Run migrations and online steps',['standby:migrate','default now()','gen_random_uuid','identity','db:parts']);need(R,'Come back at another host from the nightly copy',['drop publication if exists erp_standby','role = \\'none\\'']);need(R,'Switch to the standby (lost region)',['standby.beat_failed','feed:reset','portal','state file','online step','failed']);need(R,'Live updates: after a restore or failover',['standby:switch']);need(R,'The portal project',['standby']);need('docs/HOWTO.md','Add a migration',['default now()','gen_random_uuid','identity','standby']);need('docs/HOWTO.md','Add a dated table',['standby']);need('docs/HOWTO.md','Commands',['standby:init','standby:switch','rehearse:standby']);const H=fs.readFileSync('docs/HUMAN_TODO.md','utf8');if(!/ALTER DATABASE [^\\n]*OWNER TO erp_migrator/i.test(H))bad.push('docs/HUMAN_TODO.md lacks ALTER DATABASE <name> OWNER TO erp_migrator');if(bad.length){console.error(bad.join('\\n'));process.exit(1)}console.log('every open line is there')\"",
         "bash -c 'if git diff HEAD -U0 -- docs/HUMAN_TODO.md | grep -E \"^[+][0-9]+[.]\" | grep -v \"^[+]9[.]TS7A-[0-9]\"; then echo \"a new HUMAN_TODO item has no id 9.TS7A-<n>\"; exit 1; fi'",
         "pnpm check",
         "bash -c 'grep -q \"UI_DEFERRED: none\" autobuild/reports/TS7AS13.md || { echo \"the report lacks UI_DEFERRED: none\"; exit 1; }'",
