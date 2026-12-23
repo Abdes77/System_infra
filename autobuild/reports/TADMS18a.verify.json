@@ -1,0 +1,19 @@
+{
+ "step": "TADMS18a",
+ "at": "2026-12-23T03:50:12.252Z",
+ "exit": 0,
+ "seconds": 1194,
+ "files": 1554,
+ "tests": 59485,
+ "failedTests": 0,
+ "failedFiles": [],
+ "hash": "8e8efdbbfaaa63e1a8d2909f8ca35fa9110904ed90b69b1caa1345f34cb8b7fc",
+ "code": {
+  "packages/server/package.json": "66cf2e593e6007f277c8dab2d97c9abc366dc64f82d9e58c1290fd4ffc4ee6d1",
+  "packages/server/src/advertising/managed/deposit-amount.ts": "a94c72557a594fa4cf09929f8780a71f688c4d9d3810df8c415c658092176b1b",
+  "packages/server/test/advertising/managed/deposit-amount.test.ts": "7c3467f8211f0f9811271c03dd44450e279baa367577ad5a6603c1af17b66d2f",
+  "pnpm-lock.yaml": "d72ef6dfa38d1b5aa6f6cbe028d94aa0f8aeeec4c3685f0422ef3e93d2255303",
+  "pnpm-workspace.yaml": "f8f10dc5f0a4f4f333895b2b17db0c6c7ac5c438c36bf2a34a7220bd90bb3344",
+  "tools/checks/pins.mjs": "4cb3cf97647bd7ca8b31253cae6c2c94cb5f8be3b83b5e8532eaaeca09e44ff9"
+ }
+}

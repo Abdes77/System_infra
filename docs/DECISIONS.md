@@ -5998,3 +5998,7 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADMS03: texts of `ads_advertisers` and ids are null or have at least one character: an empty text would count as known data. Who writes them turns a blank into null.
 - TADMS03: `ads_deposits.request_id` is a text of at most 64 characters, not a uuid: TikTok wants a decimal number as text.
 - TADMS03 (review): `ads_advertisers.no_answer_since` was missing (contract section 6, point 10) and is in 4120 now. Two checks more, because the list of transfers is matched by `sent_at` and `transaction_id` (Q41.1242): a deposit of ours that is `done`, or `failed` by `silence`, keeps `request_id`, `sent_at` and `balance_minor` as in `sending`; an `outside` row has its `transaction_id`. Without them one movement of money could be written as two rows, and money back would count twice.
+- TADMS18a: `outAtReading` takes as third count the one of the reading itself (spending plus balance), not the kept `seenMinor`, which still holds claims in doubt and would make the base of a month too high.
+- TADMS18a: at a reading "in doubt" is `sending` or `unknown`; money in that is `failed` by `silence` has not arrived, money back that is `failed` by `silence` has not returned.
+- TADMS18a: a row of cause `loss` counts only when `done`, with its exact `delta_minor`, whatever its `is_transfer`.
+- TADMS18a: `nextBase` never moves the base for a month that is not later than the one kept.
