@@ -6510,3 +6510,7 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TIMPAS04: an answer with the stop `max_tokens` is not taken even when it has the schema's shape: a cut answer may lack what came next.
 - TIMPAS04: the estimate of a turn without output is capped at 16,000 output tokens, the most the adapter asks for whatever `AI_TASK_OVERRIDES` says.
 - TIMPAS04: a table whose type was asked and that becomes a new type leaves the list without a code: the rules made a new field of each of its columns.
+- TIMPAS06: the figures `all` of `mapping` are those of the tables of the quality cases and, live, the held-out ones, not the fresh ones (as TIMPK's `all` and `fresh` stand apart); cases of another kind are made to mislead and are not scored.
+- TIMPAS06: `mapping` also has `notAsked` (files with a table no model was there to ask for, or whose run threw); KIMP2 does not pass while it is above 0, so a live run that asked nobody is not read as the model's quality.
+- TIMPAS06: a held-out or fresh table is sent as the cases are (`samples: examples`, new fields allowed, the Swedish hints); KIMP2 reads the first row of a report (one model and effort), and `node tools/kpi/intake-map.mjs` writes nothing without `--step`.
+- TIMPAS06: the file of three calls takes two on the right answers, for a settled type lets the rules fill columns; the test asks it with every table called a person, which takes three, and no column is asked twice.
