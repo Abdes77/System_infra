@@ -42,7 +42,8 @@ export interface StoreContext {
 }
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const IDENT = /^[a-z][a-z0-9_]{0,62}$/;
+/** The form of a table name that may stand in SQL text. */
+export const IDENT = /^[a-z][a-z0-9_]{0,62}$/;
 
 /** The type of `typeId` in the schema of the store; `NotFoundError` otherwise (§6.1). */
 export function typeOf(ctx: StoreContext, typeId: unknown): RecordTypeDef {

@@ -13,6 +13,7 @@ import {
   type SchemaView,
   SYSTEM_FIELDS,
   schemaIssues,
+  typedTable,
 } from '@erp/records/model';
 import {
   CONFIG_SCHEMA_VERSION,
@@ -235,6 +236,16 @@ export function changeIssues(before: ConfigStack, after: ConfigStack): ConfigIss
 /** The scope of a rule check: the result of a check never depends on it (§4.2). */
 const CHECK_SCOPE: Scope = { user: { id: null }, now: '1970-01-01T00:00:00.000Z' };
 
+/**
+ * Whether an entry is a live record type on a table whose types only a template brings (`mapAll`,
+ * records.md §1.5): the module's code relies on the template's fields and rules there.
+ */
+const onTemplateTable = (entry: ConfigObject): boolean =>
+  isLive(entry) &&
+  entry.kind === 'record_type' &&
+  entry.body.table !== undefined &&
+  typedTable(entry.body.table)?.mapAll === true;
+
 function entryIssues(docs: ReadDoc[], issues: IssueList): void {
   const below = new Map<string, Placed>();
   const names: string[] = [];
@@ -253,6 +264,9 @@ function entryIssues(docs: ReadDoc[], issues: IssueList): void {
       }
       const reserved = entry.key.startsWith(TENANT_KEY_PREFIX);
       if (!tenant ? reserved : !base && !reserved) issues.add(path, 'reserved_key');
+      if (tenant && !l && !isPatchEntry(entry) && onTemplateTable(entry)) {
+        issues.add(path, 'invalid_storage');
+      }
     }
     lay(below, doc, (entry) => {
       // A patch entry over an object of another kind is `kind_changed` above, not stale.

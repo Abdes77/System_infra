@@ -2298,6 +2298,8 @@ export const rtInvoiceLine = tenantSchema.table(
     netBaseCurrency: text('net_base_currency'),
     taxCategory: text('tax_category'),
     taxRate: taxRate('tax_rate'),
+    /** The code the line was posted with; `tax_code` is the one a person chose (1514). */
+    postedTaxCode: text('posted_tax_code'),
     extra: jsonb('extra').notNull().default({}),
   },
   (t) => [

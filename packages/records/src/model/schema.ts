@@ -3,6 +3,14 @@ import type { ValidationIssue } from '@erp/db';
 import type { FieldDef, RecordTypeDef, SchemaView } from '../contract.ts';
 import { formulaIssues } from '../formula/issues.ts';
 import { parsePattern } from './pattern.ts';
+import {
+  columnDefOf,
+  columnKindOf,
+  documentTypeOf,
+  isSystemField,
+  type TypedTableDef,
+  typedTableOf,
+} from './typed-tables.ts';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const KEY_RE = /^[a-z][a-z0-9_]{0,39}$/;
@@ -72,6 +80,46 @@ function patternSound(type: RecordTypeDef, field: FieldDef): boolean {
   return true;
 }
 
+/**
+ * Whether a field with a column fits the registry (docs/design/part-15.md D3): the table declares
+ * the column with the kind of the field's type; the system writes a system column, so a formula
+ * has no say in it; and the parent field of a line table is a reference to the type on the parent
+ * table that takes the lines along when a draft is deleted. Any other `onDelete` would have to
+ * empty the parent column, which the guard of the table refuses for ever.
+ */
+function columnSound(
+  schema: SchemaView,
+  type: RecordTypeDef,
+  field: FieldDef,
+  table: TypedTableDef,
+): boolean {
+  const column = columnDefOf(type, field);
+  if (column === null || column.kind !== columnKindOf(field.type)) return false;
+  if (
+    isSystemField(type, field) &&
+    (field.computed !== undefined || field.defaultValue !== undefined)
+  ) {
+    return false;
+  }
+  if (table.parent === undefined || field.column !== table.parent.column) return true;
+  const parent = documentTypeOf(schema, table.parent.table);
+  return (
+    field.type === 'reference' &&
+    parent !== null &&
+    field.targetTypeId === parent.id &&
+    field.onDelete === 'cascade'
+  );
+}
+
+/** Whether every column of a `mapAll` table that is not `optional` has a field. */
+function mapsAll(type: RecordTypeDef, table: TypedTableDef): boolean {
+  if (table.mapAll !== true) return true;
+  const mapped = new Set(type.fields.map((f) => f.column));
+  return Object.entries(table.columns).every(
+    ([name, c]) => c.optional === true || mapped.has(name),
+  );
+}
+
 const typePath = (type: RecordTypeDef) => `types.${type.id}`;
 const fieldPath = (type: RecordTypeDef, field: FieldDef) => `${typePath(type)}.fields.${field.id}`;
 
@@ -91,8 +139,13 @@ export function schemaIssues(schema: SchemaView): ValidationIssue[] {
     if (!KEY_RE.test(type.key)) add(here, 'invalid_key');
     if (seenTypeKeys.has(type.key)) add(here, 'duplicate_key');
     seenTypeKeys.add(type.key);
+    const table = typedTableOf(type);
     if (type.storage === 'table') {
-      if (typeof type.table !== 'string' || !NAME_RE.test(type.table)) add(here, 'invalid_storage');
+      // Every registered name has the form of `NAME_RE`. One table holds one type: the smallest id.
+      if (table === null || documentTypeOf(schema, table.table)?.id !== type.id) {
+        add(here, 'invalid_storage');
+      }
+      if (table !== null && !mapsAll(type, table)) add(here, 'invalid_column');
     } else if (type.table !== undefined) {
       add(here, 'invalid_storage');
     }
@@ -117,7 +170,8 @@ export function schemaIssues(schema: SchemaView): ValidationIssue[] {
         if (
           type.storage !== 'table' ||
           !NAME_RE.test(field.column) ||
-          used.some((c) => columns.has(c))
+          used.some((c) => columns.has(c)) ||
+          (table !== null && !columnSound(schema, type, field, table))
         ) {
           add(at, 'invalid_column');
         }

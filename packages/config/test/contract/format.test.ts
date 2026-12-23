@@ -278,7 +278,7 @@ const STACK: [string, string, string, Edit[], Issue[]][] = [
   ['an override with another key', '§4.2 §4.4', 'tenant-empty', [add(over('206', 'field', 'memo', notes))], [at('206', 'key_changed')]],
   ['an override with another field type', '§4.4', 'tenant-empty', [add(over('206', 'field', 'notes', { ...notes, type: 'text' }))], [at('206', 'type_changed')]],
   ['an override with another typeId', '§4.4', 'tenant-empty', [add(over('206', 'field', 'notes', { ...notes, typeId: id('101') }))], [at('206', 'type_changed')]],
-  ['an override with another storage', '§4.4', 'tenant-empty', [add(over('102', 'record_type', 'deal', { ...deal, storage: 'table', table: 'deals' }))], [at('102', 'storage_changed')]],
+  ['an override with another storage', '§4.4', 'tenant-empty', [add(over('102', 'record_type', 'deal', { ...deal, storage: 'table', table: 'rt_sample' }))], [at('102', 'storage_changed')]],
   ['a tombstone of another kind', '§4.4', 'tenant-empty', [add(tomb('206', 'nav_item', 'notes'))], [at('206', 'kind_changed')]],
   ['a key twice among the fields of a type', '§1.4', 'tenant-added-field', [add(own('a08', 'field', 'x_priority', { ...notes, typeId: id('102') }))], [at('a08', 'duplicate_key')]],
   ['one key on fields of two types', '§1.4', 'tenant-added-field', [add(own('a08', 'field', 'x_priority', { ...notes, typeId: id('101') }))], []],
