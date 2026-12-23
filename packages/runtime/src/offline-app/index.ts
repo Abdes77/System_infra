@@ -32,6 +32,7 @@ export {
   OTHER_QUEUE_KEEP_MS,
   wipeOnFormat,
   wipeOnPermissions,
+  wipeOnRefusal,
   wipeOnSignOut,
   wipeOnUnauthenticated,
   wipeOtherProfiles,

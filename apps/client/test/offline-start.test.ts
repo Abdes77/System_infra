@@ -25,7 +25,7 @@ import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { listKey, recordKey } from '../../../packages/runtime/src/data/keys.ts';
-import { rawKey, rawRows } from '../../../packages/runtime/test/device/fake-idb.ts';
+import { rawKey, rawRows, rawStores } from '../../../packages/runtime/test/device/fake-idb.ts';
 import { cryptoTurn, idle, watchCrypto } from '../../../packages/runtime/test/tabs-fakes.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -528,6 +528,49 @@ describe('the binding', () => {
     await quiet();
     // The queue and the grant stay for the same user's next sign-in.
     expect(await loadGrant(PROFILE)).not.toBeNull();
+  });
+});
+
+describe('a user the server refuses while the app is open', () => {
+  /** How many rows the working sets take on this device. */
+  const sets = async () => {
+    const stores = await rawStores();
+    return (stores.worksets ?? []).length + (stores.rows ?? []).length;
+  };
+
+  // No member any more: every procedure answers `FORBIDDEN`, `offline.check` and `me.get` too, so
+  // no answer about the grant comes. The re-check of the tenant's mode wipes T13A's copy; the
+  // working sets and the wrap go with it (T21CSECURITY review; docs/design/part-21.md 2.16).
+  it('lets the working sets and the wrap go with the copy; the grant stays for the queue', async () => {
+    const raw = await enrolled();
+    call('device.open').mockResolvedValue(answer(raw));
+    call('offline.policy').mockResolvedValue({
+      eligible: true,
+      workingSets: [{ typeId: TASK, filter: null, maxRows: 100 }],
+    });
+    call('records.list').mockResolvedValue({
+      rows: [row('a', 'A'), row('b', 'B')],
+      nextCursor: null,
+    });
+    const app = await loadApp();
+    await start(app);
+    await rechecked(1);
+    for (let i = 0; i < 200 && (await sets()) === 0; i += 1) await quiet();
+    expect(await sets()).toBe(2);
+    expect((await loadGrant(PROFILE))?.wrap).not.toBeNull();
+
+    for (const path of ['device.open', 'me.get', 'offline.check', 'offline.policy']) {
+      call(path).mockRejectedValue(apiError('FORBIDDEN', 403));
+    }
+    await app.recheckDeviceMode();
+    await quiet();
+    expect(app.currentDeviceBoot()).toBeNull();
+    expect((await rawRows()).profiles).toEqual([]);
+    expect(await sets()).toBe(0);
+    const grant = await loadGrant(PROFILE);
+    expect(grant?.deviceId).toBe('d1');
+    expect(grant?.wrap).toBeNull();
+    expect(await bootOffline(Date.now())).toBeNull();
   });
 });
 

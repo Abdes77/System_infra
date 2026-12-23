@@ -31,6 +31,7 @@ import {
   loadBootOffline,
   pageIdOf,
   wipeAllDeviceCopies,
+  wipeOnRefusal,
 } from '@erp/runtime';
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 import { useSyncExternalStore } from 'react';
@@ -98,13 +99,20 @@ async function releaseBoot(again: boolean): Promise<void> {
   if (boot) await boot.wipe().catch(() => undefined);
 }
 
-/** `memory`, or a refusal, while the app is open: every profile goes and nothing is written. */
-async function stopCopy(): Promise<void> {
+/**
+ * `memory`, or a refusal, while the app is open: every profile goes and nothing is written. With
+ * `refused` (the server refused `device.open`: the user is no member any more, the tenant is closed)
+ * the working sets and every `wrap` go too (docs/design/part-21.md 2.16): `offline.check` is refused
+ * the same way, so no answer about the grant would ever take them away. After `memory` that answer
+ * comes (`not_eligible`), and the binding applies it.
+ */
+async function stopCopy(refused = false): Promise<void> {
   stopped += 1;
   stopBackground?.();
   stopBackground = null;
   await releaseBoot(false);
   await wipeAllDeviceCopies().catch(() => undefined);
+  if (refused) await wipeOnRefusal().catch(() => undefined);
 }
 
 // Signed out, or a session the server refused: the boot belongs to that session (api.ts wipes
@@ -161,7 +169,7 @@ export async function recheckDeviceMode(): Promise<void> {
       if (key && me && storeId === boot.answer.storeId) void followOffline(boot, { me, key });
       return;
     }
-    await stopCopy();
+    await stopCopy('error' in outcome);
   } finally {
     rechecking = false;
   }

@@ -295,7 +295,7 @@ code).
 Owner rule of 9 December 2026 (chain B): no Fable agent until the owner says so. Each review below
 runs on Opus at high by an agent that did not see the work; it is also the independent review of
 `docs/REQUIREMENTS.md` section 12 (tenant isolation, sign-in, permissions) and, for T21CS09f, of the
-frozen-contract change. A Fable second look is owed for each. Open: 8 (T21CS09 of the spec was split into T21CS09a, b and c by plan review round 1). Ids as re-planned on 21 December 2026.
+frozen-contract change. **Done on Fable at high on 23 December 2026, all 8, open: 0** (`autobuild/archive/T21C/reports/T21CSECURITY.review.md`: one medium finding, repaired). Before that, a Fable second look was owed for each (T21CS09 of the spec was split into T21CS09a, b and c by plan review round 1). Ids as re-planned on 21 December 2026.
 
 | Track | Step | What Fable was to do | Commits |
 | --- | --- | --- | --- |

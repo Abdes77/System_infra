@@ -17,7 +17,7 @@ import type { TenantContract } from '@erp/api-contract';
 import type { ContractRouterClient } from '@orpc/contract';
 import type { QueryClient } from '@tanstack/react-query';
 import { errorCodeOf } from '../data/errors.ts';
-import { wipeOnFormat, wipeOtherProfiles } from '../offline-app/wipe.ts';
+import { wipeOnFormat, wipeOnRefusal, wipeOtherProfiles } from '../offline-app/wipe.ts';
 import { importDeviceKey, unseal } from './crypto.ts';
 import {
   type Branding,
@@ -331,8 +331,12 @@ async function startFromCopy(
   try {
     answer = await withTimeout(open({ storeId: row.storeId, index: row.index }), timeoutMs);
   } catch (error) {
-    if (!keepsProfile(error)) await store.wipe();
-    else if (offline && gaveNoAnswer(error)) return offline();
+    if (!keepsProfile(error)) {
+      await store.wipe();
+      // What the copy opened with goes too (docs/design/part-21.md 2.16): no `offline.check` is
+      // answered for a user the server refuses, so nothing else would ever take it away.
+      await wipeOnRefusal(row.profile);
+    } else if (offline && gaveNoAnswer(error)) return offline();
     return null;
   }
   if (!isAnswer(answer)) return null;

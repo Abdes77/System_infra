@@ -5,7 +5,8 @@
 // IndexedDB fails deletes the whole database, the queue too (`wipeStores`).
 //
 // Who calls: the app when a session ends (apps/client/src/api.ts), the binding for an answer of the
-// server (binding.ts), the start for another profile or format (src/device/boot.ts). A wipe knows
+// server (binding.ts), the start for another profile or format and for a refused `device.open`
+// (src/device/boot.ts; the app's re-check of the tenant's mode, apps/client/src/device.ts). A wipe knows
 // nothing of what still runs: the binding stops its own writes first. The shell loads this file
 // with its first load (K6), so it imports the device store and nothing of offline use.
 import { unseal } from '../device/crypto.ts';
@@ -100,6 +101,23 @@ export function wipeOnPermissions(profile: string): Promise<void> {
 export function wipeOnFormat(profile: string): Promise<void> {
   return wipeStores(OFFLINE, async (tx) => {
     await drop(tx, SETS, profile);
+    await dropWraps(tx, profile);
+  });
+}
+
+/**
+ * The server refused `device.open` for the copy of `profile`, or of every profile of the address
+ * when none is named: any answer but a time-out, a network error, a 5xx, a rate limit or
+ * `TENANT_LOCKED` (`keepsProfile`), as when the user is no member any more or the tenant is closed.
+ * T13A's rule wipes the copy (src/device). `offline.check` and `me.get` are then refused as well, so
+ * no answer about the grant ever comes: the working sets and the `wrap` go with the copy. The queue
+ * and the grant stay, as after `UNAUTHENTICATED`, for the day the session is the profile's again.
+ */
+export function wipeOnRefusal(profile?: string): Promise<void> {
+  ended += 1;
+  return wipeStores(OFFLINE, async (tx) => {
+    if (profile === undefined) await clearStores(tx, SETS);
+    else await drop(tx, SETS, profile);
     await dropWraps(tx, profile);
   });
 }

@@ -860,6 +860,48 @@ describe('a new DEVICE_FORMAT', () => {
   });
 });
 
+describe('device.open refused by the server', () => {
+  // The user is no member any more (`FORBIDDEN` on every procedure), or the tenant is closed
+  // (`NOT_FOUND`): T13A wipes its copy, `offline.check` and `me.get` are refused as well, so no
+  // answer about the grant ever comes. What the copy opened with goes with it (T21CSECURITY review).
+  it.each<[string, number]>([
+    ['FORBIDDEN', 403],
+    ['NOT_FOUND', 404],
+  ])(
+    '%s: the working sets and the wrap go with the copy; the queue and the grant stay',
+    async (code, status) => {
+      // A's profile is the one of the address: the most recently used.
+      await seed(B);
+      await seed(A);
+      const open = async () => {
+        throw apiError(code, status);
+      };
+      expect(await bootDevice({ open })).toBeNull();
+      expect(await held()).toEqual(WAITING);
+      const key = (await loadGrant(NAME))?.key as CryptoKey;
+      const items = await idbQueueStorage({ profile: NAME, key }).load();
+      expect(items.map((item) => item.recordId)).toEqual(['new-1', 'new-2']);
+      expect(await unwrapDeviceKey(NAME)).toBeNull();
+      expect(await bootOffline(Date.now())).toBeNull();
+      // Of the profile the server was asked about only: another one's is for its own rule.
+      expect(await held(OTHER)).toMatchObject({ sets: 2, wrap: true, queue: 2, grant: 1 });
+    },
+  );
+
+  it.each([
+    ['a network error', new TypeError('Failed to fetch')],
+    ['a 503 answer', apiError('SERVICE_UNAVAILABLE', 503)],
+    ['TENANT_LOCKED', apiError('TENANT_LOCKED', 403)],
+  ])('%s is no refusal: everything stays', async (_name, error) => {
+    await seed(A);
+    const open = async () => {
+      throw error;
+    };
+    expect(await bootDevice({ open })).toBeNull();
+    expect(await held()).toEqual(FULL);
+  });
+});
+
 describe('an answer under the session of somebody who signed in in another tab', () => {
   it.each<[string, unknown]>([
     ['unknown', null],
