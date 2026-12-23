@@ -255,6 +255,26 @@ describe('the payment account functions, as erp_client', () => {
     );
     expect(await rowsOf(closed.tenantId)).toEqual([]);
     expect(await pa().payment_account_find(id)).toBeNull();
+
+    // A tenant closed after it had an account: `put` changes nothing, not even on a `closed`
+    // account of its own, while a late look or disconnect is still stored.
+    const t = await tenant();
+    await pa().payment_account_put(t, 'stripe', id);
+    await sql(
+      `update platform.tenants set status = 'closed', closed_at = now() where id = $1::uuid`,
+      [t],
+    );
+    for (const state of ['ready', 'closed'] as const) {
+      expect(await look(t, id, state)).toBe(true);
+      const before = await rowsOf(t);
+      for (const account of [id, acct()]) {
+        expect(await failure(pa().payment_account_put(t, 'stripe', account)), state).toBe(
+          'TENANT_NOT_FOUND',
+        );
+      }
+      expect(await rowsOf(t)).toEqual(before);
+    }
+    expect(await pa().payment_account_find(id)).toBe(t);
   });
 
   it('the tables refuse a bad provider, account id or state, and nothing is claimed', async () => {
@@ -322,17 +342,21 @@ describe('the payment account functions, as erp_client', () => {
   });
 
   it('a look right after put is never older than it, although a Date holds no microseconds', async () => {
+    // Only the rows made here: another test may plant a row with any time.
+    const made: string[] = [];
     for (let i = 0; i < 20; i += 1) {
       const t = await tenant();
       const id = acct();
+      made.push(id);
       await pa().payment_account_put(t, 'stripe', id);
       expect(await look(t, id, 'ready')).toBe(true);
     }
     const [raw] = await sql(
       `select count(*)::int as n from platform.payment_accounts
-        where checked_at <> date_trunc('milliseconds', checked_at) and account_id like 'acct\\_%'`,
+        where checked_at = date_trunc('milliseconds', checked_at) and account_id = any($1::text[])`,
+      [made],
     );
-    expect(raw?.n).toBe(0);
+    expect(raw?.n).toBe(made.length);
   });
 
   it('closed wins whatever the time, and only put opens again', async () => {
@@ -451,5 +475,24 @@ describe('the payment account functions, as erp_client', () => {
     // The disconnect of the account that was replaced does not close the new one.
     expect(await pa().payment_account_set(t, one, 'closed', askedAt)).toBe(false);
     expect(await get(t)).toMatchObject({ accountId: two, state: 'open' });
+  });
+
+  it('a look that meets a disconnect: closed stays, whichever of the two comes first', async () => {
+    const SET = 'select platform_api.payment_account_set($1::uuid, $2, $3, $4::timestamptz)';
+    for (const [first, second, stored] of [
+      ['closed', 'ready', false],
+      ['ready', 'closed', true],
+    ] as const) {
+      const t = await tenant();
+      const id = acct();
+      await pa().payment_account_put(t, 'stripe', id);
+      const { askedAt } = await get(t);
+      const [, answer] = await meet(
+        (c) => c.query(SET, [t, id, first, askedAt]),
+        () => pa().payment_account_set(t, id, second, askedAt),
+      );
+      expect(answer, `${first}, then ${second}`).toBe(stored);
+      expect((await get(t)).state).toBe('closed');
+    }
   });
 });
