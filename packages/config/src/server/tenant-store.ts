@@ -210,6 +210,41 @@ function roleIdsIn(tx: TenantTx): (userId: string) => Promise<string[]> {
 }
 
 /**
+ * `neverHeld` of a publish check (§7.3). Versions are never deleted, so an id in none of them is
+ * new to the tenant. Both forms are read, as a converted tenant has versions of each: documents,
+ * and the rows of storage 2.
+ */
+function neverHeldIn(tx: TenantTx): (ids: readonly string[]) => Promise<string[]> {
+  return async (ids) => {
+    const asked = [...new Set(ids.filter((id) => ID_PATTERN.test(id)))].sort();
+    if (asked.length === 0) return [];
+    const own = await tx.query(
+      `select o ->> 'id' as id
+         from tenant.config_versions v
+        cross join lateral jsonb_array_elements(
+          case when jsonb_typeof(v.doc -> 'objects') = 'array' then v.doc -> 'objects'
+               else '[]'::jsonb end) as o
+        where v.tenant_id = $1::uuid and o ->> 'id' = any($2::text[])
+       union
+       select object_id::text as id from tenant.config_object_revs
+        where tenant_id = $1::uuid and object_id = any($2::text[]::uuid[])`,
+      [tx.tenantId, asked],
+    );
+    const held = new Set(own.map((r) => String(r.id)));
+    const pinned = await tx.query(
+      `select distinct pins from tenant.config_versions where tenant_id = $1::uuid`,
+      [tx.tenantId],
+    );
+    for (const row of pinned) {
+      for (const layer of await layersOf(json<Pin[]>(row.pins))) {
+        for (const object of parseConfigDoc(layer.doc).objects) held.add(object.id);
+      }
+    }
+    return asked.filter((id) => !held.has(id));
+  };
+}
+
+/**
  * Runs the caller's check of a publish or a rollback (§7.3, §7.14, §7.15), if it gave one: last,
  * under the lock, in the write's transaction; what it throws refuses the write.
  */
@@ -228,6 +263,8 @@ async function runPublishCheck(
     before: await stackOf(before),
     after: await stackOf(after),
     roleIdsOf: roleIdsIn(tx),
+    inTransaction: (run) => run(tx),
+    neverHeld: neverHeldIn(tx),
   });
 }
 

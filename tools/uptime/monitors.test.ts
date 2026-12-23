@@ -36,6 +36,12 @@ describe('tools/uptime/monitors.json', () => {
           graceSeconds: 0,
           variable: 'BACKUP_VERIFY_HEARTBEAT_URL',
         },
+        {
+          name: 'standby-lag',
+          periodSeconds: 60,
+          graceSeconds: 60,
+          variable: 'STANDBY_HEARTBEAT_URL',
+        },
       ],
       statusPage: {
         host: 'status.<domain>',
@@ -49,6 +55,11 @@ describe('tools/uptime/monitors.json', () => {
     expect(nightly.periodSeconds).toBe(24 * 3600);
     expect(nightly.graceSeconds).toBe(3 * 3600);
     expect(restore.periodSeconds).toBe(32 * 86400);
+  });
+
+  it('alerts on the standby after two minutes without a beat (design 2.6)', () => {
+    const lag = file.heartbeats.find((h: { name: string }) => h.name === 'standby-lag');
+    expect(lag.periodSeconds + lag.graceSeconds).toBe(2 * 60);
   });
 
   it('puts both health checks on the status page', () => {

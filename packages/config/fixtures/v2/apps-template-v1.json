@@ -1,5 +1,5 @@
 {
-  "about": "Template with every kind of format 2: a record type, fields, navigation limited to a role, pages whose block nodes carry roles at the root's children and in a slot, a list whose row click opens a page as a modal, roles with a home page and an order, and a theme, a workflow that tells the agents about a new ticket, and a view of the open tickets.",
+  "about": "Template with every kind of format 2: a record type, fields, navigation limited to a role, pages whose block nodes carry roles at the root's children and in a slot, a list whose row click opens a page as a modal, roles with a home page and an order, and a theme, a workflow that tells the agents about a new ticket, a view of the open tickets, and a data source of a customer's invoices.",
   "templateId": "0190f100-0000-7000-8000-00000000a004",
   "version": 1,
   "doc": {
@@ -488,6 +488,60 @@
             "0190f100-0000-7000-8000-000000003202",
             "createdAt"
           ]
+        }
+      },
+      {
+        "id": "0190f100-0000-7000-8000-000000003f01",
+        "kind": "data_source",
+        "key": "customer_invoices",
+        "rev": 1,
+        "body": {
+          "name": {
+            "en": "Invoices of the customer",
+            "de": "Rechnungen des Kunden"
+          },
+          "kind": "connector",
+          "connectionKey": "accounting",
+          "operation": "request",
+          "input": {
+            "method": "GET",
+            "path": "/customers/{{param:customer}}/invoices",
+            "query": {
+              "limit": 100
+            }
+          },
+          "params": [
+            {
+              "name": "customer",
+              "type": "text",
+              "required": true
+            }
+          ],
+          "rows": {
+            "format": "json",
+            "pointer": "/data"
+          },
+          "columns": [
+            {
+              "key": "number",
+              "name": {
+                "en": "Number",
+                "de": "Nummer"
+              },
+              "type": "text",
+              "from": "/number"
+            },
+            {
+              "key": "total",
+              "name": {
+                "en": "Total",
+                "de": "Summe"
+              },
+              "type": "number",
+              "from": "/amounts/total"
+            }
+          ],
+          "cacheSeconds": 120
         }
       }
     ]
