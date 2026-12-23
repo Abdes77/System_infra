@@ -1,0 +1,405 @@
+// The door's own table (TWS18S09, autobuild/SPEC.md Q45.1806): `platform.door_marks` with the
+// three functions of platform migration 4578. The rights are read from the catalog of the run's
+// platform database; everything else runs in a scratch database of this file, since `door_clean`
+// deletes whatever is past its end, of any test that runs beside this one.
+import { randomUUID } from 'node:crypto';
+import type postgres from 'postgres';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { PlatformApiError, PlatformTimeout } from '../src/contract.ts';
+import { platformApi } from '../src/platform-api.ts';
+import { pollUntil, withConn } from '../src/testing.ts';
+import { SCRATCH_TIMEOUT_MS, type ScratchDb, scratchDatabases } from './dated/scratch.ts';
+
+const HOUR = 3_600_000;
+const FUNCTIONS = ['door_clean', 'door_count', 'door_use'];
+
+const scratch = scratchDatabases('erp_door_');
+let db: ScratchDb;
+let owner: postgres.Sql;
+let api: ReturnType<typeof platformApi>;
+beforeAll(async () => {
+  db = await scratch.createMigrated();
+  owner = db.connect('migrator');
+  api = platformApi('client', db.env);
+}, SCRATCH_TIMEOUT_MS);
+beforeEach(async () => {
+  await owner`truncate platform.door_marks`;
+});
+
+let seq = 0;
+const newKey = (): string => `door:test:counter:${++seq}`;
+/** Writes a row as the table's owner; `seconds` from now, below 0 for one that is past. */
+const plant = (key: string, seconds: number, count = 7) =>
+  owner`insert into platform.door_marks (key, count, expires_at)
+        values (${key}, ${count}, now() + make_interval(secs => ${seconds}))`;
+const rowOf = async (key: string) => {
+  const [row] = await owner`select count, expires_at,
+      extract(epoch from expires_at - now())::float8 as left
+    from platform.door_marks where key = ${key}`;
+  return row as { count: number; expires_at: Date; left: number } | undefined;
+};
+const rowCount = async (): Promise<number> =>
+  (await owner`select count(*)::int as n from platform.door_marks`)[0]?.n as number;
+/** The connections that run or wait in a function of the door now. */
+const running = async (): Promise<number> =>
+  (
+    await owner`select count(*)::int as n from pg_stat_activity
+      where datname = current_database() and state = 'active' and pid <> pg_backend_pid()
+        and query like '%platform_api.door_%'`
+  )[0]?.n as number;
+
+describe('the rights of the door’s table (docs/contracts/tenancy.md section 3)', () => {
+  it('the functions are security definer of erp_migrator, pg_temp last, and erp_client’s alone', async () => {
+    const rows = await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `select p.proname::text as name, p.prosecdef as definer,
+                pg_get_userbyid(p.proowner)::text as owner,
+                array_to_string(p.proconfig, ';') as config,
+                array(select case when a.grantee = 0 then 'public'
+                                  else pg_get_userbyid(a.grantee)::text end
+                        from aclexplode(p.proacl) a
+                       where a.grantee <> p.proowner order by 1) as granted,
+                array(select r.rolname::text from pg_roles r
+                       where r.rolname in ('erp_client', 'erp_admin', 'erp_dispatch')
+                         and has_function_privilege(r.oid, p.oid, 'EXECUTE') order by 1) as may
+           from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+          where n.nspname = 'platform_api' and p.proname like 'door\\_%' order by 1`,
+      ),
+    );
+    expect(rows.map((r) => r.name)).toEqual(FUNCTIONS);
+    for (const r of rows) {
+      expect(r, String(r.name)).toMatchObject({
+        definer: true,
+        owner: 'erp_migrator',
+        config: 'search_path=pg_catalog, platform, pg_temp',
+        granted: ['erp_client'],
+        may: ['erp_client'],
+      });
+    }
+  });
+
+  it('nobody but its owner holds a privilege on the table or a column of it', async () => {
+    const [table] = await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `select pg_get_userbyid(t.relowner)::text as owner, t.relpersistence::text as kind,
+                (select count(*)::int from aclexplode(t.relacl) a where a.grantee <> t.relowner)
+                  as granted,
+                (select count(*)::int from pg_attribute a
+                  where a.attrelid = t.oid and a.attacl is not null) as columns
+           from pg_class t where t.oid = 'platform.door_marks'::regclass`,
+      ),
+    );
+    // `p`: a table that survives a crash, not `u` (unlogged).
+    expect(table).toEqual({ owner: 'erp_migrator', kind: 'p', granted: 0, columns: 0 });
+    const held = await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `select r.role, v.verb
+           from unnest(array['erp_client', 'erp_admin', 'erp_dispatch', 'public']) r(role)
+          cross join unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE',
+                                  'REFERENCES', 'TRIGGER']) v(verb)
+          where has_table_privilege(r.role, 'platform.door_marks', v.verb)`,
+      ),
+    );
+    expect(held).toEqual([]);
+  });
+
+  it('erp_admin is refused each function, and a row without an end is an error', async () => {
+    const admin = platformApi('admin', db.env);
+    for (const call of [
+      () => admin.door_count(newKey(), 60),
+      () => admin.door_use(randomUUID(), new Date()),
+      () => admin.door_clean(1),
+    ]) {
+      await expect(call()).rejects.toMatchObject({ code: '42501' });
+    }
+    await expect(
+      owner`insert into platform.door_marks (key, count) values (${newKey()}, 1)`,
+    ).rejects.toMatchObject({ code: '23502' });
+  });
+});
+
+describe('door_count', () => {
+  it('counts 50 calls at once to 50, over 10 connections', async () => {
+    const key = newKey();
+    const conns = Array.from({ length: 10 }, () => db.connect('client'));
+    const counts = await Promise.all(
+      Array.from({ length: 50 }, async (_, i) => {
+        const sql = conns[i % conns.length] as postgres.Sql;
+        const [r] = await sql`select count from platform_api.door_count(${key}, 60)`;
+        return r?.count as number;
+      }),
+    );
+    expect(counts.sort((a, b) => a - b)).toEqual(Array.from({ length: 50 }, (_, i) => i + 1));
+    expect((await rowOf(key))?.count).toBe(50);
+  });
+
+  it('keeps the end of a window while it runs, and starts again with 1 when it is over', async () => {
+    const key = newKey();
+    const one = await api.door_count(key, 60);
+    const two = await api.door_count(key, 86_400);
+    expect(one?.count).toBe(1);
+    expect(two).toEqual({ count: 2, expiresAt: one?.expiresAt });
+    await owner`update platform.door_marks set expires_at = now() - interval '1 ms', count = 900
+                 where key = ${key}`;
+    const again = await api.door_count(key, 120);
+    expect(again?.count).toBe(1);
+    const left = (await rowOf(key))?.left ?? 0;
+    expect(left).toBeGreaterThan(100);
+    expect(left).toBeLessThanOrEqual(120);
+    expect(await api.door_count(key, 120)).toEqual({ count: 2, expiresAt: again?.expiresAt });
+  });
+
+  it('answers null and writes nothing for a key or a window it refuses', async () => {
+    const id = randomUUID();
+    const refused: [string | null, number | null][] = [
+      [null, 60],
+      ['', 60],
+      ['k'.repeat(15), 60],
+      ['k'.repeat(201), 60],
+      [id, 60],
+      [id.toUpperCase(), 60],
+      [newKey(), null],
+      [newKey(), 0],
+      [newKey(), -1],
+      [newKey(), 86_401],
+    ];
+    for (const [key, seconds] of refused) {
+      expect(await api.door_count(key as string, seconds as number), `${key} ${seconds}`).toBe(
+        null,
+      );
+    }
+    expect(await rowCount()).toBe(0);
+    // The borders are let in, and so is a hash in hex, which is no ticket's id.
+    for (const [key, seconds] of [
+      ['k'.repeat(16), 1],
+      ['k'.repeat(200), 86_400],
+      [id.replaceAll('-', ''), 60],
+    ] as const) {
+      expect((await api.door_count(key, seconds))?.count, `${key} ${seconds}`).toBe(1);
+    }
+  });
+
+  it('never ends in an error, however far it has counted', async () => {
+    const key = newKey();
+    await plant(key, 60, 2_147_483_647);
+    expect((await api.door_count(key, 60))?.count).toBe(2_147_483_647);
+  });
+});
+
+describe('door_use', () => {
+  it('is true once among 20 uses of one ticket at once', async () => {
+    const ticket = randomUUID();
+    const conns = Array.from({ length: 10 }, () => db.connect('client'));
+    const answers = await Promise.all(
+      Array.from({ length: 20 }, async (_, i) => {
+        const sql = conns[i % conns.length] as postgres.Sql;
+        const [r] = await sql`select platform_api.door_use(${ticket}, now() + interval '1 day')
+          as first`;
+        return r?.first as boolean;
+      }),
+    );
+    expect(answers.filter(Boolean)).toHaveLength(1);
+    expect(await api.door_use(ticket, new Date(Date.now() + HOUR))).toBe(false);
+  });
+
+  it('is false for a mark that ran out and is not cleaned yet', async () => {
+    const ticket = randomUUID();
+    await plant(ticket, -HOUR, 1);
+    expect(await api.door_use(ticket, new Date(Date.now() + HOUR))).toBe(false);
+    expect(await api.door_use(ticket.toUpperCase(), new Date(Date.now() + HOUR))).toBe(false);
+    expect((await rowOf(ticket))?.left).toBeLessThan(0);
+  });
+
+  it('is false and writes nothing for a null', async () => {
+    const client = db.connect('client');
+    const [r] = await client`select platform_api.door_use(null, now()) as a,
+      platform_api.door_use(${randomUUID()}, null) as b`;
+    expect(r).toEqual({ a: false, b: false });
+    expect(await rowCount()).toBe(0);
+  });
+
+  it('cuts an end to 26 hours, lifts one that is past to one hour, and keeps any other', async () => {
+    const leftOf = async (until: string): Promise<number> => {
+      const ticket = randomUUID();
+      const client = db.connect('client');
+      const [r] = await client`select platform_api.door_use(${ticket}, ${until}) as first`;
+      expect(r?.first, until).toBe(true);
+      return Math.round(((await rowOf(ticket))?.left ?? 0) / 60);
+    };
+    const inMs = (ms: number): string => new Date(Date.now() + ms).toISOString();
+    expect(await leftOf(inMs(40 * HOUR))).toBe(26 * 60);
+    expect(await leftOf('infinity')).toBe(26 * 60);
+    expect(await leftOf(inMs(-1000))).toBe(60);
+    expect(await leftOf('-infinity')).toBe(60);
+    expect(await leftOf(inMs(24 * HOUR))).toBe(24 * 60);
+    expect(await leftOf(inMs(HOUR / 6))).toBe(10);
+  });
+});
+
+describe('what a commit waits for', () => {
+  it('door_count and door_use do not wait for the disk, and only for their own transaction', async () => {
+    const client = db.connect('client');
+    const setting = async (sql: postgres.Sql | postgres.TransactionSql) =>
+      (await sql`show synchronous_commit`)[0]?.synchronous_commit;
+    const before = await setting(client);
+    expect(before).toBe('on');
+    for (const call of [
+      (sql: postgres.TransactionSql) => sql`select platform_api.door_count(${newKey()}, 60)`,
+      (sql: postgres.TransactionSql) => sql`select platform_api.door_use(${randomUUID()}, now())`,
+    ]) {
+      const inside = await client.begin(async (tx) => {
+        await call(tx);
+        return setting(tx);
+      });
+      expect(inside).toBe('off');
+      expect(await setting(client)).toBe(before);
+    }
+  });
+});
+
+describe('door_clean', () => {
+  /** 25,000 rows past their end, `old-1` the oldest, and 1,000 live ones. */
+  const flood = async (): Promise<void> => {
+    await owner`insert into platform.door_marks (key, count, expires_at)
+      select 'door:old-' || g, 1, now() - interval '1 hour' + g * interval '1 ms'
+        from generate_series(1, 25000) g`;
+    await owner`insert into platform.door_marks (key, count, expires_at)
+      select 'door:live-' || g, 1, now() + interval '1 hour' from generate_series(1, 1000) g`;
+  };
+
+  it('deletes 25,000 expired rows in three calls, the oldest first; 1,000 live ones stay', async () => {
+    await flood();
+    expect(await api.door_clean(10_000)).toBe(10_000);
+    const [left] = await owner`select min(split_part(key, '-', 2)::int) as oldest
+      from platform.door_marks where key like 'door:old-%'`;
+    expect(left?.oldest).toBe(10_001);
+    expect(await api.door_clean(10_000)).toBe(10_000);
+    expect(await api.door_clean(10_000)).toBe(5_000);
+    expect(await api.door_clean(10_000)).toBe(0);
+    const [stay] = await owner`select count(*)::int as n,
+        count(*) filter (where key like 'door:live-%')::int as live from platform.door_marks`;
+    expect(stay).toEqual({ n: 1000, live: 1000 });
+  });
+
+  it('finds the rows by the index of their end and deletes them by their place', async () => {
+    await flood();
+    await owner`analyze platform.door_marks`;
+    // The very statement of the function, so that the plan is the one it gets.
+    const [f] = await owner`select prosrc from pg_proc
+      where oid = 'platform_api.door_clean(int)'::regprocedure`;
+    const statement = /delete from [^;]+/.exec(String(f?.prosrc))?.[0].replace('p_limit', '10000');
+    const plan = (await owner.unsafe(`explain ${statement}`))
+      .map((r) => String(r['QUERY PLAN']))
+      .join('\n');
+    expect(plan).toContain('door_marks_expires_idx');
+    expect(plan).toContain('Tid Scan on door_marks');
+    expect(plan).not.toContain('Seq Scan');
+  });
+
+  it('refuses a limit outside 1 to 10,000', async () => {
+    await plant(newKey(), -5);
+    for (const limit of [0, -1, 10_001, null]) {
+      await expect(api.door_clean(limit as number), String(limit)).rejects.toEqual(
+        new PlatformApiError('INVALID_LIMIT'),
+      );
+    }
+    expect(await rowCount()).toBe(1);
+    expect(await api.door_clean(1)).toBe(1);
+  });
+
+  it('skips a row that is locked, at once, and takes it the next time', async () => {
+    const [a, held, b] = [newKey(), newKey(), newKey()];
+    for (const key of [a, held, b]) await plant(key, -60);
+    const other = db.connect('migrator');
+    await other.begin(async (tx) => {
+      await tx`select 1 from platform.door_marks where key = ${held} for update`;
+      // Were it to wait for the lock, this transaction would never end.
+      expect(await api.door_clean(10_000)).toBe(2);
+    });
+    expect((await rowOf(held))?.count).toBe(7);
+    expect(await api.door_clean(10_000)).toBe(1);
+  });
+
+  it('leaves a row whose window a sending is starting again', async () => {
+    const key = newKey();
+    await plant(key, -60);
+    const sender = db.connect('client');
+    await sender.begin(async (tx) => {
+      await tx`select platform_api.door_count(${key}, 60)`;
+      expect(await api.door_clean(10_000)).toBe(0);
+    });
+    expect(await api.door_clean(10_000)).toBe(0);
+    expect((await rowOf(key))?.count).toBe(1);
+  });
+
+  it('loses no count that falls at any moment of a clean', async () => {
+    const [sender, cleaner] = [db.connect('client'), db.connect('client')];
+    for (let round = 0; round < 40; round++) {
+      const key = newKey();
+      // 2,000 older rows first, so that the clean reaches `key` while the count is on its way.
+      await owner`insert into platform.door_marks (key, count, expires_at)
+        select ${`door:round-${round}-`} || g, 1, now() - interval '1 hour'
+          from generate_series(1, 2000) g`;
+      await plant(key, -1);
+      const cleaning = cleaner`select platform_api.door_clean(10000)`.execute();
+      await new Promise((done) => setTimeout(done, round % 8));
+      const [counted] = await sender`select count from platform_api.door_count(${key}, 60)`;
+      await cleaning;
+      // Before, during or after the clean: the window starts again with this count and stays.
+      expect(counted?.count, `round ${round}`).toBe(1);
+      expect((await rowOf(key))?.count, `round ${round}`).toBe(1);
+      expect(await api.door_count(key, 60)).toMatchObject({ count: 2 });
+    }
+  });
+});
+
+describe('the time limit of door_count and door_use', () => {
+  it('cancels the query and gives its connection back, for more calls than the pool has', async () => {
+    const [key, ticket] = [newKey(), randomUUID()];
+    const holder = db.connect('client');
+    await holder.begin(async (tx) => {
+      await tx`select platform_api.door_count(${key}, 60)`;
+      await tx`select platform_api.door_use(${ticket}, now() + interval '1 hour')`;
+      const started = Date.now();
+      // The pool has 4 connections: some of these wait for a lock, the others for a connection.
+      const calls = Array.from({ length: 12 }, (_, i) =>
+        i % 2 === 0
+          ? api.door_count(key, 60, 300)
+          : api.door_use(ticket, new Date(Date.now() + HOUR), 300),
+      );
+      const ends = await Promise.allSettled(calls);
+      expect(Date.now() - started).toBeLessThan(2000);
+      for (const end of ends) {
+        expect(end.status).toBe('rejected');
+        const { reason } = end as PromiseRejectedResult;
+        expect(reason).toBeInstanceOf(PlatformTimeout);
+        expect(reason).toMatchObject({ code: 'PLATFORM_TIMEOUT', limitMs: 300 });
+        expect(String(reason)).not.toContain(key);
+      }
+      // The lock is still held, and no query of theirs waits for it any more.
+      await pollUntil(async () => (await running()) === 0, 5000);
+      // Every connection of the pool answers again.
+      const other = newKey();
+      const counts = await Promise.all(
+        Array.from({ length: 8 }, () => api.door_count(other, 60, 5000)),
+      );
+      expect(Math.max(...counts.map((c) => c?.count ?? 0))).toBe(8);
+    });
+    // What was cancelled was not counted.
+    expect((await api.door_count(key, 60, 5000))?.count).toBe(2);
+    expect(await api.door_use(ticket, new Date(Date.now() + HOUR), 5000)).toBe(false);
+  });
+
+  it('passes an error of the database on, and answers as usual within the limit', async () => {
+    const key = newKey();
+    expect((await api.door_count(key, 60, 5000))?.count).toBe(1);
+    expect(await api.door_count('short', 60, 5000)).toBeNull();
+    expect(await api.door_use(randomUUID(), new Date(Date.now() + HOUR), 5000)).toBe(true);
+    await expect(
+      api.door_use('no ticket', new Date(Date.now() + HOUR), 5000),
+    ).rejects.toMatchObject({ code: '22P02' });
+    await expect(platformApi('admin', db.env).door_count(key, 60, 5000)).rejects.toMatchObject({
+      code: '42501',
+    });
+  });
+});

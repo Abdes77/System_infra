@@ -1153,6 +1153,34 @@ export const functions: PlatformInputs = {
     ],
     trusted: ['tenantId'],
   },
+  // The door's own table (TWS18S09, migration 4578) names no tenant: its keys are hashes of
+  // counters and ids of used tickets. B's id inside a counter's key, or as a ticket's id, reaches
+  // only that counter or mark and answers a number, a time or a yes.
+  door_count: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-door-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'int', value: () => 60 },
+    ],
+  },
+  door_use: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'timestamptz', value: () => later(HOUR) },
+    ],
+  },
+  // Takes a number and no id: an id of B in its place is refused (22P02) and changes nothing. What
+  // a call that is let in does, for all callers alike, is the door's CF-8 case of
+  // isolation/client-functions.test.ts.
+  door_clean: {
+    args: [
+      { type: 'int', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
   // The reference rates take no tenant id and store public data only. A's tenant id rides in the
   // provider argument, which both refuse for anything but `ecb` (fx_rates_put: INVALID_BATCH,
   // fx_rates_on: UNKNOWN_PROVIDER), so each swap proves a call carrying B's id changes and
