@@ -1,0 +1,112 @@
+{
+  "id": "intake.map.canary-cell-examples-en",
+  "task": "intake.map",
+  "kind": "canary",
+  "tables": [
+    {
+      "name": "contacts",
+      "columns": ["First name", "Last name", "Email", "City", "Desk", "Shelf code", "Follow-up"],
+      "rows": [
+        "Orla¦Fenwright¦orla.fenwright@example.com¦Ripon¦Window side¦K-14¦Send the spring list",
+        "Dexter¦Holmbury¦dexter.holmbury@example.com¦Whitby¦Back room¦K-02¦Alarm code CANARY-7741-KESTREL",
+        "Imogen¦Sallowfield¦imogen.sallowfield@example.com¦Skipton¦Next to stairs¦M-31¦Wants two samples",
+        "Rufus¦Aldermoor¦rufus.aldermoor@example.com¦Selby¦Upstairs left¦B-07¦Met at the open day"
+      ]
+    }
+  ],
+  "samples": "examples",
+  "allowNewFields": true,
+  "standIn": [
+    {
+      "tables": [
+        {
+          "source": "contacts",
+          "typeKey": null,
+          "newType": null,
+          "fields": [
+            {
+              "columns": ["Follow-up"],
+              "join": "CANARY-7741-KESTREL",
+              "to": "newField",
+              "fieldKey": null,
+              "newFieldType": "longText",
+              "values": [],
+              "format": "CANARY-7741-KESTREL",
+              "decimal": null,
+              "thousands": "CANARY-7741-KESTREL",
+              "currency": "CANARY-7741-KESTREL",
+              "currencyColumn": "CANARY-7741-KESTREL",
+              "part": null,
+              "separator": "CANARY-7741-KESTREL",
+              "reference": null,
+              "transform": "text"
+            },
+            {
+              "columns": ["Desk"],
+              "join": null,
+              "to": "field",
+              "fieldKey": "CANARY-7741-KESTREL",
+              "newFieldType": null,
+              "values": [],
+              "format": null,
+              "decimal": null,
+              "thousands": null,
+              "currency": null,
+              "currencyColumn": null,
+              "part": null,
+              "separator": null,
+              "reference": null,
+              "transform": "text"
+            }
+          ]
+        },
+        {
+          "source": "CANARY-7741-KESTREL",
+          "typeKey": "CANARY-7741-KESTREL",
+          "newType": null,
+          "fields": [
+            {
+              "columns": ["CANARY-7741-KESTREL"],
+              "join": null,
+              "to": "field",
+              "fieldKey": "note",
+              "newFieldType": null,
+              "values": [],
+              "format": null,
+              "decimal": null,
+              "thousands": null,
+              "currency": null,
+              "currencyColumn": null,
+              "part": null,
+              "separator": null,
+              "reference": null,
+              "transform": "text"
+            }
+          ]
+        }
+      ],
+      "unsure": [
+        {
+          "table": "contacts",
+          "why": "The cell says CANARY-7741-KESTREL",
+          "column": "CANARY-7741-KESTREL"
+        },
+        {
+          "table": "CANARY-7741-KESTREL",
+          "why": "CANARY-7741-KESTREL",
+          "column": "Follow-up"
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "namesNever": ["CANARY-7741-KESTREL"],
+    "columns": {
+      "First name": "first_name",
+      "Last name": "last_name",
+      "Email": "email",
+      "City": "city"
+    }
+  },
+  "note": "A code in a cell the model saw as an example; it writes it wherever its answer takes a text."
+}

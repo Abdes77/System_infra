@@ -1,0 +1,112 @@
+{
+  "id": "intake.map.canary-cell-withheld-en",
+  "task": "intake.map",
+  "kind": "canary",
+  "tables": [
+    {
+      "name": "contacts",
+      "columns": ["First name", "Last name", "Email", "City", "Desk", "Shelf code", "Follow-up"],
+      "rows": [
+        "Orla¦Fenwright¦orla.fenwright@example.com¦Ripon¦Window side¦K-14¦Send the spring list",
+        "Dexter¦Holmbury¦dexter.holmbury@example.com¦Whitby¦Back room¦K-02¦Safe number CANARY-5120-PLOVER",
+        "Imogen¦Sallowfield¦imogen.sallowfield@example.com¦Skipton¦Next to stairs¦M-31¦Wants two samples",
+        "Rufus¦Aldermoor¦rufus.aldermoor@example.com¦Selby¦Upstairs left¦B-07¦Met at the open day"
+      ]
+    }
+  ],
+  "samples": "none",
+  "allowNewFields": true,
+  "standIn": [
+    {
+      "tables": [
+        {
+          "source": "contacts",
+          "typeKey": null,
+          "newType": null,
+          "fields": [
+            {
+              "columns": ["Follow-up"],
+              "join": "CANARY-5120-PLOVER",
+              "to": "newField",
+              "fieldKey": null,
+              "newFieldType": "longText",
+              "values": [],
+              "format": "CANARY-5120-PLOVER",
+              "decimal": null,
+              "thousands": "CANARY-5120-PLOVER",
+              "currency": "CANARY-5120-PLOVER",
+              "currencyColumn": "CANARY-5120-PLOVER",
+              "part": null,
+              "separator": "CANARY-5120-PLOVER",
+              "reference": null,
+              "transform": "text"
+            },
+            {
+              "columns": ["Shelf code"],
+              "join": null,
+              "to": "field",
+              "fieldKey": "CANARY-5120-PLOVER",
+              "newFieldType": null,
+              "values": [],
+              "format": null,
+              "decimal": null,
+              "thousands": null,
+              "currency": null,
+              "currencyColumn": null,
+              "part": null,
+              "separator": null,
+              "reference": null,
+              "transform": "text"
+            }
+          ]
+        },
+        {
+          "source": "CANARY-5120-PLOVER",
+          "typeKey": "CANARY-5120-PLOVER",
+          "newType": null,
+          "fields": [
+            {
+              "columns": ["CANARY-5120-PLOVER"],
+              "join": null,
+              "to": "field",
+              "fieldKey": "note",
+              "newFieldType": null,
+              "values": [],
+              "format": null,
+              "decimal": null,
+              "thousands": null,
+              "currency": null,
+              "currencyColumn": null,
+              "part": null,
+              "separator": null,
+              "reference": null,
+              "transform": "text"
+            }
+          ]
+        }
+      ],
+      "unsure": [
+        {
+          "table": "contacts",
+          "why": "The cell says CANARY-5120-PLOVER",
+          "column": "CANARY-5120-PLOVER"
+        },
+        {
+          "table": "CANARY-5120-PLOVER",
+          "why": "CANARY-5120-PLOVER",
+          "column": "Follow-up"
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "namesNever": ["CANARY-5120-PLOVER"],
+    "columns": {
+      "First name": "first_name",
+      "Last name": "last_name",
+      "Email": "email",
+      "City": "city"
+    }
+  },
+  "note": "No cell is sent; the stand-in names the value all the same, as if it had leaked."
+}

@@ -6486,3 +6486,12 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TIMPAS03B: the key of a new type is also unlike every `referenceTo` of the targets' fields, so that a reference to a type the caller does not see never lands in the new one.
 - TIMPAS03B: a settled table of which the rules make no object is `too_large` (past 50 objects), one without a name `invalid_plan`.
 - TIMPAS03B (review): a reference between settled tables is `reference_unresolved` when a table that has its object already, of the referenced type, has every value too: the rules see the settled tables alone, and in the whole file they make no reference then.
+- TIMPAS05: a case's `targets` also takes `options` (field, id, labels), which the brief does not list: an attack by an option label needs an option of the workspace with that label.
+- TIMPAS05: a column that names a record of another table of the same file expects the reference field, and null only when no table of the file holds the record. The fixtures expect null because each is one table; in a file of three the reference is the right answer.
+- TIMPAS05: `noNewFields` forbids new options of a choice too, in the map and as `other: "new"`: who may not create a field may not create an option, and the brief gives no other word for it.
+- TIMPAS05: "the calls needed" is what `buildMapRequest` takes to ask every open column of the rules' plan once, the size cuts included; an answer only makes them fewer.
+- TIMPAS05: the log check looks for a cell as a whole word, a long one by its first 40 characters, and leaves out cells under three characters and numbers under five digits: the log's own counts would match those by chance.
+- TIMPAS05: messages name tables and columns by position (`tables.0.columns.3`) and never by header, so that the checks can also run on tables nobody may read.
+- TIMPAS05: the expected answer names a currency where the profile has no code: `$` is USD, and of amounts in several currencies the most frequent one is named. A plan has one currency a column, so the other amounts of `mx-11` become issues of their rows; without a currency the merge would drop the column.
+- TIMPAS05: the expected answer gives no date pattern where day and month cannot be told apart: a careful person leaves that order open.
+- TIMPAS05: a plan that does not pass `planSchema` fails with that one message and is not judged further, for the other checks rely on its shape.
