@@ -688,4 +688,28 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       rows: [{ tenant_id: tenantId, id: newId(), type_id: newId() }],
     },
   }),
+  // Managed advertising accounts (TADM, migration 4120).
+  ads_advertisers: (tenantId) => ({ row: { tenant_id: tenantId } }),
+  ads_account_requests: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      platform: 'google',
+      account_id: newId(),
+      marker: 'abcdefgh2345',
+      state: 'ready',
+      wanted_by: 'choice',
+    },
+  }),
+  ads_balances: (tenantId) => ({ row: { tenant_id: tenantId, account_id: newId() } }),
+  ads_deposits: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      account_id: newId(),
+      delta_minor: 5000,
+      currency: 'EUR',
+      cause: 'top_up',
+      state: 'ready',
+    },
+  }),
 };

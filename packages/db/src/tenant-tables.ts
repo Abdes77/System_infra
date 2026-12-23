@@ -147,6 +147,12 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // TSCH: the Calendly link holds a sealed signing key and the live webhook route; a rewind must
   // not undo them.
   schedule_calendly: { restore: 'keep' },
+  // TADM (4120): what exists at the advertising platforms and which money went there; a rewind would
+  // open an account or send a deposit a second time. The customer's data is what was sent.
+  ads_advertisers: { restore: 'keep' },
+  ads_account_requests: { restore: 'keep' },
+  ads_balances: { restore: 'keep' },
+  ads_deposits: { restore: 'keep' },
   imports: { restore: 'restore' },
   import_chunks: { restore: 'restore' },
   // counter: sequences of issued numbers.

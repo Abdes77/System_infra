@@ -1,0 +1,20 @@
+{
+ "step": "TADMS03",
+ "at": "2026-12-23T03:06:36.923Z",
+ "exit": 0,
+ "seconds": 1391,
+ "files": 1553,
+ "tests": 59441,
+ "failedTests": 0,
+ "failedFiles": [],
+ "hash": "c9178b47f54b046674f3b83110417b272f4b3caae957e88fb8483dbac7cd0c45",
+ "code": {
+  "packages/db/migrations/tenant/4120_ads_managed.sql": "ee02b15cf91d7f1f4937d5ac2f2630bb347dadbf37db27c9c16afcdd22eaf340",
+  "packages/db/src/schema/tenant.ts": "e613e65814c1311208e6b5fbeda204f9c7be53135a4a9349192aa73fbfe1aed6",
+  "packages/db/src/tenant-tables.ts": "510f23e0eb05c854de20254ccb269fa7fc687e4608b347789b51255b87b7ecd7",
+  "packages/db/test/ads-managed-tables.test.ts": "c6d3c9c27f01a519c5c94ebb79f08b8c83f867bd1bc1ddf97528459660bcbbef",
+  "packages/db/test/client-role.extras.json": "027a9cb1c51b6a9d54b1144a049feece9b9075c6d4e24e95045f87287b3c3102",
+  "packages/db/test/tenant-rows.ts": "84deae5d80a3d53a9825aa9e60da0d6d83d13d34c8ee01865e8d934b43c2d920",
+  "packages/db/test/tenant-tables.test.ts": "b5484844760602664f3d827ec5266d4a9cb955ef23d0752d961bd5094177a3da"
+ }
+}
