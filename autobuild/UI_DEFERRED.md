@@ -401,3 +401,14 @@ The procedures are built and tested; `loadAssistantFiles()` of `@erp/runtime` pr
 | TAS10 | TAS10S05 | The look of a made screen, its title and its actions (keep, share) | `screens.check` |
 | TAS10 | TAS10S06 | The place where the app shows a made screen: it asks `screens.check` first and draws the answer with `<AnswerScreen>` inside a `Suspense`; it also says when something was removed (`removed`) or nothing is left (`screen: null`) | `screens.check` |
 | TAS10 | TAS10S06 | The actions "Keep" and "Share" beside a screen; their procedures do not exist yet | none yet |
+
+### Track TSCH2 (booking from the inbox AI, calendars), added by TSCH2S10
+
+The rows of "Screens for later" in `autobuild/SPEC.md` of track TSCH2 (owner rule of 9 December 2026, builder rule 16). The procedures they call are built and tested.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TSCH2 | TSCH2S06 | Connect a Google or Microsoft calendar, choose the calendar, disconnect | `schedule.calendars.list`, `schedule.calendars.connect`, `schedule.calendars.choose`, `schedule.calendars.disconnect`, `connections.*` |
+| TSCH2 | TSCH2S06 | In the lead view: meetings the AI booked, with cancel | `schedule.bookings.upcoming`, `schedule.cancel` |
+
+The calendar screen also shows the calendars that may only be read, not selectable (`canWrite`), the last sync and the error (report of TSCH2S06).

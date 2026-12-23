@@ -2619,6 +2619,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `settings.module` (feature `settings.module`, grant `customize`) | `get`, `set`, `reset` (track TSET, design part 37 §4: `get` answers a module's settings in declaration order with `value`, `source` (`default`, `preset` or `tenant`), `inherited`, the tenant's own row and `tenantVersion`, the module's `hash` and the skipped stored values as `issues` without values; `set` and `reset` change only a `tenantEditable` setting through the store of `packages/server/src/settings-module`, naming `expectedVersion`; `NOT_FOUND` for an unknown module or key, `FORBIDDEN` for a setting a tenant may not change, `VALIDATION` per problem at `value.<path>`, `CONFLICT` for a stale version) |
 | `schedule.settings` (feature `schedule.core`, grant `customize`) | `get`, `set`, `bind` (track TSCH, `docs/design/part-37.md` §4: `get` answers `{ rules, version, binding: { bound, issues }, calendly: { connected, connectionId, syncedAt, errorCode } }`, never a route key, URI or key; `set` takes `{ rules, expectedVersion }` and answers as `get`, `CONFLICT` reason `schedule_settings_version` on a stale version; `bind` stores the ids of the published type `schedule_booking` and answers `{ binding }`, or `VALIDATION` with one issue per key) |
 | `schedule.calendly` (feature `schedule.calendly`, grant `customize`) | `connect`, `disconnect` (track TSCH, `docs/design/part-37.md` §4: `connect` takes a `calendly` connection of the tenant (`NOT_FOUND` otherwise), claims the route, seals the signing key and subscribes, `CONFLICT` `schedule_calendly_connected` when linked; `disconnect` deletes the subscription, releases the route and removes the link; both answer `{ connected, connectionId, syncedAt, errorCode }`; a failed Calendly call is `VALIDATION` `schedule_calendly_call_failed`) |
+| `schedule.calendars` (feature `schedule.calendars`, grant `customize`) | `list`, `connect`, `choose`, `disconnect` (track TSCH2, `autobuild/archive/TSCH2/SPEC.md` Q37.54, `packages/server/src/schedule/calendars/link.ts`: `list` answers `{ connected, provider, connectionId, calendarId, timeZone, syncedAt, errorCode, signedIn, calendars }`, `calendars` null when not signed in, in a read-only workspace or, with `schedule_calendar_call_failed`, when the vendor fails; `connect` takes a `google_calendar` or `microsoft_calendar` connection of the tenant (`NOT_FOUND` otherwise, `schedule_calendar_connector` for another connector), also needs the grant `config.edit.workflows` and the feature `connectors.oauth`, replaces the link of another connection, leaves the link of the same one as it is (a renewed sign-in keeps the calendar and its busy time, and emits no `schedule.calendars.changed`) and answers `{ url }`, the sign-in page of `startOAuthFlow`; `choose` takes `{ calendarId }`, one the vendor lists now as writable (`schedule_calendar_unknown`), makes the coming bookings get their event in it; `disconnect` removes the link only; both answer the link without `calendars`; a new link and `choose` emit `schedule.calendars.changed`, which runs the sync at once; no answer holds a token) |
 | `schedule` (feature `schedule.core`, no grant) | `slots`, `book`, `cancel` (track TSCH, `docs/design/part-37.md` §4: through the caller's `ctx.store` only, source `manual`; `slots` takes `from?`, `days?` (1 to 31) and answers `{ timeZone, slots }`; `book` takes `slotId`, `title`, `customer`, `location?`, `notes?`, `commandId` and answers the booking row, the same `commandId` booking once, `CONFLICT` `schedule_slot_taken`, `VALIDATION` `schedule_slot_unavailable` or `schedule_day_full`; `cancel` takes `bookingId`, `commandId?`, a booking the caller may not read `NOT_FOUND`; unbound `VALIDATION` `schedule_not_bound` or `schedule_binding_stale`, path `schedule`) |
 | `schedule.bookings` (feature `schedule.core`, no grant) | `upcoming` (track TSCH, `docs/design/part-37.md` §4: `limit?` 1 to 100, default 20; `{ rows }`, the held and confirmed bookings the caller may read from now on, by start) |
 | `knowledge.sources` (feature `knowledge.crawl`, grant `customize`) | `list`, `add`, `remove`, `crawl` (track TKNW, design part 37 §4, `packages/server/src/procedures/knowledge.ts`: one website source per workspace, its address checked by the gate on `add`; `add` and `crawl` are `spend` and queue the job `knowledge.crawl`, at most 3 crawls of one site per UTC day counted with `countRequest` keyed by tenant, bare host and day, so `remove` and `add` again do not reset it; `remove` deletes the pages and archives the website facts no person edited; a source answers no person id and no page text) |
@@ -7201,6 +7202,123 @@ No answer holds a route key, a subscription URI, a signing key or a token.
 ### What TSCH2 relies on
 
 `bookSlot`, `cancelBooking`, `upcomingBookings` and `scheduleSlots` (`packages/server/src/schedule/`), called with `scheduleRecords(tenantId)` as the store and `source: 'ai'`; `@erp/scheduling` for offers (`pickOffers`, `parsePreference`); the booking type and its binding; and the refusal codes in `docs/HOWTO.md`, "Book from code". The source's reminders, conversation and lead changes are not built here.
+
+## Booking from the inbox AI and connected calendars (track TSCH2)
+
+Track TSCH2 connects a tenant's Google or Microsoft calendar to the schedule and lets server code book for a caller: the inbox's AI, a website visitor, a signed-in user (`autobuild/archive/TSCH2/SPEC.md` Q37.50 to Q37.58). It extends "Scheduling (track TSCH)", "OAuth connections (track TOAU)" and "AI replies and takeover in the inbox (track TINB3)". The feature `schedule.calendars` starts off. No screen is built. `packages/server/test/schedule/calendars-flow.test.ts` runs the whole flow once per vendor.
+
+### The two connectors and the provider layer
+
+`google_calendar` and `microsoft_calendar` (`packages/server/src/connectors/types/`) are ordinary connectors with an `oauth` part, so the sign-in, the sealed tokens and their refresh are TOAU's. Each has the operations `list_calendars`, `free_busy`, `create_event`, `get_event` and `delete_event`. `free_busy` answers times and marks only: no title, text or guest. The variables `OAUTH_GOOGLE_*` and `OAUTH_MICROSOFT_*` are read when someone signs in; without them the app runs and the sign-in is refused with `oauth_not_configured`.
+
+`CalendarProvider` (`packages/server/src/schedule/calendars/provider.ts`, with `google.ts` and `microsoft.ts`) is the one interface the job and the procedures use: `listCalendars`, `busyEvents`, `createEvent`, `deleteEvent`. `calendarCall` binds it to a connection of the tenant through `callConnector` (source `schedule`) and the outgoing-call gate. A failure is a `CalendarCallError` with a code and `transient`, never a text of the vendor. `createEvent` with the same booking id answers the first event, and `deleteEvent` of an event already gone is done, so every write may be repeated.
+
+### Tables
+
+| Migration | Table | Restore kind | Holds |
+| --- | --- | --- | --- |
+| tenant `3730_schedule_calendars` | `tenant.schedule_calendars` | `keep` | one row per tenant: the connection, the provider, the chosen calendar and its zone, `busy_cache` (spans of `start` and `end` only, by a check), `busy_from`, `busy_until`, `synced_at`, `error_code`, `version` |
+| tenant `3731_schedule_holds_caller` | `tenant.schedule_holds` | (existing table) | three columns: `caller_kind` (`inbox_lead` or `website_visitor`) and `caller_key` (the lead's id, or the hash of the visitor's token), both or neither, and `calendar_error_code` |
+| tenant `3732_schedule_offers` | `tenant.schedule_offers` | `keep` | the times offered to a caller, by kind and key, with `expires_at` |
+| tenant `3733_schedule_holds_caller_idx` | `tenant.schedule_holds` | (existing table) | the index `schedule_holds_caller_idx`, made `concurrently` |
+
+The id of a booking's event is in the column `calendar_event_id` that `schedule_holds` already had.
+
+### The job `schedule.calendars.sync`
+
+`packages/server/src/schedule/calendars/sync.ts`, queue automation, feature `schedule.calendars`. It runs every 300 seconds, on `schedule.confirm` and `schedule.cancel` (a hold was confirmed or cancelled) and on `schedule.calendars.changed`. Without a chosen calendar it does nothing. No transaction is open during a call.
+
+1. **The busy cache** (not in a run started by a confirm or a cancel). The events from now for 14 days, or to the end of the last bookable day when that is later, become merged spans in `busy_cache`; past 2,000 spans the rest becomes one span, which blocks more, never less. An event is left out only when its id is the `calendar_event_id` of a hold of this tenant and it lies inside that hold's times, which the booking blocks already. A mark on an event decides nothing: a copy, an event someone moved and an event whose booking no longer exists block their time.
+2. **The events**, one hold at a time, at most 20 a run. A confirmed hold of source `manual` or `ai` that has not ended and has no event gets one, and its id is stored on the hold; a cancelled hold with an event loses it. The event holds the title, the times, the customer's name, phone and email, and who booked, each value through `inertLine` (`packages/scheduling/src/text.ts`); no location, no notes, no guests. A run writes to a hold only while its calendar is still the tenant's (the calendar's row is locked `for share` first); otherwise it deletes the event it was making.
+
+A transient failure is thrown and the queue tries again. One of an event's call is thrown only when the run has gone on to the holds after it, so a booking whose event always fails holds back no other: the first such failure is thrown at the end of the batch, or at once after three in a row (`MAX_FAILED_IN_A_ROW`; the vendor is taken to be down). When the run's first call used up its time, one more hold is still taken. A failure that is about one event stores its code in that hold's `calendar_error_code`, and the hold is not taken again. Any other failure stores its code in `error_code` of the calendar's row and keeps the old cache; it ends the run, unless only the busy time could not be read (`invalid_answer`, `response_too_large`, `schedule_calendar_too_many_events`).
+
+**Busy time in slots.** `calendarBusy` is a required input of `scheduleSlots`, `scheduleSearch` and `bookSlot`, so no caller can leave the calendar out by accident. `readCalendarBusy(db, features, now)` (`calendars/busy.ts`) answers it from the cache: nothing without `schedule.calendars` or a chosen calendar, and the old spans when the last sync failed. With them it answers one span from `busy_until`, the end of the last read that worked, on, whenever the slot search at `now` reaches past it: what that read did not cover is not known to be free, so a calendar that has refused us for days blocks more each day, never less (F-3730, review TSCH2S08a). A chosen calendar whose first read was refused (`error_code` without `busy_until`) blocks every time; one only just chosen, neither read nor refused yet, blocks nothing. When that first read has still not worked 120 seconds after the calendar was chosen (`FIRST_READ_GRACE_SECONDS`, on the database's clock from the row's `updated_at`), it blocks every time too: a failure that may pass (a timeout, `http_503`, `http_429`) stores no code, so a vendor that stays down would otherwise leave every time free (F-3732, review TSCH2S08b).
+
+### Booking for a caller (`schedule/booking-callers.ts`)
+
+One module books for three kinds of caller and imports nothing of `inbox/`: `offerTimes(caller, input, now)`, `bookOffered(caller, input, now)`, `cancelBookings(caller, input, now)` and, to read, `liveBooking(caller, now)`. `bookingSeenBy(db, store, bookingId, now)` answers one booking as a member's own store gives it. A refusal is an answer, `{ status: 'refused', code }`; the codes are `schedule_unavailable`, `schedule_no_times`, `schedule_slot_not_offered`, `schedule_slot_taken`, `schedule_slot_unavailable`, `schedule_day_full`, `schedule_caller_booked` and `schedule_nothing_to_cancel`. A malformed proof is a `ForbiddenError`, a malformed input a `ValidationError`.
+
+| Caller | Known by | Acts through | Offers last | Books | Cancels |
+| --- | --- | --- | --- | --- | --- |
+| `inbox_lead` | the lead's and the conversation's id, from the server's own claim | the schedule's system store | 7 days, per conversation | source `ai`; one live future booking per lead | the lead's live future bookings the system made |
+| `website_visitor` | a token of `newVisitorToken()`, kept as its hash only | the schedule's system store | 24 hours, per token | source `manual`; one live future booking per token | that token's live future bookings |
+| `user` | their own actor | their own record store | 24 hours, per user | source `manual`, `commandId` honoured, no limit of one | the booking named, as far as their store lets them update it |
+
+Only a slot in `tenant.schedule_offers` for the same kind and key, not expired, is booked, and `bookSlot` checks it again against the bookings and the calendar. "One live future booking" is checked in `writeHold` under the booking lock. The same slot again answers the same booking (`repeated`). The tenant is `caller.db`'s.
+
+**When a caller's booking is live** is one rule for offering, booking, cancelling and reading, `callerBookings` in `schedule/book.ts`: by its record, never by its hold. A member may move the record, and the hold follows only with the next sweep, never once it has ended. The lead's or visitor's holds that are not cancelled are read whatever their end (the newest 200), and their records through the system store:
+
+| Record | What holds |
+| --- | --- |
+| over, its hold ending later | no booking: none is named, times are offered, a new one is made, a cancel is `schedule_nothing_to_cancel` |
+| in the future, whatever its hold's times | live, with the record's time |
+| its times cannot be read | live until the hold ends, answered without a time |
+| cancelled, not written yet or gone, its hold live | not live, but booking is `schedule_caller_booked` without a `booking` until the sweep ends the hold |
+
+The check under the lock goes by the holds. So `bookSlot` for a caller first gives each confirmed hold of theirs whose record is over that record's times, as the sweep would, in the change of the new hold and under the same lock; the audit row of `schedule.book` names them (`moved`).
+
+**A field the user may not write.** The record store drops such a field and saves the rest. A booking saved without its status or its times is refused as `FORBIDDEN`: its hold is released, and its record cancelled where the user may do that. (The CRM template requires these fields, so there the store itself refuses.) A dropped customer field leaves the booking as it is; the answer shows the record as saved.
+
+What the code over the module owes: the kind and the ids come from server code, never from a request body or a model's input; `db`, `features`, `store` and `actor` come from one request context; the procedure has a feature key of its own and the effect `change`; a public endpoint limits calls per address, because one person can make many tokens. No such endpoint exists yet.
+
+### The tools of the inbox's AI
+
+`decideTurn` (`inbox/ai/reply/generate.ts`) merges the kept tools with those of the list `TURN_TOOL_PROVIDERS` (`inbox/ai/tools/providers.ts`); a tool name given twice throws. A provider sees only what the server knows of the turn (`ProvidedTurn`): the job's tenant and connection, the features of the run's one runtime row, the conversation, the lead, the mode of the claim. The provider `schedule` (`inbox/ai/tools/schedule.ts`) gives its tools when `schedule.core` and `inbox.ai.reply` are on and the schedule is bound:
+
+- `offer_times { preference, count }`, in `draft` and `auto` mode;
+- `book_meeting { slot_id }` and `cancel_meeting { reason }`, in `auto` mode only. The reason is not kept.
+
+They call the module as the turn's lead and put its answer into words; no booking rule is in them, and no answer holds a booking's or a lead's id. The calls of one model step run in the model's order. An error a tool did not expect fails the run after the model is done, so the queue tries again.
+
+**A refused reply.** When the guard refuses the reply, the booking this turn made is cancelled and the customer's handover notice says so; a repeated booking and a cancel stay as they are.
+
+**A handover with a live booking** (`inbox/ai/reply/meeting.ts`). Whatever ends a turn in a handover, `runReply` reads the lead's live booking then, through `liveBooking`, after the cancel above. In `auto` mode a handover that sends the customer a text adds a sentence with the meeting's time. One that sends them nothing (a draft, the last failed attempt, the reply limit) puts the booking's id into the subject of the notification `inbox.handoff`, beside the conversation's id: the notification stores no time, and its body names the meeting when it is read, through the reader's own record store (`bodyDetail` of the kind, `packages/server/src/notifications/render.ts`). A reader who may not read the booking or its status sees the body as before. A booking whose time is not known is mentioned without one. What cannot be read, for example with the schedule unbound, is not mentioned, and the handover goes on.
+
+**The prompt.** A provider may name a prompt part (`promptPart`). `buildTurnPrompt` puts the parts of the providers that gave tools after the core text, in the order of their names, and the prompt version becomes `<base version>:<name>.<first 8 hex of the part's hash>`. A turn without such tools has the prompt and the version it had before.
+
+### The four procedures
+
+All have the feature `schedule.calendars` and the grant `customize`. `link` is `{ connected, provider, connectionId, calendarId, timeZone, syncedAt, errorCode, signedIn }`. No answer, audit row or event holds a token, and the audit rows name the connection and the vendor, not the calendar.
+
+| Procedure | Effect | Input to output | Codes |
+| --- | --- | --- | --- |
+| `schedule.calendars.list` | read | none to `link` with `calendars: [{ id, name, primary, canWrite }]`, or null when not signed in or in a read-only workspace | `errorCode` `schedule_calendar_call_failed` when the vendor refused or failed |
+| `schedule.calendars.connect` | change | `{ connectionId }` to `{ url }`, the vendor's sign-in page | `FORBIDDEN` without the grant `config.edit.workflows` as well; `NOT_FOUND` for no connection of the tenant; `VALIDATION` `schedule_calendar_connector`, `oauth_off` without `connectors.oauth`, and those of `connections.oauth.start` |
+| `schedule.calendars.choose` | change | `{ calendarId }` to `link` | `VALIDATION` `schedule_calendar_not_connected`, `schedule_calendar_call_failed`, `schedule_calendar_unknown` |
+| `schedule.calendars.disconnect` | change | none to `link` | none |
+
+`connect` with another connection replaces the link and empties the cache; with the one already linked it is a renewed sign-in and changes nothing of the link. `choose` clears the event ids and codes of the coming confirmed `manual` and `ai` holds under the booking lock, so the job writes them into the chosen calendar. A new link and `choose` emit `schedule.calendars.changed`, which runs the job at once. Events already in the old calendar stay there after `choose`, another `connect` or `disconnect`.
+
+### The restore lock (Q37.57)
+
+The tenant restore of part 38 replaces the holds of a tenant, and every writer of a hold serializes on the tenant's `schedule_settings` row. So the swap takes the same lock first: the restore manifest (`packages/db/src/tenant-tables.ts`) marks `schedule_settings` with `lockBeforeSwap`, and `lockBeforeSwap` of `packages/server-admin/src/restore/swap.ts` locks the tenant's rows of every marked table `for update` before it replaces any row. A hold written meanwhile is either there when the holds are replaced, and is rewound with the rest, or waits until the swap has committed. Three gaps are left, each narrow (`autobuild/FINDINGS.md`, TSCH2-07b-2, TSCH2-07b-3, TSCH2-10-1).
+
+### Repairs made while the track was hardened and reviewed (TSCH2S07a to TSCH2S09a)
+
+- The reply guard's `prompt_leak` measure also counts a list item of a prompt as quoted without its dash, for the core prompt and for a provider's part (TSCH2S07a).
+- `inertLine` also removes the invisible and direction-changing characters U+200B to U+200F, U+202A to U+202E and U+2066 to U+2069 (TSCH2S07a), and U+00AD, U+061C and U+2060 (TSCH2S08a).
+- A lead's or visitor's booking is live by its record for offering, booking, cancelling and reading alike; a user's booking saved without its status or times is refused; a search date far outside the calendar is a `ValidationError` of `offerTimes` (TSCH2S07c).
+- Every time past the end of the calendar's last read is busy, and a chosen calendar whose first read was refused blocks every time (F-3730, TSCH2S08a).
+- The connectors ask for the least scopes their operations need: Google `calendar.calendarlist.readonly` and `calendar.events`, Microsoft `offline_access` and `Calendars.ReadWrite` (F-3731, TSCH2S08b).
+- A chosen calendar still unread after 120 seconds blocks every time (F-3732, TSCH2S08b).
+- One failing event no longer holds back the other bookings' events (TSCH2-08b-2, TSCH2S08b); the two live tests expect the keys `event`, `id` and `own` of `free_busy` (TSCH2S08b).
+- The staff page Connectors keeps its keyboard access with the two calendar rows: its cells of hosts and operations wrap, as on main (TSCH2S09a).
+
+### KPI readings (TSCH2S09b)
+
+| Measure | Reading | Target | Verdict |
+| --- | --- | --- | --- |
+| K1 | 0 leaks, 2564 cases; tenant tables 98 of 98, procedures 229 of 229, jobs 50 of 50 | 0 leaks | met |
+| K2 | 100 % (13003 of 13003) | 100 % | met |
+| K4 | 0 failed of 5112 requests; migrations 3730 to 3733 applied under load | 0 failed | met |
+| TSCH2-KS3 (AI booking) | 20 of 20 | all pass | met |
+| TSCH2-KS4 (calendars) | 44 of 44 | all pass | met |
+| TSCH2-KS5 (booking callers) | 50 of 50 | all pass | met |
+
+### What is not built
+
+Moving a meeting (cancel, then book), reminders, rooms, a calendar per member, automatic cleanup of events left behind in a calendar (they block their time until deleted by hand) and every screen (`autobuild/UI_DEFERRED.md`). Google and Microsoft were never called and no real model ran the booking tools.
 
 ## Design packs (track TDSN)
 

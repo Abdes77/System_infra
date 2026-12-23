@@ -21,6 +21,11 @@ export interface TenantTableInfo {
   columns?: readonly string[];
   /** Rows per stage page; 500 when not given. */
   pageRows?: number;
+  /**
+   * Writers of this tenant serialize on its rows; a restore swap locks them before it replaces
+   * any row.
+   */
+  lockBeforeSwap?: true;
 }
 
 export const TENANT_TABLES: Record<string, TenantTableInfo> = {
@@ -87,8 +92,10 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   computed_fields: { restore: 'restore' },
   formula_links: { restore: 'restore' },
   // TSCH: the schedule's bindings and meeting rules (configuration, as inbox_settings), and the
-  // holds of the booking records, restored with those records.
-  schedule_settings: { restore: 'restore' },
+  // holds of the booking records, restored with those records. Every writer of a hold locks the
+  // settings row first (`writeHold`), so the swap does too: a hold written meanwhile is either
+  // there when the holds are replaced or waits for the restored rows.
+  schedule_settings: { restore: 'restore', lockBeforeSwap: true },
   schedule_holds: { restore: 'restore' },
   // T14E: the legal entities, the enabled currencies and the manual exchange rates are the
   // tenant's configuration and data; records name an entity id and amounts are converted with the
@@ -168,6 +175,11 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // TAS9: what the assistant read from a user's file, kept for one day. It may hold personal data,
   // so it is never rewound; a row whose file is gone is reached by nobody and swept.
   assistant_files: { restore: 'keep' },
+  // TSCH2: a link to a live connection and a cache of the outside calendar, which a rewind must
+  // not undo.
+  schedule_calendars: { restore: 'keep' },
+  // TSCH2: short-lived; a booking checks that the slot is free anyway.
+  schedule_offers: { restore: 'keep' },
   imports: { restore: 'restore' },
   import_chunks: { restore: 'restore' },
   // counter: sequences of issued numbers.

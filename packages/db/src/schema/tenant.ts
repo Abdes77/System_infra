@@ -1804,6 +1804,12 @@ export const scheduleHolds = tenantSchema.table(
     createdBy: uuid('created_by'),
     createdAt: at('created_at').notNull().defaultNow(),
     updatedAt: at('updated_at').notNull().defaultNow(),
+    /** For whom the system booked (3731); null for a member's, a user's and a Calendly booking. */
+    callerKind: text('caller_kind'),
+    /** `inbox_lead`: the lead's record id; `website_visitor`: SHA-256 (hex) of the token. */
+    callerKey: text('caller_key'),
+    /** The code of a write to the outside calendar that failed for good. */
+    calendarErrorCode: text('calendar_error_code'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.bookingId] }),
@@ -1812,6 +1818,25 @@ export const scheduleHolds = tenantSchema.table(
     check('schedule_holds_source_check', sql`${t.source} in ('manual', 'ai', 'calendly')`),
     check('schedule_holds_external_id_len', sql`char_length(${t.externalId}) <= 500`),
     check('schedule_holds_calendar_event_id_len', sql`char_length(${t.calendarEventId}) <= 500`),
+    check(
+      'schedule_holds_caller_pair_check',
+      sql`(${t.callerKind} is null) = (${t.callerKey} is null)`,
+    ),
+    check(
+      'schedule_holds_caller_kind_check',
+      sql`${t.callerKind} in ('inbox_lead', 'website_visitor')`,
+    ),
+    check(
+      'schedule_holds_caller_key_check',
+      sql`case ${t.callerKind}
+        when 'inbox_lead' then ${t.callerKey} ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        when 'website_visitor' then ${t.callerKey} ~ '^[0-9a-f]{64}$'
+      end`,
+    ),
+    check(
+      'schedule_holds_calendar_error_code_check',
+      sql`${t.calendarErrorCode} ~ '^[a-z0-9_]{1,64}$'`,
+    ),
     uniqueIndex('schedule_holds_external_idx')
       .on(t.tenantId, t.externalId)
       .where(sql`${t.externalId} is not null`),
@@ -1822,6 +1847,9 @@ export const scheduleHolds = tenantSchema.table(
       .on(t.tenantId, t.startsAt, t.endsAt)
       .where(sql`${t.state} <> 'cancelled'`),
     index('schedule_holds_state_idx').on(t.tenantId, t.state, t.createdAt),
+    index('schedule_holds_caller_idx')
+      .on(t.tenantId, t.callerKind, t.callerKey, t.endsAt)
+      .where(sql`${t.callerKey} is not null and ${t.state} <> 'cancelled'`),
   ],
 );
 
@@ -1844,6 +1872,93 @@ export const scheduleCalendly = tenantSchema.table(
     check('schedule_calendly_route_key_check', sql`${t.routeKey} ~ '^[A-Za-z0-9_-]{43}$'`),
     check('schedule_calendly_subscription_uri_len', sql`char_length(${t.subscriptionUri}) <= 500`),
     check('schedule_calendly_error_code_len', sql`char_length(${t.errorCode}) <= 64`),
+  ],
+);
+
+/**
+ * The tenant's connected calendar, one row (3730): the integration connection, the chosen calendar
+ * and its busy time. `busyCache` holds spans only, `[{ start, end }]` in ISO UTC: the check
+ * refuses any other key or text, so nothing of an event is stored.
+ */
+export const scheduleCalendars = tenantSchema.table(
+  'schedule_calendars',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    connectionId: uuid('connection_id').notNull(),
+    provider: text('provider').notNull(),
+    calendarId: text('calendar_id'),
+    timeZone: text('time_zone'),
+    busyCache: jsonb('busy_cache').notNull().default([]),
+    busyFrom: at('busy_from'),
+    busyUntil: at('busy_until'),
+    syncedAt: at('synced_at'),
+    errorCode: text('error_code'),
+    version: integer('version').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId] }),
+    check(
+      'schedule_calendars_provider_check',
+      sql`${t.provider} in ('google_calendar', 'microsoft_calendar')`,
+    ),
+    check('schedule_calendars_calendar_id_len', sql`char_length(${t.calendarId}) <= 500`),
+    check('schedule_calendars_time_zone_len', sql`char_length(${t.timeZone}) <= 64`),
+    check('schedule_calendars_error_code_check', sql`${t.errorCode} ~ '^[a-z0-9_]{1,64}$'`),
+    check('schedule_calendars_busy_cache_array', sql`jsonb_typeof(${t.busyCache}) = 'array'`),
+    check('schedule_calendars_busy_cache_size', sql`octet_length(${t.busyCache}::text) <= 262144`),
+    check('schedule_calendars_busy_window_check', sql`${t.busyUntil} > ${t.busyFrom}`),
+    check(
+      'schedule_calendars_busy_cache_objects',
+      sql`not jsonb_path_exists(${t.busyCache}, '$[*].type() ? (@ != "object")')`,
+    ),
+    check(
+      'schedule_calendars_busy_cache_spans',
+      sql`not jsonb_path_exists(${t.busyCache}, '$[*] ? (
+        exists(@.keyvalue() ? (@.key != "start" && @.key != "end"))
+        || @.start.type() != "string" || @.end.type() != "string"
+        || !(@.start like_regex "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}([.][0-9]{1,6})?)?Z$")
+        || !(@.end like_regex "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}([.][0-9]{1,6})?)?Z$")
+      )')`,
+    ),
+  ],
+);
+
+/**
+ * The times offered to a caller (3732), one row per caller and slot: a booking accepts only a time
+ * offered to that same caller. `callerKey` is the inbox conversation's id, the SHA-256 (hex) of
+ * the visitor's token or the user's id; `slotId` is `slotIdOf` of `@erp/scheduling`.
+ */
+export const scheduleOffers = tenantSchema.table(
+  'schedule_offers',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    callerKind: text('caller_kind').notNull(),
+    callerKey: text('caller_key').notNull(),
+    slotId: text('slot_id').notNull(),
+    expiresAt: at('expires_at').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.callerKind, t.callerKey, t.slotId] }),
+    check(
+      'schedule_offers_caller_kind_check',
+      sql`${t.callerKind} in ('inbox_lead', 'website_visitor', 'user')`,
+    ),
+    check(
+      'schedule_offers_caller_key_check',
+      sql`case
+        when ${t.callerKind} in ('inbox_lead', 'user')
+          then ${t.callerKey} ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        when ${t.callerKind} = 'website_visitor' then ${t.callerKey} ~ '^[0-9a-f]{64}$'
+      end`,
+    ),
+    check(
+      'schedule_offers_slot_id_check',
+      sql`${t.slotId} ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}Z$'`,
+    ),
+    index('schedule_offers_expires_idx').on(t.tenantId, t.expiresAt),
   ],
 );
 

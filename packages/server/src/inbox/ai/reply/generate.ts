@@ -16,6 +16,10 @@
 // No transaction is open while the model runs: every read here is done before the call, and the
 // turn's writes are `commit.ts`'s, after it. No id reaches the model, and nothing the model
 // returns names a conversation: the turn's conversation is the claim's.
+//
+// TSCH2S05b: the turn's tools are the kept ones and those of the tool providers
+// (`../tools/providers.ts`), which get the conversation and lead read here, the claim's mode and the
+// features of the run's runtime row. What a tool did is taken back when the guard refuses the reply.
 import type { TenantDb } from '@erp/db';
 import { type PlaybookSnapshot, tradeSegment } from '@erp/knowledge/playbooks';
 import type { RecordRow } from '@erp/records';
@@ -48,6 +52,7 @@ import { describeSituation } from '../prompt/situation.ts';
 import type { InboxAiSettings } from '../settings.ts';
 import { turnTools } from '../tools/definitions.ts';
 import { LOOK_UP_FACTS_OPTIONS } from '../tools/knowledge.ts';
+import { type ProvidedTurn, providedForTurn, type TurnLeadRecord } from '../tools/providers.ts';
 import { replyHooks } from './claim.ts';
 
 /** The delivery states of an outbound message the context keeps (no draft, skipped or failed). */
@@ -62,6 +67,12 @@ const KEPT_OUT_STATES: ReadonlySet<string> = new Set([
 /** What a turn is built from, read through the system store before the model is asked. */
 export interface ReplyContext {
   input: TurnInput;
+  conversationId: string;
+  /**
+   * The lead's record, for the tools that act for it; null when the lead holds more people than the
+   * conversation's scope (`leadScope`): it is then not known to be this person's.
+   */
+  lead: TurnLeadRecord | null;
   /** The keys of the conversation's scope (email, phone), for the guard's private-data rule. */
   leadKeys: LeadKey[];
   /**
@@ -196,6 +207,8 @@ export async function readContext(
     ? await playbookFor(db.tenantId, tradeSegment(input.settings.playbook.trade))
     : null;
   return {
+    conversationId: conversation.id,
+    lead: scope.whole ? { id: lead.id, name: str(lead.values[lf.name]), email, phone } : null,
     input: {
       trigger: 'inbound_message',
       now: replyHooks.now().toISOString(),
@@ -290,10 +303,12 @@ function replyText(messages: readonly string[], quickReplies: readonly string[])
 /**
  * Steps 5 and 6: what the turn does. Without a model call: nothing to answer (`silent`); after
  * hours with `stay_silent` (`silent`, `handled_through_seq` left as it is) or `send_message` (the
- * after-hours message as written, `after_hours`). Otherwise one model turn with the kept tools,
- * then the guard: `no_reply` is `silent`; `after_hours_message` the after-hours message; a failed
- * guard hands over with its codes (in `auto` mode with the catalog's notice to the customer); past
- * the daily limit `limit`. Any other failure of the model call is thrown.
+ * after-hours message as written, `after_hours`). Otherwise one model turn with the kept tools and
+ * the providers', then the guard: `no_reply` is `silent`; `after_hours_message` the after-hours
+ * message; a failed guard hands over with its codes (in `auto` mode with the catalog's notice to
+ * the customer), after what the turn's tools did is taken back; past the daily limit `limit`. Any
+ * other failure of the model call, and an unexpected one of a provider's tool, is thrown. `reach`:
+ * the job's connection and the features of the runtime row the run read.
  */
 export async function decideTurn(
   tenantId: string,
@@ -301,6 +316,7 @@ export async function decideTurn(
   mode: 'draft' | 'auto',
   signal: AbortSignal,
   route: AiRoute,
+  reach: Pick<ProvidedTurn, 'db' | 'features'>,
 ): Promise<TurnDecision> {
   const { input } = context;
   const playbook = context.playbook ?? null;
@@ -313,18 +329,32 @@ export async function decideTurn(
     return plainDecision('after_hours', { text: situation.afterHoursMessage });
   }
 
-  const prompt = buildTurnPrompt(input, { situation, playbook });
-  const promptVersion = PROMPT_VERSION_ID.test(prompt.promptVersion) ? prompt.promptVersion : null;
   const actions: TurnAction[] = [];
   // Knowledge on (core facts in the input): the read-only `look_up_facts` of this tenant joins the
-  // tools, and what it returns is admitted by the guard. Off: the tools are the kept ones only.
+  // tools, and what it returns is admitted by the guard. The tools of the providers come beside it.
   const knowledge = input.coreFacts !== undefined && input.coreFacts !== null;
   const seen: PromptFact[] = [];
-  const tools = knowledge
-    ? turnTools(actions, {
-        [LOOK_UP_FACTS]: lookUpFactsTool(tenantId, seen, LOOK_UP_FACTS_OPTIONS),
-      })
-    : turnTools(actions);
+  const turn: ProvidedTurn = {
+    tenantId,
+    db: reach.db,
+    features: reach.features,
+    conversationId: context.conversationId,
+    lead: context.lead,
+    mode,
+    now: new Date(input.now),
+    onReplyRefused: [],
+    failures: [],
+  };
+  const provided = await providedForTurn(turn);
+  const tools = turnTools(actions, {
+    ...provided.tools,
+    ...(knowledge
+      ? { [LOOK_UP_FACTS]: lookUpFactsTool(tenantId, seen, LOOK_UP_FACTS_OPTIONS) }
+      : {}),
+  });
+  // The prompt says what the providers that gave tools ask it to; its version names those parts.
+  const prompt = buildTurnPrompt(input, { situation, playbook, parts: provided.parts });
+  const promptVersion = PROMPT_VERSION_ID.test(prompt.promptVersion) ? prompt.promptVersion : null;
   let result: Awaited<ReturnType<typeof inboxModelTurn>>;
   try {
     result = await inboxModelTurn({
@@ -350,6 +380,7 @@ export async function decideTurn(
   const guard = guardReply(result.text, {
     input,
     situation,
+    parts: provided.parts,
     leadKeys: context.leadKeys,
     playbook,
     ...(knowledge ? { facts: seen } : {}),
@@ -360,15 +391,19 @@ export async function decideTurn(
   const stop = end?.type === 'end_conversation' && end.disposition === 'stop_replying';
 
   if (!guard.ok) {
+    const notice = [inboxText('ai.handoff.customerNotice')];
+    for (const takeBack of turn.onReplyRefused) {
+      const said = await takeBack();
+      if (said !== null) notice.push(said);
+    }
     return plainDecision('handoff', {
       ...spent,
       codes: guardCodesOnly(guard.codes),
       handOver: true,
-      ...(mode === 'auto'
-        ? { text: inboxText('ai.handoff.customerNotice'), author: 'system' as const }
-        : {}),
+      ...(mode === 'auto' ? { text: notice.join(' '), author: 'system' as const } : {}),
     });
   }
+  if (turn.failures.length > 0) throw turn.failures[0];
   let text: string | null = null;
   let outcome: TurnOutcome;
   if (guard.reply.kind === 'messages') {

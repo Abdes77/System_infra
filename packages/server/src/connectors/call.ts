@@ -652,8 +652,17 @@ export async function callConnector(
       ...(detail === undefined ? {} : { detail }),
     };
   }
+  let answer: Record<string, Json>;
+  try {
+    answer = op.read(res, c.declared);
+  } catch (error) {
+    // An answer the operation refuses (not the vendor's shape). No `status`: the caller of a
+    // connection test takes a 200 for a success.
+    if (!(error instanceof ConnectorInputError)) throw error;
+    return { ok: false, code: 'invalid_answer', ms: res.ms, transient: false };
+  }
   // What the operation read is cleaned again: a value it decoded (a JSON escape) is cleaned too.
-  const output = cleanJson(op.read(res, c.declared), clean) as Record<string, Json>;
+  const output = cleanJson(answer, clean) as Record<string, Json>;
   const done = { ok: true as const, status: res.status, output, ms: res.ms };
   if (c.body === undefined) {
     if (op.raw !== true) return done;

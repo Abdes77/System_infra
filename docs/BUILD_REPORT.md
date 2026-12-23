@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 47 findings, 39 closed by a test, 6 accepted, 2 open (F-18, F-TWEM-1).
+- Security: 50 findings, 42 closed by a test, 6 accepted, 2 open (F-18, F-TWEM-1).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -377,6 +377,9 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-3712 | medium | TKNW2: The playbook rules missed an instruction whose words are parted by invisible characters instead of spaces | closed by TKNW2S08 (`packages/server/test/isolation/knowledge-playbooks.test.ts`) |
 | F-38 | low | A file given to the assistant could imitate further numbered lines with the separators U+2028 and U+2029 | closed by TAS9S07 (`packages/server/test/assistant-files/attacks.test.ts`) |
 | F-TAS10-1 | low | A field only the policy hides was taken for visible in a screen of the assistant | closed by TAS10S08 (`packages/server/test/assistant/screens-review.test.ts`) |
+| F-3730 | low | TSCH2: a calendar that refused the sync for days blocked less each day: times after the end of its last read were offered and booked | closed by TSCH2S08a (`packages/server/test/isolation/schedule.test.ts`) |
+| F-3731 | low | TSCH2: the calendar connectors asked for wider OAuth scopes than their operations need (Google `calendar.readonly`, Microsoft `User.Read`) | closed by TSCH2S08b (`packages/server/test/connectors/registry.test.ts`) |
+| F-3732 | low | TSCH2: a chosen calendar whose first read kept failing in a way that may pass (a timeout, 503, 429) blocked no time for as long as that lasted | closed by TSCH2S08b (`packages/server/test/schedule/calendars.test.ts`) |
 
 ## Skipped live checks
 
@@ -5698,3 +5701,46 @@ For the chain session:
    `src/client/modules.ts` gets one line a module.
 9. The footer always links the pages with the legal details and the privacy text, where the site shows them; the three codes
    about them (`legal_missing`, `legal_page_missing`, `privacy_missing`) stand apart from all others.
+
+## Final build, track TSCH2
+
+Track TSCH2 lets server code book for a caller and connects a tenant's Google or Microsoft calendar: the connectors `google_calendar` and `microsoft_calendar`, the tables of migrations `3730` to `3733`, the job `schedule.calendars.sync`, the four `schedule.calendars.*` procedures, the caller module `schedule/booking-callers.ts`, the booking tools of the inbox's AI with their prompt part, and the restore lock. `schedule.calendars` starts off. No screen and no browser test (`autobuild/UI_DEFERRED.md`).
+
+Reused instead of ported (the `TSCH2…: reuse existing` lines of `docs/DECISIONS.md`): TOAU's OAuth connector member, token tables, refresh and `storeTokens`; the connector registry, `callConnector`, the gate and the secret box; `schedule_holds.calendar_event_id`; `scheduleSearch`, `bookSlot`, `busyIntervals`, `cancelBooking`, `writeHold`'s lock, `preference.ts` and the job registry; `plainLine`; the portal session token and hash for a website visitor; TINB3's `turnTools` extra hook and `inboxModelTurn`; the connections procedures; the gate test egress and the fake-server pattern.
+
+Repair to the restore of part 38 (Q37.57): the swap now locks the tenant's `schedule_settings` row before it replaces any row, so no booking writes a hold beside a restore.
+
+Readings of TSCH2S09b (`docs/KPI_LOG.md`):
+
+| Measure | Reading | Target | Verdict |
+| --- | --- | --- | --- |
+| verify | exit 0, 1054 s (over the limit of 1,000 s, TSCH2-09b-1): 1512 files passed, 28 skipped; 57897 tests passed, 50 skipped | exit 0 | pass |
+| accept:run of the track | test:e2e 190 passed, 0 failed, 0 flaky, 1960.4 s; check:selftest 203 fixtures; frozen and e2e-gate reviewed: pass | all pass | pass |
+| K1 | 0 leaks, 2564 cases; tables 98 of 98, procedures 229 of 229, jobs 50 of 50 | 0 leaks | pass |
+| K2 | 100 % (13003 of 13003) | 100 % | pass |
+| K4 | 0 failed of 5112 requests, p95 151 ms | 0 failed | pass |
+| TSCH2-KS3 AI booking | 20 of 20 | all pass | pass |
+| TSCH2-KS4 calendars | 44 of 44 | all pass | pass |
+| TSCH2-KS5 booking callers | 50 of 50 | all pass | pass |
+
+Acceptance took two runs: the first was red in one browser test (the staff page Connectors), repaired by TSCH2S09a with main's own change; the second is green.
+
+Independent reviews: TSCH2S08a (callers, AI tools, locks, busy spans) and TSCH2S08b (tokens, connectors, calendar writes, procedures, tables, restore lock) ran on Fable; no row is owed in `autobuild/FABLE_OWED.md`. They found F-3730, F-3731 and F-3732, all low, each closed by a test.
+
+Known and not repaired (each with a line in `autobuild/FINDINGS.md`):
+
+- Restore gap TSCH2-07b-2: a swap between `bookSlot`'s hold and its record can leave a booking record without a hold (very unlikely).
+- Restore gap TSCH2-07b-3: a tenant without a live `schedule_settings` row gives the swap nothing to lock; no double booking follows.
+- Restore gap TSCH2-10-1: a hold sweep that planned before the swap and waited for it goes on with its old plan (unlikely; `sweep.ts`, track TSCH).
+- TSCH2-08a-1: the hold of a past meeting that a member moved ahead stays in the past, so a member who cannot read that booking can book the time again.
+- TSCH2-10-2: `schedule.slots` has no bound on far-off dates.
+
+What they can lead to (TSCH2S08b, TSCH2S08a): after TSCH2-07b-2, TSCH2-10-1 or TSCH2-08a-1 a member whose role reads only their own bookings can book a time that is taken, so two bookings at one time are possible; a lead, a visitor, the AI and a member who can read the other booking are refused. TSCH2-10-2 ends in an unexpected error for the member who asks, nothing else.
+
+Not verified: live Google and Microsoft (no account or app exists; `docs/HUMAN_TODO.md`, 12.TSCH2-1 and 12.TSCH2-2) and a real model (12.TSCH2-3). The connectors and the flow are proven against fakes and scripted models.
+
+`node tools/checks/report.mjs --extras` fails on main for a reason outside this track (`no row for suite kpi:ai`, recorded by T13E):
+
+| Suite | Command | Result | Note |
+| --- | --- | --- | --- |
+| kpi:ai | `pnpm kpi:ai --gate` | pass | recorded by its own track, not run by TSCH2 |
