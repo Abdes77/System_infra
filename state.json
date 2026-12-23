@@ -31,7 +31,7 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-23T15:51:52.874Z",
+   "beat": "2026-12-23T15:51:56.181Z",
    "slots": 13,
    "read": 53
   },
@@ -414,10 +414,10 @@
    "branch": "claude/final-build-tadl2"
   },
   "TSI0": {
-   "chain": "e",
-   "at": "2026-12-23T02:04:59.204Z",
-   "session": "session_01LiNewzffBGku8eCaYcyHq6",
-   "branch": "claude/final-build-tsi0"
+   "chain": "c",
+   "at": "2026-12-23T15:51:56.181Z",
+   "branch": "claude/final-build-tsi0-c",
+   "from": "e"
   },
   "TLFR": {
    "chain": "e",
