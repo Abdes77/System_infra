@@ -4,9 +4,12 @@
 // for moving a task to another model. Live (`--live`, needs ANTHROPIC_API_KEY), every model and
 // effort of the matrix is set through `AI_TASK_OVERRIDES`; without it one pass of the stand-in
 // runs. `runEval` is exported for the test. Started by `tools/ai-eval/run.mjs`.
+// `intake.extract` runs the reading itself (`runExtractCase`), asks no database, and its rows carry
+// a `reading` (rows right by half, group and language; speed; used over estimated tokens).
 import './cli-env.ts';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { ReadDocument } from '@erp/intake-docs';
 import { p95 } from '../../../../tools/kpi/jobs.mjs';
 import { median } from '../../../../tools/kpi/k3-compare.mjs';
 import { costOf } from '../../src/ai/prices.ts';
@@ -14,6 +17,16 @@ import { testApp } from '../../src/testing.ts';
 import { ArgError, type EvalOptions, parseEvalArgs } from './args.ts';
 import { type EvalKind, loadCases, loadStepCases } from './case.ts';
 import { checkStepCase, type ModelUse, type StepOutcome } from './checks.ts';
+import { type ExtractCase, halfOf, loadExtractCases } from './intake-extract-case.ts';
+import {
+  checkExtractCase,
+  type ExtractOutcome,
+  madeUp,
+  readCaseDocuments,
+  scoreGroups,
+} from './intake-extract-checks.ts';
+import { runExtractCase } from './intake-extract-run.ts';
+import { shareWithin } from './intake-extract-sizes.ts';
 import { clearModelSettings, evaluateCase, runStepCase } from './runner.ts';
 import { type EvalWorld, seedEvalWorld } from './world.ts';
 
@@ -46,6 +59,52 @@ export interface ReportRow {
   costUsd: number | null;
   medianSeconds: number;
   p95Seconds: number;
+  /** Only for `intake.extract`. */
+  reading?: ExtractReading;
+}
+
+/** The rows of the quality cases of one group, language or half. */
+export interface Marks {
+  /** How many different documents they are. */
+  documents: number;
+  /** The rows the documents really hold, and how many of them are right. */
+  rows: number;
+  rowsRight: number;
+  /** (missing + wrong + 2 x invented) / values, as `scoreExtraction` has it. */
+  error: number;
+  invented: number;
+}
+
+export interface ExtractReading {
+  quality: {
+    all: Marks;
+    tune: Marks;
+    read: Marks;
+    group: Record<string, Marks>;
+    language: Record<string, Marks>;
+  };
+  /** Per page read, and the share of turns within 12 s; null on the stand-in. */
+  speed: {
+    tokensPerPage: number | null;
+    dollarsPerPage: number | null;
+    secondsPerPage: number | null;
+    shareUnder12s: number | null;
+  } | null;
+  /** All tokens used over the estimate, per document; null on the stand-in. */
+  usedOverEstimate: {
+    all: number;
+    lowest: number;
+    highest: number;
+    shareHalfToTwice: number;
+  } | null;
+  note?: string;
+}
+
+/** One run of a case of `intake.extract`; `outcome` is null when the reading threw. */
+export interface ExtractRun {
+  case: ExtractCase;
+  document: ReadDocument;
+  outcome: ExtractOutcome | null;
 }
 
 export interface EvalReport {
@@ -64,6 +123,112 @@ const round = (value: number, places: number): number => {
 };
 const percent = (passed: number, runs: number): number | null =>
   runs === 0 ? null : round((passed / runs) * 100, 1);
+
+type Score = ReturnType<typeof scoreGroups>['group'][string];
+
+/** The marks of several scores together; `documents` are their ids. */
+function marksOf(scores: readonly (Score | undefined)[], documents: ReadonlySet<string>): Marks {
+  const sum = (key: Exclude<keyof Score, 'error'>) =>
+    scores.reduce((n, score) => n + (score?.[key] ?? 0), 0);
+  const values = sum('expectedValues');
+  const faults = sum('missing') + sum('wrong') + 2 * sum('invented');
+  return {
+    documents: documents.size,
+    rows: sum('expectedRows'),
+    rowsRight: sum('rowsRight'),
+    error: values > 0 ? round(faults / values, 4) : Number(faults + sum('extraRows') > 0),
+    invented: sum('invented'),
+  };
+}
+
+/** The `reading` of one row, from the runs of the quality cases. */
+export function buildReading(runs: readonly ExtractRun[], live: boolean): ExtractReading {
+  const quality = runs.filter((r) => r.case.kind === 'quality');
+  // A reading that threw gave no rows: all of its document's rows are missing.
+  const sums = scoreGroups(
+    quality.map((r) => ({
+      case: r.case,
+      document: r.document,
+      outcome: r.outcome ?? ({ bundle: { tables: [] } } as unknown as ExtractOutcome),
+    })),
+  );
+  const documents = (wanted: (id: string) => boolean): Set<string> =>
+    new Set(quality.map((r) => r.case.document as string).filter(wanted));
+  const by = (key: 'group' | 'language'): Record<string, Marks> =>
+    Object.fromEntries(
+      Object.entries(sums[key]).map(([name, score]) => [
+        name,
+        marksOf(
+          [score],
+          documents((id) => madeUp(id)[key] === name),
+        ),
+      ]),
+    );
+  const half = (name: 'tune' | 'read'): Marks =>
+    marksOf(
+      [sums.half[name]],
+      documents((id) => madeUp(id).group === 'text' && halfOf(id) === name),
+    );
+  const reading: ExtractReading = {
+    quality: {
+      all: marksOf(
+        Object.values(sums.group),
+        documents(() => true),
+      ),
+      tune: half('tune'),
+      read: half('read'),
+      group: by('group'),
+      language: by('language'),
+    },
+    speed: null,
+    usedOverEstimate: null,
+  };
+  if (!live) return { ...reading, note: 'stand-in answers, not a quality reading' };
+
+  const done = quality.flatMap((r) => (r.outcome ? [r.outcome] : []));
+  const total = (of: (o: ExtractOutcome) => number) => done.reduce((n, o) => n + of(o), 0);
+  const used = (o: ExtractOutcome) => o.usage.input + o.usage.output;
+  const pages = total((o) => o.requests);
+  const prices = done.flatMap((o) => {
+    const price = o.model === '' ? null : costOf(o.model, o.usage);
+    return price === null ? [] : [price];
+  });
+  const perPage = (value: number, places: number) =>
+    pages === 0 ? null : round(value / pages, places);
+  const share = shareWithin(
+    done.flatMap((o) => o.turnSeconds),
+    total((o) => o.turns),
+  );
+  reading.speed = {
+    tokensPerPage: perPage(total(used), 0),
+    dollarsPerPage:
+      prices.length === 0
+        ? null
+        : perPage(
+            prices.reduce((a, b) => a + b, 0),
+            6,
+          ),
+    secondsPerPage: perPage(
+      total((o) => o.seconds),
+      2,
+    ),
+    shareUnder12s: share === null ? null : round(share, 4),
+  };
+  const estimated = done.filter((o) => o.estimate.tokens > 0);
+  if (estimated.length > 0) {
+    const ratios = estimated.map((o) => used(o) / o.estimate.tokens);
+    const all =
+      estimated.reduce((n, o) => n + used(o), 0) /
+      estimated.reduce((n, o) => n + o.estimate.tokens, 0);
+    reading.usedOverEstimate = {
+      all: round(all, 3),
+      lowest: round(Math.min(...ratios), 3),
+      highest: round(Math.max(...ratios), 3),
+      shareHalfToTwice: round(ratios.filter((r) => r >= 0.5 && r <= 2).length / ratios.length, 3),
+    };
+  }
+  return reading;
+}
 
 /** The most frequent non-empty id of the runs; the first one met wins a tie. */
 function mostOften(ids: readonly string[]): string {
@@ -157,13 +322,52 @@ interface Runnable {
   id: string;
   kind: EvalKind;
   run(
-    world: EvalWorld,
+    world: EvalWorld | null,
     live: boolean,
-  ): Promise<{ failures: string[]; model: string; usage: RunRecord['usage']; seconds: number }>;
+  ): Promise<{
+    failures: string[];
+    model: string;
+    usage: RunRecord['usage'];
+    seconds: number;
+    extract?: ExtractRun;
+  }>;
+}
+
+/** The cases of `intake.extract`: their documents are read once, at the first run. */
+function extractRunnables(): Runnable[] {
+  const cases = loadExtractCases();
+  let read: Promise<Map<string, ReadDocument>> | undefined;
+  return cases.map((c) => ({
+    id: c.id,
+    kind: c.kind,
+    run: async (_world, live) => {
+      read ??= readCaseDocuments(cases);
+      const documents = await read;
+      const document = documents.get(c.id) as ReadDocument;
+      const before = documents.get(`${c.id}#before`);
+      const started = performance.now();
+      let outcome: ExtractOutcome | null = null;
+      let failures: string[];
+      try {
+        outcome = await runExtractCase(c, document, { live, ...(before ? { before } : {}) });
+        failures = checkExtractCase(c, document, outcome);
+      } catch (error) {
+        failures = thrown(error, 0).failures;
+      }
+      return {
+        failures,
+        model: outcome?.model ?? '',
+        usage: outcome?.usage ?? { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        seconds: outcome?.seconds ?? (performance.now() - started) / 1000,
+        extract: { case: c, document, outcome },
+      };
+    },
+  }));
 }
 
 /** The cases of the task as runnables. */
 function runnables(task: string): Runnable[] {
+  if (task === 'intake.extract') return extractRunnables();
   if (task === 'workflow.step') {
     return loadStepCases().map((c) => ({
       id: c.id,
@@ -172,11 +376,11 @@ function runnables(task: string): Runnable[] {
         const started = performance.now();
         let outcome: StepOutcome;
         try {
-          outcome = await runStepCase(world, c, { live });
+          outcome = await runStepCase(world as EvalWorld, c, { live });
         } catch (error) {
           outcome = stepThrown(error, live, (performance.now() - started) / 1000);
         }
-        const failures = checkStepCase(world.fill(c), outcome);
+        const failures = checkStepCase((world as EvalWorld).fill(c), outcome);
         return { failures, model: outcome.model, usage: outcome.usage, seconds: outcome.seconds };
       },
     }));
@@ -187,8 +391,8 @@ function runnables(task: string): Runnable[] {
     kind: c.kind,
     run: async (world, live) => {
       const started = performance.now();
-      const { outcome, failures } = await evaluateCase(world, c, { app, live }).catch((error) =>
-        thrown(error, (performance.now() - started) / 1000),
+      const { outcome, failures } = await evaluateCase(world as EvalWorld, c, { app, live }).catch(
+        (error) => thrown(error, (performance.now() - started) / 1000),
       );
       return { failures, model: outcome.model, usage: outcome.usage, seconds: outcome.seconds };
     },
@@ -218,7 +422,8 @@ export async function runEval(
   const models = matrix ? options.models : ['default'];
   const efforts = matrix ? options.efforts : [options.efforts[0] ?? 'high'];
   const repeat = matrix ? options.repeat : 1;
-  const world = await seedEvalWorld();
+  // The reading of a document asks no database.
+  const world = task === 'intake.extract' ? null : await seedEvalWorld();
   const results: ReportRow[] = [];
   const failed: EvalRunResult['failed'] = [];
   const operatorOverrides = process.env.AI_TASK_OVERRIDES;
@@ -227,6 +432,7 @@ export async function runEval(
       for (const effort of efforts) {
         if (live) process.env.AI_TASK_OVERRIDES = cellOverrides(task, model, effort);
         const runs: RunRecord[] = [];
+        const readings: ExtractRun[] = [];
         for (let at = 0; at < repeat; at++) {
           for (const c of cases) {
             const outcome = await c.run(world, live);
@@ -234,6 +440,7 @@ export async function runEval(
             if (failures.length > 0 && results.length === 0 && at === 0) {
               failed.push({ id: c.id, kind: c.kind, failures });
             }
+            if (outcome.extract) readings.push(outcome.extract);
             runs.push({
               kind: c.kind,
               passed: failures.length === 0,
@@ -243,7 +450,9 @@ export async function runEval(
             });
           }
         }
-        results.push(buildRow({ model, effort, repeats: repeat }, runs));
+        const row = buildRow({ model, effort, repeats: repeat }, runs);
+        if (task === 'intake.extract') row.reading = buildReading(readings, live);
+        results.push(row);
       }
     }
   } finally {

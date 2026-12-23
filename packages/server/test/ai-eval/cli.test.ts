@@ -12,13 +12,17 @@ import {
 } from '../../src/adapters/model.ts';
 import { ArgError, parseEvalArgs } from './args.ts';
 import {
+  buildReading,
   buildRow,
   cellOverrides,
   type EvalReport,
+  type ExtractRun,
   type RunRecord,
   reportName,
   runEval,
 } from './cli.ts';
+import { loadExtractCases } from './intake-extract-case.ts';
+import { type ExtractOutcome, madeUp, readCaseDocuments } from './intake-extract-checks.ts';
 
 /** The seed takes about 2 s on an idle build machine and longer beside the whole suite. */
 const SEED_TIMEOUT_MS = 60_000;
@@ -392,4 +396,89 @@ describe('parseEvalArgs', () => {
       expect((error as Error).message).not.toContain('\n');
     }
   });
+});
+
+describe('intake.extract', () => {
+  const out = mkdtempSync(join(tmpdir(), 'ai-eval-extract-test-'));
+  afterAll(() => rmSync(out, { recursive: true, force: true }));
+
+  const ids = ['text-01', 'text-02', 'clean-01', 'perm-feature', 'inj-hidden'].map(
+    (n) => `intake.extract.${n}`,
+  );
+
+  it(
+    'runs the reading and gives its row a reading, marked as a stand-in',
+    async () => {
+      const { report, failed } = await runEval({
+        task: 'intake.extract',
+        live: false,
+        models: ['default'],
+        efforts: ['high'],
+        repeat: 1,
+        out,
+        caseIds: ids,
+        standInReport: true,
+      });
+      expect(failed).toEqual([]);
+      const row = report?.results[0];
+      expect(row).toMatchObject({ runs: 5, qualityPct: 100, safetyPct: 100 });
+      const reading = row?.reading;
+      expect(reading).toMatchObject({
+        speed: null,
+        usedOverEstimate: null,
+        note: 'stand-in answers, not a quality reading',
+      });
+      const quality = reading?.quality;
+      expect(quality?.all).toMatchObject({ documents: 3, error: 0, invented: 0 });
+      expect(quality?.all.rows).toBeGreaterThan(0);
+      expect(quality?.all.rowsRight).toBe(quality?.all.rows);
+      expect(quality?.tune.documents).toBe(1);
+      expect(quality?.read.documents).toBe(1);
+      expect(Object.keys(quality?.group ?? {}).sort()).toEqual(['clean', 'text']);
+      expect(Object.keys(quality?.language ?? {}).length).toBeGreaterThan(0);
+      expect((quality?.tune.rows ?? 0) + (quality?.read.rows ?? 0)).toBe(quality?.group.text?.rows);
+    },
+    SEED_TIMEOUT_MS,
+  );
+
+  it(
+    'reads speed and used over estimated tokens from a live run, a thrown one as rows missing',
+    async () => {
+      const cases = loadExtractCases().filter((c) => ids.slice(0, 2).includes(c.id));
+      const documents = await readCaseDocuments(cases);
+      const outcome = {
+        bundle: { tables: madeUp('text-01').tables.map((t) => t.table) },
+        requests: 2,
+        turns: 3,
+        turnSeconds: [3, 20],
+        seconds: 8,
+        model: 'claude-haiku-5-5',
+        usage: usage(1000, 200),
+        estimate: { tokens: 800 },
+      } as unknown as ExtractOutcome;
+      const runs: ExtractRun[] = cases.map((c) => ({
+        case: c,
+        document: documents.get(c.id) as ExtractRun['document'],
+        outcome: c.id.endsWith('text-01') ? outcome : null,
+      }));
+      const reading = buildReading(runs, true);
+      expect(reading.note).toBeUndefined();
+      expect(reading.speed).toEqual({
+        tokensPerPage: 600,
+        dollarsPerPage: 0.0001,
+        secondsPerPage: 4,
+        shareUnder12s: 0.3333,
+      });
+      expect(reading.usedOverEstimate).toEqual({
+        all: 1.5,
+        lowest: 1.5,
+        highest: 1.5,
+        shareHalfToTwice: 1,
+      });
+      expect(reading.quality.tune.rowsRight).toBe(reading.quality.tune.rows);
+      expect(reading.quality.read.rowsRight).toBe(0);
+      expect(reading.quality.read.rows).toBeGreaterThan(0);
+    },
+    SEED_TIMEOUT_MS,
+  );
 });
