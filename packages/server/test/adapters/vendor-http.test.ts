@@ -433,6 +433,7 @@ const root = join(import.meta.dirname, '..', '..', '..', '..');
 const ALLOWED = new Set([
   'packages/server/src/adapters/vies.ts',
   'packages/server/src/adapters/einvoice.ts',
+  'packages/server/src/adapters/speech.ts',
 ]);
 const SKIP = new Set([
   'node_modules',

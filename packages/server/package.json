@@ -32,6 +32,7 @@
     "@erp/config": "workspace:*",
     "@erp/db": "workspace:*",
     "@erp/egress": "workspace:*",
+    "@erp/einvoice": "workspace:*",
     "@erp/formula": "workspace:*",
     "@erp/jobs": "workspace:*",
     "@erp/knowledge": "workspace:*",

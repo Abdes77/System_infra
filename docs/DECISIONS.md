@@ -6302,3 +6302,12 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - **A tenant can report a "no" it heard by telephone**, compared only with what it approached itself, always with the same answer. Rejected: a lookup that says found or not; it would tell what others did.
 - **While lead finding is off, advertising is kept from what is held or charged and not booked**, not only from what is charged (the review's wording): a letter going out at that moment is still to be paid.
 - Chain E (22 December 2026): `autobuild/CHAIN_E.md` tidied by order 13 of the board: its table of where the chain is, its own merge rule, the expired pause and the log of merges are removed (the board and the catalog hold them); what was still open is carried over into its section "Still open". The brief of the pause of 16:50 to 18:58 UTC is removed with it. The catalog of part 41 now has the step counts of the specs written since (TADS 58, TADM 33, TADP 16, TADA 18, TADI 20, TADV 10).
+
+## Final build, track TAS3
+
+- TAS3S01: the second try to the speech provider waits 250 ms (inside the same time limit, ended by the caller's signal), because a provider that answers 429 refuses a try in the same instant too; when less time is left there is no second try and the first answer is reported.
+- TAS3S01: an error of reason `provider` names its kind in `detail`: the HTTP status, a kind of `vendor-http.ts`, `aborted` (the caller's signal) or `bad_answer`.
+- TAS3S01: the environment and the test seam are read at each call, so an adapter made before `setSpeechForTests` follows it too. A key with characters no HTTP header can carry counts as a wrong setting (`config`), not as a failure of the provider.
+- TAS3S01: sound from the provider must begin as an MP3 (ID3 tag or frame), else it is `bad_answer`: a page of text with status 200 is never handed on as `audio/mpeg`.
+- TAS3S01: `characters` counts the code points really spoken, after the characters XML forbids are removed. `locale` of a transcription is the one of the first phrase (the provider finds one main language per sound), null for silence.
+- TAS3S01: any non-empty `VERCEL` or `VERCEL_ENV`, `development` included, keeps the speech stand-in off; this is stricter than the script sandbox, which allows `VERCEL_ENV=development`.
