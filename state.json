@@ -15,7 +15,7 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-23T01:12:28.055Z",
+   "beat": "2026-12-23T01:12:31.010Z",
    "slots": 20,
    "read": 23
   },
@@ -153,8 +153,8 @@
   "T12G": {
    "chain": "a",
    "at": "2026-12-23T01:11:21.809Z",
-   "branch": "claude/final-build-t12g-a",
-   "from": "b"
+   "session": "session_016VpDmo3QR4ndL45odEYJs2",
+   "branch": "claude/final-build-t12g-a"
   },
   "T13D": {
    "chain": "a",
