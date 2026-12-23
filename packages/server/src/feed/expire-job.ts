@@ -13,11 +13,18 @@
 //
 // The process memory is module-level (`feedExpireMemory()` makes a fresh one); a test passes its
 // own in the options and never sees what an earlier run of the process remembered.
-import { expireFeed, type PlatformApi, platformApi, tenantDatabaseIds } from '@erp/db';
+import {
+  expireFeed,
+  type PlatformApi,
+  platformApi,
+  regionCursor,
+  tenantDatabaseIds,
+} from '@erp/db';
 import { scrubSecrets } from '../adapters/scrub.ts';
 import type { Budget, CronJob } from '../cron.ts';
 
 export const FEED_EXPIRE_JOB = 'feed-expire';
+/** Kept per region (`regionCursor`): each region's run expires the databases it reaches. */
 export const FEED_EXPIRE_CURSOR = 'feed.expire';
 /** The least time between two expiries of the installation. */
 export const FEED_EXPIRE_EVERY_MS = 10 * 60 * 1000;
@@ -104,12 +111,13 @@ export function feedExpireJob(opts: FeedExpireOptions = {}): CronJob {
       const log = opts.log ?? consoleLog;
       try {
         const platform = opts.platform ?? platformApi();
+        const cursorName = regionCursor(FEED_EXPIRE_CURSOR);
         try {
-          if (cursorIsRecent(await platform.job_cursor_get(FEED_EXPIRE_CURSOR), now, memory)) {
+          if (cursorIsRecent(await platform.job_cursor_get(cursorName), now, memory)) {
             return;
           }
           // The cursor first: a failure below leaves the next turn to try again.
-          await platform.job_cursor_set(FEED_EXPIRE_CURSOR, new Date(now).toISOString());
+          await platform.job_cursor_set(cursorName, new Date(now).toISOString());
         } catch (error) {
           log(`feed.expire_failed cursor: ${describe(error)}`);
           return;

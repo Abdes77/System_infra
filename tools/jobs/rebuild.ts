@@ -3,8 +3,12 @@
 // (docs/design/part-02.md section 2.12), as `erp_client`; `--staff` writes the pointers of the
 // staff jobs (`job.staff.*`) as `erp_admin` instead. Prints one line per tenant that got pointers
 // and the totals; exits 1 on an invalid tenant id or any other error.
+// Without `--tenant` it visits the active tenants of one region only, the one `APP_REGION` names
+// (unset: `eu`), and the last line says which; after a lost queue run it once per region, with
+// that project's variables. `--staff` visits every region (`region=all`).
 import { fileURLToPath } from 'node:url';
 import { commandEnv, type Env, targetFromArgs } from '../../packages/db/src/env.ts';
+import { appRegion, appRegionProblem } from '../../packages/db/src/regions.ts';
 import { rebuildPointers } from '../../packages/jobs/src/rebuild.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -55,12 +59,27 @@ export function rebuildEnv(target: string | undefined, env: Env = process.env): 
   return out;
 }
 
-async function main(argv: string[]): Promise<void> {
+/**
+ * Whose pointers a run writes, for its last line: `region=<id>`, `region=all` (staff code is not
+ * split by region) or, with `--tenant`, `tenant=<id>`. Throws when `APP_REGION` is unfit and the
+ * run would walk its tenants: it would find none and look done.
+ */
+export function rebuildScope(args: RebuildArgs, env: Env = process.env): string {
+  if (args.tenantId !== undefined) return `tenant=${args.tenantId}`;
+  if (args.staff) return 'region=all';
+  const problem = appRegionProblem(env);
+  if (problem) throw new Error(problem);
+  return `region=${appRegion(env)}`;
+}
+
+/** The command; `rebuild` is replaced by tests only. */
+export async function main(argv: string[], rebuild = rebuildPointers): Promise<void> {
   const args = parseRebuildArgs(argv);
   // The connections of `@erp/db` read the process environment when they open: set it first.
   Object.assign(process.env, rebuildEnv(args.target));
   const role = args.staff ? 'admin' : 'client';
-  const result = await rebuildPointers({
+  const scope = rebuildScope(args);
+  const result = await rebuild({
     role,
     ...(args.tenantId ? { tenantId: args.tenantId } : {}),
     onTenant(tenantId, pointers) {
@@ -68,7 +87,7 @@ async function main(argv: string[]): Promise<void> {
     },
   });
   console.log(
-    `jobs:rebuild ok (${role}): ${result.tenants} tenant(s), ${result.pointers} pointer(s)`,
+    `jobs:rebuild ok ${scope} (${role}): ${result.tenants} tenant(s), ${result.pointers} pointer(s)`,
   );
 }
 

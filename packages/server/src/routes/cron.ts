@@ -1,12 +1,13 @@
 // `GET` or `POST /api/internal/cron`: the scheduled call. It needs the header `x-cron-secret` or
-// `Authorization: Bearer` equal to CRON_SECRET, walks the active tenants in pages and runs every job for each tenant within a
-// time budget. The position is kept with `job_cursor_get` and `job_cursor_set`, so the next call
-// continues where this one stopped; a walk that reached the end starts again from the beginning.
+// `Authorization: Bearer` equal to CRON_SECRET, walks the active tenants the deployment's region
+// serves in pages and runs every job for each tenant within a time budget. The position is kept,
+// one per region, with `job_cursor_get` and `job_cursor_set`, so the next call continues where
+// this one stopped; a walk that reached the end starts again from the beginning.
 // Before the sweep, while no worker host exists, the call does the worker's job in one bounded
 // pass ("drain mode", docs/design/part-02.md section 2.7): when the dispatch URL is set and no
 // `worker` heartbeat is younger than 30 seconds. With a live worker the drain does not touch the
 // queue. The sweep gets what is left of the 20 seconds.
-import { platformApi } from '@erp/db';
+import { platformApi, regionCursor, sweepLocalTenants } from '@erp/db';
 import { dispatchConfigured } from '@erp/db/queue';
 import {
   type DrainResult,
@@ -58,7 +59,8 @@ export interface CronRouteOptions {
   drain?: false | CronDrain;
   /**
    * The name of the sweep's cursor; default `cron.sweep`. Tests give each file its own, since the
-   * files run in parallel on one test database and a shared cursor would move under them.
+   * files run in parallel on one test database and a shared cursor would move under them. Every
+   * region keeps its own (`regionCursor`).
    */
   cursor?: string;
   /**
@@ -110,7 +112,7 @@ export function cronRoute(options: CronRouteOptions = {}): RouteModule {
           }
         }
         const api = platformApi();
-        const cursorName = options.cursor ?? CRON_CURSOR;
+        const cursorName = regionCursor(options.cursor ?? CRON_CURSOR);
         let after = (await api.job_cursor_get(cursorName)) || null;
         let tenants = 0;
         let failures = 0;
@@ -120,7 +122,7 @@ export function cronRoute(options: CronRouteOptions = {}): RouteModule {
         try {
           // At least one tenant per call, so a tiny budget still makes progress.
           while (tenants === 0 || !budget.expired()) {
-            const ids = await api.sweep_tenants(after, PAGE);
+            const ids = await sweepLocalTenants(after, PAGE, { api });
             if (ids.length === 0) {
               done = true;
               break;

@@ -82,6 +82,7 @@ export {
   pingDb,
   platformApi,
 } from './platform-api.ts';
+export { type SweepLocalTenantsOptions, sweepLocalTenants } from './region-sweep.ts';
 export {
   appRegion,
   appRegionProblem,

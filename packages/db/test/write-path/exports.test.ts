@@ -117,6 +117,8 @@ const ENTRY_FUNCTIONS = [
   'snapshotPlatformDb',
   'snapshotTenantDb',
   'sweepCommands',
+  // TS7BS04 (part 31, 2.19): one page of tenant ids through a `platform_api` function; no tenant data.
+  'sweepLocalTenants',
   // T11AS08 (design 2.8): fixed deletes (or, with `look`, counts) of the given transaction's
   // tenant on the old outbox and jobs_done; opens nothing.
   'sweepOldLogs',
