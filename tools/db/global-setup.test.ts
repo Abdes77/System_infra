@@ -14,6 +14,7 @@ import {
   logsTestFlag,
   onceForAllProjects,
   pruneFakeInbox,
+  runTogether,
   SETUP_DELETE,
   setLogsFlagOf,
 } from './global-setup.mjs';
@@ -53,6 +54,37 @@ const message = (idempotencyKey: string) => ({
   headers: {},
   idempotencyKey,
   tags: {},
+});
+
+describe('runTogether', () => {
+  const node = (script: string): [string, string[]] => [process.execPath, ['-e', script]];
+
+  it('runs the commands at the same time, waits for all and names each one that failed', async () => {
+    const dir = await inbox();
+    const written: string[] = [];
+    const spy = vi.spyOn(process.stdout, 'write').mockImplementation((text) => {
+      written.push(String(text));
+      return true;
+    });
+    // The first ends only once the second has written its file: one after the other would not end.
+    const file = JSON.stringify(join(dir, 'second'));
+    const first = `const fs = require('node:fs');
+      const t = setInterval(() => {
+        if (fs.existsSync(${file})) { console.log('first'); clearInterval(t); }
+      }, 20);`;
+    const second = `require('node:fs').writeFileSync(${file}, ''); console.log('second')`;
+    try {
+      await runTogether([node(first), node(second)]);
+      expect(written.join('')).toBe('first\nsecond\n');
+      const failing = node(`console.error('why'); process.exit(3)`);
+      await expect(runTogether([failing, node(second)])).rejects.toThrow(
+        /process\.exit\(3\) failed$/,
+      );
+      expect(written.join('')).toBe('first\nsecond\nwhy\nsecond\n');
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });
 
 describe('pruneFakeInbox', () => {
