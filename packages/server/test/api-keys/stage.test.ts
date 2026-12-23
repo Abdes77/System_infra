@@ -1,7 +1,8 @@
 // The request path of `/api/v1` (docs/design/part-09.md 2.3 to 2.9 and 4.2, tenancy.md §6.8; step
 // T09AS06): who is refused, in which order and after which reads, and what the answers look like.
 // `platformApi` and `readApiKey` are the real ones, counted. What a key's role may do is tested in
-// access.test.ts.
+// access.test.ts. With the races of a key's end and of its role (T09AS14).
+import { inspect } from 'node:util';
 import { contract, publicPaths } from '@erp/api-contract';
 import type { ConfigObject } from '@erp/config';
 import { commitVersion, getPublished } from '@erp/config/server';
@@ -13,11 +14,12 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { z } from 'zod';
 import { defineApiCredentialKind } from '../../src/api-keys/credentials.ts';
 import { mintApiKey } from '../../src/api-keys/format.ts';
-import { readApiKey } from '../../src/api-keys/store.ts';
+import { readApiKey, revokeApiKey } from '../../src/api-keys/store.ts';
 import { PREVIEW_HEADER, PREVIEW_ROLES_HEADER, PREVIEW_VALUES } from '../../src/context.ts';
 import type { FrontDoor } from '../../src/limits/front-door.ts';
 import { quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
 import type { RequestContext } from '../../src/middleware/context.ts';
+import { envelopeOf } from '../../src/middleware/report.ts';
 import { procedures } from '../../src/procedures/index.ts';
 import { type SeededTenant, seedTenant, type TestApp, testApp } from '../../src/testing.ts';
 import { overrideFeatures } from '../permissions/support.ts';
@@ -59,6 +61,8 @@ vi.mock('../../src/api-keys/store.ts', async (importOriginal) => {
   return { ...real, readApiKey: vi.fn(real.readApiKey) };
 });
 const keyReads = vi.mocked(readApiKey);
+/** The real read behind the counted one. */
+const readKey = keyReads.getMockImplementation() as typeof readApiKey;
 
 const MOVING_ROLE = '0190f300-0000-7000-8000-00000000c601';
 const CASE_MS = 30_000;
@@ -123,6 +127,42 @@ const setLimits = (tenantId: string, limits: Record<string, number>) =>
       [tenantId, JSON.stringify(limits)],
     ),
   );
+
+/** Publishes A's own objects as `edit` makes them, behind the API. */
+async function publish(edit: (objects: ConfigObject[]) => ConfigObject[]): Promise<void> {
+  const published = await getPublished(a.db);
+  if (!published) throw new Error('no published version');
+  const doc = published.doc as { schemaVersion: number; objects: ConfigObject[] };
+  await commitVersion(
+    a.db,
+    { userId: null, staffId: null, requestId: 'api-keys-stage-test' },
+    {
+      source: 'upgrade',
+      expectedVersion: published.version,
+      pins: published.pins,
+      doc: { ...doc, objects: edit(doc.objects) },
+    },
+  );
+}
+const without = (id: string) => (objects: ConfigObject[]) => objects.filter((o) => o.id !== id);
+/** A role that reads deals, with these fields hidden. */
+const reader = (id: string, key: string, hidden: string[] = []) =>
+  ({
+    id,
+    kind: 'role',
+    key,
+    rev: 1,
+    body: {
+      name: { en: 'Reader' },
+      grants: {},
+      rules: {
+        [DEAL]: {
+          read: { allow: true },
+          fields: Object.fromEntries(hidden.map((field) => [field, 'hidden'])),
+        },
+      },
+    },
+  }) as unknown as ConfigObject;
 
 /** Refuses every request, as after the whole wait. */
 const busyDoor: FrontDoor = {
@@ -214,6 +254,61 @@ describe('the public procedures', () => {
       expect([...answered].sort()).toEqual(publicPaths(contract).sort());
     },
     CASE_MS,
+  );
+
+  it(
+    '`convert` with a second currency uses the workspace’s manual rate; off, it is not available',
+    async () => {
+      const c = await crmWorkspace();
+      await overrideFeatures(c.tenantId, { 'api.keys': true, 'money.currencies': true });
+      const { key } = await mint(c, ROLE_IDS.admin);
+      const hidden = await mint(c, LIMITED_ROLE);
+      let { app } = newApp();
+      const member = app.as(c.members.admin.session, c.host);
+      const day = '2026-01-15';
+      const rate = { rateType: 'spot', base: 'USD', quote: 'EUR', day, rate: '0.5' };
+      const set = await member.call('money.rates.set', rate);
+      expect(set.status, JSON.stringify(set.data)).toBe(200);
+      for (const amount of [
+        { amount: 1000, currency: 'EUR' },
+        { amount: 500, currency: 'USD' },
+      ]) {
+        const values = { ...deal('Converted'), [AMOUNT]: amount };
+        const made = await v1(app, c.host, key, 'records/create', { typeId: DEAL, values });
+        expect(made.status, JSON.stringify(made.body)).toBe(200);
+      }
+      const query = { ...LIST, measures: [{ fn: 'sum', field: AMOUNT }] };
+      const convert = { currency: 'EUR', day };
+      const total = (text: string, input: unknown = { ...query, convert }) =>
+        v1(app, c.host, text, 'records/totals', input);
+      const converted = await total(key);
+      expect(converted.status, JSON.stringify(converted.body)).toBe(200);
+      expect(converted.body).toMatchObject({
+        groups: [{ values: [[{ currency: 'EUR', amount: 1250 }]] }],
+        conversion: {
+          currency: 'EUR',
+          day,
+          rates: { USD: { day, source: 'manual' } },
+          missing: [],
+        },
+      });
+      // A key as its role: the hidden amount is refused, and nothing of a rate is told.
+      const refused = await total(hidden.key);
+      expect(refused.status).toBe(422);
+      expect(refused.body).toEqual((await total(hidden.key, query)).body);
+      expect(JSON.stringify(refused.body)).not.toMatch(/rate|EUR|USD/);
+
+      await overrideFeatures(c.tenantId, { 'money.currencies': false });
+      ({ app } = newApp());
+      const off = await total(key);
+      expect(off.status).toBe(422);
+      expect(off.body).toMatchObject({
+        code: 'VALIDATION',
+        data: { issues: [{ path: 'convert', code: 'not_available' }] },
+      });
+      expect((await total(key, query)).status).toBe(200);
+    },
+    CASE_MS * 2,
   );
 
   it('answers as the key’s role, whose hidden field is never there', async () => {
@@ -412,6 +507,49 @@ describe('the credential', () => {
     expect(verify).toHaveBeenCalledExactlyOnceWith(`${prefix}${a.tenantId}`, a.tenantId);
   });
 
+  it('a kind that throws is a 500, reported without the text it was given', async () => {
+    // A prefix and a secret of shapes the log scrubber does not know.
+    const prefix = 'odd_';
+    const secret = 'plain-words-only-no-digit';
+    defineApiCredentialKind({
+      prefix,
+      tenantOf(text) {
+        if (text.endsWith('unreadable')) throw new Error(`cannot read ${text}`);
+        return text.slice(prefix.length, prefix.length + 36);
+      },
+      async verify(text) {
+        if (text.endsWith('lost')) throw new Error('connection lost');
+        const part = text.slice(prefix.length + 37);
+        const message = text.endsWith('part') ? `refused ${part}` : `refused ${text}`;
+        throw Object.assign(new TypeError(message, { cause: new Error(part) }), { text });
+      },
+    });
+    const report = vi.fn();
+    const { app } = newApp({ reportError: report });
+    const of = (tenantId: string, end = '') => `${prefix}${tenantId}_${secret}${end}`;
+    for (const end of ['', '-unreadable', '-part']) {
+      const res = await v1(app, a.host, of(a.tenantId, end), 'records/list', LIST);
+      expect(res.status, end).toBe(500);
+      expect(res.body).toMatchObject({ code: 'INTERNAL_SERVER_ERROR', message: 'Internal error' });
+      expect(JSON.stringify(res.body)).not.toContain(secret);
+    }
+    expect((report.mock.calls as [Error][]).map(([error]) => error.message)).toEqual([
+      'credential kind "odd_": refused [secret]',
+      'credential kind "odd_": cannot read [secret]',
+      'credential kind "odd_": its error held the credential',
+    ]);
+    for (const [error, { requestId }] of report.mock.calls as [Error, { requestId: string }][]) {
+      const all = `${inspect(error, { depth: 9 })} ${envelopeOf(error, requestId, 'https://k@s/1')}`;
+      expect(all).not.toContain(secret);
+    }
+    // An error without the text says what went wrong.
+    expect((await v1(app, a.host, of(a.tenantId, '-lost'), 'records/list')).status).toBe(500);
+    expect((report.mock.calls[3] as [Error])[0].message).toBe('connection lost');
+    // The stage's own check stands before the kind's.
+    expect((await v1(app, a.host, of(b.tenantId), 'records/list', LIST)).status).toBe(401);
+    expect(report).toHaveBeenCalledTimes(4);
+  });
+
   it('a member’s cookie opens nothing, and beside a key the answer is the key’s', async () => {
     const { app } = newApp();
     const { cookie } = a.members.admin.session;
@@ -489,7 +627,12 @@ describe('the credential', () => {
         admin.key,
         'records/labels',
         { typeId: DEAL, ids: [] },
-        { cookie: a.members.admin.session.cookie, 'x-other': 'kept' },
+        {
+          cookie: a.members.admin.session.cookie,
+          'x-other': 'kept',
+          'x-api-key': admin.key,
+          'x-forwarded-authorization': `Bearer ${admin.key}`,
+        },
       ),
     );
     expect(res.status).toBe(200);
@@ -498,6 +641,8 @@ describe('the credential', () => {
     expect(headers).toMatchObject({ host: a.host, 'x-other': 'kept' });
     expect(Object.keys(headers)).not.toContain('authorization');
     expect(Object.keys(headers)).not.toContain('cookie');
+    // Nor a header of another name that repeats the key.
+    expect(JSON.stringify(headers)).not.toContain(admin.key);
     expect(seen?.actor.requestId).toMatch(new RegExp(`^apikey:${admin.id}:`));
   });
 });
@@ -674,20 +819,39 @@ describe('a change between two requests of one app refuses the very next one', (
     const { app } = newApp();
     const { key } = await mint(a, MOVING_ROLE);
     expect((await listAs(app, a.host, key)).status).toBe(200);
-    const published = await getPublished(a.db);
-    if (!published) throw new Error('no published version');
-    const doc = published.doc as { schemaVersion: number; objects: ConfigObject[] };
-    await commitVersion(
-      a.db,
-      { userId: null, staffId: null, requestId: 'api-keys-stage-test' },
-      {
-        source: 'upgrade',
-        expectedVersion: published.version,
-        pins: published.pins,
-        doc: { ...doc, objects: doc.objects.filter((o) => o.id !== MOVING_ROLE) },
-      },
-    );
+    await publish(without(MOVING_ROLE));
     expect(await listAs(app, a.host, key)).toEqual({ status: 403, code: 'FORBIDDEN' });
+  });
+
+  it('the key past its end: 401', async () => {
+    const { app } = newApp();
+    const { id, key } = await mint(a, ROLE_IDS.admin, { expiresAt: new Date(Date.now() + 60_000) });
+    expect((await listAs(app, a.host, key)).status).toBe(200);
+    await tenantSql(
+      a.tenantId,
+      `update tenant.api_keys set expires_at = now() where tenant_id = $1::uuid and id = $2::uuid`,
+      [a.tenantId, id],
+    );
+    expect(await listAs(app, a.host, key)).toEqual({ status: 401, code: 'UNAUTHENTICATED' });
+  });
+
+  it('the role narrowed: the field is gone from the rows and refused as a filter', async () => {
+    const { app } = newApp();
+    const role = newId();
+    await publish((objects) => [...objects, reader(role, 'x_narrowed')]);
+    const { key } = await mint(a, role);
+    const input = { typeId: DEAL, values: deal('Narrowed later') };
+    expect((await v1(app, a.host, admin.key, 'records/create', input)).status).toBe(200);
+    const sorted = { ...LIST, sort: [{ field: AMOUNT, dir: 'asc' }] };
+    const before = await v1(app, a.host, key, 'records/list', sorted);
+    expect(before.status).toBe(200);
+    expect(JSON.stringify(before.body)).toContain(AMOUNT);
+    await publish((objects) => [...without(role)(objects), reader(role, 'x_narrowed', [AMOUNT])]);
+    const after = await v1(app, a.host, key, 'records/list', LIST);
+    expect(after.status).toBe(200);
+    expect(JSON.stringify(after.body)).toContain('Narrowed later');
+    expect(JSON.stringify(after.body)).not.toContain(AMOUNT);
+    expect((await v1(app, a.host, key, 'records/list', sorted)).status).toBe(422);
   });
 
   it('a feature off: `records.search` 404 for the search alone, `api.keys` 404 for every path', async () => {
@@ -751,7 +915,81 @@ describe('a change between two requests of one app refuses the very next one', (
   );
 });
 
+describe('a change while a request runs', () => {
+  it('the key revoked: the running request ends, the next one is refused', async () => {
+    let started = () => {};
+    let finish = () => {};
+    const running = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const until = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const router = {
+      ...procedures,
+      records: {
+        ...procedures.records,
+        labels: impl.records.labels.handler(async () => {
+          started();
+          await until;
+          return {};
+        }),
+      },
+    };
+    const { app } = newApp({ router: router as never });
+    const { id, key } = await mint(a, ROLE_IDS.admin);
+    const slow = v1(app, a.host, key, 'records/labels', { typeId: DEAL, ids: [] });
+    try {
+      await running;
+      const actor = { userId: a.members.admin.userId, staffId: null, requestId: newId() };
+      await revokeApiKey(a.db, actor, id);
+      const next = await v1(app, a.host, key, 'records/list', LIST);
+      expect(next.status).toBe(401);
+    } finally {
+      finish();
+    }
+    expect(await slow).toMatchObject({ status: 200, body: {} });
+    expect((await v1(app, a.host, key, 'records/list', LIST)).status).toBe(401);
+  });
+
+  it('the role removed after the key was accepted: 403, and no handler runs', async () => {
+    const list = vi.fn(async () => ({ rows: [], nextCursor: null }));
+    const router = {
+      ...procedures,
+      records: { ...procedures.records, list: impl.records.list.handler(list) },
+    };
+    const { app } = newApp({ router: router as never });
+    const role = newId();
+    await publish((objects) => [...objects, reader(role, 'x_short')]);
+    const { key } = await mint(a, role);
+    expect((await v1(app, a.host, key, 'records/list', LIST)).status).toBe(200);
+    expect(list).toHaveBeenCalledTimes(1);
+    keyReads.mockImplementationOnce(async (...args) => {
+      const row = await readKey(...args);
+      await publish(without(role));
+      return row;
+    });
+    const res = await v1(app, a.host, key, 'records/list', LIST);
+    expect(res).toMatchObject({ status: 403, body: plainError('FORBIDDEN', 403) });
+    expect(list).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('limits and errors', () => {
+  it('without LIMITS_ENFORCE a call over the rate is answered', async () => {
+    vi.stubEnv('LIMITS_ENFORCE', '');
+    await setLimits(a.tenantId, { 'rate.key': 1 });
+    try {
+      const { app } = newApp();
+      const { key } = await mint(a, ROLE_IDS.admin);
+      for (let i = 0; i < 3; i += 1) {
+        expect((await v1(app, a.host, key, 'records/list', LIST)).status).toBe(200);
+      }
+    } finally {
+      await setLimits(a.tenantId, {});
+    }
+  });
+
   it('a write that grows a used-up quota is 402 QUOTA_EXCEEDED, a read is not', async () => {
     const { app } = newApp();
     await setLimits(a.tenantId, { 'records.count': 1, 'limits.enforce': 1 });

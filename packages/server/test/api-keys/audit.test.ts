@@ -9,6 +9,7 @@ import { purgeTenant, withConn } from '@erp/db/testing';
 import { type JobContext, jobByName, registeredSchedules } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { revokeApiKey } from '../../src/api-keys/store.ts';
 import { registerServerJobs } from '../../src/index.ts';
 import {
   API_KEYS_AUDIT_COMMITS_MAX,
@@ -314,6 +315,36 @@ describe('api_keys.audit', () => {
       expect(await runs(t)).toEqual(['done']);
       expect(watch.commits).toBe(0);
       expect(await written(t)).toEqual(all);
+    },
+    CASE_MS,
+  );
+
+  it(
+    'a key revoked while its hours are written: it stays revoked and no hour is lost or doubled',
+    async () => {
+      const t = await tenant();
+      const [key = ''] = await keys(t, 1, hour(10));
+      const hours = [hour(4), hour(3), hour(2), hour(1)];
+      await used(t, key, hours);
+      let revoking: Promise<void> | undefined;
+      // Sent after the first hour landed, so it meets the writes of the next ones at the row.
+      watch.after = () => {
+        revoking ??= revokeApiKey(
+          getTenantDb(t),
+          { userId: newId(), staffId: null, requestId: newId() },
+          key,
+        );
+      };
+      await apiKeysAuditRun(context(t), { now: ORDINARY });
+      expect(revoking).toBeDefined();
+      await revoking;
+      expect(await written(t)).toEqual(expected(key, hours));
+      expect(await auditedUntil(t, key)).toBe(hour(0).toISOString());
+      const row = `select status, version, revoked_at from tenant.api_keys where id = '${key}'`;
+      // The hours are no edit: the revoke alone moved the version.
+      expect(await rowsOf(t, row)).toMatchObject([
+        { status: 'revoked', version: 2, revoked_at: expect.anything() },
+      ]);
     },
     CASE_MS,
   );

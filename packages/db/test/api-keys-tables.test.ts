@@ -284,6 +284,24 @@ describe('platform.api_key_hours and its functions, as erp_client', () => {
     }
   });
 
+  it('run no SQL built from text, and each statement names the one tenant it was given', async () => {
+    const rows = await sql(
+      `select p.proname::text as name, p.prosrc as src
+         from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+        where n.nspname = 'platform_api' and p.proname like 'api\\_key\\_%' order by 1`,
+    );
+    expect(rows.map((r) => r.name)).toEqual(NAMES);
+    for (const r of rows) {
+      const src = String(r.src);
+      expect(src, String(r.name)).not.toMatch(/\bexecute\b|\bformat\s*\(|\bquote_/i);
+      // A read or a delete compares the tenant id for each use of the table; the insert writes it.
+      const uses = src.match(/\bfrom platform\.api_key_hours\b/g)?.length ?? 0;
+      const bound = src.match(/\btenant_id = p_tenant_id\b/g)?.length ?? 0;
+      expect(bound, String(r.name)).toBe(uses);
+      if (uses === 0) expect(src).toMatch(/values \(\s*p_tenant_id,/);
+    }
+  });
+
   it('erp_client has no privilege on platform.api_key_hours', async () => {
     const t = await createTestTenant();
     for (const text of [

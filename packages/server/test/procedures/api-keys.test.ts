@@ -731,6 +731,47 @@ describe('the refusals of create and rename', () => {
   });
 });
 
+describe('two at the same moment', () => {
+  it('renames at one version: one is written, the others are a CONFLICT', async () => {
+    const { id } = await make(ROLE.reader);
+    const before = await stored();
+    const names = ['One', 'Two', 'Three', 'Four'];
+    const answers = await Promise.all(
+      names.map((name) => rpc('apiKeys.rename', { id, name, expectedVersion: 1 })),
+    );
+    const won = answers.findIndex((res) => res.status === 200);
+    expect(answers.map((res) => res.status).sort()).toEqual([200, 409, 409, 409]);
+    for (const [i, { data }] of answers.entries()) {
+      expect(data).toMatchObject(
+        i === won ? { version: 2 } : { code: 'CONFLICT', data: { reason: 'version' } },
+      );
+    }
+    expect(await itemOf(id)).toMatchObject({ name: names[won], version: 2 });
+    const after = await stored();
+    expect(after.audit.length - before.audit.length).toBe(1);
+    expect(after.events.length - before.events.length).toBe(1);
+  });
+
+  it('a rename and a revoke: the key ends revoked, and is not renamed after it', async () => {
+    for (let i = 0; i < 5; i += 1) {
+      const { id, key } = await make(ROLE.reader);
+      const [renamed, revoked] = await Promise.all([
+        rpc('apiKeys.rename', { id, name: 'Late', expectedVersion: 1 }),
+        rpc('apiKeys.revoke', { id }),
+      ]);
+      expect(revoked.status).toBe(200);
+      expect([200, 404]).toContain(renamed.status);
+      const first = renamed.status === 200;
+      expect(await itemOf(id)).toMatchObject({
+        status: 'revoked',
+        name: first ? 'Late' : 'Export',
+        version: first ? 3 : 2,
+      });
+      expect((await v1(app, a.host, key, 'records/list', LIST)).status).toBe(401);
+    }
+  });
+});
+
 describe('a key is never stronger than who makes it', () => {
   it('run_as_exceeds for what the caller lacks, without a type or field id in the answer', async () => {
     const manager = await moverWith(ROLE.manager);

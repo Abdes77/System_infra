@@ -14,6 +14,7 @@
 // The order tells a caller without a valid credential no path and no payment state, and costs the
 // platform database nothing for one. The session cookie is never read here. Nothing logs, reports
 // or stores the credential, and no handler gets it: the context's headers leave it out.
+import { inspect } from 'node:util';
 import { contract, contractToJson, type ProcedureMeta, publicContract } from '@erp/api-contract';
 import { getTenantDb, setTenantWorkLimit, TenantBusyError, tenantWorkSettingsOf } from '@erp/db';
 import { OpenAPIHandler } from '@orpc/openapi/fetch';
@@ -66,15 +67,46 @@ export interface PublicApiDeps {
 /** One value, one scheme, spaces between: any other text (two values, a tab) is no credential. */
 const BEARER = /^bearer +(\S+)$/i;
 
+/** The end of a credential that is looked for in an error: of an API key, a part of its secret. */
+const TAIL = 16;
+
+/**
+ * Asks a kind about a credential. An error that holds the credential, whole or its end, anywhere in
+ * it is replaced by one that names the kind, with the message only when it is clean without the
+ * credential: the scrubber of the reports knows the platform's own prefixes, and a kind may have
+ * another.
+ */
+async function askKind<T>(
+  kind: ApiCredentialKind,
+  text: string,
+  ask: (kind: ApiCredentialKind) => T | Promise<T>,
+): Promise<T> {
+  try {
+    return await ask(kind);
+  } catch (error) {
+    const shown = inspect(error, { depth: 4, maxStringLength: null });
+    const tail = text.slice(-TAIL);
+    if (!shown.includes(tail)) throw error;
+    const said = String(error instanceof Error ? error.message : error).replaceAll(
+      text,
+      '[secret]',
+    );
+    const what = said.includes(tail) ? 'its error held the credential' : said;
+    throw new Error(`credential kind "${kind.prefix}": ${what}`);
+  }
+}
+
 /** The credential of a request and its kind, when it names the tenant; else null. Reads nothing. */
-function credentialOf(
+async function credentialOf(
   request: Request,
   tenantId: string,
-): { kind: ApiCredentialKind; text: string } | null {
+): Promise<{ kind: ApiCredentialKind; text: string } | null> {
   const text = BEARER.exec(request.headers.get('authorization') ?? '')?.[1];
   if (text === undefined) return null;
   const kind = apiCredentialKinds().find((k) => text.startsWith(k.prefix));
-  return kind?.tenantOf(text) === tenantId ? { kind, text } : null;
+  if (kind === undefined) return null;
+  const named = await askKind(kind, text, (k) => k.tenantOf(text));
+  return named === tenantId ? { kind, text } : null;
 }
 
 /** The one answer to every refused credential: it never says which check refused it. */
@@ -94,11 +126,14 @@ function procedureOf(request: Request): ProcedureMeta | undefined {
   return METAS.get(pathname.slice(PREFIX.length + 1));
 }
 
-/** The request's headers for a handler, without the cookie and the credential. */
-function handlerHeaders(request: Request): Headers {
+/** The request's headers for a handler, without the cookie and any that holds the credential. */
+function handlerHeaders(request: Request, credential: string): Headers {
   const headers = new Headers(request.headers);
   headers.delete('authorization');
   headers.delete('cookie');
+  for (const [name, value] of request.headers) {
+    if (value.includes(credential)) headers.delete(name);
+  }
   headers.set('host', new URL(request.url).host);
   return headers;
 }
@@ -113,7 +148,7 @@ export function publicApiStage(deps: PublicApiDeps): MiddlewareHandler<AppEnv> {
     const { tenant, workspace } = c.get('host');
     if (!tenant || workspace) return fail(c, 'NOT_FOUND');
 
-    const credential = credentialOf(request, tenant.id);
+    const credential = await credentialOf(request, tenant.id);
     if (!credential) return unauthenticated(c);
 
     const door = c.get('frontDoor');
@@ -125,7 +160,8 @@ export function publicApiStage(deps: PublicApiDeps): MiddlewareHandler<AppEnv> {
     setTenantWorkLimit(tenant.id, tenantWorkSettingsOf(known.limits));
 
     // A read that fails throws: the app's `onError` answers 500, or 429 for the database cap.
-    const principal = await credential.kind.verify(credential.text, tenant.id);
+    const { kind, text } = credential;
+    const principal = await askKind(kind, text, (k) => k.verify(text, tenant.id));
     if (!principal) return unauthenticated(c);
 
     // Read now, so a lock, a feature switched off or a closed tenant acts on the next request.
@@ -141,10 +177,10 @@ export function publicApiStage(deps: PublicApiDeps): MiddlewareHandler<AppEnv> {
     const limited = await chargeRate(c, { tenantId: tenant.id, limits, subject: principal.rate });
     if (limited) return rateLimitedResponse(c, limited, c.get('requestId'));
 
-    if (principal.kind !== 'api_key') return serve(c, tenant, principal, runtime);
+    if (principal.kind !== 'api_key') return serve(c, tenant, principal, runtime, text);
     let status = 500;
     try {
-      const response = await serve(c, tenant, principal, runtime);
+      const response = await serve(c, tenant, principal, runtime, text);
       status = response.status;
       return response;
     } catch (error) {
@@ -163,6 +199,7 @@ export function publicApiStage(deps: PublicApiDeps): MiddlewareHandler<AppEnv> {
     tenant: TenantInfo,
     principal: ApiPrincipal,
     runtime: TenantState,
+    credential: string,
   ): Promise<Response> => {
     const request = c.req.raw;
     const { limits, features } = runtime;
@@ -185,7 +222,7 @@ export function publicApiStage(deps: PublicApiDeps): MiddlewareHandler<AppEnv> {
           scope: meta.scope,
           host: c.get('host').hostname,
           tenant,
-          headers: handlerHeaders(request),
+          headers: handlerHeaders(request, credential),
           auth: undefined,
           usage,
           rateStore: rateStoreOf(request),

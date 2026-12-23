@@ -18,7 +18,11 @@ export interface ApiPrincipal {
   rate: { kind: 'key'; id: string };
   /** The usage metric its calls count in. */
   meter: string;
-  /** What the request id of its calls starts with, so the audit names it. */
+  /**
+   * What the request id of its calls starts with, so the audit names it. Only `apikey:<uuid>` also
+   * tells the `commandId`s of two callers apart (`commandPrincipal` in `packages/db/src/command-log.ts`,
+   * records.md §6.14): a kind with another prefix that may write is added there first.
+   */
   requestIdPrefix: string;
 }
 

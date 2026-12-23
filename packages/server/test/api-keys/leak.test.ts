@@ -445,8 +445,17 @@ describe('T09A case 9: the planted key is in the answer of `create` and nowhere 
       expect(says(await kept('answer of a GET', answers.v1, await fresh.fetch(read)))).toBe(
         '404 NOT_FOUND',
       );
-      // The key in the place of another value. Not as the id of a field: the issue `unknown_field`
-      // names what was sent, so the caller would get the key back (a finding of T09AS12).
+      // The key as the id of a field: the issue names what was sent, so the caller gets its own key
+      // back. This one answer is not among those searched; the tables, logs and reports are.
+      const misuse = { typeId: DEAL, values: { [key]: 'x' } };
+      const echo = await fresh.fetch(v1Request(a.host, key, 'records/create', misuse));
+      expect(echo.status).toBe(422);
+      expect(JSON.stringify([...echo.headers])).not.toContain(secretOf(key));
+      expect(await echo.json()).toMatchObject({
+        code: 'VALIDATION',
+        data: { issues: expect.arrayContaining([{ path: key, code: 'unknown_field' }]) },
+      });
+      // The key in the place of another value.
       for (const [path, input, answer] of [
         ['records/list', { typeId: 7, cursor: { key } }, '400 BAD_REQUEST'],
         ['records/list', { typeId: key }, '404 NOT_FOUND'],
