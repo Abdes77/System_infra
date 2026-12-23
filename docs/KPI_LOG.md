@@ -1731,3 +1731,18 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | TKNW2S02 | K4 | 0 failed of 5104; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 62 ms, p95 2418 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-22 | TKNW2S02 | K4 | 1 failed of 5109; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 55 ms, p95 3301 ms; queue empty after 3 s | target missed; pnpm rehearse:upgrade |
 | 2026-12-22 | TKNW2S02 | K4 | 0 failed of 5108; old session worked; jobs 1533 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 2444 ms, p95 7172 ms; queue empty after 4 s | target met; pnpm rehearse:upgrade |
+| 2026-12-23 | TKNW2S09 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 658 ms, p95 4845 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-23 | TKNW2S09 | K5 | signup 6.75 s; provisioning 1.45 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-23 | TKNW2S09 | K6 | navigation p95 103.8 ms; shell 319.76 kB gzip | target met; visited p95 103.8 ms, hovered p95 57.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | TKNW2S09 | K3 | list p95 56.2 ms; total 829.7 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | TKNW2S09 | K3 | list p95 60.5 ms; total 819 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | TKNW2S09 | K1 | 0 leaks of 2548 cases; tenant tables 97 of 97, tenant procedures 228 of 228, tenant jobs 49 of 49 | target met; `knowledge_playbook_overrides` and `knowledge.playbook.get`/`.override`/`.reset` covered; the platform table and its function by `client-functions.test.ts` and TKNW2 attack 8 |
+| 2026-12-23 | TKNW2S09 | K2 | 100 % (13003 of 13003 matrix cases) | target met |
+| 2026-12-23 | TKNW2S09 | K7 | 100 % (69 of 69 fixture cases) | target met |
+| 2026-12-23 | TKNW2S09 | TKNW2-KK4 | the needed fact reaches the prompt in 24 of 24 (100 %; system text 9, tool result 15) | target met (at least 90 %); `packages/server/test/inbox/ai/knowledge.test.ts`, scripted model |
+| 2026-12-23 | TKNW2S09 | TKNW2-KK5 | 3 of 3 fixture documents pass the rules and completeness; 0 money figures outside price norms | target met; `packages/server-admin/test/playbooks.test.ts`, scripted model |
+| 2026-12-23 | TKNW2S09 | Browser suite | 190 passed, 0 failed, 0 flaky in 2060.4 s; 0 new browser tests | target met; `git diff --stat origin/main...HEAD -- e2e` empty |
+| 2026-12-23 | TKNW2S09 | K4 | 0 failed of 5112; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 827 ms, p95 5087 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-23 | TKNW2S09 | K3 | list p95 70.1 ms; total 1033.9 ms | target missed; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | TKNW2S09 | K5 | signup 8.48 s; provisioning 1.59 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-23 | TKNW2S09 | K6 | navigation p95 92.9 ms; shell 319.76 kB gzip | target met; visited p95 92.9 ms, hovered p95 46.3 ms; browser test e2e/perf/navigation.spec.ts |
