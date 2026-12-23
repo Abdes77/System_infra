@@ -8,6 +8,7 @@
 //   uploads.ts           1 at the files of a project; 10, a source file is no attachment
 //   collect.ts           1 at the start of a collect and at the event of its job
 //   mark.ts              8 and 9, which writes start a workflow
+//   settle.ts            8 at the end of a run: which rows of the ledger count as written
 //
 // `BUILT` mounts the files whose part of the import is built: the step that builds a part adds its
 // import and its entry. With INTAKE_CASES=all every file is mounted, and the cases of what is not
@@ -26,6 +27,7 @@ import { cases as collect } from './intake-cases/collect.ts';
 import { cases as everyProcedure } from './intake-cases/every-procedure.ts';
 import { cases as mark } from './intake-cases/mark.ts';
 import { cases as projects } from './intake-cases/projects.ts';
+import { cases as settle } from './intake-cases/settle.ts';
 import {
   addProject,
   type Cases,
@@ -77,6 +79,7 @@ const BUILT: Record<string, Cases> = {
   uploads,
   collect,
   mark,
+  settle,
 };
 
 /** The files mounted: the built ones, or with INTAKE_CASES=all every file of the folder. */

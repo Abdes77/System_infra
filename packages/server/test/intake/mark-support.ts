@@ -123,6 +123,8 @@ export interface LedgerRow {
   line?: number | null;
   object_no?: number;
   row_no?: number;
+  source_object?: string;
+  source_key?: string;
 }
 let seq = 0;
 /** Writes rows of the ledger. */

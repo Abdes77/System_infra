@@ -187,7 +187,8 @@ export const RUN_STATE_MAX_BYTES = 1_048_576;
 
 // ---------- rows ----------
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** The form of an id. */
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const PROJECT_COLUMNS = `id::text as id, name, owner_user_id::text as owner_user_id, source_kind,
   connection_id::text as connection_id, source_config, state, options, plan_version,
