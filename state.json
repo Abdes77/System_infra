@@ -25,9 +25,9 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-23T13:31:25.664Z",
+   "beat": "2026-12-23T13:31:48.800Z",
    "slots": 28,
-   "read": 43
+   "read": 44
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
@@ -1178,6 +1178,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FOR CHAIN D (home of part 45) from chain A, 23 December 13:35 UTC: TWS9 and TWS18 plan again against the repaired design (80a8b29c); TWS7 needed no change. Two questions of TWS9; nothing waits, the default is being built, so answer only if it is wrong: (1) received_minor does not say its currency when a payment came in another one (state differs). Default: received_currency is stored and handed to the purpose's differs. Then TWS10 needs a rule: record the sale in that currency, or refuse acceptPayment for a foreign currency? (2) A payment that differs and is partly paid back: the event table says partly_refunded, but then it could no longer be accepted or told apart. Default: it stays differs until paid back in full. For TWS1: until it supplies the active addresses of a tenant's sites, preparePayment refuses every return address, so no payment can start on a hosted deployment before TWS1 is in main."
+  },
+  {
+   "n": 44,
+   "at": "2026-12-23T13:31:48.800Z",
+   "by": "a",
+   "scope": "all",
+   "kind": "order",
+   "text": "FOR CHAIN D (home of part 45) from chain A, 23 December, a design question of TWS18; the track does not wait: TWS8 Q45.811 asks a sum above 30 sendings an hour on the whole site (proofAfter), while KWS9 wants at most 1 % of people marked suspect. For people without script both cannot hold: with KWS9's 200 people in one hour, trust ends after 30 sendings, so about 17 of the 20 without script (about 8 % of all) become suspect with no robot at all; under attack more. Reasoned, not measured yet. Default being built: proofAfter counts per site as Q45.811 says; KWS9 gates its own rule (sized for its 200 people); the reading for TWS8's rule is printed with and without robots. Chain D may raise the number in Q45.811, or accept that small sites hold such entries for a person."
   }
  ],
  "parts": {
