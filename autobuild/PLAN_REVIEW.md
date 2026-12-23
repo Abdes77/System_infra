@@ -1,33 +1,61 @@
 # Plan review of track TS10B (22 December 2026)
 
 Round one: three read-only critics (architecture; step design; model, effort and cost) read the plan of 30
-steps. Each finding was checked against the code and then applied or rejected. The plan now has 36 steps with new
-numbers; the numbers below are the numbers of today, also in the older rounds. `S08` means `TS10BS08`. `S06`
-is `TS10BS06a` in the plan since round four.
+steps. Each finding was checked against the code and then applied or rejected. The plan now has 40 steps. The numbers of
+round four stay; a step put in later has the number before it and an "a". `S08` means `TS10BS08`; `S06` is
+`TS10BS06a` and `S07` is `TS10BS07a` since their rescues. Order after `S07`: `S08`, `S09`, `S09a`, `S10` to `S16`, `S16a`, `S17` to `S25`, **`S28`**, `S26`, `S27`, `S28a`, `S29` to `S33`, `S33a`, `S34` to `S36`.
 
-## The hold after TS10BS07
+## The hold after TS10BS07a
 
-The seven early steps need nothing of TS10A and TS10S; `S08` needs both in `main`. `S08` depends on no step and M1
-has no integrate step, so the gate that closes `S07` would issue `S08` in the same output. Therefore:
+The early steps need nothing of TS10A and TS10S; `S08` needs TS10A merged into this branch (it waits in the merge lane; by the
+chain's rule that counts as met), **not** TS10S. `S08` hangs on no early step and M1 has no integrate step, so the gate that
+closes `S07a` would issue `S08` in the same output. Therefore:
 
-1. When the **review** of `S07` has been started and before its gate is run (also before a second try's gate):
+1. When the **review** of `S07a` has been started and before its gate is run (also before a second try's gate):
 
-       node autobuild/ab.mjs pause "waits for TS10A and TS10S in main; then autobuild/PLAN_REVIEW.md, The hold after TS10BS07"
+       node autobuild/ab.mjs pause "TS10A is merged into this branch now: autobuild/PLAN_REVIEW.md, The hold after TS10BS07a"
 
-   `pause` works while an agent is out. The gate does not look at it: it judges and closes `S07`, and then answers
+   `pause` works while an agent is out. The gate does not look at it: it judges and closes `S07a`, and then answers
    `paused` with no step issued. If the review fails, the output is `paused` too: `resume`, `next`, let the agent repair, and `pause` again
    before the next gate.
-2. When the chain session says that **both** tracks are in `main`: no agent runs and `ab.mjs status` shows no current step. Then
-   `git fetch origin main && git merge --no-edit origin/main`, `pnpm install`, and the rules of `autobuild/CHAIN.md` for merges of
-   `main`. In `docs/DECISIONS.md` both sides are kept.
+2. No agent runs and `ab.mjs status` shows no current step. Merge the finished TS10A (or `main`, when TS10A is in it by then):
+
+       git fetch origin claude/final-build-ts10a && git merge --no-ff --no-edit FETCH_HEAD
+
+   Tried on 23 December 2026 with `f491564bc`: five files conflict, none of them code. In the three documents both sides stay; in the two lists of
+   readings the side of TS10A is the newer one in every conflict:
+
+       sed -i '/^<<<<<<< /d;/^=======$/d;/^>>>>>>> /d' autobuild/FINDINGS.md docs/KPI_LOG.md
+       sed -i '/^<<<<<<< /d;s/^=======$//;/^>>>>>>> /d' docs/DECISIONS.md
+       sed -i '/^<<<<<<< /,/^=======$/d;/^>>>>>>> /d' autobuild/kpi.json docs/acceptance/suites.json
+       git diff --name-only --diff-filter=U
+       node -e "for(const f of ['autobuild/kpi.json','docs/acceptance/suites.json'])JSON.parse(require('fs').readFileSync(f,'utf8'))"
+
+   The fourth line must name these five and nothing else; another file is looked at by hand first. `git add` the five, `git commit --no-edit`, `pnpm install`. The rules of
+   `autobuild/CHAIN.md` for a merge hold as for a merge of `main`. TS10A's run is archived, so `plan.json` and `state.json` do not meet.
 3. `node autobuild/ab.mjs validate`; if `RULES.md`, `ORCHESTRATOR.md` or `ab.mjs` came changed with the merge, read them again. The merge is done while
    nothing is issued because the guard counts a change of those files during a step as tampering.
 4. `node autobuild/ab.mjs resume`, then `next`: it issues `S08`. `S08` is an integrate step: after its gate nothing is issued, and its report has `Plan changes
    needed:`. Correct the briefs and `plan.json`, `validate`, `replan`; without changes only `next`.
 
-If `S08` was issued by accident before the merge: **never `block` it**. `block` marks every later step `skipped`, and no command takes that back. Let the agent end
-(it changes nothing and reports `BLOCKED`), then the run is in rescue: merge `main` as in 2, and `node autobuild/ab.mjs retry "TS10A and TS10S are now in main"`.
+If a step was issued by accident before its merge: **never `block` it**. `block` marks every later step `skipped`, and no command takes that back. Let the agent end
+(it changes nothing and reports `BLOCKED`), then the run is in rescue: merge, and `node autobuild/ab.mjs retry "the merge is done"`.
 If the agent has not started yet: `pause`, merge, `resume`, `next` (the same step is printed again; an attempt may be lost to the guard).
+
+## The second hold, after TS10BS33
+
+`S33a` is the first step that needs TS10S: it calls the staff procedures. Everything before it writes a staff request into `platform.record_type_moves` as staff code does.
+`S33` is an integrate step since round five, so nothing is issued after its gate by itself. At that stop:
+
+1. Take `fable` out of the plan ("Fable", 4), `validate`, `replan`. Then, whether TS10S is ready or not:
+
+       node autobuild/ab.mjs pause "waits for TS10S, in main or finished in the lane; then autobuild/PLAN_REVIEW.md, The second hold"
+
+2. When the chain session says that TS10S is in `main`: `git fetch origin main && git merge --no-edit origin/main`. When it is finished and waits in the lane:
+   `git fetch origin claude/final-build-ts10s && git merge --no-ff --no-edit FETCH_HEAD`. Then `pnpm install` and the rules of `autobuild/CHAIN.md` for merges of `main`. In `docs/DECISIONS.md` both sides are kept;
+   in `tools/accept/suites.json` both tracks changed time limits: keep every suite and the larger limit (`S33a` checks the caps). A new skip on `main` in a folder the gates run: "Tests main skips" below.
+3. `validate`, as in the first hold; 4. `resume`, then `next`: it issues `S33a`, on Opus. Its gate and those of `S34` to `S36` ask for TS10S (archived, or its branch merged, with the finished procedures).
+   `S33a` is an integrate step: after its gate read `Plan changes needed:`, set `S34` to Fable ("Fable", 2), and `next`.
 
 ## Fable
 
@@ -41,14 +69,14 @@ end-to-end tests are in none of them.
 in `plan.models`. The only way to stop that is `plan.models` itself. With `fable` in it, any build that fails twice would run on Fable, against section 13. So `plan.models` is
 `haiku, sonnet, opus`, and `fable` is in it only while one of the three steps runs. A `review` inside another step could not be switched that way, because `replan` refuses while a step is under way.
 
-**What the orchestrator does.** `S18` and `S32` are integrate steps, so nothing is issued after them. At that stop, before `next`:
+**What the orchestrator does.** `S18`, `S32` and `S33a` are integrate steps, so nothing is issued after them. At that stop, before `next`:
 
 1. Read the week's Fable usage from the session's own rate-limit events (the coordinator's runbook says how).
-2. **Under 70 %, or no reading:** in `autobuild/plan.json` add `"fable"` to `models` and set `"model": "fable"` for `S19` (after `S18`), or for `S33` and `S34` (after `S32`); effort stays `high`. `validate`, `replan`. It issues the step on Fable.
+2. **Under 70 %, or no reading:** in `autobuild/plan.json` add `"fable"` to `models` and set `"model": "fable"` for `S19` (after `S18`), `S33` (after `S32`) or `S34` (after `S33a`); effort stays `high`. `validate`, `replan`. It issues the step on Fable.
 3. **At 70 % or more, or Fable cannot be used:** change nothing (the step stays `opus` at `high`), and add a line to `autobuild/FABLE_OWED.md` before the step's gate: `TS10B`, the step, "independent isolation review, done on Opus at high", the files of its brief, the commits. It is done again on Fable after the reset; the merge does not wait.
-4. `S19` and `S34` are integrate steps too: at the stop after each, take `"fable"` out of `models`, set the steps' `model` back to `"opus"` (`validate` refuses a model that is not in the list, also for a finished step), `replan`. The review reports say which model did the work.
+4. `S19`, `S33` and `S34` are integrate steps too: at the stop after each, take `"fable"` out of `models`, set the step's `model` back to `"opus"` (`validate` refuses a model that is not in the list, also for a finished step), `replan`. The review reports say which model did the work.
 
-If usage passes 70 % while `S33` runs, `pause` before its gate, set `S34` to `opus`, `replan`, write its line, `resume`. If a Fable agent ends on a usage limit, start the same printed agent on `opus` at `high` and write the line. The gate of each of the three
+If a Fable agent ends on a usage limit, start the same printed agent on `opus` at `high` and write the line. The gate of each of the three
 steps fails when `plan.json` does not say `fable` for it and `FABLE_OWED.md` has no line for it, so neither can be forgotten.
 
 **After `S34` no product code changes.** The gate of `S35` fails when a commit after `S34` touched `packages/*/src`, the migrations, `apps`, `templates` or `tools/db` (merges of `main` do not count). A repair found by the acceptance run becomes a step added by `replan` between `S34` and `S35` with, when it touches tenant
@@ -195,19 +223,42 @@ The test check of the gates counted every test that did not pass as a failure, a
 5. Copy `<draft>/PLAN_REVIEW.md` to `autobuild/PLAN_REVIEW.md` and run `replan` once more: with no step current it only commits.
 6. `node autobuild/ab.mjs resume`, then `next`: it issues `TS10BS06a`.
 
-**The hold after TS10BS07 is unchanged**: `S07` follows `TS10BS06a`, and `pause` is given while the review of `S07` runs.
+
+## Round five (23 December 2026, before the merge of TS10A)
+
+TS10A is finished and waits in the lane; TS10S is not finished (3 of its 8 steps). The coordinator asked for the plan that goes on with TS10A alone, and for a corrected replacement of TS10BS07. Each point, one line:
+
+1. **Order and holds.** Only the staff's click needs TS10S. New `S33a` (after the second hold) proves the procedures with the jobs; `S26` to `S32` write requests by SQL. `S33` is `integrate` so that the run stops there. The three independent reviews keep their place; `S34` also reads what `S33a` changed in the files of `S19` and `S33`.
+2. **Findings of TS10A.** F1 (`print.preview` names hidden field ids) and F4 (empty title of a dropped print page): print track, no file of ours. F2 (the file runner goes on without its lock): the next track that changes the runner; we do not. **F3: `S09a`** (3812), before `S10` and `S14` read a placement. F5 (hidden end field of the calendar block): the calendar's next track. F6 (`cross-cutting.test.ts`, "the preview parameter in production mode", red once): not ours; `S34`, whose gate runs that file, names it as a known flake.
+   F3's text beside the briefs: 3811 (`S07a`) alone does not close it, because `erp_admin` holds all rights on the two tables and only triggers narrow them; `S09a` does, with a number after 3810 as F3 asks. The review proposes `invalid_table`; not taken: every restore stages these tables, a refusal would end them all. **The restore of generated tables: `S28`, moved before `S26` and `S27`**, so no job moves a type before a restore covers it.
+3. **TS10AS17 as code.** `S11`, `S12` and `S13` name the real functions, limits (5 s a wait, six tries, then the tenant waits for the next run) and tests. Corrected besides: `S10`'s cache key gets `table_created_at` (an app role can repeat a `rev`); `S11` writes no error for a lock timeout; `S12` no second `create` row and no index `ready` that is not there; `S13` owns the case "drops an index that ends invalid", which a 200-character index breaks, and point T1 of TS10A's review;
+   `S26` counts tables in the catalog. All names of the briefs exist in `f491564bc`; `S08` confirms.
+4. **Notes of the finished steps.** `maxWaitMs` and the prologue: `S20` (`changeFenced`), `S22`, `S27`, a test in each. Half an import sent again: `S16a` ("an import stopped half way names the rows it did not write, ..."). An AI reply's model call during a move: `S16a`. The time in `withdrawn`: `S24`, `S25`, `S26` ("a type moved back is not planned again by its size"). Formula fields saved with their record: `S15` ("a filter on a flagged formula field saved with its record ..."). 400 filled columns: `S20` (`batchFor`), `S21`, `S25`, a test in each.
+   The remaining reports ask for nothing more; the flake of `records-split-plan.test.ts` stays a line for `FINDINGS.md` at closing.
+5. **Skips and hash.** TS10A brings no new skip into a folder a gate runs, and neither does TS10S so far: `KNOWN_SKIPS` and its hash stay.
+6. **An account can stop at any time.** Three steps that held two jobs were split: `S09` (3302) and `S09a` (3812), `S28` and `S28a` (the alerts), the staff procedures out of `S29` into `S33a`. Every step ends with its own commit; what an account loses is at most one step's attempt. The longest are `S31` (the 2,000,000 records) and `S35`; both commands leave a data set the next run can use.
+7. **TS10BS07a.** KR2 asserts the rewrite of `storage_state` that this step removes, so that one expectation changes: `autobuild/steps/ts10b-kr2.diff`, tried here. The rest of the folder is held by a gate check: the hash of `swap.test.ts`, and `git diff` of every other file against `ce54a0724` (`protect` names them one by one too). "Failed first" is quoted from attempt 1; repeated here in a scratch cluster without 3811: 9 of 9 failed.
+   **The old record tables of a `split` workspace** (last point of the report): the hole is real, a test here planted a record of version 99 as `erp_admin`. Closed in `S09a` and not in `S07a`: it changes the set-up of ten cases in five test files, some of them in the folder `S07a` may not touch, and it is one more rule in the function `S09a` re-creates anyway. `S07a` only sets the tenant before it asks the rule, which `S09a` needs.
+
+The step count goes from 36 to 40 (`steps_estimate` in `autobuild/tracks.json` is the keeper's).
+
+**The rescue of TS10BS07.** The run is in rescue with its work in the tree; no agent and no gate runs. `<draft>` is the folder of the draft:
+
+1. `node autobuild/ab.mjs pause "the plan of TS10BS07 is corrected"`.
+2. `rm autobuild/steps/TS10BS07.md`, `cp <draft>/plan.json autobuild/plan.json`, `cp <draft>/steps/* autobuild/steps/`. Not `SPEC.md` and `PLAN_REVIEW.md` yet: this `replan` would put them away with the builder's work.
+3. `node autobuild/ab.mjs validate`, then `node autobuild/ab.mjs replan`. It saves the work as `autobuild/failed/TS10BS07.patch` and commits. Tried in a clone.
+4. `git apply --check autobuild/failed/TS10BS07.patch && git apply --check autobuild/steps/ts10b-kr2.diff`.
+5. `cp <draft>/SPEC.md <draft>/PLAN_REVIEW.md autobuild/`, and `replan` once more: with no step current it only commits.
+6. `node autobuild/ab.mjs resume`, then `next`: it issues `TS10BS07a`. Then "The hold after TS10BS07a".
 
 ## Warnings `ab.mjs validate` still gives
 
 - "the last step should be kind accept": the documents (S36) come last, because they quote the readings of the acceptance run (S35); S36 changes no code and its gate proves it.
 - "milestone M1 has 7 steps but no integrate step": the early steps meet each other and the merged code in S08, which runs their tests together; the stop before it is the hold above.
 
-## Notes for the correction round at the merge check
+## Notes for the correction round
 
-- From the review of TS10BS01: `maxWaitMs` of `commitFenced` does not bound the prologue of an app role. A fenced
-  change of an app role that meets a long holder first waits for the shared lock, within its statement timeout or
-  deadline, and then ends with 57014 or `TransactionTimeoutError` instead of `FenceNotGrantedError`, or commits later than
-  `maxWaitMs`. The briefs of the copy, the window and the mover must handle this (6 s + 2 s fence in the 12 s route).
+- `maxWaitMs` of `commitFenced` and the prologue of an app role: taken in, round five, point 4.
 - For `autobuild/FINDINGS.md` at closing (TS10B-F1): `packages/db/test/records-split-plan.test.ts`, "the catch-up copy looks up
   its ids in both tables", failed once in a full `pnpm verify` (Bitmap Heap Scan instead of an index scan) and passed alone 3 of
   3 times; cause not proven (`reports/TS10BS01.md`).
