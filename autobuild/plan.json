@@ -1249,6 +1249,125 @@
       "skip_verify": true
     },
     {
+      "id": "T09ES08c",
+      "title": "The operations page test knows the queue webhooks",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One expected number and one assertion in one browser test, named by the brief; an opus review at high because a test of another track changes.",
+      "depends_on": [
+        "T09ES08a"
+      ],
+      "covers": [
+        "Q9.39"
+      ],
+      "checks": [
+        "node autobuild/steps/t09e-checks.mjs report T09ES08c 'Queues:' 'Reused:'",
+        "c=$(git log --format=%H --grep='^T09ES08c:' | tail -1); b=${c:+$c~1}; o=$(git diff --name-only \"${b:-HEAD}\" -- e2e; git ls-files -o --exclude-standard e2e); [ \"$o\" = \"e2e/admin/operations.spec.ts\" ] || { echo \"only e2e/admin/operations.spec.ts may change under e2e, got: $o\"; exit 1; }; n=$(git diff --numstat \"${b:-HEAD}\" -- e2e/admin/operations.spec.ts | awk '{print $2}'); [ \"$n\" = 1 ] && grep -q \"toHaveCount(7)\" e2e/admin/operations.spec.ts && grep -q \"webhooks\" e2e/admin/operations.spec.ts || { echo 'exactly one line is replaced, by the count 7, and webhooks is named'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/admin/operations.spec.ts",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/steps",
+        "autobuild/CHAIN.md",
+        "autobuild/tracks.json",
+        "autobuild/UI_DEFERRED.md",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract-pending.json",
+        "tools/contract-baseline.json",
+        "tools/test",
+        "tools/checks/index.json",
+        "apps",
+        "templates",
+        "contracts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        ".dependency-cruiser.cjs",
+        ".env.test",
+        ".env.test.split",
+        ".env.e2e",
+        "packages/builder",
+        "packages/runtime",
+        "packages/blocks",
+        "packages/blocks-staff",
+        "packages/ui",
+        "packages/i18n",
+        "packages/jobs",
+        "packages/records",
+        "packages/egress",
+        "packages/workflow",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/test/contract",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages",
+        "tools/kpi",
+        "tools/checks",
+        "tools/db",
+        "tools/build",
+        "tools/bundle",
+        "tools/rehearse",
+        "tools/perf",
+        "tools/dev",
+        "THIRD_PARTY.md",
+        ".env.example",
+        "docs/ARCHITECTURE.md",
+        "docs/HOWTO.md",
+        "docs/RUNBOOK.md",
+        "docs/API.md",
+        "docs/THREAT_MODEL.md",
+        "docs/HUMAN_TODO.md",
+        "docs/BUILD_REPORT.md",
+        "tools/accept/suites.json",
+        "docs/KPI_LOG.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
       "id": "T09ES08b",
       "title": "Acceptance: register the suite; the gate runs every KPI and the browser suite",
       "milestone": "M3",
@@ -1257,7 +1376,8 @@
       "effort": "medium",
       "why": "Registers one suite, makes room for it by measured limits and writes three rows; everything that could be wrong is a command the gate runs itself with all code protected, so sonnet at medium without a review.",
       "depends_on": [
-        "T09ES08a"
+        "T09ES08a",
+        "T09ES08c"
       ],
       "covers": [
         "Q9.30",
@@ -1275,7 +1395,7 @@
       "checks": [
         "grep -q '\"id\": \"webhooks\"' tools/accept/suites.json && grep -q '^- T09ES08b:' docs/DECISIONS.md || { echo 'suite or DECISIONS line missing'; exit 1; }; for l in 'Timed:' 'Limits:' 'KC2:' 'KC3:' 'KC4:' 'Before (main):' 'For the chain session:'; do grep -qF \"$l\" autobuild/reports/T09ES08b.md || { echo \"report lacks $l\"; exit 1; }; done; for k in KC2 KC3 KC4; do node tools/checks/kpi-log.mjs $k && [ \"$(grep -c \"| T09ES08b | $k |\" docs/KPI_LOG.md)\" = 1 ] || { echo \"docs/KPI_LOG.md needs exactly one $k row of T09ES08b\"; exit 1; }; done",
         "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T09ES08b.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
-        "base=$(git merge-base HEAD origin/main); base=${base:-HEAD}; git diff --quiet \"$base\" -- e2e tools/accept/run.mjs && [ -z \"$(git status --porcelain -uall -- e2e)\" ] || { echo 'e2e/ or tools/accept/run.mjs changed by this track'; exit 1; }",
+        "base=$(git merge-base HEAD origin/main); base=${base:-HEAD}; git diff --quiet \"$base\" -- tools/accept/run.mjs && [ -z \"$(git status --porcelain -uall -- e2e)\" ] && [ \"$(git diff --name-only \"$base\" -- e2e)\" = \"e2e/admin/operations.spec.ts\" ] || { echo 'under e2e only e2e/admin/operations.spec.ts (T09ES08c) may differ from main, and tools/accept/run.mjs may not'; exit 1; }",
         {
           "cmd": "pnpm test tools/accept/test",
           "timeout_s": 300

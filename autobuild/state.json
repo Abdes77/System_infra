@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T02:24:32Z",
   "runner": "016VpDmmfq6pRV3EiFMQnfkD",
   "lean": true,
@@ -92,7 +92,14 @@
     "T09ES08b": {
       "status": "todo",
       "attempts": 0,
-      "rescue_child": true
+      "rescue_child": true,
+      "corrected": 1
+    },
+    "T09ES08c": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true,
+      "corrected": 1
     }
   },
   "known": [
@@ -105,10 +112,20 @@
     "T09ES06",
     "T09ES07",
     "T09ES08a",
+    "T09ES08c",
     "T09ES08b",
     "T09ES09"
   ],
   "watchdog": "trig_01DatRcbpn7wYYc3sgqSi183",
   "runner_started_at": "2026-12-22T02:24:36Z",
-  "taken_over_at": "2026-12-23T09:55:16Z"
+  "taken_over_at": "2026-12-23T09:55:16Z",
+  "last_failure": {
+    "id": "T09ES08b",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only test:e2e --strict\" exited with code 1 (twice in a row). Last output:\n> erp@ accept:run /home/user/System_infra\n> node tools/accept/run.mjs --only test:e2e --strict\n\nfail       2129.5 s  test:e2e\naccept: not passed: test:e2e\n ELIFECYCLE  Command failed with exit code 1.",
+    "log": "autobuild/logs/T09ES08b.build.1.log",
+    "at": "2026-12-23T17:03:37Z"
+  },
+  "reason": "correct T09ES08b: a browser test must know the new queue"
 }
