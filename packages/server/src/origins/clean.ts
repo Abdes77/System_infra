@@ -27,8 +27,10 @@ const ENDS = `(${OPEN} and matched is not true)`;
  * transaction. `now` is ISO text in UTC. Doing it again changes nothing.
  *
  * The receipts come first: their rows are what the job that writes a lead locks, and it writes its
- * origin while it holds one. A receipt that is being written keeps its `person_keys` when it looks
- * again, because they keep a second lead of the same person waiting until this one is written.
+ * origin while it holds one. They are locked in the order of their ids, so that two transactions
+ * that forget the same record do not block each other. A receipt that is being written keeps its
+ * `person_keys` when it looks again, because they keep a second lead of the same person waiting
+ * until this one is written.
  */
 export async function eraseOrigins(
   tx: TenantWriteTx,
@@ -37,6 +39,12 @@ export async function eraseOrigins(
   now: string,
 ): Promise<Erased> {
   const ids = [tx.tenantId, typeId.toLowerCase(), recordId.toLowerCase()] as const;
+  await tx.query(
+    `select 1 from tenant.ads_lead_receipts
+      where tenant_id = $1::uuid and type_id = $2::uuid and record_id = $3::uuid
+      order by id for update`,
+    [...ids],
+  );
   const receipts = await tx.query(
     `update tenant.ads_lead_receipts set
         record_id = null,

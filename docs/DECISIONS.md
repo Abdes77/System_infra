@@ -6037,3 +6037,4 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADIS05b: `origins.clean` writes no audit row and no event for a record that has neither origin nor receipt, which is most of them; its look waits for an origin that is just being written.
 - TADIS05b: `eraseOrigins` takes `now` as a fourth argument, for `done_at`, since every function of the step takes `now`.
 - TADIS05b: a form without `seen_at` counts from `created_at` for the 25 months; `origins.keep` leaves a row another transaction holds for its next run.
+- TADIS05b (review): `eraseOrigins` locks the receipts of a record in the order of their ids before it changes them: two that ran at the same time could end in a deadlock.

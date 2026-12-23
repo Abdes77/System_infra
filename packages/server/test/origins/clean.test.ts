@@ -221,6 +221,39 @@ describe('eraseOrigins, by the state of a receipt', () => {
     expect(await cleaning).toEqual({ origins: 1, receipts: 0 });
     expect(await rowsOf(db, row)).toEqual([]);
   });
+
+  it('takes the receipts of a record in the order of their ids, so two at once cannot block', async () => {
+    const recordId = newId();
+    const [low, high] = [newId(), newId()].sort() as [string, string];
+    // Written the other way round, so that the order of the table is not that of the ids.
+    await put({ id: high, state: 'done', record_id: recordId, left_box: leftBox });
+    await put({ id: low, state: 'done', record_id: recordId, left_box: leftBox });
+    let cleaning: ReturnType<typeof clean> | undefined;
+    await inChange(db, async (tx) => {
+      const lock = (id: string) =>
+        tx.query(
+          `select 1 from tenant.ads_lead_receipts
+            where tenant_id = $1::uuid and id = $2::uuid for update`,
+          [tx.tenantId, id],
+        );
+      await lock(low);
+      const [own] = await tx.query<{ pid: number }>('select pg_backend_pid() as pid', []);
+      cleaning = clean(recordId);
+      await expect
+        .poll(async () => {
+          const [waits] = await asMigrator<{ n: number }>(
+            db.tenantId,
+            `select count(distinct pid)::int as n from pg_locks
+              where not granted and $1::int = any(pg_blocking_pids(pid))`,
+            [own?.pid],
+          );
+          return waits?.n;
+        })
+        .toBe(1);
+      expect(await lock(high)).toHaveLength(1);
+    });
+    expect(await cleaning).toEqual({ origins: 0, receipts: 2 });
+  });
 });
 
 describe('the job origins.clean', () => {
