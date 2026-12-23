@@ -25,7 +25,7 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-23T09:39:09.113Z",
+   "beat": "2026-12-23T09:39:12.362Z",
    "slots": 40,
    "read": 34
   },
@@ -113,8 +113,8 @@
   "T09E": {
    "chain": "a",
    "at": "2026-12-23T09:37:15.911Z",
-   "branch": "claude/final-build-t09e-a",
-   "from": "b"
+   "session": "session_016VpDmmfq6pRV3EiFMQnfkD",
+   "branch": "claude/final-build-t09e-a"
   },
   "T09F": {
    "chain": "a",
