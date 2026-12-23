@@ -60,6 +60,7 @@ import { heldConn } from '../../../db/test/held-conn.ts';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import { egress, setEgressForTests } from '../../src/adapters/egress.ts';
 import { storeFile } from '../../src/adapters/files.ts';
+import { objectStore } from '../../src/adapters/object-store.ts';
 import { setPushLookup } from '../../src/adapters/push.ts';
 import { connectionPin, createConnection, readConnection } from '../../src/connectors/index.ts';
 import { permissionsVersion } from '../../src/context.ts';
@@ -70,6 +71,7 @@ import { GRAPH_HOST } from '../../src/inbox/meta/graph.ts';
 import { queueOutbound } from '../../src/inbox/outbound.ts';
 import { inboxRecords } from '../../src/inbox/records.ts';
 import { INBOX_MESSAGE_STAGED, stageInbound } from '../../src/inbox/stage.ts';
+import { INTAKE_FILE_KIND } from '../../src/kept-files/keep.ts';
 import { setRate } from '../../src/money/manual-rates.ts';
 import { commitNotify } from '../../src/notifications/notify.ts';
 import { subscribePush } from '../../src/notifications/push-subscriptions.ts';
@@ -841,6 +843,34 @@ async function buildTenant(
       where id = $1::uuid`,
     [staleFileId],
   );
+  // A file kept for the owner by a job (part 40): clean, held by no record, bytes stored.
+  const keptFileId = newId();
+  const keptBytes = new TextEncoder().encode(`${sentinel} kept`);
+  await asTableOwner(
+    seeded.tenantId,
+    `insert into tenant.file_objects
+       (tenant_id, id, kind, name, content_type, size, sha256, status, uploaded_by,
+        created_at, scanned_at)
+     values ($1::uuid, $2::uuid, $3, $4, 'text/plain', $5, $6, 'clean', $7::uuid,
+             now() - interval '10 minutes', now() - interval '9 minutes')`,
+    [
+      seeded.tenantId,
+      keptFileId,
+      INTAKE_FILE_KIND,
+      `${sentinel} kept.txt`,
+      keptBytes.byteLength,
+      createHash('sha256').update(keptBytes).digest('hex'),
+      user(ownerEmail),
+    ],
+  );
+  const keptStore = objectStore();
+  if (!keptStore) throw new Error('world: no object store');
+  await keptStore.write({
+    tenantId: seeded.tenantId,
+    fileId: keptFileId,
+    contentType: 'text/plain',
+    bytes: keptBytes,
+  });
   const assistantFiles = await seedAssistantFiles(seeded.tenantId, sentinel, user(ownerEmail));
   const platform = platformApi('client');
   await platformApi('admin').branding_set(seeded.tenantId, { logoFileId: fileId });
@@ -1417,6 +1447,7 @@ async function buildTenant(
     uploadingFileId,
     unscannedFileId,
     staleFileId,
+    keptFileId,
     ...assistantFiles,
     staffAccessId,
     connectionId: connection.id,
@@ -1513,6 +1544,7 @@ async function buildTenant(
       ids.uploadingFileId,
       ids.unscannedFileId,
       ids.staleFileId,
+      ids.keptFileId,
       ids.assistantFileId,
       ids.expiredAssistantFileId,
       ids.staffAccessId,

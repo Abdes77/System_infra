@@ -68,6 +68,12 @@ export interface TenantIds {
   unscannedFileId: string;
   /** A `clean` attachment of the owner created two days ago that no record holds: the sweep removes it. */
   staleFileId: string;
+  /**
+   * A `clean` file of kind `intake_file` of the owner, bytes stored, that no record holds (part 40).
+   * No swapped K1 input: `files.pending` lists kind `attachment` only, so a swap would prove nothing;
+   * its cases are in `isolation/kept-files.test.ts`.
+   */
+  keptFileId: string;
   /** A `clean` upload of the owner that no record holds, handed to the assistant and read (`tenant.assistant_files`); its name and line carry the sentinel. */
   assistantFileId: string;
   /** The file id of a row of `tenant.assistant_files` past its expiry: `assistant.files.sweep` deletes it. */

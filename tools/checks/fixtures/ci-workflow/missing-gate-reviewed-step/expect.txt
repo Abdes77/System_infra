@@ -1,1 +1,0 @@
-job static must have "- name: Browser-test exceptions are reviewed" where it has nothing

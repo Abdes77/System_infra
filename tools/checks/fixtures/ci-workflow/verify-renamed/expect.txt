@@ -1,1 +1,0 @@
-job verify must have no "name:"

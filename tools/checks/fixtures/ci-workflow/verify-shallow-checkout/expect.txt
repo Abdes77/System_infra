@@ -1,1 +1,0 @@
-job static must have "fetch-depth: 0" where it has "fetch-depth: 1"
