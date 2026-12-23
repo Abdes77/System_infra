@@ -34,5 +34,12 @@ export function jsonNumberText(source: string): string | null {
 export function cutText(text: string, max: number): string {
   if (text.length <= max) return text;
   const splits = /^[\uD800-\uDBFF][\uDC00-\uDFFF]$/.test(text.slice(Math.max(max - 1, 0), max + 1));
-  return Buffer.from(text.slice(0, splits ? max - 1 : max), 'utf16le').toString('utf16le');
+  return ownText(text.slice(0, splits ? max - 1 : max));
 }
+
+/**
+ * The same text in memory of its own. V8 keeps the whole of a long text for a slice of 13 characters
+ * or more, so 20 characters out of a piece of 64 kB would hold all of it.
+ */
+export const ownText = (text: string): string =>
+  text.length < 13 ? text : Buffer.from(text, 'utf16le').toString('utf16le');

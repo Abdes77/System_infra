@@ -105,9 +105,6 @@ catalogs:
     '@types/react-dom':
       specifier: 19.3.0
       version: 19.3.0
-    '@types/vcf':
-      specifier: 2.0.7
-      version: 2.0.7
     '@types/yauzl':
       specifier: 3.4.0
       version: 3.4.0
@@ -300,9 +297,6 @@ catalogs:
     typescript:
       specifier: 7.0.2
       version: 7.0.2
-    vcf:
-      specifier: 2.1.2
-      version: 2.1.2
     vite:
       specifier: 8.4.1
       version: 8.4.1
@@ -1081,9 +1075,6 @@ importers:
       saxen:
         specifier: 'catalog:'
         version: 11.2.0
-      vcf:
-        specifier: 'catalog:'
-        version: 2.1.2
       yauzl:
         specifier: 'catalog:'
         version: 3.4.0
@@ -1094,9 +1085,6 @@ importers:
       '@types/papaparse':
         specifier: 'catalog:'
         version: 5.5.2
-      '@types/vcf':
-        specifier: 'catalog:'
-        version: 2.0.7
       '@types/yauzl':
         specifier: 'catalog:'
         version: 3.4.0
@@ -3994,9 +3982,6 @@ packages:
   '@types/use-sync-external-store@0.0.6':
     resolution: {integrity: sha512-zFDAD+tlpf2r4asuHEj0XH6pY6i0g5NeAHPn+15wk3BV6JA69eERFXC1gyGThDkVa1zCyKr5jox1+2LbV/AMLg==}
 
-  '@types/vcf@2.0.7':
-    resolution: {integrity: sha512-PFZg6Ix/hMvURL4JpExCU3jTVEzGrfW+3RYSca+hlGsmW+PQGScc/vH6czR7tAxF01TZTLK8i3tPKE1EYvBOkg==}
-
   '@types/whatwg-mimetype@3.0.2':
     resolution: {integrity: sha512-c2AKvDT8ToxLIOUlN51gTiHXflsfIFisS4pO7pDPoKouJCESkhZnEy623gwP9laCy5lnLDAw1vAzu2vM2YLOrA==}
 
@@ -4372,10 +4357,6 @@ packages:
   cacache@20.0.4:
     resolution: {integrity: sha512-M3Lab8NPYlZU2exsL3bMVvMrMqgwCnMWfdZbK28bn3pK6APT/Te/I8hjRPNu1uwORY9a1eEQoifXbKPQMfMTOA==}
     engines: {node: ^20.17.0 || >=22.9.0}
-
-  camelcase@5.3.1:
-    resolution: {integrity: sha512-L28STB170nwWS63UjtlEOE3dldQApaJXZkOI1uMFfzf3rRuPegHaHesyee+YxQ+W6SvRDQV6UrdOdRiR153wJg==}
-    engines: {node: '>=6'}
 
   chai@6.3.0:
     resolution: {integrity: sha512-XWAtwJ6OHO+tj0EKCs0Y2UamnyOxseZWltU4x2U2wh8g4AigdjwvtUjvLP2tqkA/avxHEtzxNaqGq/YGNwckKg==}
@@ -4827,9 +4808,6 @@ packages:
   flat@5.0.2:
     resolution: {integrity: sha512-b6suED+5/3rTpUBdG1gupIl8MPFCAMA0QXwmljLhvCUKcUvdE4gWky9zpuGCcXHOsz4J9wPGNWq6OKpmIzz3hQ==}
     hasBin: true
-
-  foldline@1.1.0:
-    resolution: {integrity: sha512-9SheyADS50hjvFYjFJ3OB/GlDz2mD1T2CHd7auIk4Uto5YYWPBcw8iYo3F+gENJ+/SOeH9tT0loHZSqlUlumTA==}
 
   fontkit@3.0.0:
     resolution: {integrity: sha512-sjSkmtEw6RYJcvEbd+LHHLp2HFDaXdAia2RTbaGcBu/5QaDhxz35249eH9G07E0PzrtlkPF9FYXHF6YXxcAa1w==}
@@ -6261,9 +6239,6 @@ packages:
   vary@1.1.2:
     resolution: {integrity: sha512-BNGbWLfd0eUPabhkXUVm0j8uuvREyTh5ovRa/dyow/BqAbZJyC+5fU+IzQOzmAKzYqYRAISoRhdQr3eIZ/PXqg==}
     engines: {node: '>= 0.8'}
-
-  vcf@2.1.2:
-    resolution: {integrity: sha512-oLYtZ+GJPjpKS950fw70+HavdP7ZO2Q+xMCMeCyiUKuXkJJJG1/wUjCKTagPryS1gApYjZOWW/khmdLsch8jxg==}
 
   victory-vendor@38.1.1:
     resolution: {integrity: sha512-noEFohUwHCd21U8wbPsUqPk1K3w3N1XvdH9UNffEvI3gQdZb6JTKhILbCXLPRorGGubk0C6Da3yXbc2xUEWYgg==}
@@ -9106,10 +9081,6 @@ snapshots:
 
   '@types/use-sync-external-store@0.0.6': {}
 
-  '@types/vcf@2.0.7':
-    dependencies:
-      '@types/node': 26.6.11
-
   '@types/whatwg-mimetype@3.0.2': {}
 
   '@types/ws@8.18.2':
@@ -9418,8 +9389,6 @@ snapshots:
       minipass-pipeline: 1.2.4
       p-map: 7.1.2
       ssri: 13.0.1
-
-  camelcase@5.3.1: {}
 
   chai@6.3.0: {}
 
@@ -9773,8 +9742,6 @@ snapshots:
       - supports-color
 
   flat@5.0.2: {}
-
-  foldline@1.1.0: {}
 
   fontkit@3.0.0:
     dependencies:
@@ -11267,11 +11234,6 @@ snapshots:
   validate-npm-package-name@7.0.2: {}
 
   vary@1.1.2: {}
-
-  vcf@2.1.2:
-    dependencies:
-      camelcase: 5.3.1
-      foldline: 1.1.0
 
   victory-vendor@38.1.1:
     dependencies:

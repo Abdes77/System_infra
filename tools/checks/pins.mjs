@@ -159,13 +159,10 @@ const allowedMajor = {
   numfmt: '4',
   // Scans the XML of a workbook against the limits before it is read.
   saxen: '11',
-  // Reads the properties of a vCard.
-  vcf: '2',
   // Unpacks zip archives.
   yauzl: '3',
-  // Types of papaparse, vcf and yauzl, which ship none (MIT, development only).
+  // Types of papaparse and yauzl, which ship none (MIT, development only).
   '@types/papaparse': '5',
-  '@types/vcf': '2',
   '@types/yauzl': '3',
   // Reads the CSV file of leads in the advertising wire packages (tracks TADT and TADB; MIT).
   'csv-parse': '7',

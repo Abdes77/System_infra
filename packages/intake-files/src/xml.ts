@@ -4,6 +4,7 @@
 // that their attributes would fill the memory.
 import { Parser } from 'saxen';
 import { EntryFault } from './archive.ts';
+import { ownText } from './cells.ts';
 
 /** Names come without their prefix (`x:row` is `row`); `parent` is empty for the root. */
 export interface XmlEvents {
@@ -20,6 +21,13 @@ const PIECE = 65_536;
 const LONGEST_TAG = 1_048_576;
 const LONGEST_TOKEN = 16_777_216;
 const DEEPEST = 1_000;
+/** The characters the names of the open elements may keep in memory: a few of the longest tokens. */
+const MOST_KEPT = 8 * LONGEST_TOKEN;
+/**
+ * A text is not joined further from here on: a comment after each character would make each cost 32
+ * bytes. An escaped character takes 7 of them, so it is still longer than any `maxCellChars`.
+ */
+const LONG_TEXT = 1_048_576;
 const DOCTYPE = '<!DOCTYPE';
 
 const corrupt = () => new EntryFault('corrupt');
@@ -36,9 +44,12 @@ function decoded(text: string): string {
   });
 }
 
-/** A text that comes in pieces, with the next one; no cell gives out more than what is kept. */
+/**
+ * A text that comes in pieces, with the next one; no cell gives out more than what is kept. It is a
+ * copy, since what the events give is a slice of the piece of XML around it.
+ */
 export const joinedText = (text: string, next: string): string =>
-  text.length < LONGEST_TOKEN ? text + next : text;
+  text.length < LONG_TEXT ? text + ownText(next) : text;
 
 /** A workbook's parts are UTF-8 or UTF-16 by its standard, whatever the declaration says. */
 function encodingOf(first: Uint8Array): string {
@@ -85,6 +96,13 @@ function parserOf(on: XmlEvents): { write(xml: string): void; end(): void; pendi
   const parser = new Parser();
   /** The names of the open elements. */
   const path: string[] = [];
+  /**
+   * For each of them the length of the XML it was read from, which its name keeps in memory, and the
+   * sum. A text many of them share counts for each: a workbook nests a few levels only.
+   */
+  const lengths: number[] = [];
+  let kept = 0;
+  let length = 0;
   /** The characters written since the parser last gave anything: it holds a token that long. */
   let pending = 0;
   let isHeard = false;
@@ -96,6 +114,9 @@ function parserOf(on: XmlEvents): { write(xml: string): void; end(): void; pendi
 
   parser.on('openTag', (tag, getAttributes) => {
     if (pending > LONGEST_TAG || path.length >= DEEPEST) throw corrupt();
+    kept += length;
+    if (kept > MOST_KEPT) throw corrupt();
+    lengths.push(length);
     hear();
     const name = localName(tag);
     on.open?.(name, path.at(-1) ?? '', (wanted) => {
@@ -110,6 +131,7 @@ function parserOf(on: XmlEvents): { write(xml: string): void; end(): void; pendi
   });
   parser.on('closeTag', () => {
     hear();
+    kept -= lengths.pop() ?? 0;
     const name = path.pop() ?? '';
     on.close?.(name, path.at(-1) ?? '');
   });
@@ -133,6 +155,7 @@ function parserOf(on: XmlEvents): { write(xml: string): void; end(): void; pendi
   return {
     write: (xml) => {
       isHeard = false;
+      length = pending + xml.length;
       parser.write(xml);
       pending = isHeard ? 0 : pending + xml.length;
       if (pending > LONGEST_TOKEN) throw corrupt();

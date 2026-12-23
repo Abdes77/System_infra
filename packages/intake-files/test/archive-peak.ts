@@ -4,14 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { EntryFault, openArchive } from '../src/archive.ts';
 import { Budget, effectiveLimits, ReadStop } from '../src/limits.ts';
-
-/** Linux counts the first for this program alone, the second also for the one that started it. */
-function peakMb(): number {
-  if (process.platform !== 'linux') return process.resourceUsage().maxRSS / 1024;
-  const kb = /^VmHWM:\s+(\d+) kB$/m.exec(readFileSync('/proc/self/status', 'utf8'))?.[1];
-  if (!kb) throw new Error('no peak in /proc/self/status');
-  return Number(kb) / 1024;
-}
+import { peakMb } from './damage/peak.ts';
 
 const [path = '', most] = process.argv.slice(2);
 const bytes = new Uint8Array(readFileSync(path));

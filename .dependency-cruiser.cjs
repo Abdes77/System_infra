@@ -88,6 +88,10 @@ const allowed = {
   // import it.
   'packages/intake-files': [],
   'packages/ads-wire-linkedin': [],
+  'packages/ads-wire-linkedin': [],
+  // Reads customer files, Node only (part 40, TIMPR): imports no folder; TIMPS lets server
+  // import it.
+  'packages/intake-files': [],
   'packages/tax': [],
   'packages/country-packs': [T('money'), T('tax')],
   'packages/ledger': [],

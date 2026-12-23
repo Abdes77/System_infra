@@ -3,7 +3,7 @@ import { cutText } from './cells.ts';
 import type { ReadNotice, ReadNoticeCode } from './result.ts';
 
 const MOST_OF_A_CODE = 100;
-const MOST_DETAIL_CHARS = 200;
+export const MOST_DETAIL_CHARS = 200;
 
 interface About {
   /** The table itself, since its name is final only when the bundle holds every table. */
@@ -21,6 +21,14 @@ export class Notices {
     const seen = (this.#seen.get(code) ?? 0) + 1;
     this.#seen.set(code, seen);
     if (seen <= MOST_OF_A_CODE) this.#kept.push({ code, ...about });
+  }
+
+  /** Adds what another holds after what is here, as if each of it had been added here. */
+  absorb(other: Notices): void {
+    for (const { code, ...about } of other.#kept) this.add(code, about);
+    for (const [code, seen] of other.#seen)
+      if (seen > MOST_OF_A_CODE)
+        this.#seen.set(code, (this.#seen.get(code) ?? 0) + seen - MOST_OF_A_CODE);
   }
 
   /**

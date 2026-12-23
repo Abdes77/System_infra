@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { constants, crc32, deflateRawSync } from 'node:zlib';
 import { unzipSync } from 'fflate';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type ReadLimits, readSource } from '../src/index.ts';
@@ -183,6 +184,14 @@ describe('a part', () => {
     ],
     ['nested a thousand levels', (list) => withPart(list, SHEET, '<a>'.repeat(1_001))],
     ['that is empty', (list) => withPart(list, SHEET, '')],
+    [
+      'with a name of more than 2,000 characters',
+      (list) =>
+        list.map(([name, xml]) => {
+          const long = (text: string) => text.replace('worksheets/sheet2', 'x'.repeat(2_000));
+          return [long(name), name.endsWith('.rels') ? long(String(xml)) : xml];
+        }),
+    ],
   ])('%s refuses the workbook', async (_what, change) => {
     const list = parts({ sheets });
     expect(await readFiles(list)).toHaveLength(2);
@@ -574,6 +583,22 @@ describe('the memory of a small workbook, in a process of its own', () => {
   const START = '<worksheet><sheetData>';
   const END = '</sheetData></worksheet>';
   const attributes = Array.from({ length: 100_000 }, (_, i) => ` a${i}=""`).join('');
+  /** Each differs from the others, unlike those of `repeatedly`. */
+  function inPieces(count: number, piece: (i: number) => string): Packed {
+    const packed: Uint8Array[] = [];
+    let size = 0;
+    let crc = 0;
+    for (let i = 0; i < count; i++) {
+      const bytes = utf8(piece(i));
+      packed.push(deflateRawSync(bytes, { finishFlush: constants.Z_FULL_FLUSH }));
+      size += bytes.length;
+      crc = crc32(bytes, crc);
+    }
+    // The last block of the stream, empty.
+    return { bytes: Buffer.concat([...packed, Uint8Array.of(3, 0)]), size, crc };
+  }
+  /** Fills a piece of the XML; the sign makes each of its characters take two bytes in memory. */
+  const FILLER = `<!--€${'x'.repeat(65_536)}-->`;
 
   it.each<[what: string, end: string, part: string, packed: () => Packed, book?: Partial<Book>]>([
     [
@@ -618,6 +643,44 @@ describe('the memory of a small workbook, in a process of its own', () => {
       'xl/sharedStrings.xml',
       () => repeatedly('<sst>', '<si/>'.repeat(200_000), 500, '</sst>'),
       { shared: [t('x')] },
+    ],
+    // What is kept of a part may not keep the XML around it.
+    [
+      'short shared texts far apart',
+      '0 x 2',
+      'xl/sharedStrings.xml',
+      () =>
+        repeatedly('<sst>', `<si><t>twenty characters it is</t></si>${FILLER}`, 4_000, '</sst>'),
+      { shared: [t('x')] },
+    ],
+    [
+      'short codes of formats far apart',
+      '0 x 2',
+      'xl/styles.xml',
+      () =>
+        inPieces(4_000, (i) => {
+          const code = `<numFmt numFmtId="${i}" formatCode="yyyy-mm-dd hh:mm:ss"/>${FILLER}`;
+          return `${i ? '' : '<styleSheet><numFmts>'}${code}${i < 3_999 ? '' : '</numFmts></styleSheet>'}`;
+        }),
+      { formats: [14] },
+    ],
+    [
+      'a text with a comment after each character',
+      '1 x 2',
+      SHEET,
+      () =>
+        repeatedly(
+          `${START}${HEAD}<row><c t="str"><v>`,
+          'a<!---->'.repeat(100_000),
+          100,
+          `</v></c></row>${END}`,
+        ),
+    ],
+    [
+      'open elements with long names',
+      'corrupt',
+      SHEET,
+      () => repeatedly('<worksheet>', `<${'a'.repeat(1_000_000)}>`, 450),
     ],
   ])('stays within 200 MB for %s', (_what, end, part, packed, book) => {
     const peak = peakOf(part, packed(), book);

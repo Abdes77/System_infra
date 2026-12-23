@@ -102,17 +102,14 @@ catalog:
   leven: 4.1.0
   # Readers of customer files, packages/intake-files (part 40, TIMPRS01; all MIT).
   chardet: 2.2.0
-  csv-parse: 7.0.3
   iconv-lite: 0.7.3
   # What an Excel number format shows: a date, elapsed time or a number (TIMPRS04; MIT).
   numfmt: 4.1.5
   papaparse: 5.7.1
   read-excel-file: 9.3.25
   saxen: 11.2.0
-  vcf: 2.1.2
   yauzl: 3.4.0
   "@types/papaparse": 5.5.2
-  "@types/vcf": 2.0.7
   "@types/yauzl": 3.4.0
   "simple-statistics": 8.0.0
   # Bundles the hosted function of each app (tools/build/functions.mjs, TDEPS01; MIT).

@@ -1,13 +1,13 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { scanJson } from '../src/json-scan.ts';
-import { effectiveLimits, ReadStop } from '../src/limits.ts';
+import { Budget, effectiveLimits, ReadStop } from '../src/limits.ts';
 import type { ReadLimits } from '../src/result.ts';
 import { random } from './random.ts';
 
 const scan = (text: string, limits: Partial<ReadLimits> = {}) => {
   try {
-    const found = scanJson(text, effectiveLimits(limits));
+    const found = scanJson(text, new Budget(effectiveLimits(limits)));
     return typeof found === 'string' ? found : found.longIntegers ? 'long' : 'ok';
   } catch (error) {
     if (error instanceof ReadStop) return `${error.code} (${error.detail})`;
@@ -70,6 +70,24 @@ describe('scanJson', () => {
     const keys = (n: number) => `{${Array.from({ length: n }, (_, i) => `"${i}":{"a":1}`)}}`;
     expect(scan(keys(100), { maxTables: 2 })).toBe('ok');
     expect(scan(keys(101), { maxTables: 2 })).toBe('too_many_tables (maxTables)');
+  });
+
+  it('counts each different key once, however it is written', () => {
+    const budget = new Budget(effectiveLimits());
+    const keysOf = (text: string) => {
+      const before = budget.left.keys;
+      scanJson(text, budget);
+      return before - budget.left.keys;
+    };
+    expect(keysOf('[{"a":1,"b":{"a":2,"c":[{"d":3}]}},{"a":4}]')).toBe(4);
+    // The next text of the same read, with one new key.
+    expect(keysOf('[{"\\u0061":1,"\\"":1,"b":1}]')).toBe(1);
+    expect(keysOf('{"":1,"__proto__":2,"constructor":3}')).toBe(3);
+  });
+
+  it('refuses a key with an escape that is none', () => {
+    expect(scan('[{"\\x":1}]')).toBe('invalid');
+    expect(scan('[{"\\u12":1}]')).toBe('invalid');
   });
 
   it('stops at the limit, not at the end', () => {

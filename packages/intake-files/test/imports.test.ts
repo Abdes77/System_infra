@@ -6,6 +6,9 @@ import { dirname, join, posix, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
+/** `src` reads bytes it is handed: no file, process, network or thread. */
+const FORBIDDEN = /^node:(?:fs|child_process|net|http|https|worker_threads)(?:\/|$)/;
+
 const pkgRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const dependencies = Object.keys(
   JSON.parse(readFileSync(join(pkgRoot, 'package.json'), 'utf8')).dependencies,
@@ -30,6 +33,8 @@ function importViolations(files: Record<string, string>, packages = dependencies
       if (spec.startsWith('./') || spec.startsWith('../')) {
         const joined = posix.normalize(posix.join(posix.dirname(file), spec));
         if (!joined.startsWith('src/')) errors.push(`${file} imports ${spec}, which leaves src`);
+      } else if (FORBIDDEN.test(spec)) {
+        errors.push(`${file} imports ${spec}, which src may not use`);
       } else if (
         spec.startsWith('@erp/') ||
         !(spec.startsWith('node:') || packages.some((p) => spec === p || spec.startsWith(`${p}/`)))
@@ -84,6 +89,13 @@ describe('imports of packages/intake-files/src', () => {
     "const m = await import('@erp/db');",
     "const m = require('fs');",
     'const m = await import(`@erp/db`);',
+    "import { readFileSync } from 'node:fs';",
+    "import { readFile } from 'node:fs/promises';",
+    "import { spawn } from 'node:child_process';",
+    "import { connect } from 'node:net';",
+    "import { get } from 'node:http';",
+    "import { request } from 'node:https';",
+    "import { Worker } from 'node:worker_threads';",
   ])('refuses %s', (source) => {
     expect(importViolations({ 'src/a.ts': source })).toHaveLength(1);
   });

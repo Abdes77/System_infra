@@ -119,9 +119,16 @@ describe('Budget', () => {
     budget.takeCells(3);
     budget.takeCharacters(2);
     budget.takeBytes(1);
+    budget.takeValue();
+    budget.takeKey(1);
+    budget.takeRowElement();
+    budget.takeCellElement();
     budget.takeTable();
-    const left = { entries: 3, tables: 2, rows: 5, columns: 6, cells: 4, characters: 7, bytes: 8 };
-    expect(budget.left).toEqual(left);
+    expect(budget.left).toEqual({
+      ...{ entries: 3, tables: 2, rows: 5, columns: 6, cells: 4, characters: 7, bytes: 8 },
+      ...{ values: 6, keys: 199_999, rowElements: 4_999_999, cellElements: 4_999_999 },
+      allEntries: 20_000,
+    });
   });
 
   it('counts entries for each archive', () => {

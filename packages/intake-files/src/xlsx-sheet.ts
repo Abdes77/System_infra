@@ -114,6 +114,9 @@ export class SheetScan implements XmlEvents {
   }
 
   open(name: string, parent: string, attribute: (name: string) => string | undefined): void {
+    // One without a value takes nothing else from the budget, and yet 80 million took 13 s.
+    if (name === 'c') this.#book.budget.takeCellElement();
+    else if (name === 'row') this.#book.budget.takeRowElement();
     if (name === 'row' && parent === 'sheetData') this.#openRow(attribute('r'));
     else if (name === 'c' && parent === 'row') {
       this.#openCell(attribute('r'));

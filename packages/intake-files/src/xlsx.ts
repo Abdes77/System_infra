@@ -5,7 +5,7 @@ import { posix } from 'node:path';
 import { strToU8, zipSync } from 'fflate';
 import { readSheet } from 'read-excel-file/universal-single-thread';
 import { type Archive, type ArchiveEntry, EntryFault } from './archive.ts';
-import { cutText } from './cells.ts';
+import { cutText, ownText } from './cells.ts';
 import { type Budget, ReadStop } from './limits.ts';
 import { columnNames } from './names.ts';
 import type { Notices } from './notices.ts';
@@ -15,6 +15,15 @@ import { isTextOf, SheetScan, unescaped, type WorkbookContext } from './xlsx-she
 import { hasDoctype, joinedText, readXml, type XmlEvents } from './xml.ts';
 
 const corrupt = () => new EntryFault('corrupt');
+
+/** Longer than any id of a relationship or name of a part. */
+const LONGEST_NAME = 2_000;
+
+/** An id or the name of a part, which is kept until all sheets are read. */
+function nameOf(text: string): string {
+  if (text.length > LONGEST_NAME) throw corrupt();
+  return ownText(text);
+}
 
 /** The parts of a workbook. A name is only looked up in the archive, whatever it says. */
 class Parts {
@@ -61,7 +70,7 @@ class Parts {
 
 interface Relations {
   /** Only of the ids asked for: a file may hold millions. */
-  byId: Map<string, { type: string; part: string }>;
+  byId: Map<string, { isWorksheet: boolean; part: string }>;
   /** The part of the first relationship of a type, such as `styles`. */
   byType: Map<string, string>;
 }
@@ -82,21 +91,27 @@ async function relationsOf(
       // The last word is the same in the older and in the strict standard.
       const type = attribute('Type')?.split('/').at(-1) ?? '';
       // Relative to the folder of the part, or from the root with a `/`.
-      const part = posix.resolve(dir, attribute('Target') ?? '');
-      if (ids.has(id)) relations.byId.set(id, { type, part });
-      if (TYPES.includes(type) && !relations.byType.has(type)) relations.byType.set(type, part);
+      const partOf = () => nameOf(posix.resolve(dir, attribute('Target') ?? ''));
+      if (ids.has(id))
+        relations.byId.set(nameOf(id), { isWorksheet: type === 'worksheet', part: partOf() });
+      if (TYPES.includes(type) && !relations.byType.has(type)) relations.byType.set(type, partOf());
     },
   });
   return relations;
 }
 
 interface Outline {
-  sheets: { name: string; id: string }[];
+  sheets: { name: string; isCut: boolean; id: string }[];
   is1904: boolean;
 }
 
 /** The sheets of the main part in their order, hidden ones too, and the system of its dates. */
-async function readOutline(parts: Parts, main: string, mostSheets: number): Promise<Outline> {
+async function readOutline(
+  parts: Parts,
+  main: string,
+  mostSheets: number,
+  maxCellChars: number,
+): Promise<Outline> {
   const sheets: Outline['sheets'] = [];
   let is1904: boolean | undefined;
   await parts.read(main, {
@@ -105,7 +120,12 @@ async function readOutline(parts: Parts, main: string, mostSheets: number): Prom
       if (name !== 'sheet' || parent !== 'sheets') return;
       // Each has a part of its own.
       if (sheets.length >= mostSheets) throw corrupt();
-      sheets.push({ name: unescaped(attribute('name') ?? ''), id: attribute(':id') ?? '' });
+      const given = unescaped(attribute('name') ?? '');
+      sheets.push({
+        name: ownText(cutText(given, maxCellChars)),
+        isCut: given.length > maxCellChars,
+        id: nameOf(attribute(':id') ?? ''),
+      });
     },
   });
   return { sheets, is1904: is1904 ?? false };
@@ -176,11 +196,11 @@ const cellsOf = async (rows: string, texts: readonly string[]): Promise<Cell[][]
 async function readTable(
   parts: Parts,
   part: string | undefined,
-  name: string,
+  sheet: Outline['sheets'][number],
+  prefix: string,
   book: WorkbookContext,
   notices: Notices,
 ): Promise<SourceTable | null> {
-  const { maxCellChars } = book.budget.limits;
   const scan = new SheetScan(book);
   const cells: Cell[][] = [];
   const read = async () => {
@@ -193,6 +213,9 @@ async function readTable(
     });
   if (scan.size) await read();
 
+  // Put before the name only here: the path of an entry may be long, and a workbook have 2,000 sheets.
+  const name = prefix + sheet.name;
+  const { maxCellChars } = book.budget.limits;
   const table: SourceTable = { name: cutText(name, maxCellChars), columns: [], rows: cells };
   if (scan.formulasWithoutValue)
     notices.add('formula_without_value', { table, count: scan.formulasWithoutValue });
@@ -204,25 +227,32 @@ async function readTable(
   for (const row of [header, ...cells]) while (row.length < scan.width) row.push(null);
   const { names, changed } = columnNames(header.map((cell) => cell ?? ''));
   table.columns = names;
-  const cuts = scan.cuts + (table.name.length < name.length ? 1 : 0);
+  const cuts = scan.cuts + (sheet.isCut || name.length > maxCellChars ? 1 : 0);
   if (changed) notices.add('header_renamed', { table, count: changed });
   if (cuts) notices.add('cell_cut', { table, count: cuts });
   return table;
 }
 
 /**
- * The tables of a workbook, one for each sheet with a value, in its order. Throws an `EntryFault`
- * for a workbook that cannot be read and a `ReadStop` for a broken limit.
+ * The tables of a workbook, one for each sheet with a value, in its order, each named by `prefix`
+ * and the name of its sheet. Throws an `EntryFault` for a workbook that cannot be read and a
+ * `ReadStop` for a broken limit.
  */
 export async function readWorkbook(
   archive: Archive,
   budget: Budget,
   notices: Notices,
+  prefix = '',
 ): Promise<SourceTable[]> {
   const parts = new Parts(archive);
   const root = parts.has('/_rels/.rels') ? await relationsOf(parts, '/') : undefined;
   const main = root?.byType.get('officeDocument') ?? '/xl/workbook.xml';
-  const { sheets, is1904 } = await readOutline(parts, main, archive.entries.length);
+  const { sheets, is1904 } = await readOutline(
+    parts,
+    main,
+    archive.entries.length,
+    budget.limits.maxCellChars,
+  );
   const relations = await relationsOf(parts, main, new Set(sheets.map(({ id }) => id)));
   /** A part some writers leave without a relationship. */
   const besides = (type: string, file: string): string | undefined => {
@@ -240,11 +270,11 @@ export async function readWorkbook(
 
   const book: WorkbookContext = { budget, ...shared, formats, is1904 };
   const tables: SourceTable[] = [];
-  for (const { name, id } of sheets) {
-    const relation = relations.byId.get(id);
+  for (const sheet of sheets) {
+    const relation = relations.byId.get(sheet.id);
     if (!relation) throw corrupt();
-    const part = relation.type === 'worksheet' ? relation.part : undefined;
-    const table = await readTable(parts, part, name, book, notices);
+    const part = relation.isWorksheet ? relation.part : undefined;
+    const table = await readTable(parts, part, sheet, prefix, book, notices);
     if (table) tables.push(table);
   }
   await parts.checkOthers();
