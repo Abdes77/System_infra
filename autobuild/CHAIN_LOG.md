@@ -357,3 +357,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-23 20:10 UTC: Fable review of bundle 2: OK to merge, six low points (reports/BUNDLE-2026-12-23b.fable-review.md); full verify still running.
 - 2026-12-23 19:35 UTC: TUI01: plan of part A (9 steps, no migration) reviewed, building; interface on the board; part A is archived as TUI01A and joins the lane with --what.
 - 2026-12-23 19:42 UTC: guard rewritten: whole workflow files compared with reviewed copies (2fdfe23cc on claude/final-build-ci-guard-a, 556 to 45 lines, 24,000 lines of fixtures gone), goes into 169 after 167. Reset repair completed (eb53b8b2d), second Fable look asked.
+- 2026-12-23 19:50 UTC: 169 (eb53b8b2d, 633365f1c, e77e9f792): second Fable look: approve, nothing before the merge.
