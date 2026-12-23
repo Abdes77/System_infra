@@ -247,3 +247,7 @@ The post can be planned ahead on a calendar but not necessarly its an option"
 
 My reading (mine): the user can ask for a post and approve it, and there is also an automatic mode where the AI writes and publishes on the rhythm the company set; the AI may make new pictures as well as use the company's own; comments and replies come into the inbox and answers go back; LinkedIn is in the first group (it already was: Facebook, Instagram, LinkedIn, Google Business Profile); planning a post for a later time is possible but optional, posting at once is the simple way.
 
+
+## Message 30 (verbatim)
+"did you take into consideration the 2x current bonus usage"
+(Answer: no. The forecast used the measured unit of about 330 build steps per account per week, measured between 1 and 22 December; nothing in the repository says a doubled allowance is running or until when. Asked: until which date it runs and whether it covers all three accounts.)
