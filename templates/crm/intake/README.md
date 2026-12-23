@@ -118,4 +118,4 @@ The notes have no header of activities and notes, so the list of the noted colum
 | activities, notes | `Organization - Name` | `company`, by the name |
 | activities, notes | `Person - Name` | `contact`, by the name |
 
-An export of activities probably also has a due time and a location. They are in no fixture: no field takes them, and none of the reasons fits. `Person - Email - Work` and `Person - Phone - Work`, the names some exports have in place of `Person - Email` and `Person - Phone`, are in no fixture either. The file names, the words of the choices and the form of the amounts come from memory too.
+An export of activities probably also has a due time and a location. They are in no fixture: no field takes them, and none of the reasons fits. `Person - Email - Work` (from the notes, marked [M]) and `Person - Phone - Work` (from memory), names some exports may have in place of `Person - Email` and `Person - Phone`, are in no fixture either. The file names, the words of the choices and the form of the amounts come from memory too.
