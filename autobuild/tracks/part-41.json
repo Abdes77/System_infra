@@ -99,7 +99,7 @@
     "TADK",
     "TADH"
    ],
-   "steps_estimate": 26,
+   "steps_estimate": 58,
    "branch": "claude/final-build-tads",
    "priority": 3
   },
@@ -110,7 +110,7 @@
    "needs": [
     "TADS"
    ],
-   "steps_estimate": 12,
+   "steps_estimate": 33,
    "branch": "claude/final-build-tadm",
    "priority": 3
   },
@@ -122,7 +122,7 @@
     "TADN",
     "TADS"
    ],
-   "steps_estimate": 11,
+   "steps_estimate": 16,
    "branch": "claude/final-build-tadp",
    "priority": 3
   },
@@ -134,7 +134,7 @@
     "TADW",
     "TADS"
    ],
-   "steps_estimate": 14,
+   "steps_estimate": 18,
    "branch": "claude/final-build-tada",
    "priority": 3
   },
@@ -205,7 +205,7 @@
    "needs": [
     "TADS"
    ],
-   "steps_estimate": 13,
+   "steps_estimate": 20,
    "branch": "claude/final-build-tadi",
    "priority": 3
   },
@@ -251,7 +251,7 @@
    "needs": [
     "TADS"
    ],
-   "steps_estimate": 6,
+   "steps_estimate": 10,
    "branch": "claude/final-build-tadv",
    "priority": 3
   },
