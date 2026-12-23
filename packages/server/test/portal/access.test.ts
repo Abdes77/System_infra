@@ -353,6 +353,46 @@ describe('the context of a signed-in portal user', () => {
     );
   });
 
+  it('has the effective policy, and no org unit even when a row gives the id one', async () => {
+    const own = await createTestTenant();
+    purge.push(own.tenantId);
+    const [cost, double, unitField, unit] = [newId(), newId(), newId(), newId()];
+    const field = (id: string, key: string, more: Record<string, unknown>) =>
+      entry(id, 'field', key, { typeId: ACCOUNT, name: en(key), order: 2, ...more });
+    await provision(getTenantDb(own.tenantId), [
+      ...base,
+      field(cost, 'x_cost', { type: 'number' }),
+      field(double, 'x_double', { type: 'number', computed: { formula: 'x_cost * 2' } }),
+      field(unitField, 'x_unit', { type: 'orgUnit', orgUnitDefault: 'creator' }),
+      portalRole(CUSTOMER, 'x_customer', {
+        [ACCOUNT]: { ...everything, fields: { [cost]: 'hidden' } },
+      }),
+    ]);
+    const at = portalHostFor(own.subdomain);
+    await seedPortalUser({ tenantId: own.tenantId, email: mail('eff'), roleIds: [CUSTOMER] });
+    const session = await portalSignIn(mail('eff'), at);
+    const { context } = await contextOf(session, { app: appWith(), on: at });
+    // The role names only the cost; the computed field over it is hidden with it (permissions §3.10).
+    expect([...(context.policy?.types[ACCOUNT]?.hidden ?? [])].sort()).toEqual(
+      [cost, double].sort(),
+    );
+    await tsql(
+      own,
+      `insert into tenant.org_units (tenant_id, id, kind, name)
+       values ($1::uuid, $2::uuid, 'branch', '{"en":"Branch"}')`,
+      [unit],
+    );
+    await tsql(
+      own,
+      `insert into tenant.user_org_units (tenant_id, user_id, org_unit_id, is_primary)
+       values ($1::uuid, $2::uuid, $3::uuid, true)`,
+      [session.portalUserId, unit],
+    );
+    const made = await context.store?.create(ACCOUNT, { values: { [NAME]: 'Mine' } });
+    expect(made?.values[NAME]).toBe('Mine');
+    expect(made?.values[unitField] ?? null).toBeNull();
+  });
+
   it('of a tenant without a configuration is empty: no type, no right, version 0', async () => {
     const { context, me } = await contextOf(bare1, { on: portalHostFor(bare.subdomain) });
     expect(context.config).toMatchObject({ recordTypes: [], pages: [], roles: [] });

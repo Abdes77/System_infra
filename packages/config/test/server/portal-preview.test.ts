@@ -191,6 +191,69 @@ describe('a preview as portal roles', () => {
   });
 });
 
+describe("the member's attributes in a preview as portal roles", () => {
+  it('count in their own rules and never in those of the portal roles', async () => {
+    const [team, staff] = [newId(), newId()];
+    const colleagues = {
+      v: 1,
+      root: { op: 'in', left: { field: 'ownerId' }, right: [{ var: 'user.colleagues' }] },
+    };
+    // A member role with a role variable, so the attributes are read, and a portal role with it.
+    const other = await tenantWith(
+      docOf(
+        ...baseObjects,
+        entry(staff, 'role', 'x_staff', {
+          name: en('Staff'),
+          grants: {},
+          rules: {
+            [INVOICE]: everything,
+            [TICKET]: { read: { allow: true, when: colleagues } },
+          },
+        }),
+        portalRole(team, 'x_team', { [INVOICE]: { read: { allow: true, when: colleagues } } }),
+      ),
+      [],
+    );
+    const attributes: AttributeCache = {
+      get: async () => ({
+        orgUnits: [],
+        orgUnitsBelow: [],
+        groups: [],
+        colleagues: [clerkId],
+        primaryOrgUnit: null,
+      }),
+      clear: () => undefined,
+    };
+    const base = {
+      tenantId: other.tenantId,
+      user: { id: clerkId },
+      features: ['core'],
+      roles: { get: async () => [staff], clear: () => undefined },
+      attributes,
+    };
+    const mine = await loadAccess(base);
+    const viewed = await loadAccess({
+      ...base,
+      preview: { stack: 'full', readOnly: false, asRoles: [team] },
+    });
+    // Control: the attributes were read, and stand in the member's own rule.
+    expect(viewed.attributes?.colleagues).toEqual([clerkId]);
+    expect(JSON.stringify(mine.policy.types[TICKET])).toContain(clerkId);
+    const effective = effectiveConfig(await loadConfigInput(other.tenantId));
+    const theirs = rolesOf(effective, [team], undefined, 'portal');
+    expect(theirs).toHaveLength(1);
+    expect(viewed.policy).toEqual(
+      readOnlyPolicy(
+        intersectPolicies(
+          mine.policy,
+          buildAccessPolicy(theirs, { id: clerkId, portalRecord: null }),
+        ),
+      ),
+    );
+    expect(JSON.stringify(viewed.policy.types[INVOICE])).not.toContain(clerkId);
+  });
+});
+
 describe('roleVarsUsed and a portal role', () => {
   it('a portal role that names user.portalRecord does not make the members read attributes', async () => {
     const stack = await loadConfigInput(t.tenantId);
