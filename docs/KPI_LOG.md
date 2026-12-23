@@ -1739,3 +1739,18 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | TS9AS07 | KR2 | main p50 10162.6 ms; reporting p50 9893.8 ms; -3 % | recorded; target at most 20 % slower: met |
 | 2026-12-23 | TS9A-MERGE | K1 | 0 leaks (2518 cases, 0 failed; tenant tables covered 96 of 96; tenant procedures covered 225 of 225; tenant jobs covered 49 of 49) | target met after the merge of main 4a3dfb7e (main alone: 2510 cases); pnpm kpi:k1 --gate, 254 s and 227 s of wall time, main in a worktree 249 s |
 | 2026-12-23 | TS9A-MERGE | K2 | 100 % (13003 of 13003 matrix cases pass, 0 fail) | target met after the merge of main 4a3dfb7e; pnpm kpi:k2 --gate, 96 s |
+| 2026-12-23 | TS9AS08 | K3 | list p95 28.9 ms; total 425.3 ms | target met; with the read condition; 2,000,000 records, split layout, page 50; start list p95 25.2 ms, total 458.2 ms; not worse |
+| 2026-12-23 | TS9AS08 | K4 | 0 failed of 5114; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 18 ms, p95 512 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade; TS9AS08 run, written without K4_STEP, so the step column was corrected from the default S083 |
+| 2026-12-23 | TS9AS08 | K5 | signup 4.71 s; provisioning 2.6 s | target met; mock payment; browser test e2e/signup.spec.ts; TS9AS08 run; start signup 5.63 s; not worse; step column corrected from the default S066 |
+| 2026-12-23 | TS9AS08 | K6 | navigation p95 63.8 ms; shell 319.71 kB gzip | target met; visited p95 63.8 ms, hovered p95 35 ms; browser test e2e/perf/navigation.spec.ts; TS9AS08 run; start navigation p95 54.5 ms, shell 319.71 kB; not worse; step column corrected from the default S081 |
+| 2026-12-23 | TS9AS08 | KR2 | main p50 6165.2 ms; reporting p50 6305.1 ms; +2 % | recorded; target at most 20 % slower: met |
+| 2026-12-23 | TS9AS08 | K1 | 0 leaks (2518 cases, 0 failed; tenant tables covered 96 of 96; tenant procedures covered 225 of 225; tenant jobs covered 49 of 49) | target met, the `TS9A case` cases included; `pnpm kpi:k1 --gate` run itself to its end, not as its acceptance suite, 146 s of wall time |
+| 2026-12-23 | TS9AS08 | K2 | 100 % (13003 of 13003 matrix cases pass, 0 fail) | target met; acceptance suite `kpi:k2`, 45.9 s |
+| 2026-12-23 | TS9AS08 | KR1 | passed | acceptance suite `test:replica` on the local hot standby, 15.8 s |
+| 2026-12-23 | TS9AS08 | K7 | 100 % (69 of 69 fixture cases open, 0 fail) | target met; start 100 % (69 of 69); not worse |
+| 2026-12-23 | TS9AS08 | Browser suite | 190 passed, 0 failed, 0 flaky, 0 skipped | target met; floor 190; acceptance suite `test:e2e`, 2007.6 s of its 2400 s |
+| 2026-12-23 | TS9AS08a | K3 | list p95 28.6 ms; total 429 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | S083 | K4 | 0 failed of 5114; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 18 ms, p95 365 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-23 | S066 | K5 | signup 5.25 s; provisioning 1.04 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-23 | S081 | K6 | navigation p95 55.2 ms; shell 319.7 kB gzip | target met; visited p95 55.2 ms, hovered p95 34.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | TS9AS08a | KR2 | main p50 6219.5 ms; reporting p50 6156.7 ms; -1 % | recorded; target at most 20 % slower: met |
