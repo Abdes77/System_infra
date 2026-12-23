@@ -37,6 +37,16 @@ import {
   isolationChecks,
   isolationRun,
 } from './fleet.ts';
+import {
+  intakeProfilesGet,
+  intakeProfilesList,
+  intakeProfilesOffer,
+  intakeProfilesOffers,
+  intakeProfilesPublish,
+  intakeProfilesReject,
+  intakeProfilesRename,
+  intakeProfilesRetire,
+} from './intake-profiles.ts';
 import { jobsDiscard, jobsFailures, jobsOverview, jobsRetry } from './jobs.ts';
 import { limitsReport } from './limits.ts';
 import {
@@ -117,6 +127,16 @@ export const implemented: Tree = {
       set: settingPresetsSet,
       remove: settingPresetsRemove,
       assign: settingPresetsAssign,
+    },
+    intakeProfiles: {
+      offers: intakeProfilesOffers,
+      offer: intakeProfilesOffer,
+      publish: intakeProfilesPublish,
+      reject: intakeProfilesReject,
+      list: intakeProfilesList,
+      get: intakeProfilesGet,
+      rename: intakeProfilesRename,
+      retire: intakeProfilesRetire,
     },
   },
   staffRoles: { list: staffRolesList, save: staffRolesSave, remove: staffRolesRemove },

@@ -284,6 +284,20 @@ describe('no record data in a staff answer', () => {
         key: 'sentinel',
       },
       'staff.settingPresets.assign': { tenantId, preset: null },
+      // Learned import profiles hold headers and keys, no record; the lists are read, and every
+      // other call names an id that does not exist, so nothing is written here.
+      'staff.intakeProfiles.offers': {},
+      'staff.intakeProfiles.offer': { offerId: newId() },
+      'staff.intakeProfiles.publish': {
+        offerId: newId(),
+        name: 'No such system',
+        confirmHeaders: [],
+      },
+      'staff.intakeProfiles.reject': { offerId: newId(), reason: 'duplicate' },
+      'staff.intakeProfiles.list': {},
+      'staff.intakeProfiles.get': { profileId: newId() },
+      'staff.intakeProfiles.rename': { profileId: newId(), name: 'No such system' },
+      'staff.intakeProfiles.retire': { profileId: newId() },
       // Rollouts and change sets hold ids, names, versions, counts and codes: the lists are read,
       // every write is refused (an unpublished version, no rollout or change set of that id, an op
       // `draftOpSchema` refuses), so nothing is created here.
@@ -396,6 +410,15 @@ describe('no record data in a staff answer', () => {
       'changeSets.apply',
     ]) {
       expect(refusal(name), name).toMatchObject({ status: 404, code: 'NOT_FOUND' });
+    }
+    expect(succeeded).toEqual(
+      expect.arrayContaining(['staff.intakeProfiles.offers', 'staff.intakeProfiles.list']),
+    );
+    for (const name of ['offer', 'publish', 'reject', 'get', 'rename', 'retire']) {
+      expect(refusal(`staff.intakeProfiles.${name}`), name).toMatchObject({
+        status: 404,
+        code: 'NOT_FOUND',
+      });
     }
     expect(refusal('changeSets.create')).toMatchObject({ status: 400 });
     expect(succeeded).toEqual(expect.arrayContaining(['rollouts.list', 'changeSets.list']));

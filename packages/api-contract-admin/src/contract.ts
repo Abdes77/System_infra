@@ -5,6 +5,7 @@
 import { AI_BUILDER_DESCRIPTION_MAX, aiBuilderProposalSchema, schemas } from '@erp/api-contract';
 import { BUILDER_FOCUSES } from '@erp/config';
 import { z } from 'zod';
+import { intakeProfiles } from './intake-profiles.ts';
 import { adminProcedure } from './meta.ts';
 import { STAFF_PERMISSIONS } from './roles.ts';
 
@@ -140,6 +141,7 @@ const staff = {
   /** Who the staff session is; both roles hold its permission. */
   me: adminProcedure('tenants.read').output(staffMeSchema),
   settingPresets,
+  intakeProfiles,
 };
 
 /** One approved kind of outside system, read from the code registry (no tenant data). */
