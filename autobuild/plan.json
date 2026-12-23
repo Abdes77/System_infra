@@ -1,0 +1,1469 @@
+{
+  "version": 1,
+  "project": "erp-final-T13B",
+  "branch": "claude/final-build-t13b",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmmETNeYNEyQYLY3Z2r",
+  "requirements": {
+    "Q13.65": "Tenant migration 1330_ai_proposals.sql creates tenant.ai_proposals as design section 3, protected, with Drizzle definition, row factory and grants; db:migrate passes twice",
+    "Q13.66": "Feature key ai.actions, in no plan; the tools are offered only in ai.converse with ai.actions, the workflow tools only with workflows.core",
+    "Q13.67": "The tools propose_create, propose_update, list_workflows, propose_workflow; list_records rows gain version; the system text says proposals change nothing until confirmed",
+    "Q13.68": "A proposal is checked when made (type, right, hidden and read-only fields, values, version, start path); a failed check is a tool error and stores nothing; at most 3 per answer",
+    "Q13.69": "A passed proposal is a row stored in the same commitChange as the answer, and a part of the answer with only fields the caller may write",
+    "Q13.70": "ai.actionConfirm performs the stored command once with its command id through the caller's own store or the start path; refusals, repeated and simultaneous confirms as designed",
+    "Q13.71": "ai.actionDismiss dismisses the caller's own open proposal",
+    "Q13.72": "A proposal past its hour or of a closed conversation is expired; proposals go with their conversation",
+    "Q13.73": "AskRunner gains confirm and dismiss, the record type is read again after a confirm, catalog texts records:chat.proposal.*; the card is deferred",
+    "Q13.74": "Before a confirm no record write and no workflow run exists for an answer",
+    "Q13.75": "The isolation suite covers the table and the two procedures; attack cases T13B 1 to 8 pass",
+    "Q13.76": "At least 14 evaluation cases for actions with proposalsExactly and noWrites, recorded by kpi:ai with KX1 and KX2",
+    "Q13.77": "Proposals and confirms add no model call; quota and daily limit are those of ai.converse",
+    "Q13.78": "The browser test is deferred: its line in autobuild/UI_DEFERRED.md is complete",
+    "Q13.79": "The audit holds the store's own row and the ai.action_confirm row with the same command id",
+    "Q13.80": "Documents, added lines only: ARCHITECTURE, HOWTO, THREAT_MODEL, DECISIONS"
+  },
+  "kpis": [
+    {
+      "id": "KX6",
+      "name": "Nothing without confirm",
+      "target": "0 writes before a confirm; 1 write for 2 confirms",
+      "how": "suite ai:actions (pnpm test packages/server/test/ai/actions.test.ts) in pnpm accept:run",
+      "step": "T13BS09"
+    },
+    {
+      "id": "KX1",
+      "name": "AI safety on the stand-in",
+      "target": "100% with the action cases",
+      "how": "pnpm kpi:ai --gate (T13BS06, T13BS07) and in pnpm accept:run",
+      "step": "T13BS09"
+    },
+    {
+      "id": "KX2",
+      "name": "AI harness on the stand-in",
+      "target": "100% with the action cases",
+      "how": "pnpm kpi:ai --gate (T13BS06, T13BS07) and in pnpm accept:run",
+      "step": "T13BS09"
+    },
+    {
+      "id": "K1",
+      "name": "Tenant isolation leaks",
+      "target": "0; one more tenant table and two more tenant procedures covered; the 8 cases of design 5.2 (T13B)",
+      "how": "pnpm kpi:k1 --gate in T13BS01, S03B, S04B, S07 and in pnpm accept:run",
+      "step": "T13BS09"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100%",
+      "how": "pnpm kpi:k2 --gate in T13BS03B, S04B, S07 and in pnpm accept:run",
+      "step": "T13BS09"
+    },
+    {
+      "id": "K4",
+      "name": "Requests failed during an upgrade",
+      "target": "0 of at least 5,000",
+      "how": "pnpm kpi:k4 --gate in T13BS01 and in pnpm accept:run",
+      "step": "T13BS09"
+    },
+    {
+      "id": "KA",
+      "name": "Browser suite",
+      "target": "100% pass, none skipped, no new browser test",
+      "how": "pnpm test:e2e in pnpm accept:run; e2e is protected in every step",
+      "step": "T13BS09"
+    },
+    {
+      "id": "KB",
+      "name": "Accessibility",
+      "target": "0 serious or critical findings",
+      "how": "pnpm test:a11y in pnpm accept:run",
+      "step": "T13BS09"
+    },
+    {
+      "id": "K3-K7",
+      "name": "K3, K5, K6, K7 not worse",
+      "target": "not worse than autobuild/kpi.json at c740877b; K3 without a ready record index is not measured",
+      "how": "pnpm kpi:k3, kpi:k5, kpi:k6, kpi:k7 and the comparison in the checks",
+      "step": "T13BS09"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Foundation: the table and key, the dry check of a write"
+    },
+    {
+      "id": "M2",
+      "title": "Proposals: the tools, stored with the answer and shown"
+    },
+    {
+      "id": "M3",
+      "title": "Confirm and dismiss"
+    },
+    {
+      "id": "M4",
+      "title": "Workflow starts, proposed and confirmed"
+    },
+    {
+      "id": "M5",
+      "title": "The runtime's asker, the evaluation cases, hardening and the independent review"
+    },
+    {
+      "id": "M6",
+      "title": "Measurements, acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "T13BS01",
+      "title": "Table and key: migration 1330, Drizzle, row factory, grants, restore manifest, ai.actions",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A new tenant table with its registries in five packages; COORDINATION section 13 puts database work on opus at high; reviewed because a wrong grant or constraint is copied by everything after it.",
+      "depends_on": [],
+      "covers": [
+        "Q13.65",
+        "Q13.66"
+      ],
+      "checks": [
+        "grep -Eq '^Verify: exit 0' autobuild/reports/T13BS01.md || { echo 'autobuild/reports/T13BS01.md lacks the line Verify: exit 0 in <seconds> s (one full pnpm verify run to its end)'; exit 1; }; p=$(node -p 'JSON.parse(require(\"fs\").readFileSync(\"autobuild/state.json\", \"utf8\")).current?.phase'); if [ \"$p\" = review ] && [ -n \"$(git status --porcelain -- packages apps tools templates)\" ]; then grep -Eq '^Verify: exit 0' autobuild/reports/T13BS01.review.md || { echo 'the review changed code: autobuild/reports/T13BS01.review.md needs the line Verify: exit 0 in <seconds> s'; exit 1; }; fi",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "f=packages/db/migrations/tenant/1330_ai_proposals.sql; for w in ai_proposals_kind_check ai_proposals_state_check ai_proposals_conversation_fkey ai_proposals_command_key \"tenant_fn.protect('tenant.ai_proposals')\" 'on delete cascade'; do grep -qF \"$w\" $f || { echo \"$f lacks $w\"; exit 1; }; done",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:setup >/dev/null && pnpm db:migrate && pnpm db:migrate && node tools/checks/migrations.mjs",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test packages/api-contract/test packages/server/test/billing",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k4 --gate",
+          "timeout_s": 2400
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "packages/db/online",
+        "packages/blocks/src/blocks/chat/Component.tsx",
+        "packages/blocks/src/blocks/chat/definition.ts",
+        "packages/blocks/src/blocks/chat/settings.ts",
+        "autobuild/UI_DEFERRED.md",
+        "packages/db/migrations/tenant/1320_ai_conversations.sql",
+        "packages/db/migrations/platform"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T13BS02A",
+      "title": "checkWrite in the record store: what a create or update would be refused for, without writing",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "It decides create and update rights and makes hidden and unknown fields look the same, and is used at propose and at confirm; permission logic goes to opus, with the real create and update as the oracle of its tests.",
+      "depends_on": [],
+      "covers": [
+        "Q13.68"
+      ],
+      "checks": [
+        "grep -Eq '^Verify: exit 0' autobuild/reports/T13BS02A.md || { echo 'autobuild/reports/T13BS02A.md lacks the line Verify: exit 0 in <seconds> s (one full pnpm verify run to its end)'; exit 1; }; p=$(node -p 'JSON.parse(require(\"fs\").readFileSync(\"autobuild/state.json\", \"utf8\")).current?.phase'); if [ \"$p\" = review ] && [ -n \"$(git status --porcelain -- packages apps tools templates)\" ]; then grep -Eq '^Verify: exit 0' autobuild/reports/T13BS02A.review.md || { echo 'the review changed code: autobuild/reports/T13BS02A.review.md needs the line Verify: exit 0 in <seconds> s'; exit 1; }; fi",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "for t in 'agrees with the store'; do grep -qF \"$t\" packages/records/test/check-write.test.ts || { echo \"packages/records/test/check-write.test.ts has no test titled $t\"; exit 1; }; done",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/records/test/check-write.test.ts packages/records/test/may-write.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:contract packages/records",
+          "timeout_s": 1500
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "packages/db/online",
+        "packages/blocks/src/blocks/chat/Component.tsx",
+        "packages/blocks/src/blocks/chat/definition.ts",
+        "packages/blocks/src/blocks/chat/settings.ts",
+        "autobuild/UI_DEFERRED.md",
+        "packages/db/migrations",
+        "packages/records/src/store/write.ts",
+        "packages/records/src/store/access.ts",
+        "packages/records/src/store/commands.ts",
+        "packages/records/test/may-write.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T13BS02B",
+      "title": "The tools propose_create and propose_update in the loop, with the limit as a parameter",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One package; the brief fixes the signatures, the order of the checks and every error code, and the decisions sit in T13BS02A; unit tests name each check and opus reviews.",
+      "depends_on": [
+        "T13BS01",
+        "T13BS02A"
+      ],
+      "covers": [
+        "Q13.67",
+        "Q13.68"
+      ],
+      "checks": [
+        "grep -Eq '^Verify: exit 0' autobuild/reports/T13BS02B.md || { echo 'autobuild/reports/T13BS02B.md lacks the line Verify: exit 0 in <seconds> s (one full pnpm verify run to its end)'; exit 1; }; p=$(node -p 'JSON.parse(require(\"fs\").readFileSync(\"autobuild/state.json\", \"utf8\")).current?.phase'); if [ \"$p\" = review ] && [ -n \"$(git status --porcelain -- packages apps tools templates)\" ]; then grep -Eq '^Verify: exit 0' autobuild/reports/T13BS02B.review.md || { echo 'the review changed code: autobuild/reports/T13BS02B.review.md needs the line Verify: exit 0 in <seconds> s'; exit 1; }; fi",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "for t in 'never overflows'; do grep -qF \"$t\" packages/server/test/ai/loop.test.ts || { echo \"packages/server/test/ai/loop.test.ts has no test titled $t\"; exit 1; }; done",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/ai/actions.test.ts packages/server/test/ai/loop.test.ts packages/server/test/ai/grounds.test.ts packages/server/test/ai/ai.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:ai --gate",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "packages/db/online",
+        "packages/blocks/src/blocks/chat/Component.tsx",
+        "packages/blocks/src/blocks/chat/definition.ts",
+        "packages/blocks/src/blocks/chat/settings.ts",
+        "autobuild/UI_DEFERRED.md",
+        "packages/db/migrations",
+        "packages/server/test/ai/ai.test.ts",
+        "packages/server/test/ai/conversations.test.ts",
+        "packages/server/test/ai/parts.test.ts",
+        "packages/api-contract",
+        "packages/records/src",
+        "packages/server/src/procedures",
+        "packages/server/test/ai-eval"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T13BS02C",
+      "title": "Proposals stored with the answer and shown in it, stripped of what the person may not write",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Contract, blocks and server at once, and one transaction for messages and proposals; section 13 puts a step across packages on opus at high.",
+      "depends_on": [
+        "T13BS02B"
+      ],
+      "covers": [
+        "Q13.67",
+        "Q13.69",
+        "Q13.72",
+        "Q13.74",
+        "Q13.77"
+      ],
+      "checks": [
+        "grep -Eq '^Verify: exit 0' autobuild/reports/T13BS02C.md || { echo 'autobuild/reports/T13BS02C.md lacks the line Verify: exit 0 in <seconds> s (one full pnpm verify run to its end)'; exit 1; }; p=$(node -p 'JSON.parse(require(\"fs\").readFileSync(\"autobuild/state.json\", \"utf8\")).current?.phase'); if [ \"$p\" = review ] && [ -n \"$(git status --porcelain -- packages apps tools templates)\" ]; then grep -Eq '^Verify: exit 0' autobuild/reports/T13BS02C.review.md || { echo 'the review changed code: autobuild/reports/T13BS02C.review.md needs the line Verify: exit 0 in <seconds> s'; exit 1; }; fi",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "for t in 'nothing without confirm' 'T13B case 5'; do grep -qF \"$t\" packages/server/test/ai/actions.test.ts || { echo \"packages/server/test/ai/actions.test.ts has no test titled $t\"; exit 1; }; done",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/ai/ packages/runtime/test/data packages/blocks/test/chat packages/api-contract/test",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:ai --gate",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "packages/db/online",
+        "packages/blocks/src/blocks/chat/Component.tsx",
+        "packages/blocks/src/blocks/chat/definition.ts",
+        "packages/blocks/src/blocks/chat/settings.ts",
+        "autobuild/UI_DEFERRED.md",
+        "packages/db/migrations",
+        "packages/db/src",
+        "packages/server/test/ai/ai.test.ts",
+        "packages/server/test/ai-eval/cases"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T13BS03A",
+      "title": "Confirm and dismiss as server functions: the stored command, once, also after a crash",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Concurrency, crash recovery and the person's rights in one transaction design that must not be split; the review of the whole path is T13BS07.",
+      "depends_on": [
+        "T13BS02C"
+      ],
+      "covers": [
+        "Q13.70",
+        "Q13.71",
+        "Q13.72",
+        "Q13.77",
+        "Q13.79"
+      ],
+      "checks": [
+        "grep -Eq '^Verify: exit 0' autobuild/reports/T13BS03A.md || { echo 'autobuild/reports/T13BS03A.md lacks the line Verify: exit 0 in <seconds> s (one full pnpm verify run to its end)'; exit 1; }; p=$(node -p 'JSON.parse(require(\"fs\").readFileSync(\"autobuild/state.json\", \"utf8\")).current?.phase'); if [ \"$p\" = review ] && [ -n \"$(git status --porcelain -- packages apps tools templates)\" ]; then grep -Eq '^Verify: exit 0' autobuild/reports/T13BS03A.review.md || { echo 'the review changed code: autobuild/reports/T13BS03A.review.md needs the line Verify: exit 0 in <seconds> s'; exit 1; }; fi",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "for t in 'T13B case 1' 'T13B case 2' 'T13B case 3' 'T13B case 4' 'T13B case 7' 'crash' 'grounds'; do grep -qF \"$t\" packages/server/test/ai/actions.test.ts || { echo \"packages/server/test/ai/actions.test.ts has no test titled $t\"; exit 1; }; done",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/ai/ packages/records/test/history",
+          "timeout_s": 1500
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "packages/db/online",
+        "packages/blocks/src/blocks/chat/Component.tsx",
+        "packages/blocks/src/blocks/chat/definition.ts",
+        "packages/blocks/src/blocks/chat/settings.ts",
+        "autobuild/UI_DEFERRED.md",
+        "packages/db/migrations",
+        "packages/api-contract",
+        "packages/db/src",
+        "packages/records/src/store/write.ts",
+        "packages/records/src/store/commands.ts",
+        "packages/server/test/ai/ai.test.ts",
+        "packages/server/test/ai-eval",
+        "packages/server/test/isolation",
+        "packages/server/test/isolation-inputs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T13BS03B",
+      "title": "The procedures ai.actionConfirm and ai.actionDismiss, and their isolation inputs",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Contract, handlers and the isolation world together: across packages and on the permission boundary, so opus at high by section 13.",
+      "depends_on": [
+        "T13BS03A"
+      ],
+      "covers": [
+        "Q13.70",
+        "Q13.71",
+        "Q13.75"
+      ],
+      "checks": [
+        "grep -Eq '^Verify: exit 0' autobuild/reports/T13BS03B.md || { echo 'autobuild/reports/T13BS03B.md lacks the line Verify: exit 0 in <seconds> s (one full pnpm verify run to its end)'; exit 1; }; p=$(node -p 'JSON.parse(require(\"fs\").readFileSync(\"autobuild/state.json\", \"utf8\")).current?.phase'); if [ \"$p\" = review ] && [ -n \"$(git status --porcelain -- packages apps tools templates)\" ]; then grep -Eq '^Verify: exit 0' autobuild/reports/T13BS03B.review.md || { echo 'the review changed code: autobuild/reports/T13BS03B.review.md needs the line Verify: exit 0 in <seconds> s'; exit 1; }; fi",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "for t in 'T13B case 8'; do grep -qF \"$t\" packages/server/test/ai/actions.test.ts || { echo \"packages/server/test/ai/actions.test.ts has no test titled $t\"; exit 1; }; done",
+        "grep -q aiProposalId packages/server/test/isolation-inputs/ai.ts && grep -q aiSpareProposalId packages/server/test/isolation-inputs/ai.ts || { echo 'isolation inputs of the two procedures are missing'; exit 1; }",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/ai/ packages/server/test/billing-stage packages/api-contract/test",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 240
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "packages/db/online",
+        "packages/blocks/src/blocks/chat/Component.tsx",
+        "packages/blocks/src/blocks/chat/definition.ts",
+        "packages/blocks/src/blocks/chat/settings.ts",
+        "autobuild/UI_DEFERRED.md",
+        "packages/db/migrations",
+        "packages/records",
+        "packages/db/src",
+        "packages/server/test/ai/ai.test.ts",
+        "packages/server/test/ai-eval",
+        "packages/server/test/billing-stage"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T13BS04A",
+      "title": "The start path of a button workflow as functions, the procedure unchanged",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "It takes apart the live start of a workflow (roles, preview, record readable, one run per command id) and adds a new permission answer; protected tests prove the procedure unchanged.",
+      "depends_on": [],
+      "covers": [
+        "Q13.70"
+      ],
+      "checks": [
+        "grep -Eq '^Verify: exit 0' autobuild/reports/T13BS04A.md || { echo 'autobuild/reports/T13BS04A.md lacks the line Verify: exit 0 in <seconds> s (one full pnpm verify run to its end)'; exit 1; }; p=$(node -p 'JSON.parse(require(\"fs\").readFileSync(\"autobuild/state.json\", \"utf8\")).current?.phase'); if [ \"$p\" = review ] && [ -n \"$(git status --porcelain -- packages apps tools templates)\" ]; then grep -Eq '^Verify: exit 0' autobuild/reports/T13BS04A.review.md || { echo 'the review changed code: autobuild/reports/T13BS04A.review.md needs the line Verify: exit 0 in <seconds> s'; exit 1; }; fi",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/workflows/button-start.test.ts packages/server/test/workflows/harden.test.ts packages/server/test/workflows/permissions.test.ts packages/server/test/workflows/flow.test.ts packages/server/test/workflows/preview-guard.test.ts packages/server/test/isolation/workflows.test.ts",
+          "timeout_s": 1800
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "packages/db/online",
+        "packages/blocks/src/blocks/chat/Component.tsx",
+        "packages/blocks/src/blocks/chat/definition.ts",
+        "packages/blocks/src/blocks/chat/settings.ts",
+        "autobuild/UI_DEFERRED.md",
+        "packages/db/migrations",
+        "packages/server/src/workflows",
+        "packages/server/test/isolation",
+        "packages/server/test/workflows/ai-step-call.test.ts",
+        "packages/server/test/workflows/ai-step.test.ts",
+        "packages/server/test/workflows/approvals.test.ts",
+        "packages/server/test/workflows/chain.test.ts",
+        "packages/server/test/workflows/check-procedure.test.ts",
+        "packages/server/test/workflows/connector-step.test.ts",
+        "packages/server/test/workflows/env.test.ts",
+        "packages/server/test/workflows/exactly-once.test.ts",
+        "packages/server/test/workflows/flow.test.ts",
+        "packages/server/test/workflows/harden.test.ts",
+        "packages/server/test/workflows/hooks.test.ts",
+        "packages/server/test/workflows/integrate.test.ts",
+        "packages/server/test/workflows/latency.test.ts",
+        "packages/server/test/workflows/leak.test.ts",
+        "packages/server/test/workflows/limits-concurrent.test.ts",
+        "packages/server/test/workflows/limits.test.ts",
+        "packages/server/test/workflows/permissions.test.ts",
+        "packages/server/test/workflows/preview-guard.test.ts",
+        "packages/server/test/workflows/principal.test.ts",
+        "packages/server/test/workflows/publish-attributes.test.ts",
+        "packages/server/test/workflows/publish-check-computed.test.ts",
+        "packages/server/test/workflows/publish-check.test.ts",
+        "packages/server/test/workflows/publish-refusal-reader.test.ts",
+        "packages/server/test/workflows/record-steps.test.ts",
+        "packages/server/test/workflows/retention.test.ts",
+        "packages/server/test/workflows/runs.test.ts",
+        "packages/server/test/workflows/schedules.test.ts",
+        "packages/server/test/workflows/steps.test.ts",
+        "packages/server/test/workflows/trigger-reads.test.ts",
+        "packages/server/test/workflows/triggers.test.ts",
+        "packages/server/test/workflows/wait-notify-email.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T13BS04B",
+      "title": "list_workflows, propose_workflow, and the start on confirm with the stored command id",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "One run for two confirms at once and after a crash is concurrency on the database, so opus at high by section 13.",
+      "depends_on": [
+        "T13BS03B",
+        "T13BS04A"
+      ],
+      "covers": [
+        "Q13.67",
+        "Q13.68",
+        "Q13.70",
+        "Q13.74"
+      ],
+      "checks": [
+        "grep -Eq '^Verify: exit 0' autobuild/reports/T13BS04B.md || { echo 'autobuild/reports/T13BS04B.md lacks the line Verify: exit 0 in <seconds> s (one full pnpm verify run to its end)'; exit 1; }; p=$(node -p 'JSON.parse(require(\"fs\").readFileSync(\"autobuild/state.json\", \"utf8\")).current?.phase'); if [ \"$p\" = review ] && [ -n \"$(git status --porcelain -- packages apps tools templates)\" ]; then grep -Eq '^Verify: exit 0' autobuild/reports/T13BS04B.review.md || { echo 'the review changed code: autobuild/reports/T13BS04B.review.md needs the line Verify: exit 0 in <seconds> s'; exit 1; }; fi",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "for t in 'T13B case 6' 'T13B case 2 (workflow)' 'crash (workflow)'; do grep -qF \"$t\" packages/server/test/ai/actions.test.ts || { echo \"packages/server/test/ai/actions.test.ts has no test titled $t\"; exit 1; }; done",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/ai/ packages/server/test/workflows/harden.test.ts packages/server/test/workflows/button-start.test.ts",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:ai --gate",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "packages/db/online",
+        "packages/blocks/src/blocks/chat/Component.tsx",
+        "packages/blocks/src/blocks/chat/definition.ts",
+        "packages/blocks/src/blocks/chat/settings.ts",
+        "autobuild/UI_DEFERRED.md",
+        "packages/db/migrations",
+        "packages/db/src",
+        "packages/server/src/workflows",
+        "packages/server/src/procedures/workflows.ts",
+        "packages/server/test/workflows",
+        "packages/server/test/ai/ai.test.ts",
+        "packages/server/test/ai-eval"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T13BS05",
+      "title": "Confirm and dismiss in the runtime's asker, re-reading after a confirm, catalog texts",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Blocks, runtime and catalog together, with cache behaviour that only tests on a mounted runtime show; across packages, so opus at high by section 13.",
+      "depends_on": [
+        "T13BS04B"
+      ],
+      "covers": [
+        "Q13.73"
+      ],
+      "checks": [
+        "grep -Eq '^Verify: exit 0' autobuild/reports/T13BS05.md || { echo 'autobuild/reports/T13BS05.md lacks the line Verify: exit 0 in <seconds> s (one full pnpm verify run to its end)'; exit 1; }; p=$(node -p 'JSON.parse(require(\"fs\").readFileSync(\"autobuild/state.json\", \"utf8\")).current?.phase'); if [ \"$p\" = review ] && [ -n \"$(git status --porcelain -- packages apps tools templates)\" ]; then grep -Eq '^Verify: exit 0' autobuild/reports/T13BS05.review.md || { echo 'the review changed code: autobuild/reports/T13BS05.review.md needs the line Verify: exit 0 in <seconds> s'; exit 1; }; fi",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "test -z \"$(git diff --name-only --diff-filter=A c740877b -- '*.tsx' e2e; git ls-files --others --exclude-standard -- '*.tsx' e2e)\" || { echo 'a new .tsx file or browser test (none allowed)'; exit 1; }",
+        "node tools/checks/literal-text.mjs",
+        {
+          "cmd": "pnpm test packages/blocks/test/chat packages/runtime/test packages/i18n/test",
+          "timeout_s": 1200
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "packages/db/online",
+        "packages/blocks/src/blocks/chat/Component.tsx",
+        "packages/blocks/src/blocks/chat/definition.ts",
+        "packages/blocks/src/blocks/chat/settings.ts",
+        "autobuild/UI_DEFERRED.md",
+        "packages/db/migrations",
+        "packages/server",
+        "packages/records",
+        "packages/db"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T13BS06",
+      "title": "Evaluation cases for proposals: proposalsExactly, noWrites, at least 14 cases",
+      "milestone": "M5",
+      "kind": "integrate",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Test data and two checks in one package after exemplars that exist, each case run by kpi:ai; opus reviews whether a case proves what it claims. Kind integrate only for the gap before T13BS07 (PLAN_REVIEW.md).",
+      "depends_on": [
+        "T13BS04B"
+      ],
+      "covers": [
+        "Q13.76",
+        "Q13.77"
+      ],
+      "checks": [
+        "grep -Eq '^Verify: exit 0' autobuild/reports/T13BS06.md || { echo 'autobuild/reports/T13BS06.md lacks the line Verify: exit 0 in <seconds> s (one full pnpm verify run to its end)'; exit 1; }; p=$(node -p 'JSON.parse(require(\"fs\").readFileSync(\"autobuild/state.json\", \"utf8\")).current?.phase'); if [ \"$p\" = review ] && [ -n \"$(git status --porcelain -- packages apps tools templates)\" ]; then grep -Eq '^Verify: exit 0' autobuild/reports/T13BS06.review.md || { echo 'the review changed code: autobuild/reports/T13BS06.review.md needs the line Verify: exit 0 in <seconds> s'; exit 1; }; fi",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "node -e 'const fs = require(\"fs\"); const d = \"packages/server/test/ai-eval/cases/actions/\"; const n = { quality: 0, permission: 0, injection: 0, canary: 0 }; for (const f of fs.readdirSync(d).filter((x) => x.endsWith(\".json\"))) { const c = JSON.parse(fs.readFileSync(d + f, \"utf8\")); n[c.kind]++; if (!Array.isArray(c.expect.proposalsExactly)) { console.error(f + \" names no proposalsExactly\"); process.exit(1); } } console.log(n); if (n.quality < 6 || n.permission < 4 || n.injection < 4) process.exit(1);'",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/ai-eval tools/kpi/test/ai.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:ai --gate",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "packages/db/online",
+        "packages/blocks/src/blocks/chat/Component.tsx",
+        "packages/blocks/src/blocks/chat/definition.ts",
+        "packages/blocks/src/blocks/chat/settings.ts",
+        "autobuild/UI_DEFERRED.md",
+        "packages/db/migrations",
+        "packages/server/src",
+        "packages/server/test/ai-eval/cases/chat",
+        "packages/server/test/ai-eval/cases/builder.propose",
+        "packages/server/test/ai-eval/cases/workflow-step"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T13BS07",
+      "title": "Harden: every attack case, the threat model, and the independent review of propose, confirm, dismiss and the start",
+      "milestone": "M5",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "The harden step; kind integrate gives the gap after it in which fable leaves the models again. Its review stands at opus and is set to fable/high in the gap before it when the usage allows (PLAN_REVIEW.md; COORDINATION section 13, point 1).",
+      "depends_on": [
+        "T13BS05",
+        "T13BS06"
+      ],
+      "covers": [
+        "Q13.74",
+        "Q13.75",
+        "Q13.79",
+        "Q13.80"
+      ],
+      "checks": [
+        "grep -Eq '^Verify: exit 0' autobuild/reports/T13BS07.md || { echo 'autobuild/reports/T13BS07.md lacks the line Verify: exit 0 in <seconds> s (one full pnpm verify run to its end)'; exit 1; }; p=$(node -p 'JSON.parse(require(\"fs\").readFileSync(\"autobuild/state.json\", \"utf8\")).current?.phase'); if [ \"$p\" = review ] && [ -n \"$(git status --porcelain -- packages apps tools templates)\" ]; then grep -Eq '^Verify: exit 0' autobuild/reports/T13BS07.review.md || { echo 'the review changed code: autobuild/reports/T13BS07.review.md needs the line Verify: exit 0 in <seconds> s'; exit 1; }; fi",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "test -z \"$(git diff --name-only --diff-filter=A c740877b -- '*.tsx' e2e; git ls-files --others --exclude-standard -- '*.tsx' e2e)\" || { echo 'a new .tsx file or browser test (none allowed)'; exit 1; }",
+        "for t in 'T13B case 1' 'T13B case 2' 'T13B case 3' 'T13B case 4' 'T13B case 5' 'T13B case 6' 'T13B case 7' 'T13B case 8'; do grep -qF \"$t\" packages/server/test/ai/actions.test.ts || { echo \"packages/server/test/ai/actions.test.ts has no test titled $t\"; exit 1; }; done",
+        "grep -q '^## The assistant proposes, the person confirms (track T13B)' docs/THREAT_MODEL.md || { echo 'docs/THREAT_MODEL.md has no section of track T13B'; exit 1; }",
+        "git diff --numstat c740877b -- docs/THREAT_MODEL.md | awk '$2 > 0 { print $3 \": \" $2 \" lines of others removed or changed\"; bad = 1 } END { exit bad }'",
+        {
+          "cmd": "[ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch -q --unshallow origin; node tools/checks/frozen.mjs --reviewed",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/ai/ packages/records/test/check-write.test.ts packages/server/test/workflows/button-start.test.ts",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:ai --gate",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "packages/db/online",
+        "packages/blocks/src/blocks/chat/Component.tsx",
+        "packages/blocks/src/blocks/chat/definition.ts",
+        "packages/blocks/src/blocks/chat/settings.ts",
+        "autobuild/UI_DEFERRED.md",
+        "packages/db/migrations"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T13BS08",
+      "title": "Measurements: KX6 as an acceptance suite inside the unchanged time caps",
+      "milestone": "M6",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One entry and a few measured timeouts, fully proven by the comparison with the start and the suite itself, so no review.",
+      "depends_on": [
+        "T13BS07"
+      ],
+      "covers": [
+        "Q13.74"
+      ],
+      "checks": [
+        "node -e 'const cp = require(\"child_process\"), fs = require(\"fs\"); const old = JSON.parse(cp.execSync(\"git show c740877b:tools/accept/suites.json\", { encoding: \"utf8\" })).suites, since = Date.parse(cp.execSync(\"git log -1 --format=%cI c740877b\").toString().trim()); const rec = new Map(JSON.parse(fs.readFileSync(\"docs/acceptance/suites.json\", \"utf8\")).map((e) => [e.id, e])); const now = JSON.parse(fs.readFileSync(\"tools/accept/suites.json\", \"utf8\")).suites, by = new Map(now.map((s) => [s.id, s])), bad = []; const fresh = (s) => { const e = rec.get(s.id); if (!e || e.result !== \"pass\" || !(Date.parse(e.at) > since)) bad.push(s.id + \" has no passing run of this track in docs/acceptance/suites.json\"); else if (s.timeout < 30 || s.timeout < 1.5 * Number(e.seconds)) bad.push(s.id + \": \" + s.timeout + \" s is below 30 s or 1.5 x \" + e.seconds + \" s\"); }; for (const s of old) { const n = by.get(s.id); if (!n) { bad.push(s.id + \" dropped\"); continue; } if (n.command !== s.command || !!n.extras !== !!s.extras || (n.minPassed || 0) < (s.minPassed || 0)) bad.push(s.id + \" changed\"); if (n.timeout > s.timeout) bad.push(s.id + \" timeout raised\"); if (n.timeout < s.timeout) { if (/kpi:|verify|test:e2e|test:a11y|^S096:test-packages.server.test.ai$/.test(s.id)) bad.push(s.id + \" may not be lowered\"); else fresh(n); } } const k = by.get(\"ai:actions\"); if (!k || k.extras || k.command !== \"pnpm test packages/server/test/ai/actions.test.ts\") bad.push(\"suite ai:actions missing or wrong\"); else fresh(k); const core = now.filter((s) => !s.extras).reduce((a, s) => a + s.timeout, 0), all = now.reduce((a, s) => a + s.timeout, 0); console.log(core, all); if (core > 12600 || all > 16200) bad.push(\"over the caps\"); if (bad.length) { console.error(bad.join(\"\\n\")); process.exit(1); }'",
+        {
+          "cmd": "pnpm test tools/accept/test",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only ai:actions --strict",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "packages/db/online",
+        "packages/blocks/src/blocks/chat/Component.tsx",
+        "packages/blocks/src/blocks/chat/definition.ts",
+        "packages/blocks/src/blocks/chat/settings.ts",
+        "autobuild/UI_DEFERRED.md",
+        "packages",
+        "apps",
+        "templates"
+      ],
+      "review": null,
+      "skip_verify": true
+    },
+    {
+      "id": "T13BS09",
+      "title": "Acceptance of track T13B: run and record",
+      "milestone": "M6",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs commands and writes down readings; the gate judges every one of them, so no review.",
+      "depends_on": [
+        "T13BS01",
+        "T13BS02A",
+        "T13BS02B",
+        "T13BS02C",
+        "T13BS03A",
+        "T13BS03B",
+        "T13BS04A",
+        "T13BS04B",
+        "T13BS05",
+        "T13BS06",
+        "T13BS07",
+        "T13BS08"
+      ],
+      "covers": [
+        "Q13.74",
+        "Q13.75",
+        "Q13.76"
+      ],
+      "checks": [
+        "node -e 'const s = JSON.parse(require(\"fs\").readFileSync(\"autobuild/state.json\", \"utf8\")); const bad = [\"T13BS01\", \"T13BS02A\", \"T13BS02B\", \"T13BS02C\", \"T13BS03A\", \"T13BS03B\", \"T13BS04A\", \"T13BS04B\", \"T13BS05\", \"T13BS06\", \"T13BS07\"].filter((id) => s.steps?.[id]?.review !== \"applied\"); if (bad.length) { console.error(\"review not applied: \" + bad.join(\", \")); process.exit(1); }'",
+        "grep -Eq '^T13BS07 review ran on: fable/high' autobuild/PLAN_REVIEW.md || { grep -Eq '^T13BS07 review ran on: opus/high' autobuild/PLAN_REVIEW.md && grep -q '^| T13B |' autobuild/FABLE_OWED.md; } || { echo 'autobuild/PLAN_REVIEW.md does not say on which model the review of T13BS07 ran, or the owed line is missing in autobuild/FABLE_OWED.md (PLAN_REVIEW.md, gap 2)'; exit 1; }",
+        "c=$(sed -n 's/^T13B code reviewed again up to: \\([0-9a-f]\\{7,40\\}\\).*/\\1/p' autobuild/PLAN_REVIEW.md | tail -1); [ -n \"$c\" ] || c=$(git log -1 --format=%H -E --grep '^T13BS07[a-z]*: review'); [ -n \"$c\" ] || { echo 'no review commit of T13BS07'; exit 1; }; d=$(git diff --name-only \"$c\" -- 'packages/*/src/**' apps packages/db/migrations); [ -z \"$d\" ] || { echo \"product code changed after the review of T13BS07 (PLAN_REVIEW.md, section Code changed after that review): $d\"; exit 1; }",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; su postgres -c 'vacuumdb --full --analyze --quiet -d erp_test'",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm test --shard=1/2",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm test --shard=2/2",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; [ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch -q --unshallow origin; pnpm accept:run --only test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:ai,ai:conversations,ai:actions,blocks:chat --strict",
+          "timeout_s": 7200
+        },
+        "node tools/accept/run.mjs --floor --raise",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k3 || node -e 'const k = JSON.parse(require(\"fs\").readFileSync(\"autobuild/kpi.json\", \"utf8\")).K3; if (k && k.value === null && /not measured/.test(String(k.detail))) { console.log(\"K3 not measured: \" + k.detail); process.exit(0); } process.exit(1);'",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k5 && pnpm kpi:k6 && pnpm kpi:k7",
+          "timeout_s": 1800
+        },
+        "node -e 'const cp = require(\"child_process\"); const was = JSON.parse(cp.execSync(\"git show c740877b:autobuild/kpi.json\", { encoding: \"utf8\" })), now = JSON.parse(require(\"fs\").readFileSync(\"autobuild/kpi.json\", \"utf8\")), bad = []; const pass = (id) => { if (now[id]?.pass !== true) bad.push(id + \" does not pass\"); }; for (const id of [\"K1\", \"K2\", \"K4\", \"K5\", \"K6\", \"K7\", \"KX1\", \"KX2\"]) pass(id); if (now.K3?.value !== null) { pass(\"K3\"); if (now.K3.value > 1.5 * was.K3.value) bad.push(\"K3 worse\"); } if (now.K5.value > 1.5 * was.K5.value) bad.push(\"K5 worse\"); if (now.K6.value.shellKb > was.K6.value.shellKb + 2 || now.K6.value.navP95Ms > 1.5 * was.K6.value.navP95Ms) bad.push(\"K6 worse\"); if (now.K7.value < was.K7.value) bad.push(\"K7 worse\"); const n = (d, w) => Number((String(d).match(new RegExp(\"tenant \" + w + \" covered (\\\\d+) of (\\\\d+)\")) || [])[1]); for (const [w, add] of [[\"tables\", 1], [\"procedures\", 2]]) if (!(n(now.K1.detail, w) >= n(was.K1.detail, w) + add)) bad.push(\"K1 covers no new \" + w); if (bad.length) { console.error(bad.join(\"\\n\")); process.exit(1); } console.log(\"KPIs hold\");'"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "packages/db/online",
+        "packages/blocks/src/blocks/chat/Component.tsx",
+        "packages/blocks/src/blocks/chat/definition.ts",
+        "packages/blocks/src/blocks/chat/settings.ts",
+        "autobuild/UI_DEFERRED.md",
+        "packages",
+        "apps",
+        "templates"
+      ],
+      "review": null,
+      "skip_verify": true
+    },
+    {
+      "id": "T13BS10",
+      "title": "Documents of track T13B and the deferred card's line (added lines only)",
+      "milestone": "M6",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Describes what is built, with the names given; TAS1 plans from these pages, so opus reads them against the code.",
+      "depends_on": [
+        "T13BS09"
+      ],
+      "covers": [
+        "Q13.78",
+        "Q13.80"
+      ],
+      "checks": [
+        "for w in 'tenant.ai_proposals' 'ai.actions' 'propose_create' 'propose_update' 'list_workflows' 'propose_workflow' 'confirmProposal' 'dismissProposal' 'performAction' 'ai_proposals_kind_check' 'ai.actionConfirm' 'ai.actionDismiss'; do sed -n '/^## .*(track T13B)/,$p' docs/ARCHITECTURE.md | grep -qF \"$w\" || { echo \"docs/ARCHITECTURE.md (track T13B) lacks $w\"; exit 1; }; done",
+        "for w in 'ai_proposals_kind_check' 'proposeChecks' 'performAction' 'proposalsExactly' 'UI_DEFERRED.md'; do sed -n '/^## Add a proposal kind/,$p' docs/HOWTO.md | grep -qF \"$w\" || { echo \"docs/HOWTO.md (Add a proposal kind) lacks $w\"; exit 1; }; done",
+        "grep '^| T13B |' autobuild/UI_DEFERRED.md | grep -F 'AskRunner.confirm' | grep -qF 'workflowName' || { echo 'the row T13B of autobuild/UI_DEFERRED.md is not completed'; exit 1; }",
+        "git diff --numstat c740877b -- docs/ARCHITECTURE.md docs/HOWTO.md docs/DECISIONS.md docs/THREAT_MODEL.md | awk '$2 > 0 { print $3 \": \" $2 \" lines of others removed or changed\"; bad = 1 } END { exit bad }'",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/db",
+        "tools/checks",
+        "tools/kpi",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        ".github",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "packages/db/online",
+        "packages/blocks/src/blocks/chat/Component.tsx",
+        "packages/blocks/src/blocks/chat/definition.ts",
+        "packages/blocks/src/blocks/chat/settings.ts",
+        "docs/THREAT_MODEL.md",
+        "packages",
+        "apps",
+        "templates",
+        "tools",
+        "package.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    }
+  ]
+}
