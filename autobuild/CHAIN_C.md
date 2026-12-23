@@ -966,5 +966,16 @@ check-in it created itself).
   **Pull request 158 is red at the head by its merge**: main's intake matching (MATCH_TYPES,
   pull request 122) has no entry for T14F's field type legalEntity; T14F repairs it with an
   independent review (order 137). TUI18's plan: order 130.
+- 23 December 2026, 22:55 UTC: **T14F is in main** (pull request 158 merged at 22:53, main
+  d13f1e20d; verify and e2e green on 1df61046). Its first merge of main went red on GitHub in
+  two tests of packages/server's intake (main's lists of field types met the new type
+  legalEntity); repaired as chain D's order 141 says, with one product line in
+  intake-setup's wantedField (a wished legalEntity becomes text, as orgUnit), independent
+  review approved; chain D is asked to confirm (order 145). **Lesson for every "at the head,
+  merge main": the track runs the WHOLE of packages/server's tests and of every package it
+  changed, not only the folders it touched**; the message to T15P says so. T14F's session is
+  archived. **Pull request 90 (T15P) is at the head**; its session was woken at 22:56 and merges
+  main. Then 165 (TSI0). Pull request 178 (shutdown repair): verify and e2e green on 50225a2f,
+  place 15. T15U stays parked (twelve tracks work; the head takes the thirteenth place).
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
