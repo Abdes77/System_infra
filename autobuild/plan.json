@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "erp-final-T12E",
-  "branch": "claude/final-build-t12e",
+  "branch": "claude/final-build-t12e-a",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "models": [
@@ -11,7 +11,7 @@
     "fable"
   ],
   "max_attempts": 4,
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex1LzZEuNPCRkYYedHB",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmmJbtzvprig4argBac",
   "requirements": {
     "Q12.48": "openid-client 6 and @node-saml/node-saml 5 in the catalog and pins.mjs, xml-crypto 6 for the stand-in, all MIT; facts S1 to S12 of design 9.1 hold in sso-library-facts.test.ts or their fallback is built and named in docs/research/company-sign-on.md",
     "Q12.49": "tools/idp-mock gains OIDC clients per connection, a SAML identity provider at /saml/sso with unsigned, wrapped, expired, wrong-audience, wrong-recipient and replayed modes, and directory.mjs replaying a directory file over SCIM",
