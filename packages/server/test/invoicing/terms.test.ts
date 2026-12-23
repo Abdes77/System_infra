@@ -1,7 +1,7 @@
 // Due date and payment reference (step T15IS06a). Pure functions: no database.
 import { ocrOk, swedishOcr } from '@erp/einvoice';
 import { describe, expect, it } from 'vitest';
-import { dueDate, paymentReference, TermsError } from '../../src/invoicing/terms.ts';
+import { dueDate, paymentReference, supplyOf, TermsError } from '../../src/invoicing/terms.ts';
 
 describe('dueDate', () => {
   it('adds calendar days', () => {
@@ -31,6 +31,16 @@ describe('dueDate', () => {
     }
     expect(() => dueDate('9999-12-31', 1)).toThrow(RangeError);
     expect(dueDate('0099-12-31', 1)).toBe('0100-01-01');
+  });
+});
+
+describe('supplyOf', () => {
+  it('names the supply of a product kind, and none without a known kind', () => {
+    expect(supplyOf('goods')).toBe('goods');
+    expect(supplyOf('service')).toBe('services');
+    for (const kind of [null, '', 'services', 'Goods', 'bundle']) {
+      expect(supplyOf(kind)).toBeNull();
+    }
   });
 });
 

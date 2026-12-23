@@ -35,6 +35,15 @@ export function dueDate(issueDate: string, termsDays: number): string {
 }
 
 /**
+ * The `supply` a product of this `kind` is sold as: `goods` for `goods`, `services` for `service`;
+ * `null` for no kind or one that says nothing.
+ */
+export function supplyOf(kind: string | null): 'goods' | 'services' | null {
+  if (kind === 'goods') return 'goods';
+  return kind === 'service' ? 'services' : null;
+}
+
+/**
  * With `ocr`, a Swedish OCR reference made from the digits of the invoice number; otherwise the
  * number itself.
  */
