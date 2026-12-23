@@ -212,9 +212,12 @@ describe('days, months and weeks', () => {
     const text = (n: number) => iso(n * DAY).slice(0, 10);
     await fc.assert(
       fc.property(day, day, (a, b) => {
-        expect(addDays(text(a), b - a)).toBe(text(b));
-        expect(daysBetween(text(a), text(b))).toBe(b - a);
-        expect(isDay(text(a))).toBe(true);
+        const [from, to] = [text(a), text(b)];
+        const [added, between, is] = [addDays(from, b - a), daysBetween(from, to), isDay(from)];
+        // compared as `toBe` does before it is asked, because there are 15,000 of them
+        if (!Object.is(added, to)) expect(added).toBe(to);
+        if (!Object.is(between, b - a)) expect(between).toBe(b - a);
+        if (is !== true) expect(is).toBe(true);
       }),
       { numRuns: 5000, seed: 41_110 },
     );

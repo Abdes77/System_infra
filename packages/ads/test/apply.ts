@@ -10,6 +10,7 @@ export function applyChanges(
   changes: readonly Change[],
 ): LiveObject[] {
   const after = live.map((object) => ({ ...object }));
+  const taken = new Set(after.map((object) => object.id));
   /** Budgets of campaigns made here, for platforms that keep them at the ad group. */
   const budgets = new Map<string, number>();
 
@@ -57,9 +58,9 @@ export function applyChanges(
     ) => {
       // The same thing may have been made before, and be lost, or stand under a copy that is off.
       let number = after.length;
-      const taken = new Set(after.map((object) => object.id));
       while (taken.has(`made-${number}-${key.slice(0, 16)}`)) number++;
       const id = `made-${number}-${key.slice(0, 16)}`;
+      taken.add(id);
       after.push({
         id,
         accountId,

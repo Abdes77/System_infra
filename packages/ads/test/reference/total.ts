@@ -45,9 +45,14 @@ function monthAt(instant: number, zone: string): string | null {
   }
 }
 
+const after = new Map<string, string>();
 export function monthAfter(month: string): string {
+  const known = after.get(month);
+  if (known !== undefined) return known;
   const [year, number] = month.split('-').map(Number) as [number, number];
-  return number === 12 ? `${year + 1}-01` : `${year}-${String(number + 1).padStart(2, '0')}`;
+  const next = number === 12 ? `${year + 1}-01` : `${year}-${String(number + 1).padStart(2, '0')}`;
+  after.set(month, next);
+  return next;
 }
 
 /**

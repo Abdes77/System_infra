@@ -354,9 +354,13 @@ function expectIsThePlan(plan: AdPlan, live: LiveObject[]): void {
   for (const [i, object] of list.entries()) {
     const name = names[i] as string;
     if (!wanted.has(name)) throw new Error(`${name} runs, and the plan does not have it`);
-    if (object.kind === 'ad') expect(object.marker).toBe(wanted.get(name));
+    // compared as `toBe` does before it is asked, because there are up to a hundred of them in a pair
+    if (object.kind === 'ad' && !Object.is(object.marker, wanted.get(name))) {
+      expect(object.marker).toBe(wanted.get(name));
+    }
     const budget = budgets.get(name);
-    if (budget !== undefined && object.dailyMinor !== null) expect(object.dailyMinor).toBe(budget);
+    if (budget === undefined || object.dailyMinor === null) continue;
+    if (!Object.is(object.dailyMinor, budget)) expect(object.dailyMinor).toBe(budget);
   }
   // What does not run although the plan has it was stopped by somebody else.
   for (const name of wanted.keys()) {

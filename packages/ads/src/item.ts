@@ -19,9 +19,19 @@ import { endDayStartsAnew } from './spend.ts';
 const MINUTE_MS = 60_000;
 const DAY_MS = 86_400_000;
 
+const MAX_INSTANTS = 1000;
+/** The instants read so far: a list of changes has one `now`. It changes the speed, no result. */
+const instants = new Map<string, number>();
+
 function instantOf(text: string): number {
+  const known = instants.get(text);
+  if (known !== undefined) return known;
   const ms = Date.parse(text);
   if (!Number.isFinite(ms)) throw new RangeError(`not an instant: ${String(text)}`);
+  // a text only: another value could change later
+  if (typeof text !== 'string') return ms;
+  if (instants.size >= MAX_INSTANTS) instants.clear();
+  instants.set(text, ms);
   return ms;
 }
 
@@ -47,6 +57,16 @@ function uncertainMilliDays(first: string, last: string, { period }: SpendRule):
 function shareUp(amount: number, milliDays: number, perMille: number): number {
   const divisor = BigInt(perMille);
   return Number((BigInt(amount) * BigInt(milliDays) + divisor - 1n) / divisor);
+}
+
+/** New rows, one per day and in order; of two for one day the later one. */
+function sortedRows(days: GuardItem['days']): GuardItem['days'] {
+  const rows = days.map(({ day, maxMinor }) => ({ day, maxMinor }));
+  // as this function's caller left them the time before
+  if (rows.every(({ day }, n) => n === 0 || (rows[n - 1] as { day: string }).day < day))
+    return rows;
+  const byDay = new Map(rows.map((row) => [row.day, row]));
+  return [...byDay.values()].sort((a, b) => (a.day < b.day ? -1 : 1));
 }
 
 function changed(item: GuardItem, action: ChangeAction): GuardItem | null {
@@ -92,15 +112,22 @@ export function itemAfter(
   let last = localDayAt(confirmed + rule.effectMinutes * MINUTE_MS, at.timeZone);
   if (last < first) last = first;
 
-  const rows = new Map(item.days.map(({ day, maxMinor }) => [day, maxMinor]));
-  const rowOfLast = rows.get(last) ?? 0;
+  const rows = sortedRows(item.days);
   const highest = Math.max(inForce(item), inForce(after));
+  let rowOfLast = 0;
+  let n = 0;
   for (let day = first; day <= last; day = addDays(day, 1)) {
-    rows.set(day, Math.max(rows.get(day) ?? 0, highest));
+    while (n < rows.length && (rows[n] as { day: string }).day < day) n += 1;
+    const row = rows[n];
+    if (row?.day === day) {
+      rowOfLast = row.maxMinor;
+      row.maxMinor = Math.max(row.maxMinor, highest);
+    } else {
+      rowOfLast = 0;
+      rows.splice(n, 0, { day, maxMinor: highest });
+    }
   }
-  after.days = [...rows]
-    .map(([day, maxMinor]) => ({ day, maxMinor }))
-    .sort((a, b) => (a.day < b.day ? -1 : 1));
+  after.days = rows;
 
   const isBudget = action.kind === 'set_budget';
   if (isBudget) {

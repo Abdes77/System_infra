@@ -121,7 +121,8 @@ describe('no selection of the allowed changes passes a limit', () => {
           if (origin === 'managed') limits.push([figures?.fundsNeededMinor, received]);
           const isWithin = ([is, most]: (typeof limits)[0]) =>
             typeof is === 'number' && typeof most === 'number' && is <= most;
-          expect(limits.filter((one) => !isWithin(one))).toEqual([]);
+          const over = limits.filter((one) => !isWithin(one));
+          if (over.length > 0) expect(over).toEqual([]);
         }
 
         const end = totalsIn(input, ledger.costs);
@@ -153,7 +154,7 @@ describe('no selection of the allowed changes passes a limit', () => {
           const parts = input.accounts.map((account) => partOf(account, chosen));
           const state = { ...input, accounts: parts.map(({ account }) => account) };
           const costs = new Map(parts.map(({ account, cost }) => [account.id, cost]));
-          // told in one `expect` per selection, because there are up to 128 of them
+          // told in one `expect`, asked only when there is something: there are up to 128 selections
           const wrong: unknown[] = [];
           for (const account of input.accounts) {
             const cost = costs.get(account.id)?.figures;
@@ -180,7 +181,7 @@ describe('no selection of the allowed changes passes a limit', () => {
             const most = isFunded ? Math.min(endNeed as number, received) : (endNeed as number);
             if (!((need as number) <= most)) wrong.push([need, endNeed, received]);
           }
-          expect(wrong).toEqual([]);
+          if (wrong.length > 0) expect(wrong).toEqual([]);
         }
       }),
       { numRuns: 500, seed },

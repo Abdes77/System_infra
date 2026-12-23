@@ -84,40 +84,46 @@ const itemParts = fc.record({
   edits: fc.array(fc.integer({ min: 0, max: 30 }), { maxLength: 3 }),
 });
 
-export function item(id: string, today: string, from: string, atMs: number) {
-  return itemParts.map((x) => {
-    const usual = x.daily ?? 6000;
-    const days: GuardItem['days'] = [];
-    for (let n = x.ran; n >= (x.status === 'active' ? 0 : 1); n -= 1) {
-      const day = dayBefore(today, n);
-      const maxMinor = x.changed !== null && n > x.changed.ago ? x.changed.before : usual;
-      if (day >= from) days.push({ day, maxMinor });
-    }
-    const isChanged = x.changed !== null && x.changed.ago < x.ran;
-    const made: GuardItem = {
-      id,
-      ours: x.ours,
-      status: x.status,
-      dailyMinor: x.daily,
-      lifetimeLeftMinor: x.lifetime,
-      endDay: x.end === null ? null : addDays(today, x.end),
-      days,
-      since:
-        isChanged && x.changed !== null
-          ? {
-              day: addDays(today, -x.changed.ago),
-              previousMaxMinor: x.changed.before,
-              ...(x.moved ? { endDayMoved: true as const } : {}),
-            }
-          : null,
-      edits: x.edits.map((hours) => iso(atMs - hours * HOUR)),
-    };
-    const spend = days
-      .filter(({ day }) => day < today)
-      .map(({ day, maxMinor }) => ({ itemId: id, day, minor: Math.floor(maxMinor * x.share) }));
-    return { item: made, spend };
-  });
+type ItemParts = typeof itemParts extends fc.Arbitrary<infer T> ? T : never;
+
+function itemOf(x: ItemParts, id: string, today: string, from: string, atMs: number) {
+  const usual = x.daily ?? 6000;
+  const days: GuardItem['days'] = [];
+  const spend: GuardAccount['spend'] = [];
+  for (let n = x.ran; n >= (x.status === 'active' ? 0 : 1); n -= 1) {
+    const day = dayBefore(today, n);
+    if (day < from) continue;
+    const maxMinor = x.changed !== null && n > x.changed.ago ? x.changed.before : usual;
+    days.push({ day, maxMinor });
+    if (n > 0) spend.push({ itemId: id, day, minor: Math.floor(maxMinor * x.share) });
+  }
+  const isChanged = x.changed !== null && x.changed.ago < x.ran;
+  const made: GuardItem = {
+    id,
+    ours: x.ours,
+    status: x.status,
+    dailyMinor: x.daily,
+    lifetimeLeftMinor: x.lifetime,
+    endDay: x.end === null ? null : addDays(today, x.end),
+    days,
+    since:
+      isChanged && x.changed !== null
+        ? {
+            day: addDays(today, -x.changed.ago),
+            previousMaxMinor: x.changed.before,
+            ...(x.moved ? { endDayMoved: true as const } : {}),
+          }
+        : null,
+    edits: x.edits.map((hours) => iso(atMs - hours * HOUR)),
+  };
+  return { item: made, spend };
 }
+
+export function item(id: string, today: string, from: string, atMs: number) {
+  return itemParts.map((x) => itemOf(x, id, today, from, atMs));
+}
+/** The parts of the one or two items of an account; made once as well. */
+const oneOrTwo = fc.oneof(fc.tuple(itemParts), fc.tuple(itemParts, itemParts));
 
 /** `isPlain`: no stop, no missing rate, no old figures, so that most raises are a matter of money. */
 const accountParts = (isPlain: boolean) =>
@@ -144,12 +150,9 @@ function accountOf(id: string, now: string, isPlain: boolean): fc.Arbitrary<Guar
     const at = Date.parse(now);
     const today = localDayAt(at, rest.timeZone);
     const from = addDays(firstDay(monthOf(today)), -back);
-    return fc
-      .oneof(
-        fc.tuple(item('c', today, from, at)),
-        fc.tuple(item('c', today, from, at), item('d', today, from, at)),
-      )
-      .map((both) => ({
+    return oneOrTwo.map((parts) => {
+      const both = parts.map((x, n) => itemOf(x, n === 0 ? 'c' : 'd', today, from, at));
+      return {
         ...rest,
         id,
         from,
@@ -157,7 +160,8 @@ function accountOf(id: string, now: string, isPlain: boolean): fc.Arbitrary<Guar
         spend: both.flatMap((m) => m.spend),
         spentBeforeMinor: before,
         items: both.map((m) => m.item),
-      }));
+      };
+    });
   });
 }
 
@@ -169,16 +173,19 @@ const bases = fc.constantFrom<ChangeBasis[]>(
   { kind: 'safety', cause: 'limit', at: '2027-01-16T12:00:00Z' },
 );
 
+/** Made once for all that they hang on; each value is an object of its own. */
+const changesIn = new Map<string, fc.Arbitrary<Change>>();
+
 export function changeIn(accounts: readonly GuardAccount[], now: string): fc.Arbitrary<Change> {
   const at = Date.parse(now);
-  /** Made once per account: a list has up to ten changes. */
-  const made = new Map<GuardAccount, fc.Arbitrary<Change>>();
-  return fc.constantFrom(...accounts).chain((account) => {
-    const known = made.get(account);
+  const ofAccounts = accounts.map(({ id, platform, timeZone, items }) => {
+    const today = localDayAt(at, timeZone);
+    const ids = items.map((one) => one.id);
+    const key = [id, platform, today, ...ids].join(' ');
+    const known = changesIn.get(key);
     if (known !== undefined) return known;
-    const { id, platform, timeZone, items } = account;
-    const objectId = fc.constantFrom(...items.map((one) => one.id));
-    const endDay = fc.integer({ min: 1, max: 34 }).map((n) => addDays(localDayAt(at, timeZone), n));
+    const objectId = fc.constantFrom(...ids);
+    const endDay = fc.integer({ min: 1, max: 34 }).map((n) => addDays(today, n));
     const from = { fromMinor: fc.constant(6000), fromDay: fc.constant('2027-02-01') };
     const start = fc.record({
       kind: fc.constant('set_status' as const),
@@ -230,13 +237,36 @@ export function changeIn(accounts: readonly GuardAccount[], now: string): fc.Arb
         fc.oneof({ weight: 4, arbitrary: fc.constant(RUNNER) }, { weight: 1, arbitrary: bases }),
       )
       .map(([one, basis]) => changeOf(id, one, { platform, basis }));
-    made.set(account, change);
+    changesIn.set(key, change);
     return change;
   });
+  return fc.constantFrom(...ofAccounts).chain((change) => change);
 }
+
+/** What an input has beside its accounts and changes; made once too. */
+const restParts = (isPlain: boolean) => ({
+  stopped: isPlain ? fc.constant(false) : rare(true, fc.constant(false)),
+  total: fc.record({
+    limitMinor: rare<number | null>(null, fc.integer({ min: 300_000, max: 3_000_000 }), 40),
+    currency: fc.constant('USD'),
+    rates: isPlain
+      ? fc.constant({ EUR: '1.1234' })
+      : rare<Record<string, string>>({}, fc.constant({ EUR: '1.1234' })),
+  }),
+  funds: rare<GuardInput['funds']>(
+    isPlain ? { receivedMinor: 1_000_000, currency: 'USD' } : null,
+    fc.record({
+      receivedMinor: fc.integer({ min: 400_000, max: 4_000_000 }),
+      currency: fc.constant('USD'),
+    }),
+  ),
+  approved: fc.constantFrom<string[][]>([], ['k0'], ['k0', 'k2', 'k1']),
+});
+const REST_PARTS = { plain: restParts(true), usual: restParts(false) };
 
 /** `isPlain`: nothing in flight, and at most one budget change per item. */
 export function guardInput(isPlain = false): fc.Arbitrary<GuardInput> {
+  const { stopped, total, funds, approved } = REST_PARTS[isPlain ? 'plain' : 'usual'];
   return fc
     .constantFrom(...NOWS)
     .chain((now) =>
@@ -253,25 +283,13 @@ export function guardInput(isPlain = false): fc.Arbitrary<GuardInput> {
       const change = changeIn(accounts, now);
       return fc.record({
         now: fc.constant(now),
-        stopped: isPlain ? fc.constant(false) : rare(true, fc.constant(false)),
-        total: fc.record({
-          limitMinor: rare<number | null>(null, fc.integer({ min: 300_000, max: 3_000_000 }), 40),
-          currency: fc.constant('USD'),
-          rates: isPlain
-            ? fc.constant({ EUR: '1.1234' })
-            : rare<Record<string, string>>({}, fc.constant({ EUR: '1.1234' })),
-        }),
-        funds: rare<GuardInput['funds']>(
-          isPlain ? { receivedMinor: 1_000_000, currency: 'USD' } : null,
-          fc.record({
-            receivedMinor: fc.integer({ min: 400_000, max: 4_000_000 }),
-            currency: fc.constant('USD'),
-          }),
-        ),
+        stopped,
+        total,
+        funds,
         accounts: fc.constant(accounts),
         inFlight: fc.array(change, { maxLength: isPlain ? 0 : 3 }),
         changes: fc.array(change, { minLength: 1, maxLength: 7 }),
-        approved: fc.constantFrom<string[][]>([], ['k0'], ['k0', 'k2', 'k1']),
+        approved,
       });
     })
     .map((input) => {
@@ -292,7 +310,10 @@ export function guardInput(isPlain = false): fc.Arbitrary<GuardInput> {
 export function deepFreeze<T>(value: T): T {
   if (typeof value === 'object' && value !== null && !Object.isFrozen(value)) {
     Object.freeze(value);
-    for (const member of Object.values(value)) deepFreeze(member);
+    for (const key of Object.keys(value)) {
+      const member = (value as Record<string, unknown>)[key];
+      if (typeof member === 'object') deepFreeze(member);
+    }
   }
   return value;
 }
@@ -352,42 +373,67 @@ const TEXTS = [
   '2027-01-16',
 ];
 
-/** Adds the places of the numbers and texts under a value to `found`, all but the choices of words. */
-function findLeaves(value: unknown, path: readonly string[], found: (readonly string[])[]): void {
-  if (typeof value === 'number' || typeof value === 'string') {
-    if (!WORDS.has(String(path.at(-1)))) found.push(path);
-  } else if (typeof value === 'object' && value !== null) {
-    const members = value as Record<string, unknown>;
-    for (const key of Object.keys(members)) findLeaves(members[key], [...path, key], found);
+type Members = Record<string, unknown>;
+
+/** A number or a text, but not one of the choices of words; `key` is the name of its member. */
+const isLeaf = (value: unknown, key: string): boolean =>
+  (typeof value === 'number' || typeof value === 'string') && !WORDS.has(key);
+
+function countLeaves(value: unknown, key = ''): number {
+  if (typeof value !== 'object' || value === null) return isLeaf(value, key) ? 1 : 0;
+  let count = 0;
+  for (const name of Object.keys(value)) count += countLeaves((value as Members)[name], name);
+  return count;
+}
+
+/** The object with the leaf number `left.n`, counted from 0 in the order of the members, and its key there. */
+function placeOf(value: object, left: { n: number }): { holder: object; key: string } | null {
+  for (const key of Object.keys(value)) {
+    const member = (value as Members)[key];
+    if (typeof member === 'object' && member !== null) {
+      const place = placeOf(member, left);
+      if (place !== null) return place;
+    } else if (isLeaf(member, key)) {
+      if (left.n === 0) return { holder: value, key };
+      left.n -= 1;
+    }
   }
+  return null;
 }
 
 /**
- * A copy of plain data in which one object that stands in several places is one object again, as in that of
- * `structuredClone`, which takes longer.
+ * Plain data with one object changed wherever it stands: `bad` as its member `key`. What does not have it in it
+ * is not copied, but for the objects without a prototype that fast-check makes: they come out as usual ones.
  */
-function copyOf<T>(value: T, made = new Map<unknown, unknown>()): T {
-  if (typeof value !== 'object' || value === null) return value;
-  const known = made.get(value);
-  if (known !== undefined) return known as T;
-  const copy: unknown[] | Record<string, unknown> = Array.isArray(value) ? [] : {};
-  made.set(value, copy);
-  for (const key of Object.keys(value)) {
-    (copy as Record<string, unknown>)[key] = copyOf((value as Record<string, unknown>)[key], made);
-  }
-  return copy as T;
+function withBad<T>(value: T, holder: object, key: string, bad: unknown): T {
+  let changed: Members | null = null;
+  const copyOf = (one: object): Members =>
+    (Array.isArray(one) ? [...one] : { ...one }) as unknown as Members;
+  const visit = (one: unknown): unknown => {
+    if (typeof one !== 'object' || one === null) return one;
+    if (one === holder && changed !== null) return changed;
+    let copy = one === holder || Object.getPrototypeOf(one) === null ? copyOf(one) : null;
+    if (one === holder) changed = copy;
+    for (const name of Object.keys(one)) {
+      const member = (one as Members)[name];
+      const other = one === holder && name === key ? bad : visit(member);
+      if (Object.is(other, member)) continue;
+      copy ??= copyOf(one);
+      copy[name] = other;
+    }
+    return copy ?? one;
+  };
+  return visit(value) as T;
 }
 
-/** The input with the value at one place replaced by a broken one of its type. */
+/**
+ * The input with the value at one place replaced by a broken one of its type. One object that stands in
+ * several places is broken in all of them. The input is left as it is.
+ */
 export function broken(input: GuardInput, pick: number, which: number): GuardInput {
-  const copy = copyOf(input);
-  const places: (readonly string[])[] = [];
-  findLeaves(copy, [], places);
-  const path = places[pick % places.length] as readonly string[];
-  const last = path.at(-1) as string;
-  let at = copy as unknown as Record<string, unknown>;
-  for (const key of path.slice(0, -1)) at = at[key] as Record<string, unknown>;
-  const list: unknown[] = typeof at[last] === 'number' ? NUMBERS : TEXTS;
-  at[last] = list[which % list.length];
-  return copy;
+  const place = placeOf(input, { n: pick % countLeaves(input) });
+  if (place === null) throw new Error('an input without a number or a text');
+  const { holder, key } = place;
+  const list: unknown[] = typeof (holder as Members)[key] === 'number' ? NUMBERS : TEXTS;
+  return withBad(input, holder, key, list[which % list.length]);
 }

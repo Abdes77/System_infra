@@ -77,10 +77,14 @@ function shown(
   const month = firstDay(monthOf(today));
   // three days ago is settled after 48 hours
   const from = [month, addDays(today, -3)].sort()[0] as string;
-  const spend = [
-    { itemId: 'gone', day: older, minor: before },
-    ...[...ran].map(([day, most]) => ({ itemId: 'c', day, minor: 2 * most })),
-  ];
+  const spend: GuardAccount['spend'] = [];
+  let spentBeforeMinor = 0;
+  const spent = (itemId: string, day: string, minor: number) => {
+    if (day < from) spentBeforeMinor += minor;
+    else if (day <= today) spend.push({ itemId, day, minor });
+  };
+  spent('gone', older, before);
+  for (const [day, most] of ran) spent('c', day, 2 * most);
   return {
     id,
     platform: 'linkedin',
@@ -92,8 +96,8 @@ function shown(
     limitMinor: 100_000_000,
     figuresReadAt: iso(now),
     from,
-    spend: spend.filter(({ day }) => day >= from && day <= today),
-    spentBeforeMinor: spend.reduce((sum, { day, minor }) => sum + (day < from ? minor : 0), 0),
+    spend,
+    spentBeforeMinor,
     items: [{ ...item, days: item.days.filter(({ day }) => day >= from) }],
   };
 }

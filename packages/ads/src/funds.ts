@@ -91,7 +91,7 @@ export function monthTotal(
   let isKnown = true;
   let isTooLarge = false;
   let sum = 0n;
-  for (const account of [...input.accounts].sort(byId)) {
+  for (const account of input.accounts) {
     const part = typeof month === 'string' ? month : month(account.id);
     if (part === null) continue;
     const figures = costs.get(account.id)?.figures;
@@ -106,7 +106,8 @@ export function monthTotal(
   }
   if (sum > BigInt(Number.MAX_SAFE_INTEGER)) isTooLarge = true;
   const minor = isKnown && !isTooLarge && noRate.length === 0 ? Number(sum) : null;
-  return { minor, noRate, isTooLarge };
+  // by code unit, as `byId`
+  return { minor, noRate: noRate.sort(), isTooLarge };
 }
 
 // ---------- a month end with accounts in two months ----------

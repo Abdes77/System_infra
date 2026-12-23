@@ -69,7 +69,8 @@ describe('broken values', () => {
             ),
         );
         for (const { key, verdict } of guardChanges({ ...input, accounts, changes: pauses })) {
-          expect(verdict).toBe(key === 'paused' ? 'allowed' : 'refused');
+          const wanted = key === 'paused' ? 'allowed' : 'refused';
+          if (verdict !== wanted) expect(verdict).toBe(wanted);
           seen += 1;
         }
       }),

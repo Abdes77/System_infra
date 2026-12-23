@@ -7,21 +7,18 @@
 // those of `spend.ts` and `funds.ts`, `tooOld` is that of the guard; there is no second formula here.
 import { addDays, dayStart, daysBetween, localDayAt } from './calendar.ts';
 import { CAPABILITIES } from './capabilities.ts';
-import {
-  accountCosts,
-  beginsOverADayAfter,
-  fundsNeeded,
-  inTotalCurrency,
-  monthTotal,
-} from './funds.ts';
+import { beginsOverADayAfter, fundsNeeded, inTotalCurrency, monthTotal } from './funds.ts';
 import { type GuardAccount, type GuardInput, tooOld } from './guard.ts';
 import {
   type AccountBook,
   type AccountCost,
   type AccountFigures,
+  accountCost,
+  amountOn,
   highestBudget,
   type ItemBook,
   readAccount,
+  readOn,
   roundUp,
 } from './spend.ts';
 
@@ -36,18 +33,21 @@ export interface WatchVerdict {
 
 type WatchInput = Omit<GuardInput, 'changes' | 'approved'>;
 type Interval = WatchVerdict['nextCheckMinutes'];
-type PerInterval<T> = Readonly<Record<Interval, T>>;
+/** For 15, 60 and 180 minutes; `on` picks one. */
+type PerInterval<T> = readonly [T, T, T];
 
 const MINUTE_MS = 60_000;
 /** Known spending from these shares of a limit on, in per cent, shortens the interval to 15 or 60. */
 const NEAR_PER_CENT = 80n;
 const HALF_PER_CENT = 50n;
 
-const perInterval = <T>(value: (minutes: Interval) => T): PerInterval<T> => ({
-  15: value(15),
-  60: value(60),
-  180: value(180),
-});
+const perInterval = <T>(value: (minutes: Interval) => T): PerInterval<T> => [
+  value(15),
+  value(60),
+  value(180),
+];
+const on = <T>([first, second, third]: PerInterval<T>, minutes: Interval): T =>
+  minutes === 15 ? first : minutes === 60 ? second : third;
 
 // ---------- what an account can spend unseen ----------
 
@@ -60,8 +60,10 @@ interface Span {
 /** The first day since `from` with a budget over 0; Infinity when there is none. */
 function firstDayRun({ items }: AccountBook): number {
   let first = Number.POSITIVE_INFINITY;
-  for (const { rows } of items)
-    for (const [i, minor] of rows) if (minor > 0 && i < first) first = i;
+  for (const { rows } of items) {
+    const day = rows.days.find((_, n) => (rows.amounts[n] as number) > 0);
+    if (day !== undefined && day < first) first = day;
+  }
   return first;
 }
 
@@ -92,11 +94,11 @@ function itemCouldCome(book: AccountBook, item: ItemBook, { first, last }: Span)
   const { dayPerMille } = CAPABILITIES[book.platform].spend;
   let byDay = 0n;
   const add = (i: number) => {
-    const left = dayPerMille * highestBudget(book, item, i) - 1000 * (item.read.get(i) ?? 0);
+    const left = dayPerMille * highestBudget(book, item, i) - 1000 * amountOn(item.read, i);
     if (left > 0) byDay += BigInt(left);
   };
   // before today only a day with a row had a budget, and there can be years of days without one
-  for (const i of item.rows.keys()) if (i >= first && i <= last && i < book.today) add(i);
+  for (const i of item.rows.days) if (i >= first && i <= last && i < book.today) add(i);
   for (let i = Math.max(first, book.today); i <= last; i += 1) add(i);
 
   const { lifetimeLeftMinor, states } = item;
@@ -136,18 +138,21 @@ interface Reading {
 }
 
 /** Null for malformed data, a sum outside the safe integers among them (Q41.116). */
-function readingOf(input: WatchInput, account: GuardAccount, cost: AccountCost): Reading | null {
-  const book = readAccount(input, account);
+function readingOf(
+  input: WatchInput,
+  account: GuardAccount,
+  book: AccountBook | null,
+  cost: AccountCost,
+): Reading | null {
   if (book === null || cost.missing.includes('malformed')) return null;
   const { this: thisMonth } = book.ranges;
 
   let month = 0n;
   let before = BigInt(account.spentBeforeMinor);
   for (const { read } of book.items) {
-    for (const [i, minor] of read) {
-      if (i >= thisMonth.first && i <= thisMonth.last) month += BigInt(minor);
-      else before += BigInt(minor);
-    }
+    const ofMonth = readOn(read, thisMonth.first, thisMonth.last);
+    month += ofMonth;
+    before += readOn(read, Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY) - ofMonth;
   }
   const days = perInterval((i) => touchedDays(Date.parse(input.now), account, book, i));
   // most intervals touch the same days, far from midnight all of them
@@ -158,12 +163,15 @@ function readingOf(input: WatchInput, account: GuardAccount, cost: AccountCost):
     known.set(key, coming);
     return coming;
   };
-  const onAllDays = perInterval((i) => comingOn(days[i].first, days[i].last));
+  const onAllDays = perInterval((i) => comingOn(on(days, i).first, on(days, i).last));
   const inMonth = perInterval((i) =>
-    comingOn(Math.max(days[i].first, thisMonth.first), Math.min(days[i].last, thisMonth.last)),
+    comingOn(
+      Math.max(on(days, i).first, thisMonth.first),
+      Math.min(on(days, i).last, thisMonth.last),
+    ),
   );
   // the longest interval has the largest amounts, and no month has more than all days
-  if (![Number(month), Number(before), onAllDays[180]].every(Number.isSafeInteger)) return null;
+  if (![Number(month), Number(before), on(onAllDays, 180)].every(Number.isSafeInteger)) return null;
 
   const running = book.items.filter(({ states }) => states.some(({ active }) => active));
   // what is not listed yet is a campaign of ours that is being made
@@ -174,12 +182,13 @@ function readingOf(input: WatchInput, account: GuardAccount, cost: AccountCost):
     inMonth,
     onAllDays,
     toMonthEnd: perInterval(
-      (i) => () => comingOn(Math.max(days[i].first, thisMonth.first), thisMonth.last),
+      (i) => () => comingOn(Math.max(on(days, i).first, thisMonth.first), thisMonth.last),
     ),
-    lastDay: perInterval((i) => addDays(book.days[0] as string, days[i].last)),
+    lastDay: perInterval((i) => addDays(book.days[0] as string, on(days, i).last)),
     nextMonth: book.days[book.ranges.next.first] as string,
     figures: cost.figures,
-    isBlind: running.length > 0 && tooOld(input, account),
+    isBlind:
+      running.length > 0 && tooOld(input, account, addDays(book.days[0] as string, book.today)),
     canPause: running.some(({ id }) => !others.has(id)),
   };
 }
@@ -225,7 +234,7 @@ function accountCap({ limitMinor }: GuardAccount, reading: Reading): Cap {
     limit,
     before: 0n,
     month: BigInt(reading.month),
-    couldCome: perInterval((i) => BigInt(reading.inMonth[i])),
+    couldCome: perInterval((i) => BigInt(on(reading.inMonth, i))),
     fits: isWithin(reading.figures?.minor, limit),
   };
 }
@@ -248,7 +257,7 @@ function isLeftBehind(
   return readings.some(
     ({ account: { timeZone }, reading }) =>
       reading !== null &&
-      reading.lastDay[minutes] >= nextMonth &&
+      on(reading.lastDay, minutes) >= nextMonth &&
       beginsOverADayAfter(nextMonth, account.timeZone, timeZone),
   );
 }
@@ -277,7 +286,7 @@ function totalCap(input: WatchInput, readings: Readings, worst: number | null): 
     month: converted(({ month }) => month),
     couldCome: perInterval((i) =>
       converted(({ inMonth, toMonthEnd }, one) =>
-        isLeftBehind(one, readings, i) ? toMonthEnd[i]() : inMonth[i],
+        isLeftBehind(one, readings, i) ? on(toMonthEnd, i)() : on(inMonth, i),
       ),
     ),
     fits: isWithin(worst, limit),
@@ -302,14 +311,14 @@ function fundsCap(
     limit,
     before: added(({ before }) => before),
     month: added(({ month }) => month),
-    couldCome: perInterval((i) => added(({ onAllDays }) => onAllDays[i])),
+    couldCome: perInterval((i) => added(({ onAllDays }) => on(onAllDays, i))),
     fits: typeof need === 'number' && isWithin(need, limit),
   };
 }
 
 /** Known and what could come in the interval are over the limit. */
 function isOver({ limit, before, month, couldCome: coming }: Cap, minutes: Interval): boolean {
-  const more = coming[minutes];
+  const more = on(coming, minutes);
   if (limit === null || before === null || month === null || more === null) return true;
   return before + month + more > limit;
 }
@@ -342,7 +351,7 @@ function verdictOf(
     verdict,
     cause,
     knownMinor: month,
-    couldComeMinor: inMonth[minutes],
+    couldComeMinor: on(inMonth, minutes),
     nextCheckMinutes: minutes,
   });
 
@@ -362,12 +371,14 @@ function verdictOf(
  * throws; what cannot be known counts as over.
  */
 export function watchSpend(input: Omit<GuardInput, 'changes' | 'approved'>): WatchVerdict[] {
-  const costs = accountCosts(input);
+  const costs = new Map<string, AccountCost>();
   const readings = [...input.accounts]
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
     .map((account) => {
-      const cost = costs.get(account.id) as AccountCost;
-      return { account, reading: readingOf(input, account, cost) };
+      const book = readAccount(input, account);
+      const cost = accountCost(input, account, book);
+      costs.set(account.id, cost);
+      return { account, reading: readingOf(input, account, book, cost) };
     });
   // every account counts here, before the first verdict: `total` and `funds` give it to others
   const total = totalCap(input, readings, monthTotal(input, costs, 'minor').minor);

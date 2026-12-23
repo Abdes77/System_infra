@@ -40,23 +40,29 @@ const at = kept((day: string): number => Date.parse(`${day}T00:00:00Z`));
 const textOf = kept((ms: number): string => new Date(ms).toISOString().slice(0, 10));
 const plus = (day: string, n: number): string => textOf(at(day) + n * DAY);
 const daysFrom = (a: string, b: string): number => (at(b) - at(a)) / DAY;
-const isDay = (day: string): boolean =>
-  /^\d{4}-\d\d-\d\d$/.test(day) && !Number.isNaN(at(day)) && plus(day, 0) === day;
+const isDay = kept(
+  (day: string): boolean =>
+    /^\d{4}-\d\d-\d\d$/.test(day) && !Number.isNaN(at(day)) && plus(day, 0) === day,
+);
+
+const dayAfter = kept((day: string): string => plus(day, 1));
 
 /** All days from `a` to `b`, both included. */
 function span(a: string, b: string): string[] {
   const list: string[] = [];
-  for (let day = a; day <= b; day = plus(day, 1)) list.push(day);
+  for (let day = a; day <= b; day = dayAfter(day)) list.push(day);
   return list;
 }
-const firstOf = (day: string): string => `${day.slice(0, 7)}-01`;
-const firstOfNext = (day: string): string => firstOf(plus(firstOf(day), 31));
+const firstOf = kept((day: string): string => `${day.slice(0, 7)}-01`);
+const firstOfNext = kept((day: string): string => firstOf(plus(firstOf(day), 31)));
 const lastOf = (day: string): string => plus(firstOfNext(day), -1);
 const daysIn = (day: string): number => daysFrom(firstOf(day), firstOfNext(day));
 
 const weekdayOf = kept((day: string): number => new Date(at(day)).getUTCDay());
-const weekOf = (day: string, startsOn: number): string =>
-  plus(day, -((weekdayOf(day) - startsOn + 7) % 7));
+const weeksFrom = kept((startsOn: number) =>
+  kept((day: string): string => plus(day, -((weekdayOf(day) - startsOn + 7) % 7))),
+);
+const weekOf = (day: string, startsOn: number): string => weeksFrom(startsOn)(day);
 const wholeWeek = kept((start: string): readonly string[] => span(start, plus(start, 6)));
 const wholeMonth = kept((first: string): readonly string[] => span(first, lastOf(first)));
 
@@ -71,20 +77,21 @@ function localDay(instant: number, zone: string): string {
   return format.format(instant);
 }
 
-const starts = new Map<string, number>();
+/** Per zone the start of a day. */
+const startsIn = kept((zone: string) => kept((day: string): number => findStart(day, zone)));
+
 /** The first quarter of an hour that belongs to the day: every zone of today changes on a quarter. */
-function dayStart(day: string, zone: string): number {
-  const known = starts.get(`${zone} ${day}`);
-  if (known !== undefined) return known;
+function findStart(day: string, zone: string): number {
   const earliest = at(day) - 16 * 60 * MINUTE;
-  // first in steps of two hours, then again by quarters from two steps before: a clock put back at midnight
-  // can show the day before once more
+  // first in steps of eight hours and of two, then again by quarters from two steps before: a clock put
+  // back at midnight can show the day before once more
   const step = 120 * MINUTE;
   let instant = earliest;
+  while (localDay(instant, zone) < day) instant += 4 * step;
+  instant = Math.max(earliest, instant - 4 * step);
   while (localDay(instant, zone) < day) instant += step;
   instant = Math.max(earliest, instant - 2 * step);
   while (localDay(instant, zone) < day) instant += 15 * MINUTE;
-  starts.set(`${zone} ${day}`, instant);
   return instant;
 }
 
@@ -103,7 +110,8 @@ const big = (n: number): bigint => BigInt(n);
 const least = (a: bigint, b: bigint): bigint => (a < b ? a : b);
 const most = (a: bigint, b: bigint): bigint => (a > b ? a : b);
 const notBelow0 = (a: bigint): bigint => most(a, 0n);
-const sum = (list: bigint[]): bigint => list.reduce((a, b) => a + b, 0n);
+/** Of amounts up to 100,000,000,000, so the sum of up to 90,000 of them is exact before it is a `bigint`. */
+const sum = (list: readonly number[]): bigint => big(list.reduce((a, b) => a + b, 0));
 const roundedUp = (thousandths: bigint): bigint => (thousandths + 999n) / 1000n;
 
 // ---------- the cost of one item (Q41.111, Q41.113) ----------
@@ -122,7 +130,6 @@ interface State {
 }
 
 interface Context {
-  now: number;
   today: string;
   account: GuardAccount;
   /** The rows of `spend` of this item since `from`. */
@@ -133,6 +140,8 @@ interface Context {
   figures: ReadonlyMap<string, number>;
   /** Q41.111, 1; the same for every item of the account. */
   settled: (day: string) => boolean;
+  /** Q41.113: the last local day on which a change in flight can start to work. */
+  worksOn: string;
 }
 
 /** What was read on settled days (minor units) and the open part (thousandths). */
@@ -160,28 +169,28 @@ function rangeDays(
 }
 
 function costOf(range: Range, state: State, context: Context): Parts {
-  const { now, today, account, item, budgets, figures, settled } = context;
-  const { from, timeZone } = account;
-  const { period, dayPerMille, effectMinutes } = CAPABILITIES[account.platform].spend;
+  const { today, account, item, budgets, figures, settled, worksOn } = context;
+  const { from } = account;
+  const { period, dayPerMille } = CAPABILITIES[account.platform].spend;
   const { platform } = account;
   const f = big(dayPerMille);
   const { daily: b } = state;
   const since = item.since;
 
-  const read = (day: string): bigint => big(figures.get(day) ?? 0);
-  const readOn = (days: readonly string[]): bigint => sum(days.map(read));
+  const readOn = (days: readonly string[]): bigint =>
+    sum(days.map((day) => figures.get(day)).filter((minor) => minor !== undefined));
 
   // Q41.111, 2
   const ended = state.endDay !== null && state.endDay < today;
   const row = (day: string): number => (day < from ? 0 : (budgets.get(day) ?? 0));
-  const budget = (day: string): bigint => {
+  const budget = (day: string): number => {
     const runs =
       day >= today &&
       state.active &&
       (range === 'next' ? !ended : state.endDay === null || day <= state.endDay);
-    return big(runs ? Math.max(row(day), b ?? 0) : row(day));
+    return runs ? Math.max(row(day), b ?? 0) : row(day);
   };
-  const highest = (days: readonly string[]): bigint => days.map(budget).reduce(most, 0n);
+  const highest = (days: readonly string[]): bigint => big(Math.max(0, ...days.map(budget)));
   const byDay = (days: string[]): bigint => f * sum(days.map(budget));
 
   // Q41.111, 4
@@ -236,7 +245,6 @@ function costOf(range: Range, state: State, context: Context): Parts {
   };
 
   // Q41.113, state B
-  const worksOn = localDay(now + effectMinutes * MINUTE, timeZone);
   const inFlightBound = (open: string[], first: string, last: string): bigint => {
     if (period.kind === 'week' && platform !== 'meta') return byDay(open);
     const b2 = big(b ?? 0);
@@ -246,7 +254,7 @@ function costOf(range: Range, state: State, context: Context): Parts {
     const late = worksOn >= first && worksOn <= last;
     const full = period.kind === 'week' ? 7250n : fullMonth(first);
     const anew = most(full, period.kind === 'week' ? 0n : big(1000 * daysIn(first)));
-    const early = f * most(b2, budget(worksOn));
+    const early = f * most(b2, big(budget(worksOn)));
     if (first > today) {
       if (!late) return least(byDay(open), full * b2);
       return (platform === 'amazon' ? byDay(open) : least(byDay(open), anew * b2)) + early;
@@ -258,7 +266,7 @@ function costOf(range: Range, state: State, context: Context): Parts {
     const after = open.filter((day) => day >= today);
     return (
       byDay(open.filter((day) => day < today)) +
-      least(byDay(after), f * budget(today) + most(anew * b2, tomorrow))
+      least(byDay(after), f * big(budget(today)) + most(anew * b2, tomorrow))
     );
   };
 
@@ -268,7 +276,9 @@ function costOf(range: Range, state: State, context: Context): Parts {
   const groups = new Map<string, string[]>();
   for (const day of openDays) {
     const first = period.kind === 'week' ? weekOf(day, period.startsOn) : firstOf(day);
-    groups.set(first, [...(groups.get(first) ?? []), day]);
+    const group = groups.get(first);
+    if (group === undefined) groups.set(first, [day]);
+    else group.push(day);
   }
   let open = 0n;
   for (const [first, group] of groups) {
@@ -359,7 +369,7 @@ function malformed(account: GuardAccount, inFlight: ChangeAction[]): boolean {
     isAmount(account.spentBeforeMinor, 1_000_000_000_000) &&
     instants.every(isInstant) &&
     allDiffer(items.map((i) => i.id)) &&
-    allDiffer(spend.map((s) => JSON.stringify([s.itemId, s.day]))) &&
+    allDiffer(spend.map((s) => `${s.day} ${s.itemId}`)) &&
     items.every((i) => allDiffer(i.days.map((d) => d.day)))
   );
 }
@@ -394,14 +404,18 @@ function accountCost(account: GuardAccount, now: number, inFlight: ChangeAction[
   }
 
   // Q41.111, 1
-  const { settleHours } = CAPABILITIES[account.platform].spend;
+  const { settleHours, effectMinutes } = CAPABILITIES[account.platform].spend;
   const readAt =
     account.figuresReadAt === null ? null : Math.min(Date.parse(account.figuresReadAt), now);
-  const settled = kept(
-    (day: string): boolean =>
-      readAt !== null &&
-      dayStart(plus(day, 1), account.timeZone) + settleHours * 60 * MINUTE <= readAt,
-  );
+  const startIn = startsIn(account.timeZone);
+  const isSettled = (day: string): boolean =>
+    readAt !== null && startIn(dayAfter(day)) + settleHours * 60 * MINUTE <= readAt;
+  // Days are settled in their order, so the first that is not tells it of every day that is asked for: none
+  // of them is before both `from` and this month.
+  let open = [account.from, firstOf(today)].sort()[0] as string;
+  while (isSettled(open)) open = dayAfter(open);
+  const settled = (day: string): boolean => day < open;
+  const worksOn = localDay(now + effectMinutes * MINUTE, account.timeZone);
   const total = { this: 0n, next: 0n, end: 0n };
   for (const item of items) {
     const named = inFlight.filter((a) => {
@@ -411,7 +425,6 @@ function accountCost(account: GuardAccount, now: number, inFlight: ChangeAction[
     });
     const spend = account.spend.filter((s) => s.itemId === item.id && s.day >= account.from);
     const context: Context = {
-      now,
       today,
       account,
       spend,
@@ -419,6 +432,7 @@ function accountCost(account: GuardAccount, now: number, inFlight: ChangeAction[
       budgets: new Map(item.days.map(({ day, maxMinor }) => [day, maxMinor])),
       figures: new Map(spend.map(({ day, minor }) => [day, minor])),
       settled,
+      worksOn,
     };
     const states = statesOf(item, named, account.platform);
     for (const state of states) {

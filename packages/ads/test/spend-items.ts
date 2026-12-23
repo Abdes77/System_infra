@@ -187,34 +187,37 @@ const itemParts = (() => {
   });
 })();
 
+type ItemParts = typeof itemParts extends fc.Arbitrary<infer T> ? T : never;
+
 /** Row and figure `n` are of `n` days before tomorrow. */
-function item(id: string, today: string, from: string) {
-  return itemParts.map((x) => {
-    const dayOf = (n: number) => dayBefore(today, n - 1);
-    const days = x.rows.flatMap((minor, n) => {
-      const maxMinor = x.usual ?? minor;
-      return maxMinor === null || (n === 0 && minor === null) ? [] : [{ day: dayOf(n), maxMinor }];
-    });
-    const made: GuardItem = {
-      id,
-      ours: true,
-      status: x.status,
-      dailyMinor: x.dailyMinor,
-      lifetimeLeftMinor: x.hasLifetime && x.dailyMinor !== 1000 ? x.lifetimeLeftMinor : null,
-      endDay: x.end === null ? null : addDays(today, x.end),
-      days,
-      since: x.since && {
-        day: addDays(today, -x.since.ago),
-        previousMaxMinor: x.since.previousMaxMinor,
-        ...(x.since.moved ? { endDayMoved: true as const } : {}),
-      },
-      edits: [],
-    };
-    const spend = x.figures.flatMap((minor, n) =>
-      minor === null || n === 0 || dayOf(n) < from ? [] : [{ itemId: id, day: dayOf(n), minor }],
-    );
-    return { item: made, spend };
-  });
+function itemOf(x: ItemParts, id: string, today: string, from: string) {
+  const dayOf = (n: number) => dayBefore(today, n - 1);
+  const days: GuardItem['days'] = [];
+  for (const [n, minor] of x.rows.entries()) {
+    const maxMinor = x.usual ?? minor;
+    if (maxMinor !== null && (n > 0 || minor !== null)) days.push({ day: dayOf(n), maxMinor });
+  }
+  const made: GuardItem = {
+    id,
+    ours: true,
+    status: x.status,
+    dailyMinor: x.dailyMinor,
+    lifetimeLeftMinor: x.hasLifetime && x.dailyMinor !== 1000 ? x.lifetimeLeftMinor : null,
+    endDay: x.end === null ? null : addDays(today, x.end),
+    days,
+    since: x.since && {
+      day: addDays(today, -x.since.ago),
+      previousMaxMinor: x.since.previousMaxMinor,
+      ...(x.since.moved ? { endDayMoved: true as const } : {}),
+    },
+    edits: [],
+  };
+  const spend: GuardAccount['spend'] = [];
+  for (const [n, minor] of x.figures.entries()) {
+    if (minor === null || n === 0 || dayOf(n) < from) continue;
+    spend.push({ itemId: id, day: dayOf(n), minor });
+  }
+  return { item: made, spend };
 }
 
 export interface Made {
@@ -231,48 +234,53 @@ const readParts = fc.record({
   ),
 });
 
+const oneOrTwo = fc.oneof(
+  { weight: 3, arbitrary: fc.tuple(itemParts) },
+  { weight: 1, arbitrary: fc.tuple(itemParts, itemParts) },
+);
+const madeParts = (platform: AdsPlatform, today: string, most: number) =>
+  fc.record({
+    made: oneOrTwo,
+    inFlight: fc.array(changeInFlight(platform, today), { maxLength: most }),
+  });
+/** Made once for all that they hang on, as `changesInFlight`. */
+const partsOfMade = new Map<string, ReturnType<typeof madeParts>>();
+
 /** One connected account of the platform with one or two items; `most` changes in flight at most. */
 export function madeAccount(platform: AdsPlatform, most = 3): fc.Arbitrary<Made> {
   return now.chain(({ zone, at }) => {
     const today = localDayAt(at, zone);
     const monthStart = firstDay(monthOf(today));
+    const key = `${platform} ${today} ${most}`;
+    const parts = partsOfMade.get(key) ?? madeParts(platform, today, most);
+    partsOfMade.set(key, parts);
     return readParts.chain(({ back, readAgo }) => {
       const from = addDays(monthStart, -back);
-      return fc
-        .record({
-          made: fc.oneof(
-            { weight: 3, arbitrary: fc.tuple(item('c', today, from)) },
-            {
-              weight: 1,
-              arbitrary: fc.tuple(item('c', today, from), item('d', today, from)),
-            },
-          ),
-          inFlight: fc.array(changeInFlight(platform, today), { maxLength: most }),
-        })
-        .map(({ made, inFlight }) => {
-          const account: GuardAccount = {
-            id: 'acc',
-            platform,
-            origin: 'connected',
-            currency: 'USD',
-            timeZone: zone,
-            mode: 'automatic',
-            stopped: false,
-            limitMinor: null,
-            figuresReadAt: readAgo === null ? null : iso(at - readAgo * MINUTE),
-            from,
-            spend: made.flatMap((m) => m.spend),
-            spentBeforeMinor: 0,
-            items: made.map((m) => m.item),
-          };
-          // the same create twice stands for one campaign; the reference takes the first
-          const creates = inFlight.filter((c) => c.action.kind === 'create_campaign');
-          const kept = inFlight.filter(
-            (c) => c.action.kind !== 'create_campaign' || c === creates[0],
-          );
-          const input: SpendInput = { now: iso(at), accounts: [account], inFlight: kept };
-          return { input, account, today };
-        });
+      return parts.map(({ made: drawn, inFlight }) => {
+        const made = drawn.map((x, n) => itemOf(x, NAMES[n] as string, today, from));
+        const account: GuardAccount = {
+          id: 'acc',
+          platform,
+          origin: 'connected',
+          currency: 'USD',
+          timeZone: zone,
+          mode: 'automatic',
+          stopped: false,
+          limitMinor: null,
+          figuresReadAt: readAgo === null ? null : iso(at - readAgo * MINUTE),
+          from,
+          spend: made.flatMap((m) => m.spend),
+          spentBeforeMinor: 0,
+          items: made.map((m) => m.item),
+        };
+        // the same create twice stands for one campaign; the reference takes the first
+        const creates = inFlight.filter((c) => c.action.kind === 'create_campaign');
+        const kept = inFlight.filter(
+          (c) => c.action.kind !== 'create_campaign' || c === creates[0],
+        );
+        const input: SpendInput = { now: iso(at), accounts: [account], inFlight: kept };
+        return { input, account, today };
+      });
     });
   });
 }

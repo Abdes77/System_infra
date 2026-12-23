@@ -21,6 +21,7 @@ import {
   withItem,
 } from './spend-items.ts';
 
+/** For both, a comparison comes before its `expect`, which takes longer than all the rest of it. */
 const RANGES = ['this', 'next'] as const;
 /** An item of the account, or the campaign in flight with this id; what only has figures is empty. */
 function itemOf({ accounts, inFlight }: SpendInput, id: string): GuardItem {
@@ -45,7 +46,10 @@ describe.each(PLATFORMS)('%s', (platform) => {
       fc.property(made, ([{ input }, more]) => {
         const after = { ...input, inFlight: [...input.inFlight, more] };
         const [higher, less] = [costsOf(after), costsOf(input)];
-        for (const range of RANGES) expect(isAtLeast(higher[range], less[range])).toBe(true);
+        for (const range of RANGES) {
+          if (isAtLeast(higher[range], less[range])) continue;
+          expect(isAtLeast(higher[range], less[range])).toBe(true);
+        }
       }),
       { numRuns: 200, seed: 11 },
     );
@@ -69,7 +73,9 @@ describe.each(PLATFORMS)('%s', (platform) => {
         const turned = { ...input, inFlight: other.inFlight, accounts };
         const mixed = withItem(turned, { days: other.days });
         const [is, was] = [costsOf(mixed), costsOf(input)];
-        for (const range of RANGES) expect(is[range]).toBe(was[range]);
+        for (const range of RANGES) {
+          if (!Object.is(is[range], was[range])) expect(is[range]).toBe(was[range]);
+        }
       }),
       { numRuns: 100, seed: 12 },
     );
@@ -85,7 +91,10 @@ describe.each(PLATFORMS)('%s', (platform) => {
         const [low, high] = [Math.min(a, b), Math.max(a, b)];
         const lower = costsOf(withItem(input, { dailyMinor: low }));
         const higher = costsOf(withItem(input, { dailyMinor: high }));
-        for (const range of RANGES) expect(isAtLeast(higher[range], lower[range])).toBe(true);
+        for (const range of RANGES) {
+          if (isAtLeast(higher[range], lower[range])) continue;
+          expect(isAtLeast(higher[range], lower[range])).toBe(true);
+        }
       }),
       { numRuns: 200, seed: 13 },
     );
@@ -152,8 +161,9 @@ describe.each(PLATFORMS)('%s', (platform) => {
         const [ofMoved, ofOther] = [costsOf(moved), costsOf(without)];
         for (const range of RANGES) {
           const [a, b] = [ofMoved[range], ofOther[range]];
-          if (platform === 'google' && p !== 0) expect(isAtLeast(b, a)).toBe(true);
-          else expect(a).toBe(b);
+          if (platform === 'google' && p !== 0) {
+            if (!isAtLeast(b, a)) expect(isAtLeast(b, a)).toBe(true);
+          } else if (!Object.is(a, b)) expect(a).toBe(b);
         }
       }),
       { numRuns: 100, seed: 15 },

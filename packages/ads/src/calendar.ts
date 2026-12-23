@@ -3,8 +3,8 @@
 // follows from where it and the next one start. Every wrong input throws a `RangeError`.
 //
 // The first instant of a day is adapted from `startOfDay` of `packages/print/src/report/range.ts` (own
-// code). It is kept in memory per zone, and the number of a day per text; that changes the speed, never a
-// result.
+// code). It is kept in memory per zone, and the number of a day per text and its text per number; that changes
+// the speed, never a result.
 import { isTimeZone } from '@erp/money';
 
 const DAY_MS = 86_400_000;
@@ -36,7 +36,7 @@ const MAX_TEXTS = 4000;
 const numbers = new Map<string, number>();
 
 /** Days since 1970 of a day text; null for a text that is no day. */
-function numberOf(day: string): number | null {
+export function numberOf(day: string): number | null {
   const known = numbers.get(day);
   if (known !== undefined) return known;
   const n = readDay(day);
@@ -68,7 +68,19 @@ function parse(day: string): number {
   return n;
 }
 
+/** The texts written so far, the other way round. */
+const texts = new Map<number, string>();
+
 function textOf(n: number): string {
+  const known = texts.get(n);
+  if (known !== undefined) return known;
+  const text = writeDay(n);
+  if (texts.size >= MAX_TEXTS) texts.clear();
+  texts.set(n, text);
+  return text;
+}
+
+function writeDay(n: number): string {
   if (!Number.isInteger(n) || n < FIRST_DAY || n > LAST_DAY) {
     throw new RangeError('not a day of the years 0001 to 9999');
   }

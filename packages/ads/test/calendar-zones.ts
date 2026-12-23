@@ -35,8 +35,9 @@ function changesOf(year: number, zone: string): readonly number[] {
   const known = changes.get(`${year} ${zone}`);
   if (known !== undefined) return known;
   const format = new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'longOffset' });
-  const offset = (at: number) =>
-    format.formatToParts(at).find((part) => part.type === 'timeZoneName')?.value;
+  // `1/16/2027, GMT-05:00`; the parts of it take twice as long
+  const offset = (at: number) => /, (GMT.*)$/.exec(format.format(at))?.[1];
+  expect(offset(Date.UTC(year, 0, 1))).toBeDefined();
   const found: number[] = [];
   let after = offset(Date.UTC(year, 0, 1));
   for (let day = Date.UTC(year, 0, 1); day < Date.UTC(year + 1, 0, 1); day += DAY) {

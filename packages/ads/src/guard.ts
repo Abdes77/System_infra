@@ -21,13 +21,18 @@ import {
 import { itemAfter } from './item.ts';
 import type { AccountOrigin, AdsPlatform } from './model.ts';
 import {
+  type AccountBook,
   type AccountCost,
-  accountCost,
+  type AccountFigures,
   endDayStartsAnew,
+  type ItemBook,
   type ItemCost,
+  isSoundChange,
   itemCost,
+  lacking,
   type NoFigures,
   readAccount,
+  readItem,
   roundUp,
   type SpendRange,
 } from './spend.ts';
@@ -142,14 +147,26 @@ export interface GuardVerdict {
 /** The most an item can cost in each range; `missing` says why a range has none. */
 interface ItemFigures {
   ranges: Readonly<Record<SpendRange, ItemCost | null>>;
+  /** The members of `AccountFigures`, of this item alone; null when a range has none. */
+  whole: Readonly<Record<keyof AccountFigures, bigint>> | null;
   missing: readonly NoFigures[];
 }
 
+function itemFigures(ranges: ItemFigures['ranges'], missing: readonly NoFigures[]): ItemFigures {
+  const { this: month, next, end } = ranges;
+  if (!month || !next || !end) return { ranges, whole: null, missing };
+  const whole = {
+    minor: roundUp(month.settled) + roundUp(month.open),
+    nextMinor: roundUp(next.settled) + roundUp(next.open),
+    untilEndMinor: roundUp(end.open),
+    spentMinor: roundUp(end.settled),
+  };
+  return { ranges, whole, missing };
+}
+
 const RANGES: readonly SpendRange[] = ['this', 'next', 'end'];
-const MALFORMED: ItemFigures = {
-  ranges: { this: null, next: null, end: null },
-  missing: ['malformed'],
-};
+const NO_RANGES: ItemFigures['ranges'] = { this: null, next: null, end: null };
+const MALFORMED = itemFigures(NO_RANGES, ['malformed']);
 /**
  * The most looks one item may have. A list with one change of each kind makes less than 20; one that makes
  * more is not worked out, and counts as data that cannot be computed: nothing is raised on it.
@@ -157,10 +174,7 @@ const MALFORMED: ItemFigures = {
 const MAX_VARIANTS = 256;
 const NOTHING: ItemCost = { settled: 0n, open: 0n };
 /** An item that is not there costs nothing. */
-const NO_ITEM: ItemFigures = {
-  ranges: { this: NOTHING, next: NOTHING, end: NOTHING },
-  missing: [],
-};
+const NO_ITEM = itemFigures({ this: NOTHING, next: NOTHING, end: NOTHING }, []);
 /** The changes that say what an item may spend. */
 const SPENDING: ReadonlySet<ChangeAction['kind']> = new Set([
   'set_status',
@@ -168,20 +182,27 @@ const SPENDING: ReadonlySet<ChangeAction['kind']> = new Set([
   'set_end_day',
 ]);
 
+/** What an item may look like, and the text of it by which equal ones are known, once it was asked. */
+interface Look {
+  item: GuardItem;
+  text: string | null;
+}
+
 /** One account that can be computed, with everything counted on it so far. */
 interface Book {
   account: GuardAccount;
-  /** The first day of the month the account is in. */
-  monthStart: string;
-  spend: ReadonlyMap<string, GuardAccount['spend']>;
+  /** The account as it was read, with the changes in flight before the list. */
+  read: AccountBook;
   /**
-   * What each listed item may look like: as it was, and after every selection of the changes counted as
-   * applied. The higher cost counts per range.
+   * What a listed item may look like after every selection of the changes counted as applied, itself among
+   * them; only of the items with such a change. The higher cost counts per range.
    */
-  variants: Map<string, readonly GuardItem[]>;
+  variants: Map<string, readonly Look[]>;
   /** The changes counted as in flight (Q41.113). */
   flying: Change[];
   figures: Map<string, ItemFigures>;
+  /** The figures of listed items with nothing in flight and nothing counted, once they were asked. */
+  alone: Map<string, ItemFigures>;
 }
 
 /** What the changes of a list are judged by. `count` adds an allowed one; nothing is ever taken out. */
@@ -193,6 +214,8 @@ export interface Ledger {
   books: ReadonlyMap<string, Book>;
   /** In flight or allowed, each with the id of its item in `objectId`. */
   counted: Change[];
+  /** What `ageOf` found of the accounts so far. */
+  ages: Map<GuardAccount, Age>;
   costs: AccountCosts;
   /** Null while all accounts are in one month; no change of the list has a part in it. */
   turn: MonthTurn | null;
@@ -210,6 +233,10 @@ function named(change: Change): Change {
   return { ...change, action: { ...action, objectId: createdId(accountId, action.planKey) } };
 }
 
+/** True for a change, `named`, of the status of a campaign without an id and a plan key. */
+const namesNothing = ({ action }: Change): boolean =>
+  action.kind === 'set_status' && action.objectId === null;
+
 /** True when a change, `named`, says something of the item: its making, status, budget or end day. */
 function isOn({ accountId, action }: Change, ofAccount: string, id: string): boolean {
   if (accountId !== ofAccount) return false;
@@ -224,57 +251,86 @@ function startsAnew({ kind }: ChangeAction, platform: AdsPlatform): boolean {
 
 const costOf = ({ settled, open }: ItemCost): bigint => settled + open;
 
-/** The account with one item only, so that a change costs the work of one item and not of all. */
-function onlyWith({ account, spend }: Book, id: string, items: GuardItem[]): GuardAccount {
-  return { ...account, items, spend: spend.get(id) ?? [], spentBeforeMinor: 0 };
-}
-
-/** The higher of the costs of all variants, each with the changes in flight on the item. */
+/**
+ * The higher of the costs of all looks of a listed item, each with the changes in flight on it; `known` is
+ * what other looks of it cost with the same changes, and counts first.
+ */
 function figuresOf(
-  now: string,
-  book: Book,
+  { read }: Book,
   id: string,
-  variants: readonly GuardItem[],
-  flying: readonly Change[],
+  looks: readonly GuardItem[],
+  inFlight: Change[],
+  known: ItemFigures | null = null,
 ): ItemFigures {
-  const inFlight = flying.filter((change) => isOn(change, book.account.id, id));
-  const most: Record<SpendRange, ItemCost | null> = { this: null, next: null, end: null };
-  const missing = new Set<NoFigures>();
-  const looks = variants.length > 0 ? variants.map((item) => [item]) : [[]];
-  for (const [n, items] of looks.entries()) {
-    const account = onlyWith(book, id, items);
-    const input = { now, accounts: [account], inFlight };
-    const read = readAccount(input, account);
-    if (read === null) return MALFORMED;
-    const item = read.items.find((one) => one.id === id);
-    if (item === undefined) continue;
-    const costs = RANGES.map((range) => itemCost(read, item, range));
-    if (costs.includes(null))
-      for (const why of accountCost(input, account).missing) missing.add(why);
-    for (const [i, range] of RANGES.entries()) {
-      const cost = costs[i] ?? null;
-      const before = most[range];
-      if (n === 0) most[range] = cost;
-      else if (before === null || cost === null) most[range] = null;
-      else if (costOf(cost) > costOf(before)) most[range] = cost;
-    }
+  const { read: figures } = read.items.find((one) => one.id === id) as ItemBook;
+  let most = known?.ranges ?? null;
+  const missing = new Set<NoFigures>(known?.missing);
+  for (const look of looks) {
+    const item = readItem(read, look, figures, inFlight);
+    if (item === null) return MALFORMED;
+    for (const why of lacking(read, [item])) missing.add(why);
+    const costs = rangesOf(read, item);
+    most =
+      most === null
+        ? costs
+        : {
+            this: higher(most.this, costs.this),
+            next: higher(most.next, costs.next),
+            end: higher(most.end, costs.end),
+          };
   }
-  return { ranges: most, missing: [...missing] };
+  return itemFigures(most ?? NO_RANGES, [...missing]);
 }
 
-/** The figures of an account from those of its items, as `accountCost` has them. */
-function costOfItems(account: GuardAccount, items: Iterable<ItemFigures>): AccountCost {
+/** Null is higher than every cost; of two equal ones the first. */
+function higher(a: ItemCost | null, b: ItemCost | null): ItemCost | null {
+  if (a === null || b === null) return null;
+  return costOf(b) > costOf(a) ? b : a;
+}
+
+function rangesOf(read: AccountBook, item: ItemBook): ItemFigures['ranges'] {
+  return {
+    this: itemCost(read, item, 'this'),
+    next: itemCost(read, item, 'next'),
+    end: itemCost(read, item, 'end'),
+  };
+}
+
+/** The same for an item that is not listed: a campaign in flight, or what only has figures. */
+function figuresOfUnlisted(
+  now: string,
+  { account }: Book,
+  id: string,
+  inFlight: Change[],
+): ItemFigures {
+  const spend = account.spend.filter(({ itemId }) => itemId === id);
+  const alone = { ...account, items: [], spend, spentBeforeMinor: 0 };
+  const read = readAccount({ now, accounts: [alone], inFlight }, alone);
+  if (read === null) return MALFORMED;
+  const item = read.items.find((one) => one.id === id);
+  if (item === undefined) return itemFigures(NO_RANGES, []);
+  return itemFigures(rangesOf(read, item), lacking(read, [item]));
+}
+
+/** The figures of an account from those of its items, as `accountCost` has them, with `step` counted. */
+function costOfItems(
+  account: GuardAccount,
+  items: ReadonlyMap<string, ItemFigures>,
+  step?: { id: string; figures: ItemFigures },
+): AccountCost {
   const missing = new Set<NoFigures>();
   let [minor, nextMinor, untilEndMinor] = [0n, 0n, 0n];
   let spentMinor = BigInt(account.spentBeforeMinor);
-  for (const { ranges, missing: ofItem } of items) {
+  const add = ({ whole, missing: ofItem }: ItemFigures) => {
     for (const why of ofItem) missing.add(why);
-    if (!ranges.this || !ranges.next || !ranges.end) continue;
-    minor += roundUp(ranges.this.settled) + roundUp(ranges.this.open);
-    nextMinor += roundUp(ranges.next.settled) + roundUp(ranges.next.open);
-    untilEndMinor += roundUp(ranges.end.open);
-    spentMinor += roundUp(ranges.end.settled);
-  }
+    if (whole === null) return;
+    minor += whole.minor;
+    nextMinor += whole.nextMinor;
+    untilEndMinor += whole.untilEndMinor;
+    spentMinor += whole.spentMinor;
+  };
+  for (const [id, figures] of items) add(step?.id === id ? step.figures : figures);
+  if (step !== undefined && !items.has(step.id)) add(step.figures);
   if (missing.has('malformed')) return { figures: null, missing: ['malformed'] };
   if (missing.size > 0) return { figures: null, missing: [...missing] };
   const figures = {
@@ -304,23 +360,48 @@ function openBook(input: GuardInput, account: GuardAccount, flying: Change[]): B
   if (read === null) return null;
   const book: Book = {
     account,
-    monthStart: read.days[read.ranges.this.first] as string,
-    spend: groupBy(account.spend, ({ itemId }) => itemId),
-    // rule 4 reads the edits from the input; without them two variants that cost the same are one
-    variants: new Map(account.items.map((item) => [item.id, [{ ...item, edits: [] }]])),
+    read,
+    variants: new Map(),
     flying,
     figures: new Map(),
+    alone: new Map(),
   };
   for (const item of read.items) {
-    const [month, next, end] = RANGES.map((range) => itemCost(read, item, range));
+    const figures = itemFigures(rangesOf(read, item), []);
     book.figures.set(
       item.id,
-      month && next && end
-        ? { ranges: { this: month, next, end }, missing: [] }
-        : figuresOf(input.now, book, item.id, book.variants.get(item.id) ?? [], flying),
+      figures.whole === null
+        ? figuresIn(input.now, book, item.id, looksOf(book, item.id), flying)
+        : figures,
     );
   }
   return book;
+}
+
+/**
+ * The figures of an item with these looks, none when it is not listed, and with these changes in flight;
+ * `known` as in `figuresOf`.
+ */
+function figuresIn(
+  now: string,
+  book: Book,
+  id: string,
+  looks: readonly GuardItem[],
+  flying: readonly Change[],
+  known: ItemFigures | null = null,
+): ItemFigures {
+  const inFlight = flying.filter((change) => isOn(change, book.account.id, id));
+  // no look is new when the change leaves the item as it was
+  if (looks.length === 0 && known !== null) return known;
+  if (looks.length === 0) return figuresOfUnlisted(now, book, id, inFlight);
+  return figuresOf(book, id, looks, inFlight, known);
+}
+
+/** What an item may look like; empty when it is not listed. */
+function looksOf({ account, variants }: Book, id: string): readonly GuardItem[] {
+  const looks = variants.get(id);
+  if (looks !== undefined) return looks.map(({ item }) => item);
+  return account.items.filter((item) => item.id === id);
 }
 
 /** The present state with everything in flight, before a change is judged. */
@@ -334,11 +415,15 @@ export function openLedger(input: GuardInput): Ledger {
     const flying = counted.filter(({ accountId }) => accountId === id);
     const book = openBook(input, account, flying);
     if (book !== null) books.set(id, book);
-    const cost = book && costOfItems(account, book.figures.values());
+    const cost = book && costOfItems(account, book.figures);
     costs.set(id, cost ?? { figures: null, missing: ['malformed'] });
   }
-  const turn = monthTurn(input, new Map([...books].map(([id, book]) => [id, book.monthStart])));
-  return { input, accounts, books, counted, costs, turn };
+  const firstDays = [...books].map(([id, { read }]): [string, string] => [
+    id,
+    read.days[read.ranges.this.first] as string,
+  ]);
+  const turn = monthTurn(input, new Map(firstDays));
+  return { input, accounts, books, counted, ages: new Map(), costs, turn };
 }
 
 // ---------- one change ----------
@@ -366,7 +451,8 @@ export interface Weighed {
   step:
     | (Pick<Book, 'flying'> & {
         id: string;
-        variants: readonly GuardItem[];
+        /** Null when they stay as they were. */
+        variants: readonly Look[] | null;
         figures: ItemFigures;
       })
     | null;
@@ -432,33 +518,54 @@ function costsMore(before: ItemFigures, after: ItemFigures): boolean {
   });
 }
 
-/** The variants of an item, and those after the change; equal ones once. */
+function textOf(look: Look): string {
+  const { status, dailyMinor, endDay, days, since } = look.item;
+  look.text ??= JSON.stringify([status, dailyMinor, endDay, days, since]);
+  return look.text;
+}
+
+function isSameLook(a: Look, b: Look): boolean {
+  return (
+    a.item.status === b.item.status &&
+    a.item.dailyMinor === b.item.dailyMinor &&
+    a.item.endDay === b.item.endDay &&
+    textOf(a) === textOf(b)
+  );
+}
+
+/** What an item may look like now, and that after the change; equal looks once. */
 function withApplied(
   { input: { now, inFlight } }: Ledger,
-  { account: { id: accountId, platform, timeZone } }: Book,
-  id: string,
-  variants: readonly GuardItem[],
+  { account: { id: accountId, platform, timeZone }, variants }: Book,
+  item: GuardItem,
   action: ChangeAction,
-): GuardItem[] {
+): readonly Look[] {
   const at = { sentAt: now, confirmedAt: now, platform, timeZone };
   // a start in flight may have worked before the change: then the old budget is in force on its day
   const mayRun = inFlight.map(named).some((change) => {
     const { action: sent } = change;
-    return sent.kind === 'set_status' && sent.status === 'active' && isOn(change, accountId, id);
+    return (
+      sent.kind === 'set_status' && sent.status === 'active' && isOn(change, accountId, item.id)
+    );
   });
-  const all = new Map<string, GuardItem>();
-  const add = (item: GuardItem) => {
-    const { status, dailyMinor, endDay, days, since } = item;
-    all.set(JSON.stringify([status, dailyMinor, endDay, days, since]), { ...item, edits: [] });
-  };
-  // in the order `itemAfter` keeps, or the number of looks would hang on the order of the input
-  const inOrder = (a: { day: string }, b: { day: string }) => (a.day < b.day ? -1 : 1);
-  for (const item of variants) add({ ...item, days: [...item.days].sort(inOrder) });
-  for (const item of variants) {
-    add(itemAfter(item, action, at));
-    if (mayRun) add(itemAfter({ ...item, status: 'active' }, action, at));
+  let before = variants.get(item.id);
+  if (before === undefined) {
+    // in the order `itemAfter` keeps, or the number of looks would hang on the order of the input; rule 4
+    // reads the edits from the input, and without them two looks that cost the same are one
+    const inOrder = (a: { day: string }, b: { day: string }) => (a.day < b.day ? -1 : 1);
+    const own = { ...item, days: [...item.days].sort(inOrder), edits: [] };
+    before = [{ item: own, text: null }];
   }
-  return [...all.values()];
+  const all = [...before];
+  const add = (after: GuardItem) => {
+    const look = { item: { ...after, edits: [] }, text: null };
+    if (!all.some((one) => isSameLook(one, look))) all.push(look);
+  };
+  for (const { item: look } of before) {
+    add(itemAfter(look, action, at));
+    if (mayRun) add(itemAfter({ ...look, status: 'active' }, action, at));
+  }
+  return all;
 }
 
 /** What the change does to the figures of its item, applied and not applied (Q41.119). */
@@ -469,31 +576,38 @@ function stepOf(ledger: Ledger, change: Change, target: Target | null): Weighed[
   const isCreate = action.kind === 'create_campaign';
   if (!isCreate && (target === null || !SPENDING.has(action.kind))) return null;
   const id = isCreate ? createdId(accountId, action.planKey) : (target as Target).id;
-  const variants = book.variants.get(id) ?? [];
   const sent = named(change);
-  // a change that could not be worked out was counted, so what follows on it cannot be either
-  if (book.figures.get(id) === MALFORMED) {
-    return { id, variants, flying: [...book.flying, sent], figures: MALFORMED };
-  }
-
-  // amounts and days that are none
-  const bare = onlyWith(book, '', []);
-  const { now } = ledger.input;
-  if (readAccount({ now, accounts: [bare], inFlight: [sent] }, bare) === null) {
-    return { id, variants, flying: [...book.flying, sent], figures: MALFORMED };
+  // a change that could not be worked out was counted, so what follows on it cannot be either; nor can one
+  // with amounts and days that are none
+  if (book.figures.get(id) === MALFORMED || !isSoundChange(sent)) {
+    return { id, variants: null, flying: [...book.flying, sent], figures: MALFORMED };
   }
 
   const { platform } = book.account;
+  const item = book.account.items.find((one) => one.id === id);
   // a second change that starts the week or the month anew counts as in flight too (Q41.119)
   const isSecond =
     startsAnew(action, platform) &&
     (target?.counted ?? []).some((earlier) => startsAnew(earlier.action, platform));
-  const flying =
-    isCreate || variants.length === 0 || isSecond ? [...book.flying, sent] : book.flying;
-  const after =
-    isCreate || variants.length === 0 ? variants : withApplied(ledger, book, id, variants, action);
-  if (after.length > MAX_VARIANTS) return { id, variants, flying, figures: MALFORMED };
-  return { id, variants: after, flying, figures: figuresOf(now, book, id, after, flying) };
+  const flying = isCreate || item === undefined || isSecond ? [...book.flying, sent] : book.flying;
+  const variants = isCreate || item === undefined ? null : withApplied(ledger, book, item, action);
+  if (variants !== null && variants.length > MAX_VARIANTS) {
+    return { id, variants: null, flying, figures: MALFORMED };
+  }
+  let looks = variants === null ? looksOf(book, id) : variants.map((look) => look.item);
+  let known: ItemFigures | null = null;
+  // with nothing more in flight the looks from before, which come first, cost what they did; but a start
+  // that names nothing is in flight on nothing here, and `readAccount` takes the plan key null for a word
+  if (variants !== null && flying === book.flying && !flying.some(namesNothing)) {
+    looks = looks.slice(book.variants.get(id)?.length ?? 1);
+    known = book.figures.get(id) ?? null;
+  }
+  return {
+    id,
+    variants,
+    flying,
+    figures: figuresIn(ledger.input.now, book, id, looks, flying, known),
+  };
 }
 
 /**
@@ -530,8 +644,9 @@ function raises(
   if (book === undefined || step === null || item === undefined) return false;
   const { platform, timeZone } = book.account;
   const after = itemAfter(item, action, { sentAt: now, confirmedAt: now, platform, timeZone });
-  const alone = (one: GuardItem) => figuresOf(now, book, step.id, [one], []);
-  return costsMore(alone(item), alone(after));
+  const before = book.alone.get(step.id) ?? figuresOf(book, step.id, [item], []);
+  book.alone.set(step.id, before);
+  return costsMore(before, figuresOf(book, step.id, [after], []));
 }
 
 /** What a change does with everything in flight and every change counted so far. */
@@ -543,8 +658,7 @@ export function weigh(ledger: Ledger, change: Change): Weighed {
   if (step === null || book === undefined) {
     return { change, target, isRaising, costs: ledger.costs, step };
   }
-  const items = new Map(book.figures).set(step.id, step.figures);
-  const cost = costOfItems(book.account, items.values());
+  const cost = costOfItems(book.account, book.figures, step);
   const costs = new Map(ledger.costs).set(change.accountId, cost);
   return { change, target, isRaising, costs, step };
 }
@@ -557,7 +671,7 @@ export function count(ledger: Ledger, { change, costs, step }: Weighed): void {
   if (step === null || book === undefined) return;
   book.flying = step.flying;
   book.figures.set(step.id, step.figures);
-  if (step.variants.length > 0) book.variants.set(step.id, step.variants);
+  if (step.variants !== null) book.variants.set(step.id, step.variants);
 }
 
 // ---------- rule 4 ----------
@@ -588,8 +702,11 @@ function todayOf(now: string, account: GuardAccount): string | null {
  * read, they count from the end of the first day with a budget. True as well when that cannot be told
  * because the account's own fields are malformed: nothing shows that its figures are new.
  */
-export function tooOld({ now }: Pick<GuardInput, 'now'>, account: GuardAccount): boolean {
-  const today = todayOf(now, account);
+export function tooOld(
+  { now }: Pick<GuardInput, 'now'>,
+  account: GuardAccount,
+  today = todayOf(now, account),
+): boolean {
   if (today === null) return true;
   let first: string | null = null;
   for (const { days } of account.items) {
@@ -631,8 +748,24 @@ function isBelowMinimum(
   return lowered !== null && -lowered < cents;
 }
 
-/** No end day after the change, or one more than 35 days after the account's today. */
-function lacksEndDay({ now }: GuardInput, account: GuardAccount, change: Change, target: Target) {
+/** `todayOf` and `tooOld` of an account of the ledger, worked out once. */
+interface Age {
+  today: string | null;
+  isOld: boolean;
+}
+
+function ageOf({ input, books, ages }: Ledger, account: GuardAccount): Age {
+  const known = ages.get(account);
+  if (known !== undefined) return known;
+  const read = books.get(account.id)?.read;
+  const today = read ? addDays(read.days[0] as string, read.today) : todayOf(input.now, account);
+  const age = { today, isOld: tooOld(input, account, today) };
+  ages.set(account, age);
+  return age;
+}
+
+/** No end day after the change, or one more than 35 days after the account's `today`. */
+function lacksEndDay(today: string | null, change: Change, target: Target): boolean {
   const { action } = change;
   // a new end day takes the place of the item's own, not of one that is in flight
   const days =
@@ -640,7 +773,6 @@ function lacksEndDay({ now }: GuardInput, account: GuardAccount, change: Change,
       ? [action.toDay, ...endDaysOf({ ...target, items: [], creates: [] })]
       : endDaysOf(target);
   if (days.includes(null)) return true;
-  const today = todayOf(now, account);
   if (today === null) return false;
   const last = addDays(today, MOST_DAYS_AHEAD);
   return days.some((day) => day !== null && isDay(day) && day > last);
@@ -709,11 +841,12 @@ function canCostNow({ step }: Weighed): boolean {
 
 /** Every reason of rule 6 that stands against a raising change, in the order of Q41.117. */
 export function raisingReasons(
-  input: GuardInput,
+  ledger: Ledger,
   accounts: readonly GuardAccount[],
   weighed: Weighed,
   sums: Sums,
 ): GuardReason[] {
+  const { input } = ledger;
   const { change, target, costs } = weighed;
   const isMissing = (...whys: NoFigures[]) =>
     [...costs.values()].some(({ missing }) => missing.some((why) => whys.includes(why)));
@@ -739,9 +872,16 @@ export function raisingReasons(
     ],
     [
       'no_end_day',
-      isMissing('no_end_day') || isFound((a, found) => lacksEndDay(input, a, change, found)),
+      isMissing('no_end_day') ||
+        isFound((a, found) => lacksEndDay(ageOf(ledger, a).today, change, found)),
     ],
-    ['no_figures', isAny((a) => todayOf(input.now, a) !== null && tooOld(input, a))],
+    [
+      'no_figures',
+      isAny((a) => {
+        const { today, isOld } = ageOf(ledger, a);
+        return today !== null && isOld;
+      }),
+    ],
   ];
   const given = reasons.filter(([, holds]) => holds).map(([reason]) => reason);
   return [...given, ...MONEY_REASONS.filter((reason) => money.has(reason))];
@@ -786,7 +926,7 @@ function judge(ledger: Ledger, weighed: Weighed, sums: Sums): Answer {
   }
   // 5 and 6
   if (isRaising) {
-    const reasons = raisingReasons(input, accounts, weighed, sums);
+    const reasons = raisingReasons(ledger, accounts, weighed, sums);
     if (reasons.length > 0) return refused(...reasons);
   }
   // 7

@@ -37,7 +37,8 @@ describe('what raises nothing at a month end', () => {
           ...input,
           changes,
         })) {
-          expect([verdict, reasons]).toEqual(['allowed', []]);
+          const isAllowed = verdict === 'allowed' && Array.isArray(reasons) && reasons.length === 0;
+          if (!isAllowed) expect([verdict, reasons]).toEqual(['allowed', []]);
           if (figures === null) without += 1;
         }
       }),
@@ -83,7 +84,8 @@ describe('watchSpend at a month end', () => {
             const [is, was] = [now.watchSpend(apart), old.watchSpend(apart)];
             for (const [n, { verdict }] of is.entries()) {
               const before = was[n]?.verdict ?? 'pause';
-              expect(RANK[verdict]).toBeGreaterThanOrEqual(RANK[before]);
+              const isMilder = !(RANK[verdict] >= RANK[before]);
+              if (isMilder) expect(RANK[verdict]).toBeGreaterThanOrEqual(RANK[before]);
               if (verdict !== before) seen.stricter += 1;
             }
           },

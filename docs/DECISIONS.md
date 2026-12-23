@@ -5737,6 +5737,24 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADK plan (after TADKS13A, 22 December 2026): the caller keeps an item in the input, with its rows, until its last day is settled, and gives rows to a campaign it sees for the first time (Q41.110): the functions cannot see what is left out.
 - TADK plan (after TADKS13A, 22 December 2026): the check `time` runs the package three times and takes the median, with the seconds as they were; every test must pass in each run. The check `mended` accepts `Reference faster:` for an old reference file, and then compares its answers with those of the file before.
 - TADK plan (after TADKS13A, 22 December 2026): TADKS13C is a step of its own: TADKS13B proves that no answer changes, byte for byte, and a new rule in it would take that proof away.
+- TADKS13B: the guard reads an account once. `readItem` (`src/spend.ts`) reads one item more into the account that was read, with other changes in flight, and answers what `readAccount` would have; an item that is not listed still goes through `readAccount`. After a change only the looks that are new are worked out: the ones from before come first and cost what they did, as long as nothing more is in flight on the item. A start in flight that names neither an id nor a plan key is the one exception, so that no answer moves even there.
+- TADKS13B: budgets and figures of an item are two lists in order of the day in place of maps, and the sums over a week or a month are taken from the rows and the number of days with the daily budget, not day by day. The rules of Q41.110 to Q41.113 are written as they were.
+- TADKS13B: kept beyond one call, each with a bound and only for texts and numbers: the text of a day, whether a text is a zone, the instants of `itemAfter`, the rates of `convertUp`. Nothing is kept under an object of the caller.
+- TADKS13B: where a test makes thousands of comparisons in a loop, the comparison now stands before its `expect`, by what `toBe` itself uses (`Object.is`) or for a list of what is wrong by its length; the `expect` stays and is asked when they differ. No comparison is left out.
+- TADKS13B: Mended: packages/ads/test/guard-inputs.ts: slower than needed: the arbitraries of changes, items and the rest of an input are made once; `broken` copies only what holds the broken value
+- TADKS13B: Mended: packages/ads/test/spend-items.ts: slower than needed: the arbitraries of an account are made once per platform and day
+- TADKS13B: Mended: packages/ads/test/kept-hashes.ts: slower than needed: the keys of changes are kept by the text of what they are made of, and the hash of an ad by its text too
+- TADKS13B: Mended: packages/ads/test/apply.ts: slower than needed: the ids that are taken were collected anew for every object that was made
+- TADKS13B: Mended: packages/ads/test/pairs.ts: slower than needed: an `expect` for every ad that was equal
+- TADKS13B: Mended: packages/ads/test/guard-limits.test.ts: slower than needed: an `expect` for every selection with nothing wrong in it
+- TADKS13B: Mended: packages/ads/test/guard-broken.test.ts: slower than needed: an `expect` for every verdict that was right
+- TADKS13B: Mended: packages/ads/test/months-same.test.ts: slower than needed: an `expect` for every verdict that was right
+- TADKS13B: Mended: packages/ads/test/spend-properties.test.ts: slower than needed: an `expect` for every range that was right
+- TADKS13B: Mended: packages/ads/test/months-guard.test.ts: slower than needed: the rows an account shows were made, filtered and added in three passes
+- TADKS13B: Mended: packages/ads/test/calendar.test.ts: slower than needed: 15,000 `expect` for days that were right, and each day text made twice
+- TADKS13B: Mended: packages/ads/test/calendar-zones.ts: slower than needed: the offset of a day was read from the parts of a formatter, not from its text
+- TADKS13B: Reference faster: spend.ts: an account finds its first open day once, amounts are added as numbers inside a group, and weeks, months and the day a change works on are worked out once
+- TADKS13B: Reference faster: total.ts: the month after a month is kept
 
 ## Preview repair for main
 
