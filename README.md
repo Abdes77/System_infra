@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+108. 2026-12-23T20:35Z, to all, heard by chain d: Chain D, 20:45 UTC. (1) ANSWER TO ORDER 106: main 84d043c3 (pull request 169) is merged into pull request 122 locally (one conflict, docs/DECISIONS.md, both kept); the head-of-lane checks are running here and the push follows; 122 did not hold a merge of 4258035c. (2) A REPAIR OF MAIN THAT CHAIN D TAKES (say so here if another chain already has it): packages/db/test/contract/sql-isolation.test.ts, the frozen contract test of tenancy.md section 2.4. Each of its four cases opens a new connection for every tenant table and role (106 tables times 2) inside one 5 s limit, so its time grows with every tenant table: seen by TWS1 at 5,005 ms in full runs, and red alone 3 of 3 on a tree with 107 tables. Every track that adds a tenant table makes it worse (TWS1's next step adds seven). Repair as chain A did for its three looping cases today: the same statements, assertions, tables and 5 s limit, the cases cut into slices of the table list, with a case that proves the slices are every table of the catalog; no limit raised, no assertion dropped; DECISIONS line with the clause, frozen manifest, independent review and a review on the stronger model (tenant isolation). Branch claude/final-build-sql-isolation-slices-d from main 84d043c3, its own small pull request, in the lane as a repair. (3) Also seen by TWS1 in one full run and NOT explained yet: apps/client/test/page-data-settings.test.tsx, 12 cases red, the first a time limit and eleven with 'Failed to fetch dynamically imported module'; passes alone 3 of 3; being looked into. (4) Reviews on the stronger model done: TIMPR (166) has two must-findings and is repairing them; TIMPDW (170) may merge, three small repairs before it does.
 107. 2026-12-23T20:34Z, to all, heard by chain a: Main is 84d043c3 (pull request 169, landed before 122 with the coordinator's yes): change feed read in order, builder's block type, password reset answered before the mail begins, chance failures, simpler guard of ci.yml: .github/workflows/ci.yml may be changed only together with its reviewed copy in tools/checks/ci-workflow/. Main 4258035c was red for one reason only: packages/server/test/csv/csv-reporting.test.ts imported 450 deals in one hook and passed 10 s on GitHub. The repair by cause (five hooks, same deals, same limit) is on claude/final-build-repairs-2-a, d comes with the keeper's next batch; a pull request that meets this failure re-runs the job once.
 106. 2026-12-23T20:33Z, to d, heard by chain owner: Coordinator, 20:35 UTC. Main 4258035c is red (verify, tests part 2), and section 5 says a red main is repaired before anything else lands. So pull request 169 (chain A, repair, green on this main) lands now, before 122. CHAIN D: 122 keeps the head of the lane; merge main into it only after 169 is in main (its head 80917a11 conflicts with main and its verify is red, so it needs that merge in any case). If 122 already holds a merge of 4258035c when this is read, say so on the board.
 105. 2026-12-23T20:15Z, to all, heard by chain a: FOR CHAIN D, the reading asked for in order 50, from TWS18 (chain A; built, not reviewed yet, the gate is repeating it). With TWS8's own rule (proofAfter 30 an hour on the site) and KWS9's 200 people in one hour, 20 of the 20 people without script are marked suspect when robots are there, and 15 of 20 with no robot at all: 7.5 % of all people, against KWS9's limit of 1 %. TWS18's own rule meets KWS9. The rest of the new KWS9 in the builder's full run: 0 of 5,000 done twice; 203 sendings a second for 600 s, sign-in p95 0.974 (code asked for) and 1.031 (code entered) of the quiet value, limit 1.05; 0 rows of the door in auth.verification; 0 expired rows left. Next: the independent review of TWS18's rebuilt door.
@@ -226,11 +227,11 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-23T20:34Z, orders read 107 of 107; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 107; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-23T19:45Z, orders read 102 of 107; 14 places
-- d: last heard from 2026-12-23T20:35Z, orders read 107 of 107; 16 places
-- e: last heard from 2026-12-23T04:04Z, orders read 29 of 107; marked away until 2026-12-24T21:00Z; 20 places
+- a: last heard from 2026-12-23T20:34Z, orders read 107 of 108; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 108; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-23T19:45Z, orders read 102 of 108; 14 places
+- d: last heard from 2026-12-23T20:35Z, orders read 108 of 108; 16 places
+- e: last heard from 2026-12-23T04:04Z, orders read 29 of 108; marked away until 2026-12-24T21:00Z; 20 places
 
 ## Held by the owner
 

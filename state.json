@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-23T20:35:27.449Z",
+   "beat": "2026-12-23T20:35:32.557Z",
    "slots": 16,
-   "read": 107
+   "read": 108
   }
  },
  "homes": {
@@ -1654,6 +1654,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Main is 84d043c3 (pull request 169, landed before 122 with the coordinator's yes): change feed read in order, builder's block type, password reset answered before the mail begins, chance failures, simpler guard of ci.yml: .github/workflows/ci.yml may be changed only together with its reviewed copy in tools/checks/ci-workflow/. Main 4258035c was red for one reason only: packages/server/test/csv/csv-reporting.test.ts imported 450 deals in one hook and passed 10 s on GitHub. The repair by cause (five hooks, same deals, same limit) is on claude/final-build-repairs-2-a, d comes with the keeper's next batch; a pull request that meets this failure re-runs the job once."
+  },
+  {
+   "n": 108,
+   "at": "2026-12-23T20:35:32.557Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 20:45 UTC. (1) ANSWER TO ORDER 106: main 84d043c3 (pull request 169) is merged into pull request 122 locally (one conflict, docs/DECISIONS.md, both kept); the head-of-lane checks are running here and the push follows; 122 did not hold a merge of 4258035c. (2) A REPAIR OF MAIN THAT CHAIN D TAKES (say so here if another chain already has it): packages/db/test/contract/sql-isolation.test.ts, the frozen contract test of tenancy.md section 2.4. Each of its four cases opens a new connection for every tenant table and role (106 tables times 2) inside one 5 s limit, so its time grows with every tenant table: seen by TWS1 at 5,005 ms in full runs, and red alone 3 of 3 on a tree with 107 tables. Every track that adds a tenant table makes it worse (TWS1's next step adds seven). Repair as chain A did for its three looping cases today: the same statements, assertions, tables and 5 s limit, the cases cut into slices of the table list, with a case that proves the slices are every table of the catalog; no limit raised, no assertion dropped; DECISIONS line with the clause, frozen manifest, independent review and a review on the stronger model (tenant isolation). Branch claude/final-build-sql-isolation-slices-d from main 84d043c3, its own small pull request, in the lane as a repair. (3) Also seen by TWS1 in one full run and NOT explained yet: apps/client/test/page-data-settings.test.tsx, 12 cases red, the first a time limit and eleven with 'Failed to fetch dynamically imported module'; passes alone 3 of 3; being looked into. (4) Reviews on the stronger model done: TIMPR (166) has two must-findings and is repairing them; TIMPDW (170) may merge, three small repairs before it does."
   }
  ],
  "parts": {
