@@ -1,17 +1,195 @@
-// Not built: TSI0S03 writes the bodies.
-import type { AutomationDef, Content, ContentProblem, PartValue } from './contract.ts';
-import { notBuilt } from './not-built.ts';
+// What a version may hold (design part 44, section 5.1; Q44.103). `checkContent` takes anything and
+// never throws: every member is read once, inside a `try`.
+import type { AutomationDef, Content, ContentProblem, PartDef, PartValue } from './contract.ts';
+import { textProblems } from './text.ts';
+
+/** The most bytes of UTF-8 a content may take as JSON. */
+const MOST_BYTES = 65_536;
+
+interface Checked {
+  codes: string[];
+  value?: PartValue;
+}
+
+const WRONG_KIND: Checked = { codes: ['wrong_kind'] };
+
+function utf8Bytes(text: string): number {
+  let bytes = 0;
+  for (const char of text) {
+    const point = char.codePointAt(0) ?? 0;
+    bytes += point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
+  }
+  return bytes;
+}
+
+/** False also for what JSON cannot write (a `BigInt`, a circle): that is refused for itself. */
+function tooLarge(members: object): boolean {
+  let least = 0;
+  let over = false;
+  try {
+    const json = JSON.stringify(members, (_key, value: unknown) => {
+      // Every value takes at least one byte, a text one for each unit: stop before a huge one.
+      least += typeof value === 'string' ? value.length || 1 : value === undefined ? 0 : 1;
+      if (least > MOST_BYTES) {
+        over = true;
+        throw new RangeError('too large');
+      }
+      return value;
+    });
+    return utf8Bytes(json) > MOST_BYTES;
+  } catch {
+    return over;
+  }
+}
+
+function checkTexts(
+  part: PartDef & { kind: 'texts' },
+  value: unknown,
+  tools: readonly string[],
+): Checked {
+  if (!Array.isArray(value)) return WRONG_KIND;
+  const length = value.length;
+  // Longer than the content may be at all: its items are not read.
+  if (length > MOST_BYTES) return { codes: ['too_many_items'] };
+  const items: string[] = [];
+  const found = new Set<string>();
+  for (let at = 0; at < length; at++) {
+    const item: unknown = value[at];
+    if (typeof item !== 'string') {
+      found.add('wrong_kind');
+      continue;
+    }
+    items.push(item);
+    if (item.length > part.maxChars) found.add('too_long');
+    for (const code of textProblems(item, [], tools)) found.add(code);
+  }
+  if (length > part.maxItems) found.add('too_many_items');
+  // The order of the table.
+  const order = [
+    'wrong_kind',
+    'too_long',
+    'too_many_items',
+    'link',
+    'email',
+    'phone',
+    'money',
+    'placeholder',
+    'tool_name',
+    'markup',
+    'invisible',
+    'direction',
+  ];
+  return { codes: order.filter((code) => found.has(code)), value: Object.freeze(items) };
+}
+
+function checkPart(part: PartDef, value: unknown, tools: readonly string[]): Checked {
+  switch (part.kind) {
+    case 'text': {
+      if (typeof value !== 'string') return WRONG_KIND;
+      const long = value.length > part.maxChars ? ['too_long'] : [];
+      return { codes: [...long, ...textProblems(value, part.placeholders ?? [], tools)], value };
+    }
+    case 'texts':
+      return checkTexts(part, value, tools);
+    case 'number': {
+      if (typeof value !== 'number' || !Number.isFinite(value)) return WRONG_KIND;
+      const codes: string[] = [];
+      if (value < part.min || value > part.max) codes.push('out_of_range');
+      if (Number(value.toFixed(part.decimals)) !== value) codes.push('too_many_decimals');
+      return { codes, value };
+    }
+    case 'choice':
+      if (typeof value !== 'string') return WRONG_KIND;
+      return { codes: part.of.includes(value) ? [] : ['not_a_choice'], value };
+    case 'switch':
+      return typeof value === 'boolean' ? { codes: [], value } : WRONG_KIND;
+  }
+}
 
 export function checkContent(
   def: AutomationDef,
   content: unknown,
 ): { ok: true; content: Content } | { ok: false; problems: ContentProblem[] } {
-  return notBuilt('TSI0S03');
+  const refused = (problems: ContentProblem[]) => ({ ok: false as const, problems });
+  // Every own member, read once. No prototype, so `__proto__` is a member like any other.
+  const members: Record<string, unknown> = Object.create(null);
+  const names = new Set<string>();
+  const unreadable = new Set<string>();
+  try {
+    if (typeof content !== 'object' || content === null || Array.isArray(content)) {
+      return refused([{ part: '', code: 'not_an_object' }]);
+    }
+    for (const name of Object.getOwnPropertyNames(content)) {
+      names.add(name);
+      try {
+        members[name] = (content as Record<string, unknown>)[name];
+      } catch {
+        unreadable.add(name);
+      }
+    }
+  } catch {
+    // A proxy that does not let itself be looked at.
+    return refused([{ part: '', code: 'not_an_object' }]);
+  }
+
+  const problems: ContentProblem[] = [];
+  const out: Record<string, PartValue> = {};
+  const tools = def.toolNames ?? [];
+  for (const part of def.parts) {
+    if (!names.has(part.key)) {
+      problems.push({ part: part.key, code: 'missing_part' });
+      continue;
+    }
+    let checked = WRONG_KIND;
+    try {
+      if (!unreadable.has(part.key)) checked = checkPart(part, members[part.key], tools);
+    } catch {
+      // A list that throws when it is read.
+    }
+    for (const code of checked.codes) problems.push({ part: part.key, code });
+    // The size is that of the copy, so a list cannot say something else when it is written as JSON.
+    if (checked.value !== undefined && !checked.codes.includes('wrong_kind')) {
+      members[part.key] = checked.value;
+    }
+    if (checked.value !== undefined) {
+      Object.defineProperty(out, part.key, { value: checked.value, enumerable: true });
+    }
+  }
+  const declared = new Set(def.parts.map((part) => part.key));
+  for (const name of [...names].filter((n) => !declared.has(n)).sort()) {
+    problems.push({ part: name, code: 'unknown_part' });
+  }
+  const huge = def.parts.some((part) => {
+    const value = members[part.key];
+    try {
+      return Array.isArray(value) && value.length > MOST_BYTES;
+    } catch {
+      return false;
+    }
+  });
+  if (huge || tooLarge(members)) problems.unshift({ part: '', code: 'too_large' });
+
+  return problems.length > 0 ? refused(problems) : { ok: true, content: Object.freeze(out) };
 }
+
+const same = (a: PartValue, b: PartValue): boolean =>
+  typeof a === 'object' && typeof b === 'object'
+    ? a.length === b.length && a.every((item, at) => item === b[at])
+    : a === b;
 
 export function differences(
   a: Content,
   b: Content,
 ): { part: string; before: PartValue; after: PartValue }[] {
-  return notBuilt('TSI0S03');
+  const parts = Object.keys(a);
+  if (parts.length !== Object.keys(b).length || !parts.every((part) => Object.hasOwn(b, part))) {
+    throw new TypeError('differences: the two contents do not have the same parts');
+  }
+  const found: { part: string; before: PartValue; after: PartValue }[] = [];
+  for (const part of parts) {
+    const before = a[part] as PartValue;
+    const after = b[part] as PartValue;
+    if (!same(before, after)) found.push({ part, before, after });
+  }
+  return found;
 }
