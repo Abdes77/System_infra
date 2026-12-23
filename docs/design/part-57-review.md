@@ -101,3 +101,30 @@ Smallest repair: `sellers` (and `summary` when amounts are in more than one curr
 - No test, KPI or database was run; K3 was read from `autobuild/kpi.json`.
 - How stored totals answer inside the store (`rollup/answer.ts`) and whether "no `disposed_on`" can be a stored-totals condition.
 - Fairness between tenants on the queue `pdf`.
+
+## Repairs (by the designer, 23 December 2026)
+
+| Finding | Repair | Where |
+| --- | --- | --- |
+| M1 | Repaired. Only invoice, credit note, supplier bill and supplier credit entries are read; the buyer's side is the net of the bill's entry without payables, VAT and exchange differences, so goods for stock (`grni`) count; both sides are taken out on lines of their own. "Still held" is gone: the amount booked to stock is named, what is still held is said to be unknown. New example that can occur | Design D13, 4.1, 4.6; TFIG8 Q57.74, Q57.76, Q57.77, Q57.81 |
+| M2 | Repaired. No level in the input; the server runs the rule for that record with the caller's rights; `NOT_FOUND` for an absent rule or item; decided items can be listed; a decision counts for others only with the named action `advice_decide` | Design D14, 3.1 (5760), 4.2, 5.1 case 5; TFIG4 Q57.85, Q57.92, Q57.93 |
+| M3 | Repaired by building it. `defineFigure` with a context that is not the request; block `report.figures` with print half, sheet and screen; read under the export rule; one test over all registered figures; inside TFIG6's review, now on Fable. The claim about workflows is struck: no step reads a figure there | Design D12, 4.2, 4.7, 5.1 case 9, 5.2, 5.3; TFIG6 Q57.33, Q57.34, Q57.117, S08, S11, S15; TFIG2 Q57.40; TFIG8 Q57.81 |
+| M4 | Repaired. One rule for every line, target, actual and entry about another person: action and setting, also for plan editors; the query runs under `actionPolicy`; entries behind a share only for oneself or with both; row "hours" added | Design D11, 5.2, 6; TFIG6 Q57.29; TFIG2 Q57.39, Q57.41; TFIG3 Q57.63, Q57.65, Q57.66 |
+| M5 | Repaired. `report_deliveries.perm_version` with branches and groups, written by `build`, compared by `send`; cases in KFG2 | Design 3.1 (5701), 4.5, 5.1 case 10; TFIG1 Q57.6, Q57.9 |
+| M6 | Repaired. Deliveries are kept over a restore; `arm` starts from the newest kept delivery; "restored as paused" is dropped; restore case in KFG1 | Design 3.1, 3.4; TFIG1 Q57.15, S12 |
+| M7 | Repaired. `currency` with a default for sellers; converted before rank and share; without a rate no rank and no share for anybody; example in two currencies | Design D11, 4.2, 4.6; TFIG2 Q57.37, Q57.39 |
+| S1 | Repaired. Audience `member`, its real answers are final, `sent_before_change` when the key is in use after a rebuild | Design 4.5; TFIG1 Q57.9 |
+| S2 | Repaired. The output row is made by the build itself, builds run on `bulk`, KFG10 measures a person's own export during the batch | Design 4.4, 4.5, Scale; TFIG1 Q57.8, KFG10 |
+| S3 | Repaired. Three statements are named, the target follows the first measurement, the size at which the guard stops is written, no advice to narrow; month ends from two totals; candidates of a rule bounded; a truncated total is refused. The daily notice is gone | Design D1, 9; TFIG2 Q57.37, Q57.45, KFG7; TFIG6 Q57.27; TFIG7 Q57.54; TFIG4 Q57.90 |
+| S4 | Repaired. The money family: all visible or none of its measures; issue `family_split`; one tag asked of TSAL2 and TIP3 | Design D4, A48-57-2; TFIG6 Q57.22; TFIG2 Q57.40 |
+| S5 | Repaired. Said as the one exception, audited, lines of persons only with the right | Design D10; TFIG6 Q57.27 |
+| S6 | Repaired. (a) gone with the notice; (b) the day the situation began is kept; (c) a purchasing gap is decided for oneself only; (d) stock and the last 30 days; (e) A48-57-5 asks for the date of the last price | Design D14, 3.1, A48-57-5; TFIG4 Q57.86, Q57.92, Q57.93 |
+| S7 | Repaired. A series names its own measure, revenue for a turnover index, and its adjustment; the owner's question says that there is no share at first | Design D15, 4.6; TFIG9 Q57.100, Q57.102; shared lines C57-3 |
+| S8 | Repaired. (a) one read, document after the model; (b) 11 seconds, 5 for rendering; (c) calendar, plus two presets for the fiscal year; (d) needs of the key; (e) the "opened" figure is dropped; (f) 5 own schedules per person apart from the workspace's 20 | Design D7, 3.1, 4.3, 4.5; TFIG1 Q57.1, Q57.4, Q57.12, Q57.14 |
+| S9 | Repaired. The stop is track TBUY6; 5702, the staff procedures and the clause are gone here | Design 3.1, 6, 11; TFIG1 needs, Q57.16 |
+| S10 | Repaired in part. TWRK4 is wanted only; TBUY1 is reached through TSAL2; the end-to-end test is TFIG2's; part 54 named rightly. Declined: TS9B stays a need of TFIG2, because step S02 changes its file `totals/plan-tenant.ts`, which is not in `main`; it needs nothing of parts 48 to 58, so TSAL2 is what the track waits for | TFIG2, TFIG3, catalog |
+| S11 | Repaired. One line per neighbour, ready to be recorded as orders | Shared lines, HAND-OVER |
+| S12 | Repaired. Group totals without a ledger (Q57.80, role `buyer`), the daily notice (Q57.94) and the registration with part 44 are cut; the duty of the help check is announced first | Design D4, 4.4, 10; TFIG8, TFIG4, TFIG1; TFIG5 Q57.109 |
+| S13 | Repaired. A scenario has up to 20 lines, so the mix varies, with worked numbers; the stock figure has number by state and asked prices | Design D10, 4.2, 4.6; TFIG6 Q57.30; TFIG7 Q57.51 |
+| S14 | Repaired. Matched over the whole period, converted month by month | Design D13; TFIG8 Q57.77 |
+| S15 | Repaired. TFIG7 asks `demandOf` through the same port when it is there | TFIG7 Q57.55 |

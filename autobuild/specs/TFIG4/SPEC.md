@@ -1,6 +1,6 @@
 # Spec of track TFIG4: exceptions and advice with evidence
 
-Part 57, figures and advice (`docs/design/part-57.md`; read D12, D14, 3.1 (5760), 4.2, 4.4, 5). Six fixed rules point at old stock, prices to review, thin margins, cost overruns, unbilled work and purchasing gaps. Each item shows its facts, how fresh they are, and the records; a person decides.
+Part 57, figures and advice (`docs/design/part-57.md`; read D12, D14, 3.1 (5760), 4.2, 4.7, 5). Six fixed rules point at old stock, prices to review, thin margins, cost overruns, unbilled work and purchasing gaps. Each item shows its facts, how fresh they are, and the records; a person decides.
 Inventory row: exceptions and advice (17.08). The public statistic, which the first cut had here, is TFIG9.
 Needs: TFIG2 (sales and outcome), TFIG7 (stock, limits), TFIG3 (unbilled work). Migration 5760; numbers 5760 to 5769 are this track's. Step ids `TFIG4S01` and on. Branch `claude/final-build-tfig4`. Feature key `figures.advice`, off.
 
@@ -15,9 +15,9 @@ app from starting when a variable is missing. Before writing a piece that is not
 ## Where the track starts
 
 - The figures, ports and settings of TFIG2, TFIG3, TFIG6 and TFIG7 in `packages/server/src/figures/`. `defineFigureSource` (TFIG1) says what is incomplete.
+- From TFIG6 also `defineFigure`, `actionPolicy`-based rights and the blocks' hooks pattern. `store.allows(typeId, 'advice_decide')` for the named action; an absent key means nobody.
 - `store.list` with a filter and an indexed order; `store.totals` without grouping stops counting at 10,000 unless asked by the server for an exact count.
 - `store.getMany` and `store.allows(typeId, 'update', recordId)` judge a record for the caller. Writes through `commitChange`.
-- `defineNotificationKind`, `notify`, `recipientAccess` for the daily notice.
 - TBUY2 (`docs/design/part-49.md`, section 10) gives `marketValueOf(ctx, unitIds)`, the last saved valuation with day and source, and `demandOf(ctx, filter, period)`, stock, sold and days of supply of one profile. Both are wanted, not needed: they are reached through `ports/market.ts` and may not exist yet.
 
 ## Reuse
@@ -26,19 +26,19 @@ The record store runs every rule as a filter. New: the registry of rules and one
 
 ## Requirements
 
-- **Q57.85 A rule.** `defineAdviceRule({ key, feature, needs, params, find })` in `packages/server/src/figures/advice/rules.ts`. `find(ctx, params, limit)` returns `{ items: { typeId, recordId, level (1 to 10), money?, facts: { labelKey, value }[], evidence: { typeId, recordId }[], sourceAt }[], total }` read only through `ctx.store` and the ports. A check refuses a rule without a catalog sentence, without a setting for each parameter, or that names a user field in `needs`.
-- **Q57.86 The six rules.** `old_stock`: own units older than the last age limit of Q57.52; level by the days over it. `price_review`: a unit for sale whose asked price has not changed for `figures.price_review_days` (60), or stands more than `figures.price_over_market` (500 basis points) above the market value when TBUY2 gives one. `thin_margin`: won sales of the last 30 days with `marginShare` under `figures.margin_floor` (no default: rule off until set). `cost_overrun`: units with `cost_over` above `figures.overrun_limit` (no default). `unbilled_work`: work done and not billed for more than `figures.unbilled_days` (3). `purchasing_gap`: kinds with days of supply (Q57.55) under `figures.supply_floor` (30) and at least 3 sold in the last 90 days.
+- **Q57.85 A rule.** `defineAdviceRule({ key, feature, needs, params, find })` in `packages/server/src/figures/advice/rules.ts`. `find(f, params, { limit, recordId? })` returns `{ items: { typeId, recordId, level (1 to 10), money?, facts: { labelKey, value }[], evidence: { typeId, recordId }[], sourceAt, situationOn? }[], total }`; with `recordId` it answers for that one record. Everything is read only through `f.store` and the ports. A check refuses a rule without a catalog sentence, without a setting for each parameter, or that names a user field in `needs`.
+- **Q57.86 The six rules.** `old_stock`: own units older than the last age limit of Q57.52; level by the days over it. `price_review`: a unit for sale whose `asked_price_changed_on` (A48-57-5) is more than `figures.price_review_days` (60) ago; when TBUY2 gives a market value, the 500 units with the oldest prices are also compared with it (`figures.price_over_market`, 500 basis points), and the answer says that only these were. `thin_margin`: won sales of the last 30 days with `marginShare` under `figures.margin_floor` (no default: rule off until set). `cost_overrun`: units in stock, or disposed of in the last 30 days, with `cost_over` above `figures.overrun_limit` (no default). `unbilled_work`: work done and not billed for more than `figures.unbilled_days` (3). `purchasing_gap`: kinds with days of supply (Q57.55) under `figures.supply_floor` (30) and at least 3 sold in the last 90 days.
   Levels, at most 10: old stock 1 + whole tens of days over the limit; price review 1 + whole thirties of days over; thin margin 1 + whole percentage points under the floor; overrun whole multiples of the limit; unbilled work 1 + whole threes of days over; purchasing gap 1 + whole threes of days under the floor.
-  An item of `purchasing_gap` is a kind, not a record: its `recordId` is the id of the group value, its evidence the last three units sold of that kind, and deciding on it needs the right to create a unit.
+  An item of `purchasing_gap` is a kind, not a record: its `recordId` is the id of the group value, its evidence the last three units sold of that kind. It depends on whose stock one sees, so a decision on it always counts for the decider alone and ends after 90 days.
   Its candidates come from one total (Q57.55). With `demandOf` present, each shown item (at most 50) takes its days of supply from there and is dropped when that number is not under the floor, so that buyer and advice show the same number. Test with the numbers of design 49, 13.4: 6 on sale and 9 sold in 45 days is 30.0 days both ways.
 - **Q57.87 Threshold in force at once.** After a changed setting the next `figures.advice.list` uses it; numbers and lists agree. Nothing is computed ahead.
 - **Q57.88 Evidence.** Each item links to at least one record the reader may open; opening it shows the facts named. A test opens every evidence id of a seeded company as the same reader.
 - **Q57.89 Freshness.** Each item has `readAt` and `sourceAt` (when the youngest fact was last changed or imported), and the notes of `defineFigureSource` for its types. The sentence says "price last changed on ...", not "recently".
-- **Q57.90 Order.** By level, then money at stake when the reader may see it, then id. At most 50 items per rule and the total. A rule that needs a hidden field is absent, with no trace that it exists for others.
+- **Q57.90 Order.** Each rule reads in the order of its own indexed field (oldest first, thinnest margin first, largest overrun first), which is the order of its level; within a level of the shown page by money at stake when the reader may see it. At most 500 candidates are read per rule to skip decided ones; at most 50 items are shown, with the total, or "more than 10,000". A rule that needs a hidden field is absent, with no trace that it exists for others.
 - **Q57.91 A person decides.** An item names what can be done (`open_page`, or a procedure with its input filled in, such as a new asked price). `figures.advice.*` never calls it. Test: a hash of all record tables before and after listing and deciding differs only by the decision.
-- **Q57.92 Deciding.** `figures.advice.decide`: `dismissed`, `snoozed` with a date at most 180 days ahead, `done`, with a reason from a fixed list. Needs the update right on the record; else `NOT_FOUND` when unreadable, `FORBIDDEN` when only readable. Two people at once: the second gets `CONFLICT` with the first decision.
-- **Q57.93 No repeating.** A decided item is left out until its level is higher than `seen_level` or `until` has passed. `done` counts like dismissed. Test: old stock dismissed at level 3 stays away for 9 days at level 3 and returns on the day it becomes 4.
-- **Q57.94 Daily notice.** Kind `figures.advice`, off until a person turns it on. Job `advice.daily` at 06:00 to 07:00 in the entity's zone, once a day per person (unique by date), at most 50 persons per workspace, worked out with each person's own access. It says how many undecided items there are per rule, never a record's name, and is not sent when there are none. It also removes decisions whose record has been gone for 90 days.
+- **Q57.92 Deciding.** `figures.advice.decide`: `dismissed`, `snoozed` with a date at most 180 days ahead, `done`, with a reason from a fixed list. The input has no level. The server runs the rule for that one record with the caller's rights; a rule absent for the caller, a record they cannot read or that is no item now: `NOT_FOUND`, the same for all. The level and the day the situation began are the ones worked out. The decision counts for everybody when the caller holds the named action `advice_decide` on the type, else for the caller alone; the answer says which. Two holders at once: the second gets `CONFLICT` with the first decision. `figures.advice.list({ decided: true })` gives the decided items the caller may read and the rule of which they may see, with who, when, why and for whom.
+- **Q57.93 No repeating.** An item with a decision that counts for the reader is left out until its level is higher than `seen_level`, `until` has passed, 400 days are over, or its situation began after the one decided on. `done` counts like dismissed. Tests: old stock dismissed at level 3 stays away for 9 days at level 3 and returns on the day it becomes 4; a price review dismissed at level 3, then a new price, returns after 60 quiet days at level 1; a seller dismisses the thin margin of their own sale and the manager still sees it.
+- **Q57.95 Screen: advice.** Block `figures.advice` on the page "Advice" of design 4.7: items by rule with facts, age of the facts and notes; open the record; do the offered step; dismiss, remind later, done, with a reason; the switch "decided". After a decision it says whether it counts for everybody or only for oneself. The limits are edited on the settings form of every module (TUI08).
 
 ## KPIs of this track
 
@@ -47,7 +47,6 @@ The record store runs every rule as a filter. New: the registry of rules and one
 | Rules right | the six rules find exactly the planted records in both example companies, 0 others | `pnpm test packages/server/test/figures/advice.test.ts` |
 | Repeats | 0 repeated items over 60 simulated days | `pnpm test packages/server/test/figures/advice-repeat.test.ts` |
 | `figures.advice.list` with 100,000 units and 1,000,000 sales | p95 at most 1,000 ms | the first test, printed |
-| Part 57 end to end | a branch manager gets from a missed target to its sales; group management compares two branches; the manager cannot read the other branch | `pnpm test packages/server/test/figures/part-57.test.ts` |
 | K1 isolation | 0 leaks, every new table, procedure and job covered | `pnpm kpi:k1 --gate` |
 | K2 permission matrix | 100 %, with this track's cases of design 5.2 | `pnpm kpi:k2 --gate` |
 | K4 upgrade | 0 failed requests of at least 5,000 | `pnpm kpi:k4 --gate` |
@@ -55,11 +54,11 @@ The record store runs every rule as a filter. New: the registry of rules and one
 
 ## What changes for people using the app
 
-Nothing until the key is on. The notice is off for each person until they turn it on.
+Nothing until the key is on; then the page "Advice".
 
 ## Independent review
 
-Step S10, on Fable at high effort, for sections 5.1 (cases 1, 5, 7) and the row "advice" of 5.2 only; the rest on Opus. Question: does a missing rule, a total, a decision by somebody else or the notice reveal a record or a hidden field?
+Step S10, on Fable at high effort, for sections 5.1 (cases 1, 5, 7) and the row "advice" of 5.2 only; the rest on Opus. Questions: does a missing rule, a total, an answer of `decide` or a decision by somebody else reveal a record or a hidden field? Can the person an item is about make it disappear for others?
 
 ## Frozen clauses changed
 
@@ -67,28 +66,27 @@ None. The clause of TFIG6 covers it.
 
 ## Out of scope
 
-Advice about persons; acting on its own; AI wording (the assistant can explain an item it reads); rules written by a company itself (workflows do that); the market value.
+Advice about persons; acting on its own; AI wording (the assistant can explain an item it reads); rules written by a company itself (workflows do that); the market value; a daily message about open items (nobody asked for it; a scheduled report or a workflow can do it).
 
 ## Decisions taken by default
 
-- The default limits are written as one definition, so that part 44's `registerAutomation` (TSI1) can take them; registered in S02 when it is in `main`, else a line in `docs/HOWTO.md`'s list for part 44.
-- A decision counts for everybody who can see the item.
+- A decision counts for the decider alone, unless they hold `advice_decide`; no role has it until the admin or the pack gives it.
 - Money limits have no default, because no default fits every company.
 - `figures.advice.list` is read by the assistant; `decide` is of its class `write`.
 
-## Screens for later
+## Screens
 
-None is built here (`docs/REQUIREMENTS.md` section 23).
+Built here, after the API, from the table of design 4.7 (states empty, loading, no right, error, locked; phone). Look: `autobuild/designs/vanyre/`. Existing blocks and tokens first; words from the catalogs and the pack; `start` and `end`; data only through the hooks of `@erp/blocks`; a hidden field or a refused figure leaves no trace. One short browser path in one spec file, the states as component tests, and `pnpm test:a11y`; the suite's limit is not raised.
 
-| What the screen must do | Procedures |
-| --- | --- |
-| Items by rule with facts and freshness; open the record; do the proposed step | `figures.advice.list` |
-| Dismiss, remind later, done, with a reason | `figures.advice.decide` |
-| Set the limits with the number of items they would give | `settings.module.*`, `figures.advice.list` |
+| Screen | Built of | Procedures | Requirement | Step |
+| --- | --- | --- | --- | --- |
+| Advice | new block `figures.advice` (boards 13, 26): a list of records has neither facts nor a decision; `templates/modules/figures/objects/advice.json` and a builder's starter | `figures.advice.list`, `.decide` | Q57.95 | S09 |
+
+Browser path: `e2e/figures-advice.spec.ts`: a manager opens an item's record, returns, dismisses it with a reason and finds it under "decided".
 
 ## Assumptions about part 48 used here
 
-- A48-1 to A48-4 through `ports/unit.ts` and `ports/unit-costs.ts`; the asked price with its history for `price_review`; `cost_over` (A48-57-2) for `cost_overrun`.
+- A48-1 to A48-4 through `ports/unit.ts` and `ports/unit-costs.ts`; `asked_price` and `asked_price_changed_on` (A48-57-5) for `price_review`; `cost_over` (A48-57-2) for `cost_overrun`.
 - A48-5: defaults for limits; A48-6: the words in the sentences.
 - A company without units uses `thin_margin` and `unbilled_work`; the other four are absent for it.
 
@@ -104,11 +102,11 @@ concurrency; every review by an agent that did not see the work. No step builds 
 | TFIG4S03 | Margin and overrun | build | Two rules with sentences and settings. `advice.test.ts` | sonnet, medium | opus, high | Q57.86 |
 | TFIG4S04 | Old stock and prices | build | Two rules; market value through a port. `advice.test.ts` | opus, high | opus, high | Q57.86, Q57.87 |
 | TFIG4S05 | Unbilled work and purchasing gap | build | Two rules. `advice.test.ts` | opus, high | opus, high | Q57.86 |
-| TFIG4S06 | Deciding and not repeating | build | `decide`, levels, two at once. `advice-repeat.test.ts` | opus, high | opus, high | Q57.92, Q57.93 |
+| TFIG4S06 | Deciding and not repeating | build | `decide`, the rule for one record, whom it counts for, two at once, the decided list. `advice-repeat.test.ts` | opus, high | opus, high | Q57.92, Q57.93 |
 | TFIG4S07 | Freshness and steps offered | build | Notes, `sourceAt`, actions, the hash test. `advice.test.ts` | sonnet, medium | opus, high | Q57.88, Q57.89, Q57.91 |
-| TFIG4S08 | Daily notice | build | `advice.daily`, once per person and day, killed and run twice. `advice-daily.test.ts` | opus, high | opus, high | Q57.94 |
-| TFIG4S09 | The part end to end, matrix | test | `part-57.test.ts`, matrix, attack cases. `pnpm kpi:k2 --gate` | opus, high | opus, high | Q57.90 |
+| TFIG4S08 | Matrix and attacks | test | Matrix, attack case 5 with its parts, speed. `advice-attacks.test.ts`, `pnpm kpi:k2 --gate` | opus, high | opus, high | Q57.90 |
+| TFIG4S09 | Screen: advice | build | Block, page, starter, component tests. `pnpm test packages/blocks/test/figures-advice`, `pnpm test:e2e e2e/figures-advice.spec.ts`, `pnpm test:a11y` | opus, high | opus, high | Q57.95 |
 | TFIG4S10 | Independent review | review | Findings repaired. `node tools/checks/findings.mjs --closed TFIG4S10` | opus, high | **fable, high** for 5.1 and 5.2, else opus, high | all |
-| TFIG4S11 | Acceptance and documents | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; K6 compared; `docs/ARCHITECTURE.md` (section 10 names each procedure), `docs/HOWTO.md`, `docs/THREAT_MODEL.md`, `docs/RUNBOOK.md`, `docs/DECISIONS.md`, `autobuild/UI_DEFERRED.md` | sonnet, medium | sonnet, medium | all |
+| TFIG4S11 | Acceptance and documents | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; K6 compared; `docs/ARCHITECTURE.md` (section 10 names each procedure), `docs/HOWTO.md`, `docs/THREAT_MODEL.md`, `docs/RUNBOOK.md`, `docs/DECISIONS.md` | sonnet, medium | sonnet, medium | all |
 
-Order: S01 and S02 are independent; S03, S04 and S05 after S02; S06 after S01 and S02; S07 after S03 to S05; S08 after S06; S09; S10; S11.
+Order: S01 and S02 are independent; S03, S04 and S05 after S02; S06 after S01 and S02; S07 after S03 to S05; S08 after S06 and S07; S09 after S07; S10; S11.

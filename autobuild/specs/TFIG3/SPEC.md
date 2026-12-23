@@ -1,8 +1,8 @@
 # Spec of track TFIG3: figures of jobs, hours and parts
 
-Part 57, figures and advice (`docs/design/part-57.md`; read D1, D11, D12, 4.2, 4.6, 5.2 and the table "other parts not built yet"). How much of the staff's time was on jobs and billed, what work is open, what jobs earned, and how far the sale of parts is from its target.
+Part 57, figures and advice (`docs/design/part-57.md`; read D1, D11, D12, 4.2, 4.6, 4.7, 5.2 and the table "other parts not built yet"). How much of the staff's time was on jobs and billed, what work is open, what jobs earned, and how far the sale of parts is from its target.
 Inventory row: job and parts figures (18.10).
-Needs: TFIG6 (package, measures, plans), TWRK3 (calendar, attendance, time on jobs), TWRK4 (parts on a job; it brings TWRK1 and TWRK2). Migrations: none planned; numbers 5740 to 5749 are this track's. Step ids `TFIG3S01` and on. Branch `claude/final-build-tfig3`. Feature key `figures.work`, off.
+Needs: TFIG6 (package, measures, plans), TWRK3 (calendar, attendance, time on jobs), TWRK2 (billed minutes and amounts; it brings TWRK1). Wanted, not needed: TWRK4 (parts on a job); until then the parts figures answer `SOURCE_UNSET`. Migrations: none planned; numbers 5740 to 5749 are this track's. Step ids `TFIG3S01` and on. Branch `claude/final-build-tfig3`. Feature key `figures.work`, off.
 Group totals, which the first cut had here, are TFIG8.
 
 Rules that bind every step: `CLAUDE.md`; sections 10 (the bar), 13 (models) and 14 (context) of `autobuild/COORDINATION.md`. Step gates run the
@@ -11,28 +11,29 @@ the catalogs, in every language file there. Words are neutral: unit, sale, selle
 app from starting when a variable is missing. Before writing a piece that is not special to this product, look for an installed package, then a maintained one under a licence
 `CLAUDE.md` allows; say in the report what was looked at.
 
-**Held.** Like every track of part 57 it is held by the owner's order 61 until the unit record's interface (part 48: TIP1, TIP2) is in `main` or in the lane. The track needs nothing of part 48 directly, but its neighbours in part 50 do.
+**Held.** Like every track of part 57 it is held by the owner's order 61 until the unit record's interface (part 48: TIP1, TIP2) is in `main` or in the lane. The track needs nothing of part 48 directly, but its neighbours in part 54 do.
 
 ## Where the track starts
 
-- From TFIG6: `defineMeasure`, plans, `shareBps`, `distribute`. From TFIG2 when merged: the setting `figures.people`; if not, this track adds it as Q57.41 there describes.
-- Part 50 owns attendance, time entries, leave and work orders. This track reads them only through functions of those modules; it opens none of their tables. None of the functions existed when this was written: the needed shapes are in Q57.63.
+- From TFIG6: `defineMeasure`, plans, `shareBps`, `distribute`. Also from there: the setting `figures.people`, `defineFigure`, the block `report.figures`.
+- Part 54 owns attendance, time entries, leave and work orders. This track reads them only through functions of those modules; it opens none of their tables. None of the functions existed when this was written: the needed shapes are in Q57.63.
 - A person's hours are personal data. The rules of the module that owns them apply inside its functions.
 
 ## Reuse
 
-The functions of TWRK3 and TWRK4, `store.totals` for work orders that are records. New: one port, three shares, the procedures. No npm package is needed.
+The functions of TWRK2, TWRK3 and TWRK4, `store.totals` for work orders that are records. New: one port, three shares, the procedures. No npm package is needed.
 
 ## Requirements
 
-- **Q57.63 The port.** `packages/server/src/figures/ports/work.ts` with a stand-in: `attendanceTotals`, `capacityTotals`, `workTimeTotals`, `billedTimeTotals` (`ctx, { from, to, by: 'user' | 'orgUnit' | 'day', orgUnitId? }` to minutes), `attendanceEntries`, `workTimeEntries` (`ctx, { from, to, userId, cursor? }` to ids, start, minutes, work order id), `partsSalesTotals` (`ctx, { from, to, by: 'orgUnit' | 'month' }` to money), `openWork(ctx, { orgUnitId? })`. The caller's rights are applied inside; the port passes `ctx` and never a system reader.
+- **Q57.63 The port.** `packages/server/src/figures/ports/work.ts` with a stand-in: `attendanceTotals`, `capacityTotals`, `workTimeTotals`, `billedTimeTotals` (`ctx, { from, to, by: 'user' | 'orgUnit' | 'day', orgUnitId? }` to minutes), `attendanceEntries`, `workTimeEntries` (`ctx, { from, to, userId, cursor? }` to ids, start, minutes, work order id), `partsSalesTotals` (`ctx, { from, to, by: 'orgUnit' | 'month' }` to money), `openWork(ctx, { orgUnitId? })`. The caller's rights are applied inside; the port passes `ctx` and never a system reader. For entries of another person the port asks first for the action and the setting of Q57.66.
 - **Q57.64 Hours.** `figures.work.summary`: capacity (planned less leave), attendance, minutes on jobs, billed minutes; utilisation = on jobs / attendance, efficiency = billed / on jobs, productivity = billed / attendance. 160, 128 and 112 hours give 80 %, 87.5 % and 70 %. A share over 0 is null. Sums are in minutes; hours are only shown.
-- **Q57.65 Down to the entries.** Every share comes with the two queries behind it; `attendanceEntries` and `workTimeEntries` return entries whose minutes add up exactly to its numerator and denominator. Test over a day with a break, work past midnight, and a clock change (the night of 31 October 2027 has 25 hours).
-- **Q57.66 Per person.** `figures.work.people`: own row for everybody; all rows only with the action `people_figures` on the work order type and the setting `figures.people` on. A person's leave is shown as less capacity, never with its reason.
+- **Q57.65 Down to the entries.** Every share of one's own time comes with the two queries behind it; for others only with the action and the setting of Q57.66, else the share comes with totals per branch and no queries. `attendanceEntries` and `workTimeEntries` return entries whose minutes add up exactly to its numerator and denominator. Test over a day with a break, work past midnight, and a clock change (the night of 31 October 2027 has 25 hours).
+- **Q57.66 Per person.** `figures.work.people`: own row for everybody; all rows only with the action `people_figures` on the work order type and the setting `figures.people` on, read under `actionPolicy(policy, 'people_figures')`, so an action for one branch gives that branch. A person's leave is shown as less capacity, never with its reason.
 - **Q57.67 Work and money.** Open work orders by state and age, "done, not billed" with number and amount, revenue of the period, discounts given, by branch. Cost and margin only when visible. Discount is list price less billed price of the billed lines.
 - **Q57.68 Jobs without a unit** count the same (a cleaning firm's job). Jobs for the company itself count as worked, never as billed.
 - **Q57.69 Parts against target.** Measures `billed_minutes` and `parts_revenue` for plans. `figures.work.parts({ planId })`: sold so far, target, what is left, spread over the months left with `distribute`: 600,000 less 420,000.01 over three months is 60,000.00, 59,999.99, 60,000.00. A target already reached gives 0, not a negative month.
 - **Q57.70 Still running.** An entry not stopped counts up to now and gives the note `entries_running` with a number; a missing clock-out older than 24 hours counts 0 and gives `entries_open`.
+- **Q57.71 Screen: hours and jobs.** The page of design 4.7 from `report.figures`: three shares by branch, people with the right, open and unbilled work, parts against target. A worker sees the own row and own entries. Running entries are marked.
 
 ## KPIs of this track
 
@@ -48,11 +49,11 @@ The functions of TWRK3 and TWRK4, `store.totals` for work orders that are record
 
 ## What changes for people using the app
 
-Nothing until the key is on.
+Nothing until the key is on; then the page "Hours and jobs".
 
 ## Independent review
 
-Step S07, on Fable at high effort, before the merge: hours of people (section 13, point 1). Rows "seller figures" of design 5.2 applied to hours; whether a branch of one person reveals that person; whether leave shows through capacity.
+Step S08, on Fable at high effort, before the merge: hours of people (section 13, point 1). Row "hours" of design 5.2; who may open the entries behind a share; whether a branch of one person reveals that person; whether leave shows through capacity.
 
 ## Frozen clauses changed
 
@@ -68,15 +69,15 @@ Clocking, planning and leave themselves (TWRK3); pay; group totals (TFIG8); figu
 - Utilisation is measured against attendance, not against planned capacity; both numbers are in the answer.
 - Billed minutes count on the day the work was done, revenue on the day of the invoice.
 
-## Screens for later
+## Screens
 
-None is built here (`docs/REQUIREMENTS.md` section 23).
+Built here, after the API, from the table of design 4.7 (states empty, loading, no right, error, locked; phone). Look: `autobuild/designs/vanyre/`. Existing blocks and tokens first; words from the catalogs and the pack; `start` and `end`; data only through the hooks of `@erp/blocks`; a hidden field or a refused figure leaves no trace. One short browser path in one spec file, the states as component tests, and `pnpm test:a11y`; the suite's limit is not raised.
 
-| What the screen must do | Procedures |
-| --- | --- |
-| Hours and shares per branch and period, and the entries behind a share | `figures.work.summary`, `figures.work.people` |
-| Open and unbilled work, revenue, discounts | `figures.work.summary` |
-| Parts against target with what is left per month | `figures.work.parts` |
+| Screen | Built of | Procedures | Requirement | Step |
+| --- | --- | --- | --- | --- |
+| Hours and jobs | `report.params`, `report.figures` (board 26); `templates/modules/figures/objects/work.json` and a builder's starter | `figures.read` | Q57.71 | S07 |
+
+Browser path: `e2e/figures-work.spec.ts`: a manager opens the page and a branch's open work; a worker sees only the own row.
 
 ## Assumptions about part 48 used here
 
@@ -94,8 +95,9 @@ concurrency; every review by an agent that did not see the work. No step builds 
 | TFIG3S03 | Per person | build | Action, setting, small branches. `work-people.test.ts` | opus, high | opus, high | Q57.66 |
 | TFIG3S04 | Down to the entries | build | Queries behind each share; midnight and clock change. `work.test.ts` | opus, high | opus, high | Q57.65 |
 | TFIG3S05 | Work, money, parts | build | Second half of the summary, two measures, `figures.work.parts`. `work-parts.test.ts` | opus, high | opus, high | Q57.67 to Q57.69 |
-| TFIG3S06 | The real modules, matrix | test | Port joined to TWRK3 and TWRK4; matrix, isolation inputs. `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | opus, high | Q57.63, Q57.66 |
-| TFIG3S07 | Independent review | review | Findings repaired. `node tools/checks/findings.mjs --closed TFIG3S07` | opus, high | **fable, high** | all |
-| TFIG3S08 | Acceptance and documents | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; K6 compared; `docs/ARCHITECTURE.md` (section 10 names each procedure), `docs/HOWTO.md`, `docs/THREAT_MODEL.md`, `docs/RUNBOOK.md`, `docs/DECISIONS.md`, `autobuild/UI_DEFERRED.md` | sonnet, medium | sonnet, medium | all |
+| TFIG3S06 | The real modules, matrix | test | Port joined to TWRK3 and TWRK2, and to TWRK4 when present; matrix, isolation inputs. `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | opus, high | Q57.63, Q57.66 |
+| TFIG3S07 | Screen: hours and jobs | build | Template page, starter, component tests. `pnpm test packages/blocks packages/builder`, `pnpm test:e2e e2e/figures-work.spec.ts`, `pnpm test:a11y` | sonnet, medium | opus, high | Q57.71 |
+| TFIG3S08 | Independent review | review | Findings repaired. `node tools/checks/findings.mjs --closed TFIG3S08` | opus, high | **fable, high** | all |
+| TFIG3S09 | Acceptance and documents | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; K6 compared; `docs/ARCHITECTURE.md` (section 10 names each procedure), `docs/HOWTO.md`, `docs/THREAT_MODEL.md`, `docs/RUNBOOK.md`, `docs/DECISIONS.md` | sonnet, medium | sonnet, medium | all |
 
-Order: S01; S02; S03, S04 and S05 after S02; S06; S07; S08.
+Order: S01; S02; S03, S04 and S05 after S02; S06; S07 after S05; S08; S09.

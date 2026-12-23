@@ -1,8 +1,8 @@
 # Spec of track TFIG6: targets, budgets and scenarios
 
-Part 57, figures and advice (`docs/design/part-57.md`; read D1, D3, D4, D10, D12, 3.1 (5710, 5711), 4.1, 4.2, 4.6, 5.2). A company types or copies what it wants to reach per person, branch, legal entity or as a whole, sees the gap to real
-results, and tries what-if values that touch nothing. The track also makes the package `@erp/figures` and the setting that says what a "sale" is; the later tracks stand on both. Inventory row: targets, budgets and scenarios (18.05).
-Needs: TFIG1 (the registry of incomplete sources, and the shared stop if TFIG1 brings it). Migrations 5710, 5711; numbers 5710 to 5719 are this track's. Step ids `TFIG6S01` and on. Branch `claude/final-build-tfig6`. Feature keys `figures.core` (the setting that says what a sale is) and `figures.plans`, both off.
+Part 57, figures and advice (`docs/design/part-57.md`; read D1, D3, D4, D10, D12, 3.1 (5710, 5711), 4.1, 4.2, 4.6, 4.7, 5.1, 5.2). A company types or copies what it wants to reach per person, branch, legal entity or as a whole, sees the gap to real
+results, and tries what-if values that touch nothing. The track also makes the package `@erp/figures`, the setting that says what a "sale" is, and the one way in which a figure reaches a page, a PDF, a sheet and a scheduled report (`defineFigure` and the block `report.figures`); the later tracks stand on all three. Inventory row: targets, budgets and scenarios (18.05).
+Needs: TFIG1 (the registry of incomplete sources, the scheduled file), TUI10 (the parameter bar and the screen halves of the report blocks). TBUY6 comes with TFIG1. Migrations 5710, 5711; numbers 5710 to 5719 are this track's. Step ids `TFIG6S01` and on. Branch `claude/final-build-tfig6`. Feature keys `figures.core` (the setting that says what a sale is) and `figures.plans`, both off.
 
 Rules that bind every step: `CLAUDE.md`; sections 10 (the bar), 13 (models) and 14 (context) of `autobuild/COORDINATION.md`. Step gates run the
 step's own checks plus `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, and need the builder's report line `Verify: exit 0`. New texts come from
@@ -19,28 +19,35 @@ app from starting when a variable is missing. Before writing a piece that is not
 - Module settings: `defineModule`, `defineSetting` (`@erp/settings-registry`), listed in `packages/server/src/settings-module/modules.ts`, read with `moduleSettingsFor(ctx).value(module, key)`; documents by `pnpm settings:docs`.
 - `tenant.legal_entities.fiscal_year_start_month`, `base_currency`, `time_zone` (T14E, in `main`). `convertAmount`, `roundHalfAway`, `fiscalYearOf`, `localDay` in `@erp/money`; `rateSourceFor(...).rateOn` for rates.
 - The pattern of a pure package: `packages/stock` (`sideEffects: false`, one `src/index.ts`, `test/imports.test.ts`).
+- Report blocks: the print halves in `packages/print/src/report/` (settings, `needs`, `print`, `sheet`; pattern in its `index.ts`), needs loaded by `packages/server/src/print/load.ts`, the export rule and its store by `exportAccess` (`packages/server/src/print/access.ts`), parameters by `report.params`. Block guide: `docs/BLOCKS.md`.
+- `actionPolicy(policy, key)` (`@erp/permissions`; permissions.md 2.13): what one may do with the named action, among what one may read.
 - The field type `legalEntity` comes with T14F. Until it is in `main`, the role `legalEntity` of the setting cannot be filled and plans per legal entity answer `role_missing`.
 
 ## Reuse
 
-The record store for every actual; `commitChange` for every write; `by-keys` for the setting. New: the package `@erp/figures` (sums in `bigint`; no npm package needed, rounding is that of `@erp/money`) and two tables, because the record store has no key over
+The record store for every actual; `commitChange` for every write; `by-keys` for the setting. New: the package `@erp/figures` (sums in `bigint`; no npm package needed, rounding is that of `@erp/money`), three blocks (design 4.7 says why none fits; for the grid the step looks first for a maintained table editor under an allowed licence, and at what the import preview uses) and two tables, because the record store has no key over
 several fields and no change over several records (design D10).
 
 ## Requirements
 
 - **Q57.20 The package.** `packages/figures` (`@erp/figures`) with `distribute`, `copyMonths`, `monthsFrom`, `scenario`, `projection`, `shareBps`, `rankBy` as design 4.1. No dependency, no clock, no input or output. `test/worked.test.ts` holds the numbers of design 4.6 for these functions.
 - **Q57.21 Rounding.** `distribute` gives parts whose sum is exactly the total, for 10,000 generated totals and weights, also negative totals and weights of 0. 1,000,000.00 over twelve equal months is 83,333.33, 83,333.34, 83,333.33 and so on.
-- **Q57.22 What a sale is.** Feature `figures.core`. Setting `figures.sales_source` with the roles of design D4. `figures.source.set` (grant `customize`) checks type and field types, stores ids, and refuses with `role_missing`, `role_type` or `state_option`. `figures.source.get` says `ok`, `unset` or `stale`. A stale or unset source answers `SOURCE_STALE` or `SOURCE_UNSET` from every figure; never 0. `ports/pack.ts` may propose it; an admin confirms.
+- **Q57.22 What a sale is.** Feature `figures.core`. Setting `figures.sales_source` with the roles of design D4. `figures.source.set` (grant `customize`) checks type and field types, stores ids, and refuses with `role_missing`, `role_type` or `state_option`. It gives the issue `family_split` when a role of the workspace hides one bound field of the money family (design D4) and not the others; a measure of the family is given only when all of it is visible. `figures.source.get` says `ok`, `unset` or `stale`. A stale or unset source answers `SOURCE_STALE` or `SOURCE_UNSET` from every figure; never 0. `ports/pack.ts` may propose it; an admin confirms.
 - **Q57.23 Measures.** `defineMeasure({ key, unit, needs, actual })` in `packages/server/src/figures/measures.ts`. First: `sales_count` (won), `revenue` (sum of `amount`), `margin`, `extras`. Each reads through the caller's store only. Money in several currencies is converted to the plan's currency at the rate of the last day of each month (today's for the running month); a missing rate gives a note and leaves the amount out, named by currency.
 - **Q57.24 Saving a plan.** `figures.plans.save` writes header and at most 2,400 lines in one change, with `expectedVersion` (`CONFLICT` otherwise); more lines go in further calls with `replace: false`. At most 20,000 lines. Money only in the plan's currency. A person, branch or entity of another workspace is refused. Two saves at once: one wins, nothing is mixed.
 - **Q57.25 One plan in force.** At most one active plan per kind (`target`, `budget`), legal entity and first month. Making another active archives the first in the same change.
 - **Q57.26 Fiscal year.** Months run from the entity's `fiscal_year_start_month`; for the whole workspace from that of the default entity. A plan for a year that starts in May has May as its first month.
-- **Q57.27 Copy.** `figures.plans.copy` takes a plan, or the real results of the twelve months before, with a change in basis points, and makes a draft. Lines of people who left are not copied; the answer names how many. Copying results uses the copier's own rights and says so.
+- **Q57.27 Copy.** `figures.plans.copy` takes a plan, or the real results of the twelve months before, with a change in basis points, and makes a draft. Lines of people who left are not copied; the answer names how many. Copying results uses the copier's own rights and says so; lines of persons are copied only for someone who may see figures of people (Q57.29). The audit entry names measures and number of lines. A total that came back `truncated` stops the copy with `TOO_MANY_RECORDS`; nothing is copied in part.
 - **Q57.28 Plan against result.** `figures.plans.compare` gives per month plan, actual and gap, the year, `atPlan` and `atPace` (design 4.6: 11,700,000 and 10,800,000), and for every actual the `filter` with which `records.list` returns exactly the sales behind it. A manager gets from a missed target to the sales in two calls.
-- **Q57.29 Who sees which line.** Rules of design 5.2. A measure whose field is hidden from the reader is absent, also in `.list`, `.get`, `.copy` and `.save` (`measure_hidden`). Actuals carry `basis: 'own_access'`.
-- **Q57.30 Scenario.** `figures.scenarios.evaluate({ basePlanId?, assumptions })`: volume, average price, margin share and the spread over the months for the months left, plus results so far. Design's numbers: gap -140,000 and +20,000. Storing it (`kind: 'scenario'`) writes only the two plan tables. A test takes a hash of every record table, every ledger table and the active plan before and after 100 evaluations and saves: unchanged.
+- **Q57.29 Who sees which line.** Rules of design 5.2. A line, target or actual about a person other than the caller is given only with the action `people_figures` on the sale type **and** the setting `figures.people`; this binds plan editors too. The actuals are read under `actionPolicy(policy, 'people_figures')`, so an action for one branch gives that branch. An editor may type a target for somebody; `.save` leaves lines they cannot see as they are, and `.get` and `.save` say how many there are. A measure whose field is hidden from the reader is absent, also in `.list`, `.get`, `.copy` and `.save` (`measure_hidden`). Actuals carry `basis: 'own_access'`. The setting `figures.people` (off) is made here; turning it on returns the text about informing and consulting employees and keeps date and person.
+- **Q57.30 Scenario.** `figures.scenarios.evaluate({ basePlanId?, assumptions })`: up to 20 lines, one per kind, each with volume, average price and margin share, and the spread over the months left, plus results so far. So volume, price, margin and mix can each be varied. Design's numbers: gap -140,000 and +20,000; for the mix -130,400 and -72,800. Storing it (`kind: 'scenario'`) writes only the two plan tables. A test takes a hash of every record table, every ledger table and the active plan before and after 100 evaluations and saves: unchanged.
 - **Q57.31 A yearly target typed as one number** may be spread with equal weights, with the shares of last year's results, or with typed weights.
-- **Q57.32 Stop, documents, clause.** Every `figures.*` procedure, reading too, asks `moduleStopped('figures.pages')` of the shared stop (`docs/design/part-55.md`, D27) and is refused while it is set, with the refusal the shared stop uses. The permission clause of design section 6. Settings `figures.plan_editors` and `figures.plan_readers` (role ids).
+- **Q57.32 Stop, documents, clause.** Every `figures.*` procedure, reading too, asks `moduleStopped('figures.pages')` of TBUY6 (declared here with `defineModuleStop`, `reading: 'stops'`) and is refused while it is set, with that track's refusal. The permission clause of design section 6. Settings `figures.plan_editors` and `figures.plan_readers` (role ids).
+- **Q57.33 One function per figure.** `defineFigure({ key, feature, params, run(f, params) })` in `packages/server/src/figures/figures.ts`. `f` is a `FigureCtx` (database, access, store, person, language, zone, time), never the request. The result is a `FigureTable`: typed columns, rows (each with an optional `filter` or entries behind it), notes, sentences that must always be shown. Procedures call the same function. `figures.read({ figure, params })` runs one for the caller; unknown, switched off and not allowed all give `NOT_FOUND`. First figures: plan against result, sales measures by month.
+- **Q57.34 A figure in print.** Print half of `report.figures` in `packages/print/src/report/figures.ts` with a sheet, and the need `{ source: 'figure', figure, params }` in `PrintNeed`, loaded in `packages/server/src/print/load.ts` with an `f` built from `exportAccess` (export rule, store without memory). So a report page with it gives the same rows in the PDF, the sheet and the scheduled file. A refused figure leaves the block out and counts in the notices. One generic test runs over **all** registered figures, in this track and every later one: file equals `figures.read` for a reader whose export rule is their read rule, and holds less for a reader whose export rule is narrower. KFG2 is extended to it.
+- **Q57.117 The block on screen.** Block `report.figures`: settings (figure, its parameters bound to page variables, table, tiles or bars, columns to leave out); hook `useFigure`; a row opens its list or folds out its entries; notes and sentences always visible; bars carry their table for a screen reader.
+- **Q57.118 Screens: what counts as a sale, and targets.** The two rows of design 4.7. Settings: choose type and fields, issues beside the field, the last three months as a check. Targets: the block `figures.plan`, a grid of months with keyboard and paste of a column of numbers, copy, spread, make active, `CONFLICT` shown with a choice to load the newer one; plan against result with `report.figures`.
+- **Q57.119 Screen: what if.** Block `figures.scenario`: up to 20 lines, gap beside the real result, "changes nothing" always visible, kept only when the person presses "Keep as scenario".
 
 ## KPIs of this track
 
@@ -50,6 +57,7 @@ several fields and no change over several records (design D10).
 | KFG6 actuals reconcile | the actual equals the sum over the records of its `filter`, 500 generated cases | `pnpm test packages/server/test/figures/reconcile.test.ts` |
 | Scenario isolation | 0 changed rows outside the plan tables | `pnpm test packages/server/test/figures/scenario.test.ts` |
 | Save of 2,400 lines | at most 1,000 ms at p95 | printed by `packages/server/test/figures/plans.test.ts` |
+| KFG2 in files | 0 differences to the reader's own rights, over all registered figures | `pnpm test packages/server/test/figures/print.test.ts` |
 | K1 isolation | 0 leaks, every new table, procedure and job covered | `pnpm kpi:k1 --gate` |
 | K2 permission matrix | 100 %, with this track's cases of design 5.2 | `pnpm kpi:k2 --gate` |
 | K4 upgrade | 0 failed requests of at least 5,000 | `pnpm kpi:k4 --gate` |
@@ -57,11 +65,11 @@ several fields and no change over several records (design D10).
 
 ## What changes for people using the app
 
-Nothing until the key is on. No screen yet; plans are reached through the assistant and the API.
+Nothing until a key is on. Then an admin says what a sale is, and editors find the page "Targets".
 
 ## Independent review
 
-Step S10, on Fable at high effort, for the reading rule only (design 5.1 case 4, the row "plans" of 5.2, Q57.29); the rest of the same step on Opus. Question: can a line, a missing measure, a version or a refusal tell a reader another person's target?
+Step S15, on Fable at high effort, before the merge: this track holds the way out for every figure of the part (design 5.1 cases 4 and 9; 5.2, first row and "plans"; Q57.29, Q57.33, Q57.34). Questions: can a line, a missing measure, a version, a count of lines or a refusal tell a reader another person's target? Does a file ever hold more than the export rule allows?
 
 ## Frozen clauses changed
 
@@ -78,21 +86,22 @@ Approval of budgets in several rounds; budgets per ledger account; forecasts by 
 - Conversion of actuals at the month's last rate; good enough for management, and the same rule as TFIG8.
 - A target for a share (margin in percent) is worked out from the amounts, never averaged.
 
-## Screens for later
+## Screens
 
-None is built here (`docs/REQUIREMENTS.md` section 23).
+Built here, after the API, from the table of design 4.7 (states empty, loading, no right, error, locked; phone). Look: `autobuild/designs/vanyre/`. Existing blocks and tokens first; words from the catalogs and the pack; `start` and `end`; data only through the hooks of `@erp/blocks`; a hidden field or a refused figure leaves no trace. One short browser path in one spec file, the states as component tests, and `pnpm test:a11y`; the suite's limit is not raised.
 
-| What the screen must do | Procedures |
-| --- | --- |
-| Say what a sale is, with a check and a preview of the numbers found | `figures.source.get`, `figures.source.set` |
-| Edit a plan as a grid of months, copy, spread, make active | `figures.plans.*` |
-| Compare plan and result, open the sales behind a number | `figures.plans.compare`, `records.list` |
-| Try what-if values with sliders beside the real result | `figures.scenarios.evaluate` |
-| A block `report.figures` that puts a named figure on a report page, and so into the scheduled PDF | every `figures.*` read |
+| Screen | Built of | Procedures | Requirement | Step |
+| --- | --- | --- | --- | --- |
+| Any page with a figure | new block `report.figures` (board 26) | `figures.read` | Q57.117 | S11 |
+| What counts as a sale | settings frame and form (boards 21, 25); `apps/client/src/views/settings/figures.tsx` | `figures.source.get`, `.set`, `figures.read` | Q57.118 | S12 |
+| Targets and budgets, plan against result | new block `figures.plan`, list, `report.figures` (boards 13, 26); template object `templates/modules/figures/objects/targets.json` and a builder's starter | `figures.plans.*`, `figures.read` | Q57.118 | S13 |
+| What if | new block `figures.scenario` (board 26), on the same page | `figures.scenarios.evaluate`, `figures.plans.save` | Q57.119 | S14 |
+
+Browser path: `e2e/figures-plans.spec.ts`: an editor types a target, makes the plan active, sees the gap, opens the sales behind it.
 
 ## Assumptions about part 48 used here
 
-A48-5 (the pack may propose the sale source) through `ports/pack.ts`; without a pack an admin sets it. Nothing else. A company without units uses all of it.
+A48-5 (the pack may propose the sale source) through `ports/pack.ts`; without a pack an admin sets it. A48-55-1 (where a module's pages lie); without it they are the builder's starters only. Nothing else. A company without units uses all of it.
 
 ## Step outline
 
@@ -108,9 +117,14 @@ concurrency; every review by an agent that did not see the work. No step builds 
 | TFIG6S05 | Saving and copying | build | `save`, `copy`, `setStatus`, `remove`, two at once. `plans.test.ts` | opus, high | opus, high | Q57.24 to Q57.27, Q57.31 |
 | TFIG6S06 | Comparing | build | `list`, `get`, `compare` with the reading rule and filters. `compare.test.ts` | opus, high | opus, high | Q57.28, Q57.29 |
 | TFIG6S07 | Scenarios | build | `evaluate`, storing, the hash test. `scenario.test.ts` | sonnet, medium | opus, high | Q57.30 |
-| TFIG6S08 | Clause and matrix | test | The clause, `packages/permissions/test/matrix/part-57.test.ts`, attack cases. `pnpm kpi:k2 --gate`, `node tools/checks/frozen.mjs` | opus, high | opus, high | Q57.29, Q57.32 |
-| TFIG6S09 | Reconciling | test | KFG6 on generated data for both example companies. `reconcile.test.ts` | opus, high | opus, high | Q57.23, Q57.28 |
-| TFIG6S10 | Independent review | review | Findings repaired. `node tools/checks/findings.mjs --closed TFIG6S10` | opus, high | **fable, high** for Q57.29, else opus, high | all |
-| TFIG6S11 | Acceptance and documents | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; K6 compared; `docs/ARCHITECTURE.md` (section 10 names each procedure), `docs/HOWTO.md`, `docs/THREAT_MODEL.md`, `docs/RUNBOOK.md`, `docs/DECISIONS.md`, `autobuild/UI_DEFERRED.md`, settings documents | sonnet, medium | sonnet, medium | Q57.32 |
+| TFIG6S08 | A figure as one function, and in print | build | `defineFigure`, `figures.read`, print half and sheet, the new need under the export rule, the generic test. `pnpm test packages/print packages/server/test/figures/print.test.ts packages/server/test/report-schedules/rights.test.ts` | opus, high | opus, high | Q57.33, Q57.34 |
+| TFIG6S09 | Clause and matrix | test | The clause, `packages/permissions/test/matrix/part-57.test.ts`, attack cases. `pnpm kpi:k2 --gate`, `node tools/checks/frozen.mjs` | opus, high | opus, high | Q57.29, Q57.32 |
+| TFIG6S10 | Reconciling | test | KFG6 on generated data for both example companies. `reconcile.test.ts` | opus, high | opus, high | Q57.23, Q57.28 |
+| TFIG6S11 | Screen: the block `report.figures` | build | Block, hook, gallery page, component tests. `pnpm test packages/blocks/test/figures`, `pnpm test:a11y` | opus, high | opus, high | Q57.117 |
+| TFIG6S12 | Screen: what counts as a sale | build | Settings page with its check. `pnpm test apps/client` | sonnet, medium | opus, high | Q57.118 |
+| TFIG6S13 | Screen: targets | build | Block `figures.plan`, page and starter. `pnpm test packages/blocks/test/figures-plan`, `pnpm test:e2e e2e/figures-plans.spec.ts` | opus, high | opus, high | Q57.118 |
+| TFIG6S14 | Screen: what if | build | Block `figures.scenario`. `pnpm test packages/blocks/test/figures-scenario`, `pnpm test:a11y` | opus, high | opus, high | Q57.119 |
+| TFIG6S15 | Independent review | review | Findings repaired. `node tools/checks/findings.mjs --closed TFIG6S15` | opus, high | **fable, high** | all |
+| TFIG6S16 | Acceptance and documents | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; K6 compared; `docs/ARCHITECTURE.md` (section 10 names each procedure), `docs/HOWTO.md`, `docs/THREAT_MODEL.md`, `docs/RUNBOOK.md`, `docs/DECISIONS.md`, settings documents | sonnet, medium | sonnet, medium | Q57.32 |
 
-Order: S01, S02 and S03 are independent; S04 after S03; S05 after S01 and S02; S06 after S04 and S05; S07 after S01 and S05; S08 after S06; S09 after S06; S10, S11.
+Order: S01, S02 and S03 are independent; S04 after S03; S05 after S01 and S02; S06 after S04 and S05; S07 after S01 and S05; S08 after S06; S09 and S10 after S08; S11 after S08; S12 after S03 and S11; S13 after S11; S14 after S07 and S13; S15, S16.
