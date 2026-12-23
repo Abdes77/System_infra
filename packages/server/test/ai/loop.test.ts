@@ -3,6 +3,8 @@
 // it the three display tools join, each call is checked and adds a part, and the loop notes the
 // records `list_records` returned and those behind the totals of a stored answer (the grounds). The model turn is a stub given to `runAsk`, so
 // the tests read the tools and the conversation it was given; the context is a small fake.
+// With proposals on (T13BS02B) the two propose tools join; the store's own check of a write is
+// replaced here (`actions.test.ts` runs the real one).
 import { newId } from '@erp/db/id';
 import { QueryLimitError, type RecordRow, type TypePolicy, ValidationError } from '@erp/records';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -26,6 +28,18 @@ import {
 import { answerPartsOf } from '../../src/ai/parts.ts';
 import type { TenantContext } from '../../src/middleware/context.ts';
 import * as procedures from '../../src/procedures/ai.ts';
+
+// A create passes as sent; an update finds its record, at version 1.
+vi.mock('@erp/records', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@erp/records')>()),
+  checkWrite: vi.fn(async (_deps: unknown, write: import('@erp/records').DryWrite) => ({
+    values: write.values,
+    row:
+      write.action === 'update'
+        ? { id: write.id, typeId: write.typeId, version: 1, values: {} }
+        : null,
+  })),
+}));
 
 const DEAL = 'type-deal';
 const PERSON = 'type-person';
@@ -562,5 +576,209 @@ describe('the end time of the loop (T13DS09a)', () => {
     expect(waiting).toMatchObject({ stopped: 'step_limit', steps: 0 });
     expect(thrown).toMatchObject({ name: 'AbortError' });
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('runAsk with proposals on (T13BS02B)', () => {
+  /** The fake context, its types with access and fields of every kind. */
+  function writing(listed: Record<string, RecordRow[]> = {}) {
+    const fake = fakeContext(listed);
+    const field = (key: string, more: object = {}) => ({
+      id: `field-${key}`,
+      key,
+      name: { en: key },
+      type: 'text',
+      readonly: false,
+      ...more,
+    });
+    const access = { create: { allow: true }, update: { allow: false } };
+    Object.assign(fake.ctx.config, {
+      recordTypes: [
+        {
+          id: DEAL,
+          key: 'deal',
+          name: { en: 'Deal' },
+          access,
+          fields: [
+            field('name', { required: true }),
+            field('locked', { readonly: true }),
+            field('sum', { computed: { formula: '1' } }),
+            field('serial', { autoNumber: { prefix: 'N-' } }),
+            field('plain'),
+          ],
+        },
+      ],
+    });
+    return fake;
+  }
+  const propose = (
+    ctx: TenantContext,
+    ask: ReturnType<typeof scripted>['ask'],
+    proposals: { max: number; prior?: { grounds: Record<string, string[]>; overflow: boolean } } = {
+      max: 3,
+    },
+  ) => runAsk(ctx, question, { tokens: 0 }, ask, undefined, { display: true, proposals });
+  const createCall = (name: string) =>
+    call('propose_create', { typeId: DEAL, values: { [NAME]: name } });
+  const updateCall = (id: string) =>
+    call('propose_update', { typeId: DEAL, id, expectedVersion: 1, values: { [NAME]: 'new' } });
+  const list = () => call('list_records', { typeId: DEAL });
+  const errors = (given: AskModelInput[]) =>
+    given
+      .at(-1)
+      ?.messages.flatMap((m) => (m.role === 'tool' ? m.results : []))
+      .map((r) => (r.isError ? (r.output as { error: string }).error : 'ok'));
+  /** A store whose every page holds `size` new records. */
+  const fresh = (size: number) =>
+    vi.fn(async () => ({
+      rows: Array.from({ length: size }, () => row(DEAL, newId())),
+      nextCursor: null,
+    }));
+  const describeCall = () => turn('', [call('describe_schema', {})]);
+  const described = (given: AskModelInput[]) =>
+    (lastResults(given)[0] as { output: { recordTypes: object[] } }).output.recordTypes;
+
+  it('changes nothing without the option, or without display', async () => {
+    const { ctx } = writing();
+    for (const display of [false, true]) {
+      const { ask, given } = scripted(
+        turn('', [call('describe_schema', {}), createCall('x')]),
+        turn('No.'),
+      );
+      const outcome = await runAsk(ctx, question, { tokens: 0 }, ask, undefined, {
+        display,
+        ...(display ? {} : { proposals: { max: 3 } }),
+      });
+      expect(Object.keys(given[0]?.tools ?? {})).toHaveLength(display ? 6 : 3);
+      expect(given[0]?.system).toBe(display ? DISPLAY_SYSTEM_PROMPT : SYSTEM_PROMPT);
+      expect(errors(given)).toEqual(['ok', 'unknown_tool']);
+      const [type] = described(given);
+      expect(Object.keys(type ?? {})).toEqual(['id', 'key', 'name', 'fields']);
+      for (const field of (type as { fields: object[] }).fields)
+        expect(Object.keys(field)).toEqual(['id', 'key', 'name', 'type']);
+      expect(outcome.proposals).toEqual([]);
+    }
+  });
+
+  it('offers eight tools, its own system text and what may be written', async () => {
+    const { ctx } = writing();
+    const { ask, given } = scripted(describeCall(), turn('Ok.'));
+    await propose(ctx, ask, { max: 5 });
+    expect(Object.keys(given[0]?.tools ?? {})).toEqual([
+      'describe_schema',
+      'list_records',
+      'totals',
+      'show_record',
+      'show_table',
+      'show_chart',
+      'propose_create',
+      'propose_update',
+    ]);
+    const system = given[0]?.system ?? '';
+    for (const name of Object.keys(given[0]?.tools ?? {})) expect(system).toContain(name);
+    expect(system).not.toContain('You can only read');
+    for (const said of ['at most 5 per answer', 'presses Confirm', 'There is no delete'])
+      expect(system).toContain(said);
+    const [type] = described(given);
+    expect(type).toMatchObject({ canCreate: true, canUpdate: false });
+    const marks = (type as { fields: { key: string; required?: true; readOnly?: true }[] }).fields;
+    expect(marks.map((f) => [f.key, f.required ?? false, f.readOnly ?? false])).toEqual([
+      ['name', true, false],
+      ['locked', false, true],
+      ['sum', false, true],
+      ['serial', false, true],
+      ['plain', false, false],
+    ]);
+  });
+
+  it('gives the version of a listed row, keeps drafts in call order and the updated record in the grounds', async () => {
+    const id = newId();
+    const { ctx } = writing({ [PERSON]: [row(PERSON, id)] });
+    const { ask, given } = scripted(
+      turn('', [call('list_records', { typeId: PERSON }), createCall('a'), updateCall(id)]),
+      turn('Proposed.'),
+    );
+    const outcome = await propose(ctx, ask);
+    expect(lastResults(given)[0]?.output).toMatchObject({ rows: [{ id, version: 1 }] });
+    expect(outcome.proposals.map((p) => p.action.kind)).toEqual(['create', 'update']);
+    expect(outcome.grounds).toEqual({ [PERSON]: [id], [DEAL]: [id] });
+  });
+
+  it('has no drafts when the answer stops at the step limit or is declined', async () => {
+    const { ctx } = writing();
+    const limited = scripted(
+      ...Array.from({ length: MAX_STEPS }, () => turn('', [createCall('a')])),
+    );
+    expect(await propose(ctx, limited.ask)).toMatchObject({ stopped: 'step_limit', proposals: [] });
+    const declined = scripted(turn('', [createCall('a')]), turn('', [], 'refusal'));
+    expect(await propose(ctx, declined.ask)).toMatchObject({ stopped: 'declined', proposals: [] });
+  });
+
+  it('fits six components and three proposals in one answer', async () => {
+    const { ctx } = writing();
+    const show = () => call('show_record', { typeId: DEAL, id: newId() });
+    const { ask } = scripted(
+      turn('', [show(), show(), show(), show()]),
+      turn('', [show(), show(), createCall('a'), createCall('b')]),
+      turn('', [createCall('c'), createCall('d')]),
+      turn('Done.'),
+    );
+    const outcome = await propose(ctx, ask);
+    expect(outcome.parts).toHaveLength(6);
+    expect(outcome.proposals).toHaveLength(3);
+  });
+
+  it('never overflows: no proposal once 200 records were passed', async () => {
+    const id = newId();
+    const full = { [PERSON]: Array.from({ length: 200 }, () => newId()) };
+    for (const prior of [
+      { grounds: full, overflow: true },
+      { grounds: {}, overflow: true },
+    ]) {
+      const { ctx } = writing();
+      const { ask, given } = scripted(turn('', [createCall('a')]), turn('No.'));
+      expect((await propose(ctx, ask, { max: 3, prior })).proposals).toEqual([]);
+      expect(errors(given)).toEqual(['too_many_records']);
+    }
+    // 200 from the history: an update of one more record does not fit, a create does.
+    const { ctx } = writing();
+    const { ask, given } = scripted(turn('', [updateCall(id), createCall('a')]), turn('One.'));
+    const outcome = await propose(ctx, ask, {
+      max: 3,
+      prior: { grounds: full, overflow: false },
+    });
+    expect(errors(given)).toEqual(['too_many_records', 'ok']);
+    expect(outcome.proposals.map((p) => p.action.kind)).toEqual(['create']);
+    expect(outcome.grounds).toEqual({});
+  });
+
+  it('never overflows: this answer reading 201 records refuses a create', async () => {
+    const { ctx } = writing();
+    ctx.store.list = fresh(67) as never;
+    const { ask, given } = scripted(
+      turn('', [list(), list(), list()]),
+      turn('', [createCall('a')]),
+      turn('Many.'),
+    );
+    const outcome = await propose(ctx, ask);
+    expect(outcome).toMatchObject({ proposals: [], groundsOverflow: true });
+    expect(errors(given)?.at(-1)).toBe('too_many_records');
+  });
+
+  it('never overflows: after a create a list or total past 200 is refused and notes nothing', async () => {
+    const { ctx, store } = writing();
+    ctx.store.list = fresh(50) as never;
+    const { ask, given } = scripted(
+      turn('', [createCall('a'), list(), list(), list()]),
+      turn('', [list(), list(), call('totals', countQuery)]),
+      turn('Enough.'),
+    );
+    const outcome = await propose(ctx, ask);
+    expect(errors(given)?.slice(-4)).toEqual(['ok', 'ok', 'too_many_records', 'too_many_records']);
+    expect(lastResults(given).at(-1)?.output).not.toHaveProperty('groups');
+    expect(outcome.proposals).toHaveLength(1);
+    expect(outcome.groundsOverflow).toBe(false);
+    expect(outcome.grounds[DEAL]).toHaveLength(200);
+    expect(store.totals).toHaveBeenCalledTimes(1);
   });
 });
