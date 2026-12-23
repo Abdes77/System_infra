@@ -1,0 +1,1148 @@
+diff --git a/packages/db/src/copy/bulk.ts b/packages/db/src/copy/bulk.ts
+new file mode 100644
+index 000000000..40d0cd648
+--- /dev/null
++++ b/packages/db/src/copy/bulk.ts
+@@ -0,0 +1,381 @@
++// The bulk copy of a tenant move (docs/design/part-30.md 2.19): every table of one tenant, read by
++// primary key in small batches and written to the target. The caller saves the position after each
++// batch, so a copy can stop anywhere and go on later; a batch written twice changes nothing. The
++// tenant works on meanwhile: what it changes behind the position is the work of the later rounds.
++import { setTimeout as delay } from 'node:timers/promises';
++import type { SqlRunner } from '../contract.ts';
++import { quoteIdent } from '../migrate.ts';
++import {
++  type CatalogTable,
++  type CatalogUniqueIndex,
++  catalogTables,
++  MOVE_POLICIES,
++  type MovePolicy,
++  type TableName,
++} from './policies.ts';
++import { type CopySide, readTenant, writeTenant } from './session.ts';
++
++/** The most rows of one batch; a table with big rows has a smaller `batchRows` in its policy. */
++export const BATCH_ROWS = 5_000;
++/** A batch, and one statement that writes rows, ends at about this many characters of text. */
++export const BATCH_SIZE = 16 * 1024 * 1024;
++// The first rows of a batch tell how big its rows are, before more of them are fetched.
++const FIRST_FETCH = 16;
++const FETCH_GROWTH = 4;
++
++/** How long the copy waits for a quieter source before it looks again; no sleep is longer. */
++const PAUSE_MS = 1_000;
++
++/** One row: each column as its own text, by name. SQL null is `null`, a JSON null the text `null`. */
++export type TextRow = Record<string, string | null>;
++
++/** How much of the source the copy may take from the other tenants there. */
++export interface Throttle {
++  /** At most this many rows a second, over all tables. Default 20,000. */
++  rowsPerSecond?: number;
++  /** The copy waits while more backends than this work in the source database. Default 20. */
++  maxActive?: number;
++  /** Milliseconds from any start. */
++  clock?: () => number;
++  sleep?: (ms: number) => Promise<unknown>;
++}
++
++interface CopyOptions {
++  source: CopySide;
++  target: CopySide;
++  tenantId: string;
++  /** Fewer rows per batch than `BATCH_ROWS`. */
++  batchRows?: number;
++  throttle?: Throttle;
++  /** Stops the copy before its next batch. */
++  signal?: AbortSignal;
++}
++
++export interface CopiedBatch {
++  table: TableName;
++  /** The primary key of the last row, as JSON text: `after` of a copy that goes on from here. */
++  after: string;
++  rows: number;
++}
++
++export interface CopyTableOptions extends CopyOptions {
++  /** From `copiedTables`. */
++  table: CatalogTable;
++  /** The last saved position; left out, the table is read from its start. */
++  after?: string;
++  /** Called when the batch is committed on the target. */
++  onBatch: (batch: CopiedBatch) => Promise<void>;
++}
++
++/** How far the copy of a tenant is; plain JSON. */
++export interface CopyProgress {
++  /** The tables that are read to their end. */
++  done: TableName[];
++  /** The table being copied, and the position in it. */
++  table?: TableName;
++  after?: string;
++  /** Rows copied per table. */
++  rows: Record<TableName, number>;
++}
++
++export interface CopyTenantOptions extends CopyOptions {
++  /** The last saved progress; left out, the copy starts from the beginning. */
++  progress?: CopyProgress;
++  save: (progress: CopyProgress) => Promise<void>;
++}
++
++const laneOf = (side: CopySide): SqlRunner => {
++  const [lane] = side.lanes;
++  if (!lane) throw new TypeError(`bulk copy: database "${side.databaseId}" has no lane`);
++  return lane;
++};
++
++const tableSql = (table: CatalogTable): string => table.name.split('.').map(quoteIdent).join('.');
++
++const policyOf = (name: TableName): MovePolicy | undefined =>
++  Object.hasOwn(MOVE_POLICIES, name) ? MOVE_POLICIES[name] : undefined;
++
++// ---------- the tables ----------
++
++/**
++ * Every table a move copies, in name order, as the target has it; its `columns` are the ones the
++ * copy reads and writes: those of both sides that are not generated. Throws for a table that
++ * could not be copied.
++ */
++export async function copiedTables({
++  source,
++  target,
++  tenantId,
++}: Pick<CopyOptions, 'source' | 'target' | 'tenantId'>): Promise<CatalogTable[]> {
++  const from = await readTenant(laneOf(source), tenantId, catalogTables);
++  const to = await readTenant(laneOf(target), tenantId, catalogTables);
++  const targets = new Map(to.map((table) => [table.name, table]));
++  const tables = from.flatMap((table) => {
++    const policy = policyOf(table.name);
++    if (!policy) throw new Error(`bulk copy: ${table.name} has no move policy`);
++    if (policy.policy === 'skip') return [];
++    const other = targets.get(table.name);
++    if (!other) throw new Error(`bulk copy: the target has no table ${table.name}`);
++    const written = new Set(table.columns.filter((c) => !c.generated).map((c) => c.name));
++    const columns = other.columns.filter((c) => !c.generated && written.has(c.name));
++    const names = new Set(columns.map((c) => c.name));
++    if (other.primaryKey[0] !== 'tenant_id' || !other.primaryKey.every((c) => names.has(c))) {
++      throw new Error(`bulk copy: ${table.name} has no primary key that starts with tenant_id`);
++    }
++    return [{ ...other, columns }];
++  });
++  return tables.sort((a, b) => (a.name < b.name ? -1 : 1));
++}
++
++// ---------- reading ----------
++
++/** The select list that reads rows of `table`, named `t` in the statement, as `TextRow`. */
++export function textColumns(table: CatalogTable): string {
++  return table.columns
++    .map((c) => `t.${quoteIdent(c.name)}::text as ${quoteIdent(c.name)}`)
++    .join(', ');
++}
++
++/** The primary key without `tenant_id`, which is the same in every row of a copy. */
++const keyOf = (table: CatalogTable): string[] => table.primaryKey.slice(1);
++
++function parsePosition(table: CatalogTable, after: string): string[] {
++  const position: unknown = JSON.parse(after);
++  const fits =
++    Array.isArray(position) &&
++    position.length === keyOf(table).length &&
++    position.every((value) => typeof value === 'string');
++  if (!fits) throw new TypeError(`bulk copy: the saved position does not fit ${table.name}`);
++  return position;
++}
++
++/** The statement that reads the tenant's rows after a position, in key order. */
++export function keysetRead(
++  table: CatalogTable,
++  tenantId: string,
++  after: string | undefined,
++  limit: number,
++): { text: string; params: string[] } {
++  // Qualified: `order by "id"` alone would mean the text of the select list, and use no index.
++  const key = keyOf(table).map((name) => `t.${quoteIdent(name)}`);
++  const position = after === undefined ? [] : parsePosition(table, after);
++  const types = new Map(table.columns.map((c) => [c.name, c.type]));
++  const values = keyOf(table).map((name, i) => `$${i + 2}::text::${types.get(name)}`);
++  // `tenant_id` stays out of the row comparison: with it the index scan would start at the
++  // tenant's first row every time and skip the rows before the position one by one.
++  let where = 't.tenant_id = $1::uuid';
++  if (after !== undefined) {
++    where += key.length > 0 ? ` and (${key.join(', ')}) > (${values.join(', ')})` : ' and false';
++  }
++  const order = key.length > 0 ? ` order by ${key.join(', ')}` : '';
++  return {
++    text: `select ${textColumns(table)} from ${tableSql(table)} t where ${where}${order} limit ${limit}`,
++    params: [tenantId, ...position],
++  };
++}
++
++const sizeOf = (row: TextRow): number => {
++  let size = 0;
++  for (const name in row) size += row[name]?.length ?? 0;
++  return size;
++};
++
++// The engine is the only one that works as its role while a move runs (its lanes may be several),
++// so every other role is somebody else's work.
++const ACTIVE = `
++  select count(*)::int as active from pg_stat_activity
++   where datname = current_database() and backend_type = 'client backend'
++     and state = 'active' and usename <> current_user`;
++
++/**
++ * One batch, or nothing while more than `maxActive` other backends work in the source. A cursor,
++ * because all its rows must be of one moment: of two moments they could hold one unique value twice.
++ */
++function readBatch(
++  lane: SqlRunner,
++  tenantId: string,
++  table: CatalogTable,
++  { after, limit, maxActive }: { after: string | undefined; limit: number; maxActive: number },
++): Promise<{ rows: TextRow[]; last: boolean } | undefined> {
++  const { text, params } = keysetRead(table, tenantId, after, limit);
++  return readTenant(lane, tenantId, async (tx) => {
++    const [others] = await tx.query<{ active: number }>(ACTIVE);
++    if (!(Number(others?.active) <= maxActive)) return undefined;
++    await tx.query(`declare copy_batch no scroll cursor for ${text}`, params);
++    const rows: TextRow[] = [];
++    let size = 0;
++    let ask = Math.min(FIRST_FETCH, limit);
++    while (ask > 0) {
++      const fetched = await tx.query<TextRow>(`fetch forward ${ask} from copy_batch`);
++      for (const row of fetched) {
++        rows.push(row);
++        size += sizeOf(row);
++      }
++      if (fetched.length < ask) return { rows, last: true };
++      const fitting = Math.ceil(((BATCH_SIZE - size) * rows.length) / size);
++      ask = Math.min(limit - rows.length, ask * FETCH_GROWTH, fitting);
++    }
++    return { rows, last: false };
++  });
++}
++
++// ---------- writing ----------
++
++/** A select of the rows in `$1` (from `statements`), each column in its own type. */
++function typedRows(table: CatalogTable): string {
++  const names = table.columns.map((c) => quoteIdent(c.name));
++  const values = table.columns.map((c, i) => `r.${names[i]}::${c.type} as ${names[i]}`);
++  const texts = names.map((name) => `${name} text`);
++  return `select ${values.join(', ')} from json_to_recordset($1::text::json) as r(${texts.join(', ')})`;
++}
++
++function insertSql(table: CatalogTable): string {
++  const names = table.columns.map((c) => quoteIdent(c.name));
++  const key = new Set(table.primaryKey);
++  const others = table.columns.filter((c) => !key.has(c.name)).map((c) => quoteIdent(c.name));
++  const update = others.map((name) => `${name} = excluded.${name}`).join(', ');
++  return `insert into ${tableSql(table)} (${names.join(', ')}) ${typedRows(table)}
++    on conflict (${table.primaryKey.map(quoteIdent).join(', ')})
++    do ${update ? `update set ${update}` : 'nothing'}`;
++}
++
++/** Deletes the tenant's rows that hold a value of `index` which `$1` gives to another row. */
++function removeHoldersSql(table: CatalogTable, index: CatalogUniqueIndex): string {
++  // Each side is a select from one table, where the index's own expressions mean what they say.
++  const columns = [
++    ...table.primaryKey.map((name, i) => `${quoteIdent(name)} as p${i}`),
++    ...index.keys.map((key, i) => `(${key}) as k${i}`),
++  ].join(', ');
++  const where = index.where === null ? '' : ` where ${index.where}`;
++  const equal = index.nullsNotDistinct ? 'is not distinct from' : '=';
++  const same = index.keys.map((_, i) => `held.k${i} ${equal} new.k${i}`).join(' and ');
++  const keyOfSide = (side: string) => table.primaryKey.map((_, i) => `${side}.p${i}`).join(', ');
++  return `delete from ${tableSql(table)}
++    where (${table.primaryKey.map(quoteIdent).join(', ')}) in (
++      select ${keyOfSide('held')}
++        from (select ${columns} from ${tableSql(table)}${where}) held
++        join (select ${columns} from (${typedRows(table)}) b${where}) new
++          on ${same} and (${keyOfSide('held')}) <> (${keyOfSide('new')}))`;
++}
++
++/** The rows in statements of a bounded size: one text of a whole table may be too long. */
++function* statements(rows: readonly TextRow[]): Generator<string> {
++  let part: TextRow[] = [];
++  let size = 0;
++  for (const row of rows) {
++    const own = sizeOf(row);
++    if (part.length === BATCH_ROWS || (part.length > 0 && size + own > BATCH_SIZE)) {
++      yield JSON.stringify(part);
++      part = [];
++      size = 0;
++    }
++    part.push(row);
++    size += own;
++  }
++  if (part.length > 0) yield JSON.stringify(part);
++}
++
++const UNIQUE_VIOLATION = '23505';
++
++/**
++ * Writes rows of the tenant on the target inside its `writeTenant`: new ones are inserted, those
++ * whose primary key exists are overwritten. The rows are of one moment of the source and hold every
++ * column of `table` (from `copiedTables`). A stale row of the target that still holds a unique value of a
++ * written row is removed; where the source has it still, a later round or the verification brings
++ * it back.
++ */
++export async function writeRows(
++  tx: SqlRunner,
++  table: CatalogTable,
++  rows: readonly TextRow[],
++): Promise<void> {
++  const insert = insertSql(table);
++  for (const values of statements(rows)) {
++    if (table.uniqueIndexes.length === 0) {
++      await tx.query(insert, [values]);
++      continue;
++    }
++    await tx.query('savepoint copy_rows');
++    try {
++      await tx.query(insert, [values]);
++    } catch (error) {
++      if ((error as { code?: unknown } | null)?.code !== UNIQUE_VIOLATION) throw error;
++      await tx.query('rollback to savepoint copy_rows');
++      for (const index of table.uniqueIndexes) {
++        await tx.query(removeHoldersSql(table, index), [values]);
++      }
++      await tx.query(insert, [values]);
++    }
++    await tx.query('release savepoint copy_rows');
++  }
++}
++
++// ---------- the copy ----------
++
++/**
++ * Copies the tenant's rows of one table after `after`, batch by batch, on the first lane of each
++ * side. True when the table is read to its end, false when `signal` stopped it before.
++ */
++export async function copyTable(options: CopyTableOptions): Promise<boolean> {
++  const { source, target, tenantId, table, onBatch, signal } = options;
++  const [from, to] = [laneOf(source), laneOf(target)];
++  const { rowsPerSecond = 20_000, maxActive = 20 } = options.throttle ?? {};
++  const { clock = () => performance.now(), sleep = delay } = options.throttle ?? {};
++  if (!(rowsPerSecond > 0) || !(maxActive >= 0)) {
++    throw new TypeError('bulk copy: the throttle needs rowsPerSecond above 0 and maxActive from 0');
++  }
++  const limit = Math.min(
++    options.batchRows ?? BATCH_ROWS,
++    policyOf(table.name)?.batchRows ?? BATCH_ROWS,
++    BATCH_ROWS,
++  );
++  if (!(limit >= 1)) throw new TypeError('bulk copy: a batch has at least one row');
++  let after = options.after;
++  while (!signal?.aborted) {
++    const started = clock();
++    const batch = await readBatch(from, tenantId, table, { after, limit, maxActive });
++    if (!batch) {
++      await sleep(PAUSE_MS);
++      continue;
++    }
++    const { rows, last } = batch;
++    const end = rows.at(-1);
++    if (end) {
++      await writeTenant(to, tenantId, (tx) => writeRows(tx, table, rows));
++      after = JSON.stringify(keyOf(table).map((name) => end[name]));
++      await onBatch({ table: table.name, after, rows: rows.length });
++      // Each batch takes at least the time its rows may take, so the rate holds over all tables.
++      let left = (rows.length / rowsPerSecond) * 1_000 - (clock() - started);
++      for (; left > 0 && !signal?.aborted; left -= PAUSE_MS) await sleep(Math.min(left, PAUSE_MS));
++    }
++    if (last) return true;
++  }
++  return false;
++}
++
++/**
++ * Copies every table that is not `skip`, one after the other in name order, and saves the progress
++ * after every batch and every table. True when all are copied, false when `signal` stopped it.
++ */
++export async function copyTenant(options: CopyTenantOptions): Promise<boolean> {
++  const { progress, save, ...copy } = options;
++  let done = progress?.done ?? [];
++  let rows = progress?.rows ?? {};
++  for (const table of await copiedTables(copy)) {
++    const { name } = table;
++    if (done.includes(name)) continue;
++    const finished = await copyTable({
++      ...copy,
++      table,
++      after: progress?.table === name ? progress.after : undefined,
++      onBatch: async (batch) => {
++        rows = { ...rows, [name]: (rows[name] ?? 0) + batch.rows };
++        await save({ done, table: name, after: batch.after, rows });
++      },
++    });
++    if (!finished) return false;
++    done = [...done, name];
++    await save({ done, rows });
++  }
++  return true;
++}
+diff --git a/packages/db/test/copy/bulk.test.ts b/packages/db/test/copy/bulk.test.ts
+new file mode 100644
+index 000000000..4bfb12e6b
+--- /dev/null
++++ b/packages/db/test/copy/bulk.test.ts
+@@ -0,0 +1,674 @@
++// The bulk copy of a tenant move (docs/design/part-30.md 2.19): every table arrives exactly, a copy
++// killed anywhere goes on to the same result, a stale row of the target gives way, and the source's
++// other tenants keep their share. Each case has tenants of its own.
++import { beforeAll, describe, expect, it } from 'vitest';
++import type { Row, SqlRunner } from '../../src/contract.ts';
++import {
++  BATCH_ROWS,
++  BATCH_SIZE,
++  type CopiedBatch,
++  type CopyProgress,
++  type CopyTableOptions,
++  copiedTables,
++  copyTable,
++  copyTenant,
++  keysetRead,
++  type TextRow,
++  type Throttle,
++  textColumns,
++  writeRows,
++} from '../../src/copy/bulk.ts';
++import {
++  type CatalogTable,
++  type CatalogUniqueIndex,
++  MOVE_POLICIES,
++  type TableName,
++} from '../../src/copy/policies.ts';
++import { type CopySide, readTenant, writeTenant } from '../../src/copy/session.ts';
++import { newId } from '../../src/id.ts';
++import { newTenantId } from '../../src/testing.ts';
++import { tenantRows } from '../tenant-rows.ts';
++import {
++  COPIED_TABLES,
++  copyPair,
++  insertRow,
++  rowsByTable,
++  rowsOf,
++  sameRows,
++  sameTenant,
++  seedEveryTable,
++} from './kit.ts';
++
++const pair = copyPair('bulk');
++
++const newRow = (table: TableName, tenantId: string): Row => {
++  const factory = tenantRows[table.slice('tenant.'.length)];
++  if (!factory) throw new Error(`${table} has no row in tenant-rows.ts`);
++  return factory(tenantId).row;
++};
++
++const add = (side: CopySide, table: TableName, row: Row) =>
++  writeTenant(side.lanes[0] as SqlRunner, row.tenant_id as string, (tx) =>
++    insertRow(tx, table, row),
++  );
++
++/** `n` rows of the factory in one statement. */
++async function addMany(side: CopySide, table: TableName, tenantId: string, n: number) {
++  const rows = Array.from({ length: n }, () => newRow(table, tenantId));
++  const columns = Object.keys(rows[0] as Row).join(', ');
++  await writeTenant(side.lanes[0] as SqlRunner, tenantId, (tx) =>
++    tx.query(
++      `insert into ${table} (${columns})
++       select ${columns} from jsonb_populate_recordset(null::${table}, $1::text::jsonb)`,
++      [JSON.stringify(rows)],
++    ),
++  );
++}
++
++async function tableOf(name: TableName): Promise<CatalogTable> {
++  const tables = await copiedTables({ ...pair, tenantId: newTenantId() });
++  const table = tables.find((t) => t.name === name);
++  if (!table) throw new Error(`${name} is not copied`);
++  return table;
++}
++
++/** Copies one table and answers its batches. */
++async function copyOne(
++  table: CatalogTable,
++  tenantId: string,
++  options: Partial<CopyTableOptions> = {},
++): Promise<CopiedBatch[]> {
++  const batches: CopiedBatch[] = [];
++  const onBatch = async (batch: CopiedBatch) => void batches.push(batch);
++  expect(await copyTable({ ...pair, tenantId, table, onBatch, ...options })).toBe(true);
++  return batches;
++}
++
++/** The side with a catalog that is read once: for a case that starts a copy again and again. */
++function withOneCatalog(side: CopySide): CopySide {
++  let catalog: Promise<Row[]> | undefined;
++  const lanes = side.lanes.map(
++    (lane): SqlRunner => ({
++      query(text, params) {
++        if (!text.includes('"uniqueIndexes"')) return lane.query(text, params);
++        catalog ??= lane.query(text, params);
++        return catalog as never;
++      },
++    }),
++  );
++  return { ...side, lanes };
++}
++
++/** No wait, and a clock that stands still but for the sleeps. */
++function fakeTime() {
++  const sleeps: number[] = [];
++  const time = {
++    now: 0,
++    sleeps,
++    clock: () => time.now,
++    sleep: async (ms: number) => {
++      sleeps.push(ms);
++      time.now += ms;
++    },
++  };
++  return time;
++}
++const FAST: Throttle = { rowsPerSecond: Number.POSITIVE_INFINITY };
++
++const copied = new Set<string>(COPIED_TABLES);
++
++describe('copyTenant', () => {
++  const [tenantId, atSource, atTarget] = [newTenantId(), newTenantId(), newTenantId()];
++  // It has three rows, so with two rows per batch the copy can stop inside it.
++  const middle: TableName = 'tenant.notifications';
++  const options = { tenantId, batchRows: 2, throttle: FAST };
++  const neighbours = async () => [
++    await rowsByTable(pair.source, atSource),
++    await rowsByTable(pair.target, atTarget),
++    await rowsByTable(pair.source, tenantId),
++  ];
++  let before: Awaited<ReturnType<typeof neighbours>>;
++  let progress: CopyProgress | undefined;
++
++  beforeAll(async () => {
++    await seedEveryTable(pair.source.lane, tenantId);
++    await addMany(pair.source, middle, tenantId, 2);
++    await seedEveryTable(pair.source.lane, atSource);
++    await seedEveryTable(pair.target.lane, atTarget);
++    for (const name of ['change_log', 'restore_stage', 'records_copy_dirty'] as const) {
++      await add(pair.source, `tenant.${name}`, newRow(`tenant.${name}`, tenantId));
++    }
++    pair.source.db.psql(
++      `insert into jobs.due (tenant_id, outbox_id, topic) values ('${tenantId}', '${newId()}', 't');
++       insert into jobs.failures (id, queue, job, tenant_id, attempts, code, message)
++         values ('${newId()}', 'q', 'j', '${tenantId}', 1, 'c', 'm');
++       insert into feed.ticks (tenant_id) values ('${tenantId}')`,
++    );
++    before = await neighbours();
++  });
++
++  it('stops between two batches at a signal', async () => {
++    const stop = new AbortController();
++    const save = async (saved: CopyProgress) => {
++      progress = saved;
++      if (saved.table === middle) stop.abort();
++    };
++    expect(await copyTenant({ ...pair, ...options, save, signal: stop.signal })).toBe(false);
++    const done = COPIED_TABLES.slice(0, COPIED_TABLES.indexOf(middle));
++    expect(progress).toMatchObject({ done, table: middle, rows: { [middle]: 2 } });
++    const later = COPIED_TABLES.slice(done.length + 1);
++    expect(later.length).toBeGreaterThan(0);
++    expect(await rowsOf(pair.target, tenantId, middle)).toHaveLength(2);
++    expect(Object.values(await rowsByTable(pair.target, tenantId, later)).flat()).toEqual([]);
++  });
++
++  it('goes on from there until every table but the skipped ones is equal', async () => {
++    const save = async (saved: CopyProgress) => {
++      progress = saved;
++    };
++    expect(await copyTenant({ ...pair, ...options, progress, save })).toBe(true);
++    const rows = await sameTenant(pair.source, pair.target, tenantId);
++    for (const table of COPIED_TABLES) expect(rows[table], table).toBeGreaterThan(0);
++    expect(progress).toEqual({ done: COPIED_TABLES, rows });
++    // From the policies, so a new `skip` table needs its row above.
++    const skips = Object.keys(MOVE_POLICIES).filter((name) => !copied.has(name));
++    expect(skips.length).toBeGreaterThan(0);
++    const counts = `select ${skips
++      .map((name) => `(select count(*) from ${name} where tenant_id = '${tenantId}')`)
++      .join(', ')}`;
++    expect(pair.source.db.psql(counts)).toBe(skips.map(() => '1').join('|'));
++    expect(pair.target.db.psql(counts)).toBe(skips.map(() => '0').join('|'));
++  });
++
++  it('left the neighbours and the source as they were', async () => {
++    expect(await neighbours()).toEqual(before);
++    for (const [side, id] of [
++      [pair.target, atSource],
++      [pair.source, atTarget],
++    ] as const) {
++      expect(Object.values(await rowsByTable(side, id)).flat()).toEqual([]);
++    }
++  });
++});
++
++// One copy that is killed the first time it reaches the end of each batch, and started again from
++// what was saved: killed before the save, the batch is on the target and is written a second time.
++// A few tables per case, the others given as done, so that no case runs long.
++describe.each(['before', 'after'] as const)('copyTenant killed %s the save', (when) => {
++  const tenantId = newTenantId();
++  let source: CopySide;
++  let target: CopySide;
++  const SHARE = 12;
++  const shares = Array.from({ length: Math.ceil(COPIED_TABLES.length / SHARE) }, (_, i) =>
++    COPIED_TABLES.slice(i * SHARE, (i + 1) * SHARE),
++  );
++
++  beforeAll(async () => {
++    source = withOneCatalog(pair.source);
++    target = withOneCatalog(pair.target);
++    for (let i = 0; i < 3; i++) await seedEveryTable(pair.source.lane, tenantId);
++  });
++
++  it.each(shares.map((tables) => [tables[0], tables] as const))(
++    'of every batch ends the same, from %s on',
++    async (_, tables) => {
++      const others = COPIED_TABLES.filter((name) => !tables.includes(name));
++      const reached = new Set<string>();
++      const kill = new Error('killed');
++      let saved = JSON.stringify({ done: others, rows: {} });
++      let kills = 0;
++      const save = async (progress: CopyProgress) => {
++        const text = JSON.stringify(progress);
++        const first = progress.table !== undefined && !reached.has(text);
++        if (first) reached.add(text);
++        if (first && when === 'before') throw kill;
++        saved = text;
++        if (first) throw kill;
++      };
++      for (let finished = false; !finished; ) {
++        const progress = JSON.parse(saved) as CopyProgress;
++        const options = { source, target, tenantId, progress, save, batchRows: 2, throttle: FAST };
++        try {
++          finished = await copyTenant(options);
++        } catch (error) {
++          if (error !== kill) throw error;
++          kills += 1;
++        }
++      }
++      expect(kills).toBe(reached.size);
++      const rows = await rowsByTable(pair.source, tenantId, tables);
++      expect(await rowsByTable(pair.target, tenantId, tables)).toEqual(rows);
++      const counts = Object.fromEntries(tables.map((name) => [name, rows[name]?.length ?? 0]));
++      // Every batch was a boundary: two rows each, the last one of a table maybe one.
++      const batches = Object.values(counts).reduce((sum, n) => sum + Math.ceil(n / 2), 0);
++      expect(kills).toBe(batches);
++      expect(JSON.parse(saved)).toEqual({ done: [...others, ...tables], rows: counts });
++    },
++  );
++});
++
++describe('the tables of a copy', () => {
++  const copyNothing = () => copyTenant({ ...pair, tenantId: newTenantId(), save: async () => {} });
++
++  it('refuses a table without a move policy, and one the target lacks', async () => {
++    const make = 'create table tenant.unlisted (tenant_id uuid primary key)';
++    await pair.source.lane.query(make);
++    try {
++      await expect(copyNothing()).rejects.toThrow('tenant.unlisted has no move policy');
++    } finally {
++      await pair.source.lane.query('drop table tenant.unlisted');
++    }
++    await pair.target.lane.query('alter table tenant.user_roles rename to elsewhere');
++    try {
++      await expect(copyNothing()).rejects.toThrow('has no table tenant.user_roles');
++    } finally {
++      await pair.target.lane.query('alter table tenant.elsewhere rename to user_roles');
++    }
++  });
++});
++
++describe('copyTable', () => {
++  it('ends a batch at 16 MB, whatever the number of rows', async () => {
++    const tenantId = newTenantId();
++    const table = await tableOf('tenant.records_v2');
++    const ids = JSON.stringify(Array.from({ length: 20 }, () => newId()));
++    await writeTenant(pair.source.lane, tenantId, (tx) =>
++      tx.query(
++        `insert into tenant.records_v2 (tenant_id, id, type_id, data)
++         select $1::uuid, id::uuid, id::uuid, jsonb_build_object('t', repeat('x', 1000000))
++           from json_array_elements_text($2::text::json) as id`,
++        [tenantId, ids],
++      ),
++    );
++    const batches = await copyOne(table, tenantId, { throttle: FAST });
++    const most = Math.ceil(BATCH_SIZE / 1_000_000) + 1;
++    expect(batches.length).toBeGreaterThan(1);
++    expect(Math.max(...batches.map((b) => b.rows))).toBeLessThanOrEqual(most);
++    expect(batches.reduce((sum, b) => sum + b.rows, 0)).toBe(20);
++    const hash = async (side: { lane: SqlRunner }) =>
++      readTenant(side.lane, tenantId, (tx) =>
++        tx.query(
++          `select count(*)::int as n, md5(string_agg(md5(t::text), '' order by id)) as hash
++             from tenant.records_v2 t where tenant_id = $1::uuid`,
++          [tenantId],
++        ),
++      );
++    expect(await hash(pair.target)).toEqual(await hash(pair.source));
++  });
++
++  it('takes 5,000 rows, or the batchRows of the policy', async () => {
++    const tenantId = newTenantId();
++    await addMany(pair.source, 'tenant.user_roles', tenantId, BATCH_ROWS + 1);
++    await addMany(pair.source, 'tenant.files', tenantId, 21);
++    const sizes = async (name: TableName) =>
++      (await copyOne(await tableOf(name), tenantId, { throttle: FAST })).map((b) => b.rows);
++    expect(await sizes('tenant.user_roles')).toEqual([BATCH_ROWS, 1]);
++    expect(await sizes('tenant.files')).toEqual([20, 1]);
++    await sameRows(pair.source, pair.target, tenantId, 'tenant.user_roles');
++  });
++
++  it('writeRows takes more rows than one statement holds, and none', async () => {
++    const tenantId = newTenantId();
++    const table = await tableOf('tenant.user_roles');
++    await addMany(pair.source, table.name, tenantId, BATCH_ROWS + 1);
++    const rows = await readTenant(pair.source.lane, tenantId, (tx) =>
++      tx.query<TextRow>(`select ${textColumns(table)} from tenant.user_roles t`),
++    );
++    let inserts = 0;
++    await writeTenant(pair.target.lane, tenantId, async (tx) => {
++      const counting: SqlRunner = {
++        query: (text, params) => {
++          if (text.startsWith('insert')) inserts += 1;
++          return tx.query(text, params);
++        },
++      };
++      await writeRows(counting, table, []);
++      expect(inserts).toBe(0);
++      await writeRows(counting, table, rows);
++    });
++    expect(inserts).toBe(2);
++    await sameRows(pair.source, pair.target, tenantId, table.name);
++  });
++
++  it('refuses a saved position that does not fit the table', async () => {
++    const table = await tableOf('tenant.user_roles');
++    for (const after of ['[]', '["a"]', '{}', '[1,2]', 'null']) {
++      await expect(copyOne(table, newTenantId(), { after })).rejects.toThrow('does not fit');
++    }
++  });
++
++  it.each(['tenant.records_v2', 'tenant.audit_log_v2'] as const)(
++    'reads %s by its primary key, starting at the position',
++    async (name) => {
++      const tenantId = newTenantId();
++      const table = await tableOf(name);
++      await addMany(pair.source, name, tenantId, 3_000);
++      await addMany(pair.source, name, newTenantId(), 3_000);
++      await pair.source.lane.query(`analyze ${name}`);
++      interface Node extends Row {
++        'Node Type': string;
++        'Index Name'?: string;
++        'Index Cond'?: string;
++        'Shared Hit Blocks': number;
++        'Shared Read Blocks': number;
++        Plans?: Node[];
++      }
++      const flat = (node: Node): Node[] => [node, ...(node.Plans ?? []).flatMap(flat)];
++      await readTenant(pair.source.lane, tenantId, async (tx) => {
++        const [late] = await tx.query<{ id: string }>(
++          `select id from ${name} where tenant_id = $1::uuid order by id offset 2900 limit 1`,
++          [tenantId],
++        );
++        for (const after of [undefined, JSON.stringify([late?.id])]) {
++          const { text, params } = keysetRead(table, tenantId, after, 5);
++          const [row] = await tx.query<{ 'QUERY PLAN': [{ Plan: Node }] }>(
++            `explain (analyze, buffers, format json) ${text}`,
++            params,
++          );
++          const nodes = flat(row?.['QUERY PLAN'][0].Plan as Node);
++          expect(nodes.map((n) => n['Node Type']).join()).not.toMatch(/Sort|Seq|Bitmap/);
++          const scans = nodes.filter((n) => n['Index Name'] !== undefined);
++          expect(scans.length).toBeGreaterThan(0);
++          for (const scan of scans) {
++            const [index] = await tx.query<{ indisprimary: boolean }>(
++              `select i.indisprimary from pg_index i join pg_class c on c.oid = i.indexrelid
++              where c.relname = $1::text`,
++              [scan['Index Name']],
++            );
++            expect(index?.indisprimary, scan['Index Name']).toBe(true);
++            if (after) expect(scan['Index Cond']).toMatch(/\bid > /);
++            // Not the pages of the 2,900 rows before the position.
++            expect(scan['Shared Hit Blocks'] + scan['Shared Read Blocks']).toBeLessThan(12);
++          }
++        }
++      });
++    },
++  );
++});
++
++describe('exact values', () => {
++  /** Runs `insert … select` with the tenant as `$1` on the source, copies and compares. */
++  async function arrives(name: TableName, insert: string): Promise<string[]> {
++    const tenantId = newTenantId();
++    const table = await tableOf(name);
++    await writeTenant(pair.source.lane, tenantId, (tx) =>
++      tx.query(`insert into ${name} ${insert}`, [tenantId]),
++    );
++    await copyOne(table, tenantId, { batchRows: 2, throttle: FAST });
++    expect(await sameRows(pair.source, pair.target, tenantId, name)).toBeGreaterThan(0);
++    return rowsOf(pair.target, tenantId, name);
++  }
++
++  it('numerics, dates, times and texts', async () => {
++    const rows = await arrives(
++      'tenant.record_index_v2',
++      `(tenant_id, type_id, record_id, field_id, v_num, v_date, v_time, v_text)
++       select $1::uuid, gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), n::numeric, d::date,
++              t::timestamptz, x
++         from (values ('9007199254740993', '0044-03-15 BC', '2026-01-02 03:04:05.123456+00', ''),
++                      ('123456789012345678901234567890.10', 'infinity', 'infinity', 'null'),
++                      ('0.000000000000000000000000000001', '-infinity', '-infinity', E'a"b\\\\c\\n\\t,{}'),
++                      ('NaN', '9999-12-31', '0044-03-15 01:02:03.000001+00 BC', 'שלום 🙂'),
++                      ('-Infinity', null, '1999-12-31 23:59:59.999999+14', null)) v (n, d, t, x)`,
++    );
++    expect(rows.join('\n')).toContain('2026-01-02 03:04:05.123456+00');
++    expect(rows.join('\n')).toContain('9007199254740993');
++    expect(rows.join('\n')).toContain('123456789012345678901234567890.10');
++  });
++
++  it('every byte', async () => {
++    const [row] = await arrives(
++      'tenant.files',
++      `(tenant_id, id, kind, content_type, size, bytes)
++       select $1::uuid, gen_random_uuid(), 'test', 'a/b', 256, decode(string_agg(lpad(to_hex(i), 2, '0'), '' order by i), 'hex')
++         from generate_series(0, 255) i`,
++    );
++    const hex = Buffer.from(Array.from({ length: 256 }, (_, i) => i)).toString('hex');
++    expect(row).toContain(hex);
++  });
++
++  it('a JSON null beside an SQL null, in a table whose columns have another order', async () => {
++    for (const change of [
++      'drop column actor_user_id, drop column result',
++      'add column result jsonb, add column actor_user_id uuid',
++    ]) {
++      await pair.target.lane.query(`alter table tenant.command_log ${change}`);
++    }
++    const order = (side: { lane: SqlRunner }) =>
++      side.lane.query(`select attname from pg_attribute where attnum > 0 and not attisdropped
++        and attrelid = 'tenant.command_log'::regclass order by attnum`);
++    expect(await order(pair.target)).not.toEqual(await order(pair.source));
++    const rows = await arrives(
++      'tenant.command_log',
++      `(tenant_id, command_id, actor_user_id, actor_staff_id, action, object_kind, object_id, result)
++       select $1::uuid, gen_random_uuid(), gen_random_uuid(), null, 'nulls', 'kind', 'id', r::jsonb
++         from (values (null), ('null'), ('"null"'), ('{"a": 1.10, "b": null, "c": 12345678901234567890}')) v (r)`,
++    );
++    const nulls = pair.target.db.psql(
++      `select count(*) filter (where result is null), count(*) filter (where result = 'null')
++         from tenant.command_log where action = 'nulls'`,
++    );
++    expect(nulls).toBe('1|1');
++    expect(rows.join('\n')).toContain('1.10');
++  });
++
++  it('an array, and a generated column the target makes itself', async () => {
++    const array = `array['a', null, 'NULL', '', 'b,"c"\\ {}']::text[]`;
++    const tenantId = newTenantId();
++    for (const name of ['tenant.signin_policy', 'tenant.knowledge_items'] as const) {
++      await add(pair.source, name, newRow(name, tenantId));
++    }
++    await writeTenant(pair.source.lane, tenantId, (tx) =>
++      tx.query(`update tenant.signin_policy set methods = ${array}`),
++    );
++    for (const name of ['tenant.signin_policy', 'tenant.knowledge_items'] as const) {
++      const table = await tableOf(name);
++      expect(table.columns.some((c) => c.generated)).toBe(false);
++      await copyOne(table, tenantId, { throttle: FAST });
++      expect(await sameRows(pair.source, pair.target, tenantId, name)).toBe(1);
++    }
++    expect((await rowsOf(pair.target, tenantId, 'tenant.knowledge_items'))[0]).toContain(
++      "'boiler'",
++    );
++  });
++});
++
++// What a factory row lacks to be in the index. An index of a later migration that needs an entry
++// fails the case below, which names it.
++const IN_INDEX: Record<string, () => Row> = {
++  notifications_dedupe_idx: () => ({ dedupe_key: 'one' }),
++  email_senders_default_idx: () => ({ is_default: true, local_part: `s${newId()}` }),
++  org_units_code_key: () => ({ code: 'ONE' }),
++  user_org_units_primary_key: () => ({ is_primary: true }),
++  legal_entities_default_idx: () => ({ is_default: true }),
++  inbox_threads_external_idx: () => ({ external_thread_id: 'one' }),
++  inbox_messages_external_idx: () => ({ external_id: 'one' }),
++  knowledge_items_key_idx: () => ({ key: 'one', source_id: newId() }),
++  schedule_holds_command_idx: () => ({ command_id: newId(), created_by: null }),
++  schedule_holds_external_idx: () => ({ external_id: 'one' }),
++};
++
++describe('a stale row of the target that holds a unique value', () => {
++  /** The source has one row; the target a row with another key and the same values, and so has B. */
++  async function givesWay(table: CatalogTable, index: CatalogUniqueIndex, keys: string[]) {
++    const [tenantId, neighbour] = [newTenantId(), newTenantId()];
++    const extra = IN_INDEX[index.name] ?? (() => ({}));
++    const row: Row = { ...newRow(table.name, tenantId), ...extra() };
++    const values = Object.fromEntries(keys.filter((k) => k in row).map((k) => [k, row[k]]));
++    const stale = { ...newRow(table.name, tenantId), ...extra(), ...values };
++    await add(pair.source, table.name, row);
++    await add(pair.target, table.name, stale);
++    await add(pair.target, table.name, { ...row, tenant_id: neighbour });
++    const theirs = await rowsOf(pair.target, neighbour, table.name);
++    expect(theirs, index.name).toHaveLength(1);
++    expect(await rowsOf(pair.target, tenantId, table.name), index.name).toHaveLength(1);
++
++    await copyOne(table, tenantId, { throttle: FAST });
++
++    // Were the stale row not in the way it would still be there, and this would fail.
++    expect(await sameRows(pair.source, pair.target, tenantId, table.name), index.name).toBe(1);
++    expect(await rowsOf(pair.target, neighbour, table.name)).toEqual(theirs);
++  }
++
++  const kindOf = (index: CatalogUniqueIndex) =>
++    index.nullsNotDistinct ? 'nulls not distinct' : index.where === null ? 'whole' : 'partial';
++  it.each(['whole', 'partial', 'nulls not distinct'])(
++    'gives way, for every second unique index of the catalog: %s',
++    async (kind) => {
++      const indexes = (await copiedTables({ ...pair, tenantId: newTenantId() }))
++        .flatMap((table) => table.uniqueIndexes.map((index) => ({ table, index })))
++        .filter(({ index }) => kindOf(index) === kind);
++      expect(indexes.length).toBeGreaterThan(0);
++      for (const { table, index } of indexes) await givesWay(table, index, index.keys);
++    },
++  );
++
++  it('gives way, for an index of an expression', async () => {
++    const make = 'create unique index planted_idx on tenant.user_groups (tenant_id, lower(key))';
++    for (const { lane } of [pair.source, pair.target]) await lane.query(make);
++    try {
++      const table = await tableOf('tenant.user_groups');
++      const index = table.uniqueIndexes.find((i) => i.name === 'planted_idx');
++      expect(index?.keys).toEqual(['tenant_id', 'lower(key)']);
++      const tenantId = newTenantId();
++      const row = newRow(table.name, tenantId);
++      await add(pair.source, table.name, { ...row, key: 'one' });
++      await add(pair.target, table.name, { ...row, id: newId(), key: 'ONE' });
++      await copyOne(table, tenantId, { throttle: FAST });
++      expect(await sameRows(pair.source, pair.target, tenantId, table.name)).toBe(1);
++    } finally {
++      for (const { lane } of [pair.source, pair.target])
++        await lane.query('drop index tenant.planted_idx');
++    }
++  });
++
++  it('two rows of one batch that changed their values with each other both arrive', async () => {
++    const tenantId = newTenantId();
++    const table = await tableOf('tenant.integration_connections');
++    const [a, b, c] = [1, 2, 3].map(() => newRow(table.name, tenantId)) as [Row, Row, Row];
++    for (const [side, keys] of [
++      [pair.source, ['one', 'two', 'three']],
++      [pair.target, ['two', 'one', 'three']],
++    ] as const) {
++      await add(side, table.name, { ...a, key: keys[0] });
++      await add(side, table.name, { ...b, key: keys[1] });
++      await add(side, table.name, { ...c, key: keys[2] });
++    }
++    await copyOne(table, tenantId, { throttle: FAST });
++    expect(await sameRows(pair.source, pair.target, tenantId, table.name)).toBe(3);
++  });
++
++  it('any other error comes out, and the batch leaves nothing', async () => {
++    const tenantId = newTenantId();
++    const table = await tableOf('tenant.user_groups');
++    await addMany(pair.source, table.name, tenantId, 3);
++    const check =
++      'alter table tenant.user_groups add constraint planted check (version > 1) not valid';
++    await pair.target.lane.query(check);
++    try {
++      await expect(copyOne(table, tenantId)).rejects.toMatchObject({ code: '23514' });
++    } finally {
++      await pair.target.lane.query('alter table tenant.user_groups drop constraint planted');
++    }
++    expect(await rowsOf(pair.target, tenantId, table.name)).toEqual([]);
++  });
++});
++
++describe('the throttle', () => {
++  it('keeps the rate over all tables', async () => {
++    const tenantId = newTenantId();
++    const tables = COPIED_TABLES.slice(-10);
++    await seedEveryTable(pair.source.lane, tenantId);
++    const time = fakeTime();
++    let progress: CopyProgress = { done: COPIED_TABLES.slice(0, -10), rows: {} };
++    const save = async (saved: CopyProgress) => {
++      progress = saved;
++    };
++    const throttle = { ...time, rowsPerSecond: 100 };
++    expect(await copyTenant({ ...pair, tenantId, progress, save, throttle })).toBe(true);
++    const rows = Object.values(progress.rows).reduce((sum, n) => sum + n, 0);
++    expect(rows).toBeGreaterThanOrEqual(tables.length);
++    expect(time.now).toBeCloseTo(rows * 10, 3);
++  });
++
++  it('counts the time a batch took, and sleeps at most a second at a time', async () => {
++    const tenantId = newTenantId();
++    const table = await tableOf('tenant.user_roles');
++    await addMany(pair.source, table.name, tenantId, 10);
++    const time = fakeTime();
++    const onBatch = async () => {
++      time.now += 100;
++    };
++    const run = (rowsPerSecond: number) =>
++      copyOne(table, tenantId, { onBatch, batchRows: 5, throttle: { ...time, rowsPerSecond } });
++    await run(10);
++    expect(time.sleeps.splice(0)).toEqual([400, 400]);
++    await run(2);
++    expect(time.sleeps.splice(0)).toEqual([1000, 1000, 400, 1000, 1000, 400]);
++    await run(50);
++    expect(time.sleeps).toEqual([]);
++  });
++
++  it('pauses while another role works in the source database, and only then', async () => {
++    const tenantId = newTenantId();
++    const table = await tableOf('tenant.user_roles');
++    await addMany(pair.source, table.name, tenantId, 3);
++    const [client] = pair.source.as('client').lanes as [SqlRunner];
++    const holder = pair.source.lanes[2] as SqlRunner;
++    const watcher = pair.source.lanes[3] as SqlRunner;
++    await holder.query('select pg_advisory_lock(1)');
++    // It waits for the lock, which counts as active, until the third pause.
++    const busy = client.query('select pg_advisory_lock(1)');
++    await expect
++      .poll(() =>
++        watcher.query(`select 1 as busy from pg_stat_activity where usename = 'erp_client'
++          and datname = current_database() and state = 'active'`),
++      )
++      .toEqual([{ busy: 1 }]);
++
++    const time = fakeTime();
++    await copyOne(table, tenantId, { batchRows: 1, throttle: { ...FAST, ...time, maxActive: 1 } });
++    expect(time.sleeps).toEqual([]);
++    await writeTenant(pair.target.lane, tenantId, (tx) => tx.query(`delete from ${table.name}`));
++
++    const written: number[] = [];
++    const sleep = async (ms: number) => {
++      await time.sleep(ms);
++      // Refused while the source's lane has a transaction: a pause holds none.
++      expect(await rowsOf(pair.source, tenantId, table.name)).toHaveLength(3);
++      written.push((await rowsOf(pair.target, tenantId, table.name)).length);
++      if (written.length < 3) return;
++      await holder.query('select pg_advisory_unlock(1)');
++      await busy;
++    };
++    await copyOne(table, tenantId, { batchRows: 1, throttle: { ...FAST, sleep, maxActive: 0 } });
++    expect(time.sleeps).toEqual([1000, 1000, 1000]);
++    expect(written).toEqual([0, 0, 0]);
++    await sameRows(pair.source, pair.target, tenantId, table.name);
++  });
++
++  it('a signal ends a pause; a limit that is no number is refused', async () => {
++    const table = await tableOf('tenant.user_roles');
++    const options = { ...pair, tenantId: newTenantId(), table, onBatch: async () => {} };
++    const { lane } = pair.source;
++    const crowded: SqlRunner = {
++      query: (text, params) =>
++        text.includes('pg_stat_activity')
++          ? Promise.resolve([{ active: 21 }] as never)
++          : lane.query(text, params),
++    };
++    const stop = new AbortController();
++    let pauses = 0;
++    const sleep = async () => {
++      pauses += 1;
++      if (pauses === 2) stop.abort();
++    };
++    const source = { databaseId: 'source', lanes: [crowded] };
++    const stopped = copyTable({ ...options, source, throttle: { sleep }, signal: stop.signal });
++    expect(await stopped).toBe(false);
++    expect(pauses).toBe(2);
++    for (const throttle of [{ rowsPerSecond: 0 }, { maxActive: Number.NaN }]) {
++      await expect(copyTable({ ...options, throttle })).rejects.toBeInstanceOf(TypeError);
++    }
++  });
++});
+diff --git a/packages/db/test/copy/kit.ts b/packages/db/test/copy/kit.ts
+index 88ba23b09..622928725 100644
+--- a/packages/db/test/copy/kit.ts
++++ b/packages/db/test/copy/kit.ts
+@@ -3,10 +3,10 @@
+ // and drops both after them. The grants the engine needs belong to the whole cluster and come from
+ // `pnpm db:setup`: no test changes one.
+ import type postgres from 'postgres';
+-import { beforeAll } from 'vitest';
++import { beforeAll, expect } from 'vitest';
+ import type { Row, SqlRunner } from '../../src/contract.ts';
+ import { MOVE_POLICIES, type TableName } from '../../src/copy/policies.ts';
+-import { type CopySide, writeTenant } from '../../src/copy/session.ts';
++import { type CopySide, readTenant, writeTenant } from '../../src/copy/session.ts';
+ import { quoteIdent } from '../../src/migrate.ts';
+ import {
+   SCRATCH_TIMEOUT_MS,
+@@ -98,3 +98,63 @@ export async function seedEveryTable(lane: SqlRunner, tenantId: string): Promise
+     }
+   });
+ }
++
++/**
++ * The tenant's rows per table, each as one text of every column in name order (generated ones
++ * too), sorted. A JSON null and an SQL null differ in it.
++ */
++export async function rowsByTable(
++  side: CopySide,
++  tenantId: string,
++  tables: readonly TableName[] = COPIED_TABLES,
++): Promise<Record<TableName, string[]>> {
++  const found = await readTenant(side.lanes[0] as SqlRunner, tenantId, async (tx) => {
++    const selects = await tx.query<{ text: string }>(
++      `select format('select %L as name, row(%s)::text as row from %s where tenant_id = $1::uuid',
++                     t.name, string_agg(format('%I', a.attname), ', ' order by a.attname),
++                     t.name::regclass) as text
++         from json_array_elements_text($1::text::json) as t(name)
++         join pg_attribute a on a.attrelid = t.name::regclass and a.attnum > 0 and not a.attisdropped
++        group by t.name`,
++      [JSON.stringify(tables)],
++    );
++    return tx.query<{ name: TableName; row: string }>(
++      selects.map(({ text }) => text).join(' union all '),
++      [tenantId],
++    );
++  });
++  const rows = Object.fromEntries(tables.map((name) => [name, [] as string[]]));
++  for (const { name, row } of found) rows[name]?.push(row);
++  for (const name of tables) rows[name]?.sort();
++  return rows;
++}
++
++/** `rowsByTable` of one table. */
++export const rowsOf = async (
++  side: CopySide,
++  tenantId: string,
++  table: TableName,
++): Promise<string[]> => (await rowsByTable(side, tenantId, [table]))[table] ?? [];
++
++/** Expects the tenant's rows of a table to be the same on both sides, and answers how many. */
++export async function sameRows(
++  source: CopySide,
++  target: CopySide,
++  tenantId: string,
++  table: TableName,
++): Promise<number> {
++  const rows = await rowsOf(source, tenantId, table);
++  expect(await rowsOf(target, tenantId, table), table).toEqual(rows);
++  return rows.length;
++}
++
++/** `sameRows` of every copied table at once; answers how many rows each has. */
++export async function sameTenant(
++  source: CopySide,
++  target: CopySide,
++  tenantId: string,
++): Promise<Record<TableName, number>> {
++  const rows = await rowsByTable(source, tenantId);
++  expect(await rowsByTable(target, tenantId)).toEqual(rows);
++  return Object.fromEntries(Object.entries(rows).map(([name, of]) => [name, of.length]));
++}
