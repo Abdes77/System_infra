@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T04:38:33Z",
   "runner": "016VpDmmBrqnrxWmiYARHWgR",
   "lean": true,
-  "current": {
-    "id": "TWS9S13",
-    "phase": "review",
-    "attempt": 2,
-    "base": "b1afa7394c12289e29182525e769c2f0de1db747",
-    "issued": false,
-    "issued_at": "2026-12-23T17:49:59Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS9S01": {
       "status": "done",
@@ -137,8 +128,12 @@
       "review": "applied"
     },
     "TWS9S13": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-23T18:17:56Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TWS9S14": {
       "status": "todo",
@@ -172,13 +167,5 @@
   ],
   "watchdog": "trig_014XBdgebZYRDrkdcGoPenNi",
   "runner_started_at": "2026-12-23T04:38:35Z",
-  "last_failure": {
-    "id": "TWS9S13",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"for w in 'Tests changed:' 'UI deferred:'; do grep -q \"^$w\" autobuild/reports/TWS9S13.md || { echo \"the report lacks the line $w\"; exit 1; }; done\" exited with code 1 (twice in a row). Last output:\nthe report lacks the line Tests changed:",
-    "log": "autobuild/logs/TWS9S13.build.1.log",
-    "at": "2026-12-23T17:49:51Z"
-  },
   "reason": "after TWS9S13: merge TWS18's countDoor (6c3259f7) and add the step that fills the seam"
 }
