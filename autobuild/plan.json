@@ -926,13 +926,13 @@
       ]
     },
     {
-      "id": "TWS18S11",
+      "id": "TWS18S11b",
       "title": "A ticket opens one endpoint, once: usedBy, command and the repeat",
       "milestone": "M5",
       "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "A protocol between browser, door and caller with replay, crash and race questions: opus at high, an independent opus review at high.",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "The build of TWS18S11 (opus, high) is complete and green; only its gate held a check that belongs to S13b. This step puts the saved work back and proves it: sonnet at medium. The protocol is reviewed by an independent opus at high.",
       "depends_on": [
         "TWS18S10"
       ],
@@ -957,10 +957,6 @@
         {
           "cmd": "node autobuild/steps/tws18-checks.mjs kept",
           "timeout_s": 60
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tws18-checks.mjs ticket",
-          "timeout_s": 300
         },
         {
           "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tws18-checks.mjs tests packages/server/test/sites/door ticket.test.ts door.test.ts browser.test.ts proof.test.ts rules.test.ts review.test.ts",
@@ -1084,7 +1080,7 @@
       "effort": "high",
       "why": "What is compared with what decides whether a ratio of 1.05 means anything, over processes, a real sign-in and ten minutes of load: opus at high, opus review at high.",
       "depends_on": [
-        "TWS18S11"
+        "TWS18S11b"
       ],
       "covers": [
         "Q45.1801",

@@ -118,7 +118,8 @@
     },
     "TWS18S11": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "rescued": true
     },
     "TWS18S12": {
       "status": "todo",
@@ -147,6 +148,11 @@
     "TWS18S16": {
       "status": "todo",
       "attempts": 0
+    },
+    "TWS18S11b": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -163,7 +169,7 @@
     "TWS18S08",
     "TWS18S09",
     "TWS18S10",
-    "TWS18S11",
+    "TWS18S11b",
     "TWS18S12",
     "TWS18S13",
     "TWS18S13b",
@@ -175,11 +181,11 @@
   "watchdog": "trig_013eR7ZWM7dyD7Z2RXajGaM5",
   "runner_started_at": "2026-12-23T04:03:48Z",
   "last_failure": {
-    "id": "TWS18S07",
+    "id": "TWS18S11",
     "phase": "build",
-    "attempt": 2,
-    "summary": "\"node tools/checks/frozen.mjs --reviewed\" exited with code 1 (twice in a row). Last output:\n…6dc9256635f7342ff8f0552a5f98e589d8702fcaa\n  docs/DECISIONS.md line 2634: no merge commit holds docs/contracts/configuration.md at d8f5f96e09faa1672be9b816a90ccce408687f93f764a4053d6310c24231ee54 and d64cf344fd9b2c58c9bdc93a2adcf7a2897ae31e04cc95828c32d09f84f49d38\n  docs/DECISIONS.md line 3816: no merge commit holds docs/contracts/configuration.md at c0dc932dbc1e83293e7c503d7545e050efd974569d4d0eaa071172760daa5602 and 1cb9ebddb0f2ff3619dd77886e64466b66e0a0086b7a3ac78f8575aba7b98fd3\n  docs/DECISIONS.md line 3817: no merge commit holds docs/contracts/permissions.md at 05347e6a06b6f79e2bc548d6c332089ac94db11e996f923889f044fba8db3366 and 36d0b25781a3a8bb950668e6cf1a616bff7d6bbffd43614c01a81f7e78f1f19c\n  docs/DECISIONS.md line 3818: no merge commit holds docs/contracts/records.md at ae216af9ecd562e0e976601b8c9ff5d36f8e556371f7c1280909bae6375eae51 and 842ebbf4f9a32b82a9ec4d250c52b8923238881703f48509557bd1455a421d4e\n  docs/DECISIONS.md line 3819: no merge commit holds packages/permissions/test/contract/system-importers.allow.json at 6f58a3aa1b3ad27862623d8a8a0bf6e5a046fdc2762566340b4103e63b3aabdf and b001edb1b01c9393b19e8c2138fb83219595b3cd2d7e14bc842399d8d744c2b9\n  docs/DECISIONS.md line 3820: no merge commit holds packages/permissions/test/contract/system-importers.test.ts at a27a988390a86a21ed305d2b44b77386c4690c4e8cd4cfca3934cd85dc5d3686 and 0ed022e79f8083b1e0cfe7285c1c71412a833bc2b17c67344b8e8de961be03b9\n  how to record a change: docs/HOWTO.md, \"How to change a frozen contract\"",
-    "log": "autobuild/logs/TWS18S07.build.2.log",
-    "at": "2026-12-23T13:10:59Z"
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TWS18S11.md) says:\nOne \"Done when\" item cannot hold together with the brief's own words. `node autobuild/steps/tws18-checks.mjs ticket` exits 1. Everything else is built and passes.\n\nVerify: exit 0 in 1202 s (63,885 tests passed, 0 failed; `autobuild/reports/TWS18S11.verify.json`)\n\n## What blocks\n\n- The brief, \"Owns\": \"`ticket.ts` stays at packages/server/src/sites/door/browser/ until S13b\".\n- The brief, \"Done when\", and the gate in `autobuild/plan.json`: the mode `ticket` passes. That mode wants the file at `packages/site/src/client/ticket.ts`, and a test `packages/site/test/ticket.test.ts`, as soon as `packages/site/src/client/modules.ts` exists.\n- `modules.ts` exists: TWS7S09 was merged before S10 (759f4f477), while PLAN_REVIEW.md, procedure 6, planned that merge just before S13b.\n\nOutput:\n\n```\ntws18-checks ticket: 4 problem(s)\n  missing: packages/site/src/client/ticket.ts\n  must not exist now: packages/server/src/sites/door/browser/ticket.ts\n  pnpm test packages/site/test/ticket.test.ts exited with 1\n  no passing case in ticket.test.ts\n```\n\nI did not move the file. The move is the whole of S13b and touches `packages/site/package.json`, `pnpm-lock.yaml` and `packages/site/test`, none of them this ",
+    "log": null,
+    "at": "2026-12-23T17:30:52Z"
   }
 }
