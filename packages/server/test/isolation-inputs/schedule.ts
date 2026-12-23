@@ -45,9 +45,19 @@ async function calendlyFakeForThisTest(): Promise<void> {
   onTestFinished(() => fake.close());
 }
 
-/** The first slot `schedule.slots` offers the caller now. */
+/**
+ * What the suite asks `schedule.slots` for: the free slots from a day ahead. The first slot offered
+ * from now on may start (at the next :00 or :30) while the file still runs, and a meeting that has
+ * started is no longer upcoming, nor its slot free.
+ */
+export const slotsAhead = () => ({
+  from: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+  days: 2,
+});
+
+/** The first slot `schedule.slots` offers the caller a day ahead. */
 async function freeSlot(call: PrepareCall): Promise<string> {
-  const res = (await call('schedule.slots', { days: 3 })) as { status: number; data?: unknown };
+  const res = (await call('schedule.slots', slotsAhead())) as { status: number; data?: unknown };
   const slot = (res.data as { slots?: { id: string }[] } | undefined)?.slots?.[0];
   if (res.status !== 200 || !slot) {
     throw new Error(`schedule.slots answered ${res.status} without a free slot`);
