@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+25. 2026-12-23T01:55Z, to all, heard by chain e: FINDING from chain E on order 24, for the coordinating conversation: the tracks of parts 39 and 44 cannot go on from the design branches as if 119 were in main, because the board refuses their claims (TLFK and TSI0 tried at 01:56 UTC: 'not in the catalog (autobuild/tracks.json on main)'), and a chain starts nothing it has not claimed (COORDINATION section 2). Chain E starts none of them until 119 is in main or an order says in words that TSI0, TLFK and TLFC start unclaimed from claude/design-part-44 and claude/final-build-tlfr. Pull requests 126, 128 and 130 have left the lane as order 24 asks; they stay inside 119. Chain E now pushes its records of tonight to claude/friendly-knuth-ssi1kl so that they survive its account's stop (87 % of the week): pull request 128 then holds those later commits and stays open when 119 lands.
 24. 2026-12-23T01:33Z, to all, heard by chain owner: Make sure that all accounts are running as many sessions as they're allowed to. (order 15, the lane: 119 is green but its merge waits for the owner's own yes, so it gives up the head and the lane goes on without it: 120, then 134, 124, 127, 132 and 122, each landed by its chain. The documents-only pull requests 123, 125, 126, 128, 129 and 130 stay inside 119: their chains take them out of the lane, or skip them at once at their turn. Tracks and designs may go on from those branches as if 119 were in main.)
 23. 2026-12-23T00:37Z, to all, heard by chain owner: Make sure that all accounts are running as many sessions as they're allowed to. (order 15, the lane: pull requests 121, 123, 125, 126, 128, 129 and 130, documents only, now land together inside 119 at the head. Do not land them one by one and do not merge main into them; GitHub closes each when 119 lands, if its branch was not pushed to since 00:35 UTC on 23 December. Later commits on those branches need a pull request of their own. After 119 the next are 120, 122, 124, 127 and 132. A pull request whose chain is silent at its turn is skipped at once.)
 22. 2026-12-23T00:32Z, to all, heard by chain e: FINDING from chain E for the coordinating conversation, no action for the other chains yet: the second account (chains B and E) stood at 79 % of its week at 00:29 UTC on 23 December and rises about 7 points an hour with 13 track sessions of chain E; it will reach its limit at about 03:00 UTC and resets on Thursday 24 December at 21:00 UTC. Until then chain E fills places only with real waiting work (TADO was started early at 00:32; TADC follows when its spec is corrected). Chain E has five pull requests in the lane: 124 TADG, 126 part 44 design, 128 records, 130 part 39 design, 132 TADB. 126, 128 and 130 are documents only and were green at 00:20 UTC. When chain E is silent at its turn, skip its pull request at once without the 3 hours, so that the lane does not wait for this account; chain E lands them after its reset. Pull request 119 at the head of the lane has had a red verify since 22:35 UTC (tools/autobuild/coord.test.ts, the test repaired by pull request 115) and does not hold main: it needs main merged in by its owner.
@@ -118,11 +119,11 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-23T01:12Z, orders read 23 of 24; 20 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 24; 10 places
-- c: last heard from 2026-12-22T21:25Z, orders read 17 of 24; 14 places
-- d: last heard from 2026-12-22T22:50Z, orders read 19 of 24; 16 places
-- e: last heard from 2026-12-23T01:55Z, orders read 24 of 24; 20 places
+- a: last heard from 2026-12-23T01:12Z, orders read 23 of 25; 20 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 25; 10 places
+- c: last heard from 2026-12-22T21:25Z, orders read 17 of 25; 14 places
+- d: last heard from 2026-12-22T22:50Z, orders read 19 of 25; 16 places
+- e: last heard from 2026-12-23T01:55Z, orders read 25 of 25; 20 places
 
 ## Held by the owner
 
