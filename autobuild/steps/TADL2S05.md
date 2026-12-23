@@ -25,8 +25,8 @@ the speaker runs in TADR's frame.
 ## Owns
 
 - docs/DECISIONS.md: "TADL2: names that differ from the specs", one line per difference
-- packages/server/test/advertising/platforms/linkedin/speaker-types.ts (removed), speaker.ts (its import),
-  fixture-check.ts, speaker.test.ts
+- packages/server/test/advertising/platforms/linkedin/speaker-types.ts (removed), speaker.ts and speaker/*.ts (their
+  import), fixture-check.ts, hear.test.ts, say.test.ts
 
 ## Do not change
 
@@ -37,20 +37,28 @@ the speaker runs in TADR's frame.
 
 - **Q41.1519 part by part**: each member of `AdsBinding`, `ApplyStep`, `ApplyFacts`, `ErrorVerdict`, `refuse`, points 1
   to 10: there, there under another name, or missing (with a one-line test in `.tmp/` that shows it).
-  `facts.conversions` and `tieConversion` in `callWire`: there or not; without them S10 makes no `tie:` step.
+  `facts.conversions` and `tieConversion` in `callWire`: there or not; without them S10 makes no `tie:` step. Whether
+  `fineWhen` is asked for a `transient` error (outcome unknown): if not, ask TADS for it here.
+- **At `c4575f279` TADS's briefs named none of Q41.1519** (`open_group`, `readBack`, `carry`, `onError`, `namedAs`,
+  `facts.conversions`): the comparison is made on the merged code, and the full list goes to the chain session.
+- Does the core's rule for `DATE_TOO_EARLY` (a new `start_day`, `again`) keep to creates? A `start` refused so must not
+  come again for ever.
+- `live.json` through TADR's `readLive`; `raising.ts` assigned to TADR's types.
 - **The exception of Q41.1588** in TADS's `core/steps.ts`: compare its lines with the spec, one by one; each line broken
   alone must throw. Missing or wider than the spec: `STATUS: BLOCKED`.
 - **What S07, S08 and S09 are to build**: for each line of the spec's list say "there, only check" or "missing".
-  `partial` after `open_group` and `settlePartial`; the empty group; the pause refused with `invalid`; the two codes;
+  `partial` before `open_group` and `settlePartial`; the empty group; the pause refused with `invalid`; the two codes;
   the door's three entries, `DELETE` of an account included.
 - What TADS took for every platform is there: `created_twice`, the pause of a create that came out different, stops read
   again before each raising step, the mirror from `keep().object`.
 - **The speaker**: `speaker-types.ts` goes, its import is `../shared/speaker.ts`; `fixture-check.ts` gives way to TADR's
-  `speaker-check.ts` when that finds everything ours finds; what it lacks (`SAME_REQUEST`, `alike.json`) stays ours and
-  is run beside it, and is named for the chain session.
+  `speaker-check.ts` when that finds everything ours finds; what it lacks (`SAME_REQUEST`, `unheard.json` with paths,
+  `changed.json`, `alike.json`, `lost.json`) stays ours and is run beside it, and is named for the chain session.
 - The verdict of `errors.ts` and the bid types of S06a fit TADS's types: assign them once in a file below `.tmp/` and
   run `tsc` over it (the server's `tsconfig` covers `src` only).
 - The commands of the later steps in `autobuild/plan.json` exist with these arguments: list each that does not.
+- The corrections of cases that the free steps left for now (`docs/DECISIONS.md`, track TADL2): make them, one line
+  each.
 - Run the whole free half once in the merged tree.
 
 ## Done when
@@ -58,7 +66,7 @@ the speaker runs in TADR's frame.
 - the report has `Names:`, `Q41.1519:` (member by member), `Exception:`, `Plan changes needed:` (step, old sentence, new
   sentence; or "none") and `For the chain session:`
 - docs/DECISIONS.md has a line per difference
-- the speaker runs with the types of TADR's frame; every test of S04 still passes
+- the speaker runs with the types of TADR's frame; every test of S04a and S04b still passes
 - `pnpm test packages/server/test/advertising/platforms/linkedin` and `pnpm test packages/ads-wire-linkedin` pass
 - the gate's `scope`, `report` (`Names:`, `Q41.1519:`, `Exception:`, `Plan changes needed:`, `For the chain session:`)
   and the three `--only` phases pass; last, builder only, the full `pnpm verify` ends with exit 0 and the report has its

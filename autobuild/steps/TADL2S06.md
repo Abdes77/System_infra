@@ -33,8 +33,10 @@ the binding can send.
 - `binding` is frozen, with the values of Q41.1501 (`linkedin_ads`, `advertising.linkedin`, `pollMinutes` 10,
   `waitMinutesAfterClick` 0, `figureDays` 30) and `onError` = `verdictOf` of S06a with the arguments of the contract. No
   `prepare`, `joins`, `sameId`, `namesAlways`, `checksBeforeStart`, `capAvailable`; a test says so.
-- **Until S10 and S11, `nextStep` answers `refuse('not_supported')` for every action**: never the core's default, which
-  would send LinkedIn's end day the old way and start a group alone.
+- **`nextStep` gives the pause in its final form at once**: `set_status` `paused` of a group, a LinkedIn campaign or an
+  ad is one step `set_status`, `after: 'repeat'`, no read before it. **Every other action is `refuse('not_supported')`
+  until S10 and S11**: never the core's default, which would send LinkedIn's end day the old way and start a group
+  alone.
 - `raising.ts` against TADS: `isRaising` and our list agree for every operation; the named difference is `open_group`.
 - Readiness: `registered`, `liveCheck: 'never'`, every point open, `hardLimit: false`.
 
@@ -44,14 +46,15 @@ the binding can send.
 - not registered with `APP_ENV` of each hosted environment; registered locally; `everPassed` stays false
 - `moneyFactsHold` is false as soon as one money point is not `confirmed`
 - the import rules of Q41.1508, 1 hold for our folder
-- every action kind ends `failed`, `not_supported`, and nothing is sent
+- a pause of each of the three kinds leaves as one request; every other action kind ends `failed`, `not_supported`, and
+  nothing is sent
 - `pnpm test packages/server/test/advertising/platforms/linkedin` passes
 - the gate's `scope`, `report` (`Rule 14:`, `Provides:`) and the three `--only` phases pass; last, builder only, the
   full `pnpm verify` ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`
 
 ## Out of scope
 
-- The order of requests (S10, S11).
+- The order of every other request (S10, S11).
 
 ## Review
 

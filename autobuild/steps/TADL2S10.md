@@ -19,8 +19,9 @@ with pictures uploaded and rules tied.
 
 ## Owns
 
-- packages/server/src/advertising/platforms/linkedin/create.ts, pictures.ts, next-step.ts (the dispatch);
-  packages/server/test/advertising/platforms/linkedin/create.test.ts, pictures.test.ts
+- packages/server/src/advertising/platforms/linkedin/create.ts, pictures.ts, next-step.ts (the dispatch), index.ts
+  (`nextStep` in place of the refusal of S06); packages/server/test/advertising/platforms/linkedin/create.test.ts,
+  pictures.test.ts, registration.test.ts (what S06 says of refused creates)
 
 ## Do not change
 
@@ -37,8 +38,11 @@ with pictures uploaded and rules tied.
   holds the Page's id; a known picture skips the three steps.
 - `startDay` from `end-days.ts` (S06a), with the entry `start_day` when TADS wrote it. An end before it: `end_day_over`.
 - `tie:<rule id>` per rule of `facts.conversions`, last, with `fineWhen` `invalid`, `notFound`, `conflict`,
-  `permission`; without the member no such step (S05 says).
+  `permission`, `transient`: **a tie never fails `create_ad_group`**, because TADC ties again before the first result.
+  Without the member `facts.conversions`, or when the merged core does not ask `fineWhen` for a `transient` error, no
+  such step is made (S05 says which).
 - `create_keywords`, `add_negative_keywords`, `set_account_cap`: `not_supported`. `nextStep` is pure and never throws.
+  What S11 builds stays refused with `not_supported` until then.
 - Ids come from `ctx`, `facts` and `done` of this change only.
 
 ## Done when
@@ -46,6 +50,7 @@ with pictures uploaded and rules tied.
 - `casesFor('TADL2S10')` pass with the real wire, speaker and simulated platform
 - the address of an upload is in no row, log line, audit row or error of a whole run (searched for its secret)
 - 2,000 generated states of `done`: the same state gives the same step, and no create holds a raising step
+- a tie answered 5xx, 401 and 404: the change ends `applied`, or no tie is sent
 - a redirect as the answer to an upload: the other host hears nothing
 - `objectIds` equal what the speaker heard, and both looks of the door pass, for each request
 - `pnpm test packages/server/test/advertising/platforms/linkedin` passes

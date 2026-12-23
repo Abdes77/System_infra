@@ -5,6 +5,9 @@
 // needs <track>...       the named tracks (tads tadk tadh tadm tadr tadi tadc) are in origin/main and in this checkout
 // scope                  only files the track may touch were changed since the plan; src/wire.ts is the contract file
 // cases <step>|--all     the cases of cases/*.json that name this step are asked for by a test as casesFor('<step>')
+// casefiles              the seven case files of TADL2S01 are there, and each step whose gate asks for cases has one
+// extras <name>...       each name is a member of linkedinAds in src/extras.ts and has build*, answer* and error* fixtures
+// fixtures <step>        no fixture of the wire was changed or deleted since the step began: new files only
 // report <step> <l>...   the step report has a line that starts with each given text, with an answer behind it
 // verified <step>        the step report has the builder's line "Verify: exit 0"
 // clean                  no file outside autobuild/archive was deleted since origin/main
@@ -114,6 +117,29 @@ const commands = {
     need(step === '--all' || steps.length > 0, `no case names the step ${step}`);
     for (const s of steps) need(asked.has(s), `no test asks for casesFor('${s}')`);
     console.log(`${all.length} cases; ${steps.map((s) => `${s}: ${all.filter((c) => c.step === s).length}`).join(', ')}`);
+  },
+
+  casefiles() {
+    for (const f of ['order', 'start', 'killed', 'end-days', 'bids', 'errors', 'attacks']) need(existsSync(`${TESTS}/cases/${f}.json`), `${TESTS}/cases/${f}.json is missing`);
+    const named = new Set(cases().map((c) => c.step));
+    for (const s of ['06a', '07', '08', '09', '10', '11', '12', '14']) need(named.has(`TADL2S${s}`), `no case names the step TADL2S${s}`);
+  },
+
+  extras(...names) {
+    need(names.length > 0, 'extras <name>...');
+    const members = /linkedinAds[^=]*=\s*Object\.freeze\(\{([\s\S]*?)\}/.exec(read(`${WIRE}/src/extras.ts`))?.[1] ?? '';
+    for (const n of names) {
+      need(new RegExp(`(^|[\\s,{])${n}\\s*(,|:|$)`).test(members), `${n} is no member of linkedinAds in ${WIRE}/src/extras.ts`);
+      const files = walk(`${WIRE}/test/fixtures/${n}`).map((f) => f.split('/').at(-1));
+      for (const kind of ['build', 'answer', 'error']) need(files.some((f) => f.startsWith(kind) && f.endsWith('.json')), `${n} has no ${kind}* fixture`);
+    }
+  },
+
+  fixtures(step) {
+    const current = existsSync('autobuild/state.json') ? JSON.parse(read('autobuild/state.json')).current : null;
+    const base = current?.id === step && current.base ? current.base : 'HEAD';
+    const touched = git('diff', '--name-status', '--no-renames', '--diff-filter=MD', base, '--', `${WIRE}/test/fixtures`).trim();
+    need(touched === '', `existing fixtures were changed or deleted (only new files are allowed):\n${touched}`);
   },
 
   report(step, ...starts) {

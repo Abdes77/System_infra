@@ -6117,3 +6117,14 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADFS16: ARCHITECTURE "Wire: Meta" also lists what `build` refuses and the reasons a result is refused, so that TADF2 can use the package without reading it; the lines TADF-1 and TADF-2 carry no usual time, because no source says how long the check takes.
 - TADFS16 (review): ARCHITECTURE tells the binding never to take `cap: null` for "nothing spent": `getAccount` names the spending only beside a cap, so the `spentMinor` of an account's first cap comes from elsewhere (0 for a new account of ours, else the account's figures); recorded as a third gap in the contract, which stays as it is.
 - Chain E (22 December 2026): `autobuild/CHAIN_E.md` tidied by order 13 of the board: its table of where the chain is, its own merge rule, the expired pause and the log of merges are removed (the board and the catalog hold them); what was still open is carried over into its section "Still open". The brief of the pause of 16:50 to 18:58 UTC is removed with it. The catalog of part 41 now has the step counts of the specs written since (TADS 58, TADM 33, TADP 16, TADA 18, TADI 20, TADV 10).
+
+## Final build, track TADL2
+
+- TADL2 plan: 23 steps; S04 of the spec is S04a and S04b, and S06a (pure rules, free) is added; what else differs from the spec's outline is in the track's `PLAN_REVIEW.md`.
+- TADL2 plan, the first table of Q41.1589: "not `ACTIVE`" of a group means `DRAFT` or `PAUSED`; every other word is `changed_outside`, also beside `COMPLETED`; a LinkedIn campaign alone that says `ARCHIVED` is `changed_outside`.
+- TADL2 plan, Q41.1588 and Q41.1589 corrected (money): `partial` is set in a transaction of its own before `open_group` is sent, and an `open_group` that was sent but not recorded counts as done when the change ends; a lost answer would else leave a group that may be active uncounted.
+- TADL2 plan, Q41.1587, Q41.1588 and Q41.1591 corrected (money): starting a LinkedIn campaign alone and an end day that starts one again read `under` in the same run and refuse a second or changed LinkedIn campaign.
+- TADL2 plan, Q41.1590, 4 corrected (money): the pause instead of a budget cut LinkedIn refuses holds for every basis and is called from `apply-job.ts`.
+- TADL2 plan, Q41.1586 corrected (isolation): the door lets `DELETE` out only for one group, one LinkedIn campaign or one creative, for managed and connected rows.
+- TADL2 plan, Q41.1587 and Q41.1597 corrected: `tieConversion` is the seventh operation whose `permission` is `not_the_account`; `transient` counts as done for the tie at creation; the binding fills the optional member for `callWire` when the merged contract has it.
+- TADL2 plan, further corrections of Part B: "Frozen clauses changed" names `surface.test.ts` line 51; a start day that has passed when `start` is sent is in "Not verified" and `TADL2-2`; the simulated drafts are built in S07.

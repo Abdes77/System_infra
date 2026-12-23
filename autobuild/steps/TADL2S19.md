@@ -31,12 +31,15 @@ wrongly, and what was found is repaired.
 
 ## Interfaces and what is settled
 
-- **The agent of this step runs on Fable, high** (contract section 4); it did not see the work.
-- In this order: the exception, line by line; both tables of Q41.1589; `setRun` and `startAgain`; `partial` and the
-  pause after it; the empty group; the reading of budgets and end days; `--start-ahead`.
-- **Plant one fault of your own** and see whether KAD28 finds it; take it out again; the report says which it was.
+- **Two agents**, as in TADL2S18: the reader on Fable, high, only writes `autobuild/reports/TADL2S19.fable.md`; the
+  builder, Opus, high, proves and repairs.
+- The reading, in this order: the exception, line by line; both tables of Q41.1589; `setRun` and `startAgain`; `partial`
+  and the pause after it; the empty group; the reading of budgets and end days; `--start-ahead`.
+- **The reader names one fault to plant**; the builder plants it, runs KAD28, says whether it was found, and takes it
+  out again.
 - A money finding is repaired by its own test first; **the repair is read by Fable again** before S20 starts (the
-  session starts that reading). A fault in TADS's exception: `BLOCKED`, to the chain session.
+  session starts that reading, after this step's gate and before its review). A fault in TADS's exception: `BLOCKED`, to
+  the chain session.
 
 ## Done when
 
@@ -45,7 +48,7 @@ wrongly, and what was found is repaired.
 - KAD28 passes, and with every plant found
 - KAD2 and KAD3 pass in full when a core file was repaired (else the report says that none was)
 - `pnpm test packages/server/test/advertising` passes
-- the gate's `scope`, `report` (`Exception:`, `Findings:`, `Planted:`, `Model:`) and the three `--only` phases pass;
+- the gate's `scope`, `report` (`Exception:`, `Findings:`, `Planted:`, `Read by:`) and the three `--only` phases pass;
   last, builder only, the full `pnpm verify` ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`
 
 ## Out of scope

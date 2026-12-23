@@ -7,8 +7,8 @@
 
 ## Outcome
 
-After `open_group` the change counts in full whatever comes next, and when it ends without `start` the group is written
-as active and paused in the same transaction.
+From just before `open_group` the change counts in full whatever comes next, a lost answer included, and when it ends
+without `start` the group is written as active and paused in the same transaction.
 
 ## Read
 
@@ -19,6 +19,7 @@ as active and paused in the same transaction.
 ## Owns
 
 - `advertising/changes/{effect,apply-job}.ts`: only the lines for `linkedin`
+- the additions to `packages/server/test/advertising/sim/linkedin.ts`
 - packages/server/test/advertising/platforms/linkedin/half-start.test.ts, exception.test.ts
 
 ## Do not change
@@ -29,21 +30,25 @@ as active and paused in the same transaction.
 ## Interfaces and what is settled
 
 - **First look what TADS built** (report of S05). What is there gets our cases and no second line.
-- `open_group` sets `partial` true in the transaction that stores its step. A change that then ends `failed`, `refused`
-  or `cancelled` is settled by `settlePartial`: the group's mirror row becomes `active`, so that its item counts in
-  full, and a safety change that pauses the group is written, all in that transaction, through `commitChange` with one
-  audit row.
+- **`partial` is set true in `apply-job.ts`, in a transaction of its own that commits before `open_group` is sent.** A
+  change that then ends `failed`, `refused` or `cancelled` is settled by `settlePartial`: the group's mirror row becomes
+  `active`, so that its item counts in full, and a safety change that pauses the group is written, all in that
+  transaction, through `commitChange` with one audit row. **An `open_group` that was sent but not recorded counts as
+  done** (`partial` true without its entry in `done`). `read-back.ts` stays unedited.
+- **The simulated LinkedIn** (moved here from S08) gets: `linkedin: { word, startAt, endAt }` on `getObject`, drafts,
+  400 for an active one under a draft group, `COMPLETED`, a start day that has passed.
 - **The exception is TADS's.** Here every line of it is broken alone against TADS's code (`cases/start.json`):
   `assertOrder` throws before anything is sent; the same step at each other platform throws.
 - Until S11 exists the tests drive the core with a small `nextStep` of their own that gives `state_group`, `under`,
   `state_run`, `open_group`, `start`.
-- Broken forms, each found by a test: `partial` not set; the pause in a second transaction; the row left `paused`.
+- Broken forms, each found by a test: `partial` not set, or set only after the answer; the pause in a second
+  transaction; the row left `paused`.
 
 ## Done when
 
-- `casesFor('TADL2S07')` pass: `billing`, `invalid`, a lower limit, a stop, `again`, and `paced` after each of the five
-  steps
-- a process ended between the step and its record: money counted, one pause
+- `casesFor('TADL2S07')` pass: the answer of `open_group` lost and the change then ended, `billing`, `invalid`, a lower
+  limit, a stop, `again`, and `paced` after each of the five steps
+- a process ended before the request, after it, and between answer and record: money counted, one pause
 - a case at Google and one at Meta behaves as before
 - `pnpm test packages/server/test/advertising` passes; KAD2 and KAD3 pass in full
 - the gate's `scope`, `report` (`Rule 14:`, `Provides:`, `Already there:`) and the three `--only` phases pass; last,

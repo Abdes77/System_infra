@@ -175,7 +175,7 @@
    "kind": "test",
    "model": "opus",
    "effort": "high",
-   "why": "Working out by hand what must be sent, in which order, and what must never be sent is the judgment of the whole binding; the later steps then only have to satisfy it.",
+   "why": "Opus high: the expected order of requests is worked out by hand from the spec and becomes the judge of every later step.",
    "depends_on": [],
    "covers": [
     "Q41.1509"
@@ -188,6 +188,10 @@
     {
      "cmd": "pnpm install --frozen-lockfile",
      "timeout_s": 600
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs casefiles",
+     "timeout_s": 120
     },
     {
      "cmd": "pnpm test packages/server/test/advertising/platforms/linkedin",
@@ -226,7 +230,7 @@
    "protect": [
     "autobuild/steps/tadl2-checks.mjs",
     "autobuild/specs",
-    "packages/ads-wire-linkedin/src/wire.ts"
+    "packages/ads-wire-linkedin"
    ]
   },
   {
@@ -236,7 +240,7 @@
    "kind": "build",
    "model": "opus",
    "effort": "high",
-   "why": "Two of the three requests can raise what a campaign may spend and no page shows them in full, so the shape and what is refused need judgment; opus reviews against the vendor pages.",
+   "why": "Opus high: money; two of the three requests can raise what a campaign may spend, and no vendor page shows them in full.",
    "depends_on": [],
    "covers": [
     "Q41.1586",
@@ -251,6 +255,10 @@
     {
      "cmd": "pnpm test packages/ads-wire-linkedin",
      "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs extras readState setRun setGroupTotal",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tadl2-checks.mjs scope",
@@ -285,7 +293,10 @@
    "protect": [
     "autobuild/steps/tadl2-checks.mjs",
     "autobuild/specs",
-    "packages/ads-wire-linkedin/src/wire.ts"
+    "packages/ads-wire-linkedin/src/wire.ts",
+    "packages/server",
+    "packages/ads-wire-linkedin/src/adapter.ts",
+    "packages/ads-wire-linkedin/src/account-of.ts"
    ]
   },
   {
@@ -311,6 +322,10 @@
     {
      "cmd": "pnpm test packages/ads-wire-linkedin",
      "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs extras readState setRun setGroupTotal deleteDraft imageState tieConversion pageNames",
+     "timeout_s": 120
     },
     {
      "cmd": "node autobuild/steps/tadl2-checks.mjs scope",
@@ -345,17 +360,20 @@
    "protect": [
     "autobuild/steps/tadl2-checks.mjs",
     "autobuild/specs",
-    "packages/ads-wire-linkedin/src/wire.ts"
+    "packages/ads-wire-linkedin/src/wire.ts",
+    "packages/server",
+    "packages/ads-wire-linkedin/src/adapter.ts",
+    "packages/ads-wire-linkedin/src/account-of.ts"
    ]
   },
   {
-   "id": "TADL2S04",
-   "title": "[free] The speaker",
+   "id": "TADL2S04a",
+   "title": "[free] The speaker hears",
    "milestone": "M1",
    "kind": "build",
    "model": "opus",
    "effort": "high",
-   "why": "Every later proof trusts that this test code is not kinder than LinkedIn; writing it without the wire's own code, and showing it catches the wire's mistakes, needs judgment.",
+   "why": "Opus high: it reads LinkedIn's requests without the wire's own code, and must refuse what LinkedIn refuses; every later proof trusts it.",
    "depends_on": [
     "TADL2S01",
     "TADL2S03"
@@ -369,11 +387,11 @@
      "timeout_s": 120
     },
     {
-     "cmd": "pnpm test packages/server/test/advertising/platforms/linkedin",
-     "timeout_s": 1800
+     "cmd": "node autobuild/steps/tadl2-checks.mjs fixtures TADL2S04a",
+     "timeout_s": 120
     },
     {
-     "cmd": "pnpm test packages/ads-wire-linkedin",
+     "cmd": "pnpm test packages/server/test/advertising/platforms/linkedin",
      "timeout_s": 1800
     },
     {
@@ -381,11 +399,11 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tadl2-checks.mjs report TADL2S04 'Rule 14:' 'Provides:' 'For TADR:'",
+     "cmd": "node autobuild/steps/tadl2-checks.mjs report TADL2S04a 'Rule 14:' 'Provides:' 'For TADR:'",
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tadl2-checks.mjs verified TADL2S04",
+     "cmd": "node autobuild/steps/tadl2-checks.mjs verified TADL2S04a",
      "timeout_s": 120
     },
     {
@@ -409,7 +427,76 @@
    "protect": [
     "autobuild/steps/tadl2-checks.mjs",
     "autobuild/specs",
-    "packages/ads-wire-linkedin/src/wire.ts"
+    "packages/ads-wire-linkedin/src",
+    "packages/server/src"
+   ]
+  },
+  {
+   "id": "TADL2S04b",
+   "title": "[free] The speaker answers",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Opus high: it decides whether LinkedIn's refusals and lost answers are played as they are, and proves by planted faults that the wire's mistakes are found.",
+   "depends_on": [
+    "TADL2S04a"
+   ],
+   "covers": [
+    "Q41.1504"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs free",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs fixtures TADL2S04b",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pnpm test packages/server/test/advertising/platforms/linkedin",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "pnpm test packages/ads-wire-linkedin",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs report TADL2S04b 'Rule 14:' 'Provides:' 'For TADR:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs verified TADL2S04b",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl2-checks.mjs",
+    "autobuild/specs",
+    "packages/ads-wire-linkedin/src",
+    "packages/server/src"
    ]
   },
   {
@@ -419,7 +506,7 @@
    "kind": "build",
    "model": "opus",
    "effort": "high",
-   "why": "These tables decide what may start and what may spend; they need nothing but the wire, so they can stand and be reviewed before the core exists.",
+   "why": "Opus high: money; these tables decide what starts and what may spend, and they can be reviewed before the core exists.",
    "depends_on": [
     "TADL2S01",
     "TADL2S03"
@@ -476,7 +563,7 @@
    "protect": [
     "autobuild/steps/tadl2-checks.mjs",
     "autobuild/specs",
-    "packages/ads-wire-linkedin/src/wire.ts"
+    "packages/ads-wire-linkedin"
    ]
   },
   {
@@ -486,10 +573,10 @@
    "kind": "integrate",
    "model": "opus",
    "effort": "high",
-   "why": "Every later brief was written from specs and unfinished branches; one careful reading of the merged code, with the free half put into TADR's frame, keeps eighteen steps from guessing.",
+   "why": "Every later brief was written from specs and unfinished branches; one careful reading of the merged code, with the free half put into TADR's frame, keeps the later steps from guessing.",
    "depends_on": [
     "TADL2S01",
-    "TADL2S04",
+    "TADL2S04b",
     "TADL2S06a"
    ],
    "covers": [
@@ -550,9 +637,9 @@
    "title": "[after TADM, TADR] Registration and readiness",
    "milestone": "M2",
    "kind": "build",
-   "model": "opus",
-   "effort": "high",
-   "why": "It joins our folder to the core's registration, live file and readiness across three tracks' code, and must keep LinkedIn off outside local environments.",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "Values and one line that the spec and S05 name, each with its test; the opus high review looks for a way to switch LinkedIn on outside a local environment.",
    "depends_on": [
     "TADL2S05"
    ],
@@ -759,7 +846,7 @@
    "kind": "build",
    "model": "opus",
    "effort": "high",
-   "why": "Each entry widens what our manager's credential may ask for; one that is too wide reaches another tenant. Its review is one of the three that go to Fable.",
+   "why": "Each entry widens what our manager's credential may ask for; one that is too wide reaches another tenant. Fable reads it before the opus review, which then writes the tests and repairs.",
    "depends_on": [
     "TADL2S05"
    ],
@@ -966,9 +1053,7 @@
    "effort": "high",
    "why": "Whose account and whose Page it is, across three tracks' procedures and the database.",
    "depends_on": [
-    "TADL2S06",
-    "TADL2S08",
-    "TADL2S09"
+    "TADL2S10"
    ],
    "covers": [
     "Q41.1505",
@@ -1194,9 +1279,9 @@
    "title": "[after TADM, TADR; TADI and TADC in either order] Leads and results",
    "milestone": "M3",
    "kind": "test",
-   "model": "opus",
-   "effort": "high",
-   "why": "Two tracks that may or may not be there, personal data in the requests, and one platform whose repeats are never safe.",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "Cases and frame are there and the rules are named; the opus high review reads for personal data and repeats.",
    "depends_on": [
     "TADL2S13"
    ],
@@ -1390,7 +1475,7 @@
    "kind": "harden",
    "model": "opus",
    "effort": "high",
-   "why": "The independent isolation review the spec names; the session starts it on Fable at high when the week allows, else on opus with a line owed; opus then reads what it repaired.",
+   "why": "Fable reads and writes findings; this opus builder proves and repairs them, across the wire, the binding and the door.",
    "depends_on": [
     "TADL2S17"
    ],
@@ -1419,7 +1504,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tadl2-checks.mjs report TADL2S18 'Read:' 'Findings:' 'Model:'",
+     "cmd": "node autobuild/steps/tadl2-checks.mjs report TADL2S18 'Read:' 'Findings:' 'Read by:'",
      "timeout_s": 120
     },
     {
@@ -1457,7 +1542,7 @@
    "kind": "harden",
    "model": "opus",
    "effort": "high",
-   "why": "The money review the spec names; as S18, on Fable at high when the week allows; the repair of a money finding is read by Fable again.",
+   "why": "Fable reads and writes findings; this opus builder proves and repairs them in money code, and Fable reads each money repair again.",
    "depends_on": [
     "TADL2S18"
    ],
@@ -1487,7 +1572,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tadl2-checks.mjs report TADL2S19 'Exception:' 'Findings:' 'Planted:' 'Model:'",
+     "cmd": "node autobuild/steps/tadl2-checks.mjs report TADL2S19 'Exception:' 'Findings:' 'Planted:' 'Read by:'",
      "timeout_s": 120
     },
     {
@@ -1587,9 +1672,9 @@
    "title": "[after TADM, TADR] Licences and acceptance",
    "milestone": "M3",
    "kind": "accept",
-   "model": "opus",
-   "effort": "high",
-   "why": "Runs every number of the track and the one full verify of the gate, and judges what a miss means for the merge.",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "Commands with a pass or fail and a report of their readings; nothing is decided or repaired here.",
    "depends_on": [
     "TADL2S20"
    ],

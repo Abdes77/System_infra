@@ -31,14 +31,18 @@ nothing leaves when LinkedIn's state is not the one we remember.
 ## Interfaces and what is settled
 
 - The rows of `set_status`, `set_budget`, `set_end_day`, `set_bid` of the table of Q41.1587, with `startOf`,
-  `underRefusal`, `startsAgain`, `groupRefusal`, `bidToSend` of S06a.
+  `startAlone`, `underRefusal`, `startsAgain`, `groupRefusal`, `bidToSend` of S06a.
 - **Start**: `state_group`, `under` (one page, kept as the spec says, `nextCursor` not null is not complete),
   `state_run`, in this run; then what `startOf` says. `open_group` and `start` keep `{ object: { kind, id, status } }`.
   The core checks the exception itself; the binding only builds the step in the form it accepts.
-- A LinkedIn campaign alone: refused unless the row of its group is `active`.
-- **Pause**: one request to the group, no read before it, `after: 'repeat'`.
-- **End day**: `state_run`, with `state_group` when it would start again; `set_run:<our id>` with `name: 'setRun'`,
-  `raises: true`, the start LinkedIn gave. The wire's `setEndDay` is never sent.
+- A LinkedIn campaign alone: refused unless the row of its group is `active`; then the same three reads, `startAlone`,
+  `underRefusal` with the end day; `set_status` last.
+- `start` refused because its first day has passed: `failed` with LinkedIn's code, the half start settled and the group
+  paused (S07), never tried again by itself.
+- **Pause**: stands since S06 and is not changed.
+- **End day**: `state_run`; when it would start again also `state_group` and `under` in this run, with `groupRefusal`
+  and `underRefusal(…, { endDay: false })`; `set_run:<our id>` with `name: 'setRun'`, `raises: true`, the start LinkedIn
+  gave. The wire's `setEndDay` is never sent.
 - **Budget, end day** with two LinkedIn campaigns not `removed`: `budget_unclear`.
 - **Removal**: the word first; `DRAFT` gives `deleteDraft`, else `removed`; `notFound` is fine; `under` read to its end
   before a group goes; only an object of our mirror with `ours`.
@@ -63,4 +67,4 @@ nothing leaves when LinkedIn's state is not the one we remember.
 ## Review
 
 By an agent that did not see the work, Opus, high. Money. Find a pair of states at LinkedIn and in our rows that starts
-more than the guard judged.
+more than the guard judged, by each of the three kinds of start.

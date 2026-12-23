@@ -31,8 +31,9 @@ names of Pages; and `identityState` counts only the rights of the member it asks
   `packages/server/**`
 - what contract section 3 lists; under autobuild/ only your report and FINDINGS.md
 
-This step may run beside TADL2S01: they own different files and do not depend on each other. Shared are only lines added
-at the end of docs/DECISIONS.md. The full `pnpm verify` runs of the two go one after the other.
+This step may run beside TADL2S01, each in its own working tree (contract, note to the session): they own different
+files and do not depend on each other. Shared are only lines added at the end of docs/DECISIONS.md. The full `pnpm
+verify` runs go one after the other.
 
 ## Interfaces and what is settled
 

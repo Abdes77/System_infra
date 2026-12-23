@@ -18,8 +18,8 @@ The door lets out exactly the new requests of the binding, for an account's own 
 
 ## Owns
 
-- `transport/{reach,request}.ts` (and `accounts.ts` only when an id of these requests is not read there), their tests:
-  lines for `linkedin`
+- `transport/{reach,request}.ts` (and `accounts.ts`, for the rule of `DELETE` or an id of these requests that is not
+  read there), their tests: lines for `linkedin`
 - packages/server/test/advertising/platforms/linkedin/door.test.ts
 
 ## Do not change
@@ -37,8 +37,9 @@ The door lets out exactly the new requests of the binding, for an account's own 
 - `request.ts`: `DELETE: 'DELETE'` in `RESTLI_METHODS`.
 - **`organizationsLookup` is never let out for a managed row**, vouched or not: a test stays for it. Discovery with the
   tenant's own sign-in sends it (`sendDiscovery`); a test shows that it passes there.
-- The path pattern of LinkedIn did not look at the method when the spec was written (`reach.ts` at `783d0a829`):
-  **`DELETE` is let out only for one group, one LinkedIn campaign or one creative**, never for `adAccounts/{id}`.
+- **`DELETE` is let out only for one group, one LinkedIn campaign or one creative, for managed and connected rows
+  alike**, never for `adAccounts/{id}`. `reach.ts` sees managed rows only, and its LinkedIn pattern did not look at the
+  method (at `783d0a829`): so the rule stands in `request.ts` or `accounts.ts`.
 - The ids in the path of a tie **and** in its body are read by `accounts.ts` and must all be in `objects`; a body with
   other ids than the path is refused.
 - **Every test that runs requests through the door runs both `checkAccount` and `staysInAccount`**, for a managed and
@@ -50,7 +51,7 @@ The door lets out exactly the new requests of the binding, for an account's own 
 
 - `casesFor('TADL2S09')` pass: another tenant's picture under the same manager; a `PUT`; a URN of another kind; one more
   segment; a foreign LinkedIn campaign or rule; other ids in the body; a list; `GET` and `DELETE` of a tie; every other
-  pair of method and header; `DELETE` of an account
+  pair of method and header; `DELETE` of an account, managed and connected
 - each request of the binding passes for its own row; the table is complete
 - the cases of the other four platforms pass unchanged
 - `pnpm test packages/server/test/advertising/transport` passes, and the step's own tests
@@ -63,6 +64,7 @@ The door lets out exactly the new requests of the binding, for an account's own 
 
 ## Review
 
-By an agent that did not see the work. **Fable, high** (contract section 4). Isolation: with our manager's credential,
-reach an object of tenant B through one of these entries. Try encodings, case, double members, a second URN in one
-segment.
+By an agent that did not see the work. **Fable reads first and only writes findings** (contract section 4;
+`autobuild/reports/TADL2S09.fable.md`); this reviewer, on Opus, high, tries each finding, writes its test and repairs
+it. The question of both, isolation: with our manager's credential, reach an object of tenant B through one of these
+entries. Try encodings, case, double members, a second URN in one segment.

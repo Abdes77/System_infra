@@ -30,11 +30,13 @@ binding, and what was found is repaired.
 
 ## Interfaces and what is settled
 
-- **The agent of this step runs on Fable, high** (contract section 4); it did not see the work.
-- The question, and no other: can one tenant reach another tenant's account, identity, object or lead through this
-  binding? The Page and the member of Q41.1598; `deleteDraft`; pictures; ties; S09's entries.
-- Each finding: MUST or SHOULD, file and line, the way in, a test that fails before the repair. A finding in another
-  track's file goes to the chain session.
+- **Two agents.** First a reader on Fable, high, that did not see the work: it reads what "Read" names and only writes
+  `autobuild/reports/TADL2S18.fable.md`; it changes no code. Then the builder of this step, Opus, high: it proves each
+  finding with a test and repairs it (contract section 4).
+- The question of the reading, and no other: can one tenant reach another tenant's account, identity, object or lead
+  through this binding? The Page and the member of Q41.1598; `deleteDraft`; pictures; ties; S09's entries.
+- Each finding: MUST or SHOULD, file and line, the way in. The builder's test fails before the repair; a finding it
+  cannot prove is written down with the reason. A finding in another track's file goes to the chain session.
 
 ## Done when
 
@@ -42,8 +44,8 @@ binding, and what was found is repaired.
 - each repaired finding has its test
 - `pnpm test packages/server/test/advertising/platforms/linkedin` and `pnpm test
   packages/server/test/advertising/transport` pass
-- the gate's `scope`, `report` (`Read:`, `Findings:`, `Model:`) and the three `--only` phases pass; last, builder only,
-  the full `pnpm verify` ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`
+- the gate's `scope`, `report` (`Read:`, `Findings:`, `Read by:`) and the three `--only` phases pass; last, builder
+  only, the full `pnpm verify` ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`
 
 ## Out of scope
 

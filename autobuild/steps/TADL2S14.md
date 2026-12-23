@@ -42,7 +42,8 @@ can be switched off three ways.
 
 - KAD29, KAD30, KAD31 and KAD43 pass; the numbers are in autobuild/kpi.json and docs/KPI_LOG.md with the seed
 - `casesFor('TADL2S14')` pass
-- ten polls with a 401 "lead access": the account stays `active` and a pause goes out
+- ten polls with a 401 "lead access": the account stays `active` and a pause goes out; the same after ten ties with a
+  401
 - `pnpm test packages/server/test/advertising/platforms/linkedin` passes
 - the gate's `scope`, `report` (`Rule 14:`, `KAD30:`, `Seeds:`) and the three `--only` phases pass; last, builder only,
   the full `pnpm verify` ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`

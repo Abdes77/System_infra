@@ -28,8 +28,9 @@ sends, cannot spend more than the amount named, and tidies up.
 
 ## Interfaces and what is settled
 
-- Every point of the table of Q41.1599, and `wire_<operation>` for each unconfirmed note; the five money points as
-  there. `result_repeat` only with `--results`.
+- Every point of the table of Q41.1599, and `wire_<operation>` for each unconfirmed note (the two of the manager are
+  `wire_manager.createAccount` and `wire_manager.identityState`); the five money points as there. `result_repeat` only
+  with `--results`.
 - `--start-ahead <amount>`: `setStatus` `active` for one group and one LinkedIn campaign of this run; at most 20 units;
   the start read back at least 20 days ahead; last day = first day; prints both ids and the day by which they must be
   gone, before `start`. At the end, after an error and after `Ctrl-C`: paused, both removed; the next run tidies up

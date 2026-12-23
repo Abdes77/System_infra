@@ -20,7 +20,8 @@ one tenant.
 
 ## Owns
 
-- packages/server/src/advertising/platforms/linkedin/pages.ts, additions to index.ts (`identityNames`);
+- packages/server/src/advertising/platforms/linkedin/pages.ts, additions to index.ts (`identityNames`, and
+  `tieConversion` in the optional member for `callWire`);
   packages/server/test/advertising/platforms/linkedin/accounts.test.ts, pages.test.ts, managed.test.ts; one line in the
   texts of `advertising/locales/en.json` only when one is missing
 
@@ -34,6 +35,8 @@ one tenant.
 - `identityNames(ids)`: `pageNames`, at most 50 ids, only through discovery, **never for a managed row** (the door
   refuses it). An answer that fails or leaves one out: the number is shown. A name decides nothing; the stored id is
   that of `listIdentities`.
+- When S05 found the optional member that names a further operation for `callWire` in the merged contract, it is filled
+  with `linkedinAds.tieConversion`; a test sends one through `callWire`. Without it: a line for the chain session.
 - The Page is claimed as a route of one tenant (Q41.1519, 10); held by another: `account_in_use`, nobody named.
 - Managed: `managerOf('linkedin').externalId` is our member's id; found again by its marker over all pages; opened only
   with a Page `granted` and proved, and after staff added the payment method; zone `UTC`; never closed by us;

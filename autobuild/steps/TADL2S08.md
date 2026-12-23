@@ -8,7 +8,7 @@
 ## Outcome
 
 LinkedIn's own empty group no longer blocks an account and never hides money; a LinkedIn campaign started alone is
-judged with its group's budget; a cut that LinkedIn refuses becomes a pause; the simulated LinkedIn knows drafts.
+judged with its group's budget; a cut that LinkedIn refuses becomes a pause, whoever asked for it.
 
 ## Read
 
@@ -20,7 +20,8 @@ judged with its group's budget; a cut that LinkedIn refuses becomes a pause; the
 
 ## Owns
 
-- the lines for `linkedin` in `limits/guard-input.ts`, `changes/{outside,pause-job,refused}.ts`
+- the lines for `linkedin` in `limits/guard-input.ts`, `changes/{outside,pause-job,refused}.ts`, and the call of
+  `refused.ts` in `changes/apply-job.ts`
 - the additions to the two simulated sides
 - packages/server/test/advertising/platforms/linkedin/empty-group.test.ts, refused-cut.test.ts
 
@@ -38,9 +39,11 @@ judged with its group's budget; a cut that LinkedIn refuses becomes a pause; the
 - `set_status` `active` of a LinkedIn campaign alone gives the guard the group's item with its real budget.
 - `pause-job.ts`: a pause answered with class `invalid` is read back; `paused` (a draft too) is a confirmed pause,
   `active` is tried again. No other class, no other status.
-- `refused.ts`: `FIELD_VALUE_TOO_LOW` and `CONDITIONAL_VALUE_TOO_LOW` on a lowering budget pause the campaign.
-- The simulated LinkedIn gets: drafts under a draft group, 400 for an active one there, the empty group of a new
-  account, `COMPLETED`, `linkedin: { word, startAt, endAt }` on `getObject`; the managers' side a row of another member.
+- `refused.ts`, called from `apply-job.ts` (this step owns that line): a **lowering** change that ended `failed` with
+  `FIELD_VALUE_TOO_LOW` or `CONDITIONAL_VALUE_TOO_LOW` pauses the campaign, **for every basis**: plan, staff, runner,
+  policy. One test goes the whole way: basis `staff`, the error read by the real wire from the speaker's answer.
+- The simulated LinkedIn gets the empty group of a new account; the managers' side a row of another member. Drafts and
+  words stand since S07.
 - Broken forms, each found: `empty_ours_costless`; a stale read taken as complete; a create in flight overlooked; the
   item without cost for a start alone.
 - Our lines stand beside those of TADT2 in `guard-input.ts` when they are there: keep both, run its cases.

@@ -770,14 +770,18 @@ the seven like the 28.
 - `reach.ts`: `campaignConversions/(campaign:<urn of a sponsoredCampaign>,conversion:<urn of an
   llaPartnerConversion>)`, `PUT` only, only `vouched`, exactly these two members. Attack: a LinkedIn campaign
   or a rule of tenant B; other ids in the body than in the path; a list; `GET`, `DELETE`.
-- `request.ts`: `DELETE: 'DELETE'` in `RESTLI_METHODS` (TADHS16c). Attack: every other pair; `DELETE` of an
-  account.
+- `request.ts`: `DELETE: 'DELETE'` in `RESTLI_METHODS` (TADHS16c). Attack: every other pair.
+- `request.ts` or `accounts.ts`: at LinkedIn `DELETE` only for one group, one LinkedIn campaign or one creative, for
+  managed **and connected** rows (`reach.ts` sees managed ones only). Attack: `DELETE` of an account, for both; of a
+  list; of a tie.
 
 **Q41.1587 The binding and the order of requests.** `linkedin/index.ts` has the values of Q41.1501, `nextStep`,
 and no `prepare`, `joins`, `sameId`, `namesAlways`, `checksBeforeStart` or `capAvailable`. `checksBeforeStart`
 is not used, because `nextStep` itself needs what those reads answer. Of Q41.1519 it uses `onError`, `name`,
 `identityNames`, `raises`, `carry`, `waitWhen`, `asset` and `facts.carried`, and the default read-back by the
-step's own object. It adds no member; two are asked of TADS (Q41.1597). Steps, by action:
+step's own object. It adds no
+member to the contract; two are asked of TADS (Q41.1597). When the merged contract has the optional member that
+names a further operation for `callWire`, the binding fills it with `tieConversion`. Steps, by action:
 
 | Action | Step key: operation | `after` | Raises | `objectIds` |
 | --- | --- | --- | --- | --- |
@@ -791,12 +795,12 @@ step's own object. It adds no member; two are asked of TADS (Q41.1597). Steps, b
 | | `create_ad`: `createAd`, `active` | marker | no | LinkedIn campaign, Page, image, lead form |
 | `create_lead_form` | `create_lead_form`: `createLeadForm`; names the account only | marker | no | – |
 | `set_status` `active`, group | `state_group`, `under`, `state_run`: reads; then Q41.1588 or Q41.1589 | value | the last one | group, LinkedIn campaign |
-| `set_status` `active`, LinkedIn campaign | `set_status`: `setStatus`; only under Q41.1588, "A LinkedIn campaign alone" | value | yes | the object |
+| `set_status` `active`, LinkedIn campaign | `state_group`, `under`, `state_run`: reads; `set_status`: `setStatus`; only under Q41.1588, "A LinkedIn campaign alone" | value | the last one | group, LinkedIn campaign |
 | `set_status` `active`, ad | `set_status`: `setStatus` | value | yes | the object |
 | `set_status` `paused` | `set_status`: `setStatus`, one step, no read | repeat | no | the object |
 | `set_status` `removed` | `state` (for an ad: of its LinkedIn campaign), for a group also `under`; then `delete` or `set_status`, Q41.1596 | repeat | no | what each request names: the object, or the ad's LinkedIn campaign |
 | `set_budget` | `set_budget`: `setBudget` on the LinkedIn campaign | value | yes | LinkedIn campaign |
-| `set_end_day` | `state_run`, when it starts again also `state_group`: `readState`; `set_run:<our id of the LinkedIn campaign>`: `setRun` | value | the last one | LinkedIn campaign, group |
+| `set_end_day` | `state_run`, when it starts again also `state_group` and `under`: reads; `set_run:<our id of the LinkedIn campaign>`: `setRun` | value | the last one | LinkedIn campaign, group |
 | `set_bid` | `set_bid`: `setBid` | value | no | LinkedIn campaign |
 | `set_account_cap`, `create_keywords`, `add_negative_keywords` | refused, `not_supported` | – | – | – |
 
@@ -845,21 +849,25 @@ before its first request, so its money counts from the claim on, whichever step 
 
 **A half-done start counts, and is paused when it ends.** TADS counts `ready` and `waiting` as in flight only
 with `partial` true (TADSS15c). So:
-- `open_group` sets `partial` true in the transaction that stores its step.
+- `partial` is set true in `apply-job.ts`, in a transaction of its own that commits **before** `open_group` is sent; set
+  afterwards, a lost answer would leave a group that may be active uncounted.
 - When the change then ends `failed`, `refused` or `cancelled`, the same transaction (`settlePartial`,
   `changes/effect.ts`) writes the group's mirror row as `active`, so that its item counts in full, and writes a
-  safety change that pauses the group.
+  safety change that pauses the group. An `open_group` that was sent but not recorded (its answer lost, the process
+  killed) is treated as done: the pause of a group that is a draft still harms nothing.
 - TADS (TADSS16) reads the stops again before every switch to active, `open_group` included. With a stop
   nothing more is sent, and after `open_group` the line above applies.
-- Cases, each after `open_group`: `start` answers `billing`; `invalid`; the limit is lowered and the claim
+- Cases, each after `open_group`: its own answer is lost and the change then ends; `start` answers `billing`; `invalid`; the limit is lowered and the claim
   refuses; a stop; `again`, then all goes well. And `paced` after each of the five steps: the next run begins
   with `state_group`.
 
 **A LinkedIn campaign alone.** `set_status` `active` of a LinkedIn campaign is refused with `changed_outside`
-unless the row of its group is `active`. The guard is given the group's item with its real budget, never an
+unless the row of its group is `active`. It makes the three reads of point 1 in the same run, and points 2 and 3
+hold for it, budget and end day. The group must say `ACTIVE`, the LinkedIn campaign `DRAFT` or `PAUSED`; one that says
+`ACTIVE` is already so and nothing is sent; `COMPLETED` is `end_day_over`; every other word is `changed_outside`. The guard is given the group's item with its real budget, never an
 item without cost as for ads (TADS Q41.1135, 7): with the group running, this request starts the spending.
 
-**Who builds it.** The exception: TADS, TADSS09a. `partial` after `open_group` and its settling: this track,
+**Who builds it.** The exception: TADS, TADSS09a. `partial` before `open_group` and its settling: this track,
 TADL2S07, unless TADS holds them by then. The exception is the first thing Fable review 2 reads, and its cases
 stand here too: each line of it broken alone makes the step raising, and `assertOrder` throws before anything
 is sent; the same step at each other platform throws.
@@ -883,7 +891,8 @@ that is not ours, another budget, another end day: `changed_outside`, nothing se
 | Killed or lost | At LinkedIn | What happens |
 | --- | --- | --- |
 | before `open_group` is sent | both `DRAFT` | in flight, money counted; begins again with the reads |
-| `open_group` sent, answer lost | group `DRAFT` or `ACTIVE` | `unknown`, read back at the group; whatever it says, the change goes to `ready` with `partial` true, never to `applied` |
+| `partial` set, `open_group` not sent yet | both `DRAFT` | in flight, money counted; begins again with the reads; if the change ends instead, the group is written as `active` and paused |
+| `open_group` sent, answer lost | group `DRAFT` or `ACTIVE` | `partial` is true already; `unknown`, read back at the group; whatever it says, the change goes to `ready`, never to `applied`; if it ends instead, as in Q41.1588 |
 | after `open_group`, before `start` | group `ACTIVE`, LinkedIn campaign `DRAFT` | nothing can serve; in flight; the next run sends `start` alone |
 | `start` sent, answer lost | either | `unknown`; read back at the **LinkedIn campaign**, not at the group; `ACTIVE` is applied, `DRAFT` goes on |
 | a stop comes between the two | group `ACTIVE` or `PAUSED`, LinkedIn campaign `DRAFT` | nothing more is sent; the group is written as `active` and paused, as in Q41.1588; later the first line of the table above |
@@ -924,14 +933,16 @@ that is not ours, another budget, another end day: `changed_outside`, nothing se
    5).
 4. LinkedIn may refuse a lower budget (`FIELD_VALUE_TOO_LOW`, `CONDITIONAL_VALUE_TOO_LOW`). Then the campaign
    is paused, as TADS Q41.1157 does where a cut goes beyond a platform's rule. For a lowering request `onError`
-   decides nothing but `lost_access`, so these two codes are a line in `changes/refused.ts`.
+   decides nothing but `lost_access`, so these two codes are a line in `changes/refused.ts`, called from `apply-job.ts`: **a lowering
+   change that ended `failed` with one of them makes the pause, whatever its basis** (plan, staff, runner, policy).
 
 **Q41.1591 End days.** (Q41.6) `set_end_day` reads `state_run` and then sends `setRun` with **the start
 LinkedIn gave** and the new end: the only form its page shows. `startAt` null: `changed_outside`.
 - `startAgain` is true when the word is `COMPLETED`, or `ACTIVE` with an `endAt` that is over, **and**
   `paused_by` of the LinkedIn campaign's row is null, because the word `COMPLETED` may hide a pause. The
   group's word is read too: when our row says the group is paused and LinkedIn says `ACTIVE`,
-  `changed_outside`. A pause of the group by the watchdog does not count here: it is ended by its own judged
+  `changed_outside`. **It starts spending, so `under` is read in the same run too, and points 1 and 2 of Q41.1588 and the
+  budget part of point 3 hold**; the end day is what changes. A pause of the group by the watchdog does not count here: it is ended by its own judged
   start. It is false for `DRAFT`, `PAUSED` and `ARCHIVED`: an end day never starts what a person or a plan
   paused.
 - So a tenant whose campaigns ran out because money came late gets them back: first the end day, then
@@ -1008,7 +1019,10 @@ draft and gets nothing sent. The door's pair for `DELETE`: Q41.1586.
   `won`, so there are at most two rules. `tieConversion` ties a LinkedIn campaign to a rule and may be
   repeated. Who sends it:
   - *A rule that is there when the LinkedIn campaign is made:* the step `tie:<rule id>` of `create_ad_group`.
-    Class `invalid`, `notFound`, `conflict` or `permission` counts as done (`fineWhen`): a missing tie loses a
+    Class `invalid`, `notFound`,
+    `conflict`, `permission` or `transient` counts as done (`fineWhen`), so a tie never fails `create_ad_group`; when
+    the merged core asks `fineWhen` only for errors that were certainly not applied and TADS does not change it, this
+    step is left out and the next line covers all: a missing tie loses a
     count, not an advertisement, and the next line repairs it.
   - *A rule that is made later:* LinkedIn itself ties up to 200 that exist. What is left (above 200, one made
     in the same minute, a tie that failed) TADC (asked) ties: once per pair of LinkedIn campaign and rule,
@@ -1027,8 +1041,8 @@ draft and gets nothing sent. The door's pair for `DELETE`: Q41.1586.
 - **Leads** are asked for every 10 minutes; LinkedIn's notifications and its challenge stay out. The same id at
   two times is two leads (TADI Q41.1602).
 - **401 as `permission`.** `onError` answers `{ kind: 'not_the_account' }` for class `permission` of
-  `listLeads`, `listLeadForms`, `createLeadForm`, `listConversions`, `createConversion` and `sendResults`, so
-  none of them counts for TADS Q41.1123 ("twice within 10 minutes: `lost_access`"): it can mean that one right
+  `listLeads`, `listLeadForms`, `createLeadForm`, `listConversions`, `createConversion`, `sendResults` and
+  `tieConversion`, so none of them counts for TADS Q41.1123 ("twice within 10 minutes: `lost_access`"): it can mean that one right
   is missing. TADI then asks every 6 hours and tells the tenant (Q41.1625). `permission` of any other operation
   and every `auth` count as before. A case: ten polls in a row with 401 "lead access permission", the account
   stays `active` and a pause goes out.
@@ -1153,7 +1167,8 @@ elsewhere: the price of never going over.
 
 ## Frozen clauses changed
 None in `test/contract`. The contract file `wire.ts` is not touched.
-`packages/ads-wire-linkedin/test/surface.test.ts` gets added lines; no line goes.
+`packages/ads-wire-linkedin/test/surface.test.ts` gets added lines; no line goes. One line changes: line 51 lists the
+names the package exports and grows by `LINKEDIN_NOTES` and `linkedinAds`.
 
 ## Lines this track adds to lists another track keeps
 TADS builds Q41.1519, the exception of Q41.1588 (TADSS09a), the stops read again and the mirror from
@@ -1163,12 +1178,12 @@ that another platform behaves as before; what is there already is only checked:
 
 | File | Line | Step |
 | --- | --- | --- |
-| `advertising/changes/{effect,apply-job}.ts` | `partial` after `open_group`; `settlePartial` writes the group as `active` and its pause | S07 |
+| `advertising/changes/{effect,apply-job}.ts` | `partial` before `open_group` is sent; `settlePartial` writes the group as `active` and its pause, also when `open_group` was sent and not recorded | S07 |
 | `advertising/limits/guard-input.ts`, `changes/outside.ts` | the empty group (Q41.1590, 3); a LinkedIn campaign alone is judged with its group's item | S08 |
 | `advertising/changes/pause-job.ts` | a pause refused with `invalid` is read back | S08 |
-| `advertising/changes/refused.ts` | the two codes of Q41.1590, 4: a pause instead of the cut | S08 |
+| `advertising/changes/refused.ts`, its call in `apply-job.ts` | the two codes of Q41.1590, 4: a pause instead of the cut, for every basis | S08 |
 | `advertising/transport/{reach,request}.ts` and their tests | the entries of Q41.1586 | S09 |
-| `test/advertising/sim/linkedin.ts`, `test/advertising/managed/sim/` | drafts under a draft group, the empty group, `COMPLETED`; a row of another member | S08 |
+| `test/advertising/sim/linkedin.ts`, `test/advertising/managed/sim/` | the word and schedule on `getObject`, drafts, 400 for an active one under a draft group, `COMPLETED` (S07); the empty group, a row of another member (S08) | S07, S08 |
 | `packages/ads-wire-linkedin/src/` | Q41.1586, Q41.1598 | S02, S03 |
 
 **Asked, and what happens without it.** TADS: `facts.conversions`, and `tieConversion` in `callWire`. TADC: one
@@ -1178,7 +1193,8 @@ results may not be counted; nothing else changes.
 `docs/HUMAN_TODO.md`: `TADL2-1` (staff) run `node tools/ads/live-linkedin.mjs --account <id> --page <id>
 --yes-this-account <id> --start-ahead 11 --group-total 100 --spent <day>=<amount> --send` in an account of our
 own that has spent before, and commit `live.json`; `TADL2-2` (staff) at the first campaign that ends and gets a
-new end day, look in Campaign Manager whether it runs again, and note it; `TADL2-4` (**owner, early**, weeks
+new end day, look in Campaign Manager whether it runs again, and note it; the same for the first
+campaign that is started after its first day has passed (does LinkedIn take the start); `TADL2-4` (**owner, early**, weeks
 before the live check): "Run one small advertisement on LinkedIn by hand from our own company's account, for
 about 10 dollars. We then compare what we read about its cost with what LinkedIn shows. Without an account that
 has already spent, LinkedIn cannot be switched on."; `TADL2-3` (**owner**, with LinkedIn's access of 41-9) ask
@@ -1219,6 +1235,8 @@ for higher day limits for the app and for our member, naming the number of KAD30
 - Whether `COMPLETED` hides that a LinkedIn campaign was paused before its end; whether it starts again as the
   page says.
 - Nothing was sent to LinkedIn. The seven new operations are built from its pages; `confirmed` stays false.
+- What LinkedIn answers to `start` when the start day of a draft that waited has passed. Any refusal is settled as a half
+  start: the group is paused and the change ends `failed` with LinkedIn's code.
 - What a pause of a `DRAFT` group answers; whether an active creative is taken under a draft LinkedIn campaign
   (the page calls the two independent and shows no sample).
 - Whether a running LinkedIn campaign takes `runSchedule` with its old start; the page shows it for a
