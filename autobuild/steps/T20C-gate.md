@@ -8,7 +8,8 @@ Read by every builder and reviewer of the track beside the step's brief.
 build step does not run it (`autobuild/COORDINATION.md` section 7, `autobuild/CHAIN_C.md` difference
 8). It runs the step's own checks, `node tools/verify.mjs --only typecheck`, `--only lint` and
 `--only check`, and `node autobuild/steps/t20c-checks.mjs verified <step id>`: the full run is yours in
-T20CS01 to T20CS03. In T20CS04 the gate makes it; T20CS05 has none.
+T20CS01 to T20CS03. In T20CS04a (which replaces T20CS04)
+the gate makes it when no green run holds for the code; T20CS05 has none.
 
 ## The full `pnpm verify` (T20CS01 to T20CS03)
 

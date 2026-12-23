@@ -6,7 +6,7 @@
 //   runs                         prints every run
 //   verified <step id> [--run]   a green full run of any step of the track holds for the code as it is now, and every
 //                                red run of this step is named in a `Finding: T20C-F...` line; --run: makes the run
-//                                when there is none (the gate of T20CS04)
+//                                when there is none (the gate of T20CS04a)
 //   files <step id>              uncommitted changes stay inside the step's paths
 //   report <step id> <label> ... the report has a line that starts with each label
 //   titles <file> <text> ...     the file holds each text
@@ -16,7 +16,16 @@
 //                                `pnpm kpi:k1 --gate`, a report line and a decision line
 //   untouched                    no migration, screen, catalogue text, browser test or frozen file of the track, and
 //                                no deleted file
-//   k3 | k5 | k6 | k7            the reading against the start of the track (parent of the plan commit)
+//   foreseen <step id>           what an earlier attempt already recorded as missed (K3) or stopped (kpi:k1) has its
+//                                report line and its decision line, so that this shows before the long runs
+//   k3 <step id>                 the absolute reading, then this tree against the start of the track (parent of the
+//                                plan commit) in turn on this machine. A grouped total over the target passes only
+//                                when it is "not worse" and the start's own median, read in the same run, is over the
+//                                target too; it then needs its report line and its decision line, and stays recorded
+//                                as missed
+//   k5 | k6 | k7                 the reading against the start. K5 is a time: when it fails against the value the
+//                                start committed (another machine's), start and tree are measured in turn here
+//                                (autobuild/reports/T20C-pairs.json) and the same tolerance judges the medians
 //   docs                         the documents of Q20.39, the owed reviews and the findings
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -24,6 +33,8 @@ import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { median, runOrder } from '../../tools/kpi/k3-compare.mjs';
+import { LIST_P95_MAX_MS, logRow, TOTAL_MAX_MS } from '../../tools/kpi/k3.mjs';
 
 process.chdir(join(dirname(fileURLToPath(import.meta.url)), '..', '..'));
 const [cmd, ...args] = process.argv.slice(2);
@@ -73,8 +84,9 @@ const ALLOWED = {
     'docs/BUILD_REPORT.md',
     'docs/security/',
   ],
-  T20CS04: ['tools/accept/suites.json', 'docs/acceptance/'],
-  T20CS05: ['docs/ARCHITECTURE.md', 'docs/RUNBOOK.md', 'docs/BUILD_REPORT.md', 'docs/HUMAN_TODO.md', '.env.example', 'autobuild/FABLE_OWED_T20C.md', 'autobuild/FINDINGS.md'],
+  // PLAN_REVIEW.md: its row on the replan comes back with the parked patch when it was not committed before.
+  T20CS04: ['tools/accept/suites.json', 'docs/acceptance/', 'autobuild/PLAN_REVIEW.md'],
+  T20CS05: ['docs/ARCHITECTURE.md', 'docs/RUNBOOK.md', 'docs/BUILD_REPORT.md', 'docs/HUMAN_TODO.md', '.env.example', 'autobuild/FABLE_OWED_T20C.md', 'autobuild/FINDINGS.md', 'docs/THREAT_MODEL.md'],
 };
 const ALWAYS = ['docs/DECISIONS.md', 'docs/KPI_LOG.md', 'autobuild/reports/T20C', 'autobuild/state.json', 'autobuild/kpi.json', 'autobuild/failed/'];
 // A rescue step (T20CS01a) follows the paths of the step it replaces.
@@ -218,8 +230,9 @@ function decisions() {
 }
 
 function run(command, argv, opts = {}) {
+  const t0 = Date.now();
   const r = spawnSync(command, argv, { encoding: 'utf8', maxBuffer: 1 << 28, ...opts });
-  console.log(`$ ${command} ${argv.join(' ')} -> ${r.status}\n${`${r.stdout ?? ''}${r.stderr ?? ''}`.split('\n').slice(-25).join('\n')}`);
+  console.log(`$ ${command} ${argv.join(' ')} -> ${r.status} in ${Math.round((Date.now() - t0) / 1000)} s\n${`${r.stdout ?? ''}${r.stderr ?? ''}`.split('\n').slice(-25).join('\n')}`);
   return r.status === 0;
 }
 
@@ -232,6 +245,13 @@ function kl3() {
   return 'KL3 met';
 }
 
+const decisionLines = (id) => section('docs/DECISIONS.md', '## Final build, track T20C').split('\n').filter((l) => l.startsWith(`- ${id}:`));
+
+function k1Note(id) {
+  if (!/^[-* ]*Time only: kpi:k1\b/m.test(stepText(id))) bad.push(`the suite kpi:k1 stopped at its limit, every case passes without it: autobuild/reports/${id}.md needs a line "Time only: kpi:k1 ..." with both times`);
+  if (!decisionLines(id).some((l) => l.includes('kpi:k1'))) bad.push(`docs/DECISIONS.md: no line "- ${id}: ..." on kpi:k1 stopping on time`);
+}
+
 function k1() {
   const id = args[0];
   stepOf(id);
@@ -239,8 +259,7 @@ function k1() {
   const entry = JSON.parse(read('docs/acceptance/suites.json') || '[]').find((e) => e.id === 'kpi:k1');
   if (entry?.timedOut !== true) { bad.push('the suite kpi:k1 failed, and not on time'); return ''; }
   if (!run('pnpm', ['kpi:k1', '--gate'])) { bad.push('the suite kpi:k1 stopped at its limit and the full pnpm kpi:k1 --gate is red'); return ''; }
-  if (!/^[-* ]*Time only: kpi:k1\b/m.test(stepText(id))) bad.push(`the suite kpi:k1 stopped at its limit, every case passes without it: autobuild/reports/${id}.md needs a line "Time only: kpi:k1 ..." with both times`);
-  if (!section('docs/DECISIONS.md', '## Final build, track T20C').split('\n').some((l) => l.startsWith(`- ${id}:`) && l.includes('kpi:k1'))) bad.push(`docs/DECISIONS.md: no line "- ${id}: ..." on kpi:k1 stopping on time`);
+  k1Note(id);
   return 'kpi:k1 stopped at its limit (recorded so); the full run is green and the note is there';
 }
 
@@ -268,35 +287,127 @@ function start() {
 }
 const reading = (k) => JSON.parse(read('autobuild/kpi.json') || '{}')[k]?.value;
 
+const K3_FILE = 'docs/acceptance/k3-vs-base.json';
+/** The K3 reading of autobuild/kpi.json with its two numbers, or null. */
+function k3Reading() {
+  const k = JSON.parse(read('autobuild/kpi.json') || '{}').K3;
+  const m = /^list p95 ([\d.]+) ms, grouped total ([\d.]+) ms\b/.exec(k?.detail ?? '');
+  return m && k.value === Number(m[1]) ? { list: Number(m[1]), total: Number(m[2]), pass: k.pass === true } : null;
+}
+/** [branch, start] medians of every comparison with this start that ended "not worse": the file and the log. */
+function k3Medians(base) {
+  const r = JSON.parse(read(K3_FILE) || 'null');
+  const out = r?.base?.commit === base && r.verdict === 'not worse' ? [[r.branch.medianTotalMs, r.base.medianTotalMs]] : [];
+  for (const l of read('docs/KPI_LOG.md').split('\n')) {
+    const m = /\| K3 vs base \| branch median total ([\d.]+) ms, base ([\d.]+) ms .*\| not worse than ([0-9a-f]{8});/.exec(l);
+    if (m && base.startsWith(m[3])) out.push([Number(m[1]), Number(m[2])]);
+  }
+  return out;
+}
+/** A missed K3 is said in the open: the report line with two medians that were read, and the decision line. */
+function k3Note(id, base) {
+  const known = k3Medians(base);
+  const lines = read(`autobuild/reports/${id}.md`).split('\n').filter((l) => /^[-* ]*Missed here: K3\b/.test(l));
+  const numbers = (l) => (l.replace(/(\d),(?=\d{3}(?!\d))/g, '$1').match(/\d+(?:\.\d+)?/g) ?? []).map(Number);
+  if (!lines.some((l) => known.some((pair) => pair.every((n) => numbers(l).includes(n))))) bad.push(`K3 misses its absolute target here: autobuild/reports/${id}.md needs a line "Missed here: K3 ..." with the medians of branch and start of one comparison (${K3_FILE} or a "K3 vs base" row of docs/KPI_LOG.md): ${[...new Set(known.map(([b, s]) => `${b} and ${s} ms`))].join('; ') || 'none read yet'}`);
+  if (!decisionLines(id).some((l) => /\bK3\b/.test(l) && l.includes('missed'))) bad.push(`docs/DECISIONS.md: no line "- ${id}: ..." that says K3 is missed here`);
+}
+
 function k3() {
+  const id = args[0];
+  stepOf(id);
   const s = start();
   if (!s) return '';
-  if (!run('pnpm', ['kpi:k3', '--gate'])) { bad.push('pnpm kpi:k3 --gate failed or gave no reading'); return ''; }
-  if (!run('node', ['tools/kpi/k3-compare.mjs', '--base', s.base, '--rounds', '3'])) bad.push('K3 is worse than at the start, or could not be compared (tools/kpi/k3-compare.mjs)');
-  return `K3 ${s.kpi.K3?.value} -> ${reading('K3')} ms; compared on this machine in docs/acceptance/k3-vs-base.json`;
+  // Without --gate the command fails only when it has no reading; the target is judged right below.
+  if (!run('pnpm', ['kpi:k3'])) { bad.push('pnpm kpi:k3 gave no reading'); return ''; }
+  const now = k3Reading();
+  if (!now) { bad.push('autobuild/kpi.json: the K3 reading has no list p95 and grouped total'); return ''; }
+  if (!(now.list <= LIST_P95_MAX_MS)) { bad.push(`K3: list p95 ${now.list} ms misses its ${LIST_P95_MAX_MS} ms`); return ''; }
+  const missed = now.total > TOTAL_MAX_MS;
+  if (now.pass === missed) { bad.push(`K3: recorded as ${now.pass ? 'met' : 'missed'} with list p95 ${now.list} ms and grouped total ${now.total} ms`); return ''; }
+  if (!run('node', ['tools/kpi/k3-compare.mjs', '--base', s.base, '--rounds', '3'])) { bad.push('K3 is worse than at the start, or could not be compared (tools/kpi/k3-compare.mjs)'); return ''; }
+  const r = JSON.parse(read(K3_FILE));
+  const medians = `grouped total, medians of 3 in turn on this machine: start ${r.base.medianTotalMs} ms, branch ${r.branch.medianTotalMs} ms, ${r.verdict}`;
+  if (!missed) return `K3 at target: list p95 ${now.list} ms, grouped total ${now.total} ms; ${medians}`;
+  if (r.base.commit !== s.base || r.verdict !== 'not worse') bad.push(`${K3_FILE} is not this comparison`);
+  if (!(r.branch.medianListP95Ms <= LIST_P95_MAX_MS)) bad.push(`K3: median list p95 ${r.branch.medianListP95Ms} ms misses its ${LIST_P95_MAX_MS} ms`);
+  if (!(r.base.medianTotalMs > TOTAL_MAX_MS)) bad.push(`K3 missed: grouped total ${now.total} ms, while the start meets the ${TOTAL_MAX_MS} ms in the same run (median ${r.base.medianTotalMs} ms): the machine does not explain it`);
+  k3Note(id, s.base);
+  return `K3 MISSED its absolute target on this machine and stays recorded so: grouped total ${now.total} ms against ${TOTAL_MAX_MS} ms (list p95 ${now.list} ms, met); the start misses it too; ${medians}`;
+}
+
+function foreseen() {
+  const id = args[0];
+  stepOf(id);
+  const s = start();
+  if (!s) return '';
+  const said = [];
+  if (k3Reading()?.pass === false) { k3Note(id, s.base); said.push('K3 missed'); }
+  if (JSON.parse(read('docs/acceptance/suites.json') || '[]').find((e) => e.id === 'kpi:k1')?.timedOut === true) { k1Note(id); said.push('kpi:k1 stopped on time'); }
+  return said.length ? `recorded and noted: ${said.join(', ')}` : 'nothing recorded as missed';
+}
+
+/** Runs `fn(dir)` in an installed checkout of the start outside the repository; undefined when there is none. */
+function withStart(base, fn) {
+  const dir = join(process.env.TMPDIR || tmpdir(), `t20c-base-${base.slice(0, 8)}`);
+  const drop = () => { git('worktree', 'remove', '--force', dir); rmSync(dir, { recursive: true, force: true }); git('worktree', 'prune'); };
+  drop();
+  try {
+    if (run('git', ['worktree', 'add', '--detach', dir, base]) && (run('pnpm', ['install', '--frozen-lockfile', '--offline'], { cwd: dir }) || run('pnpm', ['install', '--frozen-lockfile'], { cwd: dir }))) return fn(dir);
+  } finally {
+    drop();
+  }
+  return undefined;
+}
+
+const PAIRS = 'autobuild/reports/T20C-pairs.json';
+const ROUNDS = 3;
+/**
+ * A time of the start and of this tree, measured in turn on this machine (start, tree, tree, start, ...), each
+ * with its own code: the medians, or null (and a problem). The tree's runs must meet the absolute target.
+ * Every pair stays in T20C-pairs.json and has a row in docs/KPI_LOG.md.
+ */
+function pairs(id, base, limit, unit) {
+  const got = { base: [], branch: [] };
+  const ok = withStart(base, (dir) => runOrder(ROUNDS).every((side) => {
+    const [cwd, gate] = side === 'base' ? [dir, []] : [process.cwd(), ['--gate']];
+    if (!run('pnpm', [`kpi:${id.toLowerCase()}`, ...gate], { cwd })) return false;
+    const { value } = JSON.parse(read(join(cwd, 'autobuild/kpi.json')))[id];
+    got[side].push(value);
+    console.log(`${id} ${side} ${value} ${unit}`);
+    return Number.isFinite(value);
+  }));
+  if (!ok) { bad.push(`${id} of the start and of this tree could not be measured in turn, or this tree misses its target (readings so far: ${JSON.stringify(got)})`); return null; }
+  const m = { base: median(got.base), branch: median(got.branch) };
+  const allowed = limit(m.base);
+  const entry = { kpi: id, at: new Date().toISOString(), base, branch: git('rev-parse', 'HEAD').trim(), unit, readings: got, medians: m, allowed, verdict: m.branch <= allowed ? 'not worse' : 'worse' };
+  writeFileSync(PAIRS, `${JSON.stringify([...JSON.parse(read(PAIRS) || '[]'), entry], null, 2)}\n`);
+  logRow(process.cwd(), `| ${entry.at.slice(0, 10)} | T20C | ${id} vs base | branch median ${m.branch} ${unit}, base ${m.base} ${unit} | ${entry.verdict} than ${base.slice(0, 8)} (allowed ${Math.round(allowed * 100) / 100} ${unit}); ${ROUNDS} rounds each, in turn on one machine |`);
+  return entry;
 }
 
 function k5() {
   const s = start();
   if (!s) return '';
-  if (!run('pnpm', ['kpi:k5', '--gate'])) bad.push('pnpm kpi:k5 --gate failed');
-  if (!(reading('K5') <= s.kpi.K5?.value * 1.5 + 1)) bad.push(`K5 ${s.kpi.K5?.value} -> ${reading('K5')} s: worse than at the start (allowed: x1.5 + 1 s of timing noise)`);
-  return `K5 ${s.kpi.K5?.value} -> ${reading('K5')} s`;
+  if (!run('pnpm', ['kpi:k5', '--gate'])) { bad.push('pnpm kpi:k5 --gate failed'); return ''; }
+  const limit = (atStart) => atStart * 1.5 + 1;
+  const first = `K5 ${s.kpi.K5?.value} (committed by the start) -> ${reading('K5')} s`;
+  if (reading('K5') <= limit(s.kpi.K5?.value)) return first;
+  console.log(`${first}: over the allowed x1.5 + 1 s; that value may come from another machine, so both are measured here`);
+  const p = pairs('K5', s.base, limit, 's');
+  if (!p) return '';
+  const both = `medians of ${ROUNDS} in turn on this machine: start ${p.medians.base} s, branch ${p.medians.branch} s`;
+  if (p.verdict !== 'not worse') bad.push(`K5 is worse than at the start (allowed: x1.5 + 1 s of timing noise); ${both}`);
+  return `${first}; ${both}`;
 }
 
+// The shell is a size and measured here on both sides. The navigation time has its absolute target only: no
+// value of the start is compared with it, so there is no reading of another machine to replace.
 function k6() {
   const s = start();
   if (!s) return '';
-  const dir = join(process.env.TMPDIR || tmpdir(), `t20c-base-${s.base.slice(0, 8)}`);
-  const drop = () => { git('worktree', 'remove', '--force', dir); rmSync(dir, { recursive: true, force: true }); git('worktree', 'prune'); };
   const shell = (root) => JSON.parse(read(join(root, 'apps/client/dist/bundle-report.json')) || '{}').shellKb;
-  let before;
-  drop();
-  try {
-    if (run('git', ['worktree', 'add', '--detach', dir, s.base]) && (run('pnpm', ['install', '--frozen-lockfile', '--offline'], { cwd: dir }) || run('pnpm', ['install', '--frozen-lockfile'], { cwd: dir })) && run('node', ['tools/bundle/report.mjs'], { cwd: dir })) before = shell(dir);
-  } finally {
-    drop();
-  }
+  const before = withStart(s.base, (dir) => (run('node', ['tools/bundle/report.mjs'], { cwd: dir }) ? shell(dir) : undefined));
   if (before === undefined) { bad.push('the client shell at the start could not be measured'); return ''; }
   if (!run('pnpm', ['kpi:k6', '--gate'])) bad.push('pnpm kpi:k6 --gate failed');
   const now = reading('K6')?.shellKb;
@@ -332,6 +443,31 @@ function owed() {
   for (const id of new Set(findingLines(reports).map((l) => l.match(/T20C-F\d+[a-z]?/)[0]))) if (!new RegExp(`${id}(?![0-9a-z])`).test(known)) bad.push(`autobuild/FINDINGS.md lacks ${id}`);
 }
 
+/** A K3 that is recorded as missed is written as missed: the row of the track's section, the line of the report. */
+function k3Said() {
+  if (k3Reading()?.pass !== false) return;
+  for (const [name, text, own] of [['docs/BUILD_REPORT.md, "Final build, track T20C"', section('docs/BUILD_REPORT.md', '## Final build, track T20C'), /^\| *K3\b/], ['autobuild/reports/T20CS05.md', read('autobuild/reports/T20CS05.md'), /^[-* ]*K3:/]]) {
+    const lines = text.split('\n').filter((l) => own.test(l));
+    if (!lines.length || lines.some((l) => !l.includes('missed'))) bad.push(`${name}: K3 is recorded as missed, and its line does not say "missed"`);
+  }
+}
+/** The three findings of the independent review of the sign-in repair are handed on, not repaired here. */
+function repairReview() {
+  const known = read('autobuild/FINDINGS.md').split('\n');
+  const reports = readdirSync('autobuild/reports').filter((f) => /^T20C.*\.md$/.test(f)).map((f) => read(`autobuild/reports/${f}`)).join('\n');
+  const taken = new Set(findingLines(reports).map((l) => l.match(/T20C-F\d+[a-z]?/)[0]));
+  const signIn = section('docs/THREAT_MODEL.md', '## Portal sign-in and sessions (track T20A)');
+  for (const [n, words] of [[1, ['open']], [2, ['open']], [3, ['accepted residual', 'after-answer.ts']]]) {
+    const l = known.find((x) => x.includes(`T20CS03.repair-review.md, finding ${n}`));
+    const id = l?.match(/T20C-F\d+/)?.[0];
+    if (!id || words.some((w) => !l.includes(w))) { bad.push(`autobuild/FINDINGS.md: no line with an id T20C-F<n>, "T20CS03.repair-review.md, finding ${n}" and ${words.map((w) => `"${w}"`).join(', ')}`); continue; }
+    if (taken.has(id)) bad.push(`autobuild/FINDINGS.md: ${id} of repair-review finding ${n} is taken already`);
+    taken.add(id);
+    if (n < 3 && !new RegExp(`${id}(?!\\d)`).test(signIn)) bad.push(`docs/THREAT_MODEL.md, "Portal sign-in and sessions (track T20A)": ${id} is not among the residual risks`);
+  }
+  if (!read('autobuild/FABLE_OWED_T20C.md').split('\n').some((l) => l.startsWith('| T20C | T20CS03 |') && l.includes('d40810833'))) bad.push('autobuild/FABLE_OWED_T20C.md: the row of T20CS03 does not name the repair d40810833');
+}
+
 function docs() {
   const need = (file, head, words) => {
     const s = section(file, head);
@@ -342,6 +478,8 @@ function docs() {
   need('docs/BUILD_REPORT.md', '## Final build, track T20C', ['KP6', 'KL3', 'K1', 'K2', 'K3', 'K5', 'K6', 'K7', 'portal:rate', 'pnpm verify', 'UI_DEFERRED', 'Deploy: nothing', 'Not verified']);
   verifyLine();
   owed();
+  repairReview();
+  k3Said();
   if (!read('docs/BUILD_REPORT.md').split('\n').some((l) => l.startsWith('| portal:rate |'))) bad.push('docs/BUILD_REPORT.md: no row of the suite portal:rate');
   if (!section('docs/HUMAN_TODO.md', '## Portals').includes('LIMITS_ENFORCE')) bad.push('docs/HUMAN_TODO.md, "Portals": no line on LIMITS_ENFORCE for the portal project');
   need('docs/RUNBOOK.md', '## Tenant limits', ['portal.users', 'portal.links', 'portal project']);
@@ -352,12 +490,12 @@ function docs() {
   for (const stale of ['The portal has no request bucket', 'T20C: records and actions for portal users', 'Nothing charges the `key` and `portal` buckets yet']) if (arch.includes(stale)) bad.push(`docs/ARCHITECTURE.md still says "${stale}"`);
   for (const l of git('diff', '--numstat', 'HEAD', '--', 'docs').split('\n').filter(Boolean)) {
     const [, removed, f] = l.split('\t');
-    if (Number(removed) > (f === 'docs/ARCHITECTURE.md' ? 10 : 6)) bad.push(`${f}: ${removed} lines removed; only the lines the brief names may change`);
+    if (Number(removed) > ({ 'docs/ARCHITECTURE.md': 10, 'docs/THREAT_MODEL.md': 0 }[f] ?? 6)) bad.push(`${f}: ${removed} lines removed; only the lines the brief names may change`);
   }
   return 'documents';
 }
 
-const commands = { verify, wait, runs, verified, files, report, titles, decisions, kl3, k1, untouched, k3, k5, k6, k7, docs };
+const commands = { verify, wait, runs, verified, files, report, titles, decisions, kl3, k1, untouched, foreseen, k3, k5, k6, k7, docs };
 if (!commands[cmd]) { console.error(`usage: node autobuild/steps/t20c-checks.mjs ${Object.keys(commands).join('|')}`); process.exit(2); }
 const done = commands[cmd]();
 if (bad.length) { console.error(`t20c-checks ${cmd}: ${bad.length} problem(s)\n${bad.slice(0, 40).map((b) => `  ${b}`).join('\n')}`); process.exit(1); }

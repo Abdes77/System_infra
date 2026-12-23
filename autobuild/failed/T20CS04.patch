@@ -1,0 +1,255 @@
+diff --git a/autobuild/kpi.json b/autobuild/kpi.json
+index 6033bb5ec..385cfd5e0 100644
+--- a/autobuild/kpi.json
++++ b/autobuild/kpi.json
+@@ -12,10 +12,10 @@
+     "detail": "13003 of 13003 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 5223)"
+   },
+   "K3": {
+-    "value": 59.9,
++    "value": 76,
+     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
+-    "pass": true,
+-    "detail": "list p95 47.7 ms, grouped total 553.3 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 44.5 ms; page 21 p95 47.7 ms; count and money sum by status 553.3 ms; count by month 432.2 ms; pages found by walk1 231)"
++    "pass": false,
++    "detail": "list p95 76 ms, grouped total 1213.7 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 76 ms; page 21 p95 75.1 ms; count and money sum by status 1213.7 ms; count by month 915 ms; pages found by walk1 231)"
+   },
+   "K4": {
+     "value": 0,
+@@ -24,19 +24,19 @@
+     "detail": "0 failed of 5111 requests (60/s over 85 s; A 1073, B 4038; latency p50 1964 ms, p95 5800 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1164 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 270 rows, 0301_record_links 398 rows; migrations held to step 4 and applied under load: platform/1115_rollouts.sql (release before: main at 94e5a6a55d8c)"
+   },
+   "K5": {
+-    "value": 6.11,
++    "value": 8.39,
+     "target": "signup <= 60 s, provisioning <= 5 s",
+     "pass": true,
+-    "detail": "signup 6.11 s end to end, provisioning 1.3 s (mock payment, e2e/signup.spec.ts)"
++    "detail": "signup 8.39 s end to end, provisioning 1.7 s (mock payment, e2e/signup.spec.ts)"
+   },
+   "K6": {
+     "value": {
+-      "navP95Ms": 98.9,
+-      "shellKb": 319.71
++      "navP95Ms": 90.2,
++      "shellKb": 319.7
+     },
+     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
+     "pass": true,
+-    "detail": "navigation p95 98.9 ms (visited 98.9 ms over 60, hovered 43.1 ms over 20, 7 pages); shell 319.71 kB gzip (production build)"
++    "detail": "navigation p95 90.2 ms (visited 90.2 ms over 60, hovered 54.8 ms over 20, 7 pages); shell 319.7 kB gzip (production build)"
+   },
+   "K7": {
+     "value": 100,
+@@ -195,9 +195,9 @@
+     "detail": "12 of 12 builder cases pass; at least 12 required"
+   },
+   "KL3": {
+-    "value": 0.027,
++    "value": 0.583,
+     "target": "the limit code adds <= 1 ms at p95 to a member or a portal request",
+     "pass": true,
+-    "detail": "me.get 0.027 ms: p95 17.237 ms with the limiter, 17.291 ms with a pass-through store (difference -0.054 ms; p50 12.333 / 12.172), 2000 interleaved calls each; parts timed alone (p95 of 2000 each): chargeRate and headers 0.016 ms, database place 0.003 ms, quota pre-check 0.007 ms; portal.me 0.02 ms: p95 6.184 ms with the limiter, 6.315 ms with a pass-through store (difference -0.131 ms; p50 4.012 / 4.001), 2000 interleaved calls each; parts timed alone (p95 of 2000 each): chargeRate and headers 0.016 ms, database place 0.004 ms"
++    "detail": "me.get 0.583 ms: p95 19.164 ms with the limiter, 18.608 ms with a pass-through store (difference 0.555 ms; p50 12.851 / 12.856), 2000 interleaved calls each; parts timed alone (p95 of 2000 each): chargeRate and headers 0.017 ms, database place 0.004 ms, quota pre-check 0.006 ms; portal.me 0.086 ms: p95 6.713 ms with the limiter, 6.646 ms with a pass-through store (difference 0.068 ms; p50 4.386 / 4.378), 2000 interleaved calls each; parts timed alone (p95 of 2000 each): chargeRate and headers 0.015 ms, database place 0.004 ms"
+   }
+ }
+diff --git a/docs/KPI_LOG.md b/docs/KPI_LOG.md
+index 1cc7e9c10..813f52e58 100644
+--- a/docs/KPI_LOG.md
++++ b/docs/KPI_LOG.md
+@@ -1735,3 +1735,11 @@ fails unless this table has a row for that KPI.
+ | 2026-12-22 | T20CS03 | KL3 | 0.096: me.get 0.096 ms: p95 16.9 ms with the limiter, 16.832 ms with a pass-through store (difference 0.068 ms; p50 11.772 / 11.564), 2000 interleaved calls each; parts timed alone (p95 of 2000 each): chargeRate and headers 0.016 ms, database place 0.003 ms, quota pre-check 0.007 ms; portal.me 0.013 ms: p95 6.019 ms with the limiter, 6.275 ms with a pass-through store (difference -0.257 ms; p50 4.35 / 4.324), 2000 interleaved calls each; parts timed alone (p95 of 2000 each): chargeRate and headers 0.01 ms, database place 0.002 ms | target met; pnpm kpi:limits (whole run 86.9 s) |
+ | 2026-12-22 | T20CS03 | KL3 | 0.263: me.get 0.263 ms: p95 18.017 ms with the limiter, 17.779 ms with a pass-through store (difference 0.239 ms; p50 12.77 / 12.852), 2000 interleaved calls each; parts timed alone (p95 of 2000 each): chargeRate and headers 0.015 ms, database place 0.003 ms, quota pre-check 0.006 ms; portal.me 0.241 ms: p95 7.993 ms with the limiter, 7.777 ms with a pass-through store (difference 0.216 ms; p50 5.036 / 5.03), 2000 interleaved calls each; parts timed alone (p95 of 2000 each): chargeRate and headers 0.021 ms, database place 0.004 ms | target met; pnpm kpi:limits (whole run 100.4 s) |
+ | 2026-12-22 | T20CS03 | KL3 | 0.027: me.get 0.027 ms: p95 17.237 ms with the limiter, 17.291 ms with a pass-through store (difference -0.054 ms; p50 12.333 / 12.172), 2000 interleaved calls each; parts timed alone (p95 of 2000 each): chargeRate and headers 0.016 ms, database place 0.003 ms, quota pre-check 0.007 ms; portal.me 0.02 ms: p95 6.184 ms with the limiter, 6.315 ms with a pass-through store (difference -0.131 ms; p50 4.012 / 4.001), 2000 interleaved calls each; parts timed alone (p95 of 2000 each): chargeRate and headers 0.016 ms, database place 0.004 ms | target met; pnpm kpi:limits (whole run 89.9 s) |
++| 2026-12-23 | T20CS04 | KL3 | 0.583: me.get 0.583 ms: p95 19.164 ms with the limiter, 18.608 ms with a pass-through store (difference 0.555 ms; p50 12.851 / 12.856), 2000 interleaved calls each; parts timed alone (p95 of 2000 each): chargeRate and headers 0.017 ms, database place 0.004 ms, quota pre-check 0.006 ms; portal.me 0.086 ms: p95 6.713 ms with the limiter, 6.646 ms with a pass-through store (difference 0.068 ms; p50 4.386 / 4.378), 2000 interleaved calls each; parts timed alone (p95 of 2000 each): chargeRate and headers 0.015 ms, database place 0.004 ms | target met; pnpm kpi:limits (whole run 92.6 s) |
++| 2026-12-23 | S066 | K5 | signup 10.79 s; provisioning 1.87 s | target met; mock payment; browser test e2e/signup.spec.ts |
++| 2026-12-23 | S066 | K5 | signup 8.39 s; provisioning 1.7 s | target met; mock payment; browser test e2e/signup.spec.ts |
++| 2026-12-23 | S081 | K6 | navigation p95 90.2 ms; shell 319.7 kB gzip | target met; visited p95 90.2 ms, hovered p95 54.8 ms; browser test e2e/perf/navigation.spec.ts |
++| 2026-12-23 | T20CS04 | KS2 | split of 2000000 records in 4.9 min; longest lock 9 ms | target met; 1001 tenants moved |
++| 2026-12-23 | T20CS04 | K3 | list p95 85.9 ms; total 1167.9 ms | target missed; with the read condition; 2,000,000 records, split layout, page 50 |
++| 2026-12-23 | T20CS04 | K3 | list p95 76 ms; total 1213.7 ms | target missed; with the read condition; 2,000,000 records, split layout, page 50 |
++| 2026-12-23 | T20CS04 | K3 vs base | branch median total 1113.9 ms, base 1149.1 ms (ratio 0.969); list p95 median 74.2 ms | not worse than a33e2fd5; 3 rounds each; absolute 1000 ms not met |
+diff --git a/docs/acceptance/k3-vs-base.json b/docs/acceptance/k3-vs-base.json
+index 3f379d015..1938b109c 100644
+--- a/docs/acceptance/k3-vs-base.json
++++ b/docs/acceptance/k3-vs-base.json
+@@ -1,49 +1,49 @@
+ {
+-  "step": "T11ES07",
+-  "date": "2026-12-19",
++  "step": "T20CS04",
++  "date": "2026-12-23",
+   "base": {
+-    "commit": "f6d7f9f456f7b87290df5a39d2ff381c3e1ea5d5",
++    "commit": "a33e2fd5689da3e045899577d379cb3db5cbb0d9",
+     "readings": [
+       {
+-        "totalMs": 519.2,
+-        "listP95Ms": 37.3
++        "totalMs": 1149.1,
++        "listP95Ms": 83.4
+       },
+       {
+-        "totalMs": 509.6,
+-        "listP95Ms": 35.6
++        "totalMs": 1056.7,
++        "listP95Ms": 104.7
+       },
+       {
+-        "totalMs": 531.3,
+-        "listP95Ms": 38.3
++        "totalMs": 1181.1,
++        "listP95Ms": 86.2
+       }
+     ],
+-    "medianTotalMs": 519.2,
+-    "medianListP95Ms": 37.3
++    "medianTotalMs": 1149.1,
++    "medianListP95Ms": 86.2
+   },
+   "branch": {
+-    "commit": "a607ab089cb180610440c3bc17b738a73a49b50f",
++    "commit": "d408108331291b9caf271a12e5c4cef58a3e193c",
+     "dirty": true,
+     "readings": [
+       {
+-        "totalMs": 520.6,
+-        "listP95Ms": 38.3
++        "totalMs": 1113.9,
++        "listP95Ms": 78.9
+       },
+       {
+-        "totalMs": 523.3,
+-        "listP95Ms": 38.8
++        "totalMs": 1160,
++        "listP95Ms": 69.3
+       },
+       {
+-        "totalMs": 527.5,
+-        "listP95Ms": 33.7
++        "totalMs": 1106.7,
++        "listP95Ms": 74.2
+       }
+     ],
+-    "medianTotalMs": 523.3,
+-    "medianListP95Ms": 38.3
++    "medianTotalMs": 1113.9,
++    "medianListP95Ms": 74.2
+   },
+-  "ratio": 1.008,
++  "ratio": 0.969,
+   "maxWorsePct": 5,
+   "listMaxMs": null,
+   "absoluteTotalMaxMs": 1000,
+-  "absoluteMet": true,
++  "absoluteMet": false,
+   "verdict": "not worse"
+ }
+diff --git a/docs/acceptance/suites.json b/docs/acceptance/suites.json
+index 0ae234dda..c2ce30ace 100644
+--- a/docs/acceptance/suites.json
++++ b/docs/acceptance/suites.json
+@@ -64,8 +64,8 @@
+     "command": "pnpm check:selftest",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 49.1,
+-    "at": "2026-12-22T12:33:13.563Z",
++    "seconds": 52.1,
++    "at": "2026-12-22T23:54:29.907Z",
+     "tail": "selftest: record-tables/tools-src fails as expected\nselftest: log-tables/audit-v2 fails as expected\nselftest: log-tables/server-outbox fails as expected\nselftest: log-tables/sql fails as expected\nselftest: deploy-build/portal-imports-better-auth fails as expected\nselftest: deploy-build/portal-imports-member-path fails as expected\nselftest: deploy-build/startup-throw fails as expected\nselftest: deploy-build/ts-import fails as expected\nselftest: deploy-build/unresolved-erp fails as expected\nselftest: connector-call-sources/partial-union fails as expected\nselftest: ai-tasks/evidence-missing-file fails as expected\nselftest: ai-tasks/lower-effort-no-evidence fails as expected\nselftest: ai-tasks/no-evidence fails as expected\nselftest: ai-tasks/stand-in-report fails as expected\nselftest: ai-tasks/too-few-repeats fails as expected\nselftest: ai-tasks/worse-quality fails as expected\nselftest: ai-tasks/worse-safety fails as expected\nselftest: ai-catalogue/missing fails as expected\nselftest: ai-catalogue/stale fails as expected\nselftest ok: 203 fixtures of 37 checks"
+   },
+   {
+@@ -80,22 +80,23 @@
+   {
+     "id": "kpi:k1",
+     "command": "pnpm kpi:k1",
+-    "result": "pass",
+-    "exitCode": 0,
+-    "seconds": 218.8,
+-    "at": "2026-12-22T06:35:08.755Z",
++    "result": "fail",
++    "exitCode": null,
++    "seconds": 240.1,
++    "at": "2026-12-23T00:00:09.271Z",
+     "kpi": "K1",
+-    "tail": "<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-KoGNav/report.json\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nK1: 0 leaks (2510 cases, 0 failed; tenant tables covered 96 of 96; tenant procedures covered 225 of 225; tenant jobs covered 49 of 49)"
++    "timedOut": true,
++    "tail": "<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ELIFECYCLE  Command failed.\n ELIFECYCLE  Command failed.\n\ntimed out after 240 s"
+   },
+   {
+     "id": "kpi:k2",
+     "command": "pnpm kpi:k2",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 68.7,
+-    "at": "2026-12-22T06:31:29.616Z",
++    "seconds": 80.7,
++    "at": "2026-12-22T23:56:08.761Z",
+     "kpi": "K2",
+-    "tail": "> node tools/kpi/k2.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/permissions/test/contract/matrix.test.ts packages/permissions/test/preview-matrix.test.ts packages/permissions/test/workflow-principal-matrix.test.ts packages/config/test/views-resolve.test.ts packages/permissions/test/matrix/part-03.test.ts packages/permissions/test/matrix/part-06a.test.ts packages/permissions/test/matrix/part-07c.test.ts packages/permissions/test/matrix/part-07d.test.ts packages/permissions/test/matrix/part-10a.test.ts packages/permissions/test/matrix/part-10b.test.ts packages/permissions/test/matrix/part-14.test.ts packages/permissions/test/matrix/part-36.test.ts packages/permissions/test/matrix/part-37.test.ts packages/permissions/test/matrix/scopes.test.ts --reporter=json --outputFile=/tmp/kpi-suite-02jOzY/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 4.5 s (closed 40, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-02jOzY/report.json\nK2: 100% (13003 of 13003 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 5223))"
++    "tail": "> node tools/kpi/k2.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/permissions/test/contract/matrix.test.ts packages/permissions/test/preview-matrix.test.ts packages/permissions/test/workflow-principal-matrix.test.ts packages/config/test/views-resolve.test.ts packages/permissions/test/matrix/part-03.test.ts packages/permissions/test/matrix/part-06a.test.ts packages/permissions/test/matrix/part-07c.test.ts packages/permissions/test/matrix/part-07d.test.ts packages/permissions/test/matrix/part-10a.test.ts packages/permissions/test/matrix/part-10b.test.ts packages/permissions/test/matrix/part-14.test.ts packages/permissions/test/matrix/part-36.test.ts packages/permissions/test/matrix/part-37.test.ts packages/permissions/test/matrix/scopes.test.ts --reporter=json --outputFile=/tmp/kpi-suite-uBpxDI/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 4.9 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-uBpxDI/report.json\nK2: 100% (13003 of 13003 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 5223))"
+   },
+   {
+     "id": "kpi:k3",
+@@ -443,8 +444,8 @@
+     "command": "node tools/checks/frozen.mjs --reviewed",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 1,
+-    "at": "2026-12-22T08:14:52.942Z",
++    "seconds": 1.7,
++    "at": "2026-12-22T23:53:37.014Z",
+     "tail": "frozen ok: 53 frozen files match the manifest and are reviewed"
+   },
+   {
+@@ -453,7 +454,7 @@
+     "result": "pass",
+     "exitCode": 0,
+     "seconds": 0,
+-    "at": "2026-12-22T08:14:52.991Z",
++    "at": "2026-12-22T23:53:37.478Z",
+     "tail": "e2e-gate ok: 0 recorded exceptions are reviewed"
+   },
+   {
+@@ -746,5 +747,14 @@
+     "seconds": 9.9,
+     "at": "2026-12-22T00:59:07.820Z",
+     "tail": "\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 3.5 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  4 passed (4)\n      Tests  50 passed (50)\n   Start at  00:58:58\n   Duration  9.00s (import 40%, tests 40%, transform 19%)"
++  },
++  {
++    "id": "portal:rate",
++    "command": "pnpm test packages/server/test/portal/rate.test.ts packages/server/test/portal/quota.test.ts",
++    "result": "pass",
++    "exitCode": 0,
++    "seconds": 17.2,
++    "at": "2026-12-22T23:54:47.536Z",
++    "tail": "> vitest run packages/server/test/portal/rate.test.ts packages/server/test/portal/quota.test.ts\n\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 5.0 s (closed 108, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  2 passed (2)\n      Tests  32 passed (32)\n   Start at  23:54:31\n   Duration  15.54s (tests 59%, import 28%, transform 13%)"
+   }
+ ]
+diff --git a/tools/accept/suites.json b/tools/accept/suites.json
+index f90d03826..db900af75 100644
+--- a/tools/accept/suites.json
++++ b/tools/accept/suites.json
+@@ -392,7 +392,7 @@
+       "id": "S099:test-packages/server/test/search",
+       "command": "pnpm test packages/server/test/search",
+       "step": "S099",
+-      "timeout": 120,
++      "timeout": 80,
+       "extras": true
+     },
+     {
+@@ -572,6 +572,12 @@
+       "step": "T20ES03b",
+       "timeout": 40
+     },
++    {
++      "id": "portal:rate",
++      "command": "pnpm test packages/server/test/portal/rate.test.ts packages/server/test/portal/quota.test.ts",
++      "step": "T20CS01",
++      "timeout": 40
++    },
+     {
+       "id": "kpi:ai",
+       "command": "pnpm kpi:ai --gate",
