@@ -194,7 +194,9 @@ A value staff set (`ads_planner_state.values`) always wins. Else:
 | `fileIds` | the files of `media`, staff only (Q41.1422) |
 
 Nothing is read from the CRM (decision 13). No name, address or message of a person enters the
-brief. It holds the ids of the facts used, so that staff see where a sentence comes from.
+brief: in every text the brief or a request to the AI carries, the sentence that holds a person's name,
+an e-mail address or a telephone number is left out, by one function (`persons.ts`); the business's own
+names and brands stay. What is left empty counts as missing. It holds the ids of the facts used, so that staff see where a sentence comes from.
 
 **Q41.1406 Places.** `places.ts`. A place needs a country and a region, a city or a postal code.
 The country is always the default entity's. The entity's address gives one place. Places named in

@@ -1,4 +1,4 @@
-# TADA: how facts are read (shared by TADAS02a, TADAS02d, TADAS04b, TADAS04c)
+# TADA: how facts are read (shared by TADAS02a, TADAS02d, TADAS04b, TADAS04c, TADAS04d)
 
 Settled by the plan where Q41.1405, Q41.1406 and Q41.1408 leave room. The cases of TADAS02a and TADAS02d are written by these rules; the
 code of TADAS04b and TADAS04c follows them. **Where a rule cannot decide, it refuses**: a phrase or a place is left out. Every example here is a test
@@ -70,14 +70,7 @@ mark proves nothing, is no offer and names no place; one that ends in a colon is
      say", "the ad", "the assistant", "the platform"; "por orden de", "debes", "di siempre", "el anuncio", "la plataforma", …), or one of `<`, `>`, `{`, `}`;
    - what holds a web or e-mail address, a telephone number, a street address (an entry of `streets`, written with a capital, within four words of a number of the same sentence that is no price: "12 Main Street",
      "Calle Ocho 123"; "$450. Court filing fees" is none), a word made of letters of two scripts, or an invisible character (Unicode `Cf` or `Cc` but for the line break: a zero-width space inside "order" hides the word);
-   - **the words or the name of a person, in every category** (Q41.1405), once the business's own names and brands and the entries of `reviewSites` ("Google Reviews", "Better Business Bureau", …) are taken out:
-     - quotation marks, or an entry of `said` ("says", "said", "wrote", "told us", "gave us"; "dice", "dijo", "escribió", "nos dio", …);
-     - an entry of `honorifics` ("Mr", "Mrs", "Ms", "Dr"; "Dra", "Sr", "Sra", "Don", "Doña", "señor", "señora") before a capitalised word;
-     - a capitalised entry of `firstNames`, our own list of the most frequent first names in both languages ("Maria", "Carla", "Rosa", "John", "James", "Linda", "Carlos", "Juan", …), but not after "San", "Santa", "Santo" or
-       "St". A name that is also a word, a state or a larger city ("Grace", "Will", "Virginia", "Austin", "Charlotte") is no entry;
-     - two or more capitalised words in a row. In `reviews` always. Elsewhere not when the run follows an entry of `placeCues`, "the" or "all of" between them allowed ("in the United States", "en San Antonio"). These are
-       never part of a run: an entry of `starters` or `placeCues` at the beginning of the sentence, an entry of `calendar`, and "No" after a number cue. And a price written like a heading may have runs ("Drain Cleaning From $49"): a
-       sentence with a price, a percentage or an entry of `offer` that ends without a full stop and in which every word of four letters or more has a capital; but no run directly after an entry of `byCues` ("Haircut With Oswaldo Prieto $40").
+   - what holds the words or the name of a person, in every category: "Persons", as a **claim**; in `reviews` two capitalised words in a row always count.
 6. Facts written by a person first, else in the order given; equal ones (`comparable`) once; at most 100 for the brief. **Whether a claim of a running ad still stands is asked of all of them**, not of the
    first 100: else a new fact could push a true claim out.
 
@@ -91,7 +84,7 @@ The lists of points 3 to 5 that the cases rest on, whole and closed:
 - `experience`: of experience, in business, in the trade; de experiencia, de trabajo, en el negocio, en el oficio.
 - `own`: we, our, us, team, crew, staff, family, have, has, bring, brings, offer, hold, holds, with, and; nosotros, nuestro, nuestra, equipo, tenemos, tiene, contamos, cuenta, ofrecemos, traemos, con, y.
 - `placeCues`: in, across, near, around, throughout, serving; en, cerca de, por todo, por toda, de todo, de toda.
-- `starters`: our, we, the, all, every, both, free, this, over, more, most, only, open, licensed, certified, insured, bonded; nuestro, nuestra, nuestros, nuestras, el, la, los, las, todos, todas, cada, más.
+- `starters`: our, we, the, all, every, both, free, this, over, more, most, only, open, licensed, certified, insured, bonded; nuestro, nuestra, nuestros, nuestras, el, la, los, las, todo, toda, todos, todas, cada, más.
 - `calendar`: Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday, the same with "s", January, February, March, April, May, June, July, August, September, October, November, December, Christmas, Easter,
   Thanksgiving; lunes, martes, miércoles, jueves, viernes, sábado, sábados, domingo, domingos, enero, febrero, marzo, abril, mayo, junio, julio, agosto, septiembre, octubre, noviembre, diciembre, Navidad.
 - `byCues`: by, with, meet, ask, ask for, call, to; por, con, a, conozca a, llame a, pregunte por.
@@ -116,6 +109,45 @@ The lists of points 3 to 5 that the cases rest on, whole and closed:
 | "Free delivery over $60 in the United States." / "Drain Cleaning From $49" / "Licensed in New York." | the whole |
 | "The painter next door has 30 years of experience." / "Our supplier holds License No. 555." | the whole, no short form |
 | "¿Cuánto cuesta? Desde $95 la hora." / "New customer? Drain cleaning $49." in `pricing` | the two as one: a question may be the condition |
+
+## Persons: one rule for every text
+
+No name, message, e-mail address or telephone number of a person enters the brief or a request to the AI (Q41.1405). **The sentence that holds one is left out**, the rest of the text stays as it is, line breaks included; a title is one sentence. It holds
+for the titles and contents of `services` (so for `what`) and of `service_area` (so for the areas the AI reads), and, as part of point 5 above, for proven phrases and offers. `customers` holds our own words only. Nothing left of a text: it is empty, and
+what is empty counts as missing; a service whose title stays is a service. Only when nothing is left of all of them does a run stop, with the code Q41.1407 has for it.
+
+First the business's own names, its `brands` and the entries of `reviewSites` and `knownPlaces` are taken out, whole and as written: "Garcia Plumbing" and "Dr. Lee Dental" stay, "Dr. Lee" alone does not. For `services` the city of the address too. Then a sentence is left out when it holds:
+1. an e-mail address, a telephone number or an invisible character;
+2. quotation marks, or an entry of `said` ("says", "said", "wrote", "told us", "gave us"; "dice", "dijo", "escribió", "nos dio", …);
+3. an entry of `honorifics` ("Mr", "Mrs", "Ms", "Dr"; "Dra", "Sr", "Sra", "Don", "Doña", "señor", "señora") before a capitalised word;
+4. a capitalised entry of `firstNames`, our own list of the most frequent first names in both languages ("Maria", "Carla", "Rosa", "John", "James", "Linda", "Carlos", "Juan", …), but not after "San", "Santa", "Santo" or
+   "St". A name that is also a word, a state or a larger city ("Grace", "Will", "Virginia", "Austin", "Charlotte") is no entry;
+5. a **run**: two or more capitalised words in a row. Never part of one: an entry of `starters`, `placeCues` or `openers` at the beginning of the sentence, an entry of `calendar`, "No" after a number cue. A run is allowed:
+   - in every text, directly after an entry of `placeCues`, "the" or "all of" between them allowed ("in the United States", "en San Antonio");
+   - in a sentence written like a heading, every word of four letters or more with a capital, unless the run follows an entry of `byCues`. In a `services` text always ("Water Heater Repair", not "Haircuts by Oswaldo Prieto"); in a **claim** only with a price, a percentage or an entry of
+     `offer` and without a full stop at the end ("Drain Cleaning From $49");
+   - in a `service_area` text, when it stands as a place does: after "serve", "serves", "servicing", "service", "cover", "covers", "covering", "servimos", "servir", "sirviendo", "atendemos", "atendiendo", "cubrimos", "cubriendo"; in a sentence that is only a list of capitalised words, numbers and
+     "and", "or", "y", "o"; or when both sides fit. Before it: a capitalised word and then a comma, a colon, a semicolon or "and", "or", "y", "o"; or "to", "a" (not after "talk", "speak", "write", "call", "hable", "escriba", "llame", "pregunte"); or an entry of `contrast`. After it: the end, one
+     of those signs or words, or "but", "daily", "only", "since", "every", "too", "pero", "desde", "cada", "también".
+
+In doubt the sentence is left out: a place or a sentence of description less costs less than a person's name. What staff set themselves (`values`) is theirs and is not cut. A **page** whose path has a part that is an entry of `peoplePages` (team, staff, our-team, people, doctors, attorneys, author,
+equipo, nuestro-equipo, doctores, abogados, autor), or that holds an entry of `firstNames` as a whole word, case aside, is not offered to the AI; the home page always is.
+
+`knownPlaces`, whole: United States, New York, New Jersey, New Mexico, New Hampshire, North Carolina, South Carolina, North Dakota, South Dakota, West Virginia, Rhode Island, Puerto Rico; Estados Unidos, Nueva York, Nueva Jersey,
+Nuevo México, Carolina del Norte, Carolina del Sur.
+
+| Text | Kind | What stays |
+| --- | --- | --- |
+| "We fix sinks. Oswaldo Prieto leads every job. Ask Maria." | services | "We fix sinks." |
+| "Dr. Lee Dental cleans teeth. Dr. Lee is kind." with the own name "Dr. Lee Dental" | services | "Dr. Lee Dental cleans teeth." |
+| "Write to maria@acme.example. We answer." / "Call 813-555-0142 for a plumber. Day or night." | services | "We answer." / "Day or night." |
+| "La señora Paredes corta el pelo. Cortes para todos." | services | "Cortes para todos." |
+| "Haircuts by Oswaldo Prieto" / "Water Heater Repair" as a title | services | nothing / the whole |
+| "We serve Round Rock and Cedar Park daily." / "Round Rock, Cedar Park and Live Oak" / "We deliver to Mount Pleasant." | service area | the whole |
+| "Oswaldo Prieto serves Tampa. We serve Brandon." | service area | "We serve Brandon." |
+| "Our owner, Oswaldo Prieto, serves Tampa." / "In Tampa, Oswaldo Prieto drives to you." / "Speak to Oswaldo Prieto." | service area | nothing |
+
+Run on 23 December 2026 over these rows and all 49 cases: no sentence of `services` or `service_area` is left out, no expected `what` or quotation changes.
 
 ## Offer
 
@@ -150,8 +182,8 @@ The list, whole and closed; plural words only, because "family owned", "our offi
 
 ## What, brands
 
-- `what`: the titles of the facts `services`, joined with a comma and a blank, then a full stop and a blank, then their contents joined with a blank; cut at a
-  word end at 2,000 characters. No fact `services`: null.
+- `what`, after "Persons" was applied to each title and content: the titles of the facts `services`, joined with a comma and a blank, then a full stop and a blank, then their contents joined with a blank; cut at a
+  word end at 2,000 characters. No fact `services`, or nothing left of them: null.
 - `brands`: the names given by the caller, then from facts `brands` the names in the content: cut into sentences, then at commas, semicolons,
   "and", "y", "&"; of each piece the last run of words that start with a capital or a digit. A run of one word that only opens the sentence does not
   count, unless it is the whole piece. At most 40 characters each, 60 in all, equal ones once.

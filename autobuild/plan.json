@@ -427,7 +427,7 @@
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/tada-checks.mjs tests packages/server/test/advertising/planner/proven.test.ts packages/server/test/advertising/planner/quote.test.ts packages/server/test/advertising/planner/imports.test.ts",
+          "cmd": "node autobuild/steps/tada-checks.mjs tests packages/server/test/advertising/planner/persons.test.ts packages/server/test/advertising/planner/proven.test.ts packages/server/test/advertising/planner/quote.test.ts packages/server/test/advertising/planner/imports.test.ts",
           "timeout_s": 600
         },
         {

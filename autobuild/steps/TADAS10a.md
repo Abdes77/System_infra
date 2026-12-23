@@ -106,3 +106,9 @@ together with what outlives it in one transaction; a kill at any point loses at 
 By an agent that did not see the work, on Opus at high effort. Read each statement as two workers with the worst timing and
 different clocks. Can a result be written by a worker that lost its lease? Can a run hang for ever? Can a kill leave the run
 ended and the state old?
+
+## From the review of TADAS03a (added 23 December 2026)
+
+- The size checks of the tables measure `jsonb::text`, which puts a space after every colon and comma. A value that `JSON.stringify` makes just under the
+  limit (262,144 bytes for `work`; 32,768 for `values` and `refreshed`) can still be refused. Measure the same form, or leave room, and test one value on each side of the limit.
+- `media` (20) and `pending` (50) are limited by count only in the tables: the store limits the size of each entry itself, with a test.

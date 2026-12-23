@@ -153,6 +153,10 @@ One step more, **TADAS04e [free]**, place names in English (sonnet medium, revie
 6. **Rules**: a person's name is looked for in every category; a length of years and a licence number are short forms only when they are ours; a question beside a price stays with it, because it may be the condition ("New customer? $49"); a text with an invisible character is left out. Word lists of TADAS04c: what is
    no `credit` and no `housing`. The script ran over about 190 examples and all 49 cases: no expected answer changes.
 
+**Persons, settled afterwards** (it was open: a name in a `services` fact reached the AI through `what`). One rule, "Persons" in the rules file, one function, `persons.ts`, owned by TADAS04b (free). TADAS04c calls it in `whatOf`, TADAS04d for services, areas and pages, `proven.ts` for claims; TADAS08 fills its request from the
+stored brief only. The sentence goes, the rest stays. Tests: `persons.test.ts`, `facts.test.ts`, `brief.test.ts`, `ask.test.ts`, and an attack in TADAS16. Run by the script over all 49 cases: nothing is left out, no expected answer changes. What stays possible: a name that is in no list, stands in no run and has no title
+("Oswaldo is kind."). Values staff set are not cut.
+
 ## Decided by default (also for docs/DECISIONS.md, by the step named)
 
 - TADAS03a: `enabled` instead of `on`; a null order means the order in the code; the causes are no closed list in the database.

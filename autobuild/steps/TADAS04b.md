@@ -13,16 +13,18 @@ its conditions, and it can tell whether a quotation really names a place the bus
 ## Read
 
 - autobuild/steps/TADA-contract.md, autobuild/steps/TADA-names-free.md
-- autobuild/steps/TADA-brief-rules.md: "Matching", "Sentences", "Proven phrases", "Offer", "Quotes", with their tables
+- autobuild/steps/TADA-brief-rules.md: "Matching", "Sentences", "Proven phrases", "Persons", "Offer", "Quotes", with their
+  tables
 - packages/server/src/advertising/planner/knowledge.ts (`BusinessFact`); packages/server/test/advertising/planner/cases/load.ts
   and three case files; packages/knowledge/src/text.ts
 
 ## Owns
 
-- packages/server/src/advertising/planner/sentences.ts, packages/server/src/advertising/planner/proven.ts,
-  packages/server/src/advertising/planner/quote.ts, packages/server/src/advertising/planner/words/phrases.json,
-  packages/server/src/advertising/planner/words/places.json
-- packages/server/test/advertising/planner/proven.test.ts, packages/server/test/advertising/planner/quote.test.ts
+- packages/server/src/advertising/planner/sentences.ts, packages/server/src/advertising/planner/persons.ts,
+  packages/server/src/advertising/planner/proven.ts, packages/server/src/advertising/planner/quote.ts,
+  packages/server/src/advertising/planner/words/phrases.json, packages/server/src/advertising/planner/words/places.json
+- packages/server/test/advertising/planner/persons.test.ts, packages/server/test/advertising/planner/proven.test.ts,
+  packages/server/test/advertising/planner/quote.test.ts
 
 ## Do not change
 
@@ -38,6 +40,12 @@ its conditions, and it can tell whether a quotation really names a place the bus
   the brief takes 100), `offersIn(facts): Found<string>[]` (all) and `offerOf(facts): Found<string> | null` (the first),
   `interface Found<T> { value: T; factIds: string[] }`. `names` are the business's own names and brands, which rule 5 takes out
   before it looks for a person.
+- **`persons.ts` is the one place that knows what a person's name, message, e-mail address or telephone number is** ("Persons"),
+  pure: `withoutPersons(text, { kind: 'services' | 'service_area', names: readonly string[] }): string` (the text without the
+  sentences that hold one, else character for character as it was),
+  `isPersonal(sentence, { kind: 'claim' | 'services' | 'service_area', names }): boolean`, which `proven.ts` calls for point 5,
+  and `isPersonPage(path, names): boolean`. Users: `whatOf` (TADAS04c), services, areas and pages of the brief (TADAS04d). No
+  other file has a rule of its own.
 - A person's name is looked for in **every** category (rule 5), and a length of years or a licence number is a short form only
   when it is ours (rule 4): both came from the review of the cases.
 - **For a claim that is no longer true** (Q41.1433; TADAS12c uses both), in `proven.ts`, pure, on plain strings:
@@ -49,14 +57,18 @@ its conditions, and it can tell whether a quotation really names a place the bus
   caller gives the whole fact, title included.
 - `phrases.json` holds the lists the rules name (`licence`, `superlative`, `limits`, `offer`, `orders`, `said`, `reviewSites`,
   `numberCues`, `streets`, `abbreviations`, `always`, `open`, `occasions`, `founding`, `experience`, `own`, `honorifics`,
-  `firstNames`, `placeCues`, `starters`, `calendar`, `byCues`), each `{ words: string[], signs: string[] }` over both languages;
-  `places.json` `exclusions`, `contrast`, `openers`. The lists printed whole in the rules file are taken as they are.
+  `firstNames`, `placeCues`, `starters`, `calendar`, `byCues`, `knownPlaces`, `peoplePages`), each
+  `{ words: string[], signs: string[] }` over both languages; `places.json` `exclusions`, `contrast`, `openers`. The lists
+  printed whole in the rules file are taken as they are.
 - Linear time: a fact holds at most 4,000 characters, a tenant 500 facts; no expression that can run away (a test with 4,000
   repeated characters ends in under 100 ms).
 - What exists: `Intl.Segmenter`, `comparable`, `looksLikeInstruction`.
 
 ## Done when
 
+- `persons.test.ts`: every row of the table; each of the five signs in a title and in a content, for the three kinds, English
+  and Spanish; own names and brands stay; **over all 49 cases no title and no sentence of `services` or `service_area` is left
+  out**; pages: /team, /maria-lopez, /nuestro-equipo and the home page
 - `proven.test.ts` runs every case of the three folders: offer, each `must` present, no `never`; one test per numbered rule; and
   for generated facts: every value stands in its fact, equal ones once, at most 100 with `most` 100; **no price, percentage or
   offer without the whole content of its fact**

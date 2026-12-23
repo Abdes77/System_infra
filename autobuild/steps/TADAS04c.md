@@ -14,7 +14,7 @@ whether its trade is restricted, showing which word decided.
 
 - autobuild/steps/TADA-contract.md, autobuild/steps/TADA-names-free.md
 - autobuild/steps/TADA-brief-rules.md: "Matching", "Language", "Customers", "What, brands", "Kind of business"
-- packages/server/src/advertising/planner/{knowledge,sentences,proven}.ts (types and helpers);
+- packages/server/src/advertising/planner/{knowledge,sentences,persons,proven}.ts (types and helpers);
   packages/server/test/advertising/planner/cases/load.ts and four case files (roofing, staffing agency, online shop, the
   political hole)
 
@@ -28,14 +28,15 @@ whether its trade is restricted, showing which word decided.
 ## Do not change
 
 - packages/server/test/advertising/planner/cases/** and packages/server/test/advertising/planner/cases.test.ts: the cases are
-  the specification of this step. packages/server/src/advertising/planner/{sentences,proven,quote}.ts.
+  the specification of this step. packages/server/src/advertising/planner/{sentences,persons,proven,quote}.ts.
 - The contract file, section 3, "Never edited".
 
 ## Interfaces and what is settled
 
-- `facts.ts`, pure: `languageOf(facts): 'en' | 'es' | 'other' | null`; `whatOf(facts): Found<string> | null`;
-  `customersOf(facts, language: 'en' | 'es'): Found<string> | null`; `brandsIn(facts, names: readonly string[]): string[]`. The
-  functions pick their categories themselves.
+- `facts.ts`, pure: `languageOf(facts): 'en' | 'es' | 'other' | null`;
+  `whatOf(facts, names: readonly string[]): Found<string> | null`, over texts that went through `withoutPersons` (TADAS04b),
+  with the names and `brandsIn` of the business; `customersOf(facts, language: 'en' | 'es'): Found<string> | null`;
+  `brandsIn(facts, names: readonly string[]): string[]`. The functions pick their categories themselves.
 - `languages.json`: the three lists of the language rule, 60 words each, none in two lists (a test); `customers.json`: the table
   of the rules file as it stands.
 - The country rule for an unclear language is the brief's (TADAS04d), not this step's.
@@ -54,7 +55,8 @@ whether its trade is restricted, showing which word decided.
 ## Done when
 
 - `facts.test.ts` runs every case of the three folders: language, `whatOf` against `what.starts` and `what.holds`, customers,
-  brands; the cut at 2,000 characters
+  brands; the cut at 2,000 characters; a name, an e-mail address and a telephone number in a title and in a content of
+  `services`, each gone from `what` while the rest stays; own brand stays; nothing left: null
 - `trades.test.ts` runs every case (`kind`, `restricted`), each point of the rules, both languages, and shows that "home", "we
   are hiring" and "campaign signs" restrict nothing
 - the trade lists: no entry twice, no entry in two of `urgent`, `firms`, `shop`

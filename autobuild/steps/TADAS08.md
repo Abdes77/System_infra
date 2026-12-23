@@ -49,6 +49,9 @@ instruction is one constant that is passed in.
   repair; `not_valid` also gives `said`, for the caller to store. The repair is the run's next slice (TADAS10d); one repair, as
   Q41.1415 says, is its rule. Problems are named by path and code and quote only the model's own words, escaped. One DECISIONS
   line.
+- `PlanAskInput` is filled **only from the stored `GatheredBrief`**, never from facts read anew: persons are left out there
+  (TADAS04d), and this step has no rule of its own for it; `running` and `business.name` are our own words and the tenant's
+  name.
 - `counted: () => Promise<boolean>` is asked before the request, after `countDaily` (false: `allowance`): it is the run's own
   count.
 - `ask.ts`: `PlanAskInput`, `PlanIdeas` of Q41.1415 word for word; `MAX_KEYWORDS_PER_GROUP` = 30; `instructionHash(text)`
@@ -70,7 +73,8 @@ instruction is one constant that is passed in.
   the prompt
 - exactly one request per call, whatever the answer
 - the request's `system` equals the text passed in, byte for byte, also with another text, and `instructionHash` is its hash; a
-  fact that closes the marker stays data; tenant B's words are in no request of tenant A
+  fact that closes the marker stays data; the names, addresses and numbers of persons planted in the facts (as in TADAS04d)
+  stand nowhere in the request; tenant B's words are in no request of tenant A
 - the tests of the ad text pass unchanged
 - every command of `node autobuild/steps/tada-checks.mjs gate TADAS08` passes, last of all your `save TADAS08` (contract file,
   section 1); the report has `Rule 14:`, `Provides:`, `Size:` and the line `Verify: exit 0 in <s> s`
