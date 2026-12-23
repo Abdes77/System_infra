@@ -43,14 +43,14 @@ function wellFormed(entry: LedgerEntry): boolean {
   if (kind === 'received') return gain;
   if (kind === 'refunded' || kind === 'disputed') return chargeId !== null && (gain || loss);
   if (feeMinor !== 0 || taxMinor !== 0) return false;
-  return kind === 'spent' ? loss : kind !== 'absorbed';
+  return kind === 'spent' || kind === 'shared' ? loss : kind !== 'absorbed';
 }
 
 export const referenceLedger: LedgerApi = {
   ledgerView(rows) {
     refuseIf(new Set(rows.map((row) => row.currency)).size > 1, 'currency');
     return {
-      receivedMinor: total(rows, 'mediaMinor', ...CHARGED, 'adjusted', 'absorbed'),
+      receivedMinor: total(rows, 'mediaMinor', ...CHARGED, 'adjusted', 'absorbed', 'shared'),
       spentMinor: 0 - total(rows, 'mediaMinor', 'spent', 'corrected'),
       leftMinor: total(rows, 'mediaMinor'),
       absorbedMinor: total(rows, 'mediaMinor', 'absorbed'),

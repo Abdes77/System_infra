@@ -18,14 +18,16 @@ export type LedgerKind =
   | 'spent'
   | 'corrected'
   | 'absorbed'
-  | 'adjusted';
+  | 'adjusted'
+  | 'shared';
 
 /**
  * One row of `tenant.ads_funds`, signed as it changes what is left: `received` above 0; `spent`
  * below 0 or 0; `corrected` below 0 when the spending rose; `refunded` and `disputed` below 0, above
  * 0 when a refund failed or a dispute was won; `absorbed` above 0, below 0 when taken back;
- * `adjusted` either. Fee and tax have the sign of their row and are 0 on `spent`, `corrected`,
- * `absorbed` and `adjusted`.
+ * `adjusted` either; `shared`, what lead finding used (Q41.529), below 0 or 0, with no charge and no
+ * account. Fee and tax have the sign of their row and are 0 on `spent`, `corrected`, `absorbed`,
+ * `adjusted` and `shared`.
  */
 export interface LedgerEntry extends Parts {
   /** What the row stands for; the same key is booked once. */

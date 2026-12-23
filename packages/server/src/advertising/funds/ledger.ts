@@ -103,6 +103,8 @@ function isWellFormed(entry: LedgerEntry): boolean {
       return entry.chargeId !== null && (noneBelow || noneAbove);
     case 'spent':
       return mediaOnly && noneAbove;
+    case 'shared':
+      return mediaOnly && noneAbove && entry.chargeId === null && entry.accountId === null;
     case 'corrected':
     case 'adjusted':
       return mediaOnly;

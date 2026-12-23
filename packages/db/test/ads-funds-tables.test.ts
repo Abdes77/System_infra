@@ -126,9 +126,16 @@ describe('ads funds tables: checks', () => {
     const at = '2030-01-07T09:00:00Z';
     const good: Record<string, JsonObject[]> = {
       ads_funds: [
-        ...['received', 'refunded', 'disputed', 'spent', 'corrected', 'absorbed', 'adjusted'].map(
-          (kind) => ({ kind }),
-        ),
+        ...[
+          'received',
+          'refunded',
+          'disputed',
+          'spent',
+          'corrected',
+          'absorbed',
+          'adjusted',
+          'shared',
+        ].map((kind) => ({ kind })),
         // All three amounts are signed, up to the largest whole number the server reads.
         { media_minor: -1, fee_minor: -1, tax_minor: -1 },
         { media_minor: Number.MAX_SAFE_INTEGER, fee_minor: 0, tax_minor: 0 },

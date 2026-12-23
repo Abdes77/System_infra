@@ -24,6 +24,7 @@ import {
 import {
   type ChargeRow,
   insertCharge,
+  PAID_FOR,
   readCharge,
   unpaidCharges,
   unsettledVoids,
@@ -82,16 +83,10 @@ async function isInCurrency(
   return used.every((other) => other === null || other === currency);
 }
 
-/**
- * The charges that were paid for, newest first. A void charge counts when its money came
- * in; a void renewal does not, as it changed no budget.
- */
+/** The charges that were paid for, newest first (`NEWEST_FIRST`). */
 const PAID_BUDGETS = `select budget_minor as "budget", purpose = 'raise' and media_minor = 0 as "isZero"
   from tenant.ads_charges c
-  where tenant_id = $1::uuid
-    and (state = 'paid' or (state = 'void' and purpose <> 'renewal' and exists (
-      select 1 from tenant.ads_funds f
-        where f.tenant_id = c.tenant_id and f.charge_id = c.id and f.kind = 'received')))`;
+  where tenant_id = $1::uuid and ${PAID_FOR}`;
 const NEWEST_FIRST = 'order by created_at desc, id desc';
 
 /**

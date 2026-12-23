@@ -92,6 +92,14 @@ const COLUMNS: Columns<ChargeRow> = {
 export const isUnpaid = ({ state }: Pick<ChargeRow, 'state'>): boolean =>
   state !== 'paid' && state !== 'void';
 
+/**
+ * SQL: whether the charge `c` was paid for. A void charge counts when its money came in; a void
+ * renewal does not, as it changed no budget.
+ */
+export const PAID_FOR = `(c.state = 'paid' or (c.state = 'void' and c.purpose <> 'renewal' and exists (
+      select 1 from tenant.ads_funds f
+        where f.tenant_id = c.tenant_id and f.charge_id = c.id and f.kind = 'received')))`;
+
 const CHARGES = `select ${selectOf(COLUMNS)} from tenant.ads_charges where tenant_id = $1::uuid`;
 
 /** The month (`YYYY-MM`, UTC) of a moment. */

@@ -1,6 +1,15 @@
-/** Prepaid advertising money (track TADY): what the rest of the platform may use of it. */
+/**
+ * Prepaid advertising money (track TADY): what the rest of the platform may use of it.
+ *
+ * `bookEntry`, `lockFunding`, `ledgerOf`, `LedgerError`, `LedgerEntry` and `paidThrough` are for
+ * `packages/server/src/finder/money/` (part 39) only. It books the kind `shared` and no other, and
+ * calls `lockFunding` before it locks its own tables (Q41.529).
+ */
 export { type FundsAlarm, type FundsAlarmCode, setFundsAlarm } from './alarm.ts';
+export { bookEntry, ledgerOf, lockFunding } from './book.ts';
+export { paidThrough } from './coverage.ts';
 export { type FundsDeps, FundsError, type FundsErrorCode } from './deps.ts';
 export { type FeeSource, feeOf, feeOfTenant, resolveFee, setFeeOverride } from './fee.ts';
 export { INVOICE_KIND as FUNDS_INVOICE_KIND } from './invoice.ts';
 export { type BudgetInput, type SetBudgetResult, setBudget } from './set-budget.ts';
+export { type LedgerEntry, LedgerError } from './types.ts';

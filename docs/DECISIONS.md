@@ -5679,6 +5679,10 @@ Choices of the steps:
 - TADYS09a: only trouble at Stripe while a void is settled or synced ends the call with `paid: false`; a fault of ours is thrown on, as in `attemptCharge`.
 - TADYS09a (review): a raise of 0 that the money of a replaced charge covered is no free step: the next raise counts from its budget, as contract section 8 says. It is told from a free one by its cost: what free steps added always costs less than the floor.
 - TADYS09a (review): a call that paid the charge of another call, for another budget, answers amount 0 too, and `paid` only when a budget at least as high as asked for is in force.
+- TADYS09c: `paidThrough` takes "holds `adjusted` money" as a sum of the `adjusted` rows above 0: money that staff put in and took out again pays no month. It counts only while the tenant has no charge at all, in whatever state.
+- TADYS09c: every answer of the share port is checked in both members, also in the one a call does not use, and `settle` that answers neither `settled` nor `open` throws: the port is another track's code, and an unknown answer must not be taken for "settled" and pay money back.
+- TADYS09c: the condition "this charge was paid for" is the SQL text `PAID_FOR` of `charges.ts`, used by `paidBudgets` and `paidThrough`; its columns are now named with the charge's alias `c`, which changes nothing in what it finds.
+- TADYS09c: the comparison of the kinds in `schema/tenant.ts` with the check in the database stands in `shared.test.ts`, because the brief allows one change only in `ads-funds-tables.test.ts`.
 
 ## Preview repair for main
 

@@ -2050,7 +2050,7 @@ export const scriptInvocations = tenantSchema.table(
   ],
 );
 
-// Advertising money (TADY, migration 4105, autobuild/SPEC.md Q41.501). Amounts are whole minor
+// Advertising money (TADY, migrations 4105 and 4107, autobuild/SPEC.md Q41.501). Amounts are whole minor
 // units; `currency` is upper case.
 
 /**
@@ -2081,7 +2081,7 @@ export const adsFunds = tenantSchema.table(
     check('ads_funds_source_key_len', sql`char_length(${t.sourceKey}) between 1 and 500`),
     check(
       'ads_funds_kind_check',
-      sql`${t.kind} in ('received', 'refunded', 'disputed', 'spent', 'corrected', 'absorbed', 'adjusted')`,
+      sql`${t.kind} in ('received', 'refunded', 'disputed', 'spent', 'corrected', 'absorbed', 'adjusted', 'shared')`,
     ),
     check('ads_funds_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
     check('ads_funds_account_id_len', sql`char_length(${t.accountId}) between 1 and 200`),
