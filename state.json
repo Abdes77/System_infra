@@ -666,15 +666,6 @@
  },
  "lane": [
   {
-   "pr": 159,
-   "what": "NOT a repair: the owner's plans and the catalog of the screens (part 59, priority 1), placed second by his priority order",
-   "branch": "claude/fervent-bell-si90zv",
-   "chain": "owner",
-   "deploy": "nothing",
-   "at": "2026-12-23T17:57:34.086Z",
-   "repair": true
-  },
-  {
    "pr": 167,
    "what": "repair of main: GitHub's test phase over three machines, three slow cases",
    "branch": "claude/final-build-ci-shards-a",
@@ -772,7 +763,7 @@
    "at": "2026-12-23T18:56:42.262Z"
   }
  ],
- "laneHeadSince": "2026-12-23T18:05:44.494Z",
+ "laneHeadSince": "2026-12-23T19:03:44.412Z",
  "orders": [
   {
    "n": 1,
