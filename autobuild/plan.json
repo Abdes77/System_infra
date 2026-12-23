@@ -215,7 +215,7 @@
           "timeout_s": 1200
         },
         {
-          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/db/test/documents/guards.test.ts 'KD1 header=2' 'KD1 lines=4' 'KD1 transitions=1' 'KD1 deletes=2' 'KD1 period=3' 'KD1 setting=2' 'KD1 numbers=1' packages/db/test/documents/tables.test.ts 'invoice tables=5' 'document renders=2' 'invoice restore=3' --with packages/db packages/server-admin/test/restore packages/server/test/isolation/tables.test.ts",
+          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/db/test/documents/guards.test.ts 'KD1 header=2' 'KD1 lines=4' 'KD1 transitions=1' 'KD1 deletes=2' 'KD1 period=3' 'KD1 setting=2' 'KD1 numbers=1' packages/db/test/documents/tables.test.ts 'invoice tables=6' 'document renders=2' 'invoice restore=3' --with packages/db packages/server-admin/test/restore packages/server/test/isolation/tables.test.ts",
           "timeout_s": 1500
         }
       ],
@@ -368,7 +368,7 @@
           "timeout_s": 1200
         },
         {
-          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/records/test/documents/registry.test.ts 'registry rule=13' 'registry helpers=4' 'registry status=3' packages/records/test/documents/formulas.test.ts 'registry formulas=4' packages/records/test/documents/triggers.test.ts 'registry triggers=3' packages/config/test/typed-tables.test.ts 'typed stack=7' tools/documents/test/typed-check.test.ts 'typed check=4' --with packages/records/test/documents packages/records/test/formula packages/records/test/rollup packages/records/test/via packages/records/test/model packages/records/test/contract packages/config packages/server-admin/test/contract tools/perf/test tools/documents",
+          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/records/test/documents/registry.test.ts 'registry rule=13' 'registry helpers=4' 'registry status=3' packages/records/test/documents/formulas.test.ts 'registry formulas=5' packages/records/test/documents/triggers.test.ts 'registry triggers=3' packages/config/test/typed-tables.test.ts 'typed stack=7' tools/documents/test/typed-check.test.ts 'typed check=4' --with packages/records/test/documents packages/records/test/formula packages/records/test/rollup packages/records/test/via packages/records/test/model packages/records/test/contract packages/config packages/server-admin/test/contract tools/perf/test tools/documents",
           "timeout_s": 1500
         }
       ],
@@ -516,7 +516,7 @@
           "timeout_s": 1200
         },
         {
-          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/records/test/documents/store-writes.test.ts 'system drop=5' 'system rows=4' 'document posted=5' 'document lines=5' 'document refusal=6' 'id taken=3' 'document locks=4' 'document drafts=4' 'other types=2' --with packages/records packages/server/test/record-jobs packages/server/test/csv",
+          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/records/test/documents/store-writes.test.ts 'system drop=5' 'system rows=4' 'document posted=5' 'document lines=5' 'document refusal=8' 'id taken=3' 'document locks=5' 'document drafts=4' 'other types=2' --with packages/records packages/server/test/record-jobs packages/server/test/csv",
           "timeout_s": 1500
         },
         {
@@ -759,7 +759,7 @@
           "timeout_s": 1200
         },
         {
-          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/records/test/documents/numbers.test.ts 'KD2 parallel=2' packages/records/test/documents/posting-numbers.test.ts 'posting setting=6' 'posting create=3' 'posting fill=5' 'posting number=6' 'posting rollback=1' 'posting taken=1' --with packages/records packages/config packages/api-contract packages/server/test/record-jobs",
+          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/records/test/documents/numbers.test.ts 'KD2 parallel=2' packages/records/test/documents/posting-numbers.test.ts 'posting setting=8' 'posting create=3' 'posting fill=5' 'posting number=7' 'posting rollback=1' 'posting taken=1' --with packages/records packages/config packages/api-contract packages/server/test/record-jobs",
           "timeout_s": 1500
         },
         {
@@ -1026,7 +1026,7 @@
           "timeout_s": 1200
         },
         {
-          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/server/test/finance/gap-free.test.ts 'gap free=7' --with packages/server/test/finance packages/server/test/money packages/records/test/numbering packages/records/test/store packages/records/test/documents",
+          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/server/test/finance/gap-free.test.ts 'gap free=12' --with packages/server/test/finance packages/server/test/money packages/records/test/numbering packages/records/test/store packages/records/test/documents",
           "timeout_s": 1500
         }
       ],

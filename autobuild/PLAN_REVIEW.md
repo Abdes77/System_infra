@@ -2,7 +2,7 @@
 
 `node autobuild/ab.mjs validate`: valid, 0 errors, 2 warnings, both meant: the last step is `docs` (as in T14F and T14N: it writes down what acceptance measured), and milestone M3 has no `integrate` step (S11 in
 M4 joins the pieces; a separate step would only add a full verify). `S01` to `S14` are the briefs `autobuild/steps/T15DS01.md` to `T15DS14.md`; "script" is `autobuild/steps/t15d-checks.mjs`; "the need" is
-T14F with T14N, on `origin/claude/final-build-t14n`. Round 1 of the review (critics A, B, C) is applied; each finding has its line below.
+T14F with T14N, on `origin/claude/final-build-t14n`. Rounds 1 (critics A, B, C) and 2 of the review are applied; each finding has its line below.
 
 ## Rules for the track session
 
@@ -101,7 +101,7 @@ numbers.test.ts (KD2) is run three times alone by its builder, as before. Every 
 Steps are named by their new number. Each was checked against the code.
 
 - **A1** applied: only a template brings a type on a `mapAll` table (`entryIssues`, `invalid_storage`); K2 case 3 also on a tenant without the template (S04, S10). No known limit stays.
-- **A2** applied: document, then line, in the store, background, system and fill writes, with forced two-connection tests (S06 `document locks=4`, S07 `background locks=2`).
+- **A2** applied: document, then line, in the store, background, system and fill writes, with forced two-connection tests (S06 `document locks=5`, S07 `background locks=2`).
 - **A3** applied: the `found` query leaves fixed rows out; test with more posted rows than `limit` (S07).
 - **A4** applied: the parent field is a `reference` with `onDelete: 'cascade'`, else `invalid_column` (S04; told to T15I).
 - **A5** applied: `autoNumber` without `at: 'post'` on a system field is `invalid_setting` (S09).
@@ -138,9 +138,21 @@ Steps are named by their new number. Each was checked against the code.
 All four are taken; none needs a "not taken" line in docs/DECISIONS.md.
 
 1. **Posting fills empty user fields:** `fillEmpty: true` of `writeSystemColumns`: header fields, and an empty `tax_code` on a line while its document is a draft; a set value is never overwritten; without the option refused (S08 `system write=12`; S11 `flow posting=2`).
-2. **Line edit against posting:** create, update and remove lock the document first (S06 `document locks=4`, two connections for each of the three writes).
+2. **Line edit against posting:** create, update and remove lock the document first (S06 `document locks=5`, two connections for each of the three writes).
 3. **Period lock against a posting in flight:** `assertPeriodOpen` takes the company row itself, `for key share`; `lockPeriod` takes it `for update`; works with no lock row; postings of one company do not wait for each other there (S03 `periods race=6`, counted by `cases`).
 4. **Restore:** the owner's early return covers insert, update and delete in all three guards (S01 `guard owner=4`); `restore_swap` with a posted and a reversed invoice, lines, tax rows, a render and a month lock over their dates (S02 `invoice restore=3`).
+
+## Findings of round 2
+
+Checked against the code of the need (9e3ecdf78; T14NS02 is not there yet, so finding 3 is checked against its brief). S01 was being built meanwhile: nothing in it changes.
+
+- **1** applied: on a document table a formula over `updated_at` or `updated_by` is computed when read (S04 `registry formulas=5`, SPEC correction 18).
+- **2** applied: `status` moves to the formulas computed when read; `posted_at` takes its place among the stored ones (S08).
+- **3** applied with another rule. The critic's (refuse when a document carries the counter's last number) fails twice: a raise that was too small leaves last and next number both used, so the company cannot post and the next raise is refused; and a changed text (`INV-` to `RE-`, raise, back) opens a gap. Taken: a raise is free while no document stands in the scope, and later may only skip numbers that a document already carries (S12 `gap free=12`, SPEC correction 25). For that the counter of `at: 'post'` goes only by the document's own company and date (S09 `posting setting=8`, `posting number=7`). Price: a series per kind of document is not possible.
+- **4** applied: the case locks the currency in a committed change first; the brief says where first postings wait (S03).
+- **5** applied: the last lock of a line carries the read rule again and is `state.raw` (S06 `document locks=5`).
+- **6** applied: several documents are locked first, in id order (S07, S08, the recipe of S14, the T15I list of S13, SPEC correction 16).
+- **7** applied: checks on one column are named `<table>_<column>_check` in 1512 (S02 `invoice tables=6`) and become `unknown_option` or `invalid_format` at the field (S06 `document refusal=8`, SPEC correction 26).
 
 ## Checked by the planner
 
